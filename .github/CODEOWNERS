@@ -165,8 +165,15 @@
 # What the platform dashboard reads and shows. A team's own file in /dashboards/ has no owner
 /lib/platform/                    @shiftyp
 #   open: defineFeature number list byDay most sum count time
-#   checks: openDashboard
+#   checks: openDashboard flagAccess withFlagChanger
 /app/platform/                    @shiftyp
+
+# Feature flags: fellows control every one, except those on the locked list. A flag that protected code goes by has to be on it
+/lib/experiments/locked-flags.*   @shiftyp
+#   open: *
+/lib/experiments/flag-changes.*   @shiftyp
+/lib/experiments/flags.*          @shiftyp
+#   open: isFlagEnabled flagAppliesTo
 
 # How it's built, checked and deployed, with this list and its check. Files at the
 # top of the repo are all in, because a new one can change the build by its name alone

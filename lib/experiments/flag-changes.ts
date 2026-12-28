@@ -1,16 +1,25 @@
-// Changes to a flag from /platform/flags. Who may do that is checked in the route, with `flags.manage`. Each change is in the audit log.
+// Changes to a flag from /platform/flags. The route checks who they are, and this whether the flag is locked for them. Each change is in the audit log.
 
 import { writeAudit } from "../admin/write-audit";
 import type { Db } from "../auth/store";
 import type { Role } from "../roles";
 import type { FlagChange, Rollout } from "./flag-rollout";
+import { LOCKED_FLAGS } from "./locked-flags";
 
-export type FlagResult = { ok: true } | { ok: false; status: 404 | 409; message: string };
+export type FlagResult = { ok: true } | { ok: false; status: 403 | 404 | 409; message: string };
 const rolloutOf = (flag: { enabled: boolean; rolloutPercent: number; roles: Role[] }): Rollout => ({ enabled: flag.enabled, percent: flag.rolloutPercent, roles: flag.roles });
 const STATE = { enabled: true, rolloutPercent: true, roles: true } as const;
 
+/** `all` is for someone who may change locked ones too. */
+export type FlagChanger = { actorId: string; all: boolean };
+const locked = (key: string, { all }: FlagChanger, list: readonly string[]): FlagResult | null =>
+  !all && list.includes(key) ? { ok: false, status: 403, message: "This flag is locked, because protected code uses it. Ask CTP's staff to change it." } : null;
+
 /** Off, so nothing changes for anyone yet. */
-export async function addFlag(db: Db, actorId: string, { key, description }: { key: string; description: string }): Promise<FlagResult> {
+export async function addFlag(db: Db, by: FlagChanger, { key, description }: { key: string; description: string }, list = LOCKED_FLAGS): Promise<FlagResult> {
+  const refused = locked(key, by, list);
+  if (refused) return refused;
+  const { actorId } = by;
   return db.$transaction(async (tx) => {
     const { count } = await tx.featureFlag.createMany({ data: { key, description, enabled: false, rolloutPercent: 0 }, skipDuplicates: true });
     if (count === 0) return { ok: false, status: 409, message: "There's a flag with that name already." };
@@ -19,8 +28,11 @@ export async function addFlag(db: Db, actorId: string, { key, description }: { k
   });
 }
 
-export async function changeFlag(db: Db, actorId: string, change: FlagChange): Promise<FlagResult> {
+export async function changeFlag(db: Db, by: FlagChanger, change: FlagChange, list = LOCKED_FLAGS): Promise<FlagResult> {
   const { key } = change;
+  const refused = locked(key, by, list);
+  if (refused) return refused;
+  const { actorId } = by;
   return db.$transaction(async (tx) => {
     const before = await tx.featureFlag.findUnique({ where: { key }, select: STATE });
     if (!before) return { ok: false, status: 404, message: "That flag isn't there." };

@@ -509,7 +509,7 @@ export const APIS = [
     route: "/api/admin/flags",
     method,
     path: "/api/admin/flags",
-    expect: { "signed-out": status(401), fellow: status(403), partner: status(403), staff: status(422) },
+    expect: { "signed-out": status(401), fellow: status(422), partner: status(403), staff: status(422) },
   })),
   // The gate sends no body, so no cohort changes.
   {

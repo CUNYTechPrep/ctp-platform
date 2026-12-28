@@ -1,9 +1,12 @@
+import { Lock } from "lucide-react";
+
 import { SampleBadge, WHY_NOT } from "@/components/ctp/dashboard-card";
 import { StackedDays } from "@/components/ctp/stacked-days";
 import { Badge } from "@/components/ui/badge";
 import type { FlagOverview, FlagSeen } from "@/lib/experiments/flag-overview";
 import { rolloutInWords } from "@/lib/experiments/flag-rollout";
 import { count } from "@/lib/platform/feature";
+import type { FlagAccess } from "@/lib/platform/flag-access";
 
 import { AddFlag, FlagControls } from "./flag-controls";
 
@@ -12,7 +15,7 @@ const PARTS = [{ id: "on", name: "Came out on" }, { id: "off", name: "Came out o
 const MOVES = 5;
 
 function Flag({ flag, people, counts, allDays, mayChange }: { flag: FlagSeen; mayChange: boolean } & Omit<FlagOverview, "flags">) {
-  const { key, description, rollout, reaches, updatedAt, uses, moves } = flag;
+  const { key, description, locked, rollout, reaches, updatedAt, uses, moves } = flag;
   const change = ({ from, to }: FlagSeen["moves"][number]) => `${rolloutInWords(from)} → ${rolloutInWords(to)}`;
   // Cloudflare's days are in UTC, and so are these.
   const days = allDays.map((day) => {
@@ -28,9 +31,11 @@ function Flag({ flag, people, counts, allDays, mayChange }: { flag: FlagSeen; ma
           <div className="flex flex-wrap items-center gap-2">
             <h2 id={`flag-${key}`} className="font-mono font-semibold wrap-anywhere">{key}</h2>
             <Badge variant={rollout.enabled ? "default" : "outline"}>{rollout.enabled ? "On" : "Off"}</Badge>
+            {locked && <Badge variant="outline"><Lock aria-hidden="true" />Locked</Badge>}
             {counts === "sample" && <SampleBadge />}
           </div>
           <p className="text-muted-foreground">{description}</p>
+          {locked && !mayChange && <p className="mt-1 text-sm">Protected code uses this one, so only CTP&apos;s staff can change it.</p>}
         </div>
         {mayChange && <FlagControls flag={{ key, rollout, updatedAt }} />}
       </div>
@@ -64,15 +69,21 @@ function Flag({ flag, people, counts, allDays, mayChange }: { flag: FlagSeen; ma
   );
 }
 
+const WHO: Record<FlagAccess, string> = {
+  all: "A change works right away, on this site only. It goes in the audit log.",
+  unlocked: "You can change every flag that isn't locked. A change works right away for everyone it's for, on this site only. Know what a flag does before you do. It goes in the audit log.",
+  none: "Fellows and CTP's staff can change these.",
+};
+
 /** Every flag, and the ways to change them for whoever may. */
-export function FlagsView({ overview: { flags, ...rest }, mayChange }: { overview: FlagOverview; mayChange: boolean }) {
+export function FlagsView({ overview: { flags, ...rest }, access }: { overview: FlagOverview; access: FlagAccess }) {
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="max-w-prose text-muted-foreground">{mayChange ? "A change works right away, on this site only. It goes in the audit log." : "Staff with the permission for it can change these."}</p>
-        {mayChange && <AddFlag />}
+        <p className="max-w-prose text-muted-foreground">{WHO[access]}</p>
+        {access !== "none" && <AddFlag />}
       </div>
-      {flags.length === 0 ? <p className="text-muted-foreground">There are no flags yet.</p> : flags.map((flag) => <Flag key={flag.key} flag={flag} mayChange={mayChange} {...rest} />)}
+      {flags.length === 0 ? <p className="text-muted-foreground">There are no flags yet.</p> : flags.map((flag) => <Flag key={flag.key} flag={flag} mayChange={access === "all" || (access === "unlocked" && !flag.locked)} {...rest} />)}
     </>
   );
 }

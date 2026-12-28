@@ -19,13 +19,14 @@ const overview: FlagOverview = {
     {
       key: "events_waitlist",
       description: "A waiting list for events that are full.",
+      locked: false,
       rollout: waitlist,
       updatedAt: new Date("2027-03-04T15:20:00Z"),
       reaches: 17,
       uses: [...sampleFlagUses(allDays.slice(0, 3), "events_waitlist", 5), ...sampleFlagUses(allDays.slice(3), "events_waitlist", 25)],
       moves: [{ at: new Date("2027-03-04T15:20:00Z"), from: { ...waitlist, percent: 5 }, to: waitlist }],
     },
-    { key: "showcase_new_layout", description: "The new project pages for demo night.", rollout: { enabled: false, percent: 0, roles: [] }, updatedAt: new Date("2027-02-20T18:00:00Z"), reaches: 0, uses: [], moves: [] },
+    { key: "showcase_new_layout", description: "The new project pages for demo night.", locked: false, rollout: { enabled: false, percent: 0, roles: [] }, updatedAt: new Date("2027-02-20T18:00:00Z"), reaches: 0, uses: [], moves: [] },
   ],
 };
 const request = fn<typeof fetch>();
@@ -34,7 +35,7 @@ const bodies = () => request.mock.calls.map(([, init]) => [init!.method, JSON.pa
 const meta = {
   title: "Pages/Feature flags",
   component: FlagsView,
-  args: { overview, mayChange: true },
+  args: { overview, access: "all" },
   parameters: { layout: "padded" },
   render: (args) => (
     <PlatformFrame views={[]} slug={FLAGS.slug} title="Feature flags" days={7}>
@@ -108,9 +109,21 @@ export const AddOne: Story = {
   },
 };
 
-/** What fellows, TAs and instructors get: the same numbers, and no buttons. */
+/** Fellows change every flag, except a locked one. */
+export const AsAFellow: Story = {
+  args: { access: "unlocked", overview: { ...overview, flags: overview.flags.map((flag) => ({ ...flag, locked: flag.key === "events_waitlist" })) } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(within(canvas.getByRole("article", { name: "events_waitlist" })).queryByRole("button", { name: /Turn|Change/ })).toBeNull();
+    await expect(canvas.getByText("Protected code uses this one, so only CTP's staff can change it.")).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "Turn on showcase_new_layout" })).toBeEnabled();
+    await expect(canvas.getByRole("button", { name: "Add a flag" })).toBeEnabled();
+  },
+};
+
+/** What TAs and instructors get: the same numbers, and no buttons. */
 export const OnlyLooking: Story = {
-  args: { mayChange: false, overview: { ...overview, counts: "off" } },
+  args: { access: "none", overview: { ...overview, counts: "off" } },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.queryByRole("button", { name: /Turn|Add|Change/ })).toBeNull();

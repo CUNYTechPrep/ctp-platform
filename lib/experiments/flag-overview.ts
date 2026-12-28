@@ -12,9 +12,10 @@ import { daysUntil, mayMakeUp } from "../platform/read";
 import { ROLES, rolesOf } from "../roles";
 import type { Rollout } from "./flag-rollout";
 import { flagAppliesTo } from "./flags";
+import { LOCKED_FLAGS } from "./locked-flags";
 
 export type FlagMove = { at: Date; from: Rollout; to: Rollout };
-export type FlagSeen = { key: string; description: string; rollout: Rollout; updatedAt: Date; /** How many people have it now. */ reaches: number; uses: FlagUse[]; /** The newest first. */ moves: FlagMove[] };
+export type FlagSeen = { key: string; description: string; /** Protected code uses it, so only staff with the permission change it. */ locked: boolean; rollout: Rollout; updatedAt: Date; /** How many people have it now. */ reaches: number; uses: FlagUse[]; /** The newest first. */ moves: FlagMove[] };
 export type FlagOverview = { flags: FlagSeen[]; /** Everyone with an open account. */ people: number; counts: "ok" | "sample" | "off" | "unavailable"; allDays: string[] };
 
 const rollout = z.object({ enabled: z.boolean(), percent: z.number(), roles: z.array(z.enum(ROLES)) });
@@ -36,6 +37,7 @@ export async function loadFlags(db: Db, env: RuntimeEnv, days: DashboardDays, no
       return {
         key,
         description,
+        locked: LOCKED_FLAGS.includes(key),
         rollout: { enabled, percent: rolloutPercent, roles },
         updatedAt,
         reaches: has.filter(Boolean).length,

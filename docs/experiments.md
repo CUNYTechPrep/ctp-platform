@@ -3,7 +3,7 @@
 The platform data teams can run any experiment they design on the platform: A/B tests,
 A/B/n tests with uneven weights, parameter tests where each variant carries
 settings, holdouts, and staged ramps. Feature flags are the simpler tool: a
-switch staff can turn on or off, for everyone or a share of people, without a
+switch fellows and staff can turn on or off, for everyone or a share of people, without a
 deploy.
 
 | Need | Use |
@@ -104,14 +104,27 @@ if (await isFlagEnabled(db, "showcase_new_layout", { personId: user?.id, roles: 
 - A flag that doesn't exist is off, so code can ship before the flag row.
 - Logged-out visitors get a flag only at 100% with no role filter.
 - `/platform/flags` shows every flag: who gets it, how many people that is now, how often it was checked, and the days its rollout changed.
-  Everyone who can open the dashboard sees that. Changing one takes `flags.manage`, which Admins have and can add to one person.
-- **To add your own:** use it in the code, and ask someone with that permission to press **Add a flag** with the same name, on staging and
+  Everyone who can open the dashboard sees that.
+- **Fellows control every flag,** not only their own team's. Know what one does before you change it. TAs and instructors only look.
+- **A locked flag** is one that protected code goes by. It takes `flags.manage`, which Admins have and can add to one person. See [Locked flags](#locked-flags).
+- **To add your own:** use it in the code, and press **Add a flag** with the same name, on staging and
   later on production. It starts off. Each site has its own flags.
 - **Turn off** is one press. Turning one on asks for whom, and asks again before it's for everyone. Each change is in the audit log.
 - `isFlagEnabled` counts each check as on or off in Cloudflare, by the name of the flag and never for whom. `flagAppliesTo` counts nothing.
 - Take the flag out of the code once everyone has it. Its row stays, and does nothing.
 - `pnpm db:seed` adds one that's made up, `practice_new_welcome`. Nothing uses it.
 - `analytics.feature_flags` shows the platform data teams each flag's state.
+
+### Locked flags
+
+A flag in protected code ([protected-code.md](protected-code.md)) could turn off something that Ryan approved. So:
+
+1. The PR that uses it there adds its name to `lib/experiments/locked-flags.ts`. Write the name out in the call too
+2. A test fails when a flag in a protected file isn't on that list
+3. The list needs Ryan's review like the rest of the PR. Merging it locks the flag
+
+The page shows it as **Locked**, and the server refuses a change from anyone without the permission. The test goes by file. When an open page asks for a flag and
+then calls something protected, nothing finds it, so add the name by hand.
 
 ## Code
 
@@ -121,5 +134,6 @@ if (await isFlagEnabled(db, "showcase_new_layout", { personId: user?.id, roles: 
 | `lib/experiments/assign.ts` | `decideVariant` (pure), `getAssignment`, `assignWith`, `logExposure` |
 | `lib/experiments/flags.ts` | `isFlagEnabled`, `flagAppliesTo` (pure) |
 | `lib/experiments/flag-rollout.ts`, `flag-changes.ts`, `flag-overview.ts` | What a rollout says and may be, changing one, and what `/platform/flags` shows |
+| `lib/experiments/locked-flags.ts`, `lib/platform/flag-access.ts` | The flags only staff change, and who may change which |
 | `lib/experiments/bucket.ts` | Stable hashing and weighted picks |
 | `prisma/migrations/20261221200000_experiments` | `feature_flags`, `experiment_assignments` and their analytics views |
