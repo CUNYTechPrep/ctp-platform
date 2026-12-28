@@ -229,7 +229,7 @@ it("lists who moved up only when they show it, with a profile that members can o
 
 it("writes down when a level went up, and forgets it when it goes down", async () => {
   const change = (from: 1 | 2 | 3, to: 1 | 2 | 3) => changeBadge(db, { actorId: ids.Mentor!, userId: ids.Cy!, change: { kind: "LEVEL", from, to } });
-  const at = async () => (await db.badge.findFirst({ where: { userId: ids.Cy!, kind: "LEVEL" } }))?.levelAt ?? null;
+  const at = async () => (await db.badge.findFirst({ where: { userId: ids.Cy!, kind: "LEVEL" }, select: { levelAt: true } }))?.levelAt ?? null;
   await change(1, 3);
   expect(await at()).toBeInstanceOf(Date);
   await change(3, 2);
