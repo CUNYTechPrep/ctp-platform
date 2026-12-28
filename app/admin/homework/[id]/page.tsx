@@ -7,6 +7,7 @@ import { PageHeader } from "@/components/ctp/page-header";
 import { Answer } from "@/components/homework/answer";
 import { AppMap } from "@/components/homework/app-map";
 import { InlineCode } from "@/components/homework/inline-code";
+import { DataAndPackages } from "@/components/homework/data-and-packages";
 import { ProblemText } from "@/components/homework/problem-text";
 import { PublishButton } from "@/components/homework/publish-button";
 import { QuizControl } from "@/components/homework/quiz-control";
@@ -44,6 +45,7 @@ export default async function AdminHomeworkPreviewPage({ params }: { params: Pro
       <div className="grid gap-8 lg:grid-cols-[2fr_3fr]">
         <div className="grid min-w-0 content-start gap-6">
           <ProblemText>{version.prompt}</ProblemText>
+          <DataAndPackages itemId={version.itemId} versionId={version.versionId} files={version.dataFiles} packages={version.packages} hasCode={code !== null} />
           {version.appMap && <AppMap map={version.appMap} />}
           {solution && (solution.solution || !version.questions) && <SolutionBox {...solution} />}
         </div>
@@ -64,7 +66,7 @@ export default async function AdminHomeworkPreviewPage({ params }: { params: Pro
               repo={version.kind === "REPO"}
               questions={version.questions && { questions: version.questions, replies: {}, results: null, testsFolded: false, staffKey }}
               entry={version.kind === "ENTRY" ? { claims: NO_CLAIMS, before: [], helpers: [] } : null}
-              code={code && { drafts: code.starters, tests: code.tests, language: code.language, testsFolded: false }}
+              code={code && { drafts: code.starters, languages: code.languages, tests: code.tests, language: code.language, testsFolded: false }}
               interview={null}
               hints={null}
               toClaude={false}

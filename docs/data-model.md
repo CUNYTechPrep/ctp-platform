@@ -53,6 +53,7 @@ erDiagram
   homework_versions ||--o{ homework_publications : "is out in"
   sections ||--o{ homework_publications : "has"
   homework_versions ||--o{ test_cases : "is checked by"
+  homework_versions ||--o{ homework_data_files : "comes with"
   homework_versions ||--o| homework_staff_notes : "staff only"
   homework_versions ||--o| homework_solutions : "solved by"
   homework_versions ||--o| homework_answer_keys : "answered by"
@@ -123,6 +124,7 @@ erDiagram
 | `partner_cohorts` | Which EPL partners work with which cohorts. It decides whose names a partner sees, so only the Cohorts page writes it. See [cohorts.md](cohorts.md). |
 | `sections`, `section_members`, `class_sessions` | A class group of a semester and a track, who is in it and as what (fellow, TA, instructor), which fellows are on interview prep, and when it meets. See [homework.md](homework.md). |
 | `homework_items`, `homework_versions`, `starter_codes`, `test_cases` | One thing to do in a week of a semester, and what it says. Text changes make a new version. `opensAfterId` holds Part 2 back until a fellow's own Part 1 is turned in. |
+| `homework_data_files` | The datasets of a version, as text. Read through `lib/homework/data-files.ts`, for whoever sees the problem. See [homework.md](homework.md#data-science). |
 | `homework_answer_keys` | The right answers to a set of questions. Only read through `lib/homework/question-keys.ts`, which says who sees them and when. |
 | `quiz_closings` | When a quiz was closed in a section. |
 | `homework_solutions` | How a version can be solved. Only TAs and instructors see it, through `lib/homework/solutions.ts`. |

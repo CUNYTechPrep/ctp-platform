@@ -10,7 +10,8 @@ import { parseProblems } from "@/lib/homework/problem-files";
 
 export const dynamic = "force-dynamic";
 
-const MAX_BYTES = 2 * 1024 * 1024;
+/** A whole semester with its datasets. */
+const MAX_BYTES = 8 * 1024 * 1024;
 
 const bodySchema = z.object({
   problems: z.array(z.object({ folder: z.string().max(200), files: z.record(z.string(), z.string()) })).min(1).max(100),
@@ -29,7 +30,7 @@ export async function POST(request: Request) {
   if (!timingSafeEqual(digest(given), digest(token))) return errorResponse(401, "unauthenticated", "The import token is missing or wrong.");
 
   const bytes = await readBodyLimited(request, MAX_BYTES);
-  if (!bytes) return errorResponse(413, "too_large", "Send at most 2 MB at a time.");
+  if (!bytes) return errorResponse(413, "too_large", "Send at most 8 MB at a time.");
   let json: unknown;
   try {
     json = JSON.parse(new TextDecoder().decode(bytes));

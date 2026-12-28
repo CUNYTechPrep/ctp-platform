@@ -6,7 +6,7 @@ import type { ExcuseStatus, SubmissionStatus } from "../../generated/prisma/enum
 import type { Db } from "../auth/store";
 import { notDroppedFrom, stillHere } from "../cohorts/dropped";
 import { canViewProfile } from "../profiles/visibility";
-import type { RunnerLanguage, RunnerTests } from "../runner/protocol";
+import { RUNNER_LANGUAGES, type RunnerLanguage, type RunnerTests } from "../runner/protocol";
 import type { HomeworkPlace } from "./access";
 import type { DesignAnswer } from "./design-answers";
 import type { Diagram } from "./diagram";
@@ -155,7 +155,9 @@ export type Problem = {
   diagrams: DiagramPiecesName;
   due: Date | null;
   /** Null for writing. */
-  code: { starters: Record<RunnerLanguage, string>; tests: RunnerTests; language: RunnerLanguage } | null;
+  code: { starters: Record<RunnerLanguage, string>; /** The ones it's in. The others have no text. */ languages: RunnerLanguage[]; tests: RunnerTests; language: RunnerLanguage } | null;
+  packages: string[];
+  dataFiles: DataFileToRead[];
   work: ProblemWork | null;
   excuse: Excuse | null;
   quiz: boolean;
@@ -171,6 +173,9 @@ export type Problem = {
   entries: Entry[];
 };
 
+/** What the page says of a dataset. The download is app/api/homework/items/[id]/data/[name]. */
+export type DataFileToRead = { name: string; bytes: number };
+
 /** What a page shows of a version. Used by the fellow's page and the instructor's preview, so the two can't differ. */
 export const versionSelect = {
   id: true,
@@ -178,6 +183,8 @@ export const versionSelect = {
   prompt: true,
   appMap: true,
   testParams: true,
+  packages: true,
+  dataFiles: { orderBy: { name: "asc" }, select: { name: true, bytes: true } },
   questions: true,
   starters: { select: { language: true, functionName: true, code: true } },
   testCases: { orderBy: { position: "asc" }, select: { name: true, note: true, input: true, expected: true } },
@@ -187,17 +194,19 @@ type VersionRow = Prisma.HomeworkVersionGetPayload<{ select: typeof versionSelec
 
 export function toProblemCode(version: VersionRow, language: RunnerLanguage): Problem["code"] {
   const starter = (wanted: RunnerLanguage) => version.starters.find((row) => toRunner(row.language) === wanted);
+  const languages = RUNNER_LANGUAGES.filter(starter);
+  if (languages.length === 0) return null;
   const [typescript, python] = [starter("typescript"), starter("python")];
-  if (!typescript || !python) return null;
   type Test = RunnerTests["tests"][number];
   return {
-    starters: { typescript: typescript.code, python: python.code },
+    starters: { typescript: typescript?.code ?? "", python: python?.code ?? "" },
+    languages,
     tests: {
-      function: { typescript: typescript.functionName, python: python.functionName },
+      function: { typescript: typescript?.functionName ?? "", python: python?.functionName ?? "" },
       params: version.testParams,
       tests: version.testCases.map((test) => ({ name: test.name, note: test.note || undefined, input: test.input as Test["input"], expected: (test.expected as { value: Test["expected"] }).value })),
     },
-    language,
+    language: languages.includes(language) ? language : languages[0]!,
   };
 }
 
@@ -284,6 +293,8 @@ export async function loadProblem(db: Db, place: HomeworkPlace, userId: string, 
     hintsOn: (out.get(item.id)?.newest ?? version).hintsOn,
     diagrams: item.diagrams,
     due,
+    packages: version.packages,
+    dataFiles: version.dataFiles,
     code: toProblemCode(version, language ? toRunner(language) : "typescript"),
     excuse: item.excuses[0] ?? null,
     shared: submission?.shareFlag ? { note: submission.shareFlag.note } : null,

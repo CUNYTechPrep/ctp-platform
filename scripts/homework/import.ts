@@ -1,9 +1,10 @@
 // Checks a folder of homework problems, and sends it to the platform when asked:
 //
-//   pnpm homework:import ../homework-problems                     only checks
+//   pnpm homework:import ../a-semesters-repo                      only checks
 //   HOMEWORK_IMPORT_URL=https://... HOMEWORK_IMPORT_TOKEN=... \
-//     pnpm homework:import ../homework-problems --send            saves drafts
+//     pnpm homework:import ../a-semesters-repo --send            saves drafts
 //
+// A repo for one semester says which one in homework.json at its top (docs/homework.md).
 // Folders without a problem.md are skipped, so a half-written week can wait.
 // Solutions run against the tests here, because the platform never runs code. Then they go along, for TAs and instructors only.
 
@@ -26,7 +27,12 @@ const args = process.argv.slice(2);
 const root = args.find((arg) => !arg.startsWith("--"));
 if (!root) stop({ "homework:import": ["Say which folder to read, for example examples/homework."] });
 
-const folders = readProblemFolders(resolve(root));
+let folders: ReturnType<typeof readProblemFolders>;
+try {
+  folders = readProblemFolders(resolve(root));
+} catch (error) {
+  stop({ [root]: [(error as Error).message] });
+}
 if (folders.length === 0) stop({ [root]: ["No folder here has a problem.md."] });
 const parsed = parseProblems(folders);
 if (!parsed.ok) stop(parsed.errors);
