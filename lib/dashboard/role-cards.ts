@@ -14,7 +14,7 @@ const HELP = { href: "/docs", text: "Help pages" };
 const NO_SECTION = "You're not in a section right now. Its homework and fellows are here once you are.";
 
 const CARDS: Record<Role, Omit<RoleCard, "key" | "title">> = {
-  FELLOW: { about: "Every week's homework, and how things work.", links: [{ href: "/homework", text: "Homework" }, HELP] },
+  FELLOW: { about: "Every week's homework, and how things work.", links: [{ href: "/homework", text: "Homework" }, { href: "/platform", text: "Platform dashboard" }, HELP] },
   STAFF: {
     about: "Look after accounts, invitations and AI use.",
     links: [

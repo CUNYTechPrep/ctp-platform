@@ -1,10 +1,10 @@
 # The platform dashboard
 
-`/admin/platform` shows what's failing, what's slow and what's being used, for the whole platform and for each feature.
+`/platform` shows what's failing, what's slow and what's being used, for the whole platform and for each feature.
 It goes beside Cloudflare's own dashboard, which has each error, the logs and the servers ([observability.md](observability.md)).
 
-- **Who sees it:** `platform.view`. Admins have it, and an Admin can add it to one person on staff ([permissions.md](permissions.md))
-- **Counts only.** Never a name, an email, or what one person did
+- **Who sees it:** every fellow, because any of them can help with DevOps. Not one who was dropped. On staff it takes `platform.view`: Admins have it, and an Admin can add it to one person ([permissions.md](permissions.md)). `lib/platform/access.ts` decides
+- **Counts only.** Never a name, an email, or what one person did. Every fellow reads your cards, so this goes for them too
 
 ## Add your feature
 
@@ -26,9 +26,9 @@ export default defineFeature({
 });
 ```
 
-Your cards are on the general page, under your feature's name. Open `/admin/platform` with `pnpm dev` to see them.
+Your cards are on the general page, under your feature's name. Open `/platform` with `pnpm dev` to see them.
 
-**For a page of your own,** add `view`. It's in the menu, at `/admin/platform/<name of your file>`, and any component can be in it:
+**For a page of your own,** add `view`. It's in the menu, at `/platform/<name of your file>`, and any component can be in it:
 
 ```tsx
   view: async (read) => {

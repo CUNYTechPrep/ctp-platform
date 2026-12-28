@@ -18,7 +18,7 @@ export type Feature = {
   name: string;
   /** On the general page, under the name. */
   cards?: Card[];
-  /** A page of its own, at /admin/platform/<name of the file>. Read everything in it, and give components what they show. */
+  /** A page of its own, at /platform/<name of the file>. Read everything in it, and give components what they show. */
   view?: (read: Read) => Promise<ReactNode>;
 };
 

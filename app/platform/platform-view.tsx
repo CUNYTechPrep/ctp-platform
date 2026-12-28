@@ -21,7 +21,7 @@ function CardGroup({ title, href, cards }: Group): ReactNode {
 }
 
 /** What's failing, slow and used, and then the cards of each feature. */
-export function PlatformView({ groups }: { groups: readonly Group[] }) {
+export function PlatformView({ groups, cloudflare = false }: { groups: readonly Group[]; /** For whoever may have an account there. */ cloudflare?: boolean }) {
   const sample = groups.some(({ cards }) => cards.some(({ result }) => result.state === "ok" && result.sample));
   return (
     <>
@@ -31,10 +31,12 @@ export function PlatformView({ groups }: { groups: readonly Group[] }) {
         </Alert>
       )}
       {groups.map((group) => <CardGroup key={group.title} {...group} />)}
-      <p className="text-muted-foreground">
-        For one error, one request, and how the servers do, open{" "}
-        <a href="https://dash.cloudflare.com/?to=/:account/workers-and-pages" className="font-medium underline underline-offset-4">Cloudflare&apos;s dashboard</a>.
-      </p>
+      {cloudflare && (
+        <p className="text-muted-foreground">
+          For one error, one request, and how the servers do, open{" "}
+          <a href="https://dash.cloudflare.com/?to=/:account/workers-and-pages" className="font-medium underline underline-offset-4">Cloudflare&apos;s dashboard</a>.
+        </p>
+      )}
     </>
   );
 }

@@ -59,7 +59,7 @@ const SECTIONS = [
     icon: ReceiptText,
   },
   {
-    href: "/admin/platform",
+    href: "/platform",
     needs: ["platform.view"],
     title: "Platform",
     body: "What's failing, what's slow and what's being used, for the whole platform and for each feature.",
