@@ -1,0 +1,88 @@
+// Who has which role on a team, each sprint of the semester. The people on the team pick it, and nobody else opens the page. Server only.
+
+import type { Db } from "../auth/store";
+import { writeAudit } from "../admin/write-audit";
+import { notDroppedFrom } from "../cohorts/dropped";
+import { currentWeek } from "../homework/weeks";
+import { SEMESTER_NAME, semesterName } from "../semesters";
+import { onTeam, type Place } from "./access";
+import { sprintWeeks } from "./board";
+import type { RolePick } from "./role-pick";
+import { classesOf } from "./service";
+import { TEAM_BADGES, type TeamBadgeSet } from "./sets";
+
+const NO_NAME = "Someone without a name";
+
+/** `member` is their stay on the team, so the page has no account ids. */
+export type RoleMember = { member: string; name: string; you: boolean };
+export type RoleHolder = { /** Null once they aren't on the team anymore. */ member: string | null; name: string };
+export type RoleSprint = { sprint: number; weeks: number[]; is: "over" | "now" | "ahead"; /** By the id of the role. */ holders: Record<string, RoleHolder> };
+export type TeamRoles = { id: string; name: string; cohort: string; roles: TeamBadgeSet["roles"]; people: RoleMember[]; sprints: RoleSprint[] };
+
+/** Over from the start of its last class, when the team shows its work. */
+async function sprintsNow(db: Db, place: Place, now: Date) {
+  const { sprints } = TEAM_BADGES[place.track]!;
+  const classes = await classesOf(db, place);
+  const week = currentWeek(classes, now);
+  return Array.from({ length: sprints.count }, (_, at) => at + 1).map((sprint) => {
+    const weeks = sprintWeeks(sprints, sprint);
+    const last = classes.find((one) => one.week === weeks.at(-1))?.startsAt;
+    const over = last !== undefined && last <= now;
+    return { sprint, weeks, is: over ? ("over" as const) : week !== null && weeks.includes(week) ? ("now" as const) : ("ahead" as const) };
+  });
+}
+
+/** Who can be picked: the people on the team now, without anyone who was dropped or whose account is closed. */
+const here = (cohortId: string) => ({ leftAt: null, user: { AND: [{ status: "ACTIVE" as const }, notDroppedFrom(cohortId)] } });
+
+/** The roles of every team someone is on now. */
+export async function loadTeamRoles(db: Db, userId: string, now: Date): Promise<TeamRoles[]> {
+  const teams = await db.team.findMany({ where: onTeam(userId, now), orderBy: { name: "asc" }, select: { id: true, name: true, track: true, semesterId: true, cohortId: true, semester: { select: SEMESTER_NAME }, roles: { select: { sprint: true, role: true, userId: true, user: { select: { name: true } } } } } });
+  return Promise.all(
+    teams.map(async ({ id, name, track, semesterId, cohortId, semester, roles }) => {
+      const [members, sprints] = await Promise.all([db.teamMember.findMany({ where: { teamId: id, ...here(cohortId) }, orderBy: { user: { name: "asc" } }, select: { id: true, userId: true, user: { select: { name: true } } } }), sprintsNow(db, { semesterId, track }, now)]);
+      const holderOf = (one: (typeof roles)[number]): RoleHolder => ({ member: members.find((member) => member.userId === one.userId)?.id ?? null, name: one.user.name.trim() || NO_NAME });
+      return {
+        id,
+        name,
+        cohort: semesterName(semester),
+        roles: TEAM_BADGES[track]!.roles,
+        people: members.map((one) => ({ member: one.id, name: one.user.name.trim() || NO_NAME, you: one.userId === userId })),
+        sprints: sprints.map((one) => ({ ...one, holders: Object.fromEntries(roles.filter(({ sprint }) => sprint === one.sprint).map((row) => [row.role, holderOf(row)])) })),
+      };
+    }),
+  );
+}
+
+export type PickResult = { ok: true } | { ok: false; status: 404 | 409; message: string };
+const no = (status: 404 | 409, message: string) => ({ ok: false, status, message }) as const;
+const CHANGED = no(409, "Someone on your team changed this meanwhile. The page shows the latest now.");
+
+/** Picks who has a role, or nobody. Whoever asks has to be on the team now. */
+export async function pickRole(db: Db, { actorId, teamId, sprint, role, member, seen }: RolePick & { actorId: string }, now = new Date()): Promise<PickResult> {
+  const team = await db.team.findFirst({ where: { AND: [{ id: teamId }, onTeam(actorId, now)] }, select: { name: true, track: true, semesterId: true, cohortId: true } });
+  if (!team) return no(404, "You aren't on that team now.");
+  const when = TEAM_BADGES[team.track]!.roles.some(({ id }) => id === role) ? (await sprintsNow(db, team, now)).find((one) => one.sprint === sprint) : undefined;
+  if (!when) return no(404, "There's no such role or sprint.");
+
+  return db.$transaction(async (tx): Promise<PickResult> => {
+    // Two people on the team can pick at once. The second one waits here, and then sees what the first did.
+    await tx.$queryRaw`SELECT "id" FROM "teams" WHERE "id" = ${teamId} FOR UPDATE`;
+    // They could have left while this waited.
+    if ((await tx.teamMember.count({ where: { teamId, userId: actorId, ...here(team.cohortId) } })) === 0) return no(404, "You aren't on that team now.");
+    const where = { teamId_sprint_role: { teamId, sprint, role } };
+    const before = await tx.teamRole.findUnique({ where, select: { userId: true } });
+    const members = await tx.teamMember.findMany({ where: { teamId, ...here(team.cohortId) }, select: { id: true, userId: true } });
+    const had = before ? (members.find(({ userId }) => userId === before.userId)?.id ?? "left") : null;
+    if (had !== seen) return CHANGED;
+    if (when.is === "over" && before) return no(409, "That sprint is over, so who had the role stays.");
+    const next = member === null ? null : members.find(({ id }) => id === member);
+    if (next === undefined) return no(409, "They aren't on the team anymore. The page shows who is now.");
+    if ((next?.userId ?? null) === (before?.userId ?? null)) return { ok: true };
+
+    if (next) await tx.teamRole.upsert({ where, update: { userId: next.userId }, create: { teamId, sprint, role, userId: next.userId } });
+    else await tx.teamRole.delete({ where });
+    await writeAudit(tx, { actorId, action: next ? "team.role_picked" : "team.role_cleared", targetType: "user", targetId: next?.userId ?? before!.userId, metadata: { teamId, team: team.name, role, sprint } });
+    return { ok: true };
+  });
+}

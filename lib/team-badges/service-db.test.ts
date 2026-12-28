@@ -18,6 +18,7 @@ import { parseProblems } from "../homework/problem-files";
 import { publishVersion } from "../homework/publish";
 import { saveSections, sectionsSchema } from "../homework/sections";
 import { boardPlaces, isOnTeam } from "./access";
+import { loadTeamRoles, pickRole } from "./roles";
 import { loadBoard, loadOwnTeams } from "./service";
 
 const url = process.env.DATABASE_URL;
@@ -152,6 +153,52 @@ it("opens the board for the track's fellows, its TAs and instructors, and staff"
   } finally {
     await db.cohort.update({ where: { id: cohortId! }, data: { endsOn: null } });
   }
+});
+
+const roles = async (name: string, at = now) => (await loadTeamRoles(db, ids[name]!, at))[0];
+const memberOf = async (name: string, teamId = owls!) => (await db.teamMember.findFirstOrThrow({ where: { teamId, userId: ids[name]! } })).id;
+const pick = (name: string, more: { member?: string | null; seen?: string | null; sprint?: number; role?: string; teamId?: string }, at = now) => pickRole(db, { actorId: ids[name]!, teamId: owls!, sprint: 1, role: "TPM", member: null, seen: null, ...more }, at);
+
+it("lets the people on a team pick who has a role, and nobody else", async () => {
+  const [ana, bo] = [await memberOf("Ana"), await memberOf("Bo")];
+  expect(await pick("Ana", { member: bo })).toEqual({ ok: true });
+  expect((await roles("Bo"))!.sprints.map(({ sprint, weeks, is, holders }) => [sprint, weeks, is, holders])).toEqual([[1, [3, 4], "ahead", { TPM: { member: bo, name: `Bo ${RUN}` } }], [2, [5, 6], "ahead", {}], [3, [7, 8], "ahead", {}], [4, [9, 10], "ahead", {}]]);
+  // Someone of another track, a TA and a mentor have no page, and can't pick for a team by its id.
+  for (const name of ["Dee", "Helper", "Mentor"]) expect([await roles(name), await pick(name, { member: ana, seen: bo })], name).toMatchObject([undefined, { ok: false, status: 404 }]);
+  // Only someone on this team, for a role and a sprint that there are.
+  expect(await pick("Ana", { sprint: 2, member: "someone" })).toMatchObject({ ok: false, status: 409 });
+  for (const wrong of [{ sprint: 5 }, { role: "BOSS" }]) expect(await pick("Ana", { member: ana, ...wrong })).toMatchObject({ ok: false, status: 404 });
+  // The page has no account ids and no email.
+  expect(JSON.stringify(await roles("Ana"))).not.toMatch(new RegExp(`@|${ids.Ana}|${ids.Bo}`));
+});
+
+it("never writes over a pick that someone hasn't seen", async () => {
+  const [ana, bo] = [await memberOf("Ana"), await memberOf("Bo")];
+  const both = await Promise.all([pick("Ana", { member: ana }), pick("Bo", { member: bo })]);
+  expect(both.map(({ ok }) => ok).sort()).toEqual([false, true]);
+  const has = (await roles("Ana"))!.sprints[0]!.holders.TPM!.member;
+  expect(await pick("Ana", { member: null, seen: has })).toEqual({ ok: true });
+  expect((await roles("Ana"))!.sprints[0]!.holders).toEqual({});
+  const log = await db.auditLog.findMany({ where: { actorId: { in: [ids.Ana!, ids.Bo!] }, action: { startsWith: "team.role" } }, orderBy: { createdAt: "desc" }, take: 2, select: { action: true, metadata: true } });
+  expect(log).toEqual(["team.role_cleared", "team.role_picked"].map((action) => ({ action, metadata: { teamId: owls, team: "Owls", role: "TPM", sprint: 1 } })));
+});
+
+it("keeps a pick once the sprint is over, and takes one that was missing", async () => {
+  const [ana, bo] = [await memberOf("Ana"), await memberOf("Bo")];
+  await pick("Ana", { member: ana });
+  const over = day("2093-03-28");
+  expect((await roles("Ana", over))!.sprints.map(({ is }) => is)).toEqual(["over", "now", "ahead", "ahead"]);
+  expect(await pick("Ana", { member: bo, seen: ana }, over)).toMatchObject({ ok: false, status: 409, message: "That sprint is over, so who had the role stays." });
+  expect(await pick("Ana", { role: "DEVOPS", member: bo }, over)).toEqual({ ok: true });
+});
+
+it("says who had a role after they left, and lets the team pick again", async () => {
+  const [ana, bo] = [await memberOf("Ana"), await memberOf("Bo")];
+  await pick("Ana", { member: bo });
+  await db.teamMember.update({ where: { id: bo }, data: { leftAt: now } });
+  expect((await roles("Ana"))!).toMatchObject({ people: [{ member: ana, you: true }], sprints: [{ holders: { TPM: { member: null, name: `Bo ${RUN}` } } }, {}, {}, {}] });
+  expect(await pick("Bo", { member: ana, seen: "left" })).toMatchObject({ ok: false, status: 404 });
+  expect(await pick("Ana", { member: ana, seen: "left" })).toEqual({ ok: true });
 });
 
 it("shows the newest sprint with badges, or the one that's asked for", async () => {

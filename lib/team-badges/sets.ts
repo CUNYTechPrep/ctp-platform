@@ -1,6 +1,7 @@
 // The badges a team can earn, by track. A track without a set here has no team badges and no pages about them, and another
 // track can have its own names, pictures and sprints without a change to the pages. Pure.
 
+import { ROLE_BADGES, roleBadgeLabel } from "../badges/badges";
 import { TRACKS, type TrackName } from "../permissions";
 
 export type TeamBadgeKind = {
@@ -20,6 +21,8 @@ export type TeamBadgeSet = {
   kinds: readonly TeamBadgeKind[];
   /** The board starts fresh each sprint: `count` of them, each `weeks` long, from week `first`. A badge of another week is in none. */
   sprints: { first: number; weeks: number; count: number };
+  /** The roles that someone on the team has each sprint. The id is kept with each pick, so it never changes. */
+  roles: readonly { id: string; name: string }[];
 };
 
 export const HOMEWORK = "HOMEWORK";
@@ -32,6 +35,7 @@ export const TEAM_BADGES: Partial<Record<TrackName, TeamBadgeSet>> = {
       { id: HOMEWORK, name: "Homework", plural: "Homework", picture: "/badges/homework.webp", about: "Everyone on the team is done with the week's homework.", streak: "/badges/streak.webp" },
     ],
     sprints: { first: 3, weeks: 2, count: 4 },
+    roles: ROLE_BADGES.map((id) => ({ id, name: roleBadgeLabel(id) })),
   },
 };
 
