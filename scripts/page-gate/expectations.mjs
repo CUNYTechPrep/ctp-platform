@@ -85,7 +85,7 @@ export const PAGES = {
   "/me/teams": { variants: [{ name: "every team's badges", path: "/me/teams", matrix: ALL_COMBOS, expect: { ...FELLOW_ONLY_PART, staff: page() } }] },
   "/me/teams/recap": { variants: [{ name: "the recap of a sprint", path: "/me/teams/recap", matrix: ["desktop-light", "mobile-dark"], expect: { ...FELLOW_ONLY_PART, staff: page() } }] },
   // Badges had a page of their own before.
-  "/me/badges": { variants: [{ name: "the old badges page", path: "/me/badges", expect: everyone(redirect("/me/advancement")) }] },
+  "/me/badges": { variants: [{ name: "the old badges page", path: "/me/badges", expect: { ...everyone(redirect("/me/advancement")), "signed-out": redirect("/sign-in") } }] },
   // The gate has no router, so nobody can make a key: the page for a new one goes back to the list, which says so.
   "/me/keys": { variants: [{ name: "my keys", path: "/me/keys", matrix: ALL_COMBOS, expect: { ...FELLOW_ONLY_PART, staff: page() } }] },
   "/me/keys/new": { variants: [{ name: "a new key", path: "/me/keys/new", expect: { ...FELLOW_ONLY_PART, fellow: redirect("/me/keys"), staff: redirect("/me/keys") } }] },
