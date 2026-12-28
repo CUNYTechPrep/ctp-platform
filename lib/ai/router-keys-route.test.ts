@@ -24,7 +24,13 @@ const first: ModelKey = { id: "0000000a", name: "models-1", can: ["generate", "s
 const list = (...models: ModelKey[]): CodeUse => ({ state: "ok", sharing: true, keys: [], models });
 const move = (more: object = { told: ["speak"] }) => POST(new Request("https://platform.example/api/admin/router-keys", { method: "POST", body: JSON.stringify({ routerId: first.id, kind: "MODELS", userId: "ben", ...more }) }));
 
-beforeEach(() => link.mockReset().mockResolvedValue({ ok: true }));
+// Like the real one, it asks what staff have to read when it moves the key.
+beforeEach(() =>
+  link.mockReset().mockImplementation(async (_: unknown, { notice }: { notice?: (tx: unknown) => Promise<object | null> }) => {
+    const more = await notice?.({});
+    return more ? { ok: false, status: 409, ...more } : { ok: true };
+  }),
+);
 
 it("goes by what the router says now", async () => {
   // They made a second key a moment ago, and it shares the limits of the first.
@@ -45,9 +51,8 @@ it("says first what the key works for that they may not use", async () => {
   [uses.kept, uses.now] = [{ state: "unavailable" }, list(first)];
   const response = await move({});
   expect(response.status).toBe(409);
-  expect(await response.json()).toMatchObject({ beyond: ["speak"], message: expect.stringContaining("Speech") });
-  expect(link).not.toHaveBeenCalled();
+  expect(await response.json()).toMatchObject({ error: "conflict", beyond: ["speak"], message: expect.stringContaining("Speech") });
   expect((await move({ told: ["not a model"] })).status).toBe(422);
   expect((await move()).status).toBe(200);
-  expect(link).toHaveBeenCalledWith(expect.anything(), { actorId: "me", routerId: first.id, kind: "MODELS", userId: "ben" });
+  expect(link).toHaveBeenCalledWith(expect.anything(), { actorId: "me", routerId: first.id, kind: "MODELS", userId: "ben", notice: expect.any(Function) });
 });

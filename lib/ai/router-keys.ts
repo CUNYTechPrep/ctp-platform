@@ -32,7 +32,9 @@ export const teamKeySchema = z.strictObject({ id, environment: z.enum(KEY_ENVIRO
 export const linkKeySchema = z.object({ routerId: routerIdSchema, kind: z.enum(KEY_KINDS), userId: id.nullable(), team: teamKeySchema.optional(), /** What they read that the key works for, and its next owner may not use. */ told: z.array(z.enum(MODELS as [ModelName, ...ModelName[]])).max(MODELS.length).default([]) }).refine(({ userId, team }) => !team || userId === null);
 
 export type Refusal = { ok: false; status: 404 | 409; message: string };
-export type LinkResult = { ok: true } | Refusal;
+/** What staff have to read before a key goes to someone else, from linkNotice() in model-grants.ts. */
+type Notice = { message: string; beyond: ModelName[] };
+export type LinkResult = { ok: true } | (Refusal & Partial<Notice>);
 
 /** The router's ids of someone's keys. The page checks who's asking. */
 export async function keysOf(db: Db, userId: string): Promise<{ routerId: string; kind: KeyKind; name: string | null }[]> {
@@ -116,7 +118,7 @@ export async function sharedRefusal(db: Db, { routerId, userId, team }: Pick<z.i
 }
 
 /** Gives a key to a person or a team, moves it to another one, or with neither takes it off whoever has it. */
-export async function linkKey(db: Db, { actorId, routerId, kind, userId, team: asked = null, own }: { actorId: string; routerId: string; kind: KeyKind; userId: string | null; team?: z.infer<typeof teamKeySchema> | null; /** For a key they made themselves: its name, and whether they still may. */ own?: { name: string; refusal: (tx: Prisma.TransactionClient) => Promise<Refusal | null> } }): Promise<LinkResult> {
+export async function linkKey(db: Db, { actorId, routerId, kind, userId, team: asked = null, own, notice }: { actorId: string; routerId: string; kind: KeyKind; userId: string | null; team?: z.infer<typeof teamKeySchema> | null; /** For a key they made themselves: its name, and whether they still may. */ own?: { name: string; refusal: (tx: Prisma.TransactionClient) => Promise<Refusal | null> }; /** Asked in the same step as the move, because what the next owner may use can change until then. */ notice?: (tx: Prisma.TransactionClient) => Promise<Notice | null> }): Promise<LinkResult> {
   return db.$transaction(async (tx): Promise<LinkResult> => {
     // Two people can press the button at once. The second waits here, and then sees what the first did.
     await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext('router_keys'))::text`;
@@ -145,6 +147,8 @@ export async function linkKey(db: Db, { actorId, routerId, kind, userId, team: a
     const owned = taken ? await ownedAccountOf(tx, routerId) : null;
     if (owned?.staff && owned.staff !== actorId) return { ok: false, status: 409, message: "This key uses the model backend of someone on staff. They have to take it off their backend first." };
     if (owned && !owned.staff && (team ? await isTeamOffCohort(tx, owned.backend, team.id) : userId && (await isOffCohort(tx, owned.backend, userId)))) return { ok: false, status: 409, message: `This key uses the backend of an EPL partner, and this ${team ? "team" : "fellow"} isn't in one of their cohorts. On the Model backends page, give the key back to the usual backends first.` };
+    const more = taken && notice ? await notice(tx) : null;
+    if (more) return { ok: false, status: 409, ...more };
     // The same key keeps its id when it moves to someone else.
     let id = before?.id ?? "";
     // The name is what the one before called it.

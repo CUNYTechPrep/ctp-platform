@@ -63,7 +63,10 @@ beforeAll(async () => {
   const semesterId = (await db.semester.create({ data: { cohortId, slug: RUN, term: "SPRING", startsOn: new Date() }, select: { id: true } })).id;
   teamId = (await db.team.create({ data: { cohortId, semesterId, track: "WEB_DEV", name: "Owls" } })).id;
 });
+/** What the one who changes them may do, as it's stored. */
+const adminIs = (staffRoles: Who["staffRoles"]) => db.staffAccess.upsert({ where: { userId: people.admin }, create: { userId: people.admin, staffRoles: [...staffRoles] }, update: { staffRoles: [...staffRoles] } });
 beforeEach(async () => {
+  await adminIs(ADMIN.staffRoles);
   await db.routerKey.deleteMany({ where: { OR: [{ userId: { in: Object.values(people) } }, { teamId }] } });
   await db.modelGrant.deleteMany({ where: { OR: [{ userId: { in: Object.values(people) } }, { teamId }] } });
   await db.auditLog.deleteMany({ where: { actorId: { in: Object.values(people) } } });
@@ -254,6 +257,33 @@ describe("taking a model away", () => {
   });
 });
 
+describe("someone who loses their staff roles while their change waits", () => {
+  /** They're gone by the time the router says what the keys work for. */
+  const gone = async () => {
+    await adminIs(PROGRAM.staffRoles);
+    return readUse();
+  };
+
+  it("changes no key, and nothing is saved", async () => {
+    const id = await addKey("ana", "waits", ["code", "generate"]);
+    expect(await change(["ana"], [], ["generate"], { use: gone })).toMatchObject({ people: [{ skip: expect.stringContaining("Only the staff of") }] });
+    expect([asked, keys[id]!.can]).toEqual([[], ["code", "generate"]]);
+    expect(await modelsOf(db, { userId: people.ana })).toContain("generate");
+    expect(await db.modelChange.count({ where: { owner: `user:${people.ana}` } })).toBe(0);
+    await adminIs(ADMIN.staffRoles);
+    expect(await changeModels(db, router, { teamIds: [teamId] }, { actorId: people.admin, who: ADMIN, give: [], take: ["generate"], check: false }, gone, fetcher)).toMatchObject({ people: [{ skip: "Your staff roles don't cover the keys of this team." }] });
+    expect(await modelsOf(db, { teamId })).toContain("generate");
+  });
+
+  it("saves nothing when that happens while a key changes", async () => {
+    const id = await addKey("ana", "halfway", ["code", "generate"]);
+    meanwhile = () => adminIs(PROGRAM.staffRoles);
+    expect(await change(["ana"], [], ["generate"])).toMatchObject({ people: [{ skip: expect.stringContaining("Only the staff of") }] });
+    expect(keys[id]!.can).toEqual(["code"]);
+    expect(await modelsOf(db, { userId: people.ana })).toContain("generate");
+  });
+});
+
 describe("a new key", () => {
   const own = (models: ModelName[], mixes = false) => createOwnKey(db, { maker: router, stopper: router, readUse, readMix: async () => mixes }, { userId: people.ana, name: "Laptop", models }, fetcher);
 
@@ -288,6 +318,20 @@ describe("a key for someone else", () => {
     expect(await notice({ teamId }, ["speak"])).toMatchObject({ message: expect.stringContaining("this team"), beyond: ["image", "speak"] });
     expect(await notice({ teamId }, ["speak", "image"])).toBeNull();
     expect(await notice({ userId: people.wes }, [])).toBeNull();
+  });
+
+  it("asks again when it moves", async () => {
+    const id = await addKey("ana", "moves", ["generate", "speak"]);
+    await change(["ben"], ["speak"], []);
+    const use = await readUse();
+    const move = (told: string[]) => linkKey(db, { actorId: people.admin, routerId: id, kind: "MODELS", userId: people.ben, notice: (tx) => linkNotice(tx, { routerId: id, owner: { userId: people.ben }, told }, use) });
+    // Someone takes it away after the router said what the key works for.
+    await change(["ben"], [], ["speak"]);
+    expect(await move([])).toMatchObject({ ok: false, status: 409, beyond: ["speak"], message: expect.stringContaining("Speech") });
+    const owner = async () => (await db.routerKey.findUniqueOrThrow({ where: { routerId: id } })).userId;
+    expect(await owner()).toBe(people.ana);
+    expect(await move(["speak"])).toEqual({ ok: true });
+    expect(await owner()).toBe(people.ben);
   });
 
   it("stays where it is when the router didn't say what it works for", async () => {

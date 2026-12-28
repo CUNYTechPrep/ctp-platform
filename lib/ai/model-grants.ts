@@ -3,7 +3,8 @@
 // than what a key can do. Server only. The rules for who may do it are the ones for their keys (lib/admin/scope.ts).
 
 import type { BatchPlan, BatchResult } from "../admin/batch-words";
-import { fellowPlaces, mayHandleKeys } from "../admin/scope";
+import { loadWho, NOT_STAFF_NOW } from "../admin/roles";
+import { fellowPlaces, keyRefusal, mayHandleKeys } from "../admin/scope";
 import { writeAudit } from "../admin/write-audit";
 import type { Prisma } from "../../generated/prisma/client";
 import type { Db } from "../auth/store";
@@ -99,12 +100,22 @@ function planOf({ id, name, owner, team, may, rows, refusal }: { id: string; nam
   return { ...base, now: words, keys, skip: same && keys.length === 0 ? "It's like that already." : keys.length > 0 && !router ? CANT_TAKE : null };
 }
 
+const NOT_THEIR_TEAM = "Your staff roles don't cover the keys of this team.";
+/** Why they may not change what this person or team may use, by what's stored now. A change can wait for others, and someone's roles can change meanwhile. */
+async function notTheirs(db: Reads, actorId: string, owner: KeyOwner, now: Date): Promise<string | null> {
+  const who = await loadWho(db, actorId);
+  if (!who) return NOT_STAFF_NOW;
+  if ("userId" in owner) return keyRefusal(db, who, owner.userId, now);
+  const team = await db.team.findUnique({ where: { id: owner.teamId }, select: { track: true } });
+  return team && allows(who, keysFor(team.track)) ? null : NOT_THEIR_TEAM;
+}
+
 const ROWS = { select: { routerId: true, createdAt: true } } as const;
 async function plansFor(db: Db, owners: { userIds: readonly string[] } | { teamIds: readonly string[] }, use: CodeUse, router: Router | null, change: Change, now: Date): Promise<Planned[]> {
   if ("teamIds" in owners) {
     const teams = await db.team.findMany({ where: { id: { in: [...owners.teamIds] } }, orderBy: [{ name: "asc" }, { id: "asc" }], select: { id: true, name: true, track: true, semester: { select: SEMESTER_NAME }, modelGrant: SAVED, keys: ROWS } });
     return teams.map(({ id, name, track, semester, modelGrant, keys }) =>
-      planOf({ id, name: semester ? `${name}, ${semesterName(semester)}` : name, owner: { teamId: id }, team: name, may: mayUse({ saved: modelGrant?.models ?? null, team: true }), rows: keys, refusal: allows(change.who, keysFor(track)) ? null : "Your staff roles don't cover the keys of this team." }, use, router, change, now));
+      planOf({ id, name: semester ? `${name}, ${semesterName(semester)}` : name, owner: { teamId: id }, team: name, may: mayUse({ saved: modelGrant?.models ?? null, team: true }), rows: keys, refusal: allows(change.who, keysFor(track)) ? null : NOT_THEIR_TEAM }, use, router, change, now));
   }
   const people = await db.user.findMany({ where: { id: { in: [...owners.userIds] }, status: { not: "CLOSED" } }, orderBy: [{ name: "asc" }, { id: "asc" }], select: { id: true, name: true, email: true, role: true, extraRoles: true, cohortMemberships: fellowPlaces(now), modelGrant: SAVED, routerKeys: ROWS } });
   return people.map((person) => {
@@ -120,7 +131,7 @@ const TOO_LONG = "This took too long, so what they may use didn't change. Look a
 const STILL_WORKS = "One of their keys still works for something it shouldn't, so what they may use didn't change. Look again in a minute.";
 
 type Took = { ok: false; message: string } | { ok: true; seen: string[] };
-type Taking = { actorId: string; owner: KeyOwner; take: readonly ModelName[]; note?: string; now: Date; patience?: number };
+type Taking = { actorId: string; owner: KeyOwner; take: readonly ModelName[]; note?: string; now: Date; patience?: number; /** Why it may not go on. Asked right before the first key changes. */ refusal: () => Promise<string | null> };
 /** `done` is how many keys changed. A change without a clear answer can still arrive at the router, so then the next one waits until it can't. */
 type Progress = { done: number; unclear: boolean };
 const also = ({ done }: Progress) => (done > 0 ? " Their keys changed already, so save this again." : "");
@@ -180,11 +191,13 @@ async function takeOffKeys(db: Db, router: Router | null, claim: Claim, { actorI
  * so that each one starts from what the one before left. `then` calls `still` in its transaction, once it has the router_keys
  * lock. That says why nothing may be saved, or null.
  */
-export async function takeThen<Saved>(db: Db, { router, readUse }: { router: Router | null; readUse: () => Promise<CodeUse> }, taking: Taking, then: (still: (tx: Prisma.TransactionClient) => Promise<string | null>) => Promise<Saved>, fetcher: typeof fetch = fetch): Promise<{ ok: false; message: string } | { ok: true; saved: Saved; done: number }> {
+export async function takeThen<Saved>(db: Db, { router, readUse }: { router: Router | null; readUse: () => Promise<CodeUse> }, taking: Taking, then: (still: (tx: Prisma.TransactionClient) => Promise<string | null>) => Promise<Saved>, fetcher: typeof fetch = fetch): Promise<{ ok: false; message: string; /** It's not theirs to do anymore, so trying again doesn't help. */ refused?: true } | { ok: true; saved: Saved; done: number }> {
   const claim = await claimModels(db, taking.owner, taking.patience).catch(() => null);
   if (!claim) return no(BUSY);
   const progress: Progress = { done: 0, unclear: false };
   try {
+    const refusal = await taking.refusal();
+    if (refusal) return { ...no(refusal), refused: true };
     const took = await takeOffKeys(db, router, claim, taking, readUse, fetcher, progress);
     if (!took.ok) return took;
     const still = async (tx: Prisma.TransactionClient) => (!(await claim.finish(tx)) ? TOO_LONG : ((await notNow(tx, taking.owner, took.seen, taking.now))?.message ?? null));
@@ -200,11 +213,11 @@ export async function takeThen<Saved>(db: Db, { router, readUse }: { router: Rou
 /** Null when it's saved. */
 async function save(db: Db, router: Router | null, plan: Planned, change: Change, readUse: () => Promise<CodeUse>, fetcher: typeof fetch): Promise<string | null> {
   const { actorId, give, take, note, now = new Date(), patience } = change;
-  const result = await takeThen(db, { router, readUse }, { actorId, owner: plan.owner, take, note, now, patience }, (still) =>
+  const result = await takeThen(db, { router, readUse }, { actorId, owner: plan.owner, take, note, now, patience, refusal: () => notTheirs(db, actorId, plan.owner, now) }, (still) =>
     db.$transaction(async (tx) => {
       // The same lock as for a new key. So there's never one that was made with what they could use before.
       await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext('router_keys'))::text`;
-      const not = await still(tx);
+      const not = (await still(tx)) ?? (await notTheirs(tx, actorId, plan.owner, now));
       if (not) return not;
       const before = await modelsOf(tx, plan.owner);
       const models = after(before, { give, take });
@@ -244,7 +257,7 @@ export async function changeModels(db: Db, router: Router | null, owners: { user
 const NOT_SAID = "The classroom router didn't say what this key works for, so it stays where it is. Try again in a minute.";
 /**
  * What a key works for that its next owner may not use. Staff hear that before they save who has it: `told` is what they
- * read. Null when there's nothing new to say. `use` has to be what the router says now.
+ * read. Null when there's nothing new to say. `use` has to be what the router says now. Ask in the transaction that moves the key.
  */
 export async function linkNotice(db: Reads, { routerId, owner, told }: { routerId: string; owner: KeyOwner; told: readonly string[] }, use: CodeUse): Promise<{ message: string; beyond: ModelName[] } | null> {
   if (use.state === "off") return null;

@@ -27,11 +27,9 @@ export async function POST(request: Request) {
     const { routerId, userId, team } = link;
     const owner = team ? { teamId: team.id } : userId ? { userId } : null;
     // Another site of the same team, or nothing new, moves no key.
-    if (owner && !(await db.routerKey.findFirst({ where: { routerId, ...owner }, select: { id: true } }))) {
-      const notice = await linkNotice(db, { routerId, owner, told }, await readUse());
-      if (notice) return jsonResponse({ error: "conflict", ...notice }, 409);
-    }
-    const result = await linkKey(db, { actorId, ...link });
+    const use = owner && !(await db.routerKey.findFirst({ where: { routerId, ...owner }, select: { id: true } })) ? await readUse() : null;
+    const result = await linkKey(db, { actorId, ...link, notice: owner && use ? (tx) => linkNotice(tx, { routerId, owner, told }, use) : undefined });
+    if (!result.ok && result.beyond) return jsonResponse({ error: "conflict", message: result.message, beyond: result.beyond }, 409);
     if (!result.ok) return errorResponse(result.status, result.status === 404 ? "not_found" : "conflict", result.message);
     return jsonResponse({ ok: true });
   });
