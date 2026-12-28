@@ -14,7 +14,7 @@ fellows and for staff with `flags.manage`. So no file in `dashboards/` can be ca
 Make one file in `dashboards/`, like `dashboards/profiles.tsx`. There's no list to add it to.
 
 ```tsx
-import { ABOUT_SPEEDS, defineFeature, list, number, speedRows, sum } from "@/lib/platform/feature";
+import { ABOUT_SPEEDS, defineFeature, number, speeds, sum } from "@/lib/platform/feature";
 
 export default defineFeature({
   name: "Profiles",
@@ -23,7 +23,7 @@ export default defineFeature({
     {
       title: "How long profile pages take",
       about: ABOUT_SPEEDS,
-      load: async (read) => list(speedRows(await read.speeds("/people"))),
+      load: async (read) => speeds(await read.speeds("/people")),
     },
   ],
 });
@@ -62,12 +62,13 @@ A change is under its own address, so for those use `read.uses("/api/events")`.
 | `number(12, "3 more than last week")` | One number, with a line under it |
 | `byDay(read, rows, nameOf, names)` | A bar for each day, split by name. Give `names` in one order, so a color always means the same |
 | `list(rows)` | Names with a number. `most(rows, nameOf)` adds them up, the biggest first |
+| `speeds(await read.speeds("/events"))` | How long each page or change took, with P95 and P50 once over the times |
 
-`sum`, `count` and `time` add up rows and write a number or a time. `speedRows(speeds)` writes P95 and P50 for a list.
+`sum`, `count` and `time` add up rows and write a number or a time.
 
 ### Links to Cloudflare
 
-On a deployed site, a name in a list can open Cloudflare's logs. `speedRows` does it already. For other lists:
+On a deployed site, a name in a list can open Cloudflare's logs. `speeds` does it already. For a list:
 
 - `list(routes(most(uses, ({ route }) => route)))` when the names are pages or changes
 - `log: { problem }` on a row, for the name of a problem

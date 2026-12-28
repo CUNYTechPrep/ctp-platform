@@ -3,7 +3,8 @@ import type { ReactNode } from "react";
 import { CloudflareLink } from "@/components/ctp/cloudflare-link";
 import { StackedDays } from "@/components/ctp/stacked-days";
 import { Badge } from "@/components/ui/badge";
-import { searchFor } from "@/lib/platform/cloudflare-logs";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { searchFor, type LogSearch } from "@/lib/platform/cloudflare-logs";
 import type { Shown } from "@/lib/platform/feature";
 import type { Loaded, LoadedCard } from "@/lib/platform/run";
 import { cn } from "@/lib/utils";
@@ -17,7 +18,10 @@ export const WHY_NOT = {
 
 export const SampleBadge = () => <Badge variant="outline">Sample data</Badge>;
 
-function Body({ shown, worker }: { shown: Shown; worker: string | null }): ReactNode {
+/** A page, a change or a problem. It opens Cloudflare's logs when there's a Worker to look in. */
+const Name = ({ name, log, worker }: { name: string; log?: LogSearch; worker: string | null }) => (log && worker ? <CloudflareLink name={name} search={searchFor(worker, log)} /> : <p className="font-medium wrap-anywhere">{name}</p>);
+
+function Body({ shown, title, worker }: { shown: Shown; title: string; worker: string | null }): ReactNode {
   if (shown.kind === "days") return <StackedDays parts={shown.parts} days={shown.days} />;
   if (shown.kind === "number")
     return (
@@ -27,12 +31,33 @@ function Body({ shown, worker }: { shown: Shown; worker: string | null }): React
       </div>
     );
   if (shown.rows.length === 0) return <p className="text-muted-foreground">{shown.empty}</p>;
+  if (shown.kind === "speeds")
+    return (
+      <Table aria-label={title} className="text-base">
+        <TableHeader>
+          <TableRow>
+            <TableHead scope="col" className="h-8 pl-0">{shown.of}</TableHead>
+            <TableHead scope="col" className="h-8 text-right">P95</TableHead>
+            <TableHead scope="col" className="h-8 pr-0 text-right">P50</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {shown.rows.map(({ name, slow, middle, log }) => (
+            <TableRow key={name}>
+              <th scope="row" className="w-full py-2 text-left align-baseline font-normal"><Name name={name} log={log} worker={worker} /></th>
+              <TableCell className="py-2 text-right align-baseline whitespace-nowrap tabular-nums">{slow}</TableCell>
+              <TableCell className="py-2 pr-0 text-right align-baseline whitespace-nowrap text-muted-foreground tabular-nums">{middle}</TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+    );
   return (
     <ul className="divide-y divide-border">
       {shown.rows.map(({ name, value, note, log }) => (
         <li key={name} className="flex items-baseline justify-between gap-4 py-2 first:pt-0 last:pb-0">
           <div className="min-w-0">
-            {log && worker ? <CloudflareLink name={name} search={searchFor(worker, log)} /> : <p className="font-medium wrap-anywhere">{name}</p>}
+            <Name name={name} log={log} worker={worker} />
             {note && <p className="text-sm text-muted-foreground">{note}</p>}
           </div>
           <p className="shrink-0 tabular-nums">{value}</p>
@@ -53,7 +78,7 @@ export function DashboardCard({ title, about, result, worker = null }: LoadedCar
         </div>
         {about && <p className="text-sm text-muted-foreground">{about}</p>}
       </div>
-      {result.state === "ok" ? <Body shown={result.value} worker={result.sample ? null : worker} /> : <p className="text-muted-foreground">{WHY_NOT[result.state]}</p>}
+      {result.state === "ok" ? <Body shown={result.value} title={title} worker={result.sample ? null : worker} /> : <p className="text-muted-foreground">{WHY_NOT[result.state]}</p>}
     </article>
   );
 }
