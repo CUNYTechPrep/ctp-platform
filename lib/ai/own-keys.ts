@@ -102,13 +102,13 @@ async function lowerLimits(rows: readonly (Row & { kind: KeyKind })[], use: Code
   if (use.state !== "ok") return null;
   const all = [...use.keys, ...use.models];
   const known = new Map(all.map((key) => [key.id, key]));
-  // Its keys of the same kind have to be there. A key for Claude Code and more is both.
+  // Its keys of the same kind have to be there. One that counts as Claude Code can be for more, so it always has to.
   const kinds = [...(models.includes("code") ? ["CODE"] : []), ...(models.some((name) => name !== "code") ? ["MODELS"] : [])];
   const parts = partsOf(models);
-  if (rows.some((row) => kinds.includes(row.kind) && !known.has(row.routerId))) return null;
+  if (rows.some((row) => (row.kind === "CODE" || kinds.includes(row.kind)) && !known.has(row.routerId))) return null;
   // One that shares has the limits of another key, which may be nobody's now.
   const sets = new Set(rows.flatMap(({ routerId }) => { const key = known.get(routerId); return key ? [limitsOf(key)] : []; }));
-  const same = [...(kinds.includes("CODE") ? use.keys : []), ...(kinds.includes("MODELS") ? use.models : [])].filter((key) => sets.has(limitsOf(key)));
+  const same = [...use.keys.filter(({ can }) => kinds.includes("CODE") || !can || isMix(can)), ...(kinds.includes("MODELS") ? use.models : [])].filter((key) => sets.has(limitsOf(key)));
   if (same.some(({ parts }) => !parts)) return null;
   const set = all.filter((key) => sets.has(limitsOf(key))).flatMap(({ parts = [] }) => parts).flatMap(({ name, limit, own }) => (own && limit !== null && parts.includes(name) ? [{ name, limit }] : []));
   // An older router has no monthly limit for Claude. One that has it for every key also has to say it for these.

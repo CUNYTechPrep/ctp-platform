@@ -489,7 +489,12 @@ describe("a key of staff with limits of its own", () => {
     expect(await ownOne(router, "staff", "Second")).toMatchObject(unknown);
     router.keys.delete(id);
     expect(await ownOne(router, "staff", "Second")).toMatchObject(unknown);
-    // A key for the models has none of those limits, and with the numbers there's one again.
+    // A key that counts as Claude Code can be for other models too, so one for those has to wait as well.
+    expect(await ownOne(router, "staff", "Models", {}, ["generate"])).toMatchObject(unknown);
+    router.keys.set(id, { ...bare, scopes: ["code", "generate"] });
+    expect(await ownOne(router, "staff", "Models", {}, ["generate"])).toMatchObject(unknown);
+    // One for Claude Code alone has nothing to do with it, and with the numbers there's one again.
+    router.keys.set(id, bare);
     expect(await ownOne(router, "staff", "Models", {}, ["generate"])).toMatchObject({ ok: true });
     router.keys.set(id, { ...bare, parts });
     expect(await ownOne(router, "staff", "Second")).toMatchObject({ ok: true });
