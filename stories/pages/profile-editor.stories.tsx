@@ -121,7 +121,7 @@ export const Intro: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByTestId("with")).toHaveTextContent("Pick which badges it shows on your dashboard.");
-    await expect(canvas.getByRole("link", { name: "your dashboard" })).toHaveAttribute("href", "/me/badges");
+    await expect(canvas.getByRole("link", { name: "your dashboard" })).toHaveAttribute("href", "/me/advancement");
     await expect(canvas.getByTestId("without")).toHaveTextContent(/^What the platform shows about you\. Visibility decides who can see it\.$/);
   },
 };

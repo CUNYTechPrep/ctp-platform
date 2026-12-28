@@ -522,7 +522,7 @@ const SEED_ENTRIES: Claims[] = [
     kudos: { noOne: true, people: [] },
   },
   {
-    agents: { text: "I asked for two ways to do it and picked the one with less code.", link: "", turns: "Me: Show me two ways, without writing them yet.\nAgent: One keeps a list, the other asks each time.\nMe: The second one. The list would get old." },
+    agents: { text: "I asked for two ways to do it and picked the one with less code.", link: "", picked: [{ from: "session", turns: [{ who: "You", text: "Show me two ways, without writing them yet." }, { who: "Agent", text: "One keeps a list, the other asks each time." }, { who: "You", text: "The second one. The list would get old." }] }] },
     execution: { text: "Search works, and I wrote down what I left out.", link: "https://example.com/pulls/21" },
     ownership: { text: "Nothing strong this week. Next week I take the deploy.", link: "" },
     collaboration: { text: "I wrote up why we don't store photos.", link: "https://example.com/issues/18" },
@@ -587,6 +587,8 @@ async function seedSubmissions(maya: string, madeUp: string[]): Promise<void> {
 
   /** Weekly entries of week 1, for every other fellow. Maya has hers for both weeks, and two of them name her. */
   const writeEntries = async (mayaId: string | undefined, others: string[], due: Date) => {
+    // The first two picked Maya from the list, so Maya reads theirs too. The third only typed the name.
+    const to = mayaId && (await db.profile.findUnique({ where: { userId: mayaId }, select: { publicId: true } }))?.publicId;
     const entries = await db.homeworkItem.findMany({ where: { semester: { slug: HOMEWORK_SEMESTER_SLUG }, kind: "ENTRY", week: { in: [1, 2] } }, orderBy: { week: "asc" }, include: { versions: { where: { publishedAt: { not: null } }, orderBy: { number: "desc" }, take: 1 } } });
     const save = async (id: string, userId: string, week: number, claims: Claims, submittedAt: Date) => {
       const item = entries.find((one) => one.week === week);
@@ -598,7 +600,7 @@ async function seedSubmissions(maya: string, madeUp: string[]): Promise<void> {
     for (const [index, week] of [1, 2].entries()) if (mayaId) await save(`seed-entry-maya-${week}`, mayaId, week, SEED_ENTRIES[index]!, new Date(Math.min(before(1 - index * 7).getTime(), Date.now())));
     for (const [index, userId] of others.entries()) {
       if (index % 2 === 1) continue;
-      const kudos = index < 3 ? { noOne: false, people: [{ who: "Maya Okafor", helpedWith: "reading a failing test", now: "I start from the first line that's red" }] } : { noOne: true, people: [] };
+      const kudos = index < 3 ? { noOne: false, people: [{ who: "Maya Okafor", helpedWith: "reading a failing test", now: "I start from the first line that's red", ...(index < 2 && to && { to }) }] } : { noOne: true, people: [] };
       await save(`seed-entry-other-${index + 1}`, userId, 1, { ...SEED_ENTRIES[1]!, kudos }, before(1));
     }
   };

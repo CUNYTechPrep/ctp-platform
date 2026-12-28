@@ -51,9 +51,9 @@ describe("the address", () => {
     expect(read(badgesHref(filters, 3))).toEqual({ ...filters, page: 3 });
     expect(read(fellowHref("u1", filters, "week", "/teaching/badges"))).toEqual({ ...filters, page: 1 });
     expect(badgesHref(NO_FILTERS)).toBe("/admin/badges");
-    expect(fellowHref("u/1", NO_FILTERS, "part", "/admin/badges")).toBe("/admin/badges/u%2F1");
-    expect(readOrder({ by: "week" })).toBe("week");
-    expect(readOrder({ by: "gate" })).toBe("part");
+    expect(fellowHref("u/1", NO_FILTERS, "week", "/admin/badges")).toBe("/admin/badges/u%2F1");
+    expect(readOrder({ by: "part" })).toBe("part");
+    expect(readOrder({ by: "gate" })).toBe("week");
     expect(readFilters({ page: "-2", missing: "yes", q: ["a", "b"] })).toEqual({ q: "a", section: "", missing: false, page: 1 });
   });
 });
