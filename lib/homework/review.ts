@@ -122,6 +122,7 @@ export type ReviewedWork = {
   /** For the weekly entry, the ones from other weeks, so a review can start from any of them. */
   entries: Entry[];
   answers: DesignAnswer[];
+  quiz: boolean;
   /** For a set of questions. */
   questions: { questions: Question[]; replies: Replies; /** Null for whoever may not see the right answers. */ key: KeyPart[] | null } | null;
   /** The language they turn in first. */
@@ -183,6 +184,7 @@ export async function loadReviewedWork(db: Db, viewer: HomeworkViewer, submissio
     claims: work.claims,
     entries: item.kind === "ENTRY" ? (await loadEntries(db, item.semesterId, submission.userId, mayRead)).filter(({ week }) => week !== item.week) : [],
     answers: work.answers,
+    quiz: item.quiz,
     questions: item.kind === "QUESTIONS" ? { questions: toQuestions(version.questions), replies: work.replies, key: own ? null : await loadKey(db, viewer, submission.versionId) } : null,
     code: (["typescript", "python"] as const)
       .flatMap((language) => (work.drafts[language] === undefined ? [] : [{ language, code: work.drafts[language] }]))
