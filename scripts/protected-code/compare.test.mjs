@@ -358,6 +358,70 @@ describe("tables", () => {
     ["is only a promise of names", `const one: Promise<{ name: string } | null> = db.user.findUnique({ where: { id } });\n  return one;`],
   ])("lets a row go on when it %s", (_name, code) => expect(query(code)).toBe(""));
 
+  const HIDES = "hides which part it uses";
+  const inDb = (work) => said({ [NEW]: `import type { PrismaClient } from "../../generated/prisma/client";\nimport { withDb } from "../db";\nexport async function go(db: PrismaClient, id: string) {\n  ${work}\n}` });
+  it.each([
+    ["any, and a const for the table", `return withDb(async (db: any) => { const all = db.submission; return all.findMany(); });`, "reads Submission"],
+    ["any, taken apart", `return withDb(async ({ submission }: any) => submission.findMany());`, "reads Submission"],
+    ["any, with the names put together", `return withDb(async (db: any) => db["sub" + "mission"]["find" + "Many"]());`, `${HIDES}: db : any`],
+    ["unknown", `return withDb(async (db: unknown) => (db as any)["sub" + "mission"]["find" + "Many"]());`, `${HIDES}: db : unknown`],
+    ["a list of anything", `return withDb(async (...all: any[]) => all[0]["sub" + "mission"]["find" + "Many"]());`, HIDES],
+    ["a type with any table", `return withDb(async (db: Record<string, { findMany(): Promise<object[]> }>) => db["sub" + "mission"].findMany());`, `${HIDES}: db`],
+    ["a type with any method", `return withDb(async (db: Record<string, (sql: string) => Promise<object[]>>) => db["$query" + "RawUnsafe"]("SELECT 1"));`, `${HIDES}: db`],
+    ["its own type and any table", `return withDb(async (db: PrismaClient & Record<string, any>) => db["sub" + "mission"]["find" + "Many"]());`, `${HIDES}: db`],
+    ["a type with that table", `return withDb(async (db: { submission: { findMany(): Promise<object[]> } }) => { const all = db.submission; return all.findMany(); });`, "reads Submission"],
+    ["any, in a function with a name", `const read = async (db: any) => db["sub" + "mission"]["find" + "Many"]();\n  return withDb(read);`, HIDES],
+    ["any, in a function that's called with it", `const read = (it: any) => it["sub" + "mission"]["find" + "Many"]();\n  return read(db);`, `${HIDES}: read(db)`],
+    ["any, under another name", `const all: any = db;\n  return all["sub" + "mission"]["find" + "Many"]();`, `${HIDES}: all : any`],
+    ["any, in an object", `const box: any = { db };\n  return box.db["sub" + "mission"]["find" + "Many"]();`, `${HIDES}: box : any`],
+    ["any, for the object it's in", `const read = { db, days: 7 };\n  return (read as any).db["sub" + "mission"]["find" + "Many"]();`, `${HIDES}: read as any`],
+    ["a type that writes", `const save = (it: { staffAccess: { create(input: object): Promise<object> } }) => { const all = it.staffAccess; return all.create({}); };\n  return save(db);`, "changes StaffAccess"],
+    ["nothing, and a query on whatever comes in", `const read = (all: any) => all.findMany();\n  return read(JSON.parse(id));`, HIDES],
+  ])("sees when the database gets the type %s", (_name, code, words) => expect(inDb(code)).toContain(words));
+  it.each([
+    ["its own type", `return withDb((db: PrismaClient) => db.user.findMany({ select: { id: true } }));`],
+    ["a part of it", `return withDb((db: Pick<PrismaClient, "rsvp">) => db.rsvp.count());`],
+    ["the type of one table", `const size = (it: { rsvp: PrismaClient["rsvp"] }) => it.rsvp.count();\n  return size(db);`],
+    ["a type that saves in an open table", `const save = (it: { rsvp: { create(input: object): Promise<object> } }) => it.rsvp.create({ data: { userId: id, answer: "no" } });\n  return save(db);`],
+    ["a place in an object with a type", `const size = (it: { db: PrismaClient; user: string }) => it.db.rsvp.count();\n  return size({ db, user: id });`],
+    ["no place, when only something next to it goes on", `const read = { db, days: 7 };\n  const days = (it: { days: number }) => it.days;\n  return days(read);`],
+  ])("needs nobody when the database gets %s", (_name, code) => expect(inDb(code)).toBe(""));
+
+  const FEATURE = {
+    "lib/events/feature.ts": `import type { PrismaClient } from "../../generated/prisma/client";
+export type Read = { db: PrismaClient; days: number; events(name: string): Promise<{ count: number }[]> };
+export type Feature = { name: string; cards?: { title: string; load: (read: Read) => Promise<number> }[]; view?: (read: Read) => Promise<unknown> };
+export const defineFeature = (feature: Feature): Feature => feature;`,
+  };
+  const inDashboard = (code, more = {}) => said({ "dashboards/new.tsx": `import { defineFeature, type Read } from "@/lib/events/feature";\n${code}`, ...more }, { merged: FEATURE });
+  const card = (load) => `export default defineFeature({ name: "New", cards: [{ title: "All", load: ${load} }] });`;
+  const view = (code) => `export default defineFeature({ name: "New", view: ${code} });`;
+  it.each([
+    ["any, and a const for the table", view(`async (r: any) => { const all = r.db.submission; return all.findMany(); }`), "reads Submission"],
+    ["any, taken apart", view(`async ({ db: { submission } }: any) => submission.findMany()`), "reads Submission"],
+    ["any, with the names put together", view(`async (r: any) => r.db["sub" + "mission"]["find" + "Many"]()`), `${HIDES}: r : any`],
+    ["any, in a card", card(`async (r: any) => (await r.db["sub" + "mission"]["find" + "Many"]()).length`), `${HIDES}: r : any`],
+    ["any, in a method", `export default defineFeature({ name: "New", async view(r: any) { return r.db["sub" + "mission"]["find" + "Many"](); } });`, `${HIDES}: r : any`],
+    ["a type with any table", view(`async (r: { db: Record<string, { findMany(): Promise<object[]> }> }) => r.db["sub" + "mission"].findMany()`), `${HIDES}: r`],
+    ["a type with any method", view(`async (r: { db: Record<string, (sql: string) => Promise<object[]>> }) => r.db["$query" + "RawUnsafe"]("SELECT 1")`), `${HIDES}: r`],
+    ["a type without the database", view(`async (r: { days: number }) => (r as any).db["sub" + "mission"]["find" + "Many"]()`), `${HIDES}: r`],
+    ["any, and nothing that says it's a dashboard", `export default { name: "New", view: async (r: any) => r.db["sub" + "mission"]["find" + "Many"]() };`, HIDES],
+    ["any, for the whole feature", `const all: any = JSON.parse("{}");\nexport default defineFeature(all);`, HIDES],
+    ["any, for the cards", `const cards: any = JSON.parse("[]");\nexport default defineFeature({ name: "New", cards });`, HIDES],
+  ])("sees when a dashboard file reads with the type %s", (_name, code, words) => expect(inDashboard(code)).toContain(words));
+  it.each([
+    ["by name", `import { view } from "@/lib/events/new";\nexport default { name: "New", view };`],
+    ["with everything around it", `import * as all from "@/lib/events/new";\nexport default defineFeature({ name: "New", ...all });`],
+  ])("sees it when the function is in another file, %s", (_name, code) =>
+    expect(inDashboard(code, { [NEW]: `export const view = async (r: any) => r.db["sub" + "mission"]["find" + "Many"]();` })).toContain(HIDES));
+  it.each([
+    ["counts in an open table", card(`async (read) => read.db.rsvp.count()`)],
+    ["only reads events", card(`async ({ events }) => (await events("rsvp.saved")).length`)],
+    ["says the type itself", view(`async (read: Read) => read.events("rsvp.saved")`)],
+    ["reads nothing", card(`async () => 1`)],
+    ["has its cards in a list", `const cards = [{ title: "All", load: async (read: Read) => read.db.rsvp.count() }];\nexport default defineFeature({ name: "New", cards });`],
+  ])("needs nobody for a dashboard file that %s", (_name, code) => expect(inDashboard(code)).toBe(""));
+
   const ARGS = `export const ARGS: any = { select: { id: true } };`;
   const reads = `import type { PrismaClient } from "../../generated/prisma/client";\nimport { ARGS } from "./args";\nexport const go = (db: PrismaClient) => db.user.findMany(ARGS);`;
   it.each([

@@ -110,6 +110,8 @@ await db.user.findMany({ omit: { email: false } }); // everything, and needs Rya
   A list that something adds to later, like with `push`, counts as one that changes.
 - **Wait for a row before you give it another type.** After `await` it's only data. Before that, it can still go on to other tables, so
   `const row: any = db.user.findUnique(...)` needs Ryan.
+- **Keep the type of the database.** Leave it out, like in `withDb((db) => ...)`, or write `Db`. With `any`, or a type that can have any table in it,
+  the check can't see what you read, and it needs Ryan. The same goes for `read` in a file in `dashboards/`.
 - **Raw SQL knows nothing about it.** Every new or changed raw query needs Ryan.
 - **A table that's `@protected` as a whole** is as before: each new use needs Ryan.
 - **There's no list to keep.** `pnpm db:generate` takes it from the marks (`scripts/protected-fields.mjs`). `lib/db.ts` has the app's client, and

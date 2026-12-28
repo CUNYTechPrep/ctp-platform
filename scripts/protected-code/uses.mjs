@@ -492,6 +492,8 @@ export function scan(ts, { program, checker, code, tables, resolve, clientFile }
       const value = ts.isPropertyAssignment(property) ? property.initializer : ts.isShorthandPropertyAssignment(property) ? property.name : undefined;
       return [{ name, value, node: property }];
     });
+  /** Names that only a query has. */
+  const QUERIES = new Set([...READS, ...WRITES].filter((name) => /Many|Unique|First|groupBy/.test(name)));
   const READ_PARTS = new Set(["select", "include", "omit", "where", "cursor", "orderBy", "by", "distinct", "having"]);
   /** The parts that decide which rows come back, or in what order. */
   const FILTERS = new Set(["where", "having", "cursor", "orderBy"]);
@@ -754,42 +756,44 @@ export function scan(ts, { program, checker, code, tables, resolve, clientFile }
   const isOneRow = (type) => (type.types ?? [type]).some(({ symbol }) => Boolean(symbol?.name.startsWith("One_") && isFromClient(symbol)));
   /** What a value becomes where it goes: `any`, or a type of someone's own with the names of other tables in it. */
   const hidesRow = (type, row) => {
-    if (type.flags & (ts.TypeFlags.Any | ts.TypeFlags.Unknown)) return true;
+    if (isBlank(type)) return true;
     const names = (row.types ?? [row]).flatMap(({ symbol }) => [...(tables.get(symbol?.name.replace(/^One_/, ""))?.fields ?? [])].filter(([, { to }]) => to).map(([name]) => name));
     return !isOneRow(type) && names.some((name) => type.getProperty(name));
   };
   const isAsync = (fn) => Boolean(ts.getCombinedModifierFlags(fn) & ts.ModifierFlags.Async);
-  /** Where a row goes on without its type, like in `const one: any = row` or `row as any`. After that, nothing says what's asked of it. Null when it keeps its type, or is waited for. */
-  const losesRow = (node) => {
-    const row = checker.getTypeAtLocation(node);
-    if (!isOneRow(row)) return null;
+  /** Where a value goes on without its type, like in `const one: any = row` or `row as any`. After that, nothing says what's asked of it. Null when it keeps it, or is a row that's waited for. */
+  const losesType = (node, hides, isRow) => {
     let isLost = false;
     // Waiting for an object or a function doesn't wait for a row inside it.
     let isInside = false;
+    // What an object, a list or a function around it becomes only matters when nothing can be seen of it anymore.
+    let isPart = false;
     let at = node;
     for (;;) {
       const up = at.parent;
       const isCast = ts.isAsExpression(up) || ts.isTypeAssertionExpression(up);
       const type = isCast ? checker.getTypeAtLocation(up) : ts.isExpression(at) ? checker.getContextualType(at) : undefined;
-      isLost ||= Boolean(type) && hidesRow(type, row);
+      isLost ||= Boolean(type) && (isPart ? isBlank(type) : hides(type));
       if (isLost && isCast) return up;
       const maker = ts.isReturnStatement(up) ? ts.findAncestor(up, ts.isFunctionLike) : ts.isArrowFunction(up) ? up : null;
       if (maker) {
         // An async function waits for what it gives back.
-        if (isAsync(maker) && !isInside) return null;
+        if (isRow && isAsync(maker) && !isInside) return null;
         if (isLost || !(ts.isArrowFunction(maker) || ts.isFunctionExpression(maker))) return isLost ? up : null;
         isInside = true;
+        isPart = true;
         at = maker;
         continue;
       }
       const isChoice = (ts.isConditionalExpression(up) && up.condition !== at) || (ts.isBinaryExpression(up) && [S.AmpersandAmpersandToken, S.BarBarToken, S.QuestionQuestionToken].includes(up.operatorToken.kind));
       if (isWrapper(up) || isChoice || ts.isArrayLiteralExpression(up) || ts.isObjectLiteralExpression(up) || ts.isPropertyAssignment(up) || ts.isShorthandPropertyAssignment(up)) {
         isInside ||= ts.isObjectLiteralExpression(up);
+        isPart ||= ts.isObjectLiteralExpression(up) || ts.isArrayLiteralExpression(up);
         at = up;
         continue;
       }
-      if (ts.isAwaitExpression(up) && !isInside) return null;
-      if (ts.isCallExpression(up)) {
+      if (isRow && ts.isAwaitExpression(up) && !isInside) return null;
+      if (isRow && ts.isCallExpression(up)) {
         const callee = checker.getSymbolAtLocation(ts.isPropertyAccessExpression(up.expression) ? up.expression.name : up.expression);
         // `$transaction([row])` and `Promise.all([row])` wait for it too.
         if (isFromClient(callee) || (!isInside && isBuiltIn(callee) && callee.parent?.name === "PromiseConstructor")) return null;
@@ -804,6 +808,50 @@ export function scan(ts, { program, checker, code, tables, resolve, clientFile }
   const isFromClient = (symbol) => Boolean(symbol?.declarations?.some((node) => node.getSourceFile().fileName === clientFile));
   /** The client, or the one inside a transaction. */
   const isClient = (type) => isFromClient(type.getProperty?.("$queryRaw"));
+  const typeOfPart = (symbol) => checker.getTypeOfSymbolAtLocation(symbol, program.getSourceFile(clientFile));
+  const isBlank = (type) => Boolean(type.flags & (ts.TypeFlags.Any | ts.TypeFlags.Unknown | ts.TypeFlags.NonPrimitive));
+  const hasAnyKey = (type) => checker.getIndexInfosOfType(type).length > 0;
+  const holders = new Map();
+  /** Whether a type is the client or has it in a part, like what a dashboard's card reads with. */
+  const holdsClient = (given, depth = 0) => {
+    const type = checker.getNonNullableType(given);
+    if (isClient(type)) return true;
+    if (depth > 1 || !(type.flags & (ts.TypeFlags.Object | ts.TypeFlags.Intersection))) return false;
+    if (holders.has(type)) return holders.get(type);
+    holders.set(type, false);
+    const parts = type.getProperties().filter((each) => each.declarations?.some((node) => code.has(node.getSourceFile().fileName)));
+    const answer = parts.length < 40 && parts.some((each) => holdsClient(typeOfPart(each), depth + 1));
+    // A deeper look stops earlier, so only what the first one says is kept.
+    if (depth === 0 || answer) holders.set(type, answer);
+    else holders.delete(type);
+    return answer;
+  };
+  /** Whether a type of someone's own hides the client that the real type has: `any`, any key at all, or a table with private data and methods that aren't the client's. `isWhole` for a function that gets the client by itself: then leaving it out hides it too. */
+  const hidesClient = (given, real, isWhole = false, depth = 0) => {
+    const [own, had] = [given, real].map((each) => checker.getNonNullableType(each));
+    if (own === had || own.flags & ts.TypeFlags.TypeParameter) return false;
+    if (isBlank(own) || hasAnyKey(own)) return true;
+    if (isClient(had)) {
+      const shared = own.getProperties().filter((each) => had.getProperty(each.name));
+      return shared.length === 0 || shared.some((each) => {
+        const type = typeOfPart(each);
+        if (each.declarations?.every((node) => node.getSourceFile().fileName === clientFile) || isFromClient(type.symbol)) return false;
+        if (isBlank(type) || hasAnyKey(type)) return true;
+        const table = tableOf.get(each.name);
+        const mark = marks.get(table);
+        const has = (methods) => type.getProperties().some(({ name }) => methods.has(name));
+        // A type that only writes, like the one that saves events, has the names of what it does in it.
+        return !table || (has(READS) && (isAsked(mark, "read") || hasPrivate(table))) || (isWhole && has(WRITES) && isAsked(mark, "change"));
+      });
+    }
+    if (depth > 1) return false;
+    return had.getProperties().some((each) => {
+      const type = typeOfPart(each);
+      if (!holdsClient(type, depth + 1)) return false;
+      const same = own.getProperty(each.name);
+      return same ? hidesClient(typeOfPart(same), type, isWhole, depth + 1) : isWhole;
+    });
+  };
 
   // --- Ways around ---------------------------------------------------------
 
@@ -910,10 +958,54 @@ export function scan(ts, { program, checker, code, tables, resolve, clientFile }
     if (isGlobalObject(node.expression)) return around(node, "hidden");
     if (isClient(type) || isOneRow(type) || oneRowOf(node.expression, 0, false)) around(node, "hidden");
   };
-  /** A row that goes on without its type can lead anywhere from there. */
-  const visitRow = (node) => {
-    const place = losesRow(node);
-    if (place) around(place, "hidden");
+  /** A row or the client that goes on without its type can lead anywhere from there. */
+  const visitValue = (node) => {
+    const type = checker.getTypeAtLocation(node);
+    const place = isOneRow(type) ? losesType(node, (next) => hidesRow(next, type), true) : holdsClient(type) ? losesType(node, (next) => hidesClient(next, type), false) : null;
+    // `db as any` is on the list already.
+    if (place && !(ts.isAsExpression(place) && place.expression === node && isClient(type))) around(place, "hidden");
+  };
+  const partsOfSignature = (type) => (type.types ?? [type]).flatMap((each) => each.getCallSignatures()).map((each) => each.getParameters());
+  /** `withDb((db: any) => ...)`: a function that gets the client, and says that it gets something else. */
+  const visitFunction = (node) => {
+    const own = partsOfSignature(checker.getTypeAtLocation(node));
+    if (own.length === 0) return;
+    const context = ts.isMethodDeclaration(node) ? checker.getContextualType(node.parent)?.getProperty(node.name.getText()) : checker.getContextualType(node);
+    if (!context) return;
+    for (const real of partsOfSignature(checker.getNonNullableType(ts.isMethodDeclaration(node) ? typeOfPart(context) : context))) {
+      for (const [index, part] of real.entries()) {
+        if (!holdsClient(typeOfPart(part))) continue;
+        for (const parts of own) {
+          const isRest = (each) => Boolean(each?.valueDeclaration && ts.isParameter(each.valueDeclaration) && each.valueDeclaration.dotDotDotToken);
+          const mine = parts[index] ?? (isRest(parts.at(-1)) ? parts.at(-1) : undefined);
+          if (mine && hidesClient(typeOfPart(mine), typeOfPart(part), true)) return around(ts.isFunctionLike(node) ? (mine.valueDeclaration ?? node) : node, "hidden");
+        }
+      }
+    }
+  };
+  /** A type of someone's own with only a table's methods in it. */
+  const isTableLike = (type) => {
+    const names = type.getProperties().map(({ name }) => name);
+    return names.length > 0 && names.every((name) => READS.has(name) || WRITES.has(name));
+  };
+  const DASHBOARD = /^dashboards\//;
+  /** A file for the platform dashboard is found by its folder, so no call says what its `load` and `view` get. They have to say it themselves. */
+  const visitDashboard = (node) => {
+    const type = checker.getTypeAtLocation(node);
+    const inside = (each) => [each, checker.getIndexTypeOfType(each, ts.IndexKind.Number)].filter(Boolean);
+    const context = checker.getContextualType(node);
+    const isExported = ts.isExportAssignment(node.parent) || (ts.isCallExpression(node.parent) && ts.isExportAssignment(node.parent.parent));
+    if (isBlank(type)) {
+      if (isExported || (context && inside(checker.getNonNullableType(context)).some((each) => ["load", "view", "cards"].some((name) => each.getProperty(name))))) around(node, "hidden");
+      return;
+    }
+    for (const part of inside(type).flatMap((each) => ["load", "view"].map((name) => each.getProperty(name)).filter(Boolean))) {
+      const shown = checker.getNonNullableType(typeOfPart(part));
+      const isRead = (each) => !isBlank(each) && !hasAnyKey(each) && each.getProperty("db") && isClient(typeOfPart(each.getProperty("db")));
+      const given = partsOfSignature(shown).map(([first]) => first).find((first) => first && !isRead(typeOfPart(first)));
+      const isHere = (each) => each?.getSourceFile() === node.getSourceFile();
+      if (isBlank(shown) || given) return around([given?.valueDeclaration, part.valueDeclaration].find(isHere) ?? node, "hidden");
+    }
   };
   /** `const { teams } = row`, where the row's type got lost, or the name is in quotes or can't be seen. */
   const visitPicked = (element) => {
@@ -925,6 +1017,17 @@ export function scan(ts, { program, checker, code, tables, resolve, clientFile }
     if (!table && !isOneRow(type)) return;
     if (!ts.isStringLiteralLike(key) && key.parent !== element) around(element, "hidden");
     else if (table && tables.get(table).fields.get(key.text)?.to) addNext(key, table, key.text);
+  };
+  /** The table that a value is by its name, where the type got lost: `x.user`, or `user` when that's where it came from. */
+  const tableNamed = (node, depth = 0) => {
+    const at = bare(node);
+    const [, name] = partsOf(at);
+    if (name || depth > 6 || !ts.isIdentifier(at)) return name;
+    const value = initializerOf(at);
+    if (value) return tableNamed(value, depth + 1);
+    const from = unalias(symbolAt(at))?.valueDeclaration;
+    const key = from && ts.isBindingElement(from) && ts.isObjectBindingPattern(from.parent) ? (from.propertyName ?? from.name) : undefined;
+    return key && (ts.isIdentifier(key) || ts.isStringLiteralLike(key)) ? key.text : undefined;
   };
   /** A name, wherever it's written: `x`, `y.x`, `y["x"]` or `const { x } = y`. */
   const visitName = (node, name, symbol, object) => {
@@ -962,8 +1065,10 @@ export function scan(ts, { program, checker, code, tables, resolve, clientFile }
     }
     if (object) {
       // The type got lost on the way, so the names have to do.
-      const table = ts.isPropertyAccessExpression(object) ? object.name.text : ts.isElementAccessExpression(object) && ts.isStringLiteralLike(object.argumentExpression) ? object.argumentExpression.text : null;
-      if (table && tableOf.has(table) && (WRITES.has(name) || READS.has(name)) && !symbol) return addQuery(node, tableOf.get(table), name);
+      const table = tableNamed(object);
+      if (table && tableOf.has(table) && (WRITES.has(name) || READS.has(name)) && (!symbol || isTableLike(checker.getTypeAtLocation(object)))) return addQuery(node, tableOf.get(table), name);
+      // A query, and nothing says on which table.
+      if (QUERIES.has(name)) return around(callAround(node), "hidden");
       const from = symbol ? null : oneRowOf(object);
       if (from && tables.get(from).fields.get(name)?.to) return addNext(node, from, name);
       if (name === "process" && isGlobalObject(object)) return addProcess(node.parent);
@@ -991,6 +1096,11 @@ export function scan(ts, { program, checker, code, tables, resolve, clientFile }
     return isBuiltIn(symbol) && (symbol.name === "Proxy" || ["ObjectConstructor", "Reflect"].includes(symbol.parent?.name));
   };
 
+  const visitExpression = (node) => {
+    visitValue(node);
+    if (!(ts.isCallExpression(node.parent) && node.parent.expression === node)) visitFunction(node);
+    if (DASHBOARD.test(node.getSourceFile().fileName)) visitDashboard(node);
+  };
   const visit = (node) => {
     if (ts.isImportDeclaration(node) || (ts.isExportDeclaration(node) && node.moduleSpecifier)) return visitImport(node);
     if (ts.isInterfaceDeclaration(node) || ts.isTypeAliasDeclaration(node) || (ts.isTypeNode(node) && !ts.isExpressionWithTypeArguments(node))) return;
@@ -998,7 +1108,7 @@ export function scan(ts, { program, checker, code, tables, resolve, clientFile }
     if (ts.isBindingElement(node) && ts.isObjectBindingPattern(node.parent)) visitPicked(node);
     if (ts.isIdentifier(node)) {
       const up = node.parent;
-      if (ts.isExpression(up) || up.initializer === node || ts.isReturnStatement(up) || ts.isShorthandPropertyAssignment(up)) visitRow(node);
+      if (ts.isExpression(up) || up.initializer === node || ts.isReturnStatement(up) || ts.isShorthandPropertyAssignment(up)) visitExpression(node);
       if (ts.isPropertyAccessExpression(up) && up.name === node) visitName(node, node.text, checker.getSymbolAtLocation(node), up.expression);
       else if (ts.isBindingElement(up) && (up.propertyName ?? up.name) === node && ts.isObjectBindingPattern(up.parent)) visitName(node, node.text, picked(up), null);
       else if (ts.isBindingElement(up) && up.name === node) return;
@@ -1024,7 +1134,9 @@ export function scan(ts, { program, checker, code, tables, resolve, clientFile }
     if (ts.isThrowStatement(node) && node.expression && every(typeOf(node.expression), (type) => Boolean(type.flags & ts.TypeFlags.StringLike))) checkErrorText(node, [node.expression]);
     // Object.assign(db, ...), new Proxy(db, ...) or `db.user = ...` make another client out of ours.
     if ((ts.isCallExpression(node) || ts.isNewExpression(node)) && node.arguments?.length > 0 && isMaker(node.expression) && node.arguments.some((each) => isClient(checker.getTypeAtLocation(ts.isSpreadElement(each) ? each.expression : each)))) around(node, "client");
-    if (ts.isElementAccessExpression(node) || ts.isPropertyAccessExpression(node) || ts.isCallExpression(node)) visitRow(node);
+    if (ts.isElementAccessExpression(node) || ts.isPropertyAccessExpression(node) || ts.isCallExpression(node)) visitExpression(node);
+    if (ts.isArrowFunction(node) || ts.isFunctionExpression(node) || (ts.isMethodDeclaration(node) && ts.isObjectLiteralExpression(node.parent))) visitFunction(node);
+    if (ts.isObjectLiteralExpression(node) && DASHBOARD.test(node.getSourceFile().fileName)) visitDashboard(node);
     if (ts.isSpreadAssignment(node) && isClient(checker.getTypeAtLocation(node.expression))) around(node, "client");
     if (ts.isBinaryExpression(node) && ts.isAssignmentOperator(node.operatorToken.kind)) {
       for (let at = bare(node.left); ts.isPropertyAccessExpression(at) || ts.isElementAccessExpression(at); at = bare(at.expression)) if (isClient(checker.getTypeAtLocation(at.expression))) around(node, "client");
