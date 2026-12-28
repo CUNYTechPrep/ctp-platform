@@ -89,6 +89,8 @@ const fromSomeoneElse = (origin: unknown) => isRecord(origin) && typeof origin.k
 
 /** The part of an entry that has who said it and what. */
 function saidIn(entry: Record<string, unknown>): { role: unknown; content: unknown } | undefined {
+  // OpenCode's export has who under "info", and what under "parts". It writes some of those itself.
+  if (isRecord(entry.info) && Array.isArray(entry.parts)) return { role: entry.info.role, content: entry.parts.filter((part: unknown) => isRecord(part) && part.synthetic !== true && part.ignored !== true) };
   // Claude Code keeps what they type while the agent works on its own, as an attachment.
   const waiting = entry.attachment;
   if (isRecord(waiting)) return waiting.type === "queued_command" && waiting.commandMode === "prompt" && !fromSomeoneElse(waiting.origin) ? { role: "user", content: waiting.prompt } : undefined;
@@ -108,9 +110,46 @@ function readTurn(entry: unknown): Turn | null {
   const all = parts
     .flatMap((part: unknown) => (isRecord(part) && (part.type === "text" || part.type === "input_text" || part.type === "output_text") && typeof part.text === "string" ? [part.text] : []))
     .join("\n");
+  if (said.role !== "user" && said.role !== "assistant") return null;
   const theirs = said.role === "user";
   const text = (theirs ? ADDED_BY_THE_TOOL.reduce((left, added) => left.replace(added, ""), all) : all).trim();
   return text ? { theirs, text } : null;
+}
+
+/** What Claude Code's /export writes, and what a copy from its window has: each turn starts at the edge, and the rest of it is two spaces in. */
+const FELLOW_MARK = /^[❯>] /;
+const AGENT_MARK = /^[●⏺] /;
+/** What a command printed, or a line on what it did. */
+const TOOL_LINE = /^\s*⎿|\(ctrl\+\w to expand\)\s*$/;
+/** It breaks lines at 80, also in the middle of a long key. Those go back together, or half a key wouldn't look like one. */
+const BROKEN = /^(?=.{74})(?:.*\s)?\S{16,}$/;
+
+function exportedTurns(raw: string): Turn[] {
+  const lines = raw.split(/\r?\n/).map((line) => line.trimEnd());
+  if (!lines.some((line) => FELLOW_MARK.test(line)) || !lines.some((line) => AGENT_MARK.test(line)) || /^\s*(?:You|Agent): /.test(raw)) return [];
+  const blocks: { theirs: boolean | null; lines: string[] }[] = [];
+  let broken = false;
+  for (const line of lines) {
+    const block = blocks.at(-1);
+    if (/^\S/.test(line)) blocks.push({ theirs: FELLOW_MARK.test(line) ? true : AGENT_MARK.test(line) ? false : null, lines: [line.slice(2)] });
+    else if (block && broken && line.trim()) block.lines.push(block.lines.pop() + line.trimStart());
+    else block?.lines.push(line.replace(/^ {2}/, ""));
+    broken = BROKEN.test(line);
+  }
+  return blocks.flatMap(({ theirs, lines: all }) => {
+    if (theirs === null) return [];
+    // A tool's part goes from the start of its paragraph to the end of the turn. In a tool's own turn that's everything.
+    const tool = all.findIndex((line) => TOOL_LINE.test(line));
+    const said = tool < 0 ? all : all.slice(0, all.lastIndexOf("", tool) + 1);
+    const text = said.join("\n").trim();
+    return text ? [{ theirs, text }] : [];
+  });
+}
+
+/** The text of a file. PowerShell on Windows saves in UTF-16. */
+export function decodeFile(bytes: Uint8Array): string {
+  const [first, second] = bytes;
+  return new TextDecoder(first === 0xff && second === 0xfe ? "utf-16le" : first === 0xfe && second === 0xff ? "utf-16be" : "utf-8").decode(bytes);
 }
 
 const cut = (text: string, max: number) => (text.length > max ? `${text.slice(0, max)}…` : text);
@@ -137,7 +176,8 @@ const turnText = ({ theirs, text }: Turn) => `${theirs ? "You" : "Agent"}: ${cut
 
 /** What would be sent. `shortened` says that the start is left out. */
 export function prepareLog(raw: string): { text: string; shortened: boolean } {
-  const turns = entriesOf(raw).flatMap((entry) => readTurn(entry) ?? []);
+  const entries = entriesOf(raw).flatMap((entry) => readTurn(entry) ?? []);
+  const turns = entries.length > 0 ? entries : exportedTurns(raw);
   // Secrets first, so a cut can't leave half of one behind.
   const said = turns.length > 0 ? turns.map(turnText).join("\n\n") : LOOKS_LIKE_JSON.test(raw) ? "" : raw.trim();
   // A session file where nothing was said, or a kind we can't read, gives nothing. It could be all tool output.

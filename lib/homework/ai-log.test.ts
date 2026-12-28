@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { hideSecrets, MAX_LOG_CHARS, prepareLog } from "./ai-log";
+import { decodeFile, hideSecrets, MAX_LOG_CHARS, prepareLog } from "./ai-log";
 
 // Put together here, so nothing that looks like a real key is in this repo.
 const long = (length: number) => "a1B2c3D4".repeat(Math.ceil(length / 8)).slice(0, length);
@@ -200,5 +200,48 @@ describe("prepareLog", () => {
     const key = `${"sk-"}ant-${long(40)}`;
     const { text } = prepareLog(line({ message: { role: "assistant", content: `${"x ".repeat(295)}${key} ${"y ".repeat(200)}` } }));
     expect(text).not.toContain("sk-");
+  });
+});
+
+// In the form that the tools really write: Claude Code 2.1.358 and OpenCode 1.19.6.
+describe("a session's exported file", () => {
+  const pad = (line: string) => line.padEnd(80);
+
+  it("reads what /export in Claude Code writes, without what tools did", () => {
+    const file = [
+      " ▐▛███▛█   Claude Code v2.1.358", "▝▜██████▀  Opus 5.6 · API Usage Billing", " ▝▝   ▝▝   /home/someone/app", "", "",
+      pad("❯ Add a waiting list to the event page."), pad("  Keep it small."), "",
+      "● I'll look at the page first.", "", "  Listed 1 directory (ctrl+o to expand)", "",
+      "● Bash(cat notes.txt)", "  ⎿  private notes", "     and more of them", "",
+      "● Done. Here's what changed:", "", "  - a list", "  - a button", "",
+      "✻ Worked for 12s", "",
+      pad("❯ That breaks."), pad(""), pad("  ❯ not a turn"), pad("  ● nor this"), "",
+      "● You're right.",
+    ].join("\n");
+    expect(prepareLog(file).text).toBe("You: Add a waiting list to the event page.\nKeep it small.\n\nAgent: I'll look at the page first.\n\nAgent: Done. Here's what changed:\n\n- a list\n- a button\n\nYou: That breaks.\n\n❯ not a turn\n● nor this\n\nAgent: You're right.");
+    // On a Mac the agent's mark is another one, and Windows ends lines its own way.
+    expect(prepareLog(file.replaceAll("●", "⏺").replaceAll("\n", "\r\n")).text).toContain("Agent: You're right.");
+  });
+
+  it("puts a key back together that was broken over two lines, so all of it is hidden", () => {
+    const key = `${"sk-"}ant-${long(104)}`;
+    const file = [pad(`❯ ${"key is "}${key.slice(0, 70)}`), pad(`  ${key.slice(70)} and more`), "", `● You used ${key.slice(0, 69)}`, `  ${key.slice(69)} there.`].join("\n");
+    expect(prepareLog(file).text).toBe("You: key is [hidden] and more\n\nAgent: You used [hidden] there.");
+  });
+
+  it("reads what opencode export writes, without what it added itself", () => {
+    const say = (role: string, ...parts: object[]) => ({ info: { id: "msg_1", role }, parts });
+    const file = JSON.stringify({ info: { id: "ses_1", title: "Waiting list" }, messages: [
+      say("user", { type: "text", text: "Add a waiting list." }, { type: "text", text: "Called the Read tool", synthetic: true }),
+      say("assistant", { type: "reasoning", text: "Hmm" }, { type: "text", text: "I'll look first." }, { type: "tool", tool: "bash", state: { output: "private notes" } }),
+      say("user", { type: "text", text: "Test it first." }),
+    ] }, null, 2);
+    expect(prepareLog(file).text).toBe("You: Add a waiting list.\n\nAgent: I'll look first.\n\nYou: Test it first.");
+  });
+
+  it("reads a file that PowerShell saved", () => {
+    const text = "You: hi ❯";
+    expect(decodeFile(new Uint8Array([0xff, 0xfe, ...Buffer.from(text, "utf16le")]))).toBe(text);
+    expect(decodeFile(new TextEncoder().encode(text))).toBe(text);
   });
 });
