@@ -26,6 +26,7 @@ which of them. Why it works like this: [the record](adr/2026-12-26-permissions-u
 | `staff.manage` | Make someone staff, and give or take staff roles and permissions |
 | `keys.staff` | Create, link and stop the router keys of staff, and of nobody in particular |
 | `billing.view` | See the billing report: what Workers AI and the calls to Anthropic cost |
+| `platform.view` | See what's failing, slow and used on the platform |
 | `router.limits` | Set the limits for every router key |
 | `router.voices` | Choose the voices that apps can speak with |
 | `router.accounts` | Manage model backends |
@@ -35,7 +36,7 @@ every profile. The rest comes from their **staff roles**, which add up:
 
 | Staff role | What it's for |
 | --- | --- |
-| Admin | Staff roles, router limits, voices, model backends, removed accounts, the keys of staff, the billing report, the whole audit log. Also everything Program staff and Cohort managers do. **Not** the fellows of a track |
+| Admin | Staff roles, router limits, voices, model backends, removed accounts, the keys of staff, the billing report, the platform dashboard, the whole audit log. Also everything Program staff and Cohort managers do. **Not** the fellows of a track |
 | Web dev staff, Data science staff | The badges, weekly entries, router keys and teams of that track's fellows, and what the audit log has about them |
 | Program staff | Mentors, alumni and partners |
 | Cohort manager | Cohorts: their days, who is in them, dropping fellows, and which EPL partners work with them. Also inviting and adding fellows ([cohorts.md](cohorts.md)), and what the audit log has about cohorts |
