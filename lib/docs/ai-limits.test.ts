@@ -15,7 +15,7 @@ it("the help page on limits has the numbers we use", () => {
   expect(limits).toContain(`**${HINTS_A_DAY} a day**, and ${WORDS[HINT_TIERS.length]} for each problem`);
   expect(limits).toContain(`toward the ${HINTS_A_DAY},`);
   expect(limits).toContain(`**${MESSAGES_A_PROBLEM} messages for each problem**, and **${MESSAGES_A_DAY} a day**`);
-  expect(limits).toContain(`**${LOGS_A_DAY} a day**, from **Send it`);
+  expect(limits).toContain(`**${LOGS_A_DAY} a day**, from **Find good turns with AI**`);
   expect(limits).toContain(`**${DRAWINGS_A_DAY} a day**, from **Draw it**`);
 });
 

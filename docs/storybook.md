@@ -169,7 +169,7 @@ component with fixture data:
 | `app/sign-in/check-email` | `app/sign-in/check-email/check-email-view.tsx` | `pages/check-email` |
 | `app/sign-in/confirm` | `app/sign-in/confirm/confirm-view.tsx` | `pages/confirm-sign-in` |
 | `app/invite` | `app/invite/invite-view.tsx` | `pages/invite` |
-| `app/me` and its pages | `dashboard-frame.tsx`, `overview.tsx`, `badges/own-badges.tsx`, `badge-switches.tsx` | `pages/dashboard`, `pages/badge-switches` |
+| `app/me` and its pages | `dashboard-frame.tsx`, `overview.tsx`, `advancement/advancement-view.tsx`, `badge-switches.tsx` | `pages/dashboard`, `pages/badge-switches` |
 | `app/me/profile` | `profile-editor.tsx`, `avatar-uploader.tsx` (client components, rendered directly) | `pages/profile-editor`, `pages/avatar-uploader` |
 | `app/projects/[id]` | `app/projects/[id]/project-view.tsx` | `pages/project` |
 | `app/people/[id]` | `app/people/[id]/profile-view.tsx` | `pages/public-profile` |
@@ -177,7 +177,7 @@ component with fixture data:
 | `app/directory` | `app/directory/directory-view.tsx` | `pages/directory` |
 | `app/admin/invitations` | `invite-view.tsx`, `sent/sent-view.tsx`, `invitation-form.tsx`, `import-form.tsx`, `email-invitations.tsx` | `pages/invitations-admin`, `pages/invitation-form`, `pages/invitation-import`, `pages/email-invitations` |
 | `app/admin/people` | `people-view.tsx`, `take-off-staff.tsx`, `closed/[id]/closed-account-view.tsx` | `pages/admin-people`, `pages/closed-account` |
-| `app/admin/badges` | `badges-view.tsx` | `pages/admin-badges` |
+| `app/admin/badges` | `badges-view.tsx`, `fellow-view.tsx` | `pages/admin-badges`, `pages/admin-badges-fellow` |
 | `app/admin/tokens` | `overview-view.tsx`, `usage-view.tsx`, `code-use-view.tsx`, `limits-form.tsx`, `homework-use-view.tsx`, `voices/voices-view.tsx`, `backends/backends-view.tsx` | `pages/tokens-overview`, `pages/tokens-usage`, `pages/code-use`, `pages/router-limits`, `pages/token-use`, `pages/router-voices`, `pages/model-accounts` |
 | `app/platform` | `platform-frame.tsx`, `platform-view.tsx` | `pages/platform` |
 | `app/admin/audit` | `audit-view.tsx` | `pages/admin-audit` |

@@ -73,7 +73,7 @@ function ToRead({ title, open = false, languages, answer: { code, drawing, entry
         ) : drawing ? (
           <DesignAnswerView answers={drawing.answers} />
         ) : entry ? (
-          <ClaimList claims={entry.claims} />
+          <ClaimList claims={entry.claims} by="you" />
         ) : (
           <p className="whitespace-pre-wrap break-words">{body || "Nothing written yet."}</p>
         )}
