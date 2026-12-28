@@ -72,7 +72,7 @@ export function KudosBox({ kudos: { noOne, people }, helpers, readOnly, onChange
   }
 
   return (
-    <fieldset className="grid min-w-0 gap-4 rounded-lg border border-border bg-card p-4">
+    <fieldset id="kudos" className="grid min-w-0 scroll-mt-20 gap-4 rounded-lg border border-border bg-card p-4">
       <legend className="px-1 font-heading text-lg font-semibold">Who helped you this week, and how?</legend>
       <p className="text-sm text-muted-foreground">Finish the sentence, and add as many people as you like. One kudos each sprint is enough, and “No one this week” is fine in the other week. Pick a fellow from the list, and they get to read it as kudos, with your name. A name you type yourself is only for the people who read your entry.</p>
       {lines.map(({ who, helpedWith, now, to }, index) => (
