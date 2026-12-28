@@ -11,7 +11,7 @@ It goes beside Cloudflare's own dashboard, which has each error, the logs and th
 Make one file in `dashboards/`, like `dashboards/profiles.tsx`. There's no list to add it to.
 
 ```tsx
-import { defineFeature, list, number, sum, time } from "@/lib/platform/feature";
+import { ABOUT_SPEEDS, defineFeature, list, number, speedRows, sum } from "@/lib/platform/feature";
 
 export default defineFeature({
   name: "Profiles",
@@ -19,8 +19,8 @@ export default defineFeature({
     { title: "Profiles saved", load: async (read) => number(sum(await read.events("core.profile.updated"))) },
     {
       title: "How long profile pages take",
-      about: "19 of 20 were faster than this.",
-      load: async (read) => list((await read.speeds("/people")).map(({ route, slow }) => ({ name: route, value: time(slow) }))),
+      about: ABOUT_SPEEDS,
+      load: async (read) => list(speedRows(await read.speeds("/people"))),
     },
   ],
 });
@@ -44,7 +44,7 @@ A feature can have cards, a view, or both.
 | | Gives | From |
 | --- | --- | --- |
 | `read.uses("/events")` | How often each page under `/events` opened and each change was sent, by day and result | Cloudflare's counts |
-| `read.speeds("/events")` | How long they took: `middle` is the usual time, and 19 of 20 were faster than `slow` | Cloudflare's counts |
+| `read.speeds("/events")` | How long they took: `middle` is P50, the usual time. `slow` is P95: 19 of 20 were faster | Cloudflare's counts |
 | `read.problems("events.")` | How often each problem was logged with `logError()`, always the last seven days | Cloudflare's logs |
 | `read.events("events.rsvp.")` | Your [product events](events.md), by day | Our database |
 | `read.db` | Your own tables | Our database |
@@ -60,7 +60,18 @@ A change is under its own address, so for those use `read.uses("/api/events")`.
 | `byDay(read, rows, nameOf, names)` | A bar for each day, split by name. Give `names` in one order, so a color always means the same |
 | `list(rows)` | Names with a number. `most(rows, nameOf)` adds them up, the biggest first |
 
-`sum`, `count` and `time` add up rows and write a number or a time.
+`sum`, `count` and `time` add up rows and write a number or a time. `speedRows(speeds)` writes P95 and P50 for a list.
+
+### Links to Cloudflare
+
+On a deployed site, a name in a list can open Cloudflare's logs. `speedRows` does it already. For other lists:
+
+- `list(routes(most(uses, ({ route }) => route)))` when the names are pages or changes
+- `log: { problem }` on a row, for the name of a problem
+
+Cloudflare's address can't hold a search, so the link also copies one, like `$metadata.service = "ctp-platform" AND problem = "router.chat.no_answer"`, to paste
+there. It takes a Cloudflare sign-in with access to CTP's account. The logs only have what went wrong: a slow page that worked isn't in them. Staging also
+has traces, which show the slow step ([observability.md](observability.md#where-to-look)).
 
 ### Good to know
 
