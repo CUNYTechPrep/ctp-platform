@@ -9,9 +9,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterAll, beforeAll, expect, it } from "vitest";
 
-import { PrismaClient } from "../../../generated/prisma-node/client";
-import type { Db } from "../../auth/store";
-import { createAdapter } from "../../db";
+import { createNodeClient } from "../../db-node";
 import { teaches, twoSemesters } from "../../dev-data/test-cohort";
 import { loadHomeworkViewer } from "../access";
 import { loadProblem } from "../fellow";
@@ -20,8 +18,7 @@ import { resync } from "./resync";
 
 const url = process.env.DATABASE_URL;
 if (!url) throw new Error("DATABASE_URL is required for this test (see .env)");
-const prisma = new PrismaClient({ adapter: createAdapter(url) });
-const db = prisma as unknown as Db;
+const db = createNodeClient(url);
 const RUN = randomUUID().slice(0, 8);
 const COHORT = `resync-${RUN}`;
 /** Week 1's class was on January 29, and week 2's is on February 5. */
@@ -85,7 +82,7 @@ afterAll(async () => {
   await db.homeworkItem.deleteMany({ where: { id: { in: items } } });
   await db.cohort.deleteMany({ where: { id: sections[0]?.cohortId } });
   await db.user.deleteMany({ where: { id: { in: Object.values(ids) } } });
-  await prisma.$disconnect();
+  await db.$disconnect();
 });
 
 it("is only for an instructor of that semester", async () => {
