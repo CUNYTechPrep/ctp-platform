@@ -25,12 +25,12 @@ const list = (...models: ModelKey[]): CodeUse => ({ state: "ok", sharing: true, 
 const move = (more: object = { told: ["speak"] }) => POST(new Request("https://platform.example/api/admin/router-keys", { method: "POST", body: JSON.stringify({ routerId: first.id, kind: "MODELS", userId: "ben", ...more }) }));
 
 // Like the real one, it asks what staff have to read when it moves the key.
-beforeEach(() =>
+beforeEach(() => {
   link.mockReset().mockImplementation(async (_: unknown, { notice }: { notice?: (tx: unknown) => Promise<object | null> }) => {
     const more = await notice?.({});
     return more ? { ok: false, status: 409, ...more } : { ok: true };
-  }),
-);
+  });
+});
 
 it("goes by what the router says now", async () => {
   // They made a second key a moment ago, and it shares the limits of the first.
