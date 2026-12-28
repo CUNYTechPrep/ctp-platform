@@ -14,8 +14,8 @@ import { SEMESTER_NAME, semesterName } from "../semesters";
 import type { CodeUse, ModelKey } from "./code-use";
 import { notNow, type KeyOwner, type Router } from "./create-router-key";
 import { works } from "./key-dates";
-import { claimModels } from "./model-claim";
-import { beyond, mayUse, modelsInWords, type ModelName } from "./models";
+import { claimModels, type Claim } from "./model-claim";
+import { beyond, kindOf, mayUse, modelsInWords, type ModelName } from "./models";
 import { ask, checkChange, makeChange, nextToKeys, ofKey } from "./router-change";
 
 type Reads = Db | Prisma.TransactionClient;
@@ -119,57 +119,93 @@ const BUSY = "Someone else is changing what they may use right now. Try again in
 const TOO_LONG = "This took too long, so what they may use didn't change. Look again in a minute.";
 const STILL_WORKS = "One of their keys still works for something it shouldn't, so what they may use didn't change. Look again in a minute.";
 
-/** Waits for another change of the same person or team, so that each one starts from what the one before left. Null when it's saved. */
-async function save(db: Db, router: Router | null, plan: Planned, change: Change, readUse: () => Promise<CodeUse>, fetcher: typeof fetch): Promise<string | null> {
-  const { actorId, give, take, note, now = new Date() } = change;
-  const claim = await claimModels(db, plan.owner, change.patience).catch(() => null);
-  if (!claim) return BUSY;
-  // A change without a clear answer can still arrive at the router. The next one waits until it can't.
-  let release = true;
-  let done = 0;
-  const also = () => (done > 0 ? " Their keys changed already, so save this again." : "");
+type Took = { ok: false; message: string } | { ok: true; seen: string[] };
+type Taking = { actorId: string; owner: KeyOwner; take: readonly ModelName[]; note?: string; now: Date; patience?: number };
+/** `done` is how many keys changed. A change without a clear answer can still arrive at the router, so then the next one waits until it can't. */
+type Progress = { done: number; unclear: boolean };
+const also = ({ done }: Progress) => (done > 0 ? " Their keys changed already, so save this again." : "");
+const no = (message: string) => ({ ok: false, message }) as const;
+
+/** A key that doesn't work for Claude Code anymore counts as one for the models from then on, so a team can have it. */
+const notForCode = async (db: Db, routerIds: readonly string[]) => {
+  if (routerIds.length > 0) await db.routerKey.updateMany({ where: { routerId: { in: [...routerIds] }, kind: "CODE" }, data: { kind: "MODELS" } });
+};
+
+/** Takes models off every key they have, and asks the router again whether they're gone. */
+async function takeOffKeys(db: Db, router: Router | null, claim: Claim, { actorId, owner, take, note, now }: Taking, readUse: () => Promise<CodeUse>, fetcher: typeof fetch, progress: Progress): Promise<Took> {
+  // Asked again now that nobody else changes them. The first look can be from before another change.
+  const rows = await db.routerKey.findMany({ where: owner, ...ROWS });
+  const seen = rows.map(({ routerId }) => routerId);
+  const first: CodeUse = take.length > 0 && rows.length > 0 ? await readUse() : { state: "off" };
+  // Also one that changed earlier without a clear answer.
+  if (first.state === "ok") await notForCode(db, first.models.flatMap(({ id }) => (seen.includes(id) ? [id] : [])));
+  const keys = toNarrow(rows, first, take, now);
+  if (typeof keys === "string") return no(keys);
+  if (keys.length > 0 && !router) return no(CANT_TAKE);
+  for (const { routerId, scopes } of keys) {
+    if (!(await claim.keep())) return no(`${TOO_LONG}${also(progress)}`);
+    const result = await makeChange(db, router!, {
+      address: ofKey(router!, routerId, "scopes"),
+      body: { scopes },
+      audit: { actorId, note, targetType: "router_key", targetId: routerId, metadata: { routerId, models: scopes } },
+      actions: { asked: "router_key.models_change_asked", changed: "router_key.models_changed", refused: "router_key.models_change_refused" },
+      problems,
+      // The answer has to be about this key, and with nothing left that was taken away.
+      check: (answer) => {
+        const { id, scopes: left } = answer as { id?: unknown; scopes?: unknown };
+        if (id !== routerId || !Array.isArray(left) || left.some((name) => !scopes.includes(String(name)))) throw new Error("another key, or other models");
+      },
+    }, fetcher);
+    if (!result.ok) {
+      progress.unclear = result.unclear === true;
+      return no(`${result.message} ${progress.done > 0 ? `${progress.done} of their keys changed, and what they may use didn't.` : "Nothing changed for them."} Look again in a minute.`);
+    }
+    progress.done += 1;
+    if (kindOf(scopes) === "MODELS") await notForCode(db, [routerId]);
+  }
+  if (keys.length > 0) {
+    const use = await readUse();
+    const left = toNarrow(rows, use, take, now);
+    if (typeof left === "string") return no(`${left}${also(progress)}`);
+    const there = use.state === "ok" ? [...use.keys, ...use.models] : [];
+    const more = keys.some(({ routerId, scopes }) => there.some(({ id, can }) => id === routerId && can?.some((name) => !scopes.includes(name))));
+    if (left.length > 0 || more) return no(STILL_WORKS);
+    if (!(await claim.keep())) return no(`${TOO_LONG}${also(progress)}`);
+  }
+  return { ok: true, seen };
+}
+
+/**
+ * Takes models off someone's keys, and then saves what goes with that. Waits for another change of the same person or team,
+ * so that each one starts from what the one before left. `then` calls `still` in its transaction, once it has the router_keys
+ * lock. That says why nothing may be saved, or null.
+ */
+export async function takeThen<Saved>(db: Db, { router, readUse }: { router: Router | null; readUse: () => Promise<CodeUse> }, taking: Taking, then: (still: (tx: Prisma.TransactionClient) => Promise<string | null>) => Promise<Saved>, fetcher: typeof fetch = fetch): Promise<{ ok: false; message: string } | { ok: true; saved: Saved; done: number }> {
+  const claim = await claimModels(db, taking.owner, taking.patience).catch(() => null);
+  if (!claim) return no(BUSY);
+  const progress: Progress = { done: 0, unclear: false };
   try {
-    // Asked again now that nobody else changes them. The first look can be from before another change.
-    const rows = await db.routerKey.findMany({ where: plan.owner, ...ROWS });
-    const asks = take.length > 0 && rows.length > 0;
-    const keys = toNarrow(rows, asks ? await readUse() : { state: "off" }, take, now);
-    if (typeof keys === "string") return keys;
-    if (keys.length > 0 && !router) return CANT_TAKE;
-    for (const { routerId, scopes } of keys) {
-      if (!(await claim.keep())) return `${TOO_LONG}${also()}`;
-      const result = await makeChange(db, router!, {
-        address: ofKey(router!, routerId, "scopes"),
-        body: { scopes },
-        audit: { actorId, note, targetType: "router_key", targetId: routerId, metadata: { routerId, models: scopes } },
-        actions: { asked: "router_key.models_change_asked", changed: "router_key.models_changed", refused: "router_key.models_change_refused" },
-        problems,
-        // The answer has to be about this key, and with nothing left that was taken away.
-        check: (answer) => {
-          const { id, scopes: left } = answer as { id?: unknown; scopes?: unknown };
-          if (id !== routerId || !Array.isArray(left) || left.some((name) => !scopes.includes(String(name)))) throw new Error("another key, or other models");
-        },
-      }, fetcher);
-      if (!result.ok) {
-        release = !result.unclear;
-        return `${result.message} ${done > 0 ? `${done} of their keys changed, and what they may use didn't.` : "Nothing changed for them."} Look again in a minute.`;
-      }
-      done += 1;
-    }
-    if (keys.length > 0) {
-      const use = await readUse();
-      const left = toNarrow(rows, use, take, now);
-      if (typeof left === "string") return `${left}${also()}`;
-      const there = use.state === "ok" ? [...use.keys, ...use.models] : [];
-      const more = keys.some(({ routerId, scopes }) => there.some(({ id, can }) => id === routerId && can?.some((name) => !scopes.includes(name))));
-      if (left.length > 0 || more) return STILL_WORKS;
-      if (!(await claim.keep())) return `${TOO_LONG}${also()}`;
-    }
-    const not = await db.$transaction(async (tx) => {
+    const took = await takeOffKeys(db, router, claim, taking, readUse, fetcher, progress);
+    if (!took.ok) return took;
+    const still = async (tx: Prisma.TransactionClient) => (!(await claim.finish(tx)) ? TOO_LONG : ((await notNow(tx, taking.owner, took.seen, taking.now))?.message ?? null));
+    return { ok: true, saved: await then(still), done: progress.done };
+  } catch {
+    logError("router.model_grants.not_saved");
+    return no(`We couldn't save this. Try again in a moment.${also(progress)}`);
+  } finally {
+    if (!progress.unclear) await claim.release();
+  }
+}
+
+/** Null when it's saved. */
+async function save(db: Db, router: Router | null, plan: Planned, change: Change, readUse: () => Promise<CodeUse>, fetcher: typeof fetch): Promise<string | null> {
+  const { actorId, give, take, note, now = new Date(), patience } = change;
+  const result = await takeThen(db, { router, readUse }, { actorId, owner: plan.owner, take, note, now, patience }, (still) =>
+    db.$transaction(async (tx) => {
       // The same lock as for a new key. So there's never one that was made with what they could use before.
       await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext('router_keys'))::text`;
-      if (!(await claim.finish(tx))) return TOO_LONG;
-      const busy = await notNow(tx, plan.owner, rows.map(({ routerId }) => routerId), now);
-      if (busy) return busy.message;
+      const not = await still(tx);
+      if (not) return not;
       const before = await modelsOf(tx, plan.owner);
       const models = after(before, { give, take });
       const [added, removed] = [models.filter((name) => !before.includes(name)), before.filter((name) => !models.includes(name))];
@@ -177,14 +213,9 @@ async function save(db: Db, router: Router | null, plan: Planned, change: Change
       await tx.modelGrant.upsert({ where: plan.owner, create: { ...plan.owner, models }, update: { models } });
       await writeAudit(tx, { actorId, action: "router_key.grant_changed", ...("teamId" in plan.owner ? { targetType: "team", targetId: plan.owner.teamId } : { targetType: "user", targetId: plan.owner.userId }), metadata: { give: added, take: removed, ...(plan.team ? { team: plan.team } : {}) }, note });
       return null;
-    });
-    return not && `${not}${also()}`;
-  } catch {
-    logError("router.model_grants.not_saved");
-    return `We couldn't save this. Try again in a moment.${also()}`;
-  } finally {
-    if (release) await claim.release();
-  }
+    }), fetcher);
+  if (!result.ok) return result.message;
+  return result.saved && `${result.saved}${also({ done: result.done, unclear: false })}`;
 }
 
 /** So many at the same time. Each one waits for the router. */

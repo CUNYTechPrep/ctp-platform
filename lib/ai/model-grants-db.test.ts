@@ -122,6 +122,22 @@ describe("taking a model away", () => {
     expect(await modelsOf(db, { userId: people.ana })).toEqual(["code", "summarize"]);
   });
 
+  it("makes a key without Claude Code one that a team can have", async () => {
+    const [mixed, second] = [await addKey("ana", "mixed", ["code", "generate"]), await addKey("ana", "second", ["code", "generate"])];
+    const kinds = async () => Object.fromEntries((await db.routerKey.findMany({ where: { userId: people.ana } })).map(({ routerId, kind }) => [routerId, kind]));
+    // The router stops after the first one, which changed.
+    meanwhile = async () => void (status = 500);
+    expect(await change(["ana"], [], ["code"])).toMatchObject({ people: [{ skip: expect.stringContaining("1 of their keys changed") }] });
+    expect(Object.values(await kinds()).sort()).toEqual(["CODE", "MODELS"]);
+    await db.modelChange.deleteMany({ where: { owner: { contains: RUN } } });
+    // The second one arrives there without an answer for us.
+    keys[mixed]!.can = keys[second]!.can = ["generate"];
+    [status, meanwhile] = [200, null];
+    expect(await change(["ana"], [], ["code"])).toMatchObject({ people: [{ skip: null }] });
+    expect(await kinds()).toEqual({ [mixed]: "MODELS", [second]: "MODELS" });
+    expect(await linkKey(db, { actorId: people.admin, routerId: mixed, kind: "MODELS", userId: null, team: { id: teamId, environment: "STAGING" } })).toEqual({ ok: true });
+  });
+
   it("works for what only a key from before has", async () => {
     const id = await addKey("ana", "old", ["generate", "speak"]);
     expect(await change(["ana"], [], ["speak"])).toMatchObject({ people: [{ skip: null }] });
