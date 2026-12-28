@@ -1,8 +1,8 @@
 // Checks a folder of homework problems, and sends it to the platform when asked:
 //
-//   pnpm homework:import ../a-semesters-repo                      only checks
+//   pnpm homework:import ../web-dev-homework-spring-2027                      only checks
 //   HOMEWORK_IMPORT_URL=https://... HOMEWORK_IMPORT_TOKEN=... \
-//     pnpm homework:import ../a-semesters-repo --send            saves drafts
+//     pnpm homework:import ../web-dev-homework-spring-2027 --send            saves drafts
 //
 // A repo for one semester says which one in homework.json at its top (docs/homework.md).
 // Folders without a problem.md are skipped, so a half-written week can wait.
