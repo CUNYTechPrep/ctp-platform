@@ -24,6 +24,7 @@ export const PROBLEMS = {
   "events.event.not_saved": "event not recorded, because the database didn't take it",
   "events.event.refused": "event not recorded, because it isn't like the catalog says",
   "github.login.no_answer": "github: couldn't look up a login",
+  "homework.resync.no_answer": "homework: couldn't read a semester's repo, because GitHub didn't answer in time or not in its format",
   "invitations.audit.not_saved": "invitations: an email was sent, but its audit row was not saved",
   "invitations.email.not_sent": "invitations: email not sent",
   "log.console.by_itself": "something wrote to the console by itself",

@@ -29,6 +29,12 @@ DEV_OUTBOX=1
 # Local work doesn't need it: pnpm db:seed loads the examples.
 HOMEWORK_IMPORT_TOKEN=
 
+# Resync on /admin/homework (docs/homework-repo.md): the GitHub app that reads the private homework repos, and nothing else. No button when one is empty.
+HOMEWORK_APP_ID=
+HOMEWORK_APP_PRIVATE_KEY=
+# Only an address on this computer, for the practice repo of pnpm homework:repo.
+HOMEWORK_GITHUB_URL=
+
 # Haiku for homework hints and the interviewer, through CTP's classroom router (docs/ai.md). Off when one is empty: fellows get what an instructor wrote.
 # Empty is fine: pnpm local then uses the practice router, which has no real AI (docs/ai.md)
 CLASSROOM_ROUTER_URL=
