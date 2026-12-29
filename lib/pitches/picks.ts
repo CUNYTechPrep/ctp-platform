@@ -32,7 +32,7 @@ export async function loadPicks(db: Db, userId: string, sectionId: string, now: 
   const pitches = item ? await db.projectPitch.findMany({ where: { itemId: item.id, OR: [{ live: true, userId: { in: ids } }, { id: { in: voted } }] }, orderBy: [{ title: "asc" }, { id: "asc" }], select: PITCHED }) : [];
   const listed = votes.flatMap(({ firstChoiceId, secondChoiceId }) => [firstChoiceId, secondChoiceId]).filter((id) => id !== null);
   const lines = await db.projectChoice.findMany({ where: { OR: [{ sectionId }, { id: { in: listed } }] }, orderBy: [{ position: "asc" }, { id: "asc" }], select: LISTED });
-  const teams = await db.team.findMany({ where: { semesterId, track, OR: [{ sectionId }, { sectionId: null }] }, orderBy: { name: "asc" }, select: { id: true, name: true, _count: { select: { members: { where: { leftAt: null } } } } } });
+  const teams = await db.team.findMany({ where: { semesterId, track, OR: [{ sectionId }, { sectionId: null }] }, orderBy: { name: "asc" }, select: { id: true, name: true, noProject: true, sectionId: true, _count: { select: { members: { where: { leftAt: null } } } } } });
   const onTeams = await db.teamMember.findMany({ where: { userId: { in: ids }, leftAt: null, team: { semesterId, track } }, orderBy: { team: { name: "asc" } }, select: { userId: true, team: { select: { name: true } } } });
   const { dates } = item ? await loadDates(db, sectionId, item) : { dates: { votes: null } };
 
@@ -74,7 +74,9 @@ export async function loadPicks(db: Db, userId: string, sectionId: string, now: 
     votesOpen: isOpen(dates.votes, now),
     people,
     totals: [...all.values()].map((pick) => ({ ...pick, first: count(pick.key, 0), second: count(pick.key, 1) })).filter(({ off, first, second }) => off === null || first + second > 0),
-    teams: teams.map(({ _count, ...team }) => ({ ...team, members: _count.members })),
+    teams: teams.map(({ id, name, _count }) => ({ id, name, members: _count.members })),
+    unassigned: teams.filter((team) => team.noProject && team.sectionId === sectionId).map(({ name, _count }) => ({ name, members: _count.members }))[0] ?? null,
+    place: { cohortId, term: section.semester.term, track },
     teamsHref: can(manager, fellowsOf(track)) ? `/admin/cohorts/${section.cohort.slug}/teams?semester=${TERM_SLUGS[section.semester.term]}` : "/teaching/teams",
     listHref: teaches ? `/teaching/projects?section=${section.slug}` : null,
   };

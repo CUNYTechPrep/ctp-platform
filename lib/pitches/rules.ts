@@ -2,6 +2,9 @@
 
 import { z } from "zod";
 
+import type { TrackName } from "../permissions";
+import type { TermName } from "../semesters";
+
 export const MAX = { title: 80, problem: 1500, audience: 300, canDo: 200, lookingFor: 300, reason: 300, teammates: 200, about: 300 } as const;
 /** A pitch says this many things that people can do with it. */
 export const THINGS = 3;
@@ -169,6 +172,10 @@ export type PicksPage = {
   people: PersonsPicks[];
   totals: (PickToRead & { first: number; second: number })[];
   teams: { id: string; name: string; members: number }[];
+  /** This section's team for fellows without a project. Null until someone adds it. */
+  unassigned: { name: string; members: number } | null;
+  /** What a new team needs. */
+  place: { cohortId: string; term: TermName; track: TrackName };
   /** Where teams are added and changed. */
   teamsHref: string;
   /** Where they came from. Null for staff who don't teach it. */

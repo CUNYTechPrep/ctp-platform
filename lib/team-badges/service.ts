@@ -23,7 +23,7 @@ const PERSON = { select: { userId: true, joinedAt: true, leftAt: true, user: { s
 const BADGES = { select: { badge: true, week: true }, orderBy: { week: "asc" } } as const;
 
 async function teamsIn(db: Db, { semesterId, track }: Place) {
-  return db.team.findMany({ where: { semesterId, track }, orderBy: { name: "asc" }, select: { id: true, name: true, project: true, cohortId: true, sectionId: true, repoUrl: true, repoLabels: true, semester: { select: { startsOn: true } }, members: PERSON, badges: BADGES } });
+  return db.team.findMany({ where: { semesterId, track }, orderBy: { name: "asc" }, select: { id: true, name: true, noProject: true, project: true, cohortId: true, sectionId: true, repoUrl: true, repoLabels: true, semester: { select: { startsOn: true } }, members: PERSON, badges: BADGES } });
 }
 type TeamHere = Awaited<ReturnType<typeof teamsIn>>[number];
 
@@ -65,7 +65,7 @@ async function teamsWithBadges(db: Db, place: Place, now: Date) {
 }
 
 export type Teammate = PersonToShow & { you: boolean; /** Null without homework this week. */ done: boolean | null };
-export type TeamProgress = { id: string; name: string; project: string; projectUrl: string | null; repoUrl: string | null; cohort: string; track: TrackName; week: number | null; people: Teammate[]; badges: EarnedBadge[]; streak: number; /** Null without the app on its repo, and after the last class. */ milestone: WeeksMilestone | null };
+export type TeamProgress = { id: string; name: string; /** So it earns badges for homework only. */ noProject: boolean; project: string; projectUrl: string | null; repoUrl: string | null; cohort: string; track: TrackName; week: number | null; people: Teammate[]; badges: EarnedBadge[]; streak: number; /** Null without the app on its repo, and after the last class. */ milestone: WeeksMilestone | null };
 export type WeeksMilestone = {
   week: number;
   due: Date;
@@ -100,7 +100,7 @@ function milestoneOf({ plans, ...repo }: RepoWork, people: readonly { name: stri
 /** The teams someone is on now, for them and nobody else. */
 export async function loadOwnTeams(db: Db, viewer: NonNullable<Viewer>, now: Date): Promise<TeamProgress[]> {
   const { userId } = viewer;
-  const mine = await db.team.findMany({ where: onTeam(userId, now), orderBy: { name: "asc" }, select: { id: true, name: true, project: true, projectUrl: true, repoUrl: true, track: true, sectionId: true, semesterId: true, cohortId: true, semester: { select: SEMESTER_NAME } } });
+  const mine = await db.team.findMany({ where: onTeam(userId, now), orderBy: { name: "asc" }, select: { id: true, name: true, noProject: true, project: true, projectUrl: true, repoUrl: true, track: true, sectionId: true, semesterId: true, cohortId: true, semester: { select: SEMESTER_NAME } } });
   return Promise.all(
     mine.map(async ({ semesterId, cohortId, sectionId, semester, ...team }) => {
       const place = { semesterId, track: team.track };
@@ -119,7 +119,7 @@ export async function loadOwnTeams(db: Db, viewer: NonNullable<Viewer>, now: Dat
   );
 }
 
-export type BoardTeam = { id: string; name: string; project: string; yours: boolean; badges: EarnedBadge[]; streak: number };
+export type BoardTeam = { id: string; name: string; /** So it earns badges for homework only. */ noProject: boolean; project: string; yours: boolean; badges: EarnedBadge[]; streak: number };
 export type MovedUp = { name: string; image: string | null; profile: string | null; level: string; picture: string; team: string | null };
 export type TeamBoard = { place: BoardPlace; set: TeamBadgeSet; /** The ones there are by now. */ sprints: number[]; /** The one on the page. */ sprint: number; weeks: number[]; /** It's still going on. */ running: boolean; top: Placed<BoardTeam>[]; movedUp: MovedUp[]; teams: BoardTeam[] };
 
@@ -128,7 +128,7 @@ export async function loadBoard(db: Db, place: BoardPlace, { userId, asked, now 
   const set = TEAM_BADGES[place.track]!;
   const { teams: rows, classes } = await teamsWithBadges(db, place, now);
   const week = currentWeek(classes, now);
-  const teams = rows.map(({ id, name, project, members, badges }): BoardTeam => ({ id, name, project, yours: members.some((member) => member.userId === userId && member.leftAt === null), badges, streak: streakOf(badges, HOMEWORK, week) }));
+  const teams = rows.map(({ id, name, noProject, project, members, badges }): BoardTeam => ({ id, name, noProject, project, yours: members.some((member) => member.userId === userId && member.leftAt === null), badges, streak: streakOf(badges, HOMEWORK, week) }));
   const newest = Math.max(week === null ? 0 : sprintOf(set.sprints, week), ...teams.flatMap(({ badges }) => badges.map((one) => sprintOf(set.sprints, one.week))));
   const sprints = Array.from({ length: newest }, (_, at) => at + 1);
   const has = (sprint: number) => topTeams(teams, sprintWeeks(set.sprints, sprint)).length > 0;

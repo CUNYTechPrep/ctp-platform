@@ -145,6 +145,21 @@ describe("a team", () => {
     expect(await log("team.")).toEqual([["team.created", [`cohort:${cohortId}`, "cohorts", "track:WEB_DEV"].sort()], ["team.changed", [`cohort:${cohortId}`, "cohorts", "track:WEB_DEV"].sort()]]);
   });
 
+  it("can be without a project, and then nothing about one stays", async () => {
+    const saved = () => db.team.findMany({ where: { cohortId }, orderBy: { createdAt: "asc" }, select: { name: true, noProject: true, project: true, projectUrl: true, repoUrl: true, repoLabels: true } });
+    const nothing = { noProject: true, project: "", projectUrl: null, repoUrl: null, repoLabels: [] };
+    await team({ id: teamId, projectUrl: "https://owls.example", repoUrl: "https://github.com/example-owls/map", repoLabels: ["map"] });
+    expect(await team({ id: teamId, name: "", noProject: true })).toEqual({ ok: true });
+    expect(await team({ name: "", noProject: true, project: "Still a map", repoUrl: "https://github.com/example-owls/map" })).toEqual({ ok: true });
+    expect(await saved()).toEqual([{ name: "Unassigned", ...nothing }, { name: "Unassigned 2", ...nothing }]);
+    expect(await publicProject(db, teamId, now)).toBeNull();
+    // A new name doesn't change what it is, and saving without a name keeps the one it would get.
+    expect(await team({ id: teamId, name: "Interview prep" })).toEqual({ ok: true });
+    expect((await saved())[0]).toEqual({ name: "Interview prep", ...nothing });
+    expect(await team({ id: teamId, name: "Owls", noProject: false })).toEqual({ ok: true });
+    expect((await saved())[0]).toMatchObject({ name: "Owls", noProject: false, project: "A map" });
+  });
+
   it("has a link to its code, which stays when a change doesn't mention it", async () => {
     const repo = async () => (await db.team.findUnique({ where: { id: teamId }, select: { repoUrl: true } }))!.repoUrl;
     expect(await team({ id: teamId, repoUrl: "https://github.com/example-owls/map" })).toEqual({ ok: true });

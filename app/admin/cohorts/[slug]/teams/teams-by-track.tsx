@@ -41,7 +41,7 @@ export function TeamsByTrack({ page }: { page: TeamsPage }) {
 }
 
 function Team({ page, team }: { page: TeamsPage; team: TeamRow }) {
-  const { id, name, track, section, project, projectUrl, repoUrl, members, partners, before, keys, may } = team;
+  const { id, name, track, section, noProject, project, projectUrl, repoUrl, members, partners, before, keys, may } = team;
   const mine = page.mine.includes(track);
   const free = (page.people[track] ?? []).filter((person) => !members.some((member) => member.id === person.id));
   return (
@@ -49,7 +49,7 @@ function Team({ page, team }: { page: TeamsPage; team: TeamRow }) {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <h3 id={`team-${id}`} className="font-heading text-lg font-semibold break-words">{name}</h3>
-          <p className="text-sm break-words text-muted-foreground">{[section?.name ?? "No section", project || "No project yet"].join(". ")}</p>
+          <p className="text-sm break-words text-muted-foreground">{[section?.name ?? "No section", noProject ? "No project, for interview prep" : project || "No project yet"].join(". ")}</p>
           <ProjectLinks team={name} projectUrl={projectUrl} repoUrl={repoUrl} />
           {hasProject(team) && <p className="text-sm"><Link href={projectPage(id)} className="text-link underline underline-offset-4">Public page<span className="sr-only"> of {name}</span></Link></p>}
           {partners.length > 0 && <p className="text-sm break-words">EPL {partners.length === 1 ? "partner" : "partners"}: {partners.map(({ name }) => name).join(", ")}</p>}
@@ -71,7 +71,7 @@ function Team({ page, team }: { page: TeamsPage; team: TeamRow }) {
           ))}
         </ul>
       )}
-      {members.length > USUAL_SIZE && <p className="text-sm">{members.length} people are on this team. Most have up to {USUAL_SIZE}.</p>}
+      {!noProject && members.length > USUAL_SIZE && <p className="text-sm">{members.length} people are on this team. Most have up to {USUAL_SIZE}.</p>}
       {mine && <AddToTeam team={team} people={free} />}
       {may && (
         <div className="flex flex-wrap items-center justify-between gap-2 text-sm">

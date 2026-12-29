@@ -129,6 +129,17 @@ it("has none for a team where nobody has homework", async () => {
   expect(await badges(foxes!)).toEqual([]);
 });
 
+it("gives a team without a project its homework badges, and no roles", async () => {
+  await db.team.update({ where: { id: owls! }, data: { noProject: true, project: "", projectUrl: null, repoUrl: null } });
+  await turnIn("Ana", 1);
+  await turnIn("Bo", 1);
+  const [team] = (await board()).teams.filter(({ id }) => id === owls);
+  expect(team).toMatchObject({ noProject: true, badges: [{ badge: "HOMEWORK", week: 1 }] });
+  expect(await mine("Ana")).toMatchObject({ noProject: true, milestone: null });
+  expect(await loadTeamRoles(db, ids.Ana!, now)).toEqual([]);
+  expect(await pickRole(db, { actorId: ids.Ana!, teamId: owls!, sprint: 1, role: "TPM", member: null, seen: null }, now)).toMatchObject({ ok: false, status: 404 });
+});
+
 it("tells teammates only who is done with this week", async () => {
   await db.excuseRequest.create({ data: { itemId: items[1]!.id, userId: ids.Bo!, reason: "A private reason", status: "APPROVED" } });
   expect(await doneBy("Ana")).toEqual({ Ana: false, Bo: true });

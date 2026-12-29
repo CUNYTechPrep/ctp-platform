@@ -72,10 +72,11 @@ export function BoardView({ frame, places, work = false, board: { place, set, sp
       ) : (
         <AdvancementCard id="all" title="All the badges">
           <div className="grid gap-6 md:grid-cols-2">
-            {teams.map(({ id, name, project, yours, badges, streak }) => (
+            {teams.map(({ id, name, noProject, project, yours, badges, streak }) => (
               <article key={id} aria-labelledby={`team-${id}`} className="grid content-start gap-4 rounded-lg border border-border p-4">
                 <div>
                   <h3 id={`team-${id}`} className="font-heading text-lg font-semibold break-words">{name} {yours && <Badge variant="secondary">Your team</Badge>}</h3>
+                  {noProject && <p className="text-sm text-muted-foreground">No project. It earns badges for homework.</p>}
                   {project && <p className="text-sm break-words text-muted-foreground">{project}</p>}
                 </div>
                 {badges.length === 0 ? <p className="text-sm text-muted-foreground">No badges yet.</p> : <AllBadges set={set} team={name} badges={badges} streak={streak} size="sm" as="h4" />}

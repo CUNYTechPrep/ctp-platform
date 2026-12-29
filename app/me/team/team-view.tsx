@@ -69,14 +69,14 @@ export function TeamView({ frame, teams }: { frame: DashboardFrameProps; teams: 
             <MilestoneCard team={team} of={of} />
             <WhoDoesWhat team={team} of={of} />
             <ThisWeek team={team} of={of} />
-            <p>
+            {!team.noProject && <p>
               <Link href="/me/team/roles" className="font-medium text-link underline underline-offset-4">
                 Who has which role{of}
               </Link>
               , for every sprint of the semester.
-            </p>
+            </p>}
             <AdvancementCard id={`badges-${team.id}`} title={`Team badges${of}`} who="Everyone who can open All teams">
-              {team.badges.length === 0 ? <p className="text-muted-foreground">None yet. The first one comes when the team finishes a week&apos;s milestone, or everyone is done with a week&apos;s homework.</p> : <AllBadges set={TEAM_BADGES[team.track]!} team={team.name} badges={team.badges} streak={team.streak} />}
+              {team.badges.length === 0 ? <p className="text-muted-foreground">{team.noProject ? "None yet. The first one comes when everyone is done with a week's homework." : "None yet. The first one comes when the team finishes a week's milestone, or everyone is done with a week's homework."}</p> : <AllBadges set={TEAM_BADGES[team.track]!} team={team.name} badges={team.badges} streak={team.streak} />}
             </AdvancementCard>
           </>
         );

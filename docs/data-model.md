@@ -130,7 +130,7 @@ erDiagram
 | `audit_logs` | Append-only record of what staff, TAs, instructors and the platform change. `actorId` is null for system actions, and when the account that did it was deleted. See [below](#audit-log). |
 | `events` | Append-only product events for every module (`<module>.<object>.<action>`). See [events.md](events.md). |
 | `feature_flags`, `flag_tests`, `experiment_assignments` | Switches fellows and staff can turn on without a deploy, their A/B tests, and which variant each person or visitor got. See [experiments.md](experiments.md). |
-| `teams` | Fellows of one track, in one semester of a cohort, who build a project together, with their section, project and its links. See [teams.md](teams.md). Not in an analytics view. |
+| `teams` | Fellows of one track, in one semester of a cohort, who build a project together, with their section, project and its links. `noProject` marks one for fellows who do interview prep instead. See [teams.md](teams.md). Not in an analytics view. |
 | `team_members` | One stay of a person on a team. `leftAt` is empty while they're on it, and coming back is a new row. Not in an analytics view. |
 | `team_roles` | Who has a role on a team in one sprint, picked by the team, and when they earned its badge. See [teams.md](teams.md#team-badges). Not in an analytics view. |
 | `github_repos`, `github_milestones`, `github_issues`, `github_reviews`, `github_builds`, `github_alerts` | What GitHub's events say about a team's repo. No text of an issue or a review, nothing about what an alert found, and people only as GitHub's numbers. See [github-app.md](github-app.md). Not in an analytics view. |

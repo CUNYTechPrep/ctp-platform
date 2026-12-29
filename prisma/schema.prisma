@@ -563,6 +563,8 @@ model Team {
   track      Track
   name       String
   sectionId  String?
+  /// For fellows who do interview prep instead. It has homework badges, and no project page, milestones or roles.
+  noProject  Boolean  @default(false)
   /// What they build, in a few words.
   project    String   @default("")
   projectUrl String?
