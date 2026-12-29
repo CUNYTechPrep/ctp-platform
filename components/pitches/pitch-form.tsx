@@ -52,12 +52,12 @@ export function PitchForm({ own, start, closed, onSave }: { own: PitchPage["own"
 
   return (
     <form noValidate onSubmit={submit} className="grid gap-5" aria-label="Your pitch">
-      {!own && start && <p className="text-sm">The first box starts with what you wrote for {start.title}. Change it as much as you like.</p>}
-      <Field id={`${id}-problem`} label="The problem" error={errors.problem}>
-        {(wiring) => <Textarea {...wiring} {...box} rows={5} maxLength={MAX.problem} value={pitch.problem} onChange={({ target }) => change({ problem: target.value })} />}
-      </Field>
+      {!own && start && <p className="text-sm">The box for the problem starts with what you wrote for {start.title}. Change it as much as you like.</p>}
       <Field id={`${id}-title`} label="Title" error={errors.title}>
         {(wiring) => <Input {...wiring} {...box} maxLength={MAX.title} value={pitch.title} onChange={({ target }) => change({ title: target.value })} />}
+      </Field>
+      <Field id={`${id}-problem`} label="The problem" error={errors.problem}>
+        {(wiring) => <Textarea {...wiring} {...box} rows={5} maxLength={MAX.problem} value={pitch.problem} onChange={({ target }) => change({ problem: target.value })} />}
       </Field>
       <Field id={`${id}-audience`} label="Who it's for" error={errors.audience}>
         {(wiring) => <Input {...wiring} {...box} maxLength={MAX.audience} value={pitch.audience} onChange={({ target }) => change({ audience: target.value })} />}

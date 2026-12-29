@@ -169,7 +169,7 @@ function PutOnTeam({ userId, name, on, teams }: { userId: string; name: string; 
       {open.length > 0 && (
         <>
           <Label htmlFor={id}>
-            Put on a team<span className="sr-only">: {name}</span>
+            Put on a team<span className="sr-only"> {name}</span>
           </Label>
           <div className="flex min-w-0 gap-2">
             <Select value={picked} onValueChange={setPicked} disabled={busy}>
