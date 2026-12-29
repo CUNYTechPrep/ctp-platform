@@ -72,6 +72,7 @@ export function scopesOf(entry: Written, { fellows, keys, teams, taught, invitat
       case "homework":
       case "section":
       case "excuse":
+      case "attendance":
       case "share_flag":
       {
         // One that's gone is from before there was homework for another track.

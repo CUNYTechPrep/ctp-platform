@@ -45,7 +45,7 @@ async function lookUp(tx: Reads, entries: readonly AuditWrite[]): Promise<Behind
   const people = [...new Set([...targets("user"), ...holders.flatMap(({ userId }) => userId ?? [])])];
   const fellows = people.length > 0 ? await tx.user.findMany({ where: { id: { in: people } }, select: { id: true, cohortMemberships: fellowPlaces(now) } }) : [];
   const homework = [...new Set(entries.flatMap(({ targetId, metadata }) => [targetId, ...["itemId", "sectionId"].flatMap((name) => textIn(fieldsOf(metadata), name) ?? [])]))];
-  const inHomework = entries.some(({ action }) => /^(homework|section|excuse|share_flag)\./.test(action));
+  const inHomework = entries.some(({ action }) => /^(homework|section|excuse|attendance|share_flag)\./.test(action));
   const taught = inHomework ? [...(await tx.section.findMany({ where: { id: { in: homework } }, select: { id: true, track: true } })), ...(await tx.homeworkItem.findMany({ where: { id: { in: homework } }, select: { id: true, track: true } }))] : [];
   return {
     taught: new Map(taught.map(({ id, track }) => [id, track])),

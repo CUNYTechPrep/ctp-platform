@@ -186,6 +186,27 @@ In seeded data, Maya Okafor is a fellow in the Friday section, Priya Nair and Jo
 TAs, and Carlos Benitez and Ines Duarte are the instructors. The class dates move with the day you
 seed, so Week 2 is always open.
 
+## Attendance
+
+Every section of every track has it, at `/teaching/attendance`. The rules are in `lib/attendance/marks.ts`, and reading and saving in `lib/attendance/service.ts`.
+
+- **Who:** the section's own TA and the instructors of its track (`canReviewSection`). Another section's TA gets a 404. Nobody marks themselves
+- **Marking** opens an hour before class. Excuses ahead can be set any time before
+- **Excused or Unexcused** is always someone's choice. `excused: null` means nobody chose yet, and a class with one of those can't be confirmed. For a
+  fellow who changed sections before anyone chose, it counts for nothing (`outcomeOf`)
+- **One class a week** counts for a fellow who changed sections (`onePerWeek`), the same on their own page and for the list of who's ready
+- **A request to be excused** can be answered while it counts against the fellow, also after they changed sections. Confirming the class closes the
+  ones that don't count anymore and deletes what was written, with the reason of an absence for someone who came after all
+- **Only a confirmed class counts** (`class_sessions.confirmedAt`). Until then it reads "Not marked yet" and holds nobody back. After that the marks are locked until **Change the marks**
+- **What holds a promotion back** is an unexcused absence or camera in the last sprint that's over (`lib/badges/ready.ts`). Late to class doesn't. `lib/badges/waiting.ts` tells the fellow, from the same rules
+- **In person** there are no cameras. The JSON file of the sections can say `"inPerson": true` for a class, and the page can change it
+- **A new file** that leaves out a class with marks keeps that class
+- **Speaking** is for calling on people, and is in nothing that a fellow or staff can open. The wheel gets first names only
+- **The audit log** has who confirmed a class, opened it again, and excused someone or not while it was confirmed, on every track. It has no reasons, and nothing about speaking
+- There's no Zoom part, and nothing goes to or comes from a spreadsheet
+
+Why: [the record](adr/2026-12-29-a-class-counts-once-its-confirmed.md).
+
 ## The pages
 
 | Page | What it is |
@@ -440,7 +461,8 @@ While a fellow can still change their entry, its page has two sides (`components
 
 **Ready to review** on the Badges page (`?ready=1`) lists who can be looked at for the next level (`lib/badges/ready.ts`): below FE4, everything that's due
 is in or excused, at most two late in the last two sprints, and a sprint is over since `badges.levelAt` with an entry turned in. A level given from the
-last class of a sprint on is for that sprint. It never looks at what an entry says. Attendance and cameras aren't in the platform. A track without sprints
+last class of a sprint on is for that sprint. It never looks at what an entry says. In the last sprint that's over, a confirmed
+class can't have an unexcused absence or camera. A track without sprints
 in `lib/team-badges/sets.ts` doesn't have this list.
 
 - **Counts only.** Staff who don't teach never get a title, an answer, a draft or a reason. Homework someone asked to be excused from counts as

@@ -8,6 +8,7 @@ import { managesFellow, managesTeams, type Manager } from "../admin/managers";
 import { fellowPlaces } from "../admin/scope";
 import type { Db } from "../auth/store";
 import { notDroppedFrom, stillHere } from "../cohorts/dropped";
+import { loadOutcomes, type ClassOutcome } from "../attendance/service";
 import { goingOn } from "../going-on";
 import type { HomeworkPlace } from "../homework/access";
 import { kudoSentence, namedKudos, toClaims, type Claims, type Kudo } from "../homework/entry";
@@ -59,9 +60,10 @@ export async function loadStandings(db: Db, manager: Manager, now: Date, review 
       });
       // Also what something opens after, or an entry that waits for other homework never opens here.
       const about = { itemId: { in: items.flatMap(({ id, opensAfterId }) => (opensAfterId ? [id, opensAfterId] : [id])) }, ...theirs };
-      const [submissions, excuses] = await Promise.all([
+      const [submissions, excuses, outcomes] = await Promise.all([
         db.submission.findMany({ where: about, select: { itemId: true, userId: true, status: true, submittedAt: true } }),
         db.excuseRequest.findMany({ where: about, select: { itemId: true, userId: true, status: true } }),
+        review ? loadOutcomes(db, mine.map(({ userId }) => userId!), place) : new Map<string, ClassOutcome[]>(),
       ]);
       const over = review ? sprintsOver(track, classSessions, now) : [];
       const key = ({ itemId, userId }: { itemId: string; userId: string | null }) => `${userId} ${itemId}`;
@@ -78,7 +80,7 @@ export async function loadStandings(db: Db, manager: Manager, now: Date, review 
           });
         const weeks = all.filter(({ kind }) => kind === "ENTRY").map(({ week, due, progress }) => ({ week, due, progress }));
         const [badge] = user!.badges;
-        const ready = review && all.every(({ open }) => open) && isReady({ level: badge?.level ?? 1, levelAt: badge?.levelAt ?? null, over, weeks: countWeeks(all, now) });
+        const ready = review && all.every(({ open }) => open) && isReady({ level: badge?.level ?? 1, levelAt: badge?.levelAt ?? null, over, outcomes: outcomes.get(userId!), weeks: countWeeks(all, now) });
         const last = weeks.filter(({ progress }) => progress === "turned-in" || progress === "turned-in-late").at(-1)?.week ?? null;
         return [userId!, { section: { id, name }, place: { sectionId: id, sectionName: name, sectionSlug: slug, cohortId, semesterId, track }, weeks, last, ready }] as const;
       });

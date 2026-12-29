@@ -76,7 +76,7 @@ export const ReadyToReview: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByRole("link", { name: "Ready to review" })).toHaveAttribute("aria-current");
-    await expect(canvas.getByText("Attendance and cameras aren't in the platform, so check those yourself.")).toBeVisible();
+    await expect(canvas.getByText(/^In the last sprint, they were in every class or excused/)).toBeVisible();
     await expect(canvas.getByRole("link", { name: "Maya Okafor" })).toHaveAttribute("href", "/admin/badges/maya?section=friday&ready=1");
     await expect(canvas.getByRole("link", { name: "Missing an entry" })).toHaveAttribute("href", "/admin/badges?section=friday&missing=1");
     await expect(canvasElement.querySelector('input[name="ready"]')).toHaveValue("1");

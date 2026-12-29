@@ -59,6 +59,12 @@ up to 30 days.
 - **Why someone asked to be excused** is for them, their own TA and their instructors. It never goes to Claude, a log, an export or an
   analytics view, and it's deleted when the work is turned in ([homework.md](homework.md#the-pages),
   [being excused](../content/docs/being-excused.mdx))
+- **Whether they were in class** is for them, their own TA and the instructors of their track, once the class is confirmed. The staff of the track see how it counts for
+  a level: here, late, excused or not, and whether the camera was on. Why someone was excused is only for the first three. It's never in the audit log, an export or an
+  analytics view, and what a fellow wrote to ask is deleted with a yes, or once the class is confirmed and it doesn't count against them. After someone
+  changes sections, it's the TA of the class they were in. The audit log has who was excused or not on every track, for the staff who can open that track's lines ([homework.md](homework.md#attendance), [class attendance](../content/docs/class-attendance.mdx))
+- **Whether someone spoke up in class, or is excused from speaking,** is only for their own TA and the instructors of their track, to know who to call on. It counts for nothing, no reason is asked for, and
+  it's not in the audit log ([homework.md](homework.md#attendance))
 - **A note on an answer that's picked for class** is for that fellow, their TA and their instructors ([homework.md](homework.md#the-pages))
 - **What they used of Claude's help** is for them, the staff of their track and Admins. It's numbers, and never what they wrote
   ([permissions.md](permissions.md), [your token use](../content/docs/token-use.mdx))

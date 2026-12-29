@@ -38,6 +38,7 @@ const maya: FellowToRead = {
     { week: 3, due: new Date("2027-02-19T20:00:00Z"), current: false, homework: { state: "on-time", of: 2, done: 2, late: 0, missing: 0 }, entry: { state: "on-time", of: 1, done: 1, late: 0, missing: 0 }, kudos: 0 },
     { week: 4, due: new Date("2027-02-26T20:00:00Z"), current: true, homework: { state: "open", of: 3, done: 1, late: 0, missing: 0 }, entry: { state: "excused", of: 0, done: 0, late: 0, missing: 0 }, kudos: 0 },
   ],
+  classes: [{ week: 1, outcome: "here", over: true }, { week: 2, outcome: "excused", over: true }, { week: 3, outcome: "unexcused", over: true }, { week: 4, outcome: null, over: true }],
   gave: [{ sprint: 1, weeks: [3, 4], is: "given" }],
   semesters: [
     {
@@ -97,7 +98,7 @@ export const StaffView: Story = {
     const canvas = within(canvasElement);
     await expect(canvas.getByText("You're looking at Maya Okafor's advancement page.")).toBeVisible();
     const weeks = within(canvas.getByRole("region", { name: "Week by week" }));
-    await expect(weeks.getAllByRole("rowheader")).toHaveLength(3);
+    await expect(weeks.getAllByRole("rowheader")).toHaveLength(4);
     await expect(canvas.getByText(/^Something was late or missing in Week 2/)).toBeVisible();
     await expect(canvas.getByText("1 piece is missing, and 1 came in late.")).toBeVisible();
     await expect(canvas.getByText("From an interviewer chat, picked by Maya Okafor")).toBeVisible();
