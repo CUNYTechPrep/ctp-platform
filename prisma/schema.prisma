@@ -705,6 +705,8 @@ model GitHubIssue {
   authorId    String?
   /// The number of the pull request that this one takes back.
   reverts     Int?
+  /// Whether a pull request says that it closes an issue. Null for an issue, and for one from before we looked.
+  closes      Boolean?
   /// By GitHub's clock, because events can come in another order.
   changedAt   DateTime
 

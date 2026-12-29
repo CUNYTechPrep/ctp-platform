@@ -489,6 +489,7 @@ async function seedGitHub(): Promise<void> {
   await db.account.createMany({ data: missing.map((account) => ({ id: `seed-github-${account.accountId}`, ...account })), skipDuplicates: true });
   const ids = people.map((userId) => [...linked, ...missing].find((one) => one.userId === userId)!.accountId);
   const ago = (days: number) => new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+  const maya = (await db.account.findFirst({ where: { providerId: "github", user: { githubLogin: "example-maya-okafor" } }, select: { accountId: true } }))?.accountId;
   const FEATURE = ["type: feature"];
   // Main went red five days ago and was fixed in 40 minutes. Code scanning runs with the tests.
   const builds = Array.from({ length: 14 }, (_, day) => 13 - day).flatMap((day) => [{ workflow: "tests", passed: true, scan: false, days: day + 0.1 }, { workflow: "scan", passed: true, scan: true, days: day + 0.09 }, ...(day === 5 ? [{ workflow: "tests", passed: false, scan: false, days: day + 0.13 }] : [])]);
@@ -503,7 +504,7 @@ async function seedGitHub(): Promise<void> {
       builds: { create: builds.map(({ days, ...build }, index) => ({ ...build, id: `made-up-${index}`, attempt: 1, sha: `made-up-${index}`, endedAt: ago(days) })) },
       alerts: { create: [{ kind: "code", number: 1, openedAt: ago(8), closedAt: ago(7.5), changedAt: ago(7.5) }, { kind: "dependabot", number: 1, openedAt: ago(1), closedAt: null, changedAt: ago(1) }] },
       milestones: { create: [1, 2].map((number) => ({ number, week: week + number - 1, issues: issues.filter(([, , milestone]) => milestone === number).length, changedAt: ago(1) })) },
-      issues: { create: issues.map(([title, who, milestone, closed, labels = []], index) => ({ number: index + 1, pull: false, title, labels, milestone, assigneeIds: who.flatMap((person) => ids[person] ?? []), closedAt: closed === null ? null : ago(closed), changedAt: ago(closed ?? 1) })) },
+      issues: { create: [...issues.map(([title, who, milestone, closed, labels = []], index) => ({ number: index + 1, pull: false, title, labels, milestone, assigneeIds: who.flatMap((person) => ids[person] ?? []), closedAt: closed === null ? null : ago(closed), changedAt: ago(closed ?? 1) })), { number: 21, pull: true, title: "Search by name", labels: [], assigneeIds: [], closedAt: ago(2), mergeSha: "made-up-merge", authorId: maya ?? null, closes: true, changedAt: ago(2) }] },
       reviews: { create: [[0, 21], [1, 22], [1, 23], [3, 21], [3, 22], [3, 24]].flatMap(([person, pull], index) => (ids[person!] ? [{ id: `made-up-${index}`, pull: pull!, reviewerId: ids[person!]!, submittedAt: ago(0.2) }] : [])) },
     },
   });
@@ -608,7 +609,7 @@ const SEED_ENTRIES: Claims[] = [
   },
   {
     agents: { text: "I asked for two ways to do it and picked the one with less code.", link: "", picked: [{ from: "session", turns: [{ who: "You", text: "Show me two ways, without writing them yet." }, { who: "Agent", text: "One keeps a list, the other asks each time." }, { who: "You", text: "The second one. The list would get old." }] }] },
-    execution: { text: "Search works, and I wrote down what I left out.", link: "https://example.com/pulls/21" },
+    execution: { text: "Search works, and I wrote down what I left out.", link: "https://github.com/example-night-owls/study-map/pull/21" },
     ownership: { text: "Nothing strong this week. Next week I take the deploy.", link: "" },
     collaboration: { text: "I wrote up why we don't store photos.", link: "https://example.com/issues/18" },
     kudos: { noOne: false, people: [{ who: "Priya Nair", helpedWith: "naming things in the database", now: "my tables say what they hold" }] },
