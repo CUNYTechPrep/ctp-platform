@@ -223,10 +223,28 @@ describe("a session's exported file", () => {
     expect(prepareLog(file.replaceAll("●", "⏺").replaceAll("\n", "\r\n")).text).toContain("Agent: You're right.");
   });
 
-  it("puts a key back together that was broken over two lines, so all of it is hidden", () => {
+  it("hides all of a key that was broken over two lines", () => {
     const key = `${"sk-"}ant-${long(104)}`;
     const file = [pad(`❯ ${"key is "}${key.slice(0, 70)}`), pad(`  ${key.slice(70)} and more`), "", `● You used ${key.slice(0, 69)}`, `  ${key.slice(69)} there.`].join("\n");
-    expect(prepareLog(file).text).toBe("You: key is [hidden] and more\n\nAgent: You used [hidden] there.");
+    expect(prepareLog(file).text).toBe("You: key is [hidden]\n[hidden] and more\n\nAgent: You used [hidden]\n[hidden] there.");
+  });
+
+  it("still hides a secret in the line after a long one", () => {
+    const after = (next: string, ...more: string[]) => prepareLog(["❯ Go on.", "", `● ${"word ".repeat(10)}lib/homework/some-long-name.ts`, ...[next, ...more].map((one) => `  ${one}`)].join("\n")).text.split("\n").slice(3).join("\n");
+    expect(after("TOKEN=abc")).toBe("TOKEN=[hidden]");
+    expect(after(`${"sk-"}ant-${long(40)} is it`)).toBe("[hidden] is it");
+    expect(after("The password is hunter2")).toBe("[hidden] password is [hidden]");
+    expect(after("password is hunter2")).toBe("[hidden] is [hidden]");
+    expect(after("-----BEGIN PRIVATE KEY-----", long(64), "c2hvcnQ=", "-----END PRIVATE KEY-----", "Done.")).toBe("[hidden]\nDone.");
+  });
+
+  it("hides both parts of a broken key when the second line has a secret too", () => {
+    const key = `${"sk-"}ant-${long(60)}`;
+    const said = (rest: string) => prepareLog(["❯ Go on.", "", `● ${"x".repeat(78 - 60)} ${key.slice(0, 59)}`, `  ${key.slice(59)} ${rest}`].join("\n")).text;
+    for (const rest of ["and password=hunter2", "", `and ${"ghp_"}${long(36)}`]) {
+      const text = said(rest);
+      for (const part of [key.slice(0, 20), key.slice(59), "hunter2", "ghp_"]) expect(text).not.toContain(part);
+    }
   });
 
   it("leaves out what a tool printed, however long the line before it is", () => {

@@ -125,6 +125,25 @@ const TOOL_LINE = /^\s*⎿|\(ctrl\+\w to expand\)\s*$/;
 /** It breaks lines at 80, also in the middle of a long key. Those go back together, or half a key wouldn't look like one. */
 const BROKEN = /^(?=.{74})(?:.*\s)?\S{16,}$/;
 
+/**
+ * The next line, when it stays on its own. Its first word can be the end of a key from the line before, so that goes,
+ * unless it's part of a secret itself. The rest is hidden before that, because the word can be what gives it away. A private key goes on over more lines, so it stays whole for later.
+ */
+function onItsOwn(line: string): string {
+  const hidden = hideSecrets(line);
+  const first = (text: string) => /\S+/.exec(text)?.[0];
+  return first(hidden) !== first(line) || line.includes("-----BEGIN") ? line : hidden.replace(/\S+/, HIDDEN);
+}
+
+/**
+ * Puts a line after one that may be broken. A secret can stop looking like one next to the end of another line, so if either has one, they stay
+ * apart. Then the words where they meet are hidden, because they can be two parts of a key. No turn is long enough to show what's in a longer line.
+ */
+function rejoin(before: string, line: string): string[] {
+  const apart = before.length > MAX_FELLOW_TURN || hideSecrets(line) !== line || /\[hidden\]\S*$/.test(hideSecrets(before));
+  return apart ? [before.replace(/\S+$/, HIDDEN), onItsOwn(line)] : [before + line.trimStart()];
+}
+
 function exportedTurns(raw: string): Turn[] {
   const lines = raw.split(/\r?\n/).map((line) => line.trimEnd());
   if (!lines.some((line) => FELLOW_MARK.test(line)) || !lines.some((line) => AGENT_MARK.test(line)) || /^\s*(?:You|Agent): /.test(raw)) return [];
@@ -133,7 +152,7 @@ function exportedTurns(raw: string): Turn[] {
   for (const line of lines) {
     const block = blocks.at(-1);
     if (/^\S/.test(line)) blocks.push({ theirs: FELLOW_MARK.test(line) ? true : AGENT_MARK.test(line) ? false : null, lines: [line.slice(2)] });
-    else if (block && broken && line.trim() && !TOOL_OUTPUT.test(line)) block.lines.push(block.lines.pop() + line.trimStart());
+    else if (block && broken && line.trim() && !TOOL_OUTPUT.test(line)) block.lines.push(...rejoin(block.lines.pop()!, line.replace(/^ {2}/, "")));
     else block?.lines.push(line.replace(/^ {2}/, ""));
     broken = BROKEN.test(line);
   }
