@@ -1,6 +1,7 @@
 // Turns a team's facts into the Slack message. The counts and lists come from
 // here, never from Haiku. Pure, so it is unit tested.
 
+import { standupWords, waitingOn as parts } from "../../lib/team-plan/rules.ts";
 import { longDay } from "./calendar.mjs";
 
 /** @typedef {import("./facts.mjs").Facts} Facts */
@@ -28,82 +29,22 @@ function list(features, note = () => "") {
 }
 
 /** What a pull request is waiting on, in a few words. */
-export function waitingOn(pull) {
-  const parts = [];
-  if (pull.draft) parts.push("draft");
-  if (pull.fromCodeRabbit > 0) parts.push(`${plural(pull.fromCodeRabbit, "open CodeRabbit comment")}${pull.serious > 0 ? ` (${pull.serious} major or critical)` : ""}`);
-  if (pull.fromPeople > 0) parts.push(`${plural(pull.fromPeople, "open review comment")} from people`);
-  if (pull.newComments > 0) parts.push(`${plural(pull.newComments, "new comment")} in the conversation`);
-  if (pull.threadsCut) parts.push("more review threads than this can count");
-  if (pull.changesRequested) parts.push("changes requested");
-  if (!pull.reviewed && !pull.draft) parts.push("no review yet");
-  if (pull.revised) parts.push("new commits since its last review");
-  if (pull.failing) parts.push("checks failing");
-  if (pull.approved) parts.push("approved");
-  return parts.length > 0 ? parts.join(", ") : "review comments all resolved";
-}
+export const waitingOn = (pull) => parts(pull).join(", ") || "review comments all resolved";
 
 const dueWeek = (feature) => ` (Week ${feature.week})`;
-const numbers = (features) => features.slice(0, 2).map((feature) => `#${feature.number}`).join(" and ");
-
 /**
  * What the brief says without Haiku.
  * @param {Facts} facts @returns {Words}
  */
-export function plainWords(facts) {
-  const isToday = facts.next.day === facts.today;
-  const weekday = longDay(facts.next.day).split(",")[0];
-  if (facts.total === 0) {
-    return {
-      summary: "There are no planned features on the board yet.",
-      question: "What are you building, and which week is each piece due?",
-    };
-  }
-  if (facts.left === 0) {
-    return {
-      summary: "Every planned feature is closed.",
-      question: "Does it all work in the running app, and what's worth adding before demo night?",
-    };
-  }
-  if (facts.late.length > 0) {
-    return {
-      summary: `${plural(facts.late.length, "planned feature is", "planned features are")} late.`,
-      question: `What does #${facts.late[0].number} need to work by ${isToday ? "today's class" : weekday}, and should something else move to make room?`,
-    };
-  }
-  if (facts.noWeek.length > 0) {
-    return {
-      summary: `Nothing is late, but ${plural(facts.noWeek.length, "feature has", "features have")} no due week.`,
-      question: `Which week is ${numbers(facts.noWeek)} due?`,
-    };
-  }
-  const commented = facts.pullRequests.find((pull) => !pull.draft && pull.fromCodeRabbit + pull.fromPeople > 0);
-  if (commented) {
-    return {
-      summary: `Nothing is late, and #${commented.number} has review comments to work through.`,
-      question: `What's left to answer or fix on #${commented.number}?`,
-    };
-  }
-  if (facts.dueNow.length > 0) {
-    return {
-      summary: `Nothing is late, and ${plural(facts.dueNow.length, "feature is", "features are")} due this week.`,
-      question: `Can you show ${numbers(facts.dueNow)} working in the app ${isToday ? "in class today" : `on ${weekday}`}?`,
-    };
-  }
-  const upcoming = facts.dueNext[0];
-  return {
-    summary: "Nothing is late, and nothing is due this week.",
-    question: upcoming ? `What's the first thing that could slow down #${upcoming.number}?` : "What can you start early, while there's room?",
-  };
-}
+export const plainWords = (facts) => standupWords(facts, { isToday: facts.next.day === facts.today, weekday: longDay(facts.next.day).split(",")[0] });
 
 const classLine = ({ today, next }) => (next.day === today ? `Week ${next.week} is today.` : `Next class is Week ${next.week}, ${longDay(next.day)}.`);
 
 /**
  * The message in Slack's own markup.
- * @param {Facts} facts @param {Words} [words]
+ * @param {Facts} facts @param {Words} [words] @param {string | null} [planUrl] The page with the whole plan.
  */
-export function slackMessage(facts, words = plainWords(facts)) {
+export function slackMessage(facts, words = plainWords(facts), planUrl = null) {
   const lines = [
     `*${escapeSlack(facts.team)}: brief for ${longDay(facts.today)}*`,
     `${classLine(facts)} ${escapeSlack(words.summary)}`,
@@ -127,5 +68,6 @@ export function slackMessage(facts, words = plainWords(facts)) {
     if (facts.pullRequests.length > MOST_LISTED) lines.push(`    ◦ and ${facts.pullRequests.length - MOST_LISTED} more`);
   }
   lines.push(`*Ask at standup:* ${escapeSlack(words.question)}`);
+  if (planUrl) lines.push(`<${planUrl}|Open your team's plan>`);
   return lines.join("\n");
 }
