@@ -32,7 +32,8 @@ A feature flag turns a feature on without a new version of the site, for some pe
 
 - **You control every flag that isn't locked,** also another team's. Know what one does before you change it, and ask the team when you aren't sure.
 - **Locked** means that protected code uses it.
-- **To add one,** use it in your code first. Then press **Add a flag** and give it the same name. It starts off.
+- **To add one,** put its name and what it turns on in `lib/experiments/flag-list.ts`, in the same PR as the code that uses it. Once that's deployed it's on this page, off for everyone.
+- **Checks each day** counts each time the site checked a flag, and whether the feature was on for that person.
 - **Turn off** works right away. Turning a flag on asks who it's for.
 - Every change goes in the audit log, with who made it. It only counts for the site you're on.
 

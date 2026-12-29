@@ -17,7 +17,7 @@ deploy.
 
 Any fellow can test any flag that isn't locked. Nobody has to approve it.
 
-1. **Ask for the version in the code,** and ship it. The flag is still off
+1. **Put the flag in `lib/experiments/flag-list.ts`, ask for the version in the code,** and ship it. The flag is still off
 
    ```ts
    import { flagVersion } from "@/lib/experiments/flags";
@@ -124,28 +124,33 @@ import { isFlagEnabled } from "@/lib/experiments/flags";
 if (await isFlagEnabled(db, "showcase_new_layout", { personId: user?.id, roles: user?.roles })) { ... }
 ```
 
-- Flags live in the `feature_flags` table: `key` (snake_case), `description`,
+- **Every flag is in `lib/experiments/flag-list.ts`:** its name (snake_case, the feature first) and what it turns on. `isFlagEnabled` takes no other name,
+  so `pnpm typecheck` finds a typo or one that's missing.
+- Whether it's on is in the `feature_flags` table, for each site:
   `enabled`, `rolloutPercent` (0 to 100, stable per person, only grows as you
   raise it), `roles` (empty means every role).
-- A flag that doesn't exist is off, so code can ship before the flag row.
+- A flag that nobody changed yet is off and has no row. The first change on `/platform/flags` makes it, so a deploy needs no extra step.
+- A row for a name that isn't in the list counts as off, and stays. The page doesn't show it. An open test of one can still be stopped on `/platform/experiments`.
+  A locked one is different: it goes by what staff set, and stays on the page, so they can turn it off.
 - Logged-out visitors get a flag only at 100% with no role filter.
 - `/platform/flags` shows every flag: who gets it, how many people that is now, how often it was checked, and the days its rollout changed.
   Everyone who can open the dashboard sees that.
 - **Fellows control every flag,** not only their own team's. Know what one does before you change it. TAs and instructors only look.
 - **A locked flag** is one that protected code goes by. It takes `flags.manage`, which Admins have and can add to one person. See [Locked flags](#locked-flags).
-- **To add your own:** use it in the code, and press **Add a flag** with the same name, on staging and
-  later on production. It starts off. Each site has its own flags.
+- **To add your own:** put a line in `lib/experiments/flag-list.ts`, in the PR that uses it. That file doesn't need Ryan's review. After the deploy it's on
+  `/platform/flags`, off for everyone. Staging and production each have their own setting.
 - **Turn off** is one press. Turning one on asks for whom, and asks again before it's for everyone. Each change is in the audit log.
 - `isFlagEnabled` counts each check as on or off in Cloudflare, by the name of the flag and never for whom. `flagAppliesTo` counts nothing.
-- Take the flag out of the code once everyone has it. Its row stays, and does nothing.
-- `pnpm db:seed` adds two that are made up, `practice_new_welcome`, and `practice_short_profile` with a test. Nothing uses them.
+- Take the flag out of the code and the list once everyone has it. Its row stays, and does nothing.
+- `pnpm db:seed` turns on two that are made up, `practice_new_welcome`, and `practice_short_profile` with a test. Nothing uses them. A flag that
+  starts with `practice_` is only shown where it has a row, so not on production.
 - `analytics.feature_flags` shows the platform data teams each flag's state.
 
 ### Locked flags
 
 A flag in protected code ([protected-code.md](protected-code.md)) could turn off something that Ryan approved. So:
 
-1. The PR that uses it there adds its name to `lib/experiments/locked-flags.ts`. Write the name out in the call too
+1. The PR that uses it there adds its name to `lib/experiments/locked-flags.ts` too. Write the name out in the call too
 2. A test fails when protected code goes by a flag that isn't on that list
 3. The list needs Ryan's review like the rest of the PR. Merging it locks the flag
 4. **A locked flag starts off.** What it was set to before doesn't count, until someone with `flags.manage` turns it on
@@ -169,6 +174,7 @@ then calls something protected, nothing finds it, so add the name by hand.
 | `lib/experiments/registry.ts` | Every experiment's definition, and `problemsWith()` (tested for each entry) |
 | `lib/experiments/assign.ts` | `decideVariant` (pure), `getAssignment`, `assignWith`, `logExposure` |
 | `lib/experiments/flags.ts` | `flagVersion`, `isFlagEnabled`, `flagAppliesTo` (pure) |
+| `lib/experiments/flag-list.ts` | Every flag, with what it turns on |
 | `lib/experiments/flag-tests.ts`, `results.ts`, `compare.ts` | What a test is made of, what `/platform/experiments` shows, and how far two versions are apart |
 | `lib/experiments/flag-rollout.ts`, `flag-changes.ts`, `flag-overview.ts` | What a rollout says and may be, changing one, and what `/platform/flags` shows |
 | `lib/experiments/locked-flags.ts`, `lib/platform/flag-access.ts` | The flags only staff change, and who may change which |

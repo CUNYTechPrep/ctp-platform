@@ -10,6 +10,7 @@ import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { badgesForStaff } from "@/lib/badges/badges";
 import { badgesHref, fellowHref, NO_FILTERS, type BadgeFilters, type BadgesPath } from "@/lib/badges/filters";
+import { MOST_LATE } from "@/lib/badges/ready";
 import { entriesInWords } from "@/lib/badges/standing";
 import type { listBadgeHolders } from "@/lib/badges/service";
 import { NO_NAME } from "@/lib/profiles/name";
@@ -21,9 +22,9 @@ import { ChangeBadges } from "./change-badges";
 export type BadgeList = Awaited<ReturnType<typeof listBadgeHolders>>;
 
 export function BadgesView({ list, filters, pageCount, path = "/admin/badges" }: { path?: BadgesPath; list: BadgeList; filters: BadgeFilters; pageCount: number }) {
-  const { q, section, missing } = filters;
+  const { q, section, missing, ready } = filters;
   const to = (change: Partial<BadgeFilters>) => badgesHref({ ...filters, ...change }, 1, path);
-  const isFiltered = q !== "" || section !== "" || missing;
+  const isFiltered = q !== "" || section !== "" || missing || ready;
   return (
     <div className="flex flex-col gap-8">
       <PageHeader
@@ -42,20 +43,35 @@ export function BadgesView({ list, filters, pageCount, path = "/admin/badges" }:
         </div>
         {section && <input type="hidden" name="section" value={section} />}
         {missing && <input type="hidden" name="missing" value="1" />}
+        {ready && <input type="hidden" name="ready" value="1" />}
         <Button type="submit" variant="secondary">
           Search
         </Button>
       </form>
-      {(list.sections.length > 0 || section || missing) && (
+      {(list.sections.length > 0 || section || missing || ready) && (
         <div className="flex flex-col gap-3">
           {(list.sections.length > 1 || section) && <FilterLinks label="Class" options={[{ href: to({ section: "" }), text: "All", current: section === "" }, ...list.sections.map(({ id, name }) => ({ href: to({ section: id }), text: name, current: id === section }))]} />}
-          <FilterLinks label="Weekly entries" options={[{ href: to({ missing: false }), text: "Everyone", current: !missing }, { href: to({ missing: true }), text: "Missing an entry", current: missing }]} />
+          <FilterLinks
+            label="Show"
+            options={[
+              { href: to({ missing: false, ready: false }), text: "Everyone", current: !missing && !ready },
+              { href: to({ missing: true, ready: false }), text: "Missing an entry", current: missing },
+              ...(list.sprints || ready ? [{ href: to({ missing: false, ready: true }), text: "Ready to review", current: ready }] : []),
+            ]}
+          />
+          {ready && (
+            <div className="grid max-w-prose gap-1">
+              <p>Everything that&apos;s due is turned in or excused, and no more than {MOST_LATE} came in late in the last two sprints. Whether the evidence is there is your call.</p>
+              <p>Attendance and cameras aren&apos;t in the platform, so check those yourself.</p>
+              <p className="text-muted-foreground">Someone you move up leaves this list until the next sprint is over.</p>
+            </div>
+          )}
         </div>
       )}
       {list.rows.length === 0 ? (
         <EmptyState
-          title={q ? "Nobody by that name" : missing ? "Nobody is missing an entry" : isFiltered ? "Nobody here" : "No fellows yet"}
-          body={q ? "Try a part of the name, or their GitHub login. The other filters count too." : missing ? "Every entry that's due is turned in or excused." : isFiltered ? "Pick another class, or see all of them." : "Fellows are here once they have signed in."}
+          title={q ? "Nobody by that name" : missing ? "Nobody is missing an entry" : ready ? "Nobody to review right now" : isFiltered ? "Nobody here" : "No fellows yet"}
+          body={q ? "Try a part of the name, or their GitHub login. The other filters count too." : missing ? "Every entry that's due is turned in or excused." : ready ? "Fellows are here once a sprint is over, everything that's due is in, and you haven't moved them up since." : isFiltered ? "Pick another class, or see all of them." : "Fellows are here once they have signed in."}
           action={isFiltered ? <Button asChild variant="outline"><Link href={badgesHref(NO_FILTERS, 1, path)}>Show everyone</Link></Button> : undefined}
         />
       ) : (
