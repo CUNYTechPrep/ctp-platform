@@ -1,10 +1,18 @@
 "use client"
 
+import { usePathname } from "next/navigation"
 import { useTheme } from "next-themes"
+import { useEffect } from "react"
 import { toast as sonner, Toaster as Sonner, type ExternalToast } from "sonner"
 
-/** One error at a time, and what worked after it takes it away. Each has its own id, because one that's closing can't come back. */
+/** The error on the page. There's one at a time, and what worked after it takes it away. */
 let shown: string | number | undefined
+
+function clearError() {
+  // Without an id, sonner would take every toast away.
+  if (shown !== undefined) sonner.dismiss(shown)
+  shown = undefined
+}
 
 /**
  * What a save says. "It worked" goes away by itself. An error stays until someone closes it, because it's often the only
@@ -12,25 +20,26 @@ let shown: string | number | undefined
  */
 export const toast = {
   success(message: string, options?: ExternalToast) {
-    toast.clear()
+    clearError()
     return sonner.success(message, options)
   },
   error(message: string, options?: ExternalToast) {
-    toast.clear()
+    // A new one each time, so the same error twice is seen and read out twice.
+    clearError()
     shown = sonner.error(message, { duration: Infinity, closeButton: true, ...options })
     return shown
   },
-  /** For when it worked after all, and the page says so itself. */
-  clear() {
-    if (shown !== undefined) sonner.dismiss(shown)
-    shown = undefined
-  },
+  /** For when they try again, and the last error isn't true anymore. */
+  clearError,
 }
 
 type ToasterProps = React.ComponentProps<typeof Sonner>
 
 const Toaster = ({ ...props }: ToasterProps) => {
   const { theme = "system" } = useTheme()
+  const pathname = usePathname()
+  // An error is about the page it happened on. As a cleanup, it leaves alone what the next page says when it opens.
+  useEffect(() => clearError, [pathname])
 
   return (
     <Sonner

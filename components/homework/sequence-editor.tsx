@@ -333,7 +333,7 @@ export function SequenceEditor({ initial, label, title = label, onChange, onDesc
       ) : (
         !onDescribe && forms
       )}
-      <UndoNote said={said} onUndo={removed && (() => undoRemove(removed))} />
+      <UndoNote inSight said={said} onUndo={removed && (() => undoRemove(removed))} />
     </div>
   );
 }

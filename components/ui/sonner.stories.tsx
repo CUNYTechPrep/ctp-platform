@@ -43,10 +43,10 @@ export const AnErrorStays: Story = {
         <DialogContent>
           <DialogTitle>Change the name</DialogTitle>
           <DialogDescription>Everyone sees it.</DialogDescription>
-          <Button onClick={() => toast.error("Nothing was saved", { toasterId: "story-error", description: "Try again in a moment." })}>Save</Button>
+          <Button onClick={() => toast.error("Nothing was saved", { toasterId: "story", description: "Try again in a moment." })}>Save</Button>
         </DialogContent>
       </Dialog>
-      <Toaster id="story-error" />
+      <Toaster id="story" />
     </>
   ),
   play: async ({ canvasElement }) => {
@@ -56,12 +56,31 @@ export const AnErrorStays: Story = {
     const said = await screen.findByText("Nothing was saved");
     await waitFor(() => expect(said).toBeVisible());
     await userEvent.click(within(said.closest("li")!).getByRole("button", { name: "Close toast" }));
-    // Also when it goes wrong again before the closed one is gone.
-    await userEvent.click(screen.getByRole("button", { name: "Save" }));
-    await waitFor(() => expect(said).not.toBeInTheDocument());
-    await waitFor(() => expect(screen.getByText("Nothing was saved")).toBeVisible());
-    await userEvent.click(screen.getByRole("button", { name: "Close toast" }));
     await waitFor(() => expect(screen.queryByText("Nothing was saved")).toBeNull());
     await expect(screen.getByRole("dialog")).toBeVisible();
+  },
+};
+
+/** The same error twice is a new one the second time, so a second press doesn't look like nothing happened. */
+export const TheSameErrorTwice: Story = {
+  tags: ["!design-system"],
+  render: () => (
+    <>
+      <Button onClick={() => toast.error("Nothing was saved", { toasterId: "story", description: "The name is taken." })}>Save</Button>
+      <Button onClick={() => toast.error("Nothing was saved", { toasterId: "story" })}>Save again</Button>
+      <Toaster id="story" />
+    </>
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const screen = within(document.body);
+    await userEvent.click(canvas.getByRole("button", { name: "Save" }));
+    const first = (await screen.findByText("Nothing was saved")).closest("li")!;
+    await userEvent.click(canvas.getByRole("button", { name: "Save again" }));
+    await waitFor(() => expect(first.isConnected).toBe(false));
+    const second = screen.getByText("Nothing was saved");
+    await waitFor(() => expect(second).toBeVisible());
+    // Nothing of the first one is left on it.
+    await expect(screen.queryByText("The name is taken.")).toBeNull();
   },
 };

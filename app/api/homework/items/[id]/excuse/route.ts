@@ -24,7 +24,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     const { openedBy, reason } = body.data;
     if (openedBy !== userId) return errorResponse(401, "unauthenticated", "Someone else is signed in now. Reload the page.");
     if (reason === null) {
-      if ((await takeBackExcuse(db, { userId, itemId: id })) === "approved") return errorResponse(409, "conflict", "You're already excused from this one, so there's nothing to take back.");
+      const result = await takeBackExcuse(db, { userId, itemId: id });
+      if (result === "declined") return errorResponse(409, "conflict", "Your request was answered already, so there's nothing to take back.");
+      if (result === "approved") return errorResponse(409, "conflict", "You're already excused from this one, so there's nothing to take back.");
       return jsonResponse({ asked: false });
     }
     const result = await askToBeExcused(db, { place, userId, itemId: id }, reason, new Date());

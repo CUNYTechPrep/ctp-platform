@@ -205,7 +205,7 @@ A TA or an instructor sees the fellows' pages with a note that no work is saved.
 when the tab is hidden (`lib/homework/draft-saver.ts`). Until its scripts have loaded nothing
 could save, so the boxes don't take any typing yet and the page says so (`use-ready.ts`). If saving
 isn't working, the page asks before a link or the Back button takes them away from it
-(`ask-before-leaving.ts`). Safari and Firefox before 2026 can't ask on Back. Each save names the one
+(`ask-before-leaving.ts`). Signing out asks too, before it happens. Safari and Firefox before 2026 can't ask on Back. Each save names the one
 it builds on, so a tab that is behind gets a 409 and a message, and never writes
 over newer work. When the server refuses a save (a 422), the page shows the
 server's own reason. When an answer gets lost on bad wifi, the next try has the same
@@ -498,7 +498,7 @@ their answer.
   answer isn't saved and the page shows the new reason.
 - Excused work is never late. When a fellow turns it in anyway, the excuse stays and
   only its reason goes away. Without a yes, turning the work in takes the request away.
-- A request can be taken back while it waits, and its reason goes with it. An approved one can't, also not through the API.
+- A request can be taken back while it waits, and its reason goes with it. An answered one can't, also not through the API.
 - A reason can be private. Only the fellow, their section's TA and the instructors
   read it. It never goes to Claude, a log, an export or an analytics view. An export
   can say Excused or Asked in the item's own column.

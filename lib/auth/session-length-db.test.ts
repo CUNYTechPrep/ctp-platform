@@ -36,7 +36,7 @@ async function signedIn(from: Date, until: Date) {
   await db.session.create({ data: { userId: RUN, token, createdAt: from, expiresAt: until } });
   const headers = new Headers({ cookie: `better-auth.session_token=${encodeURIComponent(`${token}.${createHmac("sha256", config.secret).update(token).digest("base64")}`)}` });
   return {
-    page: () => loadSession(auth, db, headers),
+    page: (with_ = auth) => loadSession(with_, db, headers),
     ask: async (with_ = auth) => (await with_.handler(new Request(`${BASE}/api/auth/get-session`, { headers }))).headers.getSetCookie().filter((one) => one.includes("session_token")),
     ends: async () => (await db.session.findUniqueOrThrow({ where: { token }, select: { expiresAt: true } })).expiresAt,
   };
@@ -71,6 +71,7 @@ it("isn't asked for on the day of signing in, or where a session has a fixed end
   const fixed = createAuth({ db, config, kv: createMemoryStore(), endsAfterHours: 8 });
   const ana = await signedIn(days(-0.1), days(0.2));
   const until = await ana.ends();
+  expect((await ana.page(fixed))?.renews).toBeNull();
   expect(await ana.ask(fixed)).toEqual([]);
   expect(await ana.ends()).toEqual(until);
 });

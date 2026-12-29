@@ -140,4 +140,4 @@ component to diff against upstream.
 - **Icons:** lucide-react. Mark decorative icons `aria-hidden="true"`. Give icon-only buttons an `aria-label`.
 - **Overlays:** dialog, sheet, dropdown and tooltip are shadcn primitives. Sheet and Dialog content need a title, even a visually hidden one.
 - **Work pages have the same sides.** What they read or talk to (the problem, the chat) is on the left and what they make (code, a drawing) is on the right. On a phone the left side comes first. The order in the page is the same, for the keyboard and screen readers.
-- **Toasts:** Sonner, through the `toast` and `Toaster` of `components/ui/sonner.tsx`. An error stays until someone closes it. The `Toaster` is in the root layout.
+- **Toasts:** Sonner, through the `toast` and `Toaster` of `components/ui/sonner.tsx`. An error stays until someone closes it, something works, or the page changes. Call `toast.clearError()` when they try again. The `Toaster` is in the root layout.

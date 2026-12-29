@@ -36,7 +36,7 @@ export type SessionUser = {
   dropped: boolean;
 };
 
-export type CurrentSession = { id: string; user: SessionUser; profile: ProfileRow; /** Their session can end later now. The layout asks for that (components/ctp/keep-signed-in.tsx). */ renews: boolean };
+export type CurrentSession = { id: string; user: SessionUser; profile: ProfileRow; /** Their session can end later now. The layout asks for that (components/ctp/keep-signed-in.tsx). Null when its end is fixed. */ renews: boolean | null };
 
 const SESSION_COOKIES = ["better-auth.session_token", "__Secure-better-auth.session_token"];
 
@@ -72,7 +72,7 @@ export async function loadSession(auth: AuthInstance, db: Db, requestHeaders: He
     dropped,
   };
   const profile = await ensureProfile(db, sessionUser);
-  return { id: result.session.id, user: sessionUser, profile, renews: !auth.options.session.disableSessionRefresh && canRenew(result.session) };
+  return { id: result.session.id, user: sessionUser, profile, renews: auth.options.session.disableSessionRefresh ? null : canRenew(result.session) };
 }
 
 /** The signed-in user, or null. Memoised per request with cache(). */

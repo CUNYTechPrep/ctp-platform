@@ -56,7 +56,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
             </main>
             <SiteFooter showDevHelp={showDevHelp} />
           </div>
-          {session?.renews && <KeepSignedIn />}
+          {session && session.renews !== null && <KeepSignedIn renews={session.renews} />}
           <Toaster />
         </ThemeProvider>
       </body>

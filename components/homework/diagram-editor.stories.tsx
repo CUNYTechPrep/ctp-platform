@@ -109,6 +109,12 @@ export const PuttingBack: Story = {
     await expect(list).toHaveFocus();
     const undo = () => canvas.getByRole("button", { name: "Undo" });
     await expect(undo().closest("[role=status]")).toHaveTextContent("Removed pets.");
+    // It's in sight at the top of the editor too, with the forms and the list below the screen.
+    canvasElement.style.paddingBottom = "100vh";
+    window.scrollTo(0, 0);
+    await expect(list.getBoundingClientRect().bottom).toBeGreaterThan(window.innerHeight);
+    await expect(undo().getBoundingClientRect().bottom).toBeLessThanOrEqual(window.innerHeight);
+    canvasElement.style.paddingBottom = "";
     box("people").focus();
     await userEvent.keyboard("{Enter}{ArrowRight}");
     await waitFor(() => expect(latest().nodes[0]!.position.x).toBe(20));
