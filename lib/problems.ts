@@ -26,6 +26,7 @@ export const PROBLEMS = {
   "flags.test.not_counted": "a flag's A/B test couldn't count someone, who still got a version",
   "github.event.unreadable": "github: an event wasn't in the format we know, so nothing was saved",
   "github.login.no_answer": "github: couldn't look up a login",
+  "homework.resync.no_answer": "homework: couldn't read a semester's repo, because GitHub didn't answer in time or not in its format",
   "invitations.audit.not_saved": "invitations: an email was sent, but its audit row was not saved",
   "invitations.email.not_sent": "invitations: email not sent",
   "log.console.by_itself": "something wrote to the console by itself",

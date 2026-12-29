@@ -4,10 +4,11 @@ import { unfinishedDiagram } from "./design-answers";
 import { nextUpdate } from "./drafts";
 import { loadOut } from "./out";
 import { isEarlierTry } from "./save-id";
-import { unfinishedEntry, unfinishedLink } from "./entry";
+import { unfinishedEntry } from "./entry";
 import { settleExcuse } from "./excuses";
 import { canStillChange, isQuizOver, openTo } from "./fellow";
 import { lockFellow } from "./hints";
+import { pullProblem } from "./pull-link";
 import { toQuestions } from "./questions";
 import { dueOf } from "./weeks";
 import { byLanguage, isUntouched, toWork, workSelect } from "./work";
@@ -46,7 +47,8 @@ export async function turnIn(db: Db, { place, userId, itemId, expectedUpdatedAt,
 
   const work = toWork(submission, item.diagrams);
   if (isUntouched({ ...item, questions: toQuestions(submission?.version.questions) }, work, byLanguage(submission?.version.starters ?? []))) return { ok: false, reason: "empty" };
-  const unfinished = item.kind === "ENTRY" ? unfinishedEntry(work.claims) : item.kind === "REPO" ? unfinishedLink(work.body) : item.diagrams === "NONE" ? null : unfinishedDiagram(work.answers);
+  const unfinished = item.kind === "ENTRY" ? unfinishedEntry(work.claims) : item.kind === "REPO" ? // What they turned in before stays the way it is, also a link to a repo.
+      submission?.status === "SUBMITTED" ? null : await pullProblem(db, { userId, itemId, link: work.body }) : item.diagrams === "NONE" ? null : unfinishedDiagram(work.answers);
   if (unfinished) return { ok: false, reason: "unfinished", message: unfinished };
 
   const classes = await db.classSession.findMany({ where: { sectionId: place.sectionId }, select: { week: true, startsAt: true } });

@@ -29,6 +29,12 @@ DEV_OUTBOX=1
 # Local work doesn't need it: pnpm db:seed loads the examples.
 HOMEWORK_IMPORT_TOKEN=
 
+# Resync on /admin/homework (docs/homework-repo.md): the GitHub app that reads the private homework repos, and nothing else. No button when one is empty.
+HOMEWORK_APP_ID=
+HOMEWORK_APP_PRIVATE_KEY=
+# Only an address on this computer, for the practice repo of pnpm homework:repo.
+HOMEWORK_GITHUB_URL=
+
 # CTP's read-only GitHub app (docs/github-app.md). GitHub signs what it sends with this. Off when empty. The seed has sample issues.
 GITHUB_APP_WEBHOOK_SECRET=
 

@@ -1,6 +1,6 @@
 # Homework lives in the database, imported from a private repo, with made-up examples here
 
-- **Status:** Accepted. Solutions are imported since [2026-12-27](2026-12-27-homework-solutions-for-tas-and-instructors.md), and homework [goes out with its class](2026-12-27-homework-goes-out-with-its-class.md)
+- **Status:** Accepted. Solutions are imported since [2026-12-27](2026-12-27-homework-solutions-for-tas-and-instructors.md), homework [goes out with its class](2026-12-27-homework-goes-out-with-its-class.md), and [each semester has a repo](2026-12-28-homework-repo-per-semester.md)
 - **Date:** 2026-12-22
 
 ## Context

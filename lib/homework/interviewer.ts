@@ -11,19 +11,23 @@ import { createHash } from "node:crypto";
 import type { AskRouter } from "../ai/classroom-router";
 import type { Prisma } from "../../generated/prisma/client";
 import type { Db } from "../auth/store";
+import { RUNNER_LANGUAGES } from "../runner/protocol";
 import type { HomeworkPlace } from "./access";
 import { outOfTries, takeTry } from "./ai-tries";
 import { askInterviewer } from "./ask-interviewer";
 import type { Diagram } from "./diagram";
 import { ownType, type DiagramType } from "./diagram-types";
 import { canStillChange, openTo, outIn } from "./fellow";
+import { codeQuestions, FOLLOW_UP_NOTES, hasFollowUps, ownCode } from "./follow-ups";
 import { giveHint, hintBlock, lockFellow } from "./hints";
 import { CLOSING_QUESTIONS, isTheirs, MAX_MESSAGE_CHARS, MESSAGES_A_DAY, MESSAGES_A_PROBLEM, type ChatLine, type Interview, WHICH_DIAGRAM, WILL_DRAW, type KeptWords, type Say } from "./interview-state";
 import { loadOut } from "./out";
+import { toQuestions } from "./questions";
 import { saysSomething, soundsLikeTrouble } from "./reply-rules";
 import { readStaffNotes, type StaffNotes } from "./staff-notes";
 import { dueAt, startOfDayInNewYork } from "./weeks";
-import { byLanguage, isUntouched, toWork, workHash, workSelect, type Work } from "./work";
+import { describeTests, markCode, type TestRun } from "./test-run";
+import { byLanguage, isUntouched, toWork, workHash, workSelect, type Starters, type Work } from "./work";
 
 type Who = { place: HomeworkPlace; userId: string; itemId: string; now: Date; /** A TA or an instructor, who has no work here. */ looking?: boolean };
 
@@ -31,6 +35,7 @@ type Who = { place: HomeworkPlace; userId: string; itemId: string; now: Date; /*
 const REPLY_WITHIN_MS = 60_000;
 
 const NO_GOOD_REPLY = "I can't put that one well. Pick what makes sense to you, and tell me why.";
+const NOT_RUN = "They haven't run the tests on the code they have now.";
 const PRESSED = { STUCK: "I'm stuck.", DONE: "I'm done." };
 /** Comes after their answer to the last closing question. It's always this, so it can't say anything about how they did. */
 const WRAP_UP = "That's both of my questions. Thanks for talking it through. Look over your work once more, and turn it in when you're ready.";
@@ -50,12 +55,18 @@ type Chat = {
   lines: Row[];
   untouched: boolean;
   closed: boolean;
+  /** The names of its tests, in order. Fellows see them too. */
+  tests: string[];
+  /** What the code box starts with. Until they save something, that's the code they have. */
+  starters: Starters;
+  /** A set of questions that's turned in. It gets the two closing questions and nothing else. */
+  followUps: boolean;
   /** What they draw, on a design problem. */
   draws: DiagramType | null;
   today: number;
 };
 
-const versionText = { id: true, prompt: true, appMap: true, starters: { select: { language: true, code: true } } } as const satisfies Prisma.HomeworkVersionSelect;
+const versionText = { id: true, prompt: true, appMap: true, questions: true, starters: { select: { language: true, code: true } }, testCases: { orderBy: { position: "asc" }, select: { name: true } } } as const satisfies Prisma.HomeworkVersionSelect;
 
 /** What counts toward the messages of a day, here and on the page that shows the limits. */
 export const messagesOfToday = (userId: string, looking: boolean, now: Date) => ({ userId, looking, kind: { in: ["MESSAGE" as const, "STUCK" as const, "DONE" as const] }, createdAt: { gte: startOfDayInNewYork(now) } });
@@ -67,6 +78,7 @@ async function readChat(db: Db, { place, userId, itemId, now, looking = false }:
     where: { AND: [looking ? outIn(place, out) : openTo(place, userId, out), { id: itemId }] },
     select: {
       kind: true,
+      quiz: true,
       diagrams: true,
       week: true,
       submissions: { where: { userId }, select: { id: true, status: true, ...workSelect, hints: { orderBy: { tier: "asc" }, select: { tier: true, text: true, source: true, workHash: true } }, version: { select: { ...versionText, interviewerOn: true } } } },
@@ -76,20 +88,25 @@ async function readChat(db: Db, { place, userId, itemId, now, looking = false }:
   if (!item) return null;
   const submission = looking ? null : (item.submissions[0] ?? null);
   const newest = out.get(itemId)?.newest ?? submission?.version;
-  if (!newest?.interviewerOn) return null;
+  if (!newest || (!newest.interviewerOn && (looking || item.kind !== "QUESTIONS"))) return null;
   const version = submission?.version ?? (await db.homeworkVersion.findUniqueOrThrow({ where: { id: newest.id }, select: versionText }));
-  const [notes, classes, today, noTries] = await Promise.all([
+  const questions = toQuestions(version.questions);
+  const followUps = hasFollowUps(item, questions);
+  const [staffNotes, classes, today, noTries] = await Promise.all([
     readStaffNotes(db, version.id),
     db.classSession.findMany({ where: { sectionId: place.sectionId }, select: { week: true, startsAt: true } }),
     messagesToday(db, userId, looking, now),
     outOfTries(db, userId, now),
   ]);
+  const notes = followUps ? FOLLOW_UP_NOTES : staffNotes;
   // A version from before the interviewer was turned on has nothing for it to work from.
-  if (!notes?.interview) return null;
-  const work = toWork(submission, item.diagrams);
+  if (!notes?.interview || (item.kind === "QUESTIONS" && !followUps)) return null;
+  const answers = toWork(submission, item.diagrams);
+  // Only the code in it. What they picked stays out, so nothing can be said about it.
+  const work = followUps ? { ...answers, replies: {}, body: ownCode(questions, answers.replies) } : answers;
   return {
     versionId: version.id,
-    prompt: version.prompt,
+    prompt: followUps ? codeQuestions(questions) : version.prompt,
     map: version.appMap as Diagram | null,
     notes,
     work,
@@ -97,12 +114,28 @@ async function readChat(db: Db, { place, userId, itemId, now, looking = false }:
     submissionId: submission?.id ?? null,
     given: submission?.hints ?? [],
     lines: item.chat,
-    untouched: submission === null || isUntouched(item, work, byLanguage(version.starters)),
-    closed: !canStillChange(submission?.status ?? null, dueAt(classes, item.week), now),
+    untouched: followUps ? submission?.status !== "SUBMITTED" || work.body === "" : submission === null || isUntouched(item, work, byLanguage(version.starters)),
+    followUps,
+    // Nothing they say changes their answers, so there's no end to it.
+    closed: !followUps && !canStillChange(submission?.status ?? null, dueAt(classes, item.week), now),
+    tests: version.testCases.map(({ name }) => name),
+    starters: byLanguage(version.starters),
     draws: ownType(item.diagrams),
     // Out of tries is the end of the day too.
     today: noTries ? Math.max(today, MESSAGES_A_DAY) : today,
   };
+}
+
+/**
+ * How the tests went, in words. They ran in the fellow's browser, so it only
+ * says how each one went. The names come from the problem. Null when there are
+ * no tests, or nobody has work here. A run of other code doesn't count.
+ */
+function testsNow({ tests, versionId, work, starters }: Chat, run: TestRun | undefined, looking: boolean): string | null {
+  if (tests.length === 0 || looking) return null;
+  const marks = RUNNER_LANGUAGES.filter((language) => (work.language ?? language) === language).map((language) => markCode(language, work.drafts[language] ?? starters[language] ?? ""));
+  const now = run && run.versionId === versionId && run.outcomes.length === tests.length && marks.includes(run.codeMark);
+  return now ? describeTests(tests.map((name, index) => ({ name, outcome: run.outcomes[index]! }))) : NOT_RUN;
 }
 
 /** A hint they were given that isn't in the chat, because the reply was lost on its way. It comes before any new one. */
@@ -160,7 +193,7 @@ function toInterview(chat: Chat, canAsk: boolean): Interview {
     sent: lines.filter(({ kind }) => kind === "MESSAGE").length,
     out,
     common: out ? notes.interview!.facts : null,
-    stuck: !closed && lostHint(chat) ? null : hintBlock({ given: given.length, lastHash: toldUs ? null : (given.at(-1)?.workHash ?? null), hash: chat.hash, untouched, today: 0, closed }),
+    stuck: chat.followUps ? "closed" : !closed && lostHint(chat) ? null : hintBlock({ given: given.length, lastHash: toldUs ? null : (given.at(-1)?.workHash ?? null), hash: chat.hash, untouched, today: 0, closed }),
     done: asked > CLOSING_QUESTIONS || (asked === CLOSING_QUESTIONS && out !== null) ? "finished" : asked > 0 && out === null ? "answer" : untouched ? "empty" : null,
     closed,
   };
@@ -192,7 +225,7 @@ export async function talk(db: Db, who: Who, say: Say, router: AskRouter | null,
   const chat = await readChat(db, who);
   if (!chat) return { result: "missing" };
   const interview = toInterview(chat, router !== null);
-  const nothingNew = interview.closed || (say.action === "message" ? interview.out : say.action === "stuck" ? interview.stuck : interview.done) !== null;
+  const nothingNew = interview.closed || (say.action === "message" ? (interview.out ?? (chat.followUps && interview.done !== "answer" ? "no-question" : null)) : say.action === "stuck" ? interview.stuck : interview.done) !== null;
   if (say.action === "message" && soundsLikeTrouble(say.text)) return { result: "trouble", interview };
   if (nothingNew) return say.action === "message" ? { result: "not-taken", interview } : { result: "ok", interview, said: [] };
 
@@ -222,7 +255,7 @@ export async function talk(db: Db, who: Who, say: Say, router: AskRouter | null,
   const usable = mayAsk ? router : null;
   let reply: Reply | "trouble" | "unavailable";
   try {
-    reply = theirs.kind === "STUCK" ? await hintReply(db, chat, usable, who) : await chatReply(chat, usable, theirs, soFar(chat, kept), looking, { changed: say.changed, ...(say.action === "message" ? { notPutIn: say.notPutIn, openDiagram: say.openDiagram } : {}) });
+    reply = theirs.kind === "STUCK" ? await hintReply(db, chat, usable, who) : await chatReply(chat, usable, theirs, soFar(chat, kept), looking, { changed: say.changed, tests: testsNow(chat, say.testRun, looking), ...(say.action === "message" ? { notPutIn: say.notPutIn, openDiagram: say.openDiagram } : {}) });
     // Another tab went on after waiting a minute, so there's no place left for this reply. A hint comes back the next time they ask.
     if (typeof reply !== "string" && !(await saveReply(db, { itemId, userId, looking, position: position + 1, now }, reply))) reply = "unavailable";
   } catch (error) {
@@ -261,7 +294,7 @@ async function hintReply(db: Db, chat: Chat, router: AskRouter | null, { userId,
   return { kind: "HINT", tier, text, source, tokensIn, tokensOut, tokensCached, tokensStored };
 }
 
-async function chatReply(chat: Chat, router: AskRouter | null, now: { kind: "MESSAGE" | "DONE"; text: string }, before: ChatLine[], looking: boolean, seen: { changed?: string[]; notPutIn?: string[]; openDiagram?: number }): Promise<Reply | "trouble" | "unavailable"> {
+async function chatReply(chat: Chat, router: AskRouter | null, now: { kind: "MESSAGE" | "DONE"; text: string }, before: ChatLine[], looking: boolean, seen: { changed?: string[]; tests: string | null; notPutIn?: string[]; openDiagram?: number }): Promise<Reply | "trouble" | "unavailable"> {
   const asked = closings(chat);
   // One press of "I'm done" is enough: the second question comes after their answer to the first, and the end after their answer to that.
   const answering = now.kind === "MESSAGE" && asked > 0 && asked <= CLOSING_QUESTIONS ? (asked < CLOSING_QUESTIONS ? "first" : "last") : null;

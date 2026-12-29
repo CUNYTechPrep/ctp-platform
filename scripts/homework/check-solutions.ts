@@ -1,12 +1,13 @@
 // Runs each finished solution against its tests, in both languages, with the
 // same Python harness and TypeScript step the page uses.
 
-import { readFileSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { loadPyodide } from "pyodide";
 
 import { matchesExpected } from "../../lib/runner/compare";
 import { formatValue } from "../../lib/runner/format";
-import type { RunnerError, RunnerLanguage, RunnerTest, TestResult } from "../../lib/runner/protocol";
+import { RUNNER_LANGUAGES, type RunnerError, type RunnerLanguage, type RunnerTest, type TestResult } from "../../lib/runner/protocol";
 import { compileTypeScript } from "../../lib/runner/typescript";
 import type { ParsedProblem, ProblemFolder } from "../../lib/homework/problem-files";
 import { languagesOf } from "../../lib/homework/questions";
@@ -18,7 +19,7 @@ type Unit = { place: string; languages: RunnerLanguage[]; names: Partial<Record<
 
 function unitsOf({ starters, testParams, tests, solution, prompt, questionSet }: ParsedProblem): Unit[] {
   const own: Unit[] = starters
-    ? [{ place: "", languages: ["typescript", "python"], names: { typescript: starters.typescript.functionName, python: starters.python.functionName }, starters: `${starters.typescript.code}\n${starters.python.code}`, params: testParams, tests, solution: solution ?? {}, prompt }]
+    ? [{ place: "", languages: RUNNER_LANGUAGES.filter((language) => starters[language]), names: { typescript: starters.typescript?.functionName, python: starters.python?.functionName }, starters: `${starters.typescript?.code ?? ""}\n${starters.python?.code ?? ""}`, params: testParams, tests, solution: solution ?? {}, prompt }]
     : [];
   const questions = (questionSet?.questions ?? []).flatMap((question, index): Unit[] => {
     if (question.type !== "code") return [];
@@ -62,16 +63,38 @@ function checkPython(harness: PythonHarness, unit: Unit, source: string): string
 
 /** Problems with the solutions, by folder. Empty when every solution passes every test. */
 export async function checkSolutions(folders: { disk: ProblemFolder; problem: ParsedProblem }[]): Promise<Record<string, string[]>> {
-  const code = folders.map(({ disk, problem }) => ({ folder: disk.folder, units: unitsOf(problem) })).filter(({ units }) => units.length > 0);
+  const code = folders.map(({ disk, problem }) => ({ folder: disk.folder, units: unitsOf(problem), packages: problem.packages, data: problem.data })).filter(({ units, packages }) => units.length > 0 || packages.length > 0);
   const out: Record<string, string[]> = {};
   if (code.length === 0) return out;
 
-  const pyodide = await loadPyodide();
+  // Packages come from Pyodide's own address, and it checks each one against its lock file.
+  const packageCacheDir = fileURLToPath(new URL("../../node_modules/.cache/pyodide", import.meta.url));
+  mkdirSync(packageCacheDir, { recursive: true });
+  const pyodide = await loadPyodide({ packageCacheDir });
+  const known = new Set(Object.keys(pyodide.lockfile.packages));
   const harnessFile = new URL("../../lib/runner/frame/harness.py", import.meta.url);
   const harness = (pyodide.runPython(readFileSync(harnessFile, "utf8")) as (emit: () => void) => PythonHarness)(() => {});
 
-  for (const { folder, units } of code) {
+  for (const { folder, units, packages, data } of code) {
     const errors: string[] = [];
+    // One that isn't in Pyodide could never run on the page, whatever we build later.
+    const missing = packages.filter((name) => !known.has(name));
+    if (missing.length > 0) {
+      out[folder] = missing.map((name) => `Pyodide has no package called ${name}, so it can't run in a browser.`);
+      continue;
+    }
+    if (packages.length > 0 && units.length > 0) {
+      await pyodide.loadPackage(packages, { messageCallback: () => {}, errorCallback: () => {} });
+      const failed = packages.filter((name) => !(name in pyodide.loadedPackages));
+      if (failed.length > 0) {
+        out[folder] = [`We couldn't download ${failed.join(", ")} to check the solution with. Check your connection and try again.`];
+        continue;
+      }
+    }
+    // Only this problem's datasets are there, so a solution can't work because of another one's.
+    pyodide.runPython("import shutil; shutil.rmtree('data', ignore_errors=True)");
+    if (data.length > 0) pyodide.FS.mkdirTree("data");
+    for (const { name, content } of data) pyodide.FS.writeFile(`data/${name}`, content);
     for (const unit of units) {
       const { typescript = null, python = null } = unit.solution;
       const found = [

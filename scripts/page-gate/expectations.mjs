@@ -707,6 +707,12 @@ export const APIS = [
     expect: { "signed-out": status(401), fellow: status(422), partner: status(404), staff: status(404) },
   },
   {
+    route: "/api/homework/items/[id]/data/[name]",
+    method: "GET",
+    path: "/api/homework/items/gate-nothing/data/plants.csv",
+    expect: { "signed-out": status(401), fellow: status(404), partner: status(404), staff: status(404) },
+  },
+  {
     route: "/api/homework/items/[id]/excuse",
     method: "POST",
     path: "/api/homework/items/gate-nothing/excuse",
@@ -735,6 +741,13 @@ export const APIS = [
     route: "/api/homework/submissions/[id]/share",
     method: "POST",
     path: "/api/homework/submissions/gate-nothing/share",
+    expect: { "signed-out": status(401), fellow: status(404), partner: status(404), staff: status(422) },
+  },
+  {
+    // The same here. A body with a semester would ask GitHub, and only where that's set up.
+    route: "/api/admin/homework/resync",
+    method: "POST",
+    path: "/api/admin/homework/resync",
     expect: { "signed-out": status(401), fellow: status(404), partner: status(404), staff: status(422) },
   },
   {

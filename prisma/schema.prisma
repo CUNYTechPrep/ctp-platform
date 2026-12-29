@@ -1196,6 +1196,8 @@ model HomeworkVersion {
   appMap        Json?
   /// The order the tests pass their inputs in. Json does not keep it.
   testParams    String[]      @default([])
+  /// The Python packages it needs, by the name they're installed with.
+  packages      String[]      @default([])
   /// For a set of questions, what fellows see of them. The right answers are in homework_answer_keys.
   questions     Json?
   /// All three go to the item when this version is published.
@@ -1212,6 +1214,7 @@ model HomeworkVersion {
   item         HomeworkItem          @relation(fields: [itemId], references: [id], onDelete: Cascade)
   starters     StarterCode[]
   testCases    TestCase[]
+  dataFiles    HomeworkDataFile[]
   staffNotes   HomeworkStaffNotes?
   solution     HomeworkSolution?
   answerKey    HomeworkAnswerKey?
@@ -1293,6 +1296,21 @@ model StarterCode {
 
   @@unique([versionId, language])
   @@map("starter_codes")
+}
+
+/// A dataset that comes with a problem, as text. Fellows download it (lib/homework/data-files.ts).
+/// @protected
+model HomeworkDataFile {
+  versionId String
+  /// "plants.csv", without a folder.
+  name      String
+  bytes     Int
+  content   String
+
+  version HomeworkVersion @relation(fields: [versionId], references: [id], onDelete: Cascade)
+
+  @@id([versionId, name])
+  @@map("homework_data_files")
 }
 
 /// Fellows can see these: they run in the fellow's own browser.
