@@ -1,21 +1,30 @@
 // Keeps what GitHub's events say about the repos of teams. Anyone can install the app, so a repo that staff didn't put on a team
-// is left out, and what was kept about it goes. Server only.
+// is left out, and what was kept about it goes. So is the repo of an EPL partner's project: the app isn't for those. Server only.
 
-import type { Db } from "../auth/store";
+import type { Db, Tx } from "../auth/store";
 import type { Change, GitHubEvent, Milestone, Repo } from "./events";
 
 const ADDRESS = "https://github.com/";
 /** owner/name in lowercase, from the address on a team. */
 export const repoOf = (repoUrl: string): string => repoUrl.trim().slice(ADDRESS.length).replace(/\.git$/i, "").toLowerCase();
 
-/** The ones that staff put on a team. */
-async function onATeam(db: Db, repos: readonly Repo[]): Promise<Repo[]> {
+/** The ones that staff put on a team. None that belongs to a partner's project, also when another team has the same one. */
+async function onATeam<T extends Pick<Repo, "full_name">>(db: Db | Tx, repos: readonly T[]): Promise<T[]> {
   if (repos.length === 0) return [];
   const addresses = repos.flatMap(({ full_name: name }) => [`${ADDRESS}${name}`, `${ADDRESS}${name}.git`]);
-  const teams = await db.team.findMany({ where: { OR: addresses.map((repoUrl) => ({ repoUrl: { equals: repoUrl, mode: "insensitive" as const } })) }, select: { repoUrl: true } });
+  const teams = await db.team.findMany({ where: { OR: addresses.map((repoUrl) => ({ repoUrl: { equals: repoUrl, mode: "insensitive" as const } })) }, select: { repoUrl: true, partners: { select: { userId: true }, take: 1 } } });
   // An underscore can stand for any letter in a search like that, so it's compared once more.
   const names = new Set(teams.map(({ repoUrl }) => repoOf(repoUrl!)));
-  return repos.filter(({ full_name: name }) => names.has(name));
+  const partners = new Set(teams.filter((team) => team.partners.length > 0).map(({ repoUrl }) => repoOf(repoUrl!)));
+  return repos.filter(({ full_name: name }) => names.has(name) && !partners.has(name));
+}
+
+/** After staff changed a team: what was kept about a repo that isn't a team's anymore, or is a partner's now, goes at once. */
+export async function forgetRepos(tx: Tx, repoUrls: readonly (string | null | undefined)[]): Promise<void> {
+  const repos = [...new Set(repoUrls.flatMap((url) => (url ? [repoOf(url)] : [])))].map((name) => ({ full_name: name }));
+  const stay = await onATeam(tx, repos);
+  const gone = repos.filter((repo) => !stay.includes(repo)).map(({ full_name: name }) => name);
+  if (gone.length > 0) await tx.gitHubRepo.deleteMany({ where: { fullName: { in: gone } } });
 }
 
 /** GitHub can send two at once, so nothing here goes wrong when a row is there already. */
@@ -52,8 +61,17 @@ async function keepChange(db: Db, repoId: string, change: Change) {
     }
     case "issue gone":
       if (change.leaves) await leaveMilestone(db, repoId, change.leaves);
+      await db.gitHubBlock.deleteMany({ where: { OR: [{ repoId, number: change.number }, { byRepoId: repoId, byNumber: change.number }] } });
       await db.gitHubIssue.deleteMany({ where: { repoId, number: change.number } });
       return;
+    case "block": {
+      const { on, blocked, by } = change;
+      const row = { repoId: blocked.repoId, number: blocked.number, byRepoId: by.repoId, byNumber: by.number };
+      if (!on) await db.gitHubBlock.deleteMany({ where: row });
+      // Nothing about a repo that the platform doesn't know.
+      else if ((await db.gitHubRepo.count({ where: { id: { in: [blocked.repoId, by.repoId] } } })) === new Set([blocked.repoId, by.repoId]).size) await db.gitHubBlock.createMany({ data: [row], skipDuplicates: true });
+      return;
+    }
     case "milestone":
       return keepMilestone(db, repoId, change.milestone);
     case "milestone gone":

@@ -223,3 +223,34 @@ it("knows that a pull request is ready now, and that its repo is private", async
   await pull(false, 11);
   expect(await now()).toEqual({ draft: false, repo: { private: true } });
 });
+
+it("keeps that one issue waits for another, also in another team's repo, until that ends", async () => {
+  const other = { id: REPO.id + 1, full_name: `Larks-${RUN}/meter` };
+  const link = (action: string, by = other.id) => send("issue_dependencies", { ...about(), action, blocked_issue: { number: 1 }, blocking_issue: { number: 2 }, blocking_issue_repo: { id: by } });
+  const kept = () => db.gitHubBlock.findMany({ where: { repoId: String(REPO.id) } });
+  await issue(1);
+  // Nothing about a repo that the platform doesn't know.
+  await link("blocked_by_added");
+  expect(await kept()).toEqual([]);
+  await db.team.create({ data: { cohortId, semesterId: `${COHORT}:spring`, track: "WEB_DEV", name: "Larks", sectionId, repoUrl: `https://github.com/${other.full_name}` } });
+  await issue(2, { repo: other });
+  await link("blocked_by_added");
+  await link("blocked_by_added");
+  expect(await kept()).toEqual([{ repoId: String(REPO.id), number: 1, byRepoId: String(other.id), byNumber: 2 }]);
+  await link("blocked_by_removed");
+  expect(await kept()).toEqual([]);
+  await link("blocked_by_added");
+  await issue(2, { repo: other, action: "deleted" });
+  expect(await kept()).toEqual([]);
+});
+
+it("keeps nothing of a partner's repo", async () => {
+  await issue(1);
+  expect(await db.gitHubRepo.count({ where: { id: String(REPO.id) } })).toBe(1);
+  const partner = await db.user.create({ data: { name: "Tomas", email: `tomas-${RUN}@ctp-test.example`, role: "EPL_PARTNER" } });
+  ids.Tomas = partner.id;
+  await db.partnerCohort.create({ data: { userId: partner.id, cohortId } });
+  await db.teamPartner.create({ data: { teamId, userId: partner.id, cohortId } });
+  expect((await issue(1)).status).toBe(200);
+  expect(await db.gitHubRepo.count({ where: { id: String(REPO.id) } })).toBe(0);
+});

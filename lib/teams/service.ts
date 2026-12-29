@@ -17,6 +17,7 @@ import type { KeyPart } from "../ai/limit-names";
 import type { Db, Tx } from "../auth/store";
 import { lockCohort, type CohortPerson, type CohortResult } from "../cohorts/service";
 import { isPartner } from "../cohorts/partners";
+import { forgetRepos } from "../github/store";
 import { goingOn } from "../going-on";
 import { profilesToShow, type PersonToShow } from "../profiles/people-to-show";
 import type { Viewer } from "../profiles/visibility";
@@ -260,6 +261,7 @@ export async function saveTeam(db: Db, { actorId, id, cohortId, term, track, nam
       const entry = (action: string) => (userId: string) => ({ actorId, action, targetType: "user", targetId: userId, metadata: { teamId: team.id, team: name, cohortId, term, track } });
       await writeAudits(tx, [...added.map(entry("team.partner_added")), ...gone.map(entry("team.partner_removed"))]);
     }
+    await forgetRepos(tx, [before?.repoUrl, data.repoUrl]);
     return { ok: true };
   }).catch((error: unknown) => {
     if (error instanceof NotAPartner) return no(409, "Only an EPL partner of this cohort can see one of its teams. The page shows the latest now, so look again.");

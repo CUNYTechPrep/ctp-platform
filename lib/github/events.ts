@@ -41,6 +41,8 @@ const EVENTS = {
   pull_request_review: about.extend({ review: z.object({ id: gitHubId, state: z.string().nullish(), user: z.object({ id: gitHubId }).nullable(), submitted_at: time.nullish() }), pull_request: z.object({ number, user: z.object({ id: gitHubId }).nullable() }) }),
   /** Not the title and not a word of the comment: only which pull request, whose it is, and when. */
   issue_comment: about.extend({ issue: z.object({ number, user: z.object({ id: gitHubId }).nullable(), pull_request: z.unknown().optional() }), comment: z.object({ id: gitHubId, user: z.object({ id: gitHubId, type: z.string().nullish() }).nullable(), created_at: time }) }),
+  /** "Blocked by". Each side of it can send one, and then the repo of the other side is in it. Only the numbers are read. */
+  issue_dependencies: about.extend({ blocked_issue: z.object({ number }), blocking_issue: z.object({ number }), blocked_issue_repo: z.object({ id: gitHubId }).nullish(), blocking_issue_repo: z.object({ id: gitHubId }).nullish() }),
   workflow_run: about.extend({ ...onMain.shape, workflow_run: z.object({ id: gitHubId, workflow_id: gitHubId, run_attempt: number, name: z.string().nullish(), path: z.string().nullish(), event: z.string(), head_branch: z.string().nullable(), head_sha: z.string(), conclusion: z.string().nullable(), updated_at: time }) }),
   code_scanning_alert: about.extend({ ...onMain.shape, ref: z.string().nullish(), alert }),
   dependabot_alert: about.extend({ alert }),
@@ -53,6 +55,7 @@ export type Milestone = { number: number; week: number | null; issues: number; c
 export type Issue = { number: number; pull: boolean; title: string; labels: string[]; milestone: number | null; assigneeIds: string[]; openedAt?: Date; closedAt: Date | null; draft?: boolean; notPlanned: boolean; mergeSha?: string; authorId?: string; reverts?: number | null; closes?: boolean; closing?: number[]; changedAt: Date };
 export type Build = { id: string; attempt: number; workflow: string; sha: string; passed: boolean; scan: boolean; endedAt: Date };
 
+export type IssueIn = { repoId: string; number: number };
 export type Alert = { kind: "code" | "dependabot"; number: number; openedAt: Date; closedAt: Date | null; changedAt: Date };
 export type Change =
   /** `leaves` is the milestone it was just taken off. */
@@ -64,6 +67,8 @@ export type Change =
   | { is: "review gone"; id: string }
   | { is: "comment"; id: string; pull: number; authorId: string; at: Date }
   | { is: "comment gone"; id: string }
+  /** One issue waits for another, or doesn't anymore. */
+  | { is: "block"; on: boolean; blocked: IssueIn; by: IssueIn }
   | { is: "build"; build: Build }
   /** `known` when it says nothing about the main branch, so it only changes one that is kept already. */
   | { is: "alert"; alert: Alert; known: boolean }
@@ -166,6 +171,14 @@ export function readEvent(name: string, payload: unknown): GitHubEvent | null | 
     // Nothing for a bot, or for someone who writes on their own.
     if (action !== "created" || !comment.user || comment.user.type === "Bot" || comment.user.id === on.user?.id) return null;
     return inRepo(commented.data, { is: "comment", id: comment.id, pull: on.number, authorId: comment.user.id, at: comment.created_at });
+  }
+  const depends = read("issue_dependencies");
+  if (depends) {
+    if (!depends.success) return "unreadable";
+    const { action, repository, blocked_issue: blocked, blocking_issue: by, blocked_issue_repo: blockedIn, blocking_issue_repo: byIn } = depends.data;
+    const on = action === "blocked_by_added" || action === "blocking_added";
+    if (!on && action !== "blocked_by_removed" && action !== "blocking_removed") return null;
+    return inRepo(depends.data, { is: "block", on, blocked: { repoId: blockedIn?.id ?? repository.id, number: blocked.number }, by: { repoId: byIn?.id ?? repository.id, number: by.number } });
   }
   const run = read("workflow_run");
   if (run) {
