@@ -1,0 +1,185 @@
+// The whole way on the practice router, over HTTP and with a database: a partner puts in a key and picks models, a fellow on
+// their team makes a key for them, and it stops when they leave.
+import { randomUUID } from "node:crypto";
+import { readFileSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
+
+import { askTicket, changeByOwner, changeByStaff, deleteBrought, deleteBroughtOf, readBrought } from "../../lib/ai/brought-backends";
+import { createPartnerKey, loadFellowBackends, lostKeys, stopLostKeys } from "../../lib/ai/brought-keys";
+import { readCodeUse } from "../../lib/ai/classroom-router-usage";
+import { routerWith } from "../../lib/ai/create-router-key";
+import { loadOwnKeys } from "../../lib/ai/own-keys";
+import { loadStaffBackends } from "../../lib/ai/partner-backends-staff";
+import { loadPartnerModels } from "../../lib/ai/partner-models";
+import { createNodeClient } from "../../lib/db-node";
+import { practiceSettings } from "../local/practice.mjs";
+import { startPracticeRouter } from "./stand-in-router.mjs";
+
+const db = createNodeClient(process.env.DATABASE_URL);
+const RUN = randomUUID().slice(0, 8);
+const SECRET = `made-up-provider-key-${RUN}-last`;
+const [pat, quinn, ana, ben, staff] = ["pat", "quinn", "ana", "ben", "staff"].map((name) => `${name}-${RUN}`);
+let router, settings, cohortId, teamId, folder, file, next = 0;
+
+beforeAll(async () => {
+  folder = mkdtempSync(join(tmpdir(), "ctp-partner-"));
+  file = join(folder, "router.json");
+  router = await startPracticeRouter({ port: 0, file });
+  settings = practiceSettings(router.port);
+  for (const [id, role] of [[pat, "EPL_PARTNER"], [quinn, "EPL_PARTNER"], [ana, "FELLOW"], [ben, "FELLOW"], [staff, "STAFF"]]) await db.user.create({ data: { id, name: id.split("-")[0], email: `${id}@example.test`, role, status: "ACTIVE" } });
+  cohortId = (await db.cohort.create({ data: { slug: RUN, name: RUN, memberships: { create: [ana, ben].map((userId) => ({ userId, role: "FELLOW" })) }, partners: { create: { userId: pat } } } })).id;
+  const semesterId = (await db.semester.create({ data: { cohortId, slug: RUN, term: "SPRING", startsOn: new Date() } })).id;
+  teamId = (await db.team.create({ data: { cohortId, semesterId, track: "WEB_DEV", name: "Owls", members: { create: { userId: ana } } } })).id;
+  await db.teamPartner.create({ data: { teamId, userId: pat, cohortId } });
+});
+beforeEach(async () => {
+  await db.backendKey.deleteMany({ where: { userId: { in: [ana, ben] } } });
+  await db.teamMember.updateMany({ where: { teamId }, data: { leftAt: null } });
+});
+afterAll(async () => {
+  await router?.close();
+  rmSync(folder, { recursive: true, force: true });
+  await db.backendKey.deleteMany({ where: { userId: { in: [ana, ben] } } });
+  await db.auditLog.deleteMany({ where: { actorId: { in: [pat, quinn, ana, ben, staff] } } });
+  if (cohortId) await db.cohort.delete({ where: { id: cohortId } });
+  await db.user.deleteMany({ where: { id: { in: [pat, quinn, ana, ben, staff] } } });
+  await db.$disconnect();
+});
+
+const owners = () => routerWith(settings, "CLASSROOM_ROUTER_BROUGHT_TOKEN");
+const admins = () => ({ router: routerWith(settings, "CLASSROOM_ROUTER_BACKENDS_TOKEN"), deleter: owners() });
+const readAll = () => readBrought(admins().router, null);
+const readUse = () => readCodeUse(settings);
+const stop = () => stopLostKeys(db, { reader: admins().router, stopper: routerWith(settings, "CLASSROOM_ROUTER_PAUSE_TOKEN") }, staff);
+const make = (userId, backend, models) => createPartnerKey(db, { maker: routerWith(settings, "CLASSROOM_ROUTER_SCOPES_TOKEN"), stopper: routerWith(settings, "CLASSROOM_ROUTER_PAUSE_TOKEN"), readAll, readUse }, { userId, backend, name: "Project", models });
+/** What the partner's browser does. */
+const upload = ({ upload, ticket }, more = {}, origin = "http://localhost:8787") => fetch(upload, { method: "POST", headers: { origin, authorization: `Bearer ${ticket}`, "content-type": "application/json" }, body: JSON.stringify({ format: "openai", address: "https://api.openai.com/v1", key: SECRET, ...more }) });
+async function connect({ ownerId = pat, offer = ["sample-small"], ...more } = {}) {
+  const short = `p${RUN}${next++}`;
+  const ticket = await askTicket(db, owners(), { ownerId, asked: { action: "create", short, name: "Example partner" } });
+  expect(ticket).toMatchObject({ ok: true });
+  expect((await upload(ticket, more)).status).toBe(201);
+  if (offer.length > 0) expect(await changeByOwner(db, owners(), { ownerId, short, offers: offer.map((model) => ({ name: model, model, limit: null })) })).toEqual({ ok: true });
+  return short;
+}
+const chat = async (key, model) => (await fetch(`${settings.CLASSROOM_ROUTER_URL}/chat/completions`, { method: "POST", headers: { authorization: `Bearer ${key}` }, body: JSON.stringify({ model, messages: [{ role: "user", content: "Hello" }] }) })).status;
+const theirs = async (ownerId = pat) => loadPartnerModels(db, ownerId, await readBrought(owners(), ownerId));
+
+it("goes from a partner's key to a fellow's, which stops when they leave the team", async () => {
+  const short = await connect({ offer: ["sample-small", "sample-large"] });
+  const page = (await theirs()).backends.find((one) => one.short === short);
+  expect(page).toMatchObject({ status: "ready", last4: "last", canOffer: ["sample-small", "sample-large", "sample-reasoning", "sample-embedding"], models: [{ model: "sample-small" }, { model: "sample-large" }], fellows: [], used: "Not enough use yet to show" });
+
+  const [offered] = (await loadFellowBackends(db, ana, { readAll, readUse, canMake: true })).filter((one) => one.short === short);
+  expect(offered).toMatchObject({ partner: "pat", teams: ["Owls"], models: [`${short}/sample-small`, `${short}/sample-large`], whyNot: null });
+  const made = await make(ana, short, [`${short}/sample-small`]);
+  expect(made).toMatchObject({ ok: true, name: "Project" });
+  expect(await chat(made.key, `${short}/sample-small`)).toBe(200);
+  // Only the one they picked, and nothing of CTP's.
+  for (const model of [`${short}/sample-large`, "generate"]) expect(await chat(made.key, model)).toBe(403);
+  expect(await make(ana, short, [`${short}/sample-small`])).toMatchObject({ ok: false, status: 409 });
+
+  const { own, partners } = await loadOwnKeys(db, ana, { readUse, readBackends: async () => ({ state: "off" }), readKeyUse: async () => null, canMake: true, canTurnOff: true });
+  expect([own.keys.map(({ name }) => name), partners.map(({ name }) => name)]).toEqual([[], ["Project"]]);
+  expect((await theirs()).backends.find((one) => one.short === short).fellows).toEqual([{ name: "ana", since: expect.any(String) }]);
+
+  expect(await stop()).toEqual({ stopped: 0, left: 0 });
+  await db.teamMember.updateMany({ where: { teamId, userId: ana }, data: { leftAt: new Date() } });
+  expect(await lostKeys(db, (await readAll()).backends)).toMatchObject([{ userId: ana }]);
+  expect(await stop()).toEqual({ stopped: 1, left: 0 });
+  expect(await chat(made.key, `${short}/sample-small`)).toBe(401);
+  expect(await loadFellowBackends(db, ana, { readAll, readUse, canMake: true })).toEqual([]);
+});
+
+it("gives a fellow who isn't on the partner's team nothing", async () => {
+  const short = await connect();
+  expect(await loadFellowBackends(db, ben, { readAll, readUse, canMake: true })).toEqual([]);
+  expect(await make(ben, short, [`${short}/sample-small`])).toMatchObject({ ok: false, status: 404 });
+  // On the team, but this backend is another partner's.
+  const other = await connect({ ownerId: quinn });
+  expect(await make(ana, other, [`${other}/sample-small`])).toMatchObject({ ok: false, status: 404 });
+});
+
+it("only makes a key for a model that's offered now, and makes three a month", async () => {
+  const short = await connect();
+  expect(await make(ana, short, [`${short}/sample-large`])).toMatchObject({ ok: false, status: 409 });
+  for (let at = 0; at < 3; at++) {
+    const made = await make(ana, short, [`${short}/sample-small`]);
+    expect(made).toMatchObject({ ok: true });
+    await db.teamMember.updateMany({ where: { teamId, userId: ana }, data: { leftAt: new Date() } });
+    await stop();
+    await db.teamMember.updateMany({ where: { teamId, userId: ana }, data: { leftAt: null } });
+  }
+  expect(await make(ana, short, [`${short}/sample-small`])).toMatchObject({ ok: false, status: 409, message: expect.stringContaining("3 keys") });
+});
+
+it("keeps one partner's backend from another partner", async () => {
+  const short = await connect();
+  expect((await theirs(quinn)).backends.some((one) => one.short === short)).toBe(false);
+  expect(await changeByOwner(db, owners(), { ownerId: quinn, short, offers: [] })).toMatchObject({ ok: false, status: 404 });
+  expect(await deleteBrought(db, owners(), { ownerId: quinn, short })).toMatchObject({ ok: false, status: 404 });
+  expect(await askTicket(db, owners(), { ownerId: quinn, asked: { action: "replace", short } })).toMatchObject({ ok: false, status: 404 });
+  expect(await askTicket(db, owners(), { ownerId: quinn, asked: { action: "create", short, name: "Mine" } })).toMatchObject({ ok: false, status: 409 });
+});
+
+it("waits for an Admin when the address is one we don't know", async () => {
+  const short = await connect({ address: "https://llm.example.com/v1" });
+  const status = async () => (await theirs()).backends.find((one) => one.short === short).status;
+  const change = (asked) => changeByStaff(db, admins(), { actorId: staff, asked: { short, ...asked } });
+  expect(await status()).toBe("needs_approval");
+  expect(await make(ana, short, [`${short}/sample-small`])).toMatchObject({ ok: false, status: 404 });
+  expect(await change({ do: "approve", host: "other.example.com" })).toMatchObject({ ok: false, status: 409 });
+  expect(await change({ do: "approve", host: "llm.example.com" })).toEqual({ ok: true });
+  expect(await status()).toBe("ready");
+  const { key } = await make(ana, short, [`${short}/sample-small`]);
+  expect(await change({ do: "state", on: false, note: "Too much use" })).toEqual({ ok: true });
+  expect([await status(), await chat(key, `${short}/sample-small`)]).toEqual(["off", 403]);
+});
+
+it("lets an Admin take a model away and set limits, and delete it only once its owner left", async () => {
+  const short = await connect({ offer: ["sample-small", "sample-large"] });
+  const change = (asked) => changeByStaff(db, admins(), { actorId: staff, asked: { short, note: "Because", ...asked } });
+  expect(await changeByOwner(db, owners(), { ownerId: pat, short, limits: { all: 9_000, key: 90 } })).toEqual({ ok: true });
+  expect(await change({ do: "remove_model", model: "sample-large" })).toEqual({ ok: true });
+  expect(await change({ do: "limits", all: 5_000, key: null })).toEqual({ ok: true });
+  const seen = async () => (await loadStaffBackends(db, await readAll())).backends.find((one) => one.short === short);
+  expect(await seen()).toMatchObject({ owner: "pat", ownerLeft: false, limit: 5_000, keyLimit: null, ownerLimit: 9_000, ownerKeyLimit: 90, models: [{ name: "sample-small" }] });
+  expect(await change({ do: "delete" })).toMatchObject({ ok: false, status: 409 });
+  await db.user.update({ where: { id: pat }, data: { role: "ALUMNI" } });
+  try {
+    expect(await seen()).toMatchObject({ ownerLeft: true });
+    expect(await change({ do: "delete" })).toEqual({ ok: true });
+    expect(await seen()).toBeUndefined();
+  } finally {
+    await db.user.update({ where: { id: pat }, data: { role: "EPL_PARTNER" } });
+  }
+});
+
+it("deletes every key of a partner whose account closes", async () => {
+  const short = await connect({ ownerId: quinn });
+  await deleteBroughtOf(db, owners(), { actorId: staff, ownerId: quinn });
+  expect((await theirs(quinn)).backends).toEqual([]);
+  expect((await readAll()).backends.find((one) => one.short === short)).toMatchObject({ status: "deleted" });
+});
+
+it("puts in another key, and says why one isn't taken", async () => {
+  const short = await connect();
+  const ticket = await askTicket(db, owners(), { ownerId: pat, asked: { action: "replace", short } });
+  expect((await upload(ticket, { key: "made-up-wrong-key" })).status).toBe(422);
+  expect((await upload(ticket, { key: "made-up-provider-key-new4" }, "https://evil.example")).status).toBe(403);
+  expect((await upload(ticket, { key: "made-up-provider-key-new4" })).status).toBe(200);
+  // Once.
+  expect((await upload(ticket)).status).toBe(401);
+  expect((await theirs()).backends.find((one) => one.short === short)).toMatchObject({ last4: "new4", models: [{ model: "sample-small" }] });
+});
+
+it("never has the partner's key: not in the database, the lists or the practice router's file", async () => {
+  await connect();
+  const log = await db.auditLog.findMany({ where: { actorId: pat } });
+  expect(log.map(({ action }) => action)).toEqual(expect.arrayContaining(["partner_backend.key_asked", "partner_backend.key_opened", "partner_backend.changed"]));
+  const all = JSON.stringify([log, await theirs(), await readAll()]) + readFileSync(file, "utf8");
+  expect(all).not.toContain(SECRET);
+  expect(JSON.stringify(log)).not.toContain("bt_");
+});
