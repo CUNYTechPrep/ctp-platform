@@ -16,6 +16,7 @@ if (!url) throw new Error("DATABASE_URL is required for this test (see .env)");
 const db = createNodeClient(url);
 const RUN = randomUUID().slice(0, 8).replace(/^./, "f");
 const KEY = `test_${RUN}`;
+const BUSY = `test_${RUN}_busy`;
 let actor = "";
 const people = Array.from({ length: 40 }, (_, at) => ({ personId: `unit-${RUN}-${at}`, roles: ["FELLOW" as const] }));
 const by = (all = false) => ({ actorId: actor, all });
@@ -25,7 +26,7 @@ beforeAll(async () => {
   actor = (await db.user.create({ data: { name: "Flag Tester", role: "STAFF", email: `flags-${RUN}@ctp-test.example`, emailVerified: true } })).id;
 });
 afterAll(async () => {
-  await db.auditLog.deleteMany({ where: { targetType: "feature_flag", targetId: KEY } });
+  await db.auditLog.deleteMany({ where: { targetType: "feature_flag", targetId: { in: [KEY, BUSY] } } });
   await db.experimentAssignment.deleteMany({ where: { unitId: { startsWith: `unit-${RUN}` } } });
   await db.event.deleteMany({ where: { actorId: { startsWith: `unit-${RUN}` } } });
   await db.featureFlag.deleteMany({ where: { key: KEY } });
@@ -128,4 +129,24 @@ it("ends a test when the flag is turned off or off is picked", async () => {
   const now = await flag();
   expect(now).toMatchObject({ test: null, version: null, rollout: { enabled: false } });
   expect(now.moves[0]!.to.enabled).toBe(false);
+});
+
+it("writes down what it was when it's turned off, also when that changes at the same moment", async () => {
+  expect(await changeFlag(db, by(), { key: KEY, percent: 10, roles: [], seen: (await flag()).updatedAt.toISOString() })).toEqual({ ok: true });
+  let off: ReturnType<typeof changeFlag> | undefined;
+  await db.$transaction(async (tx) => {
+    await tx.featureFlag.update({ where: { key: KEY }, data: { rolloutPercent: 70 }, select: { id: true } });
+    off = changeFlag(db, by(), { key: KEY, off: true });
+    await new Promise((resolve) => setTimeout(resolve, 300));
+  });
+  expect(await off).toEqual({ ok: true });
+  expect((await flag()).moves[0]).toMatchObject({ from: { enabled: true, percent: 70 }, to: { enabled: false } });
+});
+
+it("keeps what happened to a quiet flag when another one changes a lot", async () => {
+  const before = (await flag()).moves.length;
+  expect(before).toBeGreaterThan(0);
+  const metadata = { from: { enabled: false, percent: 0, roles: [] } };
+  await db.auditLog.createMany({ data: Array.from({ length: 201 }, () => ({ actorId: actor, action: "flag.turned_off", targetType: "feature_flag", targetId: BUSY, metadata })) });
+  expect((await flag()).moves).toHaveLength(before);
 });

@@ -23,7 +23,7 @@ type Version = { id: number; key: string; weight: string };
 const evenly = (versions: Version[]): Version[] => versions.map((version, at) => ({ ...version, weight: String(Math.floor(100 / versions.length) + (at < 100 % versions.length ? 1 : 0)) }));
 
 /** Splits the people a flag reaches between versions. */
-export function StartTest({ flag, rollout, seen }: { flag: string; rollout: Rollout; seen: string }) {
+export function StartTest({ flag, rollout, seen, onProblem }: { flag: string; rollout: Rollout; seen: string; onProblem: (problem: string | null) => void }) {
   const id = useId();
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -45,6 +45,7 @@ export function StartTest({ flag, rollout, seen }: { flag: string; rollout: Roll
     const wrong = await send("POST", test.data, TESTS);
     setBusy(false);
     setProblem(wrong);
+    onProblem(wrong);
     if (wrong === null) setOpen(false);
     router.refresh();
   }
@@ -55,6 +56,7 @@ export function StartTest({ flag, rollout, seen }: { flag: string; rollout: Roll
       onOpenChange={(to) => {
         if (busy) return;
         setProblem(null);
+        onProblem(null);
         setOpen(to);
       }}
     >

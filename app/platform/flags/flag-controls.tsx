@@ -30,6 +30,7 @@ export const Problem = ({ children }: { children: string | null }) => (children 
 export function FlagControls({ flag: { key, rollout, updatedAt, test } }: { flag: { key: string; rollout: Rollout; updatedAt: Date; test: FlagTest | null } }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
+  /** Also what went wrong in a form that's gone, because the page shows a newer rollout now. */
   const [problem, setProblem] = useState<string | null>(null);
   async function turnOff() {
     setBusy(true);
@@ -50,8 +51,8 @@ export function FlagControls({ flag: { key, rollout, updatedAt, test } }: { flag
           <StopTest flag={key} test={test} />
         ) : (
           <>
-            <ChangeRollout key={updatedAt.toISOString()} flag={key} rollout={rollout} seen={updatedAt.toISOString()} />
-            <StartTest key={`test-${updatedAt.toISOString()}`} flag={key} rollout={rollout} seen={updatedAt.toISOString()} />
+            <ChangeRollout key={updatedAt.toISOString()} flag={key} rollout={rollout} seen={updatedAt.toISOString()} onProblem={setProblem} />
+            <StartTest key={`test-${updatedAt.toISOString()}`} flag={key} rollout={rollout} seen={updatedAt.toISOString()} onProblem={setProblem} />
           </>
         )}
       </div>
@@ -60,7 +61,7 @@ export function FlagControls({ flag: { key, rollout, updatedAt, test } }: { flag
   );
 }
 
-function ChangeRollout({ flag, rollout, seen }: { flag: string; rollout: Rollout; seen: string }) {
+function ChangeRollout({ flag, rollout, seen, onProblem }: { flag: string; rollout: Rollout; seen: string; onProblem: (problem: string | null) => void }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [percent, setPercent] = useState(String(rollout.percent || 10));
@@ -80,6 +81,7 @@ function ChangeRollout({ flag, rollout, seen }: { flag: string; rollout: Rollout
     setBusy(false);
     setAsking(false);
     setProblem(wrong);
+    onProblem(wrong);
     if (wrong === null) setOpen(false);
     router.refresh();
   }
@@ -91,6 +93,7 @@ function ChangeRollout({ flag, rollout, seen }: { flag: string; rollout: Rollout
         if (busy) return;
         setAsking(false);
         setProblem(null);
+        onProblem(null);
         setPercent(String(rollout.percent || 10));
         setRoles(rollout.roles);
         setOpen(to);
@@ -150,6 +153,7 @@ export function AddFlag() {
     <Dialog
       open={open}
       onOpenChange={(to) => {
+        if (busy) return;
         setProblem(null);
         setOpen(to);
       }}
@@ -174,7 +178,7 @@ export function AddFlag() {
           </div>
           <Problem>{problem}</Problem>
           <DialogFooter className="gap-2">
-            <Button type="button" variant="ghost" onClick={() => setOpen(false)}>Cancel</Button>
+            <Button type="button" variant="ghost" disabled={busy} onClick={() => setOpen(false)}>Cancel</Button>
             <Button type="submit" disabled={busy}>{busy ? "Adding…" : "Add"}</Button>
           </DialogFooter>
         </form>

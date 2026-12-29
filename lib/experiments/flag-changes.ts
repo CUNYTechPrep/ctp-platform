@@ -39,6 +39,8 @@ export async function changeFlag(db: Db, by: FlagChanger, change: FlagChange, li
   const { actorId } = by;
   const setWhileLocked = whileLocked(key, by, list);
   return db.$transaction(async (tx) => {
+    // Whoever changes it at the same time waits here, so the audit log has what it really was.
+    await tx.$queryRaw`SELECT "id" FROM "feature_flags" WHERE "key" = ${key} FOR UPDATE`;
     const before = await tx.featureFlag.findUnique({ where: { key }, select: STATE });
     if (!before) return { ok: false, status: 404, message: "That flag isn't there." };
     const from = rolloutOf(before, list);
