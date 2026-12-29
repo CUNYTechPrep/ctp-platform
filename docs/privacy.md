@@ -51,6 +51,8 @@ up to 30 days.
   [your team](../content/docs/your-team.mdx#standup-notes))
 - **What a team writes for a sprint,** its plan and its retro, is for the same people as the standup notes, with the name of who wrote it. The pages ask to leave out why someone's
   away, and names in the retro ([your team](../content/docs/your-team.mdx#your-teams-plan))
+- **What their team plans, for the other teams of a shared project:** the names of its features, when they're due and whether they're done. Never who does one, and nothing of a private repo, unless those teams
+  share it. When another team's feature waits for something in a private repo, that team reads that something is in the way, and not what. The page that connects teams tells staff first ([teams.md](teams.md#shared-projects), [your team](../content/docs/your-team.mdx#the-timeline-of-a-shared-project))
 - **What they did on GitHub in a week** is next to their own entry, and only they see that list. It has the pull requests they opened, reviewed or commented on in their team's repo.
   Of a comment we keep which pull request it's on, whose account wrote it and when, and never what it says. Nobody counts them
 - **What's theirs on GitHub** is for the people on their team, and for the TAs, instructors and staff of their track: the issues they're assigned to in the team's repo, and how many pull requests they
