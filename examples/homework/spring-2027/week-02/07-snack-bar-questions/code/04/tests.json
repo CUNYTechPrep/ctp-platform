@@ -1,0 +1,9 @@
+{
+  "function": { "typescript": "isOnMenu" },
+  "params": ["menu", "snack"],
+  "tests": [
+    { "name": "it's there", "input": { "menu": ["Pretzel", "Apple"], "snack": "Apple" }, "expected": true },
+    { "name": "other capitals", "input": { "menu": ["Pretzel", "Apple"], "snack": "pretzel" }, "expected": true },
+    { "name": "it isn't there", "input": { "menu": ["Pretzel"], "snack": "Soup" }, "expected": false }
+  ]
+}

@@ -10,7 +10,7 @@ import { openTo, progressOf, type Progress } from "./fellow";
 import { loadOut } from "./out";
 import type { HomeworkKindName } from "./problem-files";
 import { hasItem } from "./share-state";
-import { dueAt } from "./weeks";
+import { dueOf } from "./weeks";
 
 export type FeedState = Progress | "not-excused";
 export type FeedItem = {
@@ -74,6 +74,8 @@ export async function loadHomeworkFeed(db: Db, viewer: HomeworkViewer, fellowId:
         slug: true,
         week: true,
         kind: true,
+        quiz: true,
+        closings: { select: { sectionId: true, closedAt: true } },
         sectionId: true,
         submissions: { where: { userId: fellowId }, select: { id: true, status: true, submittedAt: true, version: { select: { title: true } }, shareFlag: { select: { note: true } } } },
         // Not the reason. That stays where the request is answered.
@@ -98,10 +100,11 @@ export async function loadHomeworkFeed(db: Db, viewer: HomeworkViewer, fellowId:
     const excuse = item.excuses[0];
     // Homework for one section goes by that section's dates, and stays in its grid after they move.
     const itsSection = item.sectionId ?? sectionId;
+    const dueIn = () => dueOf({ ...item, closings: item.closings.filter((closing) => closing.sectionId === itsSection) }, classes.filter((date) => date.sectionId === itsSection));
     const about = { itemId: item.id, week: item.week, title: submission?.version.title ?? out.get(item.id)?.newest.title ?? "Homework", kind: item.kind };
     const page = own && opens.has(item.id) ? `/homework/week/${item.week}/${item.slug}` : null;
     if (submission?.status === "SUBMITTED" && submission.submittedAt) {
-      const due = dueAt(classes.filter((date) => date.sectionId === itsSection), item.week);
+      const due = dueIn();
       const late = progressOf({ submission, excuse, due, now }) === "turned-in-late";
       // Someone who doesn't have this homework anymore doesn't see the flag on it either.
       const shared = !place.dropped && submission.shareFlag && hasItem(item.sectionId, [{ id: sectionId }]) ? { note: submission.shareFlag.note } : null;
@@ -112,8 +115,10 @@ export async function loadHomeworkFeed(db: Db, viewer: HomeworkViewer, fellowId:
     if (!own && !section) return [];
     const href = section ? `/homework/review?section=${encodeURIComponent(section.slug)}&week=${item.week}` : page;
     if (!excuse) {
-      const due = dueAt(classes.filter((date) => date.sectionId === itsSection), item.week);
+      const due = dueIn();
       const state = progressOf({ submission, excuse, due, now });
+      // A quiz they missed isn't something to do anymore.
+      if (item.quiz && due) return [];
       todo.unshift({ ...about, state, startedLate: state === "past-due" && submission !== undefined, at: due, href, shared: null });
       return [];
     }

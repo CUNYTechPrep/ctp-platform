@@ -226,6 +226,17 @@ export const AdvancementNothingYet: Story = {
   },
 };
 
+/** Someone who was never a fellow can have a role badge. They aren't on the ladder, so there's no level. */
+export const AdvancementWithoutLevel: Story = {
+  tags: ["!design-system"],
+  render: () => <AdvancementView frame={frame} badges={badges.slice(1)} own={{ ...advancement, section: null, level: 1, weeks: [], semesters: [], entry: null }} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.queryByRole("list", { name: "Levels" })).toBeNull();
+    await expect(canvas.getByRole("switch", { name: "Show DevOps on my profile" })).toBeVisible();
+  },
+};
+
 /** Someone with more than one role sees each of them. Being an instructor comes from their section. With one page there's no menu. */
 export const SeveralRoles: Story = {
   render: () => (
