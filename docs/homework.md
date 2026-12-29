@@ -681,6 +681,10 @@ gets it, item by item: the fellow, and the TAs and instructors of their track. F
 picked for class. It never has the work, a draft, a hint or the reason for a request.
 Someone who isn't in any section anymore has no feed.
 
+**A coding session** can be pasted, or picked as a file. `prepareLog` in `lib/homework/ai-log.ts` reads Claude Code's own session files, what its `/export` writes, what
+`opencode export` writes, and Codex's files. It keeps what was said, and leaves out what tools did. `/export` breaks lines at 80, so it puts long words
+back together. If one of the two lines has a secret, it keeps them apart and hides the words where they meet. The steps for fellows are in `content/docs/self-advocacy.mdx`. Try them again when one of the tools changes its export.
+
 **The agent logs on a fellow's own dashboard** (`components/homework/agent-logs.tsx`) are what their
 browser keeps: chats with the interviewer (`kept-chat.ts`) and about drawings (`kept-draw-chat.ts`),
 and sessions with a coding agent they added on the entry page (`kept-sessions.ts`). They can read one, copy

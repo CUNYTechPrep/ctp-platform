@@ -1,13 +1,14 @@
 "use client";
 
 import { ChevronDown, EyeOff, Plus } from "lucide-react";
+import Link from "next/link";
 import { useEffect, useId, useRef, useState, type ChangeEvent } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { hiddenIn, MAX_FILE_BYTES, MAX_LOG_CHARS, prepareLog } from "@/lib/homework/ai-log";
+import { decodeFile, hiddenIn, MAX_FILE_BYTES, MAX_LOG_CHARS, prepareLog } from "@/lib/homework/ai-log";
 import { keepSession, SESSION_DAYS } from "@/lib/homework/kept-sessions";
 import { cn } from "@/lib/utils";
 
@@ -63,7 +64,7 @@ export function AddSession({ userId, onPick }: { userId: string; onPick: (text: 
       setProblem("That file is too big. Copy the part you want to talk about, and paste it.");
       return;
     }
-    const text = await file.text().catch(() => null);
+    const text = await file.arrayBuffer().then((bytes) => decodeFile(new Uint8Array(bytes)), () => null);
     if (text === null) setProblem("That file couldn't be read. Pick it again, or copy the part you want to talk about, and paste it.");
     else prepare(text);
   }
@@ -71,10 +72,15 @@ export function AddSession({ userId, onPick }: { userId: string; onPick: (text: 
   const hidden = ready ? hiddenIn(ready.text) : 0;
   return (
     <div className="grid min-w-0 gap-3">
-      <Button type="button" size="sm" variant="outline" className="w-fit" aria-expanded={open} aria-controls={`${id}-panel`} onClick={() => setOpen(!open)}>
-        <Plus aria-hidden="true" /> Add a coding session
-        <ChevronDown className={cn("transition-transform motion-reduce:transition-none", open && "rotate-180")} aria-hidden="true" />
-      </Button>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <Button type="button" size="sm" variant="outline" className="w-fit" aria-expanded={open} aria-controls={`${id}-panel`} onClick={() => setOpen(!open)}>
+          <Plus aria-hidden="true" /> Add a coding session
+          <ChevronDown className={cn("transition-transform motion-reduce:transition-none", open && "rotate-180")} aria-hidden="true" />
+        </Button>
+        <Link href="/docs/self-advocacy#getting-the-file-of-a-session" target="_blank" className="text-sm text-link underline underline-offset-4">
+          How to get it from Claude Code or OpenCode<span className="sr-only">, opens in a new tab</span>
+        </Link>
+      </div>
       {/* Only hidden when it's closed, so a session they pasted is still there. */}
       <div id={`${id}-panel`} hidden={!open} className={cn("min-w-0 gap-4 rounded-lg border border-border bg-card p-4", open && "grid")}>
         {ready ? (

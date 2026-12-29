@@ -42,6 +42,40 @@ The turns you add are saved with your entry, and they count toward a promotion. 
 
 The session is on your list from then on, in this browser. Nothing goes to Claude unless you ask for suggestions.
 
+## Getting the file of a session
+
+The file has everything from the session, also what your commands printed. It lands in the folder you're in, so **delete it once you've added it, and don't commit it**.
+
+### Claude Code
+
+1. In the session, type this and press Enter:
+
+   ```text
+   /export session.txt
+   ```
+
+2. It's in the folder where you started Claude Code. Pick that file under **Add a coding session**.
+
+If there's a file with that name, use another name. For a session you closed, run `claude --resume` in the same folder and pick it first. Claude Code deletes sessions after 30 days, unless you changed that.
+
+### OpenCode
+
+1. Leave OpenCode, or open a second terminal in the same folder. This lists your sessions:
+
+   ```bash
+   opencode session list
+   ```
+
+2. Copy the ID of the one you want. It starts with `ses_`. Put it in this command in place of `ses_abc123`:
+
+   ```bash
+   opencode export ses_abc123 > session.json
+   ```
+
+3. Pick `session.json` under **Add a coding session**. Leave out `--sanitize`, because it takes out what you both said.
+
+The page shows only what you and the agent said, and not the files it read or what commands printed. Read it over before you pick turns.
+
 ## Who helped you
 
 Finish the sentence, and add as many people as you like. You need one kudos each sprint:

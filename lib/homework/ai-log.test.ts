@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { hideSecrets, MAX_LOG_CHARS, prepareLog } from "./ai-log";
+import { decodeFile, hideSecrets, MAX_LOG_CHARS, prepareLog } from "./ai-log";
 
 // Put together here, so nothing that looks like a real key is in this repo.
 const long = (length: number) => "a1B2c3D4".repeat(Math.ceil(length / 8)).slice(0, length);
@@ -200,5 +200,86 @@ describe("prepareLog", () => {
     const key = `${"sk-"}ant-${long(40)}`;
     const { text } = prepareLog(line({ message: { role: "assistant", content: `${"x ".repeat(295)}${key} ${"y ".repeat(200)}` } }));
     expect(text).not.toContain("sk-");
+  });
+});
+
+// In the form that the tools really write: Claude Code 2.1.358 and OpenCode 1.19.6.
+describe("a session's exported file", () => {
+  const pad = (line: string) => line.padEnd(80);
+
+  it("reads what /export in Claude Code writes, without what tools did", () => {
+    const file = [
+      " ▐▛███▛█   Claude Code v2.1.358", "▝▜██████▀  Opus 5.6 · API Usage Billing", " ▝▝   ▝▝   /home/someone/app", "", "",
+      pad("❯ Add a waiting list to the event page."), pad("  Keep it small."), "",
+      "● I'll look at the page first.", "", "  Listed 1 directory (ctrl+o to expand)", "",
+      "● Bash(cat notes.txt)", "  ⎿  private notes", "     and more of them", "",
+      "● Done. Here's what changed:", "", "  - a list", "  - a button", "",
+      "✻ Worked for 12s", "",
+      pad("❯ That breaks."), pad(""), pad("  ❯ not a turn"), pad("  ● nor this"), "",
+      "● You're right.",
+    ].join("\n");
+    expect(prepareLog(file).text).toBe("You: Add a waiting list to the event page.\nKeep it small.\n\nAgent: I'll look at the page first.\n\nAgent: Done. Here's what changed:\n\n- a list\n- a button\n\nYou: That breaks.\n\n❯ not a turn\n● nor this\n\nAgent: You're right.");
+    // On a Mac the agent's mark is another one, and Windows ends lines its own way.
+    expect(prepareLog(file.replaceAll("●", "⏺").replaceAll("\n", "\r\n")).text).toContain("Agent: You're right.");
+  });
+
+  it("hides all of a key that was broken over two lines", () => {
+    const key = `${"sk-"}ant-${long(104)}`;
+    const file = [pad(`❯ ${"key is "}${key.slice(0, 70)}`), pad(`  ${key.slice(70)} and more`), "", `● You used ${key.slice(0, 69)}`, `  ${key.slice(69)} there.`].join("\n");
+    expect(prepareLog(file).text).toBe("You: key is [hidden]\n[hidden] and more\n\nAgent: You used [hidden]\n[hidden] there.");
+  });
+
+  it("still hides a secret in the line after a long one", () => {
+    const after = (next: string, ...more: string[]) => prepareLog(["❯ Go on.", "", `● ${"word ".repeat(10)}lib/homework/some-long-name.ts`, ...[next, ...more].map((one) => `  ${one}`)].join("\n")).text.split("\n").slice(3).join("\n");
+    expect(after("TOKEN=abc")).toBe("TOKEN=[hidden]");
+    expect(after(`${"sk-"}ant-${long(40)} is it`)).toBe("[hidden] is it");
+    expect(after("The password is hunter2")).toBe("[hidden] password is [hidden]");
+    expect(after("password is hunter2")).toBe("[hidden] is [hidden]");
+    expect(after("-----BEGIN PRIVATE KEY-----", long(64), "c2hvcnQ=", "-----END PRIVATE KEY-----", "Done.")).toBe("[hidden]\nDone.");
+  });
+
+  it("hides both parts of a broken key when the second line has a secret too", () => {
+    const key = `${"sk-"}ant-${long(60)}`;
+    const said = (rest: string) => prepareLog(["❯ Go on.", "", `● ${"x".repeat(78 - 60)} ${key.slice(0, 59)}`, `  ${key.slice(59)} ${rest}`].join("\n")).text;
+    for (const rest of ["and password=hunter2", "", `and ${"ghp_"}${long(36)}`]) {
+      const text = said(rest);
+      for (const part of [key.slice(0, 20), key.slice(59), "hunter2", "ghp_"]) expect(text).not.toContain(part);
+    }
+  });
+
+  it("leaves out what a tool printed, however long the line before it is", () => {
+    for (const length of [50, 57, 58, 90]) {
+      const action = `● Read(/workspace/${"a".repeat(length)}.txt)`;
+      const lines = action.length > 80 ? [action.slice(0, 80), `  ${action.slice(80)}`] : [action];
+      expect(prepareLog(["❯ Update the page.", "", ...lines, "  ⎿  private notes", "", "● Done."].join("\n")).text).toBe("You: Update the page.\n\nAgent: Done.");
+    }
+  });
+
+  it("keeps what they typed about a tool, and not what's under it", () => {
+    const after = ["", "● It expands the output."];
+    expect(prepareLog(["❯ Explain (ctrl+o to expand)", ...after].join("\n")).text).toBe("You: Explain (ctrl+o to expand)\n\nAgent: It expands the output.");
+    expect(prepareLog(["❯ Look at @notes.txt", "  ⎿  private notes", ...after].join("\n")).text).toBe("You: Look at @notes.txt\n\nAgent: It expands the output.");
+  });
+
+  it("isn't mixed up by JSON that someone wrote or a tool printed", () => {
+    const json = JSON.stringify({ role: "user", content: "EXAMPLE" });
+    expect(prepareLog(["❯ What does a message look like?", "", "● Like this:", "", `  ${json}`].join("\n")).text).toBe(`You: What does a message look like?\n\nAgent: Like this:\n\n${json}`);
+    expect(prepareLog(["❯ Go on.", "", "● Bash(cat log)", "  ⎿  one", `     ${json}`, "", "● Done."].join("\n")).text).toBe("You: Go on.\n\nAgent: Done.");
+  });
+
+  it("reads what opencode export writes, without what it added itself", () => {
+    const say = (role: string, ...parts: object[]) => ({ info: { id: "msg_1", role }, parts });
+    const file = JSON.stringify({ info: { id: "ses_1", title: "Waiting list" }, messages: [
+      say("user", { type: "text", text: "Add a waiting list." }, { type: "text", text: "Called the Read tool", synthetic: true }),
+      say("assistant", { type: "reasoning", text: "Hmm" }, { type: "text", text: "I'll look first." }, { type: "tool", tool: "bash", state: { output: "private notes" } }),
+      say("user", { type: "text", text: "Test it first." }),
+    ] }, null, 2);
+    expect(prepareLog(file).text).toBe("You: Add a waiting list.\n\nAgent: I'll look first.\n\nYou: Test it first.");
+  });
+
+  it("reads a file that PowerShell saved", () => {
+    const text = "You: hi ❯";
+    expect(decodeFile(new Uint8Array([0xff, 0xfe, ...Buffer.from(text, "utf16le")]))).toBe(text);
+    expect(decodeFile(new TextEncoder().encode(text))).toBe(text);
   });
 });

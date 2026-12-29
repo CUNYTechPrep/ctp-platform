@@ -486,6 +486,7 @@ export const WeeklyEntryFromASession: Story = {
     const moment = "Agent: Done, and I changed the whole page.\n\nYou: No, only touch the search file.";
     post.mockResolvedValue({ status: 200, data: { advice: { moments: [{ turns: moment, why: "You kept the change small." }], advice: "Say which files it may touch first.", written: false } } });
     const canvas = within(canvasElement);
+    await expect(canvas.getByRole("link", { name: /How to get it from Claude Code or OpenCode/ })).toHaveAttribute("href", "/docs/self-advocacy#getting-the-file-of-a-session");
     await userEvent.click(canvas.getByRole("button", { name: "Add a coding session" }));
     await userEvent.click(canvas.getByLabelText("The whole session"));
     await userEvent.paste(`You: ${"Add a search box to the list of parts. ".repeat(6)}\n\n${moment}\nPASSWORD=made-up`);
