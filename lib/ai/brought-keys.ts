@@ -216,11 +216,16 @@ export async function stopLostKeys(db: Db, { reader, stopper, mostMs = MOST_MS }
       left++;
       continue;
     }
-    const result = await setKeyState(db, stopper, { actorId, routerId, state: "off" }, fetcher);
-    if (result.ok) stopped++;
-    // The router doesn't have it anymore, so there's nothing left to stop.
-    else if (result.status === 404) await recordBackendOf(db, routerId, null);
-    else left++;
+    try {
+      const result = await setKeyState(db, stopper, { actorId, routerId, state: "off" }, fetcher);
+      if (result.ok) stopped++;
+      // The router doesn't have it anymore, so there's nothing left to stop.
+      else if (result.status === 404) await recordBackendOf(db, routerId, null);
+      else left++;
+    } catch {
+      // The ones after it still get their turn, and this one stays on the list.
+      left++;
+    }
   }
   if (left > 0) logError("router.partner_keys.not_stopped");
   return { stopped, left };
