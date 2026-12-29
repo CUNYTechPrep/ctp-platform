@@ -539,7 +539,7 @@ describe("the weekly entry", () => {
     const mine = (await work("cy"))!;
     expect(mine.items.length).toBeGreaterThan(0);
     // They aren't on a team, so there's nothing to look at on GitHub.
-    expect(mine.activity).toEqual({ standups: [], roles: [], gitHub: null, without: [] });
+    expect(mine.activity).toEqual({ standups: [], sprint: 0, roles: [], gitHub: null, without: [] });
     expect(mine.items.map(({ kind }) => kind)).not.toContain("ENTRY");
     for (const { week, href } of mine.items) expect(href).toMatch(new RegExp(`^/homework/week/${week}/`));
     const rows = await db.submission.findMany({ where: { userId: people.cy!.id }, select: { id: true, itemId: true, status: true } });
