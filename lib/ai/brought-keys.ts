@@ -11,6 +11,7 @@ import { goingOn, isoDay } from "../going-on";
 import { logError } from "../observability/log";
 import { recordBackendOf } from "./backend-keys";
 import { BROUGHT, isBroughtModel, shortSchema } from "./brought";
+import { FOR_FELLOW, troubleOf } from "./brought-trouble";
 import { readBrought, type Brought, type BroughtBackend } from "./brought-backends";
 import type { CodeUse } from "./code-use";
 import { createRouterKey, notNow, type KeyOwner, type Router } from "./create-router-key";
@@ -60,7 +61,7 @@ export async function projectsOf(db: Reads, userId: string, now: Date): Promise<
 }
 
 /** What a fellow sees of a partner's backend, before and after they have a key for it. */
-export type FellowBackend = { short: string; name: string; partner: string; teams: { id: string; name: string; lastDay: string; /** Why there can't be one more for its project, or null. */ whyNot: string | null }[]; models: string[]; lastDay: string; /** Why they can't make a key for it now, or null. */ whyNot: string | null };
+export type FellowBackend = { short: string; name: string; partner: string; teams: { id: string; name: string; lastDay: string; /** Why there can't be one more for its project, or null. */ whyNot: string | null }[]; models: string[]; lastDay: string; /** Why they can't make a key for it now, or null. */ whyNot: string | null; /** Why its models don't work now, for who has a key already, or null. */ trouble: string | null };
 
 const HAS_ONE = "You have a key for this backend. If you lost it, turn it off and make a new one.";
 const TOO_MANY = `You made ${MOST_A_MONTH} keys for this backend this month, and there can't be more. Wait until the 1st, or ask staff.`;
@@ -93,9 +94,9 @@ async function whyNoMoreForTeam(db: Reads, { teamId, environment }: Place, backe
   return there.length >= MOST_FOR_TEAM || mine.filter(({ addedAt }) => addedAt >= monthStart(now)).length >= TEAM_A_MONTH ? TEAM_FULL : null;
 }
 
-const readyFor = (brought: Brought, projects: readonly PartnerProject[]) =>
+const readyFor = (brought: Brought, projects: readonly PartnerProject[], /** Also what CTP turned off, to say why the keys for it stopped. */ andOff = false) =>
   brought.state !== "ok" ? [] : brought.backends.flatMap((backend) => {
-    const project = backend.ownerKind === "partner" && backend.status === "ready" ? projects.find(({ partnerId }) => partnerId === backend.owner) : undefined;
+    const project = backend.ownerKind === "partner" && (backend.status === "ready" || (andOff && backend.status === "off")) ? projects.find(({ partnerId }) => partnerId === backend.owner) : undefined;
     return project ? [{ backend, project }] : [];
   });
 
@@ -103,18 +104,20 @@ const readyFor = (brought: Brought, projects: readonly PartnerProject[]) =>
 export async function loadFellowBackends(db: Db, userId: string, { readAll, readUse, canMake }: { readAll: () => Promise<Brought>; readUse: () => Promise<CodeUse>; canMake: boolean }, now = new Date()): Promise<FellowBackend[]> {
   const projects = await projectsOf(db, userId, now);
   if (projects.length === 0) return [];
-  const ready = readyFor(await readAll(), projects);
+  const ready = readyFor(await readAll(), projects, true);
   if (ready.length === 0) return [];
   const use = await readUse();
   const shown: FellowBackend[] = [];
   for (const { backend, project } of ready) {
+    const trouble = troubleOf(backend);
+    const off = trouble?.kind === "off" ? FOR_FELLOW.off : null;
     const teams = [];
     for (const team of project.teams) {
       const full = [];
       for (const environment of KEY_ENVIRONMENTS) full.push(await whyNoMoreForTeam(db, { teamId: team.id, environment }, backend.id, use, now));
-      teams.push({ ...team, lastDay: inWords(team.lastDay), whyNot: canMake ? (full.every((why) => why !== null) ? full[0]! : null) : NOT_SET_UP });
+      teams.push({ ...team, lastDay: inWords(team.lastDay), whyNot: off ?? (canMake ? (full.every((why) => why !== null) ? full[0]! : null) : NOT_SET_UP) });
     }
-    shown.push({ short: backend.short, name: backend.name, partner: project.partner, teams, models: backend.offers.map(({ scope }) => scope), lastDay: inWords(project.lastDay), whyNot: canMake ? whyNoMore(await rowsOf(db, userId, backend.id), use, now) : NOT_SET_UP });
+    shown.push({ short: backend.short, name: backend.name, partner: project.partner, teams, models: backend.offers.map(({ scope }) => scope), lastDay: inWords(project.lastDay), trouble: trouble && !off ? FOR_FELLOW[trouble.kind] : null, whyNot: off ?? (canMake ? whyNoMore(await rowsOf(db, userId, backend.id), use, now) : NOT_SET_UP) });
   }
   return shown;
 }

@@ -27,11 +27,18 @@ export function countBrought(scope, tokens) {
   const one = kept.find(({ short }) => scope.startsWith(`${short}/`));
   if (one) one.used += tokens;
 }
+/** A connected key with "expired" in it is refused when someone uses it, like one that was deleted at the provider. */
+export function refusesBrought(scope) {
+  const one = kept.find(({ short }) => scope.startsWith(`${short}/`));
+  if (!one?.expires) return false;
+  one.refused ??= new Date().toISOString();
+  return true;
+}
 
 const show = (one, keys) => ({
-  id: `brought:${one.short}`, short: one.short, name: one.name, owner: one.owner, owner_kind: one.owner_kind, status: statusOf(one), format: one.format, address: one.deleted ? null : one.address, host: new URL(one.address).hostname, last4: one.last4, added: one.added, last_check: { at: one.added, works: true },
+  id: `brought:${one.short}`, short: one.short, name: one.name, owner: one.owner, owner_kind: one.owner_kind, status: statusOf(one), format: one.format, address: one.deleted ? null : one.address, host: new URL(one.address).hostname, last4: one.last4, added: one.added,
   offers: one.offers.map((offer) => { const scope = `${one.short}/${offer.name}`; return { context: null, output: null, limit: null, ...offer, scope, used: 0, keys_total: 0, keys: keys.filter((key) => key.scopes.includes(scope)).map(({ id }) => id) }; }),
-  can_offer: one.found, unit: "tokens", period: "month", limit: one.limit, owner_limit: one.owner_limit, key_limit: one.key_limit, owner_key_limit: one.owner_key_limit, used: one.used, warnings: [], created: one.added, deleted: one.deleted ?? null, master: 1,
+  can_offer: one.found, unit: "tokens", period: "month", limit: one.limit, owner_limit: one.owner_limit, key_limit: one.key_limit, owner_key_limit: one.owner_key_limit, used: one.used, last_check: { at: one.refused ?? one.added, works: !one.refused }, warnings: [], created: one.added, deleted: one.deleted ?? null, master: 1,
 });
 
 /** Answers everything on /admin/brought, and the owner's browser at /brought-key. False for any other request. */
@@ -60,7 +67,7 @@ export function answerBrought(request, response, { path, searchParams, body, key
     const isNew = !one;
     if (isNew) kept.push((one = { short: ticket.short, name: ticket.name, owner: ticket.owner, owner_kind: ticket.owner_kind, offers: [], limit: null, owner_limit: null, key_limit: 5_000_000, owner_key_limit: null, used: 0 }));
     const same = one.address === address;
-    Object.assign(one, { format, address, last4: key.slice(-4), added: new Date().toISOString(), approved: Boolean(KNOWN[address]) || (same && one.approved), found: [...new Set([...(test ? [test] : []), ...(MODELS[address] ?? MODELS[format])])] });
+    Object.assign(one, { format, address, last4: key.slice(-4), expires: /expired/i.test(key), refused: null, added: new Date().toISOString(), approved: Boolean(KNOWN[address]) || (same && one.approved), found: [...new Set([...(test ? [test] : []), ...(MODELS[address] ?? MODELS[format])])] });
     return answer(isNew ? 201 : 200, { id: `brought:${one.short}`, status: statusOf(one), host: new URL(address).hostname, last4: one.last4, can_offer: one.found });
   }
   const [, name, what] = /^\/admin\/brought(?:\/([a-z0-9-]+)(?:\/(state|approve))?)?$/.exec(path) ?? [];

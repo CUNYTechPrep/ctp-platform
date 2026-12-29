@@ -1,7 +1,9 @@
+import { BackendTrouble } from "@/components/ctp/backend-trouble";
 import { EmptyState } from "@/components/ctp/empty-state";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { FORMATS, inTokens, STATUS_WORDS, type BroughtStatus } from "@/lib/ai/brought";
+import { FOR_STAFF } from "@/lib/ai/brought-trouble";
 import type { StaffBackend, StaffBackendsPage } from "@/lib/ai/partner-backends-staff";
 
 import { AskChange, SetLimits, StopLost } from "./change-backend";
@@ -62,9 +64,10 @@ export function PartnerBackendsView({ page }: { page: StaffBackendsPage }) {
   const partners = page.backends.filter(({ ownerKind }) => ownerKind === "partner").sort((a, b) => waits(a) - waits(b) || a.name.localeCompare(b.name));
   return (
     <div className="grid min-w-0 gap-6">
+      <BackendTrouble troubles={page.troubles} words={FOR_STAFF} hrefOf={(short) => `#backend-${short}`} />
       {page.lost > 0 && <StopLost keys={page.lost} />}
       {partners.length === 0 ? <EmptyState title="No partner connected a key yet" body="An EPL partner does that on their own page, under Your models." /> : (
-        <ul aria-label="Partners' keys" className="grid gap-6 xl:grid-cols-2">{partners.map((backend) => <li key={backend.short} className="grid min-w-0"><Backend backend={backend} /></li>)}</ul>
+        <ul aria-label="Partners' keys" className="grid gap-6 xl:grid-cols-2">{partners.map((backend) => <li key={backend.short} id={`backend-${backend.short}`} className="grid min-w-0 scroll-mt-20"><Backend backend={backend} /></li>)}</ul>
       )}
     </div>
   );

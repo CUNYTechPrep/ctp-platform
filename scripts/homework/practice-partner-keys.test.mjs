@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
 
+import { FOR_FELLOW, troublesOf } from "../../lib/ai/brought-trouble";
 import { askTicket, changeByOwner, changeByStaff, deleteBrought, deleteBroughtOf, readBrought } from "../../lib/ai/brought-backends";
 import { createPartnerKey, loadFellowBackends, lostKeys, stopLostKeys } from "../../lib/ai/brought-keys";
 import { readCodeUse } from "../../lib/ai/classroom-router-usage";
@@ -202,6 +203,31 @@ it("puts in another key, and says why one isn't taken", async () => {
   // Once.
   expect((await upload(ticket)).status).toBe(401);
   expect((await theirs()).backends.find((one) => one.short === short)).toMatchObject({ last4: "new4", models: [{ model: "sample-small" }] });
+});
+
+it("warns the partner, staff and the fellow when a backend stops working, and not after it's fixed", async () => {
+  const short = await connect({ key: "made-up-expired-key" });
+  const model = `${short}/sample-small`;
+  const seen = async () => {
+    const all = await readAll();
+    const canMake = { readAll: async () => all, readUse, canMake: true };
+    const own = (await readBrought(owners(), pat)).backends;
+    const fellow = (await loadFellowBackends(db, ana, canMake)).find((one) => one.short === short);
+    const pick = (troubles) => troubles.filter((one) => one.short === short).map(({ kind }) => kind);
+    return { owner: pick(troublesOf(own)), staff: pick((await loadStaffBackends(db, all)).troubles), fellow: fellow.trouble, whyNot: fellow.whyNot };
+  };
+  const { key } = await make(ana, short, [model]);
+  expect(await seen()).toMatchObject({ owner: [], staff: [], fellow: null });
+  expect(await chat(key, model)).toBe(502);
+  expect(await seen()).toMatchObject({ owner: ["key"], staff: ["key"], fellow: FOR_FELLOW.key });
+
+  const ticket = await askTicket(db, owners(), { ownerId: pat, asked: { action: "replace", short } });
+  expect((await upload(ticket)).status).toBe(200);
+  expect(await chat(key, model)).toBe(200);
+  expect(await seen()).toMatchObject({ owner: [], staff: [], fellow: null });
+
+  expect(await changeByStaff(db, admins(), { actorId: staff, asked: { do: "state", short, on: false, note: "Checking this" } })).toEqual({ ok: true });
+  expect(await seen()).toMatchObject({ owner: ["off"], staff: ["off"], fellow: null, whyNot: FOR_FELLOW.off });
 });
 
 it("never has the partner's key: not in the database, the lists or the practice router's file", async () => {

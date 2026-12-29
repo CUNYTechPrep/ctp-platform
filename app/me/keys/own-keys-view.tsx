@@ -110,11 +110,12 @@ function PartnerKeys({ keys, backends }: { keys: OwnKey[]; backends: FellowBacke
       </div>
       {backends.length > 0 && (
         <ul aria-label="Partners' backends" className="divide-y divide-border rounded-lg border border-border">
-          {backends.map(({ short, name, partner, teams, models, whyNot }) => (
+          {backends.map(({ short, name, partner, teams, models, trouble, whyNot }) => (
             <li key={short} className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2 p-4">
               <div className="grid min-w-0 gap-1">
                 <p className="font-medium break-words">{name}</p>
                 <p className="text-sm text-muted-foreground">From {partner}, for {new Intl.ListFormat("en").format(teams.map(({ name }) => name))}. {models.length} {models.length === 1 ? "model" : "models"} to pick from.</p>
+                {trouble && <p className="max-w-prose text-sm font-medium">{trouble}</p>}
                 {whyNot && <p className="text-sm">{whyNot}</p>}
               </div>
               <div className="flex flex-wrap gap-2">
