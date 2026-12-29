@@ -1000,7 +1000,7 @@ export const FollowUpQuestions: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByText(/It isn't graded, and the platform shares nothing you say here with CTP staff/)).toBeVisible();
+    await expect(canvas.getByText(/It isn't graded, and the platform doesn't show this chat to CTP staff/)).toBeVisible();
     await expect(canvas.getByText(/go to Claude the way you wrote them. Your account isn't sent/)).toBeVisible();
     await userEvent.click(canvas.getByRole("button", { name: "Ask me" }));
     await expect(await canvas.findByText("What does yours do with ten thousand names?")).toBeVisible();
@@ -1020,6 +1020,53 @@ export const FollowUpsLater: Story = {
     const canvas = within(canvasElement);
     await expect(canvas.getByText(/Once you turn this in, the interviewer asks you two follow-up questions/)).toBeVisible();
     await expect(canvas.queryByRole("button", { name: "Ask me" })).toBeNull();
+  },
+};
+
+/** They cleared the chat, or opened the page in another browser. There's no question to answer, so there's no box. */
+export const FollowUpsWithoutTheQuestion: Story = {
+  tags: ["!design-system"],
+  args: { ...FollowUpQuestions.args, itemId: "cleared", followUps: { ...NOT_ASKED, done: "answer" } },
+  beforeEach: () => localStorage.removeItem(chatKey("me", "cleared")),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByText(/The question that waits for your answer isn't in this browser/)).toBeVisible();
+    await expect(canvas.queryByLabelText("Your answer to the interviewer")).toBeNull();
+  },
+};
+
+/** The messages of the day ran out while they wrote an answer. They can still copy it. */
+export const FollowUpsNotSent: Story = {
+  tags: ["!design-system"],
+  args: { ...FollowUpQuestions.args, itemId: "unsent" },
+  beforeEach: () => {
+    localStorage.removeItem(chatKey("me", "unsent"));
+    post.mockResolvedValueOnce({ status: 200, data: { interview: { ...NOT_ASKED, done: "answer" }, said: [{ position: 1, kind: "DONE", text: "I'm done.", tier: null }, { position: 2, kind: "CLOSING", text: "What does yours do with ten thousand names?", tier: null }] } });
+    post.mockResolvedValueOnce({ status: 409, data: { interview: { ...NOT_ASKED, out: "day-limit", done: null }, message: "That's all the messages for today." } });
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByRole("button", { name: "Ask me" }));
+    await userEvent.type(await canvas.findByLabelText("Your answer to the interviewer"), "It looks at each one once.{Enter}");
+    await expect(await canvas.findByText("You wrote this, and it wasn't sent:")).toBeVisible();
+    await expect(canvas.getByText("It looks at each one once.")).toBeVisible();
+  },
+};
+
+/** On a shared computer, clearing the chat also takes the answer that wasn't sent. */
+export const FollowUpsClearedWithAnAnswer: Story = {
+  tags: ["!design-system"],
+  args: { ...FollowUpQuestions.args, itemId: "unsent" },
+  beforeEach: FollowUpsNotSent.beforeEach,
+  play: async (context) => {
+    await FollowUpsNotSent.play!(context);
+    const canvas = within(context.canvasElement);
+    const page = within(document.body);
+    await userEvent.click(canvas.getByRole("button", { name: "Clear this chat" }));
+    await userEvent.click(await page.findByRole("button", { name: "Clear it" }));
+    await waitFor(() => expect(canvas.queryByText("It looks at each one once.")).toBeNull());
+    await expect(canvas.queryByText("You wrote this, and it wasn't sent:")).toBeNull();
+    await waitFor(() => expect(page.queryByRole("dialog")).toBeNull());
   },
 };
 

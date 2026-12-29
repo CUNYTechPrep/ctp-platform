@@ -40,7 +40,7 @@ const once = <Value>(get: () => Promise<Value>) => {
 };
 
 /** Made-up numbers are only for a computer where nothing is counted. On a deployed site, which has a name in wrangler.jsonc, they'd look real. */
-const mayMakeUp = (env: RuntimeEnv) => stringVar(env, "WORKER_NAME") === undefined;
+export const mayMakeUp = (env: RuntimeEnv) => stringVar(env, "WORKER_NAME") === undefined;
 
 export function openSources(db: Db, env: RuntimeEnv, days: DashboardDays, now: Date, fetcher: typeof fetch = fetch): Sources {
   const orSample = <Value extends { state: string }>(value: Value, sample: () => Value) => (value.state === "off" && mayMakeUp(env) ? sample() : value);

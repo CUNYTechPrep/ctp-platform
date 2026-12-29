@@ -22,7 +22,7 @@ describe("POST /api/admin/homework/import", () => {
     for (const authorization of [undefined, "Bearer wrong", TOKEN, `Bearer ${TOKEN}x`]) expect(await answer(await send("{}", authorization))).toEqual([401, "unauthenticated"]);
   });
   it("refuses a body that is too big, not JSON or the wrong shape", async () => {
-    expect(await answer(await send("x".repeat(2 * 1024 * 1024 + 1), `Bearer ${TOKEN}`))).toEqual([413, "too_large"]);
+    expect(await answer(await send("x".repeat(8 * 1024 * 1024 + 1), `Bearer ${TOKEN}`))).toEqual([413, "too_large"]);
     expect(await answer(await send("{", `Bearer ${TOKEN}`))).toEqual([400, "bad_request"]);
     expect(await answer(await send("{}", `Bearer ${TOKEN}`))).toEqual([422, "validation"]);
   });

@@ -47,7 +47,7 @@ export type AnswerProps = DraftOwner & {
   updatedAt: string | null;
   /** "work" saves. "look" is for staff, who can try the code box. "closed" can't change anymore. */
   mode: "work" | "look" | "closed";
-  code: { drafts: Record<RunnerLanguage, string>; tests: RunnerTests; language: RunnerLanguage; testsFolded: boolean } | null;
+  code: { drafts: Record<RunnerLanguage, string>; /** Both when it doesn't say. */ languages?: readonly RunnerLanguage[]; tests: RunnerTests; language: RunnerLanguage; testsFolded: boolean } | null;
   /** Null when the answer isn't drawn. */
   drawing: { answers: DesignAnswer[]; /** The exercise's own type. */ type: DiagramType } | null;
   body: string;
@@ -291,6 +291,7 @@ export function Answer({ title, itemId, versionId, userId, updatedAt, mode, code
               <CodeRunner
                 initialDrafts={code.drafts}
                 initialLanguage={code.language}
+                languages={code.languages}
                 tests={code.tests}
                 testsFolded={code.testsFolded}
                 readOnly={mode === "closed"}

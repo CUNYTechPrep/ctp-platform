@@ -8,6 +8,9 @@ export type UsagePoint = { route: string; kind: "page" | "action"; method: strin
 /** The part of an Analytics Engine binding that we use. */
 export type UsageSink = { writeDataPoint(point: { indexes: string[]; blobs: string[]; doubles: number[] }): void };
 
+/** In the place where a page or a change says which of the two it is. */
+export const FLAG_KIND = "flag";
+
 const isOpen = (segment: string) => segment.startsWith("[");
 
 /** The pattern of an address, or null when it isn't one of these. A fixed part goes before an open one, like in the router. */
@@ -43,6 +46,16 @@ export function countUse(sink: unknown, request: Request, status: number, ms: nu
     const point = usagePoint(request, status, ms, routes);
     // The index is what Cloudflare samples by, and it takes 96 bytes.
     if (point) (sink as UsageSink).writeDataPoint({ indexes: [point.route.slice(0, 96)], blobs: [point.route, point.kind, point.method, point.result], doubles: [point.ms] });
+  } catch {
+    // Nothing to do: it's only a count.
+  }
+}
+
+/** Counts one check of a feature flag, as on or off. It never says for whom. `readCounts` leaves these out by their kind. */
+export function countFlag(sink: unknown, key: string, on: boolean): void {
+  if (!sink || typeof (sink as UsageSink).writeDataPoint !== "function") return;
+  try {
+    (sink as UsageSink).writeDataPoint({ indexes: [key.slice(0, 96)], blobs: [key, FLAG_KIND, "", on ? "on" : "off"], doubles: [0] });
   } catch {
     // Nothing to do: it's only a count.
   }

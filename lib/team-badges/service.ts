@@ -62,7 +62,7 @@ async function teamsWithBadges(db: Db, place: Place, now: Date) {
 }
 
 /** The classes of a section, or without one of its track: the first section's when there are more. */
-async function classesOf(db: Db, { semesterId, track }: Place, sectionId: string | null = null) {
+export async function classesOf(db: Db, { semesterId, track }: Place, sectionId: string | null = null) {
   const rows = await db.classSession.findMany({ where: { section: { semesterId, track, ...(sectionId && { id: sectionId }) } }, orderBy: { startsAt: "asc" }, select: { week: true, startsAt: true } });
   return rows.filter(({ week }, at) => rows.findIndex((row) => row.week === week) === at).sort((a, b) => a.week - b.week);
 }

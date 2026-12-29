@@ -19,6 +19,7 @@ it("is open to every fellow, and to staff who have the permission", async () => 
   await expect(as(["FELLOW"])).resolves.toBeDefined();
   await expect(as(["STAFF"], ["ADMIN"])).resolves.toBeDefined();
   await expect(as(["STAFF"], [], ["platform.view"])).resolves.toBeDefined();
+  await expect(as(["STAFF"], [], ["flags.manage"])).resolves.toBeDefined();
 });
 
 it("is open to a TA or an instructor who has a section now", async () => {

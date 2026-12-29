@@ -9,6 +9,7 @@ import { takeMessagePort } from "./worker-port";
 type Harness = {
   load(source: string): string;
   call(name: string, args: string, expected: string): string;
+  finish(): void;
 };
 type Pyodide = { runPython(code: string): (emit: (stream: "out" | "err", text: string) => void) => Harness };
 type PyodideModule = { loadPyodide(options: { indexURL: string }): Promise<Pyodide> };
@@ -57,6 +58,12 @@ function run({ code, tests }: RunRequest) {
       ? { status: "error", error: { message: "RecursionError: a function called itself too many times", line: null } }
       : { status: "unavailable", reason };
     port.post({ type: "event", broken: true, event: { type: "ended", end } });
+  } finally {
+    try {
+      harness?.finish();
+    } catch {
+      // Then the next run gets a new Python, when this one turns out to be busy.
+    }
   }
 }
 
