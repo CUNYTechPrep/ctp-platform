@@ -176,6 +176,8 @@ export async function saveSections(
     const changes: AuditWrite[] = [];
     for (const { name, slug: sectionSlug, track: trackSlug, classes, members: inFile } of input.sections) {
       const members = inFile.filter((member) => !leftOut.includes(member.github) && !isDropped(member));
+      // A mark that someone saves right now goes first, so its class doesn't look like one without marks.
+      await tx.$queryRaw`SELECT c.id FROM class_sessions c JOIN sections s ON s.id = c."sectionId" WHERE s."semesterId" = ${semester.id} AND s.slug = ${sectionSlug} ORDER BY c.id FOR UPDATE OF c`;
       const before = await tx.section.findUnique({ where: { semesterId_slug: { semesterId: semester.id, slug: sectionSlug } }, select: { name: true, classSessions: { select: { week: true, startsAt: true, _count: { select: { marks: true } } } }, members: { select: { githubLogin: true, userId: true, role: true, interviewPrep: true } } } });
       const section = await tx.section.upsert({
         where: { semesterId_slug: { semesterId: semester.id, slug: sectionSlug } },
