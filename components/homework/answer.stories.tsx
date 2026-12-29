@@ -7,6 +7,7 @@ import { expect, fn, spyOn, userEvent, waitFor, within } from "storybook/test";
 import { routerMock } from "../../.storybook/mocks/next-navigation";
 import { chatKey } from "@/lib/homework/kept-chat";
 import { Answer, type AnswerProps } from "@/components/homework/answer";
+import type { TurnInView } from "@/components/homework/turn-in";
 import type { Send } from "@/lib/homework/draft-saver";
 import { MAX_TURNS_CHARS, NO_CLAIMS, type Claim, type Claims } from "@/lib/homework/entry";
 import type { Runner } from "@/lib/runner/client";
@@ -257,6 +258,44 @@ export const TurningIn: Story = {
   },
 };
 
+/** The page after the server read it again, the way it is once `then` is true. */
+const refreshes = (then: Partial<TurnInView>, props: Partial<AnswerProps> = {}): Pick<Story, "render" | "beforeEach"> => ({
+  beforeEach: () => () => void routerMock.refresh.mockReset(),
+  render: function Page(args) {
+    const [after, setAfter] = useState(false);
+    // The real one takes a moment too.
+    routerMock.refresh.mockImplementation(() => void setTimeout(() => setAfter(true), 400));
+    return <Answer {...args} {...(after && props)} turnIn={{ ...args.turnIn, ...(after && then) }} />;
+  },
+});
+
+/** The button is gone once it's in, so the focus goes to what says so. */
+export const TurnedInIsReadOut: Story = {
+  tags: ["!design-system"],
+  args: { body: "Done." },
+  ...refreshes({ turnedIn: "Thursday, February 4 at 8:12 PM" }),
+  play: async ({ canvasElement }) => {
+    post.mockResolvedValue({ status: 200, data: { updatedAt: "2027-02-01T12:00:01.000Z" } });
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Turn in" }));
+    await waitFor(() => expect(canvas.getByText(/^Turned in Thursday/).closest("[role=status]")).toHaveFocus());
+  },
+};
+
+/** The same when it's late, after the window that asks. */
+export const TurnedInLateIsReadOut: Story = {
+  tags: ["!design-system"],
+  args: { body: "Finished at last.", turnIn: { turnedIn: null, due: "Friday, February 5 at 3:00 PM", pastDue: true, tick: false, excuse: null } },
+  ...refreshes({ turnedIn: "Saturday, February 6 at 9:00 AM" }, { mode: "closed" }),
+  play: async ({ canvasElement }) => {
+    post.mockResolvedValue({ status: 200, data: { updatedAt: "2027-02-06T12:00:00.000Z" } });
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Turn in" }));
+    await userEvent.click(within(await within(document.body).findByRole("dialog")).getByRole("button", { name: "Turn it in" }));
+    await waitFor(() => expect(canvas.getByText(/^Turned in Saturday/).closest("[role=status]")).toHaveFocus());
+  },
+};
+
 /** Nothing can change while it's on its way, and typing works again after. */
 export const TurnedInSlowly: Story = {
   play: async ({ canvasElement }) => {
@@ -306,6 +345,34 @@ export const AskingToBeExcused: Story = {
 
 const pastDue = { turnedIn: null, due: "Friday, February 5 at 3:00 PM", pastDue: true, tick: false };
 const reason = "I was away for a family thing.";
+
+/** Their request takes the button's place, and the focus goes to it. */
+export const AskedIsReadOut: Story = {
+  tags: ["!design-system"],
+  ...refreshes({ excuse: { status: "ASKED", reason } }),
+  play: async ({ canvasElement }) => {
+    post.mockResolvedValue({ status: 200, data: { asked: true } });
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Ask to be excused" }));
+    const dialog = within(await within(document.body).findByRole("dialog"));
+    await userEvent.type(dialog.getByLabelText("Your reason"), reason);
+    await userEvent.click(dialog.getByRole("button", { name: "Send my request" }));
+    await waitFor(() => expect(canvas.getByText(/^You asked to be excused/)).toHaveFocus());
+  },
+};
+
+/** Taken back, so they can ask again. */
+export const TakenBack: Story = {
+  tags: ["!design-system"],
+  args: { turnIn: { ...pastDue, pastDue: false, excuse: { status: "ASKED", reason } } },
+  ...refreshes({ excuse: null }),
+  play: async ({ canvasElement }) => {
+    post.mockResolvedValue({ status: 200, data: { asked: false } });
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Take back my request" }));
+    await waitFor(() => expect(canvas.getByRole("button", { name: "Ask to be excused" })).toHaveFocus());
+  },
+};
 
 export const WaitingForAnAnswer: Story = {
   args: { turnIn: { ...pastDue, pastDue: false, excuse: { status: "ASKED", reason } } },
@@ -1106,6 +1173,23 @@ export const AQuiz: Story = {
     await userEvent.click(canvas.getByLabelText("No"));
     await expect(canvas.getByText("All of them have an answer.")).toBeVisible();
     await waitFor(() => expect(send).toHaveBeenCalledWith(expect.objectContaining({ replies: { "1": { picked: [1] } } })), { timeout: 5_000 });
+  },
+};
+
+/** What has no answer yet is beside Turn in, which still works. */
+export const QuestionsLeftOpen: Story = {
+  parameters: { about: "Three questions, and one has an answer. The others are named beside Turn in. You can turn it in anyway." },
+  args: { hints: null, updatedAt: "2027-02-01T12:00:00.000Z", questions: { ...quizQuestions, questions: [quizQuestions.questions[0]!, { ...quizQuestions.questions[0]!, prompt: "Can one person have two?" }, withCode.questions[0]!], replies: { "1": { picked: [1] } } } },
+  play: async ({ canvasElement }) => {
+    post.mockResolvedValue({ status: 200, data: { updatedAt: "2027-02-01T12:00:01.000Z" } });
+    const canvas = within(canvasElement);
+    const turnIn = canvas.getByRole("button", { name: "Turn in" });
+    await expect(canvas.getByText("No answer yet: 2, 3")).toBeVisible();
+    await expect(turnIn).toHaveAccessibleDescription("No answer yet: 2, 3");
+    await userEvent.click(within(canvas.getByRole("radiogroup", { name: "Question 2" })).getByLabelText("No"));
+    await expect(canvas.getByText("No answer yet: 3")).toBeVisible();
+    await userEvent.click(turnIn);
+    await waitFor(() => expect(post).toHaveBeenCalledWith("/api/homework/items/sample/submit", expect.anything()));
   },
 };
 

@@ -38,6 +38,7 @@ import type { Interview } from "@/lib/homework/interview-state";
 import type { Runner } from "@/lib/runner/client";
 import { markCode, type TestRun } from "@/lib/homework/test-run";
 import { unfinishedPull } from "@/lib/homework/pull-link";
+import { unanswered } from "@/lib/homework/questions";
 import type { WorkOnPage } from "@/lib/homework/work-changes";
 import type { RunnerLanguage, RunnerTests } from "@/lib/runner/protocol";
 import { cn } from "@/lib/utils";
@@ -334,7 +335,7 @@ export function Answer({ title, itemId, versionId, userId, updatedAt, mode, code
         </div>
       )}
       {hints && mode !== "look" && <HintPanel state={hints} toClaude={toClaude} changed={changed} onAsk={askForHint} />}
-      {mode !== "look" && <TurnInBox view={turnIn} onTurnIn={turnItIn} onAskExcuse={askExcuse} />}
+      {mode !== "look" && <TurnInBox view={turnIn} blanks={questions && mode === "work" ? unanswered(questions.questions, replies) : undefined} onTurnIn={turnItIn} onAskExcuse={askExcuse} />}
       {followUps && mode !== "look" && (turnIn.turnedIn ? (
         <FollowUps title={title} itemId={itemId} userId={userId} first={followUps} post={post} changed={changed} ready={ready} beforeSend={saveForInterviewer} onAnswered={() => edits.current === readUpTo.current && setChanged(false)} />
       ) : (
