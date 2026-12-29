@@ -81,7 +81,7 @@ Without `TPM_BRIEF_THREADS`, each team's brief is its own message in the channel
 To put them in the teams' threads, start the threads and set it to:
 
 ```json
-{ "admin": "1801234567.123456", "showcase": "…", "partners": "…", "events": "…", "matching": "…" }
+{ "admin": "1801234567.123456", "showcase": "…", "events": "…", "matching": "…" }
 ```
 
 The number comes from **Copy link** on the thread's first message: take the
@@ -132,13 +132,10 @@ the ladder or in anyone's evaluation.
 - **A feature is missing:** it needs `type: feature` and a module label. The run
   lists features with no module label.
 
-## Taking it over
+## What could come next
 
-The Partners and GitHub team can own this once it stores GitHub activity (Weeks
-10 and 11 in the draft plan). Good first pieces:
+The brief is part of Core. No fellow team owns it. Good next pieces:
 
 - Read features from the platform's own tables instead of GitHub's API.
 - Show the brief on the team's page, next to the board.
-- Use `scripts/tpm-brief/facts.mjs` as the start of the standup recap and the
-  TPM handoff notes. It's plain functions with tests, so it can move into `lib/`.
 - Draw the burndown over time. That needs a saved count per brief.
