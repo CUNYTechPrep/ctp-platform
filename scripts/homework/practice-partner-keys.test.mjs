@@ -166,6 +166,13 @@ it("waits for an Admin when the address is one we don't know", async () => {
   const { key } = await make(ana, short, [`${short}/sample-small`]);
   expect(await change({ do: "state", on: false, note: "Too much use" })).toEqual({ ok: true });
   expect([await status(), await chat(key, `${short}/sample-small`)]).toEqual(["off", 403]);
+
+  // Its owner can't bring it back another way: not by deleting it, with a new one, or with another key.
+  expect(await deleteBrought(db, owners(), { ownerId: pat, short })).toMatchObject({ ok: false, status: 409 });
+  const other = (await theirs()).backends.find((one) => one.status === "ready").short;
+  for (const asked of [{ action: "create", short: `n${RUN}`, name: "Again" }, { action: "replace", short }, { action: "replace", short: other }]) expect(await askTicket(db, owners(), { ownerId: pat, asked })).toMatchObject({ ok: false, status: 409 });
+  expect(await change({ do: "delete", note: "Agreed with them" })).toEqual({ ok: true });
+  expect(await askTicket(db, owners(), { ownerId: pat, asked: { action: "replace", short: other } })).toMatchObject({ ok: true });
 });
 
 it("lets an Admin take a model away and set limits, and delete it only once its owner left", async () => {
@@ -184,11 +191,36 @@ it("lets an Admin take a model away and set limits, and delete it only once its 
     expect(await seen()).toBeUndefined();
   } finally {
     await db.user.update({ where: { id: pat }, data: { role: "EPL_PARTNER" } });
+    // The limits it had would hold up the next ones.
+    await db.auditLog.deleteMany({ where: { actorId: staff } });
   }
 });
 
-it("deletes every key of a partner whose account closes", async () => {
+it("gives a new backend no models until an Admin sets its limits, when another one had some", async () => {
+  const change = (short, asked) => changeByStaff(db, admins(), { actorId: staff, asked: { short, note: "Because", ...asked } });
+  const pick = (short) => changeByOwner(db, owners(), { ownerId: quinn, short, offers: [{ name: "sample-small", model: "sample-small", limit: null }] });
+  const waits = async (short) => (await loadStaffBackends(db, await readAll())).backends.find((one) => one.short === short).waits;
+  const [first, early] = [await connect({ ownerId: quinn }), await connect({ ownerId: quinn, offer: [] })];
+  expect(await waits(early)).toBe(false);
+  expect(await change(first, { do: "limits", all: 5_000, key: null })).toEqual({ ok: true });
+  // Also after the first one is deleted, and for one that was there before the limits.
+  expect(await deleteBrought(db, owners(), { ownerId: quinn, short: first })).toEqual({ ok: true });
+  const late = await connect({ ownerId: quinn, offer: [] });
+  for (const short of [early, late]) expect([await waits(short), await pick(short)]).toEqual([true, expect.objectContaining({ ok: false, status: 409 })]);
+  expect(await change(late, { do: "limits", all: null, key: null })).toEqual({ ok: true });
+  expect([await waits(late), await pick(late)]).toEqual([false, { ok: true }]);
+  // A key that went in just before CTP turned another one off.
+  expect(await change(early, { do: "limits", all: 5_000, key: null })).toEqual({ ok: true });
+  expect(await change(late, { do: "state", on: false })).toEqual({ ok: true });
+  expect(await pick(early)).toMatchObject({ ok: false, status: 409 });
+  expect(await change(late, { do: "state", on: true })).toEqual({ ok: true });
+  expect(await pick(early)).toEqual({ ok: true });
+  await db.auditLog.deleteMany({ where: { actorId: staff } });
+});
+
+it("deletes every key of a partner whose account closes, also one that's off", async () => {
   const short = await connect({ ownerId: quinn });
+  expect(await changeByStaff(db, admins(), { actorId: staff, asked: { do: "state", short, on: false, note: "Because" } })).toEqual({ ok: true });
   await deleteBroughtOf(db, owners(), { actorId: staff, ownerId: quinn });
   expect((await theirs(quinn)).backends).toEqual([]);
   expect((await readAll()).backends.find((one) => one.short === short)).toMatchObject({ status: "deleted" });
@@ -228,6 +260,7 @@ it("warns the partner, staff and the fellow when a backend stops working, and no
 
   expect(await changeByStaff(db, admins(), { actorId: staff, asked: { do: "state", short, on: false, note: "Checking this" } })).toEqual({ ok: true });
   expect(await seen()).toMatchObject({ owner: ["off"], staff: ["off"], fellow: null, whyNot: FOR_FELLOW.off });
+  expect(await changeByStaff(db, admins(), { actorId: staff, asked: { do: "state", short, on: true } })).toEqual({ ok: true });
 });
 
 it("never has the partner's key: not in the database, the lists or the practice router's file", async () => {

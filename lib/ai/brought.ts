@@ -26,7 +26,7 @@ export const STATUS_WORDS: Record<BroughtStatus, { name: string; about: string }
   ready: { name: "On", about: "Fellows on your teams can make a key for it." },
   no_models: { name: "No models yet", about: "Pick the models that fellows can use. Until then nobody can use it." },
   needs_approval: { name: "Waiting for CTP", about: "CTP looks at the address first, because the fellows' prompts go there. Nobody can use it until then." },
-  off: { name: "Turned off", about: "CTP turned it off, so nobody can use it. Ask CTP about it." },
+  off: { name: "Turned off", about: "CTP turned it off, so nobody can use it. Ask CTP about it. Until it's on again, you can't delete it or put in another key." },
   deleting: { name: "Being deleted", about: "Nobody can use it anymore. Its key isn't deleted from the router yet. Press Delete again." },
   deleted: { name: "Deleted", about: "Its key is deleted." },
 };

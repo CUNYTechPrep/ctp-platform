@@ -14,7 +14,7 @@ const most = (value: number | null) => (value === null ? "none" : inTokens(value
 const ABOUT: Record<BroughtStatus, string> = { ...STATUS_WORDS, ready: "Fellows on the partner's teams can make a key for it.", no_models: "The partner hasn't picked any models yet.", needs_approval: "Look at the address. The fellows' prompts go there once you approve it.", off: "CTP turned it off, so nobody can use it.", deleting: "Nobody can use it anymore, but its key isn't deleted from the router yet.", deleted: "Its key is deleted." };
 
 function Backend({ backend }: { backend: StaffBackend }) {
-  const { short, name, owner, ownerLeft, status, format, address, host, last4, models, limit, ownerLimit, keyLimit, ownerKeyLimit, used, keys, over } = backend;
+  const { short, name, owner, ownerLeft, waits, status, format, address, host, last4, models, limit, ownerLimit, keyLimit, ownerKeyLimit, used, keys, over } = backend;
   return (
     <Card>
       <CardHeader>
@@ -27,6 +27,7 @@ function Backend({ backend }: { backend: StaffBackend }) {
           <p>{ABOUT[status]}</p>
           <p className="break-all">Address: {address ?? host}</p>
           {ownerLeft && <p className="font-medium">The owner isn&apos;t an EPL partner here anymore. You can delete it, with its key.</p>}
+          {waits && <p className="font-medium">CTP set limits for another backend of this partner. Set the limits here too, so the partner can pick models.</p>}
         </div>
         <div className="grid gap-1">
           <p>Used this month: {inTokens(used)}. {count(keys, "working key")}.</p>
@@ -49,7 +50,7 @@ function Backend({ backend }: { backend: StaffBackend }) {
           {status !== "deleting" && <SetLimits short={short} name={name} all={limit} each={keyLimit} />}
           {status === "off" && <AskChange name={name} title={`Turn ${name} on?`} body="Every key for it works again, up to its limits." doIt="Turn on" doing="Turning it on..." done={`${name} is on`} why="optional" quiet button change={{ do: "state", short, on: true }} />}
           {status !== "off" && status !== "deleting" && <AskChange name={name} title={`Turn ${name} off?`} body={`${count(keys, "key")} for it ${keys === 1 ? "stops" : "stop"} working at once. You can turn it on again, and the partner can't.`} doIt="Turn off" doing="Turning it off..." done={`${name} is off`} why="needed" button change={{ do: "state", short, on: false }} />}
-          {ownerLeft && <AskChange name={name} title={`Delete ${name}?`} body="Its key is deleted from the router, and its models stop for everyone. You can't undo this." doIt="Delete" doing="Deleting..." done={`${name} is deleted`} why="needed" button change={{ do: "delete", short }} />}
+          {(ownerLeft || status === "off") && <AskChange name={name} title={`Delete ${name}?`} body="Its key is deleted from the router, and its models stop for everyone. You can't undo this." doIt="Delete" doing="Deleting..." done={`${name} is deleted`} why="needed" button change={{ do: "delete", short }} />}
         </div>
       </CardContent>
     </Card>

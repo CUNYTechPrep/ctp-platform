@@ -103,6 +103,24 @@ const NO_ANSWER = no(503, "The classroom router isn't answering, so nothing chan
 const GONE = no(404, "There's no such backend. Reload the page to see the ones you have.");
 const NOT_TAKEN = "The classroom router didn't take this. Nothing changed.";
 
+const ONE_IS_OFF = no(409, "CTP turned off one of your backends, so no other key can go in for now. Ask CTP about it.");
+const LIMITS_FIRST = no(409, "CTP set limits for another backend of yours, so CTP sets the ones for this backend first. Ask CTP to do that, and then pick the models.");
+const CTP_DELETES = no(409, "CTP turned this one off, so only CTP can delete it. To stop your key now, turn it off at your provider.");
+
+/** The new ones that wait until an Admin sets their limits, because the same owner has or had one with limits from CTP. By their short names. */
+export async function waitForLimits(db: Db, backends: readonly Pick<BroughtBackend, "short" | "owner" | "offers" | "status">[]): Promise<Set<string>> {
+  const fresh = backends.filter(({ offers, status }) => offers.length === 0 && status !== "deleted" && status !== "deleting");
+  if (fresh.length === 0) return new Set();
+  const rows = await db.auditLog.findMany({ where: { action: "partner_backend.changed", targetType: "partner_backend", targetId: { in: backends.map(({ short }) => short) } }, orderBy: { createdAt: "asc" }, select: { targetId: true, metadata: true } });
+  /** What an Admin set last for each. Only their change has `keyLimit`. */
+  const set = new Map<string, boolean>();
+  for (const { targetId, metadata } of rows) {
+    const limits = z.object({ limit: z.number().nullable(), keyLimit: z.number().nullable() }).safeParse(metadata).data;
+    if (limits) set.set(targetId, limits.limit !== null || limits.keyLimit !== null);
+  }
+  return new Set(fresh.filter(({ short, owner }) => !set.has(short) && backends.some((one) => one.owner === owner && set.get(one.short))).map(({ short }) => short));
+}
+
 export const ticketSchema = z.discriminatedUnion("action", [z.strictObject({ action: z.literal("create"), short: shortSchema, name: backendNameSchema }), z.strictObject({ action: z.literal("replace"), short: shortSchema })]);
 const ticketAnswer = z.object({ ticket: z.string().regex(/^bt_[0-9a-f]{64}$/), upload: z.literal("/brought-key") });
 export type TicketResult = { ok: true; ticket: string; /** Where the browser sends the key: the router itself. */ upload: string } | Refused;
@@ -114,6 +132,8 @@ export async function askTicket(db: Db, router: Router | null, { ownerId, asked 
   if (now.state !== "ok") return NO_ANSWER;
   if (!now.ready) return NOT_CONNECTED;
   if (asked.action === "replace" && !now.backends.some(({ short, status }) => short === asked.short && status !== "deleted" && status !== "deleting")) return GONE;
+  // Otherwise the same key could come back under another name.
+  if (now.backends.some(({ status }) => status === "off")) return ONE_IS_OFF;
   let got: z.infer<typeof ticketAnswer> | null = null;
   const result = await makeChange(
     db,
@@ -138,8 +158,8 @@ export const ownerChangeSchema = z
   .strictObject({ short: shortSchema, offers: offersSchema.optional(), limits: z.strictObject({ all: tokensSchema, key: tokensSchema }).optional() })
   .refine(({ offers, limits }) => offers !== undefined || limits !== undefined, "There's nothing to save.");
 
-type Set = Pick<Change, "body"> & { metadata: Change["audit"] extends infer Audit ? (Audit extends { metadata: infer Metadata } ? Metadata : never) : never };
-const change = (router: Router, short: string, actorId: string, { body, metadata }: Set, note?: string): Change => ({
+type Settings = Pick<Change, "body"> & { metadata: Change["audit"] extends infer Audit ? (Audit extends { metadata: infer Metadata } ? Metadata : never) : never };
+const change = (router: Router, short: string, actorId: string, { body, metadata }: Settings, note?: string): Change => ({
   address: `${nextToKeys(router, "brought")}/${short}`,
   body,
   audit: { actorId, note, targetType: "partner_backend", targetId: short, metadata },
@@ -160,17 +180,24 @@ export async function changeByOwner(db: Db, router: Router | null, { ownerId, sh
   if (now.state !== "ok") return NO_ANSWER;
   const mine = now.backends.find((backend) => backend.short === short && backend.status !== "deleted" && backend.status !== "deleting");
   if (!mine) return GONE;
+  // One that never had a model. Its key can have gone in before CTP turned another one off or set its limits.
+  if (offers && mine.offers.length === 0) {
+    if (now.backends.some(({ status }) => status === "off")) return ONE_IS_OFF;
+    if ((await waitForLimits(db, now.backends)).has(short)) return LIMITS_FIRST;
+  }
   const set = { ...(offers ? { offers: offers.map((offer) => toOffer(offer, mine)) } : {}), ...(limits ? { owner_limit: limits.all, owner_key_limit: limits.key } : {}) };
   return makeChange(db, router, change(router, short, ownerId, { body: { owner: ownerId, ...set }, metadata: { ...(offers ? { models: offers.map(({ model }) => model) } : {}), ...(limits ? { ownerLimit: limits.all, ownerKeyLimit: limits.key } : {}) } }), fetcher);
 }
 
 export const deleteSchema = z.strictObject({ short: shortSchema });
-/** For good. The router stops it first, and then deletes its key. An Admin does it for an owner who left. */
+/** For good. The router stops it first, and then deletes its key. An Admin does it for an owner who left, and for one that CTP turned off. */
 export async function deleteBrought(db: Db, router: Router | null, { ownerId, short, actorId = ownerId, note }: { ownerId: string; short: string; actorId?: string; note?: string }, fetcher: typeof fetch = fetch): Promise<SaveResult> {
   const now = await readBrought(router, ownerId, fetcher);
   if (!router || now.state === "off") return NOT_CONNECTED;
   if (now.state !== "ok") return NO_ANSWER;
-  if (!now.backends.some((backend) => backend.short === short && backend.status !== "deleted")) return GONE;
+  const one = now.backends.find((backend) => backend.short === short && backend.status !== "deleted");
+  if (!one) return GONE;
+  if (one.status === "off" && actorId === ownerId) return CTP_DELETES;
   const { address, ...rest } = change(router, short, actorId, { body: {}, metadata: {} }, note);
   const result = await makeChange(db, router, { ...rest, method: "DELETE", address: `${address}?owner=${encodeURIComponent(ownerId)}`, actions: { asked: "partner_backend.delete_asked", changed: "partner_backend.deleted", refused: "partner_backend.delete_refused" }, check: (answer) => z.object({ deleted: z.literal(true), key_deleted: z.literal(true) }).parse(answer) }, fetcher);
   return !result.ok && result.unclear ? { ...result, message: "We couldn't tell if its key is deleted. Reload the page. If the backend is still there, press Delete again." } : result;
@@ -210,8 +237,8 @@ export async function changeByStaff(db: Db, { router, deleter }: { /** With the 
   if (now.state !== "ok") return NO_ANSWER;
   const one = now.backends.find((backend) => backend.short === asked.short && backend.status !== "deleted");
   if (!one || (one.status === "deleting" && asked.do !== "delete")) return GONE;
-  if (asked.do === "delete") return (await hasLeft(db, one.owner)) ? deleteBrought(db, deleter, { ownerId: one.owner, short: asked.short, actorId, note: asked.note }, fetcher) : no(409, "Its owner is still an EPL partner here, so only they can delete it. You can turn it off.");
-  const send = (set: Set, more: Partial<Change> = {}) => makeChange(db, router, { ...change(router, asked.short, actorId, set, asked.note), ...more }, fetcher);
+  if (asked.do === "delete") return one.status === "off" || (await hasLeft(db, one.owner)) ? deleteBrought(db, deleter, { ownerId: one.owner, short: asked.short, actorId, note: asked.note }, fetcher) : no(409, "Its owner is still an EPL partner here, so turn it off first. Then you can delete it.");
+  const send = (set: Settings, more: Partial<Change> = {}) => makeChange(db, router, { ...change(router, asked.short, actorId, set, asked.note), ...more }, fetcher);
   const under = `${nextToKeys(router, "brought")}/${asked.short}`;
   switch (asked.do) {
     case "approve":
