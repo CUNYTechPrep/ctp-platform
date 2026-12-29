@@ -106,6 +106,9 @@ shows them, with **Connection pooling** on and off.
    [the router's keys](ai.md#what-claude-code-spent), and the two for [the billing report](billing.md#settings). Never set
    `DEV_OUTBOX` on a deployed Worker.
 
+   On staging, all `CLASSROOM_ROUTER_` settings are for the test router (`ctp-sample-router`), with tokens made for it alone. Then
+   [made-up people](auth.md#on-staging) can use the AI and key pages too. Until they're set, those pages say it isn't set up.
+
 ### GitHub OAuth apps
 
 One per environment (staging and production), each with the callback URL
