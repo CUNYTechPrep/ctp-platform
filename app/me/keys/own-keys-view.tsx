@@ -27,7 +27,7 @@ function KeyRow({ item, team }: { item: OwnKey; team: string | null }) {
       <div className="grid min-w-0 gap-1">
         <p className="flex flex-wrap items-center gap-2 font-medium break-words">
           {name}
-          <span className={badgeVariants({ variant: "outline" })}>{environment ? ENVIRONMENT_LABELS[environment] : kind === "CODE" ? "Claude Code" : "Models"}</span>
+          <span className={badgeVariants({ variant: "outline" })}>{environment ? ENVIRONMENT_LABELS[environment] : kind === "CODE" ? "Coding" : "Models"}</span>
           {stopped && <span className="font-normal text-muted-foreground">{stopped}</span>}
         </p>
         {models && works(item) && <p className="text-sm">{models.length > 0 ? `Works for ${modelsInWords(models)}.` : `It doesn't work for anything anymore. ${canTurnOff ? "You can turn it off." : "Ask staff if you need it."}`}</p>}
@@ -140,7 +140,7 @@ function PartnerKeys({ keys, backends }: { keys: OwnKey[]; backends: FellowBacke
 export function OwnKeysView({ own, teams, partners = [], backends = [] }: { own: OwnKeys; teams: OwnKeys[]; /** Their keys for the backends of partners. */ partners?: OwnKey[]; /** The ones they can make a key for. */ backends?: FellowBackend[] }) {
   return (
     <div className="grid min-w-0 gap-10">
-      <Keys id="own-keys" title="Your keys" of={own} about={`For Claude Code and the other models, on your own computer. Make one for each place you use it, like your laptop. ${limitsInWords(own)}`} />
+      <Keys id="own-keys" title="Your keys" of={own} about={`For coding with an agent and for the other models, on your own computer. Make one for each place you use it, like your laptop. ${limitsInWords(own)}`} />
       {(partners.length > 0 || backends.length > 0) && <PartnerKeys keys={partners} backends={backends} />}
       {teams.map((keys) => keys.team && (
         <Keys key={keys.team.id} id={`team-${keys.team.id}`} title={`Keys of ${keys.team.name}`} of={keys} about={`${keys.team.cohort}. For your project's site, never for your own computer. Everyone on the team sees this list, and can make a key or turn one off.`} />

@@ -61,7 +61,7 @@ describe("an entry in words", () => {
     // New ones say when it was asked. Older ones have only the id.
     expect(read(row("router_key.paused", { routerId: "1a2b3c4d", state: "paused", asked: "yes" }, key))).toEqual({ says: "Carlos Benitez paused the key 1a2b3c4d", details: ["Whose key it is now: Ana Lima", "Asked: Dec 26, 2026, 3:04 PM"], outcome: null });
     expect(read(row("router_key.paused", { routerId: "1a2b3c4d" }, key)).details).toEqual(["Whose key it is now: Ana Lima"]);
-    expect(read(row("router_key.created", { kind: "CODE", name: "code-1a2b3c4d", lastDay: "2027-05-15", routerId: "1a2b3c4d", expires: "2027-05-16T04:00:00Z" })).details).toEqual(["Kind: Claude Code", "Key's name: code-1a2b3c4d", "Key's id: 1a2b3c4d", "Last day: May 15, 2027"]);
+    expect(read(row("router_key.created", { kind: "CODE", name: "code-1a2b3c4d", lastDay: "2027-05-15", routerId: "1a2b3c4d", expires: "2027-05-16T04:00:00Z" })).details).toEqual(["Kind: Coding", "Key's name: code-1a2b3c4d", "Key's id: 1a2b3c4d", "Last day: May 15, 2027"]);
     expect(read(row("router_key.created", { kind: "CODE", own: true, label: "Work laptop, new" })).details).toContain("Called: Work laptop, new");
     for (const [limits, says] of [["shared", "Limits: Shared with the other keys"], ["own", "Limits: Its own"]]) expect(read(row("router_key.create_asked", { kind: "CODE", limits })).details).toContain(says);
     for (const label of ["sk-made-up", "a\nb", "x".repeat(31)]) expect(read(row("router_key.created", { kind: "CODE", own: true, label })).details.join()).not.toContain("Called");

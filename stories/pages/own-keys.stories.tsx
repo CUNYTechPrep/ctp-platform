@@ -34,7 +34,7 @@ export const Keys: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const [first, second] = within(canvas.getByRole("list", { name: "Your keys" })).getAllByRole("listitem");
-    await expect(first).toHaveTextContent("LaptopClaude CodeWorks for Claude Code.Last used Mar 14. In the last 30 days: 214 requests, 1,204,500 tokens. It works until May 15, 2027.");
+    await expect(first).toHaveTextContent("LaptopCodingWorks for Coding.Last used Mar 14. In the last 30 days: 214 requests, 1,204,500 tokens. It works until May 15, 2027.");
     await expect(second).toHaveTextContent("Not used in the last 30 days.");
     await expect(canvas.getAllByText(/share one set of limits, so this/)).toHaveLength(1);
     await expect(canvas.getByRole("link", { name: "New key" })).toHaveAttribute("href", "/me/keys/new");
@@ -124,7 +124,7 @@ export const MakingOne: Story = {
   },
 };
 
-/** One key for some of the models they may use. On a router that can't do both, Claude Code is apart. */
+/** One key for some of the models they may use. On a router that can't do both, coding is apart. */
 export const PickingModels: Story = {
   render: () => <><NewKey may={["code", "generate", "speak"]} mixes team={null} canShare own={null} lastDay="May 15, 2027" /></>,
   play: async ({ canvasElement }) => {
@@ -134,7 +134,7 @@ export const PickingModels: Story = {
     await userEvent.click(canvas.getByRole("checkbox", { name: "Speech" }));
     await userEvent.click(canvas.getByRole("button", { name: "Make the key" }));
     await waitFor(() => expect(fetcher).toHaveBeenLastCalledWith("/api/me/keys", expect.objectContaining({ body: JSON.stringify({ name: "Laptop", models: ["code", "speak"] }) })));
-    for (const name of ["Claude Code", "Speech"]) await userEvent.click(canvas.getByRole("checkbox", { name }));
+    for (const name of ["Coding", "Speech"]) await userEvent.click(canvas.getByRole("checkbox", { name }));
     await userEvent.click(canvas.getByRole("button", { name: "Make the key" }));
     await waitFor(() => expect(canvas.getByRole("alert")).toHaveTextContent("Pick what the key is for."));
   },
@@ -146,9 +146,9 @@ export const OneKindAtATime: Story = {
     const canvas = within(canvasElement);
     await userEvent.click(canvas.getByRole("checkbox", { name: "Text" }));
     await userEvent.click(canvas.getByRole("checkbox", { name: "Speech" }));
-    await expect(canvas.getByRole("checkbox", { name: "Claude Code" })).not.toBeChecked();
+    await expect(canvas.getByRole("checkbox", { name: "Coding" })).not.toBeChecked();
     await expect(canvas.getByRole("checkbox", { name: "Text" })).toBeChecked();
-    await userEvent.click(canvas.getByRole("checkbox", { name: "Claude Code" }));
+    await userEvent.click(canvas.getByRole("checkbox", { name: "Coding" }));
     await expect(canvas.getByRole("checkbox", { name: "Text" })).not.toBeChecked();
   },
 };
@@ -162,7 +162,7 @@ export const WithItsOwnLimits: Story = {
   play: async ({ canvasElement }) => {
     const fetcher = spyOn(window, "fetch").mockImplementation(answer({ error: "conflict", message: "Try lower ones." }, 409));
     const [canvas, screen] = [within(canvasElement), within(document.body)];
-    await expect(canvas.queryByRole("textbox", { name: "Claude Code" })).toBeNull();
+    await expect(canvas.queryByRole("textbox", { name: "Coding" })).toBeNull();
     await userEvent.type(canvas.getByRole("textbox", { name: "Name" }), "Trying things");
     await userEvent.click(canvas.getByRole("combobox", { name: "Its limits" }));
     await userEvent.click(await screen.findByRole("option", { name: "Its own" }));
@@ -170,7 +170,7 @@ export const WithItsOwnLimits: Story = {
     await userEvent.click(await canvas.findByRole("button", { name: "Make the key" }));
     await expect(await canvas.findByRole("alert")).toHaveTextContent("Try lower ones.");
     await expect(fetcher).toHaveBeenLastCalledWith("/api/me/keys", expect.objectContaining({ body: JSON.stringify({ name: "Trying things", models: ["code"], limits: {} }) }));
-    await userEvent.type(canvas.getByRole("textbox", { name: "Claude Code" }), "20");
+    await userEvent.type(canvas.getByRole("textbox", { name: "Coding" }), "20");
     await userEvent.click(canvas.getByRole("button", { name: "Make the key" }));
     await waitFor(() => expect(canvas.getByRole("alert")).toHaveTextContent("Say why in a few words."));
     await userEvent.type(canvas.getByRole("textbox", { name: "Why?" }), "For trying the platform");

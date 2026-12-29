@@ -1,13 +1,13 @@
 # Coding with OpenCode
 
-This repo is set up for [OpenCode](https://opencode.ai), a coding agent for the terminal. It uses your own CTP key for Claude Code.
+This repo is set up for [OpenCode](https://opencode.ai), a coding agent for the terminal. It uses your own CTP key for coding.
 
 ## Set it up
 
 1. Install OpenCode 2. Version 1 has other settings and can't read ours.
    - Mac, Linux and WSL: `curl -fsSL https://opencode.ai/v2/install | bash`
    - Or with npm: `npm install -g @opencode/cli`
-2. On **Keys** on your dashboard, make a key for **Claude Code** ([how](../content/docs/token-use.mdx#your-keys)). You see it once.
+2. On **Keys** on your dashboard, make a key for **Coding** ([how](../content/docs/token-use.mdx#your-keys)). You see it once.
 3. Ask staff for the address of the classroom router. It starts with `https://`. It isn't in this repo, because the repo is public.
 4. Put both in your shell's own settings file, like `~/.bashrc` or `~/.zshrc`, and never in a file of this repo:
 
@@ -45,4 +45,4 @@ It doesn't open `.env` or `.dev.vars`. A command or a search that you allow can 
 
 ## Another model
 
-For now a key for Claude Code has one model, `code`. When the router has more, each one is one more line in `models` in `opencode.json`.
+For now a key for coding has one model, `code`. When the router has more, each one is one more line in `models` in `opencode.json`.
