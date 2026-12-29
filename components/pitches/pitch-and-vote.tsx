@@ -2,7 +2,7 @@
 
 import { CircleCheck } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import { AskFirst } from "@/components/ctp/ask-first";
 import { WhoSeesIt } from "@/components/ctp/who-sees-it";
@@ -25,9 +25,9 @@ const TRY_AGAIN = "That didn't work. Try again in a moment.";
 async function post(url: string, body: object): Promise<{ ok: boolean; page?: PitchPage; message?: string; field?: string } | null> {
   const response = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(WAIT_MS) }).catch(() => null);
   if (!response) return null;
-  // The time can also run out halfway through the answer.
+  // The time can also run out halfway through the answer. And without words of ours something broke, maybe after it was saved.
   const answer = (await response.json().catch(() => null)) as { page?: PitchPage; message?: string; field?: string } | null;
-  return answer || !response.ok ? { ...answer, ok: response.ok } : null;
+  return answer && (response.ok || answer.message) ? { ...answer, ok: response.ok } : null;
 }
 
 const until = ({ until: at, open }: PitchPage["votes"], what: string) => (at === null ? `${what} close when your next class starts. It has no date yet.` : `${what} ${open ? "close" : "closed"} ${formatClassTime(new Date(at))}.`);
@@ -63,6 +63,8 @@ export function PitchAndVote({ itemId, userId, first, excuse, looking = false }:
   const [said, setSaid] = useState<{ about: "pitch" | "vote"; text: string } | null>(null);
   const [notWithdrawn, setNotWithdrawn] = useState<string | null>(null);
   const [writing, setWriting] = useState(first.own !== null || first.start !== null);
+  /** How often each part was answered. The two forms can save at the same time, and then the last answer can know less than the page. */
+  const answered = useRef({ pitch: 0, vote: 0 });
   const { pitches, votes, own, vote, others, lines, prepAbout, start, has, elsewhere } = page;
   const api = `/api/homework/items/${encodeURIComponent(itemId)}`;
   const options: Option[] = [...others.map(({ id, title, by }) => ({ key: `pitch:${id}` as const, name: `${title}, by ${by}` })), ...lines.map(({ id, title }) => ({ key: `choice:${id}` as const, name: title })), { key: PREP.key, name: PREP.title }];
@@ -71,19 +73,24 @@ export function PitchAndVote({ itemId, userId, first, excuse, looking = false }:
   /** Null when it's saved. */
   async function send(what: "pitch" | "vote", body: object, done: string): Promise<VoteRefused | null> {
     setSaid(null);
+    const other = what === "pitch" ? "vote" : "pitch";
+    const before = answered.current[other];
     const answer = await post(`${api}/${what}`, { ...body, openedBy: userId });
     if (!answer) return { message: NO_ANSWER };
     const { page: next } = answer;
+    answered.current[what]++;
+    const otherIsNewer = answered.current[other] !== before;
+    const hasNow = (now: Shown, server: PitchPage) => (otherIsNewer ? { ...hasOf(server), [other]: now.has[other] } : hasOf(server));
     if (answer.ok && next) {
       // By what the page knows when the answer comes, because the other form can be saved meanwhile.
-      if (what === "pitch") setPage((now) => ({ ...next, vote: keep(now.vote, next.vote), has: hasOf(next), elsewhere: isNewer(next.vote, now.vote) ? "vote" : null }));
-      else setPage((now) => ({ ...next, own: keep(now.own, next.own), start: now.start, has: hasOf(next), elsewhere: isNewer(next.own, now.own) ? "pitch" : null }));
+      if (what === "pitch") setPage((now) => ({ ...next, vote: keep(now.vote, next.vote), has: hasNow(now, next), elsewhere: otherIsNewer ? now.elsewhere : isNewer(next.vote, now.vote) ? "vote" : null }));
+      else setPage((now) => ({ ...next, own: keep(now.own, next.own), start: now.start, has: hasNow(now, next), elsewhere: otherIsNewer ? now.elsewhere : isNewer(next.own, now.own) ? "pitch" : null }));
       setSaid({ about: what, text: done });
       router.refresh();
       return null;
     }
     // Their own pitch and vote stay as this page knows them. Otherwise the next save would go over what another tab saved.
-    if (next) setPage((now) => ({ ...next, own: now.own, vote: now.vote, start: now.start, has: hasOf(next), elsewhere: now.elsewhere }));
+    if (next) setPage((now) => ({ ...next, own: now.own, vote: now.vote, start: now.start, has: hasNow(now, next), elsewhere: now.elsewhere }));
     return { message: answer.message ?? TRY_AGAIN, field: answer.field };
   }
   const savePitch = async (pitch: PitchInput) => (await send("pitch", { expected: own?.updatedAt ?? null, pitch }, "Your pitch is saved."))?.message ?? null;
