@@ -92,6 +92,8 @@ async function close(tx: Tx, { actorId, userId, off, now, note }: { actorId: str
   await tx.$executeRaw`DELETE FROM verifications WHERE strpos(lower(value), ${`"email":${JSON.stringify(email)}`}) > 0`;
   await tx.profile.deleteMany({ where: { userId } });
   await tx.badge.deleteMany({ where: { userId } });
+  // Votes for a project were for putting teams together. Their pitch is homework, and that stays.
+  await tx.projectVote.deleteMany({ where: { userId } });
   await tx.routerKey.updateMany({ where: { userId }, data: { name: null } });
   const had = await endOwners(tx, actorId, { userId: { in: [userId] } });
   await endPartnerCohorts(tx, actorId, [userId]);

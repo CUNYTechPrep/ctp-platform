@@ -1,0 +1,130 @@
+// A fellow's own side of project pitches and votes: what they see, and saving it. A pitch or a vote turns the homework
+// in. Nothing in here tells one fellow how another one voted, not even how many did.
+
+import type { Db, Tx } from "../auth/store";
+import type { HomeworkPlace } from "../homework/access";
+import { nextUpdate } from "../homework/drafts";
+import { settleExcuse } from "../homework/excuses";
+import { openTo } from "../homework/fellow";
+import { lockFellow } from "../homework/hints";
+import { loadOut } from "../homework/out";
+import { loadDates, lockSection, onTheList, picksOf, PITCH, type Reads } from "./on-the-list";
+import { fromColumns, isOpen, startWith, toColumns, voteProblem, type Field, type PitchInput, type PitchPage, type VoteInput } from "./rules";
+
+const VOTE = { firstPitchId: true, firstChoiceId: true, secondPitchId: true, secondChoiceId: true, reason: true, teammates: true, work: true, credit: true, updatedAt: true } as const;
+
+/** What's on the page of someone in this section. `looking` is for a TA or an instructor, who has nothing of their own there. */
+export async function loadPitchPage(db: Reads, { place, userId, itemId, looking = false }: { place: HomeworkPlace; userId: string; itemId: string; looking?: boolean }, now: Date): Promise<PitchPage> {
+  const reads = db as Db;
+  const item = await reads.homeworkItem.findUniqueOrThrow({ where: { id: itemId }, select: { id: true, week: true, startsFromId: true } });
+  const { dates } = await loadDates(db, place.sectionId, item);
+  const { pitches, lines } = await onTheList(db, place, itemId);
+  const own = looking ? null : await reads.projectPitch.findFirst({ where: { itemId, userId, live: true }, select: PITCH });
+  const vote = looking ? null : await reads.projectVote.findUnique({ where: { itemId_userId: { itemId, userId } }, select: VOTE });
+  const start = looking || own || !item.startsFromId ? null : await reads.submission.findUnique({ where: { itemId_userId: { itemId: item.startsFromId, userId } }, select: { body: true, version: { select: { title: true } } } });
+  return {
+    pitches: { until: dates.pitches?.toISOString() ?? null, open: isOpen(dates.pitches, now) },
+    votes: { until: dates.votes?.toISOString() ?? null, open: isOpen(dates.votes, now) },
+    own: own && { ...own, updatedAt: own.updatedAt.toISOString() },
+    vote: vote && { first: fromColumns(vote.firstPitchId, vote.firstChoiceId), second: fromColumns(vote.secondPitchId, vote.secondChoiceId), reason: vote.reason, teammates: vote.teammates, work: vote.work, credit: vote.credit, updatedAt: vote.updatedAt.toISOString() },
+    others: pitches.filter((pitch) => looking || pitch.userId !== userId).map(({ userId: _writer, updatedAt, ...pitch }) => ({ ...pitch, changed: vote !== null && [vote.firstPitchId, vote.secondPitchId].includes(pitch.id) && updatedAt > vote.updatedAt })),
+    lines,
+    start: start && start.body.trim() !== "" ? { title: start.version.title, body: startWith(start.body) } : null,
+  };
+}
+
+export type Who = { place: HomeworkPlace; userId: string; itemId: string };
+/** `page` is what's true now, so theirs can show it. */
+export type SaveResult = { ok: true; page: PitchPage } | { ok: false; status: 404 | 409 | 422; message: string; field?: Field; page?: PitchPage };
+type Refused = Omit<Extract<SaveResult, { ok: false }>, "ok" | "page">;
+
+const MISSING: Refused = { status: 404, message: "There's no homework here." };
+const STALE: Refused = { status: 409, message: "You changed this in another tab or on another device. Copy what you wrote here, and reload the page to see the newest." };
+const closed = (what: "Pitches" | "Votes"): Refused => ({ status: 409, message: `${what} are closed in your section now, so this wasn't saved.` });
+
+/** Two saves of the same fellow, a change to the list and a new date all wait for each other. */
+async function change(db: Db, who: Who, now: Date, save: (tx: Tx, about: { pitches: Date | null; votes: Date | null; versionId: string }) => Promise<Refused | null>): Promise<SaveResult> {
+  const { place, userId, itemId } = who;
+  const refused = await db.$transaction(async (tx) => {
+    await lockSection(tx, place.sectionId);
+    await lockFellow(tx, userId);
+    const out = await loadOut(tx as unknown as Db, place, now, { id: itemId });
+    const item = await tx.homeworkItem.findFirst({ where: { AND: [openTo(place, userId, out), { id: itemId, kind: "PITCH" }] }, select: { id: true, week: true, submissions: { where: { userId }, select: { versionId: true } } } });
+    const versionId = item?.submissions[0]?.versionId ?? out.get(itemId)?.newest.id;
+    if (!item || !versionId) return MISSING;
+    return save(tx, { ...(await loadDates(tx, place.sectionId, item)).dates, versionId });
+  });
+  if (refused?.status === 404) return { ok: false, ...refused };
+  const page = await loadPitchPage(db, who, now);
+  return refused ? { ok: false, ...refused, page } : { ok: true, page };
+}
+
+/** The first pitch or vote turns the homework in. Later ones keep that date. */
+async function turnIn(tx: Tx, { userId, itemId }: Who, versionId: string, now: Date): Promise<void> {
+  const where = { itemId_userId: { itemId, userId } };
+  const before = await tx.submission.findUnique({ where, select: { status: true, updatedAt: true } });
+  if (before?.status === "SUBMITTED") return;
+  const data = { status: "SUBMITTED", submittedAt: now, updatedAt: nextUpdate(before?.updatedAt, now) } as const;
+  await tx.submission.upsert({ where, update: data, create: { itemId, userId, versionId, ...data }, select: { id: true } });
+  await settleExcuse(tx, { userId, itemId });
+}
+
+const same = (a: object, b: object) => JSON.stringify(a) === JSON.stringify(b);
+
+/** `expected` is the save this one builds on, or null for a new pitch. */
+export async function savePitch(db: Db, who: Who, input: PitchInput, expected: string | null, now: Date): Promise<SaveResult> {
+  const { userId, itemId } = who;
+  return change(db, who, now, async (tx, { pitches, versionId }) => {
+    if (!isOpen(pitches, now)) return closed("Pitches");
+    const saved = await tx.projectPitch.findFirst({ where: { itemId, userId, live: true }, select: PITCH });
+    if ((saved?.updatedAt.toISOString() ?? null) !== expected) {
+      // The answer to an earlier try got lost, and this one says the same.
+      const { id: _id, updatedAt: _at, ...before } = saved ?? { id: null, updatedAt: null };
+      const { title, problem, audience, canDo, solo, lookingFor } = input;
+      return same(before, { title, problem, audience, canDo, solo, lookingFor }) ? null : STALE;
+    }
+    const data = { ...input, updatedAt: nextUpdate(saved?.updatedAt, now) };
+    if (saved) await tx.projectPitch.update({ where: { id: saved.id }, data, select: { id: true } });
+    else await tx.projectPitch.create({ data: { itemId, userId, ...data }, select: { id: true } });
+    await turnIn(tx, who, versionId, now);
+    return null;
+  });
+}
+
+/** Its words go, and votes for it stay as they are. Without a vote of their own the homework isn't turned in anymore. */
+export async function withdrawPitch(db: Db, who: Who, expected: string, now: Date): Promise<SaveResult> {
+  const { userId, itemId } = who;
+  return change(db, who, now, async (tx, { pitches }) => {
+    const saved = await tx.projectPitch.findFirst({ where: { itemId, userId, live: true }, select: { id: true, updatedAt: true } });
+    if (!saved) return null;
+    if (!isOpen(pitches, now)) return closed("Pitches");
+    if (saved.updatedAt.toISOString() !== expected) return STALE;
+    await tx.projectPitch.update({ where: { id: saved.id }, data: { live: null, title: "", problem: "", audience: "", canDo: [], solo: false, lookingFor: "" }, select: { id: true } });
+    if ((await tx.projectVote.count({ where: { itemId, userId } })) === 0) await tx.submission.updateMany({ where: { itemId, userId }, data: { status: "DRAFT", submittedAt: null } });
+    return null;
+  });
+}
+
+export async function saveVote(db: Db, who: Who, input: VoteInput, expected: string | null, now: Date): Promise<SaveResult> {
+  const { place, userId, itemId } = who;
+  const where = { itemId_userId: { itemId, userId } };
+  return change(db, who, now, async (tx, { votes, versionId }) => {
+    if (!isOpen(votes, now)) return closed("Votes");
+    const { pitches, lines } = await onTheList(tx, place, itemId);
+    const hasPitch = (await tx.projectPitch.count({ where: { itemId, userId, live: true } })) > 0;
+    const problem = voteProblem(input, picksOf({ pitches: pitches.filter((pitch) => pitch.userId !== userId), lines }), hasPitch);
+    if (problem) return { status: 422, ...problem };
+    const [first, second] = [toColumns(input.first), toColumns(input.second)];
+    const { reason, teammates, work, credit } = input;
+    const data = { firstPitchId: first.pitchId, firstChoiceId: first.choiceId, secondPitchId: second.pitchId, secondChoiceId: second.choiceId, reason, teammates, work, credit };
+    const saved = await tx.projectVote.findUnique({ where, select: VOTE });
+    if ((saved?.updatedAt.toISOString() ?? null) !== expected) {
+      const { updatedAt: _at, ...before } = saved ?? { updatedAt: null };
+      return same(before, data) ? null : STALE;
+    }
+    const updatedAt = nextUpdate(saved?.updatedAt, now);
+    await tx.projectVote.upsert({ where, update: { ...data, updatedAt }, create: { itemId, userId, ...data, updatedAt }, select: { itemId: true } });
+    await turnIn(tx, who, versionId, now);
+    return null;
+  });
+}

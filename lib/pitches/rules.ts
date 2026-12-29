@@ -1,0 +1,158 @@
+// What fellows can pitch and vote for, and until when. Pure, shared by the pages, the routes and the tests (docs/homework.md).
+
+import { z } from "zod";
+
+export const MAX = { title: 80, problem: 1500, audience: 300, canDo: 200, lookingFor: 300, reason: 300, teammates: 200, about: 300 } as const;
+/** A pitch says this many things that people can do with it. */
+export const THINGS = 3;
+export const MAX_CHOICES = 40;
+
+export const WORK = { FRONT_END: "Front end", BACK_END: "Back end", AI: "AI features" } as const;
+export type Work = keyof typeof WORK;
+export const CREDIT = { YES: "Yes", NO: "No", NOT_SURE: "Not sure yet" } as const;
+export type Credit = keyof typeof CREDIT;
+export const WORKS = Object.keys(WORK) as Work[];
+export const CREDITS = Object.keys(CREDIT) as Credit[];
+
+/** One thing to pick: a pitch, or a line of the section's list. */
+export type Picked = `pitch:${string}` | `choice:${string}`;
+const pick = z.string().regex(/^(pitch|choice):[a-z0-9]{1,40}$/, "Pick something from the list.").transform((value) => value as Picked);
+
+/** The columns a pick is saved in. */
+export const toColumns = (value: Picked | null) => ({ pitchId: value?.startsWith("pitch:") ? value.slice(6) : null, choiceId: value?.startsWith("choice:") ? value.slice(7) : null });
+export const fromColumns = (pitchId: string | null, choiceId: string | null): Picked | null => (pitchId ? `pitch:${pitchId}` : choiceId ? `choice:${choiceId}` : null);
+
+const text = (most: number, needed: string) => z.string().trim().min(1, needed).max(most, `Keep it under ${most} characters.`);
+const maybe = (most: number) => z.string().trim().max(most, `Keep it under ${most} characters.`);
+
+export const pitchSchema = z
+  .strictObject({
+    title: text(MAX.title, "Give it a title."),
+    problem: text(MAX.problem, "Say what the problem is."),
+    audience: text(MAX.audience, "Say who it's for."),
+    canDo: z.array(text(MAX.canDo, `Write ${THINGS} things.`)).length(THINGS, `Write ${THINGS} things.`),
+    solo: z.boolean(),
+    lookingFor: maybe(MAX.lookingFor),
+  })
+  .refine(({ solo, lookingFor }) => solo || lookingFor !== "", { path: ["lookingFor"], message: "Say who you're looking for, or that you want to build it alone." })
+  // Someone who builds it alone isn't looking for anyone, whatever was in the box.
+  .transform((pitch) => (pitch.solo ? { ...pitch, lookingFor: "" } : pitch));
+export type PitchInput = z.output<typeof pitchSchema>;
+
+/** `first` comes after their own pitch, when they have one. The server checks what's needed then (voteProblem). */
+export const voteSchema = z.strictObject({
+  first: pick,
+  second: pick.nullable(),
+  reason: maybe(MAX.reason),
+  teammates: maybe(MAX.teammates),
+  work: z.array(z.enum(["FRONT_END", "BACK_END", "AI"])).min(1, "Pick at least one.").transform((all) => WORKS.filter((one) => all.includes(one))),
+  credit: z.enum(["YES", "NO", "NOT_SURE"], { message: "Pick one." }),
+});
+export type VoteInput = z.output<typeof voteSchema>;
+
+/** What someone wants, the best one first. Their own pitch comes before anything they voted for. */
+export const ranked = (own: Picked | null, vote: { first: Picked | null; second: Picked | null } | null): (Picked | null)[] => (own ? [own, vote?.first ?? null] : [vote?.first ?? null, vote?.second ?? null]);
+
+export type Field = "first" | "second" | "reason";
+/** What's wrong with a vote for someone who can pick from `list`, which doesn't have their own pitch. Null when it's fine. */
+export function voteProblem({ first, second, reason }: { first: Picked; second: Picked | null; reason: string }, list: readonly Picked[], hasPitch: boolean): { field: Field; message: string } | null {
+  if (!list.includes(first)) return { field: "first", message: "That one isn't on the list anymore. Pick another." };
+  if (hasPitch) return second === null ? null : { field: "second", message: "Your pitch is your first choice, so there's only one more to pick." };
+  if (second === null && list.length > 1) return { field: "second", message: "Pick a second choice too." };
+  if (second === first) return { field: "second", message: "Pick two different ones." };
+  if (second !== null && !list.includes(second)) return { field: "second", message: "That one isn't on the list anymore. Pick another." };
+  return reason === "" ? { field: "reason", message: "Say why, in a sentence." } : null;
+}
+
+/** Until when. Null is without an end, because the next class has no date yet. */
+export type Dates = { pitches: Date | null; votes: Date | null };
+/** The section's own dates, or else both when the next class starts. */
+export const datesOf = (set: { pitchesDueAt: Date; votesDueAt: Date } | null | undefined, nextClass: Date | null): Dates => (set ? { pitches: set.pitchesDueAt, votes: set.votesDueAt } : { pitches: nextClass, votes: nextClass });
+export const isOpen = (until: Date | null, now: Date) => until === null || now < until;
+
+/** Whoever needs it for a class first, and whoever doesn't last. Someone who didn't vote didn't say. */
+export const creditOrder = (credit: Credit | null) => (credit === "YES" ? 0 : credit === "NO" ? 2 : 1);
+
+/** Where a new pitch starts: what they wrote about their idea, cut between two words when it's longer than the box. */
+export function startWith(body: string): string {
+  const all = body.trim();
+  if (all.length <= MAX.problem) return all;
+  const cut = all.slice(0, MAX.problem);
+  return cut.slice(0, Math.max(cut.search(/\s\S*$/), MAX.problem / 2)).trimEnd();
+}
+
+// --- What the pages get ----------------------------------------------------------
+
+export type PitchToRead = PitchInput & { id: string; by: string };
+export type Line = { id: string; title: string; about: string };
+
+/** All that a fellow sees. Nothing in it says how others voted. */
+export type PitchPage = {
+  /** ISO dates. `open` is as of when the server answered. */
+  pitches: { until: string | null; open: boolean };
+  votes: { until: string | null; open: boolean };
+  own: (PitchInput & { id: string; updatedAt: string }) | null;
+  vote: { first: Picked | null; second: Picked | null; reason: string; teammates: string; work: Work[]; credit: Credit; updatedAt: string } | null;
+  /** The others' pitches. */
+  others: (PitchToRead & { /** Its writer changed it after this fellow last saved a vote for it. */ changed: boolean })[];
+  lines: Line[];
+  /** For a new pitch, from an earlier exercise. */
+  start: { title: string; body: string } | null;
+};
+
+/** Who picked a line of the list. Only for an instructor. */
+export type PickedBy = { name: string; rank: 1 | 2; /** Not in the section now. */ away: boolean };
+export type ListLine = Line & { hidden: boolean; updatedAt: string; /** Null for a TA. */ pickedBy: PickedBy[] | null };
+
+/** A section's side of it, for its TA and its instructors. */
+export type ProjectsPage = {
+  section: { id: string; name: string; slug: string };
+  mayChange: boolean;
+  item: { title: string; week: number; slug: string; out: boolean } | null;
+  dates: { pitches: string | null; votes: string | null; /** False while both are the next class. */ set: boolean; /** For the boxes, on New York's clock. */ clocks: { pitches: string; votes: string } };
+  lines: ListLine[];
+  pitches: PitchToRead[];
+  /** Other sections with a list, for an instructor while this one is empty. */
+  copyFrom: { id: string; name: string; count: number }[];
+};
+
+const lineId = z.string().min(1).max(40);
+const words = { title: text(MAX.title, "Give it a title."), about: maybe(MAX.about) };
+const clock = z.string().max(20);
+export const listChangeSchema = z.discriminatedUnion("do", [
+  z.strictObject({ do: z.literal("add"), ...words }),
+  z.strictObject({ do: z.literal("edit"), id: lineId, ...words, /** The save it builds on. */ expected: z.iso.datetime() }),
+  z.strictObject({ do: z.literal("hide"), id: lineId, hidden: z.boolean() }),
+  z.strictObject({ do: z.literal("move"), id: lineId, by: z.union([z.literal(-1), z.literal(1)]) }),
+  z.strictObject({ do: z.literal("remove"), id: lineId }),
+  z.strictObject({ do: z.literal("copy"), from: lineId }),
+  z.strictObject({ do: z.literal("dates"), pitches: clock, votes: clock }),
+]);
+export type ListChange = z.output<typeof listChangeSchema>;
+
+/** Why something they picked isn't on the list now. */
+export type Off = "withdrawn" | "hidden" | "away";
+export type PickToRead = { key: Picked; title: string; /** Who pitched it. */ by: string | null; off: Off | null };
+export type PersonsPicks = {
+  userId: string;
+  name: string;
+  /** Null where they picked nothing, or where nothing is left of it. */
+  picks: (PickToRead | null)[];
+  pitched: boolean;
+  vote: { reason: string; teammates: string; work: Work[]; credit: Credit } | null;
+  /** The teams of this track they're on now. */
+  teams: string[];
+};
+export type PicksPage = {
+  section: { id: string; name: string; slug: string };
+  item: { title: string } | null;
+  votesUntil: string | null;
+  votesOpen: boolean;
+  people: PersonsPicks[];
+  totals: (PickToRead & { first: number; second: number })[];
+  teams: { id: string; name: string; members: number }[];
+  /** Where teams are added and changed. */
+  teamsHref: string;
+  /** Where they came from. Null for staff who don't teach it. */
+  listHref: string | null;
+};
