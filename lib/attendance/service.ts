@@ -5,10 +5,10 @@
 import type { Prisma } from "../../generated/prisma/client";
 import { writeAudit } from "../admin/write-audit";
 import type { Db, Tx } from "../auth/store";
-import { stillHere } from "../cohorts/dropped";
+import { notDroppedFrom, stillHere } from "../cohorts/dropped";
 import { canReviewSection, type HomeworkPlace, type HomeworkViewer, type ReviewSection } from "../homework/access";
 import { NO_NAME } from "../profiles/name";
-import { EARLY, isFlag, NO_MARK, openInWords, outcomeOf, type ClassChange, type ClassPerson, type ClassSheet, type Mark, type OwnClass } from "./marks";
+import { EARLY, isFlag, isInClass, NO_MARK, onePerWeek, openInWords, outcomeOf, type ClassChange, type ClassPerson, type ClassSheet, type Mark, type OwnClass } from "./marks";
 
 const MARK = { userId: true, state: true, excused: true, reason: true, cameraOff: true, cameraExcused: true, tookPart: true, ask: true, askReason: true, askedAt: true } satisfies Prisma.AttendanceMarkSelect;
 type MarkRow = Prisma.AttendanceMarkGetPayload<{ select: typeof MARK }>;
@@ -33,16 +33,25 @@ async function classFor(db: Pick<Db, "classSession">, viewer: HomeworkViewer, id
 const fellowsIn = (db: Pick<Tx, "sectionMember">, { id, cohortId }: ClassRow["section"], viewer: HomeworkViewer) =>
   db.sectionMember.findMany({ where: { AND: [{ sectionId: id, role: "FELLOW", OR: [{ userId: null }, { userId: { not: viewer.userId }, user: { status: { not: "CLOSED" } } }] }, stillHere(cohortId)] }, select: { userId: true, githubLogin: true, user: { select: { name: true, githubLogin: true } } } });
 
+/** Who waits for an answer about a class of this section: its fellows, and the ones who are in another section of the track by now. */
+const waitsIn = ({ id, cohortId, semesterId, track }: Pick<ReviewSection, "id" | "cohortId" | "semesterId" | "track">, viewer: HomeworkViewer) =>
+  ({
+    ask: "ASKED",
+    classSession: { sectionId: id },
+    AND: [{ userId: { not: viewer.userId } }, { user: { status: { not: "CLOSED" }, sectionMemberships: { some: { role: "FELLOW", section: { semesterId, track } } }, ...notDroppedFrom(cohortId) } }],
+  }) satisfies Prisma.AttendanceMarkWhereInput;
+
 const covers = (exception: { fromWeek: number; untilWeek: number | null } | undefined, week: number) => exception !== undefined && exception.fromWeek <= week && (exception.untilWeek === null || week <= exception.untilWeek);
 
 async function sheetOf(db: Db, viewer: HomeworkViewer, row: ClassRow, now: Date): Promise<ClassSheet> {
   const { section, week } = row;
-  const [members, marks, exceptions, parts, last] = await Promise.all([
+  const [members, marks, exceptions, parts, last, waiting] = await Promise.all([
     fellowsIn(db, section, viewer),
     db.attendanceMark.findMany({ where: { classSessionId: row.id }, select: MARK }),
     db.attendanceException.findMany({ where: { sectionId: section.id }, select: { userId: true, kind: true, fromWeek: true, untilWeek: true } }),
     db.attendanceMark.findMany({ where: { tookPart: true, classSession: { sectionId: section.id, week: { lt: week } } }, select: { userId: true, classSession: { select: { week: true } } } }),
     db.classSession.aggregate({ where: { sectionId: section.id }, _max: { week: true } }),
+    db.attendanceMark.findMany({ where: { ...waitsIn(section, viewer), classSessionId: row.id }, select: { ...MARK, user: { select: { name: true, githubLogin: true } } } }),
   ]);
   const people = members.flatMap(({ userId, user }): ClassPerson[] => {
     if (userId === null || !user) return [];
@@ -61,6 +70,10 @@ async function sheetOf(db: Db, viewer: HomeworkViewer, row: ClassRow, now: Date)
     open: row.startsAt.getTime() - EARLY <= now.getTime(),
     started: row.startsAt <= now,
     people: people.sort((a, b) => a.name.localeCompare(b.name)),
+    moved: waiting
+      .filter(({ userId }) => !members.some((member) => member.userId === userId))
+      .map(({ user, ...mark }) => ({ userId: mark.userId, name: nameOf(user), mark: toMark(mark) }))
+      .sort((a, b) => a.name.localeCompare(b.name)),
     notHereYet: members.filter(({ userId }) => userId === null).map(({ githubLogin }) => githubLogin).sort(),
     lastWeek: last._max.week ?? week,
   };
@@ -75,14 +88,15 @@ export type ClassInList = { id: string; week: number; startsAt: Date; inPerson: 
 
 /** The classes of a section, in order. Whoever calls it has checked canReviewSection(). */
 export async function listClasses(db: Db, section: Pick<ReviewSection, "id" | "cohortId" | "semesterId" | "track"> & { name: string; slug: string }, viewer: HomeworkViewer): Promise<ClassInList[]> {
-  const [rows, fellows] = await Promise.all([
-    db.classSession.findMany({ where: { sectionId: section.id }, orderBy: { week: "asc" }, select: { id: true, week: true, startsAt: true, inPerson: true, confirmedAt: true, marks: { select: { userId: true, state: true, excused: true, ask: true } } } }),
+  const [rows, fellows, waiting] = await Promise.all([
+    db.classSession.findMany({ where: { sectionId: section.id }, orderBy: { week: "asc" }, select: { id: true, week: true, startsAt: true, inPerson: true, confirmedAt: true, marks: { select: { userId: true, state: true, excused: true } } } }),
     fellowsIn(db, section, viewer),
+    db.attendanceMark.findMany({ where: waitsIn(section, viewer), select: { classSessionId: true } }),
   ]);
   const here = new Set(fellows.map(({ userId }) => userId));
   return rows.map(({ id, week, startsAt, inPerson, confirmedAt, marks: all }) => {
     const marks = all.filter(({ userId }) => here.has(userId));
-    return { id, week, startsAt, inPerson, confirmed: confirmedAt !== null, marked: marks.some(({ state }) => state !== null), asked: marks.filter(({ ask }) => ask === "ASKED").length, excusedAhead: marks.filter(({ state, excused }) => state === null && excused === true).length };
+    return { id, week, startsAt, inPerson, confirmed: confirmedAt !== null, marked: marks.some(({ state }) => state !== null), asked: waiting.filter(({ classSessionId }) => classSessionId === id).length, excusedAhead: marks.filter(({ state, excused }) => state === null && excused === true).length };
   });
 }
 
@@ -92,7 +106,7 @@ export async function askedIn(db: Db, viewer: HomeworkViewer): Promise<number> {
   if (mine.length === 0) return 0;
   const sections = await db.section.findMany({ where: { OR: mine.map(({ semesterId, track }) => ({ semesterId, track })) }, select: { id: true, semesterId: true, track: true, cohortId: true } });
   const answers = sections.filter((section) => canReviewSection(viewer, section));
-  const counts = await Promise.all(answers.map(({ id, cohortId }) => db.attendanceMark.count({ where: { ask: "ASKED", userId: { not: viewer.userId }, classSession: { sectionId: id }, user: { status: { not: "CLOSED" }, sectionMemberships: { some: { sectionId: id, role: "FELLOW" } }, cohortMemberships: { none: { cohortId, droppedAt: { not: null } } } } } })));
+  const counts = await Promise.all(answers.map((section) => db.attendanceMark.count({ where: waitsIn(section, viewer) })));
   return counts.reduce((sum, count) => sum + count, 0);
 }
 
@@ -141,6 +155,16 @@ async function save(tx: Tx, viewer: HomeworkViewer, row: ClassRow, change: Class
       if (open) return no(open);
       // Whoever said ahead that they can't come, and didn't.
       await tx.attendanceMark.updateMany({ where: { classSessionId: row.id, userId: { in: here }, state: null, excused: true }, data: { state: "ABSENT" } });
+      for (const one of marks) {
+        const mark = toMark(one);
+        const data = {
+          // Nobody has to answer for what doesn't count against them, or keep what they wrote about it.
+          ...(mark.ask && mark.ask.status !== "APPROVED" && !isFlag(outcomeOf(mark, row.inPerson)) ? { ask: null, askReason: "", askedAt: null } : {}),
+          // They came after all.
+          ...(isInClass(mark) ? { excused: null, reason: "" } : {}),
+        };
+        if (Object.keys(data).length > 0) await put(one.userId, data);
+      }
       await tx.classSession.update({ where: { id: row.id }, data: { confirmedAt: now, confirmedById: viewer.userId } });
       await audit("attendance.confirmed", null, { inPerson: row.inPerson });
       return null;
@@ -163,7 +187,8 @@ async function save(tx: Tx, viewer: HomeworkViewer, row: ClassRow, change: Class
   }
 
   const { userId } = change;
-  if (!here.includes(userId)) return no("They aren't in this class anymore.");
+  const moved = change.do === "answer" && !here.includes(userId) && (await tx.attendanceMark.count({ where: { ...waitsIn(section, viewer), classSessionId: row.id, userId } })) > 0;
+  if (!here.includes(userId) && !moved) return no("They aren't in this class anymore.");
   const mark = toMark((await tx.attendanceMark.findUnique({ where: { classSessionId_userId: { classSessionId: row.id, userId } }, select: MARK })) ?? undefined);
   switch (change.do) {
     case "mark":
@@ -209,8 +234,10 @@ async function save(tx: Tx, viewer: HomeworkViewer, row: ClassRow, change: Class
       return null;
     }
     case "answer": {
-      if (!mark.ask || mark.ask.at !== change.askedAt) return no("They asked again or took it back since you opened this. Look again first.");
-      const camera = mark.state !== "ABSENT";
+      if (mark.ask?.status !== "ASKED" || mark.ask.at !== change.askedAt) return no("Someone answered it, or they asked again or took it back since you opened this. Look again first.");
+      const outcome = outcomeOf(mark, row.inPerson);
+      if (!isFlag(outcome)) return no("This doesn't count against them anymore, so there's nothing to answer.");
+      const camera = outcome === "camera-unexcused";
       const excused = camera ? { cameraExcused: change.approve } : { excused: change.approve };
       await put(userId, { ...excused, ask: change.approve ? "APPROVED" : "DECLINED", ...(change.approve ? { askReason: "" } : {}) });
       await audit(change.approve ? "attendance.excused" : "attendance.unexcused", { userId }, { about: camera ? "camera" : "class", asked: true });
@@ -219,10 +246,8 @@ async function save(tx: Tx, viewer: HomeworkViewer, row: ClassRow, change: Class
   }
 }
 
-/** What picking "Excused" or "Unexcused" by hand does to a request that waits. */
-const settled = ({ ask }: Mark, excused: boolean | null) => (ask?.status !== "ASKED" || excused === null ? {} : excused ? ({ ask: "APPROVED", askReason: "" } as const) : ({ ask: "DECLINED" } as const));
-
-type Of = Pick<HomeworkPlace, "semesterId" | "track">;
+/** What picking "Excused" or "Unexcused" by hand does to a request. */
+const settled = ({ ask }: Mark, excused: boolean | null) => (ask === null || excused === null ? {} : excused ? ({ ask: "APPROVED", askReason: "" } as const) : ask.status === "ASKED" ? ({ ask: "DECLINED" } as const) : {});
 
 /** The classes of a fellow's section, and the ones they were marked in before they moved here. */
 export async function loadOwnClasses(db: Db, userId: string, place: HomeworkPlace): Promise<OwnClass[]> {
@@ -231,18 +256,20 @@ export async function loadOwnClasses(db: Db, userId: string, place: HomeworkPlac
     orderBy: [{ week: "asc" }, { startsAt: "asc" }],
     select: { id: true, week: true, startsAt: true, inPerson: true, confirmedAt: true, sectionId: true, marks: { where: { userId }, select: MARK } },
   });
-  // One class a week: the one they were marked in, over the one of a section they weren't in yet.
-  const best = new Map<number, (typeof rows)[number]>();
-  for (const row of rows) {
-    const there = best.get(row.week);
-    const counts = (one: typeof row) => (one.confirmedAt !== null && one.marks.length > 0 ? 2 : 0) + (one.sectionId === place.sectionId ? 1 : 0);
-    if (!there || counts(row) > counts(there)) best.set(row.week, row);
-  }
-  return [...best.values()].map(({ id, week, startsAt, inPerson, confirmedAt, marks }) => {
+  const all = rows.map(({ marks, ...row }) => {
     const mark = toMark(marks[0]);
-    const outcome = confirmedAt ? outcomeOf(mark, inPerson) : null;
-    return { id, week, startsAt, inPerson, outcome, excusedAhead: !confirmedAt && mark.state !== "HERE" && mark.state !== "LATE" && mark.excused === true, reason: mark.excused ? mark.reason : "", ask: mark.ask };
+    return { ...row, mark, outcome: row.confirmedAt ? outcomeOf(mark, row.inPerson) : null };
   });
+  return onePerWeek(all, place.sectionId).map(({ id, week, startsAt, inPerson, confirmedAt, mark, outcome }) => ({
+    id,
+    week,
+    startsAt,
+    inPerson,
+    outcome,
+    excusedAhead: !confirmedAt && mark.state !== "HERE" && mark.state !== "LATE" && mark.excused === true,
+    reason: mark.excused ? mark.reason : "",
+    ask: mark.ask,
+  }));
 }
 
 /** A fellow asks afterwards, or takes it back with null. Only about something that counts against them, in a class that's confirmed. */
@@ -250,7 +277,8 @@ export async function askAboutClass(db: Db, { userId, place }: { userId: string;
   return db.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT id FROM class_sessions WHERE id = ${id} FOR UPDATE`;
     const row = await tx.classSession.findFirst({ where: { id, section: { semesterId: place.semesterId, track: place.track } }, select: { inPerson: true, confirmedAt: true, marks: { where: { userId }, select: MARK } } });
-    if (!row?.confirmedAt || !row.marks[0]) return "missing";
+    // What they wrote is theirs to take back, also while someone changes the marks.
+    if (!row?.marks[0] || (row.confirmedAt === null && reason !== null)) return "missing";
     const mark = toMark(row.marks[0]);
     const where = { classSessionId_userId: { classSessionId: id, userId } };
     if (reason === null) {
@@ -265,18 +293,18 @@ export async function askAboutClass(db: Db, { userId, place }: { userId: string;
 
 export type ClassOutcome = { week: number; outcome: NonNullable<ReturnType<typeof outcomeOf>> };
 
-/** How the confirmed classes of a semester went for these fellows, for whoever decides about their level. It has no reasons and nothing about speaking. */
-export async function loadOutcomes(db: Db, userIds: readonly string[], { semesterId, track }: Of): Promise<Map<string, ClassOutcome[]>> {
+/** How the confirmed classes of a semester went for these fellows of a section, for whoever decides about their level: the same ones that they see themselves. It has no reasons and nothing about speaking. */
+export async function loadOutcomes(db: Db, userIds: readonly string[], { semesterId, track, sectionId }: Pick<HomeworkPlace, "semesterId" | "track" | "sectionId">): Promise<Map<string, ClassOutcome[]>> {
   if (userIds.length === 0) return new Map();
   const rows = await db.attendanceMark.findMany({
     where: { userId: { in: [...userIds] }, classSession: { confirmedAt: { not: null }, section: { semesterId, track } } },
-    orderBy: { classSession: { week: "asc" } },
-    select: { userId: true, state: true, excused: true, cameraOff: true, cameraExcused: true, classSession: { select: { week: true, inPerson: true } } },
+    orderBy: [{ classSession: { week: "asc" } }, { classSession: { startsAt: "asc" } }],
+    select: { userId: true, state: true, excused: true, cameraOff: true, cameraExcused: true, classSession: { select: { week: true, inPerson: true, sectionId: true } } },
   });
-  const found = new Map<string, ClassOutcome[]>();
+  const found = new Map<string, (ClassOutcome & { sectionId: string })[]>();
   for (const { userId, classSession, ...row } of rows) {
     const outcome = outcomeOf({ ...NO_MARK, ...row }, classSession.inPerson);
-    if (outcome) found.set(userId, [...(found.get(userId) ?? []), { week: classSession.week, outcome }]);
+    if (outcome) found.set(userId, [...(found.get(userId) ?? []), { week: classSession.week, outcome, sectionId: classSession.sectionId }]);
   }
-  return found;
+  return new Map([...found].map(([userId, classes]) => [userId, onePerWeek(classes, sectionId).map(({ week, outcome }) => ({ week, outcome }))]));
 }

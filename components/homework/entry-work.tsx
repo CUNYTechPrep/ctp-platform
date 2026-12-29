@@ -3,6 +3,7 @@
 import { Check, Lock } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
+import { AppLink } from "@/components/ctp/app-link";
 import { AddSession } from "@/components/homework/add-session";
 import type { ChatToPick } from "@/components/homework/pick-turns";
 import { ProgressBadge } from "@/components/homework/progress-badge";
@@ -43,7 +44,7 @@ function Homework({ item, claims, onUse }: { item: WorkItem; claims: Claims; onU
       <div className="flex min-w-0 flex-wrap items-start justify-between gap-2">
         <div className="min-w-0 flex-1 basis-40">
           <p className="text-sm text-muted-foreground">{KIND[item.kind].label}</p>
-          <p className="font-medium break-words">{item.title}</p>
+          <p className="font-medium break-words">{item.href ? <AppLink href={item.href} className="text-link underline underline-offset-4">{item.title}</AppLink> : item.title}</p>
         </div>
         {link ? (
           <Button type="button" size="sm" variant="outline" aria-expanded={open} aria-label={`Use ${item.title}`} onClick={() => setOpen(!open)}>

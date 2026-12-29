@@ -192,13 +192,17 @@ Every section of every track has it, at `/teaching/attendance`. The rules are in
 
 - **Who:** the section's own TA and the instructors of its track (`canReviewSection`). Another section's TA gets a 404. Nobody marks themselves
 - **Marking** opens an hour before class. Excuses ahead can be set any time before
-- **Excused or Unexcused** is always someone's choice. `excused: null` means nobody chose yet, and a class with one of those can't be confirmed
+- **Excused or Unexcused** is always someone's choice. `excused: null` means nobody chose yet, and a class with one of those can't be confirmed. For a
+  fellow who changed sections before anyone chose, it counts for nothing (`outcomeOf`)
+- **One class a week** counts for a fellow who changed sections (`onePerWeek`), the same on their own page and for the list of who's ready
+- **A request to be excused** can be answered while it counts against the fellow, also after they changed sections. Confirming the class closes the
+  ones that don't count anymore and deletes what was written, with the reason of an absence for someone who came after all
 - **Only a confirmed class counts** (`class_sessions.confirmedAt`). Until then it reads "Not marked yet" and holds nobody back. After that the marks are locked until **Change the marks**
 - **What holds a promotion back** is an unexcused absence or camera in the last sprint that's over (`lib/badges/ready.ts`). Late to class doesn't. `lib/badges/waiting.ts` tells the fellow, from the same rules
 - **In person** there are no cameras. The JSON file of the sections can say `"inPerson": true` for a class, and the page can change it
 - **A new file** that leaves out a class with marks keeps that class
 - **Speaking** is for calling on people, and is in nothing that a fellow or staff can open. The wheel gets first names only
-- **The audit log** has who confirmed a class, opened it again, and excused someone or not. It has no reasons, and nothing about speaking
+- **The audit log** has who confirmed a class, opened it again, and excused someone or not, on every track. It has no reasons, and nothing about speaking
 - There's no Zoom part, and nothing goes to or comes from a spreadsheet
 
 Why: [the record](adr/2026-12-29-a-class-counts-once-its-confirmed.md).
@@ -424,7 +428,8 @@ claim, they say what they did and what's next, and they can leave that out, so
 turning in only stops for a missing sentence or a broken link. The platform counts
 nothing and promotes nobody. It has no hints and no interviewer, so it's one
 `problem.md` a week with `hints: false`. It's turned in like everything else, as one
-item with all four there, and who helped them. Nobody grades it. A fellow and whoever
+item with all four there, and who helped them. Their TAs, instructors
+and the staff of their track decide whether each part counts as evidence. A fellow and whoever
 reviews them see the entries from other weeks under each one.
 
 ### The entry page

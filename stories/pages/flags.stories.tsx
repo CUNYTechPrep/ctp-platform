@@ -61,6 +61,8 @@ export const TurnOff: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByText("17 of 94 people")).toBeVisible();
+    const checks = within(canvas.getByRole("region", { name: "Checks each day" }));
+    for (const part of ["On", "Off"]) await expect(checks.getAllByText(part)[0]).toBeVisible();
     await expect(canvas.getByText("Fellow, 5% → Fellow, 25%", { selector: "li" })).toBeVisible();
     await userEvent.click(canvas.getByRole("button", { name: "Turn off events_waitlist" }));
     await waitFor(() => expect(routerMock.refresh).toHaveBeenCalled());
@@ -122,17 +124,28 @@ export const TheirChangeShowsUp: Story = {
   },
 };
 
+/** In the code, and nobody has changed it on this site yet. */
+export const NobodySetItYet: Story = {
+  args: { overview: { ...overview, flags: [{ ...overview.flags[1]!, updatedAt: null }] } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText("Not yet")).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Turn on showcase_new_layout" }));
+    await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Turn on" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await expect(bodies()).toEqual([["PUT", { key: "showcase_new_layout", percent: 10, roles: [], seen: null }]]);
+  },
+};
+
 /** It can't be closed while it's sending, so what comes back never closes another one. */
-export const AddOneSlowly: Story = {
+export const Slowly: Story = {
   play: async ({ canvasElement }) => {
     let answer: (response: Response) => void = () => {};
     request.mockImplementation(() => new Promise((resolve) => (answer = resolve)));
-    await userEvent.click(within(canvasElement).getByRole("button", { name: "Add a flag" }));
+    await userEvent.click(within(canvasElement).getByRole("button", { name: "Turn on showcase_new_layout" }));
     const dialog = within(await screen.findByRole("dialog"));
-    await userEvent.type(dialog.getByLabelText("Name"), "teams_chat");
-    await userEvent.type(dialog.getByLabelText("What it turns on"), "A chat for each team.");
-    await userEvent.click(dialog.getByRole("button", { name: "Add" }));
-    await expect(await dialog.findByRole("button", { name: "Adding…" })).toBeDisabled();
+    await userEvent.click(dialog.getByRole("button", { name: "Turn on" }));
+    await expect(await dialog.findByRole("button", { name: "Saving…" })).toBeDisabled();
     await expect(dialog.getByRole("button", { name: "Cancel" })).toBeDisabled();
     await userEvent.keyboard("{Escape}");
     await expect(screen.getByRole("dialog")).toBeVisible();
@@ -141,16 +154,11 @@ export const AddOneSlowly: Story = {
   },
 };
 
-export const AddOne: Story = {
+/** The live site starts without any. */
+export const None: Story = {
   args: { overview: { ...overview, flags: [] } },
   play: async ({ canvasElement }) => {
-    await userEvent.click(within(canvasElement).getByRole("button", { name: "Add a flag" }));
-    const dialog = within(await screen.findByRole("dialog"));
-    await userEvent.type(dialog.getByLabelText("Name"), "teams_chat");
-    await userEvent.type(dialog.getByLabelText("What it turns on"), "A chat for each team.");
-    await userEvent.click(dialog.getByRole("button", { name: "Add" }));
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    await expect(bodies()).toEqual([["POST", { key: "teams_chat", description: "A chat for each team." }]]);
+    await expect(within(canvasElement).getByText("There are no flags yet.")).toBeVisible();
   },
 };
 
@@ -162,7 +170,7 @@ export const AsAFellow: Story = {
     await expect(within(canvas.getByRole("article", { name: "events_waitlist" })).queryByRole("button", { name: /Turn|Change/ })).toBeNull();
     await expect(canvas.getByText("Protected code uses this one, so only CTP's staff can change it.")).toBeVisible();
     await expect(canvas.getByRole("button", { name: "Turn on showcase_new_layout" })).toBeEnabled();
-    await expect(canvas.getByRole("button", { name: "Add a flag" })).toBeEnabled();
+    await expect(canvas.getByText(/A new flag comes in with the PR that uses it\./)).toBeVisible();
   },
 };
 
@@ -182,7 +190,7 @@ export const OnlyLooking: Story = {
   args: { access: "none", overview: { ...overview, counts: "off" } },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.queryByRole("button", { name: /Turn|Add|Change/ })).toBeNull();
+    await expect(canvas.queryByRole("button", { name: /Turn|Change|Start/ })).toBeNull();
     await expect(canvas.getAllByText("Not connected to Cloudflare here.")).toHaveLength(2);
   },
 };
