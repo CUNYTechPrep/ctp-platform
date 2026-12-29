@@ -38,6 +38,17 @@ const languageExtensions: Record<RunnerLanguage, Extension> = {
   python: [python(), indentUnit.of("    ")],
 };
 
+/** CodeMirror scrolls by itself, and doesn't know when a note covers the bottom of the page (save-note.tsx). */
+function keepClear(view: EditorView) {
+  const covered = parseFloat(document.documentElement.style.scrollPaddingBottom);
+  if (!covered || !view.hasFocus) return;
+  // After its own scrolling, which waits for the next frame too.
+  requestAnimationFrame(() => {
+    const over = (view.coordsAtPos(view.state.selection.main.head)?.bottom ?? 0) - (window.innerHeight - covered);
+    if (over > 0) window.scrollBy(0, over);
+  });
+}
+
 /** Turning it in late closes the box while it's open, so this part can change. */
 const canType = new Compartment();
 
@@ -92,6 +103,7 @@ export function CodeEditor({ initialDrafts, language, onLanguageChange, onChange
           EditorView.contentAttributes.of({ tabindex: "0", "aria-labelledby": labelId, "aria-describedby": helpId }),
           EditorView.updateListener.of((update) => {
             if (update.docChanged) changed.current?.(update.state.doc.toString(), forLanguage);
+            if (update.docChanged || update.selectionSet) keepClear(update.view);
           }),
         ],
       });

@@ -29,6 +29,7 @@ import { emailFailureRefusal } from "./messages";
 import { normalizeLogin, REFUSAL_MESSAGES } from "./policy";
 import { isRole } from "../roles";
 import { safeNextPath } from "./redirect";
+import { lastEnd, SESSION_DAYS } from "./session-length";
 import { signInLinkUrl } from "./sign-in-link";
 import { fallbackRateStore, type KeyValueStore } from "./rate-limit";
 import { type Db } from "./store";
@@ -137,7 +138,7 @@ export function createAuth(options: CreateAuthOptions) {
     ...(options.openedAtAnyAddress ? { trustedOrigins: (request?: Request) => (request ? [new URL(request.url).origin] : []) } : {}),
     database: prismaAdapter(withEmails(db), { provider: "postgresql" }),
     socialProviders: github,
-    session: { expiresIn: (options.endsAfterHours ?? 7 * 24) * 60 * 60, disableSessionRefresh: options.endsAfterHours !== undefined },
+    session: { expiresIn: (options.endsAfterHours ?? SESSION_DAYS * 24) * 60 * 60, disableSessionRefresh: options.endsAfterHours !== undefined },
     plugins: [
       // Runs before our hooks, so a request without the check counts toward no limit.
       ...(config.turnstile ? [captcha({ provider: "cloudflare-turnstile", secretKey: config.turnstile.secretKey, endpoints: ["/sign-in/magic-link"] })] : []),
@@ -235,12 +236,14 @@ export function createAuth(options: CreateAuthOptions) {
         },
         update: {
           // Each visit moves a session's end date. Not for an account without a
-          // role: a session it still has ends on the date it already had.
+          // role: a session it still has ends on the date it already had. And never past a month after signing in.
           before: async (data, ctx) => {
             const current = ctx?.context.session;
             const role: unknown = current?.user.role;
-            if (!current || !data.expiresAt || (typeof role === "string" && isRole(role))) return undefined;
-            return { data: { ...data, expiresAt: current.session.expiresAt } };
+            if (!current || !data.expiresAt) return undefined;
+            if (typeof role !== "string" || !isRole(role)) return { data: { ...data, expiresAt: current.session.expiresAt } };
+            const last = lastEnd(new Date(current.session.createdAt));
+            return new Date(data.expiresAt) > last ? { data: { ...data, expiresAt: last } } : undefined;
           },
         },
       },

@@ -16,6 +16,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { authClient } from "@/lib/auth/client";
+import { leaveWithoutAsking, maySignOut } from "@/lib/homework/ask-before-leaving";
 import type { Role } from "@/lib/roles";
 import { isOnStaff } from "@/lib/permissions";
 
@@ -40,11 +41,14 @@ export function UserMenu({
   const [signOutError, setSignOutError] = useState<string | null>(null);
 
   async function signOut() {
+    // Before, because nothing can be saved after.
+    if (!maySignOut()) return;
     setSigningOut(true);
     setSignOutError(null);
     try {
       const { error } = await authClient.signOut();
       if (!error) {
+        leaveWithoutAsking();
         window.location.assign("/");
         return;
       }

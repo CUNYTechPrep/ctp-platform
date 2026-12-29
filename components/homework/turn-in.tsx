@@ -1,7 +1,7 @@
 "use client";
 
 import { CircleCheck } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
 import { ExcuseBox, type AskExcuse } from "@/components/homework/excuse-box";
 import { Button } from "@/components/ui/button";
@@ -25,15 +25,26 @@ export type TurnInView = {
 /** Says what is wrong, or null when it's turned in. */
 export type TurnIn = () => Promise<string | null>;
 
-export function TurnInBox({ view, onTurnIn, onAskExcuse }: { view: TurnInView; onTurnIn: TurnIn; onAskExcuse: AskExcuse }) {
+export function TurnInBox({ view, blanks = [], onTurnIn, onAskExcuse }: { view: TurnInView; /** The numbers of the questions without an answer. */ blanks?: number[]; onTurnIn: TurnIn; onAskExcuse: AskExcuse }) {
   const [confirming, setConfirming] = useState(false);
   const [sending, setSending] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const { turnedIn, due, pastDue, tick, excuse, quiz = false } = view;
 
+  const id = useId();
+  const pressed = useRef(false);
+  const done = useRef<HTMLParagraphElement>(null);
+  // The button they pressed is gone then, and a screen reader reads what has the focus.
+  useEffect(() => {
+    if (!turnedIn || !pressed.current) return;
+    pressed.current = false;
+    if (document.activeElement === document.body) done.current?.focus();
+  }, [turnedIn]);
+
   const excused = excuse?.status === "APPROVED";
 
   async function send() {
+    pressed.current = true;
     setSending(true);
     setProblem(await onTurnIn());
     setSending(false);
@@ -42,7 +53,7 @@ export function TurnInBox({ view, onTurnIn, onAskExcuse }: { view: TurnInView; o
 
   if (turnedIn) {
     return (
-      <p role="status" className="flex items-start gap-2">
+      <p ref={done} role="status" tabIndex={-1} className="flex items-start gap-2 outline-none">
         <CircleCheck className="mt-0.5 size-5 shrink-0 text-success" aria-hidden="true" />
         <span>
           Turned in {turnedIn}. {pastDue ? "It can't change anymore." : quiz ? "You can keep changing it until your instructor closes the quiz." : tick ? "" : due ? `You can keep changing it until ${due}, and your changes count.` : "You can keep changing it, and your changes count."}
@@ -53,9 +64,16 @@ export function TurnInBox({ view, onTurnIn, onAskExcuse }: { view: TurnInView; o
   return (
     <div className="grid gap-4">
       <div className="grid gap-2">
-        <Button className="w-fit" disabled={sending} onClick={pastDue && !tick ? () => setConfirming(true) : send}>
-          {sending ? "Turning in…" : tick ? "I did this" : "Turn in"}
-        </Button>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <Button className="w-fit" disabled={sending} aria-describedby={blanks.length > 0 ? id : undefined} onClick={pastDue && !tick ? () => setConfirming(true) : send}>
+            {sending ? "Turning in…" : tick ? "I did this" : "Turn in"}
+          </Button>
+          {blanks.length > 0 && (
+            <p id={id} className="min-w-0 text-sm">
+              No answer yet: {blanks.join(", ")}
+            </p>
+          )}
+        </div>
         <p className="text-sm text-muted-foreground">{pastDue ? (excused ? "It won't be marked late, because you're excused." : "It's past due, so it'll be marked late.") : tick || !due ? "" : `You can keep changing it until ${due}.`}</p>
         {problem && (
           <p role="alert" className="text-sm text-destructive">

@@ -11,7 +11,7 @@ const meta = {
   title: "CTP/QuotaGraph",
   component: QuotaGraph,
   args: {
-    name: "Claude Code",
+    name: "Coding",
     quota: quotaOf({ ...month, used: 3, now: day(16) }),
     amount: (value: number) => `$${value.toFixed(2)}`,
     moment: (date: Date) => date.toLocaleDateString("en-US", { timeZone: "UTC", month: "short", day: "numeric" }),

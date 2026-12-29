@@ -12,7 +12,7 @@ import { logError } from "../observability/log";
 
 const MONTHS_BEFORE = 3;
 
-export type MonthSoFar = { state: "ok"; /** What the tokens cost, in dollars. */ usd: number; /** With what was read from the cache. */ tokensIn: number; tokensOut: number } | { state: "unavailable" };
+export type MonthSoFar = { state: "ok"; /** What the tokens cost, in dollars. */ usd: number; /** With what was read from the cache. Null when the router has the cost only. */ tokensIn: number | null; tokensOut: number | null } | { state: "unavailable" };
 export type FinishedMonth = { /** Like 2027-02. */ month: string } & (
   | { state: "ok"; /** With what was read from the cache. */ tokensIn: number; tokensOut: number }
   /** It has the cost only. */
@@ -22,9 +22,9 @@ export type FinishedMonth = { /** Like 2027-02. */ month: string } & (
 const DAY_MS = 24 * 60 * 60 * 1000;
 const dayOf = (date: Date) => date.toISOString().slice(0, 10);
 
-const tokens = z.number().nonnegative().default(0);
+const tokens = z.number().nonnegative().nullish().transform((count) => count ?? null);
 // Only the usage database can filter by account. Another source would have what every account spent.
-const reportSchema = z.object({ source: z.literal("d1"), since: z.iso.date().nullable(), total: z.object({ est_usd: z.number().nonnegative(), tokens_in: tokens, tokens_out: tokens }) });
+const reportSchema = z.object({ source: z.literal("d1"), since: z.iso.date().nullable(), total: z.object({ est_usd: z.number().nonnegative(), tokens_in: tokens, tokens_out: tokens }), rows: z.array(z.object({ backend: z.string().optional() })).default([]) });
 type Report = z.infer<typeof reportSchema>;
 
 async function readReport(router: Router | null, backend: string, from: string, to: string, fetcher: typeof fetch): Promise<Report | null> {
@@ -36,7 +36,9 @@ async function readReport(router: Router | null, backend: string, from: string, 
       await response.body?.cancel().catch(() => {});
       throw new Error(`status ${response.status}`);
     }
-    return reportSchema.parse(await response.json());
+    const report = reportSchema.parse(await response.json());
+    if (report.rows.some((row) => row.backend !== undefined && row.backend !== backend)) throw new Error("not the account we asked for");
+    return report;
   } catch {
     logError("router.account_usage.no_answer");
     return null;
@@ -65,7 +67,8 @@ export async function loadMonths(router: Router | null, { backend, since, now }:
       const month = from.slice(0, 7);
       const { est_usd, tokens_in, tokens_out } = report.total;
       // An older month can have only what it cost.
-      return [tokens_in + tokens_out === 0 && est_usd > 0 ? { month, state: "no-tokens" } : { month, state: "ok", tokensIn: tokens_in, tokensOut: tokens_out }];
+      const [tokensIn, tokensOut] = [tokens_in ?? 0, tokens_out ?? 0];
+      return [tokensIn + tokensOut === 0 && est_usd > 0 ? { month, state: "no-tokens" } : { month, state: "ok", tokensIn, tokensOut }];
     }),
   );
   return months.some((month) => month === null) ? null : months.flatMap((month) => month ?? []);

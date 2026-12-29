@@ -9,13 +9,13 @@ Open issues from the templates (**New issue**):
 
 | Template | For | Label |
 | --- | --- | --- |
-| Feature | A user story with acceptance criteria, from the staff stakeholder's requirements | `type: feature` |
+| Feature | A user story with acceptance criteria, from the staff wishlist | `type: feature` |
 | Bug | Something that doesn't work, with steps, using fake people only | `type: bug` |
 | Data question | An analysis of the platform's data, with the views it uses and a privacy check | `type: data` |
 | Experiment proposal | An experiment's hypothesis, variants, metric, size and approval ([experiments.md](experiments.md)) | `type: experiment` |
 
-The team writes its own issues: the TPM gets the requirements from the staff
-stakeholder, and the team breaks them down together.
+The team writes its own issues: staff give a wishlist for the module, and the team
+breaks it down together. The TPM brings questions about it to the platform owner.
 
 ## Labels
 

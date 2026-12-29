@@ -15,7 +15,7 @@ some roles or a share of people, without a deploy.
 ## Decision
 
 - Experiments are defined in `lib/experiments/registry.ts`, so each one goes
-  through a PR reviewed by its staff stakeholder and the Platform rotation. A
+  through a PR that the platform owner approves and the Platform rotation reviews. A
   definition has variants with weights and optional settings, a holdout share,
   a traffic share for ramping, eligible roles, a status and an optional window.
 - Assignment is decided by hashing the unit id with the experiment's salt, then

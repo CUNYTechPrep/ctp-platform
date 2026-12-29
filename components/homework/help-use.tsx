@@ -63,7 +63,7 @@ export function HelpUseSection({ use: { own, limits, tokens, voice, code, models
       {code !== null && (
         <div className="grid min-w-0 gap-3">
           <div>
-            <h3 className="font-heading text-base font-semibold">Claude Code this month</h3>
+            <h3 className="font-heading text-base font-semibold">Coding this month</h3>
             {months.length === 0 && <p className="text-sm text-muted-foreground">These numbers aren&apos;t available right now. The key still works.</p>}
           </div>
           {months.length > 0 && (
@@ -80,7 +80,7 @@ export function HelpUseSection({ use: { own, limits, tokens, voice, code, models
           ))}
           {months.map(({ key: { id, name, prompt } }) => <PromptLine key={id} prompt={prompt} name={months.length > 1 ? name : undefined} />)}
           {months.map(({ key: { id, name, parts } }) => {
-            // The graph above is Claude Code.
+            // The graph above is coding.
             const others = parts?.filter((part) => part.name !== "code") ?? [];
             return others.length > 0 && <KeyLimits key={id} parts={others} label={`Other limits of key ${name}`} />;
           })}

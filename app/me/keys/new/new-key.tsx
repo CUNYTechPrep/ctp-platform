@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 
 import { AmountBox, amountProblem } from "@/app/admin/tokens/amount-box";
+import { useAskBeforeLeaving } from "@/components/ctp/use-ask-before-leaving";
 import { WhyBox } from "@/components/ctp/why-box";
 import { firstPicks, ModelPicks } from "@/components/ctp/model-picks";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -19,7 +20,6 @@ import { ENVIRONMENT_LABELS, KEY_NAME_MAX, type KeyEnvironment } from "@/lib/ai/
 import { LIMIT_NAMES, limitAmount, partsOf, PERIODS, type RouterLimit } from "@/lib/ai/limit-names";
 import type { NewKeyPage } from "@/lib/ai/own-keys";
 import { copyText } from "@/lib/copy-text";
-import { askBeforeLeaving } from "@/lib/homework/ask-before-leaving";
 
 const MAKING = "Your key is being made, and you only see it here. Leave anyway?";
 const LEAVING = "You won't see this key again. Leave without saving it?";
@@ -31,29 +31,12 @@ const LIMITS = {
 };
 const usual = ({ value, unit, period }: RouterLimit) => (value === null ? "no limit" : value === 0 ? "turned off" : `${limitAmount(value, unit)} ${PERIODS[period]}`);
 
-/** Asks before they leave this page, for as long as `losing` says so. The question for closing the tab is the browser's own. */
-export function useAskBeforeLeaving(losing: () => boolean, question: string) {
-  const now = useRef(losing);
-  useEffect(() => {
-    now.current = losing;
-  });
-  useEffect(() => {
-    const onLeave = (event: BeforeUnloadEvent) => {
-      if (now.current()) event.preventDefault();
-    };
-    const stopAsking = askBeforeLeaving(() => now.current(), undefined, question);
-    window.addEventListener("beforeunload", onLeave);
-    return () => {
-      stopAsking();
-      window.removeEventListener("beforeunload", onLeave);
-    };
-  }, [question]);
-}
-
+/** The router's, from the server's settings. Null when it isn't set here. */
+export type Address = { address: string | null };
 export type Made = { value: string; name: string; expires: string | null };
 
 /** A form for one new key, and then the key itself, once. It's only in this page's memory, and gone when they leave. */
-export function NewKey({ team, may, mixes, canShare, own, lastDay }: NewKeyPage & { /** When a new one stops. Null for one without a last day. */ lastDay: string | null }) {
+export function NewKey({ team, may, mixes, canShare, own, lastDay, address }: NewKeyPage & Address & { /** When a new one stops. Null for one without a last day. */ lastDay: string | null }) {
   const [name, setName] = useState("");
   const [models, setModels] = useState(() => firstPicks(may));
   const [environment, setEnvironment] = useState<KeyEnvironment | null>(null);
@@ -95,7 +78,7 @@ export function NewKey({ team, may, mixes, canShare, own, lastDay }: NewKeyPage 
     }
   }
 
-  if (made) return <ShownKey made={made} team={team?.name ?? null} />;
+  if (made) return <ShownKey made={made} team={team?.name ?? null} models={models} address={address} />;
   return (
     <section aria-labelledby={`${id}-title`} className="grid max-w-xl gap-6">
       <div>
@@ -152,7 +135,7 @@ export function Choice<Value extends string>({ label, options, value, onPick, bu
 }
 
 /** The key, until they say that they saved it. Leaving in any other way asks first. */
-export function ShownKey({ made: { value, name, expires }, team }: { made: Made; /** Whose it is. Null for their own. */ team: string | null }) {
+export function ShownKey({ made: { value, name, expires }, team, models, address }: Address & { made: Made; /** By the names that a tool sends. */ models: readonly string[]; /** Whose it is. Null for their own. */ team: string | null }) {
   const router = useRouter();
   const [said, setSaid] = useState<"copied" | "failed" | null>(null);
   const saved = useRef(false);
@@ -186,6 +169,14 @@ export function ShownKey({ made: { value, name, expires }, team }: { made: Made;
         </Button>
       </div>
       <p role="status" className="min-h-5 text-sm text-muted-foreground">{said === "copied" ? "Copied" : said === "failed" ? "Your browser didn't let us copy. Select the key instead." : ""}</p>
+      <div className="grid gap-2 text-sm">
+        <h3 className="font-heading text-base font-semibold">How to use it</h3>
+        <p>It works in tools that can use OpenAI&apos;s format{models.includes("code") && ", such as OpenCode. It doesn't work in Claude Code yet"}. Put these in the settings of the tool, with the key:</p>
+        <dl className="grid gap-2">
+          <div><dt className="text-muted-foreground">Address, often called the base URL</dt><dd>{address ? <code className="font-mono break-all select-all">{address}</code> : "Ask staff for it."}</dd></div>
+          <div><dt className="text-muted-foreground">{models.length === 1 ? "Name of the model" : "Names of the models"}</dt><dd className="flex flex-wrap gap-x-4 gap-y-1">{models.map((model) => <code key={model} className="font-mono break-all select-all">{model}</code>)}</dd></div>
+        </dl>
+      </div>
       <ul className="list-disc space-y-1 pl-5 text-sm">
         <li>Never put it in your code, a chat or an email.</li>
         <li>{expires ? `It works until ${dayOf(expires)}.` : "It works until someone turns it off."}</li>

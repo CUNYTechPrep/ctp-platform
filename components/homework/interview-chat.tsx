@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 
 import { ClearChat } from "@/components/homework/clear-chat";
+import { EnterNote, enterSends } from "@/components/homework/enter-sends";
 import { WHY_NO_HINT } from "@/components/homework/hint-panel";
 import { DrawnChanges } from "@/components/homework/describe-drawing";
 import { InlineCode } from "@/components/homework/inline-code";
@@ -163,8 +164,7 @@ export function InterviewChat({ looking = false, title, opening, talk, changed, 
     );
   }
   function onKeyDown(event: KeyboardEvent) {
-    // Enter sends and Shift + Enter starts a new line. While an accent or a character is being put together, Enter belongs to that.
-    if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
+    if (!enterSends(event)) return;
     event.preventDefault();
     void send();
   }
@@ -249,9 +249,7 @@ export function InterviewChat({ looking = false, title, opening, talk, changed, 
                       <Send aria-hidden="true" /> Send
                     </Button>
                     {beside?.({ text, setText, disabled: busy })}
-                    <span id="message-keys" className="text-sm text-muted-foreground">
-                      Enter sends. Shift and Enter starts a new line.
-                    </span>
+                    <EnterNote id="message-keys" />
                   </div>
                 </div>
               )}
