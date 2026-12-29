@@ -158,7 +158,7 @@ export const OneBackend: Story = {
   },
 };
 
-const staff: StaffBackend = { short: "acme", name: "Example partner", ownerKind: "partner", owner: "Pat Example", ownerLeft: false, status: "ready", format: "anthropic", address: "https://api.anthropic.com", host: "api.anthropic.com", last4: "x7Qa", limit: null, ownerLimit: 50_000_000, keyLimit: 5_000_000, ownerKeyLimit: null, used: 9_400_000, over: false, keys: 3, models: [{ name: "claude-haiku-5-5", model: "claude-haiku-5-5", limit: null, keys: 3 }] };
+const staff: StaffBackend = { short: "acme", name: "Example partner", ownerKind: "partner", owner: "Pat Example", ownerLeft: false, waits: false, status: "ready", format: "anthropic", address: "https://api.anthropic.com", host: "api.anthropic.com", last4: "x7Qa", limit: null, ownerLimit: 50_000_000, keyLimit: 5_000_000, ownerKeyLimit: null, used: 9_400_000, over: false, keys: 3, models: [{ name: "claude-haiku-5-5", model: "claude-haiku-5-5", limit: null, keys: 3 }] };
 
 /** What Admins see. The one that waits comes first. */
 export const ForAdmins: Story = {
@@ -174,6 +174,17 @@ export const ForAdmins: Story = {
     await userEvent.click(within(dialog).getByRole("button", { name: "Approve" }));
     await waitFor(() => expect(fetcher).toHaveBeenCalled());
     await expect(bodyOf(fetcher.mock.calls[0])).toEqual({ do: "approve", short: "lab", host: "llm.example.com" });
+  },
+};
+/** One that CTP turned off, and a new one that waits for limits. */
+export const OffAndWaiting: Story = {
+  tags: ["!design-system"],
+  render: () => <PartnerBackendsView page={{ state: "ok", lost: 0, backends: [{ ...staff, status: "off" }, { ...staff, short: "lab", name: "Lab", status: "no_models", waits: true, keys: 0, models: [] }] }} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole("button", { name: "Delete Example partner" })).toBeEnabled();
+    await expect(canvas.queryByRole("button", { name: "Delete Lab" })).toBeNull();
+    await expect(canvas.getByText(/Set the limits here too/)).toBeVisible();
   },
 };
 /** Their owner left, so an Admin can delete it. */
