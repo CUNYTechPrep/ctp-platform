@@ -8,7 +8,7 @@ import { notDroppedFrom } from "../cohorts/dropped";
 import type { TrackName } from "../permissions";
 import { NO_NAME } from "../profiles/name";
 import { SEMESTER_NAME, semesterName } from "../semesters";
-import { onTeam } from "../team-badges/access";
+import { plansOnTeam } from "../team-badges/access";
 import { sprintOf, sprintWeeks } from "../team-badges/board";
 import { classesOf } from "../team-badges/classes";
 import { TEAM_BADGES } from "../team-badges/sets";
@@ -40,7 +40,7 @@ export type TeamStandup = { id: string; name: string; cohort: string; /** The on
 
 /** The standup of every team someone is on now. */
 export async function loadTeamStandups(db: Db, userId: string, asked: number | null, now: Date): Promise<TeamStandup[]> {
-  const teams = await db.team.findMany({ where: onTeam(userId, now), orderBy: { name: "asc" }, select: { id: true, name: true, track: true, semesterId: true, sectionId: true, cohortId: true, semester: { select: SEMESTER_NAME }, roles: { select: { sprint: true, role: true, userId: true } }, sprints: { where: { closedAt: { not: null } }, select: { sprint: true } } } });
+  const teams = await db.team.findMany({ where: plansOnTeam(userId, now), orderBy: { name: "asc" }, select: { id: true, name: true, track: true, semesterId: true, sectionId: true, cohortId: true, semester: { select: SEMESTER_NAME }, roles: { select: { sprint: true, role: true, userId: true } }, sprints: { where: { closedAt: { not: null } }, select: { sprint: true } } } });
   return Promise.all(
     teams.map(async ({ id, name, track, semesterId, sectionId, cohortId, semester, roles, sprints: closed }) => {
       const { sprints, standupBy } = TEAM_BADGES[track]!;
@@ -63,7 +63,7 @@ const no = (status: 404 | 409, message: string) => ({ ok: false, status, message
 
 /** Saves someone's note, or takes it away when every box is empty. About yourself it's your own version, and the one the team wrote stays. */
 export async function saveStandup(db: Db, { actorId, teamId, week, member, seen, standIn, ...text }: StandupChange & { actorId: string }, now = new Date()): Promise<StandupResult> {
-  const team = await db.team.findFirst({ where: { AND: [{ id: teamId }, onTeam(actorId, now)] }, select: { track: true, semesterId: true, sectionId: true, cohortId: true } });
+  const team = await db.team.findFirst({ where: { AND: [{ id: teamId }, plansOnTeam(actorId, now)] }, select: { track: true, semesterId: true, sectionId: true, cohortId: true } });
   if (!team) return no(404, "You aren't on that team now.");
   if (!openWeeks(await classesOf(db, team, team.sectionId), now).includes(week)) return no(409, "That class hasn't started yet.");
 

@@ -19,7 +19,7 @@ const earned = (milestones: number[], homework: number[]): EarnedBadge[] => [...
 const person = (name: string, done: boolean | null, more = {}) => ({ name, profile: null, image: null, you: false, done, roles: [] as string[], ...more });
 
 const owls: TeamProgress = {
-  id: "owls", name: "Night Owls", project: "A map of quiet places to study at night", projectUrl: "https://owls.example.com", repoUrl: null, cohort: "C12, Spring", track: "WEB_DEV", week: 6, streak: 3, badges: earned([3, 4, 5], [3, 4, 5]), milestone: null, shared: null,
+  id: "owls", name: "Night Owls", plansHere: true, project: "A map of quiet places to study at night", projectUrl: "https://owls.example.com", repoUrl: null, cohort: "C12, Spring", track: "WEB_DEV", week: 6, streak: 3, badges: earned([3, 4, 5], [3, 4, 5]), milestone: null, shared: null,
   people: [person("Ana Lima", true, { profile: "/people/ana" }), person("Ben Cole", false, { roles: ["TPM"] }), person("Maya Okafor", true, { you: true }), person("Omar Haddad", true)],
 };
 
@@ -49,6 +49,16 @@ export const Milestone: Story = {
     const work = within(canvas.getByRole("list", { name: "Who's on Night Owls" })).getAllByRole("listitem");
     await expect(work.map(({ textContent }) => textContent)).toContain("MOMaya Okafor (you)Week 6 homework doneNothing open for Week 6Closed 1 for Week 6: Sign-in errorsThis sprint: 1 issue closed, 4 pull requests reviewed");
     await expect(canvas.getByRole("link", { name: "Team plan" })).toHaveAttribute("href", "/me/team/plan");
+  },
+};
+
+/** A partner's team plans its own way, and still has its people, homework and badges here. */
+export const PlansSomewhereElse: Story = {
+  render: () => <TeamView frame={{ ...frame, current: "/me/team" }} teams={[{ ...owls, plansHere: false }]} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.queryByRole("link", { name: "Team plan" })).toBeNull();
+    await expect(canvas.getByRole("list", { name: "Who's on Night Owls" })).toBeVisible();
   },
 };
 

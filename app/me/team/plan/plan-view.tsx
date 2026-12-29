@@ -1,3 +1,4 @@
+import { NorthStar } from "@/components/team-plan/north-star";
 import type { OwnSprint, SprintToRead, TeamSprintPage } from "@/lib/team-plan/sprints";
 
 import { DashboardFrame, type DashboardFrameProps } from "../../dashboard-frame";
@@ -5,6 +6,11 @@ import { Choice } from "../../teams/choice";
 import { SprintOfTeam } from "./sprint-of-team";
 
 const Sprints = ({ base, team: { sprints, sprint } }: { base: string; team: TeamSprintPage }) => <Choice label="Sprints" of={sprints.map((one) => ({ href: `${base}?sprint=${one}`, text: `Sprint ${one}`, here: one === sprint }))} />;
+
+/** What they build and their North Star, above every sprint. A project that nobody named yet goes by the team. */
+const Project = ({ team: { id, name, project, northStar, stage }, writes, names }: { team: TeamSprintPage; writes: boolean; /** They're on several teams, or read another's. */ names: boolean }) => (
+  <NorthStar teamId={id} title={project === "" ? name : names ? `${name}: ${project}` : project} star={northStar} writes={writes} planning={stage === "plan"} />
+);
 
 /** One sprint at a time, for everyone on the team: the form before it, the work while it's on, and what's left of it after. */
 export function OwnPlanView({ frame, teams }: { frame: DashboardFrameProps; teams: OwnSprint[] }) {
@@ -16,10 +22,11 @@ export function OwnPlanView({ frame, teams }: { frame: DashboardFrameProps; team
       back={{ href: "/me/team", text: "Your team" }}
       who="Your team, and the TAs, instructors and staff of your track. It's about the team, and nobody gets a score from it."
     >
+      {teams.length === 1 && <Project team={teams[0]!} writes names={false} />}
       {teams[0] && <Sprints base="/me/team/plan" team={teams[0]} />}
       {teams.map((team) => (
         <div key={team.id} className="grid gap-4">
-          {teams.length > 1 && <p className="font-heading text-xl font-semibold">{team.name}</p>}
+          {teams.length > 1 && <Project team={team} writes names />}
           <SprintOfTeam team={team} own={{ people: team.people, standup: team.standup }} />
         </div>
       ))}
@@ -37,6 +44,7 @@ export function PlanToReadView({ frame, team }: { frame: DashboardFrameProps; te
       back={{ href: "/me/teams/work", text: "Who's doing what" }}
       who="The team sees the same page, and so do the TAs, instructors and staff of its track."
     >
+      <Project team={team} writes={false} names={false} />
       <Sprints base={`/me/teams/work/${team.id}`} team={team} />
       <SprintOfTeam team={team} reopens={team.reopens} />
     </DashboardFrame>

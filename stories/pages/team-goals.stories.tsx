@@ -100,8 +100,8 @@ const place = { id: "spring:WEB_DEV", name: "C12, Spring", semesterId: "spring",
 const board: TeamWork = {
   place, sections: [{ id: "fri", name: "Friday" }, { id: "wed", name: "Wednesday" }], section: "fri", weeks: [6, 5, 4, 3], week: 6, homework: 5,
   teams: [
-    { id: "owls", name: "Night Owls", project: "A map of quiet places to study at night", plan: { done: 2, all: 3, finished: false }, standup: 5, people: [{ name: "Ana Lima", roles: ["TPM"], work: work(2, 5, ["Search by campus"], 1), homework: true, standup: { note: { did: "The map.", next: "Search.", inTheWay: "", at: "2027-03-05T20:10:00.000Z", by: "Ben Cole" }, own: null } }, { name: "Ben Cole", roles: ["DevOps", "Security"], work: work(0, 4, [], 3), homework: false, standup: { note: null, own: null } }, { name: "Gus Hale", roles: [], work: null, homework: null, standup: { note: null, own: null } }] },
-    { id: "boats", name: "Paper Boats", project: "", plan: null, standup: null, people: [{ name: "Omar Haddad", roles: [], work: null, homework: true, standup: { note: null, own: null } }] },
+    { id: "owls", name: "Night Owls", plansHere: true, project: "A map of quiet places to study at night", plan: { done: 2, all: 3, finished: false }, standup: 5, people: [{ name: "Ana Lima", roles: ["TPM"], work: work(2, 5, ["Search by campus"], 1), homework: true, standup: { note: { did: "The map.", next: "Search.", inTheWay: "", at: "2027-03-05T20:10:00.000Z", by: "Ben Cole" }, own: null } }, { name: "Ben Cole", roles: ["DevOps", "Security"], work: work(0, 4, [], 3), homework: false, standup: { note: null, own: null } }, { name: "Gus Hale", roles: [], work: null, homework: null, standup: { note: null, own: null } }] },
+    { id: "boats", name: "Paper Boats", plansHere: false, project: "", plan: null, standup: null, people: [{ name: "Omar Haddad", roles: [], work: null, homework: true, standup: { note: null, own: null } }] },
   ],
 };
 
@@ -121,6 +121,9 @@ export const WhoDoesWhat: Story = {
     const standup = within(canvas.getByRole("region", { name: "Standup of Night Owls" }));
     await expect(standup.getAllByRole("listitem").map(({ textContent }) => textContent)).toEqual(["Ana LimaDidThe map.NextSearch.Ben Cole wrote this", "Ben ColeNot filled in", "Gus HaleNot filled in"]);
     await expect(canvas.queryByRole("region", { name: "Standup of Paper Boats" })).toBeNull();
+    await expect(canvas.getByRole("link", { name: "The plan of Night Owls" })).toBeVisible();
+    await expect(canvas.queryByRole("link", { name: "The plan of Paper Boats" })).toBeNull();
+    await expect(canvas.getByText("It doesn't plan on the platform.")).toBeVisible();
   },
 };
 

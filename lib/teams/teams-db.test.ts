@@ -362,6 +362,17 @@ describe("an EPL partner", () => {
     expect((await loadTeams(db, staff("COHORT_MANAGER"), slug, "SPRING"))!.partners).toEqual([]);
   });
 
+  it("plans here until its staff say otherwise, and the log has it", async () => {
+    const plans = async () => (await db.team.findUniqueOrThrow({ where: { id: teamId } })).plansHere;
+    expect(await plans()).toBe(true);
+    await team({ id: teamId, partners: [ids.tomas!], plansHere: false });
+    expect(await plans()).toBe(false);
+    // A change that doesn't mention it leaves it.
+    await team({ id: teamId, project: "Another map" });
+    expect(await plans()).toBe(false);
+    expect((await db.auditLog.findMany({ where: { action: "team.changed", targetId: teamId }, orderBy: { createdAt: "asc" } })).map(({ metadata }) => (metadata as { to: { plans: string } }).to.plans)).toEqual(["doesn't plan on the platform", "doesn't plan on the platform"]);
+  });
+
   it("stays linked when a change says nothing about partners, and goes when it's taken off", async () => {
     await follow("tomas");
     await team({ id: teamId, project: "Another map" });

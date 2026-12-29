@@ -66,9 +66,11 @@ export function WorkView({ frame, places, work: { place, sections, section, week
             <div>
               {team.project && <p className="break-words text-muted-foreground">{team.project}</p>}
               <p className="font-medium">{planInWords(week, team.plan)}</p>
-              <p>
-                <Link href={`${PATH}/${team.id}`} className="text-link underline underline-offset-4">The plan of {team.name}</Link>, by milestone and by week.
-              </p>
+              {team.plansHere ? (
+                <p>
+                  <Link href={`${PATH}/${team.id}`} className="text-link underline underline-offset-4">The plan of {team.name}</Link>, by milestone and by week.
+                </p>
+              ) : <p>It doesn&apos;t plan on the platform.</p>}
             </div>
             {team.people.length === 0 ? (
               <p className="text-muted-foreground">Nobody is on this team now.</p>

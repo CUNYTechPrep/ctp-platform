@@ -65,7 +65,7 @@ async function teamsWithBadges(db: Db, place: Place, now: Date) {
 }
 
 export type Teammate = PersonToShow & { you: boolean; /** Null without homework this week. */ done: boolean | null; /** The names of their roles in this sprint. */ roles: string[] };
-export type TeamProgress = { id: string; name: string; project: string; projectUrl: string | null; repoUrl: string | null; cohort: string; track: TrackName; week: number | null; people: Teammate[]; badges: EarnedBadge[]; streak: number; /** Null without the app on its repo, and after the last class. */ milestone: WeeksMilestone | null; /** The project it builds with other teams. */ shared: SharedWith | null };
+export type TeamProgress = { id: string; name: string; /** It has a sprint page and roles here. */ plansHere: boolean; project: string; projectUrl: string | null; repoUrl: string | null; cohort: string; track: TrackName; week: number | null; people: Teammate[]; badges: EarnedBadge[]; streak: number; /** Null without the app on its repo, and after the last class. */ milestone: WeeksMilestone | null; /** The project it builds with other teams. */ shared: SharedWith | null };
 export type WeeksMilestone = {
   week: number;
   due: Date;
@@ -100,7 +100,7 @@ function milestoneOf({ plans, ...repo }: RepoWork, people: readonly { name: stri
 /** The teams someone is on now, for them and nobody else. */
 export async function loadOwnTeams(db: Db, viewer: NonNullable<Viewer>, now: Date): Promise<TeamProgress[]> {
   const { userId } = viewer;
-  const mine = await db.team.findMany({ where: onTeam(userId, now), orderBy: { name: "asc" }, select: { id: true, name: true, project: true, projectUrl: true, repoUrl: true, track: true, sectionId: true, semesterId: true, cohortId: true, semester: { select: SEMESTER_NAME }, roles: { select: { sprint: true, role: true, userId: true } } } });
+  const mine = await db.team.findMany({ where: onTeam(userId, now), orderBy: { name: "asc" }, select: { id: true, name: true, plansHere: true, project: true, projectUrl: true, repoUrl: true, track: true, sectionId: true, semesterId: true, cohortId: true, semester: { select: SEMESTER_NAME }, roles: { select: { sprint: true, role: true, userId: true } } } });
   const shared = await sharedWith(db, mine.map(({ id }) => id));
   return Promise.all(
     mine.map(async ({ semesterId, cohortId, sectionId, semester, roles, ...team }) => {
@@ -113,7 +113,7 @@ export async function loadOwnTeams(db: Db, viewer: NonNullable<Viewer>, now: Dat
       const ids = here.map((member) => member.userId);
       const [open, current] = await Promise.all([profilesToShow(db, viewer, ids, now), db.user.findMany({ where: { AND: [{ id: { in: ids } }, notDroppedFrom(cohortId)] }, select: { id: true, accounts: { where: { providerId: "github" }, select: { accountId: true } } } })]);
       const on = here.filter((member) => current.some(({ id }) => id === member.userId));
-      const people = on.map((member) => ({ name: member.user.name.trim() || NO_NAME, profile: null, image: null, ...open.get(member.userId), you: member.userId === userId, done: weeks.get(member.userId)?.find((one) => one.week === week)?.done ?? null, roles: TEAM_BADGES[team.track]!.roles.filter(({ id }) => roles.some((one) => one.role === id && one.sprint === sprint && one.userId === member.userId)).map((role) => role.name) }));
+      const people = on.map((member) => ({ name: member.user.name.trim() || NO_NAME, profile: null, image: null, ...open.get(member.userId), you: member.userId === userId, done: weeks.get(member.userId)?.find((one) => one.week === week)?.done ?? null, roles: TEAM_BADGES[team.track]!.roles.filter(({ id }) => team.plansHere && roles.some((one) => one.role === id && one.sprint === sprint && one.userId === member.userId)).map((role) => role.name) }));
       const repo = repos.get(team.id);
       const theirIds = on.map(({ userId: id, user }) => ({ name: user.name.trim() || NO_NAME, gitHubIds: current.find((one) => one.id === id)!.accounts.map(({ accountId }) => accountId) }));
       return { ...team, cohort: semesterName(semester), week, people, badges, streak: streakOf(badges, HOMEWORK, week), milestone: repo ? milestoneOf(repo, theirIds, sectionId ? await classesOf(db, place, sectionId) : classes, TEAM_BADGES[team.track]!, now) : null, shared: shared.get(team.id) ?? null };

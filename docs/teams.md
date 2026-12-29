@@ -72,7 +72,11 @@ What fellows read: [Your team](../content/docs/your-team.mdx). The record: [team
   (`POST /api/admin/teams/reopen-sprint`). **Nothing else may go by whether a sprint is started or finished:** homework, levels, role badges and team badges go by the classes.
   The readers are the same as for the standup notes. The records: [closing a sprint](adr/2026-12-29-teams-close-their-sprints.md) and [three stages](adr/2026-12-29-a-sprint-has-three-stages.md)
 - **The burndown** (`burndownOf()`) is worked out each time from when features came in and were done. It names nobody and counts toward nothing
-- **A partner's team has no repo with the app,** so its page leaves out the milestones and the chart, and doesn't say that something is missing
+- **Whether a team plans here** is a setting of the team (`teams.plansHere`), which its staff change in **Edit**. While it's off, the team has no sprints, roles, standup notes, timeline or North Star:
+  pages aren't there, the server refuses changes, and roles nobody gave a badge for aren't looked at. Anything new that's part of planning asks `plansOnTeam()` in `lib/team-badges/access.ts`, and never whether there's a partner.
+  Picking the first partner in the form turns it off, where whoever saves sees it ([record](adr/2026-12-29-some-teams-plan-somewhere-else.md))
+- **The North Star** (`teams.northStar`) is one line, only on the sprint page under what the team builds. Anyone on the team can change it, and it never stands in the way of a sprint
+- **A partner's team has no repo with the app,** so when one plans here, its page leaves out the milestones and the chart, and doesn't say that something is missing
 - **Moved up** needs all three: the level went up after the sprint's last class (`badges.levelAt`), its switch is on, and members can open the profile. Nobody who was dropped from the cohort is on it. The page never says that someone is missing
 
 ## The public page of a project

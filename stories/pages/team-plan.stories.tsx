@@ -30,8 +30,9 @@ const AT = "2027-03-01T21:00:00.000Z";
 const note = { did: "The map.", next: "Search.", inTheWay: "", at: AT, by: "Ana Lima" };
 const notes = [5].map((week) => ({ week, people: people.map(({ name }, at) => ({ name, standup: { note: at === 0 ? note : null, own: null } })) }));
 
+const STAR = "Students without a quiet home find a place to study within ten minutes.";
 const planning: OwnSprint = {
-  id: "owls", name: "Night Owls", cohort: "C12, Spring", sprints: [1, 2, 3, 4, 5], sprint: 2, weeks: [5, 6], stage: "plan", starts: classes[4]!.startsAt, ends: classes[5]!.startsAt, over: false, canStart: true,
+  id: "owls", name: "Night Owls", project: "A map of quiet places to study at night", northStar: { text: STAR, at: AT }, cohort: "C12, Spring", sprints: [1, 2, 3, 4, 5], sprint: 2, weeks: [5, 6], stage: "plan", starts: classes[4]!.startsAt, ends: classes[5]!.startsAt, over: false, canStart: true,
   tpm: { name: "Ana Lima", you: true }, people,
   roles: [held("TPM", "TPM", "ana"), held("DEVOPS", "DevOps", "ben"), held("SECURITY", "Security", "ana"), held("PLATFORM", "Platform", null)],
   plan: { text: { goal: "Search works for every campus.", away: "Ben on Tuesday", waitsOn: "" }, at: AT, by: "Ana Lima" }, retro: null, tryNow: "Smaller pull requests, a review within a day.",
@@ -62,6 +63,38 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
+/** What they build and who it's for, above every sprint. While a team plans without one, the box is there already. */
+export const WritingTheNorthStar: Story = {
+  args: { teams: [{ ...planning, northStar: { text: "", at: null } }] },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole("heading", { level: 2, name: "A map of quiet places to study at night" })).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "Save the North Star" })).toBeDisabled();
+    await userEvent.type(canvas.getByRole("textbox", { name: "Your North Star" }), "Nobody studies on the stairs.{Enter}");
+    await waitFor(() => expect(sent()).toEqual([["/api/me/team-sprint", "PATCH", { teamId: "owls", text: "Nobody studies on the stairs.", seen: null }]]));
+    // It never stands in the way of the sprint.
+    await expect(canvas.getByRole("button", { name: "Start the sprint" })).toBeEnabled();
+  },
+};
+
+export const ChangingTheNorthStar: Story = {
+  args: { teams: [progress] },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText(STAR)).toBeVisible();
+    await expect(canvas.getByText("Your North Star, last changed on March 1.")).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Change the North Star" }));
+    const box = canvas.getByRole("textbox", { name: "Your North Star" });
+    await expect(box).toHaveValue(STAR);
+    late.install();
+    await userEvent.clear(box);
+    await userEvent.type(box, "Mine");
+    await userEvent.click(canvas.getByRole("button", { name: "Save the North Star" }));
+    await waitFor(() => expect(within(document.body).getByText(/Someone else changed this/)).toBeVisible());
+    await expect(box).toHaveValue("Mine");
+  },
+};
+
 /** Before it starts there's one form, with the roles and how much is in each week. Starting saves what's typed first. */
 export const Planning: Story = {
   play: async ({ canvasElement }) => {
@@ -69,6 +102,7 @@ export const Planning: Story = {
     await expect(within(canvas.getByRole("navigation", { name: "Sprints" })).getAllByRole("link")).toHaveLength(5);
     await expect(stages(canvas).map((stop) => stop.getAttribute("aria-current"))).toEqual(["step", null, null]);
     await expect(canvas.getByText(/Smaller pull requests/)).toBeVisible();
+    await expect(canvas.getByText(/Is it still true\?/)).toBeVisible();
     await expect(canvas.getAllByRole("combobox")).toHaveLength(4);
     await expect(within(canvas.getByRole("list", { name: "Milestones" })).getByText("Week 5: 2 features")).toBeVisible();
     await expect(canvas.getByText(/1 without a week/)).toBeVisible();
@@ -197,6 +231,8 @@ export const NothingPlanned: Story = { args: { teams: [{ ...progress, work: spri
 export const ForATeacher: Story = {
   render: ({ frame }) => <PlanToReadView frame={frame} team={toRead(progress)} />,
   play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByText(STAR)).toBeVisible();
+    await expect(within(canvasElement).queryByRole("button", { name: /North Star/ })).toBeNull();
     const canvas = within(within(canvasElement).getByRole("region", { name: "Night Owls" }));
     await expect(canvas.getAllByText("Not filled in")).toHaveLength(2);
     for (const role of ["textbox", "combobox", "button"] as const) await expect(canvas.queryByRole(role)).toBeNull();

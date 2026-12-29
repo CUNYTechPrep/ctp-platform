@@ -21,9 +21,11 @@ export function TeamView({ frame, teams }: { frame: DashboardFrameProps; teams: 
       title={only ? only.name : "Your teams"}
       description={only ? [only.project, only.cohort].filter(Boolean).join(". ") : undefined}
       actions={
-        <Button asChild variant="outline">
-          <Link href="/me/team/plan">Team plan</Link>
-        </Button>
+        teams.some(({ plansHere }) => plansHere) && (
+          <Button asChild variant="outline">
+            <Link href="/me/team/plan">Team plan</Link>
+          </Button>
+        )
       }
       who={
         <>
@@ -38,7 +40,7 @@ export function TeamView({ frame, teams }: { frame: DashboardFrameProps; teams: 
         const parts = (
           <>
             <ProjectLinks team={team.name} projectUrl={team.projectUrl} repoUrl={team.repoUrl} />
-            {team.shared && <SharedLine shared={team.shared} />}
+            {team.shared && <SharedLine shared={team.shared} timeline={team.plansHere} />}
             <MilestoneCard team={team} of={of} />
             <PeopleCard team={team} of={of} />
             <AdvancementCard id={`badges-${team.id}`} title={`Team badges${of}`} who="Everyone who can open All teams">

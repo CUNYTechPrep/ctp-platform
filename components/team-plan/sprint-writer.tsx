@@ -11,6 +11,8 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { MAX_SPRINT_TEXT, SPRINT_PARTS, type SprintPart, type Written } from "@/lib/team-plan/sprint";
 
+import { sendSprint } from "./send";
+
 type Desk = { teamId: string; sprint: number; standIn: boolean; /** They're the TPM, or do it for them. */ writes: boolean };
 const DeskContext = createContext<Desk>({ teamId: "", sprint: 0, standIn: false, writes: false });
 
@@ -35,19 +37,10 @@ export function SprintDesk({ teamId, sprint, tpm, children }: { teamId: string; 
 
 /** Sends something about the sprint, and says when it didn't work. */
 async function send(address: string, method: "PUT" | "POST", body: object, done?: string): Promise<"done" | "not done"> {
-  try {
-    const response = await fetch(address, { method, headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify(body) });
-    if (response.ok) {
-      if (done) toast.success(done);
-      return "done";
-    }
-    const answer = (await response.json().catch(() => null)) as { message?: string } | null;
-    toast.error("Nothing was saved", { description: answer?.message ?? "Try again in a moment." });
-    return "not done";
-  } catch {
-    toast.error("We couldn't tell if that was saved", { description: "Check your connection, then reload the page." });
-    return "not done";
-  }
+  const problem = await sendSprint(method, body, address);
+  if (problem) toast.error(problem.title, { description: problem.description });
+  else if (done) toast.success(done);
+  return problem ? "not done" : "done";
 }
 
 /** What's written down, for someone who only reads it. */
