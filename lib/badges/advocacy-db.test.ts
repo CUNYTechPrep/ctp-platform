@@ -162,8 +162,8 @@ describe("a fellow's page", () => {
     expect(await open("Bo")).toMatchObject({ previous: { id: ids.Ana }, next: { id: ids.Cy } });
     // Dee is after them, and isn't theirs to open.
     expect(await open("Cy")).toMatchObject({ previous: { id: ids.Bo }, next: null });
-    // Someone who isn't in the list anymore, like after their entry came in.
-    expect(await open("Bo", web, { missing: true })).toMatchObject({ previous: null, next: null });
+    // Someone who isn't in the list anymore, like after their entry came in, still has the ones around them.
+    expect(await open("Bo", web, { missing: true })).toMatchObject({ previous: { id: ids.Ana }, next: null });
   });
 
   it("is the same for an instructor who teaches them now, and not for a TA", async () => {
