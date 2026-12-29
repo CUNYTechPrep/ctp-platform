@@ -370,10 +370,9 @@ says that it isn't set up, and everything else works as before.
   spends or could spend, or anything from the audit log. A test holds the exact list of fields. Someone else's account is a
   404, the same as one that doesn't exist
 - **How much of it is used** comes from `lib/ai/account-usage.ts`, with `CLASSROOM_ROUTER_USAGE_TOKEN` and the router's usage database.
-  This month is a share of the monthly limit in steps of 10%. The first look of a day works it out for the days that are over, and
-  `backend_shares` keeps it, so it's the same all day. A month that's over is in tokens in and out, in whole millions, or two digits from 100 million on. Tokens in have what was read from the cache too. Both need at least five fellows
-  who used the account in that month. All of that happens on the server, and the page never gets the exact number. Without the
-  usage database it says that the numbers aren't available
+  It's the total of everyone on the account, also when that's one fellow. This month is in dollars and in tokens, until now. A month that's over is in tokens
+  in and out. Tokens in have what was read from the cache too. The platform asks the router for the total only, never by key or person. Without the
+  usage database it says that the numbers aren't available. Nothing reads `backend_shares` anymore
 - An owner can change one thing, their own limit (`PUT /api/partner/limit`). It's saved also when all keys together could use more, and
   then the page tells them to contact CTP. The backends page shows staff how far over it is
 - **A fellow whose key uses a partner's account** is told so on their own dashboard (`components/ctp/partner-notice.tsx`), with
@@ -407,12 +406,16 @@ that doesn't have it, those pages say that it isn't connected yet, and there's n
   While one is paused, there's no new one for that backend, also not for the other place
 - **Limits are in tokens a month,** because we don't know the partner's prices. The partner and CTP each have their own, for everyone together and for each
   key on each model. The lower one holds
-- **A partner sees** the names of the fellows and teams with a key and since when. How much was used is in whole millions, and only when at least five fellows used it
-  that month. Never what one fellow uses. Fellows read before they make a key that the partner may be able to read their prompts
+- **A partner sees** the names of the fellows and teams with a key and since when. They see the tokens that everyone used together,
+  this month (from the router's list of backends) and in the months before (from its usage database), and never by fellow. Fellows read before they make a key that the partner sees
+  that total, what it can show when only one or two people use it, and that the partner may be able to read their prompts
 - **Admins** (`router.accounts`) have `/admin/tokens/partners`: approve an address, turn a backend on or off, set CTP's limits, and take a model away. They can't put in
   a key. They can delete a backend only when it's off, its owner isn't an EPL partner anymore, or its deletion didn't finish.
   While one is off, its owner can't delete it or put in any key. After CTP set limits for one of theirs, a new one gets no models until an Admin set its limits too. Removing the partner's account deletes theirs
 - The audit log has every change as `partner_backend.…`, asked first and then what came of it. A ticket and a key are never in it
+- **When one stops working** its owner sees it on all their pages, Admins on `/admin/tokens` and `/admin/tokens/partners`, and the fellows beside their keys. Nobody gets an
+  email. It's about three things (`lib/ai/brought-trouble.ts`): the provider refuses the key, the limit for the month is reached, or CTP turned it off. The router only
+  notices a refused key when someone uses it, and doesn't say when the provider has no credit left
 - **Not there yet:** staff who bring a backend
 
 ### Setting the tokens of a request
@@ -448,7 +451,7 @@ To see what happens when the AI has trouble, put `CLASSROOM_ROUTER_MODEL=busy` i
 When you add something the platform asks the router for, teach it to the practice router too: `scripts/homework/stand-in-router.mjs`.
 
 It also takes partners' AI keys, with made-up lists of models. It asks no provider and only keeps the last four characters, but type a made-up key there. One with "wrong" in it is
-refused, so you can see that too.
+refused, so you can see that too. One with "expired" in it is taken, and refused the first time someone uses it.
 
 ### Switching between the practice router and another one
 

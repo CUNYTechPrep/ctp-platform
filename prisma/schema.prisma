@@ -455,12 +455,12 @@ model PlatformKey {
   @@map("platform_key")
 }
 
-/// How much of an account's monthly limit was used, as its owner sees it. One row a day, written once.
+/// From when an owner saw rounded steps, and nothing reads it. A later migration removes it (docs/migrations.md).
 /// @protected
 model BackendShare {
   backend String
   day     DateTime @db.Date
-  /// 0, 10, 20 and so on, up to 100. Null when too few fellows used it.
+  /// 0, 10, 20 and so on, up to 100. Null when there was nothing to show.
   percent Int?
 
   @@id([backend, day])
