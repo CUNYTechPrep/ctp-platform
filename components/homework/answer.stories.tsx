@@ -9,12 +9,14 @@ import { chatKey } from "@/lib/homework/kept-chat";
 import { Answer, type AnswerProps } from "@/components/homework/answer";
 import type { Send } from "@/lib/homework/draft-saver";
 import { MAX_TURNS_CHARS, NO_CLAIMS, type Claim, type Claims } from "@/lib/homework/entry";
+import type { Runner } from "@/lib/runner/client";
+import type { RunEvent } from "@/lib/runner/protocol";
 import type { EntryWorkFor } from "@/lib/homework/entry-work";
 import { SAMPLE_STARTER, SAMPLE_TESTS } from "@/lib/runner/sample";
 
 const send = fn<Send>();
 const post = fn<NonNullable<AnswerProps["post"]>>();
-const makeRunner = () => ({ warm: () => {}, dispose: () => {}, run: () => ({ ended: new Promise<never>(() => {}), stop: () => {} }) });
+const makeRunner = (): Runner => ({ warm: () => {}, dispose: () => {}, run: () => ({ ended: new Promise<never>(() => {}), stop: () => {} }) });
 
 const meta = {
   title: "Homework/Answer",
@@ -614,17 +616,28 @@ export const WeeklyEntryClosed: Story = {
 };
 
 /** A small task: the work is in a repo, and only its link is turned in. */
-export const RepoLink: Story = {
+export const PullLink: Story = {
   args: { hints: null, repo: true },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    const link = canvas.getByLabelText("Link to your repo");
-    await userEvent.type(link, "github.com/maya/notes");
-    await expect(link).toHaveAccessibleDescription(/isn't a whole web address yet/);
-    await userEvent.clear(link);
+    const link = canvas.getByLabelText("Link to your pull request");
     await userEvent.type(link, "https://github.com/example/notes");
+    await expect(link).toHaveAccessibleDescription(/isn't the link to a pull request yet/);
+    await userEvent.clear(link);
+    await userEvent.type(link, "https://github.com/example/notes/pull/1");
     await expect(link).toHaveAccessibleDescription(/Check that your TA can open it/);
-    await waitFor(() => expect(send).toHaveBeenLastCalledWith(expect.objectContaining({ body: "https://github.com/example/notes" })), { timeout: 4000 });
+    await waitFor(() => expect(send).toHaveBeenLastCalledWith(expect.objectContaining({ body: "https://github.com/example/notes/pull/1" })), { timeout: 4000 });
+  },
+};
+
+/** Turned in when it was still the link to a repo. It stays as it is, and only a new one has to be a pull request. */
+export const RepoLinkFromBefore: Story = {
+  args: { hints: null, repo: true, body: "https://github.com/example/notes", updatedAt: "2027-02-01T12:00:00.000Z", turnIn: { turnedIn: "Monday, February 1 at 12:00 PM", due: "Friday, February 5 at 3:00 PM", pastDue: false, tick: false, excuse: null } },
+  play: async ({ canvasElement }) => {
+    const link = within(canvasElement).getByLabelText("Link to your pull request");
+    await expect(link).toHaveAccessibleDescription(/Check that your TA can open it/);
+    await userEvent.type(link, "/pulls");
+    await expect(link).toHaveAccessibleDescription(/isn't the link to a pull request yet/);
   },
 };
 
@@ -648,6 +661,57 @@ export const WithTheInterviewer: Story = {
     await expect(within(log).getByText("Find the longest name in the list.")).toBeVisible();
     const [chat, turnIn] = [log, canvas.getByRole("button", { name: "Turn in" })].map((part) => part.getBoundingClientRect());
     if (window.innerWidth >= 1024) await expect(chat!.right).toBeLessThan(turnIn!.left);
+  },
+};
+
+const failsOnce: RunEvent[] = [
+  { type: "started" },
+  ...SAMPLE_TESTS.tests.map((_, index): RunEvent => ({ type: "test-finished", index, result: index === 0 ? { status: "failed", got: "null", expected: "Benjamin" } : { status: "passed", got: "", expected: "" } })),
+  { type: "ended", end: { status: "finished" } },
+];
+
+/** The interviewer hears which tests pass, until the code changes. Never what the code gave back. */
+export const InterviewerHearsTheTests: Story = {
+  parameters: { about: "The interviewer knows which tests pass on the code as it is now. After a change, they have to run again. The reply is written already." },
+  args: {
+    ...WithTheInterviewer.args,
+    itemId: "tests",
+    makeRunner: () => ({
+      warm: () => {},
+      dispose: () => {},
+      run: (_input, onEvent) => {
+        setTimeout(() => failsOnce.forEach(onEvent), 0);
+        return { ended: Promise.resolve({ status: "finished" }), stop: () => {} };
+      },
+    }),
+  },
+  decorators: WithTheInterviewer.decorators,
+  beforeEach: () => {
+    localStorage.removeItem(chatKey("me", "tests"));
+    let position = 0;
+    post.mockImplementation(async (_path, body) => {
+      const { text } = body as { text: string };
+      const said = [{ position: (position += 1), kind: "MESSAGE", text, tier: null }, { position: (position += 1), kind: "QUESTION", text: "What does the first test check?", tier: null }];
+      return { status: 200, data: { interview: WithTheInterviewer.args!.interview, said } };
+    });
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const sent = () => post.mock.calls.filter(([path]) => path.endsWith("/chat")).map(([, body]) => (body as { testRun?: { outcomes: string[] } }).testRun);
+    const say = async (text: string, count: number) => {
+      await userEvent.type(canvas.getByLabelText("Your message"), text);
+      await userEvent.click(canvas.getByRole("button", { name: "Send" }));
+      await waitFor(() => expect(canvas.getAllByText("What does the first test check?")).toHaveLength(count));
+    };
+    await expect(canvas.getByText(/with which tests pass/)).toBeVisible();
+    await say("Where do I start?", 1);
+    await userEvent.click(canvas.getByRole("button", { name: "Run tests" }));
+    await waitFor(() => expect(canvas.getByText(/of \d+ tests pass/)).toBeVisible());
+    await say("What about now?", 2);
+    await userEvent.type(canvas.getByLabelText("Your code"), "# try");
+    await say("I changed it", 3);
+    const ran = { versionId: "sample-1", codeMark: expect.any(String), outcomes: SAMPLE_TESTS.tests.map((_, index) => (index === 0 ? "failed" : "passed")) };
+    await expect(sent()).toEqual([undefined, ran, undefined]);
   },
 };
 

@@ -9,6 +9,7 @@ import { claimsSchema, safeClaims } from "./entry";
 import { canStillChange, isQuizOver, openTo } from "./fellow";
 import { toDatabase } from "./languages";
 import { loadOut } from "./out";
+import { pullProblem } from "./pull-link";
 import { isEarlierTry, SAVE_ID } from "./save-id";
 import { fitsQuestions, mergeReplies, repliesSchema, toQuestions, toReplies } from "./questions";
 import { dueOf } from "./weeks";
@@ -39,7 +40,7 @@ export const draftSchema = z
   .strict();
 
 export type DraftInput = z.infer<typeof draftSchema>;
-export type SaveResult = { ok: true; updatedAt: Date } | { ok: false; reason: "not-theirs" | "missing" | "stale" | "closed" | "wrong-kind" };
+export type SaveResult = { ok: true; updatedAt: Date } | { ok: false; reason: "not-theirs" | "missing" | "stale" | "closed" | "wrong-kind" } | { ok: false; reason: "not-a-pull"; message: string };
 
 /** Always later than the last save, so a tab that is behind never holds the same date. */
 export const nextUpdate = (last: Date | undefined, now: Date): Date => (last && now <= last ? new Date(last.getTime() + 1) : now);
@@ -69,6 +70,9 @@ export async function saveDraft(db: Db, { place, userId, itemId, input, now }: {
   if (existing?.status === "SUBMITTED") {
     const classes = await db.classSession.findMany({ where: { sectionId: place.sectionId }, select: { week: true, startsAt: true } });
     if (!canStillChange(existing.status, dueOf(item, classes), now)) return { ok: false, reason: "closed" };
+    // Their TA may be reading it already, so a link that's half typed doesn't take its place.
+    const problem = item.kind === "REPO" && input.body !== undefined ? await pullProblem(db, { userId, itemId, link: input.body }) : null;
+    if (problem) return { ok: false, reason: "not-a-pull", message: `${problem} Until then, the link you turned in stays.` };
   }
 
   const answers = item.diagrams === "NONE" ? undefined : input.answers;

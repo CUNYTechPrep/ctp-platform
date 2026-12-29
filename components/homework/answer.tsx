@@ -28,7 +28,7 @@ import type { DesignAnswer } from "@/lib/homework/design-answers";
 import type { Drawn } from "@/lib/homework/describe-drawing";
 import { drawChatKey } from "@/lib/homework/kept-draw-chat";
 import type { DiagramType } from "@/lib/homework/diagram-types";
-import { MAX_LINK_CHARS, MAX_PICKS, MAX_PICKED, MAX_TURNS_CHARS, NO_CLAIMS, turnsLength, unfinishedLink, type Claims, type Entry } from "@/lib/homework/entry";
+import { MAX_LINK_CHARS, MAX_PICKS, MAX_PICKED, MAX_TURNS_CHARS, NO_CLAIMS, turnsLength, type Claims, type Entry } from "@/lib/homework/entry";
 import type { EntryWorkFor } from "@/lib/homework/entry-work";
 import { pickedOf } from "@/lib/homework/agent-logs";
 import type { DraftPatch, Row, Send } from "@/lib/homework/draft-saver";
@@ -36,6 +36,8 @@ import type { Copy } from "@/lib/homework/kept-work";
 import type { HintState } from "@/lib/homework/hints";
 import type { Interview } from "@/lib/homework/interview-state";
 import type { Runner } from "@/lib/runner/client";
+import { markCode, type TestRun } from "@/lib/homework/test-run";
+import { unfinishedPull } from "@/lib/homework/pull-link";
 import type { WorkOnPage } from "@/lib/homework/work-changes";
 import type { RunnerLanguage, RunnerTests } from "@/lib/runner/protocol";
 import { cn } from "@/lib/utils";
@@ -50,7 +52,7 @@ export type AnswerProps = DraftOwner & {
   drawing: { answers: DesignAnswer[]; /** The exercise's own type. */ type: DiagramType } | null;
   body: string;
   maxLength: number;
-  /** Whether they turn in a link to a repo, which is saved as the body. */
+  /** Whether they turn in a link to a pull request, which is saved as the body. */
   repo?: boolean;
   /** The weekly self-advocacy entry. Null for everything else. */
   entry: { claims: Claims; before: Entry[]; helpers: Helper[]; /** What they can pick from, next to it. */ work?: EntryWorkFor | null } | null;
@@ -86,7 +88,7 @@ const postJson: Post = async (path, body) => {
 
 const NOT_SAVED = "Your last change isn't saved yet, so nothing was turned in. Try again in a moment.";
 
-function InterviewBox({ looking, title, opening, changed, ready, desk, fits, ...chat }: { /** Next to the work, and not above it. */ fits: boolean; /** Their drawings, on a design problem. */ desk: Desk | null;  looking: boolean; title: string; opening: ReactNode; itemId: string; userId: string; first: Interview; changed: boolean; ready: boolean; post: Post; beforeSend: () => Promise<boolean>; onAnswered?: () => void; work?: () => WorkOnPage }) {
+function InterviewBox({ looking, title, opening, changed, ready, desk, fits, ...chat }: { /** Next to the work, and not above it. */ fits: boolean; /** Their drawings, on a design problem. */ desk: Desk | null;  looking: boolean; title: string; opening: ReactNode; itemId: string; userId: string; first: Interview; changed: boolean; ready: boolean; post: Post; beforeSend: () => Promise<boolean>; onAnswered?: () => void; work?: () => WorkOnPage; testRun?: () => TestRun | null }) {
   // Reading replies out loud starts from onReply here, and a microphone goes in through `beside`.
   const draw = useRef<ChatDrawing | null>(null);
   const talk = useInterview({ looking, ...chat, onDraw: (said, diagram) => void draw.current?.draw(said, diagram), openDiagram: desk ? () => draw.current?.sending() ?? 1 : undefined, sinceSent: (seen) => draw.current?.sinceSent(seen) ?? seen });
@@ -94,31 +96,32 @@ function InterviewBox({ looking, title, opening, changed, ready, desk, fits, ...
   useEffect(() => {
     draw.current = drawing;
   });
-  return <InterviewChat looking={looking} title={title} opening={opening} talk={talk} changed={changed} ready={ready} drawing={drawing} fits={fits} />;
+  return <InterviewChat looking={looking} title={title} opening={opening} talk={talk} changed={changed} ready={ready} drawing={drawing} fits={fits} tests={chat.testRun !== undefined} />;
 }
 
-/** The work is in a repo, so they only turn in its link. */
-function RepoLink({ initial, readOnly, onChange }: { initial: string; readOnly: boolean; onChange: (link: string) => void }) {
+/** The work is on GitHub, so they only turn in the link to its pull request. */
+function PullLink({ initial, turnedIn, readOnly, onChange }: { initial: string; /** What they turned in before stays the way it is, also a link to a repo. */ turnedIn: boolean; readOnly: boolean; onChange: (link: string) => void }) {
   const [link, setLink] = useState(initial);
+  const problem = link.trim() && !(turnedIn && link === initial) ? unfinishedPull(link) : null;
   return (
     <div className="grid gap-2">
-      <Label htmlFor="repo">Link to your repo</Label>
+      <Label htmlFor="pull">Link to your pull request</Label>
       <Input
-        id="repo"
+        id="pull"
         type="url"
         inputMode="url"
-        placeholder="https://"
+        placeholder="https://github.com/you/your-repo/pull/1"
         value={link}
         maxLength={MAX_LINK_CHARS}
         readOnly={readOnly}
-        aria-describedby="repo-note"
+        aria-describedby="pull-note"
         onChange={(event) => {
           setLink(event.target.value);
           onChange(event.target.value);
         }}
       />
-      <p id="repo-note" className="text-sm text-muted-foreground">
-        {link.trim() ? (unfinishedLink(link) ?? "Check that your TA can open it.") : "Check that your TA can open it."} A few turns from your coding session go in this week&apos;s self-advocacy entry.
+      <p id="pull-note" className="text-sm text-muted-foreground">
+        {problem ?? "Each part gets a pull request of its own. Check that your TA can open it."} A few turns from your coding session go in this week&apos;s self-advocacy entry.
       </p>
     </div>
   );
@@ -136,6 +139,8 @@ export function Answer({ title, itemId, versionId, userId, updatedAt, mode, code
   const edits = useRef(0);
   /** How many the interviewer has read. */
   const readUpTo = useRef(0);
+  /** How the tests went last. The interviewer only hears of it while the code is still the same. */
+  const tested = useRef<TestRun | null>(null);
   /** What's on the page now, for the interviewer to hear what changed. */
   const now = useRef<WorkOnPage>({ body, language: code?.language ?? null, drafts: code?.drafts ?? {}, answers: drawing?.answers ?? [] });
   const [claims, setClaims] = useState(entry?.claims ?? NO_CLAIMS);
@@ -217,6 +222,11 @@ export function Answer({ title, itemId, versionId, userId, updatedAt, mode, code
     return true;
   }
 
+  function testRun(): TestRun | null {
+    const { language, drafts } = now.current;
+    return language && tested.current?.codeMark === markCode(language, drafts[language] ?? "") ? tested.current : null;
+  }
+
   async function sendIn(): Promise<string | null> {
     if (draft.saver && !(await draft.saver.flush())) return NOT_SAVED;
     const submit = (row: Partial<Row>) => post(`${api}/submit`, { ...row, versionId, openedBy: userId, lateIsFine: turnIn.pastDue });
@@ -248,7 +258,7 @@ export function Answer({ title, itemId, versionId, userId, updatedAt, mode, code
   /** With an interviewer, one chat does both. */
   const oneChat = canDescribe && interview !== null;
   const interviewer = interview && (
-    <InterviewBox fits={Boolean(code ?? drawing)} desk={oneChat ? { ...desk, ask: describe } : null} looking={mode === "look"} title={title} opening={beside} itemId={itemId} userId={userId} first={interview} changed={changed} ready={ready} post={post} work={mode === "look" ? undefined : () => now.current} beforeSend={saveForInterviewer} onAnswered={() => edits.current === readUpTo.current && setChanged(false)} />
+    <InterviewBox fits={Boolean(code ?? drawing)} desk={oneChat ? { ...desk, ask: describe } : null} looking={mode === "look"} title={title} opening={beside} itemId={itemId} userId={userId} first={interview} changed={changed} ready={ready} post={post} work={mode === "look" ? undefined : () => now.current} testRun={mode === "look" || !code ? undefined : testRun} beforeSend={saveForInterviewer} onAnswered={() => edits.current === readUpTo.current && setChanged(false)} />
   );
 
   const work = (
@@ -288,6 +298,9 @@ export function Answer({ title, itemId, versionId, userId, updatedAt, mode, code
                 makeRunner={makeRunner}
                 onChange={(text, language) => change({ language, code: { [language]: text } })}
                 onLanguageChange={(language) => change({ language })}
+                onTests={(run) => {
+                  tested.current = run && { versionId, ...run };
+                }}
               />
             ) : drawing ? (
               mode === "closed" ? (
@@ -307,7 +320,7 @@ export function Answer({ title, itemId, versionId, userId, updatedAt, mode, code
                 picking={mode === "work" && chat && <PickPreview chat={chat} chosen={chosen} fits={fits} onAdd={addPicked} onCancel={stopPicking} />}
               />
             ) : repo ? (
-              <RepoLink initial={body} readOnly={mode === "closed"} onChange={(link) => change({ body: link })} />
+              <PullLink initial={body} turnedIn={turnIn.turnedIn !== null} readOnly={mode === "closed"} onChange={(link) => change({ body: link })} />
             ) : (
               <div className="grid gap-2">
                 <Label htmlFor="answer">Your answer</Label>

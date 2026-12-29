@@ -10,7 +10,7 @@ import type { Db, Tx } from "../auth/store";
 import { logError } from "../observability/log";
 import { can as allows, keysFor, type Who } from "../permissions";
 import { rolesOf } from "../roles";
-import { SEMESTER_NAME, semesterName } from "../semesters";
+import { isStillThere, SEMESTER_NAME, semesterName } from "../semesters";
 import type { CodeUse, ModelKey } from "./code-use";
 import { notNow, type KeyOwner, type Router } from "./create-router-key";
 import { works } from "./key-dates";
@@ -114,7 +114,7 @@ async function plansFor(db: Db, owners: { userIds: readonly string[] } | { teamI
   if ("teamIds" in owners) {
     const teams = await db.team.findMany({ where: { id: { in: [...owners.teamIds] } }, orderBy: [{ name: "asc" }, { id: "asc" }], select: { id: true, name: true, track: true, semester: { select: SEMESTER_NAME }, modelGrant: SAVED, keys: ROWS } });
     return teams.map(({ id, name, track, semester, modelGrant, keys }) =>
-      planOf({ id, name: semester ? `${name}, ${semesterName(semester)}` : name, owner: { teamId: id }, team: name, may: mayUse({ saved: modelGrant?.models ?? null, team: true }), rows: keys, refusal: allows(change.who, keysFor(track)) ? null : NOT_THEIR_TEAM }, use, router, change, now));
+      planOf({ id, name: isStillThere(semester) ? `${name}, ${semesterName(semester)}` : name, owner: { teamId: id }, team: name, may: mayUse({ saved: modelGrant?.models ?? null, team: true }), rows: keys, refusal: allows(change.who, keysFor(track)) ? null : NOT_THEIR_TEAM }, use, router, change, now));
   }
   const people = await db.user.findMany({ where: { id: { in: [...owners.userIds] }, status: { not: "CLOSED" } }, orderBy: [{ name: "asc" }, { id: "asc" }], select: { id: true, name: true, email: true, role: true, extraRoles: true, cohortMemberships: fellowPlaces(now), modelGrant: SAVED, routerKeys: ROWS } });
   return people.map((person) => {

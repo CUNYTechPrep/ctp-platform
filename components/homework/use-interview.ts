@@ -5,6 +5,7 @@ import { useMemo, useState } from "react";
 import { useKeptChat, type KeptChat } from "@/components/homework/use-kept-chat";
 import type { ChatLine, Interview, Say } from "@/lib/homework/interview-state";
 import { lastSeen, mergeChat, notPutIn, withSeen } from "@/lib/homework/kept-chat";
+import type { TestRun } from "@/lib/homework/test-run";
 import { seeWork, workChanges, type SeenWork, type WorkOnPage } from "@/lib/homework/work-changes";
 
 /** What the server answered, or null when it couldn't be reached. */
@@ -33,7 +34,7 @@ export type Talk = {
  * interviewer reads what's saved. `onReply` gets each new reply, for example to
  * read it out loud.
  */
-export function useInterview({ looking, itemId, userId, first, post, beforeSend, onAnswered, onReply, onDraw, openDiagram, sinceSent, work }: { /** A TA or an instructor. Their chat is another one than a chat they had as a fellow. */ looking?: boolean; itemId: string; userId: string; first: Interview; post: Post; beforeSend: () => Promise<boolean>; onAnswered?: () => void; onReply?: (reply: ChatLine) => void; /** Their message has something to draw. Gets their line and the reply, and in which diagram, from 1. */ onDraw?: (said: ChatLine[], diagram: number) => void; /** Called when they send. Which diagram is open then, from 1. */ openDiagram?: () => number; /** What the interviewer saw, with the diagrams where they are now. They can remove one while it answers. */ sinceSent?: (seen: SeenWork) => SeenWork; /** Their work as it is on the page. The interviewer hears what changed in it since their last line. */ work?: () => WorkOnPage }): Talk {
+export function useInterview({ looking, itemId, userId, first, post, beforeSend, onAnswered, onReply, onDraw, openDiagram, sinceSent, work, testRun }: { /** A TA or an instructor. Their chat is another one than a chat they had as a fellow. */ looking?: boolean; itemId: string; userId: string; first: Interview; post: Post; beforeSend: () => Promise<boolean>; onAnswered?: () => void; onReply?: (reply: ChatLine) => void; /** Their message has something to draw. Gets their line and the reply, and in which diagram, from 1. */ onDraw?: (said: ChatLine[], diagram: number) => void; /** Called when they send. Which diagram is open then, from 1. */ openDiagram?: () => number; /** What the interviewer saw, with the diagrams where they are now. They can remove one while it answers. */ sinceSent?: (seen: SeenWork) => SeenWork; /** Their work as it is on the page. The interviewer hears what changed in it since their last line. */ work?: () => WorkOnPage; /** How the tests went for the code they have now, or null when they haven't run on it. */ testRun?: () => TestRun | null }): Talk {
   const [talked, setInterview] = useState(first);
   // `first` is new when the page reads the server again, so it can close a chat that was open.
   const interview = first.closed && !talked.closed ? { ...talked, closed: true } : talked;
@@ -57,11 +58,12 @@ export function useInterview({ looking, itemId, userId, first, post, beforeSend,
       const changed = seen && before ? workChanges(before, seen) : [];
       const open = openDiagram?.();
       const toClaude = interview.out !== "off";
+      const run = toClaude && what.action !== "stuck" ? testRun?.() : null;
       // Haiku reads what was said so far, and only this browser has it. A hint doesn't need it.
       const soFar = toClaude && what.action !== "stuck" ? kept.lines.filter(({ position }) => Number.isInteger(position)).map(({ position, text, changed: then }) => ({ position, text, ...(then ? { changed: then } : {}) })) : [];
       const waiting = notPutIn(lines);
       const hadChat = kept.lines.length > 0;
-      const answer = await post(`/api/homework/items/${encodeURIComponent(itemId)}/chat`, { ...what, ...(what.action === "message" && waiting.length > 0 ? { notPutIn: waiting } : {}), ...(what.action === "message" && open !== undefined ? { openDiagram: open } : {}), ...(changed.length > 0 ? { changed } : {}), openedBy: userId, toClaude, kept: soFar });
+      const answer = await post(`/api/homework/items/${encodeURIComponent(itemId)}/chat`, { ...what, ...(what.action === "message" && waiting.length > 0 ? { notPutIn: waiting } : {}), ...(what.action === "message" && open !== undefined ? { openDiagram: open } : {}), ...(changed.length > 0 ? { changed } : {}), ...(run ? { testRun: run } : {}), openedBy: userId, toClaude, kept: soFar });
       const data = (answer?.data ?? {}) as { interview?: Interview; said?: ChatLine[]; draw?: boolean; diagram?: number | null; help?: string; message?: string };
       if (data.interview) {
         setInterview(data.interview);
