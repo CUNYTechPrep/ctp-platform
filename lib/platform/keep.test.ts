@@ -1,10 +1,11 @@
 import { beforeEach, expect, it, vi } from "vitest";
 
 import type { Db } from "../auth/store";
-import { forgetAnswers, keep, KEEP_MS, RETRY_MS } from "./keep";
+import { forgetAnswers, keep as keepBy, KEEP_MS, RETRY_MS } from "./keep";
 import { openSources } from "./read";
 
 beforeEach(forgetAnswers);
+const keep = <Value extends { state: string }>(key: string, get: () => Promise<Value>, at: number) => keepBy(key, get, () => at);
 const ok = () => vi.fn(async () => ({ state: "ok", at: Math.random() }));
 
 it("asks once a minute for each thing", async () => {
@@ -26,6 +27,30 @@ it("tries again soon after there was no answer, and always when it isn't connect
   await keep("b", off, 0);
   await keep("b", off, 1);
   expect(off).toHaveBeenCalledTimes(2);
+});
+
+it("waits the ten seconds from when there was no answer", async () => {
+  let at = 0;
+  const slow = vi.fn(async () => {
+    at += 12_000;
+    return { state: "unavailable" };
+  });
+  await keepBy("a", slow, () => at);
+  at += RETRY_MS - 1;
+  await keepBy("a", slow, () => at);
+  expect(slow).toHaveBeenCalledTimes(1);
+  at += 1;
+  await keepBy("a", slow, () => at);
+  expect(slow).toHaveBeenCalledTimes(2);
+});
+
+it("keeps an answer that came while another request got none", async () => {
+  let fail: (answer: { state: string }) => void = () => {};
+  const failing = keep("a", () => new Promise<{ state: string }>((done) => (fail = done)), 0);
+  const good = await keep("a", ok(), 1);
+  fail({ state: "unavailable" });
+  expect(await failing).toBe(good);
+  expect(await keep("a", ok(), 2)).toBe(good);
 });
 
 it("keeps nothing when it throws, and never more than a few", async () => {
