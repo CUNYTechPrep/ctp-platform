@@ -12,6 +12,7 @@ import { PartnerNotice } from "../../components/ctp/partner-notice";
 import { HelpUseSection } from "../../components/homework/help-use";
 import { HomeworkFeed } from "../../components/homework/homework-feed";
 import { Toaster } from "../../components/ui/sonner";
+import { NO_FEEDBACK } from "../../lib/badges/evidence";
 import type { OwnAdvancement } from "../../lib/badges/own";
 import type { Cell, CellState } from "../../lib/badges/weeks";
 import type { Claims } from "../../lib/homework/entry";
@@ -180,12 +181,13 @@ const advancement: OwnAdvancement = {
     { week: 2, due: new Date("2027-02-12T20:00:00Z"), current: false, homework: cell("late"), entry: cell("on-time", 1), kudos: 1 },
     { week: 3, due: new Date("2027-02-19T20:00:00Z"), current: true, homework: cell("open", 3, 2), entry: cell("open", 1, 0), kudos: 0 },
   ],
+  gave: [{ sprint: 1, weeks: [3, 4], is: "given" }, { sprint: 2, weeks: [5, 6], is: "open" }],
   semesters: [
     {
       semesterId: "spring",
       name: "C12, Spring",
       track: "Web development",
-      entries: [{ submissionId: "e2", week: 2, claims }, { submissionId: "e1", week: 1, claims: { ...claims, collaboration: { text: "My review found a button that did nothing on a phone.", link: "" } } }],
+      entries: [{ submissionId: "e2", week: 2, claims, feedback: { ...NO_FEEDBACK, execution: { words: "", feedback: { accepted: true, note: "You found it before it went out, and the link shows how.", at: "2027-02-13T15:00:00.000Z", changed: false } }, collaboration: { words: "", feedback: { accepted: false, note: "Link a review you gave.", at: "2027-02-13T15:00:00.000Z", changed: false } } } }, { submissionId: "e1", week: 1, claims: { ...claims, collaboration: { text: "My review found a button that did nothing on a phone.", link: "" } }, feedback: NO_FEEDBACK }],
       thanks: [{ submissionId: "k1", from: "Omar Reyes", week: 2, text: "Maya Okafor helped me with reading a failing test, and now I start from the first red line.", seen: true }],
     },
   ],
@@ -205,6 +207,10 @@ export const Advancement: Story = {
     await expect(within(canvas.getByRole("list", { name: "Levels" })).getAllByRole("listitem").map((level) => level.getAttribute("aria-current"))).toEqual([null, "step", null, null]);
     await expect(canvas.getByText(/the homework count paused there/)).toBeVisible();
     await expect(canvas.getByText(/reading a failing test/)).toBeVisible();
+    await expect(canvas.getAllByText("Accepted as evidence")[0]).toBeVisible();
+    await expect(canvas.getByText("2 claims, 1 accepted")).toBeVisible();
+    await expect(canvas.getAllByText("Link a review you gave.")[0]).toBeVisible();
+    await expect(canvas.getByText("Weeks 3 and 4. Given")).toBeVisible();
     await userEvent.click(canvas.getByText("Read all 2 weeks"));
     await expect(canvas.getByText("My review found a button that did nothing on a phone.")).toBeVisible();
     await userEvent.click(canvas.getByRole("switch", { name: "Show DevOps on my profile" }));
@@ -214,7 +220,7 @@ export const Advancement: Story = {
 
 /** The first day: a level, and nothing counted yet. */
 export const AdvancementNothingYet: Story = {
-  render: () => <AdvancementView frame={frame} badges={badges.slice(0, 1)} own={{ ...advancement, level: 1, weeks: [], semesters: [], entry: null }} />,
+  render: () => <AdvancementView frame={frame} badges={badges.slice(0, 1)} own={{ ...advancement, level: 1, weeks: [], gave: [], semesters: [], entry: null }} />,
   play: async ({ canvasElement }) => {
     await expect(within(canvasElement).getByText("No homework is out yet this semester.")).toBeVisible();
   },

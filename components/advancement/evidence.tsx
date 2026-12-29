@@ -1,0 +1,60 @@
+import { Check, CircleDashed, MessageSquareText } from "lucide-react";
+import type { ReactNode } from "react";
+
+import type { EntryFeedback, Feedback, SprintKudos } from "@/lib/badges/evidence";
+import { DIMENSIONS, type Dimension } from "@/lib/homework/entry";
+import { weeksInWords } from "@/lib/team-badges/board";
+
+/** The feedback on one part, to read. Nothing without any. */
+export function FeedbackToRead({ feedback, by = "Feedback" }: { feedback: Feedback | null; by?: string }) {
+  if (!feedback) return null;
+  const { accepted, note, changed } = feedback;
+  return (
+    <div className="grid gap-1 rounded-lg bg-muted px-3 py-2 text-sm text-foreground">
+      {accepted && (
+        <p className="flex items-center gap-1.5 font-semibold">
+          <Check className="size-4 shrink-0 text-primary" aria-hidden="true" />
+          Accepted as evidence
+        </p>
+      )}
+      {note && (
+        <p className="flex items-start gap-1.5">
+          <MessageSquareText className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+          <span className="min-w-0 break-words whitespace-pre-wrap">
+            <span className="font-semibold">{by}:</span> {note}
+          </span>
+        </p>
+      )}
+      {changed && <p>This part changed after the feedback, so it&apos;s waiting for another look.</p>}
+    </div>
+  );
+}
+
+/** The feedback on every part of an entry, for the fellow who wrote it. */
+export const feedbackToRead = (feedback: EntryFeedback): Partial<Record<Dimension, ReactNode>> => Object.fromEntries(DIMENSIONS.map(({ id }) => [id, <FeedbackToRead key={id} feedback={feedback[id].feedback} />]));
+
+const IS: Record<SprintKudos["is"], string> = { given: "Given", open: "Not yet", missing: "None given", excused: "Excused" };
+
+/** Whether a fellow gave one kudos each sprint. */
+export function KudosGiven({ gave, about }: { gave: SprintKudos[]; /** Their name, on a page for somebody else. */ about?: string }) {
+  if (gave.length === 0) return null;
+  return (
+    <div className="grid gap-3">
+      <h3 className="font-heading text-lg font-semibold">Kudos {about ? `${about} gave` : "you gave"}</h3>
+      <p>{about ? "Fellows" : "You"} need one each sprint: say who helped {about ? "them" : "you"} in a weekly entry, and turn it in.</p>
+      <ul className="flex flex-wrap gap-3">
+        {gave.map(({ sprint, weeks, is }) => (
+          <li key={sprint} className="flex min-w-44 items-start gap-2 rounded-lg border border-border px-3 py-2">
+            {is === "given" ? <Check className="mt-0.5 size-5 shrink-0 text-primary" aria-hidden="true" /> : <CircleDashed className="mt-0.5 size-5 shrink-0 text-muted-foreground" aria-hidden="true" />}
+            <span className="grid">
+              <span className="font-semibold">Sprint {sprint}</span>
+              <span className="text-sm text-muted-foreground">
+                {weeksInWords(weeks)}. {IS[is]}
+              </span>
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}

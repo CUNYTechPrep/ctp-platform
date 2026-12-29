@@ -3,6 +3,7 @@ import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
+import { GiveFeedback } from "@/components/advancement/give-feedback";
 import { PageHeader } from "@/components/ctp/page-header";
 import { AppMap } from "@/components/homework/app-map";
 import { ClaimLink, ClaimList, EntryList } from "@/components/homework/entry-box";
@@ -14,6 +15,7 @@ import { QuestionSet } from "@/components/homework/question-set";
 import { ReadCode } from "@/components/homework/read-code";
 import { ShareFlag } from "@/components/homework/share-flag";
 import { SolutionBox } from "@/components/homework/solution-box";
+import { DIMENSIONS } from "@/lib/homework/entry";
 import { firstOf, withHomeworkReader, type Search } from "@/lib/homework/page-access";
 import { scoreInWords, scoreOf } from "@/lib/homework/questions";
 import { loadReviewedWork } from "@/lib/homework/review";
@@ -59,7 +61,7 @@ export default async function HomeworkSubmissionPage({ params, searchParams }: {
               Their work
             </h2>
             {work.questions?.key && <p className="font-medium">{scoreInWords(scoreOf(work.questions.questions, work.questions.replies, work.questions.key))}</p>}
-            {work.questions ? <QuestionSet questions={work.questions.questions} replies={work.questions.replies} answerKey={work.questions.key} readOnly /> : work.kind === "CODE" ? <ReadCode drafts={work.code} /> : work.drawn ? <DesignAnswerView answers={work.answers} /> : work.kind === "TICK" ? <p>Nothing to read. They tick this one off.</p> : work.kind === "ENTRY" ? <div className="rounded-lg border border-border bg-card p-4"><ClaimList claims={work.claims} by={work.own ? "you" : work.fellow} /></div> : work.kind === "REPO" ? <ClaimLink link={work.body} /> : <p className="whitespace-pre-wrap rounded-lg border border-border bg-card p-4">{work.body || "Nothing written yet."}</p>}
+            {work.questions ? <QuestionSet questions={work.questions.questions} replies={work.questions.replies} answerKey={work.questions.key} readOnly /> : work.kind === "CODE" ? <ReadCode drafts={work.code} /> : work.drawn ? <DesignAnswerView answers={work.answers} /> : work.kind === "TICK" ? <p>Nothing to read. They tick this one off.</p> : work.kind === "ENTRY" ? <div className="rounded-lg border border-border bg-card p-4"><ClaimList claims={work.claims} by={work.own ? "you" : work.fellow} feedback={work.feedback ? Object.fromEntries(DIMENSIONS.map(({ id: part, name }) => [part, <GiveFeedback key={part} fromHomework submissionId={id} part={part} about={name} empty={work.claims[part].text.trim() === ""} state={work.feedback![part]} />])) : undefined} /></div> : work.kind === "REPO" ? <ClaimLink link={work.body} /> : <p className="whitespace-pre-wrap rounded-lg border border-border bg-card p-4">{work.body || "Nothing written yet."}</p>}
           </section>
           {work.share && <ShareFlag submissionId={id} fellow={work.fellow} note={work.share.note} left={work.share.left} />}
           <EntryList title="Entries from other weeks" entries={work.entries} by={work.own ? "you" : work.fellow} />

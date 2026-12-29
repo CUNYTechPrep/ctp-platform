@@ -1,6 +1,8 @@
 // What a TA or an instructor reads: a section's grid, and one fellow's work.
 
 import type { Db } from "../auth/store";
+import type { EntryFeedback } from "../badges/evidence";
+import { feedbackOn } from "../badges/feedback";
 import { stillHere } from "../cohorts/dropped";
 import type { RunnerLanguage } from "../runner/protocol";
 import { canAnswerFor, canReadSection, canReadSubmission, type HomeworkViewer, type ReviewSection } from "./access";
@@ -129,6 +131,8 @@ export type ReviewedWork = {
   code: { language: RunnerLanguage; code: string }[];
   /** For whoever may flag it, on an answer that can be shared in class. The note is null when it isn't flagged. */
   share: { note: string | null; /** They don't have this homework anymore, so they don't see the flag. */ left: boolean } | null;
+  /** For whoever may answer about it, on a weekly entry that's turned in. */
+  feedback: EntryFeedback | null;
   /** Only for the fellow who got them, because asking for a hint costs nobody anything. And for staff once the account is closed. */
   hints: { tier: number; text: string }[];
 };
@@ -147,6 +151,7 @@ export async function loadReviewedWork(db: Db, viewer: HomeworkViewer, submissio
       ...workSelect,
       hints: { orderBy: { tier: "asc" }, select: { tier: true, text: true } },
       shareFlag: { select: { note: true } },
+      feedback: true,
       version: { select: { title: true, prompt: true, appMap: true, questions: true } },
       item: { select: { week: true, quiz: true, closings: { select: { sectionId: true, closedAt: true } }, kind: true, diagrams: true, semesterId: true, track: true, sectionId: true, section: { select: sectionSelect }, excuses: { select: { userId: true, status: true } } } },
       user: { select: { name: true, status: true, sectionMemberships: { where: { role: "FELLOW" }, select: { section: { select: sectionSelect } } } } },
@@ -164,6 +169,7 @@ export async function loadReviewedWork(db: Db, viewer: HomeworkViewer, submissio
   const section = item.section ?? sections.find((candidate) => canReadSection(viewer, candidate)) ?? sections[0];
   const due = section ? dueOf({ ...item, closings: item.closings.filter(({ sectionId }) => sectionId === section.id) }, section.classSessions) : null;
   const own = viewer.userId === submission.userId;
+  const mayAnswer = canAnswerFor(viewer, about(item.sectionId));
   return {
     own,
     versionId: submission.versionId,
@@ -189,7 +195,8 @@ export async function loadReviewedWork(db: Db, viewer: HomeworkViewer, submissio
     code: (["typescript", "python"] as const)
       .flatMap((language) => (work.drafts[language] === undefined ? [] : [{ language, code: work.drafts[language] }]))
       .sort((a, b) => Number(b.language === work.language) - Number(a.language === work.language)),
-    share: !canAnswerFor(viewer, about(item.sectionId)) || submission.status !== "SUBMITTED" || !canBeShared(item.kind) ? null : { note: submission.shareFlag?.note ?? null, left: !hasItem(item.sectionId, sections) },
+    feedback: mayAnswer && submission.status === "SUBMITTED" && item.kind === "ENTRY" ? feedbackOn(work.claims, submission.feedback) : null,
+    share: !mayAnswer || submission.status !== "SUBMITTED" || !canBeShared(item.kind) ? null : { note: submission.shareFlag?.note ?? null, left: !hasItem(item.sectionId, sections) },
     hints: own || closed ? submission.hints : [],
   };
 }

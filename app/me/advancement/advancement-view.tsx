@@ -1,6 +1,7 @@
 import Link from "next/link";
 
 import { AdvancementCard } from "@/components/advancement/card";
+import { KudosGiven } from "@/components/advancement/evidence";
 import { KudosList } from "@/components/advancement/kudos-list";
 import { LevelLadder } from "@/components/advancement/level-ladder";
 import { NewestClaims } from "@/components/advancement/newest-claims";
@@ -13,7 +14,7 @@ import { DashboardFrame, type DashboardFrameProps } from "../dashboard-frame";
 import { OwnBadges } from "./own-badges";
 
 /** Where a fellow stands, for themselves: the same counts and words that whoever decides about their level has. */
-export function AdvancementView({ frame, badges, own: { section, level, weeks, semesters, entry } }: { frame: DashboardFrameProps; badges: BadgeToSee[]; own: OwnAdvancement }) {
+export function AdvancementView({ frame, badges, own: { section, level, weeks, gave, semesters, entry } }: { frame: DashboardFrameProps; badges: BadgeToSee[]; own: OwnAdvancement }) {
   const now = weeks.find(({ current }) => current);
   // Someone who was never a fellow can have a role badge, and no level.
   const isOnLadder = badges.some(({ kind }) => kind === "LEVEL");
@@ -58,6 +59,7 @@ export function AdvancementView({ frame, badges, own: { section, level, weeks, s
       {(section || kudos.length > 0) && (
         <AdvancementCard id="kudos" title="Kudos for helping" who="You, staff and whoever wrote it">
           <KudosList kudos={kudos} />
+          <KudosGiven gave={gave} />
         </AdvancementCard>
       )}
       <AdvancementCard id="self-advocacy" title="Your self-advocacy" who="You and staff, once it's turned in">

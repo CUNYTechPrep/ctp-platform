@@ -16,6 +16,8 @@ import { itemsOf, loadOut } from "../homework/out";
 import { dueAt } from "../homework/weeks";
 import { TRACK_LABELS, type TrackName } from "../permissions";
 import { runningTerm, SEMESTER_NAME, semesterName, semesterNow } from "../semesters";
+import type { EntryFeedback } from "./evidence";
+import { feedbackOn } from "./feedback";
 import { names, plain, type EntryWeek } from "./standing";
 
 const placesOf = (now: Date) => ({ ...fellowPlaces(now), select: { ...fellowPlaces(now).select, cohortId: true } });
@@ -67,7 +69,7 @@ export async function loadStandings(db: Db, manager: Manager, now: Date, only?: 
   return { sections: sections.map(({ id, name }) => ({ id, name })), of: new Map(found.flat().reverse()) };
 }
 
-export type FellowEntry = { submissionId: string; week: number; claims: Claims };
+export type FellowEntry = { submissionId: string; week: number; claims: Claims; /** What whoever decides about their level said about each part. */ feedback: EntryFeedback };
 /** Something another fellow wrote about them, as the whole sentence. */
 export type Thanks = { submissionId: string; from: string; week: number; text: string; /** Whether the fellow it's about reads it too: only when the writer picked them from the list. */ seen: boolean };
 export type EntrySemester = { semesterId: string; name: string; track: string; /** The newest first. */ entries: FellowEntry[]; thanks: Thanks[] };
@@ -84,8 +86,11 @@ async function semestersOf(db: Db, userId: string, now: Date) {
 }
 
 async function turnedIn(db: Db, userId: string, { semesterId, track }: { semesterId: string; track: TrackName }): Promise<FellowEntry[]> {
-  const rows = await db.submission.findMany({ where: { userId, status: "SUBMITTED", item: { semesterId, track, kind: "ENTRY" } }, orderBy: { item: { week: "desc" } }, select: { id: true, claims: true, item: { select: { week: true } } } });
-  return rows.map(({ id, claims, item }) => ({ submissionId: id, week: item.week, claims: toClaims(claims) }));
+  const rows = await db.submission.findMany({ where: { userId, status: "SUBMITTED", item: { semesterId, track, kind: "ENTRY" } }, orderBy: { item: { week: "desc" } }, select: { id: true, claims: true, item: { select: { week: true } }, feedback: true } });
+  return rows.map(({ id, claims: saved, item, feedback }) => {
+    const claims = toClaims(saved);
+    return { submissionId: id, week: item.week, claims, feedback: feedbackOn(claims, feedback) };
+  });
 }
 
 /** What a fellow turned in during the cohort that's going on, the newest semester first. Whoever calls it has checked managesFellow(). */

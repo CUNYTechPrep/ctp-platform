@@ -433,7 +433,9 @@ While a fellow can still change their entry, its page has two sides (`components
 | Level and badges | All of them, with the switches | All of them, and they change them | `lib/badges/service.ts` |
 | Week by week | Counts | The same counts | `lib/badges/weeks.ts` |
 | Kudos | Only the ones where the writer picked them from the list | Also a full name or a GitHub login, marked as not seen by the fellow | `lib/badges/advocacy.ts` |
+| Kudos they gave | One each sprint, with a check mark | The same | `lib/badges/evidence.ts` |
 | Self-advocacy | What they turned in | The same | `lib/badges/advocacy.ts` |
+| Feedback on each part | A check mark on what's accepted, and the notes | The same, and they give it. TAs of the fellow's section give it in `/homework/review/[id]` | `lib/badges/feedback.ts` |
 
 - **Counts only.** Staff who don't teach never get a title, an answer, a draft or a reason. Homework someone asked to be excused from counts as
   missing once it's due, until someone says yes, so the page doesn't tell that they asked. Results of homework aren't there.
@@ -442,6 +444,10 @@ While a fellow can still change their entry, its page has two sides (`components
   `to`. For staff, two fellows with the same name are told apart by their login. Writers who are closed or were dropped are left out for the fellow,
   and someone who was dropped gets none.
 - Staff only see kudos from writers they look after too.
+- **Feedback is for the words that were read** (`evidence_feedback.words`). When the fellow changes that part, it isn't accepted anymore. The page says which words it
+  showed, so nobody accepts others. Who gave it is in the audit log, without the note.
+- **One kudos each sprint** (the sprints of the track in `lib/team-badges/sets.ts`): anyone they named in an entry that's turned in. Nobody approves it. A track without sprints
+  there doesn't show it.
 - No score, no order by who's best and no summary by a model.
 - Pull requests, reviews and issues aren't there. The platform only has them for a repo that staff put on a team, once it has CTP's app ([github-app.md](github-app.md#how-it-works) says
   what's kept), and that's for the team's page. Don't put a number from them here.
