@@ -219,7 +219,7 @@ export function EntryBox({ claims, level = null, helpers, readOnly, picking, onC
   return (
     <div className="grid gap-4">
       <div className="grid gap-1 text-sm text-muted-foreground">
-        <p>TAs and instructors can open drafts, and CTP staff read it once it&apos;s in. They decide what counts for your next level.</p>
+        <p>TAs and instructors can open drafts, and CTP staff read it once it&apos;s in. They decide what counts as evidence. That can be for the level you&apos;re at or a lower one, so ask your TA or instructor which one.</p>
         <p>Nothing strong in one of them? Say what you did and what&apos;s next. You can leave out the link or the turns then.</p>
       </div>
       {DIMENSIONS.map(({ id, name, example }) => (

@@ -29,8 +29,8 @@ function TeamKeys({ team, keys }: { team: string; keys: OwnTeamKey[] }) {
             {brought ? <p className="text-muted-foreground">It has limits of its own, in tokens a month.</p> : shares ? <p className="text-muted-foreground">It shares the limits above.</p> : parts ? <KeyUse parts={parts} whose={`the ${called ? name : name.toLowerCase()} key of ${team}`} left /> : <p className="text-muted-foreground">What it used isn&apos;t available right now.</p>}
             {owner && (
               <p>
-                {OWNER_IN_WORDS[owner]} owns the model backend this key uses. {owner === "PARTNER" && "Until the cohort is over, they can see your team's name and since when you use it. "}
-                This platform doesn&apos;t show them {owner === "PARTNER" && "what your team used or "}what your project sends, {MAY_READ}{" "}
+                {OWNER_IN_WORDS[owner]} owns the model backend this key uses. {owner === "PARTNER" && "Until the cohort is over, they can see your team's name and since when you use it. They see how much everyone on the account uses together, too. "}
+                This platform doesn&apos;t show them what your project sends, {MAY_READ}{" "}
                 <Link href="/docs/token-use#when-someone-else-owns-the-backend" className="text-link underline underline-offset-4">More about it</Link>
               </p>
             )}

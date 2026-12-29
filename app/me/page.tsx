@@ -17,7 +17,7 @@ import { fellowPlace } from "@/lib/homework/access";
 import { loadWeeks } from "@/lib/homework/fellow";
 import { flaggedSections } from "@/lib/homework/share";
 import { readRuntimeEnv } from "@/lib/env";
-import { SAMPLE_PAGE, samplesOn } from "@/lib/staging/samples";
+import { mayBeSample, SAMPLE_PAGE, samplesOn } from "@/lib/staging/samples";
 import { teamsOf } from "@/lib/teams/service";
 
 import { DashboardFrame } from "./dashboard-frame";
@@ -42,7 +42,7 @@ export default async function DashboardPage() {
     ]);
     return { teams, backendNotices, flagged, manages: manages.length > 0, asked, weeks };
   });
-  const canBeSomeoneElse = samplesOn(await readRuntimeEnv()) && user.roles.includes("FELLOW") && !user.dropped;
+  const canBeSomeoneElse = samplesOn(await readRuntimeEnv()) && mayBeSample(user);
   return (
     <DashboardFrame {...frame} who={null}>
       <MovedParts parts={oldParts(frame.pages)} />
@@ -57,7 +57,7 @@ export default async function DashboardPage() {
         own={ownPages(user.roles, viewer, flagged, manages, asked)}
         {...data}
       />
-      {canBeSomeoneElse && <p className="text-sm">This is staging. To build or test what staff see, <Link href={SAMPLE_PAGE} className="text-link underline underline-offset-4">be a made-up person</Link>.</p>}
+      {canBeSomeoneElse && <p className="text-sm">This is staging. To build or test what someone else sees, <Link href={SAMPLE_PAGE} className="text-link underline underline-offset-4">be a made-up person</Link>.</p>}
     </DashboardFrame>
   );
 }
