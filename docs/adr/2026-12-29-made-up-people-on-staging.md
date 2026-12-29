@@ -25,6 +25,7 @@ and to no other one.
 
 - They share the test router with everyone else on staging, so a made-up Admin can pause a key that a real person made there, or the one that hints
   use on staging. Everything there is for testing, so an Admin resumes it or makes another one.
+  A key that's turned off for good can't be resumed, so someone has to make a new one and put it in staging's settings.
 - They share one copy, and see what the others changed there.
 - One more database to migrate on each deploy to staging.
 
