@@ -7,7 +7,7 @@ import type { TeamsPage } from "@/lib/teams/service";
 
 import { sendTeamChange } from "../../send";
 
-/** Takes every team out of a shared project. */
+/** Takes every team out, so none of them is connected anymore. */
 export function StopSharing({ page: { cohort, term }, project: { id, name, about } }: { page: TeamsPage; project: TeamsPage["shared"][number] }) {
   const router = useRouter();
   return (

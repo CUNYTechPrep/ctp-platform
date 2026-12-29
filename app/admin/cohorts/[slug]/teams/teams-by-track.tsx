@@ -45,7 +45,7 @@ function Team({ page, team }: { page: TeamsPage; team: TeamRow }) {
           <p className="text-sm break-words text-muted-foreground">{[section?.name ?? "No section", project || "No project yet"].join(". ")}</p>
           <ProjectLinks team={name} projectUrl={projectUrl} repoUrl={repoUrl} />
           {hasProject(team) && <p className="text-sm"><Link href={projectPage(id)} className="text-link underline underline-offset-4">Public page<span className="sr-only"> of {name}</span></Link></p>}
-          {shared && <p className="text-sm break-words">Shared project: {shared.name}</p>}
+          {shared && <p className="text-sm break-words">Connected in {shared.name}</p>}
           {partners.length > 0 && <p className="text-sm break-words">EPL {partners.length === 1 ? "partner" : "partners"}: {partners.map(({ name }) => name).join(", ")}</p>}
         </div>
         {mine && <TeamDialog page={page} team={team} />}

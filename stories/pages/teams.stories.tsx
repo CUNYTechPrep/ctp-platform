@@ -190,16 +190,16 @@ export const ConnectTeams: Story = {
     const canvas = within(canvasElement);
     await userEvent.click(canvas.getByRole("button", { name: "Connect teams" }));
     const dialog = within(await within(document.body).findByRole("dialog", { name: "Connect teams" }));
-    await waitFor(() => expect(dialog.getByText(/^The names of the other teams, the project's name and line, and a timeline/)).toBeVisible());
+    await waitFor(() => expect(dialog.getByText(/^Each other's names and projects, a link to each repo, its open pull requests/)).toBeVisible());
     await expect(dialog.getByRole("checkbox", { name: "Day Larks (in Quiet Campus already)" })).toBeDisabled();
-    await userEvent.type(dialog.getByLabelText("Name of the project"), "CTP Platform");
-    await userEvent.type(dialog.getByLabelText("What they build, in one line"), "One platform");
+    await userEvent.type(dialog.getByLabelText("Name"), "CTP Platform");
+    await userEvent.type(dialog.getByLabelText("What connects them, in one line"), "One platform");
     await userEvent.click(dialog.getByRole("checkbox", { name: "Paper Boats" }));
     await userEvent.click(dialog.getByRole("button", { name: "Save" }));
     await expect(await dialog.findByText("Pick at least two teams.")).toBeVisible();
     await userEvent.click(dialog.getByRole("checkbox", { name: "Night Owls (EPL: Tomas Reyes)" }));
     await userEvent.click(dialog.getByRole("button", { name: "Save" }));
-    await expect(await dialog.findByText("A team with an EPL partner can only share a project with teams of the same partner.")).toBeVisible();
+    await expect(await dialog.findByText("A team with an EPL partner can only be connected with teams of the same partner.")).toBeVisible();
     await expect(sent()).toEqual([]);
     await userEvent.click(dialog.getByRole("checkbox", { name: "Night Owls (EPL: Tomas Reyes)" }));
     await userEvent.click(dialog.getByRole("checkbox", { name: "Badge Makers" }));
@@ -212,7 +212,7 @@ export const SharedProjects: Story = {
   render: () => <TeamsView page={{ ...page, teams: [larks, boats, makers], shared: [campus, { ...campus, id: "old", name: "Old Map", teams: [], mine: true }, { ...campus, id: "both", name: "Two Tracks", mine: false, off: true }] }} actor={actor} />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getAllByText("Shared project: Quiet Campus")).toHaveLength(2);
+    await expect(canvas.getAllByText("Connected in Quiet Campus")).toHaveLength(2);
     // Nothing to stop, and one that isn't theirs to change.
     await expect(canvas.queryByRole("button", { name: "Stop sharing Old Map" })).toBeNull();
     await expect(canvas.queryByRole("button", { name: "Edit Two Tracks" })).toBeNull();

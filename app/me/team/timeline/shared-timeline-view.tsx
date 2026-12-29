@@ -7,7 +7,7 @@ import { Choice } from "../../teams/choice";
 
 const PATH = "/me/team/timeline";
 
-/** What the teams of a shared project plan, and which feature waits for which. */
+/** What the connected teams plan, and which feature waits for which. */
 export function SharedTimelineView({ frame, shared, span }: { frame: DashboardFrameProps; shared: SharedTimeline[]; span: Span }) {
   const only = shared.length === 1 ? shared[0]! : null;
   return (
@@ -17,7 +17,7 @@ export function SharedTimelineView({ frame, shared, span }: { frame: DashboardFr
       title={only ? `Timeline of ${only.name}` : "Timelines"}
       description={only?.about}
       back={{ href: "/me/team", text: "Your team" }}
-      who="The teams of this project, and the TAs, instructors and staff of their tracks. It's about features, and never says who does one. What's in another team's private repo isn't here."
+      who="The connected teams, and the TAs, instructors and staff of their tracks. It's about features, and never says who does one. What's in another team's private repo isn't here."
     >
       <Choice label="Time" of={[{ href: PATH, text: "Now and next", here: span === "near" }, { href: `${PATH}?show=all`, text: "The whole semester", here: span === "all" }]} />
       {shared.map(({ team, name, about, timeline }, at) =>

@@ -270,7 +270,7 @@ export async function saveTeam(db: Db, { actorId, id, cohortId, term, track, nam
     return { ok: true };
   }).catch((error: unknown) => {
     if (error instanceof NotAPartner) return no(409, "Only an EPL partner of this cohort can see one of its teams. The page shows the latest now, so look again.");
-    if (error instanceof SharesWithOthers) return no(409, "This team shares a project with other teams, and all of them need the same EPL partners. Take it out of the shared project first.");
+    if (error instanceof SharesWithOthers) return no(409, "This team is connected with other teams, and all of them need the same EPL partners. Take it out under Connected teams first.");
     throw error;
   });
 }

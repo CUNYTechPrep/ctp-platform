@@ -18,7 +18,7 @@ type Shared = TeamsPage["shared"][number];
 type Values = { name: string; about: string; teams: string[] };
 const valuesOf = (project: Shared | null): Values => ({ name: project?.name ?? "", about: project?.about ?? "", teams: project?.teams.map(({ id }) => id) ?? [] });
 
-/** Connects teams that build one project, or with one changes it. It says what they'll see of each other before anything is saved. */
+/** Connects teams that build one project or review each other's, or with one changes it. It says what they'll see of each other before anything is saved. */
 export function SharedProjectDialog({ page: { cohort, term, teams, shared, connects }, project }: { page: TeamsPage; project: Shared | null }) {
   const router = useRouter();
   const id = useId();
@@ -73,11 +73,11 @@ export function SharedProjectDialog({ page: { cohort, term, teams, shared, conne
       <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>{project ? `Edit ${project.name}` : "Connect teams"}</DialogTitle>
-          <DialogDescription>For teams that build one project together. They don&apos;t need to share a repo.</DialogDescription>
+          <DialogDescription>For teams that build one project together, or that review each other&apos;s projects. They don&apos;t need to share a repo. Without a project together, call them Review buddies, for example.</DialogDescription>
         </DialogHeader>
         <form noValidate onSubmit={(event) => void save(event)} className="grid gap-4">
-          {field("name", "Name of the project")}
-          {field("about", "What they build, in one line")}
+          {field("name", "Name")}
+          {field("about", "What connects them, in one line")}
           <fieldset className="grid gap-2" aria-describedby={problems.teams ? `${id}-teams-problem` : undefined} disabled={busy}>
             <legend className="mb-2 text-sm font-medium">Teams</legend>
             {offered.map((team) => {
