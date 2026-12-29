@@ -3,7 +3,7 @@
 import { ArrowLeft, Check, Clock, ExternalLink, Hand, MoreHorizontal, VideoOff, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { createContext, use, useEffect, useId, useRef, useState, type ComponentProps, type ReactNode } from "react";
 
 import { PageHeader } from "@/components/ctp/page-header";
 import { useAskBeforeLeaving } from "@/components/ctp/use-ask-before-leaving";
@@ -14,10 +14,11 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { fellowOf, meetingMarks, wasSeen, withPick, type LiveSource } from "@/lib/attendance/live";
-import { isExcusedAhead, isFlag, isInClass, MAX_REASON, meetingInWords, openInWords, outcomeOf, withChange, yetToTakePart, type ClassChange, type ClassPerson, type ClassSheet, type Seen } from "@/lib/attendance/marks";
+import { EARLY, isExcusedAhead, isFlag, isInClass, MAX_REASON, meetingInWords, openInWords, outcomeOf, withChange, yetToTakePart, type ClassChange, type ClassPerson, type ClassSheet, type Seen } from "@/lib/attendance/marks";
 import { formatClassTime } from "@/lib/homework/weeks";
 import { cn } from "@/lib/utils";
 
+import { HowItWorks } from "../how-it-works";
 import { sendChange, type Sent } from "../send-change";
 import { LiveFeed, PresenceLine, useLive } from "./live-class";
 
@@ -34,6 +35,22 @@ const isSlow = (change: ClassChange) => change.do === "confirm" || change.do ===
 
 type Retry = { failures: Failure[]; tap: Tap; leave: (key: string) => void };
 const of = (retry: Retry, is: (failure: Failure) => boolean): Retry => ({ ...retry, failures: retry.failures.filter(is) });
+
+/** What's on its way: the ones that have to be done on the server first, and whether anything is. */
+const Sending = createContext<{ slow: readonly ClassChange[]; saving: boolean }>({ slow: [], saving: false });
+
+/** A button for something that can take a moment. Pressing it again meanwhile does nothing, and it keeps the focus. */
+function SlowButton({ change, busy, instead = [], onClick, disabled, children, ...rest }: Omit<ComponentProps<typeof Button>, "onClick"> & { change: ClassChange; /** What it says meanwhile. */ busy: string; /** What can't be pressed meanwhile either. */ instead?: ClassChange[]; onClick: () => void }) {
+  const { slow } = use(Sending);
+  const same = (other: ClassChange) => slow.some((one) => JSON.stringify(one) === JSON.stringify(other));
+  const doing = same(change);
+  const waits = doing || instead.some(same);
+  return (
+    <Button type="button" {...rest} disabled={disabled && !waits} aria-disabled={waits || undefined} className={cn(waits && "opacity-70", rest.className)} onClick={() => !waits && onClick()}>
+      {doing ? busy : children}
+    </Button>
+  );
+}
 
 /** What didn't save, where it was tapped. */
 function NotSaved({ retry: { failures, tap, leave }, about }: { retry: Retry; about?: string }) {
@@ -72,10 +89,10 @@ function Excused({ what, name, picked, onPick }: { what: string; name: string; p
   return (
     <div role="group" aria-label={`${what} of ${name}`} className="flex flex-wrap items-center gap-2 text-sm">
       <span className={picked === null ? "font-medium" : "text-muted-foreground"}>{what}:</span>
-      <Pick on={picked === true} about={name} onClick={() => onPick(true)}>
+      <Pick on={picked === true} about={name} onClick={() => picked !== true && onPick(true)}>
         Excused
       </Pick>
-      <Pick on={picked === false} about={name} onClick={() => onPick(false)}>
+      <Pick on={picked === false} about={name} onClick={() => picked !== false && onPick(false)}>
         Unexcused
       </Pick>
     </div>
@@ -93,7 +110,7 @@ function Reason({ person: { userId, name, mark }, tap }: { person: ClassPerson; 
       </Label>
       <Input id={id} value={reason} maxLength={MAX_REASON} aria-describedby={`${id}-who`} onChange={(event) => setReason(event.target.value)} onBlur={save} onKeyDown={(event) => event.key === "Enter" && save()} />
       <p id={`${id}-who`} className="text-sm text-muted-foreground">
-        {name}, you and the track&apos;s instructors can read it. Leave out anything private.
+        {name}, this section&apos;s TAs and the track&apos;s instructors can read it. Leave out anything private.
       </p>
     </div>
   );
@@ -132,8 +149,15 @@ function UntilWhen({ label, about, on, until, week, lastWeek, none, onPick }: { 
 }
 
 function More({ person: { userId, name, cameraFree, cameraUntil, quiet, quietUntil }, sheet: { week, lastWeek }, tap, retry }: { person: ClassPerson; sheet: ClassSheet; tap: Tap; retry: Retry }) {
+  const { saving } = use(Sending);
+  const [picked, setPicked] = useState(false);
+  const failed = of(retry, ({ change }) => change.do === "exception");
+  const pick = (kind: "CAMERA" | "SPEAKING") => (value: { off: boolean; untilWeek: number | null }) => {
+    setPicked(true);
+    tap({ do: "exception", userId, kind, ...value });
+  };
   return (
-    <Dialog>
+    <Dialog onOpenChange={() => setPicked(false)}>
       <DialogTrigger asChild>
         <Button type="button" size="icon" variant="ghost" aria-label={`Camera and speaking for ${name}`}>
           <MoreHorizontal aria-hidden="true" />
@@ -142,31 +166,37 @@ function More({ person: { userId, name, cameraFree, cameraUntil, quiet, quietUnt
       <DialogContent>
         <DialogHeader>
           <DialogTitle>{name}</DialogTitle>
-          <DialogDescription>These save when you pick one. Only the section&apos;s TA and the track&apos;s instructors see them. Don&apos;t ask for a reason here.</DialogDescription>
+          <DialogDescription>These save when you pick one. Only this section&apos;s TAs and the track&apos;s instructors see them. Don&apos;t ask for a reason here.</DialogDescription>
         </DialogHeader>
-        <UntilWhen label="Camera can be off" about="A camera that's off counts as excused in these classes." on={cameraFree} until={cameraUntil} week={week} lastWeek={lastWeek} none="No" onPick={(value) => tap({ do: "exception", userId, kind: "CAMERA", ...value })} />
-        <UntilWhen label="Excused from speaking" about="They aren't on the list to call on, or on the wheel." on={quiet} until={quietUntil} week={week} lastWeek={lastWeek} none="No" onPick={(value) => tap({ do: "exception", userId, kind: "SPEAKING", ...value })} />
-        <NotSaved retry={of(retry, ({ change }) => change.do === "exception")} about={name} />
+        <UntilWhen label="Camera can be off" about="A camera that's off counts as excused in these classes." on={cameraFree} until={cameraUntil} week={week} lastWeek={lastWeek} none="No" onPick={pick("CAMERA")} />
+        <UntilWhen label="Excused from speaking" about="They aren't on the list to call on, or on the wheel." on={quiet} until={quietUntil} week={week} lastWeek={lastWeek} none="No" onPick={pick("SPEAKING")} />
+        <NotSaved retry={failed} about={name} />
+        <p role="status" className="min-h-5 text-sm">
+          {picked && (saving ? "Saving…" : failed.failures.length === 0 && "Saved.")}
+        </p>
       </DialogContent>
     </Dialog>
   );
 }
 
+/** Their request is what to answer now. Once it doesn't count against them there's nothing to answer, and it goes away when the class is confirmed. */
+const waitsForAnswer = (mark: ClassPerson["mark"], inPerson: boolean) => mark.ask?.status === "ASKED" && isFlag(outcomeOf(mark, inPerson));
+
 function Asked({ person: { userId, name, mark }, inPerson, tap }: { person: Pick<ClassPerson, "userId" | "name" | "mark">; inPerson: boolean; tap: Tap }) {
-  // Once it doesn't count against them there's nothing to answer, and it goes away when the class is confirmed.
-  if (mark.ask?.status !== "ASKED" || !isFlag(outcomeOf(mark, inPerson))) return null;
+  if (!mark.ask || !waitsForAnswer(mark, inPerson)) return null;
   const { reason, at } = mark.ask;
+  const [yes, no] = [true, false].map((approve): ClassChange => ({ do: "answer", userId, approve, askedAt: at })) as [ClassChange, ClassChange];
   return (
     <div className="grid gap-2 rounded-md border border-border bg-background p-3">
       <p className="text-sm font-medium">{name} asked to be excused:</p>
       <p className="break-words whitespace-pre-wrap">{reason}</p>
       <div className="flex flex-wrap gap-2">
-        <Button type="button" size="sm" onClick={() => tap({ do: "answer", userId, approve: true, askedAt: at }, { said: `You excused ${name}.${deletedNote(reason)}` })}>
+        <SlowButton size="sm" change={yes} instead={[no]} busy="Excusing…" onClick={() => tap(yes, { said: `You excused ${name}.${deletedNote(reason)}` })}>
           Excuse<span className="sr-only"> {name}</span>
-        </Button>
-        <Button type="button" size="sm" variant="outline" onClick={() => tap({ do: "answer", userId, approve: false, askedAt: at }, { said: `You didn't excuse ${name}. They can ask again.` })}>
+        </SlowButton>
+        <SlowButton size="sm" variant="outline" change={no} instead={[yes]} busy="Answering…" onClick={() => tap(no, { said: `You didn't excuse ${name}. They can ask again.` })}>
           Don&apos;t excuse<span className="sr-only"> {name}</span>
-        </Button>
+        </SlowButton>
       </div>
     </div>
   );
@@ -187,6 +217,10 @@ function Person({ person, sheet, tap, retry: all, presence }: { person: ClassPer
   const here = isInClass(mark);
   const ahead = isExcusedAhead(mark);
   const fromMeeting = meetingInWords(mark, sheet.inPerson);
+  // Before they're marked too, so the list doesn't move while someone goes through it.
+  const canBeHere = sheet.open && !ahead && mark.state !== "ABSENT";
+  // Then there's one place to answer, under this.
+  const asked = waitsForAnswer(mark, sheet.inPerson);
   const about = [ahead && "Excused ahead", quiet && "Excused from speaking"].filter(Boolean);
   return (
     <li className="grid gap-3 p-4">
@@ -208,12 +242,12 @@ function Person({ person, sheet, tap, retry: all, presence }: { person: ClassPer
               Excused ahead
             </Pick>
           )}
-          {here && !sheet.inPerson && (
+          {canBeHere && !sheet.inPerson && (
             <Pick on={mark.cameraOff} disabled={locked} about={name} onClick={() => tap({ do: "camera", userId, off: !mark.cameraOff }, { said: `${name}'s camera is ${mark.cameraOff ? "on" : "off"}.`, change: { do: "camera", userId, off: mark.cameraOff } })}>
               <VideoOff aria-hidden="true" /> Camera off
             </Pick>
           )}
-          {here && (
+          {canBeHere && (
             <Pick on={mark.tookPart} about={name} onClick={() => tap({ do: "took-part", userId, tookPart: !mark.tookPart }, { said: mark.tookPart ? `${name} hasn't taken part.` : `${name} took part.`, change: { do: "took-part", userId, tookPart: mark.tookPart } })}>
               <Hand aria-hidden="true" /> Took part
             </Pick>
@@ -223,8 +257,8 @@ function Person({ person, sheet, tap, retry: all, presence }: { person: ClassPer
       </div>
       {fromMeeting && <p className="text-sm text-muted-foreground sm:pl-48">{fromMeeting}</p>}
       <NotSaved retry={retry} about={name} />
-      {mark.state === "ABSENT" && <Excused what="Absence" name={name} picked={mark.excused} onPick={excuse} />}
-      {here && !sheet.inPerson && mark.cameraOff && <Excused what="Camera off" name={name} picked={mark.cameraExcused} onPick={(excused) => tap({ do: "camera-excuse", userId, excused }, { said: `The camera of ${name} is ${excused ? "excused" : "unexcused"}.` })} />}
+      {!asked && mark.state === "ABSENT" && <Excused what="Absence" name={name} picked={mark.excused} onPick={excuse} />}
+      {!asked && here && !sheet.inPerson && mark.cameraOff && <Excused what="Camera off" name={name} picked={mark.cameraExcused} onPick={(excused) => tap({ do: "camera-excuse", userId, excused }, { said: `The camera of ${name} is ${excused ? "excused" : "unexcused"}.` })} />}
       {sheet.open && ahead && !locked && (
         <Button type="button" size="sm" variant="ghost" className="w-fit" onClick={() => excuse(null)}>
           Take the excuse away<span className="sr-only"> from {name}</span>
@@ -287,11 +321,24 @@ type ClassViewProps = {
   save?: (change: ClassChange) => Promise<Sent>;
   /** It isn't in the database, so it has no other pages. */
   madeUp?: boolean;
+  /** For the stories. */
+  clock?: () => number;
 };
 
 /** One class: the marks that come from the meeting, and a tap for each fellow to change them. Both are saved right away. It counts once it's confirmed. */
-export function ClassView({ sheet: first, meeting, save = (change) => sendChange(first.id, change), madeUp = false }: ClassViewProps) {
-  const [sheet, setSheet] = useState(first);
+export function ClassView({ sheet: first, meeting, save = (change) => sendChange(first.id, change), madeUp = false, clock = Date.now }: ClassViewProps) {
+  const [kept, setSheet] = useState(first);
+  // A page that's open from before the class opens by itself.
+  const [time, setTime] = useState<number | null>(null);
+  useEffect(() => {
+    const look = () => setTime(clock());
+    look();
+    const every = setInterval(look, 30_000);
+    return () => clearInterval(every);
+  }, [clock]);
+  const startsAt = Date.parse(kept.startsAt);
+  const sheet: ClassSheet = { ...kept, open: kept.open || (time !== null && time >= startsAt - EARLY), started: kept.started || (time !== null && time >= startsAt) };
+  const [slow, setSlow] = useState<readonly ClassChange[]>([]);
   const [failures, setFailures] = useState<Failure[]>([]);
   const [note, setNote] = useState<Note | null>(null);
   /** How many taps are on their way. Null before the first one. */
@@ -341,6 +388,7 @@ export function ClassView({ sheet: first, meeting, save = (change) => sendChange
     const key = `${change.do} ${"userId" in change ? change.userId : ""}${"kind" in change ? change.kind : ""}`;
     leave(key);
     setWaiting((now) => (now ?? 0) + 1);
+    if (isSlow(change)) setSlow((now) => [...now, change]);
     setNote(isSlow(change) ? null : (back ?? null));
     setSheet((now) => withChange(now, change));
     let sent: Promise<Sent> | undefined;
@@ -357,6 +405,7 @@ export function ClassView({ sheet: first, meeting, save = (change) => sendChange
     queue.current = queue.current.then(async () => {
       const result = await one.send();
       setWaiting((now) => now! - 1);
+      setSlow((now) => now.filter((one) => one !== change));
       if (result.sheet) saved.current = { number, sheet: result.sheet };
       if (!result.ok) setFailures((now) => [...now.filter((one) => one.key !== key), { key, change, note: back, message: result.message }]);
       if (number === taps.current && (!result.ok || isSlow(change))) setNote(result.ok ? (back ?? null) : null);
@@ -426,6 +475,7 @@ export function ClassView({ sheet: first, meeting, save = (change) => sendChange
   const unmarked = people.filter(({ mark }) => mark.state === null && !isExcusedAhead(mark));
   const counts = [`${count(people, ({ mark }) => mark.state === "HERE")} here`, `${count(people, ({ mark }) => mark.state === "LATE")} late`, `${count(people, ({ mark }) => mark.state === "ABSENT" || isExcusedAhead(mark))} absent`, `${unmarked.length} not marked`];
   return (
+    <Sending value={{ slow, saving: Boolean(waiting) }}>
     <div className="[&_button]:scroll-mb-20">
       <Link href={madeUp ? "/teaching/attendance" : `/teaching/attendance?section=${sheet.section.slug}`} className="mb-3 flex w-fit items-center gap-1 text-sm font-medium text-link hover:underline hover:underline-offset-4">
         <ArrowLeft className="size-4" aria-hidden="true" /> Attendance
@@ -481,9 +531,10 @@ export function ClassView({ sheet: first, meeting, save = (change) => sendChange
                 Confirmed{confirmed.by && ` by ${confirmed.by}`}, {formatClassTime(new Date(confirmed.at))}.
               </p>
               <p className="text-sm text-muted-foreground">Fellows see their own mark. You can still change Excused and Unexcused.</p>
-              <Button type="button" variant="outline" onClick={() => tap({ do: "open-again" }, { said: "You can change the marks again." })}>
+              {unmarked.length > 0 && <p className="text-sm font-medium">Not marked: {new Intl.ListFormat("en").format(unmarked.map(({ name }) => name))}. They may have signed in after this was confirmed.</p>}
+              <SlowButton variant="outline" change={{ do: "open-again" }} busy="Opening…" onClick={() => tap({ do: "open-again" }, { said: "You can change the marks again." })}>
                 Change the marks
-              </Button>
+              </SlowButton>
               <NotSaved retry={of(retry, ({ change }) => change.do === "open-again")} />
             </div>
           ) : (
@@ -492,16 +543,17 @@ export function ClassView({ sheet: first, meeting, save = (change) => sendChange
               <div className="grid justify-items-start gap-2 rounded-lg border border-border bg-card p-4">
                 <p>Until you confirm it, this class counts for nothing and holds nobody back.</p>
                 {open && <p className="text-sm">Still open: {open}</p>}
-                {!sheet.started && <p className="text-sm">You can confirm it once it has started. Reload the page then.</p>}
+                {!sheet.started && <p className="text-sm">You can confirm it once it has started.</p>}
                 {notSaved > 0 && <p className="text-sm">{notSaved === 1 ? "A mark isn't saved" : `${notSaved} marks aren't saved`}. Try again above first.</p>}
-                <Button type="button" disabled={open !== null || !sheet.started || notSaved > 0} onClick={() => {
+                <SlowButton change={{ do: "confirm" }} busy="Confirming…" disabled={open !== null || !sheet.started || notSaved > 0} onClick={() => {
                     // With the last of what the meeting said.
                     const marks = followed && meetingMarks(followed, sheet);
                     if (marks && marks.now.length + marks.later.length > 0) sendMeeting([...marks.now, ...marks.later]);
                     tap({ do: "confirm" }, { said: "This class is confirmed." });
                   }}>
                   Confirm this class
-                </Button>
+                </SlowButton>
+                <HowItWorks />
                 <NotSaved retry={of(retry, ({ change }) => change.do === "confirm")} />
               </div>
             )
@@ -520,5 +572,6 @@ export function ClassView({ sheet: first, meeting, save = (change) => sendChange
         <p className="ml-auto text-sm text-muted-foreground">{waiting ? "Saving…" : notSaved > 0 ? `${notSaved} not saved` : waiting === 0 && "Saved"}</p>
       </div>
     </div>
+    </Sending>
   );
 }

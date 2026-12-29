@@ -1,0 +1,35 @@
+import { afterEach, expect, it, vi } from "vitest";
+
+import { sendChange } from "../../app/teaching/attendance/send-change";
+
+const answers = (...list: (number | null)[]) => {
+  const fetcher = vi.fn(async (_address: string, _init: RequestInit) => {
+    const status = list.shift();
+    if (status == null) throw new TypeError("no connection");
+    return Response.json(status === 200 ? { sheet: { id: "c" } } : {}, { status });
+  });
+  vi.stubGlobal("fetch", fetcher);
+  return fetcher;
+};
+afterEach(() => vi.unstubAllGlobals());
+
+it("tries a mark once more without an answer, and gives up after that", async () => {
+  const fetcher = answers(null, 200);
+  expect(await sendChange("c", { do: "everyone-here" })).toMatchObject({ ok: true });
+  expect(fetcher).toHaveBeenCalledTimes(2);
+  // None of them waits forever.
+  expect(fetcher.mock.calls[0]).toEqual([expect.any(String), expect.objectContaining({ signal: expect.any(AbortSignal), keepalive: true })]);
+  answers(503, null);
+  expect(await sendChange("c", { do: "everyone-here" })).toEqual({ ok: false, message: expect.stringContaining("Keep this page open and try again.") });
+});
+
+it("sends an answer, a confirmation, opening again and what the server refused only once", async () => {
+  for (const change of [{ do: "confirm" }, { do: "open-again" }, { do: "answer", userId: "a", approve: true, askedAt: "2027-02-13T15:00:00.000Z" }] as const) {
+    const fetcher = answers(503, 200);
+    expect(await sendChange("c", change)).toMatchObject({ ok: false });
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  }
+  const fetcher = answers(409, 200);
+  expect(await sendChange("c", { do: "everyone-here" })).toMatchObject({ ok: false });
+  expect(fetcher).toHaveBeenCalledTimes(1);
+});

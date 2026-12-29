@@ -153,7 +153,7 @@ it("lets a fellow ask afterwards, and a yes counts at once", async () => {
   expect(await ask("Bo", "I was at the doctor")).toBe("asked");
   expect([await askedIn(db, await viewer("Ta")), await askedIn(db, await viewer("Teacher")), await askedIn(db, await viewer("Other")), await askedIn(db, await viewer("Ana"))]).toEqual([1, 1, 0, 0]);
   const teacher = await viewer("Teacher");
-  expect((await listClasses(db, { id: sections.friday!, name: "friday", slug: "friday", ...(await placeOf("Bo")) }, teacher)).find(({ week }) => week === 3)).toMatchObject({ asked: 1, confirmed: true });
+  expect((await listClasses(db, { id: sections.friday!, name: "friday", slug: "friday", ...(await placeOf("Bo")) }, teacher)).find(({ week }) => week === 3)).toMatchObject({ asked: 1, confirmed: true, unmarked: 0 });
 
   expect(await ask("Bo", null)).toBe("taken-back");
   expect((await markOf("Bo")).ask).toBeNull();

@@ -85,7 +85,7 @@ export async function loadClass(db: Db, viewer: HomeworkViewer, id: string, now:
   return row && sheetOf(db, viewer, row, now);
 }
 
-export type ClassInList = { id: string; week: number; startsAt: Date; inPerson: boolean; confirmed: boolean; marked: boolean; /** How many wait for an answer. */ asked: number; excusedAhead: number };
+export type ClassInList = { id: string; week: number; startsAt: Date; inPerson: boolean; confirmed: boolean; marked: boolean; /** How many have no mark, and no excuse from before the class. */ unmarked: number; /** How many wait for an answer. */ asked: number; excusedAhead: number };
 
 /** The classes of a section, in order. Whoever calls it has checked canReviewSection(). */
 export async function listClasses(db: Db, section: Omit<ReviewSection, "mayAnswer">, viewer: HomeworkViewer): Promise<ClassInList[]> {
@@ -97,7 +97,7 @@ export async function listClasses(db: Db, section: Omit<ReviewSection, "mayAnswe
   const here = new Set(fellows.map(({ userId }) => userId));
   return rows.map(({ id, week, startsAt, inPerson, confirmedAt, marks: all }) => {
     const marks = all.filter(({ userId }) => here.has(userId));
-    return { id, week, startsAt, inPerson, confirmed: confirmedAt !== null, marked: marks.some(({ state }) => state !== null), asked: waiting.filter(({ classSessionId }) => classSessionId === id).length, excusedAhead: marks.filter(({ state, excused }) => state === null && excused === true).length };
+    return { id, week, startsAt, inPerson, confirmed: confirmedAt !== null, marked: marks.some(({ state }) => state !== null), unmarked: [...here].filter((userId) => userId !== null && !marks.some((mark) => mark.userId === userId && (mark.state !== null || mark.excused === true))).length, asked: waiting.filter(({ classSessionId }) => classSessionId === id).length, excusedAhead: marks.filter(({ state, excused }) => state === null && excused === true).length };
   });
 }
 
@@ -309,6 +309,7 @@ export async function loadOwnClasses(db: Pick<Db | Tx, "classSession">, userId: 
     excusedAhead: !confirmedAt && mark.state !== "HERE" && mark.state !== "LATE" && mark.excused === true,
     reason: mark.excused ? mark.reason : "",
     ask: mark.ask,
+    confirmed: confirmedAt !== null,
     cameraShare: confirmedAt && !inPerson && isInClass(mark) ? mark.cameraShare : null,
   }));
 }
