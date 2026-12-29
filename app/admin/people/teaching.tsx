@@ -5,6 +5,7 @@ import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { toast } from "@/components/ui/sonner";
 import { signInNote } from "@/lib/admin/role-change";
 import { NEEDS_SOMEONE_ELSE } from "@/lib/admin/staff-access";
 import { teachingChanges, teachingProblem, withTeaching } from "@/lib/admin/teaching-change";
@@ -27,6 +28,7 @@ export function TeachingButton({ person, actor, isSelf }: { person: { id: string
   const loses = teachingChanges(from, to).some(({ added }) => !added);
 
   async function save() {
+    toast.clearError();
     setBusy(true);
     const close = await saveTeaching({ userId: id, from, to }, `Saved what ${name} teaches`);
     setBusy(false);
