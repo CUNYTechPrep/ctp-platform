@@ -205,7 +205,7 @@ A TA or an instructor sees the fellows' pages with a note that no work is saved.
 when the tab is hidden (`lib/homework/draft-saver.ts`). Until its scripts have loaded nothing
 could save, so the boxes don't take any typing yet and the page says so (`use-ready.ts`). If saving
 isn't working, the page asks before a link or the Back button takes them away from it
-(`ask-before-leaving.ts`). Safari and Firefox before 2026 can't ask on Back. Each save names the one
+(`ask-before-leaving.ts`). Signing out asks too, before it happens. Safari and Firefox before 2026 can't ask on Back. Each save names the one
 it builds on, so a tab that is behind gets a 409 and a message, and never writes
 over newer work. When the server refuses a save (a 422), the page shows the
 server's own reason. When an answer gets lost on bad wifi, the next try has the same
