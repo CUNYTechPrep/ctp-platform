@@ -399,7 +399,8 @@ that doesn't have it, those pages say that it isn't connected yet, and there's n
   doesn't confirm that, `/admin/tokens/partners` has a button to try again. A drop or a finished cohort pauses it like any other key
 - **A team's key** is for its hosted project, staging or production, and works like the team's other keys: any fellow on the team can make one or turn it off, and it
   stays when someone leaves. It stops when the partner isn't linked to the team anymore. For each of the two there can be two that work, so a team can change to a new one,
-  and four new ones a month. Unlike CTP's, it has a last day: the end of the semester, or the middle of May. The router takes no key without one for these
+  and four new ones a month. Unlike CTP's, it has a last day: the end of the semester, or the middle of May. The router takes no key without one for these.
+  While one is paused, there's no new one for that backend, also not for the other place
 - **Limits are in tokens a month,** because we don't know the partner's prices. The partner and CTP each have their own, for everyone together and for each
   key on each model. The lower one holds
 - **A partner sees** the names of the fellows and teams with a key and since when. How much was used is in whole millions, and only when at least five fellows had a key

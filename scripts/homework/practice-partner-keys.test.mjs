@@ -14,6 +14,7 @@ import { routerWith } from "../../lib/ai/create-router-key";
 import { loadOwnKeys } from "../../lib/ai/own-keys";
 import { loadStaffBackends } from "../../lib/ai/partner-backends-staff";
 import { loadPartnerModels } from "../../lib/ai/partner-models";
+import { setKeyState } from "../../lib/ai/stop-router-key";
 import { createNodeClient } from "../../lib/db-node";
 import { practiceSettings } from "../local/practice.mjs";
 import { startPracticeRouter } from "./stand-in-router.mjs";
@@ -121,6 +122,24 @@ it("gives a team keys for its site, which stay when someone leaves and stop when
   } finally {
     await db.teamPartner.create({ data: { teamId, userId: pat, cohortId } });
   }
+});
+
+it("gives a team no new key while one of theirs for that backend is paused, wherever it's hosted", async () => {
+  const short = await connect();
+  const other = await connect();
+  const model = `${short}/sample-small`;
+  expect(await make(ana, short, [model], "PRODUCTION")).toMatchObject({ ok: true });
+  const { routerId } = await db.backendKey.findFirstOrThrow({ where: { teamId }, select: { routerId: true } });
+  const change = (state) => setKeyState(db, routerWith(settings, "CLASSROOM_ROUTER_PAUSE_TOKEN"), { actorId: staff, routerId, state });
+  const whyNot = async () => (await loadFellowBackends(db, ana, { readAll, readUse, canMake: true })).find((one) => one.short === short).teams[0].whyNot;
+  expect(await whyNot()).toBeNull();
+  expect(await change("paused")).toEqual({ ok: true });
+  for (const environment of ["STAGING", "PRODUCTION"]) expect(await make(ana, short, [model], environment)).toMatchObject({ ok: false, status: 409, message: expect.stringContaining("paused") });
+  expect(await whyNot()).toContain("paused");
+  // Another backend of the partner has nothing to do with it.
+  expect(await make(ana, other, [`${other}/sample-small`], "STAGING")).toMatchObject({ ok: true });
+  expect(await change("active")).toEqual({ ok: true });
+  expect(await make(ana, short, [model], "STAGING")).toMatchObject({ ok: true });
 });
 
 it("gives a fellow who isn't on the partner's team nothing", async () => {
