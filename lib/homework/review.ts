@@ -190,7 +190,7 @@ export async function loadReviewedWork(db: Db, viewer: HomeworkViewer, submissio
   const { optional, due } = await whatCountsFor(db, item, submission.userId, { ...item, due: section ? dueOf({ ...item, closings: item.closings.filter(({ sectionId }) => sectionId === section.id), projectDates: item.projectDates.filter(({ sectionId }) => sectionId === section.id) }, section.classSessions) : null });
   const own = viewer.userId === submission.userId;
   const mayAnswer = canAnswerFor(viewer, about(item.sectionId));
-  // The same check as on that page (loadPicks), which ends with the semester.
+  // The same check as on that page (loadPicks), for whoever teaches there now.
   const manager = item.kind === "PITCH" && !own && section ? await loadManager(db, viewer.userId, now) : null;
   return {
     own,

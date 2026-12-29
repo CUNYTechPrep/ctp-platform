@@ -10,7 +10,7 @@ import { TERM_SLUGS } from "../semesters";
 import { loadDates, pitchItemOf } from "./on-the-list";
 import { creditNeedsProject, creditOrder, fromColumns, isOpen, PREP, ranked, type Off, type PersonsPicks, type Picked, type PicksPage, type PickToRead } from "./rules";
 
-const PITCHED = { id: true, live: true, title: true, userId: true, user: { select: { name: true } } } as const;
+const PITCHED = { id: true, live: true, title: true, userId: true, user: { select: { name: true, status: true } } } as const;
 const LISTED = { id: true, title: true, hiddenAt: true, sectionId: true } as const;
 
 /** Null when there's no such section, and for anyone who may not change its teams. */
@@ -40,7 +40,9 @@ export async function loadPicks(db: Db, userId: string, sectionId: string, now: 
   const all = new Map<Picked, PickToRead>([
     ...pitches.map((pitch): [Picked, PickToRead] => {
       const key: Picked = `pitch:${pitch.id}`;
-      return [key, { key, title: pitch.live ? pitch.title : "A pitch that was withdrawn", by: pitch.user.name.trim() || NO_NAME, off: offOf(!pitch.live ? "withdrawn" : !ids.includes(pitch.userId) && "away") }];
+      // A closed account's work is for CTP staff only, so here it has no title and no name. The vote for it stays.
+      if (pitch.live && pitch.user.status === "CLOSED") return [key, { key, title: "A pitch from an account that's gone", by: null, off: "gone" }];
+      return [key, { key, title: pitch.live ? pitch.title : "A pitch that was withdrawn", by: pitch.user.status === "CLOSED" ? null : pitch.user.name.trim() || NO_NAME, off: offOf(!pitch.live ? "withdrawn" : !ids.includes(pitch.userId) && "away") }];
     }),
     ...lines.map((line): [Picked, PickToRead] => {
       const key: Picked = `choice:${line.id}`;

@@ -273,6 +273,18 @@ describe("what a vote can be for", () => {
     expect(await picksOf("Bo")).toEqual([["A pitch that was withdrawn", "withdrawn"], ["Alpha", null]]);
   });
 
+  it("keeps a vote for the pitch of a closed account, without its title or a name", async () => {
+    await pitch("Ana");
+    await vote("Bo", await pitchOf("Ana"), await line("Alpha"));
+    await db.user.update({ where: { id: ids.Ana! }, data: { status: "CLOSED" } });
+    try {
+      expect(await picksOf("Bo")).toEqual([["A pitch from an account that's gone", "gone"], ["Alpha", null]]);
+      expect(JSON.stringify(await picks())).not.toMatch(new RegExp(`Ana's idea|Ana ${RUN}`));
+    } finally {
+      await db.user.update({ where: { id: ids.Ana! }, data: { status: "ACTIVE" } });
+    }
+  });
+
   it("says when a pitch changed after they voted for it", async () => {
     await pitch("Ana");
     await vote("Bo", await pitchOf("Ana"), await line("Alpha"));
@@ -340,12 +352,11 @@ describe("who sees what", () => {
     expect(voted).toMatchObject({ pitch: null, picksHref: null });
     expect(JSON.stringify(voted)).not.toContain("secret");
     expect(await work("Teacher", "Bo")).toMatchObject({ picksHref: `/teaching/projects/picks/${sections.friday}` });
-    // That page closes for them with the semester, and what fellows turned in doesn't.
+    // That page closes for them with the cohort, and what fellows turned in doesn't.
+    await db.cohort.updateMany({ where: { name: COHORT }, data: { endsOn: new Date("2095-06-15") } });
+    expect(await work("Teacher", "Bo", new Date("2095-12-01T12:00:00Z"))).toMatchObject({ kind: "PITCH", picksHref: null });
+    await db.cohort.updateMany({ where: { name: COHORT }, data: { endsOn: null } });
     expect(await work("Cy", "Ana")).toBeNull();
-    await db.cohort.update({ where: { id: COHORT }, data: { endsOn: new Date("2095-06-01") } });
-    const after = await work("Teacher", "Bo", new Date("2095-12-01T12:00:00Z"));
-    await db.cohort.update({ where: { id: COHORT }, data: { endsOn: null } });
-    expect(after).toMatchObject({ kind: "PITCH", picksHref: null });
   });
 
   it("puts whoever needs class credit first, and whoever did nothing last", async () => {
@@ -374,6 +385,15 @@ describe("the voting list", () => {
 
   it("is only for an instructor of the track to change", async () => {
     for (const by of ["Ta", "Other", "Data", "Ana"]) for (const what of [{ do: "add", title: "No", about: "" }, { do: "dates", pitches: "2095-02-05T17:00", votes: "2095-02-06T17:00" }] as const) expect(await change(what, { by }), by).toMatchObject({ ok: false, status: 404 });
+    expect(await titles()).toEqual(["Alpha", "Beta", "Gamma"]);
+    // They were still an instructor when the request came in.
+    const before = await viewer("Teacher");
+    await db.user.update({ where: { id: ids.Teacher! }, data: { status: "SUSPENDED" } });
+    try {
+      expect(await changeList(db, before, sections.friday!, { do: "add", title: "No", about: "" }, now)).toEqual({ ok: false, status: 404, message: "There's no such section, or its list isn't yours to change." });
+    } finally {
+      await db.user.update({ where: { id: ids.Teacher! }, data: { status: "ACTIVE" } });
+    }
     expect(await titles()).toEqual(["Alpha", "Beta", "Gamma"]);
   });
 
@@ -447,8 +467,11 @@ describe("interview prep, no project", () => {
   it("is a backup for someone who pitched, and their first choice once they withdraw", async () => {
     await pitch("Ana");
     expect(await vote("Ana", "prep", null)).toMatchObject({ ok: true, page: { vote: { work: ["AI"] } } });
+    const { updatedAt } = (await page("Ana")).vote!;
     expect(await withdraw("Ana")).toMatchObject({ ok: true, page: { vote: { first: "prep", teammates: "", work: [] } } });
     expect(await picksOf("Ana")).toEqual([[PREP.title, null], null]);
+    // The vote that was open next to it can still be saved.
+    expect((await page("Ana")).vote!.updatedAt).toBe(updatedAt);
   });
 
   it("tells whoever makes the teams when someone who picked it needs class credit", async () => {
@@ -464,6 +487,10 @@ describe("interview prep, no project", () => {
     await vote("Ana", "prep", await line("Alpha"));
     await db.sectionMember.updateMany({ where: { userId: ids.Ana! }, data: { sectionId: sections.tuesday! } });
     expect(await picksOf("Ana", "tuesday")).toEqual([[PREP.title, null], ["Alpha", "away"]]);
+    // The old section keeps their vote for its own choice only.
+    const friday = (await projects("Teacher"))!;
+    expect(friday.lines[0]!.pickedBy).toMatchObject([{ name: `Ana ${RUN}`, away: true }]);
+    expect(friday.prep.pickedBy).toEqual([]);
   });
 });
 
@@ -493,6 +520,16 @@ describe("importing it", () => {
     await db.projectDates.create({ data: { itemId: id, sectionId: sections.data!, pitchesDueAt: at(4), votesDueAt: at(6) } });
     expect(await importProblems(db, [{ ...idea, slug: "data-pitches", position: pitches.position }])).toMatchObject({ ok: true });
     expect(await db.homeworkItem.findUniqueOrThrow({ where: { id }, select: { kind: true, startsFromId: true, projectDates: { select: { itemId: true } } } })).toEqual({ kind: "WRITING", startsFromId: null, projectDates: [] });
+    // Someone sets dates while an import makes it into writing. The dates wait for the import, and then there's nothing to set them for.
+    expect(await importProblems(db, [pitches])).toMatchObject({ ok: true });
+    const { set } = await db.$transaction(async (tx) => {
+      await tx.homeworkItem.update({ where: { id }, data: { kind: "WRITING" } });
+      const set = change({ do: "dates", pitches: "2095-02-05T17:00", votes: "2095-02-06T17:00" }, { by: "Data", section: "data" });
+      await new Promise((done) => setTimeout(done, 200));
+      return { set };
+    });
+    expect(await set).toMatchObject({ ok: false, status: 409 });
+    expect(await db.projectDates.count({ where: { itemId: id } })).toBe(0);
     await db.homeworkItem.deleteMany({ where: { cohortId: COHORT, track: "DATA_SCIENCE" } });
   });
 });
