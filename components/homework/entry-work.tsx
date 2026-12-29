@@ -38,7 +38,7 @@ const In = ({ children }: { children: ReactNode }) => (
 );
 
 /** Something they can put in their entry by its link. Without a link it shows how it's going instead. */
-function Piece({ kind, title, href, link, state, claims, onUse }: { kind: string; title: string; /** Its page, when there is one here. */ href?: string | null; link: string | null; state?: ReactNode; claims: Claims; onUse: (dimension: Dimension, link: string) => void }) {
+function Piece({ kind, title, href, link, state, claims, onUse }: { kind: string; title: string; /** Its page here, or on GitHub. */ href?: string | null; link: string | null; state?: ReactNode; claims: Claims; onUse: (dimension: Dimension, link: string) => void }) {
   const [open, setOpen] = useState(false);
   const usedIn = LINKED.filter(({ id }) => link !== null && claims[id].link.trim() === link);
   return (
@@ -46,7 +46,7 @@ function Piece({ kind, title, href, link, state, claims, onUse }: { kind: string
       <div className="flex min-w-0 flex-wrap items-start justify-between gap-2">
         <div className="min-w-0 flex-1 basis-40">
           <p className="text-sm text-muted-foreground">{kind}</p>
-          <p className="font-medium break-words">{href ? <AppLink href={href} className="text-link underline underline-offset-4">{title}</AppLink> : title}</p>
+          <p className="font-medium break-words">{href?.startsWith("https://") ? <a href={href} target="_blank" rel="noopener noreferrer" className="text-link underline underline-offset-4">{title}</a> : href ? <AppLink href={href} className="text-link underline underline-offset-4">{title}</AppLink> : title}</p>
         </div>
         {link ? (
           <Button type="button" size="sm" variant="outline" aria-expanded={open} aria-label={`Use ${title}`} onClick={() => setOpen(!open)}>
@@ -87,8 +87,8 @@ function OnGitHub({ activity: { gitHub, without }, claims, onUse }: { activity: 
     <Box title="On GitHub">
       {gitHub && (gitHub.length > 0 ? (
         <ul className="divide-y divide-border">
-          {gitHub.map(({ link, title, what }) => (
-            <Piece key={`${what} ${link}`} kind={what} title={title} link={link} claims={claims} onUse={onUse} />
+          {gitHub.map(({ link, number, title, what }) => (
+            <Piece key={`${what} ${link}`} kind={what} title={`#${number} ${title}`} href={link} link={link} claims={claims} onUse={onUse} />
           ))}
         </ul>
       ) : (
@@ -189,7 +189,7 @@ export function EntryWork({ work: { week, items, homework, activity }, claims, u
       </Box>
       {(activity.standups.length > 0 || activity.roles.length > 0) && (
         <Box title="Your team">
-          {activity.roles.length > 0 && <p>Your role this sprint: {new Intl.ListFormat("en").format(activity.roles)}.</p>}
+          {activity.roles.length > 0 && <p>{activity.sprint === 0 ? "Your role" : `Your role in Sprint ${activity.sprint}`}: {new Intl.ListFormat("en").format(activity.roles)}.</p>}
           {activity.standups.map((standup) => (
             <section key={`${standup.week} ${standup.team}`} aria-label={`Standup, Week ${standup.week}, ${standup.team}`} className="grid gap-1">
               <h4 className="font-medium">Standup, Week {standup.week}</h4>

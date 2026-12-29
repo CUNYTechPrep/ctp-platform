@@ -80,9 +80,7 @@ export function AdvancementView({ frame, badges, userId, now: at, own: { section
       {standups.length > 0 && (
         <AdvancementCard id="standups" title="Standup notes" who="You, your team, and the TAs, instructors and staff of your track">
           <StandupsBySprint sprints={standups} name="you" />
-          <p>
-            Does something here not match? <Link href="/me/team/standup" className="text-link underline underline-offset-4">Write your own version</Link>. Both stay, and yours is first.
-          </p>
+          {standups.some(({ notes: all }) => all.some(({ open }) => open)) && <p>Does something here not match? Write your own version of that week. Both stay, and yours is first.</p>}
         </AdvancementCard>
       )}
       <AdvancementCard id="self-advocacy" title="Your self-advocacy" who="You and staff, once it's turned in">

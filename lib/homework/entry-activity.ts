@@ -10,10 +10,12 @@ import { sprintOf } from "../team-badges/board";
 import { TEAM_BADGES } from "../team-badges/sets";
 import type { HomeworkPlace } from "./access";
 
-export type GitHubItem = { link: string; title: string; what: "Pull request, merged" | "Pull request, open" | "Pull request, closed" | "Your review" };
+export type GitHubItem = { link: string; number: number; title: string; what: "Pull request, merged" | "Pull request, open" | "Pull request, closed" | "Your review" };
 export type EntryActivity = {
   standups: (Standup & { week: number; team: string })[];
-  /** The roles they have in the week's sprint. */
+  /** The sprint of the week, and 0 before the first one or on a track without sprints. */
+  sprint: number;
+  /** The roles they have in that sprint. */
   roles: string[];
   /** Null when we can't look: none of their teams' repos has the app, or we don't know their GitHub account. */
   gitHub: GitHubItem[] | null;
@@ -22,7 +24,7 @@ export type EntryActivity = {
 };
 
 /** The week they write about goes from its class to the next one. */
-export async function loadEntryActivity(db: Db, { place: { sectionId }, userId, week, now }: { place: HomeworkPlace; userId: string; week: number; now: Date }): Promise<EntryActivity> {
+export async function loadEntryActivity(db: Db, { place: { sectionId, track: ownTrack }, userId, week, now }: { place: HomeworkPlace; userId: string; week: number; now: Date }): Promise<EntryActivity> {
   const [teams, classes, accounts] = await Promise.all([
     db.team.findMany({ where: onTeam(userId, now), orderBy: { name: "asc" }, select: { id: true, name: true, track: true, repoUrl: true, roles: { where: { userId }, select: { sprint: true, role: true } } } }),
     db.classSession.findMany({ where: { sectionId, week: { gte: week } }, orderBy: { startsAt: "asc" }, take: 2, select: { week: true, startsAt: true } }),
@@ -40,8 +42,10 @@ export async function loadEntryActivity(db: Db, { place: { sectionId }, userId, 
     const { sprints, roles: all } = TEAM_BADGES[track]!;
     return all.filter(({ id }) => picks.some(({ role, sprint }) => role === id && sprint === sprintOf(sprints, week))).map(({ name }) => name);
   });
+  const own = TEAM_BADGES[ownTrack];
   return {
     standups: weeks.flatMap((one, at) => teams.map(({ id, name }) => ({ week: one, team: name, ...notes[at]!(id, userId) })).filter(isFilledIn)),
+    sprint: own ? sprintOf(own.sprints, week) : 0,
     roles: [...new Set(roles)],
     gitHub: repos.length > 0 && ids.length > 0 ? await loadGitHub(db, { repos, ids, from, until, now }) : null,
     without: linked.filter(({ repo }) => !repos.some(({ fullName }) => fullName === repo)).map(({ team }) => team),
@@ -62,11 +66,11 @@ async function loadGitHub(db: Db, { repos, ids, from, until, now }: { repos: { i
   const pulls = await db.gitHubIssue.findMany({ where: { OR: reviewed.map(({ repoId, pull }) => ({ repoId, number: pull })) }, select: { repoId: true, number: true, title: true, authorId: true } });
   const link = (repoId: string, number: number) => `https://github.com/${repos.find(({ id }) => id === repoId)!.fullName}/pull/${number}`;
   return [
-    ...own.map(({ repoId, number, title, mergeSha, closedAt }): GitHubItem => ({ link: link(repoId, number), title, what: mergeSha ? "Pull request, merged" : closedAt ? "Pull request, closed" : "Pull request, open" })),
+    ...own.map(({ repoId, number, title, mergeSha, closedAt }): GitHubItem => ({ link: link(repoId, number), number, title, what: mergeSha ? "Pull request, merged" : closedAt ? "Pull request, closed" : "Pull request, open" })),
     ...reviewed.flatMap(({ repoId, pull }): GitHubItem[] => {
       const of = pulls.find((one) => one.repoId === repoId && one.number === pull);
       // A comment on their own pull request is a review for GitHub, and isn't one here.
-      return of?.authorId && ids.includes(of.authorId) ? [] : [{ link: link(repoId, pull), title: of?.title ?? `Pull request ${pull}`, what: "Your review" }];
+      return of?.authorId && ids.includes(of.authorId) ? [] : [{ link: link(repoId, pull), number: pull, title: of?.title ?? "Pull request", what: "Your review" }];
     }),
   ];
 }

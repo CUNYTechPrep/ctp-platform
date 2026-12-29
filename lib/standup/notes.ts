@@ -15,6 +15,10 @@ export const isEmptyStandup = (text: StandupText) => BOXES.every(({ id }) => tex
 
 /** One version of someone's note. `by` is null for their own, and for a writer whose account is gone. */
 export type StandupNote = StandupText & { at: string; by: string | null };
+const DAY = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", month: "long", day: "numeric" });
+/** "Ana wrote this on March 5". The newest save counts. */
+export const wroteInWords = (who: string, at: string) => `${who} wrote this on ${DAY.format(new Date(at))}`;
+
 /** What the team wrote about someone, and what they wrote themselves. */
 export type Standup = { note: StandupNote | null; own: StandupNote | null };
 export const isFilledIn = ({ note, own }: Standup) => note !== null || own !== null;
