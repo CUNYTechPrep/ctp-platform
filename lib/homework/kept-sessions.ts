@@ -1,4 +1,4 @@
-// The sessions with a coding agent that a fellow gave the log helper, the way their
+// The sessions with a coding agent that a fellow added on the page of their entry, the way their
 // browser keeps them: only the cleaned text they could look over, never what they
 // pasted. The platform doesn't save them (docs/homework.md). No server code, so the
 // page can use it.

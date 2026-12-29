@@ -260,7 +260,11 @@ hint button's place when a problem has `interviewer: true`.
 - **Changes to their work** between two messages go to it as short lines (`work-changes.ts`), each before the message that came after them. So it doesn't apologize because something
   is there now that wasn't. The page works them out, because we keep no older work: the chat in the browser has what the work was at their last message (`seen`), and what changed before each one (`changed`).
   Eight lines at most each time. Moving a piece isn't a change, and for code or writing it's one line. Spaces count only in code. The server treats them like the fellow's own words
-- The chat starts with a line that says it's AI and can be wrong, that it's no part of any grade, and that the platform doesn't show it to anyone else (`INTERVIEWER_NOTE`).
+- **Which tests pass** goes to it with a message or **I'm done** (`test-run.ts`): each test's name and how it went, and never what the code gave back.
+  The tests run in the fellow's browser, so we only have its word for it. It sends the results and no words, and the names come from the problem in our database.
+  They only count for the version and the code they ran on. After a change it hears that the tests haven't run yet. It asks about a failing test, and never says why it fails, what to change,
+  or that the code is right when they all pass. We don't save any of it. A TA or an instructor who tries the chat sends none
+- The chat starts with a line that says it's AI and can be wrong, that it isn't graded, and that the platform shares nothing they say there with staff or anyone else (`INTERVIEWER_NOTE`).
 - 30 messages for a problem and 60 a day. Past that, or with no Haiku, the page
   shows the facts, and the buttons give the written hints and questions. Every ask but the hint button's also counts toward [150 a day](ai.md#what-it-used) (`ai-tries.ts`). Past those it's the same as past 60 messages.
 - When someone writes that they may be in danger, the page shows 988. That message
@@ -395,8 +399,8 @@ reload or a new sign-in, until they press **Clear this chat**. The platform does
 **The weekly entry** (`kind: ENTRY`, `lib/homework/entry.ts`) is self-advocacy: one
 claim for each dimension (Agents, Execution, Ownership and Collaboration), with a
 sentence or two on why it's strong and something that shows it: a link, or for Agents a
-few turns pasted from their agent log (`turns`). The page and the save both hide what looks
-like a key, a password or an email address in those. Where a fellow has nothing strong to
+few turns they picked from a chat (`picked`). Older entries can have turns they pasted (`turns`) or a link there. The page and
+the save both hide what looks like a key, a password or an email address in those. Where a fellow has nothing strong to
 claim, they say what they did and what's next, and they can leave that out, so
 turning in only stops for a missing sentence or a broken link. The platform counts
 nothing and promotes nobody. It has no hints and no interviewer, so it's one
@@ -404,25 +408,51 @@ nothing and promotes nobody. It has no hints and no interviewer, so it's one
 item with all four there, and who helped them. Nobody grades it. A fellow and whoever
 reviews them see the entries from other weeks under each one.
 
-For promotions after each sprint's demo, `/admin/badges/[userId]` has all of a fellow's entries next to their level, by part or by
-week (`lib/badges/advocacy.ts`). Instructors have it as `/teaching/badges/[userId]`. It's for whoever may change that fellow's badges, and has:
+### The entry page
 
-- What they turned in, in the semesters of the cohort that's going on. Never a draft, and never why they were excused.
-- How many of the entries that are due came in, and who misses one.
-- Where another fellow named them as who helped. Only from writers the reader looks after, and only a full name or a GitHub login. When
-  two fellows have the same name, only the one with the login counts.
+While a fellow can still change their entry, its page has two sides (`components/homework/answer.tsx`):
+
+- **Your work this week** (`entry-work.tsx`) is only theirs: homework from the server (`lib/homework/entry-work.ts`), and the chats and
+  sessions this browser kept. **Use** puts the link of homework they turned in in Execution, Ownership or Collaboration. That link
+  (`workLink()`) opens for them and the TAs and instructors of the track, and for nobody else.
+- **Your entry** is what others read.
+- **Pick a part** (`pick-turns.tsx`) shows a chat turn by turn, already without what looks like a secret. What they check shows next to it the way staff
+  will read it, and goes in Agents only when they press the button.
+- The entry keeps the words of those turns, who said them, which kind of chat it was, and where something in between is left out. It has
+  no date, title or id, so nothing leads back to the rest of the chat.
+
+### The advancement page
+
+`/me/advancement` is the fellow's own. `/admin/badges/[userId]` is the same for the staff of the track, and instructors have it as
+`/teaching/badges/[userId]`, for whoever may change that fellow's badges (`managesFellow`).
+
+| Part | The fellow | Staff and instructors | From |
+| --- | --- | --- | --- |
+| Level and badges | All of them, with the switches | All of them, and they change them | `lib/badges/service.ts` |
+| Week by week | Counts | The same counts | `lib/badges/weeks.ts` |
+| Kudos | Only the ones where the writer picked them from the list | Also a full name or a GitHub login, marked as not seen by the fellow | `lib/badges/advocacy.ts` |
+| Self-advocacy | What they turned in | The same | `lib/badges/advocacy.ts` |
+
+- **Counts only.** Staff who don't teach never get a title, an answer, a draft or a reason. Homework someone asked to be excused from counts as
+  missing once it's due, until someone says yes, so the page doesn't tell that they asked. Results of homework aren't there.
+- **A late week pauses the count** and never sets it back to zero.
+- **Kudos go by the profile the writer picked** (`to`), never by a name, because anyone can change their own. Kudos from before the form said so have no
+  `to`. For staff, two fellows with the same name are told apart by their login. Writers who are closed or were dropped are left out for the fellow,
+  and someone who was dropped gets none.
+- Staff only see kudos from writers they look after too.
 - No score, no order by who's best and no summary by a model.
+- Pull requests, reviews and issues aren't there, because the platform doesn't collect them. Don't put a number there before it does.
+- The ladder (`components/advancement/level-ladder.tsx`) draws the steps it's given, so another program can have its own.
 
 The entry also asks who helped them this week, and how. They finish a sentence for each
 person: “[Name] helped me with ___, and now ___.” The name box lists every other fellow in
-the cohort who isn't hidden in the directory (`loadHelpers`), takes any other name they type, and has “No one this week”. Kudos are saved here and nowhere else. No one is a full answer. The page says that someone will check in then,
+the cohort who isn't hidden in the directory (`loadHelpers`), takes any other name they type, and has “No one this week”. Kudos are saved here and nowhere else. A fellow picked from the list reads theirs, and the form says so. No one is a full answer. The page says that someone will check in then,
 and `/homework/review` says “No one helped” under that entry for the TAs and the
-instructors of the track. No other fellow sees it.
+instructors of the track. No other fellow sees that.
 
-**The AI log helper** is in the Agents part of the weekly entry, right above the box for
-the turns. It's closed until a fellow presses “Find good turns with AI”. They paste a session with
-their coding agent, or pick its file, and Haiku suggests up to three moments and one thing
-to try next time. They choose what goes in their entry.
+**Find good turns with AI** is on the page where a fellow picks turns. Haiku reads that chat or session and suggests up to three moments and one thing
+to try next time. The page marks them, and picks none. The rules are the same for each kind of chat, with other things to look for
+(`ABOUT` in `lib/homework/read-log.ts`).
 
 - `lib/homework/ai-log.ts` gets the log ready in the browser. From a session file it
   takes only what was said, without files that were read, what commands printed or the agent's own summary of a long session.
@@ -435,11 +465,11 @@ to try next time. They choose what goes in their entry.
   agent. Every turn has to be in the log, in that order, and said by who it says
   (`lib/homework/exchange.ts`). The fellow is always in it. Where something was left out it says “[…]”. Pasted text that
   doesn't say who said what can't be checked for that, so there Haiku says who it was. When nothing in the reply can be
-  shown, the log stays on the page to send again. Nothing can grade them.
-- The platform doesn't save the log or the suggestions. The fellow's browser keeps the cleaned log
+  shown, the fellow can ask again. Nothing can grade them.
+- The platform doesn't save the log, the chat or the suggestions. The fellow's browser keeps the cleaned log
   (`kept-sessions.ts`, below). `log_reads` has a row for each one read,
   for the limit of five a day and what it cost in tokens.
-- With no Haiku, the button is “What to look for”, and opens a list of moments to find.
+- With no Haiku, there's a list of moments to look for instead of the button.
 
 **Asking to be excused** (`lib/homework/excuses.ts`) is the other choice for every
 item, before or after it's due. The fellow writes a reason, and the section's TA or
@@ -484,9 +514,12 @@ signed in yet have a row too.
 
 Fellows on interview prep also get small tasks: work in a repo of their own, in two
 parts, a week each. Each part is an item of its own (`kind: REPO`), with its own week,
-due date and folder, and one `problem.md`. What a fellow turns in is the link to their
-repo. Turns from their agent log go in the weekly entry, so there's no second place for them.
+due date and folder, and one `problem.md`. What a fellow turns in is the link to a
+pull request, one for each part. Turns from their agent log go in the weekly entry, so there's no second place for them.
 
+- The field takes `https://github.com/<owner>/<repo>/pull/<number>` and nothing else (`lib/homework/pull-link.ts`), and not a pull
+  request they turned in for another part. We never ask GitHub if it's there. Once it's turned in, a link that doesn't fit isn't saved over the one
+  their TA may be reading. Links to a repo that were turned in before stay as they are.
 - `interviewPrep: true` gives it only to fellows with `interviewPrep` in the sections file.
 - `opensAfter: tidy-notes`, in Part 2, names Part 1's folder without its number. A
   fellow gets Part 2 once their own Part 1 is turned in, late or not, in either section.
@@ -578,7 +611,18 @@ An instructor opens a quiz on its page under `/admin/homework`, one section at a
 - Fellows never get the solution of a question with code, or why it works
 - The section grid shows the score. It's worked out each time and never saved, so a corrected answer counts at once
 - Changing only the right answers makes no new version
-- Nothing about a question set goes to an AI model: it has no hints, no interviewer, and can't be flagged to share
+- Nothing about a quiz goes to an AI model. A question set has no hints and can't be flagged to share
+
+### Two follow-up questions
+
+Once a fellow turns in a question set that isn't a quiz, the interviewer asks two follow-up questions about the code they wrote (`lib/homework/follow-ups.ts`). They press **Ask me**, or leave it.
+
+- One is about what their code costs, and one about what breaks it. The second picks up on their answer to the first, like the [closing questions](#the-pages) of an interview problem, with the same limits and the same line at the end
+- AI gets the questions with code and the code they wrote. It never gets the other questions, what they picked, a solution or a right answer, so it can't hint at any of them
+- It gives no fix and no feedback, and never says if the code is right. They aren't graded
+- The chat stays in the browser like the others, and nothing in it is shown to staff
+- Without AI there are two written questions that fit any function. With no code of their own there are none
+- They don't change what's turned in, so they stay open after the due date. A TA or an instructor who looks at the page doesn't see them
 
 ## Who sees what
 
@@ -588,7 +632,7 @@ An instructor opens a quiz on its page under `/admin/homework`, one section at a
 | TA | | yes | yes | in their section | |
 | Instructor | | yes | yes | in every section | yes |
 
-The staff of a track (`web_dev.fellows`, `data_science.fellows`) read the weekly entries of its fellows on the Badges page, and no other homework.
+The staff of a track (`web_dev.fellows`, `data_science.fellows`) read the weekly entries of its fellows on their advancement page, and see there how much homework came in on time. They open no other homework.
 
 **Answer** is excuses with their reasons, and flags to share in class. A TA who stands in for another reads everything else.
 TAs and instructors need the account role too, in the section's track ([permissions.md](permissions.md#instructors-and-tas)).
@@ -629,7 +673,7 @@ Someone who isn't in any section anymore has no feed.
 
 **The agent logs on a fellow's own dashboard** (`components/homework/agent-logs.tsx`) are what their
 browser keeps: chats with the interviewer (`kept-chat.ts`) and about drawings (`kept-draw-chat.ts`),
-and sessions with a coding agent from the log helper (`kept-sessions.ts`). They can read one, copy
+and sessions with a coding agent they added on the entry page (`kept-sessions.ts`). They can read one, copy
 a message or all of it, and download it, for example to use in their self-advocacy.
 
 - The page reads the browser's storage under the signed-in account, so another account in the same
@@ -645,7 +689,7 @@ a message or all of it, and download it, for example to use in their self-advoca
 - Each account keeps its newest 10 sessions, for 30 days after the last change. They can delete one.
 - Sessions make room for everything else. When the storage is full, the oldest ones go so that a
   chat or unsaved work fits (`setBeforeSessions`). A new session never pushes anything else out, and
-  the helper says when the browser didn't keep it.
+  the page says when the browser didn't keep it.
 
 Only the fellow sees the hints they got, so nobody pays for asking. Platform staff see on the fellow's private page how many they asked for that day, and the hints themselves once the account is removed.
 Instructors see how many each problem took, on `/admin/homework`.

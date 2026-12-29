@@ -1,0 +1,103 @@
+import { Check, Circle, CircleSlash, Clock, X } from "lucide-react";
+
+import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { cellInWords, pauseNote, soFar, type Cell, type CellState, type WeekCount } from "@/lib/badges/weeks";
+import { formatClassTime } from "@/lib/homework/weeks";
+import { cn } from "@/lib/utils";
+
+const LOOK: Record<CellState, { icon: typeof Check; className: string; said: string }> = {
+  "on-time": { icon: Check, className: "bg-primary text-primary-foreground", said: "On time" },
+  late: { icon: Clock, className: "bg-warning text-warning-foreground", said: "Late" },
+  missing: { icon: X, className: "bg-destructive text-destructive-foreground", said: "Missing" },
+  excused: { icon: CircleSlash, className: "bg-secondary text-secondary-foreground", said: "" },
+  open: { icon: Circle, className: "text-muted-foreground", said: "Not due yet" },
+};
+
+function Mark({ cell, words }: { cell: Cell | null; words: (cell: Cell) => string }) {
+  if (!cell) return <span className="text-muted-foreground">None</span>;
+  const { icon: Icon, className, said } = LOOK[cell.state];
+  return (
+    <span className="grid justify-items-center gap-1">
+      <span className={cn("grid size-7 place-content-center rounded-full", className)}>
+        <Icon className={cell.state === "open" ? "size-7" : "size-4"} aria-hidden="true" />
+      </span>
+      <span className="whitespace-nowrap">
+        {said && <span className="sr-only">{said}, </span>}
+        {words(cell)}
+      </span>
+    </span>
+  );
+}
+
+const DAY = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", weekday: "long" });
+
+function What({ name, about }: { name: string; about: string }) {
+  return (
+    <TableHead scope="row" className="sticky left-0 h-auto min-w-36 bg-card py-3 text-left">
+      <span className="block font-semibold text-foreground">{name}</span>
+      <span className="block text-sm font-normal text-muted-foreground">{about}</span>
+    </TableHead>
+  );
+}
+
+/** A semester at a glance: a column for each week, and what it adds up to. It only has counts. */
+export function WeekTable({ weeks }: { weeks: WeekCount[] }) {
+  if (weeks.length === 0) return <p className="text-muted-foreground">No homework is out yet this semester.</p>;
+  const kudos = weeks.reduce((sum, week) => sum + week.kudos, 0);
+  const note = pauseNote(weeks);
+  return (
+    <div className="grid min-w-0 gap-4">
+      <div role="region" aria-label="Table of weeks" tabIndex={0} className="min-w-0 overflow-x-auto">
+        <table className="w-full text-sm">
+          <TableHeader>
+            <TableRow>
+              <TableHead scope="col" className="sticky left-0 bg-card">
+                What
+              </TableHead>
+              {weeks.map(({ week, due, current }) => (
+                <TableHead key={week} scope="col" title={due ? `Due ${formatClassTime(due)}` : undefined} className={cn("text-center whitespace-nowrap", current && "text-foreground")}>
+                  Week {week}
+                  {current && <span className="sr-only">, now</span>}
+                </TableHead>
+              ))}
+              <TableHead scope="col" className="whitespace-nowrap">
+                So far
+              </TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            <TableRow>
+              <What name="Homework" about="On time, late or excused" />
+              {weeks.map(({ week, homework }) => (
+                <TableCell key={week} className="text-center">
+                  <Mark cell={homework} words={cellInWords} />
+                </TableCell>
+              ))}
+              <TableCell className="whitespace-nowrap">{soFar(weeks, "homework")}</TableCell>
+            </TableRow>
+            <TableRow>
+              <What name="Self-advocacy" about="The weekly entry" />
+              {weeks.map(({ week, entry, due }) => (
+                <TableCell key={week} className="text-center">
+                  <Mark cell={entry} words={({ state }) => (state === "on-time" ? "In" : state === "late" ? "In late" : state === "missing" ? "Missing" : state === "excused" ? "Excused" : due ? DAY.format(due) : "To do")} />
+                </TableCell>
+              ))}
+              <TableCell className="whitespace-nowrap">{soFar(weeks, "entry")}</TableCell>
+            </TableRow>
+            <TableRow>
+              <What name="Kudos" about="For helping other fellows" />
+              {weeks.map((week) => (
+                <TableCell key={week.week} className={cn("text-center text-lg", week.kudos > 0 ? "font-semibold" : "text-muted-foreground")}>
+                  {week.kudos}
+                </TableCell>
+              ))}
+              <TableCell className="whitespace-nowrap">{kudos} received</TableCell>
+            </TableRow>
+          </TableBody>
+        </table>
+      </div>
+      {note && <p>{note}</p>}
+      <p className="text-sm text-muted-foreground">Pull requests, reviews and issues aren&apos;t here, because the platform doesn&apos;t collect them from GitHub yet.</p>
+    </div>
+  );
+}

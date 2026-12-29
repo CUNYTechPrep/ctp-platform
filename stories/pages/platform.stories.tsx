@@ -3,6 +3,7 @@ import { expect, within } from "storybook/test";
 
 import { PlatformFrame } from "@/app/platform/platform-frame";
 import { PlatformView, type Group } from "@/app/platform/platform-view";
+import { ABOUT_SPEEDS, speeds } from "@/lib/platform/feature";
 
 // Made up, all of it.
 const GROUPS: Group[] = [
@@ -19,7 +20,7 @@ const GROUPS: Group[] = [
 const meta = {
   title: "Pages/Platform",
   component: PlatformView,
-  args: { groups: GROUPS, cloudflare: true },
+  args: { groups: GROUPS, worker: null, cloudflare: true },
   parameters: { layout: "padded" },
   render: (args) => (
     <PlatformFrame views={[{ slug: "events", name: "Events" }]} slug={null} title="Platform" description="What's failing, what's slow and what's being used." days={7} admin={args.cloudflare}>
@@ -40,7 +41,25 @@ export const WithSampleData: Story = {
   },
 };
 
-/** What a fellow gets: no way to the admin pages or to Cloudflare. */
+/** On a deployed site. The names go to Cloudflare, and the page says once what that takes. */
+export const Deployed: Story = {
+  args: {
+    worker: "ctp-platform-staging",
+    cloudflare: false,
+    groups: [{ title: "What's slow", cards: [{ title: "Slowest pages (P95)", about: ABOUT_SPEEDS, result: { state: "ok", sample: false, value: speeds([{ route: "/homework/week/[week]/[slug]", kind: "page", count: 210, middle: 230, slow: 1890 }, { route: "/me", kind: "page", count: 480, middle: 120, slow: 640 }]) } }] }],
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const table = within(canvas.getByRole("table", { name: "Slowest pages (P95)" }));
+    // Said once, over the times.
+    await expect(table.getAllByRole("columnheader").map(({ textContent }) => textContent)).toEqual(["Page", "P95", "P50"]);
+    await expect(table.getAllByRole("cell").map(({ textContent }) => textContent)).toEqual(["1.9 s", "230 ms", "640 ms", "120 ms"]);
+    await expect(canvas.getByRole("link", { name: /^\/homework\/week\/\[week\]\/\[slug\] in Cloudflare's logs/ })).toBeVisible();
+    await expect(canvas.getByText(/You need a Cloudflare sign-in/)).toBeVisible();
+  },
+};
+
+/** What a fellow gets without a connection: no way to the admin pages or to Cloudflare. */
 export const NotConnected: Story = {
   args: { cloudflare: false, groups: [{ title: "What's slow", cards: [{ title: "Slowest pages", result: { state: "off" } }] }] },
   play: async ({ canvasElement }) => {
