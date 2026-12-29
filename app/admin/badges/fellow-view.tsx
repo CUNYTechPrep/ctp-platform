@@ -13,6 +13,7 @@ import { eachPart, PartAtLevels, RubricRows } from "@/components/advancement/rub
 import { WeekTable } from "@/components/advancement/week-table";
 import { RoleResults } from "@/components/team-plan/role-results";
 import { StandupsBySprint } from "@/components/standup/standup-to-read";
+import { NoteList } from "@/components/team-notes/notes-to-read";
 import { FellowBadges } from "@/components/ctp/fellow-badges";
 import { PageHeader } from "@/components/ctp/page-header";
 import { WhoSeesIt } from "@/components/ctp/who-sees-it";
@@ -116,6 +117,7 @@ export function FellowView({ fellow, filters, by, path = "/admin/badges" }: { fe
   const ladder = isFellow && fellow.tracks.some(usesLadder);
   const up = LEVELS.find((level) => level === fellow.badges.level + 1);
   const about = [fellow.entries?.section, fellow.githubLogin, ...fellow.tracks.map((track) => TRACK_LABELS[track]), ...fellow.cohorts].filter(Boolean);
+  const since = fellow.badges.level > 1 ? ` since ${name} moved up` : "";
   const kudos = fellow.semesters.flatMap(({ thanks }) => thanks);
   const written = fellow.semesters.filter(({ entries }) => entries.length > 0);
   return (
@@ -131,7 +133,7 @@ export function FellowView({ fellow, filters, by, path = "/admin/badges" }: { fe
         className="pb-0"
         back={{ href: badgesHref(filters, 1, path), text: "Badges" }}
       />
-      <WhoSeesIt open quiet>{name} has these parts on their own page too. Their AI chats aren&apos;t here, only the turns they picked for an entry.</WhoSeesIt>
+      <WhoSeesIt open quiet>{name} has these parts on their own page too{fellow.teamNotes.length > 0 && ", apart from Their team lately"}. Their AI chats aren&apos;t here, only the turns they picked for an entry.</WhoSeesIt>
 
       {fellow.checkIns.length > 0 && (
         <AdvancementCard id="check-in" title="Worth a check-in" who="Only instructors of this track">
@@ -165,6 +167,25 @@ export function FellowView({ fellow, filters, by, path = "/admin/badges" }: { fe
             results={fellow.roleResults}
             decide={({ teamId, sprint, role, is, given, declined = false, has }) => isFellow && !given && !has && <DecideRole key={`${teamId} ${sprint} ${role}`} userId={fellow.id} name={name} teamId={teamId} sprint={sprint} role={role} met={is === "met"} declined={declined} />}
           />
+        </AdvancementCard>
+      )}
+
+      {fellow.teamNotes.length > 0 && (
+        <AdvancementCard id="team-notes" title="Their team lately" who="Only TAs, instructors and staff of this track. Fellows never see it">
+          <p>
+            What you and your colleagues wrote about the team{since}. The number is about the team, so it doesn&apos;t count for or against anyone&apos;s level.
+            {ladder && fellow.badges.level === 3 && (
+              <>
+                {" "}Helping a team like this is what FE4 is about: <a href="#what-levels-ask" className="text-link underline underline-offset-4">what FE4 asks for</a>.
+              </>
+            )}
+          </p>
+          <NoteList notes={fellow.teamNotes.slice(0, 3)} />
+          {fellow.teamNotes.length > 3 && (
+            <More text={`Show the ${fellow.teamNotes.length === 4 ? "one" : `${fellow.teamNotes.length - 3}`} before`} of="those notes">
+              <NoteList notes={fellow.teamNotes.slice(3)} />
+            </More>
+          )}
         </AdvancementCard>
       )}
 

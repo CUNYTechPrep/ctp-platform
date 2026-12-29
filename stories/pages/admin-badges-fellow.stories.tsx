@@ -48,6 +48,7 @@ const maya: FellowToRead = {
     { week: 4, due: new Date("2027-02-26T20:00:00Z"), current: true, homework: { state: "open", of: 3, done: 1, late: 0, missing: 0 }, entry: { state: "excused", of: 0, done: 0, late: 0, missing: 0 }, kudos: 0 },
   ],
   checkIns: [],
+  teamNotes: [],
   notes: [],
   standups: [{ semesterId: "spring", sprint: 1, weeks: [3, 4], notes: [{ week: 3, team: "Night Owls", note: { did: "Drew the tables.", next: "Search.", inTheWay: "", at: "2027-03-05T20:10:00.000Z", by: "Ana Lima" }, own: null }] }],
   write: { semesterId: "spring", sprint: 1, weeks: [3, 4], draft: "You're at FE1 after Weeks 3 and 4.\n\nStill needed for FE2: Agents, Ownership, and Collaboration.", level: "FE1", levelAt: null },
@@ -263,6 +264,34 @@ export const WritesANote: Story = {
     await waitFor(() => expect(post.spy).toHaveBeenCalledOnce());
     await expect(sent()).toEqual({ submissionId: "e1", part: "execution", accepted: true, level: 2, note: "Link the test too.", seen: { words: "w1", at: "2027-02-08T15:00:00.000Z" } });
     await waitFor(() => expect(part.queryByRole("textbox")).toBeNull());
+  },
+};
+
+const teamNote = { followUp: "", followedUp: false, by: "Priya Nair", mine: false, changed: false, team: "Night Owls" };
+/** What staff wrote about the team is next to what the fellow did, for someone who can move up to FE4. */
+export const WithTeamNotes: Story = {
+  args: {
+    fellow: {
+      ...maya,
+      badges: { level: 3, roles: [] },
+      toward: null,
+      teamNotes: [
+        { ...teamNote, id: "n4", week: 6, worry: 4, text: "Two features are stuck in review.", at: "2027-03-26T20:00:00.000Z" },
+        { ...teamNote, id: "n3", week: 5, worry: 3, text: "They split the map in two.", at: "2027-03-19T20:00:00.000Z" },
+        { ...teamNote, id: "n2", week: 4, worry: 2, text: "Good demo.", at: "2027-03-12T20:00:00.000Z" },
+        { ...teamNote, id: "n1", week: 3, worry: 1, text: "Clear plan.", at: "2027-03-05T20:00:00.000Z" },
+      ],
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const card = within(canvas.getByRole("region", { name: "Their team lately" }));
+    await expect(card.getByText("4, Needs help this week")).toBeVisible();
+    await expect(card.getByText(/doesn't count for or against anyone's level/)).toBeVisible();
+    await expect(card.getByRole("link", { name: "what FE4 asks for" })).toHaveAttribute("href", "#what-levels-ask");
+    await expect(card.getByText("Clear plan.")).not.toBeVisible();
+    await userEvent.click(card.getByText("Show the one before"));
+    await expect(card.getByText("Clear plan.")).toBeVisible();
   },
 };
 
