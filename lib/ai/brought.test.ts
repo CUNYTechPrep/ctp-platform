@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { isBroughtModel, nameForModel, newShortSchema, offersSchema, providerModelSchema, readTokens, shortSchema, usedInWords } from "./brought";
+import { fromSomewhere, isBroughtModel, nameForModel, newShortSchema, offersSchema, providerModelSchema, readTokens, shortSchema, usedInWords } from "./brought";
 
 describe("a partner's models", () => {
   it("get a short name each, and never the same one twice", () => {
@@ -41,4 +41,10 @@ it("reads tokens the way people type them", () => {
 
 it("says how much was used in whole millions, and only when enough fellows have a key", () => {
   expect([usedInWords(9_000_000, 4), usedInWords(9_400_000, 5), usedInWords(900_000, 5)]).toEqual(["Not enough use yet to show", "About 9 million tokens", "Under 1 million tokens"]);
+});
+
+it("starts somewhere else in a list, and has all of it", () => {
+  expect([0, 1, 3].map((start) => fromSomewhere(["a", "b", "c", "d"], start).join(""))).toEqual(["abcd", "bcda", "dabc"]);
+  expect(fromSomewhere([])).toEqual([]);
+  expect(fromSomewhere([1, 2, 3]).sort()).toEqual([1, 2, 3]);
 });
