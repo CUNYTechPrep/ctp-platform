@@ -34,7 +34,7 @@ export function AdvancementView({ frame, badges, own: { section, level, weeks, s
       }
       who={
         <>
-          You, your instructors and the CTP staff of your track can see what&apos;s here. Other fellows can&apos;t, apart from the badges you turn on.{" "}
+          You, your instructors and the CTP staff of your track can see what&apos;s here. Other fellows can&apos;t, apart from the badges you turn on. Your teammates see whether you&apos;re done with this week&apos;s homework.{" "}
           <Link href="/docs/advancement#who-sees-what" className="text-link underline underline-offset-4">
             Who sees what
           </Link>
