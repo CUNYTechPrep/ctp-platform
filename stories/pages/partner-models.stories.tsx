@@ -14,7 +14,7 @@ const meta = { title: "Pages/PartnerModels", parameters: { layout: "padded" } } 
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-const canOffer = [...["claude-haiku-5-5", "claude-sonnet-5-6", "claude-opus-5-6"], ...Array.from({ length: 30 }, (_, at) => `sample-maker/model-${at + 1}`)];
+const canOffer = ["claude-haiku-5-5", "claude-sonnet-5-6", "claude-opus-5-6", ...Array.from({ length: 30 }, (_, at) => `sample-maker/model-${at + 1}`)];
 const backend: PartnerBackend = {
   short: "acme", name: "Example partner", status: "ready", format: "anthropic", address: "https://api.anthropic.com", host: "api.anthropic.com", last4: "x7Qa", canOffer,
   models: [{ name: "claude-haiku-5-5", model: "claude-haiku-5-5", limit: 20_000_000 }],
