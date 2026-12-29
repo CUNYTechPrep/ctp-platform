@@ -159,7 +159,8 @@ works in tools that can use that, such as OpenCode, and not in Claude Code itsel
 | `CLASSROOM_ROUTER_PAUSE_TOKEN` | Only for pausing keys and turning them off. The router's pause-only token, which the router calls `ADMIN_PAUSE_TOKEN`. A secret |
 | `CLASSROOM_ROUTER_BACKENDS_TOKEN` | Only for the accounts behind the router, their limits and what uses them. The router's token for that, which the router calls `ADMIN_BACKENDS_TOKEN`. A secret |
 | `CLASSROOM_ROUTER_VOICES_TOKEN` | Only for the voices that apps can speak with. The router's token for that, which the router calls `ADMIN_VOICES_TOKEN`. A secret |
-| `CLASSROOM_ROUTER_SCOPES_TOKEN` | Only for taking models off a key. The router's token for that, which the router calls `ADMIN_SCOPES_TOKEN`. A secret |
+| `CLASSROOM_ROUTER_SCOPES_TOKEN` | For taking models off a key, and for making a fellow's key for [a partner's backend](#backends-that-partners-bring). The router's token for that, which the router calls `ADMIN_SCOPES_TOKEN`. A secret |
+| `CLASSROOM_ROUTER_BROUGHT_TOKEN` | Only for [the backends that partners bring](#backends-that-partners-bring). The router's token for that, which the router calls `ADMIN_BROUGHT_TOKEN`. A secret |
 | `CLASSROOM_ROUTER_LIMITS_TOKEN` | Only for reading and setting the limits. The router's token for that, which the router calls `ADMIN_LIMITS_TOKEN`. A secret |
 
 - `/admin/tokens/billing` adds up the same estimates for each account at Anthropic, next to what Cloudflare bills: [billing.md](billing.md)
@@ -378,6 +379,33 @@ says that it isn't set up, and everything else works as before.
   for everyone who has such a key. The router says where a key is. It goes on after the owner loses the role or leaves, until the key is on CTP's again
 - The audit log has every change as `router_backend.…`, asked first and then what came of it. A new owner is there with the one before
 
+### Backends that partners bring
+
+An EPL partner connects an AI key of their own at `/partner/models`, and picks which of its models fellows can use.
+[The record](adr/2026-12-29-partners-bring-their-own-ai-key.md) says why it works like this. Without `CLASSROOM_ROUTER_BROUGHT_TOKEN`, or on a router
+that doesn't have it, those pages say that it isn't connected yet, and there's no form.
+
+- **The key never comes here.** `POST /api/partner/backends/key` gets a ticket from the router, for one use and a few minutes. The browser sends the key with
+  that ticket to the router itself. The platform keeps nothing about it, and shows its last four characters from the router. The router only takes it from the
+  platform's own address, so that has to be in its settings
+- **Endpoints:** Anthropic's format or OpenAI's. Anthropic, OpenAI and OpenRouter work right away. For any other address an Admin approves the host first,
+  because the fellows' prompts go there. Extra headers, values for the address and another header for the key are possible for those
+- **The list of models** is what the endpoint itself says it has (`can_offer`). The router reads it when a key is put in, so putting in the same key again
+  gets the newest. A list can be cut short, so a partner can also type a model's name. Up to 50 can be offered
+- **A fellow's key** (`lib/ai/brought-keys.ts`) is only for one of these backends, and only for models that are offered. A fellow can make one while they're on a team
+  that the partner is linked to, in a cohort and a semester that aren't over. They have one that works for each backend, and make up to three a month. It has
+  no part in their own limits or models. What a partner offers counts as given to those fellows
+- **It stops** when they leave the team, when the partner isn't linked to it anymore, or when the backend is deleted (`lib/ai/end-partner-keys.ts`). When the router
+  doesn't confirm that, `/admin/tokens/partners` has a button to try again. A drop or a finished cohort pauses it like any other key
+- **Limits are in tokens a month,** because we don't know the partner's prices. The partner and CTP each have their own, for everyone together and for each
+  key on each model. The lower one holds
+- **A partner sees** the names of the fellows with a key and since when. How much was used is in whole millions, and only when at least five fellows had a key
+  that month. Never what one fellow uses. Fellows read before they make a key that the partner may be able to read their prompts
+- **Admins** (`router.accounts`) have `/admin/tokens/partners`: approve an address, turn a backend on or off, set CTP's limits, and take a model away. They can't put in
+  a key. They can delete a backend only when its owner isn't an EPL partner anymore. Removing the partner's account deletes theirs
+- The audit log has every change as `partner_backend.…`, asked first and then what came of it. A ticket and a key are never in it
+- **Not there yet:** a team's own key for a partner's backend, and staff who bring a backend
+
 ### Setting the tokens of a request
 
 **Tokens in one request**, in the same list on `/admin/tokens/limits`, sets how long a prompt and a reply can be, for every key. It uses the same address,
@@ -409,6 +437,9 @@ key and no cost. **You never need the live router to work on the platform.**
 To see what happens when the AI has trouble, put `CLASSROOM_ROUTER_MODEL=busy` in `.dev.vars` (or `broken`, `rude` or `slow`). `CLASSROOM_ROUTER_KEY=off` is no AI at all.
 
 When you add something the platform asks the router for, teach it to the practice router too: `scripts/homework/stand-in-router.mjs`.
+
+It also takes partners' AI keys, with made-up lists of models. It asks no provider and only keeps the last four characters, but type a made-up key there. One with "wrong" in it is
+refused, so you can see that too.
 
 ### Switching between the practice router and another one
 
