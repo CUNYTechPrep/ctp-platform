@@ -7,7 +7,12 @@ import { isFinished, milestoneWeek, type RepoWork } from "./milestones";
 
 export type Build = { workflow: string; sha: string; passed: boolean; scan: boolean; endedAt: Date };
 export type Alert = { kind: string; openedAt: Date; closedAt: Date | null };
-export type RoleRepo = Pick<RepoWork, "plans"> & { /** On GitHub. */ url: string; builds: Build[]; alerts: Alert[]; /** Teams share this repo, so not everything in it is theirs. */ shared: boolean; /** Commits on main from a pull request with one of the team's labels. */ ownCommits: ReadonlySet<string> };
+/** The label that the "Protected code" check puts on a pull request that changes a file with an owner in CODEOWNERS (docs/github-app.md). */
+export const SHARED_CODE = "shared code";
+/** One that touches shared code, or takes another one back. */
+export type Pull = { number: number; sharedCode: boolean; /** It has one of the team's labels. */ own: boolean; authorId: string | null; mergedAt: Date | null; isOpen: boolean; reverts: number | null };
+export type Review = { pull: number; reviewerId: string; approved: boolean; submittedAt: Date };
+export type RoleRepo = Pick<RepoWork, "plans"> & { pulls: Pull[]; reviews: Review[]; /** On GitHub. */ url: string; builds: Build[]; alerts: Alert[]; /** Teams share this repo, so not everything in it is theirs. */ shared: boolean; /** Commits on main from a pull request with one of the team's labels. */ ownCommits: ReadonlySet<string> };
 export type SprintDates = { weeks: number[]; /** The last class of the sprint before. */ from: Date; /** Its own last class. */ until: Date; classes: readonly { week: number; startsAt: Date }[] };
 
 /** "open" can still be made good, and "missed" can't. */
@@ -15,16 +20,20 @@ export type RoleCheck = { goal: string; now: string; is: "done" | "so far" | "op
 export type MainDay = { /** Like 2027-03-01. */ day: string; is: "green" | "fixed" | "red" | "red now" | "unknown" | "ahead" };
 export type RoleProgress = { checks: RoleCheck[]; days?: MainDay[]; link: { text: string; href: string } };
 
-/** What each role is for, and what it takes. `notYet` is why nobody can earn it now. */
-export const ROLE_GOALS: Record<RoleBadgeKind, { about: string; goals: string[]; notYet?: string }> = {
+/** What each role is for, and what it takes. */
+export const ROLE_GOALS: Record<RoleBadgeKind, { about: string; goals: string[] }> = {
   TPM: { about: "For running the team's week: planning it, keeping it the right size and getting it done.", goals: ["Your team finishes its milestone every week of the sprint"] },
   DEVOPS: { about: "For keeping main green, so the whole team can ship.", goals: ["Main is green at the end of every weekday", "A red build gets fixed the same day"] },
   SECURITY: { about: "For keeping the team's code safe: the checks are on, and what they find gets fixed.", goals: ["Code scanning runs on main", "Each week ends with no open alerts"] },
-  PLATFORM: { about: "For looking after the code that every team shares.", goals: ["You review the pull requests that touch shared code", "Nothing you approved gets reverted"], notYet: "The platform can't count this one yet. It has to know which folders teams share first." },
+  PLATFORM: { about: "For looking after the code that every team shares.", goals: ["You review your team's pull requests that touch shared code, before they merge", "Nothing you approved gets reverted"] },
 };
 /** Why a role can't be counted for this repo. Null when it can. */
 export const notCounted = (role: RoleBadgeKind, shared: boolean): string | null =>
-  ROLE_GOALS[role].notYet ?? (role === "SECURITY" && shared ? "The platform can't count this one yet for teams that share a repo. It has to know which folders are whose first." : null);
+  role === "SECURITY" && shared
+    ? "The platform can't count this one yet for teams that share a repo. It has to know which folders are whose first."
+    : role === "PLATFORM" && !shared
+      ? "This one is for teams that share a repo. Yours has one of its own, so no other team uses the code in it."
+      : null;
 
 const NEW_YORK = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" });
 const dayOf = (at: Date) => NEW_YORK.format(at);
@@ -110,10 +119,38 @@ function forSecurity(repo: RoleRepo, { weeks, from, until, classes }: SprintDate
   };
 }
 
-/** Null when the platform can't count this role for this repo. */
-export function roleProgress(role: RoleBadgeKind, repo: RoleRepo, dates: SprintDates, now: Date): RoleProgress | null {
+/** Any review of someone else's pull request counts, and only an approval can be reverted. In a sprint where the team has none, one of another team's does. */
+function forPlatform({ pulls, reviews, url }: RoleRepo, holder: readonly string[], { from, until }: SprintDates, now: Date): RoleProgress {
+  const over = now >= until;
+  const inSprint = (at: Date | null): at is Date => at !== null && at > from && at <= until && at <= now;
+  const shared = pulls.filter(({ sharedCode, authorId }) => sharedCode && !(authorId !== null && holder.includes(authorId)));
+  const mine = reviews.filter(({ reviewerId, submittedAt }) => holder.includes(reviewerId) && submittedAt <= until && submittedAt <= now);
+  const sawInTime = ({ number, mergedAt }: Pull) => mine.some(({ pull, submittedAt }) => pull === number && (mergedAt === null || submittedAt <= mergedAt));
+  const own = shared.filter((pull) => pull.own);
+  const merged = own.filter(({ mergedAt }) => inSprint(mergedAt));
+  const without = merged.filter((pull) => !sawInTime(pull)).length;
+  const waiting = own.filter((pull) => pull.isOpen && !sawInTime(pull)).length;
+  const reviewed = new Set(mine.filter(({ pull, submittedAt }) => inSprint(submittedAt) && shared.some(({ number }) => number === pull)).map(({ pull }) => pull)).size;
+  const approved = new Set(mine.filter(({ approved: yes, submittedAt }) => yes && inSprint(submittedAt)).map(({ pull }) => pull));
+  const reverted = pulls.filter(({ reverts, mergedAt }) => reverts !== null && approved.has(reverts) && inSprint(mergedAt)).length;
+  const soFar = reviewed === 0 ? "You haven't reviewed one in this sprint yet. One of another team's counts too." : `You reviewed ${reviewed}.`;
+  return {
+    checks: [
+      {
+        goal: ROLE_GOALS.PLATFORM.goals[0]!,
+        now: without > 0 ? `${some(without, "pull request")} merged without your review.` : waiting > 0 && !over ? `${soFar} ${waiting} ${waiting === 1 ? "is" : "are"} waiting for you.` : soFar,
+        is: without > 0 ? "missed" : reviewed === 0 ? (over ? "missed" : "open") : over ? "done" : waiting > 0 ? "open" : "so far",
+      },
+      { goal: ROLE_GOALS.PLATFORM.goals[1]!, now: reverted > 0 ? `${reverted} of them ${reverted === 1 ? "was" : "were"} reverted.` : "Nothing was reverted.", is: reverted > 0 ? "missed" : over ? "done" : "so far" },
+    ],
+    link: { text: "See the pull requests on GitHub", href: `${url}/pulls?q=${encodeURIComponent(`is:pr label:"${SHARED_CODE}"`)}` },
+  };
+}
+
+/** Null when the platform can't count this role for this repo. `holder` is GitHub's numbers for the accounts of whoever has the role. */
+export function roleProgress(role: RoleBadgeKind, repo: RoleRepo, dates: SprintDates, now: Date, holder: readonly string[] = []): RoleProgress | null {
   if (notCounted(role, repo.shared) !== null) return null;
-  return role === "TPM" ? forTpm(repo, dates, now) : role === "DEVOPS" ? forDevOps(repo, dates, now) : forSecurity(repo, dates, now);
+  return role === "TPM" ? forTpm(repo, dates, now) : role === "DEVOPS" ? forDevOps(repo, dates, now) : role === "PLATFORM" ? forPlatform(repo, holder, dates, now) : forSecurity(repo, dates, now);
 }
 
 /** Once the sprint is over, and everything held. */

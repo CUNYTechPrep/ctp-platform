@@ -5,7 +5,7 @@ import { RoleBadgeView } from "@/app/me/team/roles/[role]/role-badge-view";
 import { WorkView } from "@/app/me/teams/work/work-view";
 import type { DashboardPages } from "@/lib/dashboard/pages";
 import type { RolePage } from "@/lib/team-badges/role-badges";
-import type { MainDay } from "@/lib/team-badges/role-checks";
+import { notCounted, ROLE_GOALS, type MainDay } from "@/lib/team-badges/role-checks";
 import type { TeamWork } from "@/lib/team-badges/work";
 
 const meta = { title: "Pages/TeamGoals", parameters: { layout: "padded" } } satisfies Meta;
@@ -61,7 +61,21 @@ export const SomebodyElses: Story = {
   },
 };
 
-export const NotCountedYet: Story = { render: () => <RoleBadgeView frame={team} page={{ role: "PLATFORM", name: "Platform", has: false, teams: [{ ...owls, not: "The platform can't count this one yet. It has to know which folders teams share first." }] }} /> };
+export const Platform: Story = {
+  render: () => (
+    <RoleBadgeView
+      frame={team}
+      page={{ role: "PLATFORM", name: "Platform", has: false, teams: [{ ...owls, progress: { link: { text: "See the pull requests on GitHub", href: `${repo}/pulls` }, checks: [{ goal: ROLE_GOALS.PLATFORM.goals[0]!, now: "You reviewed 3. 1 is waiting for you.", is: "open" }, { goal: ROLE_GOALS.PLATFORM.goals[1]!, now: "Nothing was reverted.", is: "so far" }] } }] }}
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    const list = within(canvasElement).getByRole("list", { name: "How you earn it" });
+    await expect(within(list).getAllByRole("listitem").map(({ textContent }) => textContent)).toEqual(["You review your team's pull requests that touch shared code, before they mergeYou reviewed 3. 1 is waiting for you.Still open", "Nothing you approved gets revertedNothing was reverted.So far, so good"]);
+  },
+};
+
+/** The team has a repo of its own. */
+export const NotCounted: Story = { render: () => <RoleBadgeView frame={team} page={{ role: "PLATFORM", name: "Platform", has: false, teams: [{ ...owls, not: notCounted("PLATFORM", false) }] }} /> };
 
 const work = (closed: number, sprint: number, open: string[], reviewed: number) => ({ closed: Array.from({ length: closed }, (_, at) => `Issue ${at}`), closedInSprint: sprint, open, reviewedInSprint: reviewed });
 const place = { id: "spring:WEB_DEV", name: "C12, Spring", semesterId: "spring", track: "WEB_DEV" } as TeamWork["place"];

@@ -40,6 +40,16 @@ it("finds the last time a PR got another branch to go into", async () => {
   expect(await moved(event("base_ref_changed", "maya", "2027-02-01T12:00:00Z"), event("closed", "sam", "2027-02-01T13:00:00Z"))).toEqual({ actor: "maya", at: "2027-02-01T12:00:00Z" });
   expect(await moved(event("base_ref_changed", "ryan", "2027-02-01T12:00:00Z"), event("automatic_base_change_succeeded", null, "2027-02-01T13:00:00Z"))).toEqual({ actor: "", at: "2027-02-01T13:00:00Z" });
 });
+it("puts a label on a pull request and takes it off", async () => {
+  const seen = [];
+  const github = client((url, { method, body }) => {
+    seen.push([method, url.pathname, body]);
+    return reply([]);
+  });
+  await github.addLabel(3, "shared code");
+  await github.removeLabel(3, "shared code");
+  expect(seen).toEqual([["POST", "/repos/org/repo/issues/3/labels", '{"labels":["shared code"]}'], ["DELETE", "/repos/org/repo/issues/3/labels/shared%20code", undefined]]);
+});
 it("fails when GitHub does, and doesn't go on with half an answer", async () => {
   await expect(client(() => reply({}, { status: 500 })).reviews(1)).rejects.toThrow("GitHub answered 500");
 });

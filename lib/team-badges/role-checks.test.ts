@@ -1,7 +1,9 @@
+import { readFileSync } from "node:fs";
+
 import { describe, expect, it } from "vitest";
 
 import { countsFrom } from "./milestones";
-import { isEarned, mainDays, notCounted, roleProgress, weekdays, type Build, type RoleRepo } from "./role-checks";
+import { isEarned, mainDays, notCounted, roleProgress, SHARED_CODE, weekdays, type Build, type Pull, type RoleRepo } from "./role-checks";
 
 const at = (day: number, hour = 20) => new Date(Date.UTC(2027, 2, day, hour));
 /** Fridays. Week 5's class is on March 5, and Sprint 2 is Weeks 5 and 6. */
@@ -10,7 +12,7 @@ const dates = { weeks: [5, 6], from: classes[0]!.startsAt, until: at(12), classe
 const build = (day: number, passed: boolean, more: Partial<Build> = {}, hour = 15): Build => ({ workflow: "1", sha: `${day}-${hour}`, passed, scan: false, endedAt: at(day, hour), ...more });
 const feature = (done: boolean) => ({ number: 1, title: "A feature", url: "https://github.com/o/r/issues/1", assigneeIds: [], done });
 const plan = (...done: boolean[]) => ({ url: "https://github.com/o/r/milestone/1", features: done.map(feature), unseen: false });
-const repo = (more: Partial<RoleRepo> = {}): RoleRepo => ({ plans: new Map(), url: "https://github.com/o/r", builds: [], alerts: [], shared: false, ownCommits: new Set(), ...more });
+const repo = (more: Partial<RoleRepo> = {}): RoleRepo => ({ plans: new Map(), url: "https://github.com/o/r", builds: [], alerts: [], pulls: [], reviews: [], shared: false, ownCommits: new Set(), ...more });
 const states = (of: Partial<RoleRepo>, now: Date) => mainDays(repo(of), dates, now).map(({ is }) => is);
 const checks = (role: "TPM" | "DEVOPS" | "SECURITY", of: Partial<RoleRepo>, now: Date) => roleProgress(role, repo(of), dates, now)!.checks.map(({ is }) => is);
 const earned = (role: "TPM" | "DEVOPS" | "SECURITY", of: Partial<RoleRepo>, now = at(12)) => isEarned(roleProgress(role, repo(of), dates, now), dates, now);
@@ -67,6 +69,46 @@ describe("Security", () => {
     expect(earned("SECURITY", { alerts: [] })).toBe(false);
     expect(checks("SECURITY", { builds: [scan], alerts: [alert(1, 8)] }, at(12))).toEqual(["done", "missed", "done"]);
     expect(checks("SECURITY", { builds: [scan], alerts: [alert(8, null)] }, at(9))).toEqual(["done", "done", "open"]);
+  });
+});
+
+describe("Platform", () => {
+  const pull = (number: number, merged: number | null, more: Partial<Pull> = {}): Pull => ({ number, sharedCode: true, own: true, authorId: "bo", mergedAt: merged === null ? null : at(merged), isOpen: merged === null, reverts: null, ...more });
+  const review = (number: number, day: number, approved = true, reviewerId = "ana") => ({ pull: number, reviewerId, approved, submittedAt: at(day, 15) });
+  const platform = (of: Partial<RoleRepo>, now = at(12), shared = true) => {
+    const progress = roleProgress("PLATFORM", repo({ shared, ...of }), dates, now, ["ana"]);
+    return { is: progress?.checks.map(({ is }) => is), now: progress?.checks[0]!.now, earned: isEarned(progress, dates, now) };
+  };
+  it("needs a review before each of the team's pull requests merged", () => {
+    expect(platform({ pulls: [pull(1, 3), pull(2, 9)], reviews: [review(1, 3), review(2, 8, false)] })).toMatchObject({ is: ["done", "done"], earned: true });
+    expect(platform({ pulls: [pull(1, 3), pull(2, 9)], reviews: [review(1, 3), review(2, 10)] })).toMatchObject({ is: ["missed", "done"], now: "1 pull request merged without your review.", earned: false });
+    expect(platform({ pulls: [pull(1, 3)], reviews: [review(1, 3, true, "someone else")] }).earned).toBe(false);
+  });
+  it("leaves out their own, another team's, and ones that touch nothing shared", () => {
+    const others = [pull(2, 4, { authorId: "ana" }), pull(3, 4, { own: false }), pull(4, 4, { sharedCode: false }), pull(5, 17), pull(6, null, { isOpen: false })];
+    expect(platform({ pulls: [pull(1, 3), ...others], reviews: [review(1, 3)] }).earned).toBe(true);
+  });
+  it("takes one of another team's when the team has none, and gives nothing for no review", () => {
+    expect(platform({ pulls: [pull(1, null, { own: false })], reviews: [review(1, 5)] }).earned).toBe(true);
+    expect(platform({ pulls: [pull(1, 3, { sharedCode: false })], reviews: [review(1, 3)] })).toMatchObject({ is: ["missed", "done"], earned: false });
+  });
+  it("says how it's going while the sprint is on", () => {
+    expect(platform({}, at(3))).toMatchObject({ is: ["open", "so far"], now: "You haven't reviewed one in this sprint yet. One of another team's counts too." });
+    expect(platform({ pulls: [pull(1, 3), pull(2, null)], reviews: [review(1, 3)] }, at(4))).toMatchObject({ is: ["open", "so far"], now: "You reviewed 1. 1 is waiting for you.", earned: false });
+    expect(platform({ pulls: [pull(1, 3)], reviews: [review(1, 3)] }, at(4)).is).toEqual(["so far", "so far"]);
+  });
+  it("is lost when something they approved is reverted, and not when they only commented", () => {
+    const pulls = [pull(1, 3), pull(9, 5, { sharedCode: false, own: false, reverts: 1 })];
+    expect(platform({ pulls, reviews: [review(1, 3)] })).toMatchObject({ is: ["done", "missed"], earned: false });
+    expect(platform({ pulls, reviews: [review(1, 3, false)] }).earned).toBe(true);
+    expect(platform({ pulls: [pulls[0]!, { ...pulls[1]!, mergedAt: null, isOpen: true }], reviews: [review(1, 3)] }).earned).toBe(true);
+  });
+  it("is only for teams that share a repo", () => {
+    expect(platform({ pulls: [pull(1, 3)], reviews: [review(1, 3)] }, at(12), false).is).toBeUndefined();
+  });
+  it("goes by the label that the check sets, and that the repo has", () => {
+    expect(readFileSync("scripts/protected-code/answer.mjs", "utf8")).toContain(`const SHARED_CODE = "${SHARED_CODE}";`);
+    expect(readFileSync(".github/labels.json", "utf8")).toContain(`"name": "${SHARED_CODE}"`);
   });
 });
 

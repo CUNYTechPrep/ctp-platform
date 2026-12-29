@@ -22,7 +22,7 @@ export function githubClient({ repo, token, base = "https://api.github.com", fet
     throw new Error(`More than 30 pages in ${path}`);
   }
 
-  const toPull = (pull) => ({ number: pull.number, isOpen: pull.state === "open", author: pull.user?.login ?? "", sha: pull.head.sha, branch: pull.head.ref, isBranchHere: pull.head.repo?.full_name === repo, into: pull.base.ref, asked: (pull.requested_reviewers ?? []).map(({ login }) => login) });
+  const toPull = (pull) => ({ number: pull.number, isOpen: pull.state === "open", author: pull.user?.login ?? "", sha: pull.head.sha, branch: pull.head.ref, isBranchHere: pull.head.repo?.full_name === repo, into: pull.base.ref, asked: (pull.requested_reviewers ?? []).map(({ login }) => login), labels: (pull.labels ?? []).map(({ name }) => name) });
 
   return {
     pull: async (number) => toPull(await call(`/pulls/${number}`)),
@@ -54,6 +54,8 @@ export function githubClient({ repo, token, base = "https://api.github.com", fet
     addComment: (number, body) => call(`/issues/${number}/comments`, { method: "POST", body: { body } }),
     changeComment: (id, body) => call(`/issues/comments/${id}`, { method: "PATCH", body: { body } }),
     askForReview: (number, reviewers) => call(`/pulls/${number}/requested_reviewers`, { method: "POST", body: { reviewers } }),
+    addLabel: (number, label) => call(`/issues/${number}/labels`, { method: "POST", body: { labels: [label] } }),
+    removeLabel: (number, label) => call(`/issues/${number}/labels/${encodeURIComponent(label)}`, { method: "DELETE" }),
     setStatus: (sha, { state, description, url }, auth) => call(`/statuses/${sha}`, { method: "POST", auth, body: { state, description: description.slice(0, 140), context: "Protected code", ...(url ? { target_url: url } : {}) } }),
   };
 }
