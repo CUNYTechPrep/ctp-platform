@@ -30,28 +30,33 @@ async function fellowsWhoUsed(rows: readonly KeyRow[], readUse: ReadUse, now: Da
   return used.size;
 }
 
-/** What one key did, from readKeyUse(). */
+/** What one key did, from readKeyUse(). It goes back at least to the first of the month. */
 export type ReadUse = (routerId: string) => Promise<KeyUse30 | null>;
-/** `brought` is only this owner's, from readBrought(). */
-export async function loadPartnerModels(db: Db, ownerId: string, brought: Brought, readUse: ReadUse, now = new Date()): Promise<PartnerModelsPage> {
+/** `readMine` is readBrought() for only this owner. */
+export async function loadPartnerModels(db: Db, ownerId: string, readMine: () => Promise<Brought>, readUse: ReadUse, now = new Date()): Promise<PartnerModelsPage> {
+  const brought = await readMine();
   if (brought.state !== "ok") return { state: brought.state };
   const mine = brought.backends.filter(({ owner, status }) => owner === ownerId && status !== "deleted");
   const rows = mine.length === 0 ? [] : await db.backendKey.findMany({ where: { backend: { in: mine.map(({ id }) => id), startsWith: BROUGHT }, userId: { not: null }, OR: [{ removedAt: null }, { removedAt: { gte: monthStart(now) } }] }, orderBy: { addedAt: "asc" }, select: { routerId: true, fellow: true, backend: true, userId: true, addedAt: true, removedAt: true, user: { select: { name: true, status: true } } } });
   const theirs = new Set<string>();
   for (const userId of new Set(rows.filter(({ removedAt }) => removedAt === null).map((row) => row.userId!))) if ((await projectsOf(db, userId, now)).some(({ partnerId }) => partnerId === ownerId)) theirs.add(userId);
+  const fellowsOf = new Map(await Promise.all(mine.map(async ({ id }) => [id, await fellowsWhoUsed(rows.filter((row) => row.backend === id), readUse, now)] as const)));
+  // The total is from after the count, so it's never of fewer fellows than that.
+  const after = [...fellowsOf.values()].some((fellows) => fellows >= ENOUGH_FELLOWS) ? await readMine() : brought;
+  const totals = new Map(after.state === "ok" ? after.backends.map(({ id, used }) => [id, used]) : []);
   return {
     state: "ok",
     ready: brought.ready,
-    backends: await Promise.all(mine.map(async (backend) => {
-      const { short, name, status, format, address, host, last4, canOffer, limit, ownerLimit, keyLimit, ownerKeyLimit, over, offers, used, id } = backend;
+    backends: mine.map((backend) => {
+      const { short, name, status, format, address, host, last4, canOffer, limit, ownerLimit, keyLimit, ownerKeyLimit, over, offers, id } = backend;
       const own = rows.filter((row) => row.backend === id);
       const fellows = own.filter(({ userId, removedAt }) => removedAt === null && theirs.has(userId!));
       return {
         short, name, status, format, address, host, last4, canOffer, limit, ownerLimit, keyLimit, ownerKeyLimit, over,
         models: offers.map(({ name, model, limit }) => ({ name, model, limit })),
-        used: usedInWords(used, await fellowsWhoUsed(own, readUse, now)),
+        used: usedInWords(totals.get(id) ?? 0, totals.has(id) ? fellowsOf.get(id)! : 0),
         fellows: fellows.map(({ user, addedAt }) => ({ name: user?.name.trim() || "Someone without a name", since: dayInNewYork(addedAt) })),
       };
-    })),
+    }),
   };
 }
