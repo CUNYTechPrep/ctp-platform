@@ -47,6 +47,8 @@ export type CreateAuthOptions = {
    * http://my-computer:8787. Only while the platform runs on your own computer (localSignInOn).
    */
   openedAtAnyAddress?: boolean;
+  /** Sessions end this long after signing in, and a visit doesn't move that. Otherwise it's a week after someone was here last. */
+  endsAfterHours?: number;
   now?: () => Date;
   /** Tests that share a database say here whether somebody is on staff (HookDeps). */
   hasStaff?: () => Promise<boolean>;
@@ -135,6 +137,7 @@ export function createAuth(options: CreateAuthOptions) {
     ...(options.openedAtAnyAddress ? { trustedOrigins: (request?: Request) => (request ? [new URL(request.url).origin] : []) } : {}),
     database: prismaAdapter(withEmails(db), { provider: "postgresql" }),
     socialProviders: github,
+    session: { expiresIn: (options.endsAfterHours ?? 7 * 24) * 60 * 60, disableSessionRefresh: options.endsAfterHours !== undefined },
     plugins: [
       // Runs before our hooks, so a request without the check counts toward no limit.
       ...(config.turnstile ? [captcha({ provider: "cloudflare-turnstile", secretKey: config.turnstile.secretKey, endpoints: ["/sign-in/magic-link"] })] : []),

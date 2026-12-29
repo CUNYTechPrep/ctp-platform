@@ -539,6 +539,7 @@ describe("the weekly entry", () => {
     const mine = (await work("cy"))!;
     expect(mine.items.length).toBeGreaterThan(0);
     expect(mine.items.map(({ kind }) => kind)).not.toContain("ENTRY");
+    for (const { week, href } of mine.items) expect(href).toMatch(new RegExp(`^/homework/week/${week}/`));
     const rows = await db.submission.findMany({ where: { userId: people.cy!.id }, select: { id: true, itemId: true, status: true } });
     for (const { itemId: id, submissionId } of mine.items) expect(submissionId).toBe(rows.find((row) => row.itemId === id && row.status === "SUBMITTED")?.id ?? null);
     // Not for their TA, their instructor or another fellow.

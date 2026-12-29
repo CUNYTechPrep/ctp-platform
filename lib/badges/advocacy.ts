@@ -13,7 +13,7 @@ import { checkPulls, type PullChecks } from "../github/pull-checks";
 import { goingOn } from "../going-on";
 import type { HomeworkPlace } from "../homework/access";
 import { kudoSentence, namedKudos, toClaims, type Claims, type Kudo } from "../homework/entry";
-import { progressOf } from "../homework/fellow";
+import { isSettled, progressOf } from "../homework/fellow";
 import { itemsOf, loadOut } from "../homework/out";
 import { dueAt, dueOf } from "../homework/weeks";
 import { TRACK_LABELS, type TrackName } from "../permissions";
@@ -63,7 +63,8 @@ export async function loadStandings(db: Db, manager: Manager, now: Date, review 
         orderBy: [{ week: "asc" }, { position: "asc" }],
         select: { id: true, week: true, kind: true, quiz: true, closings: { where: { sectionId: id }, select: { closedAt: true } }, opensAfterId: true, interviewPrep: true },
       });
-      const about = { itemId: { in: items.map((item) => item.id) }, ...theirs };
+      // Also what something opens after, or an entry that waits for other homework never opens here.
+      const about = { itemId: { in: items.flatMap(({ id, opensAfterId }) => (opensAfterId ? [id, opensAfterId] : [id])) }, ...theirs };
       const [submissions, excuses, outcomes, answered, alone] = await Promise.all([
         db.submission.findMany({ where: about, select: { itemId: true, userId: true, status: true, submittedAt: true } }),
         db.excuseRequest.findMany({ where: about, select: { itemId: true, userId: true, status: true } }),
@@ -78,11 +79,16 @@ export async function loadStandings(db: Db, manager: Manager, now: Date, review 
         const workOn = (itemId: string) => work.get(key({ itemId, userId }));
         const all = items
           .filter((item) => (interviewPrep || !item.interviewPrep || workOn(item.id)?.status === "SUBMITTED") && (out.has(item.id) || workOn(item.id)) && (item.opensAfterId === null || workOn(item.opensAfterId)?.status === "SUBMITTED"))
-          .map((item) => ({ kind: item.kind, week: item.week, due: dueAt(classSessions, item.week), progress: progressOf({ submission: workOn(item.id), excuse: asked.get(key({ itemId: item.id, userId })), due: dueOf(item, classSessions), now }) }));
+          .map((item) => {
+            const due = dueOf(item, classSessions);
+            const progress = progressOf({ submission: workOn(item.id), excuse: asked.get(key({ itemId: item.id, userId })), due, now });
+            // A quiz can be over before the rest of its week is due.
+            return { kind: item.kind, week: item.week, due: dueAt(classSessions, item.week), progress, open: due === null || due > now || isSettled(progress) };
+          });
         const weeks = all.filter(({ kind }) => kind === "ENTRY").map(({ week, due, progress }) => ({ week, due, progress }));
         const [badge] = user!.badges;
         const counts = countWeeks(all, now);
-        const ready = review && isReady({ level: badge?.level ?? 1, levelAt: badge?.levelAt ?? null, over, outcomes: outcomes.get(userId!), weeks: counts });
+        const ready = review && all.every(({ open }) => open) && isReady({ level: badge?.level ?? 1, levelAt: badge?.levelAt ?? null, over, outcomes: outcomes.get(userId!), weeks: counts });
         const entries = answered.filter((one) => one.userId === userId).map(({ claims, item, feedback }) => ({ week: item.week, feedback: feedbackOn(toClaims(claims), feedback) }));
         const toward = review && TEAM_BADGES[track] ? towardNext({ level: badgesFrom(user!.badges).level, levelAt: badge?.levelAt ?? null, entries, weeks: counts, over }) : null;
         const inBy = weeks.filter(({ progress }) => progress === "turned-in" || progress === "turned-in-late").map(({ week }) => ({ week, noOne: alone.some((one) => one.userId === userId && one.item.week === week) }));

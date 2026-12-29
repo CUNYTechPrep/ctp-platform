@@ -57,7 +57,8 @@
       },
       "upload_source_maps": true,
       // The app's own onRequestError logs an error, cleaned. This turns vinext's own line off.
-      "vars": { "VINEXT_QUIET": "1", "WORKER_NAME": "ctp-platform-staging" },
+      // SAMPLE_PEOPLE lets fellows be a made-up person there (docs/auth.md). Never for production.
+      "vars": { "VINEXT_QUIET": "1", "WORKER_NAME": "ctp-platform-staging", "SAMPLE_PEOPLE": "1" },
       "analytics_engine_datasets": [{ "binding": "USAGE", "dataset": "ctp_usage_staging" }]
     },
     "production": {
