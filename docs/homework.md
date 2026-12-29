@@ -34,7 +34,7 @@ For a new semester, copy what you want to keep into a new repo and change `homew
 | --- | --- | --- |
 | `problem.md` | What fellows read, with its settings between two `---` lines | yes |
 | `starter.ts`, `starter.py` | The code they start from | yes, for code problems |
-| `starter.zip` | The repo a small task starts from ([below](#starter-code)) | no, and only for the first part of a `REPO` item |
+| `starter.zip` | The repo a small task starts from ([below](#starter-code)) | yes, only for the first part of a `REPO` item |
 | `tests.json` | At least three test cases, the same for both languages | yes, for code problems |
 | `data/plants.csv` | A [dataset](#data-science). `.csv`, `.tsv`, `.json` or `.txt` | yes, and fellows can download it |
 | `map.json` | The app map: boxes and arrows, one marked `youAreHere` | yes, needed for code problems |
@@ -588,6 +588,7 @@ their own, and turn in a pull request. Later parts link to the part that has it.
   `hints/`, `answers/`, `answer-key`, `hidden-tests/`), lines from `staff/solution.md`, `.env`, `node_modules`, hooks, links and settings of your own, such as a remote. It can't look into packed history, so don't run `git gc` first
 - **The names for staff count for branches, tags and commit messages too.** So a commit called "Add the solution" has to go, also when no branch has it anymore
 - **`.git` can only have what a new repo has,** and there's one repo in the zip. Zip the folder with plain letters in its names, or the import says that a file has two names
+- **Fellows open it on their own computer.** A page they open as a file can't load a script with `type="module"`, so use `defer`, or say how to start a server
 - **It can't know an answer by any other name.** Whoever makes the zip still has to look
 - `lib/homework/starter-repo.ts` is its one reader. Whoever has the problem on their page can download it, and it has no public address
 

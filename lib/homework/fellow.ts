@@ -161,7 +161,7 @@ export type Problem = {
   /** The code a small task starts from. The download is app/api/homework/items/[id]/starter. */
   starterRepo: { bytes: number } | null;
   /** The earlier part with the code that this one goes on with. */
-  startsFrom: { week: number; slug: string; title: string } | null;
+  startsFrom: { week: number; slug: string; title: string; versionId: string } | null;
   work: ProblemWork | null;
   excuse: Excuse | null;
   quiz: boolean;
@@ -248,16 +248,21 @@ export async function loadHelpers(db: Db, { cohortId, semesterId }: Pick<Homewor
     .sort((a, b) => a.name.localeCompare(b.name) || a.section.localeCompare(b.section));
 }
 
-/** The first part of a small task, when that's the one with the starter code. Everyone who has a later part turned in the ones before it. */
-export async function loadStart(db: Pick<Db, "homeworkItem">, opensAfterId: string | null): Promise<Problem["startsFrom"]> {
+/**
+ * The first part of a small task, when that's the one with the starter code. Everyone who has a later part turned in the
+ * ones before it. `reader` gets the version that's on their own page. The preview of a draft has none, and gets the newest.
+ */
+export async function loadStart(db: Db, opensAfterId: string | null, reader: { place: HomeworkPlace; userId: string; now: Date } | null): Promise<Problem["startsFrom"]> {
   const seen = new Set<string>();
   for (let id = opensAfterId; id !== null && !seen.has(id); ) {
     seen.add(id);
-    const first: { week: number; slug: string; opensAfterId: string | null; versions: { title: string }[] } | null = await db.homeworkItem.findUnique({
+    const own: { versionId: string } | null = reader && (await db.submission.findUnique({ where: { itemId_userId: { itemId: id, userId: reader.userId } }, select: { versionId: true } }));
+    const onPage: string | null = reader && (own?.versionId ?? (await loadOut(db, reader.place, reader.now, { id })).get(id)?.newest.id ?? "");
+    const first: { week: number; slug: string; opensAfterId: string | null; versions: { id: string; title: string }[] } | null = await db.homeworkItem.findUnique({
       where: { id },
-      select: { week: true, slug: true, opensAfterId: true, versions: { where: { starterRepo: { isNot: null } }, orderBy: { number: "asc" }, take: 1, select: { title: true } } },
+      select: { week: true, slug: true, opensAfterId: true, versions: { where: { ...(onPage !== null && { id: onPage }), starterRepo: { isNot: null } }, orderBy: { number: "desc" }, take: 1, select: { id: true, title: true } } },
     });
-    if (first?.versions[0]) return { week: first.week, slug: first.slug, title: first.versions[0].title };
+    if (first?.versions[0]) return { week: first.week, slug: first.slug, title: first.versions[0].title, versionId: first.versions[0].id };
     id = first?.opensAfterId ?? null;
   }
   return null;
@@ -317,7 +322,7 @@ export async function loadProblem(db: Db, place: HomeworkPlace, userId: string, 
     packages: version.packages,
     dataFiles: version.dataFiles,
     starterRepo: version.starterRepo,
-    startsFrom: item.kind === "REPO" ? await loadStart(db, item.opensAfterId) : null,
+    startsFrom: item.kind === "REPO" ? await loadStart(db, item.opensAfterId, { place, userId, now }) : null,
     code: toProblemCode(version, language ? toRunner(language) : "typescript"),
     excuse: item.excuses[0] ?? null,
     shared: submission?.shareFlag ? { note: submission.shareFlag.note } : null,

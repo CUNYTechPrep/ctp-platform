@@ -272,10 +272,13 @@ describe("the starter code", () => {
   it("is replaced by another import, as a draft", async () => {
     expect(await importProblems(db, [named("tidy-notes")])).toMatchObject({ problems: [{ change: "unchanged" }] });
     const other = new Uint8Array([...zip(), 0]);
-    expect(await importProblems(db, [{ ...named("tidy-notes"), starterZip: other }])).toMatchObject({ problems: [{ change: "changed" }] });
+    expect(await importProblems(db, [{ ...named("tidy-notes"), title: "A newer title", starterZip: other }])).toMatchObject({ problems: [{ change: "changed" }] });
     const draft = await versionId("tidy-notes");
     expect(sha256((await download("teacher", { versionId: draft }))?.content)).toBe(sha256(other));
     expect(sha256((await download("ana"))?.content)).toBe(sha256(zip()));
+    // The next part names the version that's on the fellow's own page, and its preview names the draft.
+    expect((await problem("cy", "two-notebooks"))?.startsFrom).toMatchObject({ title: "Notes that go missing" });
+    expect((await loadVersionPreview(db, await viewerOf("teacher"), await versionId("two-notebooks")))?.startsFrom).toMatchObject({ title: "A newer title", versionId: draft });
     await db.homeworkVersion.delete({ where: { id: draft } });
   });
 });

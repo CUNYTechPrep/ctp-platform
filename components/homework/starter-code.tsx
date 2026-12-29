@@ -35,7 +35,7 @@ export function StarterCode({ itemId, slug, starterRepo, startsFrom, versionId, 
         </>
       ) : (
         <p>
-          This part goes on with your code from Week {startsFrom!.week}, <Link href={`/homework/week/${startsFrom!.week}/${startsFrom!.slug}${inSection}`} className="text-link underline underline-offset-4">{startsFrom!.title}</Link>. Work in the same repo, on a new branch.
+          This part goes on with your code from Week {startsFrom!.week}, <Link href={versionId ? `/admin/homework/${encodeURIComponent(startsFrom!.versionId)}` : `/homework/week/${startsFrom!.week}/${startsFrom!.slug}${inSection}`} className="text-link underline underline-offset-4">{startsFrom!.title}</Link>. Work in the same repo, on a new branch.
         </p>
       )}
     </section>

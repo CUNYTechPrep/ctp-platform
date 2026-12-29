@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { deflateRawSync, deflateSync } from "node:zlib";
+import { crc32, deflateRawSync, deflateSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 
 import { parseProblem } from "./problem-files";
@@ -8,8 +8,8 @@ import { findProblems, readProblem } from "./repo-files";
 import { MAX_STARTER_ZIP, starterZipProblems } from "./starter-zip";
 
 type Files = Record<string, string | Buffer>;
-/** A zip the plain way. `mode` is for a file that isn't a normal one, `says` for a size that isn't true, `calls` for another name next to the file itself, and `extra` for more about each file. */
-function zipOf(files: Files, { mode = 0o100644, says, calls = {}, extra = Buffer.alloc(0) }: { mode?: number; says?: number; calls?: Record<string, string>; extra?: Buffer } = {}): Uint8Array {
+/** A zip the plain way. `mode` is for a file that isn't a normal one, `says` for a size that isn't true, `calls` for another name next to the file itself, `extra` for more about each file, `sum` for a checksum that's off, and `comment` for one at the end. */
+function zipOf(files: Files, { mode = 0o100644, says, calls = {}, extra = Buffer.alloc(0), sum, comment = "" }: { mode?: number; says?: number; calls?: Record<string, string>; extra?: Buffer; sum?: number; comment?: string } = {}): Uint8Array {
   const [parts, list]: [Buffer[], Buffer[]] = [[], []];
   let at = 0;
   for (const [path, text] of Object.entries(files)) {
@@ -20,6 +20,7 @@ function zipOf(files: Files, { mode = 0o100644, says, calls = {}, extra = Buffer
     local.writeUInt16LE(own.length, 26);
     entry.writeUInt32LE(0x02014b50, 0);
     entry.writeUInt16LE(8, 10);
+    entry.writeUInt32LE(sum ?? crc32(content), 16);
     entry.writeUInt32LE(packed.length, 20);
     entry.writeUInt32LE(says ?? content.length, 24);
     entry.writeUInt16LE(name.length, 28);
@@ -34,7 +35,8 @@ function zipOf(files: Files, { mode = 0o100644, says, calls = {}, extra = Buffer
   end.writeUInt32LE(0x06054b50, 0);
   end.writeUInt16LE(Object.keys(files).length, 10);
   end.writeUInt32LE(at, 16);
-  return new Uint8Array(Buffer.concat([...parts, ...list, end]));
+  end.writeUInt16LE(Buffer.from(comment).length, 20);
+  return new Uint8Array(Buffer.concat([...parts, ...list, end, Buffer.from(comment)]));
 }
 
 /** One thing in git's history, the way git keeps it. */
@@ -44,7 +46,10 @@ function object(kind: string, content: Buffer): [string, Buffer] {
   return [`.git/objects/${id.slice(0, 2)}/${id.slice(2)}`, deflateSync(all)];
 }
 const tree = (...names: string[]) => object("tree", Buffer.concat(names.map((name) => Buffer.concat([Buffer.from(`100644 ${name}\0`), Buffer.alloc(20)]))));
-const REPO: Files = { ".git/HEAD": "ref: refs/heads/main\n", ".git/config": "[core]\n\tbare = false\n", ".git/refs/heads/main": "0".repeat(40), "README.md": "Notes", ...Object.fromEntries([tree("README.md")]) };
+const commit = (message: string) => object("commit", Buffer.from(`tree ${"0".repeat(40)}\nauthor Made-up starter <starter@example.com> 0 +0000\n\n${message}\n`));
+const idOf = ([path]: [string, Buffer]) => path.slice(".git/objects/".length).replace("/", "");
+const FIRST = commit("Start");
+const REPO: Files = { ".git/HEAD": "ref: refs/heads/main\n", ".git/config": "[core]\n\tbare = false\n", ".git/refs/heads/main": `${idOf(FIRST)}\n`, "README.md": "Notes", ...Object.fromEntries([tree("README.md"), FIRST]) };
 const wrong = (more: Files, secrets?: string[]) => starterZipProblems(zipOf({ ...REPO, ...more }), secrets).join(" ");
 const example = () => new Uint8Array(readFileSync(new URL("../../examples/homework/spring-2027/week-01/05-tidy-notes/starter.zip", import.meta.url)));
 
@@ -62,14 +67,24 @@ describe("the starter code of a small task", () => {
     expect(starterZipProblems(zipOf({ "README.md": "Notes" }))).toEqual([expect.stringContaining("no git repo")]);
     expect(starterZipProblems(new Uint8Array(MAX_STARTER_ZIP + 1))).toEqual(["starter.zip can be 1 MB at most."]);
     expect(wrong({ ".git/HEAD": "ref: refs/heads/other\n" })).toContain("main");
+    // It has to lead to a commit that's in there, not to a folder or to nothing. Git can keep the names in one file too.
+    for (const id of ["", "0".repeat(40), idOf(tree("README.md"))]) expect(wrong({ ".git/refs/heads/main": id }), id).toContain("main");
+    const { ".git/refs/heads/main": _main, ...rest } = REPO;
+    for (const [id, says] of [[idOf(FIRST), []], ["0".repeat(40), [expect.stringContaining("main")]]] as const) expect(starterZipProblems(zipOf({ ...rest, ".git/packed-refs": `# pack-refs\n${id} refs/heads/main\n` }))).toEqual(says);
     expect(starterZipProblems(zipOf({ "a/.git/HEAD": "ref: refs/heads/main\n", "b.txt": "" })).join(" ")).toContain("next to the folder");
+  });
+
+  it("takes a comment at the end of the zip, and refuses a file that's damaged", () => {
+    expect(starterZipProblems(zipOf(REPO, { comment: "Week 1 PK\x05\x06 notes" }))).toEqual([]);
+    expect(starterZipProblems(zipOf(REPO, { sum: 0 }))).toEqual(["starter.zip can't be read as a zip file."]);
+    expect(starterZipProblems(new Uint8Array([...zipOf(REPO), 0]))).toEqual(["starter.zip can't be read as a zip file."]);
   });
 
   it("refuses what could do harm on someone's computer, or came along from somebody else's", () => {
     expect(wrong({ "../out.txt": "" })).toContain("outside of its folder");
     expect(starterZipProblems(zipOf(REPO, { mode: 0o120777 })).join(" ")).toContain("a link to another file");
     expect(wrong({ ".git/hooks/post-checkout": "" })).toContain("a hook");
-    for (const setting of ['[remote "origin"]\n\turl = https://github.com/a/b', "[user]\n\tname = Someone", "[core]\n\tsshCommand = something"]) expect(wrong({ ".git/config": setting }), setting).toContain(".git/config");
+    for (const setting of ['[remote "origin"]\n\turl = https://github.com/a/b', "[user]\n\tname = Someone", "[core]\n\tsshCommand = something", "[core]\n\trepositoryformatversion = 999", "[core]\n\tbare = true"]) expect(wrong({ ".git/config": setting }), setting).toContain(".git/config");
     expect(wrong({ "node_modules/a/index.js": "" })).toContain("node_modules is in starter.zip");
     expect(wrong({ ".env": "" })).toContain(".env is in");
   });
@@ -108,7 +123,6 @@ describe("the starter code of a small task", () => {
     expect(wrong({ ".git/logs/refs/heads/solution": "" })).toContain("branch or tag solution in");
     expect(wrong(Object.fromEntries([object("tag", Buffer.from(`object ${"0".repeat(40)}\ntype commit\ntag answers\n\nWeek 1`))]))).toContain("branch or tag answers in");
 
-    const commit = (message: string) => object("commit", Buffer.from(`tree ${"0".repeat(40)}\nauthor Made-up starter <starter@example.com> 0 +0000\n\n${message}\n`));
     for (const message of ["Add the solution.", "Take out staff/notes.md", "Fix (hidden tests)", "Remove the answer key", "Start\n\nWith hints.md"]) {
       const said = wrong(Object.fromEntries([commit(message)]));
       expect(said, message).toContain("A commit message in starter.zip");

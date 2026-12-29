@@ -173,7 +173,7 @@ export async function loadVersionPreview(db: Db, viewer: HomeworkViewer, version
     dataFiles: version.dataFiles,
     slug: version.item.slug,
     starterRepo: version.starterRepo,
-    startsFrom: version.item.kind === "REPO" ? await loadStart(db, version.item.opensAfterId) : null,
+    startsFrom: version.item.kind === "REPO" ? await loadStart(db, version.item.opensAfterId, null) : null,
     code: toProblemCode(version, "typescript"),
     questions: version.item.kind === "QUESTIONS" ? toQuestions(version.questions) : null,
     quiz: version.item.quiz ? { itemId: version.item.id, sections: await loadQuizSections(db, version.item.id, new Date()) } : null,

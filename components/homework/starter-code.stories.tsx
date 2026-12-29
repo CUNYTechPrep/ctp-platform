@@ -25,11 +25,20 @@ export const Default: Story = {
 
 /** A later part goes on with the same code. */
 export const LaterPart: Story = {
-  args: { slug: "two-notebooks", starterRepo: null, startsFrom: { week: 5, slug: "tidy-notes", title: "Notes that go missing" }, inSection: "?section=friday" },
+  args: { slug: "two-notebooks", starterRepo: null, startsFrom: { week: 5, slug: "tidy-notes", title: "Notes that go missing", versionId: "notes-1" }, inSection: "?section=friday" },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByRole("link", { name: "Notes that go missing" })).toHaveAttribute("href", "/homework/week/5/tidy-notes?section=friday");
     await expect(canvas.queryByRole("list")).toBeNull();
+  },
+};
+
+/** In the preview of a draft, the first part can be a draft too. */
+export const PreviewOfALaterPart: Story = {
+  args: { ...LaterPart.args, versionId: "draft", inSection: "" },
+  tags: ["!design-system"],
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByRole("link", { name: "Notes that go missing" })).toHaveAttribute("href", "/admin/homework/notes-1");
   },
 };
 

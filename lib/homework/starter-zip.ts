@@ -1,7 +1,7 @@
 // Checks the starter code of a small task: a zip with a git repo in it. It's kept and downloaded byte for byte, so nothing here
 // changes it. This only reads the names and the text in it, also of what's in the git history, because fellows get all of that.
 
-import { inflateRawSync, inflateSync } from "node:zlib";
+import { crc32, inflateRawSync, inflateSync } from "node:zlib";
 
 export const STARTER_ZIP = "starter.zip";
 /** The row of a version holds it. */
@@ -14,8 +14,8 @@ const MAX_ENTRIES = 5_000;
 const FOR_STAFF = /^(?:staff|hints|answers)$|^(?:hints|facts|answers)\.md$|(?:^|[-_.])(?:solutions?|answer[-_. ]?keys?)(?:[-_.]|$)|hidden[-_. ]?tests?|tests?[-_. ]?hidden/i;
 /** What never goes in a repo. */
 const NOT_IN_A_REPO = /^node_modules$|^\.env(?!\.example$)/i;
-/** What `git init` writes on its own. Anything else is from somebody's own settings. */
-const GIT_SETTING = /^\s*(?:\[core\]|(?:repositoryformatversion|filemode|bare|logallrefupdates|ignorecase|precomposeunicode|symlinks)\s*=.*)?\s*$/i;
+/** What `git init` writes on its own. Anything else is from somebody's own settings, or git can't open the repo with it. */
+const GIT_SETTING = /^\s*(?:\[core\]|repositoryformatversion\s*=\s*0|bare\s*=\s*false|(?:filemode|logallrefupdates|ignorecase|precomposeunicode|symlinks)\s*=\s*(?:true|false))?\s*$/i;
 /** Everything that can be in the `.git` of a new repo, in exact case. Git does more with some of the others, on the computer of whoever opens it. */
 const IN_GIT = /^(?:HEAD|ORIG_HEAD|COMMIT_EDITMSG|config|description|index|packed-refs|info\/exclude|hooks\/[a-z-]+\.sample|objects\/[0-9a-f]{2}\/[0-9a-f]{38}|logs\/HEAD|(?:logs\/)?refs\/heads\/.+|refs\/tags\/.+)$/;
 /** What some computers take for a `.git` folder: in capitals, with a dot or a space after it, with invisible letters, or by its short name on Windows. */
@@ -33,9 +33,10 @@ function hasOtherName(extra: Buffer): boolean {
 
 /** Every file in it by its path, unpacked. Throws a Refused. */
 function unpack(zip: Buffer): Map<string, Buffer> {
-  // The end of the list of files, which can have a short comment after it.
-  const end = zip.lastIndexOf(Buffer.from([0x50, 0x4b, 5, 6]));
-  if (end < 0 || end + 22 > zip.length) throw new Refused(NOT_A_ZIP);
+  // The end of the list of files, with nothing after it but its own comment. The same four bytes can be in that comment.
+  let end = zip.length - 22;
+  while (end >= 0 && !(zip.readUInt32LE(end) === 0x06054b50 && end + 22 + zip.readUInt16LE(end + 20) === zip.length)) end--;
+  if (end < 0) throw new Refused(NOT_A_ZIP);
   const count = zip.readUInt16LE(end + 10);
   if (count === 0 || count > MAX_ENTRIES) throw new Refused(count === 0 ? NOT_A_ZIP : `${STARTER_ZIP} has more than ${MAX_ENTRIES.toLocaleString("en-US")} files.`);
   const files = new Map<string, Buffer>();
@@ -46,6 +47,7 @@ function unpack(zip: Buffer): Map<string, Buffer> {
     const [flags, method, packed, size] = [zip.readUInt16LE(at + 8), zip.readUInt16LE(at + 10), zip.readUInt32LE(at + 20), zip.readUInt32LE(at + 24)];
     const [nameLength, extra, comment] = [zip.readUInt16LE(at + 28), zip.readUInt16LE(at + 30), zip.readUInt16LE(at + 32)];
     const [kind, header] = [(zip.readUInt32LE(at + 38) >>> 28) & 0xf, zip.readUInt32LE(at + 42)];
+    const sumAt = at + 16;
     const listed = zip.subarray(at + 46, at + 46 + nameLength);
     const name = utf8.decode(listed);
     const others = [zip.subarray(at + 46 + nameLength, at + 46 + nameLength + extra)];
@@ -70,19 +72,19 @@ function unpack(zip: Buffer): Map<string, Buffer> {
     } catch {
       throw new Refused(NOT_A_ZIP);
     }
-    if (content.length !== size) throw new Refused(NOT_A_ZIP);
+    if (content.length !== size || crc32(content) !== zip.readUInt32LE(sumAt)) throw new Refused(NOT_A_ZIP);
     files.set(name, content);
   }
   return files;
 }
 
-type History = { /** Of every file and folder in any commit, on every branch. */ names: string[]; /** Of commits and tags. */ messages: string[]; tags: string[]; texts: string[] };
+type History = { /** Of every file and folder in any commit, on every branch. */ names: string[]; /** Of commits and tags. */ messages: string[]; tags: string[]; texts: string[]; /** The ids of the commits. */ commits: Set<string> };
 
 /** Reads what git keeps, also what no branch has anymore. */
-function readHistory(objects: Buffer[]): History {
-  const history: History = { names: [], messages: [], tags: [], texts: [] };
+function readHistory(objects: Map<string, Buffer>): History {
+  const history: History = { names: [], messages: [], tags: [], texts: [], commits: new Set() };
   let left = MAX_UNPACKED;
-  for (const packed of objects) {
+  for (const [id, packed] of objects) {
     let object: Buffer;
     try {
       object = inflateSync(packed, { maxOutputLength: Math.max(left, 1) });
@@ -96,6 +98,7 @@ function readHistory(objects: Buffer[]): History {
       const text = utf8.decode(object.subarray(start));
       history.texts.push(text);
       if (kind === "blob") continue;
+      if (kind === "commit") history.commits.add(id);
       const [top = "", ...message] = text.split("\n\n");
       history.messages.push(message.join("\n\n"));
       history.tags.push(.../^tag (.+)$/m.exec(top)?.slice(1) ?? []);
@@ -136,7 +139,9 @@ export function starterZipProblems(zip: Uint8Array, secrets: readonly string[] =
     const git = `${top}.git/`;
     const errors: string[] = [];
     if (paths.some((path) => !path.startsWith(top))) errors.push(`${STARTER_ZIP} has files next to the folder with the git repo.`);
-    if (files.get(head)!.toString().trim() !== "ref: refs/heads/main" || !(files.has(`${git}refs/heads/main`) || / refs\/heads\/main$/m.test(files.get(`${git}packed-refs`)?.toString() ?? ""))) errors.push(`The git repo in ${STARTER_ZIP} has to have main open, with a commit on it.`);
+    const history = readHistory(new Map([...files].flatMap(([path, bytes]) => (path.startsWith(git) && /^objects\/[0-9a-f]{2}\/[0-9a-f]+$/.test(path.slice(git.length)) ? [[path.slice(git.length + "objects/".length).replace("/", ""), bytes] as const] : []))));
+    const main = files.get(`${git}refs/heads/main`)?.toString().trim() ?? /^([0-9a-f]{40}) refs\/heads\/main$/m.exec(files.get(`${git}packed-refs`)?.toString() ?? "")?.[1] ?? "";
+    if (files.get(head)!.toString().trim() !== "ref: refs/heads/main" || !history.commits.has(main)) errors.push(`The git repo in ${STARTER_ZIP} has to have main open, with a commit on it.`);
     // Packed objects can't be looked through here, and a new repo has none.
     if (paths.some((path) => path.startsWith(`${git}objects/pack/`) || path.startsWith(`${git}objects/info/`))) errors.push(`Git packed the history in ${STARTER_ZIP}, so it can't be checked. Make the repo new, and zip it before you run git gc.`);
     if (paths.some((path) => path.startsWith(`${git}hooks/`) && !path.endsWith(".sample"))) errors.push(`The git repo in ${STARTER_ZIP} has a hook, which would run on a fellow's computer. Take it out.`);
@@ -150,7 +155,6 @@ export function starterZipProblems(zip: Uint8Array, secrets: readonly string[] =
     if (extra.length > 0) errors.push(`.git in ${STARTER_ZIP} has ${extra.slice(0, 3).join(", ")}${extra.length > 3 ? " and more" : ""}, which a new repo doesn't have. Take that out.`);
 
     const own = paths.filter((path) => !path.startsWith(git));
-    const history = readHistory([...files].flatMap(([path, bytes]) => (path.startsWith(git) && /^objects\/[0-9a-f]{2}\/[0-9a-f]+$/.test(path.slice(git.length)) ? [bytes] : [])));
     if (history.names.length === 0 || own.length === 0) errors.push(`The repo in ${STARTER_ZIP} is empty.`);
     const inFiles = new Set(own.flatMap((path) => path.slice(top.length).split("/")));
     for (const [names, where] of [[inFiles, "is"], [new Set(history.names.filter((name) => !inFiles.has(name))), "is on a branch or in the git history"]] as const) {
