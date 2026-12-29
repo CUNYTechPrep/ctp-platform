@@ -76,7 +76,10 @@ export function CodeView({ next, email, time, connect, locked: lockedBefore }: C
 
   // Also for "Back to sign in": the sign-in page sends whoever still waits for a code back here.
   async function signOut() {
-    await authClient.signOut().catch(() => null);
+    setProblem(null);
+    const result = await authClient.signOut().catch(() => null);
+    // The sign-in page would send them right back here.
+    if (!result || result.error) return setProblem({ text: "We couldn't end this sign-in. Check your connection, then try again." });
     window.location.assign("/sign-in");
   }
 
@@ -102,6 +105,7 @@ export function CodeView({ next, email, time, connect, locked: lockedBefore }: C
           onChange={setCode}
           problem={problem}
           digitsOnly={connect !== null}
+          checking={busy}
           disabled={locked !== null}
           autoFocus={connect === null && locked === null}
         />
