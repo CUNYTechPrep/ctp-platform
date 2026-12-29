@@ -137,7 +137,7 @@ export const AskedByAFellowWhoMoved: Story = {
 
 /** Before the class there are only excuses, and how long a camera can be off or someone isn't called on. */
 export const BeforeTheClass: Story = {
-  args: { sheet: { ...sheet, open: false, started: false } },
+  args: { sheet: { ...sheet, open: false, started: false }, clock: () => Date.parse("2027-02-12T18:30:00Z") },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.queryByRole("button", { name: "Here for Ana Lima" })).toBeNull();
@@ -151,6 +151,55 @@ export const BeforeTheClass: Story = {
     await waitFor(() => expect(sent().at(-1)).toEqual({ do: "exception", userId: "bo", kind: "SPEAKING", off: false, untilWeek: null }));
     // The list fades out before the page is checked.
     await waitFor(() => expect(document.querySelector("[role=listbox]")).toBeNull());
+    await expect(await within(dialog).findByRole("combobox", { name: "Excused from speaking" })).toHaveTextContent("The rest of the semester");
+    await waitFor(() => expect(within(dialog).getByRole("status")).toHaveTextContent("Saved."));
+  },
+};
+
+/** The page was opened early. An hour before class the marks are there by themselves. */
+export const OpensByItself: Story = {
+  args: { sheet: { ...sheet, open: false, started: false }, clock: () => Date.parse("2027-02-12T19:01:00Z") },
+  play: async ({ args, canvasElement }) => {
+    now = args.sheet;
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByRole("button", { name: "Here for Ana Lima" }));
+    await expect(canvas.getByText("You can confirm it once it has started.")).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "Confirm this class" })).toBeDisabled();
+  },
+};
+
+/** Before anyone is marked, the camera can already be. So nothing moves while someone goes down the list. */
+export const CameraFirst: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Camera off for Ana Lima" }));
+    await expect(canvas.queryByRole("group", { name: "Camera off of Ana Lima" })).toBeNull();
+    await userEvent.click(canvas.getByRole("button", { name: "The others are here" }));
+    await expect(canvas.queryByRole("group", { name: "Camera off of Ana Lima" })).toBeVisible();
+    // Cy is excused ahead, so there's no camera to mark.
+    await expect(canvas.queryByRole("button", { name: "Camera off for Cy Patel" })).toBeNull();
+    await expect(canvas.getByText("Still open: 1 camera needs Excused or Unexcused.")).toBeVisible();
+  },
+};
+
+/** The answer to a request takes a while. A second press does nothing, and there's one place to answer. */
+export const AnsweringSlowly: Story = {
+  args: { sheet: { ...sheet, confirmed: { at: "2027-02-12T22:00:00.000Z", by: "Priya Nair" }, people: [person("Ana Lima"), person("Bo Chen", { state: "ABSENT", excused: false, ask: { status: "ASKED", reason: "I was at the doctor.", at: "2027-02-13T15:00:00.000Z" } })] } },
+  play: async ({ args, canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.queryByRole("group", { name: "Absence of Bo Chen" })).toBeNull();
+    await expect(canvas.getByText("Not marked: Ana Lima. They may have signed in after this was confirmed.")).toBeVisible();
+    let answer = () => {};
+    save.spy.mockImplementation(() => new Promise<Response>((done) => (answer = () => done(jsonResponse({ sheet: { ...args.sheet, people: [args.sheet.people[0], person("Bo Chen", { state: "ABSENT", excused: true })] } })))));
+    await userEvent.click(canvas.getByRole("button", { name: "Excuse Bo Chen" }));
+    const busy = canvas.getByRole("button", { name: "Excusing…" });
+    await expect(busy).toHaveFocus();
+    await userEvent.click(busy);
+    await userEvent.click(canvas.getByRole("button", { name: "Don't excuse Bo Chen" }));
+    await waitFor(() => expect(sent()).toHaveLength(1));
+    answer();
+    await expect(await canvas.findByRole("group", { name: "Absence of Bo Chen" })).toBeVisible();
+    await expect(sent()).toHaveLength(1);
   },
 };
 
@@ -176,10 +225,11 @@ export const AMarkThatDidntSave: Story = {
     const canvas = within(canvasElement);
     const confirm = canvas.getByRole("button", { name: "Confirm this class" });
     await expect(confirm).toBeEnabled();
-    save.spy.mockImplementationOnce(async () => jsonResponse({}, 503));
+    // Once more by itself, and then it says so.
+    save.spy.mockImplementationOnce(async () => jsonResponse({}, 503)).mockImplementationOnce(async () => jsonResponse({}, 503));
     await userEvent.click(canvas.getByRole("button", { name: "Absent for Bo Chen" }));
     const row = within(within(canvas.getByRole("list", { name: "Fellows" })).getAllByRole("listitem")[1]!);
-    await expect(await row.findByRole("alert")).toHaveTextContent("We couldn't tell if that was saved.");
+    await expect(await row.findByRole("alert")).toHaveTextContent("We can't reach the platform, so that may not be saved.");
     await expect(confirm).toBeDisabled();
     const ask = spyOn(window, "confirm").mockReturnValue(false);
     await userEvent.click(canvas.getByRole("link", { name: "Attendance" }));
@@ -385,20 +435,23 @@ export const NoAnswer: Story = {
     save.spy.mockImplementation(async () => jsonResponse({}, 503));
     const canvas = within(canvasElement);
     await userEvent.click(canvas.getByRole("button", { name: "Here for Ana Lima" }));
-    await expect(await canvas.findByRole("alert")).toHaveTextContent("We couldn't tell if that was saved.");
+    await expect(await canvas.findByRole("alert")).toHaveTextContent("We can't reach the platform, so that may not be saved.");
   },
 };
 
 export const AllClasses: Story = {
   render: () => {
-    const one = (week: number, more = {}) => ({ id: `class-${week}`, week, startsAt: new Date(Date.UTC(2027, 0, 29 + (week - 1) * 7, 20)), inPerson: false, confirmed: false, marked: false, asked: 0, excusedAhead: 0, ...more });
-    return <ClassListView sections={[{ slug: "friday", name: "Friday 3:00 PM" }, { slug: "tuesday", name: "Tuesday 6:30 PM" }]} section={{ slug: "friday", name: "Friday 3:00 PM" }} classes={[one(1, { confirmed: true, marked: true, asked: 1 }), one(2, { marked: true, inPerson: true }), one(3), one(4, { excusedAhead: 2 })]} rules={{ sectionId: "friday", lateAfter: 10, cameraShare: 75, mayChange: true }} now={new Date("2027-02-13T00:00:00Z")} madeUp />;
+    const one = (week: number, more = {}) => ({ id: `class-${week}`, week, startsAt: new Date(Date.UTC(2027, 0, 29 + (week - 1) * 7, 20)), inPerson: false, confirmed: false, marked: false, unmarked: 0, asked: 0, excusedAhead: 0, ...more });
+    return <ClassListView sections={[{ slug: "friday", name: "Friday 3:00 PM" }, { slug: "tuesday", name: "Tuesday 6:30 PM" }]} section={{ slug: "friday", name: "Friday 3:00 PM" }} classes={[one(1, { confirmed: true, marked: true, unmarked: 1, asked: 1 }), one(2, { marked: true, inPerson: true }), one(3), one(4, { excusedAhead: 2 })]} rules={{ sectionId: "friday", lateAfter: 10, cameraShare: 75, mayChange: true }} now={new Date("2027-02-19T19:10:00Z")} madeUp />;
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByRole("link", { name: "Try a made-up class" })).toBeVisible();
-    await expect(canvas.getAllByRole("listitem").map((row) => /Confirmed|Not confirmed yet|Not marked|Coming up/.exec(row.textContent ?? "")?.[0])).toEqual(["Confirmed", "Not confirmed yet", "Not marked", "Coming up"]);
+    await expect(canvas.getAllByRole("listitem").map((row) => /Confirmed, 1 not marked|Not confirmed yet|Not marked|Coming up/.exec(row.textContent ?? "")?.[0])).toEqual(["Confirmed, 1 not marked", "Not confirmed yet", "Not marked", "Coming up"]);
     await expect(canvas.getByText("1 asked to be excused")).toBeVisible();
+    // Its marks can start an hour before.
+    await expect(within(canvas.getAllByRole("listitem")[3]!).getByText("Now")).toBeVisible();
+    await expect(canvas.getByRole("link", { name: "How marking works" })).toHaveAttribute("href", "/docs/marking-attendance");
   },
 };
 
@@ -418,7 +471,7 @@ export const TheWheel: Story = {
   },
 };
 
-const missed: OwnClass = { id: "class-2", week: 2, startsAt: new Date("2027-02-05T20:00:00Z"), inPerson: false, outcome: "unexcused", excusedAhead: false, reason: "", ask: null, cameraShare: null };
+const missed: OwnClass = { id: "class-2", week: 2, startsAt: new Date("2027-02-05T20:00:00Z"), inPerson: false, outcome: "unexcused", excusedAhead: false, reason: "", ask: null, confirmed: true, cameraShare: null };
 /** Above a fellow's weekly entry. They can still ask, and the entry counts either way. */
 export const WhatAPromotionWaitsFor: Story = {
   render: () => <WaitingBox userId="maya" now={new Date("2027-02-13T00:00:00Z")} waiting={{ ladder: true, classes: [missed, { ...missed, id: "class-3", week: 3, startsAt: new Date("2027-02-12T20:00:00Z"), outcome: "camera-unexcused", ask: { ...asked, reason: "" } }], missing: [{ title: "Longest name", week: 1, href: "/homework/week/1/longest-name", asked: false }], late: [] }} />,

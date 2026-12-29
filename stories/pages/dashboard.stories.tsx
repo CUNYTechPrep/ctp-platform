@@ -187,9 +187,9 @@ const advancement: OwnAdvancement = {
     { week: 3, due: new Date("2027-02-19T20:00:00Z"), current: true, homework: cell("open", 3, 2), entry: cell("open", 1, 0), kudos: 0 },
   ],
   classes: [
-    { id: "class-1", week: 1, startsAt: new Date("2027-01-29T20:00:00Z"), inPerson: false, outcome: "here", excusedAhead: false, reason: "", ask: null, cameraShare: 86 },
-    { id: "class-2", week: 2, startsAt: new Date("2027-02-05T20:00:00Z"), inPerson: true, outcome: "unexcused", excusedAhead: false, reason: "", ask: null, cameraShare: null },
-    { id: "class-3", week: 3, startsAt: new Date("2027-02-12T20:00:00Z"), inPerson: false, outcome: null, excusedAhead: false, reason: "", ask: null, cameraShare: null },
+    { id: "class-1", week: 1, startsAt: new Date("2027-01-29T20:00:00Z"), inPerson: false, outcome: "here", excusedAhead: false, reason: "", ask: null, confirmed: true, cameraShare: 86 },
+    { id: "class-2", week: 2, startsAt: new Date("2027-02-05T20:00:00Z"), inPerson: true, outcome: "unexcused", excusedAhead: false, reason: "", ask: null, confirmed: true, cameraShare: null },
+    { id: "class-3", week: 3, startsAt: new Date("2027-02-12T20:00:00Z"), inPerson: false, outcome: null, excusedAhead: false, reason: "", ask: null, confirmed: false, cameraShare: null },
   ],
   gave: [{ sprint: 1, weeks: [3, 4], is: "given" }, { sprint: 2, weeks: [5, 6], is: "open" }],
   semesters: [
