@@ -47,7 +47,8 @@ up to 30 days.
 - **Whether they're done with this week's homework** is for the people on their team too: Complete or Not yet, and not that it was late or excused
   ([teams.md](teams.md#team-badges), [your team](../content/docs/your-team.mdx))
 - **What's theirs on GitHub** is for the people on their team, and for the TAs, instructors and staff of their track: the issues they're assigned to in the team's repo, and how many pull requests they
-  reviewed this sprint. We keep titles and never the text, a private repo's too, and it's deleted when the app leaves the repo ([github-app.md](github-app.md))
+  reviewed this sprint. For the Platform badge we also keep who opened a pull request, whether a review approved it, and which pull request it reverts. We keep titles and never the text, a private repo's too,
+  and it's deleted when the app leaves the repo ([github-app.md](github-app.md))
 - **Whether homework came in on time** is for them, the TAs and instructors of their track, and the staff of the track. Staff get counts for each
   week, and never the work, its title or why someone was excused ([homework.md](homework.md#the-advancement-page), [your advancement](../content/docs/advancement.mdx))
 - **Kudos reach the fellow who helped,** with the name of whoever wrote them, once the entry is turned in. Only when the writer picked that fellow from the list, under a
