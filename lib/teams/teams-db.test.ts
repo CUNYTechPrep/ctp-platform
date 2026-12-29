@@ -298,7 +298,7 @@ describe("a team's key", () => {
     expect(await set("hosted", "paused")).toEqual({ ok: true });
     expect(await set("hosted", "active")).toEqual({ ok: true });
     expect(await set("own", "active")).toMatchObject({ ok: false, status: 409 });
-    expect(await removeAccount(db, { router, pictures: null, now }, { actorId: ids.admin!, userId: ids.ana! }, fetcher)).toMatchObject({ ok: true });
+    expect(await removeAccount(db, { router, backends: null, pictures: null, now }, { actorId: ids.admin!, userId: ids.ana! }, fetcher)).toMatchObject({ ok: true });
     expect([state.get(keyId("hosted")), state.get(keyId("own"))]).toEqual(["active", "off"]);
     expect((await loadTeams(db, staff("WEB_DEV"), slug, "SPRING"))!.teams[0]).toMatchObject({ members: [], before: [{ to: now }], keys: [{ routerId: keyId("hosted"), environment: "PRODUCTION" }] });
   });

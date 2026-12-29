@@ -47,7 +47,7 @@ export type Change = {
   /** For the audit log. A change of several things at once has an entry for each. */
   audit: { actorId: string; /** Why. It's on the first entry only, and the router doesn't get it. */ note?: string } & (About | { each: readonly About[] });
   actions: { asked: string; changed: string; refused: string };
-  problems: { 400: string; 404?: string; /** For a 409 that isn't about the limits. */ 409?: string };
+  problems: { 400: string; 404?: string; /** For a 409 that isn't about the limits. */ 409?: string; /** Only where it means that the router can't do this, and did nothing. */ 503?: string };
   /** Throws when the answer isn't the one for this change. */
   check: (answer: unknown) => unknown;
 };
@@ -61,6 +61,7 @@ async function refusalOf(response: Response, problems: Change["problems"]): Prom
   if (response.status === 400) return { ok: false, status: 422, message: problems[400] };
   if (response.status === 404 && problems[404]) return { ok: false, status: 404, message: problems[404] };
   if (response.status === 409 && problems[409]) return { ok: false, status: 409, message: problems[409] };
+  if (response.status === 503 && problems[503]) return { ok: false, status: 503, message: problems[503] };
   return response.status < 500 ? { ok: false, status: 502, message: "The classroom router refused. Check its settings." } : null;
 }
 

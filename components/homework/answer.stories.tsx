@@ -541,12 +541,13 @@ const work: EntryWorkFor = {
     { itemId: "sample-plants", week: 2, title: "Thirsty plants", href: null, type: "tables" },
   ],
   activity: {
+    sprint: 1,
     roles: ["TPM"],
     standups: [{ week: 4, team: "Night Owls", note: { did: "Drew the tables.", next: "Search.", inTheWay: "", at: "2027-03-05T20:10:00.000Z", by: "Ana Lima" }, own: null }],
     gitHub: {
-      created: [["21", "Search by name", "merged"], ["25", "Subway directions", "draft"], ["20", "A darker map", "closed"]].map(([number, title, state]) => ({ link: `https://github.com/example-night-owls/study-map/pull/${number}`, title: title!, state: state as "merged", isPrivate: false })),
-      reviewed: [{ link: "https://github.com/example-night-owls/study-map/pull/22", title: "Quiet hours", state: "open", isPrivate: false }],
-      commented: [{ link: "https://github.com/example-paper-boats/harbor/pull/4", title: "Pull request 4", state: null, isPrivate: true }],
+      created: [["21", "Search by name", "merged"], ["25", "Subway directions", "draft"], ["20", "A darker map", "closed"]].map(([number, title, state]) => ({ link: `https://github.com/example-night-owls/study-map/pull/${number}`, number: Number(number), title: title!, state: state as "merged", isPrivate: false })),
+      reviewed: [{ link: "https://github.com/example-night-owls/study-map/pull/22", number: 22, title: "Quiet hours", state: "open", isPrivate: false }],
+      commented: [{ link: "https://github.com/example-paper-boats/harbor/pull/4", number: 4, title: "Pull request", state: null, isPrivate: true }],
     },
     without: ["Paper Boats"],
   },
@@ -579,16 +580,17 @@ export const WeeklyEntryFromTheirWork: Story = {
     await userEvent.click(within(canvas.getByRole("group", { name: "Put Lost umbrellas in" })).getByRole("button", { name: "Execution" }));
     await expect(within(canvas.getByRole("group", { name: "Execution" })).getByLabelText("A link that shows it")).toHaveValue("/homework/review/s1");
     await expect(canvas.getByText("In Execution")).toBeVisible();
-    // The same for what they did on GitHub.
+    // The same for what they did on GitHub, by its number.
+    await expect(canvas.getByText(/That can be for the level you're at or a lower one/)).toBeVisible();
     // Drafts and closed ones are there too, and each opens on GitHub.
     const opened = within(canvas.getByRole("region", { name: "You opened" }));
     for (const state of ["Merged", "Draft", "Closed, not merged"]) await expect(opened.getByText(state)).toBeVisible();
-    await expect(opened.getByRole("link", { name: "Subway directions" })).toHaveAttribute("href", "https://github.com/example-night-owls/study-map/pull/25");
+    await expect(opened.getByRole("link", { name: "#25 Subway directions" })).toHaveAttribute("href", "https://github.com/example-night-owls/study-map/pull/25");
     await expect(canvas.getByText(/can open a private repo/)).toBeVisible();
-    await userEvent.click(canvas.getByRole("button", { name: "Use Quiet hours" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Use #22 Quiet hours" }));
     // A review fits Collaboration best, so that's first.
-    await expect(within(canvas.getByRole("group", { name: "Put Quiet hours in" })).getAllByRole("button")[0]).toHaveTextContent("Collaboration");
-    await userEvent.click(within(canvas.getByRole("group", { name: "Put Quiet hours in" })).getByRole("button", { name: "Collaboration" }));
+    await expect(within(canvas.getByRole("group", { name: "Put #22 Quiet hours in" })).getAllByRole("button")[0]).toHaveTextContent("Collaboration");
+    await userEvent.click(within(canvas.getByRole("group", { name: "Put #22 Quiet hours in" })).getByRole("button", { name: "Collaboration" }));
     await expect(within(canvas.getByRole("group", { name: "Collaboration" })).getByLabelText("A link that shows it")).toHaveValue("https://github.com/example-night-owls/study-map/pull/22");
     await expect(canvas.getByText(/^We can't see the repo of Paper Boats/)).toBeVisible();
     await expect(within(canvas.getByRole("region", { name: "Standup, Week 4, Night Owls" })).getByText("Drew the tables.")).toBeVisible();

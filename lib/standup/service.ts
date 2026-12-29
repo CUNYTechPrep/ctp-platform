@@ -29,14 +29,19 @@ function toStandup(rows: readonly Row[]): Standup {
 /** The people on a team now, without anyone who was dropped or whose account is closed. */
 const here = (cohortId: string) => ({ leftAt: null, user: { AND: [{ status: "ACTIVE" as const }, notDroppedFrom(cohortId)] } });
 
-/** The weeks whose class has started, or starts within the hour. The newest first. */
-export const openWeeks = (classes: readonly { week: number; startsAt: Date }[], now: Date) => classes.filter(({ startsAt }) => startsAt.getTime() - EARLY <= now.getTime()).map(({ week }) => week).reverse();
+const opensAt = ({ startsAt }: { startsAt: Date }) => startsAt.getTime() - EARLY;
+/** The class has started, or starts within the hour, so its notes can be written. */
+export const standupIsOpen = (one: { startsAt: Date }, now: Date) => opensAt(one) <= now.getTime();
+/** The newest first. */
+export const openWeeks = (classes: readonly { week: number; startsAt: Date }[], now: Date) => classes.filter((one) => standupIsOpen(one, now)).map(({ week }) => week).reverse();
 
 /** The sprint whose closing locks a week's notes. A class after the last sprint's weeks has none. */
 const lockedBy = (sprints: Parameters<typeof sprintOf>[0], week: number) => (week > sprints.last ? 0 : sprintOf(sprints, week));
 
 export type StandupPerson = Standup & { member: string; name: string; you: boolean };
-export type TeamStandup = { id: string; name: string; cohort: string; /** The ones that can be filled in, the newest first. */ weeks: number[]; week: number | null; /** Its sprint is closed, so nothing changes. */ locked: boolean; /** Who writes them this sprint. Null when nobody was picked. */ tpm: { name: string; you: boolean } | null; people: StandupPerson[] };
+/** The week after the newest one: when it opens, and how many milliseconds that is from now. */
+export type NextStandup = { week: number; at: string; wait: number };
+export type TeamStandup = { id: string; name: string; cohort: string; /** The ones that can be filled in, the newest first. */ weeks: number[]; week: number | null; /** Its sprint is closed, so nothing changes. */ locked: boolean; /** The sprint of that week, and 0 before the first one. */ sprint: number; /** Null on an older week, and after the last class. */ opens: NextStandup | null; /** Who writes them in that sprint. Null when nobody was picked. */ tpm: { name: string; you: boolean } | null; people: StandupPerson[] };
 
 /** The standup of every team someone is on now. */
 export async function loadTeamStandups(db: Db, userId: string, asked: number | null, now: Date): Promise<TeamStandup[]> {
@@ -44,16 +49,20 @@ export async function loadTeamStandups(db: Db, userId: string, asked: number | n
   return Promise.all(
     teams.map(async ({ id, name, track, semesterId, sectionId, cohortId, semester, roles, sprints: closed }) => {
       const { sprints, standupBy } = TEAM_BADGES[track]!;
-      const weeks = openWeeks(await classesOf(db, { semesterId, track }, sectionId), now);
+      const classes = await classesOf(db, { semesterId, track }, sectionId);
+      const weeks = openWeeks(classes, now);
       const week = weeks.find((one) => one === asked) ?? weeks[0] ?? null;
       const [members, notes] = await Promise.all([
         db.teamMember.findMany({ where: { teamId: id, ...here(cohortId) }, orderBy: { user: { name: "asc" } }, select: { id: true, userId: true, user: { select: { name: true } } } }),
         week === null ? [] : db.standupNote.findMany({ where: { teamId: id, week }, select: NOTE }),
       ]);
       const people = members.map((one) => ({ member: one.id, name: one.user.name.trim() || NO_NAME, you: one.userId === userId, userId: one.userId, ...toStandup(notes.filter((note) => note.userId === one.userId)) }));
-      const picked = week === null ? undefined : roles.find(({ sprint, role }) => sprint === sprintOf(sprints, week) && role === standupBy)?.userId;
+      const sprint = week === null ? 0 : sprintOf(sprints, week);
+      const ahead = week === (weeks[0] ?? null) ? classes.find((one) => opensAt(one) > now.getTime()) : undefined;
+      const opens = ahead ? { week: ahead.week, at: new Date(opensAt(ahead)).toISOString(), wait: opensAt(ahead) - now.getTime() } : null;
+      const picked = week === null ? undefined : roles.find((one) => one.sprint === sprint && one.role === standupBy)?.userId;
       const tpm = people.find((one) => one.userId === picked);
-      return { id, name, cohort: semesterName(semester), weeks, week, locked: week !== null && closed.some(({ sprint }) => sprint === lockedBy(sprints, week)), tpm: tpm ? { name: tpm.name, you: tpm.you } : null, people: people.map(({ userId: _account, ...person }) => person) };
+      return { id, name, cohort: semesterName(semester), weeks, week, locked: week !== null && closed.some((one) => one.sprint === lockedBy(sprints, week)), sprint, opens, tpm: tpm ? { name: tpm.name, you: tpm.you } : null, people: people.map(({ userId: _account, ...person }) => person) };
     }),
   );
 }
@@ -68,6 +77,9 @@ export async function saveStandup(db: Db, { actorId, teamId, week, member, seen,
   if (!openWeeks(await classesOf(db, team, team.sectionId), now).includes(week)) return no(409, "That class hasn't started yet.");
 
   return db.$transaction(async (tx: Tx): Promise<StandupResult> => {
+    // Removing one of their accounts takes these too. So that comes first and they aren't on the team anymore, or it comes after and takes this note along.
+    const stay = await tx.teamMember.findFirst({ where: { id: member, teamId }, select: { userId: true } });
+    await tx.$queryRaw`SELECT "id" FROM "users" WHERE "id" = ANY(${[...new Set([actorId, stay?.userId ?? actorId])]}) ORDER BY "id" FOR SHARE`;
     // Two people can fill in the same note. The second one waits here, and then sees that it's there.
     await tx.$queryRaw`SELECT "id" FROM "teams" WHERE "id" = ${teamId} FOR UPDATE`;
     const members = await tx.teamMember.findMany({ where: { teamId, ...here(team.cohortId) }, select: { id: true, userId: true } });
@@ -102,21 +114,30 @@ export async function standupsOf(db: Db, teamIds: string[], week: number): Promi
   return (teamId, userId) => toStandup(rows.filter((row) => row.teamId === teamId && row.userId === userId));
 }
 
-export type WeekStandup = Standup & { week: number; team: string };
+const TEAM = { name: true, semesterId: true, track: true } as const;
+export type WeekStandup = Standup & { week: number; team: string; /** They're on that team now and its sprint isn't closed, so they can still write their own version. */ open: boolean };
 /** `sprint` is 0 for the weeks before the first one. */
 export type SprintStandups = { semesterId: string; sprint: number; weeks: number[]; notes: WeekStandup[] };
 
-/** The notes about a fellow, by sprint, the newest first. `reads` leaves out the tracks that aren't the reader's. */
-export async function loadStandups(db: Db, userId: string, semesterIds: string[], reads: (place: { semesterId: string; track: TrackName }) => boolean = () => true): Promise<SprintStandups[]> {
-  const rows = await db.standupNote.findMany({ where: { userId, team: { semesterId: { in: semesterIds } } }, orderBy: [{ week: "desc" }, { teamId: "asc" }], select: { teamId: true, ...NOTE, team: { select: { name: true, semesterId: true, track: true } } } });
+/** The notes about a fellow, by sprint, the newest first. On a team they're on now, also the weeks that nobody filled in since they joined. `reads` leaves out the tracks that aren't the reader's. */
+export async function loadStandups(db: Db, userId: string, semesterIds: string[], reads: (place: { semesterId: string; track: TrackName }) => boolean = () => true, now = new Date()): Promise<SprintStandups[]> {
+  const rows = await db.standupNote.findMany({ where: { userId, team: { semesterId: { in: semesterIds } } }, select: { teamId: true, ...NOTE, team: { select: TEAM } } });
+  const current = await db.team.findMany({ where: { AND: [{ semesterId: { in: semesterIds } }, plansOnTeam(userId, now)] }, select: { id: true, ...TEAM, sectionId: true, sprints: { where: { closedAt: { not: null } }, select: { sprint: true } }, members: { where: { userId, leftAt: null }, select: { joinedAt: true } } } });
+  const weeks = await Promise.all(
+    current.map(async ({ id, sectionId, members, ...team }) => {
+      const classes = (await classesOf(db, team, sectionId)).filter(({ startsAt }) => members.some(({ joinedAt }) => joinedAt <= startsAt));
+      return openWeeks(classes, now).map((week) => ({ teamId: id, week, team }));
+    }),
+  );
+  const all = [...rows, ...weeks.flat()].sort((a, b) => b.week - a.week || a.team.name.localeCompare(b.team.name));
   const found: SprintStandups[] = [];
-  for (const { teamId, week, team } of rows) {
+  for (const { teamId, week, team } of all) {
     const sprints = TEAM_BADGES[team.track]?.sprints;
     if (!sprints || !reads(team)) continue;
     const sprint = sprintOf(sprints, week);
     let group = found.find((one) => one.semesterId === team.semesterId && one.sprint === sprint);
     if (!group) found.push((group = { semesterId: team.semesterId, sprint, weeks: sprint === 0 ? [] : sprintWeeks(sprints, sprint), notes: [] }));
-    if (!group.notes.some((one) => one.week === week && one.team === team.name)) group.notes.push({ week, team: team.name, ...toStandup(rows.filter((row) => row.teamId === teamId && row.week === week)) });
+    if (!group.notes.some((one) => one.week === week && one.team === team.name)) group.notes.push({ week, team: team.name, open: current.some((one) => one.id === teamId && !one.sprints.some((closed) => closed.sprint === lockedBy(sprints, week))), ...toStandup(rows.filter((row) => row.teamId === teamId && row.week === week)) });
   }
   return found.sort((a, b) => semesterIds.indexOf(a.semesterId) - semesterIds.indexOf(b.semesterId));
 }
