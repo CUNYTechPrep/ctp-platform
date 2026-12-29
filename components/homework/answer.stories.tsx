@@ -320,6 +320,7 @@ export const Excused: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByText(/won't be marked late/)).toBeVisible();
+    await expect(canvas.queryByRole("button", { name: "Take back my request" })).toBeNull();
     await userEvent.click(canvas.getByRole("button", { name: "Turn in" }));
     const dialog = await within(document.body).findByRole("dialog", { name: "Turn this in?" });
     await expect(within(dialog).getByText("You can't change it after this.")).toBeInTheDocument();
@@ -330,7 +331,7 @@ export const NotApproved: Story = {
   play: async ({ canvasElement }) => {
     await expect(within(canvasElement).getByText(/wasn't approved/)).toBeVisible();
     await expect(within(canvasElement).getByRole("button", { name: "Ask again" })).toBeEnabled();
-    await expect(within(canvasElement).getByRole("button", { name: "Take back my request" })).toBeEnabled();
+    await expect(within(canvasElement).queryByRole("button", { name: "Take back my request" })).toBeNull();
     await expect(within(canvasElement).getByRole("button", { name: "Turn in" })).toBeEnabled();
   },
 };

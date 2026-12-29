@@ -72,7 +72,7 @@ export function ExcuseBox({ excuse, onAsk }: { excuse: Excuse | null; onAsk: Ask
           </DialogContent>
         </Dialog>
       )}
-      {excuse && (
+      {excuse?.status === "ASKED" && (
         <Button variant="outline" size="sm" disabled={busy} onClick={() => void send(null)}>
           Take back my request
         </Button>

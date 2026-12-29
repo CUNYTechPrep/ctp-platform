@@ -712,7 +712,7 @@ describe("asking to be excused", () => {
 
   it("goes away with its reason when they take it back or turn the work in", async () => {
     await ask("cy", "library-hold");
-    await takeBackExcuse(db, { userId: people.cy!.id, itemId: await itemId("library-hold") });
+    expect(await takeBackExcuse(db, { userId: people.cy!.id, itemId: await itemId("library-hold") })).toBe("taken-back");
     expect(await db.excuseRequest.count({ where: { item: { cohortId } } })).toBe(0);
 
     await ask("cy", "library-hold");
@@ -720,6 +720,13 @@ describe("asking to be excused", () => {
     expect(await submit("cy", "library-hold", at, AFTER_DUE)).toMatchObject({ ok: true });
     expect(await db.excuseRequest.count({ where: { item: { cohortId } } })).toBe(0);
     expect(await ask("cy", "library-hold")).toBe("turned-in");
+  });
+
+  it("can't be taken back once it's approved", async () => {
+    await ask("cy", "library-hold");
+    expect(await answer("ta", true)).toBe("answered");
+    expect(await takeBackExcuse(db, { userId: people.cy!.id, itemId: await itemId("library-hold") })).toBe("approved");
+    expect(await request()).toMatchObject({ status: "APPROVED", reason: REASON });
   });
 
   it("never counts excused work as late, also when they turn it in anyway", async () => {
