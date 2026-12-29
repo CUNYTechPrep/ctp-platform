@@ -45,12 +45,14 @@ export function plainAddress(address: string, format: Format): string {
  * What another key means for the approval. The router asks CTP again when the address changes, or anything that goes along with it, and until
  * then fellows can't use it. "values" when only the router can tell, because nothing but the values could be different. Null when it stays as it is.
  */
-export function asksAgain(before: { format: Format; address: string; extras: Extras; waits: boolean }, next: { known: boolean; address: string; extras: Extras }): "yes" | "values" | null {
-  // It waits already, or it's a provider that needs no approval.
-  if (before.waits || next.known) return null;
+export function asksAgain(before: { format: Format; address: string; extras: Extras; waits: boolean }, next: { address: string; extras: Extras }): "yes" | "values" | null {
+  const address = plainAddress(next.address, before.format);
+  // It waits already, or it's a provider that needs no approval, however they picked it.
+  if (before.waits || PROVIDERS.some((one) => one.format === before.format && one.address === address)) return null;
   const headers = next.extras.headers.map((name) => name.trim().toLowerCase());
   const query = next.extras.query.map((name) => name.trim());
-  if (plainAddress(before.address, before.format) !== plainAddress(next.address, before.format) || listed(headers) !== listed(before.extras.headers) || listed(query) !== listed(before.extras.query)) return "yes";
+  // The router keeps the old one plain already. A /v1 that's still there is part of it.
+  if (plainAddress(before.address, "openai") !== address || listed(headers) !== listed(before.extras.headers) || listed(query) !== listed(before.extras.query)) return "yes";
   return headers.length + query.length > 0 ? "values" : null;
 }
 

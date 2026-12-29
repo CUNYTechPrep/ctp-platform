@@ -161,6 +161,18 @@ describe("how much is used", () => {
     expect(await used(served({ march: [["2027-03-05", "ana", 0.02]] }))).toMatchObject({ state: "ok", usd: 0.02 });
     expect(await used(undefined, new Date("2027-04-01T12:00:00Z"))).toEqual({ state: "ok", usd: 0, tokensIn: 0, tokensOut: 0 });
     expect(await used(served({ usage: false }))).toEqual({ state: "unavailable" });
+    // Without tokens in the report it's not zero, because there's a cost.
+    expect(await used(served({ counted: false }))).toMatchObject({ state: "ok", tokensIn: null, tokensOut: null });
+  });
+
+  it("takes no report about another account", async () => {
+    const about = (backend: string) => async (address: Parameters<typeof fetch>[0]) => {
+      const answer = await served()(address);
+      if (new URL(String(address)).pathname === "/admin/backends") return answer;
+      return Response.json({ ...((await answer.json()) as object), rows: [{ backend, est_usd: 1 }] });
+    };
+    expect(await used(about(MINE))).toMatchObject({ state: "ok" });
+    expect(await used(about(THEIRS))).toEqual({ state: "unavailable" });
   });
 
   it("never asks the router who used it", async () => {
@@ -216,12 +228,13 @@ describe("what they see", () => {
     // Di was removed on the 20th of February. Fay and Gus were still there after that.
     const march = await as("2027-02-25");
     expect(events(march)).toEqual(["2027-03-09 CTP removed ed", "2027-03-08 CTP removed gus", "2027-03-07 CTP removed fay"]);
-    expect(march.months).toEqual([]);
+    expect(march).toMatchObject({ months: [], newThisMonth: false });
     expect(asked.some(({ searchParams }) => searchParams.get("from")! < "2027-03-01")).toBe(false);
 
     // By the 10th they were all gone, and Ed's key had ended.
     const late = await as("2027-03-10");
     expect(events(late)).toEqual([]);
+    expect(late.newThisMonth).toBe(true);
     for (const name of ["di", "ed", "fay", "gus"]) expect(JSON.stringify(late)).not.toContain(`${name} ${RUN}`);
     expect(late.fellows).toEqual((await loadMine()).account.fellows);
 
@@ -238,7 +251,7 @@ describe("what they see", () => {
     // The account's own sums, a key's amounts, and what all keys add up to.
     for (const secret of ["13.57", "24.68", "777.77", "737.77", ...amounts, "03-27", "T12", "ctp-test.example", "label-", ...[...MINE_KEYS, key("old"), key("cy"), key("fay")].map((id) => `"${id}"`), ...Object.values(people), THEIRS, "Another partner", `ta ${RUN}`, `gone ${RUN}`, `cy ${RUN}`]) expect(text).not.toContain(String(secret));
     // Only these fields, so a new one has to be thought about here.
-    expect(Object.keys(page.account).sort()).toEqual(["changes", "cohorts", "ctpLimit", "fellows", "holds", "id", "months", "name", "others", "ownLimit", "picked", "teams", "tooLow", "used"]);
+    expect(Object.keys(page.account).sort()).toEqual(["changes", "cohorts", "ctpLimit", "fellows", "holds", "id", "months", "name", "newThisMonth", "others", "ownLimit", "picked", "teams", "tooLow", "used"]);
     expect(Object.keys(page.account.used).sort()).toEqual(["state", "tokensIn", "tokensOut", "usd"]);
     for (const month of page.account.months!) expect(Object.keys(month).sort()).toEqual(["month", "state", "tokensIn", "tokensOut"]);
     for (const fellow of page.account.fellows) expect(Object.keys(fellow).sort()).toEqual(["name", "since"]);
@@ -253,7 +266,7 @@ describe("each page", () => {
       const page = await loadPartnerPage(db, { userId: people.pat!, part }, { router, usage: router, use: readUse, now, fetcher: served() });
       return page.state === "ok" ? Object.keys(page.account).filter((field) => field !== "id" && field !== "name").sort() : page.state;
     };
-    expect(await fields("account")).toEqual(["ctpLimit", "holds", "ownLimit", "tooLow", "used"]);
+    expect(await fields("account")).toEqual(["ctpLimit", "holds", "newThisMonth", "ownLimit", "tooLow", "used"]);
     expect(await fields("months")).toEqual(["months"]);
     expect(readUse).not.toHaveBeenCalled();
     expect(await fields("fellows")).toEqual(["cohorts", "fellows", "others", "teams"]);
