@@ -163,7 +163,8 @@ class Harness:
         return _dumps(result)
 
     def finish(self):
-        """Drops the tasks the code left for later. They would start after the run is over, with no clock on them."""
+        """Cancels the tasks the code left for later. One could loop forever after the run is over, with no clock on it.
+        Safari keeps a Python like that busy after it's stopped, and a new frame can take half a minute to open then."""
         for task in _all_tasks(_get_event_loop()):
             task.cancel()
 

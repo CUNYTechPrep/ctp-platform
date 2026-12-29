@@ -46,8 +46,8 @@ page (components/homework)
    start, the page asks the frame every 3 seconds if it is still there, and gives
    the run to a new frame if it isn't.
 
-A run is over when the code has finished and no timer it set is still waiting. In Python it's over when the code has finished. What it
-left for later never runs.
+A run is over when the code has finished and no timer it set is still waiting. In Python it's over when the code has finished, and the
+tasks it left are cancelled.
 
 ## What the code can't reach
 
@@ -55,7 +55,7 @@ left for later never runs.
 | --- | --- |
 | Cookies, storage, the page | The frame is sandboxed without `allow-same-origin`, so it has an origin of its own |
 | Platform addresses, other sites | The frame's Content-Security-Policy only allows `/_next/static/runner/`, and workers inherit it |
-| Looping after its run is over (Python) | The asyncio tasks and the timers it left are dropped when the run is over. If something still loops, the next run gets a new Python after 2 seconds |
+| Looping after its run is over (Python) | The asyncio tasks it left are cancelled when the run is over. If something else still loops, the next run gets a new Python after 2 seconds |
 | Looping or printing forever | The frame's clock, and the output limit in `lib/runner/output.ts` |
 | Filling the memory | The frame's clock. If the browser ends the frame first, the page puts up a new one |
 

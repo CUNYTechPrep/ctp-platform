@@ -66,15 +66,14 @@ const DEEP_RECURSION = {
   typescript: `const depth = (n: number): number => (n === 0 ? 0 : 1 + depth(n - 1));\nconsole.log(depth(500));\n`,
   python: `def depth(n):\n    return 0 if n == 0 else 1 + depth(n - 1)\n\n\nprint(depth(500))\n`,
 };
-/** Each of these is over at once, and would then loop forever. The runner drops what's left, so it never starts. */
+/** Each of these is over at once, and would then loop forever. The runner cancels the tasks, so they never start. */
 const LEFT_RUNNING = {
   "an async task": `import asyncio\n\nasync def later():\n    while True:\n        pass\n\nasyncio.ensure_future(later())\n`,
   // It waits in a loop, because time.sleep() would let the next run in.
   "a task that prints": `import asyncio, time\n\nasync def later():\n    while True:\n        end = time.monotonic() + 0.4\n        while time.monotonic() < end:\n            pass\n        print("from the last run")\n\nasyncio.ensure_future(later())\n`,
-  "a browser timer": `import js\nfrom pyodide.ffi import create_once_callable\n\ndef later():\n    while True:\n        pass\n\njs.setTimeout(create_once_callable(later), 50)\n`,
 };
-/** This one starts before the runner can drop it, so the next run needs a new Python. */
-const STILL_RUNNING = `import js\nfrom pyodide.ffi import create_once_callable\n\ndef later(_):\n    while True:\n        pass\n\njs.Promise.resolve().then(create_once_callable(later))\n`;
+/** The runner can't cancel this one, so the next run needs a new Python. */
+const STILL_RUNNING = `import js\nfrom pyodide.ffi import create_once_callable\n\ndef later():\n    while True:\n        pass\n\njs.setTimeout(create_once_callable(later), 50)\n`;
 const HELLO = { typescript: `console.log("hello");\n`, python: `print("hello")\n` };
 
 /** Each line printed is "<what it tried>: blocked" or "<what it tried>: GOT ...". */
@@ -309,7 +308,7 @@ export async function runChecks({ memory, onResult }: CheckOptions = {}): Promis
       });
 
       // The last one, because Safari keeps this Python busy for a while after it's stopped.
-      if (language === "python") await checkAfter("a promise", STILL_RUNNING, 30_000);
+      if (language === "python") await checkAfter("a browser timer", STILL_RUNNING, 30_000);
     }
   } finally {
     runner.dispose();
