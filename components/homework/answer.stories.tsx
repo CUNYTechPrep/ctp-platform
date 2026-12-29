@@ -614,17 +614,28 @@ export const WeeklyEntryClosed: Story = {
 };
 
 /** A small task: the work is in a repo, and only its link is turned in. */
-export const RepoLink: Story = {
+export const PullLink: Story = {
   args: { hints: null, repo: true },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    const link = canvas.getByLabelText("Link to your repo");
-    await userEvent.type(link, "github.com/maya/notes");
-    await expect(link).toHaveAccessibleDescription(/isn't a whole web address yet/);
-    await userEvent.clear(link);
+    const link = canvas.getByLabelText("Link to your pull request");
     await userEvent.type(link, "https://github.com/example/notes");
+    await expect(link).toHaveAccessibleDescription(/isn't the link to a pull request yet/);
+    await userEvent.clear(link);
+    await userEvent.type(link, "https://github.com/example/notes/pull/1");
     await expect(link).toHaveAccessibleDescription(/Check that your TA can open it/);
-    await waitFor(() => expect(send).toHaveBeenLastCalledWith(expect.objectContaining({ body: "https://github.com/example/notes" })), { timeout: 4000 });
+    await waitFor(() => expect(send).toHaveBeenLastCalledWith(expect.objectContaining({ body: "https://github.com/example/notes/pull/1" })), { timeout: 4000 });
+  },
+};
+
+/** Turned in when it was still the link to a repo. It stays as it is, and only a new one has to be a pull request. */
+export const RepoLinkFromBefore: Story = {
+  args: { hints: null, repo: true, body: "https://github.com/example/notes", updatedAt: "2027-02-01T12:00:00.000Z", turnIn: { turnedIn: "Monday, February 1 at 12:00 PM", due: "Friday, February 5 at 3:00 PM", pastDue: false, tick: false, excuse: null } },
+  play: async ({ canvasElement }) => {
+    const link = within(canvasElement).getByLabelText("Link to your pull request");
+    await expect(link).toHaveAccessibleDescription(/Check that your TA can open it/);
+    await userEvent.type(link, "/pulls");
+    await expect(link).toHaveAccessibleDescription(/isn't the link to a pull request yet/);
   },
 };
 
