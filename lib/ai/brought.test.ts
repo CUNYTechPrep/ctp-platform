@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { isBroughtModel, nameForModel, offersSchema, providerModelSchema, readTokens, shortSchema, usedInWords } from "./brought";
+import { isBroughtModel, nameForModel, newShortSchema, offersSchema, providerModelSchema, readTokens, shortSchema, usedInWords } from "./brought";
 
 describe("a partner's models", () => {
   it("get a short name each, and never the same one twice", () => {
@@ -23,6 +23,8 @@ describe("a partner's models", () => {
 
   it("can't have a key where a name goes", () => {
     for (const schema of [shortSchema, providerModelSchema]) expect(schema.safeParse("sk-made-up-key").success).toBe(false);
+    // The page to connect one has that address.
+    expect(["new", "new-one"].map((short) => newShortSchema.safeParse(short).success)).toEqual([false, true]);
   });
 
   it("are in the list once", () => {

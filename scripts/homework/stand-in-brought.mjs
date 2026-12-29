@@ -51,7 +51,7 @@ export function answerBrought(request, response, { path, searchParams, body, key
     const ticket = tickets.get(id);
     if (!ticket || ticket.until < Date.now()) return refuse(401, "This ticket was used, has expired, or had too many tries. Get a new one.");
     const { format, address, key, test_model: test } = JSON.parse(body);
-    if (!MODELS[format] || !/^https:\/\/[^?#]+$/.test(address ?? "") || typeof key !== "string") return refuse(400, "Send format, address and key.");
+    if (!MODELS[format] || !/^https:\/\/[^?#]+$/.test(address ?? "") || !URL.canParse(address) || typeof key !== "string") return refuse(400, "Send format, address and key.");
     if (KNOWN[address] && KNOWN[address] !== format) return refuse(400, `For this address, use the format ${KNOWN[address]}`);
     let one = kept.find(({ short }) => short === ticket.short);
     // Something can have changed since they got the ticket.
