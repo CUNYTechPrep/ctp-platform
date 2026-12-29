@@ -247,6 +247,8 @@ export const PAGES = {
       { name: "a period that isn't there", path: "/admin/tokens?days=gate", expect: STAFF_ONLY },
     ],
   },
+  // Only on staging.
+  "/staging/people": { variants: [{ name: "made-up people to be, off staging", path: "/staging/people", expect: { "signed-out": status(404), fellow: status(404), partner: status(404), staff: status(404) } }] },
   "/partner/teams": {
     variants: [{ name: "the teams a partner is linked to", path: "/partner/teams", matrix: ["desktop-light", "mobile-dark"], expect: PARTNERS_ONLY }],
   },
@@ -432,6 +434,8 @@ export const APIS = [
   },
   // Nothing has gone out.
   { route: "/api/dev/sent", method: "GET", path: "/api/dev/sent", expect: everyone(status(404)) },
+  // Only on staging.
+  { route: "/api/staging/sign-in", method: "POST", path: "/api/staging/sign-in", expect: everyone(status(404)) },
   {
     // Off unless `pnpm local` runs the platform.
     route: "/api/dev/sign-in",

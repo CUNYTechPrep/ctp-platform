@@ -10,6 +10,7 @@ import { localSignInOn } from "./local-sign-in";
 import { createKvStore, type KeyValueStore } from "./rate-limit";
 import type { Db } from "./store";
 import { logError } from "../observability/log";
+import { isSample, SAMPLE_HOURS } from "../staging/samples";
 
 let warnedNoKv = false;
 
@@ -37,5 +38,5 @@ export async function withAuth<T>(
   const env = await readRuntimeEnv();
   const config = readAuthConfig(env);
   const kv = kvFromEnv(env);
-  return withDb((db) => fn(createAuth({ db, config, kv, openedAtAnyAddress: localSignInOn(env) }), db, { config, kv }));
+  return withDb((db) => fn(createAuth({ db, config, kv, openedAtAnyAddress: localSignInOn(env), ...(isSample(env) ? { endsAfterHours: SAMPLE_HOURS } : {}) }), db, { config, kv }));
 }

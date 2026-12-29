@@ -2,15 +2,22 @@
 // which page or feature it was, and nothing thrown to Cloudflare, which would keep its whole text
 // (docs/observability.md).
 
+import { AsyncLocalStorage } from "node:async_hooks";
+
 import handler from "vinext/server/fetch-handler";
 
 import { guardConsole, logError, methodName, routeName } from "@/lib/observability/log";
 import { countUse, patternOf, type AppRoutes } from "@/lib/observability/usage";
 import { keepAddressPrivate, keepOutOfSearch } from "@/lib/robots";
+import { asSample, fromSample, KEPT_AS } from "@/lib/staging/samples";
 
 export * from "vinext/server/fetch-handler";
 
 declare const __APP_ROUTES__: AppRoutes;
+
+/** Whether this request is a made-up person's, for everything that runs because of it. Only staging asks. */
+const samples = new AsyncLocalStorage<boolean>();
+(globalThis as { [KEPT_AS]?: typeof samples })[KEPT_AS] = samples;
 
 type Context = { waitUntil(work: Promise<unknown>): void };
 
@@ -29,10 +36,12 @@ function keepErrorsIn(response: Response, method: string): Response {
   // One with a length is a file or a finished text.
   if (!response.body || response.headers.has("content-length")) return response;
   const reader = response.body.getReader() as ReadableStreamDefaultReader<Uint8Array>;
+  // Cloudflare reads it later, when nothing says anymore whose request it was.
+  const inRequest = AsyncLocalStorage.snapshot();
   const body = new ReadableStream<Uint8Array>({
     async pull(controller) {
       try {
-        const { done, value } = await reader.read();
+        const { done, value } = await inRequest(() => reader.read());
         if (done) controller.close();
         else controller.enqueue(value);
       } catch (error) {
@@ -49,6 +58,8 @@ const worker: typeof handler = {
   ...handler,
   fetch: async (...args: Parameters<typeof handler.fetch>) => {
     const [request, env, context] = args;
+    const sample = asSample(request, (env ?? {}) as Record<string, unknown>);
+    if (sample) args[0] = sample;
     const { USAGE, VINEXT_QUIET } = (env ?? {}) as { USAGE?: unknown; VINEXT_QUIET?: unknown };
     // Set where Cloudflare keeps the logs. On your own computer you see an error as it is.
     const isDeployed = VINEXT_QUIET === "1";
@@ -59,8 +70,11 @@ const worker: typeof handler = {
     const start = Date.now();
     let response: Response;
     try {
-      response = await handler.fetch(...args);
-      if (isDeployed) response = keepErrorsIn(response, request.method);
+      response = await samples.run(sample !== null, async () => {
+        const answer = await handler.fetch(...args);
+        return isDeployed ? keepErrorsIn(answer, request.method) : answer;
+      });
+      if (sample) response = fromSample(response);
     } catch (error) {
       if (!isDeployed) throw error;
       const path = new URL(request.url).pathname.replace(/\.rsc$/, "");
