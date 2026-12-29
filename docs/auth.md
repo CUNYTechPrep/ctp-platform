@@ -403,7 +403,10 @@ other roles.
   sent with a request for a link is dropped, because anyone can ask for a link to any address.
 - **Session cookies.** Better Auth sessions live in the database
   (`storeSessionInDatabase` default). They are `HttpOnly`, `SameSite=Lax`, and
-  `Secure` on HTTPS. Better Auth's default lifetime applies.
+  `Secure` on HTTPS.
+- **How long a sign-in lasts:** a week after someone's last visit, and a month after signing in at most (`lib/auth/session-length.ts`).
+  A page can't set a cookie, so `loadSession()` never moves the end. Once a day the layout has the browser ask
+  `/api/auth/get-session`, which moves it in the database and in the cookie. A made-up person's session on staging has a fixed end.
 - **Secrets.** `BETTER_AUTH_SECRET` signs cookies and tokens; `DEV_OUTBOX` is
   the only switch that shows tokens; provider and mail errors never include
   response bodies or keys.
