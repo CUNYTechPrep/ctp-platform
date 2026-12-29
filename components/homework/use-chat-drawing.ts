@@ -72,10 +72,22 @@ export function useChatDrawing(desk: Desk | null, { lines, kept, userId, itemId 
   const newestKeys = useRef(keys);
   const sentKeys = useRef(keys);
   const set = (line: ChatLine, drawn: DrawnHere) => kept.add([{ ...line, drawn }], true);
-  // The lines say which drawing by its place, like the saved answer does. So they move along when one is removed.
+  // The lines say which drawing by its place, like the saved answer does. So they move along when one is removed or put back.
   const onKeys = useRef((_before: number[]) => {});
+  /** What the chat had about a removed one, by its key, for when they put it back. */
+  const removed = useRef(new Map<number, { drawn: ChatLine[]; seen: { position: number; index: number }[] }>());
   useEffect(() => {
     onKeys.current = (before) => {
+      before.forEach((key, place) => {
+        if (keys.includes(key)) return;
+        const seen = kept.lines.map(({ position, seen }) => ({ position, index: seen?.diagrams.findIndex(({ at }) => at === place) ?? -1 }));
+        removed.current.set(key, { drawn: lines.filter(({ drawn }) => drawn?.drawing === place), seen: seen.filter(({ index }) => index !== -1) });
+      });
+      const back = keys.flatMap((key, at) => {
+        const was = removed.current.get(key);
+        removed.current.delete(key);
+        return was ? [{ ...was, at }] : [];
+      });
       const moved = lines.flatMap((line) => {
         if (!line.drawn || line.drawn.drawing === null) return [];
         const at = keys.indexOf(before[line.drawn.drawing] ?? -1);
@@ -83,15 +95,24 @@ export function useChatDrawing(desk: Desk | null, { lines, kept, userId, itemId 
         return [{ ...line, drawn: { ...line.drawn, drawing: at === -1 ? null : at, state: at === -1 && line.drawn.state === "open" ? ("not-used" as const) : line.drawn.state } }];
       });
       // The same for what the interviewer saw last. A line can't be in both, because this is on theirs and a drawing is on a reply.
-      const seen = movedSeen(kept.lines, (place) => (keys.includes(before[place] ?? -1) ? keys.indexOf(before[place]!) : null));
-      if (moved.length + seen.length > 0) kept.add([...moved, ...seen], true);
+      const seen = movedSeen(kept.lines, (place) => (keys.includes(before[place] ?? -1) ? keys.indexOf(before[place]!) : null)).map((line) => {
+        const at = (index: number) => back.find((one) => one.seen.some((was) => was.position === line.position && was.index === index))?.at;
+        return { ...line, seen: { ...line.seen!, diagrams: line.seen!.diagrams.map((one, index) => ({ ...one, at: at(index) ?? one.at })) } };
+      });
+      const again = back.flatMap(({ at, drawn }) =>
+        lines.flatMap((line) => {
+          const was = drawn.find(({ position }) => position === line.position)?.drawn;
+          return was && line.drawn ? [{ ...line, drawn: { ...line.drawn, drawing: at, state: was.state } }] : [];
+        }),
+      );
+      if (moved.length + seen.length + again.length > 0) kept.add([...moved, ...seen, ...again], true);
     };
   });
   const allKeys = keys.join(" ");
   useEffect(() => {
     const before = newestKeys.current;
     newestKeys.current = allKeys === "" ? [] : allKeys.split(" ").map(Number);
-    if (before.some((key) => !newestKeys.current.includes(key))) onKeys.current(before);
+    if (before.some((key, at) => newestKeys.current[at] !== key) || newestKeys.current.some((key) => removed.current.has(key))) onKeys.current(before);
   }, [allKeys]);
   if (!desk) return null;
   const at = Math.max(keys.indexOf(desk.open), 0);

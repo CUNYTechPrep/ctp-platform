@@ -2,8 +2,11 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
 import { readSignInLink } from "@/lib/auth/sign-in-link";
+import { linkStillWorks } from "@/lib/auth/verification";
+import { withDb } from "@/lib/db";
 
 import { ConfirmView } from "./confirm-view";
+import { LinkOverView } from "./link-over-view";
 
 export const metadata: Metadata = {
   title: "Finish signing in | CTP Engineering Platform",
@@ -17,5 +20,5 @@ export default async function ConfirmPage({ searchParams }: { searchParams: Prom
   const params = await searchParams;
   const link = readSignInLink((name) => params[name]);
   if (!link) redirect("/sign-in?error=INVALID_TOKEN");
-  return <ConfirmView link={link} />;
+  return (await withDb((db) => linkStillWorks(db, link.token))) ? <ConfirmView link={link} /> : <LinkOverView signIn={link.errorCallbackURL} />;
 }

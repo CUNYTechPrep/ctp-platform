@@ -2,10 +2,10 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
-import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
+import { toast } from "@/components/ui/sonner";
 import { Textarea } from "@/components/ui/textarea";
 import { MAX_PROMOTION_NOTE, type NoteToWrite, type PromotionNote } from "@/lib/badges/promotion-note";
 import { weeksInWords } from "@/lib/team-badges/board";
@@ -46,7 +46,7 @@ export function WriteNote({ userId, name, write, sent }: { userId: string; name:
   function startOver() {
     const [was, from] = [typed, base];
     setTyped(null);
-    toast(current.text === null ? "Back to the first version" : "Back to what's on their page", {
+    toast.success(current.text === null ? "Back to the first version" : "Back to what's on their page", {
       action: {
         label: "Undo",
         onClick: () => {

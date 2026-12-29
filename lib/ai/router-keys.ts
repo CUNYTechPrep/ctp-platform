@@ -18,7 +18,7 @@ import { MODELS, mayUse, type ModelName } from "./models";
 import { PLATFORM_KEY, platformKeyOf } from "./platform-key";
 import { writeAudits } from "../admin/write-audit";
 
-/** CODE is for Claude Code and nothing else. MODELS is for the router's other models. */
+/** CODE is for coding with an agent and nothing else. MODELS is for the router's other models. */
 export const KEY_KINDS = ["CODE", "MODELS"] as const;
 export type KeyKind = (typeof KEY_KINDS)[number];
 
@@ -96,7 +96,7 @@ export async function refusalFor(db: Pick<Db, "user">, userId: string, now = new
   return { ok: false, status: 409, message: "Only fellows, TAs, instructors and staff can have a key." };
 }
 
-export const ONLY_MODELS = { ok: false, status: 409, message: "Only a key for the models can be a team's. A key for Claude Code is for one person." } as const;
+export const ONLY_MODELS = { ok: false, status: 409, message: "Only a key for the models can be a team's. A key for coding is for one person." } as const;
 const MODELS_CHANGING = { ok: false, status: 409, message: "Someone is changing which models they may use right now. Try again in a minute." } as const;
 export const NO_TEAM = { ok: false, status: 404, message: "There's no such team." } as const;
 

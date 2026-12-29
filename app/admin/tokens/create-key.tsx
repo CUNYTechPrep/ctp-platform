@@ -27,7 +27,7 @@ const URL = "/api/admin/router-keys/create";
 type Made = { key: string; linked: boolean; recorded: boolean; /** Null for a person. */ team: KeyEnvironment | null; name: string; until: string | null; /** They picked a last day and the router didn't take it. */ noEnd: boolean };
 
 /** Makes a key for a person or a team and shows it once. It's only in this dialog, and gone when the dialog closes. */
-export function CreateKey({ people, now, checks = false, mixes = false, room = {} }: { /** One key can be for Claude Code and other models. */ mixes?: boolean; /** And teams. */ people: KeyHolder[]; now: Date; /** The router can say if one more key fits in what there is. */ checks?: boolean; /** What a new key of each kind can still take, in words. */ room?: Partial<Record<KeyKind, string>> }) {
+export function CreateKey({ people, now, checks = false, mixes = false, room = {} }: { /** One key can be for coding and other models. */ mixes?: boolean; /** And teams. */ people: KeyHolder[]; now: Date; /** The router can say if one more key fits in what there is. */ checks?: boolean; /** What a new key of each kind can still take, in words. */ room?: Partial<Record<KeyKind, string>> }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("");

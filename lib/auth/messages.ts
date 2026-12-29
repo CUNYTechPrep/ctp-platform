@@ -52,10 +52,10 @@ export function emailFailureRefusal(failure: MailFailure): EmailRefusal {
 const OTHER_MESSAGES: Record<string, string> = {
   rate_limited: RATE_LIMIT_MESSAGE,
   sign_in_busy: SIGN_IN_BUSY_MESSAGE,
-  INVALID_TOKEN: "This sign-in link is invalid or has already been used. Request a new one.",
+  INVALID_TOKEN: "This sign-in link was already used or is too old. Ask for a new one below.",
   invitation_ended:
     "That invitation link has ended or was already used. If you have an account, sign in below. If not, ask CTP staff for a new invitation.",
-  token_expired: "This sign-in link has expired. Request a new one.",
+  token_expired: "This sign-in link is too old. Ask for a new one below.",
 };
 
 /** Copy for an `error` query value, or null when the code is unknown (the page then shows a generic message). */

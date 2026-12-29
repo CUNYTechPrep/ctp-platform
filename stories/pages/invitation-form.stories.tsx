@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, waitFor, within } from "storybook/test";
 
+import { Toaster } from "../../components/ui/sonner";
 import { InvitationForm } from "../../app/admin/invitations/invitation-form";
 import { createFetchStub, jsonResponse } from "../../.storybook/mocks/fetch-stub";
 import { EVERY_STAFF_ACCESS } from "../../lib/permissions";
@@ -113,6 +114,38 @@ const pick = async (canvasElement: HTMLElement, role: string) => {
   await userEvent.click(await within(document.body).findByRole("option", { name: role }));
   await waitFor(() => expect(within(document.body).queryByRole("listbox")).toBeNull());
 };
+/** The role and what they teach are saved, and what they can do isn't. The window and the error both stay. */
+export const PartOfItWasSaved: Story = {
+  beforeEach: hasAccount.install,
+  render: (args) => (
+    <>
+      <InvitationForm {...args} />
+      <Toaster />
+    </>
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const screen = within(document.body);
+    await userEvent.type(canvas.getByLabelText("Email"), "alan@example.org");
+    await pick(canvasElement, "Staff");
+    await userEvent.click(canvas.getByRole("checkbox", { name: "Data science staff" }));
+    await userEvent.click(within(canvas.getByRole("group", { name: /TA/ })).getByRole("checkbox", { name: "Web dev" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Create invitation" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    hasAccount.spy.mockImplementation(async (url) => (String(url).endsWith("staff-access") ? jsonResponse({ message: "Try again in a moment." }, 500) : jsonResponse({ ok: true })));
+    await userEvent.type(dialog.getByRole("textbox"), "They run the data track now.");
+    await userEvent.click(dialog.getByRole("button", { name: "Add Staff" }));
+    const said = await dialog.findByRole("alert");
+    await expect(said).toHaveTextContent("Saved: the role, what they teach.");
+    await expect(said).toHaveTextContent("Not saved: what they can do as staff.");
+    await waitFor(() => expect(screen.getByText("Nothing was changed")).toBeVisible());
+    await expect(dialog.queryByRole("button", { name: "Add Staff" })).toBeNull();
+    await userEvent.click(dialog.getAllByRole("button", { name: "Close" })[0]!);
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await expect(canvas.getByLabelText("Email")).toHaveValue("");
+  },
+};
+
 const created = () => (create.spy.mock.calls as unknown as [string, RequestInit][]).map(([, init]) => JSON.parse(String(init.body)) as unknown);
 
 /** An invitation for staff says what they can do from the start. */
