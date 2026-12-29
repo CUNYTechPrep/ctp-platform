@@ -1,3 +1,4 @@
+import { GoesAlong } from "@/app/partner/models/goes-along";
 import { BackendTrouble } from "@/components/ctp/backend-trouble";
 import { EmptyState } from "@/components/ctp/empty-state";
 import { Badge } from "@/components/ui/badge";
@@ -11,10 +12,10 @@ import { AskChange, SetLimits, StopLost } from "./change-backend";
 const count = (value: number, one: string) => `${value} ${value === 1 ? one : `${one}s`}`;
 const most = (value: number | null) => (value === null ? "none" : inTokens(value));
 /** The same states in words for staff. */
-const ABOUT: Record<BroughtStatus, string> = { ...STATUS_WORDS, ready: "Fellows on the partner's teams can make a key for it.", no_models: "The partner hasn't picked any models yet.", needs_approval: "Look at the address. The fellows' prompts go there once you approve it.", off: "CTP turned it off, so nobody can use it.", deleting: "Nobody can use it anymore, but its key isn't deleted from the router yet.", deleted: "Its key is deleted." };
+const ABOUT: Record<BroughtStatus, string> = { ...STATUS_WORDS, ready: "Fellows on the partner's teams can make a key for it.", no_models: "The partner hasn't picked any models yet.", needs_approval: "Look at the address and what goes along with it. The fellows' prompts go there once you approve it, and nobody can use it until then.", off: "CTP turned it off, so nobody can use it.", deleting: "Nobody can use it anymore, but its key isn't deleted from the router yet.", deleted: "Its key is deleted." };
 
 function Backend({ backend }: { backend: StaffBackend }) {
-  const { short, name, owner, ownerLeft, waits, status, format, address, host, last4, models, limit, ownerLimit, keyLimit, ownerKeyLimit, used, keys, over } = backend;
+  const { short, name, owner, ownerLeft, waits, status, format, address, host, extras, setup, last4, models, limit, ownerLimit, keyLimit, ownerKeyLimit, used, keys, over } = backend;
   return (
     <Card>
       <CardHeader>
@@ -26,6 +27,9 @@ function Backend({ backend }: { backend: StaffBackend }) {
           <div><Badge variant={status === "ready" ? "secondary" : "outline"}>{status === "needs_approval" ? "Needs approval" : STATUS_WORDS[status].name}</Badge></div>
           <p>{ABOUT[status]}</p>
           <p className="break-all">Address: {address ?? host}</p>
+          {setup !== null && (status === "needs_approval" || extras.headers.length + extras.query.length > 0) && <GoesAlong extras={extras} />}
+          {status === "needs_approval" && setup === null && address === null && <p className="font-medium">This address can&apos;t be approved. Ask the partner to put in the key again, with an ordinary address.</p>}
+          {status === "needs_approval" && setup === null && address !== null && <p className="font-medium">The classroom router doesn&apos;t say what goes along with each request, so you can&apos;t approve it yet. It needs an update first.</p>}
           {ownerLeft && <p className="font-medium">The owner isn&apos;t an EPL partner here anymore. You can delete it, with its key.</p>}
           {waits && <p className="font-medium">CTP set limits for another backend of this partner. Set the limits here too, so the partner can pick models.</p>}
         </div>
@@ -46,7 +50,7 @@ function Backend({ backend }: { backend: StaffBackend }) {
           </ul>
         )}
         <div className="flex flex-wrap gap-2">
-          {status === "needs_approval" && <AskChange name={name} title={`Approve ${host}?`} body={`Whatever fellows write to these models goes to ${host}. Only approve it when you know whose it is.`} doIt="Approve" doing="Approving..." done={`${host} is approved`} why="optional" quiet button change={{ do: "approve", short, host }} />}
+          {status === "needs_approval" && setup !== null && <AskChange name={name} title={`Approve ${host}?`} body={<div className="grid gap-2"><p>Whatever fellows write to these models goes to this address. Only approve it when you know whose it is, and what each extra is for. You see their names, and nobody here sees their values.</p><p className="break-all">Address: {address ?? host}</p><GoesAlong extras={extras} /><p>If any of it changes, it waits for you again.</p></div>} doIt="Approve" doing="Approving..." done={`${host} is approved`} why="optional" quiet button change={{ do: "approve", short, host, setup }} />}
           {status !== "deleting" && <SetLimits short={short} name={name} all={limit} each={keyLimit} waits={waits} />}
           {status === "off" && <AskChange name={name} title={`Turn ${name} on?`} body="Every key for it works again, up to its limits." doIt="Turn on" doing="Turning it on..." done={`${name} is on`} why="optional" quiet button change={{ do: "state", short, on: true }} />}
           {status !== "off" && status !== "deleting" && <AskChange name={name} title={`Turn ${name} off?`} body={`${count(keys, "key")} for it ${keys === 1 ? "stops" : "stop"} working at once. You can turn it on again, and the partner can't.`} doIt="Turn off" doing="Turning it off..." done={`${name} is off`} why="needed" button change={{ do: "state", short, on: false }} />}
@@ -65,6 +69,7 @@ export function PartnerBackendsView({ page }: { page: StaffBackendsPage }) {
   const partners = page.backends.filter(({ ownerKind }) => ownerKind === "partner").sort((a, b) => waits(a) - waits(b) || a.name.localeCompare(b.name));
   return (
     <div className="grid min-w-0 gap-6">
+      {!page.ready && <p className="max-w-prose text-sm font-medium">The classroom router can't take new keys right now, because one of its settings is missing. The keys below still work.</p>}
       <BackendTrouble troubles={page.troubles} words={FOR_STAFF} hrefOf={(short) => `#backend-${short}`} />
       {page.lost > 0 && <StopLost keys={page.lost} />}
       {partners.length === 0 ? <EmptyState title="No partner connected a key yet" body="An EPL partner does that on their own page, under Your models." /> : (
