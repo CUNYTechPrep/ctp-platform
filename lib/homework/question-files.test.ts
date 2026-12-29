@@ -112,6 +112,37 @@ describe("mistakes that stop an import", () => {
   });
 });
 
+describe("an answer that would show in the text", () => {
+  const SECRET = "Forty-two";
+  const set = (...lines: string[]) => ["## Question 1", "What is it?", ...lines, "", "## Question 2", "Q", "- [x] a", "- [ ] b"].join("\n");
+  it.each([
+    ["a why that isn't bold", set("- [x] a", "- [ ] b", "", `Why: ${SECRET}`)],
+    ["a why with its colon outside", set("- [x] a", "- [ ] b", "", `**Why**: ${SECRET}`)],
+    ["a why under an option", set("- [x] a", "- [ ] b", `  **Why:** ${SECRET}`)],
+    ["a why in small letters", set(`why: ${SECRET}`, "- [x] a", "- [ ] b")],
+    ["an option with a space in front", set(` - [x] ${SECRET}`, "- [x] a", "- [ ] b")],
+    ["an option with a plus", set(`+ [x] ${SECRET}`, "- [x] a", "- [ ] b")],
+    ["an option with a number", set(`1. [ ] ${SECRET}`, "- [x] a", "- [ ] b")],
+    ["an option without a space", set(`- [x]${SECRET}`, "- [x] a", "- [ ] b")],
+    ["an option under an option", set("- [x] a", `  - [ ] ${SECRET}`, "- [ ] b")],
+    ["an answer that isn't bold", set(`Answer: ${SECRET}`, "- [x] a", "- [ ] b")],
+    ["the right answer in words", set(`_Correct answer:_ ${SECRET}`, "- [x] a", "- [ ] b")],
+    ["a heading with a small q", ["## Question 1", "Q", "- [x] a", "- [ ] b", "**Why:** x", "## question 2", SECRET].join("\n")],
+    ["a heading in the text", set(`### Question 7 ${SECRET}`, "- [x] a", "- [ ] b")],
+    ["a code block that never closes", set("```js", SECRET, "- [x] a", "- [ ] b")],
+    ["a code block on one line", set(`\`\`\`${SECRET}\`\`\``, "- [x] a", "- [ ] b")],
+  ])("%s stops the import, and isn't in what it says", (_, text) => {
+    const errors = errorsWith(text);
+    expect(errors.length).toBeGreaterThan(0);
+    expect(errors[0]).toMatch(/^Question \d /);
+    expect(errors.join()).not.toContain(SECRET);
+  });
+
+  it("lets ordinary text through", () => {
+    expect(errorsWith(set("Why does this print [ ] twice? The answer is one of these:", "", "```ts", "// Answer: ask", "- [x] not an option", "```", "", "See [x](https://example.com), and arr[ ] too.", "- [x] a", "  - more", "- [ ] b", "**Why:** Because. The answer: a."))).toEqual([]);
+  });
+});
+
 describe("answers", () => {
   const { questions, key } = read(example(MIXED)).questionSet!;
   const starter = (question: Question | undefined) => (question?.type === "code" ? question.starters.typescript!.code : "");
