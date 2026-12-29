@@ -89,7 +89,7 @@ export function ProfileEditor({ initial, publicId, updatedAt }: { initial: Profi
 
   return (
     <Form {...form}>
-      <form onSubmit={form.handleSubmit(onSubmit)} className="grid gap-6 md:grid-cols-2" noValidate>
+      <form onSubmit={form.handleSubmit(onSubmit)} className="grid grid-cols-1 gap-6 md:grid-cols-2" noValidate>
         {/* Fields are locked while a save is pending, so edits typed during it cannot be lost by the reset after the save. */}
         <fieldset disabled={form.formState.isSubmitting} className="contents">
         <FormField
@@ -227,11 +227,11 @@ export function ProfileEditor({ initial, publicId, updatedAt }: { initial: Profi
               <FormLabel>Who can see your profile</FormLabel>
               <Select onValueChange={field.onChange} value={field.value}>
                 <FormControl>
-                  <SelectTrigger className="w-full md:max-w-lg">
+                  <SelectTrigger className="h-auto min-h-9 w-full whitespace-normal text-left md:max-w-lg [&>span]:line-clamp-none">
                     <SelectValue placeholder="Choose who can see this profile" />
                   </SelectTrigger>
                 </FormControl>
-                <SelectContent>
+                <SelectContent className="max-w-[var(--radix-select-trigger-width)]">
                   {PROFILE_VISIBILITIES.map((option) => (
                     <SelectItem key={option} value={option}>
                       {VISIBILITY_LABELS[option]}

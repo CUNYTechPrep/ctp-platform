@@ -181,6 +181,19 @@ export const LeavingWithoutSaving: Story = {
   },
 };
 
+/** The longest choice wraps on a phone, so the form is never wider than the screen. */
+export const PublicOnAPhone: Story = {
+  tags: ["!design-system"],
+  args: { initial: { ...initial, visibility: "PUBLIC" } },
+  decorators: [(Story) => <div className="w-[310px]"><Story /></div>],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const picker = canvas.getByRole("combobox", { name: "Who can see your profile" });
+    await expect(picker).toHaveTextContent("Public: anyone, including visitors who are not signed in");
+    for (const part of [picker, canvas.getByLabelText("Name")]) await expect(part.getBoundingClientRect().width).toBeLessThanOrEqual(310);
+  },
+};
+
 /** Someone with badges, and someone without, like an EPL partner. */
 export const Intro: Story = {
   tags: ["!design-system"],
