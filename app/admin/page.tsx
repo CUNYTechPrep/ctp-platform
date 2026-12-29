@@ -1,10 +1,8 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { Activity, Award, ChartColumn, GraduationCap, Mail, ReceiptText, ScrollText, UserCog, Users, Wallet } from "lucide-react";
 
+import { AppLink } from "@/components/ctp/app-link";
 import { PageHeader } from "@/components/ctp/page-header";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { requirePermission } from "@/lib/auth/session";
 import { can } from "@/lib/permissions";
 import { canAny, COHORT_PEOPLE, INVITE_PERMISSIONS, TRACK_FELLOWS, TRACK_PEOPLE } from "@/lib/admin/scope";
@@ -96,25 +94,21 @@ export default async function AdminPage() {
   return (
     <div className="flex flex-col gap-8">
       <PageHeader title="Admin" description="Staff tools for the engineering platform." />
-      <div className="grid gap-6 md:grid-cols-2">
+      <ul className="max-w-3xl divide-y divide-border overflow-hidden rounded-xl border border-border bg-card text-card-foreground">
         {SECTIONS.filter(({ needs }) => (needs.length === 0 ? user.ownsBackend && !can(user, "tokens.view") : canAny(user, needs))).map((section) => (
-          <Card key={section.href}>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <section.icon aria-hidden="true" className="size-5 text-primary" />
-                {section.title}
-              </CardTitle>
-              <CardDescription>{section.body}</CardDescription>
-            </CardHeader>
-            <CardContent />
-            <CardFooter>
-              <Button asChild variant="secondary">
-                <Link href={section.href}>Open {section.title.toLowerCase()}</Link>
-              </Button>
-            </CardFooter>
-          </Card>
+          <li key={section.href} className="relative flex items-start gap-4 p-4 hover:bg-muted/60">
+            <section.icon aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-primary" />
+            <div className="min-w-0">
+              <h2 className="font-semibold">
+                <AppLink href={section.href} className="after:absolute after:inset-0 hover:underline hover:underline-offset-4">
+                  {section.title}
+                </AppLink>
+              </h2>
+              <p className="text-sm text-muted-foreground">{section.body}</p>
+            </div>
+          </li>
         ))}
-      </div>
+      </ul>
     </div>
   );
 }

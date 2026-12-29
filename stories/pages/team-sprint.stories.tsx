@@ -29,7 +29,7 @@ const sent = () => (post.spy.mock.calls as unknown as [string, RequestInit][]).m
 const meta = {
   title: "Pages/Team sprint",
   component: OwnSprintView,
-  args: { frame: { publicId: "5b0c6f0e-3d1a-4c57-9a52-0f6a2d7e8b11", pages, current: "/me/team" }, teams: [owls] },
+  args: { frame: { pages, current: "/me/team" }, teams: [owls] },
   parameters: { pathname: "/me/team/plan" },
   beforeEach: post.install,
   decorators: [(Story) => <><Story /><Toaster /></>],

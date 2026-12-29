@@ -24,7 +24,7 @@ const owls: OwnPlan = { id: "owls", name: "Night Owls", cohort: "C12, Spring", r
 const meta = {
   title: "Pages/Team plan",
   component: OwnPlanView,
-  args: { frame: { publicId: "5b0c6f0e-3d1a-4c57-9a52-0f6a2d7e8b11", pages, current: "/me/team" }, tab: "milestones", teams: [owls] },
+  args: { frame: { pages, current: "/me/team" }, tab: "milestones", teams: [owls] },
   parameters: { pathname: "/me/team/plan" },
 } satisfies Meta<typeof OwnPlanView>;
 

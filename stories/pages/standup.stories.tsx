@@ -37,7 +37,7 @@ const withNotes = (standup: TeamStandup): OwnPlan => ({ id: standup.id, name: st
 const meta = {
   title: "Pages/Standup",
   component: OwnPlanView,
-  args: { frame: { publicId: "5b0c6f0e-3d1a-4c57-9a52-0f6a2d7e8b11", pages, current: "/me/team" }, tab: "weeks", teams: [withNotes(owls)] },
+  args: { frame: { pages, current: "/me/team" }, tab: "weeks", teams: [withNotes(owls)] },
   parameters: { pathname: "/me/team/plan" },
   decorators: [
     (Story) => (
