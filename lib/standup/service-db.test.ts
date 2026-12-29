@@ -140,6 +140,23 @@ it("shows a track's teachers the last standup there was", async () => {
   expect([(await work(at(5, 18))).standup, (await work(at(5, 19))).standup]).toEqual([null, 3]);
 });
 
+it("shows a team without a section by the first class of its track", async () => {
+  const { id } = await db.section.create({ data: { cohortId, semesterId: SEMESTER, track: "WEB_DEV", name: "Tuesday", slug: "tuesday", classSessions: { create: [{ week: 3, startsAt: at(2) }] } } });
+  try {
+    const viewer = { userId: "teacher", places: [{ sectionId, sectionName: "Friday", sectionSlug: "friday", cohortId, semesterId: SEMESTER, track: "WEB_DEV" as const, role: "INSTRUCTOR" as const }] };
+    const work = async () => (await loadTeamWork(db, { id: "x", name: "x", semesterId: SEMESTER, track: "WEB_DEV" }, { viewer, section: null, week: null, now: at(3) })).teams[0]!;
+    // Tuesday had its class, and Friday's is still ahead.
+    expect(await work()).toMatchObject({ standup: null });
+    await db.team.update({ where: { id: teamId }, data: { sectionId: null } });
+    expect(await save("Ana", "Bo", "Search", { now: at(3) })).toEqual({ ok: true });
+    const team = await work();
+    expect(team.standup).toBe(3);
+    expect(team.people.find(({ name }) => name === "Bo")!.standup).toMatchObject({ note: { did: "Search", by: "Ana" } });
+  } finally {
+    await db.section.delete({ where: { id } });
+  }
+});
+
 it("puts a week's standup, role and GitHub work next to their own entry", async () => {
   await save("Ana", "Bo", "Search", { week: 4, now: at(12) });
   const place = { sectionId, sectionName: "Friday", sectionSlug: "friday", cohortId, semesterId: SEMESTER, track: "WEB_DEV" as const };
