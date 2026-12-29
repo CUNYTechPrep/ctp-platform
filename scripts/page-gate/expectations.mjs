@@ -240,7 +240,7 @@ export const PAGES = {
       { name: "a class that's confirmed", path: "/teaching/attendance/{class:friday 1}", matrix: ALL_COMBOS, expect: REVIEWERS_ONLY },
       { name: "a class to confirm", path: "/teaching/attendance/{class:friday 2}", matrix: ALL_COMBOS, expect: REVIEWERS_ONLY },
       { name: "a class to come", path: "/teaching/attendance/{class:friday 5}", expect: REVIEWERS_ONLY },
-      { name: "no such class", path: "/teaching/attendance/gate-nothing", expect: { ...REVIEWERS_ONLY, staff: status(404) } },
+      { name: "no such class", path: "/teaching/attendance/gate-nothing", /* Not an address that a class can have, so it says that before anyone signs in. */ expect: { ...REVIEWERS_ONLY, "signed-out": status(404), staff: status(404) } },
     ],
   },
   "/teaching/attendance/[id]/wheel": { variants: [{ name: "who's next", path: "/teaching/attendance/{class:friday 2}/wheel", matrix: ALL_COMBOS, expect: REVIEWERS_ONLY }] },
