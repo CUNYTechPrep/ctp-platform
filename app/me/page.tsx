@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 
+import Link from "next/link";
+
 import { MovedParts } from "@/components/ctp/moved-parts";
 import { teachesNow } from "@/lib/admin/managers";
 import { getCodeUse } from "@/lib/ai/classroom-router-usage";
@@ -11,6 +13,8 @@ import { avatarSrc } from "@/lib/avatars/keys";
 import { oldParts } from "@/lib/dashboard/pages";
 import { roleCards } from "@/lib/dashboard/role-cards";
 import { flaggedSections } from "@/lib/homework/share";
+import { readRuntimeEnv } from "@/lib/env";
+import { SAMPLE_PAGE, samplesOn } from "@/lib/staging/samples";
 import { teamsOf } from "@/lib/teams/service";
 
 import { DashboardFrame } from "./dashboard-frame";
@@ -32,6 +36,7 @@ export default async function DashboardPage() {
     ]);
     return { teams, backendNotices, flagged, manages: manages.length > 0 };
   });
+  const canBeSomeoneElse = samplesOn(await readRuntimeEnv()) && user.roles.includes("FELLOW") && !user.dropped;
   return (
     <DashboardFrame {...frame}>
       <MovedParts parts={oldParts(frame.pages)} />
@@ -44,6 +49,7 @@ export default async function DashboardPage() {
         cards={roleCards(user.roles, viewer, flagged, manages)}
         {...data}
       />
+      {canBeSomeoneElse && <p className="text-sm">This is staging. To build or test what staff see, <Link href={SAMPLE_PAGE} className="text-link underline underline-offset-4">be a made-up person</Link>.</p>}
     </DashboardFrame>
   );
 }

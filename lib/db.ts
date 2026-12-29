@@ -27,6 +27,7 @@ import { PrismaNeon } from "@prisma/adapter-neon";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "../generated/prisma/client";
 import { PROTECTED_FIELDS } from "../generated/protected-fields";
+import { readRuntimeEnv } from "./env";
 
 export type AdapterKind = "neon" | "pg";
 
@@ -71,19 +72,9 @@ export type Tx = Omit<Db, "$connect" | "$disconnect" | "$on" | "$use" | "$extend
 
 /** Returns DATABASE_URL from the Worker env when running in workerd, else from process.env. */
 export async function resolveDatabaseUrl(): Promise<string> {
-  let fromWorker: unknown;
-  try {
-    const workers: { env?: unknown } = await import("cloudflare:workers");
-    fromWorker = (workers.env as Record<string, unknown> | undefined)?.DATABASE_URL;
-  } catch {
-    // Not running under workerd (Node scripts and tests).
-  }
-  const url =
-    typeof fromWorker === "string" && fromWorker !== ""
-      ? fromWorker
-      : typeof process !== "undefined"
-        ? process.env.DATABASE_URL
-        : undefined;
+  // A made-up person on staging has a database of their own, so this goes through readRuntimeEnv() too.
+  const fromWorker = (await readRuntimeEnv()).DATABASE_URL;
+  const url = typeof fromWorker === "string" && fromWorker !== "" ? fromWorker : typeof process !== "undefined" ? process.env.DATABASE_URL : undefined;
   if (!url) {
     throw new Error("DATABASE_URL is not set");
   }

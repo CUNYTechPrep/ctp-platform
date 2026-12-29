@@ -295,7 +295,7 @@ Fellows, TAs and instructors sign in with GitHub, which needs an OAuth app. So
 `pnpm local` ([local.md](local.md)) shows four made-up people on the sign-in page and on `/` when signed out, and
 `POST /api/dev/sign-in` signs you in as one of them.
 
-It can't be on for staging or production. `localSignInOn` in
+It can't be on for a deployed Worker. `localSignInOn` in
 `lib/auth/local-sign-in.ts` needs all of these, and the route answers 404 without them:
 
 - `LOCAL_SIGN_IN` is 1. Only `pnpm local` sets it, for that run.
@@ -305,6 +305,20 @@ It can't be on for staging or production. `localSignInOn` in
   production have those.
 
 The page-error gate checks the 404 in every build.
+
+### On staging, for fellows
+
+So fellows can build and test what staff see, a fellow who's signed in to staging can be one of the same made-up people for 8 hours, an Admin and an instructor
+included. The link is on their dashboard, and `/staging/people` has the list.
+
+- **Nobody real is in there.** Staging's own database has the names and emails of whoever signed in to try it. So the whole request of a made-up person goes to a second
+  database, `<name>_samples`, with only the seed's people. The switch is in `readRuntimeEnv()` and `withDb()`, so no page has to think of it
+- **Nothing goes out.** Their settings are a short list in `samplesEnv` (`lib/staging/samples.ts`): no email, Slack, router, AI, GitHub or file storage. A new setting isn't in it
+  until someone adds it, so think about who it reaches first
+- **Only fellows.** The route checks their own session each time they pick someone. Their own session stays as it was, and **Be yourself again** or signing out brings it back
+- **Never on production.** `samplesOn` needs the name of the staging Worker, its address, and `SAMPLE_PEOPLE`, which is in `wrangler.jsonc` for staging alone. A test checks that
+- Fellows share this copy, so one can see what another typed. The deploy to staging migrates it and seeds it again (`pnpm db:samples`)
+- Never read settings from `cloudflare:workers` or `process.env` yourself, and don't keep an answer in memory for the next request without saying whose settings it came from
 
 ## Where signing in ends
 

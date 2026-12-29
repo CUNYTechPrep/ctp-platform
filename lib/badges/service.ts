@@ -97,12 +97,14 @@ const holders = (manager: Manager, taught: boolean) =>
     AND: taught ? [{ cohortMemberships: { some: { role: "FELLOW", droppedAt: null, OR: manager.teaches.map(({ cohortId, semesterId, track }) => ({ cohortId, tracks: { some: { semesterId, track } } })) } } }] : [],
   }) satisfies Prisma.UserWhereInput;
 
-function filtered({ filters: { q, section, missing } = {}, manager, taught = false }: Asking, standings: Standings, now: Date): Prisma.UserWhereInput {
-  const inSection = [...standings.of].filter(([, one]) => (!section || one.section.id === section) && (!missing || countEntries(one.weeks, now).missing > 0)).map(([id]) => id);
+function filtered({ filters: { q, section, missing, ready } = {}, manager, taught = false }: Asking, standings: Standings, now: Date): Prisma.UserWhereInput {
+  const inSection = [...standings.of].filter(([, one]) => (!section || one.section.id === section) && (!missing || countEntries(one.weeks, now).missing > 0) && (!ready || one.ready)).map(([id]) => id);
   return {
     AND: [
       holders(manager, taught),
-      ...(section || missing ? [{ id: { in: inSection } }] : []),
+      ...(section || missing || ready ? [{ id: { in: inSection } }] : []),
+      // Someone who isn't a fellow anymore can't move up.
+      ...(ready ? [{ ...hasRole("FELLOW"), status: "ACTIVE" as const }] : []),
       ...(q ? [{ OR: [{ name: { contains: q, mode: "insensitive" as const } }, { githubLogin: { contains: q, mode: "insensitive" as const } }] }] : []),
     ],
   };
@@ -135,10 +137,10 @@ export type BadgeHolder = ReturnType<typeof toHolder>;
 export async function listBadgeHolders(db: Db, { page: asked = 1, ...asking }: Asking & { page?: number }) {
   const { manager, now = new Date() } = asking;
   const page = Math.max(1, asked);
-  const standings = await loadStandings(db, manager, now);
+  const standings = await loadStandings(db, manager, now, asking.filters?.ready);
   const where = filtered(asking, standings, now);
   const [total, rows] = await Promise.all([db.user.count({ where }), db.user.findMany({ where, orderBy: BY_NAME, skip: (page - 1) * BADGES_PAGE_SIZE, take: BADGES_PAGE_SIZE, select: HOLDER })]);
-  return { total, page, sections: standings.sections, rows: rows.map((row) => toHolder(row, manager, standings, now)) };
+  return { total, page, sections: standings.sections, sprints: standings.sprints, rows: rows.map((row) => toHolder(row, manager, standings, now)) };
 }
 
 type Neighbour = { id: string; name: string } | null;
@@ -149,19 +151,20 @@ export async function loadBadgeHolder(db: Db, userId: string, asking: Asking): P
   const { manager, taught = false, now = new Date() } = asking;
   const row = await db.user.findFirst({ where: { AND: [holders(manager, taught), { id: userId, status: { not: "CLOSED" } }] }, select: HOLDER });
   if (!row) return null;
-  const standings = await loadStandings(db, manager, now);
+  const standings = await loadStandings(db, manager, now, asking.filters?.ready);
   const person = toHolder(row, manager, standings, now);
   if (!person.mine) return null;
   const place = standings.of.get(userId)?.place;
   const [semesters, homework, list] = await Promise.all([
     loadEntrySemesters(db, manager, person, now),
     place ? loadWeeks(db, place, userId, now) : [],
-    db.user.findMany({ where: { AND: [filtered(asking, standings, now), { status: { not: "CLOSED" } }] }, orderBy: BY_NAME, select: HOLDER }),
+    db.user.findMany({ where: { AND: [{ OR: [filtered(asking, standings, now), { id: userId }] }, { status: { not: "CLOSED" } }] }, orderBy: BY_NAME, select: HOLDER }),
   ]);
+  // They stay in their place here once they're off the list, like after they moved up, so "Next" goes on.
   const others = list.filter((one) => one.id === userId || toHolder(one, manager, standings, now).mine);
   const at = others.findIndex(({ id }) => id === userId);
   const neighbour = (index: number): Neighbour => {
-    const one = at === -1 ? undefined : others[index];
+    const one = others[index];
     return one ? { id: one.id, name: one.name.trim() || one.githubLogin || NO_NAME } : null;
   };
   const here = semesters.filter(({ semesterId }) => semesterId === place?.semesterId);
