@@ -203,6 +203,47 @@ export const SomeoneElseChangedIt: Story = {
   },
 };
 
+function GetsANote(args: ComponentProps<typeof StandupView>) {
+  const [mine, setMine] = useState<typeof note | null>(null);
+  return (
+    <>
+      <Button onClick={() => setMine(note)}>Load again</Button>
+      <StandupView {...args} teams={[{ ...owls, people: owls.people.map((person) => (person.you ? { ...person, note: mine } : person)) }]} />
+    </>
+  );
+}
+
+/** The team writes something about them while they type their own version. Their boxes stay open, with their words. */
+export const KeepsTheirOwnBoxes: Story = {
+  render: (args) => <GetsANote {...args} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.type(canvas.getByRole("textbox", { name: "Did about you" }), "Drew the tables, and wrote down why.");
+    await userEvent.click(canvas.getByRole("button", { name: "Load again" }));
+    await expect(await canvas.findByText("Both stay, and yours is first.")).toBeVisible();
+    await expect(canvas.getByText("Waits for a list of buildings.")).toBeVisible();
+    await expect(canvas.getByRole("textbox", { name: "Did about you" })).toHaveValue("Drew the tables, and wrote down why.");
+  },
+};
+
+/** The page has what they saved before the answer comes. That's their own version, so there's nothing to pick. */
+export const ThePageIsFaster: Story = {
+  render: (args) => <LoadsAgain {...args} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    let answer = () => {};
+    put.spy.mockImplementation(() => new Promise((resolve) => (answer = () => resolve(jsonResponse({ ok: true })))));
+    const did = canvas.getByRole("textbox", { name: "Did about Ben Cole" });
+    await userEvent.clear(did);
+    await userEvent.type(did, "Drew the tables with Cy.");
+    await userEvent.click(within(canvas.getByRole("form", { name: "Standup note about Ben Cole" })).getByRole("button", { name: /^Save/ }));
+    await userEvent.click(canvas.getByRole("button", { name: "Load again" }));
+    answer();
+    await expect(await canvas.findByText("Saved")).toBeVisible();
+    await expect(canvas.queryByText(/changed this too/)).toBeNull();
+  },
+};
+
 /** Boxes that nobody typed in just show the newest. */
 export const ShowsTheNewest: Story = {
   render: (args) => <LoadsAgain {...args} />,

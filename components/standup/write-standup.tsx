@@ -16,7 +16,7 @@ const sameWords = (one: StandupText, other: StandupText) => BOXES.every(({ id })
  * The three boxes about one person. Emptying all of them takes the note away. When a newer version comes in from someone else, the words
  * they typed here stay, and they pick one.
  */
-export function WriteStandup({ teamId, week, member, about, saved, standIn }: { teamId: string; week: number; member: string; /** For whoever can't see whose boxes these are: a name, or "you". */ about: string; saved: StandupNote | null; standIn: boolean }) {
+export function WriteStandup({ teamId, week, member, about, saved, standIn, onType }: { teamId: string; week: number; member: string; /** For whoever can't see whose boxes these are: a name, or "you". */ about: string; saved: StandupNote | null; standIn: boolean; /** So whoever shows the boxes can keep them there. */ onType?: () => void }) {
   const router = useRouter();
   const id = useId();
   const [text, setText] = useState<StandupText>(() => wordsOf(saved));
@@ -30,8 +30,8 @@ export function WriteStandup({ teamId, week, member, about, saved, standIn }: { 
   const same = sameWords(text, there);
   if (last?.at !== saved?.at) {
     setLast(saved);
-    // It's what they just saved here, or they typed nothing since the last one.
-    if (same || sameWords(wordsOf(saved), there)) {
+    // It's what they just saved here, also when the page has it before the answer comes, or they typed nothing since the last one.
+    if (same || sameWords(wordsOf(saved), there) || sameWords(wordsOf(saved), text)) {
       setBase(saved);
       setKept(null);
       if (same) setText(wordsOf(saved));
@@ -80,7 +80,17 @@ export function WriteStandup({ teamId, week, member, about, saved, standIn }: { 
               {box.name}
               <span className="sr-only"> about {about}</span>
             </Label>
-            <Textarea id={`${id}-${box.id}`} rows={2} maxLength={MAX_STANDUP} value={text[box.id]} readOnly={saving} onChange={(event) => setText({ ...text, [box.id]: event.target.value })} />
+            <Textarea
+              id={`${id}-${box.id}`}
+              rows={2}
+              maxLength={MAX_STANDUP}
+              value={text[box.id]}
+              readOnly={saving}
+              onChange={(event) => {
+                setText({ ...text, [box.id]: event.target.value });
+                onType?.();
+              }}
+            />
           </div>
         ))}
       </div>
@@ -104,6 +114,7 @@ export function WriteStandup({ teamId, week, member, about, saved, standIn }: { 
               type="button"
               variant="outline"
               size="sm"
+              disabled={saving}
               onClick={() => {
                 setBase(saved);
                 setKept(null);
@@ -115,6 +126,7 @@ export function WriteStandup({ teamId, week, member, about, saved, standIn }: { 
               type="button"
               variant="outline"
               size="sm"
+              disabled={saving}
               onClick={() => {
                 setBase(saved);
                 setKept(null);
