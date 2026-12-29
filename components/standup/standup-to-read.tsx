@@ -22,17 +22,17 @@ function Version({ note, by }: { note: StandupNote; /** Who wrote it. */ by: str
 }
 
 /** What someone said at one standup, and who wrote it down. With two versions, their own is first. */
-export function StandupToRead({ standup: { note, own }, name }: { standup: Standup; /** Whose it is: "you" for their own page. */ name: string }) {
+export function StandupToRead({ standup: { note, own }, name }: { standup: Standup; /** Whose it is. Null on their own page. */ name: string | null }) {
   if (!note && !own) return <p className="text-muted-foreground">Not filled in</p>;
   return (
     <div className="grid gap-3">
-      {own && <Version note={own} by={name === "you" ? "You" : name} />}
+      {own && <Version note={own} by={name ?? "You"} />}
       {note && <Version note={note} by={note.by ?? "Someone on the team"} />}
     </div>
   );
 }
 
-const Sprint = ({ sprint: { sprint, weeks, notes }, name }: { sprint: SprintStandups; name: string }) => (
+const Sprint = ({ sprint: { sprint, weeks, notes }, name }: { sprint: SprintStandups; name: string | null }) => (
   <section aria-label={sprint === 0 ? "Before Sprint 1" : `Sprint ${sprint}`} className="grid gap-1">
     <h3 className="font-heading text-lg font-semibold">{sprint === 0 ? "Before Sprint 1" : `Sprint ${sprint}, ${weeksInWords(weeks)}`}</h3>
     <ul className="divide-y divide-border">
@@ -44,7 +44,7 @@ const Sprint = ({ sprint: { sprint, weeks, notes }, name }: { sprint: SprintStan
           </p>
           <div className="grid min-w-0 content-start gap-1">
             <StandupToRead standup={standup} name={name} />
-            {name === "you" && standup.open && (
+            {name === null && standup.open && (
               <p className="text-sm">
                 <Link href={`/me/team/standup?week=${standup.week}`} className="text-link underline underline-offset-4">
                   {standup.own ? "Change your version" : "Write your own version"}
@@ -60,7 +60,7 @@ const Sprint = ({ sprint: { sprint, weeks, notes }, name }: { sprint: SprintStan
 );
 
 /** Someone's standups, with a way to write about each week on their own page: the newest sprint, and the ones before it folded away. */
-export function StandupsBySprint({ sprints: [newest, ...older], name }: { sprints: SprintStandups[]; name: string }) {
+export function StandupsBySprint({ sprints: [newest, ...older], name }: { sprints: SprintStandups[]; /** Null on their own page. */ name: string | null }) {
   if (!newest) return null;
   return (
     <>

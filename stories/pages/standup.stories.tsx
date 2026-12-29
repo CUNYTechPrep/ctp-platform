@@ -1,10 +1,12 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { useState, type ComponentProps } from "react";
 import { toast } from "sonner";
 import { expect, userEvent, waitFor, within } from "storybook/test";
 
 import { createFetchStub, jsonResponse } from "../../.storybook/mocks/fetch-stub";
 import { routerMock } from "../../.storybook/mocks/next-navigation";
 import { StandupView } from "../../app/me/team/standup/standup-view";
+import { Button } from "../../components/ui/button";
 import { Toaster } from "../../components/ui/sonner";
 import type { DashboardPages } from "../../lib/dashboard/pages";
 import type { TeamStandup } from "../../lib/standup/service";
@@ -153,6 +155,62 @@ export const StaysWhileTheyWrite: Story = {
     await expect(canvas.getByRole("textbox", { name: "Did about you" })).toHaveValue("Search");
     await expect(routerMock.refresh).not.toHaveBeenCalled();
     await expect(window.location.search).toBe("?week=6");
+  },
+};
+
+/** Two teams can be on different weeks, so the address keeps the one of each. */
+export const StaysOnEachTeamsWeek: Story = {
+  args: { teams: [{ ...owls, opens: { ...opens, wait: 1500 } }, { ...owls, id: "foxes", name: "Foxes", weeks: [5, 4, 3], week: 5, people: owls.people.map((person) => ({ ...person, member: `fox-${person.member}` })) }] },
+  beforeEach: StaysWhileTheyWrite.beforeEach,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getAllByRole("button", { name: "Write your own version" })[1]!);
+    await userEvent.type(canvas.getByRole("textbox", { name: "Did about you" }), "Search");
+    await canvas.findByRole("link", { name: "open Week 7" }, { timeout: 5000 });
+    await expect(window.location.search).toBe("?on=owls.6&on=foxes.5");
+  },
+};
+
+const LATER = "2027-03-05T20:20:00.000Z";
+const withBen = (ben: TeamStandup["people"][number]["note"]): TeamStandup => ({ ...owls, tpm: { name: "Maya Okafor", you: true }, people: owls.people.map((person) => (person.member === "ben" ? { ...person, note: ben } : person)) });
+function LoadsAgain(args: ComponentProps<typeof StandupView>) {
+  const [teams, setTeams] = useState([withBen(note)]);
+  return (
+    <>
+      <Button onClick={() => setTeams([withBen({ ...note, did: "Drew the tables with Cy.", at: LATER, by: "Cy Patel" })])}>Load again</Button>
+      <StandupView {...args} teams={teams} />
+    </>
+  );
+}
+
+/** Someone else saved a newer version while they typed. Their words stay until they pick one, and nothing goes over the newer one by mistake. */
+export const SomeoneElseChangedIt: Story = {
+  render: (args) => <LoadsAgain {...args} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const form = within(canvas.getByRole("form", { name: "Standup note about Ben Cole" }));
+    const did = form.getByRole("textbox", { name: "Did about Ben Cole" });
+    await userEvent.type(did, " Twice.");
+    await userEvent.click(canvas.getByRole("button", { name: "Load again" }));
+    await expect(await form.findByText(/^Cy Patel changed this too/)).toBeVisible();
+    await expect(form.getByText("Drew the tables with Cy.")).toBeVisible();
+    await expect(did).toHaveValue("Drew the tables. Twice.");
+    await expect(form.getByRole("button", { name: /^Save/ })).toBeDisabled();
+    await userEvent.click(form.getByRole("button", { name: "Keep what I typed" }));
+    await userEvent.click(form.getByRole("button", { name: /^Save/ }));
+    await waitFor(() => expect(put.spy).toHaveBeenCalledOnce());
+    await expect(sent()).toMatchObject({ did: "Drew the tables. Twice.", seen: LATER });
+  },
+};
+
+/** Boxes that nobody typed in just show the newest. */
+export const ShowsTheNewest: Story = {
+  render: (args) => <LoadsAgain {...args} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Load again" }));
+    await waitFor(() => expect(canvas.getByRole("textbox", { name: "Did about Ben Cole" })).toHaveValue("Drew the tables with Cy."));
+    await expect(canvas.queryByText(/changed this too/)).toBeNull();
   },
 };
 
