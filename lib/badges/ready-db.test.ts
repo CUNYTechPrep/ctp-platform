@@ -174,6 +174,20 @@ it("writes the note for the sprint whose demo came last", async () => {
   await db.promotionNote.deleteMany({ where: { userId: ids.Ana! } });
 });
 
+it("sends the note after a demo in the section they were in before", async () => {
+  // Tuesday had its demo of Week 6 already, and Friday's is a day later.
+  await db.classSession.updateMany({ where: { sectionId: friday, week: 6 }, data: { startsAt: day(6, 24) } });
+  const { id } = await db.classSession.findFirstOrThrow({ where: { sectionId: tuesday, week: 6 }, select: { id: true } });
+  const semesterId = (await open("Ana"))!.write!.semesterId;
+  const send = () => sendNote(db, { actorId: ids.Teacher!, userId: ids.Ana!, semesterId, sprint: 2, text: "Good demo.", seen: null }, day(6, 1));
+  expect(await send()).toMatchObject({ ok: false, status: 409 });
+  await db.classSession.update({ where: { id }, data: { confirmedAt: day(6, 0.5), marks: { create: { userId: ids.Ana!, state: "HERE" } } } });
+  expect(await send()).toMatchObject({ ok: true });
+  await db.promotionNote.deleteMany({ where: { userId: ids.Ana! } });
+  await db.classSession.update({ where: { id }, data: { confirmedAt: null, marks: { deleteMany: {} } } });
+  await db.classSession.updateMany({ where: { sectionId: friday, week: 6 }, data: { startsAt: day(6) } });
+});
+
 it("says what nobody has read, and leaves what's needed out of the note until then", async () => {
   expect((await open("Ana"))!.write!.draft).toContain("Still needed for FE2");
   const entry = { userId: ids.Ana!, item: { kind: "ENTRY" as const, week: 4 } };
@@ -197,6 +211,11 @@ it("asks only whoever teaches them to check in", async () => {
   // By name, whatever the reason.
   expect(rows.map(({ name }) => name.split(" ")[0])).toEqual(rows.map(({ name }) => name.split(" ")[0]).sort());
   expect(rows.find(({ id }) => id === ids.Cy)?.checkIns).toHaveLength(2);
+  // Previous and Next go through the same list.
+  const at = rows.findIndex(({ id }) => id === ids.Cy);
+  const cy = await loadBadgeHolder(db, ids.Cy!, { manager: teacher, taught: true, now, filters: { q: RUN, check: true } });
+  expect([cy?.previous?.id, cy?.next?.id]).toEqual([rows[at - 1]?.id, rows[at + 1]?.id]);
+  expect(rows.length).toBeGreaterThan(1);
 });
 
 it("has nobody who was dropped, or isn't a fellow anymore", async () => {

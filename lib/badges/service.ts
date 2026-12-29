@@ -166,7 +166,7 @@ export async function loadBadgeHolder(db: Db, userId: string, asking: Asking): P
   const { manager, taught = false, now = new Date() } = asking;
   const row = await db.user.findFirst({ where: { AND: [holders(manager, taught), { id: userId, status: { not: "CLOSED" } }] }, select: HOLDER });
   if (!row) return null;
-  const standings = await loadStandings(db, manager, now, asking.filters?.ready);
+  const standings = await loadStandings(db, manager, now, asking.filters?.ready || asking.filters?.check);
   const person = toHolder(row, manager, standings, now);
   if (!person.mine) return null;
   const standing = standings.of.get(userId);
