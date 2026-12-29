@@ -53,6 +53,18 @@ describe("what a protected file goes by", () => {
     expect(problems({ ...files, "lib/auth/b.ts": 'import type { x } from "../events";' })).toEqual([]);
   });
 
+  it("is also what the files it loads with a glob ask for", () => {
+    const files = (glob) => ({ "lib/auth/b.ts": `const FILES = import.meta.glob<File>(${glob});`, "dashboards/events.tsx": ASK });
+    const found = [`dashboards/events.tsx:2 uses a_flag for lib/auth/b.ts, ${NOT_LOCKED}`];
+    for (const glob of ['"/dashboards/*.tsx", { eager: true, import: "default" }', '["/dashboards/*.tsx"]', '"../../dashboards/*.tsx"', '"/dashboards/*.tsx", options', '"/dashboards/*.tsx", { query: "?raw", ...options }']) expect(problems(files(glob))).toEqual(found);
+    expect(problems(files('"/dashboards/*.tsx"'), ["a_flag"])).toEqual([]);
+    expect(problems({ ...files('"/dashboards/*.tsx"'), "dashboards/events.tsx": 'import { x } from "../lib/events/a";', "lib/events/a.ts": ASK })).toHaveLength(1);
+  });
+
+  it("isn't what a glob only reads, or doesn't match", () => {
+    for (const glob of ['"/dashboards/*.tsx", { query: "?raw", import: "default" }', '"/dashboards/*.md"']) expect(problems({ "lib/auth/b.ts": `import.meta.glob(${glob});`, "dashboards/events.tsx": ASK })).toEqual([]);
+  });
+
   it("is never an experiment", () => {
     const code = 'import { getAssignment } from "@/lib/experiments/assign";';
     expect(problems({ "app/events/page.tsx": code })).toEqual([]);

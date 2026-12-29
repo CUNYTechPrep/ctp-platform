@@ -82,6 +82,7 @@ has traces, which show the slow step ([observability.md](observability.md#where-
 - **Count, and don't show who.** With `read.db`, use `count` or `groupBy`. A protected field needs a review ([protected-code.md](protected-code.md))
 - **Load everything in `load` or `view`.** The database is closed after it, so a component in a view can't read more
 - **A card that fails or takes over 12 seconds says so in its place.** The others stay, and the log has `dashboard.card.failed`
+- **A feature flag that your file asks for is a locked one,** because the dashboard is protected code. Add its name to the list in the same PR ([experiments.md](experiments.md#locked-flags))
 - **A new page or a new problem is counted by itself.** For something else, add a [product event](events.md)
 
 ## Sample data

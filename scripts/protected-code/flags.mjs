@@ -24,8 +24,15 @@ function globHas(pattern, from, path) {
   return new RegExp(`^${source}$`).test(path);
 }
 
+/** Whether a glob only takes the text or the address of its files, so none of them runs. */
+function onlyContent(ts, options) {
+  // A spread could change what's written out.
+  if (!options || !ts.isObjectLiteralExpression(options) || options.properties.some(ts.isSpreadAssignment)) return false;
+  return options.properties.some((one) => ts.isPropertyAssignment(one) && one.name.getText().replace(/["']/g, "") === "query" && ts.isStringLiteralLike(one.initializer) && /^\?(raw|url)$/.test(one.initializer.text));
+}
+
 /** One file: the flags it asks for, the files it imports, and what would hide a flag. */
-function readFile(ts, path, text, resolve) {
+function readFile(ts, path, text, resolve, paths) {
   const source = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true, path.endsWith("x") ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
   const found = { asks: [], imports: new Set(), hides: [], assigns: null };
   const names = new Set();
@@ -73,6 +80,8 @@ function readFile(ts, path, text, resolve) {
       if (called.getText(source).replace(/\s|<.*$/gs, "") === "import.meta.glob") {
         const patterns = node.arguments[0] && ts.isArrayLiteralExpression(node.arguments[0]) ? [...node.arguments[0].elements] : [node.arguments[0]];
         if (patterns.some((one) => !one || !ts.isStringLiteralLike(one) || (!one.text.startsWith("!") && FLAG_FILES.some((file) => globHas(one.text, path, file))))) whole(node);
+        // Like an import of each file it matches, also one that's added later. What a "!" leaves out still counts.
+        else if (!onlyContent(ts, node.arguments[1])) for (const { text: pattern } of patterns) if (!pattern.startsWith("!")) for (const to of paths) if (globHas(pattern, path, to)) found.imports.add(to);
       }
     }
     // Any other way to get at require, like createRequire(import.meta.url).
@@ -99,7 +108,7 @@ function readFile(ts, path, text, resolve) {
 /** What's wrong, in words. `files` is all of the platform's own code, not only the protected part. */
 export function flagProblems(ts, files, owners, locked) {
   const resolve = resolver(files);
-  const read = new Map([...files].map(([path, text]) => [path, readFile(ts, path, text, resolve)]));
+  const read = new Map([...files].map(([path, text]) => [path, readFile(ts, path, text, resolve, [...files.keys()])]));
   const problems = new Set([...read].flatMap(([path, { hides }]) => hides.map(({ line, why }) => `${path}:${line} ${why}`)));
   const reached = new Map();
   for (const path of read.keys()) {
