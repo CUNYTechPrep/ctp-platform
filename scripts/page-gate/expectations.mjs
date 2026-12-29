@@ -384,6 +384,7 @@ export const PAGES = {
     variants: [
       { name: "help, start", path: "/docs", matrix: ALL_COMBOS, expect: SIGNED_IN_ONLY },
       { name: "help, with demos", path: "/docs/interview-problems", matrix: ALL_COMBOS, expect: SIGNED_IN_ONLY },
+      { name: "help, the levels", path: "/docs/levels", matrix: ["desktop-light", "mobile-dark"], expect: SIGNED_IN_ONLY },
       { name: "help, drawing", path: "/docs/drawings", matrix: ["desktop-dark", "mobile-light"], expect: SIGNED_IN_ONLY },
       // For TAs, but a link to it opens for a fellow too. The menu is what leaves it out.
       { name: "help, for TAs", path: "/docs/who-turned-in-what", matrix: ["desktop-light", "mobile-dark"], expect: SIGNED_IN_ONLY },
