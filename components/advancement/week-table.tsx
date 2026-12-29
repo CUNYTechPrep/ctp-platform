@@ -131,7 +131,7 @@ export function WeekTable({ weeks, classes = [] }: { weeks: WeekCount[]; /** Wit
         </table>
       </div>
       {note && <p>{note}</p>}
-      <p className="text-sm text-muted-foreground">Pull requests, reviews and issues aren&apos;t here, because the platform doesn&apos;t collect them from GitHub yet.</p>
+      <p className="text-sm text-muted-foreground">Pull requests, reviews and issues aren&apos;t counted here.</p>
     </div>
   );
 }

@@ -50,8 +50,8 @@ closes an issue (`lib/github/pull-checks.ts`). For someone else's it says whethe
 
 ## Role badges
 
-`lib/team-badges/role-checks.ts` has the rules, and `/me/team/roles/devops` and its neighbors show them. The fellow who the team picked for the sprint gets the
-badge when the sprint is over and all of it held.
+`lib/team-badges/role-checks.ts` has the rules, and `/me/team/roles/devops` and its neighbors show them. For the fellow who
+the team picked, the platform counts whether all of it held once the sprint is over. Staff and instructors give the badge ([record](adr/2026-12-29-staff-give-role-badges.md)).
 
 | Badge | What holds |
 | --- | --- |
@@ -60,7 +60,7 @@ badge when the sprint is over and all of it held.
 | Security | A CodeQL run on main in the sprint, and no open alerts when each week's class starts |
 | Platform | They reviewed at least one pull request that touches shared code, and every one of their team's before it merged. Nothing they approved in the sprint was reverted in it |
 
-- **The pick has to be from before the sprint's last class.** An empty role can still be filled after it, and that earns nothing (`team_roles.pickedAt`)
+- **The pick has to be from before the sprint's last class.** An empty role can still be filled after it, and that isn't counted (`team_roles.pickedAt`)
 - **A sprint** goes from the last class of the one before to its own last class
 - **Every workflow counts by its newest run** on main. Runs of pull requests, and ones that were skipped or stopped, don't
 - **Teams that share a repo:** a red build counts for the team whose label is on the pull request it came from. Security isn't counted for them yet
@@ -69,7 +69,7 @@ badge when the sprint is over and all of it held.
 - **Platform is for teams that share a repo.** Any review counts, also one that asks for changes. Their own pull requests don't. When the team has none, one of
   another team's is enough
 - **Reverted** means that a pull request from GitHub's **Revert** button merged. The platform reads the number on its first line and keeps nothing else of the text
-- **Once for each sprint.** It's written down when someone opens a team page. A badge that staff take away doesn't come back for that sprint
+- **Once for each sprint.** `team_roles.earnedAt` is when someone gave the badge for it, and `declinedAt` when they said that this sprint doesn't. Nothing is written down by itself
 - **We can't see whether Dependabot is on.** That needs a permission to read a repo's settings. Its open alerts do count
 - A workflow counts as code scanning when its name or file has `codeql` in it
 

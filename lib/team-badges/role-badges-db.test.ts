@@ -1,16 +1,18 @@
-// Role badges against the local Postgres (DATABASE_URL): who gets one from GitHub's events, once, and who may look.
+// Role badges against the local Postgres (DATABASE_URL): who met what a role asks for by GitHub's events, who decides, and who may look.
 
 import "dotenv/config";
 import { randomInt, randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it } from "vitest";
 
-import { changeBadge } from "../badges/service";
+import type { Manager } from "../admin/managers";
+import { changeBadge, listBadgeHolders } from "../badges/service";
 import { createNodeClient } from "../db-node";
 import { twoSemesters, withTracks } from "../dev-data/test-cohort";
 import { readEvent } from "../github/events";
 import { keepEvent } from "../github/store";
 import type { HomeworkViewer } from "../homework/access";
-import { loadRolePage } from "./role-badges";
+import { loadRolePage, loadRoleResults, toDecide } from "./role-badges";
+import { decideRoleBadge } from "./role-decision";
 import { pickRole } from "./roles";
 import { loadTeamWork, workPlaces } from "./work";
 
@@ -41,7 +43,10 @@ const built = (day: number, conclusion: string, more: object = {}, action = "com
 const alert = (name: "code_scanning_alert" | "dependabot_alert", action: string, number: number, times: { fixed?: number; changed: number }, more: object = {}) =>
   send(name, { action, ...more, alert: { number, state: "open", created_at: at(2).toISOString(), updated_at: at(times.changed).toISOString(), fixed_at: times.fixed ? at(times.fixed).toISOString() : null, dismissed_at: null } });
 const page = (who: string, role: "TPM" | "DEVOPS" | "SECURITY" | "PLATFORM", now = OVER) => loadRolePage(db, ids[who]!, role, now);
-const has = async (who: string, role: "DEVOPS" | "SECURITY" | "PLATFORM") => (await page(who, role)).has;
+const results = (who: string, now = OVER) => loadRoleResults(db, { userId: ids[who]!, teamId }, now);
+const met = async (who: string, role: "DEVOPS" | "SECURITY" | "PLATFORM") => (await results(who)).some((one) => one.role === role && one.is === "met");
+const web: Manager = { roles: ["STAFF"], staffRoles: ["WEB_DEV"], extraPermissions: [], teaches: [] };
+const decide = (who: string, more: object = {}, manager = web, now = OVER) => decideRoleBadge(db, { actorId: ids.Staff!, manager, userId: ids[who]!, teamId, sprint: 1, role: "DEVOPS", give: true, note: undefined, ...more }, now);
 
 beforeAll(async () => {
   cohortId = (await db.cohort.create({ data: { name: COHORT, ...twoSemesters(COHORT, { FALL: "2093-09-01", SPRING: "2094-01-25" }) } })).id;
@@ -69,30 +74,74 @@ afterAll(async () => {
   await db.$disconnect();
 });
 
-it("gives the badge to the one with the role, when the sprint is over and main stayed green", async () => {
+it("counts who met it, and gives nobody a badge", async () => {
   await built(1, "success");
   await built(10, "success");
-  expect((await page("Ana", "DEVOPS", at(11))).has).toBe(false);
-  expect(await has("Bo", "DEVOPS")).toBe(false);
-  expect(await has("Ana", "DEVOPS")).toBe(true);
+  // Nothing before the sprint is over.
+  expect(await results("Ana", at(11))).toEqual([]);
+  expect(await met("Bo", "DEVOPS")).toBe(false);
+  expect((await results("Ana")).find(({ role }) => role === "DEVOPS")).toMatchObject({ team: "Owls", sprint: 1, is: "met", given: false, declined: false, has: false });
   // Sprint 2 is on now, and somebody else can have the role in it.
-  expect((await page("Ana", "DEVOPS")).teams[0]).toMatchObject({ sprint: { sprint: 2 }, yours: false, progress: null, before: [{ sprint: 1, earned: true, late: false }] });
-  const [entry] = await db.auditLog.findMany({ where: { targetId: ids.Ana!, action: "badge.given" }, orderBy: { createdAt: "asc" } });
-  expect(entry).toMatchObject({ actorId: null, metadata: { team: "Owls", sprint: 1 } });
+  expect(await page("Ana", "DEVOPS")).toMatchObject({ has: false, teams: [{ sprint: { sprint: 2 }, yours: false, progress: null, before: [{ sprint: 1, is: "met", given: false }] }] });
+  expect(await db.badge.count({ where: { userId: ids.Ana! } })).toBe(0);
 });
 
-it("gives nothing for a role that was filled after the sprint's last class", async () => {
+it("gives it once, with who decided", async () => {
+  await built(1, "success");
+  expect(await decide("Ana")).toEqual({ ok: true });
+  expect((await results("Ana")).find(({ role }) => role === "DEVOPS")).toMatchObject({ given: true, has: true });
+  expect((await page("Ana", "DEVOPS")).has).toBe(true);
+  expect(await db.auditLog.findFirst({ where: { targetId: ids.Ana!, action: "badge.given" } })).toMatchObject({ actorId: ids.Staff!, metadata: { badge: "DEVOPS", team: "Owls", sprint: 1, met: true } });
+  expect(await decide("Ana")).toMatchObject({ status: 409 });
+  // One that's taken away doesn't come back on the list by itself.
+  expect(await changeBadge(db, { actorId: ids.Staff!, userId: ids.Ana!, change: { kind: "DEVOPS", give: false } })).toEqual({ ok: true });
+  expect((await results("Ana")).filter(toDecide).map(({ role }) => role)).not.toContain("DEVOPS");
+});
+
+it("takes a few words for one that wasn't met", async () => {
+  await built(1, "failure");
+  expect(await decide("Ana")).toMatchObject({ status: 422 });
+  expect(await db.badge.count({ where: { userId: ids.Ana! } })).toBe(0);
+  expect(await decide("Ana", { note: "The host was down" })).toEqual({ ok: true });
+  expect(await db.auditLog.findFirst({ where: { targetId: ids.Ana!, action: "badge.given" } })).toMatchObject({ metadata: { met: false } });
+});
+
+it("leaves the list when it isn't for this sprint, and can still be given", async () => {
+  await built(1, "success");
+  const waiting = async () => (await results("Ana")).filter(toDecide).map(({ role }) => role);
+  const listed = async (role: "ANY" | "DEVOPS" | "TPM") => (await listBadgeHolders(db, { manager: web, now: OVER, filters: { role } })).rows.filter(({ id }) => id === ids.Ana).flatMap(({ toGive }) => toGive.map((one) => one.role));
+  expect(await waiting()).toContain("DEVOPS");
+  expect(await listed("DEVOPS")).toEqual(["DEVOPS"]);
+  expect(await listed("TPM")).toEqual([]);
+  expect(await decide("Ana", { give: false })).toEqual({ ok: true });
+  expect(await decide("Ana", { give: false })).toMatchObject({ status: 409 });
+  expect(await waiting()).not.toContain("DEVOPS");
+  expect(await listed("DEVOPS")).toEqual([]);
+  expect(await decide("Ana")).toEqual({ ok: true });
+  expect((await results("Ana")).find(({ role }) => role === "DEVOPS")).toMatchObject({ given: true, declined: false });
+});
+
+it("is only for the staff and instructors of the track, and for a role they had", async () => {
+  await built(1, "success");
+  expect(await decide("Ana", {}, { ...web, staffRoles: ["DATA_SCIENCE"] })).toMatchObject({ status: 404 });
+  expect(await decide("Bo")).toMatchObject({ status: 404 });
+  expect(await decide("Ana", {}, web, at(11))).toMatchObject({ status: 404 });
+  expect((await listBadgeHolders(db, { manager: { ...web, staffRoles: ["DATA_SCIENCE"] }, now: OVER, filters: { role: "ANY" } })).rows.filter(({ id }) => id === ids.Ana)).toEqual([]);
+  expect(await db.badge.count({ where: { userId: ids.Ana! } })).toBe(0);
+});
+
+it("doesn't count a role that was filled after the sprint's last class", async () => {
   await built(1, "success");
   const bo = (await db.teamMember.findFirstOrThrow({ where: { teamId, userId: ids.Bo! }, select: { id: true } })).id;
   const pick = (seen: string | null, now: Date) => pickRole(db, { actorId: ids.Bo!, teamId, sprint: 1, role: "DEVOPS", member: bo, seen }, now);
   await db.teamRole.deleteMany({ where: { teamId, role: "DEVOPS" } });
   expect(await pick(null, at(12))).toEqual({ ok: true });
-  expect(await has("Bo", "DEVOPS")).toBe(false);
-  expect((await page("Bo", "DEVOPS", at(12))).teams[0]).toMatchObject({ sprint: { sprint: 2 }, before: [{ sprint: 1, earned: false, late: true }] });
+  expect(await met("Bo", "DEVOPS")).toBe(false);
+  expect((await page("Bo", "DEVOPS", at(12))).teams[0]).toMatchObject({ sprint: { sprint: 2 }, before: [{ sprint: 1, is: "not counted" }] });
   // The same pick right before it does count.
   await db.teamRole.deleteMany({ where: { teamId, role: "DEVOPS" } });
   expect(await pick(null, at(12, 19))).toEqual({ ok: true });
-  expect(await has("Bo", "DEVOPS")).toBe(true);
+  expect(await met("Bo", "DEVOPS")).toBe(true);
 });
 
 it("counts what's there when the semester has no dates yet", async () => {
@@ -106,13 +155,6 @@ it("counts what's there when the semester has no dates yet", async () => {
   }
 });
 
-it("gives it once, so one that staff took away stays away", async () => {
-  await built(1, "success");
-  expect(await has("Ana", "DEVOPS")).toBe(true);
-  expect(await changeBadge(db, { actorId: ids.Staff!, userId: ids.Ana!, change: { kind: "DEVOPS", give: false } })).toEqual({ ok: true });
-  expect(await has("Ana", "DEVOPS")).toBe(false);
-});
-
 it("counts only runs of main itself that ended", async () => {
   await built(1, "success");
   await built(2, "failure", { head_branch: "a-branch" });
@@ -120,7 +162,7 @@ it("counts only runs of main itself that ended", async () => {
   await built(2, "cancelled");
   await built(2, "failure", {}, "requested");
   await built(2, "failure", { path: "dynamic/dependabot/dependabot-updates" });
-  expect(await has("Ana", "DEVOPS")).toBe(true);
+  expect(await met("Ana", "DEVOPS")).toBe(true);
 });
 
 it("takes a second try of a red run as the fix", async () => {
@@ -129,43 +171,43 @@ it("takes a second try of a red run as the fix", async () => {
   expect((await page("Ana", "DEVOPS", at(11))).teams[0]!.progress!.days![0]).toEqual({ day: "2094-03-01", is: "fixed" });
 });
 
-it("gives Security with a scan and no open alerts, and leaves alerts of other branches out", async () => {
+it("counts Security with a scan and no open alerts, and leaves alerts of other branches out", async () => {
   await built(1, "success");
   await alert("code_scanning_alert", "created", 1, { changed: 2 }, { ref: "refs/heads/main" });
   await alert("code_scanning_alert", "created", 2, { changed: 2 }, { ref: "refs/pull/4/merge" });
   await alert("dependabot_alert", "created", 1, { changed: 2 });
   expect(await db.gitHubAlert.count({ where: { repoId: String(REPO.id) } })).toBe(2);
-  expect(await has("Ana", "SECURITY")).toBe(false);
+  expect(await met("Ana", "SECURITY")).toBe(false);
   await alert("code_scanning_alert", "fixed", 1, { changed: 3, fixed: 3 }, { ref: "refs/heads/main" });
   // One that comes late doesn't open it again.
   await alert("code_scanning_alert", "created", 1, { changed: 2 }, { ref: "refs/heads/main" });
-  expect(await has("Ana", "SECURITY")).toBe(false);
+  expect(await met("Ana", "SECURITY")).toBe(false);
   await alert("dependabot_alert", "fixed", 1, { changed: 4, fixed: 4 });
-  expect(await has("Ana", "SECURITY")).toBe(true);
+  expect(await met("Ana", "SECURITY")).toBe(true);
 });
 
-it("shows how it's going only to the one with the role, and never gives one it can't count", async () => {
+it("shows how it's going only to the one with the role, and says what it can't count", async () => {
   await built(1, "success");
   const theirs = (await page("Bo", "DEVOPS", at(11))).teams[0]!;
   expect(theirs).toMatchObject({ holder: "Ana", yours: false, progress: null });
   expect((await page("Ana", "DEVOPS", at(11))).teams[0]!.progress).not.toBeNull();
   expect((await page("Ana", "PLATFORM", at(11))).teams[0]).toMatchObject({ yours: true, progress: null, not: expect.stringContaining("for teams that share a repo") });
-  expect(await has("Ana", "PLATFORM")).toBe(false);
+  expect(await met("Ana", "PLATFORM")).toBe(false);
 });
 
-it("gives Platform for reviews of shared code, by the labels on the pull requests", async () => {
+it("counts Platform for reviews of shared code, by the labels on the pull requests", async () => {
   await db.team.update({ where: { id: teamId }, data: { repoLabels: ["module: admin"] } });
   const pull = (number: number, labels: string[], merged: number | null, more: object = {}) => send("pull_request", { action: "closed", pull_request: { number, title: "A change", labels: labels.map((name) => ({ name })), milestone: null, assignees: [], user: { id: PEOPLE.Bo }, closed_at: merged && at(merged).toISOString(), merged_at: merged && at(merged).toISOString(), merge_commit_sha: `merge-${number}`, updated_at: at(merged ?? 2).toISOString(), ...more } });
   const review = (id: number, number: number, day: number) => send("pull_request_review", { action: "submitted", review: { id: REPO.id + id, state: "approved", user: { id: PEOPLE.Ana }, submitted_at: at(day, 15).toISOString() }, pull_request: { number, user: { id: PEOPLE.Bo } } });
   await pull(20, ["shared code", "module: admin"], 9);
   await pull(21, ["module: admin"], 9);
-  expect(await has("Ana", "PLATFORM")).toBe(false);
+  expect(await met("Ana", "PLATFORM")).toBe(false);
   await review(1, 20, 8);
   expect((await page("Ana", "PLATFORM", at(11))).teams[0]!.progress!.checks.map(({ is }) => is)).toEqual(["so far", "so far"]);
   await pull(22, [], 10, { body: `Reverts ${NAME}#20` });
-  expect(await has("Ana", "PLATFORM")).toBe(false);
+  expect(await met("Ana", "PLATFORM")).toBe(false);
   await pull(22, [], 10, { body: "Something else", updated_at: at(11).toISOString() });
-  expect(await has("Ana", "PLATFORM")).toBe(true);
+  expect(await met("Ana", "PLATFORM")).toBe(true);
 });
 
 it("shows who does what to the track's teachers and staff, and homework only to who may read it", async () => {

@@ -51,6 +51,8 @@ describe("an entry in words", () => {
     expect(says(row("section.member_added", { sectionId: "tue", role: "TA" }, { actorId: null, targetType: "github_login", targetId: "ana-codes" }))).toBe("The sections script put ana-codes (on GitHub, without an account then) in a section");
     expect(says(row("badge.given", { badge: "TPM" }, { actorId: null, targetId: "closed" }))).toBe("The platform or someone whose account is gone gave someone whose account is gone the TPM badge");
     expect(read(row("badge.given", { badge: "DEVOPS", team: "Night Owls", sprint: 2 }, { actorId: null })).details).toEqual(["Team: Night Owls", "Sprint: 2"]);
+    expect(read(row("badge.given", { badge: "DEVOPS", team: "Night Owls", sprint: 2, met: false })).details).toEqual(["Team: Night Owls", "Sprint: 2", "What the role asks for: Not all of it was met"]);
+    expect(says(row("badge.not_given", { badge: "TPM", team: "Night Owls", sprint: 2 }))).toBe("Carlos Benitez decided that a sprint doesn't give Ana Lima the TPM badge");
   });
 
   it("says what came of something that was asked of the router", () => {

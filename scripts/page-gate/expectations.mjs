@@ -260,6 +260,7 @@ export const PAGES = {
   "/teaching/attendance/[id]/wheel": { variants: [{ name: "who's next", path: "/teaching/attendance/{class:friday 2}/wheel", matrix: ALL_COMBOS, expect: REVIEWERS_ONLY }] },
   "/teaching/badges": {
     variants: [
+      { name: "role badges to give", path: "/teaching/badges?role=any", expect: STAFF_ONLY },
       { name: "badges of my fellows", path: "/teaching/badges", matrix: ["desktop-light", "mobile-dark"], expect: STAFF_ONLY },
       { name: "who's ready to review", path: "/teaching/badges?ready=1", expect: STAFF_ONLY },
       { name: "who's worth a check-in", path: "/teaching/badges?check=1", matrix: ["desktop-light", "mobile-dark"], expect: STAFF_ONLY },
@@ -638,6 +639,12 @@ export const APIS = [
     route: "/api/admin/badges",
     method: "POST",
     path: "/api/admin/badges",
+    expect: { "signed-out": status(401), fellow: status(403), partner: status(403), staff: status(422) },
+  },
+  {
+    route: "/api/admin/badges/roles",
+    method: "POST",
+    path: "/api/admin/badges/roles",
     expect: { "signed-out": status(401), fellow: status(403), partner: status(403), staff: status(422) },
   },
   {

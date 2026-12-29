@@ -9,6 +9,7 @@ import { NewestClaims } from "@/components/advancement/newest-claims";
 import { RubricRows } from "@/components/advancement/rubric";
 import { WeekTable } from "@/components/advancement/week-table";
 import { OwnClasses } from "@/components/attendance/own-classes";
+import { RoleResults } from "@/components/team-plan/role-results";
 import { StandupsBySprint } from "@/components/standup/standup-to-read";
 import { Button } from "@/components/ui/button";
 import { ladderSteps, type BadgeToSee } from "@/lib/badges/badges";
@@ -18,7 +19,7 @@ import { DashboardFrame, type DashboardFrameProps } from "../dashboard-frame";
 import { OwnBadges } from "./own-badges";
 
 /** Where a fellow stands, for themselves: the same counts and words that whoever decides about their level has. */
-export function AdvancementView({ frame, badges, userId, now: at, own: { section, level, ladder, weeks, classes, gave, semesters, entry, notes, standups } }: { frame: DashboardFrameProps; badges: BadgeToSee[]; userId: string; now: Date; own: OwnAdvancement }) {
+export function AdvancementView({ frame, badges, userId, now: at, own: { roles, section, level, ladder, weeks, classes, gave, semesters, entry, notes, standups } }: { frame: DashboardFrameProps; badges: BadgeToSee[]; userId: string; now: Date; own: OwnAdvancement }) {
   const now = weeks.find(({ current }) => current);
   // Someone who was never a fellow can have a role badge, and no level.
   const isOnLadder = badges.some(({ kind }) => kind === "LEVEL");
@@ -56,6 +57,13 @@ export function AdvancementView({ frame, badges, userId, now: at, own: { section
         )}
         {badges.length > 0 && <OwnBadges badges={badges} />}
       </AdvancementCard>
+      {roles.length > 0 && (
+        <AdvancementCard id="role-badges" title="Role badges" who="You, your instructors and the staff of your track">
+          <p>What each role asks for is counted from GitHub. Your instructors and the CTP staff give the badge.</p>
+          <RoleResults results={roles} />
+          <Link href="/me/team/roles" className="w-fit text-link underline underline-offset-4">Your team&apos;s roles in this sprint</Link>
+        </AdvancementCard>
+      )}
       {notes.length > 0 && (
         <AdvancementCard id="notes" title="After each sprint" who="You, your instructors and staff">
           <NotesToRead notes={notes} />

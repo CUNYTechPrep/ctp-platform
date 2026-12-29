@@ -33,6 +33,7 @@ describe("every admin page and route asks for a permission", () => {
     "app/api/admin/flags/route.ts": /POST[\s\S]*withFlagChanger\(request, [\s\S]*addFlag\(db, by, [\s\S]*PUT[\s\S]*withFlagChanger\(request, [\s\S]*changeFlag\(db, by, /,
     "app/api/admin/flags/tests/route.ts": /POST[\s\S]*withFlagChanger\(request, [\s\S]*startTest\(db, by, [\s\S]*PUT[\s\S]*withFlagChanger\(request, [\s\S]*stopTest\(db, by, /,
     // The staff of a track, and its instructors for what they teach now.
+    "app/api/admin/badges/roles/route.ts": /withManager\(request, [\s\S]*badgeRefusal\(db, manager, /,
     "app/api/admin/badges/route.ts": /withManager\(request, [\s\S]*badgeRefusal\(db, manager, /,
     "app/api/admin/promotion-notes/route.ts": /withManager\(request, [\s\S]*sendNote\(db, \{ actorId, /,
     "app/api/admin/evidence/route.ts": /withManager\(request, [\s\S]*giveFeedback\(db, \{ actorId, /,

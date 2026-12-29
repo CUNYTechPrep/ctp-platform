@@ -21,7 +21,16 @@ const first: Claims = {
 };
 const third: Claims = { ...first, agents: { text: "I asked before I built anything, and it changed my plan.", link: "", picked: [{ from: "interview", turns: [{ who: "You", text: "Do two people with the same name count as one?" }, { who: "Interviewer", text: "Good question. They don't." }, { who: "You", text: "Then I'll go by their id.", gap: true }] }] }, execution: { text: "Search works, and I wrote down what I left out.", link: "https://example.com/pulls/21" }, kudos: { noOne: false, people: [{ who: "Omar Reyes", helpedWith: "naming tables", now: "they say what they hold" }] } };
 
+const role = { userId: "maya", teamId: "owls", team: "Night Owls", semesterId: "spring", track: "WEB_DEV" as const, why: null, given: false, declined: false, has: false };
+const roleResults: FellowToRead["roleResults"] = [
+  { ...role, sprint: 2, weeks: [5, 6], role: "TPM", is: "met", checks: [{ goal: "Your team finishes its Week 5 milestone", now: "3 of 3 features done.", is: "done" }, { goal: "Your team finishes its Week 6 milestone", now: "2 of 2 features done.", is: "done" }] },
+  { ...role, sprint: 2, weeks: [5, 6], role: "SECURITY", is: "not met", checks: [{ goal: "Code scanning runs on main", now: "It ran in this sprint.", is: "done" }, { goal: "Week 6 ends with no open alerts", now: "It ended with 1 open alert.", is: "missed" }] },
+  { ...role, sprint: 1, weeks: [3, 4], role: "DEVOPS", is: "met", given: true, has: true, checks: [{ goal: "Main is green at the end of every weekday", now: "10 of 10 days.", is: "done" }] },
+];
+
 const maya: FellowToRead = {
+  toGive: [],
+  roleResults,
   id: "maya",
   name: "Maya Okafor",
   githubLogin: "example-maya-okafor",
@@ -224,5 +233,47 @@ export const FormerFellow: Story = {
   play: async ({ canvasElement }) => {
     await expect(within(canvasElement).queryByRole("button", { name: /^Move to/ })).toBeNull();
     await expect(within(canvasElement).getByRole("button", { name: "Change the badges of Maya Okafor" })).toBeVisible();
+  },
+};
+
+const roles = createFetchStub(() => jsonResponse({ ok: true }));
+const decided = () => (roles.spy.mock.calls as unknown as [string, RequestInit][]).map(([to, init]) => [to, JSON.parse(String(init.body))] as const);
+
+/** They met it, so it's one question. */
+export const GivesARoleBadge: Story = {
+  beforeEach: roles.install,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText("Their team finishes its Week 6 milestone")).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Give TPM for Sprint 2" }));
+    const dialog = within(await within(document.body).findByRole("dialog"));
+    await waitFor(() => expect(dialog.getByText(/They met what TPM asks for in Sprint 2/)).toBeVisible());
+    await userEvent.click(dialog.getByRole("button", { name: "Give TPM" }));
+    await waitFor(() => expect(decided()).toEqual([["/api/admin/badges/roles", { userId: "maya", teamId: "owls", sprint: 2, role: "TPM", give: true, note: "" }]]));
+  },
+};
+
+/** One that wasn't met can still be given, and then it takes a few words. */
+export const GivesOneThatWasntMet: Story = {
+  beforeEach: roles.install,
+  play: async ({ canvasElement }) => {
+    await userEvent.click(within(canvasElement).getByRole("button", { name: "Give Security for Sprint 2" }));
+    const dialog = within(await within(document.body).findByRole("dialog"));
+    const give = dialog.getByRole("button", { name: "Give Security" });
+    await expect(give).toBeDisabled();
+    await userEvent.type(dialog.getByLabelText("Why?"), "The alert was a false one");
+    await userEvent.click(give);
+    await waitFor(() => expect(decided()[0]![1]).toMatchObject({ role: "SECURITY", give: true, note: "The alert was a false one" }));
+  },
+};
+
+export const SaysNotThisTime: Story = {
+  beforeEach: roles.install,
+  play: async ({ canvasElement }) => {
+    await userEvent.click(within(canvasElement).getByRole("button", { name: "Not this time for Sprint 2" }));
+    const dialog = within(await within(document.body).findByRole("dialog"));
+    await waitFor(() => expect(dialog.getByText(/They don't see this/)).toBeVisible());
+    await userEvent.click(dialog.getByRole("button", { name: "Not this time" }));
+    await waitFor(() => expect(decided()[0]![1]).toMatchObject({ role: "TPM", give: false }));
   },
 };

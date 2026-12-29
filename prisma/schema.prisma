@@ -638,8 +638,11 @@ model TeamRole {
   userId   String
   /// When the team picked them. Only a pick from before the sprint's last class can earn the badge.
   pickedAt DateTime  @default(now())
-  /// When they earned the badge for it. It's given once, so one that staff took away doesn't come back by itself.
+  /// When staff or an instructor gave them the badge for it.
   earnedAt DateTime?
+  /// When whoever decides said that this sprint doesn't give the badge. The fellow doesn't see it.
+  /// @protected
+  declinedAt DateTime?
 
   team Team @relation(fields: [teamId], references: [id], onDelete: Cascade)
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)

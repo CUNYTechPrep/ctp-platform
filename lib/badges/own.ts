@@ -12,10 +12,13 @@ import { kudosBySprint, type SprintKudos } from "./evidence";
 import { usesLadder } from "./ladder";
 import type { PromotionNote } from "./promotion-note";
 import { loadNotes } from "./promotion-notes";
+import { loadRoleResults, type RoleResult } from "../team-badges/role-badges";
 import { waitingFor, type Waiting } from "./waiting";
 import { toWeekCounts, type WeekCount } from "./weeks";
 
-export type OwnAdvancement = { /** Null for someone who isn't in a section now. */ section: string | null; level: Level; /** Whether their track has the ladder. */ ladder: boolean; weeks: WeekCount[]; /** Their section's classes, also the ones to come. */ classes: OwnClass[]; /** Whether they gave one kudos each sprint. */ gave: SprintKudos[]; semesters: EntrySemester[]; /** The entry to write now, if there is one. */ entry: string | null; /** What their instructor wrote after each sprint. */ notes: PromotionNote[]; /** What they said at their team's standups. */ standups: SprintStandups[] };
+/** Without what whoever decides said about it. */
+export type OwnRoleResult = Omit<RoleResult, "declined">;
+export type OwnAdvancement = { /** The roles they had on their team, in the sprints that are over. */ roles: OwnRoleResult[]; /** Null for someone who isn't in a section now. */ section: string | null; level: Level; /** Whether their track has the ladder. */ ladder: boolean; weeks: WeekCount[]; /** Their section's classes, also the ones to come. */ classes: OwnClass[]; /** Whether they gave one kudos each sprint. */ gave: SprintKudos[]; semesters: EntrySemester[]; /** The entry to write now, if there is one. */ entry: string | null; /** What their instructor wrote after each sprint. */ notes: PromotionNote[]; /** What they said at their team's standups. */ standups: SprintStandups[] };
 
 export async function loadOwnAdvancement(db: Db, { viewer, userId, now }: { viewer: HomeworkViewer; userId: string; now: Date }): Promise<OwnAdvancement> {
   const place = fellowPlace(viewer);
@@ -29,7 +32,9 @@ export async function loadOwnAdvancement(db: Db, { viewer, userId, now }: { view
   const open = homework.filter(({ due }) => due === null || due > now).flatMap(({ week, items }) => items.filter(({ kind, progress }) => kind === "ENTRY" && (progress === "started" || progress === "not-started")).map(({ slug }) => `/homework/week/${week}/${slug}`));
   const here = semesters.filter(({ semesterId }) => semesterId === place?.semesterId);
   const weeks = toWeekCounts(homework, here.flatMap(({ thanks }) => thanks), now);
+  const roles = await loadRoleResults(db, { userId, team: { semesterId: { in: semesterIds } } }, now);
   return {
+    roles: roles.map(({ declined: _declined, ...result }) => result),
     section: place?.sectionName ?? null,
     level: badgesFrom(person.badges).level,
     ladder: usesLadder(place?.track),
