@@ -360,6 +360,22 @@ const tooMuch = createFetchStub(() => jsonResponse({ error: "conflict", message:
 // Someone else changed one of them between the look and the save.
 const someLeft = createFetchStub(() => jsonResponse({ ok: true, people: [plan("maya", "Maya Okafor", null, "No team"), plan("priya", "Priya Nair", someLeft.spy.mock.calls.length > 1 ? "They're on it already." : null, "No team")] }));
 const batchSent = () => (batchPost.spy.mock.calls as unknown as [string, RequestInit][]).map(([url, init]) => [url, JSON.parse(String(init.body)) as unknown]);
+
+/** Each person is a block. A tap opens their profile, and the checkbox and the button are on top of that. */
+export const OnAPhone: Story = {
+  args: { batch, choices },
+  globals: { viewport: { value: "mobile1" } },
+  play: async ({ canvasElement }) => {
+    const row = within(canvasElement).getByRole("row", { name: /Maya Okafor/ });
+    row.scrollIntoView({ block: "center" });
+    const box = row.getBoundingClientRect();
+    await expect(document.elementFromPoint(box.right - 6, box.bottom - 6)).toBe(within(row).getByRole("link", { name: "Maya Okafor" }));
+    await userEvent.click(within(row).getByRole("checkbox", { name: "Pick Maya Okafor" }));
+    await expect(within(row).getByRole("checkbox", { name: "Pick Maya Okafor" })).toBeChecked();
+    await expect(await changesOf(canvasElement, "Maya Okafor")).toEqual(["Roles", "Teaching", "Remove account"]);
+    await expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(document.documentElement.clientWidth);
+  },
+};
 const pickBackend = async (dialog: ReturnType<typeof within>) => {
   await userEvent.selectOptions(dialog.getByRole("combobox", { name: "Model backend" }), "Second account");
   await userEvent.click(dialog.getByRole("button", { name: /^Look at/ }));

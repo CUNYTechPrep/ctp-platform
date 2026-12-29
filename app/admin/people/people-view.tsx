@@ -2,12 +2,12 @@ import Link from "next/link";
 
 import { ChangeMenu } from "@/components/ctp/change-menu";
 import { EmptyState } from "@/components/ctp/empty-state";
+import { ListTable, ListTableBody, ListTableCell, ListTableHead, ListTableHeader, ListTableRow, ListTableRowHead, opensRow } from "@/components/ctp/list-table";
 import { PageHeader } from "@/components/ctp/page-header";
 import { RoleBadges } from "@/components/ctp/role-badge";
 import { FilterLinks } from "@/components/homework/filter-links";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { canBatch, type BatchChoices } from "@/lib/admin/batch-words";
 import type { listPeople } from "@/lib/admin/people";
 import { isFiltered, peopleHref, type PeopleFilters } from "@/lib/admin/people-filters";
@@ -56,38 +56,38 @@ export function PeopleView({ list, filters, choices = {}, batch = null, closed =
       ) : (
         <PickPeople key={peopleHref(filters, list.page)} batch={picks ? batch : null} ids={list.rows.map(({ id }) => id)} total={list.total} filters={filters}>
         <div className="overflow-x-auto rounded-lg border border-border">
-          <Table>
-            <TableHeader>
-              <TableRow>
+          <ListTable>
+            <ListTableHeader>
+              <ListTableRow>
                 {picks && (
-                  <TableHead className="w-8">
+                  <ListTableHead className="w-8">
                     <span className="sr-only">Pick</span>
-                  </TableHead>
+                  </ListTableHead>
                 )}
-                <TableHead>Name</TableHead>
-                <TableHead>Email</TableHead>
-                <TableHead>Roles</TableHead>
-                <TableHead>Cohorts</TableHead>
-                <TableHead>
+                <ListTableHead>Name</ListTableHead>
+                <ListTableHead>Roles</ListTableHead>
+                <ListTableHead>Email</ListTableHead>
+                <ListTableHead>Cohorts</ListTableHead>
+                <ListTableHead>
                   <span className="sr-only">{closed ? "What's kept" : "Change"}</span>
-                </TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
+                </ListTableHead>
+              </ListTableRow>
+            </ListTableHeader>
+            <ListTableBody>
               {list.rows.map((person) => {
                 const name = person.name.trim() || person.email;
                 const isSelf = person.id === myId;
                 return (
-                  <TableRow key={person.id}>
+                  <ListTableRow key={person.id}>
                     {picks && (
-                      <TableCell>
+                      <ListTableCell place="pick">
                         <PickOne id={person.id} name={name} />
-                      </TableCell>
+                      </ListTableCell>
                     )}
-                    <TableCell>
-                      <div className="flex flex-wrap items-center gap-2 font-medium">
+                    <ListTableRowHead place="first">
+                      <div className="flex flex-wrap items-center gap-2">
                         {!closed && person.publicId ? (
-                          <Link href={`/people/${person.publicId}`} className="text-link underline-offset-4 hover:underline">
+                          <Link href={`/people/${person.publicId}`} className={`text-link underline-offset-4 hover:underline ${opensRow}`}>
                             {name}
                           </Link>
                         ) : (
@@ -96,19 +96,19 @@ export function PeopleView({ list, filters, choices = {}, batch = null, closed =
                         {person.status !== "ACTIVE" && <Badge variant={person.status === "SUSPENDED" ? "destructive" : "outline"}>{STATUS[person.status]}</Badge>}
                       </div>
                       {!closed && person.publicId && person.privatePage && (
-                        <Link href={`/people/${person.publicId}/private`} className="text-link underline-offset-4 hover:underline">
+                        <Link href={`/people/${person.publicId}/private`} className="relative z-10 font-normal text-link underline-offset-4 hover:underline">
                           {person.privatePage}<span className="sr-only"> of {name}</span>
                         </Link>
                       )}
-                    </TableCell>
-                    <TableCell className="max-w-56 truncate">{person.email}</TableCell>
-                    <TableCell>
+                    </ListTableRowHead>
+                    <ListTableCell place="first">
                       <RoleBadges roles={person.roles} />
                       {person.roles.includes("STAFF") && <p className="mt-1 text-sm text-muted-foreground">{accessInWords(person)}</p>}
                       {teachingInWords(person.teaching) && <p className="mt-1 text-sm text-muted-foreground">{teachingInWords(person.teaching)}</p>}
-                    </TableCell>
-                    <TableCell className="text-muted-foreground">{person.cohorts.join(", ") || "None"}</TableCell>
-                    <TableCell className="text-right">
+                    </ListTableCell>
+                    <ListTableCell place="line" className="max-w-56 truncate">{person.email}</ListTableCell>
+                    <ListTableCell place="more" className="text-muted-foreground">{person.cohorts.join(", ") || "No cohort"}</ListTableCell>
+                    <ListTableCell place="end" className="text-right">
                       {closed ? (
                         <Link href={`/admin/people/closed/${encodeURIComponent(person.id)}`} className="text-link underline-offset-4 hover:underline">
                           What&apos;s kept<span className="sr-only"> of {name}</span>
@@ -124,12 +124,12 @@ export function PeopleView({ list, filters, choices = {}, batch = null, closed =
                           ]}
                         />
                       )}
-                    </TableCell>
-                  </TableRow>
+                    </ListTableCell>
+                  </ListTableRow>
                 );
               })}
-            </TableBody>
-          </Table>
+            </ListTableBody>
+          </ListTable>
         </div>
         </PickPeople>
       )}

@@ -3,9 +3,9 @@ import { Fragment } from "react";
 
 import { ChangeMenu } from "@/components/ctp/change-menu";
 import { claudeNote, KeyUse } from "@/components/ctp/key-limits";
+import { ListTable, ListTableBody, ListTableCell, ListTableHead, ListTableHeader, ListTableRow, ListTableRowHead } from "@/components/ctp/list-table";
 import { QuotaGraph } from "@/components/ctp/quota-graph";
 import { badgeVariants } from "@/components/ui/badge";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { dayInUtc, dollars, isShared, monthQuota, perLimits, type CodeSpend, type CodeUse, type ModelKey } from "@/lib/ai/code-use";
 import { lastDay, stopped, works } from "@/lib/ai/key-dates";
 import { ownLimits, type RouterLimit, type TokenLimit } from "@/lib/ai/limit-names";
@@ -83,15 +83,14 @@ function OwnLimits({ of: { parts, prompt }, general }: { of: ModelKey; /** The l
 /** A row of its own under a key, with what it used of each part. A key for coding alone has that in its own row. */
 function Parts({ of: { name, parts }, columns }: { of: ModelKey; columns: number }) {
   return (
-    <TableRow className="hover:bg-transparent">
-      <TableCell colSpan={columns} className="pt-0 pb-4 whitespace-normal">
-        {/* On a phone the table is wider than the screen, and a bar that's cut off looks full. */}
-        <div className="grid gap-3 max-sm:max-w-[calc(100vw-7rem)]">
+    <ListTableRow className="hover:bg-transparent max-sm:min-h-0 max-sm:pt-0">
+      <ListTableCell place="block" colSpan={columns} className="pt-0 pb-4 whitespace-normal">
+        <div className="grid gap-3">
           {!parts && <p className="text-sm text-muted-foreground">The classroom router didn&apos;t say what this key used, or its limits.</p>}
           {parts && <KeyUse parts={parts} whose={`key ${name}`} />}
         </div>
-      </TableCell>
-    </TableRow>
+      </ListTableCell>
+    </ListTableRow>
   );
 }
 
@@ -123,43 +122,43 @@ function ModelKeys({ keys, all, people, now, canStop, nobodys, prompt, limits }:
         <p className="text-sm text-muted-foreground">They don&apos;t work for coding, and each part has its own limit. Each key shows what it used so far{note ? ". " : "."}{note}</p>
       </div>
       <div className="overflow-x-auto rounded-lg border border-border" role="region" aria-label="Keys for the models" tabIndex={0}>
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead scope="col">Who</TableHead>
-              <TableHead scope="col">Key</TableHead>
-              <TableHead scope="col">Last day</TableHead>
-              <TableHead scope="col"><span className="sr-only">Change</span></TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
+        <ListTable>
+          <ListTableHeader>
+            <ListTableRow>
+              <ListTableHead>Who</ListTableHead>
+              <ListTableHead>Key</ListTableHead>
+              <ListTableHead>Last day</ListTableHead>
+              <ListTableHead><span className="sr-only">Change</span></ListTableHead>
+            </ListTableRow>
+          </ListTableHeader>
+          <ListTableBody>
             {rows.map(({ key, who }) => {
               const environment = who?.environments?.[key.id];
               const mine = who?.mine ?? nobodys;
               return (
               <Fragment key={key.id}>
-                <TableRow className="border-0">
-                  <TableHead scope="row" className="h-auto min-w-40 py-2 whitespace-normal text-foreground">
+                <ListTableRow className="border-0">
+                  <ListTableRowHead place="block" className="min-w-40">
                     {who ? who.name : "Not linked to anyone"}
                     {who && isTeam(who) && <span className="mt-1 block text-sm font-normal text-muted-foreground">Team, {who.handle}</span>}
-                  </TableHead>
-                  <TableCell>
+                  </ListTableRowHead>
+                  <ListTableCell place="block">
                     {key.name} <span className="text-muted-foreground">{stopped(key, now)}</span>
                     {environment && <span className="mt-1 block"><span className={badgeVariants({ variant: "outline" })}>{ENVIRONMENT_LABELS[environment]}</span></span>}
                     <KeyWords of={key} who={who} shared={shared(key)} now={now} />
                     <OwnLimits of={key} general={limits} />
-                  </TableCell>
-                  <TableCell className="whitespace-nowrap">{lastDay(key.expires)}</TableCell>
-                  <TableCell className="text-right">
+                  </ListTableCell>
+                  <ListTableCell place="line" label={key.expires ? "Last day" : undefined} className="whitespace-nowrap">{lastDay(key.expires)}</ListTableCell>
+                  <ListTableCell place="end" className="text-right">
                     {mine && <ChangeKey of={key} who={who} kind="MODELS" people={people} shared={shared(key)} canStop={canStop} prompt={prompt} limits={limits} site={environment && who ? `The ${ENVIRONMENT_LABELS[environment].toLowerCase()} site of the team ${who.name}` : undefined} />}
-                  </TableCell>
-                </TableRow>
+                  </ListTableCell>
+                </ListTableRow>
                 <Parts of={key} columns={4} />
               </Fragment>
               );
             })}
-          </TableBody>
-        </Table>
+          </ListTableBody>
+        </ListTable>
       </div>
     </div>
   );
@@ -176,18 +175,18 @@ function Keys({ keys, others: models, people, all, now, canStop, nobodys, prompt
         <QuotaGraph name={all ? "Everyone together" : "These keys together"} quota={everyone} amount={dollars} moment={dayInUtc} again={`on ${dayInUtc(everyone.end)}`} />
       </div>
       <div className="overflow-x-auto rounded-lg border border-border" role="region" aria-label="Coding keys" tabIndex={0}>
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead scope="col">Who</TableHead>
-              <TableHead scope="col">Last day</TableHead>
-              <TableHead scope="col" className="text-right">Used</TableHead>
-              <TableHead scope="col" className="text-right">Left</TableHead>
-              <TableHead scope="col" className="text-right">At this pace</TableHead>
-              <TableHead scope="col"><span className="sr-only">Change</span></TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
+        <ListTable>
+          <ListTableHeader>
+            <ListTableRow>
+              <ListTableHead>Who</ListTableHead>
+              <ListTableHead>Last day</ListTableHead>
+              <ListTableHead className="text-right">Used</ListTableHead>
+              <ListTableHead className="text-right">Left</ListTableHead>
+              <ListTableHead className="text-right">At this pace</ListTableHead>
+              <ListTableHead><span className="sr-only">Change</span></ListTableHead>
+            </ListTableRow>
+          </ListTableHeader>
+          <ListTableBody>
             {rows.map(({ key, quota, who }) => {
               const on = works(key, now);
               const warning = on ? paceInWords(quota) : null;
@@ -195,10 +194,10 @@ function Keys({ keys, others: models, people, all, now, canStop, nobodys, prompt
               const others = key.parts?.filter(({ name }) => name !== "code") ?? [];
               return (
                 <Fragment key={key.id}>
-                  <TableRow className={others.length > 0 ? "border-0" : undefined}>
-                    <TableHead scope="row" className="h-auto min-w-48 py-2 whitespace-normal text-foreground">
+                  <ListTableRow className={others.length > 0 ? "border-0" : undefined}>
+                    <ListTableRowHead place="block" className="min-w-48">
                       {who ? who.name : "Not linked to anyone"}
-                      <span aria-hidden="true" className="my-1 block h-2 overflow-hidden rounded-sm bg-muted">
+                      <span aria-hidden="true" className="my-1 block h-2 overflow-hidden rounded-sm bg-muted max-sm:mt-3">
                         <span className="block h-full rounded-r-sm bg-chart-1" style={{ width: `${share(key) * 100}%` }} />
                       </span>
                       <span className="block text-sm font-normal text-muted-foreground">Key {key.name} {stopped(key, now)}<KeyWords of={key} who={who} shared={isShared(key, [...keys, ...models])} now={now} /><OwnLimits of={key} general={limits} /></span>
@@ -207,21 +206,21 @@ function Keys({ keys, others: models, people, all, now, canStop, nobodys, prompt
                           <TriangleAlert aria-hidden="true" className="size-4 shrink-0" /> {warning}
                         </span>
                       )}
-                    </TableHead>
-                    <TableCell className="whitespace-nowrap">{lastDay(key.expires)}</TableCell>
-                    <TableCell className="text-right tabular-nums"><strong className="font-medium">{dollars(key.used)}</strong> of {dollars(key.limit)}</TableCell>
-                    <TableCell className="text-right tabular-nums">{dollars(Math.max(key.limit - key.used, 0))}</TableCell>
-                    <TableCell className="text-right tabular-nums">{dollars(!on || quota.warning === "out" ? quota.used : quota.projected)}</TableCell>
-                    <TableCell className="text-right">
+                    </ListTableRowHead>
+                    <ListTableCell place="line" label={key.expires ? "Last day" : undefined} className="whitespace-nowrap">{lastDay(key.expires)}</ListTableCell>
+                    <ListTableCell place="more" label="Used" className="text-right tabular-nums"><strong className="font-medium">{dollars(key.used)}</strong> of {dollars(key.limit)}</ListTableCell>
+                    <ListTableCell place="more" label="Left" className="text-right tabular-nums">{dollars(Math.max(key.limit - key.used, 0))}</ListTableCell>
+                    <ListTableCell place="more" label="At this pace" className="text-right tabular-nums">{dollars(!on || quota.warning === "out" ? quota.used : quota.projected)}</ListTableCell>
+                    <ListTableCell place="end" className="text-right">
                       {(who?.mine ?? nobodys) && <ChangeKey of={key} who={who} kind="CODE" people={people} shared={isShared(key, [...keys, ...models])} canStop={canStop} prompt={prompt} limits={limits} />}
-                    </TableCell>
-                  </TableRow>
+                    </ListTableCell>
+                  </ListTableRow>
                   {others.length > 0 && <Parts of={{ ...key, parts: others }} columns={6} />}
                 </Fragment>
               );
             })}
-          </TableBody>
-        </Table>
+          </ListTableBody>
+        </ListTable>
       </div>
     </>
   );
