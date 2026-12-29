@@ -60,7 +60,7 @@ export default async function HomeworkProblemPage({ params, searchParams }: { pa
   const text = (
     <div className="grid min-w-0 content-start gap-6">
       <ProblemText>{problem.prompt}</ProblemText>
-      <DataAndPackages itemId={problem.itemId} files={problem.dataFiles} packages={problem.packages} hasCode={code !== null} />
+      <DataAndPackages itemId={problem.itemId} inSection={inSection} files={problem.dataFiles} packages={problem.packages} hasCode={code !== null} />
       {problem.appMap && <AppMap map={problem.appMap} />}
       {solution && (solution.solution || !problem.questions) && <SolutionBox {...solution} />}
     </div>
