@@ -26,6 +26,16 @@ export type EntryFeedback = Record<Dimension, PartFeedback>;
 /** An entry nobody has answered yet, for the stories. */
 export const NO_FEEDBACK: EntryFeedback = { agents: { words: "", feedback: null }, execution: { words: "", feedback: null }, ownership: { words: "", feedback: null }, collaboration: { words: "", feedback: null } };
 
+/** How far the feedback on a whole entry is, in short. */
+export type FeedbackStanding = { is: "none" } | { is: "changed" } | { is: "given"; accepted: number; of: number };
+/** What needs another look comes first, then whether anyone gave any. A note alone is feedback too. */
+export function standingOf(feedback: EntryFeedback): FeedbackStanding {
+  const parts = DIMENSIONS.map(({ id }) => feedback[id].feedback);
+  if (parts.some((part) => part?.changed)) return { is: "changed" };
+  if (parts.every((part) => part === null)) return { is: "none" };
+  return { is: "given", accepted: parts.filter((part) => part?.accepted).length, of: parts.length };
+}
+
 const PARTS = DIMENSIONS.map(({ id }) => id);
 
 /** The note is for the fellow. Neither accepted nor a note takes the feedback away. */

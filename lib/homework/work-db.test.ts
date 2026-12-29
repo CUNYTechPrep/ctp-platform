@@ -23,6 +23,7 @@ import { lockCohort } from "./long-write";
 import { semestersToPublish, loadManagedItems, loadVersionPreview } from "./publishing";
 import { LOGS_A_DAY, readLog } from "./read-log";
 import { loadReviewedWork, loadSectionGrid } from "./review";
+import { giveFeedbackAsReviewer } from "../badges/feedback";
 import { parseProblems, type ParsedProblem } from "./problem-files";
 import { publishVersion } from "./publish";
 import { countFlagged, flaggedSections, flagToShare, loadFlagged } from "./share";
@@ -446,6 +447,56 @@ describe("the section grid", () => {
       [`new-${RUN}`, false, 0, ["not-started", "not-started", "not-started", "not-started", null]],
     ]);
     expect((await loadSectionGrid(db, tuesday!, null, BEFORE_DUE)).columns.map(({ week }) => week)).toEqual([1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2]);
+  });
+
+  it("opens on this week, and only every week together has no week", async () => {
+    const [tuesday] = await reviewSections(db, await viewerOf("ta"));
+    const shown = async (wanted: number | "this" | null, now: Date) => {
+      const { week, columns } = await loadSectionGrid(db, tuesday!, wanted, now);
+      return [week, [...new Set(columns.map((column) => column.week))]];
+    };
+    expect(await shown("this", BEFORE_DUE)).toEqual([1, [1]]);
+    expect(await shown("this", AFTER_DUE)).toEqual([2, [2]]);
+    expect(await shown(null, AFTER_DUE)).toEqual([null, [1, 2]]);
+    // With no homework out for this week, it's the last one that has some.
+    const second = await db.homeworkItem.findMany({ where: { cohortId, week: 2 }, select: { id: true } });
+    const move = (from: { id: { in: string[] } }, week: number) => db.homeworkItem.updateMany({ where: from, data: { week } });
+    const those = { id: { in: second.map(({ id }) => id) } };
+    await move(those, 3);
+    try {
+      expect(await shown("this", AFTER_DUE)).toEqual([1, [1]]);
+    } finally {
+      await move(those, 2);
+    }
+  });
+
+  it("shows how far the feedback on an entry is, only to whoever may give it", async () => {
+    const at = await saved("cy", "self-advocacy-1", { expectedUpdatedAt: null, claims: claimsOf("I fixed it.") });
+    const reader = await viewerOf("ta");
+    const [tuesday] = await reviewSections(db, reader);
+    const standing = async (viewer: Parameters<typeof loadSectionGrid>[4] = reader) => (await loadSectionGrid(db, tuesday!, 1, BEFORE_DUE, viewer)).rows.flatMap(({ cells }) => cells.flatMap(({ feedback }) => feedback ?? []));
+    expect(await standing()).toEqual([]);
+    await submit("cy", "self-advocacy-1", at);
+    expect(await standing()).toEqual([{ is: "none" }]);
+
+    const entry = await db.submission.findFirstOrThrow({ where: { userId: people.cy!.id, itemId: await itemId("self-advocacy-1") } });
+    const { words } = (await loadReviewedWork(db, reader, entry.id, BEFORE_DUE))!.feedback!.agents;
+    expect(await giveFeedbackAsReviewer(db, reader, { submissionId: entry.id, part: "agents", accepted: true, level: 2, note: "", seen: { words, at: null } }, BEFORE_DUE)).toEqual({ ok: true });
+    expect(await standing()).toEqual([{ is: "given", accepted: 1, of: 4 }]);
+    // The same people as on the entry's own page: not another section's TA, not the fellow, and nobody we don't know.
+    const elsewhere = { ...reader, places: reader.places.map((place) => ({ ...place, sectionId: people.ana!.place.sectionId })) };
+    expect((await loadReviewedWork(db, elsewhere, entry.id, BEFORE_DUE))!.feedback).toBeNull();
+    for (const viewer of [elsewhere, { ...reader, userId: people.cy!.id }, await viewerOf("cy"), null]) expect(await standing(viewer)).toEqual([]);
+
+    await saved("cy", "self-advocacy-1", { expectedUpdatedAt: entry.updatedAt.toISOString(), claims: claimsOf("I fixed it twice.") });
+    expect(await standing()).toEqual([{ is: "changed" }]);
+  });
+
+  it("knows that no one helped twice in a row, whichever week is open", async () => {
+    const alone = { ...claimsOf("It went well."), kudos: { noOne: true, people: [] } };
+    for (const slug of ["self-advocacy-1", "self-advocacy-2"]) await submit("cy", slug, await saved("cy", slug, { expectedUpdatedAt: null, claims: alone }));
+    const [tuesday] = await reviewSections(db, await viewerOf("ta"));
+    for (const week of [null, 1, 2]) expect((await loadSectionGrid(db, tuesday!, week, BEFORE_DUE)).rows.map(({ noOneTwice }) => noOneTwice)).toEqual([true, false]);
   });
 });
 

@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 
 import { NO_CLAIMS } from "../homework/entry";
-import { feedbackSchema, kudosBySprint } from "./evidence";
+import { feedbackSchema, kudosBySprint, NO_FEEDBACK, standingOf } from "./evidence";
 import { feedbackOn, forTheFellow, wordsOf } from "./feedback";
 import type { CellState, WeekCount } from "./weeks";
 
@@ -14,6 +14,13 @@ it("accepts only the words that were read", () => {
   // The fellow sees that it's accepted, and not as what.
   expect(forTheFellow(feedbackOn(claims, [row])).execution.feedback).toMatchObject({ accepted: true, level: null, note: "Strong" });
   for (const execution of [{ ...claims.execution, text: "I didn't." }, { ...claims.execution, link: "https://example.com/pulls/2" }]) expect(feedbackOn({ ...claims, execution }, [row]).execution.feedback).toMatchObject({ accepted: false, level: null, changed: true });
+});
+
+it("says how far the feedback on an entry is", () => {
+  const one = (more = {}) => ({ words: "w", feedback: { accepted: true, level: 2 as const, note: "", at: "2027-02-20T15:00:00.000Z", changed: false, ...more } });
+  expect(standingOf(NO_FEEDBACK)).toEqual({ is: "none" });
+  expect(standingOf({ ...NO_FEEDBACK, agents: one(), execution: one({ accepted: false, note: "Link it" }) })).toEqual({ is: "given", accepted: 1, of: 4 });
+  expect(standingOf({ ...NO_FEEDBACK, agents: one(), execution: one({ accepted: false, changed: true }) })).toEqual({ is: "changed" });
 });
 
 it("counts picked turns as words", () => {
