@@ -1415,10 +1415,8 @@ model TestCase {
   @@map("test_cases")
 }
 
-/// How a problem can be solved, for its TAs and instructors. lib/homework/solutions.ts is the one reader.
-/// Never load it from a version, and never send it to a fellow or to the router.
-/// @protected
 /// The code a small task starts from: a zip with a git repo in it, byte for byte as it was imported.
+/// @protected
 model HomeworkStarterRepo {
   versionId String @id
   bytes     Int
@@ -1429,6 +1427,9 @@ model HomeworkStarterRepo {
   @@map("homework_starter_repos")
 }
 
+/// How a problem can be solved, for its TAs and instructors. lib/homework/solutions.ts is the one reader.
+/// Never load it from a version, and never send it to a fellow or to the router.
+/// @protected
 model HomeworkSolution {
   versionId  String   @id
   typescript String?
