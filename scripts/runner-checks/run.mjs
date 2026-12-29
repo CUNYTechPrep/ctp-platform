@@ -171,7 +171,6 @@ try {
             await browser.close();
           }
         }
-        continue;
       }
       const report = await checkOne(browserName, port);
       report.results.push(await checkCodeBoxAlone(browserName, port + 3));
