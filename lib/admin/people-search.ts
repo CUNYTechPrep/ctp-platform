@@ -10,7 +10,7 @@ import type { Db } from "../auth/store";
 import { goingOn } from "../going-on";
 import { can, STAFF_ROLE_LABELS, STAFF_ROLE_PERMISSIONS, STAFF_ROLES, PERMISSIONS, EXTRA_PERMISSIONS, TRACK_LABELS, TRACKS, type Permission, type TrackName, type Who } from "../permissions";
 import { hasRole, ROLE_LABELS, ROLES, type Role } from "../roles";
-import { NOT_DECIDED, runningTerm, SEMESTER_NAME, semesterName } from "../semesters";
+import { isStillThere, NOT_DECIDED, runningTerm, SEMESTER_NAME, semesterName } from "../semesters";
 import { NONE, PICKED_PERMISSIONS, type FilterName, type PeopleFilters } from "./people-filters";
 import { called } from "./people";
 import { useSeenOf } from "./scope";
@@ -94,8 +94,7 @@ export async function filterChoices(db: Db, allowed: ReadonlySet<FilterName>, lo
     allowed.has("team") ? db.team.findMany({ where: { cohort: goingOn(now) }, orderBy: [{ name: "asc" }], select: { id: true, name: true, semester: { select: SEMESTER_NAME } } }) : [],
     allowed.has("backend") ? backendsSeen(db, looking) : [],
   ]);
-  // The semester is read a moment after the row, so one that was just deleted is missing.
-  const inSemester = (rows: typeof sections): FilterChoice[] => rows.filter(({ semester }) => semester).map(({ id, name, semester }) => ({ value: id, label: name, group: semesterName(semester) })).sort((a, b) => b.group.localeCompare(a.group) || a.label.localeCompare(b.label));
+  const inSemester = (rows: typeof sections): FilterChoice[] => rows.filter(({ semester }) => isStillThere(semester)).map(({ id, name, semester }) => ({ value: id, label: name, group: semesterName(semester) })).sort((a, b) => b.group.localeCompare(a.group) || a.label.localeCompare(b.label));
   const choices: Record<FilterName, FilterChoice[]> = {
     role: ROLES.map((value) => ({ value, label: ROLE_LABELS[value] })),
     track: [...TRACKS.map((value) => ({ value, label: TRACK_LABELS[value] })), { value: NONE, label: NOT_DECIDED }],
