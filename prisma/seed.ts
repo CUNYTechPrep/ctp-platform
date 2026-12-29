@@ -732,7 +732,6 @@ async function seedAttendance(madeUp: string[]): Promise<void> {
 
 const SEED_CHOICES = [
   { title: "Platform team", about: "Build a part of this platform with staff and other fellows." },
-  { title: "Interview prep", about: "Practice problems and mock interviews instead of a project." },
   { title: "Garden map", about: "A made-up nonprofit wants a map of community gardens with room for volunteers." },
   { title: "Bike shop calendar", about: "" },
 ];
@@ -779,8 +778,11 @@ async function seedProjects(maya: string, madeUp: string[]): Promise<void> {
   const vote = { teammates: "", second: {} };
   const votes = [
     { ...vote, userId: others[0], firstChoiceId: choices[0]?.id, reason: "", work: ["FRONT_END" as const], credit: "NO" as const },
-    { ...vote, userId: others[2], firstPitchId: pitches[0]?.id, second: { secondChoiceId: choices[2]?.id }, reason: "I see the same thing at my job every week.", work: ["BACK_END" as const], credit: "YES" as const },
+    { ...vote, userId: others[2], firstPitchId: pitches[0]?.id, second: { secondChoiceId: choices[1]?.id }, reason: "I see the same thing at my job every week.", work: ["BACK_END" as const], credit: "YES" as const },
     { ...vote, userId: others[3], firstChoiceId: choices[0]?.id, second: { secondPitchId: pitches[0]?.id }, reason: "I want to work on something people use already.", teammates: "Someone who has done a database before", work: ["FRONT_END" as const, "AI" as const], credit: "NOT_SURE" as const },
+    // Class credit needs a project, so the page with everyone's picks points this one out.
+    { ...vote, userId: others[4], firstPrep: true, second: { secondChoiceId: choices[0]?.id }, reason: "I have three interviews in March.", work: [], credit: "YES" as const },
+    { ...vote, userId: others[5], firstChoiceId: choices[1]?.id, second: { secondPrep: true }, reason: "My block has two of these gardens.", work: ["FRONT_END" as const], credit: "NO" as const },
   ].flatMap(({ userId, second, ...rest }) => (userId ? [{ itemId, userId, ...rest, ...second }] : []));
   await db.projectVote.createMany({ data: votes });
   await db.submission.createMany({ data: [...new Set([...writers, ...votes.map(({ userId }) => userId)])].map(turnedIn), skipDuplicates: true });
