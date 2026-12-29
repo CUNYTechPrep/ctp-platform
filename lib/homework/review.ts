@@ -6,7 +6,7 @@ import { noOneTwice } from "../badges/check-in";
 import { checkPulls, type PullChecks } from "../github/pull-checks";
 import { feedbackOn } from "../badges/feedback";
 import { usesLadder } from "../badges/ladder";
-import { stillHere } from "../cohorts/dropped";
+import { notDroppedFrom, stillHere } from "../cohorts/dropped";
 import type { RunnerLanguage } from "../runner/protocol";
 import { canAnswerFor, canReadSection, canReadSubmission, type HomeworkViewer, type ReviewSection } from "./access";
 import type { DesignAnswer } from "./design-answers";
@@ -158,11 +158,42 @@ export type ReviewedWork = {
   checks: PullChecks;
   /** Whether its track has the ladder. */
   ladder: boolean;
+  /** The same homework of the fellows before and after this one in the section, by name. Null at an end, and for the fellow themselves. */
+  previous: Neighbor | null;
+  next: Neighbor | null;
   /** Only for the fellow who got them, because asking for a hint costs nobody anything. And for staff once the account is closed. */
   hints: { tier: number; text: string }[];
 };
 
-const sectionSelect = { id: true, slug: true, semesterId: true, track: true, classSessions: { select: { week: true, startsAt: true } } } as const;
+const sectionSelect = { id: true, cohortId: true, slug: true, semesterId: true, track: true, classSessions: { select: { week: true, startsAt: true } } } as const;
+
+type Neighbor = { submissionId: string; name: string };
+type ItemHere = { id: string; sectionId: string | null; interviewPrep: boolean; opensAfterId: string | null };
+
+/** The fellows before and after this one, going through the cells of the grid that open. The reader has to be able to read the section. */
+async function loadNeighbors(db: Db, viewer: HomeworkViewer, section: { id: string; cohortId: string }, item: ItemHere, submissionId: string): Promise<{ previous: Neighbor | null; next: Neighbor | null }> {
+  // Their draft closes when they leave interview prep, and Part 2 opens with their own Part 1.
+  const canOpen = { ...(item.interviewPrep && { interviewPrep: true }) };
+  const partOne = item.opensAfterId === null ? {} : { submissions: { some: { itemId: item.opensAfterId, status: "SUBMITTED" as const } } };
+  const here = (more: { interviewPrep?: boolean }) => ({ sectionMemberships: { some: { sectionId: section.id, role: "FELLOW" as const, ...more } } });
+  const rows = await db.submission.findMany({
+    where: {
+      itemId: item.id,
+      userId: { not: viewer.userId },
+      user: { status: { not: "CLOSED" }, ...notDroppedFrom(section.cohortId) },
+      OR: [
+        { status: "SUBMITTED", user: here({}) },
+        { user: { AND: [here(canOpen), partOne] } },
+        // Homework for this section only stays here when its fellow moves.
+        ...(item.sectionId === section.id ? [{ status: "SUBMITTED" as const, user: { sectionMemberships: { none: { sectionId: section.id } } } }] : []),
+      ],
+    },
+    select: { id: true, user: { select: { name: true, githubLogin: true } } },
+  });
+  const inOrder = rows.map(({ id, user }) => ({ submissionId: id, name: user.name.trim() || user.githubLogin || "No name" })).sort((a, b) => a.name.localeCompare(b.name, "en") || a.submissionId.localeCompare(b.submissionId, "en"));
+  const at = inOrder.findIndex((row) => row.submissionId === submissionId);
+  return at === -1 ? { previous: null, next: null } : { previous: inOrder[at - 1] ?? null, next: inOrder[at + 1] ?? null };
+}
 
 /** One fellow's work, or null when it isn't there or isn't this person's to read. */
 export async function loadReviewedWork(db: Db, viewer: HomeworkViewer, submissionId: string, now: Date): Promise<ReviewedWork | null> {
@@ -178,7 +209,7 @@ export async function loadReviewedWork(db: Db, viewer: HomeworkViewer, submissio
       shareFlag: { select: { note: true } },
       feedback: true,
       version: { select: { title: true, prompt: true, appMap: true, questions: true } },
-      item: { select: { week: true, quiz: true, closings: { select: { sectionId: true, closedAt: true } }, kind: true, diagrams: true, semesterId: true, track: true, sectionId: true, section: { select: sectionSelect }, excuses: { select: { userId: true, status: true } } } },
+      item: { select: { id: true, interviewPrep: true, opensAfterId: true, week: true, quiz: true, closings: { select: { sectionId: true, closedAt: true } }, kind: true, diagrams: true, semesterId: true, track: true, sectionId: true, section: { select: sectionSelect }, excuses: { select: { userId: true, status: true } } } },
       user: { select: { name: true, status: true, sectionMemberships: { where: { role: "FELLOW" }, select: { section: { select: sectionSelect } } } } },
     },
   });
@@ -196,8 +227,10 @@ export async function loadReviewedWork(db: Db, viewer: HomeworkViewer, submissio
   const own = viewer.userId === submission.userId;
   const mayAnswer = canAnswerFor(viewer, about(item.sectionId));
   const answers = mayAnswer && submission.status === "SUBMITTED" && item.kind === "ENTRY";
+  const neighbors = !own && !closed && section && canReadSection(viewer, section) ? await loadNeighbors(db, viewer, section, item, submissionId) : { previous: null, next: null };
   return {
     own,
+    ...neighbors,
     versionId: submission.versionId,
     closedId: closed ? submission.userId : null,
     fellow: user.name.trim() || "No name",

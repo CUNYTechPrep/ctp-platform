@@ -500,6 +500,50 @@ describe("the section grid", () => {
   });
 });
 
+describe("going from one fellow's work to the next", () => {
+  const near = async (who: string, id: string) => {
+    const work = (await loadReviewedWork(db, await viewerOf(who), id, BEFORE_DUE))!;
+    return [work.previous?.name ?? null, work.next?.name ?? null];
+  };
+  const idOf = async (who: string, slug: string) => (await db.submission.findFirstOrThrow({ where: { userId: people[who]!.id, itemId: await itemId(slug) } })).id;
+
+  it("goes by name through the section, past whoever has nothing to read", async () => {
+    await save("ana", "longest-name", { expectedUpdatedAt: null, language: "python" });
+    expect(await near("ta", await idOf("ana", "longest-name"))).toEqual([null, null]);
+    await save("bo", "longest-name", { expectedUpdatedAt: null, language: "python" });
+    // Somebody in another section isn't on the way.
+    await save("cy", "longest-name", { expectedUpdatedAt: null, language: "python" });
+    await save("cy", "thirsty-plants", { expectedUpdatedAt: null, language: "python" });
+    const [ana, bo, cy] = [await idOf("ana", "longest-name"), await idOf("bo", "longest-name"), await idOf("cy", "longest-name")];
+    for (const who of ["ta", "teacher"]) expect([await near(who, ana), await near(who, bo), await near(who, cy)]).toEqual([[null, "bo"], ["ana", null], [null, null]]);
+    // The fellow reads only their own, so nobody else's name is there.
+    expect(await near("ana", ana)).toEqual([null, null]);
+  });
+
+  it("leaves out someone who was dropped", async () => {
+    for (const who of ["ana", "bo"]) await save(who, "longest-name", { expectedUpdatedAt: null, language: "python" });
+    const { id } = await db.cohortMembership.create({ data: { cohortId, userId: people.bo!.id, role: "FELLOW", droppedAt: BEFORE_DUE } });
+    try {
+      expect(await near("ta", await idOf("ana", "longest-name"))).toEqual([null, null]);
+    } finally {
+      await db.cohortMembership.delete({ where: { id } });
+    }
+  });
+
+  it("leaves out a draft that its fellow can't open anymore, like the grid", async () => {
+    for (const who of ["ana", "bo"]) await db.submission.create({ data: { userId: people[who]!.id, itemId: await itemId("tidy-notes"), versionId: await newest("tidy-notes") } });
+    const prep = (interviewPrep: boolean) => db.sectionMember.updateMany({ where: { userId: people.ana!.id }, data: { interviewPrep } });
+    await prep(true);
+    try {
+      expect(await near("ta", await idOf("ana", "tidy-notes"))).toEqual([null, null]);
+      await db.submission.updateMany({ where: { userId: people.bo!.id }, data: { status: "SUBMITTED", submittedAt: BEFORE_DUE } });
+      expect(await near("ta", await idOf("ana", "tidy-notes"))).toEqual([null, "bo"]);
+    } finally {
+      await prep(false);
+    }
+  });
+});
+
 describe("after a fellow moves to the other section", () => {
   const move = (who: string, from: string, to: string) =>
     db.section.findFirstOrThrow({ where: { cohortId, slug: to } }).then(({ id }) => db.sectionMember.updateMany({ where: { githubLogin: `${who}-${RUN}`, section: { cohortId, slug: from } }, data: { sectionId: id } }));
