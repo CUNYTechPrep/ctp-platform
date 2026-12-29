@@ -7,7 +7,7 @@ import { auditNoteSchema } from "../admin/audit-note";
 import type { Db } from "../auth/store";
 import { isPartner } from "../cohorts/partners";
 import { logError } from "../observability/log";
-import { backendNameSchema, BROUGHT, isBroughtModel, newShortSchema, offersSchema, shortSchema, STATUSES, tokensSchema, type BroughtStatus, type Format } from "./brought";
+import { backendNameSchema, BROUGHT, isBroughtModel, newShortSchema, offersSchema, shortSchema, STATUSES, tokensSchema, type BroughtStatus, type Extras, type Format } from "./brought";
 import type { Router } from "./create-router-key";
 import { ask, makeChange, nextToKeys, type Change, type Refused, type SaveResult } from "./router-change";
 
@@ -24,6 +24,10 @@ const backendSchema = z.object({
   format: z.enum(["anthropic", "openai"]),
   address: z.string().nullable(),
   host: z.string(),
+  // An older router has none of these three, and then nobody can approve anything.
+  headers: z.array(z.string()).nullish(),
+  query: z.array(z.string()).nullish(),
+  setup: z.string().min(1).nullish(),
   last4: z.string().max(4),
   offers: z.array(offered),
   can_offer: z.array(z.string()).catch([]),
@@ -47,6 +51,10 @@ export type BroughtBackend = {
   format: Format;
   address: string | null;
   host: string;
+  /** What goes along with each request, by name. */
+  extras: Extras;
+  /** Which address and extras these are. An approval is for one of them. Null when the router doesn't say, so what goes along isn't known either. */
+  setup: string | null;
   last4: string;
   offers: BroughtOffer[];
   /** What the endpoint itself says it has. */
@@ -69,7 +77,7 @@ const toBrought = (answer: unknown): Extract<Brought, { state: "ok" }> => {
   return {
     state: "ok",
     ready,
-    backends: backends.map(({ owner_kind: ownerKind, can_offer: canOffer, owner_limit: ownerLimit, key_limit: keyLimit, owner_key_limit: ownerKeyLimit, warnings, offers, ...rest }) => ({ ...rest, ownerKind, canOffer, ownerLimit, keyLimit, ownerKeyLimit, over: warnings.length > 0, offers: offers.map(({ context = null, output = null, limit = null, ...offer }) => ({ ...offer, context, output, limit })) })),
+    backends: backends.map(({ owner_kind: ownerKind, can_offer: canOffer, owner_limit: ownerLimit, key_limit: keyLimit, owner_key_limit: ownerKeyLimit, warnings, offers, headers, query, setup, ...rest }) => ({ ...rest, extras: { headers: headers ?? [], query: query ?? [] }, setup: headers && query && setup ? setup : null, ownerKind, canOffer, ownerLimit, keyLimit, ownerKeyLimit, over: warnings.length > 0, offers: offers.map(({ context = null, output = null, limit = null, ...offer }) => ({ ...offer, context, output, limit })) })),
   };
 };
 
@@ -99,6 +107,7 @@ const NO_ANSWER = no(503, "The classroom router isn't answering, so nothing chan
 const GONE = no(404, "There's no such backend. Reload the page to see the ones you have.");
 const NOT_TAKEN = "The classroom router didn't take this. Nothing changed.";
 
+const LOOK_AGAIN = "The address, or what goes along with it, changed since you opened this page. Look at it again before you approve it.";
 const ONE_IS_OFF = no(409, "CTP turned off one of your backends, so no other key can go in for now. Ask CTP about it.");
 const LIMITS_FIRST = no(409, "CTP set limits for another backend of yours, so CTP sets the ones for this backend first. Ask CTP to do that, and then pick the models.");
 const CTP_DELETES = no(409, "CTP turned this one off, so only CTP can delete it. To stop your key now, turn it off at your provider.");
@@ -156,7 +165,7 @@ export async function askTicket(db: Db, router: Router | null, { ownerId, asked 
       body: { ...asked, owner: ownerId, ...(asked.action === "create" ? { owner_kind: "partner" } : {}) },
       audit: { actorId: ownerId, targetType: "partner_backend", targetId: asked.short, metadata: { ...(asked.action === "create" ? { name: asked.name } : {}), new: asked.action === "create" } },
       actions: { asked: "partner_backend.key_asked", changed: "partner_backend.key_opened", refused: "partner_backend.key_refused" },
-      problems: { 400: "The classroom router didn't take this short name. Pick another one.", 404: GONE.message, 409: asked.action === "create" ? "This short name is taken, or was used before. If another one doesn't work either, you have as many as there can be." : "This backend can't get a new key now. Reload the page." },
+      problems: { 400: "The classroom router didn't take this short name. Pick another one.", 404: GONE.message, 409: asked.action === "create" ? "This short name is taken, or was used before. If another one doesn't work either, you have as many as there can be." : "This backend can't get a new key now. Reload the page.", 503: NOT_CONNECTED.message },
       check: (answer) => void (got = ticketAnswer.parse(answer)),
     },
     fetcher,
@@ -232,7 +241,7 @@ export const hasLeft = async (db: Db, ownerId: string) => (await db.user.count({
 
 const note = auditNoteSchema;
 export const staffChangeSchema = z.discriminatedUnion("do", [
-  z.strictObject({ do: z.literal("approve"), short: shortSchema, /** The one they looked at. The router refuses when it's another one by then. */ host: z.string().min(4).max(200), note }),
+  z.strictObject({ do: z.literal("approve"), short: shortSchema, /** What they looked at. The router refuses when it's something else by then. */ host: z.string().min(4).max(200), setup: z.string().min(1).max(100), note }),
   z.strictObject({ do: z.literal("state"), short: shortSchema, on: z.boolean(), note }),
   z.strictObject({ do: z.literal("remove_model"), short: shortSchema, model: z.string().min(1).max(40), note }),
   z.strictObject({ do: z.literal("delete"), short: shortSchema, note }),
@@ -254,8 +263,8 @@ export async function changeByStaff(db: Db, { router, deleter }: { /** With the 
   const under = `${nextToKeys(router, "brought")}/${asked.short}`;
   switch (asked.do) {
     case "approve":
-      if (one.host !== asked.host) return no(409, "The address changed since you opened this page. Look at the new one first.");
-      return send({ body: { host: asked.host }, metadata: { host: asked.host } }, { method: "POST", address: `${under}/approve`, actions: { asked: "partner_backend.approve_asked", changed: "partner_backend.approved", refused: "partner_backend.approve_refused" } });
+      if (one.host !== asked.host || one.setup !== asked.setup) return no(409, LOOK_AGAIN);
+      return send({ body: { host: asked.host, setup: asked.setup }, metadata: { host: asked.host } }, { method: "POST", address: `${under}/approve`, problems: { 400: NOT_TAKEN, 404: GONE.message, 409: LOOK_AGAIN }, actions: { asked: "partner_backend.approve_asked", changed: "partner_backend.approved", refused: "partner_backend.approve_refused" } });
     case "state":
       return send({ body: { state: asked.on ? "on" : "off" }, metadata: { on: asked.on } }, { method: "POST", address: `${under}/state`, actions: { asked: "partner_backend.state_asked", changed: "partner_backend.state_changed", refused: "partner_backend.state_refused" } });
     case "remove_model": {

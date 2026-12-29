@@ -75,7 +75,7 @@ const optional: [string, Route, object, string?][] = [
   ["a track", track, { cohortId: "c", term: "FALL", userIds: ["u"], from: "WEB_DEV", to: null }],
   ["another role", roles, { userId: "u", from: ["MENTOR"], to: ["ALUMNI"] }],
   ["the name of a model backend", backends, { backend: "anthropic:main", set: { name: "Main" } }],
-  ["approving the address of a partner's backend", partnerBackends, { do: "approve", short: "acme", host: "llm.example.com" }],
+  ["approving the address of a partner's backend", partnerBackends, { do: "approve", short: "acme", host: "llm.example.com", setup: "a1" }],
   ["turning on a partner's backend", partnerBackends, { do: "state", short: "acme", on: true }],
   ["asking what someone loses", takeOff, { userId: "u", from: ["STAFF"], to: ["MENTOR"], seen: null }],
   ["asking what a limit would do", limits, { limits: { code: 5 } }, "?check=1"],

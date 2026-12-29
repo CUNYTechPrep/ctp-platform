@@ -1,7 +1,7 @@
 // The made-up router's part for the AI keys that EPL partners connect themselves (stand-in-router.mjs). It asks no provider: each
 // address gets a made-up list of models. Of a key it keeps the last four characters, like the real one shows. Never deployed.
 
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 
 const HOUR = 3_600_000;
 const KNOWN = { "https://api.anthropic.com": "anthropic", "https://api.openai.com/v1": "openai", "https://openrouter.ai/api/v1": "openai" };
@@ -13,6 +13,11 @@ const MODELS = {
 };
 /** The platform's own pages on this computer. */
 const FROM = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
+/** What goes along with each request, by name for the lists, and as a hash of all of it to see a change. The values themselves aren't kept. */
+function extrasOf({ headers = {}, query = {} }) {
+  const pairs = [Object.entries(headers).map(([name, value]) => [name.toLowerCase(), value]), Object.entries(query)].map((list) => list.map((pair) => JSON.stringify(pair)).sort());
+  return { headers: Object.keys(headers).map((name) => name.toLowerCase()).sort(), query: Object.keys(query).sort(), all: createHash("sha256").update(JSON.stringify(pairs)).digest("hex") };
+}
 const SHORT = /^[a-z][a-z0-9-]{1,19}$/;
 
 let kept = [];
@@ -29,7 +34,7 @@ export function countBrought(scope, tokens) {
 }
 
 const show = (one, keys) => ({
-  id: `brought:${one.short}`, short: one.short, name: one.name, owner: one.owner, owner_kind: one.owner_kind, status: statusOf(one), format: one.format, address: one.deleted ? null : one.address, host: new URL(one.address).hostname, last4: one.last4, added: one.added, last_check: { at: one.added, works: true },
+  id: `brought:${one.short}`, short: one.short, name: one.name, owner: one.owner, owner_kind: one.owner_kind, status: statusOf(one), format: one.format, address: one.deleted ? null : one.address, host: new URL(one.address).hostname, headers: one.headers ?? [], query: one.query ?? [], setup: one.setup ?? "first", last4: one.last4, added: one.added, last_check: { at: one.added, works: true },
   offers: one.offers.map((offer) => { const scope = `${one.short}/${offer.name}`; return { context: null, output: null, limit: null, ...offer, scope, used: 0, keys_total: 0, keys: keys.filter((key) => key.scopes.includes(scope)).map(({ id }) => id) }; }),
   can_offer: one.found, unit: "tokens", period: "month", limit: one.limit, owner_limit: one.owner_limit, key_limit: one.key_limit, owner_key_limit: one.owner_key_limit, used: one.used, warnings: [], created: one.added, deleted: one.deleted ?? null, master: 1,
 });
@@ -50,9 +55,13 @@ export function answerBrought(request, response, { path, searchParams, body, key
     const id = request.headers.authorization?.replace("Bearer ", "");
     const ticket = tickets.get(id);
     if (!ticket || ticket.until < Date.now()) return refuse(401, "This ticket was used, has expired, or had too many tries. Get a new one.");
-    const { format, address, key, test_model: test } = JSON.parse(body);
+    const sent = JSON.parse(body);
+    const { format, address, key, test_model: test } = sent;
     if (!MODELS[format] || !/^https:\/\/[^?#]+$/.test(address ?? "") || !URL.canParse(address) || typeof key !== "string") return refuse(400, "Send format, address and key.");
     if (KNOWN[address] && KNOWN[address] !== format) return refuse(400, `For this address, use the format ${KNOWN[address]}`);
+    const extras = extrasOf(sent);
+    if (key.length < 16) return refuse(400, "key must be 16 to 1,000 letters, digits and signs, without spaces");
+    if ([address, ...extras.headers, ...extras.query].some((text) => text.toLowerCase().includes(key.toLowerCase()))) return refuse(400, "The address can't have the key in it");
     let one = kept.find(({ short }) => short === ticket.short);
     // Something can have changed since they got the ticket.
     if (ticket.action === "create" ? one : !one || one.deleted || one.owner !== ticket.owner) return refuse(409, "This backend changed since you opened the page. Reload it.");
@@ -61,8 +70,9 @@ export function answerBrought(request, response, { path, searchParams, body, key
     tickets.delete(id);
     const isNew = !one;
     if (isNew) kept.push((one = { short: ticket.short, name: ticket.name, owner: ticket.owner, owner_kind: ticket.owner_kind, offers: [], limit: null, owner_limit: null, key_limit: 5_000_000, owner_key_limit: null, used: 0 }));
-    const same = one.address === address;
-    Object.assign(one, { format, address, last4: key.slice(-4), added: new Date().toISOString(), approved: Boolean(KNOWN[address]) || (same && one.approved), found: [...new Set([...(test ? [test] : []), ...(MODELS[address] ?? MODELS[format])])] });
+    // An approval is for one address with what goes along. Another key changes nothing about it.
+    const same = one.address === address && one.all === extras.all;
+    Object.assign(one, { format, address, last4: key.slice(-4), added: new Date().toISOString(), ...extras, setup: same ? one.setup : randomBytes(8).toString("hex"), approved: Boolean(KNOWN[address]) || (same && one.approved), found: [...new Set([...(test ? [test] : []), ...(MODELS[address] ?? MODELS[format])])] });
     return answer(isNew ? 201 : 200, { id: `brought:${one.short}`, status: statusOf(one), host: new URL(address).hostname, last4: one.last4, can_offer: one.found });
   }
   const [, name, what] = /^\/admin\/brought(?:\/([a-z0-9-]+)(?:\/(state|approve))?)?$/.exec(path) ?? [];
@@ -88,7 +98,8 @@ export function answerBrought(request, response, { path, searchParams, body, key
   }
   if (what === "state") one.off = asked.state === "off";
   else if (what === "approve") {
-    if (asked.host !== new URL(one.address).hostname) return refuse(409, "This backend's address is another one now.");
+    if (typeof asked.host !== "string" || typeof asked.setup !== "string") return refuse(400, "host and setup must be the ones to approve, as in the list");
+    if (asked.host !== new URL(one.address).hostname || asked.setup !== (one.setup ?? "first")) return refuse(409, "This backend's address, headers or query changed. Look at it again before you approve it.");
     one.approved = true;
   } else for (const part of ["name", "offers", "limit", "owner_limit", "key_limit", "owner_key_limit"]) if (asked[part] !== undefined) one[part] = asked[part];
   return answer(200, { id: `brought:${name}`, status: statusOf(one) });

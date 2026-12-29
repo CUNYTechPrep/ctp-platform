@@ -76,7 +76,7 @@ const Fact = ({ label, children }: { label: string; children: ReactNode }) => (
 
 /** One backend: its key, its models, the limits, and who has a key for it. */
 export function BackendView({ backend, ready }: { backend: PartnerBackend; ready: boolean }) {
-  const { short, name, status, format, address, host, last4, canOffer, models, limit, ownerLimit, keyLimit, ownerKeyLimit, over, used, fellows } = backend;
+  const { short, name, status, format, address, host, extras, last4, canOffer, models, limit, ownerLimit, keyLimit, ownerKeyLimit, over, used, fellows } = backend;
   const there = status !== "deleting";
   return (
     <Frame title={name} about={STATUS_WORDS[status].about}>
@@ -87,6 +87,8 @@ export function BackendView({ backend, ready }: { backend: PartnerBackend; ready
           <Fact label="Address">{address ?? host}</Fact>
           <Fact label="Format">{FORMATS[format]}</Fact>
           <Fact label="Key">Ends in {last4}</Fact>
+          {extras.headers.length > 0 && <Fact label="Extra headers">{extras.headers.join(", ")}</Fact>}
+          {extras.query.length > 0 && <Fact label="Extra values in the address">{extras.query.join(", ")}</Fact>}
           <Fact label="Used this month">{used}</Fact>
           <Fact label="Short name">{short}</Fact>
         </dl>
@@ -108,7 +110,7 @@ export function BackendView({ backend, ready }: { backend: PartnerBackend; ready
           </Section>
           {ready && status !== "off" && (
             <Section id="replace" title="Put in another key" body="The one you have works until the new one is checked. Put in the same key again to get the newest list of models.">
-              <KeyForm replace={{ short, format, address: address ?? "" }} />
+              <KeyForm key={`${address} ${extras.headers.join()} ${extras.query.join()}`} replace={{ short, format, address: address ?? "", extras, waits: status === "needs_approval" }} />
             </Section>
           )}
         </>

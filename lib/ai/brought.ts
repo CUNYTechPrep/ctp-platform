@@ -20,6 +20,26 @@ export const PROVIDERS = [
 ] as const satisfies readonly { id: string; name: string; format: Format; address: string }[];
 export const KEY_HEADERS = ["authorization", "x-api-key", "api-key"] as const;
 
+/** What the router takes. Shorter ones could be found inside an ordinary word. */
+export const KEY_MIN = 16;
+
+/** The names of what goes along with each request, so of extra headers and of values in the address. Their values never leave the router. */
+export type Extras = { headers: string[]; query: string[] };
+const listed = (names: readonly string[]) => [...names].sort().join();
+const plain = (address: string) => address.trim().replace(/\/+$/, "");
+/**
+ * What another key means for the approval. The router asks CTP again when the address changes, or anything that goes along with it, and until
+ * then fellows can't use it. "values" when only the router can tell, because nothing but the values could be different. Null when it stays as it is.
+ */
+export function asksAgain(before: { address: string; extras: Extras; waits: boolean }, next: { known: boolean; address: string; extras: Extras }): "yes" | "values" | null {
+  // It waits already, or it's a provider that needs no approval.
+  if (before.waits || next.known) return null;
+  const headers = next.extras.headers.map((name) => name.trim().toLowerCase());
+  const query = next.extras.query.map((name) => name.trim());
+  if (plain(before.address) !== plain(next.address) || listed(headers) !== listed(before.extras.headers) || listed(query) !== listed(before.extras.query)) return "yes";
+  return headers.length + query.length > 0 ? "values" : null;
+}
+
 export const STATUSES = ["ready", "no_models", "needs_approval", "off", "deleting", "deleted"] as const;
 export type BroughtStatus = (typeof STATUSES)[number];
 export const STATUS_WORDS: Record<BroughtStatus, { name: string; about: string }> = {

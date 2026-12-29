@@ -388,8 +388,12 @@ that doesn't have it, those pages say that it isn't connected yet, and there's n
 - **The key never comes here.** `POST /api/partner/backends/key` gets a ticket from the router, for one use and a few minutes. The browser sends the key with
   that ticket to the router itself. The platform keeps nothing about it, and shows its last four characters from the router. The router only takes it from the
   platform's own address, so that has to be in its settings
-- **Endpoints:** Anthropic's format or OpenAI's. Anthropic, OpenAI and OpenRouter work right away. For any other address an Admin approves the host first,
+- **Endpoints:** Anthropic's format or OpenAI's. Anthropic, OpenAI and OpenRouter work right away. For any other address an Admin approves it first,
   because the fellows' prompts go there. Extra headers, values for the address and another header for the key are possible for those
+- **An approval is for one setup:** the address, with the extra headers and values that go along. The router lists their names and never their values, and gives each setup a
+  code. `approve` sends the host and that code, and a 409 means that it changed since. After another address, or an extra that's new, gone or different, the backend
+  waits again and answers nobody. Another key alone changes nothing. The form says so before the partner saves (`asksAgain` in `lib/ai/brought.ts`)
+- **A key** has at least 16 characters, and can't be in the address or in the name of an extra. While the router says `ready: false`, one of its own settings is missing, and there's no form
 - **The list of models** is what the endpoint itself says it has (`can_offer`). The router reads it when a key is put in, so putting in the same key again
   gets the newest. A list can be cut short, so a partner can also type a model's name. Up to 50 can be offered
 - **A fellow's key** (`lib/ai/brought-keys.ts`) is only for one of these backends, and only for models that are offered. A fellow can make one while they're on a team

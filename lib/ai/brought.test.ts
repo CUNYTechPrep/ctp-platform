@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { fromSomewhere, isBroughtModel, nameForModel, newShortSchema, offersSchema, providerModelSchema, readTokens, shortSchema, usedInWords } from "./brought";
+import { asksAgain, fromSomewhere, isBroughtModel, nameForModel, newShortSchema, offersSchema, providerModelSchema, readTokens, shortSchema, usedInWords } from "./brought";
 
 describe("a partner's models", () => {
   it("get a short name each, and never the same one twice", () => {
@@ -47,4 +47,21 @@ it("starts somewhere else in a list, and has all of it", () => {
   expect([0, 1, 3].map((start) => fromSomewhere(["a", "b", "c", "d"], start).join(""))).toEqual(["abcd", "bcda", "dabc"]);
   expect(fromSomewhere([])).toEqual([]);
   expect(fromSomewhere([1, 2, 3]).sort()).toEqual([1, 2, 3]);
+});
+
+describe("whether CTP has to approve it again", () => {
+  const before = { address: "https://llm.example.com/v1", extras: { headers: ["x-team"], query: ["api-version"] }, waits: false };
+  const next = { known: false, address: before.address, extras: { headers: ["X-Team "], query: ["api-version"] } };
+  it.each<[string, Partial<typeof before>, Partial<typeof next>, ReturnType<typeof asksAgain>]>([
+    ["with the same names, only the router can tell", {}, {}, "values"],
+    ["without extras there's nothing to compare", { extras: { headers: [], query: [] } }, { extras: { headers: [], query: [] } }, null],
+    ["another path on the same host", {}, { address: "https://llm.example.com/v2" }, "yes"],
+    ["one more header", {}, { extras: { headers: ["x-team", "x-route"], query: ["api-version"] } }, "yes"],
+    ["one value less in the address", {}, { extras: { headers: ["x-team"], query: [] } }, "yes"],
+    ["a value in the address with other capitals", {}, { extras: { headers: ["x-team"], query: ["API-version"] } }, "yes"],
+    ["a provider that needs no approval", {}, { known: true, address: "https://api.openai.com/v1" }, null],
+    ["one that waits already", { waits: true }, { address: "https://other.example.com" }, null],
+  ])("%s", (_what, one, other, asks) => {
+    expect(asksAgain({ ...before, ...one }, { ...next, ...other })).toBe(asks);
+  });
 });

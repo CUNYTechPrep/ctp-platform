@@ -8,7 +8,7 @@ import { dayInNewYork } from "./key-dates";
 import type { KeyUse30 } from "./router-usage";
 
 export type PartnerModel = { name: string; model: string; limit: number | null };
-export type PartnerBackend = Pick<BroughtBackend, "short" | "name" | "status" | "format" | "address" | "host" | "last4" | "canOffer" | "limit" | "ownerLimit" | "keyLimit" | "ownerKeyLimit" | "over"> & { models: PartnerModel[]; used: string; /** Who has a key for it now, by name. */ fellows: { name: string; since: string }[] };
+export type PartnerBackend = Pick<BroughtBackend, "short" | "name" | "status" | "format" | "address" | "host" | "extras" | "last4" | "canOffer" | "limit" | "ownerLimit" | "keyLimit" | "ownerKeyLimit" | "over"> & { models: PartnerModel[]; used: string; /** Who has a key for it now, by name. */ fellows: { name: string; since: string }[] };
 export type PartnerModelsPage = { state: "off" } | { state: "unavailable" } | { state: "ok"; ready: boolean; backends: PartnerBackend[] };
 
 const monthStart = (now: Date) => new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
@@ -48,11 +48,11 @@ export async function loadPartnerModels(db: Db, ownerId: string, readMine: () =>
     state: "ok",
     ready: brought.ready,
     backends: mine.map((backend) => {
-      const { short, name, status, format, address, host, last4, canOffer, limit, ownerLimit, keyLimit, ownerKeyLimit, over, offers, id } = backend;
+      const { short, name, status, format, address, host, extras, last4, canOffer, limit, ownerLimit, keyLimit, ownerKeyLimit, over, offers, id } = backend;
       const own = rows.filter((row) => row.backend === id);
       const fellows = own.filter(({ userId, removedAt }) => removedAt === null && theirs.has(userId!));
       return {
-        short, name, status, format, address, host, last4, canOffer, limit, ownerLimit, keyLimit, ownerKeyLimit, over,
+        short, name, status, format, address, host, extras, last4, canOffer, limit, ownerLimit, keyLimit, ownerKeyLimit, over,
         models: offers.map(({ name, model, limit }) => ({ name, model, limit })),
         used: usedInWords(totals.get(id) ?? 0, totals.has(id) ? fellowsOf.get(id)! : 0),
         fellows: fellows.map(({ user, addedAt }) => ({ name: user?.name.trim() || "Someone without a name", since: dayInNewYork(addedAt) })),
