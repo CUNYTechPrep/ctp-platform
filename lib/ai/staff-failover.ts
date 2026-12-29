@@ -72,7 +72,7 @@ export async function setStaffFailover(db: Db, router: Router | null, { actorId,
 /** Turns it off if it's on. True when the router says that it's off, or never could do it. Any other answer isn't a yes, also one that refuses our token. */
 export async function stopFailover(db: Db, router: Router, { actorId, backend }: { actorId: string; backend: string }, fetcher: typeof fetch): Promise<boolean> {
   const address = nextToKeys(router, "backends");
-  if (!address) return true;
+  if (!address) return false;
   const now = await readBackends(router, fetcher);
   if (now.state !== "ok") return false;
   if (!now.backends.find(({ id }) => id === backend)?.account?.failoverAllowed) return true;

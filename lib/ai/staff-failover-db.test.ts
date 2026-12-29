@@ -15,7 +15,7 @@ import { setOwner, type NewOwner } from "./backend-owners";
 import { ownerMark, ownerOf } from "./backends";
 import { readOwners } from "./owner-rows";
 import { changeBackends, readBackends } from "./router-backends";
-import { setStaffFailover, staffFailoverSchema } from "./staff-failover";
+import { setStaffFailover, staffFailoverSchema, stopFailovers } from "./staff-failover";
 
 const DATABASE_URL = process.env.DATABASE_URL;
 if (!DATABASE_URL) throw new Error("DATABASE_URL is required for the backend tests (see .env)");
@@ -201,6 +201,16 @@ describe("a staff member's backend that's full", () => {
     expect(await db.backendOwner.count({ where: { backend: OWN } })).toBe(0);
   });
 
+  it("doesn't take it as off without an address to ask", async () => {
+    const to = madeUp();
+    expect(await set(to)).toEqual({ ok: true });
+    const asked = { actorId: people.admin!, backends: [OWN] };
+    expect(await stopFailovers(db, { ...router, url: "https://router.example/somewhere-else" }, asked, to.fetcher)).toBe(false);
+    expect(await stopFailovers(db, { ...router, url: "https://router.example/somewhere-else" }, { ...asked, backends: [] }, to.fetcher)).toBe(true);
+    expect(await stopFailovers(db, router, asked, to.fetcher)).toBe(true);
+    expect(to.own().failover_allowed).toBe(false);
+  });
+
   it("is off when an Admin turns it on while its owner leaves", async () => {
     const routers = { router: null, scopes: null, backends: router, readUse: async () => ({ state: "off" }) as const, now: new Date() };
     const asked = { actorId: people.admin!, userId: people.lee!, from: ["STAFF" as const], to: ["MENTOR" as const], note: "Left the program" };
@@ -223,7 +233,7 @@ describe("a staff member's backend that's full", () => {
         to.state.fails = go === leave;
       };
       const result = await go(to);
-      if (go === leave) expect(result).toMatchObject({ ok: false, status: 502, message: expect.stringContaining(done) });
+      if (go === leave) expect(result).toMatchObject({ ok: false, status: 502, left: true, message: expect.stringContaining(done) });
       else expect(result).toMatchObject({ ok: true });
       expect(to.own().failover_allowed).toBe(go === leave);
       expect(await db.backendOwner.count({ where: { backend: OWN } })).toBe(0);

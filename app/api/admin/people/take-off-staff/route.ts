@@ -23,7 +23,7 @@ export async function POST(request: Request) {
     const result = await takeOffStaff(db, { router: routerWith(env, "CLASSROOM_ROUTER_PAUSE_TOKEN"), scopes: routerWith(env, "CLASSROOM_ROUTER_SCOPES_TOKEN"), backends: routerWith(env, "CLASSROOM_ROUTER_BACKENDS_TOKEN"), readUse: () => readCodeUse(env), now: new Date() }, { actorId, ...parsed.data });
     // Some keys can be off or have fewer models, also when it stopped halfway.
     if (parsed.data.seen !== null) forgetRouter();
-    if (result.ok && result.saved) await endPartnerKeys(db, actorId);
+    if (result.ok ? result.saved : result.left) await endPartnerKeys(db, actorId);
     return result.ok ? jsonResponse(result) : errorResponse(result.status, CODES[result.status], result.message);
   });
 }

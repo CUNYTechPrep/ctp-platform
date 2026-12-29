@@ -10,7 +10,7 @@ import { storedAccess } from "../permissions";
 import { writeAudit, writeAudits } from "./write-audit";
 
 
-export type Stopped = { ok: false; status: 403 | 404 | 409 | 502 | 503; message: string };
+export type Stopped = { ok: false; status: 403 | 404 | 409 | 502 | 503; message: string; /** It's saved that they left, and only something after that didn't work. */ left?: true };
 
 /** The keys that end with them. A team's key isn't one of these: the team owns it, whoever is on it. */
 export const keysOf = async (db: Pick<Db, "routerKey">, userId: string) => (await db.routerKey.findMany({ where: { userId }, orderBy: { createdAt: "asc" }, select: { routerId: true } })).map(({ routerId }) => routerId);
@@ -41,7 +41,7 @@ export async function turnKeysOff(db: Db, router: Router | null, { actorId, user
 }
 
 /** The same, once it's saved that they left. `left` is like "The account is closed." */
-export const stillOn = (left: string): Stopped => ({ ok: false, status: 502, message: `${left} But the classroom router didn't confirm that a model backend of theirs stops when it's full. Look at it under Model backends.` });
+export const stillOn = (left: string): Stopped => ({ ok: false, status: 502, left: true, message: `${left} But the classroom router didn't confirm that a model backend of theirs stops when it's full. Look at it under Model backends.` });
 
 export const NOT_STOPPED = "They own a model backend that goes on with CTP's when it's full, and the classroom router didn't confirm that this stopped. Try again in a minute.";
 
