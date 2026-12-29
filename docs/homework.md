@@ -96,6 +96,8 @@ pnpm homework:import examples/homework      # checks the files and runs the solu
 `HOMEWORK_IMPORT_URL` and `HOMEWORK_IMPORT_TOKEN` set. The platform checks them
 again and saves them all, or none of them. The route is off until the token is set.
 
+An instructor can also press **Resync** on `/admin/homework`, which reads the semester's repo on GitHub: [homework-repo.md](homework-repo.md).
+
 An import only makes drafts, and a draft goes out at its time ([below](#when-it-goes-out)). A changed
 problem gets a new version, and a fellow who has started keeps the version they
 started with. Hints and the interviewer are on or off as in the version that's out in a section.

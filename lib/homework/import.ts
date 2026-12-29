@@ -44,7 +44,9 @@ function pairProblem(first: InPair, second: InPair): string | null {
   return null;
 }
 
-export async function importProblems(db: Db, problems: ParsedProblem[], now = new Date()): Promise<ImportResult> {
+/** `by` is an instructor who resynced. Without it, a computer sent the files with the import token. */
+export async function importProblems(db: Db, problems: ParsedProblem[], now = new Date(), by?: { actorId: string; commit: string }): Promise<ImportResult> {
+  const about = { actorId: by?.actorId, from: by ? { commit: by.commit } : {} };
   const errors: string[] = [];
   const semesters = new Map((await db.semester.findMany({ where: { slug: { in: problems.map((p) => p.semesterSlug) } }, include: { sections: true } })).map((semester) => [semester.slug, semester]));
   for (const problem of problems) {
@@ -82,7 +84,7 @@ export async function importProblems(db: Db, problems: ParsedProblem[], now = ne
           // The newest version gets the solution as it is now, also when it was imported before there were any.
           const solved = await saveSolution(tx, latest.id, problem.solution);
           const changed = (await saveKey(tx, latest.id, problem.questionSet?.key ?? null)) || solved;
-          if (changed) await writeAudit(tx, { action: "homework.solution_imported", targetType: "homework_item", targetId: existing!.id, metadata: { version: latest.number } });
+          if (changed) await writeAudit(tx, { actorId: about.actorId, action: "homework.solution_imported", targetType: "homework_item", targetId: existing!.id, metadata: { version: latest.number, ...about.from } });
           out.push({ versionId: latest.id, slug: problem.slug, week: problem.week, title: problem.title, version: latest.number, change: changed ? "solution" : "unchanged" });
           continue;
         }
@@ -124,7 +126,7 @@ export async function importProblems(db: Db, problems: ParsedProblem[], now = ne
         });
         await saveSolution(tx, version.id, problem.solution);
         await saveKey(tx, version.id, problem.questionSet?.key ?? null);
-        await writeAudit(tx, { action: "homework.imported", targetType: "homework_item", targetId: item.id, metadata: { version: number } });
+        await writeAudit(tx, { actorId: about.actorId, action: "homework.imported", targetType: "homework_item", targetId: item.id, metadata: { version: number, ...about.from } });
         out.push({ versionId: version.id, slug: problem.slug, week: problem.week, title: problem.title, version: number, change: existing ? "changed" : "new" });
       }
       // Checked at the end, so two problems in one import can trade places.
