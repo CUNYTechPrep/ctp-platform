@@ -9,7 +9,7 @@ import { loadAgentLogs } from "./load-agent-logs";
 import type { HomeworkKindName } from "./problem-files";
 
 /** `submissionId` is there once it's turned in, and only then can it be linked. */
-export type WorkItem = { itemId: string; week: number; title: string; kind: HomeworkKindName; state: FeedState; submissionId: string | null };
+export type WorkItem = { itemId: string; week: number; /** Its page, when they can open it. */ href: string | null; title: string; kind: HomeworkKindName; state: FeedState; submissionId: string | null };
 export type EntryWorkFor = { week: number; items: WorkItem[]; /** To name the chats this browser kept. */ homework: LogHomework[]; activity: EntryActivity };
 
 /** Null for anyone who isn't a fellow with homework now. */
@@ -26,7 +26,7 @@ export async function loadEntryWork(db: Db, viewer: HomeworkViewer, userId: stri
   return {
     week,
     activity: await loadEntryActivity(db, { place, userId, week, now }),
-    items: items.map(({ itemId, week: of, title, kind, state }) => ({ itemId, week: of, title, kind, state, submissionId: ids.get(itemId) ?? null })).sort((a, b) => b.week - a.week),
+    items: items.map(({ itemId, week: of, href, title, kind, state }) => ({ itemId, week: of, href, title, kind, state, submissionId: ids.get(itemId) ?? null })).sort((a, b) => b.week - a.week),
     homework: logs.homework,
   };
 }

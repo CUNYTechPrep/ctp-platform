@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import "./globals.css";
 import { NameNotice } from "@/components/ctp/name-notice";
+import { SampleNotice } from "@/components/ctp/sample-notice";
 import { SiteFooter } from "@/components/ctp/site-footer";
 import { SiteHeader } from "@/components/ctp/site-header";
 import { UserMenu } from "@/components/ctp/user-menu";
@@ -11,6 +12,8 @@ import { isInProgram } from "@/lib/auth/program";
 import { getSession } from "@/lib/auth/session";
 import { runsLocally } from "@/lib/auth/sign-in-options";
 import { avatarSrc } from "@/lib/avatars/keys";
+import { readRuntimeEnv } from "@/lib/env";
+import { isSample } from "@/lib/staging/samples";
 
 export const metadata: Metadata = {
   title: "CTP Engineering Platform",
@@ -45,6 +48,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
               Skip to content
             </a>
             <SiteHeader userMenu={userMenu} inProgram={inProgram} showDevHelp={showDevHelp} isMember={session !== null} hasDirectory={session !== null && !session.user.dropped} />
+            {isSample(await readRuntimeEnv()) && <SampleNotice name={session?.user.name ?? null} />}
             {session && !session.user.name.trim() && <NameNotice />}
             <main id="main" className="container mx-auto flex-1 px-4 py-8 sm:px-6 lg:px-8">
               {children}

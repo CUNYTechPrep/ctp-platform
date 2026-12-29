@@ -35,6 +35,7 @@ import {
   generateFakePeople,
 } from "../lib/dev-data/fake-people";
 import { SEED_EVENT_PREFIX, generateFakeEvents } from "../lib/dev-data/fake-events";
+import { FLAGS } from "../lib/experiments/flag-list";
 import { experimentOf } from "../lib/experiments/flag-tests";
 import { PRACTICE_EXPERIMENT, generatePracticeExperiment } from "../lib/dev-data/fake-experiment";
 import { fakeSections, fakeSpringStart } from "../lib/dev-data/fake-sections";
@@ -335,7 +336,7 @@ async function seedFlag(): Promise<void> {
   await db.featureFlag.upsert({
     where: { key: "practice_new_welcome" },
     update: {},
-    create: { key: "practice_new_welcome", description: "Made up, to try rollouts with. Nothing on the platform uses it.", enabled: true, rolloutPercent: 25, roles: [Role.FELLOW] },
+    create: { key: "practice_new_welcome", description: FLAGS.practice_new_welcome, enabled: true, rolloutPercent: 25, roles: [Role.FELLOW] },
   });
 }
 
@@ -398,7 +399,7 @@ async function seedFlagTest(practice: { unitId: string; variant: string; assigne
   const flagKey = "practice_short_profile";
   const id = "practice";
   const DAY = 24 * 60 * 60 * 1000;
-  await db.featureFlag.upsert({ where: { key: flagKey }, update: {}, create: { key: flagKey, description: "Made up, with an A/B test. Nothing on the platform uses it.", enabled: true, roles: [Role.FELLOW] } });
+  await db.featureFlag.upsert({ where: { key: flagKey }, update: {}, create: { key: flagKey, description: FLAGS.practice_short_profile, enabled: true, roles: [Role.FELLOW] } });
   const open = await db.flagTest.count({ where: { flagKey, stoppedAt: null, id: { not: id } } });
   await db.flagTest.upsert({
     where: { id },

@@ -3,3 +3,4 @@
 // it (scripts/protected-code/flags.test.mjs), and approving that PR locks the flag. docs/experiments.md
 
 export const LOCKED_FLAGS: readonly string[] = [];
+Object.freeze(LOCKED_FLAGS);

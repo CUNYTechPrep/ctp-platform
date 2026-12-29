@@ -12,6 +12,7 @@ import { fileURLToPath } from "node:url";
 import { practiceSettings, PRACTICE_PORT } from "../local/practice.mjs";
 import { makeLog, newSecret, PRACTICE_KEY, refusal, sampleAnswer, sentKey } from "./practice-keys.mjs";
 import { makeBackends, usageReport } from "./stand-in-backends.mjs";
+import { answerBrought, broughtNow, countBrought, offersModel, startBrought } from "./stand-in-brought.mjs";
 import { answerModels } from "./stand-in-models.mjs";
 import { answerVoices } from "./stand-in-voices.mjs";
 
@@ -131,13 +132,14 @@ function count(key, model, used) {
 }
 
 /** Everything that can change, so it can go in a file: the platform's database keeps which keys there are, too. */
-const all = () => ({ KEYS, LIMITS, TOKENS, USED, backends: backends.now(), log: log.rows });
+const all = () => ({ KEYS, LIMITS, TOKENS, USED, backends: backends.now(), brought: broughtNow(), log: log.rows });
 function load(file) {
   if (!file || !existsSync(file)) return;
   try {
     const saved = JSON.parse(readFileSync(file, "utf8"));
     if (!Array.isArray(saved.KEYS) || !Array.isArray(saved.log)) throw new Error("not ours");
     backends.start(saved.backends);
+    startBrought(saved.brought);
     KEYS.splice(0, Infinity, ...saved.KEYS);
     for (const [to, from] of [[LIMITS, saved.LIMITS], [TOKENS, saved.TOKENS], [USED, saved.USED]]) Object.assign(to, from);
     log = makeLog(saved.log);
@@ -191,8 +193,11 @@ async function answer(request, response) {
   for await (const chunk of request) if ((body += chunk).length > MOST) return response.writeHead(413).end("{}");
   response.setHeader("content-type", "application/json");
   const { pathname: path, searchParams } = new URL(request.url, "http://localhost");
+  // The only part that a web page may use, and only one of the platform on this computer.
+  if (path === "/brought-key") return answerBrought(request, response, { path, searchParams, body, keys: KEYS });
   // A web page can't send this without asking first, and gets no answer to that.
   if (path.startsWith("/admin/") && !request.headers.authorization?.startsWith("Bearer ")) return response.writeHead(401).end("{}");
+  if (answerBrought(request, response, { path, searchParams, body, keys: KEYS })) return;
   if (answerModels(request, response, { path, check: searchParams.get("check") === "1", body, keys: KEYS })) return;
   if (["GET", "POST"].includes(request.method) && path === "/admin/keys") {
     if (request.method === "GET") return response.end(JSON.stringify({ shared_limits: true, keys: KEYS.map((each) => {
@@ -204,7 +209,10 @@ async function answer(request, response) {
     const expires = lastDay ?? undefined;
     const shares = other && KEYS.find((key) => key.id === other);
     if (other && !shares) return response.writeHead(404).end("{}");
-    const more = shares ? { shares: first(shares).id } : {};
+    // One for a partner's backend is for that one alone.
+    const partner = scopes.find((scope) => scope.includes("/"))?.split("/")[0];
+    if (partner && !(lastDay && scopes.every((scope) => scope.startsWith(`${partner}/`) && offersModel(scope)))) return response.writeHead(400).end("{}");
+    const more = { ...(shares ? { shares: first(shares).id } : {}), ...(partner ? { backend: partner } : {}) };
     const id = randomBytes(4).toString("hex");
     const secret = newSecret(id);
     const add = () => void KEYS.push({ id, name, scopes, expires, secret, ...more, code_usd_used_this_month: 0, code_usd_per_month: LIMITS.code.value });
@@ -298,11 +306,16 @@ async function answer(request, response) {
   // A key someone made here. Any other word is the platform's own key, which only asks for JSON.
   if (sent.startsWith(PRACTICE_KEY) || !format?.json_schema) {
     // Claude Code names the model itself, and its keys are for that alone.
-    const asked = code ? "code" : model;
+    const partner = typeof model === "string" && model.includes("/");
+    const asked = code && !partner ? "code" : model;
+    if (partner && theirs?.scopes.includes(model) && !offersModel(model)) return refuse(response, { status: 403, message: `${model.slice(0, 60)} isn't offered right now.` });
     const no = chat && asked === "code" ? { status: 403, message: "code is only for Claude Code." } : refusal(theirs, asked, leftOf);
     if (no) return refuse(response, no);
     const sample = sampleAnswer(code ? path : "chat", { model, stream: stream === true }, body);
-    count(theirs, asked, sample.used);
+    if (partner) {
+      countBrought(model, sample.used.in + sample.used.out);
+      log.add(theirs, model, sample.used);
+    } else count(theirs, asked, sample.used);
     if (sample.stream) response.setHeader("content-type", "text/event-stream");
     return response.end(sample.text);
   }
