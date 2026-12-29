@@ -28,7 +28,8 @@ export type SectionGrid = { section: ReviewSection; weeks: number[]; columns: Gr
 
 /**
  * One row per fellow and one column per published item, in the order fellows
- * see them. `cells` lines up with `columns`. With `week`, only that week's items.
+ * see them. `cells` lines up with `columns`. With `week`, only that week's items,
+ * and every request that waits for an answer, from any week.
  */
 export async function loadSectionGrid(db: Db, section: ReviewSection, week: number | null, now: Date): Promise<SectionGrid> {
   const place = { semesterId: section.semesterId, track: section.track, sectionId: section.id };
@@ -46,7 +47,7 @@ export async function loadSectionGrid(db: Db, section: ReviewSection, week: numb
   const columns = shown.map((item) => ({ itemId: item.id, slug: item.slug, week: item.week, quiz: item.quiz, interviewPrep: item.interviewPrep, title: out.get(item.id)!.newest.title, sheetHeading: item.sheetHeading, due: dueOf(item, classes) }));
 
   // Homework for this section only stays here when its fellow moves. Their new section doesn't have it.
-  const ownItems = new Set(shown.filter(({ sectionId }) => sectionId !== null).map(({ id }) => id));
+  const ownItems = new Set(items.filter(({ sectionId }) => sectionId !== null).map(({ id }) => id));
   const hasLeft = { itemId: { in: [...ownItems] }, user: { status: { not: "CLOSED" as const }, sectionMemberships: { none: { sectionId: section.id } } } };
   const who = { userId: true, user: { select: { name: true, githubLogin: true } } } as const;
   const [leftWork, leftAsking] = await Promise.all([
@@ -62,7 +63,7 @@ export async function loadSectionGrid(db: Db, section: ReviewSection, week: numb
   const [submissions, excuses, firsts] = await Promise.all([
     db.submission.findMany({ where: inGrid, select: { id: true, itemId: true, userId: true, status: true, submittedAt: true, claims: true, shareFlag: { select: { id: true } } } }),
     // Everyone who can open the grid sees that someone asked. Why is for the section's own TA and the instructors.
-    db.excuseRequest.findMany({ where: inGrid, orderBy: { askedAt: "asc" }, select: { id: true, itemId: true, userId: true, status: true, reason: true, askedAt: true } }),
+    db.excuseRequest.findMany({ where: { userId: { in: userIds }, OR: [{ itemId: inGrid.itemId }, { itemId: { in: items.map(({ id }) => id) }, status: "ASKED" }] }, orderBy: { askedAt: "asc" }, select: { id: true, itemId: true, userId: true, status: true, reason: true, askedAt: true } }),
     // Part 1 is often in another week than the one that's shown.
     db.submission.findMany({ where: { itemId: { in: firstParts }, userId: { in: userIds }, status: "SUBMITTED" }, select: { itemId: true, userId: true } }),
   ]);
@@ -93,8 +94,8 @@ export async function loadSectionGrid(db: Db, section: ReviewSection, week: numb
   const toRead = (section.mayAnswer ? excuses : [])
     .filter((excuse) => byCell.get(cellOf(excuse))?.status !== "SUBMITTED" && (ownItems.has(excuse.itemId) || members.some(({ userId }) => userId === excuse.userId)))
     .map(({ id, itemId, userId, status, reason, askedAt }) => {
-      const { week, title } = columns.find((column) => column.itemId === itemId)!;
-      return { id, status, reason, askedAt: askedAt.toISOString(), week, title, fellow: nameOf(everyone.find((member) => member.userId === userId)!) };
+      const { week } = items.find((item) => item.id === itemId)!;
+      return { id, status, reason, askedAt: askedAt.toISOString(), week, title: out.get(itemId)!.newest.title, fellow: nameOf(everyone.find((member) => member.userId === userId)!) };
     });
   withWork.sort((a, b) => a.name.localeCompare(b.name, "en"));
   return { section, weeks: [...new Set(items.map((item) => item.week))], columns, rows: withWork, excuses: toRead };

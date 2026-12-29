@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { addTokens, getRouter, makeAsk, MAX_REPLY_TOKENS, noTokens, type Tokens } from "./classroom-router";
+import { addTokens, getRouter, makeAsk, MAX_REPLY_TOKENS, noTokens, routerAddress, type Tokens } from "./classroom-router";
 
 const request = { messages: [{ role: "system" as const, content: "Be short." }, { role: "user" as const, content: "Hello" }], reply: { name: "hint", schema: { type: "object" } } };
 const completion = (content: unknown, finish_reason = "stop") => Response.json({ choices: [{ message: { content }, finish_reason }], usage: { prompt_tokens: 40, completion_tokens: 9 } });
@@ -115,5 +115,11 @@ describe("the classroom router", () => {
     expect(await at("http://localhost:8790/v1")).toBeTypeOf("function");
     for (const url of ["http://router.example/v1", "http://localhost.example/v1"]) expect(await at(url)).toBeNull();
     expect(log).toHaveBeenCalledTimes(2);
+  });
+
+  it("has the address for whoever makes a key, also without a key of its own", () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(routerAddress({ CLASSROOM_ROUTER_URL: "https://router.example/v1/" })).toBe("https://router.example/v1");
+    for (const env of [{}, { CLASSROOM_ROUTER_URL: " " }, { CLASSROOM_ROUTER_URL: "http://router.example/v1" }]) expect(routerAddress(env)).toBeNull();
   });
 });

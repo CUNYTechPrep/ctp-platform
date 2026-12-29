@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fireEvent, fn, spyOn, userEvent, waitFor, within } from "storybook/test";
 
+import { touchFirst } from "@/lib/stories/touch-first";
 import type { AskToDraw } from "@/components/homework/describe-drawing";
 import { DiagramEditor } from "@/components/homework/diagram-editor";
 import type { Diagram } from "@/lib/homework/diagram";
@@ -288,5 +289,18 @@ export const Out: Story = {
     await expect(canvas.getByRole("form", { name: /^Add a table/ })).toBeVisible();
     await userEvent.click(canvas.getByRole("button", { name: "Remove people" }));
     await waitFor(() => expect(onChange.mock.lastCall![0].nodes).toEqual([]));
+  },
+};
+
+/** On a phone Enter starts a new line, and only the button sends. */
+export const OnAPhone: Story = {
+  tags: ["!design-system"],
+  beforeEach: touchFirst,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.type(canvas.getByLabelText(BOX), "a visits table{Enter}with a date");
+    await expect(onDescribe).not.toHaveBeenCalled();
+    await userEvent.click(canvas.getByRole("button", { name: "Draw it" }));
+    await waitFor(() => expect(onDescribe).toHaveBeenCalledWith("a visits table\nwith a date", expect.anything(), []));
   },
 };

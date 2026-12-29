@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useId, useState } from "react";
 
 import { AskFirst } from "@/components/ctp/ask-first";
+import { useAskBeforeLeaving } from "@/components/ctp/use-ask-before-leaving";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -24,6 +25,9 @@ export function ShareFlag({ submissionId, fellow, note: saved, left = false, onS
   const router = useRouter();
   const id = useId();
   const flagged = saved !== null;
+  /** What the platform has. After a save the page takes a moment to say so. */
+  const [kept, setKept] = useState(saved ?? "");
+  useAskBeforeLeaving(() => note.trim() !== kept, "Your note isn't saved, and leaving loses it. Leave anyway?");
 
   async function save(next: string | null) {
     setBusy(true);
@@ -32,6 +36,7 @@ export function ShareFlag({ submissionId, fellow, note: saved, left = false, onS
     setProblem(wrong);
     if (wrong) return;
     setNote(next ?? "");
+    setKept(next ?? "");
     router.refresh();
   }
 

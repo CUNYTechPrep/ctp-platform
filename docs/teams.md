@@ -80,7 +80,7 @@ for one of its project's sites, `STAGING` or `PRODUCTION` (`router_keys.environm
   the team's track, and who may handle the key if it has an owner already
 - **Making one:** every fellow on the team can, on `/me/keys`, and can turn one off. An alum who's still on it asks staff ([ai.md](ai.md#keys-that-people-make-themselves)). They see it once
 - **More than one** for the same site is fine, so a team can swap an old key for a new one. They all share one set of limits
-- Only a key for the models. One for Claude Code is for one person
+- Only a key for the models. One for coding is for one person
 - **What it used counts for the team** in every table and warning, also what it used before it was the team's. The router keeps use by key, so we can't split it. The audit log keeps who had it
 - **It stays on** when its cohort is finished, and when someone on the team is dropped or their account is removed. Its own last day still ends it
 - **Who changes it:** the staff of the team's track, also after the semester. A team can only add one and turn one off. The audit log has `router_key.given`, `router_key.taken_off` and `router_key.environment_set`, about the team

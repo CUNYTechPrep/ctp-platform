@@ -4,6 +4,7 @@ import { expect, userEvent, waitFor, within } from "storybook/test";
 import { SignInView } from "../../app/sign-in/sign-in-view";
 import { SAMPLE_PEOPLE } from "../../lib/auth/sample-people";
 import { HUMAN_CHECK_MESSAGE, RATE_LIMIT_MESSAGE } from "../../lib/auth/messages";
+import { keepLinkEmail } from "../../lib/auth/link-email";
 import type { Turnstile } from "../../lib/auth/turnstile";
 import { authClient } from "../../.storybook/mocks/auth-client";
 import { routerMock } from "../../.storybook/mocks/next-navigation";
@@ -13,6 +14,8 @@ const meta = {
   component: SignInView,
   args: { next: "/", errorMessage: null },
   parameters: { pathname: "/sign-in" },
+  // The page remembers the address for as long as the tab is open.
+  beforeEach: () => keepLinkEmail(null),
 } satisfies Meta<typeof SignInView>;
 
 export default meta;

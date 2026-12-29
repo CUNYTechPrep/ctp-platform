@@ -720,7 +720,7 @@ describe("asking to be excused", () => {
 
   it("goes away with its reason when they take it back or turn the work in", async () => {
     await ask("cy", "library-hold");
-    await takeBackExcuse(db, { userId: people.cy!.id, itemId: await itemId("library-hold") });
+    expect(await takeBackExcuse(db, { userId: people.cy!.id, itemId: await itemId("library-hold") })).toBe("taken-back");
     expect(await db.excuseRequest.count({ where: { item: { cohortId } } })).toBe(0);
 
     await ask("cy", "library-hold");
@@ -728,6 +728,45 @@ describe("asking to be excused", () => {
     expect(await submit("cy", "library-hold", at, AFTER_DUE)).toMatchObject({ ok: true });
     expect(await db.excuseRequest.count({ where: { item: { cohortId } } })).toBe(0);
     expect(await ask("cy", "library-hold")).toBe("turned-in");
+  });
+
+  it("shows a request that waits whichever week is picked, and an answered one with its week", async () => {
+    const week = async (who: string, week: number | null) => (await loadSectionGrid(db, (await reviewSections(db, await viewerOf(who))).find(({ slug }) => slug === "tuesday")!, week, BEFORE_DUE));
+    const titles = async (who: string, picked: number | null) => (await week(who, picked)).excuses.map(({ week, title, status }) => [week, title, status]);
+    const waiting = [1, "The longest name on the list", "ASKED"];
+    await ask("cy", "longest-name");
+    expect([await titles("ta", null), await titles("ta", 1), await titles("ta", 2)]).toEqual([[waiting], [waiting], [waiting]]);
+    expect((await week("ta", 2)).columns.every((column) => column.week === 2)).toBe(true);
+    await answer("ta", true);
+    expect([(await titles("ta", 1)).length, await titles("ta", 2)]).toEqual([1, []]);
+
+    // For whoever may answer, and nobody else. Homework for this section only stays here when its fellow moves.
+    await ask("cy", "library-hold");
+    await ask("ana", "longest-name");
+    await db.sectionMember.updateMany({ where: { userId: people.cy!.id, role: "FELLOW" }, data: { sectionId: people.ana!.place.sectionId } });
+    try {
+      const grid = await week("ta", 2);
+      expect(grid.excuses).toMatchObject([{ fellow: "cy", week: 1, status: "ASKED" }]);
+      expect(grid.rows.map(({ name }) => name)).not.toContain("cy");
+      const friday = { ...grid.section, id: people.ana!.place.sectionId, slug: "friday", mayAnswer: false };
+      expect((await loadSectionGrid(db, friday, 2, BEFORE_DUE)).excuses).toEqual([]);
+    } finally {
+      await db.sectionMember.updateMany({ where: { userId: people.cy!.id, role: "FELLOW" }, data: { sectionId: people.cy!.place.sectionId } });
+    }
+  });
+
+  it("can't be taken back once it's approved", async () => {
+    await ask("cy", "library-hold");
+    expect(await answer("ta", true)).toBe("answered");
+    expect(await takeBackExcuse(db, { userId: people.cy!.id, itemId: await itemId("library-hold") })).toBe("approved");
+    expect(await request()).toMatchObject({ status: "APPROVED", reason: REASON });
+  });
+
+  it("can't be taken back once it's declined, and the answer stays", async () => {
+    await ask("cy", "library-hold");
+    expect(await answer("ta", false)).toBe("answered");
+    expect(await takeBackExcuse(db, { userId: people.cy!.id, itemId: await itemId("library-hold") })).toBe("declined");
+    expect(await request()).toMatchObject({ status: "DECLINED", reason: REASON });
   });
 
   it("never counts excused work as late, also when they turn it in anyway", async () => {
