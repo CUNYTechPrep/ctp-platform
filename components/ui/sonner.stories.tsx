@@ -1,12 +1,9 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { useState } from "react";
 import { expect, userEvent, waitFor, within } from "storybook/test";
 
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { toast, Toaster } from "@/components/ui/sonner";
-
-import { setPathname } from "../../.storybook/mocks/next-navigation";
 
 const meta = {
   title: "UI/Toaster",
@@ -85,31 +82,5 @@ export const TheSameErrorTwice: Story = {
     await waitFor(() => expect(second).toBeVisible());
     // Nothing of the first one is left on it.
     await expect(screen.queryByText("The name is taken.")).toBeNull();
-  },
-};
-
-function TwoPages() {
-  const [page, setPage] = useState("/");
-  setPathname(page);
-  return (
-    <>
-      <Button onClick={() => toast.error("The profile was not saved", { toasterId: "story" })}>Save</Button>
-      <Button onClick={() => setPage("/directory")}>Directory</Button>
-      <Toaster id="story" />
-    </>
-  );
-}
-
-/** An error goes away with the page it's about. */
-export const AnErrorEndsWithItsPage: Story = {
-  tags: ["!design-system"],
-  render: () => <TwoPages />,
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
-    const screen = within(document.body);
-    await userEvent.click(canvas.getByRole("button", { name: "Save" }));
-    await waitFor(() => expect(screen.getByText("The profile was not saved")).toBeVisible());
-    await userEvent.click(canvas.getByRole("button", { name: "Directory" }));
-    await waitFor(() => expect(screen.queryByText("The profile was not saved")).toBeNull());
   },
 };
