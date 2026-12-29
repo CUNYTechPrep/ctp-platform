@@ -14,6 +14,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     const change = changeSchema.safeParse(await readJson(request));
     if (!change.success) return errorResponse(422, "validation", "That can't be saved. Reload the page and try again.");
     const result = await changeClass(db, viewer, id, change.data, new Date());
-    return result.ok ? jsonResponse({ sheet: result.sheet }) : errorResponse(result.status, CODES[result.status], result.message);
+    if (result.ok) return jsonResponse({ sheet: result.sheet });
+    if (!result.sheet) return errorResponse(result.status, CODES[result.status], result.message);
+    // With the class as it is now, so their page can say what to do next.
+    return jsonResponse({ error: CODES[result.status], message: result.message, sheet: result.sheet }, result.status);
   });
 }
