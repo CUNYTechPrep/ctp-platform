@@ -47,7 +47,7 @@ up to 30 days.
 - **Whether they're done with this week's homework** is for the people on their team too: Complete or Not yet, and not that it was late or excused
   ([teams.md](teams.md#team-badges), [your team](../content/docs/your-team.mdx))
 - **Notes of the standup in class** are for the people on their team, and for the TAs, instructors and staff of their track: what they did, what's next and what's in the way.
-  They're on the fellow's advancement page too, and the fellow can write their own version. We keep both ([teams.md](teams.md#team-badges),
+  They're on the fellow's advancement page too, and the fellow can write their own version. We keep both. Once an account is removed, its notes are gone, and nobody's name is under the ones it wrote for a teammate ([teams.md](teams.md#team-badges),
   [your team](../content/docs/your-team.mdx#standup-notes))
 - **What they did on GitHub in a week** is next to their own entry, and only they see that list. It has the pull requests they opened and reviewed in their team's repo
 - **What's theirs on GitHub** is for the people on their team, and for the TAs, instructors and staff of their track: the issues they're assigned to in the team's repo, and how many pull requests they

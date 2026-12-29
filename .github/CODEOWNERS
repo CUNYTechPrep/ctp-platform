@@ -126,6 +126,7 @@
 /lib/badges/                      @shiftyp
 #   open: LEVELS ROLE_BADGES BADGES_PAGE_SIZE badgeInWords badgeWord levelLabel roleBadgeLabel isOnLadder
 #   open: badgesForStaff badgesOnProfile badgeChangeSchema badgeShownSchema
+/lib/standup/                     @shiftyp
 /app/admin/                       @shiftyp
 /app/api/admin/                   @shiftyp
 /app/api/teaching/                @shiftyp
