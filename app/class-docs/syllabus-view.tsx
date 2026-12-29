@@ -1,19 +1,20 @@
-import { CalendarDays, Pencil, Presentation } from "lucide-react";
+import { CalendarDays, Presentation } from "lucide-react";
 import Link from "next/link";
 
 import { EmptyState } from "@/components/ctp/empty-state";
 import { WeekLine } from "@/components/ctp/week-line";
 import { WeekItems, weekSummary } from "@/components/homework/week-list";
-import { Badge } from "@/components/ui/badge";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { shortDay, weeksOffWords, type ClassLine } from "@/lib/class-docs/line";
 import { SYLLABUS } from "@/lib/class-docs/parts";
 import type { Syllabus } from "@/lib/class-docs/service";
+import type { SyllabusProblem } from "@/lib/class-docs/syllabus-file";
 import type { HomeworkWeek } from "@/lib/homework/fellow";
 import { formatClassTime } from "@/lib/homework/weeks";
 
 import { DocsFrame, type FrameProps } from "./docs-frame";
-import { weekTitle, WeekText } from "./week-text";
+import { DraftNotice, weekTitle, WeekText } from "./week-text";
 
 /** The stops, as the line draws them. */
 export const stopsOf = ({ stops }: ClassLine, hrefOf: (week: number) => string, drafts: readonly number[] = []) =>
@@ -33,6 +34,8 @@ type Props = {
   frame: FrameProps;
   description: string;
   syllabus: Syllabus;
+  /** What the file has wrong. Empty for everyone who isn't an instructor of the track. */
+  problems?: readonly SyllabusProblem[];
   /** The homework of the week that's open. Undefined for someone who can't open homework here. */
   homework: HomeworkWeek | null | undefined;
   /** A fellow sees how far they are. */
@@ -42,12 +45,11 @@ type Props = {
   /** The end of an address for a week. */
   hrefOf: (week: number) => string;
   /** Null when it isn't theirs. */
-  editHref: string | null;
   showHref: string | null;
   now: Date;
 };
 
-export function SyllabusView({ frame, description, syllabus: { line, drafts, open }, homework, showProgress, inHomework, hrefOf, editHref, showHref, now }: Props) {
+export function SyllabusView({ frame, description, syllabus: { line, drafts, open }, problems = [], homework, showProgress, inHomework, hrefOf, showHref, now }: Props) {
   const show = showHref && open && (
     <Button asChild variant="outline">
       <Link href={showHref}>
@@ -57,6 +59,21 @@ export function SyllabusView({ frame, description, syllabus: { line, drafts, ope
   );
   return (
     <DocsFrame {...frame} current={SYLLABUS} title="Syllabus" description={description} actions={show}>
+      {problems.length > 0 && (
+        <Alert className="mb-6 max-w-3xl">
+          <p className="mb-1 font-medium">{problems.length === 1 ? "A line of the syllabus file needs a look" : `${problems.length} lines of the syllabus file need a look`}</p>
+          <AlertDescription>
+            <ul className="grid gap-1">
+              {problems.map(({ line: number, message }) => (
+                <li key={`${number}-${message}`}>
+                  Line {number}: {message}
+                </li>
+              ))}
+            </ul>
+            <p className="mt-1">Only instructors get this message.</p>
+          </AlertDescription>
+        </Alert>
+      )}
       {!open ? (
         <EmptyState icon={<CalendarDays aria-hidden="true" />} title="Nothing here yet" body="The weeks show up here once your section has class dates." />
       ) : (
@@ -64,23 +81,10 @@ export function SyllabusView({ frame, description, syllabus: { line, drafts, ope
           <WeekLine stops={stopsOf(line, hrefOf, drafts)} opened={open.week} />
           <p className="mt-5 text-muted-foreground">{nextInWords(line, now)}</p>
           <article aria-labelledby="open-week" className="mt-6 grid gap-5 border-t border-border pt-6">
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <h2 id="open-week" className="min-w-0 font-heading text-2xl font-semibold text-balance">
-                {weekTitle(open)}
-              </h2>
-              {editHref && (
-                <Button asChild variant="outline" size="sm">
-                  <Link href={editHref}>
-                    <Pencil aria-hidden="true" /> {open.text ? "Edit this week" : "Write this week"}
-                  </Link>
-                </Button>
-              )}
-            </div>
-            {open.text?.draft && (
-              <div className="flex flex-wrap items-center gap-2 text-sm">
-                <Badge variant="outline">Draft</Badge> Only the instructors of your track see this. It isn&apos;t on the screen in class either.
-              </div>
-            )}
+            <h2 id="open-week" className="min-w-0 font-heading text-2xl font-semibold text-balance">
+              {weekTitle(open)}
+            </h2>
+            {open.text?.draft && <DraftNotice>It isn&apos;t on the screen in class either.</DraftNotice>}
             <WeekText week={open} />
             {homework !== undefined && (
               <section aria-labelledby="week-homework" className="grid max-w-3xl gap-3">

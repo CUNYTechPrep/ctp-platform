@@ -1,22 +1,42 @@
 ---
 title: Writing and showing the syllabus
-description: Write each week in the app, keep it a draft until it's ready, and put it on the screen in class.
+description: The syllabus is one Markdown file. Edit it there, and put it on the screen in class.
 for: instructors
 ---
 
 ## Writing a week
 
-1. Open the [syllabus](/class-docs) and press the week on the line.
-2. Press **Write this week** or **Edit this week**.
-3. Fill in the title and the text. **How it looks** shows it as the class will read it.
-4. Turn on **The class can see it** when it's ready. Until then it's a draft, and only the instructors of your track see it.
-5. Press **Save**. Nothing is saved before that.
+The syllabus of a track is one Markdown file. Each week is a heading, a few lines, and then your text:
 
-- Leave out the date and the homework. They're on the page by themselves.
-- Every section of your track gets the same text. Under **Different for one section** you can add another speaker or a note. The whole section reads the note, so leave out anything about one fellow.
-- If someone else saved the week while you were writing, you see both. Take what you want from theirs, and save again.
+```md
+## Week 3: Planning a lemonade stand
 
-The homework guide, the fellow ladder and interview prep work the same way. Each semester starts with empty ones.
+- Speaker: Wren Sample
+- Date: Monday, February 22, your idea is due
+- Link: [Slides](https://example.com/slides)
+
+The first sprint starts. Teams plan a lemonade stand that takes orders.
+
+### Bring
+
+Something to write with.
+```
+
+These lines go right under the heading, and you can leave out any of them:
+
+- **Speaker:** who's coming.
+- **Note:** something the class should see first, like another room.
+- **Date:** a day that isn't a class. One line for each.
+- **Link:** slides or something to read. One line for each.
+- **Draft:** the week isn't ready. Only the instructors of your track see it, until you take this line out.
+
+For one section, write its day: `- Speaker (Tuesday): Ollie Madeup` or `- Note (Tuesday): Room 5`. The whole section reads the note, so leave out anything about one fellow.
+
+- Leave out the class dates and the homework. They're on the page by themselves.
+- For a heading inside a week, use three: `###`.
+- The homework guide, the fellow ladder and interview prep are in the same file, under `## Homework guide`, `## Fellow ladder` and `## Interview prep`.
+
+If a line can't be read, the rest still shows, and the [syllabus](/class-docs) tells you which line it is.
 
 ## Showing it in class
 

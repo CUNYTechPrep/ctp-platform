@@ -2,7 +2,7 @@
 //
 // - A fellow reads the ones of their own section, in the semester that the homework pages show.
 // - A TA reads them for every section of their track in that semester.
-// - An instructor does too, and also in a semester of theirs that comes, to write it ahead. Only they write, and see drafts.
+// - An instructor does too, and also in a semester of theirs that comes, to get it ready ahead. Only they see drafts, and what the file has wrong.
 // - The staff of a track (who look after its fellows) read what's published, in the semesters that aren't over. Homework
 //   isn't theirs to open, so they don't get its names here.
 // - Whoever was dropped, and a fellow without a section, has none. Mentors, alumni and partners don't either.
@@ -24,8 +24,8 @@ export type DocsPlace = {
   sectionSlug: string;
   cohortId: string;
   as: "FELLOW" | "TA" | "INSTRUCTOR" | "TRACK_STAFF";
-  /** Writes these docs, and sees drafts. */
-  mayEdit: boolean;
+  /** Sees drafts, and the lines of the file that can't be read. */
+  seesDrafts: boolean;
   /** Can open the page to show in class. */
   mayShow: boolean;
   /** The homework pages show this section to them too, so links to it open. */
@@ -55,15 +55,15 @@ export async function docsPlaces(db: Pick<Db, "section">, viewer: HomeworkViewer
     // Where the homework pages are, what's over stays readable. Anywhere else only what runs or comes.
     if (semesterId !== shown && past) return [];
     const fellow = asFellow.some(({ sectionId }) => sectionId === id);
-    const mayEdit = canPublish(viewer, row);
+    const seesDrafts = canPublish(viewer, row);
     const mayShow = !fellow && canReadSection(viewer, row);
-    const as = fellow ? "FELLOW" : mayEdit ? "INSTRUCTOR" : mayShow ? "TA" : "TRACK_STAFF";
+    const as = fellow ? "FELLOW" : seesDrafts ? "INSTRUCTOR" : mayShow ? "TA" : "TRACK_STAFF";
     if (as === "TRACK_STAFF" && !tracks.includes(track)) return [];
     const at = reviews.findIndex((review) => review.id === id);
     const running = semester.term === runningTerm(cohort.semesters, now) && cohort.startsOn !== null && cohort.startsOn <= now;
     // Their own section, then the ones they look after, then the rest. For staff what runs comes before what's still to come.
     const order = fellow ? (own?.sectionId === id ? 0 : 1) : at >= 0 ? 2 + at : semesterId === shown ? 1_000 : running ? 2_000 : 3_000;
-    return [{ semesterId, semesterSlug: semester.slug, semesterName: semesterName(semester), track, sectionId: id, sectionName: name, sectionSlug: slug, cohortId, as, mayEdit, mayShow, hasHomework: fellow ? own?.sectionId === id : own === null && at >= 0, order }];
+    return [{ semesterId, semesterSlug: semester.slug, semesterName: semesterName(semester), track, sectionId: id, sectionName: name, sectionSlug: slug, cohortId, as, seesDrafts, mayShow, hasHomework: fellow ? own?.sectionId === id : own === null && at >= 0, order }];
   });
   return found.sort((a, b) => a.order - b.order).map(({ order: _order, ...place }) => place);
 }

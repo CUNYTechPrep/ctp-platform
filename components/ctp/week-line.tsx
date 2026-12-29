@@ -1,6 +1,6 @@
 import { Check } from "lucide-react";
 
-import { AppLink } from "@/components/ctp/app-link";
+import { SwitchLink } from "@/components/ctp/switch-link";
 import { cn } from "@/lib/utils";
 
 export type WeekStop = {
@@ -50,7 +50,7 @@ export function WeekLine({ stops, opened, large = false, className }: { stops: r
             <li key={week} className="relative">
               {at > 0 && <span aria-hidden="true" className={cn(track, "left-0 w-1/2")} />}
               {!last && <span aria-hidden="true" className={cn(track, "right-0 w-1/2")} />}
-              <AppLink
+              <SwitchLink
                 href={href}
                 aria-current={week === opened ? "step" : undefined}
                 className="group relative grid h-full content-start justify-items-center rounded-lg text-center outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
@@ -63,7 +63,7 @@ export function WeekLine({ stops, opened, large = false, className }: { stops: r
                   {mark && <span className="font-medium">{mark}</span>}
                 </span>
                 {is === "here" && <span className={cn("mt-1 rounded-md bg-highlight px-1.5 py-0.5 leading-tight font-semibold text-highlight-foreground", large ? "text-lg" : "text-xs")}>You are here</span>}
-              </AppLink>
+              </SwitchLink>
             </li>,
             breakAfter && !last && (
               <li key={`after-${week}`} data-slot="week-break" className="relative grid content-start justify-items-center text-center text-muted-foreground">

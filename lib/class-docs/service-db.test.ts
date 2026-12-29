@@ -1,16 +1,16 @@
-// Who reads which class docs, drafts, and two people who save at once, against the local Postgres, with fixtures of its own that go away in afterAll.
+// Who reads which class docs, and drafts, against the local Postgres, with fixtures of its own that go away in afterAll.
 
 import "dotenv/config";
 import { randomUUID } from "node:crypto";
-import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
+import { afterAll, beforeAll, expect, it } from "vitest";
 
 import { createNodeClient } from "../db-node";
 import { inSemester, teaches, twoSemesters, withTracks } from "../dev-data/test-cohort";
 import { loadHomeworkViewer } from "../homework/access";
 import type { Who } from "../permissions";
 import { docsPlaces, inPlace, pickPlace, type DocsPlace } from "./access";
-import type { Part, SaveInput, Words } from "./parts";
-import { loadClassHomework, loadForEditor, loadHomework, loadPage, loadSyllabus, saveText } from "./service";
+import { loadClassHomework, loadHomework, loadSyllabus, pageOf } from "./service";
+import { readSyllabus } from "./syllabus-file";
 
 const url = process.env.DATABASE_URL;
 if (!url) throw new Error("DATABASE_URL is required for this test (see .env)");
@@ -32,12 +32,28 @@ const placesOf = async (name: string, { who = NOBODY, at = now } = {}): Promise<
 /** Only this test's own semesters: staff see every section of their track in the database. */
 const here = (places: DocsPlace[]) => places.filter(({ semesterId }) => [SPRING, FALL].includes(semesterId)).map(({ semesterId, sectionSlug, as }) => `${semesterId === FALL ? "fall " : ""}${sectionSlug} ${as}`);
 
-const WEEK: Part = { kind: "WEEK", week: 3 };
-const words = (more: Partial<Words> = {}): Words => ({ title: "Queues", body: "Who waits for whom.", speaker: "Sam Sample", published: true, sections: [], ...more });
-const save = async (name: string, { expected = 0, part = WEEK, semesterId = SPRING, track = "WEB_DEV", ...more }: Partial<SaveInput> & { words?: Words } = {}) => saveText(db, await viewer(name), { semesterId, track, part, expected, words: words(), ...more });
-const open = async (name: string, options: Partial<Parameters<typeof loadSyllabus>[3]> = {}) => {
+const file = readSyllabus(`
+## Week 2: Stacks
+- Speaker: Sam Sample
+- Speaker (Tuesday): Robin Example
+- Note (Tuesday): Room 5
+
+Who comes first.
+
+## Week 3: Queues
+- Draft: not ready
+
+## Week 9: Far away
+- Draft
+
+## Fellow ladder
+- Draft
+
+Later.
+`);
+const open = async (name: string, options: Partial<Parameters<typeof loadSyllabus>[4]> = {}) => {
   const [place] = await placesOf(name);
-  return loadSyllabus(db, place!, now, { drafts: place!.mayEdit, ...options });
+  return loadSyllabus(db, file, place!, now, { drafts: place!.seesDrafts, ...options });
 };
 
 beforeAll(async () => {
@@ -71,12 +87,7 @@ beforeAll(async () => {
   await db.homeworkItem.create({ data: { ...inSemester(COHORT), week: 3, position: 2, slug: "second", kind: "WRITING", sheetHeading: "Second", opensAfterId: first.id, versions: { create: { number: 1, title: "Part 2", prompt: "x", contentHash: "x", createdAt: day(1) } } } });
   await db.homeworkItem.create({ data: { ...inSemester(COHORT), week: 3, position: 3, slug: "prep", kind: "WRITING", sheetHeading: "Prep", interviewPrep: true, versions: { create: { number: 1, title: "Only for prep", prompt: "x", contentHash: "x", createdAt: day(1) } } } });
 }, 60_000);
-beforeEach(async () => {
-  await db.classText.deleteMany({ where: { semesterId: { in: [SPRING, FALL] } } });
-  await db.auditLog.deleteMany({ where: { actorId: { in: Object.values(ids) } } });
-});
 afterAll(async () => {
-  await db.auditLog.deleteMany({ where: { actorId: { in: Object.values(ids) } } });
   await db.homeworkItem.deleteMany({ where: { cohortId: COHORT, opensAfterId: { not: null } } });
   await db.cohort.deleteMany({ where: { name: COHORT } });
   await db.user.deleteMany({ where: { id: { in: Object.values(ids) } } });
@@ -97,13 +108,13 @@ it("gives everyone only the sections that are theirs to read", async () => {
 it("lets the staff of a track read what's published, without the homework, the drafts or the page for class", async () => {
   const places = (await placesOf("Staff", { who: WEB_STAFF })).filter(({ semesterId }) => semesterId === SPRING);
   expect(here(places)).toEqual(["friday TRACK_STAFF", "tuesday TRACK_STAFF"]);
-  expect(places.every(({ mayEdit, mayShow, hasHomework }) => !mayEdit && !mayShow && !hasHomework)).toBe(true);
+  expect(places.every(({ seesDrafts, mayShow, hasHomework }) => !seesDrafts && !mayShow && !hasHomework)).toBe(true);
   expect(await loadHomework(db, places[0]!, ids.Staff!, now)).toBeNull();
   // An Admin has no track of their own by that role.
   expect(await placesOf("Staff", { who: { ...WEB_STAFF, staffRoles: ["ADMIN"] } })).toEqual([]);
 });
 
-it("lets an instructor write a semester that comes, and nobody else look into it", async () => {
+it("lets an instructor look into a semester that comes, and nobody else", async () => {
   expect(here(await placesOf("Teacher", { at: autumn }))).toEqual(["fall friday INSTRUCTOR", "friday INSTRUCTOR", "tuesday INSTRUCTOR"]);
   // Once spring runs, fall is over and leaves the list.
   const places = await placesOf("Teacher");
@@ -115,58 +126,22 @@ it("lets an instructor write a semester that comes, and nobody else look into it
 });
 
 it("keeps a draft for the instructors of the track, and doesn't say that there is one", async () => {
-  expect(await save("Teacher", { words: words({ published: false }) })).toMatchObject({ ok: true });
-  expect(await open("Teacher")).toMatchObject({ drafts: [3], open: { week: 3, text: { title: "Queues", draft: true } } });
+  expect(await open("Teacher")).toMatchObject({ drafts: [3, 9], open: { week: 3, text: { title: "Queues", draft: true } } });
   for (const name of ["Ana", "Ta"]) expect(await open(name), name).toMatchObject({ drafts: [], open: { week: 3, text: null } });
   // The page for class asks without drafts, for an instructor too.
   expect(await open("Teacher", { drafts: false })).toMatchObject({ drafts: [], open: { text: null } });
   // A draft of a week without a class doesn't make a stop for anyone else.
-  await save("Teacher", { part: { kind: "WEEK", week: 9 }, words: words({ published: false }) });
   expect((await open("Ana")).line.stops.map(({ week }) => week)).toEqual([1, 2, 3, 4, 5]);
   expect((await open("Teacher")).line.stops.at(-1)!.week).toBe(9);
-  await save("Teacher", { part: { kind: "LADDER", week: 0 }, words: words({ published: false }) });
-  expect(await loadPage(db, { semesterId: SPRING, track: "WEB_DEV" }, "LADDER", false)).toBeNull();
-  expect(await loadPage(db, { semesterId: SPRING, track: "WEB_DEV" }, "LADDER", true)).toMatchObject({ draft: true });
+  expect(pageOf(file, "ladder", false)).toBeNull();
+  expect(pageOf(file, "ladder", true)).toEqual({ body: "Later.", draft: true });
+  expect(pageOf(file, "interview-prep", true)).toBeNull();
 });
 
-it("shows each section its own speaker and note", async () => {
-  await save("Teacher", { words: words({ sections: [{ id: sections.tuesday!, speaker: "Robin Example", note: "Room 5" }, { id: sections.data!, speaker: "", note: "Not of this track" }] }) });
-  expect((await open("Ana")).open).toMatchObject({ inPerson: false, sprint: "Sprint 1, week 1 of 2", text: { speaker: "Sam Sample", note: "", draft: false } });
-  expect((await open("Ta")).open).toMatchObject({ inPerson: true, text: { speaker: "Robin Example", note: "Room 5" } });
-  expect(await db.classTextSection.count({ where: { sectionId: sections.data! } })).toBe(0);
-});
-
-it("is only saved by an instructor of that track and semester", async () => {
-  for (const name of ["Ana", "Ta", "Data", "Alone", "Staff", "Both"]) {
-    expect(await save(name), name).toEqual({ ok: false, status: 404 });
-    expect(await loadForEditor(db, await viewer(name), { semesterId: SPRING, track: "WEB_DEV" }, WEEK), name).toBeNull();
-  }
-  // Second doesn't teach in the fall.
-  expect(await save("Second", { semesterId: FALL })).toEqual({ ok: false, status: 404 });
-  expect(await db.classText.count({ where: { semesterId: { in: [SPRING, FALL] } } })).toBe(0);
-  expect((await loadForEditor(db, await viewer("Second"), { semesterId: SPRING, track: "WEB_DEV" }, WEEK))!.sections.map(({ name }) => name)).toEqual(["friday", "tuesday"]);
-});
-
-it("doesn't save over words that somebody else saved in the meantime", async () => {
-  await save("Teacher");
-  expect(await save("Second", { words: words({ title: "Stacks" }) })).toMatchObject({ ok: false, status: 409, saved: { version: 1, savedBy: `Teacher ${RUN}`, words: { title: "Queues" } } });
-  // The same words again, because an answer got lost.
-  expect(await save("Teacher")).toMatchObject({ ok: true, saved: { version: 1 } });
-  expect(await save("Second", { expected: 1, words: words({ title: "Stacks" }) })).toMatchObject({ ok: true, saved: { version: 2, savedBy: `Second ${RUN}` } });
-  // Two first saves at the same moment: one of them waits, and then gets the other's.
-  const part: Part = { kind: "WEEK", week: 4 };
-  const both = await Promise.all([save("Teacher", { part, words: words({ title: "A" }) }), save("Second", { part, words: words({ title: "B" }) })]);
-  expect(both.map(({ ok }) => ok).sort()).toEqual([false, true]);
-});
-
-it("writes down who saved what, and never the words", async () => {
-  await save("Teacher", { words: words({ published: false }) });
-  await save("Teacher", { expected: 1 });
-  await save("Teacher", { expected: 2, words: words({ published: false, title: "Secret plans" }) });
-  const rows = await db.auditLog.findMany({ where: { actorId: ids.Teacher! }, orderBy: { createdAt: "asc" }, select: { action: true, metadata: true, scopes: true } });
-  expect(rows.map(({ action }) => action)).toEqual(["class_docs.saved", "class_docs.published", "class_docs.hidden"]);
-  expect(rows[1]).toMatchObject({ metadata: { track: "WEB_DEV", kind: "WEEK", week: 3, term: "SPRING", version: 2 }, scopes: ["track:WEB_DEV"] });
-  expect(JSON.stringify(rows)).not.toMatch(/Queues|waits|Sample|Secret/);
+it("shows each section its own class, speaker and note", async () => {
+  expect((await open("Ana", { wanted: 2 })).open).toMatchObject({ at: day(2), inPerson: false, text: { speaker: "Sam Sample", note: "", draft: false } });
+  expect((await open("Ta", { wanted: 2 })).open).toMatchObject({ inPerson: true, text: { speaker: "Robin Example", note: "Room 5" } });
+  expect((await open("Ana")).open).toMatchObject({ sprint: "Sprint 1, week 1 of 2" });
 });
 
 it("puts homework with a week, and only what everyone has on the page for class", async () => {

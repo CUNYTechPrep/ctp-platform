@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 
 import { EARLY } from "@/lib/attendance/marks";
 import { inPlace, type DocsPlace } from "@/lib/class-docs/access";
+import { loadFile } from "@/lib/class-docs/files";
 import { SHOW, SYLLABUS } from "@/lib/class-docs/parts";
 import { loadClassHomework, loadSyllabus } from "@/lib/class-docs/service";
 import { firstOf, type Search } from "@/lib/homework/page-access";
@@ -28,7 +29,7 @@ export default async function ShowPage({ searchParams }: { searchParams: Promise
     search,
     async ({ place, places, now }, db) => {
       if (!place) notFound();
-      const syllabus = await loadSyllabus(db, place, now, { wanted, drafts: false, early: EARLY });
+      const syllabus = await loadSyllabus(db, await loadFile(place.track), place, now, { wanted, drafts: false, early: EARLY });
       return { place, places, line: syllabus.line, open: syllabus.open, homework: syllabus.open && (await loadClassHomework(db, place, syllabus.open.week, now)) };
     },
     canShow,

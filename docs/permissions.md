@@ -67,7 +67,7 @@ every profile. The rest comes from their **staff roles**, which add up:
 | | Instructor | TA |
 | --- | --- | --- |
 | Homework ([homework.md](homework.md#who-sees-what)) | Every section of the track and its solutions, sets when it goes out, and publishes | Reads every section of the track and its solutions, and answers in their own |
-| Class docs ([class-docs.md](class-docs.md)) | Writes them for the track, sees drafts, and shows them in class | Reads what's published, and shows it in class |
+| Class docs ([class-docs.md](class-docs.md)) | Reads them for the track with the drafts and what's wrong in the file, and shows them in class | Reads what isn't a draft, and shows it in class |
 | Badges and teams | Of the fellows they teach now, on `/teaching/badges` and `/teaching/teams`. With their weekly entries | no. They read entries in the grid |
 | Router keys | Their own, on `/me/keys`. Sees that a team has a key, and if it's on | Their own, on `/me/keys` |
 | Admin pages, the list of accounts, private profiles | no | no |

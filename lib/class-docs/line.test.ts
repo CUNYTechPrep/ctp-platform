@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 
 import { lineOf, sprintWords, weeksOffWords } from "./line";
-import { notReady, sameWords, saveSchema, type Words } from "./parts";
 
 const day = (days: number, hours = 0) => new Date(Date.UTC(2095, 1, 4 + days, 20 + hours));
 /** Weeks 1 to 5, with two weeks off after Week 3. */
@@ -48,27 +47,5 @@ describe("the line of a semester", () => {
   it("knows the sprint of a week on a track that has them", () => {
     expect([2, 3, 4, 5, 13, 14].map((week) => sprintWords("WEB_DEV", week))).toEqual([null, "Sprint 1, week 1 of 2", "Sprint 1, week 2 of 2", "Sprint 2, week 1 of 2", "Sprint 5, week 3 of 3", null]);
     expect(sprintWords("DATA_SCIENCE", 3)).toBeNull();
-  });
-});
-
-describe("what an instructor saves", () => {
-  const words: Words = { title: "Queues", body: "Text", speaker: "", published: true, sections: [{ id: "a", speaker: "", note: "Bring a pen" }] };
-
-  it("is the same with spaces around it, or with a section that has nothing", () => {
-    expect(sameWords(words, { ...words, title: " Queues ", body: "Text\n", sections: [{ id: "b", speaker: " ", note: "" }, ...words.sections] })).toBe(true);
-    expect(sameWords(words, { ...words, published: false })).toBe(false);
-  });
-
-  it("needs a title or a text before the class sees it, and nothing for a draft", () => {
-    expect(notReady("WEEK", { ...words, title: " " })).toMatchObject({ field: "title" });
-    expect(notReady("LADDER", { ...words, title: "", body: "\n" })).toMatchObject({ field: "body" });
-    expect(notReady("WEEK", { ...words, title: "", published: false })).toBeNull();
-    expect(notReady("LADDER", { ...words, title: "" })).toBeNull();
-  });
-
-  it("is about a week from 1 to 20, or about a page without one", () => {
-    const parse = (part: unknown) => saveSchema.safeParse({ semesterId: "s", track: "WEB_DEV", part, expected: 0, words }).success;
-    expect([{ kind: "WEEK", week: 1 }, { kind: "LADDER", week: 0 }].map(parse)).toEqual([true, true]);
-    expect([{ kind: "WEEK", week: 0 }, { kind: "WEEK", week: 21 }, { kind: "LADDER", week: 2 }, { kind: "OTHER", week: 0 }].map(parse)).toEqual([false, false, false, false]);
   });
 });

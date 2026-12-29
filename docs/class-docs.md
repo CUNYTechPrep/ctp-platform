@@ -2,29 +2,52 @@
 
 `/class-docs` has the syllabus, the homework guide, the fellow ladder and interview prep of a track, in one semester. It's one
 of three sets of docs, next to the [help pages and the development help](help-pages.md).
-Why the text is in the database: [the record](adr/2026-12-29-class-docs-in-database.md).
+Why it's one Markdown file: [the record](adr/2026-12-29-syllabus-is-one-markdown-file.md).
 
-**This repo is public.** Real topics, speakers and texts are only written in the app. `pnpm db:seed` has made-up ones (`lib/dev-data/fake-class-texts.ts`), and never changes one that's there.
+**This repo is public.** `examples/class-docs/web-dev.md` is made up. Real topics, speakers and texts never go in this repo.
+
+## The file
+
+One Markdown file for each track. It has no components and no code, so it's fine to read as it is.
+
+```md
+## Week 3: Planning a lemonade stand
+
+- Speaker: Wren Sample
+- Speaker (Tuesday): Ollie Madeup
+- Date: Monday, February 22, your idea is due
+- Link: [Slides](https://example.com/slides)
+
+Everything after these lines is the text of the week.
+```
+
+- **Lines under a heading:** `Speaker`, `Note`, `Date`, `Link` and `Draft`. `Speaker` and `Note` can be for one section, by the first word of its name
+- **Other pages:** `## Homework guide`, `## Fellow ladder` and `## Interview prep`
+- **Above the first of those** is for whoever edits the file. The platform doesn't show it
+- **Leave out** class dates, homework and sprints. The platform has them
+- **A mistake** never takes the page down. Instructors see the line's number and what's wrong
+
+`lib/class-docs/syllabus-file.ts` reads it, and `lib/class-docs/files.ts` is the only place that knows where it comes from. The made-up
+file shows on your own computer, on previews and on staging. **Production shows no text yet:** where the real file lives isn't decided.
 
 ## The pages
 
 | Page | What it is |
 | --- | --- |
 | `/class-docs` | The syllabus. Opens on this week. `?week=`, `?section=` and `?semester=` pick another one |
-| `/class-docs/homework-guide`, `/ladder`, `/interview-prep` | One text each, empty until an instructor writes it |
+| `/class-docs/homework-guide`, `/ladder`, `/interview-prep` | One text each, empty until it's in the file |
 | `/class-docs/show` | The syllabus on a screen in class |
-| `/class-docs/weeks/[week]/edit`, `/class-docs/[page]/edit` | The editor |
 
 ## Who sees what
 
-The rules are in `lib/class-docs/access.ts`. Every page and the route ask there.
+The rules are in `lib/class-docs/access.ts`. Every page asks there.
 
-| | Reads | Drafts and editing | View for class |
+| | Reads | Drafts, and what's wrong in the file | View for class |
 | --- | --- | --- | --- |
 | Fellow | Their own section, with what they turned in | no | no |
 | TA | Every section of their track | no | yes |
 | Instructor | Every section of their track, also in a semester of theirs that's coming | yes | yes |
-| Staff of the track (`web_dev.fellows`, `data_science.fellows`) | What's published. No homework titles, because homework isn't theirs to open | no | no |
+| Staff of the track (`web_dev.fellows`, `data_science.fellows`) | What isn't a draft. No homework titles, because homework isn't theirs to open | no | no |
 | Fellow without a section, or who was dropped | A line that says why it's empty | no | no |
 | Staff without a track | The same line | no | no |
 | Mentor, alumni, recruiter, partner, guest | Not found | no | no |
@@ -38,13 +61,6 @@ The rules are in `lib/class-docs/access.ts`. Every page and the route ask there.
 `lib/class-docs/line.ts` makes it from the section's own classes. This week is the same as on the homework pages: the last class that
 started. In the view for class it's already the next one from an hour before, like attendance. Over a break the class stays where it was, and the
 line shows how many weeks are off. Before the first class and after the semester nobody is "here".
-
-## Writing
-
-- One text for each week and track. A section can have another speaker, and a note
-- **Two people at once:** a save sends the version it started from (`expected`). If there's a newer one, the route answers 409 with it and saves nothing. The editor keeps both on the page
-- **Limits** and what a week needs before the class sees it are in `lib/class-docs/parts.ts`
-- **The audit log** has who saved, published or hid which week. Never the text, and logs and events don't have it either
 
 ## The view for class
 

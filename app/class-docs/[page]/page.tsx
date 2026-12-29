@@ -2,8 +2,9 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
 import { inPlace } from "@/lib/class-docs/access";
+import { loadFile } from "@/lib/class-docs/files";
 import { pageFrom, SYLLABUS } from "@/lib/class-docs/parts";
-import { loadPage } from "@/lib/class-docs/service";
+import { pageOf } from "@/lib/class-docs/service";
 import { loadDocSets } from "@/lib/docs/sets";
 import type { Search } from "@/lib/homework/page-access";
 
@@ -23,7 +24,7 @@ export default async function ClassDocsPage({ params, searchParams }: Props) {
   const page = pageFrom((await params).page) ?? notFound();
   const path = `${SYLLABUS}/${page.slug}`;
   const sets = await loadDocSets();
-  const { place, places, viewer, text } = await withClassDocs(path, await searchParams, async ({ place, places, viewer }, db) => ({ place, places, viewer, text: place && (await loadPage(db, place, page.kind, place.mayEdit)) }));
+  const { place, places, viewer, text } = await withClassDocs(path, await searchParams, async ({ place, places, viewer }) => ({ place, places, viewer, text: place && pageOf(await loadFile(place.track), page.slug, place.seesDrafts) }));
   if (!place) return <NoPlace sets={sets} droppedOut={viewer.droppedOut} />;
   const inSection = inPlace(places, place);
   return (
@@ -32,7 +33,6 @@ export default async function ClassDocsPage({ params, searchParams }: Props) {
       page={page}
       description={aboutTrack(place)}
       text={text}
-      editHref={place.mayEdit ? `${path}/edit${inSection}` : null}
       ownLevel={place.as === "FELLOW"}
     />
   );
