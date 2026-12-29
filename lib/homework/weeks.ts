@@ -9,6 +9,12 @@ export function dueAt(classes: ClassDate[], week: number): Date | null {
   return later[0]?.startsAt ?? null;
 }
 
+/**
+ * When one item is due in a section. A quiz has no date: it's over when an instructor closes it there.
+ * `closings` has only that section's, and `classes` too.
+ */
+export const dueOf = ({ week, quiz, closings }: { week: number; quiz: boolean; closings: { closedAt: Date }[] }, classes: ClassDate[]): Date | null => (quiz ? (closings[0]?.closedAt ?? null) : dueAt(classes, week));
+
 /** The week whose class came last. Before the first class it is the first week. Null when no class has a date. */
 export function currentWeek(classes: ClassDate[], now: Date): number | null {
   const inOrder = [...classes].sort((a, b) => a.week - b.week);

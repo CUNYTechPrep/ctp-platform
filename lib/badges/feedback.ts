@@ -9,6 +9,7 @@ import { fellowPlaces } from "../admin/scope";
 import type { Db, Tx } from "../auth/store";
 import { canAnswerFor, type HomeworkViewer } from "../homework/access";
 import { toClaims, DIMENSIONS, type Claims, type Dimension } from "../homework/entry";
+import type { TrackName } from "../permissions";
 import type { EntryFeedback, FeedbackChange } from "./evidence";
 
 /** Stands for the words, the link and the turns of one part. */
@@ -72,7 +73,7 @@ export async function giveFeedbackAsReviewer(db: Db, viewer: HomeworkViewer, cha
   });
 }
 
-type EntryToAnswer = { userId: string; claims: unknown; item: { week: number } };
+type EntryToAnswer = { userId: string; claims: unknown; item: { week: number; track: TrackName } };
 
 async function save(tx: Tx, actorId: string, entry: EntryToAnswer, { submissionId, part, accepted, note = "", seen }: FeedbackChange, now: Date): Promise<FeedbackResult> {
   const claims = toClaims(entry.claims);
@@ -87,6 +88,6 @@ async function save(tx: Tx, actorId: string, entry: EntryToAnswer, { submissionI
   else return { ok: true };
 
   const was = before?.accepted === true && before.words === words;
-  await writeAudit(tx, { actorId, action: accepted === was ? "evidence.note_changed" : accepted ? "evidence.accepted" : "evidence.taken_back", targetType: "user", targetId: entry.userId, metadata: { part, week: entry.item.week } });
+  await writeAudit(tx, { actorId, action: accepted === was ? "evidence.note_changed" : accepted ? "evidence.accepted" : "evidence.taken_back", targetType: "user", targetId: entry.userId, metadata: { part, week: entry.item.week, track: entry.item.track } });
   return { ok: true };
 }

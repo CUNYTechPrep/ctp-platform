@@ -322,6 +322,8 @@ export const PAGES = {
       { name: "a code problem", path: "/homework/week/1/longest-name", matrix: ALL_COMBOS, expect: SECTION_ONLY },
       { name: "a writing exercise", path: "/homework/week/1/library-hold", matrix: ["desktop-light", "mobile-dark"], expect: SECTION_ONLY },
       { name: "a system design exercise", path: "/homework/week/2/photo-wall", matrix: ["desktop-light", "mobile-dark"], expect: SECTION_ONLY },
+      { name: "a quiz", path: "/homework/week/2/park-quiz", matrix: ["desktop-light", "mobile-dark"], expect: SECTION_ONLY },
+      { name: "a set of questions", path: "/homework/week/2/snack-bar-questions", matrix: ALL_COMBOS, expect: SECTION_ONLY },
       { name: "a design exercise", path: "/homework/week/2/vet-office", matrix: ["desktop-dark", "mobile-light"], expect: SECTION_ONLY },
     ],
   },
@@ -754,6 +756,12 @@ export const APIS = [
     route: "/api/admin/homework/versions/[id]/publish",
     method: "POST",
     path: "/api/admin/homework/versions/gate-nothing/publish",
+    expect: { "signed-out": status(401), fellow: status(404), partner: status(404), staff: status(404) },
+  },
+  {
+    route: "/api/admin/homework/quizzes/[id]/close",
+    method: "POST",
+    path: "/api/admin/homework/quizzes/gate-nothing/close",
     expect: { "signed-out": status(401), fellow: status(404), partner: status(404), staff: status(404) },
   },
   {

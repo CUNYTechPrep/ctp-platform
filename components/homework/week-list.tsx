@@ -1,4 +1,4 @@
-import { Braces, Flag, GitBranch, ListChecks, Lock, Megaphone, PenLine } from "lucide-react";
+import { Braces, CircleHelp, Flag, GitBranch, ListChecks, Lock, Megaphone, PenLine } from "lucide-react";
 
 import { AppLink } from "@/components/ctp/app-link";
 import { RouteList, RouteStop } from "@/components/ctp/route-list";
@@ -14,6 +14,7 @@ export const KIND: Record<HomeworkKindName, { label: string; icon: typeof Braces
   TICK: { label: "To do", icon: ListChecks },
   ENTRY: { label: "Self-advocacy", icon: Megaphone },
   REPO: { label: "Small task", icon: GitBranch },
+  QUESTIONS: { label: "Questions", icon: CircleHelp },
 };
 
 const SETTLED: Progress[] = ["turned-in", "turned-in-late", "excused"];
@@ -35,7 +36,7 @@ export function WeekItems({ week, showProgress = true, inSection = "" }: { week:
             <Icon className="size-5 shrink-0 text-primary" aria-hidden="true" />
             <div className="min-w-0 flex-1 basis-56">
               <p className="text-sm text-muted-foreground">
-                {label}
+                {item.quiz ? "Quiz" : label}
                 {item.interviewPrep && ", interview prep"}
               </p>
               <AppLink href={`/homework/week/${week.week}/${item.slug}${inSection}`} className="font-medium after:absolute after:inset-0 hover:underline hover:underline-offset-4">

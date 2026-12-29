@@ -199,8 +199,9 @@ describe("a fellow's page", () => {
 
     expect(await give({ accepted: false, note: "", seen: { words: agents.words, at: (await own())!.at } })).toEqual({ ok: true });
     expect(await own()).toBeNull();
-    const log = await db.auditLog.findMany({ where: { actorId: ids.Teacher!, action: { startsWith: "evidence." } }, orderBy: { createdAt: "asc" }, select: { action: true, targetId: true, metadata: true } });
-    expect(log).toEqual(["evidence.accepted", "evidence.taken_back"].map((action) => ({ action, targetId: ids.Ana, metadata: { part: "agents", week: 1 } })));
+    const log = await db.auditLog.findMany({ where: { actorId: ids.Teacher!, action: { startsWith: "evidence." } }, orderBy: { createdAt: "asc" }, select: { action: true, targetId: true, metadata: true, scopes: true } });
+    // The staff of the entry's track read it, and not only Admins.
+    expect(log).toEqual(["evidence.accepted", "evidence.taken_back"].map((action) => ({ action, targetId: ids.Ana, metadata: { part: "agents", week: 1, track: "WEB_DEV" }, scopes: ["track:WEB_DEV"] })));
   });
 
   it("takes feedback from a TA of the fellow's own section, and from no other TA", async () => {
