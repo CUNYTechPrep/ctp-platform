@@ -220,14 +220,14 @@ export async function loadEntries(db: Db, semesterId: string, userId: string, ma
   return rows.filter(({ item }) => mayRead(item.sectionId)).map(({ id, claims, item }) => ({ submissionId: id, week: item.week, claims: toClaims(claims) }));
 }
 
-const helperSelect = { id: true, name: true, status: true, githubLogin: true, profile: { select: { visibility: true } } } satisfies Prisma.UserSelect;
+const helperSelect = { id: true, name: true, status: true, githubLogin: true, profile: { select: { visibility: true, publicId: true } } } satisfies Prisma.UserSelect;
 
 /**
  * Every other fellow in the cohort, in all its sections, by name. Two with the same name in one section have their
  * GitHub login too. Someone with a private profile or a suspended account isn't in here, the same as in the directory.
- * Fellows can type any name themselves.
+ * Fellows can type any name themselves. `to` is the public id of their profile, once they have one: kudos with it reach that fellow.
  */
-export async function loadHelpers(db: Db, { cohortId, semesterId }: Pick<HomeworkPlace, "cohortId" | "semesterId">, userId: string): Promise<{ name: string; section: string }[]> {
+export async function loadHelpers(db: Db, { cohortId, semesterId }: Pick<HomeworkPlace, "cohortId" | "semesterId">, userId: string): Promise<{ name: string; section: string; to?: string }[]> {
   const rows = await db.sectionMember.findMany({ where: { role: "FELLOW", section: { semesterId }, ...stillHere(cohortId) }, select: { githubLogin: true, user: { select: helperSelect }, section: { select: { name: true } } } });
   // Someone who signed in and hasn't opened their homework yet isn't linked to their place, and can still have a private profile.
   const accounts = await db.user.findMany({ where: { githubLogin: { in: rows.flatMap(({ user, githubLogin }) => (user ? [] : [githubLogin])) } }, select: helperSelect });
@@ -236,10 +236,10 @@ export async function loadHelpers(db: Db, { cohortId, semesterId }: Pick<Homewor
     .filter(({ githubLogin }) => !dropped.some((one) => one.githubLogin === githubLogin))
     .map((row) => ({ ...row, user: row.user ?? accounts.find((account) => account.githubLogin === row.githubLogin) }))
     .filter(({ user }) => !user || (user.id !== userId && user.status === "ACTIVE" && canViewProfile({ userId, roles: ["FELLOW"], dropped: false }, { userId: user.id, visibility: user.profile?.visibility ?? "PLATFORM", dropped: false })))
-    .map(({ githubLogin, user, section }) => ({ login: githubLogin, name: user?.name.trim() || githubLogin, section: section.name }));
+    .map(({ githubLogin, user, section }) => ({ login: githubLogin, name: user?.name.trim() || githubLogin, section: section.name, to: user?.profile?.publicId }));
   const sameName = (one: (typeof fellows)[number]) => fellows.filter(({ name }) => name.toLowerCase() === one.name.toLowerCase()).length > 1;
   return fellows
-    .map((one) => ({ name: (sameName(one) ? `${one.name} (${one.login})` : one.name).slice(0, MAX_WHO_CHARS), section: one.section }))
+    .map((one) => ({ name: (sameName(one) ? `${one.name} (${one.login})` : one.name).slice(0, MAX_WHO_CHARS), section: one.section, ...(one.to && { to: one.to }) }))
     .sort((a, b) => a.name.localeCompare(b.name) || a.section.localeCompare(b.section));
 }
 

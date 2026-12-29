@@ -87,6 +87,25 @@ describe("a message after the last closing question", () => {
   });
 });
 
+describe("which tests pass", () => {
+  const sent = async (tests?: string | null) => {
+    const ask = router(says({ reply: "Yes." }));
+    await askInterviewer(ask, { ...question, tests });
+    const { messages } = ask.mock.calls[0]![0];
+    return { rules: messages[0]!.content, now: messages.at(-1)!.content };
+  };
+
+  it("goes with the message, with what it may say about it", async () => {
+    const { rules, now } = await sent("- an empty list: fails");
+    expect(now).toContain("<tests>\n- an empty list: fails\n</tests>");
+    for (const rule of ["Never say why a test fails", "ask about one of them at a time, by its name", "that doesn't mean the code is right"]) expect(rules).toContain(rule);
+  });
+  it("isn't mentioned on a problem with no tests", async () => {
+    const { rules, now } = await sent();
+    expect(`${rules}${now}`).not.toContain("<tests>");
+  });
+});
+
 it("never gives feedback, and says where that comes from", async () => {
   const ask = router(says({ reply: "That comes from the staff." }), says({ reply: "Yes." }));
   await askInterviewer(ask, question);

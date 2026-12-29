@@ -23,7 +23,7 @@ import type { Viewer } from "../profiles/visibility";
 import { can, keysFor, TRACKS, type TrackName, type Who } from "../permissions";
 import { rolesOf } from "../roles";
 import { runningTerm, SEMESTER_NAME, semesterName, termToShow, type TermName } from "../semesters";
-import type { TeamInput, teamMemberSchema } from "./teams";
+import { hasProject, type TeamInput, type teamMemberSchema } from "./teams";
 import { mayUse, type ModelName } from "../ai/models";
 
 type Reads = Db | Tx;
@@ -52,6 +52,8 @@ export type TeamRow = {
   project: string;
   projectUrl: string | null;
   repoUrl: string | null;
+  /** The ones that make an issue theirs, in a repo that teams share. */
+  repoLabels: string[];
   members: TeamPerson[];
   /** The EPL partners who see it. */
   partners: { id: string; name: string }[];
@@ -79,7 +81,7 @@ export async function loadTeams(db: Db, manager: Manager, slug: string, asked: T
       where: { semesterId },
       orderBy: byName,
       select: {
-        id: true, name: true, track: true, project: true, projectUrl: true, repoUrl: true,
+        id: true, name: true, track: true, project: true, projectUrl: true, repoUrl: true, repoLabels: true,
         section: { select: { id: true, name: true } },
         members: { orderBy: [{ user: { name: "asc" } }, { joinedAt: "asc" }], select: { id: true, joinedAt: true, leftAt: true, user: { select: { id: true, name: true, email: true, role: true, extraRoles: true, cohortMemberships: { where: { cohortId: cohort.id }, select: { droppedAt: true } } } } } },
         partners: { orderBy: { place: { user: { name: "asc" } } }, select: { place: { select: { user: { select: { id: true, name: true, email: true } } } } } },
@@ -193,6 +195,24 @@ export async function teamsOfPartner(db: Db, viewer: SignedIn, now = new Date())
   }));
 }
 
+/** All that anyone with the address sees of a team's project. */
+export type PublicProject = { name: string; project: string; projectUrl: string | null; repoUrl: string | null; /** Only who has a public profile, whoever looks. */ people: PersonToShow[] };
+
+/**
+ * The public page of a project. It's the same for everyone, signed in or not, so nobody takes a name for public that isn't.
+ * Null when there's no such team, or nothing about its project yet.
+ */
+export async function publicProject(db: Db, teamId: string, now = new Date()): Promise<PublicProject | null> {
+  const team = await db.team.findUnique({
+    where: { id: teamId },
+    select: { name: true, project: true, projectUrl: true, repoUrl: true, cohortId: true, members: { where: { leftAt: null, user: { status: "ACTIVE" } }, orderBy: { user: { name: "asc" } }, select: { userId: true, user: { select: { name: true, cohortMemberships: { select: { cohortId: true, droppedAt: true } } } } } } },
+  });
+  if (!team || !hasProject(team)) return null;
+  const { members, cohortId, ...rest } = team;
+  const open = await profilesToShow(db, null, members.map(({ userId }) => userId), now);
+  return { ...rest, people: shownOf(members.filter(({ userId }) => open.has(userId)), cohortId, open) };
+}
+
 // --- Changes --------------------------------------------------------------------
 
 /** So that nothing of the change is saved. */
@@ -200,7 +220,7 @@ class NotAPartner extends Error {}
 
 /** Adds a team, or changes its name, section, project and who follows it. */
 export async function saveTeam(db: Db, { actorId, id, cohortId, term, track, name, sectionId, project, partners, ...input }: By<TeamInput>): Promise<CohortResult> {
-  const data = { name, sectionId, project, projectUrl: input.projectUrl || null, ...(input.repoUrl === undefined ? {} : { repoUrl: input.repoUrl || null }) };
+  const data = { name, sectionId, project, projectUrl: input.projectUrl || null, ...(input.repoUrl === undefined ? {} : { repoUrl: input.repoUrl || null }), ...(input.repoLabels && { repoLabels: input.repoLabels }) };
   return db.$transaction(async (tx): Promise<CohortResult> => {
     const manager = await lockManager(tx, actorId, partners ?? []);
     if (!manager) return NOT_YOURS;
@@ -216,8 +236,8 @@ export async function saveTeam(db: Db, { actorId, id, cohortId, term, track, nam
     if (sectionId !== null && !section) return CHANGED;
     if (await tx.team.findFirst({ where: { semesterId, name: { equals: name, mode: "insensitive" }, ...(id === null ? {} : { id: { not: id } }) }, select: { id: true } })) return no(409, "This semester has a team with that name already.");
     const team = id === null ? await tx.team.create({ data: { ...data, cohortId, semesterId, track }, select: { id: true } }) : await tx.team.update({ where: { id }, data, select: { id: true } });
-    const words = (one: { name: string; project: string; projectUrl: string | null; repoUrl: string | null }, where: string | undefined) => ({ name: one.name, section: where ?? null, project: one.project, projectUrl: one.projectUrl, repoUrl: one.repoUrl });
-    await writeAudit(tx, { actorId, action: before ? "team.changed" : "team.created", targetType: "team", targetId: team.id, metadata: { cohortId, term, track, team: before?.name ?? name, ...(before ? { from: words(before, before.section?.name) } : {}), to: words({ repoUrl: before?.repoUrl ?? null, ...data }, section?.name) } });
+    const words = (one: { name: string; project: string; projectUrl: string | null; repoUrl: string | null; repoLabels: string[] }, where: string | undefined) => ({ name: one.name, section: where ?? null, project: one.project, projectUrl: one.projectUrl, repoUrl: one.repoUrl, repoLabels: one.repoLabels.join(", ") || null });
+    await writeAudit(tx, { actorId, action: before ? "team.changed" : "team.created", targetType: "team", targetId: team.id, metadata: { cohortId, term, track, team: before?.name ?? name, ...(before ? { from: words(before, before.section?.name) } : {}), to: words({ repoUrl: before?.repoUrl ?? null, repoLabels: before?.repoLabels ?? [], ...data }, section?.name) } });
     if (partners) {
       const linked = (await tx.teamPartner.findMany({ where: { teamId: team.id }, select: { userId: true } })).map(({ userId }) => userId);
       const [added, gone] = [[...new Set(partners)].filter((userId) => !linked.includes(userId)), linked.filter((userId) => !partners.includes(userId))];

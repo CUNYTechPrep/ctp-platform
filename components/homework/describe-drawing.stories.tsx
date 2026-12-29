@@ -212,7 +212,8 @@ export const PrimaryKey: Story = {
     await expect(await canvas.findByText("Make id the primary key of people")).toBeVisible();
     await userEvent.click(canvas.getByRole("button", { name: "Use this" }));
     await waitFor(() => expect(onChange.mock.lastCall![0].nodes[0]!.data.keys).toEqual(["id"]));
-    await expect(await canvas.findByText("PK")).toBeVisible();
+    // The drawing hides a table until it knows its size.
+    await waitFor(() => expect(canvas.getByText("PK")).toBeVisible());
     await expect(canvas.getByText("people (table: id (primary key), name)")).toBeInTheDocument();
   },
 };

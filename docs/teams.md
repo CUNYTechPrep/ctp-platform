@@ -7,7 +7,7 @@ fellows see their own on their dashboard. Why it works like this: [the record](a
 | --- | --- |
 | Reading and changing teams | `lib/teams/service.ts` |
 | What the browser may send | `lib/teams/teams.ts` |
-| Tables | `teams`, `team_members`, `team_partners`, `router_keys.teamId`, `router_keys.environment` |
+| Tables | `teams`, `team_members`, `team_partners`, `team_badges`, `router_keys.teamId`, `router_keys.environment` |
 
 - **Who changes them:** the staff of the team's track, and its instructors while its semester is running, on `/teaching/teams`. Whoever can open the cohort reads them, without the keys
 - **Who can be on one:** a fellow or an alum of the cohort who's in the team's track that semester and wasn't dropped. More than one team is fine, and more than five people only gets a note
@@ -17,6 +17,40 @@ fellows see their own on their dashboard. Why it works like this: [the record](a
 - **Teammates** see each other the same way on their dashboards: a name, and a picture and a link only when the profile is open to them (`lib/profiles/people-to-show.ts`)
 - **History:** leaving sets `leftAt`, and coming back is a new row
 - **Dropped:** they stay in the list with a label for staff, and leave their teammates' dashboards. Undoing the drop brings them back
+
+## Team badges
+
+Web dev teams earn badges together: `/me/team` is a team's own page, and `/me/teams` has every team's, with a recap for the projector.
+What fellows read: [Your team](../content/docs/your-team.mdx). The record: [team badges](adr/2026-12-28-team-badges.md).
+
+| Part | Where |
+| --- | --- |
+| Which badges a track has, and its sprints | `lib/team-badges/sets.ts` |
+| Who may open which page | `lib/team-badges/access.ts` |
+| Who is done with a week, and nothing more | `lib/team-badges/homework.ts` |
+| What a team planned, and who does what | `lib/team-badges/milestones.ts` |
+| Giving badges, the board, who moved up | `lib/team-badges/service.ts`, `lib/team-badges/board.ts` |
+| Table | `team_badges` |
+
+- **A track without a set has no team badges and none of these pages.** Another track can have badges, pictures and sprints of its own: add its
+  set, and a function that says when a team earns each one
+- **A badge is written down the first time someone looks** after the team earned it, and then it stays. Nothing runs on a schedule
+- **Homework:** everyone who was on the team until that week was due has everything turned in or is excused. Late counts. It takes at least two people with homework that week
+- **Milestone:** everything the team planned for the week is done, for a repo that has the [GitHub app](github-app.md). A week with nothing planned has none
+- **Who's doing what is for the people on the team.** The titles can be from a private repo. The board has only the badge
+- **Teammates see done or not yet, for this week only.** `doneWeeks()` returns nothing else, so a page can't show more by mistake
+- **The board ranks teams, and shows three places.** Never people, and it doesn't say who's last
+- **Moved up** needs all three: the level went up after the sprint's last class (`badges.levelAt`), its switch is on, and members can open the profile. Nobody who was dropped from the cohort is on it. The page never says that someone is missing
+
+## The public page of a project
+
+`/projects/<team id>`. Anyone with the address can open it, signed in or not. The record: [a public page for each project](adr/2026-12-28-public-project-page.md).
+
+- **What's on it:** the team's name, the project, its link and its repo's address, and the people on the team now who have a public profile. `publicProject()` picks those fields
+- **It's the same for whoever looks**, staff too, so nobody takes a name for public that isn't
+- **It never says or hints that someone isn't shown.** Without anyone to show, the list is gone
+- **No list of projects.** The team's dashboard and the staff's page of teams have the link. A team without anything about its project has no page (404)
+- It stays when the semester is over. Taking the project, its link and its repo out of the team takes the page down
 
 ## EPL partners who see a team
 
@@ -49,4 +83,4 @@ for one of its project's sites, `STAGING` or `PRODUCTION` (`router_keys.environm
 - **On a partner's account:** the partner sees the team's name, and only when the team is of one of their cohorts. Staff can't put another team's key on it. A team isn't one of the
   five fellows it takes to show how much is used. The team's card says that a partner owns the backend, for the team and for staff
 
-Weekly roles, matching people into teams and the showcase pages aren't here.
+Weekly roles and matching people into teams aren't here. The public page has no pictures of the project and no badges yet.

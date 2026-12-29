@@ -12,13 +12,13 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { TRACK_LABELS, type TrackName } from "@/lib/permissions";
 import { TERM_LABELS } from "@/lib/semesters";
 import type { TeamRow, TeamsPage } from "@/lib/teams/service";
-import { PARTNER_SEES, teamSchema } from "@/lib/teams/teams";
+import { PARTNER_SEES, PUBLIC_SEES, teamSchema } from "@/lib/teams/teams";
 
 import { sendTeamChange } from "../../send";
 
 const NO_SECTION = "none";
-type Values = { name: string; track: TrackName | ""; sectionId: string; project: string; projectUrl: string; repoUrl: string; partners: string[] };
-const valuesOf = (team: TeamRow | null, mine: TrackName[]): Values => ({ name: team?.name ?? "", track: team?.track ?? (mine.length === 1 ? mine[0]! : ""), sectionId: team?.section?.id ?? NO_SECTION, project: team?.project ?? "", projectUrl: team?.projectUrl ?? "", repoUrl: team?.repoUrl ?? "", partners: team?.partners.map(({ id }) => id) ?? [] });
+type Values = { name: string; track: TrackName | ""; sectionId: string; project: string; projectUrl: string; repoUrl: string; repoLabels: string; partners: string[] };
+const valuesOf = (team: TeamRow | null, mine: TrackName[]): Values => ({ name: team?.name ?? "", track: team?.track ?? (mine.length === 1 ? mine[0]! : ""), sectionId: team?.section?.id ?? NO_SECTION, project: team?.project ?? "", projectUrl: team?.projectUrl ?? "", repoUrl: team?.repoUrl ?? "", repoLabels: team?.repoLabels.join(", ") ?? "", partners: team?.partners.map(({ id }) => id) ?? [] });
 
 /** Adds a team, or with one changes it. */
 export function TeamDialog({ page: { cohort, term, sections, mine, partners }, team }: { page: TeamsPage; team: TeamRow | null }) {
@@ -32,7 +32,7 @@ export function TeamDialog({ page: { cohort, term, sections, mine, partners }, t
 
   async function save(event: FormEvent) {
     event.preventDefault();
-    const parsed = teamSchema.safeParse({ ...values, projectUrl: values.projectUrl.trim(), repoUrl: values.repoUrl.trim().replace(/(\.git)?\/?$/, ""), sectionId: values.sectionId === NO_SECTION ? null : values.sectionId, id: team?.id ?? null, cohortId: cohort.id, term });
+    const parsed = teamSchema.safeParse({ ...values, projectUrl: values.projectUrl.trim(), repoUrl: values.repoUrl.trim().replace(/(\.git)?\/?$/, ""), repoLabels: values.repoLabels.split(",").map((label) => label.trim()).filter(Boolean), sectionId: values.sectionId === NO_SECTION ? null : values.sectionId, id: team?.id ?? null, cohortId: cohort.id, term });
     if (!parsed.success) return setProblems(Object.fromEntries(parsed.error.issues.map(({ path, message }) => [String(path[0]), message]).reverse()));
     setProblems({});
     setBusy(true);
@@ -92,8 +92,13 @@ export function TeamDialog({ page: { cohort, term, sections, mine, partners }, t
           {field("projectUrl", "Link to the project, if there is one", (props) => <Input {...props} type="url" placeholder="https://" value={values.projectUrl} onChange={(event) => set({ projectUrl: event.target.value })} />)}
           <div className="grid gap-2">
             {field("repoUrl", "GitHub repo, if there is one", (props) => <Input {...props} type="url" placeholder="https://github.com/owner/name" value={values.repoUrl} onChange={(event) => set({ repoUrl: event.target.value })} />)}
-            <p className="text-sm text-muted-foreground">A private repo stays private. Only people GitHub lets in can open it.</p>
+            <p className="text-sm text-muted-foreground">A private repo stays private. Only people GitHub lets in can open it, but its address is on the public page.</p>
           </div>
+          <div className="grid gap-2">
+            {field("repoLabels", "Its labels, if teams share that repo", (props) => <Input {...props} placeholder="module: admin" value={values.repoLabels} onChange={(event) => set({ repoLabels: event.target.value })} />)}
+            <p className="text-sm text-muted-foreground">Only issues with one of these count for its milestone badges. Put a comma between two.</p>
+          </div>
+          <p className="text-sm text-muted-foreground">The project has a public page. Anyone with its link sees {PUBLIC_SEES}.</p>
           <fieldset className="grid gap-2" aria-describedby={`${id}-sees`} disabled={busy}>
             <legend className="mb-2 text-sm font-medium">EPL partners who see it</legend>
             {partners.map((partner) => (

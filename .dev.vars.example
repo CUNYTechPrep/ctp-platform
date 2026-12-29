@@ -35,6 +35,9 @@ HOMEWORK_APP_PRIVATE_KEY=
 # Only an address on this computer, for the practice repo of pnpm homework:repo.
 HOMEWORK_GITHUB_URL=
 
+# CTP's read-only GitHub app (docs/github-app.md). GitHub signs what it sends with this. Off when empty. The seed has sample issues.
+GITHUB_APP_WEBHOOK_SECRET=
+
 # Haiku for homework hints and the interviewer, through CTP's classroom router (docs/ai.md). Off when one is empty: fellows get what an instructor wrote.
 # Empty is fine: pnpm local then uses the practice router, which has no real AI (docs/ai.md)
 CLASSROOM_ROUTER_URL=

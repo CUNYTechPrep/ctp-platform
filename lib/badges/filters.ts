@@ -22,5 +22,5 @@ export const badgesHref = (filters: BadgeFilters, page = 1, path: BadgesPath = "
 
 /** How a fellow's entries are put together: all of one part, or all of one week. */
 export type EntryOrder = "part" | "week";
-export const readOrder = (params: SearchParams): EntryOrder => (first(params.by) === "week" ? "week" : "part");
-export const fellowHref = (userId: string, filters: BadgeFilters, by: EntryOrder, path: BadgesPath) => `${path}/${encodeURIComponent(userId)}${search(filters, by === "week" ? { by } : {})}`;
+export const readOrder = (params: SearchParams): EntryOrder => (first(params.by) === "part" ? "part" : "week");
+export const fellowHref = (userId: string, filters: BadgeFilters, by: EntryOrder, path: BadgesPath) => `${path}/${encodeURIComponent(userId)}${search(filters, by === "part" ? { by } : {})}`;
