@@ -341,8 +341,11 @@ describe("who sees what", () => {
     expect(JSON.stringify(voted)).not.toContain("secret");
     expect(await work("Teacher", "Bo")).toMatchObject({ picksHref: `/teaching/projects/picks/${sections.friday}` });
     // That page closes for them with the semester, and what fellows turned in doesn't.
-    expect(await work("Teacher", "Bo", new Date("2095-12-01T12:00:00Z"))).toMatchObject({ kind: "PITCH", picksHref: null });
     expect(await work("Cy", "Ana")).toBeNull();
+    await db.cohort.update({ where: { id: COHORT }, data: { endsOn: new Date("2095-06-01") } });
+    const after = await work("Teacher", "Bo", new Date("2095-12-01T12:00:00Z"));
+    await db.cohort.update({ where: { id: COHORT }, data: { endsOn: null } });
+    expect(after).toMatchObject({ kind: "PITCH", picksHref: null });
   });
 
   it("puts whoever needs class credit first, and whoever did nothing last", async () => {
