@@ -1,0 +1,10 @@
+import type { PullCheck } from "@/lib/github/pull-checks";
+
+const STATE = { merged: "Merged", open: "Not merged yet", closed: "Closed without merging" };
+
+/** What we know about the pull request in a claim, in one quiet line for whoever reads it. */
+export function PullCheckLine({ check }: { check: PullCheck | undefined }) {
+  if (!check) return null;
+  const said = check === "unknown" ? ["We can't check this pull request. The app isn't on its repo, or wasn't yet"] : [check.theirs ? "Their own pull request" : "Someone else opened this pull request", STATE[check.state], check.closes === null ? "We can't tell if it closes an issue" : check.closes ? "It says it closes an issue" : "Its text doesn't name an issue it closes"];
+  return <p className="text-sm text-muted-foreground">{said.join(". ")}.</p>;
+}

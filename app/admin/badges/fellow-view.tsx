@@ -70,8 +70,8 @@ function Part({ title, children }: { title: string; children: ReactNode }) {
 }
 
 /** The buttons under one part of an entry. */
-const feedbackOn = ({ submissionId, week, claims, feedback }: EntrySemester["entries"][number], { id, name }: { id: Dimension; name: string }) => (
-  <GiveFeedback key={id} submissionId={submissionId} part={id} about={`${name}, Week ${week}`} empty={claims[id].text.trim() === ""} state={feedback[id]} />
+const feedbackOn = ({ submissionId, week, claims, feedback, checks }: EntrySemester["entries"][number], { id, name }: { id: Dimension; name: string }) => (
+  <GiveFeedback key={id} submissionId={submissionId} part={id} about={`${name}, Week ${week}`} empty={claims[id].text.trim() === ""} check={checks?.[id]} state={feedback[id]} />
 );
 
 function Entries({ entries, by, name }: { entries: EntrySemester["entries"]; by: EntryOrder; name: string }) {
