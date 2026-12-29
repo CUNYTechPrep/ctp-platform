@@ -11,11 +11,13 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
+import type { LiveSource } from "@/lib/attendance/live";
 import { isExcusedAhead, isFlag, isInClass, MAX_REASON, openInWords, outcomeOf, withChange, yetToTakePart, type ClassChange, type ClassPerson, type ClassSheet } from "@/lib/attendance/marks";
 import { formatClassTime } from "@/lib/homework/weeks";
 import { cn } from "@/lib/utils";
 
-import { sendChange } from "../send-change";
+import { sendChange, type Sent } from "../send-change";
+import { LiveFeed, PresenceLine, useLive } from "./live-class";
 
 /** `undo` is what takes it back, and `said` is what happened. */
 type Tap = (change: ClassChange, undo?: { said: string; change: ClassChange }) => void;
@@ -139,7 +141,7 @@ function Asked({ person: { userId, name, mark }, inPerson, tap }: { person: Pick
   );
 }
 
-function Person({ person, sheet, tap }: { person: ClassPerson; sheet: ClassSheet; tap: Tap }) {
+function Person({ person, sheet, tap, presence }: { person: ClassPerson; sheet: ClassSheet; tap: Tap; presence?: ReactNode }) {
   const { userId, name, mark, quiet } = person;
   const locked = sheet.confirmed !== null;
   const here = isInClass(mark);
@@ -151,6 +153,7 @@ function Person({ person, sheet, tap }: { person: ClassPerson; sheet: ClassSheet
         <div className="w-full sm:w-44">
           <p className="font-medium">{name}</p>
           {about.length > 0 && <p className="text-sm text-muted-foreground">{about.join(". ")}</p>}
+          {presence}
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {sheet.open ? (
@@ -191,7 +194,7 @@ function Person({ person, sheet, tap }: { person: ClassPerson; sheet: ClassSheet
 }
 
 /** Who's here and hasn't said anything yet, to call on. It's only for whoever teaches the class. */
-function ToCallOn({ sheet, tap }: { sheet: ClassSheet; tap: Tap }) {
+function ToCallOn({ sheet, tap, wheel }: { sheet: ClassSheet; tap: Tap; wheel: boolean }) {
   const next = yetToTakePart(sheet.people);
   return (
     <section aria-labelledby="to-call-on" className="grid content-start gap-3 rounded-lg border border-border bg-card p-4">
@@ -216,9 +219,11 @@ function ToCallOn({ sheet, tap }: { sheet: ClassSheet; tap: Tap }) {
               </li>
             ))}
           </ol>
-          <Button asChild variant="secondary" className="w-fit">
-            <Link href={`/teaching/attendance/${sheet.id}/wheel`}>Spin the wheel</Link>
-          </Button>
+          {wheel && (
+            <Button asChild variant="secondary" className="w-fit">
+              <Link href={`/teaching/attendance/${sheet.id}/wheel`}>Spin the wheel</Link>
+            </Button>
+          )}
         </>
       )}
     </section>
@@ -227,8 +232,18 @@ function ToCallOn({ sheet, tap }: { sheet: ClassSheet; tap: Tap }) {
 
 const count = (people: ClassPerson[], is: (person: ClassPerson) => boolean) => people.filter(is).length;
 
+type ClassViewProps = {
+  sheet: ClassSheet;
+  /** Where the live part comes from. Without one there's no live part. */
+  meeting?: LiveSource;
+  /** Saves a tap, and answers with the class as it is then. */
+  save?: (change: ClassChange) => Promise<Sent>;
+  /** It isn't in the database, so it has no other pages. */
+  madeUp?: boolean;
+};
+
 /** One class: a tap for each fellow, saved right away. It counts once it's confirmed. */
-export function ClassView({ sheet: first }: { sheet: ClassSheet }) {
+export function ClassView({ sheet: first, meeting, save = (change) => sendChange(first.id, change), madeUp = false }: ClassViewProps) {
   const [sheet, setSheet] = useState(first);
   const [problem, setProblem] = useState<string | null>(null);
   const [undo, setUndo] = useState<{ said: string; change: ClassChange } | null>(null);
@@ -244,23 +259,27 @@ export function ClassView({ sheet: first }: { sheet: ClassSheet }) {
     setSheet((now) => withChange(now, change));
     // In order, so the last tap wins on the server too.
     queue.current = queue.current.then(async () => {
-      const result = await sendChange(first.id, change);
+      const result = await save(change);
       if (result.ok) saved.current = { number, sheet: result.sheet };
       else {
+        if (result.sheet) saved.current = { number, sheet: result.sheet };
         setProblem(result.message);
-        setUndo(null);
+        if (number === taps.current) setUndo(null);
       }
       if (number === taps.current) setSheet(saved.current.sheet);
     });
   };
 
   const { people, inPerson, confirmed } = sheet;
+  const following = useLive(meeting ?? null, people);
+  // In a room there's no meeting to follow.
+  const live = sheet.open && !inPerson ? following : null;
   const open = openInWords(people.map(({ mark }) => mark), inPerson);
   const unmarked = people.filter(({ mark }) => mark.state === null && !isExcusedAhead(mark));
   const counts = [`${count(people, ({ mark }) => mark.state === "HERE")} here`, `${count(people, ({ mark }) => mark.state === "LATE")} late`, `${count(people, ({ mark }) => mark.state === "ABSENT" || isExcusedAhead(mark))} absent`, `${unmarked.length} not marked`];
   return (
     <div>
-      <Link href={`/teaching/attendance?section=${sheet.section.slug}`} className="mb-3 flex w-fit items-center gap-1 text-sm font-medium text-link hover:underline hover:underline-offset-4">
+      <Link href={madeUp ? "/teaching/attendance" : `/teaching/attendance?section=${sheet.section.slug}`} className="mb-3 flex w-fit items-center gap-1 text-sm font-medium text-link hover:underline hover:underline-offset-4">
         <ArrowLeft className="size-4" aria-hidden="true" /> Attendance
       </Link>
       <PageHeader title={`Week ${sheet.week}, ${sheet.section.name}`} description={`${formatClassTime(new Date(sheet.startsAt))}.${sheet.open ? "" : " You can excuse people ahead. The rest opens an hour before class."}`} />
@@ -291,14 +310,20 @@ export function ClassView({ sheet: first }: { sheet: ClassSheet }) {
           </p>
         )}
       </div>
-      <div className={cn("grid items-start gap-6", sheet.open && "lg:grid-cols-[minmax(0,1fr)_20rem]")}>
-        <div className="grid gap-4">
+      <div className={cn("grid items-start gap-6", sheet.open && "lg:grid-cols-[minmax(0,1fr)_20rem]", live && "lg:grid-rows-[auto_1fr]")}>
+        {/* On a phone the live part comes before the list, and on a laptop it's next to it. */}
+        {live && (
+          <div className="min-w-0 lg:col-start-2 lg:row-start-1">
+            <LiveFeed live={live} people={people} />
+          </div>
+        )}
+        <div className={cn("grid min-w-0 gap-4", live && "lg:col-start-1 lg:row-span-2 lg:row-start-1")}>
           {people.length === 0 ? (
             <p>Nobody in this section has signed in yet.</p>
           ) : (
             <ul aria-label="Fellows" className="divide-y divide-border rounded-lg border border-border bg-card">
               {people.map((person) => (
-                <Person key={person.userId} person={person} sheet={sheet} tap={tap} />
+                <Person key={person.userId} person={person} sheet={sheet} tap={tap} presence={live && <PresenceLine live={live.live} people={people} person={person} />} />
               ))}
             </ul>
           )}
@@ -330,7 +355,7 @@ export function ClassView({ sheet: first }: { sheet: ClassSheet }) {
               <div className="grid justify-items-start gap-2 rounded-lg border border-border bg-card p-4">
                 <p>Until you confirm it, this class counts for nothing and holds nobody back.</p>
                 {open && <p className="text-sm">Still open: {open}</p>}
-                {!sheet.started && <p className="text-sm">You can confirm it once it has started.</p>}
+                {!sheet.started && <p className="text-sm">You can confirm it once it has started. Reload the page then.</p>}
                 <Button type="button" disabled={open !== null || !sheet.started} onClick={() => tap({ do: "confirm" })}>
                   Confirm this class
                 </Button>
@@ -338,7 +363,7 @@ export function ClassView({ sheet: first }: { sheet: ClassSheet }) {
             )
           )}
         </div>
-        {sheet.open && <ToCallOn sheet={sheet} tap={tap} />}
+        {sheet.open && <ToCallOn sheet={sheet} tap={tap} wheel={!madeUp} />}
       </div>
     </div>
   );

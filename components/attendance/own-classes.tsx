@@ -19,7 +19,7 @@ export function OwnClasses({ classes, userId, now }: { classes: OwnClass[]; user
           <div className="grid justify-items-start gap-2">
             <p>{outcomeInWords(one, now)}</p>
             {one.reason && <p className="text-sm break-words text-muted-foreground">Reason: {one.reason}</p>}
-            {isFlag(one.outcome) && <AskAboutClass classId={one.id} userId={userId} startsAt={one.startsAt} camera={one.outcome === "camera-unexcused"} ask={one.ask} />}
+            {(isFlag(one.outcome) || one.ask?.status === "ASKED") && <AskAboutClass classId={one.id} userId={userId} startsAt={one.startsAt} camera={one.outcome === "camera-unexcused"} ask={one.ask} />}
           </div>
         </li>
       ))}
