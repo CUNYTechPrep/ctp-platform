@@ -16,7 +16,7 @@ export const CREDITS = Object.keys(CREDIT) as Credit[];
 
 /** One thing to pick: a pitch, or a line of the section's list. */
 export type Picked = `pitch:${string}` | `choice:${string}`;
-const pick = z.string().regex(/^(pitch|choice):[a-z0-9]{1,40}$/, "Pick something from the list.").transform((value) => value as Picked);
+const pick = z.string().regex(/^(pitch|choice):[a-z0-9-]{1,40}$/, "Pick something from the list.").transform((value) => value as Picked);
 
 /** The columns a pick is saved in. */
 export const toColumns = (value: Picked | null) => ({ pitchId: value?.startsWith("pitch:") ? value.slice(6) : null, choiceId: value?.startsWith("choice:") ? value.slice(7) : null });
@@ -108,6 +108,8 @@ export type ListLine = Line & { hidden: boolean; updatedAt: string; /** Null for
 export type ProjectsPage = {
   section: { id: string; name: string; slug: string };
   mayChange: boolean;
+  /** Null for whoever doesn't see votes. */
+  picksHref: string | null;
   item: { title: string; week: number; slug: string; out: boolean } | null;
   dates: { pitches: string | null; votes: string | null; /** False while both are the next class. */ set: boolean; /** For the boxes, on New York's clock. */ clocks: { pitches: string; votes: string } };
   lines: ListLine[];

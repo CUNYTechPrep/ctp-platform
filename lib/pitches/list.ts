@@ -29,6 +29,7 @@ export async function loadProjects(db: Db, viewer: HomeworkViewer, section: Revi
   return {
     section: { id: section.id, name: section.name, slug: section.slug },
     mayChange,
+    picksHref: seesVotes ? `/teaching/projects/picks/${section.id}` : null,
     item: item && { title: item.title, week: item.week, slug: item.slug, out: item.out !== null },
     dates: {
       pitches: dates.pitches?.toISOString() ?? null,
