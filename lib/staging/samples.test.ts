@@ -2,10 +2,14 @@ import "dotenv/config";
 import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
+import { getCodeUse } from "../ai/classroom-router-usage";
+import { readAuthConfig } from "../auth/config";
+import { createAuth } from "../auth/create-auth";
 import { signInOnStaging } from "../auth/local-sign-in";
+import { createMemoryStore } from "../auth/rate-limit";
 import { createNodeClient } from "../db-node";
 import type { RuntimeEnv } from "../env";
-import { asSample, forThisRequest, fromSample, isSample, KEPT_AS, samplesEnv, samplesOn, samplesUrl, testRouterSettings } from "./samples";
+import { asSample, forThisRequest, fromSample, isSample, KEPT_AS, SAMPLE_HOURS, samplesEnv, samplesOn, samplesUrl, testRouterSettings } from "./samples";
 
 const NEON = "postgresql://user:made-up@ep-made-up-pooler.us-east-2.aws.neon.tech/ctp?sslmode=require";
 const STAGING: RuntimeEnv = { WORKER_NAME: "ctp-platform-staging", SAMPLE_PEOPLE: "1", BETTER_AUTH_URL: "https://ctp-platform-staging.example.workers.dev", BETTER_AUTH_SECRET: "only-for-this-test-only-for-this-test", DATABASE_URL: NEON };
@@ -79,6 +83,27 @@ describe("the settings of a made-up person", () => {
   });
 });
 
+describe("what the router said, which is kept for a minute", () => {
+  it("isn't for a made-up person, and theirs isn't for anyone real", async () => {
+    const env = { ...STAGING, CLASSROOM_ROUTER_USAGE_URL: "https://router.example/admin/keys", CLASSROOM_ROUTER_USAGE_TOKEN: "made-up" };
+    let whose = false;
+    for (const [name, value] of Object.entries(env)) vi.stubEnv(name, value as string);
+    vi.stubGlobal(KEPT_AS as unknown as string, { getStore: () => whose });
+    const fetcher = vi.fn(async () => Response.json({ keys: [] }));
+    vi.stubGlobal("fetch", fetcher);
+    try {
+      expect(await getCodeUse()).toMatchObject({ state: "ok" });
+      whose = true;
+      expect(await getCodeUse()).toEqual({ state: "off" });
+      whose = false;
+      expect(await getCodeUse()).toMatchObject({ state: "ok" });
+    } finally {
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+    }
+  });
+});
+
 describe("the cookies", () => {
   it("swap their own session for the made-up person's, except where they pick one", () => {
     expect(asSample(page(`theme=dark; ${MINE}; ${THEIRS}`), STAGING)?.headers.get("cookie")).toBe("theme=dark; __Secure-better-auth.session_token=theirs.sig");
@@ -107,5 +132,25 @@ describe("signing in as one", () => {
     expect(await signInOnStaging(STAGING, real, { open })).toBeNull();
     expect(new Set(opened)).toEqual(new Set([samplesUrl(NEON)]));
     expect(await db.session.count({ where: { user: { email: real } } })).toBe(0);
+  });
+
+  it("ends after eight hours, however often they come back", async () => {
+    const email = "daniel.park@example.com";
+    // The seed makes this person too, in a database that has it.
+    await db.user.upsert({ where: { email }, update: {}, create: { email, name: "Daniel Park", emailVerified: true, role: "FELLOW" }, select: { id: true } });
+    const cookie = (await signInOnStaging(STAGING, email, { open }))!;
+    const token = /session_token=([\w-]+)\./.exec(cookie)![1]!;
+    const ends = () => db.session.findUniqueOrThrow({ where: { token }, select: { expiresAt: true } });
+    const first = await ends();
+    try {
+      expect(first.expiresAt.getTime()).toBeLessThanOrEqual(Date.now() + SAMPLE_HOURS * 60 * 60 * 1000);
+      const auth = createAuth({ db, config: readAuthConfig(await samplesEnv(STAGING)), kv: createMemoryStore(), endsAfterHours: SAMPLE_HOURS });
+      const answer = await auth.handler(asSample(page(cookie.split(";")[0]!, "/api/auth/get-session"), STAGING)!);
+      expect(await answer.json()).toMatchObject({ user: { name: "Daniel Park" } });
+      expect(answer.headers.getSetCookie().filter((one) => one.includes("session_token"))).toEqual([]);
+      expect(await ends()).toEqual(first);
+    } finally {
+      await db.session.deleteMany({ where: { token } });
+    }
   });
 });
