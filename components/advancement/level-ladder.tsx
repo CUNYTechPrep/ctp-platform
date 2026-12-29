@@ -1,53 +1,65 @@
+import type { ReactNode } from "react";
+
 import { BadgePicture } from "@/components/ctp/fellow-badges";
-import type { LadderStep } from "@/lib/badges/badges";
+import { LineStop, RouteLine } from "@/components/ctp/route-line";
+import type { BadgeToSee, LadderStep, RoleStop } from "@/lib/badges/badges";
 import { cn } from "@/lib/utils";
 
-import { More } from "./card";
-
-/** The levels in a row, with where someone is now. On a phone only their own level says what it means, and the others open. */
-export function LevelLadder({ steps }: { steps: LadderStep[] }) {
-  const own = steps.find(({ is }) => is === "here");
+/** The picture is next to the words on a phone, and under the stop where the line runs across. */
+function Stop({ is, badge, children }: { is: "done" | "here" | "ahead"; badge: BadgeToSee; children: ReactNode }) {
   return (
-    <div className="grid gap-3">
-      <ol aria-label="Levels" className="grid auto-cols-fr grid-flow-col gap-1 sm:gap-3">
-        {steps.map(({ badge, name, about, is }) => {
-          const here = is === "here";
-          return (
-            <li key={badge.label} aria-current={here ? "step" : undefined} className="flex min-w-0 flex-col items-center gap-2 text-center sm:gap-3">
-              <div className="flex h-20 w-full items-center justify-center sm:h-28">
-                <BadgePicture badge={badge} className={cn(here ? "size-16 ring-2 ring-primary ring-offset-2 ring-offset-card sm:size-24" : "size-12 sm:size-16", is === "ahead" && "opacity-45 grayscale")} />
-              </div>
-              <div className="grid gap-0.5">
-                <p className="font-semibold">
-                  {badge.label}
-                  <span className="hidden sm:inline">, {name}</span>
-                </p>
-                <p className="hidden text-sm text-muted-foreground sm:block">{about}</p>
-                {here && <p className="text-sm font-medium">You&apos;re here</p>}
-              </div>
-            </li>
-          );
-        })}
-      </ol>
-      <div className="grid gap-2 sm:hidden">
-        {own && (
-          <p>
-            <span className="font-semibold">{own.name}.</span> {own.about}
-          </p>
-        )}
-        <More text="What the other levels mean">
-          <dl className="grid gap-2">
-            {steps.filter((step) => step !== own).map(({ badge, name, about }) => (
-              <div key={badge.label}>
-                <dt className="font-semibold">
-                  {badge.label}, {name}
-                </dt>
-                <dd>{about}</dd>
-              </div>
-            ))}
-          </dl>
-        </More>
+    <LineStop is={is}>
+      <div className="flex min-h-14 items-start gap-3 sm:flex-col sm:items-center sm:gap-2">
+        <div className="flex w-14 shrink-0 justify-center sm:h-20 sm:w-auto sm:items-center">
+          <BadgePicture badge={badge} className={cn(is === "here" ? "size-14 sm:size-20" : "size-12 sm:size-16", is === "ahead" && "opacity-45 grayscale")} />
+        </div>
+        <div className="grid min-w-0 gap-0.5">{children}</div>
       </div>
-    </div>
+    </LineStop>
+  );
+}
+
+const About = ({ children }: { children: ReactNode }) => <p className="text-sm text-muted-foreground">{children}</p>;
+
+/** The levels as a subway line, with where someone is now. `asks` is where the page says what the next one asks for. */
+export function LevelLadder({ steps, asks }: { steps: LadderStep[]; asks?: string }) {
+  const next = steps.find(({ is }) => is === "ahead");
+  return (
+    <RouteLine label="Levels">
+      {steps.map((step) => {
+        const { badge, name, about, is } = step;
+        return (
+          <Stop key={badge.label} is={is === "behind" ? "done" : is} badge={badge}>
+            <p className="font-semibold">
+              {badge.label}, {name}
+            </p>
+            <p className="text-sm font-medium">{is === "here" ? "You're here" : is === "behind" ? "Reached" : step === next ? "Next stop" : "Later"}</p>
+            {about && <About>{about}</About>}
+            {step === next && asks && (
+              <a href={asks} className="text-sm text-link underline underline-offset-4">
+                What {badge.label} asks for
+              </a>
+            )}
+          </Stop>
+        );
+      })}
+    </RouteLine>
+  );
+}
+
+const ROLE_SAYS = { have: "You have it", met: "Requirements met", "not yet": "Not yet" } as const;
+
+/** The role badges as a line of their own. They have no order, and none of them is a stop on the way to a level. */
+export function RoleLine({ stops }: { stops: RoleStop[] }) {
+  return (
+    <RouteLine label="Role badges">
+      {stops.map(({ badge, is }) => (
+        <Stop key={badge.label} is={is === "have" ? "done" : "ahead"} badge={badge}>
+          <p className="font-semibold">{badge.label}</p>
+          <p className="text-sm font-medium">{ROLE_SAYS[is]}</p>
+          {is === "met" && <About>Your instructors or CTP staff give it</About>}
+        </Stop>
+      ))}
+    </RouteLine>
   );
 }

@@ -1,26 +1,41 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, within } from "storybook/test";
 
-import { ladderSteps } from "@/lib/badges/badges";
+import { ladderSteps, roleStops } from "@/lib/badges/badges";
 
-import { LevelLadder } from "./level-ladder";
+import { LevelLadder, RoleLine } from "./level-ladder";
 
 const meta = { title: "Advancement/LevelLadder", component: LevelLadder, parameters: { layout: "padded" } } satisfies Meta<typeof LevelLadder>;
 
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-/** Every level says what it means, the fellow's own too. */
+const words = (list: HTMLElement) => within(list).getAllByRole("listitem").map((stop) => [...stop.querySelectorAll("p, a")].map(({ textContent }) => textContent));
+
+/** Every stop says what the level means and where the fellow stands. The next one links to what it asks for. */
 export const AtTheSecondLevel: Story = {
-  args: { steps: ladderSteps(2) },
+  args: { steps: ladderSteps(2), asks: "#what-levels-ask" },
   play: async ({ canvasElement }) => {
-    const levels = within(canvasElement).getAllByRole("listitem");
-    await expect(levels.map((level) => [...level.querySelectorAll("p")].map(({ textContent }) => textContent))).toEqual([
-      ["FE1, Building Foundations", "Where everyone starts"],
-      ["FE2, Contributing", "You ship working features with some help", "You're here"],
-      ["FE3, Independent", "You own features start to finish"],
-      ["FE4, Force Multiplier", "You make your team better"],
+    const levels = within(canvasElement).getByRole("list", { name: "Levels" });
+    await expect(words(levels)).toEqual([
+      ["FE1, Building Foundations", "Reached", "Where everyone starts"],
+      ["FE2, Contributing", "You're here", "You ship working features with some help"],
+      ["FE3, Independent", "Next stop", "You own features start to finish", "What FE3 asks for"],
+      ["FE4, Force Multiplier", "Later", "You make your team better"],
     ]);
-    await expect(levels[1]).toHaveAttribute("aria-current", "step");
+    await expect(within(levels).getAllByRole("listitem")[1]).toHaveAttribute("aria-current", "step");
+  },
+};
+
+export const OnAPhone: Story = { args: { steps: ladderSteps(3), asks: "#what-levels-ask" }, globals: { viewport: { value: "mobile1" } } };
+
+/** A line of their own, filled in once someone gave the badge. */
+export const Roles: Story = {
+  args: { steps: [] },
+  render: () => <RoleLine stops={roleStops([{ kind: "TPM", label: "TPM", picture: "/badges/tpm.webp", shown: true }], [{ role: "TPM", is: "met" }, { role: "DEVOPS", is: "met" }, { role: "SECURITY", is: "not met" }])} />,
+  play: async ({ canvasElement }) => {
+    const roles = within(canvasElement).getByRole("list", { name: "Role badges" });
+    await expect(words(roles)).toEqual([["TPM", "You have it"], ["DevOps", "Requirements met", "Your instructors or CTP staff give it"], ["Security", "Not yet"], ["Platform", "Not yet"]]);
+    await expect(within(roles).getAllByRole("listitem").some((stop) => stop.hasAttribute("aria-current"))).toBe(false);
   },
 };

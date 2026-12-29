@@ -1,9 +1,9 @@
 import Link from "next/link";
 
-import { AdvancementCard } from "@/components/advancement/card";
+import { AdvancementCard, More } from "@/components/advancement/card";
 import { KudosGiven } from "@/components/advancement/evidence";
 import { KudosList } from "@/components/advancement/kudos-list";
-import { LevelLadder } from "@/components/advancement/level-ladder";
+import { LevelLadder, RoleLine } from "@/components/advancement/level-ladder";
 import { NotesToRead } from "@/components/advancement/notes-to-read";
 import { NewestClaims } from "@/components/advancement/newest-claims";
 import { RubricRows } from "@/components/advancement/rubric";
@@ -13,7 +13,7 @@ import { RoleResults } from "@/components/team-plan/role-results";
 import { StandupsBySprint } from "@/components/standup/standup-to-read";
 import { Button } from "@/components/ui/button";
 import { toWeekClasses } from "@/lib/attendance/marks";
-import { ladderSteps, type BadgeToSee } from "@/lib/badges/badges";
+import { ladderSteps, roleStops, type BadgeToSee } from "@/lib/badges/badges";
 import type { OwnAdvancement } from "@/lib/badges/own";
 
 import { DashboardFrame, type DashboardFrameProps } from "../dashboard-frame";
@@ -24,6 +24,8 @@ export function AdvancementView({ frame, badges, userId, now: at, own: { roles, 
   const now = weeks.find(({ current }) => current);
   // Someone who was never a fellow can have a role badge, and no level.
   const isOnLadder = badges.some(({ kind }) => kind === "LEVEL");
+  // The track with the ladder is the one with roles on its teams. Someone else can have a badge from before.
+  const hasRoles = ladder || roles.length > 0 || badges.some(({ kind }) => kind !== "LEVEL");
   const kudos = semesters.flatMap(({ thanks }) => thanks);
   return (
     <DashboardFrame
@@ -48,23 +50,35 @@ export function AdvancementView({ frame, badges, userId, now: at, own: { roles, 
         </>
       }
     >
-      <AdvancementCard id="level" title="Level and badges">
+      <AdvancementCard id="level" title="Level and badges" wide>
         {isOnLadder && (
           <>
-            <LevelLadder steps={ladderSteps(level)} />
+            <LevelLadder steps={ladderSteps(level)} asks={ladder ? "#what-levels-ask" : undefined} />
             <p>Your instructor or the CTP staff of your track read your entries after each sprint&apos;s demo and decide.</p>
             {ladder && <RubricRows level={level} />}
           </>
         )}
+        {hasRoles && (
+          <section aria-labelledby="role-badges" className="grid gap-4 border-t border-border pt-5">
+            <h3 id="role-badges" className="scroll-mt-20 font-heading text-lg font-semibold">
+              Role badges
+            </h3>
+            <p>
+              One for each role on a team, in any order.{" "}
+              <Link href="/docs/your-team#role-badges" className="text-link underline underline-offset-4">
+                What each asks for
+              </Link>
+            </p>
+            <RoleLine stops={roleStops(badges, roles)} />
+            {roles.length > 0 && (
+              <More text="The roles you had, by sprint">
+                <RoleResults results={roles} />
+              </More>
+            )}
+          </section>
+        )}
         {badges.length > 0 && <OwnBadges badges={badges} />}
       </AdvancementCard>
-      {roles.length > 0 && (
-        <AdvancementCard id="role-badges" title="Role badges">
-          <p>What each role asks for is counted from GitHub. Your instructors and the CTP staff give the badge.</p>
-          <RoleResults results={roles} />
-          <Link href="/me/team/roles" className="w-fit text-link underline underline-offset-4">Your team&apos;s roles in this sprint</Link>
-        </AdvancementCard>
-      )}
       {notes.length > 0 && (
         <AdvancementCard id="notes" title="After each sprint">
           <NotesToRead notes={notes} />

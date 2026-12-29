@@ -11,7 +11,7 @@ live examples. A deployed platform doesn't have those pages, so run it on your o
 | --- | --- |
 | `app/globals.css` | All colour, radius and font tokens (light `:root`, dark `.dark`), `@theme inline` mapping to Tailwind, base styles |
 | `components/ui/` | shadcn/ui components. Generated code; change only what the build or the look needs |
-| `components/ctp/` | CTP components: `RoleBadge`, `PageHeader`, `EmptyState`, `UserAvatar`, `FellowBadges`, `RouteList`, `ProfileCard`, `PeopleList`, `Combobox`, `TagInput`, `StackedDays`, `QuotaGraph`, `KeyLimits`, `ChangeMenu`, `ListTable`, `PreviousNext`, `FoldOnPhone`, `AppLink`, `NameNotice`, `WhoSeesIt`, `PartnerNotice`, `SiteHeader`, `SiteFooter`, `UserMenu`, `ThemeProvider`, `ThemeToggle` |
+| `components/ctp/` | CTP components: `RoleBadge`, `PageHeader`, `EmptyState`, `UserAvatar`, `FellowBadges`, `RouteList`, `RouteLine`, `ProfileCard`, `PeopleList`, `Combobox`, `TagInput`, `StackedDays`, `QuotaGraph`, `KeyLimits`, `ChangeMenu`, `ListTable`, `PreviousNext`, `FoldOnPhone`, `AppLink`, `NameNotice`, `WhoSeesIt`, `PartnerNotice`, `SiteHeader`, `SiteFooter`, `UserMenu`, `ThemeProvider`, `ThemeToggle` |
 | `components/homework/` | The homework pieces: code editor, hints, interviewer chat, drawings, the TA's grid ([homework.md](homework.md)) |
 | `lib/roles.ts` | `Role` union, `ROLES`, `ROLE_LABELS`, `isRole()`. Plain TypeScript, no Prisma |
 | `lib/utils.ts` | `cn()` (clsx + tailwind-merge) |
@@ -99,6 +99,7 @@ are browser tests in both themes, with accessibility checks; see
 
 ## Route line
 
+`RouteLine` and `LineStop` draw a few stops across, and down on a phone, like the levels on Your advancement.
 `RouteList` and `RouteStop` draw steps in order as a subway line, like the homework
 in a week. A stop fills in when `done` is set. The line and stops are decoration, so
 each row also says in words where it stands, usually with a badge.
