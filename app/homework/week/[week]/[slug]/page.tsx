@@ -6,6 +6,7 @@ import { notFound } from "next/navigation";
 import { PageHeader } from "@/components/ctp/page-header";
 import { LatestAnswer } from "@/components/homework/latest-work";
 import { AppMap } from "@/components/homework/app-map";
+import { DataAndPackages } from "@/components/homework/data-and-packages";
 import { ProblemText } from "@/components/homework/problem-text";
 import { ProgressBadge } from "@/components/homework/progress-badge";
 import { SharedNotice } from "@/components/homework/shared-notice";
@@ -59,6 +60,7 @@ export default async function HomeworkProblemPage({ params, searchParams }: { pa
   const text = (
     <div className="grid min-w-0 content-start gap-6">
       <ProblemText>{problem.prompt}</ProblemText>
+      <DataAndPackages itemId={problem.itemId} files={problem.dataFiles} packages={problem.packages} hasCode={code !== null} />
       {problem.appMap && <AppMap map={problem.appMap} />}
       {solution && (solution.solution || !problem.questions) && <SolutionBox {...solution} />}
     </div>
@@ -99,7 +101,7 @@ export default async function HomeworkProblemPage({ params, searchParams }: { pa
         quiz: problem.quiz,
       }}
       beside={besideAnswer ? text : undefined}
-      code={code && { drafts: { ...code.starters, ...work?.drafts }, tests: code.tests, language: code.language, testsFolded: week >= TESTS_FOLDED_FROM_WEEK }}
+      code={code && { drafts: { ...code.starters, ...work?.drafts }, languages: code.languages, tests: code.tests, language: code.language, testsFolded: week >= TESTS_FOLDED_FROM_WEEK }}
     />
   );
 

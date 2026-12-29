@@ -133,3 +133,39 @@ describe("mistakes that stop an import", () => {
     expect(result.ok ? [] : Object.keys(result.errors)).toEqual(["__proto__"]);
   });
 });
+
+describe("data science", () => {
+  const TESTS = JSON.stringify({ function: { python: "tallest" }, params: ["path"], tests: ["a", "b", "c"].map((name) => ({ name, input: { path: "data/plants.csv" }, expected: "Fern" })) });
+  /** Python only, with a dataset and a package, and without an app map. */
+  const plants = (more: Record<string, string> = {}, settings = "track: data-science\npackages:\n  - pandas\n"): ProblemFolder => ({
+    folder: "spring-2027/week-01/01-plants",
+    files: { "problem.md": `---\ntitle: Plants\nweek: 1\nposition: 1\nkind: CODE\nhints: false\n${settings}---\nWhich plant is the tallest?`, "starter.py": "def tallest(path):\n    pass\n", "tests.json": TESTS, "data/plants.csv": "name,cm\nFern,40\n", "staff/solution.py": "def tallest(path):\n    return 'Fern'\n", ...more },
+  });
+  const without = (name: string) => {
+    const folder = plants();
+    delete folder.files[name];
+    return folder;
+  };
+
+  it("can be in Python only", () => {
+    const result = parseProblem(plants());
+    expect(result).toMatchObject({ ok: true, problem: { track: "DATA_SCIENCE", appMap: null, packages: ["pandas"], data: [{ name: "plants.csv", content: "name,cm\nFern,40\n" }], starters: { python: { functionName: "tallest" } } } });
+    if (result.ok) expect(result.problem.starters).not.toHaveProperty("typescript");
+    expect(errorsOf(without("starter.py"))).toEqual(["A code problem needs starter.py."]);
+    // Half of TypeScript is a mistake.
+    expect(errorsOf(plants({ "starter.ts": "function tallest() {}" }))).not.toEqual([]);
+  });
+
+  it("changes nothing for web dev", () => {
+    const errors = errorsOf(plants({}, ""));
+    expect(errors).toEqual(expect.arrayContaining(["A code problem needs starter.ts.", "A code problem needs map.json."]));
+  });
+
+  it("only takes datasets and packages we can keep", () => {
+    for (const name of ["data/Plants.csv", "data/plants.xlsx", "data/../x.csv", "data/more/plants.csv", "data/.csv"]) expect(errorsOf(plants({ [name]: "a" })), name).toEqual([expect.stringContaining(`${name} can't be imported. A dataset is`)]);
+    for (const content of ["", "a\0b", "caf\uFFFD"]) expect(errorsOf(plants({ "data/plants.csv": content }))).toEqual([expect.stringContaining("isn't UTF-8 text")]);
+    expect(errorsOf(plants({ "data/plants.csv": "é".repeat(300_000) }))).toEqual([expect.stringContaining("512 KB at most")]);
+    for (const name of ["Pandas", "https://x.example/p.whl", "../x", "pandas==2"]) expect(errorsOf(plants({}, `track: data-science\npackages:\n  - ${name}\n`)), name).toHaveLength(1);
+    expect(errorsOf(plants({}, "track: data-science\npackages:\n  - pandas\n  - pandas\n"))).toHaveLength(1);
+  });
+});

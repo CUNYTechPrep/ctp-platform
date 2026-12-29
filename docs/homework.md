@@ -6,7 +6,7 @@ can see it, and how to work on it locally.
 
 ## Where the problems are
 
-- **The real ones** are in a private repo and, in production, in the database.
+- **The real ones** are in a private repo for each semester and, in production, in the database.
   This repo is public and fellows work in it, so no real problem, hint, solution
   or test goes in it. Not in a test, a story, a commit message or a PR.
 - **Made-up ones** are in `examples/homework/`. `pnpm db:seed` loads and
@@ -18,13 +18,24 @@ The reasons are in [Homework lives in the database, imported from a private repo
 
 ## The files
 
-One folder for each problem: `<semester>/week-01/01-longest-name/`. The first part is the semester's address, like `c13-fall`. `spring-2027` is C12's spring ([cohorts.md](cohorts.md#semesters)).
+One folder for each problem. **Each semester has a repo of its own,** with a folder for each week and one small file at the top:
+
+```
+homework.json                  { "semester": "spring-2027" }
+week-01/01-longest-name/       a problem
+week-01/02-thirsty-plants/
+```
+
+The semester is its address on the platform, like `c13-fall`. `spring-2027` is C12's spring ([cohorts.md](cohorts.md#semesters)). Without `homework.json`, the
+semester is the first folder: `spring-2027/week-01/01-longest-name/`. `examples/homework` does that, and a folder with more than one semester still works.
+For a new semester, copy what you want to keep into a new repo and change `homework.json`. Nothing carries over by itself.
 
 | File | What it is | Imported |
 | --- | --- | --- |
 | `problem.md` | What fellows read, with its settings between two `---` lines | yes |
 | `starter.ts`, `starter.py` | The code they start from | yes, for code problems |
 | `tests.json` | At least three test cases, the same for both languages | yes, for code problems |
+| `data/plants.csv` | A [dataset](#data-science). `.csv`, `.tsv`, `.json` or `.txt` | yes, and fellows can download it |
 | `map.json` | The app map: boxes and arrows, one marked `youAreHere` | yes, needed for code problems |
 | `staff/hints.md` | Four hints, each with a note and the hint itself, and the words a hint may never use | yes, to the staff-only tables |
 | `staff/facts.md` | What the interviewer can share, what it hands back, and how it closes | yes, when `interviewer` is `true` |
@@ -34,7 +45,7 @@ One folder for each problem: `<semester>/week-01/01-longest-name/`. The first pa
 Settings in `problem.md`: `title`, `week`, `position`, `kind` (`CODE`, `WRITING`,
 `TICK`, `ENTRY`, `REPO` or `QUESTIONS`). The rest are optional: `hints` (`true` unless you write `false`),
 `interviewer` (`false` unless you write `true`), `diagrams` (`false`, `tables` for tables only, or `true` for every piece), `sheet`, the column heading in the backup sheet, `section`,
-when only one section has it, and `interviewPrep` and `opensAfter`, for [small tasks](#small-tasks-in-two-parts). [Question sets](#question-sets) also have `quiz`.
+when only one section has it, `track` and `packages`, for [data science](#data-science), and `interviewPrep` and `opensAfter`, for [small tasks](#small-tasks-in-two-parts). [Question sets](#question-sets) also have `quiz`.
 
 A hint is 70 words at most, asks a question, has no code block and uses nothing
 from its `neverSay` list (`lib/homework/hint-rules.ts`). "hash map" on the list
@@ -52,6 +63,28 @@ With `interviewer: true`, `staff/facts.md` has three parts:
 
 Fellows read the facts and the two questions when the interviewer is out, so
 nothing from the `neverSay` list can be in them.
+
+## Data science
+
+The same files, with four differences for a problem that says `track: data-science`:
+
+- **Python alone is enough.** Leave out `starter.ts`, `staff/solution.ts` and the TypeScript name in `tests.json`. Web dev needs both languages
+- **No app map needed**
+- **Datasets** go in `data/`, for any kind of item on either track: UTF-8 text, 512 KB for each file, 1 MB and ten files for a problem. A name has small letters, digits, `-` and `_`.
+  Link to a bigger one in `problem.md`. Code opens `data/plants.csv`. Fellows can read all of it, so no answers in there
+- **Packages** go in the settings of a code or writing item, by the name you install them with. Only ones [Pyodide](https://pyodide.org) has, so they can run in a browser:
+
+```
+track: data-science
+packages:
+  - numpy
+  - pandas
+```
+
+**What doesn't work yet:** the code box on the page has no packages and can't open a dataset. The page says so, and fellows run that code on their own
+computer. `pnpm homework:import` does run the solution with both, and downloads the packages for that. Notebooks have no place in the format yet.
+
+`lib/homework/data-files.ts` is the one reader of what's in a dataset. A changed dataset makes a new version of the problem.
 
 ## Checking and importing
 
@@ -78,7 +111,7 @@ A TA or an instructor of the track sees how a problem can be solved, in a box th
 - `lib/homework/solutions.ts` is the one reader. Nobody who's a fellow in that semester gets one, also when they're a TA of the other track. Platform staff who don't teach don't either
 - No request to the router has a solution in it, and neither does anything a fellow loads. `lib/homework/solutions-db.test.ts` checks both
 - A changed solution makes no new version. It takes the place of the one with the newest version, and nothing waits for **Publish now**
-- A solution that's not in the files anymore is taken off the newest version too. A code problem always needs both of its solutions, because the command checks the tests with them
+- A solution that's not in the files anymore is taken off the newest version too. A code problem always needs a solution in each of its languages, because the command checks the tests with them
 - The platform never runs code, so only the command checks that a solution passes the tests
 
 To see another folder locally, set `HOMEWORK_DIR` in `.env` before `pnpm db:seed`.
