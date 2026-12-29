@@ -12,7 +12,7 @@ fellows see their own on their dashboard. Why it works like this: [the record](a
 - **Who changes them:** the staff of the team's track, and its instructors while its semester is running, on `/teaching/teams`. Whoever can open the cohort reads them, without the keys
 - **Who can be on one:** a fellow or an alum of the cohort who's in the team's track that semester and wasn't dropped. More than one team is fine, and more than five people only gets a note
 - **The semester:** it's picked when the team is added, and doesn't change. When the semester is past, the same staff still see the team and its keys
-- **A team without a project** (`teams.noProject`) is for fellows who do interview prep instead, usually one for each section. It earns homework badges and is on the board. It has no
+- **A team without a project** (`teams.noProject`) is for fellows who do interview prep instead, usually one for each section. Its fellows have to do the [Interview Prep Tasks](homework.md#interview-prep-tasks). It earns homework badges and is on the board. It has no
   project page, milestones, roles or partners: `saveTeam()` clears them, and the database refuses a project on it. Without a name it gets the first free one of Unassigned, Unassigned 2.
   **Moved up** has no team next to someone on one, already in what the server sends. The record: [a team without a project](adr/2026-12-29-team-without-a-project.md)
 - **Taking someone off** asks first, with their name and the team's

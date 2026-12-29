@@ -45,7 +45,7 @@ For a new semester, copy what you want to keep into a new repo and change `homew
 Settings in `problem.md`: `title`, `week`, `position`, `kind` (`CODE`, `WRITING`,
 `TICK`, `ENTRY`, `REPO`, `QUESTIONS` or `PITCH`). The rest are optional: `hints` (`true` unless you write `false`),
 `interviewer` (`false` unless you write `true`), `diagrams` (`false`, `tables` for tables only, or `true` for every piece), `sheet`, the column heading in the backup sheet, `section`,
-when only one section has it, `track` and `packages`, for [data science](#data-science), and `interviewPrep` and `opensAfter`, for [small tasks](#small-tasks-in-two-parts), and `startsFrom`, for [project pitches](#project-pitches-and-votes). [Question sets](#question-sets) also have `quiz`.
+when only one section has it, `track` and `packages`, for [data science](#data-science), and `interviewPrep` and `opensAfter`, for [Interview Prep Tasks](#interview-prep-tasks), and `startsFrom`, for [project pitches](#project-pitches-and-votes). [Question sets](#question-sets) also have `quiz`.
 
 A hint is 70 words at most, asks a question, has no code block and uses nothing
 from its `neverSay` list (`lib/homework/hint-rules.ts`). "hash map" on the list
@@ -163,7 +163,8 @@ pnpm homework:sections ~/sections.json           # says what it would set
 pnpm homework:sections ~/sections.json --save    # saves it to DATABASE_URL
 ```
 
-A fellow on interview prep also has `"interviewPrep": true`, and gets the small tasks.
+A fellow in it can have `"interviewPrep": true`. It's saved with their section and nothing goes by it anymore: who has to do
+an [Interview Prep Task](#interview-prep-tasks) goes by their team.
 A section is web dev unless it has `"track": "data-science"`, and keeps the track it was saved with.
 An older file that says `cohort` in place of `semester` still works.
 
@@ -520,6 +521,7 @@ their answer.
 - After a no, the fellow can ask again, take the request back or turn the work in late.
 - An answer is for the reason it was given to. When the fellow asked again since, the
   answer isn't saved and the page shows the new reason.
+- There's nothing to ask about an [Interview Prep Task](#interview-prep-tasks) that's optional for them, so the page doesn't offer it and the server refuses it.
 - Excused work is never late. When a fellow turns it in anyway, the excuse stays and
   only its reason goes away. Without a yes, turning the work in takes the request away.
 - Taking a request back takes its reason away too.
@@ -547,11 +549,12 @@ them is up to whoever teaches it, so nothing here knows the syllabus. An old lin
 columns are in the order fellows see the items, `cells` lines up with `columns`,
 and each column carries its heading in the backup sheet. The table puts them under one
 heading for each week, with the due date. Fellows who haven't
-signed in yet have a row too.
+signed in yet have a row too. An [Interview Prep Task](#interview-prep-tasks) says for each of them if it's required,
+optional, or something they chose to do.
 
-## Small tasks in two parts
+## Interview Prep Tasks
 
-Fellows on interview prep also get small tasks: work in a repo of their own, in two
+An Interview Prep Task is work in a repo of the fellow's own, in two
 parts, a week each. Each part is an item of its own (`kind: REPO`), with its own week,
 due date and folder, and one `problem.md`. What a fellow turns in is the link to a
 pull request, one for each part. Turns from their agent log go in the weekly entry, so there's no second place for them.
@@ -559,7 +562,7 @@ pull request, one for each part. Turns from their agent log go in the weekly ent
 - The field takes `https://github.com/<owner>/<repo>/pull/<number>` and nothing else (`lib/homework/pull-link.ts`), and not a pull
   request they turned in for another part. We never ask GitHub if it's there. Once it's turned in, a link that doesn't fit isn't saved over the one
   their TA may be reading. Links to a repo that were turned in before stay as they are.
-- `interviewPrep: true` gives it only to fellows with `interviewPrep` in the sections file.
+- `interviewPrep: true` in `problem.md` puts it at the end of its week, and makes it optional for whoever has a project.
 - `opensAfter: tidy-notes`, in Part 2, names Part 1's folder without its number. A
   fellow gets Part 2 once their own Part 1 is turned in, late or not, in either section.
 
@@ -567,6 +570,16 @@ Until then the server sends nothing of Part 2, not even its title. The week says
 something opens there, and links to Part 1. Every page and route for fellows asks with
 `openTo` (`lib/homework/fellow.ts`), so a new one should too. Being excused from Part 1 doesn't open
 Part 2. On `/homework/review` it says “Opens after Part 1”, and it never counts as past due.
+
+**Who has to do it.** Every fellow of the track sees it, can download what's there, turn it in and use it as evidence. It's required
+only while someone is on a [team without a project](teams.md) (`teams.noProject`). `isRequiredOf()` in `lib/homework/required.ts` decides that, for every page and count.
+
+- It goes by the team they're on now. One that was due before they joined isn't required, so nothing is suddenly late. Going from one such
+  team to another within a day doesn't start over. What they turned in always stays.
+- When a team that had a project becomes one without, its people joined it before that. So the tasks that were due since they joined are required too, and staff can excuse them.
+- When it's optional it has no due date for them (`whatCounts()`). It's never late or missing, and it can change after it's turned in. It isn't in the grid's
+  counts, the weeks on Advancement, who's ready to move up, what's still to do, or the team's homework badge, also when they turn it in.
+- `withoutProject()` in `lib/homework/without-project.ts` asks about all the people of a page at once. Don't ask for each person or item.
 
 Two things only a person can do:
 
@@ -691,7 +704,7 @@ There's no code, no hints and no interviewer. A track has one `PITCH` item a sem
   A line with votes can be hidden or renamed, and not deleted
 - **Interview prep, no project** (`PREP`) is on every list, and it's the only choice in the code. It has no row: a vote says `firstPrep` or `secondPrep`, and the instructor's description is `prepAbout` on the section.
   When it's someone's first choice, the server doesn't ask for teammates or kinds of work, and doesn't keep them. Next to class credit it's flagged for whoever makes the teams (`creditNeedsProject()`).
-  It changes nothing else: who gets the small tasks is still `interviewPrep` in the sections file
+  It changes nothing else: who has to do an [Interview Prep Task](#interview-prep-tasks) goes by their team, not by this pick
 - **What's on the list for a fellow** is worked out each time (`onTheList()`): interview prep, the lines that aren't hidden, and the pitches of the fellows who are in their section now. So a pitch goes along
   when its writer changes sections, and it's off the list when they're dropped, closed or in no section
 - **A pick that's off the list** stays in the vote. The fellow reads that it's gone and picks another, staff see **Not on the list now**, and the homework still counts
@@ -754,7 +767,7 @@ an instructor can still open that by its link.
 
 **The feed on a fellow's dashboard and private page** (`lib/homework/feed.ts`) has two lists for the
 running semester of their newest cohort: what's still to do (assigned, started or past due, the first one due first), and what they
-turned in or asked to be excused from, newest first. Homework that isn't open to them yet isn't there. The same rules decide who
+turned in or asked to be excused from, newest first. Homework that isn't open to them yet isn't there, and an Interview Prep Task that's optional for them is there once they turned it in. The same rules decide who
 gets it, item by item: the fellow, and the TAs and instructors of their track. For anyone else
 `loadHomeworkFeed` gives null and there's no page. The public profile never has it. It has titles, dates, where each one stands and the note on an answer that was
 picked for class. It never has the work, a draft, a hint or the reason for a request.
