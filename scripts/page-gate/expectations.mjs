@@ -266,6 +266,19 @@ export const PAGES = {
   "/teaching/attendance/[id]/wheel": { variants: [{ name: "who's next", path: "/teaching/attendance/{class:friday 2}/wheel", matrix: ALL_COMBOS, expect: REVIEWERS_ONLY }] },
   // The gate's Worker is on this computer, so it's there. On production it never is (lib/attendance/made-up-class.test.ts).
   "/teaching/attendance/made-up": { variants: [{ name: "a made-up class", path: "/teaching/attendance/made-up", matrix: ALL_COMBOS, expect: REVIEWERS_ONLY }] },
+  "/teaching/team-notes": {
+    variants: [
+      { name: "notes about every team of a section", path: "/teaching/team-notes", matrix: ALL_COMBOS, expect: REVIEWERS_ONLY },
+      { name: "the most worried first", path: "/teaching/team-notes?week=1&by=worried", matrix: ["desktop-light", "mobile-dark"], expect: REVIEWERS_ONLY },
+      { name: "a section that isn't there", path: "/teaching/team-notes?section=gate", expect: { ...REVIEWERS_ONLY, staff: status(404) } },
+    ],
+  },
+  "/teaching/team-notes/[team]": {
+    variants: [
+      { name: "every note about a team", path: "/teaching/team-notes/seed-night-owls", matrix: ["desktop-dark", "mobile-light"], expect: REVIEWERS_ONLY },
+      { name: "notes about no team", path: "/teaching/team-notes/gate-nothing", expect: { ...REVIEWERS_ONLY, staff: status(404) } },
+    ],
+  },
   "/teaching/badges": {
     variants: [
       { name: "role badges to give", path: "/teaching/badges?role=any", expect: STAFF_ONLY },
@@ -855,6 +868,12 @@ export const APIS = [
     path: "/api/teaching/attendance/rules",
     expect: { "signed-out": status(401), fellow: status(404), partner: status(404), staff: status(422) },
   },
+  ...["PUT", "PATCH", "DELETE"].map((method) => ({
+    route: "/api/teaching/team-notes",
+    method,
+    path: "/api/teaching/team-notes",
+    expect: { "signed-out": status(401), fellow: status(404), partner: status(404), staff: status(422) },
+  })),
   {
     route: "/api/me/attendance/[id]",
     method: "POST",
