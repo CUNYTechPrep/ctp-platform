@@ -520,7 +520,10 @@ export const WeeklyEntryPastedTurns: Story = {
     const hidden = "You: Why did it fail?\nAgent: The password: [hidden] was wrong. token: [hidden]";
     await expect(turns).toHaveValue(hidden);
     await waitFor(() => expect(send).toHaveBeenLastCalledWith(expect.objectContaining({ claims: { ...NO_CLAIMS, agents: { text: "", link: "", turns: hidden } } })), { timeout: 3_000 });
-    await expect(canvas.getByText(/Agent: Here it is, and it fails/)).toBeVisible();
+    const before = canvas.getByText(/Agent: Here it is, and it fails/);
+    await expect(before).not.toBeVisible();
+    await userEvent.click(within(canvas.getByRole("region", { name: "Your entries from other weeks" })).getByText("Week 1"));
+    await expect(before).toBeVisible();
   },
 };
 

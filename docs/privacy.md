@@ -44,7 +44,7 @@ up to 30 days.
 
 - **Homework,** drafts included, is for the fellow and the TAs and instructors of their track. The staff of the track also read the weekly
   entries that were turned in, with the chat turns the fellow picked for them. Another fellow never sees any of it, also not as a developer, apart from the kudos and whether they're done, below ([homework.md](homework.md#who-sees-what))
-- **Whether they're done with this week's homework** is for the people on their team too: Complete or Not yet, and not that it was late or excused
+- **Whether they're done with this week's homework** is for the people on their team too: done or not yet, and not that it was late or excused
   ([teams.md](teams.md#team-badges), [your team](../content/docs/your-team.mdx))
 - **Notes of the standup in class** are for the people on their team, and for the TAs, instructors and staff of their track: what they did, what's next and what's in the way.
   They're on the fellow's advancement page too, and the fellow can write their own version. We keep both. Once an account is removed, its notes are gone, and nobody's name is under the ones it wrote for a teammate ([teams.md](teams.md#team-badges),

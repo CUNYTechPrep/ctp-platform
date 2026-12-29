@@ -48,6 +48,7 @@ function ClassMark({ one }: { one: WeekClass | undefined }) {
         <Icon className="size-4" aria-hidden="true" />
       </span>
       <span className="whitespace-nowrap">{text}</span>
+      {one.cameraShare != null && <span className="text-xs whitespace-nowrap text-muted-foreground">Camera {one.cameraShare}%</span>}
     </span>
   );
 }
@@ -131,7 +132,6 @@ export function WeekTable({ weeks, classes = [] }: { weeks: WeekCount[]; /** Wit
         </table>
       </div>
       {note && <p>{note}</p>}
-      <p className="text-sm text-muted-foreground">Pull requests, reviews and issues aren&apos;t counted here.</p>
     </div>
   );
 }

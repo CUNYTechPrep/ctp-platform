@@ -134,7 +134,7 @@ it("tells teammates only who is done with this week", async () => {
   expect(await doneBy("Ana")).toEqual({ Ana: false, Bo: true });
   const page = (await mine("Ana"))!;
   expect(page.week).toBe(2);
-  expect(Object.keys(page.people[0]!).sort()).toEqual(["done", "image", "name", "profile", "you"]);
+  expect(Object.keys(page.people[0]!).sort()).toEqual(["done", "image", "name", "profile", "roles", "you"]);
   expect(JSON.stringify([page, await board()])).not.toMatch(/excuse|private reason|late|email|@/i);
   // Nothing of an earlier week.
   expect(JSON.stringify(page.people)).not.toContain("week");
@@ -178,6 +178,8 @@ it("lets the people on a team pick who has a role, and nobody else", async () =>
   // Only someone on this team, for a role and a sprint that there are.
   expect(await pick("Ana", { sprint: 2, member: "someone" })).toMatchObject({ ok: false, status: 409 });
   for (const wrong of [{ sprint: 6 }, { role: "BOSS" }]) expect(await pick("Ana", { member: ana, ...wrong })).toMatchObject({ ok: false, status: 404 });
+  // The team's own page says who has which role now.
+  expect((await mine("Ana"))!.people.map(({ name, roles: has }) => [name.split(" ")[0], has])).toContainEqual(["Bo", ["TPM"]]);
   // The page has no account ids and no email.
   expect(JSON.stringify(await roles("Ana"))).not.toMatch(new RegExp(`@|${ids.Ana}|${ids.Bo}`));
 });

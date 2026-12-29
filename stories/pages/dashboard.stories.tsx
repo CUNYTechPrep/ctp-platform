@@ -227,7 +227,10 @@ export const Advancement: Story = {
     await expect(standups.getByText("Ana Lima wrote this too")).toBeVisible();
     await expect(canvas.getByText("Show the sprint before")).toBeVisible();
     await expect(canvas.getByText("Unexcused absence")).toBeVisible();
-    await expect(canvas.getByText("Not marked yet")).toBeVisible();
+    // Every class is in the table, and only what they can ask about is under it.
+    await expect(within(canvas.getByRole("region", { name: "Table of weeks" })).getByText("Not marked")).toBeVisible();
+    await expect(canvas.getByText("Camera 86%")).toBeVisible();
+    await expect(within(canvas.getByRole("region", { name: "Classes you missed, and excuses" })).getAllByRole("listitem")).toHaveLength(1);
     await expect(canvas.getAllByRole("button", { name: /^Ask to be excused/ })).toHaveLength(1);
     await expect(canvas.getAllByText("Accepted as evidence")[0]).toBeVisible();
     await expect(canvas.getByText("2 claims, 1 accepted")).toBeVisible();
@@ -235,6 +238,7 @@ export const Advancement: Story = {
     await expect(canvas.getByText("Weeks 3 and 4. Given")).toBeVisible();
     await userEvent.click(canvas.getByText("Read all 2 weeks"));
     await expect(canvas.getByText("My review found a button that did nothing on a phone.")).toBeVisible();
+    await userEvent.click(canvas.getByText(/^Badges on your profile:/));
     await userEvent.click(canvas.getByRole("switch", { name: "Show DevOps on my profile" }));
     await waitFor(() => expect(save.spy).toHaveBeenCalled());
   },
@@ -255,6 +259,7 @@ export const AdvancementWithoutLevel: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.queryByRole("list", { name: "Levels" })).toBeNull();
+    await userEvent.click(canvas.getByText(/^Badges on your profile:/));
     await expect(canvas.getByRole("switch", { name: "Show DevOps on my profile" })).toBeVisible();
   },
 };

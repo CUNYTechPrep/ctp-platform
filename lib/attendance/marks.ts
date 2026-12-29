@@ -257,7 +257,7 @@ export function withChange(sheet: ClassSheet, change: ClassChange): ClassSheet {
 }
 
 /** One class in the table of weeks, for the fellow and whoever decides about their level. */
-export type WeekClass = { week: number; outcome: Outcome | null; /** It was, so without an outcome it isn't marked. */ over: boolean };
+export type WeekClass = { week: number; outcome: Outcome | null; /** It was, so without an outcome it isn't marked. */ over: boolean; /** Only on the fellow's own page: how much their camera was on, in percent. */ cameraShare?: number | null };
 export const toWeekClasses = (classes: readonly OwnClass[], now: Date): WeekClass[] => classes.map(({ week, outcome, startsAt }) => ({ week, outcome, over: startsAt <= now }));
 export function classesSoFar(classes: readonly WeekClass[]): string {
   const marked = classes.filter(({ outcome }) => outcome !== null);

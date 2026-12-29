@@ -1,50 +1,24 @@
-import { Circle, CircleCheck } from "lucide-react";
 import Link from "next/link";
 
 import { AdvancementCard } from "@/components/advancement/card";
-import { AppLink } from "@/components/ctp/app-link";
 import { ProjectLinks } from "@/components/ctp/project-links";
-import { UserAvatar } from "@/components/ctp/user-avatar";
 import { AllBadges } from "@/components/team-badges/team-badges";
+import { Button } from "@/components/ui/button";
 import type { TeamProgress } from "@/lib/team-badges/service";
-import { HOMEWORK, TEAM_BADGES } from "@/lib/team-badges/sets";
+import { TEAM_BADGES } from "@/lib/team-badges/sets";
 
 import { DashboardFrame, type DashboardFrameProps } from "../dashboard-frame";
-import { MilestoneCard, WhoDoesWhat } from "./milestone-card";
+import { MilestoneCard } from "./milestone-card";
+import { PeopleCard } from "./people-card";
 
-/** Who's done with this week's homework. It has only that: never what's open, or that something was late or excused. */
-function ThisWeek({ team: { id, name, week, people, badges }, of }: { team: TeamProgress; of: string }) {
-  const has = people.filter(({ done }) => done !== null);
-  const done = has.filter((person) => person.done).length;
-  const earned = badges.some((one) => one.badge === HOMEWORK && one.week === week);
-  if (week === null || has.length === 0) return null;
-  return (
-    <AdvancementCard id={`week-${id}`} title={`Week ${week} homework${of}`}>
-      <p>{done} of {has.length} complete.</p>
-      <ul aria-label={`Week ${week} homework of ${name}`} className="grid divide-y divide-border">
-        {has.map((person, index) => (
-          <li key={person.profile ?? index} className="flex items-center gap-3 py-3 first:pt-0 last:pb-0">
-            <span aria-hidden="true" className="flex shrink-0"><UserAvatar name={person.name} image={person.image} /></span>
-            <span className="min-w-0 flex-1 break-words">
-              {person.profile ? <AppLink href={person.profile} className="text-link underline underline-offset-4">{person.name}</AppLink> : person.name}
-              {person.you && <span className="text-muted-foreground"> (you)</span>}
-            </span>
-            <span className="flex shrink-0 items-center gap-1.5 text-sm font-medium">
-              {person.done ? <CircleCheck className="size-5 text-primary" aria-hidden="true" /> : <Circle className="size-5 text-muted-foreground" aria-hidden="true" />}
-              {person.done ? "Complete" : "Not yet"}
-            </span>
-          </li>
-        ))}
-      </ul>
-      <p className="text-sm text-muted-foreground">
-        {earned ? `The team has the Week ${week} homework badge.` : `The team gets the Week ${week} homework badge when everyone is complete.`}
-        {done < has.length && " Someone might need a hand. Explain it or work side by side, and leave the code to them."}
-      </p>
-    </AdvancementCard>
-  );
-}
+/** The plan, the notes and the roles have pages of their own, for every team someone is on. */
+const PAGES = [
+  { href: "/me/team/plan", text: "Team plan" },
+  { href: "/me/team/plan?by=weeks", text: "Standup notes" },
+  { href: "/me/team/roles", text: "Team roles" },
+];
 
-/** The teams someone is on, for the people on them: who's done with this week's homework, and what the team earned. */
+/** The teams someone is on, for the people on them: what's planned, who does what, and what the team earned. */
 export function TeamView({ frame, teams }: { frame: DashboardFrameProps; teams: TeamProgress[] }) {
   const only = teams.length === 1 ? teams[0]! : null;
   return (
@@ -52,7 +26,11 @@ export function TeamView({ frame, teams }: { frame: DashboardFrameProps; teams: 
       {...frame}
       title={only ? only.name : "Your teams"}
       description={only ? [only.project, only.cohort].filter(Boolean).join(". ") : undefined}
-      actions={<></>}
+      actions={PAGES.map(({ href, text }) => (
+        <Button key={href} asChild variant="outline">
+          <Link href={href}>{text}</Link>
+        </Button>
+      ))}
       who={
         <>
           Your team sees your GitHub work and whether your homework is done, never the homework itself.{" "}
@@ -67,26 +45,7 @@ export function TeamView({ frame, teams }: { frame: DashboardFrameProps; teams: 
           <>
             <ProjectLinks team={team.name} projectUrl={team.projectUrl} repoUrl={team.repoUrl} />
             <MilestoneCard team={team} of={of} />
-            <WhoDoesWhat team={team} of={of} />
-            <ThisWeek team={team} of={of} />
-            <p>
-              <Link href="/me/team/roles" className="font-medium text-link underline underline-offset-4">
-                Who has which role{of}
-              </Link>
-              , for every sprint of the semester.
-            </p>
-            <p>
-              <Link href="/me/team/plan" className="font-medium text-link underline underline-offset-4">
-                The plan{of}
-              </Link>
-              : what&apos;s done, late and next, by milestone.
-            </p>
-            <p>
-              <Link href="/me/team/plan?by=weeks" className="font-medium text-link underline underline-offset-4">
-                Week by week{of}
-              </Link>
-              , with the standup notes of every class.
-            </p>
+            <PeopleCard team={team} of={of} />
             <AdvancementCard id={`badges-${team.id}`} title={`Team badges${of}`} who="Everyone who can open All teams">
               {team.badges.length === 0 ? <p className="text-muted-foreground">None yet. The first one comes when the team finishes a week&apos;s milestone, or everyone is done with a week&apos;s homework.</p> : <AllBadges set={TEAM_BADGES[team.track]!} team={team.name} badges={team.badges} streak={team.streak} />}
             </AdvancementCard>

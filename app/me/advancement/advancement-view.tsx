@@ -12,6 +12,7 @@ import { OwnClasses } from "@/components/attendance/own-classes";
 import { RoleResults } from "@/components/team-plan/role-results";
 import { StandupsBySprint } from "@/components/standup/standup-to-read";
 import { Button } from "@/components/ui/button";
+import { toWeekClasses } from "@/lib/attendance/marks";
 import { ladderSteps, type BadgeToSee } from "@/lib/badges/badges";
 import type { OwnAdvancement } from "@/lib/badges/own";
 
@@ -71,11 +72,7 @@ export function AdvancementView({ frame, badges, userId, now: at, own: { roles, 
       )}
       {section && (
         <AdvancementCard id="weeks" title="Week by week" wide>
-          <WeekTable weeks={weeks} />
-        </AdvancementCard>
-      )}
-      {classes.length > 0 && (
-        <AdvancementCard id="attendance" title="Class attendance" who="Staff see it without the reasons">
+          <WeekTable weeks={weeks} classes={toWeekClasses(classes, at).map((one, index) => ({ ...one, cameraShare: classes[index]!.cameraShare }))} />
           <OwnClasses classes={classes} userId={userId} now={at} />
         </AdvancementCard>
       )}
