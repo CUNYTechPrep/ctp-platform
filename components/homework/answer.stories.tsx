@@ -462,6 +462,48 @@ export const WeeklyEntry: Story = {
   },
 };
 
+/** Saving stopped, and the entry is longer than the screen. The note stays in sight and never on top of the box they're in. */
+export const NotSavingOnALongPage: Story = {
+  parameters: { about: "Type something. It can't be saved, so the note stays at the bottom of the screen until it works again." },
+  args: { hints: null, entry: { claims: before, before: [], helpers: [] } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const note = canvas.getByTestId("save-note");
+    const boxes = canvas.getAllByRole("textbox");
+    send.mockResolvedValue(null);
+    await userEvent.type(boxes[0]!, "!");
+    await waitFor(() => expect(note).toHaveTextContent("Can't save to CTP right now"), { timeout: 4000 });
+    const place = (part: Element) => part.getBoundingClientRect();
+    await expect(document.documentElement.scrollHeight).toBeGreaterThan(window.innerHeight + 200);
+    window.scrollTo(0, 0);
+    await waitFor(() => expect(Math.abs(place(note).bottom - window.innerHeight)).toBeLessThan(2));
+    for (const box of boxes) {
+      box.focus();
+      await expect(place(box).bottom).toBeLessThanOrEqual(place(note).top);
+    }
+    send.mockResolvedValue({ updatedAt: "2027-02-01T12:00:00.000Z" });
+    await waitFor(() => expect(note).toHaveTextContent("Saved"), { timeout: 8000 });
+    await expect(getComputedStyle(note).position).toBe("static");
+    await waitFor(() => expect(document.documentElement.style.scrollPaddingBottom).toBe(""));
+  },
+};
+
+/** The code box scrolls by itself, and its cursor stays above the note too. */
+export const NotSavingCode: Story = {
+  tags: ["!design-system"],
+  args: { ...Code.args, hints: null },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const note = canvas.getByTestId("save-note");
+    send.mockResolvedValue(null);
+    await userEvent.click(canvas.getByRole("textbox", { name: "Your code" }));
+    await userEvent.keyboard("x");
+    await waitFor(() => expect(note).toHaveTextContent("Can't save to CTP right now"), { timeout: 4000 });
+    await userEvent.keyboard("{Enter}".repeat(50));
+    await waitFor(() => expect(canvasElement.querySelector(".cm-cursor")!.getBoundingClientRect().bottom).toBeLessThanOrEqual(note.getBoundingClientRect().top));
+  },
+};
+
 /** Turns pasted before there was a list to pick from. They can still change them, and a key is hidden at once. */
 export const WeeklyEntryPastedTurns: Story = {
   args: { hints: null, entry: { ...entry, claims: { ...NO_CLAIMS, agents: { text: "", link: "", turns: "You: Why?" } }, before: [{ submissionId: "e2", week: 1, claims: { ...before, agents: { text: "I asked for a test first.", link: "", turns: "You: Write the test first.\n\nAgent: Here it is, and it fails." } } }] } },

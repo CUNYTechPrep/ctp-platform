@@ -271,7 +271,8 @@ export function Answer({ title, itemId, versionId, userId, updatedAt, mode, code
       )}
       {questions && <QuestionStatus questions={questions.questions} replies={mode === "closed" ? questions.replies : replies} results={questions.results} closed={mode === "closed"} />}
       {!turnIn.tick && (
-        <div className="grid min-w-0 gap-4">
+        // Not a grid, because the note under the work could only stick inside its own row.
+        <div className="flex min-w-0 flex-col gap-4">
           <div className="grid min-w-0 gap-4" inert={turningIn || !ready}>
             {questions ? (
               <QuestionSet
