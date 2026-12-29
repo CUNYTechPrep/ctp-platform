@@ -49,8 +49,8 @@ const addRole = async (actor: string, name: string, role: Role) => {
   const from = await rolesNow(name);
   return changeRoles(db, { actorId: ids[actor]!, userId: ids[name]!, from, to: [...from, role], source: "admin" });
 };
-const remove = (actor: string, name: string) => removeAccount(db, { router, pictures: null, now: new Date() }, { actorId: ids[actor]!, userId: ids[name]! }, turnsOff);
-const takeOff = (actor: string, name: string, change: { from?: Role[]; to?: Role[]; seen: string | null }, fetcher: typeof fetch = turnsOff) => takeOffStaff(db, { router, scopes: router, readUse: async () => ({ state: "unavailable" }), now: NOW }, { actorId: ids[actor]!, userId: ids[name]!, from: ["STAFF"], to: ["MENTOR"], ...change }, fetcher);
+const remove = (actor: string, name: string) => removeAccount(db, { router, backends: null, pictures: null, now: new Date() }, { actorId: ids[actor]!, userId: ids[name]! }, turnsOff);
+const takeOff = (actor: string, name: string, change: { from?: Role[]; to?: Role[]; seen: string | null }, fetcher: typeof fetch = turnsOff) => takeOffStaff(db, { router, scopes: router, backends: null, readUse: async () => ({ state: "unavailable" }), now: NOW }, { actorId: ids[actor]!, userId: ids[name]!, from: ["STAFF"], to: ["MENTOR"], ...change }, fetcher);
 
 beforeAll(async () => {
   await make("admin", "STAFF", ["ADMIN"]);

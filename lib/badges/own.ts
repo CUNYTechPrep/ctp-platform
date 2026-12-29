@@ -44,7 +44,7 @@ export async function loadOwnAdvancement(db: Db, { viewer, userId, now }: { view
     semesters,
     entry: open[0] ?? null,
     notes: await loadNotes(db, userId, semesterIds),
-    standups: await loadStandups(db, userId, semesterIds),
+    standups: await loadStandups(db, userId, semesterIds, undefined, now),
   };
 }
 
