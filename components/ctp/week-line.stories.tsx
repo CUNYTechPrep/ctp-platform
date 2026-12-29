@@ -1,6 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { page } from "vitest/browser";
-import { expect, userEvent, waitFor, within } from "storybook/test";
+import { expect, userEvent, within } from "storybook/test";
 
 import { WeekLine, type WeekStop } from "@/components/ctp/week-line";
 
@@ -45,19 +44,19 @@ export const WithDrafts: Story = { args: { stops: [...line(3).slice(0, 4).map((s
 /** For a projector. */
 export const Large: Story = { args: { large: true } };
 
-/** On a phone the line goes on in the next row. */
+/** As wide as a phone, the line goes on in the next row. */
 export const OnAPhone: Story = {
-  tags: ["!design-system"],
+  decorators: [
+    (Story) => (
+      <div className="w-[358px]">
+        <Story />
+      </div>
+    ),
+  ],
   play: async ({ canvasElement }) => {
-    const { innerWidth, innerHeight } = window;
-    try {
-      await page.viewport(390, 800);
-      await waitFor(() => expect(window.innerWidth).toBe(390));
-      await expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(390);
-      const rows = new Set(within(canvasElement).getAllByRole("link").map((stop) => Math.round(stop.getBoundingClientRect().top)));
-      await expect(rows.size).toBeGreaterThan(1);
-    } finally {
-      await page.viewport(innerWidth, innerHeight);
-    }
+    const line = within(canvasElement).getByRole("navigation", { name: "Weeks" });
+    await expect(line.scrollWidth).toBeLessThanOrEqual(358);
+    const rows = new Set(within(line).getAllByRole("link").map((stop) => Math.round(stop.getBoundingClientRect().top)));
+    await expect(rows.size).toBeGreaterThan(1);
   },
 };
