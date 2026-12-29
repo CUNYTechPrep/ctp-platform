@@ -65,6 +65,9 @@ up to 30 days.
   changes sections, it's the TA of the class they were in. The audit log has who was excused or not on every track, for the staff who can open that track's lines ([homework.md](homework.md#attendance), [class attendance](../content/docs/class-attendance.mdx))
 - **Whether someone spoke up in class, or is excused from speaking,** is only for their own TA and the instructors of their track, to know who to call on. It counts for nothing, no reason is asked for, and
   it's not in the audit log ([homework.md](homework.md#attendance))
+- **The class docs** are for the fellows, TAs, instructors and staff of the track. A draft is only for its instructors. The view for a screen in class has nothing about
+  any one fellow, not even how many turned something in. A note for a section is read by that whole section, so it isn't the place to write about someone. The audit log
+  has who saved which week, and never the text ([class-docs.md](class-docs.md))
 - **A note on an answer that's picked for class** is for that fellow, their TA and their instructors ([homework.md](homework.md#the-pages))
 - **What they used of Claude's help** is for them, the staff of their track and Admins. It's numbers, and never what they wrote
   ([permissions.md](permissions.md), [your token use](../content/docs/token-use.mdx))

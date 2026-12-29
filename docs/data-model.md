@@ -51,6 +51,9 @@ erDiagram
   users ||--o{ attendance_marks : "was there"
   sections ||--o{ attendance_exceptions : "has"
   semesters ||--o{ homework_items : "gets"
+  semesters ||--o{ class_texts : "has"
+  class_texts ||--o{ class_text_sections : "differs in"
+  sections ||--o{ class_text_sections : "has"
   homework_items ||--o{ homework_versions : "says"
   homework_items |o--o{ homework_items : "opens after"
   sections ||--o{ homework_dates : "gets it at"
@@ -134,6 +137,7 @@ erDiagram
 | `partner_cohorts` | Which EPL partners work with which cohorts. It decides whose names a partner sees, so only the Cohorts page writes it. See [cohorts.md](cohorts.md). |
 | `sections`, `section_members`, `class_sessions` | A class group of a semester and a track, who is in it and as what (fellow, TA, instructor), which fellows are on interview prep, and when it meets. See [homework.md](homework.md). |
 | `attendance_marks`, `attendance_exceptions` | How a class went for a fellow, whether they were excused, and until when their camera can be off or they aren't called on. Protected. See [homework.md](homework.md#attendance). |
+| `class_texts`, `class_text_sections` | What instructors write for a week of the syllabus or a page of the class docs, and what's different for one section. Protected, because it can be a draft. See [class-docs.md](class-docs.md). |
 | `homework_items`, `homework_versions`, `starter_codes`, `test_cases` | One thing to do in a week of a semester, and what it says. Text changes make a new version. `opensAfterId` holds Part 2 back until a fellow's own Part 1 is turned in. |
 | `homework_data_files` | The datasets of a version, as text. Read through `lib/homework/data-files.ts`, for whoever sees the problem. See [homework.md](homework.md#data-science). |
 | `homework_answer_keys` | The right answers to a set of questions. Only read through `lib/homework/question-keys.ts`, which says who sees them and when. |
