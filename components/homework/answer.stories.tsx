@@ -931,6 +931,15 @@ export const RemovingItsDrawing: Story = {
     await expect(await canvas.findByText("On a diagram you removed")).toBeVisible();
     await expect(canvas.getByText("a books table with title")).toBeVisible();
     await expect(canvas.queryByRole("button", { name: "Use this" })).toBeNull();
+
+    // Undo brings the drawing back, and then the change can go in after all.
+    await userEvent.click(canvas.getByRole("button", { name: "Undo removing the diagram" }));
+    await expect(await canvas.findByText("On Diagram 1: Books")).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Use this" }));
+    await waitFor(() => expect(within(canvas.getByRole("group", { name: /^Diagram 1/ })).getByText("books")).toBeInTheDocument());
+    // The interviewer doesn't hear that it was gone.
+    await userEvent.type(canvas.getByLabelText("Your message"), "And now?{Enter}");
+    await waitFor(() => expect(post).toHaveBeenCalledWith("/api/homework/items/oneChat/chat", expect.objectContaining({ text: "And now?", changed: ["Diagram 1: Added the table books: title"] })));
   },
 };
 
