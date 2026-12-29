@@ -106,7 +106,7 @@ function PartnerKeys({ keys, backends }: { keys: OwnKey[]; backends: FellowBacke
     <section aria-labelledby="partner-keys" className="grid min-w-0 gap-4">
       <div>
         <h2 id="partner-keys" className="font-heading text-xl font-semibold">Keys for a partner&apos;s project</h2>
-        <p className="max-w-prose text-sm text-muted-foreground">Only for your work on that project. Each one is turned off when you leave the team. Use your own keys for everything else.</p>
+        <p className="max-w-prose text-sm text-muted-foreground">Only for your work on that project. Your own is turned off when you leave the team. A key for the team is for its hosted project, and is in the team&apos;s list. Use your other keys for everything else.</p>
       </div>
       {backends.length > 0 && (
         <ul aria-label="Partners' backends" className="divide-y divide-border rounded-lg border border-border">
@@ -114,10 +114,13 @@ function PartnerKeys({ keys, backends }: { keys: OwnKey[]; backends: FellowBacke
             <li key={short} className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2 p-4">
               <div className="grid min-w-0 gap-1">
                 <p className="font-medium break-words">{name}</p>
-                <p className="text-sm text-muted-foreground">From {partner}, for {new Intl.ListFormat("en").format(teams)}. {models.length} {models.length === 1 ? "model" : "models"} to pick from.</p>
+                <p className="text-sm text-muted-foreground">From {partner}, for {new Intl.ListFormat("en").format(teams.map(({ name }) => name))}. {models.length} {models.length === 1 ? "model" : "models"} to pick from.</p>
                 {whyNot && <p className="text-sm">{whyNot}</p>}
               </div>
-              {!whyNot && <Button asChild size="sm"><Link href={`/me/keys/new?partner=${encodeURIComponent(short)}`}>New key<span className="sr-only"> for {name}</span></Link></Button>}
+              <div className="flex flex-wrap gap-2">
+                {!whyNot && <Button asChild size="sm"><Link href={`/me/keys/new?partner=${encodeURIComponent(short)}`}>New key<span className="sr-only"> for {name}</span></Link></Button>}
+                {teams.map((team) => !team.whyNot && <Button key={team.id} asChild size="sm" variant="outline"><Link href={`/me/keys/new?partner=${encodeURIComponent(short)}&team=${encodeURIComponent(team.id)}`}>New key for {team.name}<span className="sr-only"> on {name}</span></Link></Button>)}
+              </div>
             </li>
           ))}
         </ul>

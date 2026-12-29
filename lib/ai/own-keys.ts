@@ -247,25 +247,30 @@ const whyNot = (rows: readonly (Row & { createdAt: Date })[], use: CodeUse, now:
 export async function loadOwnKeys(db: Db, userId: string, { readUse, readBackends, readKeyUse, canMake, canTurnOff }: { readUse: () => Promise<CodeUse>; readBackends: () => Promise<Backends>; readKeyUse: (routerId: string) => Promise<KeyUse30 | null>; /** The platform can make keys. */ canMake: boolean; /** It can turn them off, which it can also do without making any. */ canTurnOff: boolean }, now = new Date()): Promise<{ own: OwnKeys; /** Their keys for the backends of partners. */ partners: OwnKey[]; teams: OwnKeys[] }> {
   const [every, teams, refusal, use, staff] = await Promise.all([db.routerKey.findMany({ where: { userId }, ...KEYS }), db.team.findMany(theirs(userId)), mayMake(db, userId, null), readUse(), staffLimits(db, userId)]);
   const known = new Map(use.state === "ok" ? [...use.keys, ...use.models].map((key) => [key.id, key]) : []);
-  const mine = await withoutBrought(db, every);
-  const onPartners = every.filter((key) => !mine.includes(key));
   const all = [...every, ...teams.flatMap(({ keys }) => keys)];
+  const ours = new Set((await withoutBrought(db, all)).map(({ routerId }) => routerId));
   const owners = await ownersToTell(db, userId, all.map(({ routerId }) => routerId), readBackends);
   const used = new Map(await Promise.all(all.filter(({ routerId }) => known.get(routerId)?.state !== "off").map(async ({ routerId }) => [routerId, await readKeyUse(routerId)] as const)));
-  const toKey = (partner: boolean) => ({ id, routerId, name, kind, environment }: (typeof mine)[number]): OwnKey => {
+  const mine = every.filter(({ routerId }) => ours.has(routerId));
+  const toKey = ({ id, routerId, name, kind, environment }: (typeof every)[number]): OwnKey => {
+    const partner = !ours.has(routerId);
     const key = known.get(routerId);
     return { id, name: nameOf(name, kind), kind, models: key?.can?.filter((model) => (partner ? isBroughtModel(model) : isModel(model))) ?? null, environment, stopped: key ? stopped(key, now) : null, canTurnOff: canTurnOff && (key ? works(key, now) : use.state === "ok"), lastDay: key ? lastDay(key.expires) : null, use: used.get(routerId) ?? null, owner: partner ? "PARTNER" : (owners.get(routerId)?.owner ?? null) };
   };
-  const toKeys = (rows: typeof mine, team: OwnKeys["team"], may: ModelName[]): OwnKeys => ({
-    team,
-    may,
-    keys: rows.map(toKey(false)),
-    limits: limitsFor(rows.flatMap(({ routerId, name, kind }) => { const key = known.get(routerId); return key && works(key, now) ? [{ ...key, name: nameOf(name, kind) }] : []; })),
-    whyNot: refusal ? (team ? "Only fellows who are in a cohort now can make one for the team. Ask staff." : refusal.message) : !canMake ? NOT_SET_UP : may.length === 0 ? NOTHING : team === null && staff.own ? whyNot(rows, use, now, staff.amounts) : whyNoMore(rows, use, now),
-    ...(team === null && staff.own ? { ownLimits: true as const } : {}),
-  });
+  const toKeys = (all: typeof mine, team: OwnKeys["team"], may: ModelName[]): OwnKeys => {
+    // One for a partner's backend has limits of its own, and doesn't count for how many there can be.
+    const rows = all.filter(({ routerId }) => ours.has(routerId));
+    return {
+      team,
+      may,
+      keys: all.map(toKey),
+      limits: limitsFor(rows.flatMap(({ routerId, name, kind }) => { const key = known.get(routerId); return key && works(key, now) ? [{ ...key, name: nameOf(name, kind) }] : []; })),
+      whyNot: refusal ? (team ? "Only fellows who are in a cohort now can make one for the team. Ask staff." : refusal.message) : !canMake ? NOT_SET_UP : may.length === 0 ? NOTHING : team === null && staff.own ? whyNot(rows, use, now, staff.amounts) : whyNoMore(rows, use, now),
+      ...(team === null && staff.own ? { ownLimits: true as const } : {}),
+    };
+  };
   const [may, ...theirsMay] = await Promise.all([modelsOf(db, { userId }), ...teams.map(({ id }) => modelsOf(db, { teamId: id }))]);
-  return { own: toKeys(mine, null, may), partners: onPartners.map(toKey(true)), teams: teams.map(({ keys, semester, ...team }, index) => toKeys(keys, { ...team, cohort: semesterName(semester) }, theirsMay[index]!)) };
+  return { own: toKeys(mine, null, may), partners: every.filter(({ routerId }) => !ours.has(routerId)).map(toKey), teams: teams.map(({ keys, semester, ...team }, index) => toKeys(keys, { ...team, cohort: semesterName(semester) }, theirsMay[index]!)) };
 }
 
 /** Keys that share their limits are one line, with every part that any of them works for. */

@@ -69,7 +69,7 @@ export async function keysOnPartners(db: Db, routerIds: readonly string[]): Prom
   if (routerIds.length === 0) return new Set();
   const open = await db.backendKey.findMany({ where: { routerId: { in: [...routerIds] }, removedAt: null }, select: { routerId: true, backend: true } });
   const owned = await db.backendOwner.findMany({ where: { backend: { in: open.map(({ backend }) => backend) }, kind: "PARTNER", user: canOwn("PARTNER") }, select: { backend: true } });
-  return new Set(open.flatMap(({ routerId, backend }) => (owned.some((one) => one.backend === backend) ? [routerId] : [])));
+  return new Set(open.flatMap(({ routerId, backend }) => (backend.startsWith(BROUGHT) || owned.some((one) => one.backend === backend) ? [routerId] : [])));
 }
 
 /**

@@ -27,8 +27,10 @@ export default async function NewKeyPage({ searchParams }: { searchParams: Promi
     const canStop = routerWith(env, "CLASSROOM_ROUTER_PAUSE_TOKEN") !== null;
     if (typeof partner === "string") {
       const theirs = await loadFellowBackends(db, userId, { readAll: () => readBrought(routerWith(env, "CLASSROOM_ROUTER_BACKENDS_TOKEN"), null), readUse: getCodeUse, canMake: canStop && routerWith(env, "CLASSROOM_ROUTER_SCOPES_TOKEN") !== null }, now);
-      const backend = theirs.find(({ short, whyNot }) => short === partner && whyNot === null);
-      return backend ? { backend } : null;
+      const backend = theirs.find(({ short }) => short === partner);
+      const site = backend?.teams.find(({ id }) => id === team) ?? null;
+      // With a team that isn't theirs there's no form, instead of one for themselves.
+      return backend && (typeof team === "string" ? site?.whyNot === null : backend.whyNot === null) ? { backend, site } : null;
     }
     return loadNewKey(db, userId, typeof team === "string" ? team : null, { readUse: getCodeUse, readMix: () => canMix(routerWith(env, "CLASSROOM_ROUTER_USAGE_TOKEN")), readLimits: () => readRouterLimits(routerWith(env, "CLASSROOM_ROUTER_LIMITS_TOKEN")), canMake: keyMaker(env) !== null && canStop }, now);
   });
@@ -36,7 +38,7 @@ export default async function NewKeyPage({ searchParams }: { searchParams: Promi
   if (!data) redirect("/me/keys");
   return (
     <DashboardFrame {...frame}>
-      {"backend" in data ? <NewPartnerKey backend={data.backend} /> : <NewKey {...data} lastDay={data.team ? null : lastDayOfNew(now)} />}
+      {"backend" in data ? <NewPartnerKey backend={data.backend} team={data.site} /> : <NewKey {...data} lastDay={data.team ? null : lastDayOfNew(now)} />}
     </DashboardFrame>
   );
 }
