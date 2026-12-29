@@ -37,6 +37,11 @@ describe("the cards on a dashboard", () => {
     expect(JSON.stringify(roleCards(["FELLOW"], viewer(["FELLOW", "Friday"]), flagged))).not.toContain("Flagged");
   });
 
+  it("says which classes someone still has to confirm, and who asked", () => {
+    const text = (asked: number, weeks: number[]) => roleCards(["TA"], viewer(["TA", "Friday"]), [], false, asked, weeks)[0]!.links.find(({ href }) => href === "/teaching/attendance")!.text;
+    expect([text(0, []), text(2, []), text(0, [3]), text(1, [3, 4])]).toEqual(["Attendance", "Attendance (2 asked to be excused)", "Attendance (Week 3 isn't confirmed)", "Attendance (2 classes aren't confirmed, 1 asked to be excused)"]);
+  });
+
   it("only links staff to the staff pages", () => {
     for (const role of ROLES) {
       const hrefs = roleCards([role], viewer()).flatMap(({ links }) => links.map(({ href }) => href));

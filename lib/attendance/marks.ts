@@ -172,7 +172,7 @@ export const changeSchema = z.discriminatedUnion("do", [
   z.object({ do: z.literal("mark"), userId, state: z.enum(["HERE", "LATE", "ABSENT"]).nullable() }).strict(),
   z.object({ do: z.literal("excuse"), userId, excused: z.boolean().nullable(), reason: z.string().trim().max(MAX_REASON).optional() }).strict(),
   z.object({ do: z.literal("camera"), userId, off: z.boolean() }).strict(),
-  z.object({ do: z.literal("camera-excuse"), userId, excused: z.boolean() }).strict(),
+  z.object({ do: z.literal("camera-excuse"), userId, excused: z.boolean().nullable() }).strict(),
   z.object({ do: z.literal("took-part"), userId, tookPart: z.boolean() }).strict(),
   /** Until the end of this class, until a week, or until null, which is the rest of the semester. `off` takes it away. */
   z.object({ do: z.literal("exception"), userId, kind: z.enum(["CAMERA", "SPEAKING"]), off: z.boolean(), untilWeek: z.number().int().min(1).max(99).nullable() }).strict(),
@@ -188,7 +188,21 @@ export const changeSchema = z.discriminatedUnion("do", [
 ]);
 export type ClassChange = z.infer<typeof changeSchema>;
 
-export type ClassPerson = InClass & { /** Their camera can be off in this class. */ cameraFree: boolean; cameraUntil: number | null; quietUntil: number | null };
+export type ClassPerson = InClass & { /** Their camera can be off in this class. */ cameraFree: boolean; cameraFrom: number | null; cameraUntil: number | null; quietFrom: number | null; quietUntil: number | null };
+/** The weeks someone's camera can be off, or that they aren't called on. Without an end it's the rest of the semester. */
+export type Weeks = { fromWeek: number; untilWeek: number | null };
+
+/** What picking an end on the page of one class leaves. One that starts later stays, with the weeks between: a pick in an older class never ends it. */
+export function weeksAfter(there: Weeks | null, week: number, untilWeek: number | null): Weeks {
+  if (!there) return { fromWeek: week, untilWeek };
+  if (there.fromWeek > week) return { fromWeek: week, untilWeek: there.untilWeek === null || untilWeek === null ? null : Math.max(there.untilWeek, untilWeek) };
+  const goesOn = there.untilWeek === null || there.untilWeek >= week - 1;
+  return { fromWeek: goesOn ? there.fromWeek : week, untilWeek };
+}
+
+/** One that's set and starts after this class. The select says "No" for this one, so this is next to it. */
+export const laterInWords = (from: number | null, until: number | null, week: number): string | null =>
+  from === null || from <= week ? null : `Already set ${until === null ? `from Week ${from} on` : until === from ? `for Week ${from}` : `from Week ${from} until Week ${until}`}. Picking one here keeps that, and covers the weeks between.`;
 export type ClassSheet = {
   id: string;
   week: number;
@@ -246,9 +260,11 @@ export function withChange(sheet: ClassSheet, change: ClassChange): ClassSheet {
         ...sheet,
         people: sheet.people.map((person): ClassPerson => {
           if (person.userId !== change.userId) return person;
-          if (change.kind === "SPEAKING") return { ...person, quiet: !change.off, quietUntil: change.untilWeek };
-          const { mark } = person;
-          return { ...person, cameraFree: !change.off, cameraUntil: change.untilWeek, mark: change.off ? mark : { ...mark, cameraShare: null, ...(mark.cameraOff && mark.cameraExcused === null && { cameraExcused: true }) } };
+          const { mark, cameraFrom, cameraUntil, quietFrom, quietUntil } = person;
+          const [from, until] = change.kind === "SPEAKING" ? [quietFrom, quietUntil] : [cameraFrom, cameraUntil];
+          const { fromWeek, untilWeek } = change.off ? { fromWeek: null, untilWeek: null } : weeksAfter(from === null ? null : { fromWeek: from, untilWeek: until }, sheet.week, change.untilWeek);
+          if (change.kind === "SPEAKING") return { ...person, quiet: !change.off, quietFrom: fromWeek, quietUntil: untilWeek };
+          return { ...person, cameraFree: !change.off, cameraFrom: fromWeek, cameraUntil: untilWeek, mark: change.off ? mark : { ...mark, cameraShare: null, ...(mark.cameraOff && mark.cameraExcused === null && { cameraExcused: true }) } };
         }),
       };
     default:

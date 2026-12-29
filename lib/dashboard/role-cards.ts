@@ -37,13 +37,14 @@ const CARDS: Record<Role, Omit<RoleCard, "key" | "title">> = {
 const DROPPED: Omit<RoleCard, "key" | "title"> = { about: "You're not in a cohort right now. What you turned in stays here, and you can still read it.", links: [HELP] };
 
 /** `flagged` has the sections with answers to share in class, for whoever teaches them. `manages` is for an instructor of the semester that's running. */
-export function roleCards(roles: readonly Role[], viewer: HomeworkViewer, flagged: readonly FlaggedSection[] = [], manages = false, /** How many asked to be excused from a class. */ asked = 0): RoleCard[] {
+export function roleCards(roles: readonly Role[], viewer: HomeworkViewer, flagged: readonly FlaggedSection[] = [], manages = false, /** How many asked to be excused from a class. */ asked = 0, /** The weeks of marked classes that nobody confirmed. */ unconfirmed: readonly number[] = []): RoleCard[] {
   const places = viewer.places.length > 0 ? newestPlaces(viewer) : [];
   const teaches = places.some(({ role }) => role === "INSTRUCTOR");
   const assists = places.filter(({ role }) => role === "TA");
   const toShare = flagged.map(({ slug, name, count }) => ({ href: `/homework/share?section=${encodeURIComponent(slug)}`, text: `Flagged to share, ${name} (${count})` }));
   const review = { href: "/homework/review", text: "Who turned in what" };
-  const attendance = { href: "/teaching/attendance", text: asked > 0 ? `Attendance (${asked} asked to be excused)` : "Attendance" };
+  const waits = [unconfirmed.length === 1 ? `Week ${unconfirmed[0]} isn't confirmed` : unconfirmed.length > 1 && `${unconfirmed.length} classes aren't confirmed`, asked > 0 && `${asked} asked to be excused`].filter(Boolean);
+  const attendance = { href: "/teaching/attendance", text: waits.length > 0 ? `Attendance (${waits.join(", ")})` : "Attendance" };
   const cardOf = (role: Role): Omit<RoleCard, "key" | "title"> => {
     if (role === "FELLOW" && viewer.droppedOut) return DROPPED;
     if (role === "INSTRUCTOR" && teaches) return { about: "Every section of your track.", links: [review, attendance, ...toShare, { href: "/admin/homework", text: "Publish homework" }, ...(manages ? [{ href: "/teaching/badges", text: "Badges" }, { href: "/teaching/teams", text: "Teams" }] : []), PLATFORM] };
