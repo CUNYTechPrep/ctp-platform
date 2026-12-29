@@ -2,10 +2,10 @@
 
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
-import { toast } from "sonner";
 
 import { limitsFrom, TokenLimits, typedLimits } from "@/components/ctp/token-limits";
 import { Button } from "@/components/ui/button";
+import { toast } from "@/components/ui/sonner";
 
 import { send } from "./send";
 

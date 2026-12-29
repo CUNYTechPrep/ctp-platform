@@ -23,7 +23,7 @@ import { copyText } from "@/lib/copy-text";
 
 const MAKING = "Your key is being made, and you only see it here. Leave anyway?";
 const LEAVING = "You won't see this key again. Leave without saving it?";
-const SITES: Record<KeyEnvironment, string> = { STAGING: "Where your team tries things first.", PRODUCTION: "The live site of your project." };
+export const SITES: Record<KeyEnvironment, string> = { STAGING: "Where your team tries things first.", PRODUCTION: "The live site of your project." };
 
 const LIMITS = {
   SHARED: { name: "Shared with your other keys", about: "It spends the limits of your first key, so all of them together can't use more." },
@@ -31,10 +31,12 @@ const LIMITS = {
 };
 const usual = ({ value, unit, period }: RouterLimit) => (value === null ? "no limit" : value === 0 ? "turned off" : `${limitAmount(value, unit)} ${PERIODS[period]}`);
 
+/** The router's, from the server's settings. Null when it isn't set here. */
+export type Address = { address: string | null };
 export type Made = { value: string; name: string; expires: string | null };
 
 /** A form for one new key, and then the key itself, once. It's only in this page's memory, and gone when they leave. */
-export function NewKey({ team, may, mixes, canShare, own, lastDay }: NewKeyPage & { /** When a new one stops. Null for one without a last day. */ lastDay: string | null }) {
+export function NewKey({ team, may, mixes, canShare, own, lastDay, address }: NewKeyPage & Address & { /** When a new one stops. Null for one without a last day. */ lastDay: string | null }) {
   const [name, setName] = useState("");
   const [models, setModels] = useState(() => firstPicks(may));
   const [environment, setEnvironment] = useState<KeyEnvironment | null>(null);
@@ -76,7 +78,7 @@ export function NewKey({ team, may, mixes, canShare, own, lastDay }: NewKeyPage 
     }
   }
 
-  if (made) return <ShownKey made={made} team={team?.name ?? null} />;
+  if (made) return <ShownKey made={made} team={team?.name ?? null} models={models} address={address} />;
   return (
     <section aria-labelledby={`${id}-title`} className="grid max-w-xl gap-6">
       <div>
@@ -114,7 +116,7 @@ export function NewKey({ team, may, mixes, canShare, own, lastDay }: NewKeyPage 
   );
 }
 
-function Choice<Value extends string>({ label, options, value, onPick, busy }: { label: string; options: { value: Value; name: string; about: string }[]; value: Value | null; onPick: (value: Value) => void; busy: boolean }) {
+export function Choice<Value extends string>({ label, options, value, onPick, busy }: { label: string; options: { value: Value; name: string; about: string }[]; value: Value | null; onPick: (value: Value) => void; busy: boolean }) {
   const id = useId();
   return (
     <div className="grid gap-1.5">
@@ -133,7 +135,7 @@ function Choice<Value extends string>({ label, options, value, onPick, busy }: {
 }
 
 /** The key, until they say that they saved it. Leaving in any other way asks first. */
-export function ShownKey({ made: { value, name, expires }, team }: { made: Made; /** Whose it is. Null for their own. */ team: string | null }) {
+export function ShownKey({ made: { value, name, expires }, team, models, address }: Address & { made: Made; /** By the names that a tool sends. */ models: readonly string[]; /** Whose it is. Null for their own. */ team: string | null }) {
   const router = useRouter();
   const [said, setSaid] = useState<"copied" | "failed" | null>(null);
   const saved = useRef(false);
@@ -167,6 +169,14 @@ export function ShownKey({ made: { value, name, expires }, team }: { made: Made;
         </Button>
       </div>
       <p role="status" className="min-h-5 text-sm text-muted-foreground">{said === "copied" ? "Copied" : said === "failed" ? "Your browser didn't let us copy. Select the key instead." : ""}</p>
+      <div className="grid gap-2 text-sm">
+        <h3 className="font-heading text-base font-semibold">How to use it</h3>
+        <p>It works in tools that can use OpenAI&apos;s format{models.includes("code") && ", such as OpenCode. It doesn't work in Claude Code yet"}. Put these in the settings of the tool, with the key:</p>
+        <dl className="grid gap-2">
+          <div><dt className="text-muted-foreground">Address, often called the base URL</dt><dd>{address ? <code className="font-mono break-all select-all">{address}</code> : "Ask staff for it."}</dd></div>
+          <div><dt className="text-muted-foreground">{models.length === 1 ? "Name of the model" : "Names of the models"}</dt><dd className="flex flex-wrap gap-x-4 gap-y-1">{models.map((model) => <code key={model} className="font-mono break-all select-all">{model}</code>)}</dd></div>
+        </dl>
+      </div>
       <ul className="list-disc space-y-1 pl-5 text-sm">
         <li>Never put it in your code, a chat or an email.</li>
         <li>{expires ? `It works until ${dayOf(expires)}.` : "It works until someone turns it off."}</li>

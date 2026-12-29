@@ -18,7 +18,7 @@ const canOffer = ["claude-haiku-5-5", "claude-sonnet-5-6", "claude-opus-5-6", ..
 const backend: PartnerBackend = {
   short: "acme", name: "Example partner", status: "ready", format: "anthropic", address: "https://api.anthropic.com", host: "api.anthropic.com", last4: "x7Qa", canOffer,
   models: [{ name: "claude-haiku-5-5", model: "claude-haiku-5-5", limit: 20_000_000 }],
-  limit: 100_000_000, ownerLimit: 50_000_000, keyLimit: 5_000_000, ownerKeyLimit: null, over: false, used: "About 9 million tokens", fellows: [{ name: "Ana Ruiz", since: "2027-03-02" }],
+  limit: 100_000_000, ownerLimit: 50_000_000, keyLimit: 5_000_000, ownerKeyLimit: null, over: false, used: "About 9 million tokens", fellows: [{ name: "Ana Ruiz", since: "2027-03-02" }], teams: [{ name: "Night Owls", since: "2027-03-04" }],
 };
 const ok = (backends: PartnerBackend[], ready = true) => ({ state: "ok" as const, ready, backends });
 const answer = (body: unknown, status = 200) => async () => Response.json(body, { status });
@@ -133,8 +133,33 @@ export const PickingModels: Story = {
     await userEvent.type(limit, "3,000,000");
     await userEvent.click(picked.getByRole("button", { name: "Remove claude-haiku-5-5" }));
     await userEvent.click(region.getByRole("button", { name: "Save" }));
+    // Fellows use that one, so it asks first.
+    const dialog = await screen.findByRole("dialog", { name: "Take this model away?" });
+    await waitFor(() => expect(dialog).toBeVisible());
+    await expect(within(dialog).getByRole("list", { name: "Models you take away" })).toHaveTextContent(/^acme\/claude-haiku-5-5$/);
+    await userEvent.click(within(dialog).getByRole("button", { name: "Go back" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await expect(fetcher).not.toHaveBeenCalled();
+    await expect(region.getByRole("button", { name: "Save" })).toHaveFocus();
+    await userEvent.click(region.getByRole("button", { name: "Save" }));
+    await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Take away and save" }));
     await waitFor(() => expect(fetcher).toHaveBeenCalled());
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     await expect(bodyOf(fetcher.mock.calls[0])).toEqual({ short: "acme", offers: [{ model: "claude-opus-5-6", name: "claude-opus-5-6", limit: null }, { model: "sample-maker/not-listed", name: "not-listed", limit: 3_000_000 }] });
+  },
+};
+
+/** Nothing is taken away, so it saves without a question. */
+export const OfferingOneMore: Story = {
+  tags: ["!design-system"],
+  render: () => <BackendView backend={backend} ready />,
+  play: async ({ canvasElement }) => {
+    const fetcher = spyOn(window, "fetch").mockImplementation(answer({ ok: true }));
+    const region = within(within(canvasElement).getByRole("region", { name: "Models" }));
+    await userEvent.click(region.getByRole("checkbox", { name: "claude-opus-5-6" }));
+    await userEvent.click(region.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(1));
+    await expect(screen.queryByRole("dialog")).toBeNull();
   },
 };
 
@@ -145,6 +170,7 @@ export const OneBackend: Story = {
     const fetcher = spyOn(window, "fetch").mockImplementation(answer({ error: "unavailable", message: "The classroom router isn't answering, so nothing changed. Try again in a minute." }, 503));
     const canvas = within(canvasElement);
     await expect(canvas.getByRole("list", { name: "Fellows with a key" })).toHaveTextContent("Ana Ruiz, since Mar 2, 2027");
+    await expect(canvas.getByRole("list", { name: "Teams with a key" })).toHaveTextContent("Night Owls (team), since Mar 4, 2027");
     const limits = within(canvas.getByRole("region", { name: "Limits" }));
     await userEvent.type(limits.getByRole("textbox", { name: "Each key, on each model" }), "2,000,000");
     await userEvent.click(limits.getByRole("button", { name: "Save limits" }));
@@ -206,7 +232,7 @@ export const OwnerLeft: Story = {
   },
 };
 
-const offered: FellowBackend = { short: "acme", name: "Example partner", partner: "Pat Example", teams: ["Night Owls"], models: ["acme/claude-haiku-5-5", "acme/claude-opus-5-6"], lastDay: "May 15, 2027", whyNot: null };
+const offered: FellowBackend = { short: "acme", name: "Example partner", partner: "Pat Example", teams: [{ id: "owls", name: "Night Owls", lastDay: "May 14, 2027", whyNot: null }], models: ["acme/claude-haiku-5-5", "acme/claude-opus-5-6"], lastDay: "May 15, 2027", whyNot: null };
 const key: OwnKey = { id: "a", name: "Night Owls project", kind: "MODELS", models: ["acme/claude-haiku-5-5"], environment: null, stopped: null, canTurnOff: true, lastDay: "May 15, 2027", use: null, owner: "PARTNER" };
 
 /** A fellow's page about keys, with the ones for a partner's project apart. */
@@ -215,13 +241,14 @@ export const AFellowsKeys: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByRole("link", { name: "New key for Example partner" })).toHaveAttribute("href", "/me/keys/new?partner=acme");
+    await expect(canvas.getByRole("link", { name: "New key for Night Owls on Example partner" })).toHaveAttribute("href", "/me/keys/new?partner=acme&team=owls");
     await expect(canvas.queryByRole("link", { name: "New key for Lab" })).toBeNull();
     await expect(canvas.getByRole("list", { name: "Your keys for a partner's project" })).toHaveTextContent("acme/claude-haiku-5-5");
   },
 };
 /** They read who may see their prompts before they make one. */
 export const AFellowMakesOne: Story = {
-  render: () => <NewPartnerKey backend={offered} />,
+  render: () => <NewPartnerKey backend={offered} address="https://router.example/v1" />,
   play: async ({ canvasElement }) => {
     const fetcher = spyOn(window, "fetch").mockImplementation(answer({ key: "sk-made-up-1", name: "Project", expires: "2027-05-16T04:00:00.000Z" }, 201));
     const canvas = within(canvasElement);
@@ -230,14 +257,49 @@ export const AFellowMakesOne: Story = {
     await userEvent.click(canvas.getByRole("checkbox", { name: "acme/claude-opus-5-6" }));
     await userEvent.click(canvas.getByRole("button", { name: "Make the key" }));
     await expect(await canvas.findByRole("textbox", { name: "The key" })).toHaveValue("sk-made-up-1");
+    await expect(canvas.getByText("https://router.example/v1")).toBeVisible();
+    await expect(canvas.getByText("acme/claude-haiku-5-5")).toBeVisible();
     await expect(bodyOf(fetcher.mock.calls[0])).toEqual({ backend: "acme", name: "Project", models: ["acme/claude-haiku-5-5"] });
+    await userEvent.click(canvas.getByRole("button", { name: "I've saved it" }));
+  },
+};
+/** Enter in the search only searches. */
+export const EnterInTheSearch: Story = {
+  tags: ["!design-system"],
+  render: () => <NewPartnerKey backend={{ ...offered, models: Array.from({ length: 9 }, (_, at) => `acme/model-${at + 1}`) }} address="https://router.example/v1" />,
+  play: async ({ canvasElement }) => {
+    const fetcher = spyOn(window, "fetch").mockImplementation(answer({ key: "sk-made-up-1" }, 201));
+    const canvas = within(canvasElement);
+    await userEvent.type(canvas.getByRole("textbox", { name: "Name" }), "Project");
+    await userEvent.type(canvas.getByRole("searchbox", { name: "Search the models" }), "model-7{Enter}");
+    await expect(canvas.getAllByRole("checkbox")).toHaveLength(1);
+    await expect(fetcher).not.toHaveBeenCalled();
+    await expect(canvas.getByRole("button", { name: "Make the key" })).toBeEnabled();
+  },
+};
+/** For the team's hosted project. What people type into it can be read too. */
+export const AKeyForATeam: Story = {
+  render: () => <NewPartnerKey backend={offered} team={offered.teams[0]} address="https://router.example/v1" />,
+  play: async ({ canvasElement }) => {
+    const fetcher = spyOn(window, "fetch").mockImplementation(answer({ key: "sk-made-up-1", name: "Host", expires: "2027-05-15T04:00:00.000Z" }, 201));
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText(/what people type into your project/)).toBeVisible();
+    await expect(canvas.getByText(/It works until May 14, 2027/)).toBeVisible();
+    await userEvent.type(canvas.getByRole("textbox", { name: "Name" }), "Host");
+    await userEvent.click(canvas.getByRole("button", { name: "Make the key" }));
+    await expect(await canvas.findByRole("alert")).toHaveTextContent("Pick what the team uses it for.");
+    await userEvent.click(canvas.getByRole("combobox", { name: "What the team uses it for" }));
+    await userEvent.click(await within(document.body).findByRole("option", { name: "Production" }));
+    await userEvent.click(await canvas.findByRole("button", { name: "Make the key" }));
+    await expect(await canvas.findByRole("textbox", { name: "The key" })).toHaveValue("sk-made-up-1");
+    await expect(bodyOf(fetcher.mock.calls[0])).toEqual({ backend: "acme", name: "Host", models: offered.models, team: { id: "owls", environment: "PRODUCTION" } });
     await userEvent.click(canvas.getByRole("button", { name: "I've saved it" }));
   },
 };
 /** The answer got cut off, and the key can be there. */
 export const AFellowsKeyIsUnclear: Story = {
   tags: ["!design-system"],
-  render: () => <NewPartnerKey backend={offered} />,
+  render: () => <NewPartnerKey backend={offered} address="https://router.example/v1" />,
   play: async ({ canvasElement }) => {
     spyOn(window, "fetch").mockImplementation(async () => new Response('{"key":"sk-ma', { status: 201 }));
     const canvas = within(canvasElement);

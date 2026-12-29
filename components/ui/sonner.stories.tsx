@@ -1,9 +1,9 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, waitFor, within } from "storybook/test";
-import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
-import { Toaster } from "@/components/ui/sonner";
+import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { toast, Toaster } from "@/components/ui/sonner";
 
 const meta = {
   title: "UI/Toaster",
@@ -29,5 +29,34 @@ export const ShowsToast: Story = {
     await userEvent.click(canvas.getByRole("button", { name: "Save" }));
     const toast = await screen.findByText("Profile saved");
     await waitFor(() => expect(toast).toBeVisible());
+  },
+};
+
+/** An error stays until someone closes it, also over an open window, and the window stays open. */
+export const AnErrorStays: Story = {
+  render: () => (
+    <>
+      <Dialog>
+        <DialogTrigger asChild>
+          <Button variant="outline">Open</Button>
+        </DialogTrigger>
+        <DialogContent>
+          <DialogTitle>Change the name</DialogTitle>
+          <DialogDescription>Everyone sees it.</DialogDescription>
+          <Button onClick={() => toast.error("Nothing was saved", { toasterId: "story", description: "Try again in a moment." })}>Save</Button>
+        </DialogContent>
+      </Dialog>
+      <Toaster id="story" />
+    </>
+  ),
+  play: async ({ canvasElement }) => {
+    const screen = within(document.body);
+    await userEvent.click(within(canvasElement).getByRole("button", { name: "Open" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Save" }));
+    const said = await screen.findByText("Nothing was saved");
+    await waitFor(() => expect(said).toBeVisible());
+    await userEvent.click(within(said.closest("li")!).getByRole("button", { name: "Close toast" }));
+    await waitFor(() => expect(screen.queryByText("Nothing was saved")).toBeNull());
+    await expect(screen.getByRole("dialog")).toBeVisible();
   },
 };

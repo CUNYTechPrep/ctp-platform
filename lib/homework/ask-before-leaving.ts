@@ -16,17 +16,26 @@ export function opensAnotherPage(event: Pick<MouseEvent, "button" | "metaKey" | 
 type Navigate = Event & { navigationType: string; hashChange: boolean };
 type Navigation = Pick<EventTarget, "removeEventListener"> & { addEventListener(type: "navigate", listener: (event: Navigate) => void): void };
 
+/** Several things on a page can ask, like a note on each part of an entry. One answer is for all of them. */
+const asked = new WeakSet<Event>();
+
 /** Asks for as long as `losing` says that something would be lost. Returns how to stop. */
 export function askBeforeLeaving(losing: () => boolean, ask: (question: string) => boolean = (question) => window.confirm(question), question = QUESTION): () => void {
+  /** True when they'd lose something and want to stay. */
+  const stays = (event: Event) => {
+    if (asked.has(event) || !losing()) return false;
+    asked.add(event);
+    return !ask(question);
+  };
   const onClick = (event: MouseEvent) => {
     const link = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>("a[href]") : null;
-    if (!link || !opensAnotherPage(event, link, window.location.href) || !losing() || ask(question)) return;
+    if (!link || !opensAnotherPage(event, link, window.location.href) || !stays(event)) return;
     event.preventDefault();
     event.stopPropagation();
   };
   // Back and Forward can only be stopped where the browser has the Navigation API. A Back that follows no click on the page can't be.
   const onNavigate = (event: Navigate) => {
-    if (event.navigationType !== "traverse" || !event.cancelable || event.hashChange || !losing() || ask(question)) return;
+    if (event.navigationType !== "traverse" || !event.cancelable || event.hashChange || !stays(event)) return;
     event.preventDefault();
   };
   const { navigation } = window as { navigation?: Navigation };

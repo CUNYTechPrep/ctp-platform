@@ -2,10 +2,10 @@
 
 import { useId, useState } from "react";
 import { useRouter } from "next/navigation";
-import { toast } from "sonner";
 
 import { BadgePicture } from "@/components/ctp/fellow-badges";
 import { Label } from "@/components/ui/label";
+import { toast } from "@/components/ui/sonner";
 import { Switch } from "@/components/ui/switch";
 import type { BadgeToSee } from "@/lib/badges/badges";
 

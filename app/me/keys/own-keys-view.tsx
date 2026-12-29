@@ -27,7 +27,7 @@ function KeyRow({ item, team }: { item: OwnKey; team: string | null }) {
       <div className="grid min-w-0 gap-1">
         <p className="flex flex-wrap items-center gap-2 font-medium break-words">
           {name}
-          <span className={badgeVariants({ variant: "outline" })}>{environment ? ENVIRONMENT_LABELS[environment] : kind === "CODE" ? "Claude Code" : "Models"}</span>
+          <span className={badgeVariants({ variant: "outline" })}>{environment ? ENVIRONMENT_LABELS[environment] : kind === "CODE" ? "Coding" : "Models"}</span>
           {stopped && <span className="font-normal text-muted-foreground">{stopped}</span>}
         </p>
         {models && works(item) && <p className="text-sm">{models.length > 0 ? `Works for ${modelsInWords(models)}.` : `It doesn't work for anything anymore. ${canTurnOff ? "You can turn it off." : "Ask staff if you need it."}`}</p>}
@@ -106,7 +106,7 @@ function PartnerKeys({ keys, backends }: { keys: OwnKey[]; backends: FellowBacke
     <section aria-labelledby="partner-keys" className="grid min-w-0 gap-4">
       <div>
         <h2 id="partner-keys" className="font-heading text-xl font-semibold">Keys for a partner&apos;s project</h2>
-        <p className="max-w-prose text-sm text-muted-foreground">Only for your work on that project. Each one is turned off when you leave the team. Use your own keys for everything else.</p>
+        <p className="max-w-prose text-sm text-muted-foreground">Only for your work on that project. Your own is turned off when you leave the team. A key for the team is for its hosted project, and is in the team&apos;s list. Use your other keys for everything else.</p>
       </div>
       {backends.length > 0 && (
         <ul aria-label="Partners' backends" className="divide-y divide-border rounded-lg border border-border">
@@ -114,10 +114,13 @@ function PartnerKeys({ keys, backends }: { keys: OwnKey[]; backends: FellowBacke
             <li key={short} className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2 p-4">
               <div className="grid min-w-0 gap-1">
                 <p className="font-medium break-words">{name}</p>
-                <p className="text-sm text-muted-foreground">From {partner}, for {new Intl.ListFormat("en").format(teams)}. {models.length} {models.length === 1 ? "model" : "models"} to pick from.</p>
+                <p className="text-sm text-muted-foreground">From {partner}, for {new Intl.ListFormat("en").format(teams.map(({ name }) => name))}. {models.length} {models.length === 1 ? "model" : "models"} to pick from.</p>
                 {whyNot && <p className="text-sm">{whyNot}</p>}
               </div>
-              {!whyNot && <Button asChild size="sm"><Link href={`/me/keys/new?partner=${encodeURIComponent(short)}`}>New key<span className="sr-only"> for {name}</span></Link></Button>}
+              <div className="flex flex-wrap gap-2">
+                {!whyNot && <Button asChild size="sm"><Link href={`/me/keys/new?partner=${encodeURIComponent(short)}`}>New key<span className="sr-only"> for {name}</span></Link></Button>}
+                {teams.map((team) => !team.whyNot && <Button key={team.id} asChild size="sm" variant="outline"><Link href={`/me/keys/new?partner=${encodeURIComponent(short)}&team=${encodeURIComponent(team.id)}`}>New key for {team.name}<span className="sr-only"> on {name}</span></Link></Button>)}
+              </div>
             </li>
           ))}
         </ul>
@@ -137,7 +140,7 @@ function PartnerKeys({ keys, backends }: { keys: OwnKey[]; backends: FellowBacke
 export function OwnKeysView({ own, teams, partners = [], backends = [] }: { own: OwnKeys; teams: OwnKeys[]; /** Their keys for the backends of partners. */ partners?: OwnKey[]; /** The ones they can make a key for. */ backends?: FellowBackend[] }) {
   return (
     <div className="grid min-w-0 gap-10">
-      <Keys id="own-keys" title="Your keys" of={own} about={`For Claude Code and the other models, on your own computer. Make one for each place you use it, like your laptop. ${limitsInWords(own)}`} />
+      <Keys id="own-keys" title="Your keys" of={own} about={`For coding with an agent and for the other models, on your own computer. Make one for each place you use it, like your laptop. ${limitsInWords(own)}`} />
       {(partners.length > 0 || backends.length > 0) && <PartnerKeys keys={partners} backends={backends} />}
       {teams.map((keys) => keys.team && (
         <Keys key={keys.team.id} id={`team-${keys.team.id}`} title={`Keys of ${keys.team.name}`} of={keys} about={`${keys.team.cohort}. For your project's site, never for your own computer. Everyone on the team sees this list, and can make a key or turn one off.`} />

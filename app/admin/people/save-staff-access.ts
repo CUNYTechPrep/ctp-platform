@@ -1,5 +1,4 @@
-import { toast } from "sonner";
-
+import { toast } from "@/components/ui/sonner";
 import type { StaffAccess } from "@/lib/permissions";
 
 /** Sends a change of staff roles, and says how it went. False when the page should stay as it is. */

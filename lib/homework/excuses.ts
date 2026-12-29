@@ -30,9 +30,10 @@ export async function askToBeExcused(db: Db, { place, userId, itemId }: Who, rea
   });
 }
 
-/** Takes a request back, and its reason goes with it. */
-export async function takeBackExcuse(db: Pick<Db, "excuseRequest">, { userId, itemId }: { userId: string; itemId: string }): Promise<void> {
-  await db.excuseRequest.deleteMany({ where: { itemId, userId } });
+/** Takes a request back, and its reason goes with it. A yes stays a yes. */
+export async function takeBackExcuse(db: Pick<Db, "excuseRequest">, { userId, itemId }: { userId: string; itemId: string }): Promise<"taken-back" | "approved"> {
+  await db.excuseRequest.deleteMany({ where: { itemId, userId, status: { not: "APPROVED" } } });
+  return (await db.excuseRequest.count({ where: { itemId, userId, status: "APPROVED" } })) > 0 ? "approved" : "taken-back";
 }
 
 /**

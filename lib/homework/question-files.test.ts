@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { readProblemFolders } from "../../scripts/homework/read-folder";
 import { contentHash } from "./import";
 import { isImportFile, parseProblem, type ParsedProblem, type ProblemFolder } from "./problem-files";
-import { fitsQuestions, isAnswered, scoreOf, type Question } from "./questions";
+import { fitsQuestions, isAnswered, scoreOf, unanswered, type Question } from "./questions";
 
 const examples = readProblemFolders(fileURLToPath(new URL("../../examples/homework", import.meta.url)));
 const example = (slug: string): ProblemFolder => structuredClone(examples.find(({ folder }) => folder.endsWith(slug))!);
@@ -156,6 +156,13 @@ describe("answers", () => {
   });
   it("doesn't count the code they started with", () => {
     expect(isAnswered(questions[2]!, { code: { typescript: `${starter(questions[2])}\n` } })).toBe(false);
+  });
+  it("names only the ones that surely have no answer", () => {
+    const both: Question = { type: "code", prompt: "", params: [], tests: [], starters: { typescript: { functionName: "f", code: "start" }, python: { functionName: "f", code: "begin" } } };
+    const pick: Question = { type: "choice", prompt: "", options: ["a", "b"], several: true };
+    expect(unanswered([pick, pick, pick, both, both], {})).toEqual([1, 2, 3, 4, 5]);
+    // Emptied again, or the code they started with, is no answer. Code in the language they switched away from may be one.
+    expect(unanswered([pick, pick, both, both, both], { "1": { picked: [0] }, "2": { picked: [] }, "3": { language: "python", code: { typescript: "mine", python: "begin" } }, "4": { language: "python", code: { python: " begin\n" } }, "5": { language: "python", code: { python: "mine" } } })).toEqual([2, 4]);
   });
   it("only takes answers that fit", () => {
     const fits = (replies: Parameters<typeof fitsQuestions>[0]) => fitsQuestions(replies, questions);

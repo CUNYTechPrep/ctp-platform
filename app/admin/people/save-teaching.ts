@@ -1,5 +1,4 @@
-import { toast } from "sonner";
-
+import { toast } from "@/components/ui/sonner";
 import type { Teaching } from "@/lib/teaching";
 
 /** Sends a change of what someone teaches, and says how it went. False when the page should stay as it is. */

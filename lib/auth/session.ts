@@ -15,6 +15,7 @@ import { isHiddenByDrop } from "@/lib/cohorts/dropped";
 import { signInHref } from "@/lib/auth/redirect";
 import { withAuth } from "@/lib/auth/runtime";
 import type { AuthInstance } from "@/lib/auth/create-auth";
+import { canRenew } from "@/lib/auth/session-length";
 import type { Db } from "@/lib/auth/store";
 import { ensureProfile, type ProfileRow } from "@/lib/profiles/service";
 
@@ -35,7 +36,7 @@ export type SessionUser = {
   dropped: boolean;
 };
 
-export type CurrentSession = { id: string; user: SessionUser; profile: ProfileRow };
+export type CurrentSession = { id: string; user: SessionUser; profile: ProfileRow; /** Their session can end later now. The layout asks for that (components/ctp/keep-signed-in.tsx). */ renews: boolean };
 
 const SESSION_COOKIES = ["better-auth.session_token", "__Secure-better-auth.session_token"];
 
@@ -44,11 +45,6 @@ function hasSessionCookie(cookieHeader: string | null): boolean {
   return cookieHeader.split(";").some((part) => SESSION_COOKIES.includes(part.split("=")[0]?.trim() ?? ""));
 }
 
-// TODO(auth): getSession() is called without returnHeaders, so a renewed session
-// cookie is never set and users are signed out at the original cookie expiry.
-// Server components cannot set cookies. Fix by refreshing in a route handler or
-// the proxy, which can forward set-cookie.
-
 /**
  * The session for these request headers, or null. Suspended users, and accounts
  * without a role, are treated as signed out. The user's profile is created here if it is
@@ -56,7 +52,8 @@ function hasSessionCookie(cookieHeader: string | null): boolean {
  */
 export async function loadSession(auth: AuthInstance, db: Db, requestHeaders: Headers): Promise<CurrentSession | null> {
   if (!hasSessionCookie(requestHeaders.get("cookie"))) return null;
-  const result = await auth.api.getSession({ headers: requestHeaders });
+  // A page can't set a cookie. So it never moves the end of a session, or the database and the cookie wouldn't agree.
+  const result = await auth.api.getSession({ headers: requestHeaders, query: { disableRefresh: true } });
   if (!result) return null;
   const user = result.user as typeof result.user & { role?: unknown; extraRoles?: unknown; githubLogin?: unknown; status?: unknown };
   if (user.status !== "ACTIVE" || typeof user.role !== "string" || !isRole(user.role)) return null;
@@ -75,7 +72,7 @@ export async function loadSession(auth: AuthInstance, db: Db, requestHeaders: He
     dropped,
   };
   const profile = await ensureProfile(db, sessionUser);
-  return { id: result.session.id, user: sessionUser, profile };
+  return { id: result.session.id, user: sessionUser, profile, renews: !auth.options.session.disableSessionRefresh && canRenew(result.session) };
 }
 
 /** The signed-in user, or null. Memoised per request with cache(). */

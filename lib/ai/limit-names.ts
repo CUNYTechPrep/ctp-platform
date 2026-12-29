@@ -2,7 +2,7 @@
 // code, so the form and its stories can use it.
 
 export const LIMIT_NAMES = {
-  code: "Claude Code",
+  code: "Coding",
   claude: "Claude models, all together",
   claude_month: "Claude models, for the whole month",
   generate: "Text",
@@ -27,7 +27,7 @@ export const warningOf = (part: KeyPart) => (shareOf(part) >= 1 ? "Used up" : sh
 /** The tokens of one request. A longer prompt is refused, and a longer reply stops there. */
 export const TOKEN_NAMES = {
   prompt: "One prompt",
-  reply_code: "A reply in Claude Code",
+  reply_code: "A reply in coding",
   reply_generate: "A reply in text",
   reply_vision: "A reply about an image",
   reply_summarize: "A summary",
