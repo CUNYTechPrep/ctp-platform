@@ -31,7 +31,7 @@ export const Owner: Story = {
     // There's one account, so nothing to pick, and no address says which.
     await expect(canvas.queryByRole("link", { name: "Example partner" })).toBeNull();
     const menu = within(canvas.getAllByRole("navigation", { name: "Your AI account" })[0]!);
-    await expect(menu.getAllByRole("link").map((link) => [link.textContent, link.getAttribute("href")])).toEqual([["Account", "/partner"], ["Fellows and teams", "/partner/fellows"], ["Past usage", "/partner/months"], ["Changes", "/partner/changes"], ["Your teams", "/partner/teams"]]);
+    await expect(menu.getAllByRole("link").map((link) => [link.textContent, link.getAttribute("href")])).toEqual([["Account", "/partner"], ["Fellows and teams", "/partner/fellows"], ["Past usage", "/partner/months"], ["Changes", "/partner/changes"], ["Your models", "/partner/models"], ["Your teams", "/partner/teams"]]);
   },
 };
 

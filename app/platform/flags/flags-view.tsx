@@ -10,11 +10,11 @@ import { rolloutInWords } from "@/lib/experiments/flag-rollout";
 import { count } from "@/lib/platform/feature";
 import type { FlagAccess } from "@/lib/platform/flag-access";
 
-import { AddFlag, FlagControls } from "./flag-controls";
+import { FlagControls } from "./flag-controls";
 
 const WHEN = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 const DAY = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", month: "short", day: "numeric" });
-const PARTS = [{ id: "on", name: "Came out on" }, { id: "off", name: "Came out off" }];
+const PARTS = [{ id: "on", name: "On" }, { id: "off", name: "Off" }];
 const MOVES = 5;
 
 function Flag({ flag, people, counts, allDays, mayChange }: { flag: FlagSeen; mayChange: boolean } & Omit<FlagOverview, "flags">) {
@@ -48,7 +48,7 @@ function Flag({ flag, people, counts, allDays, mayChange }: { flag: FlagSeen; ma
           ["Who gets it", rollout.enabled ? rolloutInWords(rollout) : "Nobody"],
           ...(test ? [["A/B test", `${splitInWords(test.versions)}, until ${DAY.format(test.endsAt)}`]] : version ? [["Version", version]] : []),
           ["Reaches now", `${count(reaches)} of ${count(people)} people`],
-          ["Last changed", WHEN.format(updatedAt)],
+          ["Last changed", updatedAt ? WHEN.format(updatedAt) : "Not yet"],
           ...(counts === "ok" || counts === "sample" ? [["Checked", `${count(checks)} times`]] : []),
         ].map(([name, value]) => (
           <div key={name}>
@@ -58,7 +58,15 @@ function Flag({ flag, people, counts, allDays, mayChange }: { flag: FlagSeen; ma
         ))}
       </dl>
       {test && <p className="text-sm"><Link href="/platform/experiments" className="underline underline-offset-4">See what comes of the test</Link></p>}
-      {counts === "off" || counts === "unavailable" ? <p className="text-muted-foreground">{WHY_NOT[counts]}</p> : checks === 0 ? <p className="text-muted-foreground">Nothing checked it in these days.</p> : <StackedDays parts={PARTS} days={days} markName="Rollout changed" />}
+      {counts === "off" || counts === "unavailable" ? <p className="text-muted-foreground">{WHY_NOT[counts]}</p> : checks === 0 ? <p className="text-muted-foreground">Nothing checked it in these days.</p> : (
+        <section aria-labelledby={`checks-${key}`} className="grid min-w-0 gap-2">
+          <div>
+            <h3 id={`checks-${key}`} className="text-sm font-medium">Checks each day</h3>
+            <p className="text-sm text-muted-foreground">Each time the site checked this flag, and whether the feature was on for that person.</p>
+          </div>
+          <StackedDays parts={PARTS} days={days} markName="Rollout changed" />
+        </section>
+      )}
       {moves.length > 0 && (
         <div>
           <h3 className="text-sm font-medium">Changes</h3>
@@ -85,10 +93,10 @@ const WHO: Record<FlagAccess, string> = {
 export function FlagsView({ overview: { flags, ...rest }, access }: { overview: FlagOverview; access: FlagAccess }) {
   return (
     <>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="max-w-prose text-muted-foreground">{WHO[access]}</p>
-        {access !== "none" && <AddFlag />}
-      </div>
+      <p className="max-w-prose text-muted-foreground">
+        {WHO[access]}
+        {access !== "none" && " A new flag comes in with the PR that uses it."}
+      </p>
       {flags.length === 0 ? <p className="text-muted-foreground">There are no flags yet.</p> : flags.map((flag) => <Flag key={flag.key} flag={flag} mayChange={access === "all" || (access === "unlocked" && !flag.locked)} {...rest} />)}
     </>
   );

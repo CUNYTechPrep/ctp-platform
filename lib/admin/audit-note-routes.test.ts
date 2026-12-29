@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { POST as badges } from "@/app/api/admin/badges/route";
 import { POST as drop } from "@/app/api/admin/cohorts/drop/route";
 import { POST as track } from "@/app/api/admin/cohorts/track/route";
+import { PUT as partnerBackends } from "@/app/api/admin/partner-backends/route";
 import { POST as remove } from "@/app/api/admin/people/remove/route";
 import { POST as roles } from "@/app/api/admin/people/roles/route";
 import { POST as staffAccess } from "@/app/api/admin/people/staff-access/route";
@@ -34,6 +35,8 @@ vi.mock("@/lib/admin/remove-account", async (original) => ({ ...(await original<
 vi.mock("@/lib/admin/roles", async (original) => ({ ...(await original<object>()), changeRoles: did }));
 vi.mock("@/lib/admin/staff-service", async (original) => ({ ...(await original<object>()), changeStaffAccess: did }));
 vi.mock("@/lib/admin/take-off-staff", async (original) => ({ ...(await original<object>()), takeOffStaff: did }));
+vi.mock("@/lib/ai/end-partner-keys", () => ({ endPartnerKeys: async () => {} }));
+vi.mock("@/lib/ai/brought-backends", async (original) => ({ ...(await original<object>()), changeByStaff: did, deleteBroughtOf: async () => {} }));
 vi.mock("@/lib/ai/router-backends", async (original) => ({ ...(await original<object>()), changeBackends: did }));
 vi.mock("@/lib/ai/router-limits", async (original) => ({ ...(await original<object>()), saveKeyLimits: did, savePromptLimit: did, saveRouterLimits: did }));
 vi.mock("@/lib/ai/router-voices", async (original) => ({ ...(await original<object>()), saveRouterVoices: did }));
@@ -57,6 +60,10 @@ const needed: [string, Route, object][] = [
   ["the limits of one key", keyLimits, { routerId: "0000000a", limits: { code: 5 } }],
   ["the prompt limit of one key", promptLimit, { routerId: "0000000a", tokens: 90_000 }],
   ["the limit of a model backend", backends, { backend: "anthropic:main", set: { limit: 5 } }],
+  ["turning off a partner's backend", partnerBackends, { do: "state", short: "acme", on: false }],
+  ["taking a model of a partner away", partnerBackends, { do: "remove_model", short: "acme", model: "sample-small" }],
+  ["the limits of a partner's backend", partnerBackends, { do: "limits", short: "acme", all: 5, key: null }],
+  ["deleting a partner's backend", partnerBackends, { do: "delete", short: "acme" }],
   ["making someone staff", roles, { userId: "u", from: ["MENTOR"], to: ["MENTOR", "STAFF"] }],
   ["staff roles", staffAccess, { userId: "u", from: none, to: { ...none, staffRoles: ["WEB_DEV"] } }],
   ["taking someone off staff", takeOff, { userId: "u", from: ["STAFF"], to: ["MENTOR"], seen: "abc" }],
@@ -68,6 +75,8 @@ const optional: [string, Route, object, string?][] = [
   ["a track", track, { cohortId: "c", term: "FALL", userIds: ["u"], from: "WEB_DEV", to: null }],
   ["another role", roles, { userId: "u", from: ["MENTOR"], to: ["ALUMNI"] }],
   ["the name of a model backend", backends, { backend: "anthropic:main", set: { name: "Main" } }],
+  ["approving the address of a partner's backend", partnerBackends, { do: "approve", short: "acme", host: "llm.example.com" }],
+  ["turning on a partner's backend", partnerBackends, { do: "state", short: "acme", on: true }],
   ["asking what someone loses", takeOff, { userId: "u", from: ["STAFF"], to: ["MENTOR"], seen: null }],
   ["asking what a limit would do", limits, { limits: { code: 5 } }, "?check=1"],
   ["asking what the limit of one key would do", keyLimits, { routerId: "0000000a", limits: { code: 5 } }, "?check=1"],
@@ -75,7 +84,7 @@ const optional: [string, Route, object, string?][] = [
 ];
 
 beforeEach(() => did.mockReset().mockResolvedValue({ ok: true }));
-const got = () => { const last = did.mock.calls.at(-1)!.find((each: unknown) => typeof each === "object" && each !== null && "actorId" in each) as { note?: string; change?: { note?: string } }; return last.note ?? last.change?.note; };
+const got = () => { const last = did.mock.calls.at(-1)!.find((each: unknown) => typeof each === "object" && each !== null && "actorId" in each) as { note?: string; change?: { note?: string }; asked?: { note?: string } }; return last.note ?? last.change?.note ?? last.asked?.note; };
 
 describe("the note", () => {
   it.each(needed)("is needed for %s", async (_, route, body) => {

@@ -90,6 +90,8 @@ async function close(tx: Tx, { actorId, userId, off, now, note }: { actorId: str
   await tx.badge.deleteMany({ where: { userId } });
   await tx.promotionNote.deleteMany({ where: { userId } });
   await tx.standupNote.deleteMany({ where: { userId } });
+  // What they wrote down about a teammate stays, without who wrote it.
+  await tx.standupNote.updateMany({ where: { writtenById: userId }, data: { writtenById: null } });
   await tx.routerKey.updateMany({ where: { userId }, data: { name: null } });
   await endOwners(tx, actorId, { userId: { in: [userId] } });
   await endPartnerCohorts(tx, actorId, [userId]);

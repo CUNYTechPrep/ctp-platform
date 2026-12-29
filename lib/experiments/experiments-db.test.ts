@@ -1,11 +1,15 @@
 // Sticky assignment, one-time exposure and flags against the local Postgres
 // (DATABASE_URL). Rows are removed in afterAll.
 import "dotenv/config";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createNodeClient } from "../db-node";
 import { assignWith, logExposure } from "./assign";
+import type { FlagKey } from "./flag-list";
 import { isFlagEnabled } from "./flags";
 import type { ExperimentDefinition } from "./registry";
+
+const FLAG = vi.hoisted(() => `test_flag_${Math.random().toString(36).slice(2, 10)}` as FlagKey);
+vi.mock("./flag-list", () => ({ isListed: (key: string) => key === FLAG }));
 
 const DATABASE_URL = process.env.DATABASE_URL;
 if (!DATABASE_URL) throw new Error("DATABASE_URL is required for the experiment tests (see .env)");
@@ -13,7 +17,6 @@ if (!DATABASE_URL) throw new Error("DATABASE_URL is required for the experiment 
 const db = createNodeClient(DATABASE_URL);
 const RUN = `t${Date.now()}`;
 const KEY = `test_${RUN}`;
-const FLAG = `test_flag_${RUN}`;
 
 const definition: ExperimentDefinition = {
   key: KEY,
@@ -81,7 +84,7 @@ describe("experiment assignment in the database", () => {
 });
 
 describe("feature flags in the database", () => {
-  it("reads a flag and treats a missing one as off", async () => {
+  it("reads a flag and treats one without a row as off", async () => {
     expect(await isFlagEnabled(db, FLAG, { personId: "p" })).toBe(false);
     await db.featureFlag.create({ data: { key: FLAG, description: "test", enabled: true, roles: ["STAFF"] } });
     expect(await isFlagEnabled(db, FLAG, { personId: "p", roles: ["STAFF"] })).toBe(true);

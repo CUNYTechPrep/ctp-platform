@@ -1,6 +1,6 @@
 ---
 title: Your AI account
-description: See which fellows use the AI account you own and about how much of it is used, and set your own monthly limit.
+description: See how the AI account you own is used, connect a key of your own, and pick the models that fellows can use.
 for: partners
 ---
 
@@ -8,7 +8,7 @@ Open the menu at the top right and choose [Your AI account](/partner). CTP conne
 
 ## What you see
 
-The menu beside the page has four parts, and your teams.
+The menu beside the page has four parts, your models and your teams.
 
 - **Account:** about how much of the monthly limit is used, in steps of 10%. It's worked out once a day, for the days that are over.
 - **Past usage:** about how many tokens the account used each month, in and out. It counts everyone who used the account that month, including people who have left.
@@ -32,10 +32,45 @@ When the limit is reached, everything on your account stops until the 1st, at mi
 
 Each fellow's key has a limit of its own. If those add up to more than your limit, yours is still saved, and spending stops there. Contact CTP then, so they can adjust the limits of the keys. Otherwise a few fellows could use it all up early in the month.
 
+## Connect a key of your own
+
+On [Your models](/partner/models) you can connect an AI key from your own provider, for the fellows on your teams. If the page says **Not connected yet**, CTP can't take keys from partners yet.
+
+1. At your provider, make an ordinary key for this alone, and give it a spending limit there. A key that manages your whole account isn't taken.
+2. Press **Connect an AI key**. Type a name, and a short name that goes in front of each model, like `acme`.
+3. Pick the provider. For an address of your own, pick **Another one** and its format, Anthropic's or OpenAI's.
+4. Paste the key, and press **Check and connect**.
+
+The key goes from your browser straight to CTP's classroom router. This platform never gets it. Afterwards you and CTP only see its last four characters.
+
+With Anthropic, OpenAI and OpenRouter it works right away. CTP looks at any other address before fellows can use it, because their prompts go there.
+
+### Pick the models
+
+Under **Models** is the list your provider gave us. Search it, tick the ones that fellows can use, and press **Save**. If one is missing, type its name under **Add one by name**. You can set a limit for each model, in tokens a month.
+
+If you take a model away, it stops for everyone who uses it. A model you add later isn't on the keys that fellows have. They make a new key for it.
+
+For the newest list, put in the same key again under **Put in another key**.
+
+### Limits
+
+They're in tokens a month, because the platform doesn't know your prices. You can set one for everyone together, and one for each key on each model. CTP can set limits too, and the lower one holds.
+
+### Who can use it
+
+Fellows on a team that CTP linked you to can make a key for it. It's turned off when they leave the team. You see their names and since when they have a key. You see about how much everyone used together when at least five fellows used it that month.
+
+### Change or delete it
+
+To change the key, put in another one. The old one works until the new one is checked. **Delete** removes the key from CTP's router and stops its models for everyone. You can't undo it. Turn the key off at your provider too.
+
+If CTP turned a backend off, you can't delete it or put in a key until CTP turns it on or deletes it. If CTP set limits for one of yours, CTP sets the limits for each new one before you pick its models.
+
 ## Your teams
 
 [Your teams](/partner/teams) has the teams CTP linked you to: what they build, the links to the project and its code, and who's on them now. A name is a link when that person's profile is open to members. If GitHub says it can't find the code, the repo is private, so ask the team. You see a team until its cohort is over. To follow another one, ask CTP.
 
 ## Who can use it
 
-Only CTP adds and removes fellows and teams. If someone shouldn't be on the list, tell CTP.
+CTP adds and removes the fellows and teams on an account it connected to you. If someone shouldn't be on the list, tell CTP.

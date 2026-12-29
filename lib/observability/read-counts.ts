@@ -10,7 +10,7 @@ import { FLAG_KIND, type UsagePoint } from "./usage";
 export type Use = { /** Like 2027-03-01, in UTC. */ day: string; route: string; kind: UsagePoint["kind"]; result: UsagePoint["result"]; count: number };
 /** In milliseconds. Half were faster than `middle`, and 19 of 20 were faster than `slow`. */
 export type Speed = { route: string; kind: UsagePoint["kind"]; count: number; middle: number; slow: number };
-/** How often a flag was checked on one day, and came out on or off. */
+/** How often a flag was checked on one day, and whether the feature was on. */
 export type FlagUse = { day: string; key: string; on: boolean; count: number };
 export type Counts = { state: "ok" | "sample"; uses: Use[]; speeds: Speed[] } | { state: "off" | "unavailable" };
 

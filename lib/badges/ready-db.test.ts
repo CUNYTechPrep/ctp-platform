@@ -28,6 +28,15 @@ const data: Manager = { ...web, staffRoles: ["DATA_SCIENCE"] };
 const list = async (more = {}, manager = web, at = now) => (await listBadgeHolders(db, { manager, now: at, filters: { q: RUN, ready: true, ...more } })).rows.map(({ name }) => name.split(" ")[0]);
 const open = (name: string) => loadBadgeHolder(db, ids[name]!, { manager: web, now, filters: { q: RUN, ready: true } });
 
+async function add(week: number, kind: "CODE" | "ENTRY" | "QUESTIONS", more = {}) {
+  const slug = `w${week}-${kind.toLowerCase()}-${items.length}`;
+  const item = await db.homeworkItem.create({ data: { ...inSemester(COHORT), track: "WEB_DEV", week, position: items.length, slug, kind, sheetHeading: slug, ...more, versions: { create: { number: 1, title: slug, prompt: "Say it", contentHash: slug, publishedAt: day(week, -48) } } }, include: { versions: true } });
+  items.push({ id: item.id, week, kind, interviewPrep: item.interviewPrep, versionId: item.versions[0]!.id });
+  return item.id;
+}
+/** For one test only. */
+const takeAway = (id: string) => db.homeworkItem.delete({ where: { id } }).then(() => void items.pop());
+
 const turnIn = (name: string, wanted: (item: (typeof items)[number]) => boolean, late: (item: (typeof items)[number]) => boolean = () => false) =>
   db.submission.createMany({ data: items.filter(wanted).map((item) => ({ userId: ids[name]!, itemId: item.id, versionId: item.versionId, status: "SUBMITTED" as const, submittedAt: day(item.week + 1, late(item) ? 0.5 : -1) })) });
 const move = (name: string, from: 1 | 2, to: 1 | 2) => changeBadge(db, { actorId: ids.Teacher!, userId: ids[name]!, change: { kind: "LEVEL", from, to } });
@@ -46,11 +55,6 @@ beforeAll(async () => {
   for (const name of ["Ana", "Bo", "Cy", "Dee", "Eli"]) await make(name, name === "Cy" ? tuesday : friday);
   await make("Teacher", null, { ...teaches("INSTRUCTOR"), role: "MENTOR" });
   await db.sectionMember.create({ data: { sectionId: friday, githubLogin: `teacher-${RUN}`, role: "INSTRUCTOR", userId: ids.Teacher! } });
-  const add = async (week: number, kind: "CODE" | "ENTRY", more = {}) => {
-    const slug = `w${week}-${kind.toLowerCase()}-${items.length}`;
-    const item = await db.homeworkItem.create({ data: { ...inSemester(COHORT), track: "WEB_DEV", week, position: items.length, slug, kind, sheetHeading: slug, ...more, versions: { create: { number: 1, title: slug, prompt: "Say it", contentHash: slug, publishedAt: day(week, -48) } } }, include: { versions: true } });
-    items.push({ id: item.id, week, kind, interviewPrep: item.interviewPrep, versionId: item.versions[0]!.id });
-  };
   for (const week of [1, 2, 3, 4, 5]) for (const kind of ["CODE", "ENTRY"] as const) await add(week, kind);
   // Nobody here has interview prep.
   await add(3, "CODE", { interviewPrep: true });
@@ -80,6 +84,25 @@ it("has who's done with everything, for the reader's own fellows", async () => {
   expect(await list({}, data)).toEqual([]);
   const teacher = (await loadManager(db, ids.Teacher!, now))!;
   expect((await listBadgeHolders(db, { manager: teacher, taught: true, now, filters: { q: RUN, ready: true } })).rows.map(({ id }) => id)).toEqual([ids.Ana, ids.Bo, ids.Cy]);
+});
+
+it("has an entry that opens after other homework, for who turned that in", async () => {
+  const missing = { ready: false, missing: true };
+  expect(await list(missing)).toEqual([]);
+  const later = await add(2, "ENTRY", { opensAfterId: items.find(({ week, kind }) => week === 2 && kind === "CODE")!.id });
+  // Eli didn't turn in what it opens after, so it isn't there for them.
+  expect(await list(missing)).toEqual(["Ana", "Bo", "Cy", "Dee"]);
+  expect(await list()).toEqual([]);
+  await takeAway(later);
+});
+
+it("counts a quiz as missing once it's closed, before the rest of its week is due", async () => {
+  const quiz = await add(5, "QUESTIONS", { quiz: true });
+  expect(await list()).toEqual(["Ana", "Bo", "Cy"]);
+  // Only in the Friday section.
+  await db.quizClosing.create({ data: { itemId: quiz, sectionId: friday, closedAt: day(5, 0.5) } });
+  expect(await list()).toEqual(["Cy"]);
+  await takeAway(quiz);
 });
 
 it("takes an excuse for what's missing or late, once someone says yes", async () => {

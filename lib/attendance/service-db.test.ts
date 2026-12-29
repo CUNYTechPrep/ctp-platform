@@ -166,6 +166,83 @@ it("lets a fellow ask afterwards, and a yes counts at once", async () => {
   expect((await markOf("Bo")).ask).toMatchObject({ status: "APPROVED", reason: "" });
 });
 
+it("closes a request that no longer counts once the class is confirmed again", async () => {
+  await markAll();
+  for (const name of ["Ana", "Bo", "Cy"]) {
+    await change({ do: "mark", userId: ids[name]!, state: "ABSENT" });
+    await change({ do: "excuse", userId: ids[name]!, excused: name === "Cy", reason: "A private reason" });
+  }
+  await change({ do: "confirm" });
+  const ask = async (name: string, reason: string | null) => askAboutClass(db, { userId: ids[name]!, place: await placeOf(name) }, classes["friday 3"]!, reason, now);
+  for (const name of ["Ana", "Bo"]) expect(await ask(name, "I was there, at the back")).toBe("asked");
+  const at = (await markOf("Bo")).ask!.at;
+  await change({ do: "open-again" });
+  // They can take it back while someone changes the marks, and can't ask then.
+  expect([await ask("Ana", null), await ask("Ana", "Once more")]).toEqual(["taken-back", "missing"]);
+  for (const name of ["Bo", "Cy"]) await change({ do: "mark", userId: ids[name]!, state: "HERE" });
+  expect(await change({ do: "answer", userId: ids.Bo!, approve: true, askedAt: at })).toMatchObject({ ok: false, status: 409 });
+  await change({ do: "confirm" });
+  for (const name of ["Bo", "Cy"]) expect(await markOf(name)).toMatchObject({ state: "HERE", excused: null, reason: "", cameraExcused: null, ask: null });
+  expect(await db.attendanceMark.findMany({ where: { userId: { in: [ids.Bo!, ids.Cy!] } }, select: { askReason: true, askedAt: true } })).toEqual([{ askReason: "", askedAt: null }, { askReason: "", askedAt: null }]);
+  expect(await change({ do: "answer", userId: ids.Bo!, approve: true, askedAt: at })).toMatchObject({ ok: false, status: 409 });
+  expect(await db.auditLog.count({ where: { targetId: ids.Bo!, action: { startsWith: "attendance." } } })).toBe(0);
+  expect(await askedIn(db, await viewer("Ta"))).toBe(0);
+});
+
+it("answers a request only once", async () => {
+  await markAll();
+  await change({ do: "mark", userId: ids.Bo!, state: "ABSENT" });
+  await change({ do: "excuse", userId: ids.Bo!, excused: false });
+  await change({ do: "confirm" });
+  await askAboutClass(db, { userId: ids.Bo!, place: await placeOf("Bo") }, classes["friday 3"]!, "A reason", now);
+  const at = (await markOf("Bo")).ask!.at;
+  expect(await change({ do: "answer", userId: ids.Bo!, approve: false, askedAt: at })).toMatchObject({ ok: true });
+  expect(await change({ do: "answer", userId: ids.Bo!, approve: true, askedAt: at }, { by: "Teacher" })).toMatchObject({ ok: false, status: 409 });
+  // Excused by hand after all, so what they wrote goes away too.
+  await change({ do: "excuse", userId: ids.Bo!, excused: true });
+  expect((await markOf("Bo")).ask).toMatchObject({ status: "APPROVED", reason: "" });
+});
+
+it("goes on for a fellow who changes sections", async () => {
+  const move = (section: string) => db.sectionMember.updateMany({ where: { userId: ids.Bo! }, data: { sectionId: sections[section]! } });
+  const outcomes = async () => (await loadOutcomes(db, [ids.Bo!], await placeOf("Bo"))).get(ids.Bo!) ?? [];
+  const seen = async () => (await loadOwnClasses(db, ids.Bo!, await placeOf("Bo"))).flatMap(({ week, outcome }) => (outcome ? [{ week, outcome }] : []));
+  try {
+    for (const week of [2, 3]) {
+      for (const name of ["Ana", "Cy"]) await change({ do: "mark", userId: ids[name]!, state: "HERE" }, { week });
+      await change({ do: "mark", userId: ids.Bo!, state: "ABSENT" }, { week });
+    }
+    // Someone picked for Week 3 before they moved, and nobody did for Week 2.
+    await change({ do: "excuse", userId: ids.Bo!, excused: false });
+    await move("tuesday");
+    for (const week of [2, 3]) expect(await change({ do: "confirm" }, { week })).toMatchObject({ ok: true });
+    expect(await outcomes()).toEqual([{ week: 3, outcome: "unexcused" }]);
+    expect(await seen()).toEqual(await outcomes());
+
+    const place = await placeOf("Bo");
+    expect(await askAboutClass(db, { userId: ids.Bo!, place }, classes["friday 2"]!, "Nothing to ask about", now)).toBe("settled");
+    expect(await askAboutClass(db, { userId: ids.Bo!, place }, classes["friday 3"]!, "I was at the doctor", now)).toBe("asked");
+    expect([await askedIn(db, await viewer("Ta")), await askedIn(db, await viewer("Teacher")), await askedIn(db, await viewer("Other"))]).toEqual([1, 1, 0]);
+    expect((await listClasses(db, { id: sections.friday!, name: "friday", slug: "friday", ...place }, await viewer("Ta"))).find(({ week }) => week === 3)).toMatchObject({ asked: 1 });
+    const sheet = (await loadClass(db, await viewer("Ta"), classes["friday 3"]!, now))!;
+    expect(sheet.people.map(({ userId }) => userId)).not.toContain(ids.Bo);
+    expect(sheet.moved).toMatchObject([{ userId: ids.Bo, mark: { ask: { status: "ASKED", reason: "I was at the doctor" } } }]);
+    // Only the answer: their mark in this class stays as it is.
+    expect(await change({ do: "excuse", userId: ids.Bo!, excused: true })).toMatchObject({ ok: false, status: 409 });
+
+    // Week 3 in their new section counts over the one before they moved, on both pages.
+    await change({ do: "mark", userId: ids.Bo!, state: "LATE" }, { by: "Other", section: "tuesday" });
+    expect(await change({ do: "confirm" }, { by: "Other", section: "tuesday" })).toMatchObject({ ok: true });
+    expect(await outcomes()).toEqual([{ week: 3, outcome: "late" }]);
+    expect(await seen()).toEqual(await outcomes());
+
+    expect(await change({ do: "answer", userId: ids.Bo!, approve: true, askedAt: sheet.moved[0]!.mark.ask!.at })).toMatchObject({ ok: true, sheet: { moved: [] } });
+    expect(await askedIn(db, await viewer("Ta"))).toBe(0);
+  } finally {
+    await move("friday");
+  }
+});
+
 it("keeps a class with marks when a new file leaves it out", async () => {
   await change({ do: "mark", userId: ids.Ana!, state: "HERE" });
   const file = (weeks: { week: number; inPerson?: boolean }[]) => ({ semester: `${COHORT}-spring`, sections: [{ name: "friday", slug: "friday", track: "web-dev" as const, classes: weeks.map((one) => ({ ...one, startsAt: day(one.week).toISOString() })), members: ["Ana", "Bo", "Cy", "Ta"].map((name) => ({ github: login(name), role: name === "Ta" ? ("TA" as const) : ("FELLOW" as const) })) }] });
