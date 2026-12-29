@@ -45,6 +45,7 @@ import { checkSolutions } from "../scripts/homework/check-solutions";
 import { importProblems } from "../lib/homework/import";
 import { parseProblems } from "../lib/homework/problem-files";
 import { publishVersion } from "../lib/homework/publish";
+import { FAKE_CLASS_TEXTS } from "../lib/dev-data/fake-class-texts";
 import { saveSections } from "../lib/homework/sections";
 import type { Claims } from "../lib/homework/entry";
 import { canBeShared } from "../lib/homework/share-state";
@@ -585,6 +586,7 @@ async function seedHomework(): Promise<number> {
 
   await seedSubmissions(maya, madeUp);
   await seedAttendance(madeUp);
+  await seedClassTexts();
   await seedVoice();
   return result.problems.length;
 }
@@ -726,6 +728,18 @@ async function seedAttendance(madeUp: string[]): Promise<void> {
     const ahead = members.slice(-1).map(({ userId }) => ({ classSessionId, userId: userId!, excused: true, reason: "A trip that was planned before the semester." }));
     await db.attendanceMark.createMany({ data: week === 3 ? ahead : marks });
     if (week === 1) await db.classSession.update({ where: { id: classSessionId }, data: { confirmedAt: new Date(startsAt.getTime() + 2 * 60 * 60 * 1000) } });
+  }
+}
+
+/** Made-up weeks of the syllabus and a homework guide, for the web dev sections. What someone wrote or changed by hand stays. */
+async function seedClassTexts(): Promise<void> {
+  const { id: semesterId } = await db.semester.findUniqueOrThrow({ where: { slug: HOMEWORK_SEMESTER_SLUG }, select: { id: true } });
+  const sections = await db.section.findMany({ where: { semesterId, track: "WEB_DEV" }, select: { id: true, slug: true } });
+  for (const { sections: own = {}, kind, week, ...text } of FAKE_CLASS_TEXTS) {
+    const key = { semesterId, track: "WEB_DEV" as const, kind, week };
+    if (await db.classText.findUnique({ where: { semesterId_track_kind_week: key }, select: { id: true } })) continue;
+    const forSections = sections.flatMap(({ id: sectionId, slug }) => (own[slug] ? [{ sectionId, ...own[slug] }] : []));
+    await db.classText.create({ data: { ...key, ...text, sections: { create: forSections } } });
   }
 }
 
