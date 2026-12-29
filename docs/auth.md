@@ -306,18 +306,18 @@ It can't be on for a deployed Worker. `localSignInOn` in
 
 The page-error gate checks the 404 in every build.
 
-### On staging, for fellows
+### On staging
 
-So fellows can build and test what staff see, a fellow who's signed in to staging can be one of the same made-up people for 8 hours, an Admin and an instructor
-included. The link is on their dashboard, and `/staging/people` has the list.
+To build and test what someone else sees, whoever signed in to staging with GitHub can be one of the same made-up people for 8 hours, an Admin and an instructor
+included ([ADR](adr/2026-12-29-made-up-people-for-everyone.md)). The link is on their dashboard, and `/staging/people` has the list.
 
 - **Nobody real is in there.** Staging's own database has the names and emails of whoever signed in to try it. So the whole request of a made-up person goes to a second
   database, `<name>_samples`, with only the seed's people. The switch is in `readRuntimeEnv()` and `withDb()`, so no page has to think of it
 - **Nothing goes out.** Their settings are a short list in `samplesEnv` (`lib/staging/samples.ts`): no email, Slack, router, AI, GitHub or file storage. A new setting isn't in it
   until someone adds it, so think about who it reaches first
-- **Only fellows.** The route checks their own session each time they pick someone. Their own session stays as it was, and **Be yourself again** or signing out brings it back
+- **Only who signed in with GitHub**, staff included (`mayBeSample`). EPL partners use an email link, so they can't, and neither can a dropped fellow. The route checks their own session each time they pick someone. Their own session stays as it was, and **Be yourself again** or signing out brings it back
 - **Never on production.** `samplesOn` needs the name of the staging Worker, its address, and `SAMPLE_PEOPLE`, which is in `wrangler.jsonc` for staging alone. A test checks that
-- Fellows share this copy, so one can see what another typed. The deploy to staging migrates it and seeds it again (`pnpm db:samples`)
+- Everyone shares this copy, so one can see what another typed. The deploy to staging migrates it and seeds it again (`pnpm db:samples`)
 - Never read settings from `cloudflare:workers` or `process.env` yourself, and don't keep an answer in memory for the next request without saying whose settings it came from
 
 ## Where signing in ends

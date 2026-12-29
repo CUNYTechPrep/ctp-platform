@@ -9,7 +9,7 @@ import { signInOnStaging } from "../auth/local-sign-in";
 import { createMemoryStore } from "../auth/rate-limit";
 import { createNodeClient } from "../db-node";
 import type { RuntimeEnv } from "../env";
-import { asSample, forThisRequest, fromSample, isSample, KEPT_AS, SAMPLE_HOURS, samplesEnv, samplesOn, samplesUrl } from "./samples";
+import { asSample, forThisRequest, fromSample, isSample, KEPT_AS, mayBeSample, SAMPLE_HOURS, samplesEnv, samplesOn, samplesUrl } from "./samples";
 
 const NEON = "postgresql://user:made-up@ep-made-up-pooler.us-east-2.aws.neon.tech/ctp?sslmode=require";
 const STAGING: RuntimeEnv = { WORKER_NAME: "ctp-platform-staging", SAMPLE_PEOPLE: "1", BETTER_AUTH_URL: "https://ctp-platform-staging.example.workers.dev", BETTER_AUTH_SECRET: "only-for-this-test-only-for-this-test", DATABASE_URL: NEON };
@@ -29,6 +29,18 @@ describe("being a made-up person", () => {
     expect(asSample(page(`${MINE}; ${THEIRS}`), env)).toBeNull();
     expect(await signInOnStaging(env, "carlos.benitez@example.com")).toBeNull();
     expect(await forThisRequest(env)).toBe(env);
+  });
+
+  it.each<[string, Parameters<typeof mayBeSample>[0], boolean]>([
+    ["a fellow", { roles: ["FELLOW"], githubLogin: "made-up", dropped: false }, true],
+    ["staff", { roles: ["STAFF"], githubLogin: "made-up", dropped: false }, true],
+    ["a TA who used GitHub", { roles: ["TA"], githubLogin: "made-up", dropped: false }, true],
+    ["a mentor who only used an email link", { roles: ["MENTOR"], githubLogin: null, dropped: false }, false],
+    ["an EPL partner", { roles: ["EPL_PARTNER"], githubLogin: null, dropped: false }, false],
+    ["an EPL partner with a login from before", { roles: ["EPL_PARTNER"], githubLogin: "made-up", dropped: false }, false],
+    ["a dropped fellow", { roles: ["FELLOW"], githubLogin: "made-up", dropped: true }, false],
+  ])("goes by how they signed in: %s", (_who, user, may) => {
+    expect(mayBeSample(user)).toBe(may);
   });
 
   it("is in the settings of staging alone", () => {

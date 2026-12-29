@@ -1,6 +1,6 @@
 # Fellows can be made-up people on staging, with a database of their own
 
-- **Status:** Accepted
+- **Status:** Superseded by [Whoever signs in to staging with GitHub can be a made-up person](2026-12-29-made-up-people-for-everyone.md)
 - **Date:** 2026-12-29
 
 ## Context
