@@ -15,6 +15,8 @@ export async function endPartnerKeys(db: Db, actorId: string): Promise<void> {
     if (!done) logError("router.partner_keys.not_stopped");
     else if (done.stopped > 0) forgetRouter();
   } catch {
+    // Some of them can be off by then.
+    forgetRouter();
     logError("router.partner_keys.not_stopped");
   }
 }

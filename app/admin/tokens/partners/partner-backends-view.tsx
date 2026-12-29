@@ -47,10 +47,10 @@ function Backend({ backend }: { backend: StaffBackend }) {
         )}
         <div className="flex flex-wrap gap-2">
           {status === "needs_approval" && <AskChange name={name} title={`Approve ${host}?`} body={`Whatever fellows write to these models goes to ${host}. Only approve it when you know whose it is.`} doIt="Approve" doing="Approving..." done={`${host} is approved`} why="optional" quiet button change={{ do: "approve", short, host }} />}
-          {status !== "deleting" && <SetLimits short={short} name={name} all={limit} each={keyLimit} />}
+          {status !== "deleting" && <SetLimits short={short} name={name} all={limit} each={keyLimit} waits={waits} />}
           {status === "off" && <AskChange name={name} title={`Turn ${name} on?`} body="Every key for it works again, up to its limits." doIt="Turn on" doing="Turning it on..." done={`${name} is on`} why="optional" quiet button change={{ do: "state", short, on: true }} />}
           {status !== "off" && status !== "deleting" && <AskChange name={name} title={`Turn ${name} off?`} body={`${count(keys, "key")} for it ${keys === 1 ? "stops" : "stop"} working at once. You can turn it on again, and the partner can't.`} doIt="Turn off" doing="Turning it off..." done={`${name} is off`} why="needed" button change={{ do: "state", short, on: false }} />}
-          {(ownerLeft || status === "off") && <AskChange name={name} title={`Delete ${name}?`} body="Its key is deleted from the router, and its models stop for everyone. You can't undo this." doIt="Delete" doing="Deleting..." done={`${name} is deleted`} why="needed" button change={{ do: "delete", short }} />}
+          {(ownerLeft || status === "off" || status === "deleting") && <AskChange name={name} title={`Delete ${name}?`} body="Its key is deleted from the router, and its models stop for everyone. You can't undo this." doIt="Delete" doing="Deleting..." done={`${name} is deleted`} why="needed" button change={{ do: "delete", short }} />}
         </div>
       </CardContent>
     </Card>

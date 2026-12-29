@@ -164,12 +164,9 @@ export async function createPartnerKey(db: Db, { maker, stopper, readAll, readUs
       first: async (tx) => {
         const why = (await still(tx)) ?? (await notNow(tx, owner, seen, now));
         if (why) return why;
-        if (team) {
-          const full = await whyNoMoreForTeam(tx, { teamId: team.id, environment: team.environment }, backend.id, use, now);
-          return full ? no(409, full) : null;
-        }
-        // Another request can have made and lost one since we looked.
-        return (await rowsOf(tx, userId, backend.id)).filter(({ addedAt }) => addedAt >= monthStart(now)).length >= MOST_A_MONTH ? no(409, TOO_MANY) : null;
+        // Another request can have made one since we looked, or made and lost one.
+        const full = team ? await whyNoMoreForTeam(tx, { teamId: team.id, environment: team.environment }, backend.id, use, now) : whyNoMore(await rowsOf(tx, userId, backend.id), use, now);
+        return full ? no(409, full) : null;
       },
       own: {
         name,

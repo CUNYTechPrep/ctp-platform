@@ -60,10 +60,12 @@ export function answerBrought(request, response, { path, searchParams, body, key
     const { format, address, key, test_model: test } = JSON.parse(body);
     if (!MODELS[format] || !/^https:\/\/[^?#]+$/.test(address ?? "") || typeof key !== "string") return refuse(400, "Send format, address and key.");
     if (KNOWN[address] && KNOWN[address] !== format) return refuse(400, `For this address, use the format ${KNOWN[address]}`);
+    let one = kept.find(({ short }) => short === ticket.short);
+    // Something can have changed since they got the ticket.
+    if (ticket.action === "create" ? one : !one || one.deleted || one.owner !== ticket.owner) return refuse(409, "This backend changed since you opened the page. Reload it.");
     // The way to see what a refused key looks like.
     if (/wrong/i.test(key)) return refuse(422, "The provider doesn't take this key.", "key_refused");
     tickets.delete(id);
-    let one = kept.find(({ short }) => short === ticket.short);
     const isNew = !one;
     if (isNew) kept.push((one = { short: ticket.short, name: ticket.name, owner: ticket.owner, owner_kind: ticket.owner_kind, offers: [], limit: null, owner_limit: null, key_limit: 5_000_000, owner_key_limit: null, used: 0 }));
     const same = one.address === address;

@@ -24,8 +24,8 @@ export async function POST(request: Request) {
     const [env, asked] = [await readRuntimeEnv(), { actorId, now: new Date(), ...who }];
     const router = routerWith(env, "CLASSROOM_ROUTER_PAUSE_TOKEN");
     const result = drop ? await dropFellow(db, { router, readUse: () => readCodeUse(env) }, asked) : await undoDrop(db, router, asked);
-    // Someone can be off their team since the drop paused their keys.
-    if (result.ok && !drop) await endPartnerKeys(db, actorId);
+    // A drop takes them off that cohort's teams, also when they keep their other keys. And someone can be off their team since the drop paused theirs.
+    if (result.ok) await endPartnerKeys(db, actorId);
     // Some keys can be paused, also when it stopped halfway.
     forgetRouter();
     return result.ok ? jsonResponse(result) : errorResponse(result.status, CODES[result.status], result.message);

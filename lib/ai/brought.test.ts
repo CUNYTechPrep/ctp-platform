@@ -9,6 +9,8 @@ describe("a partner's models", () => {
     expect(nameForModel("one/sample", ["sample"])).toBe("sample-2");
     expect(nameForModel("one/sample", ["sample", "sample-2"])).toBe("sample-3");
     expect(nameForModel("@cf/", [])).toBe("model");
+    // A name that starts like a key isn't taken.
+    for (const model of ["vendor/sk-sample", "vendor/sk-sk-_sample"]) expect(offersSchema.safeParse([{ name: nameForModel(model, []), model, limit: null }]).success).toBe(true);
     const long = nameForModel("x".repeat(150), ["x".repeat(40)]);
     expect(long).toHaveLength(38);
     expect(isBroughtModel(`acme/${long}`)).toBe(true);
