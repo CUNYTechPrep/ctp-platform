@@ -43,18 +43,21 @@ Whoever signs in by email also types a code from an authenticator app (TOTP), ev
 Better Auth's plugin: [the record](adr/2026-12-29-codes-for-email-sign-ins.md).
 
 - **A link alone opens nothing.** The session it makes has `needsCode`. `loadSession()` and Better Auth's `/get-session` answer as if nobody is signed in, and Better Auth's other paths
-  answer 403 `code_needed`, apart from the ways in and signing out. It ends after 15 minutes. Links from the sign-in page and from an invitation go the same way
+  answer 403 `code_needed`, apart from the ways in and signing out. It ends after 15 minutes (`CODE_MINUTES`), for someone who connects an app too, and nothing makes it longer. The page says until when, and then goes to the sign-in
+  page with `code_time_over`. `signInEnded()` says so only for a cookie that we signed. Links from the sign-in page and from an invitation go the same way
 - **`needsCode` is true unless something says otherwise.** Only a GitHub sign-in and the made-up people say so. Never read a session row yourself: ask `loadSession()`
 - **`/sign-in/code`** shows a QR code the first time, and a box for the code every time (`lib/auth/authenticator.ts`). A right code opens the session for the usual week, and that's
   when `core.user.signed_in` is recorded. Accepting an invitation still happens at the link
-- **The secret belongs to one session until it's confirmed.** Another session gets a new one, so nobody who saw an earlier QR code can make someone's codes
+- **The secret belongs to one session until it's confirmed.** Another session gets a new one, so nobody who saw an earlier QR code can make someone's codes.
+  The page then says to delete the old entry in the app (`startedBefore`)
 - **Whoever has signed in with GitHub sets the app up first.** Instructors, TAs, mentors and alumni can use both ways (`canUseBoth`). Once a GitHub account is linked, their email link
   opens nothing until an app is connected, and it can't be connected from the link (`needsAppFirst`). They do it on `/me/authenticator` while they're signed in
   (`POST /api/me/authenticator`). The sign-in page says so only after a link was opened, never when one is asked for. GitHub sign-ins ask for no code
 - **A new GitHub account isn't added to someone who has an app,** also when the email address is the same. An Admin resets the app first
 - **Codes** are 6 digits, for 30 seconds, and the ones just before and after count too. None works twice, and none from before the last one used
-- **Ten backup codes,** shown once, and each works once. There's no button for new ones: a reset gives them
-- **Wrong codes:** after five in a row there's a wait of 15 minutes, then 30, and twice as long each time up to a day. A right code or a reset ends it. It's counted per person in the
+- **Ten backup codes,** shown once, and each works once. Leaving the page asks first, and printing it prints only them. There's no button for new ones: a reset gives them
+- **Wrong codes:** after five in a row there's a wait of 15 minutes, then 30, and twice as long each time up to a day. A right code or a reset ends it. The wait mostly outlasts the sign-in, so the page says to ask for a new link, and its box is off. A code with digits missing isn't counted, because it can't be right.
+  The answer says only which kind of code was wrong. It's counted per person in the
   database, one try after the other
 - **What we keep** (`authenticators`, `backup_codes`): the secret, encrypted for that person with a key made from `BETTER_AUTH_SECRET`, and an HMAC of each backup code. A new
   `BETTER_AUTH_SECRET` makes them unreadable, so then every app has to be reset
@@ -409,7 +412,7 @@ other roles.
   in the `verifications` table in plain text (Better Auth's default `storeToken:
   "plain"`), until they are used or expire. Switching to `storeToken: "hashed"`
   is a follow-up.
-- **The link in the email** opens `/sign-in/confirm`, a page with a Finish signing in button, because mail
+- **The link in the email** opens `/sign-in/confirm`, a page with a Continue button, because mail
   systems open links to check them and Better Auth's own address uses a link up when it's
   opened. The button sends a form to `POST /api/sign-in-link`, which asks Better Auth
   (`lib/auth/sign-in-link.ts`). A mail system that also presses buttons would still use it up.
