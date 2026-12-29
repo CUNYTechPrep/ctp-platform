@@ -174,6 +174,7 @@ component with fixture data:
 | `app/me/team`, `app/me/teams` | `team-view.tsx`, `board-view.tsx`, `recap/recap-view.tsx` | `pages/teams-progress` |
 | `app/me/team/roles` | `roles-view.tsx`, `pick-role.tsx` | `pages/team-roles` |
 | `app/me/team/roles/[role]`, `app/me/teams/work` | `role-badge-view.tsx`, `work-view.tsx` | `pages/team-goals` |
+| `app/teaching/projects`, `app/homework/week/[week]/[slug]` for a pitch | `projects-view.tsx`, `picks/[id]/picks-view.tsx`, `components/pitches/pitch-and-vote.tsx` | `pages/project-pitches` |
 | `app/projects/[id]` | `app/projects/[id]/project-view.tsx` | `pages/project` |
 | `app/people/[id]` | `app/people/[id]/profile-view.tsx` | `pages/public-profile` |
 | `app/people/[id]/private` | `app/people/[id]/private/private-view.tsx` | `pages/private-page` |
