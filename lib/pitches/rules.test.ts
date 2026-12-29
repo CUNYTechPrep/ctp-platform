@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { asksForProject, creditNeedsProject, creditOrder, datesOf, fromColumns, isOpen, MAX, pitchSchema, ranked, startWith, toColumns, voteProblem, voteSchema, type Picked } from "./rules";
+import { asksForProject, creditNeedsProject, creditOrder, datesInWords, datesOf, fromColumns, isOpen, MAX, pitchSchema, ranked, startWith, toColumns, voteProblem, voteSchema, type Picked } from "./rules";
 
 const pitch = { title: " Lost umbrellas ", problem: "They get lost.", audience: "Commuters", canDo: ["Report one", "Find one", "Give one away"], solo: false, lookingFor: "Two people" };
 const problems = (input: object) => (pitchSchema.safeParse(input).error?.issues ?? []).map(({ path, message }) => `${path.join(".")}: ${message}`);
@@ -91,6 +91,18 @@ it("closes at the section's own dates, or else with the next class", () => {
   expect(isOpen(a, new Date(a.getTime() - 1))).toBe(true);
   expect(isOpen(a, a)).toBe(false);
   expect(isOpen(null, b)).toBe(true);
+});
+
+it("says both dates, in New York time", () => {
+  const [pitches, votes] = [new Date("2027-02-05T22:00:00Z"), new Date("2027-02-07T22:00:00Z")];
+  const on = (now: string, dates = { pitches, votes } as Parameters<typeof datesInWords>[0]) => datesInWords(dates, new Date(now));
+  expect(on("2027-02-03T15:00:00Z")).toBe("Pitches close Friday at 5:00 PM. Votes close Sunday at 5:00 PM.");
+  // A day on its own could be another week's.
+  expect(on("2027-01-20T15:00:00Z")).toBe("Pitches close Friday, February 5 at 5:00 PM. Votes close Sunday, February 7 at 5:00 PM.");
+  expect(on("2027-02-05T22:00:00Z")).toBe("Pitches closed Friday, February 5 at 5:00 PM. Votes close Sunday at 5:00 PM.");
+  expect(on("2027-02-07T22:00:00Z")).toBe("Pitches closed Friday, February 5 at 5:00 PM. Votes closed Sunday, February 7 at 5:00 PM.");
+  expect(on("2027-02-03T15:00:00Z", { pitches: votes, votes })).toBe("Pitches and votes close Sunday at 5:00 PM.");
+  expect(on("2027-02-03T15:00:00Z", { pitches: null, votes: null })).toBe("Pitches and votes close when the next class starts, which has no date yet.");
 });
 
 it("puts whoever needs class credit first, and whoever doesn't last", () => {

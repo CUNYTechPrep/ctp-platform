@@ -6,6 +6,7 @@ import { ProgressBadge } from "@/components/homework/progress-badge";
 import type { HomeworkWeek, Progress } from "@/lib/homework/fellow";
 import type { HomeworkKindName } from "@/lib/homework/problem-files";
 import { formatClassTime } from "@/lib/homework/weeks";
+import { datesInWords } from "@/lib/pitches/rules";
 
 /** What each kind of homework is called, with its icon. */
 export const KIND: Record<HomeworkKindName, { label: string; icon: typeof Braces }> = {
@@ -37,7 +38,7 @@ export function HowItSaves({ items }: Pick<HomeworkWeek, "items">) {
 }
 
 /** The things to do in one week, each a link to its page. A stop fills in once it's turned in or excused. */
-export function WeekItems({ week, showProgress = true, inSection = "" }: { week: HomeworkWeek; showProgress?: boolean; /** For staff, the section they picked. */ inSection?: string }) {
+export function WeekItems({ week, showProgress = true, inSection = "", now = new Date() }: { week: HomeworkWeek; now?: Date; showProgress?: boolean; /** For staff, the section they picked. */ inSection?: string }) {
   return (
     <RouteList>
       {week.items.map((item) => {
@@ -53,7 +54,7 @@ export function WeekItems({ week, showProgress = true, inSection = "" }: { week:
               <AppLink href={`/homework/week/${week.week}/${item.slug}${inSection}`} className="font-medium after:absolute after:inset-0 hover:underline hover:underline-offset-4">
                 {item.title}
               </AppLink>
-              {item.ownDue && <p className="text-sm text-muted-foreground">Due {formatClassTime(item.ownDue)}</p>}
+              {item.closes && <p className="text-sm text-muted-foreground">{datesInWords(item.closes, now)}</p>}
               {item.shared && (
                 <p className="flex items-center gap-1.5 text-sm">
                   <Flag className="size-3.5 text-primary" aria-hidden="true" /> Picked to share in class
