@@ -29,6 +29,8 @@ describe("every admin page and route asks for a permission", () => {
     "app/admin/homework/page.tsx": /semestersToPlan\(db, viewer, now\);\s+if \(semesters\.length === 0\) notFound\(\)/,
     "app/admin/homework/[id]/page.tsx": /withHomeworkReader\([\s\S]*loadVersionPreview\(db, viewer, id/,
     "app/api/admin/homework/import/route.ts": /timingSafeEqual\(digest\(given\), digest\(token\)\)\) return errorResponse\(401/,
+    // Fellows too, for every flag that isn't locked.
+    "app/api/admin/flags/route.ts": /POST[\s\S]*withFlagChanger\(request, [\s\S]*addFlag\(db, by, [\s\S]*PUT[\s\S]*withFlagChanger\(request, [\s\S]*changeFlag\(db, by, /,
     // The staff of a track, and its instructors for what they teach now.
     "app/api/admin/badges/route.ts": /withManager\(request, [\s\S]*badgeRefusal\(db, manager, /,
     "app/api/admin/teams/route.ts": /withManager\(request, [\s\S]*saveTeam\(/,

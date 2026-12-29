@@ -8,6 +8,8 @@ import { DASHBOARD_DAYS, type DashboardDays } from "@/lib/platform/days";
 
 export const PLATFORM = "/platform";
 export type ViewLink = { slug: string; name: string };
+/** A page of the platform itself, so no file in dashboards/ can have this name. */
+export const FLAGS: ViewLink = { slug: "flags", name: "Feature flags" };
 const withDays = (url: string, days: DashboardDays) => (days === DASHBOARD_DAYS[0] ? url : `${url}?days=${days}`);
 
 /** The general page or a feature's view, with the menu of the others. */
@@ -17,7 +19,7 @@ export function PlatformFrame({ views, slug, title, description, days, admin = f
     <MenuFrame
       label="Platform"
       folded="All platform pages"
-      pages={[{ slug: null, name: "General" }, ...views].map((view) => ({ url: withDays(url(view.slug), days), title: view.name }))}
+      pages={[{ slug: null, name: "General" }, FLAGS, ...views].map((view) => ({ url: withDays(url(view.slug), days), title: view.name }))}
       current={withDays(url(slug), days)}
       title={title}
       description={description}

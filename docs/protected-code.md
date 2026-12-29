@@ -34,6 +34,9 @@ anywhere else.
 These need nobody: adding a check, everything the list calls `open`, types, tests, and `fetch()` to our own routes with the
 address written out.
 
+**Feature flags:** fellows control every flag, except the ones in `lib/experiments/locked-flags.ts`. A flag that a protected file goes by has to be on that list, or
+`pnpm test` fails. See [experiments.md](experiments.md#locked-flags).
+
 ## Wrappers
 
 A function that calls the router can do what the router can. So for the router, email, Slack, billing, settings and roles, the protection

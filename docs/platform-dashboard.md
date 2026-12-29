@@ -6,6 +6,9 @@ It goes beside Cloudflare's own dashboard, which has each error, the logs and th
 - **Who sees it:** every fellow, because any of them can help with DevOps. Not one who was dropped. Also the TAs and instructors who have a section now. On staff it takes `platform.view`: Admins have it, and an Admin can add it to one person ([permissions.md](permissions.md)). `lib/platform/access.ts` decides
 - **Counts only.** Never a name, an email, or what one person did. Every fellow, TA and instructor reads your cards, so this goes for them too
 
+`/platform/flags` has the [feature flags](experiments.md#feature-flags): who gets each one, how often it was checked, and the way to change it for
+fellows and for staff with `flags.manage`. So no file in `dashboards/` can be called `flags`.
+
 ## Add your feature
 
 Make one file in `dashboards/`, like `dashboards/profiles.tsx`. There's no list to add it to.

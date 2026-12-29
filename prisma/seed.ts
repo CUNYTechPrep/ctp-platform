@@ -329,6 +329,15 @@ async function seedFakePeople(cohortIds: Record<string, string>): Promise<number
   return people.length;
 }
 
+/** One made-up flag, so /platform/flags has something to show. No feature asks for it. One that's already there stays as someone set it. */
+async function seedFlag(): Promise<void> {
+  await db.featureFlag.upsert({
+    where: { key: "practice_new_welcome" },
+    update: {},
+    create: { key: "practice_new_welcome", description: "Made up, to try rollouts with. Nothing on the platform uses it.", enabled: true, rolloutPercent: 25, roles: [Role.FELLOW] },
+  });
+}
+
 /**
  * Replaces the seed's sample events (ids starting with SEED_EVENT_PREFIX) with
  * a fresh set covering the last eight weeks. Real events are never touched.
@@ -838,6 +847,7 @@ async function main(): Promise<void> {
   const routerKeys = await seedRouterKeys();
   const backendKeys = await seedBackends(users.epl.id, users.staff.id);
   const sampleEvents = await seedSampleEvents();
+  await seedFlag();
   const homework = await seedHomework();
   await seedClosedAccount(users.staff.id);
   const teams = await seedTeams(cohort.id, users.epl.id);

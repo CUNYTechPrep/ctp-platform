@@ -924,6 +924,8 @@ model FeatureFlag {
   rolloutPercent Int      @default(100)
   /// Only these roles get the flag. Empty means every role.
   roles          Role[]   @default([])
+  /// Someone with `flags.manage` made this setting while the flag was locked. A locked flag is off without it.
+  setWhileLocked Boolean  @default(false)
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
