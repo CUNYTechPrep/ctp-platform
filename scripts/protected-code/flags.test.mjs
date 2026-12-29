@@ -56,9 +56,19 @@ describe("what a protected file goes by", () => {
   it("is also what the files it loads with a glob ask for", () => {
     const files = (glob) => ({ "lib/auth/b.ts": `const FILES = import.meta.glob<File>(${glob});`, "dashboards/events.tsx": ASK });
     const found = [`dashboards/events.tsx:2 uses a_flag for lib/auth/b.ts, ${NOT_LOCKED}`];
-    for (const glob of ['"/dashboards/*.tsx", { eager: true, import: "default" }', '["/dashboards/*.tsx"]', '"../../dashboards/*.tsx"', '"/dashboards/*.tsx", options', '"/dashboards/*.tsx", { query: "?raw", ...options }']) expect(problems(files(glob))).toEqual(found);
+    for (const glob of ['"/dashboards/*.tsx", { eager: true, import: "default" }', '["/dashboards/*.tsx"]', '"../../dashboards/*.tsx"']) expect(problems(files(glob))).toEqual(found);
     expect(problems(files('"/dashboards/*.tsx"'), ["a_flag"])).toEqual([]);
     expect(problems({ ...files('"/dashboards/*.tsx"'), "dashboards/events.tsx": 'import { x } from "../lib/events/a";', "lib/events/a.ts": ASK })).toHaveLength(1);
+  });
+
+  it("is every file, when a glob doesn't say plainly where it starts", () => {
+    const whole = ["lib/events/a.ts:1 passes the flag functions on. Import isFlagEnabled by its name where you ask"];
+    for (const glob of ['"@/dashboards/*.tsx"', '"**/*.tsx"', '["/docs/*.md", "dashboards/*.tsx"]', '"./*.tsx", { base: "/dashboards" }', '"./*.tsx", { "base": "/dashboards" }', '"./*.tsx", { ["base"]: "/dashboards" }', '"./*.tsx", { base }', '"/dashboards/*.tsx", options', '"/dashboards/*.tsx", { query: "?raw", ...options }']) expect(problems({ "lib/events/a.ts": `import.meta.glob(${glob});` })).toEqual(whole);
+  });
+
+  it("is found from a folder with brackets in its name", () => {
+    const files = { "lib/auth/b.ts": 'import "@/app/events/[id]/(all)/files";', "app/events/[id]/(all)/files.ts": 'import.meta.glob("./*.tsx");', "app/events/[id]/(all)/a.tsx": ASK };
+    expect(problems(files)).toEqual([`app/events/[id]/(all)/a.tsx:2 uses a_flag for lib/auth/b.ts, ${NOT_LOCKED}`]);
   });
 
   it("isn't what a glob only reads, or doesn't match", () => {

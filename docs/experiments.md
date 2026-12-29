@@ -155,6 +155,7 @@ code, and follows what protected files import, also with `import.meta.glob`. Tha
 those asks for has to be locked too. So that it finds every flag, these fail in any file:
 
 - a flag asked for without its name written out, or the function passed on to other code
+- a glob with a `base` or with options that aren't written out, or one that starts with something like `@/` or `**/`. Start it with `/` or `./`
 - reading the table of flags instead of `isFlagEnabled`
 - `import()` or `require()` without the address written out
 

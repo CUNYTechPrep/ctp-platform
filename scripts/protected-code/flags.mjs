@@ -2,7 +2,11 @@
 // could turn protected code on or off. It follows what a protected file imports, and what those files import. So that this finds
 // every flag, no file may hide one: each name is written out where it's asked for (docs/experiments.md#locked-flags).
 
+import { posix } from "node:path";
+
 import { resolver } from "./program.mjs";
+
+const { dirname, join } = posix;
 
 const FLAGS = "lib/experiments/flags.ts";
 const ASSIGN = "lib/experiments/assign.ts";
@@ -16,18 +20,23 @@ const TABLES = /^(featureFlag|flagTest)$|\b(feature_flags|flag_tests)\b/;
 /** They load a file by an address that they make up: the code runner, in the browser. */
 export const LOADS_BY_ADDRESS = ["lib/runner/frame/worker-python.ts", "lib/runner/frame/worker-typescript.ts"];
 
-/** Whether import.meta.glob would load it. A pattern that's more than stars counts as one that does. */
+/** Whether import.meta.glob would load it. A pattern that's more than stars, or that doesn't start with "/" or "." like "@/", counts as one that does. */
 function globHas(pattern, from, path) {
-  if (/[{}[\]()?]/.test(pattern)) return true;
-  const full = pattern.startsWith("/") ? pattern.slice(1) : new URL(pattern, `file:///${from}`).pathname.slice(1);
-  const source = full.replace(/[.+^$|\\]/g, "\\$&").replace(/\*\*\/|\*\*|\*/g, (star) => ({ "**/": "(?:.*/)?", "**": ".*", "*": "[^/]*" })[star]);
+  if (!/^(\/|\.\.?\/)/.test(pattern) || /[{}[\]()?\\]/.test(pattern)) return true;
+  const full = pattern.startsWith("/") ? pattern.slice(1) : join(dirname(from), pattern);
+  const source = full.replace(/[.+^$|\\{}[\]()?]/g, "\\$&").replace(/\*\*\/|\*\*|\*/g, (star) => ({ "**/": "(?:.*/)?", "**": ".*", "*": "[^/]*" })[star]);
   return new RegExp(`^${source}$`).test(path);
+}
+
+/** Whether a glob's patterns start where they're written. The `base` option starts them somewhere else, and it could be in options that aren't written out. */
+function startsHere(ts, options) {
+  if (!options) return true;
+  return ts.isObjectLiteralExpression(options) && options.properties.every((one) => one.name && (ts.isIdentifier(one.name) || ts.isStringLiteralLike(one.name)) && one.name.text !== "base");
 }
 
 /** Whether a glob only takes the text or the address of its files, so none of them runs. */
 function onlyContent(ts, options) {
-  // A spread could change what's written out.
-  if (!options || !ts.isObjectLiteralExpression(options) || options.properties.some(ts.isSpreadAssignment)) return false;
+  if (!options || !ts.isObjectLiteralExpression(options)) return false;
   return options.properties.some((one) => ts.isPropertyAssignment(one) && one.name.getText().replace(/["']/g, "") === "query" && ts.isStringLiteralLike(one.initializer) && /^\?(raw|url)$/.test(one.initializer.text));
 }
 
@@ -79,7 +88,7 @@ function readFile(ts, path, text, resolve, paths) {
       }
       if (called.getText(source).replace(/\s|<.*$/gs, "") === "import.meta.glob") {
         const patterns = node.arguments[0] && ts.isArrayLiteralExpression(node.arguments[0]) ? [...node.arguments[0].elements] : [node.arguments[0]];
-        if (patterns.some((one) => !one || !ts.isStringLiteralLike(one) || (!one.text.startsWith("!") && FLAG_FILES.some((file) => globHas(one.text, path, file))))) whole(node);
+        if (!startsHere(ts, node.arguments[1]) || patterns.some((one) => !one || !ts.isStringLiteralLike(one) || (!one.text.startsWith("!") && FLAG_FILES.some((file) => globHas(one.text, path, file))))) whole(node);
         // Like an import of each file it matches, also one that's added later. What a "!" leaves out still counts.
         else if (!onlyContent(ts, node.arguments[1])) for (const { text: pattern } of patterns) if (!pattern.startsWith("!")) for (const to of paths) if (globHas(pattern, path, to)) found.imports.add(to);
       }

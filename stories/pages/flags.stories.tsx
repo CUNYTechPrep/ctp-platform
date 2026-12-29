@@ -125,7 +125,7 @@ export const TheirChangeShowsUp: Story = {
 /** It can't be closed while it's sending, so what comes back never closes another one. */
 export const AddOneSlowly: Story = {
   play: async ({ canvasElement }) => {
-    let answer = (_: Response) => {};
+    let answer: (response: Response) => void = () => {};
     request.mockImplementation(() => new Promise((resolve) => (answer = resolve)));
     await userEvent.click(within(canvasElement).getByRole("button", { name: "Add a flag" }));
     const dialog = within(await screen.findByRole("dialog"));
