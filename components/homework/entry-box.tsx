@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useId, useState, type ChangeEvent, type ReactNode } from "react";
 
+import { More } from "@/components/advancement/card";
 import { PartAtLevels } from "@/components/advancement/rubric";
 import { KudosBox, KudosToRead, type Helper } from "@/components/homework/kudos-box";
 import { PickedTurnsToRead } from "@/components/homework/picked-turns";
@@ -76,7 +77,7 @@ export function ClaimList({ claims, by, asks, feedback }: { claims: Claims; by: 
   );
 }
 
-/** Entries that are turned in, newest first. */
+/** Entries that are turned in, newest first. Each opens. */
 export function EntryList({ title, entries, by }: { title: string; entries: Entry[]; by: string }) {
   if (entries.length === 0) return null;
   return (
@@ -84,9 +85,10 @@ export function EntryList({ title, entries, by }: { title: string; entries: Entr
       <h2 className="font-heading text-xl font-semibold">{title}</h2>
       <ul className="divide-y divide-border rounded-lg border border-border bg-card">
         {entries.map(({ submissionId, week, claims }) => (
-          <li key={submissionId} className="grid gap-3 p-4">
-            <p className="text-sm text-muted-foreground">Week {week}</p>
-            <ClaimList claims={claims} by={by} />
+          <li key={submissionId} className="p-4">
+            <More text={`Week ${week}`}>
+              <ClaimList claims={claims} by={by} />
+            </More>
           </li>
         ))}
       </ul>
@@ -217,8 +219,8 @@ export function EntryBox({ claims, level = null, helpers, readOnly, picking, onC
   return (
     <div className="grid gap-4">
       <div className="grid gap-1 text-sm text-muted-foreground">
-        <p>Turn one in every week, with a sentence or two for each of the four, and who helped you. Your TAs, instructors and the CTP staff of your track decide whether each part counts as evidence for your next level. TAs and instructors can open drafts too, and CTP staff read it once you turn it in.</p>
-        <p>Nothing strong to claim in one of them? Say what you did there and what&apos;s next. You can leave out the link or the turns then.</p>
+        <p>TAs and instructors can open drafts, and CTP staff read it once it&apos;s in. They decide what counts for your next level.</p>
+        <p>Nothing strong in one of them? Say what you did and what&apos;s next. You can leave out the link or the turns then.</p>
       </div>
       {DIMENSIONS.map(({ id, name, example }) => (
         <ClaimBox key={id} dimension={id} name={name} example={example} level={level} claim={claims[id]} readOnly={readOnly} picking={id === "agents" ? picking : undefined} onChange={(patch) => onChange({ ...claims, [id]: { ...claims[id], ...patch } })} />

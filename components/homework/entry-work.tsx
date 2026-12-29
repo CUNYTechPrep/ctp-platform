@@ -5,6 +5,7 @@ import { Check, CircleDashed, ExternalLink, GitMerge, GitPullRequest, GitPullReq
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { AppLink } from "@/components/ctp/app-link";
+import { FoldOnPhone } from "@/components/ctp/fold-on-phone";
 import { AddSession } from "@/components/homework/add-session";
 import type { ChatToPick } from "@/components/homework/pick-turns";
 import { ProgressBadge } from "@/components/homework/progress-badge";
@@ -157,7 +158,7 @@ function ChatRow({ chat, claims, onPick }: { chat: Chat; claims: Claims; onPick:
 const DAY = new Intl.DateTimeFormat("en-US", { month: "long", day: "numeric", hour: "numeric", minute: "2-digit" });
 const fromYou = (count: number) => (count === 1 ? "1 message from you" : `${count} messages from you`);
 
-/** Everything they could use this week: homework from the server, and chats only this browser has. */
+/** Everything they could use this week: homework from the server, and chats only this browser has. On a phone it's folded, so the writing isn't far down. */
 export function EntryWork({ work: { week, items, homework, activity }, claims, userId, cameBack, onUse, onPick }: { work: EntryWorkFor; claims: Claims; userId: string; /** They were picking turns a moment ago, so the keyboard goes on from here. */ cameBack: boolean; onUse: (dimension: Dimension, link: string) => void; onPick: (chat: ChatToPick) => void }) {
   const title = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
@@ -183,73 +184,81 @@ export function EntryWork({ work: { week, items, homework, activity }, claims, u
   const earlier = all.filter((chat) => chat.week !== null && chat.week !== week);
   const mine = items.filter((item) => item.week === week);
   const older = items.filter((item) => item.week !== week && item.submissionId !== null);
+  const canLink = ({ kind, submissionId }: WorkItem) => submissionId !== null && kind !== "TICK";
+  const gitHub = activity.gitHub;
+  const toUse = mine.filter(canLink).length + now.length + (gitHub ? new Set(GROUPS.flatMap(({ id }) => gitHub[id].map(({ link }) => link))).size : 0);
   const list = "divide-y divide-border";
   const row = (chat: Chat) => <ChatRow key={chat.id} chat={chat} claims={claims} onPick={onPick} />;
-  const piece = ({ itemId, kind, href, title: name, state, submissionId }: WorkItem) => (
-    <Piece
-      key={itemId}
-      kind={KIND[kind].label}
-      title={name}
-      href={href}
-      link={submissionId && kind !== "TICK" ? workLink(submissionId) : null}
-      state={state === "not-excused" ? <span className="text-sm text-muted-foreground">Not excused</span> : <ProgressBadge progress={state} />}
-      claims={claims}
-      onUse={onUse}
-    />
-  );
+  const piece = (item: WorkItem) => {
+    const { itemId, kind, href, title: name, state, submissionId } = item;
+    return (
+      <Piece
+        key={itemId}
+        kind={KIND[kind].label}
+        title={name}
+        href={href}
+        link={submissionId && canLink(item) ? workLink(submissionId) : null}
+        state={state === "not-excused" ? <span className="text-sm text-muted-foreground">Not excused</span> : <ProgressBadge progress={state} />}
+        claims={claims}
+        onUse={onUse}
+      />
+    );
+  };
   return (
-    <div className="grid min-w-0 gap-4">
-      <div>
-        <h2 ref={title} tabIndex={-1} className="font-heading text-xl font-semibold outline-none">
-          Your work this week
-        </h2>
-        <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
-          <Lock className="size-3.5 shrink-0" aria-hidden="true" /> Only you see this list. Pick what goes in your entry.
-        </p>
-      </div>
-      <Box title="Homework" note="Your TAs and instructors can open the work itself, and CTP staff can't.">
-        {mine.length > 0 ? <ul className={list}>{mine.map(piece)}</ul> : <p className="text-muted-foreground">Nothing else is out for Week {week}.</p>}
-      </Box>
-      <Box title="Your AI chats" note="Only you see these. This browser keeps them, and CTP doesn't save them. The turns you pick go in Agents.">
-        {is === "looking" ? (
-          <p className="text-muted-foreground">Looking in this browser…</p>
-        ) : (
-          <>
-            {is === "blocked" && <p>Your browser doesn&apos;t let this page keep anything, so no chats are here. You can still add a coding session.</p>}
-            {now.length > 0 ? <ul className={list}>{now.map(row)}</ul> : is === "ready" && <p className="text-muted-foreground">No chats from this week are in this browser. If you used another one, open this page there.</p>}
-          </>
-        )}
-        <AddSession userId={userId} onPick={(text) => onPick({ from: "session", title: "Coding session", turns: turnsToPick("session", sessionTurns(text)) })} />
-      </Box>
-      {(activity.standups.length > 0 || activity.roles.length > 0) && (
-        <Box title="Your team">
-          {activity.roles.length > 0 && <p>Your role this sprint: {new Intl.ListFormat("en").format(activity.roles)}. <Link href="/me/advancement#role-badges" className="text-link underline underline-offset-4">Whether you met what its badge asks for</Link> is on your advancement page once the sprint is over.</p>}
-          {activity.standups.map((standup) => (
-            <section key={`${standup.week} ${standup.team}`} aria-label={`Standup, Week ${standup.week}, ${standup.team}`} className="grid gap-1">
-              <h4 className="font-medium">Standup, Week {standup.week}</h4>
-              <StandupToRead standup={standup} name="you" />
-            </section>
-          ))}
+    <FoldOnPhone text={`Pick from your work this week (${toUse} to use)`} startsOpen={cameBack}>
+      <div className="grid min-w-0 gap-4">
+        <div>
+          <h2 ref={title} tabIndex={-1} className="font-heading text-xl font-semibold outline-none">
+            Your work this week
+          </h2>
+          <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
+            <Lock className="size-3.5 shrink-0" aria-hidden="true" /> Only you see this list. Pick what goes in your entry.
+          </p>
+        </div>
+        <Box title="Homework" note="Your TAs and instructors can open the work itself, and CTP staff can't.">
+          {mine.length > 0 ? <ul className={list}>{mine.map(piece)}</ul> : <p className="text-muted-foreground">Nothing else is out for Week {week}.</p>}
         </Box>
-      )}
-      <OnGitHub activity={activity} claims={claims} onUse={onUse} />
-      {older.length + earlier.length > 0 && (
-        <details>
-          <summary className="w-fit cursor-pointer font-medium text-link underline underline-offset-4">Other weeks</summary>
-          <div className="mt-4 grid min-w-0 gap-4">
-            {older.length > 0 && (
-              <Box title="Earlier homework">
-                <ul className={list}>{older.map(piece)}</ul>
-              </Box>
-            )}
-            {earlier.length > 0 && (
-              <Box title="Chats from other weeks">
-                <ul className={list}>{earlier.map(row)}</ul>
-              </Box>
-            )}
-          </div>
-        </details>
-      )}
-    </div>
+        <Box title="Your AI chats" note="Only you see these. This browser keeps them, and CTP doesn't save them. The turns you pick go in Agents.">
+          {is === "looking" ? (
+            <p className="text-muted-foreground">Looking in this browser…</p>
+          ) : (
+            <>
+              {is === "blocked" && <p>Your browser doesn&apos;t let this page keep anything, so no chats are here. You can still add a coding session.</p>}
+              {now.length > 0 ? <ul className={list}>{now.map(row)}</ul> : is === "ready" && <p className="text-muted-foreground">No chats from this week are in this browser. If you used another one, open this page there.</p>}
+            </>
+          )}
+          <AddSession userId={userId} onPick={(text) => onPick({ from: "session", title: "Coding session", turns: turnsToPick("session", sessionTurns(text)) })} />
+        </Box>
+        {(activity.standups.length > 0 || activity.roles.length > 0) && (
+          <Box title="Your team">
+            {activity.roles.length > 0 && <p>Your role this sprint: {new Intl.ListFormat("en").format(activity.roles)}. <Link href="/me/advancement#role-badges" className="text-link underline underline-offset-4">Whether you met what its badge asks for</Link> is on your advancement page once the sprint is over.</p>}
+            {activity.standups.map((standup) => (
+              <section key={`${standup.week} ${standup.team}`} aria-label={`Standup, Week ${standup.week}, ${standup.team}`} className="grid gap-1">
+                <h4 className="font-medium">Standup, Week {standup.week}</h4>
+                <StandupToRead standup={standup} name="you" />
+              </section>
+            ))}
+          </Box>
+        )}
+        <OnGitHub activity={activity} claims={claims} onUse={onUse} />
+        {older.length + earlier.length > 0 && (
+          <details>
+            <summary className="w-fit cursor-pointer font-medium text-link underline underline-offset-4">Other weeks</summary>
+            <div className="mt-4 grid min-w-0 gap-4">
+              {older.length > 0 && (
+                <Box title="Earlier homework">
+                  <ul className={list}>{older.map(piece)}</ul>
+                </Box>
+              )}
+              {earlier.length > 0 && (
+                <Box title="Chats from other weeks">
+                  <ul className={list}>{earlier.map(row)}</ul>
+                </Box>
+              )}
+            </div>
+          </details>
+        )}
+      </div>
+    </FoldOnPhone>
   );
 }
