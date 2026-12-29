@@ -141,7 +141,7 @@ erDiagram
 | `sections`, `section_members`, `class_sessions` | A class group of a semester and a track, who is in it and as what (fellow, TA, instructor), which fellows are on interview prep, and when it meets. See [homework.md](homework.md). |
 | `attendance_marks`, `attendance_exceptions` | How a class went for a fellow, whether they were excused, and until when their camera can be off or they aren't called on. Protected. See [homework.md](homework.md#attendance). |
 | `project_pitches`, `project_votes` | What fellows pitched, and what they'd like to work on. Votes are only for whoever puts the teams together. Protected. See [homework.md](homework.md#project-pitches-and-votes). |
-| `project_choices`, `project_dates` | A section's own voting list, and until when it can pitch and vote. |
+| `project_choices`, `project_dates` | A section's own voting list (interview prep is on every one, without a row), and until when it can pitch and vote. |
 | `homework_items`, `homework_versions`, `starter_codes`, `test_cases` | One thing to do in a week of a semester, and what it says. Text changes make a new version. `opensAfterId` holds Part 2 back until a fellow's own Part 1 is turned in. |
 | `homework_data_files` | The datasets of a version, as text. Read through `lib/homework/data-files.ts`, for whoever sees the problem. See [homework.md](homework.md#data-science). |
 | `homework_answer_keys` | The right answers to a set of questions. Only read through `lib/homework/question-keys.ts`, which says who sees them and when. |

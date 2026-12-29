@@ -687,9 +687,12 @@ There's no code, no hints and no interviewer. A track has one `PITCH` item a sem
   (`dueOf`). Without a row, both are the start of the next class. The server checks them with every save, and nothing can be saved late
 - **Turned in** with a pitch or a vote. The submission has no text, so **Who turned in what** treats it like any other item. Withdrawing a pitch without having voted takes that back
 - **A pitch is the first choice of whoever wrote it.** What's `first` in their vote comes after it, so it's their backup, and it moves up by itself when they withdraw (`ranked()`)
-- **The voting list** (`project_choices`) is the instructor's, one for each section, and empty until they fill it or copy another section's. No choice is in the code.
+- **The voting list** (`project_choices`) is the instructor's, one for each section, and empty until they fill it or copy another section's.
   A line with votes can be hidden or renamed, and not deleted
-- **What's on the list for a fellow** is worked out each time (`onTheList()`): the lines that aren't hidden, and the pitches of the fellows who are in their section now. So a pitch goes along
+- **Interview prep, no project** (`PREP`) is on every list, and it's the only choice in the code. It has no row: a vote says `firstPrep` or `secondPrep`, and the instructor's description is `prepAbout` on the section.
+  When it's someone's first choice, the server doesn't ask for teammates or kinds of work, and doesn't keep them. Next to class credit it's flagged for whoever makes the teams (`creditNeedsProject()`).
+  It changes nothing else: who gets the small tasks is still `interviewPrep` in the sections file
+- **What's on the list for a fellow** is worked out each time (`onTheList()`): interview prep, the lines that aren't hidden, and the pitches of the fellows who are in their section now. So a pitch goes along
   when its writer changes sections, and it's off the list when they're dropped, closed or in no section
 - **A pick that's off the list** stays in the vote. The fellow reads that it's gone and picks another, staff see **Not on the list now**, and the homework still counts
 - **A withdrawn pitch** keeps its row without its words. A new one is a new row, so it never gets votes that were for another idea
