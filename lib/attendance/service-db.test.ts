@@ -201,6 +201,9 @@ it("only decides about a camera that was off in this class", async () => {
   expect(await markOf("Bo")).toMatchObject({ excused: false, cameraExcused: null, ask: { status: "ASKED", reason: "I was at the doctor" } });
   await change({ do: "open-again" });
   await change({ do: "mark", userId: ids.Bo!, state: "HERE" });
+  // The other way around: an answer about an absence, for someone who was here.
+  expect(await change({ do: "excuse", userId: ids.Bo!, excused: true })).toMatchObject({ ok: false, status: 409 });
+  expect((await markOf("Bo")).ask).toMatchObject({ status: "ASKED", reason: "I was at the doctor" });
   await change({ do: "in-person", inPerson: true });
   expect(await change({ do: "camera-excuse", userId: ids.Bo!, excused: true })).toMatchObject({ ok: false, status: 409 });
 });
