@@ -3,9 +3,11 @@ import { expect, userEvent, waitFor, within } from "storybook/test";
 
 import { createFetchStub, jsonResponse } from "../../.storybook/mocks/fetch-stub";
 import { ClassListView } from "../../app/teaching/attendance/class-list-view";
+import { MadeUpClassView } from "../../app/teaching/attendance/made-up/made-up-class-view";
 import { ClassView } from "../../app/teaching/attendance/[id]/class-view";
 import { WheelView } from "../../app/teaching/attendance/[id]/wheel/wheel-view";
 import { WaitingBox } from "../../components/attendance/waiting-box";
+import type { LiveEvent, LiveSource } from "../../lib/attendance/live";
 import { NO_MARK, withChange, type ClassChange, type ClassPerson, type ClassSheet, type Mark, type OwnClass } from "../../lib/attendance/marks";
 
 const person = (name: string, mark: Partial<Mark> = {}, more: Partial<ClassPerson> = {}): ClassPerson => ({ userId: name.split(" ")[0]!.toLowerCase(), name, mark: { ...NO_MARK, ...mark }, quiet: false, lastPart: null, cameraFree: false, cameraUntil: null, quietUntil: null, ...more });
@@ -152,6 +154,60 @@ export const ConfirmedBySomeoneElse: Story = {
   },
 };
 
+const AT = "2027-02-12T20:12:00.000Z";
+let tell: (event: LiveEvent) => void = () => {};
+/** A meeting that only does what the story says. */
+const meeting: LiveSource = (on) => {
+  tell = on;
+  for (const event of [{ kind: "connected" }, { kind: "came", seat: "1", name: "Ana Lima", camera: true, before: true }, { kind: "came", seat: "2", name: "Bo Chen", camera: true }, { kind: "came", seat: "3", name: "iPhone", camera: true }] as const) on({ ...event, at: AT });
+  return () => {};
+};
+
+/** Next to the marks: who's in the meeting and what just happened. It marks nobody. */
+export const WhileAMeetingRuns: Story = {
+  args: { meeting },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const feed = within(canvas.getByRole("log", { name: "What just happened" }));
+    await expect(await feed.findByText("Bo Chen came in")).toBeVisible();
+    // Ana was there already, so there's no line about it.
+    await expect(feed.queryByText(/Ana Lima/)).toBeNull();
+    await expect(canvas.getByText("2 of 4 in, 0 cameras off.")).toBeVisible();
+    tell({ kind: "camera", seat: "2", on: false, at: AT });
+    await expect(await feed.findByText("Bo Chen turned their camera off")).toBeVisible();
+    await expect(canvas.getByText("In the meeting, camera off since 3:12 PM")).toBeVisible();
+    await expect(canvas.getByText("2 of 4 in, 1 camera off.")).toBeVisible();
+    await userEvent.click(canvas.getByRole("combobox", { name: 'Who is "iPhone"?' }));
+    await userEvent.click(await within(document.body).findByRole("option", { name: "Dee Moss" }));
+    await expect(await feed.findByText("Dee Moss came in")).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "Change who iPhone is" })).toBeVisible();
+    await waitFor(() => expect(document.querySelector("[role=listbox]")).toBeNull());
+    await expect(canvas.getByText("0 here, 0 late, 1 absent, 3 not marked.")).toBeVisible();
+    await expect(sent()).toEqual([]);
+    tell({ kind: "ended", at: AT });
+    await expect(await canvas.findByText("The live updates stopped at 3:12 PM. What you see is from then.")).toBeVisible();
+    // In a room there's nothing to follow.
+    await userEvent.click(canvas.getByRole("switch", { name: "In person, so no cameras" }));
+    await expect(canvas.queryByRole("log")).toBeNull();
+  },
+};
+
+/** For trying the page without a meeting. What's marked is only in the browser. */
+export const AMadeUpClass: Story = {
+  render: () => <MadeUpClassView startsAt="2027-02-12T20:00:00.000Z" meeting={meeting} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText("Not connected yet.")).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Start the meeting" }));
+    await expect(await canvas.findByText("Bo Chen came in")).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Here for Bo Chen" }));
+    await waitFor(() => expect(canvas.getByText("1 here, 0 late, 1 absent, 6 not marked.")).toBeVisible());
+    await userEvent.click(canvas.getByRole("button", { name: "Start over" }));
+    await waitFor(() => expect(canvas.getByRole("button", { name: "Here for Bo Chen" })).toHaveAttribute("aria-pressed", "false"));
+    await expect(sent()).toEqual([]);
+  },
+};
+
 /** Without an answer it can have been saved, so the page doesn't say that it wasn't. */
 export const NoAnswer: Story = {
   play: async ({ canvasElement }) => {
@@ -165,10 +221,11 @@ export const NoAnswer: Story = {
 export const AllClasses: Story = {
   render: () => {
     const one = (week: number, more = {}) => ({ id: `class-${week}`, week, startsAt: new Date(Date.UTC(2027, 0, 29 + (week - 1) * 7, 20)), inPerson: false, confirmed: false, marked: false, asked: 0, excusedAhead: 0, ...more });
-    return <ClassListView sections={[{ slug: "friday", name: "Friday 3:00 PM" }, { slug: "tuesday", name: "Tuesday 6:30 PM" }]} section={{ slug: "friday", name: "Friday 3:00 PM" }} classes={[one(1, { confirmed: true, marked: true, asked: 1 }), one(2, { marked: true, inPerson: true }), one(3), one(4, { excusedAhead: 2 })]} now={new Date("2027-02-13T00:00:00Z")} />;
+    return <ClassListView sections={[{ slug: "friday", name: "Friday 3:00 PM" }, { slug: "tuesday", name: "Tuesday 6:30 PM" }]} section={{ slug: "friday", name: "Friday 3:00 PM" }} classes={[one(1, { confirmed: true, marked: true, asked: 1 }), one(2, { marked: true, inPerson: true }), one(3), one(4, { excusedAhead: 2 })]} now={new Date("2027-02-13T00:00:00Z")} madeUp />;
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
+    await expect(canvas.getByRole("link", { name: "Try a made-up class" })).toBeVisible();
     await expect(canvas.getAllByRole("listitem").map((row) => /Confirmed|Not confirmed yet|Not marked|Coming up/.exec(row.textContent ?? "")?.[0])).toEqual(["Confirmed", "Not confirmed yet", "Not marked", "Coming up"]);
     await expect(canvas.getByText("1 asked to be excused")).toBeVisible();
   },
