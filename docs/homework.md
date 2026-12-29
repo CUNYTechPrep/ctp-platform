@@ -692,7 +692,8 @@ There's no code, no hints and no interviewer. A track has one `PITCH` item a sem
 ### How it works
 
 - **Two dates for each section** (`project_dates`), from an instructor on `/teaching/projects`. Pitches close at the first. The item is due at the second, everywhere
-  (`dueOf`). Without a row, both are the start of the next class. The server checks them with every save, and nothing can be saved late
+  (`dueOf`). Without a row, both are the start of the next class. The server checks them with every save, and nothing can be saved late.
+  The homework list and the top of the page say both (`datesInWords()`)
 - **Turned in** with a pitch or a vote. The submission has no text, so **Who turned in what** treats it like any other item. Withdrawing a pitch without having voted takes that back
 - **A pitch is the first choice of whoever wrote it.** What's `first` in their vote comes after it, so it's their backup, and it moves up by itself when they withdraw (`ranked()`)
 - **The voting list** (`project_choices`) is the instructor's, one for each section, and empty until they fill it or copy another section's.

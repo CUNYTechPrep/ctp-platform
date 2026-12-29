@@ -307,6 +307,33 @@ export const ClosingWhileOpen: Story = {
 
 export const Closed: Story = { args: { first: { ...page, pitches: { until: PITCHES, open: false }, votes: { until: VOTES, open: false }, vote } } };
 export const ClosedWithNothing: Story = { args: { first: { ...page, pitches: { until: PITCHES, open: false }, votes: { until: VOTES, open: false } } } };
+/** They asked to be excused, and the answer was no. It's closed, so late work isn't possible. */
+export const ClosedAndNotExcused: Story = {
+  args: { ...ClosedWithNothing.args, excuse: { status: "DECLINED", reason: "I was away." } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText("Your request to be excused wasn't approved, and this one is closed. Talk to your TA or instructor.")).toBeVisible();
+    await expect(canvas.queryByText(/late work counts/)).toBeNull();
+  },
+};
+
+export const ClosedAndExcused: Story = {
+  args: { ...ClosedWithNothing.args, excuse: { status: "APPROVED", reason: "" } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText("You're excused from this one.")).toBeVisible();
+    await expect(canvas.queryByText(/still turn/)).toBeNull();
+  },
+};
+
+/** While votes are open, a no still leaves time to turn it in. */
+export const OpenAndNotExcused: Story = {
+  args: { excuse: { status: "DECLINED", reason: "I was away." } },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByText(/You can still turn this in/)).toBeVisible();
+  },
+};
+
 /** Before anyone pitched, and before the instructor filled the list. */
 export const NothingYet: Story = { args: { first: { ...page, others: [], lines: [], pitches: { until: null, open: true }, votes: { until: null, open: true } } } };
 

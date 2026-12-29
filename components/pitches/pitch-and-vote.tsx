@@ -104,7 +104,7 @@ export function PitchAndVote({ itemId, userId, first, excuse, looking = false }:
             </span>
           </p>
         )}
-        {!looking && !turnedIn && !votes.open && <p>Pitches and votes are closed, and you have neither. Talk to your TA or instructor.</p>}
+        {!looking && !turnedIn && !votes.open && <p>Pitches and votes are closed, and you have neither.{!excuse && " Talk to your TA or instructor."}</p>}
       </section>
 
       {!looking && (own || pitches.open || pitchedWhenOpened) && (
@@ -227,7 +227,7 @@ export function PitchAndVote({ itemId, userId, first, excuse, looking = false }:
         </section>
       )}
 
-      {!looking && !turnedIn && <ExcuseBox excuse={excuse} onAsk={askExcuse} />}
+      {!looking && !turnedIn && <ExcuseBox excuse={excuse} closed={!votes.open} onAsk={askExcuse} />}
     </div>
   );
 }
