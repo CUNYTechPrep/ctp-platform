@@ -27,6 +27,16 @@ export const AtTheSecondLevel: Story = {
   },
 };
 
+/** What staff wrote about how they get there is at the end of the line. */
+export const WithANorthStar: Story = {
+  args: { steps: ladderSteps(2), asks: "#what-levels-ask", northStar: "Start a review that your whole team uses, and hand it to someone else by the demo." },
+  play: async ({ canvasElement }) => {
+    const last = within(canvasElement).getAllByRole("listitem").at(-1)!;
+    await expect(within(last).getByText("Your North Star")).toBeVisible();
+    await expect(within(last).queryByText("You make your team better")).toBeNull();
+  },
+};
+
 export const OnAPhone: Story = { args: { steps: ladderSteps(3), asks: "#what-levels-ask" }, globals: { viewport: { value: "mobile1" } } };
 
 /** A line of their own, filled in once someone gave the badge. */

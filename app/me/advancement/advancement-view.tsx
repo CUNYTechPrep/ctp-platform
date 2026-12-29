@@ -14,6 +14,7 @@ import { StandupsBySprint } from "@/components/standup/standup-to-read";
 import { Button } from "@/components/ui/button";
 import { toWeekClasses } from "@/lib/attendance/marks";
 import { ladderSteps, roleStops, type BadgeToSee } from "@/lib/badges/badges";
+import { northStarNow } from "@/lib/badges/promotion-note";
 import type { OwnAdvancement } from "@/lib/badges/own";
 
 import { DashboardFrame, type DashboardFrameProps } from "../dashboard-frame";
@@ -53,7 +54,7 @@ export function AdvancementView({ frame, badges, userId, now: at, own: { hasRole
       <AdvancementCard id="level" title="Level and badges" wide>
         {isOnLadder && (
           <>
-            <LevelLadder steps={ladderSteps(level)} asks={ladder ? "#what-levels-ask" : undefined} />
+            <LevelLadder steps={ladderSteps(level)} asks={ladder ? "#what-levels-ask" : undefined} northStar={northStarNow(notes)} />
             <p>Your instructor or the CTP staff of your track read your entries after each sprint&apos;s demo and decide.</p>
             {ladder && <RubricRows level={level} />}
           </>

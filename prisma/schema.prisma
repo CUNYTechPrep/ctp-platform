@@ -2005,6 +2005,8 @@ model PromotionNote {
   sprint     Int
   track      Track
   text       String
+  /// How they get to the last level with their team, in a sentence or two. The newest note's is the one that counts. Null without one.
+  northStar  String?
   sentAt     DateTime
 
   user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)

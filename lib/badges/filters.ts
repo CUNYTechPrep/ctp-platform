@@ -3,8 +3,8 @@
 import { ROLE_BADGES, type RoleBadgeKind } from "./badges";
 
 /** `section` is a section's id. `missing` leaves only the fellows who miss a weekly entry, and `ready` the ones to look at for a level (ready.ts). Never both. `shown` leaves only the ready ones whose accepted evidence has the next level in all four parts (toward.ts). */
-export type BadgeFilters = { q: string; section: string; missing: boolean; ready: boolean; shown: boolean; /** Only the ones worth a check-in (check-in.ts). It's only for whoever teaches them. */ check: boolean; /** Only the ones who met what a role badge asks for, and nobody decided about it yet. */ role: "" | "ANY" | RoleBadgeKind };
-export const NO_FILTERS: BadgeFilters = { q: "", section: "", missing: false, ready: false, shown: false, check: false, role: "" };
+export type BadgeFilters = { q: string; section: string; missing: boolean; ready: boolean; shown: boolean; /** Only the ones worth a check-in (check-in.ts). It's only for whoever teaches them. */ check: boolean; /** Only the ones on the ladder whose newest note has no North Star. */ noStar: boolean; /** Only the ones who met what a role badge asks for, and nobody decided about it yet. */ role: "" | "ANY" | RoleBadgeKind };
+export const NO_FILTERS: BadgeFilters = { q: "", section: "", missing: false, ready: false, shown: false, check: false, noStar: false, role: "" };
 /** Staff have the page under Admin, and instructors under what they teach. */
 export type BadgesPath = "/admin/badges" | "/teaching/badges";
 
@@ -15,14 +15,15 @@ export function readFilters(params: SearchParams): BadgeFilters & { page: number
   const shown = first(params.ready) === "2";
   const ready = shown || first(params.ready) === "1";
   const check = !ready && first(params.check) === "1";
+  const noStar = !ready && !check && first(params.star) === "0";
   const asked = first(params.role).toUpperCase();
-  const role = ready || check ? "" : asked === "ANY" ? asked : (ROLE_BADGES.find((one) => one === asked) ?? "");
+  const role = ready || check || noStar ? "" : asked === "ANY" ? asked : (ROLE_BADGES.find((one) => one === asked) ?? "");
   const page = Number.parseInt(first(params.page), 10);
-  return { q: first(params.q).trim().slice(0, 80), section: first(params.section).slice(0, 64), missing: !ready && !check && !role && first(params.missing) === "1", ready, shown, check, role, page: page >= 1 && page <= 10_000 ? page : 1 };
+  return { q: first(params.q).trim().slice(0, 80), section: first(params.section).slice(0, 64), missing: !ready && !check && !noStar && !role && first(params.missing) === "1", ready, shown, check, noStar, role, page: page >= 1 && page <= 10_000 ? page : 1 };
 }
 
-const search = ({ q, section, missing, ready, shown, check, role }: BadgeFilters, more: Record<string, string> = {}) => {
-  const params = new URLSearchParams({ ...(q && { q }), ...(section && { section }), ...(missing && { missing: "1" }), ...(ready && { ready: shown ? "2" : "1" }), ...(check && { check: "1" }), ...(role && { role: role.toLowerCase() }), ...more });
+const search = ({ q, section, missing, ready, shown, check, noStar, role }: BadgeFilters, more: Record<string, string> = {}) => {
+  const params = new URLSearchParams({ ...(q && { q }), ...(section && { section }), ...(missing && { missing: "1" }), ...(ready && { ready: shown ? "2" : "1" }), ...(check && { check: "1" }), ...(noStar && { star: "0" }), ...(role && { role: role.toLowerCase() }), ...more });
   return params.size > 0 ? `?${params}` : "";
 };
 export const badgesHref = (filters: BadgeFilters, page = 1, path: BadgesPath = "/admin/badges") => `${path}${search(filters, page > 1 ? { page: String(page) } : {})}`;

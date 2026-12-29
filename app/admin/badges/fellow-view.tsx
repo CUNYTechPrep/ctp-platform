@@ -9,7 +9,7 @@ import { GiveFeedback } from "@/components/advancement/give-feedback";
 import { AdvancementCard, More, READING } from "@/components/advancement/card";
 import { KudosGiven } from "@/components/advancement/evidence";
 import { KudosList } from "@/components/advancement/kudos-list";
-import { eachPart, PartAtLevels, RubricRows } from "@/components/advancement/rubric";
+import { eachPart, PartAtLevels, PartsOf, RubricRows } from "@/components/advancement/rubric";
 import { WeekTable } from "@/components/advancement/week-table";
 import { RoleResults } from "@/components/team-plan/role-results";
 import { StandupsBySprint } from "@/components/standup/standup-to-read";
@@ -191,7 +191,26 @@ export function FellowView({ fellow, filters, by, path = "/admin/badges" }: { fe
 
       {(fellow.write || fellow.notes.length > 0) && (
         <AdvancementCard id="notes" title="After each sprint" who={`${name} once it's sent, their instructors and staff`}>
-          {fellow.write && <WriteNote key={`${fellow.id} ${fellow.write.sprint}`} userId={fellow.id} name={name} write={fellow.write} sent={fellow.notes.find((note) => note.semesterId === fellow.write!.semesterId && note.sprint === fellow.write!.sprint) ?? null} />}
+          {fellow.write && (
+            <WriteNote
+              key={`${fellow.id} ${fellow.write.sprint}`}
+              userId={fellow.id}
+              name={name}
+              write={fellow.write}
+              sent={fellow.notes.find((note) => note.semesterId === fellow.write!.semesterId && note.sprint === fellow.write!.sprint) ?? null}
+              beside={
+                <>
+                  <PartsOf level={4} />
+                  {fellow.teamNotes[0] && (
+                    <section aria-label="The newest note about their team" className="grid gap-1 text-sm">
+                      <p className="text-muted-foreground">The newest note about their team. {name} doesn&apos;t see it, so say it in your own words.</p>
+                      <NoteList notes={fellow.teamNotes.slice(0, 1)} />
+                    </section>
+                  )}
+                </>
+              }
+            />
+          )}
           <NotesToRead notes={fellow.notes.filter((note) => note.sprint !== fellow.write?.sprint)} />
         </AdvancementCard>
       )}

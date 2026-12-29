@@ -21,8 +21,8 @@ function Stop({ is, badge, children }: { is: "done" | "here" | "ahead"; badge: B
 
 const About = ({ children }: { children: ReactNode }) => <p className="text-sm text-muted-foreground">{children}</p>;
 
-/** The levels as a subway line, with where someone is now. `asks` is where the page says what the next one asks for. */
-export function LevelLadder({ steps, asks }: { steps: LadderStep[]; asks?: string }) {
+/** The levels as a subway line, with where someone is now. `asks` is where the page says what the next one asks for. `northStar` goes at the end of the line. */
+export function LevelLadder({ steps, asks, northStar = null }: { steps: LadderStep[]; asks?: string; northStar?: string | null }) {
   const next = steps.find(({ is }) => is === "ahead");
   return (
     <RouteLine label="Levels">
@@ -34,7 +34,14 @@ export function LevelLadder({ steps, asks }: { steps: LadderStep[]; asks?: strin
               {badge.label}, {name}
             </p>
             <p className="text-sm font-medium">{is === "here" ? "You're here" : is === "behind" ? "Reached" : step === next ? "Next stop" : "Later"}</p>
-            {about && <About>{about}</About>}
+            {northStar !== null && step === steps.at(-1) ? (
+              <div className="mt-1 rounded-lg bg-accent px-3 py-2 text-left text-sm text-accent-foreground">
+                <p className="font-semibold">Your North Star</p>
+                <p className="wrap-anywhere">{northStar}</p>
+              </div>
+            ) : (
+              about && <About>{about}</About>
+            )}
             {step === next && asks && (
               <a href={asks} className="text-sm text-link underline underline-offset-4">
                 What {badge.label} asks for
