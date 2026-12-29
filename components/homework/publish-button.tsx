@@ -15,11 +15,21 @@ export function PublishButton({ versionId, title, sections }: { versionId: strin
   const [problem, setProblem] = useState<string | null>(null);
   const [picked, setPicked] = useState(sections.map(({ id }) => id));
   const router = useRouter();
+  // The list changes while the page is open, when one of them gets it.
+  const chosen = sections.filter(({ id }) => picked.includes(id)).map(({ id }) => id);
+
+  function show(next: boolean) {
+    if (next) {
+      setPicked(sections.map(({ id }) => id));
+      setProblem(null);
+    }
+    setOpen(next);
+  }
 
   async function publish() {
     setBusy(true);
     setProblem(null);
-    const response = await fetch(`/api/admin/homework/versions/${encodeURIComponent(versionId)}/publish`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(sections.length > 0 ? { sectionIds: picked } : {}) }).catch(() => null);
+    const response = await fetch(`/api/admin/homework/versions/${encodeURIComponent(versionId)}/publish`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(sections.length > 0 ? { sectionIds: chosen } : {}) }).catch(() => null);
     const answer = response && !response.ok ? ((await response.json().catch(() => null)) as { message?: string } | null) : null;
     setBusy(false);
     // It may be out even without an answer, and then this button goes away.
@@ -29,7 +39,7 @@ export function PublishButton({ versionId, title, sections }: { versionId: strin
   }
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog open={open} onOpenChange={show}>
       <DialogTrigger asChild>
         <Button>Publish now</Button>
       </DialogTrigger>
@@ -59,7 +69,7 @@ export function PublishButton({ versionId, title, sections }: { versionId: strin
           <Button variant="outline" onClick={() => setOpen(false)}>
             Not yet
           </Button>
-          <Button onClick={publish} disabled={busy || (sections.length > 0 && picked.length === 0)}>
+          <Button onClick={publish} disabled={busy || (sections.length > 0 && chosen.length === 0)}>
             {busy ? "Publishing…" : "Publish now"}
           </Button>
         </DialogFooter>

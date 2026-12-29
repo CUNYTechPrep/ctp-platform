@@ -4,6 +4,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { POST } from "@/app/api/sign-in-link/route";
+import { codeHref } from "@/lib/auth/redirect";
 
 vi.mock("@/lib/auth/runtime", () => ({
   withAuth: (use: (auth: { handler: (request: Request) => Response }) => Response) => use({ handler: (request) => new Response(request.url) }),
@@ -17,7 +18,7 @@ describe("POST /api/sign-in-link", () => {
     for (const callbackURL of [`/directory?q=${encodeURIComponent("é &#".repeat(100))}`.padEnd(2_048, "?"), "/directory?q=".padEnd(2_048, "界")]) {
       const asked = new URL(await (await press({ token: "abcDEF", callbackURL, errorCallbackURL: callbackURL })).text());
       expect(asked.pathname).toBe("/api/auth/magic-link/verify");
-      expect(Object.fromEntries(asked.searchParams)).toEqual({ token: "abcDEF", callbackURL, errorCallbackURL: callbackURL });
+      expect(Object.fromEntries(asked.searchParams)).toEqual({ token: "abcDEF", callbackURL: codeHref(callbackURL), errorCallbackURL: callbackURL });
     }
   });
 

@@ -7,6 +7,7 @@ import type { AskToDraw } from "@/components/homework/describe-drawing";
 import { DiagramEditor } from "@/components/homework/diagram-editor";
 import { DiagramView } from "@/components/homework/diagram-view";
 import { SequenceEditor } from "@/components/homework/sequence-editor";
+import { UndoNote } from "@/components/homework/undo-note";
 import { drawingName, type Desk } from "@/components/homework/use-chat-drawing";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -108,10 +109,24 @@ export function DesignAnswerEditor({ title: exercise, initial, type: own, onChan
   }
   /** Gets the focus when the button they pressed is gone. */
   const list = useRef<HTMLDivElement>(null);
+  /** The last one they removed, and where it was. */
+  const [removed, setRemoved] = useState<{ row: Row; at: number } | null>(null);
+  const [said, setSaid] = useState("");
   function remove(key: number) {
     const at = newest.current.findIndex((row) => row.key === key);
+    setRemoved({ row: newest.current[at]!, at });
+    setSaid("Removed.");
     update(newest.current.filter((row) => row.key !== key));
     setOpen(newest.current[Math.min(at, newest.current.length - 1)]!.key);
+    list.current?.focus();
+    if (chatKey) keepChats(chatKey);
+  }
+  /** With the same key, so its chat comes back too. */
+  function putBack({ row, at }: { row: Row; at: number }) {
+    update([...newest.current.slice(0, at), row, ...newest.current.slice(at)]);
+    setOpen(row.key);
+    setRemoved(null);
+    setSaid("The diagram is back.");
     list.current?.focus();
     if (chatKey) keepChats(chatKey);
   }
@@ -156,6 +171,7 @@ export function DesignAnswerEditor({ title: exercise, initial, type: own, onChan
           </DropdownMenu>
         )}
       </div>
+      <UndoNote said={said} about="the diagram" onUndo={removed && rows.length < MAX_DIAGRAMS ? () => putBack(removed) : null} />
       {rows.map((row, index) => {
         const name = rows.length === 1 ? "Your diagram" : `Diagram ${index + 1}`;
         const type = typeOf(row.diagram, own);

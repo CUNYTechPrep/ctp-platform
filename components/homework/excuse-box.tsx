@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -31,7 +31,18 @@ export function ExcuseBox({ excuse, closed = false, onAsk }: { excuse: Excuse | 
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
 
+  const pressed = useRef(false);
+  const stands = useRef<HTMLParagraphElement>(null);
+  const askButton = useRef<HTMLButtonElement>(null);
+  // The button they pressed is gone then, and a screen reader reads what has the focus.
+  useEffect(() => {
+    if (!pressed.current) return;
+    pressed.current = false;
+    if (document.activeElement === document.body) (excuse ? stands : askButton).current?.focus();
+  }, [excuse?.status]);
+
   async function send(what: string | null) {
+    pressed.current = true;
     setBusy(true);
     const wrong = await onAsk(what);
     setBusy(false);
@@ -46,7 +57,7 @@ export function ExcuseBox({ excuse, closed = false, onAsk }: { excuse: Excuse | 
 
   return (
     <div className="grid justify-items-start gap-2">
-      {excuse && <p role="status">{(closed ? STANDS_CLOSED : STANDS)[excuse.status]}</p>}
+      {excuse && <p ref={stands} role="status" tabIndex={-1} className="outline-none">{(closed ? STANDS_CLOSED : STANDS)[excuse.status]}</p>}
       {(!excuse || excuse.status === "DECLINED") && (
         <Dialog
           open={open}
@@ -56,7 +67,7 @@ export function ExcuseBox({ excuse, closed = false, onAsk }: { excuse: Excuse | 
           }}
         >
           <DialogTrigger asChild>
-            <Button variant="outline">{excuse ? "Ask again" : "Ask to be excused"}</Button>
+            <Button ref={askButton} variant="outline">{excuse ? "Ask again" : "Ask to be excused"}</Button>
           </DialogTrigger>
           <DialogContent>
             <DialogHeader>
@@ -79,7 +90,7 @@ export function ExcuseBox({ excuse, closed = false, onAsk }: { excuse: Excuse | 
           </DialogContent>
         </Dialog>
       )}
-      {excuse && (
+      {excuse?.status === "ASKED" && (
         <Button variant="outline" size="sm" disabled={busy} onClick={() => void send(null)}>
           Take back my request
         </Button>

@@ -7,6 +7,7 @@ import { DescribeDrawing } from "@/components/homework/describe-drawing";
 import type { DiagramEditorProps } from "@/components/homework/diagram-editor";
 import { SequenceInWords } from "@/components/homework/diagram-view";
 import { SequencePicture } from "@/components/homework/sequence-picture";
+import { UndoNote } from "@/components/homework/undo-note";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -90,6 +91,8 @@ export function SequenceEditor({ initial, label, title = label, onChange, onDesc
   const [name, setName] = useState("");
   const [arrow, setArrow] = useState(NO_ARROW);
   const [said, setSaid] = useState("");
+  /** The drawing before they took something out, until the next change. */
+  const [removed, setRemoved] = useState<Diagram | null>(null);
   /** Why the last thing they tried did nothing. */
   const [refused, setRefused] = useState("");
   const palette = useRef<HTMLDivElement>(null);
@@ -105,8 +108,9 @@ export function SequenceEditor({ initial, label, title = label, onChange, onDesc
   const nameOf = (one: string) => nodes.find((node) => node.id === one)?.data.label ?? one;
   const arrowName = ({ source, target }: Pick<SequenceArrow, "source" | "target">) => `${nameOf(source)} to ${source === target ? "itself" : nameOf(target)}`;
 
-  function put(next: Diagram, text: string) {
+  function put(next: Diagram, text: string, before: Diagram | null = null) {
     setDiagram(next);
+    setRemoved(before);
     onChange(next);
     setSaid(text);
     setRefused("");
@@ -175,13 +179,17 @@ export function SequenceEditor({ initial, label, title = label, onChange, onDesc
   }
 
   function removeName(one: string) {
-    put(removeTaker(diagram, one), `Removed ${nameOf(one)}${edges.some(({ source, target }) => source === one || target === one) ? ", and its arrows" : ""}.`);
+    put(removeTaker(diagram, one), `Removed ${nameOf(one)}${edges.some(({ source, target }) => source === one || target === one) ? ", and its arrows" : ""}.`, diagram);
     setOpen(null);
     focusOn.current = ["list"];
   }
   function removeArrow(one: string) {
-    put({ ...diagram, edges: edges.filter((edge) => edge.id !== one) }, `Removed arrow ${edges.findIndex((edge) => edge.id === one) + 1}.`);
+    put({ ...diagram, edges: edges.filter((edge) => edge.id !== one) }, `Removed arrow ${edges.findIndex((edge) => edge.id === one) + 1}.`, diagram);
     setOpen(null);
+    focusOn.current = ["list"];
+  }
+  function undoRemove(before: Diagram) {
+    put(before, "It's back in the drawing.");
     focusOn.current = ["list"];
   }
   function moveName(at: number, to: number) {
@@ -325,9 +333,7 @@ export function SequenceEditor({ initial, label, title = label, onChange, onDesc
       ) : (
         !onDescribe && forms
       )}
-      <p role="status" className="sr-only">
-        {said}
-      </p>
+      <UndoNote inSight said={said} onUndo={removed && (() => undoRemove(removed))} />
     </div>
   );
 }

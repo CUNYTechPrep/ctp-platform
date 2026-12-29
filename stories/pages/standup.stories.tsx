@@ -1,0 +1,167 @@
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import { toast } from "sonner";
+import { expect, userEvent, waitFor, within } from "storybook/test";
+
+import { createFetchStub, jsonResponse } from "../../.storybook/mocks/fetch-stub";
+import { routerMock } from "../../.storybook/mocks/next-navigation";
+import { StandupView } from "../../app/me/team/standup/standup-view";
+import { Toaster } from "../../components/ui/sonner";
+import type { DashboardPages } from "../../lib/dashboard/pages";
+import type { TeamStandup } from "../../lib/standup/service";
+
+const put = createFetchStub(() => jsonResponse({ ok: true }));
+const sent = (at = 0) => JSON.parse(String((put.spy.mock.calls as unknown as [string, RequestInit][])[at]![1].body));
+const pages: DashboardPages = [{ url: "/me", title: "Overview" }, { url: "/me/team", title: "Your team" }, { url: "/me/teams", title: "All teams" }];
+const AT = "2027-03-05T20:10:00.000Z";
+const note = { did: "Drew the tables.", next: "Search.", inTheWay: "Waits for a list of buildings.", at: AT, by: "Ana Lima" };
+
+const owls: TeamStandup = {
+  id: "owls",
+  name: "Night Owls",
+  cohort: "C12, Spring",
+  weeks: [6, 5, 4, 3],
+  week: 6,
+  sprint: 2,
+  opens: null,
+  tpm: { name: "Ana Lima", you: false },
+  people: [
+    { member: "ana", name: "Ana Lima", you: false, note: null, own: { did: "The map.", next: "Real spots.", inTheWay: "", at: AT, by: null } },
+    { member: "ben", name: "Ben Cole", you: false, note: null, own: null },
+    { member: "maya", name: "Maya Okafor", you: true, note, own: null },
+  ],
+};
+
+const meta = {
+  title: "Pages/Standup",
+  component: StandupView,
+  args: { frame: { publicId: "5b0c6f0e-3d1a-4c57-9a52-0f6a2d7e8b11", pages, current: "/me/team" }, teams: [owls] },
+  parameters: { pathname: "/me/team/standup" },
+  decorators: [
+    (Story) => (
+      <>
+        <Story />
+        <Toaster />
+      </>
+    ),
+  ],
+  beforeEach: () => {
+    // A toast stays for the next story, and its Undo too.
+    toast.dismiss();
+    return put.install();
+  },
+} satisfies Meta<typeof StandupView>;
+
+export default meta;
+type Story = StoryObj<typeof meta>;
+
+/** Someone else is the TPM. They read everything, and can write their own version. */
+export const OnTheTeam: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText(/Ana Lima is the TPM in Sprint 2 and writes these/)).toBeVisible();
+    await expect(canvas.getByText("Not filled in")).toBeVisible();
+    await expect(canvas.queryByRole("form")).toBeNull();
+    await userEvent.click(canvas.getByRole("button", { name: "Write your own version" }));
+    const own = within(canvas.getByRole("form", { name: "Standup note about you" }));
+    await expect(own.getByRole("button", { name: /^Save/ })).toBeDisabled();
+    await userEvent.type(own.getByRole("textbox", { name: "Did about you" }), "Drew the tables, and wrote down why.");
+    await userEvent.click(own.getByRole("button", { name: /^Save/ }));
+    await waitFor(() => expect(put.spy).toHaveBeenCalledOnce());
+    await expect(sent()).toEqual({ teamId: "owls", week: 6, member: "maya", did: "Drew the tables, and wrote down why.", next: "", inTheWay: "", seen: null, standIn: false });
+    await waitFor(() => expect(routerMock.refresh).toHaveBeenCalled());
+    // The page doesn't have it yet, and there's nothing left to save.
+    await waitFor(() => expect(own.getByRole("button", { name: /^Save/ })).toBeDisabled());
+    // What Ana wrote is still there.
+    await expect(canvas.getByText("Waits for a list of buildings.")).toBeVisible();
+  },
+};
+
+/** The TPM isn't in class, so someone who's there writes. */
+export const StandsIn: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "The TPM isn't here, I'll write them" }));
+    await expect(canvas.getByText(/You're writing for Ana Lima/)).toBeVisible();
+    const ben = within(canvas.getByRole("form", { name: "Standup note about Ben Cole" }));
+    await userEvent.type(ben.getByRole("textbox", { name: "Next about Ben Cole" }), "Subway directions");
+    await userEvent.click(ben.getByRole("button", { name: /^Save/ }));
+    await waitFor(() => expect(put.spy).toHaveBeenCalledOnce());
+    await expect(sent()).toMatchObject({ member: "ben", next: "Subway directions", standIn: true });
+  },
+};
+
+/** The TPM has boxes for everyone. */
+export const Tpm: Story = {
+  args: { teams: [{ ...owls, tpm: { name: "Maya Okafor", you: true }, people: owls.people.map((person) => (person.you ? { ...person, note: null } : person)) }] },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getAllByRole("form")).toHaveLength(3);
+    // What Ana wrote about themselves stays above the boxes.
+    await expect(canvas.getByText("Ana Lima wrote this on March 5")).toBeVisible();
+  },
+};
+
+export const NobodyIsTpm: Story = {
+  args: { teams: [{ ...owls, tpm: null }] },
+  play: async ({ canvasElement }) => expect(within(canvasElement).getByText(/Nobody is TPM in Sprint 2, so anyone on the team can write these/)).toBeVisible(),
+};
+
+/** Saving empty boxes takes a note away. It says so, and Undo puts it back. */
+export const TakesANoteAway: Story = {
+  args: { teams: [{ ...owls, tpm: { name: "Maya Okafor", you: true }, people: owls.people.map((person) => (person.member === "ben" ? { ...person, note } : person)) }] },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText("You're the TPM in Sprint 2, so you write these.", { exact: false })).toBeVisible();
+    const form = within(canvas.getByRole("form", { name: "Standup note about Ben Cole" }));
+    for (const box of form.getAllByRole("textbox")) await userEvent.clear(box);
+    await expect(form.getByText(/^Saving empty boxes takes the note away/)).toBeVisible();
+    await userEvent.click(form.getByRole("button", { name: /^Save/ }));
+    await userEvent.click(await within(document.body).findByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(put.spy).toHaveBeenCalledTimes(2));
+    await expect(sent()).toMatchObject({ member: "ben", did: "", seen: AT });
+    await expect(sent(1)).toEqual({ teamId: "owls", week: 6, member: "ben", did: "Drew the tables.", next: "Search.", inTheWay: "Waits for a list of buildings.", seen: null, standIn: false });
+    await waitFor(() => expect(form.getByRole("textbox", { name: "Did about Ben Cole" })).toHaveValue("Drew the tables."));
+  },
+};
+
+const opens = { week: 7, at: "2027-03-12T19:00:00.000Z", wait: 86_400_000 };
+
+/** Before the next class, it says when that week opens, and which week this is. */
+export const BeforeClass: Story = {
+  args: { teams: [{ ...owls, opens }] },
+  play: async ({ canvasElement }) => expect(within(canvasElement).getByText("Week 7 opens Friday, March 12 at 2:00 PM. These are the notes from Week 6.")).toBeVisible(),
+};
+
+/** The new week opens by itself. */
+export const OpensByItself: Story = {
+  args: { teams: [{ ...owls, opens: { ...opens, wait: 0 } }] },
+  play: async () => waitFor(() => expect(routerMock.refresh).toHaveBeenCalled(), { timeout: 4000 }),
+};
+
+/** Words that aren't saved keep the page on their week. */
+export const StaysWhileTheyWrite: Story = {
+  args: { teams: [{ ...owls, opens: { ...opens, wait: 1500 } }] },
+  beforeEach: () => {
+    const { href } = window.location;
+    return () => window.history.replaceState(window.history.state, "", href);
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Write your own version" }));
+    await userEvent.type(canvas.getByRole("textbox", { name: "Did about you" }), "Search");
+    await expect(await canvas.findByRole("link", { name: "open Week 7" }, { timeout: 5000 })).toHaveAttribute("href", "/me/team/standup?week=7");
+    await expect(canvas.getByRole("textbox", { name: "Did about you" })).toHaveValue("Search");
+    await expect(routerMock.refresh).not.toHaveBeenCalled();
+    await expect(window.location.search).toBe("?week=6");
+  },
+};
+
+export const AnOlderWeek: Story = {
+  args: { teams: [{ ...owls, week: 5 }] },
+  play: async ({ canvasElement }) => expect(within(canvasElement).getByRole("link", { name: "Open Week 6" })).toHaveAttribute("href", "/me/team/standup?week=6"),
+};
+
+export const BeforeTheFirstClass: Story = {
+  args: { teams: [{ ...owls, weeks: [], week: null, sprint: 0, opens: { ...opens, week: 1 }, tpm: null }] },
+  play: async ({ canvasElement }) => expect(within(canvasElement).getByText("Week 1 opens Friday, March 12 at 2:00 PM.")).toBeVisible(),
+};

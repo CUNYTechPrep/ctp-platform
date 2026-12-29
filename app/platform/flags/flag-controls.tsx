@@ -1,8 +1,9 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import { createContext, useContext, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import type { FlagTest } from "@/lib/experiments/flag-tests";
@@ -24,24 +25,50 @@ export async function send(method: "POST" | "PUT", body: object, to = "/api/admi
 
 export const Problem = ({ children }: { children: string | null }) => (children ? <p role="alert" className="text-sm text-destructive">{children}</p> : null);
 
+const TIME = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "2-digit" });
+type Off = { /** When they pressed it. */ at: Date; /** The version that the page showed then. */ seen: string | undefined };
+const OffHere = createContext<{ enabled: boolean; since: Date | null; setOff: (off: Off) => void }>({ enabled: false, since: null, setOff: () => {} });
+
+/** Knows that they turned it off here, also until the page has loaded that. A newer rollout from someone else counts again. */
+export function FlagState({ enabled, updatedAt, children }: { enabled: boolean; updatedAt: Date | null; children: ReactNode }) {
+  const [off, setOff] = useState<Off | null>(null);
+  const waits = off !== null && enabled && off.seen === updatedAt?.toISOString();
+  const since = waits ? off.at : off !== null && !enabled ? updatedAt : null;
+  return <OffHere value={{ enabled: enabled && !waits, since, setOff }}>{children}</OffHere>;
+}
+export function OnOrOff() {
+  const { enabled } = useContext(OffHere);
+  return <Badge variant={enabled ? "default" : "outline"}>{enabled ? "On" : "Off"}</Badge>;
+}
+
 /** Off in one press, for when something breaks. Turning it on asks for whom, and asks again before it's for everyone. */
 export function FlagControls({ flag: { key, rollout, updatedAt, test } }: { flag: { key: string; rollout: Rollout; updatedAt: Date | null; test: FlagTest | null } }) {
   const router = useRouter();
+  const { enabled, since, setOff } = useContext(OffHere);
   const seen = updatedAt?.toISOString() ?? null;
   const [busy, setBusy] = useState(false);
   /** Also what went wrong in a form that's gone, because the page shows a newer rollout now. */
   const [problem, setProblem] = useState<string | null>(null);
+  const said = useRef<HTMLParagraphElement>(null);
+  const isOff = since !== null;
+  // The button they pressed is gone then.
+  useEffect(() => {
+    if (isOff) said.current?.focus();
+  }, [isOff]);
   async function turnOff() {
+    if (busy) return;
     setBusy(true);
-    setProblem(await send("PUT", { key, off: true }));
+    const wrong = await send("PUT", { key, off: true });
+    setProblem(wrong);
+    if (wrong === null) setOff({ at: new Date(), seen: updatedAt?.toISOString() });
     setBusy(false);
     router.refresh();
   }
   return (
     <div className="grid gap-2">
       <div className="flex flex-wrap gap-2">
-        {rollout.enabled && (
-          <Button variant="destructive" size="sm" disabled={busy} onClick={turnOff}>
+        {enabled && (
+          <Button variant="destructive" size="sm" aria-disabled={busy} className="aria-disabled:opacity-50" onClick={turnOff}>
             {busy ? "Turning off…" : "Turn off"}
             <span className="sr-only"> {key}</span>
           </Button>
@@ -55,6 +82,7 @@ export function FlagControls({ flag: { key, rollout, updatedAt, test } }: { flag
           </>
         )}
       </div>
+      {since && <p ref={said} role="status" tabIndex={-1} className="text-sm outline-none">Off for everyone since {TIME.format(since)}</p>}
       <Problem>{problem}</Problem>
     </div>
   );

@@ -15,6 +15,8 @@ The main tables. [Tables](#tables) lists them all.
 ```mermaid
 erDiagram
   users ||--o{ sessions : "signs in with"
+  users ||--o| authenticators : "makes codes with"
+  authenticators ||--o{ backup_codes : "has"
   users ||--o{ accounts : "linked sign-ins"
   users ||--o| profiles : "has"
   users ||--o{ cohort_memberships : "joins"
@@ -40,6 +42,8 @@ erDiagram
   users ||--o{ team_members : "is on"
   teams ||--o{ team_badges : "earned"
   teams ||--o{ team_roles : "splits up"
+  teams ||--o{ standup_notes : "writes down"
+  users ||--o{ standup_notes : "is about"
   teams ||--o{ team_partners : "is seen by"
   partner_cohorts ||--o{ team_partners : "has"
   teams |o--o{ router_keys : "owns"
@@ -89,7 +93,9 @@ erDiagram
     enum status
   }
   teaching_tracks { text userId PK enum[] instructor enum[] ta }
-  sessions { text id PK text token UK text userId FK timestamp expiresAt }
+  sessions { text id PK text token UK text userId FK timestamp expiresAt boolean needsCode }
+  authenticators { text userId PK text secret timestamp confirmedAt int lastStep int misses timestamp waitUntil }
+  backup_codes { text userId PK text hash PK timestamp usedAt }
   accounts { text id PK text providerId text accountId text userId FK }
   verifications { text id PK text identifier timestamp expiresAt }
   profiles { text id PK text userId UK uuid publicId UK enum visibility text[] skills }
@@ -112,9 +118,10 @@ erDiagram
 | `staff_access` | What someone on staff may do: their staff roles, and single permissions ([permissions.md](permissions.md)). It counts only with the Staff role. Never in the directory, a profile or an analytics view. |
 | `teaching_tracks` | The tracks someone is an instructor or a TA of ([permissions.md](permissions.md#instructors-and-tas)). It counts only with the role, and opens nothing without a place in a section. Not in an analytics view. |
 | `sessions`, `accounts`, `verifications` | Better Auth 1.x core tables with the same field names (checked against `@better-auth/core` 1.7.31). `accounts` holds OAuth and password credentials. `verifications` holds magic-link and other one-time tokens. |
+| `authenticators`, `backup_codes` | The app that makes someone's codes for signing in by email, its secret encrypted, and the hashes of their backup codes ([auth.md](auth.md#the-code-after-an-email-link)). `sessions.needsCode` is true until the code was right |
 | `profiles` | One per user. Public fields shown on `/people/[id]`, where the id is `publicId`, a random UUID. `visibility` decides who may see the profile (below). `avatarKey` is an R2 object key. |
 | `badges` | The badges a fellow has now: one level and one row per role badge. FE1 has a row only while its owner shows it. Who gave them is in `audit_logs`. Not in an analytics view. |
-| `router_keys` | The classroom router's keys and whose they are: our UUID, the router's id and the kind (`CODE` for Claude Code, `MODELS` for the other models), never the key. A person (`userId`) or a team (`teamId`) owns it, never both, and each can have more than one. `environment` says which site of a team's project it's for ([teams.md](teams.md#a-teams-key)). `name` is what its owner calls it, like "Laptop", and null for a key that staff made. A paused, expired or turned off key keeps its row. Not in an analytics view. |
+| `router_keys` | The classroom router's keys and whose they are: our UUID, the router's id and the kind (`CODE` for coding with an agent, `MODELS` for the other models), never the key. A person (`userId`) or a team (`teamId`) owns it, never both, and each can have more than one. `environment` says which site of a team's project it's for ([teams.md](teams.md#a-teams-key)). `name` is what its owner calls it, like "Laptop", and null for a key that staff made. A paused, expired or turned off key keeps its row. Not in an analytics view. |
 | `backend_owners` | Who owns which of the router's accounts, when that isn't CTP: someone on staff or an EPL partner (`kind`). Only counts while they have the role and an active account, and while the router says that it isn't CTP's: read it with `lib/ai/owner-rows.ts` and `ownerOf()`. Not in an analytics view. |
 | `backend_keys` | From when to when a router key used an account of its own, and which person (`userId`) or team (`teamId`) had it. Not in an analytics view. |
 | `backend_shares` | From when an account's owner saw its use in steps of 10%. Nothing reads or writes it anymore, and a later migration removes it. |
@@ -135,6 +142,7 @@ erDiagram
 | `teams` | Fellows of one track, in one semester of a cohort, who build a project together, with their section, project and its links. See [teams.md](teams.md). Not in an analytics view. |
 | `team_members` | One stay of a person on a team. `leftAt` is empty while they're on it, and coming back is a new row. Not in an analytics view. |
 | `team_roles` | Who has a role on a team in one sprint, picked by the team, and when they earned its badge. See [teams.md](teams.md#team-badges). Not in an analytics view. |
+| `standup_notes` | What someone said at their team's standup in class, by week. `own` is the fellow's own version. Protected, and deleted with the account. Not in an analytics view. See [teams.md](teams.md#team-badges) |
 | `github_repos`, `github_milestones`, `github_issues`, `github_reviews`, `github_builds`, `github_alerts` | What GitHub's events say about a team's repo. No text of an issue or a review, nothing about what an alert found, and people only as GitHub's numbers. See [github-app.md](github-app.md). Not in an analytics view. |
 | `evidence_feedback` | What a TA, an instructor or the staff said about one part of a weekly entry: accepted or not, which level it shows, and a note. See [homework.md](homework.md#the-advancement-page). Not in an analytics view. |
 | `promotion_notes` | What whoever decides about a fellow's level wrote to them after a sprint. Protected, and deleted with the account. Not in an analytics view. |

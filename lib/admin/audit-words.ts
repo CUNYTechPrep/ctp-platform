@@ -93,7 +93,7 @@ const detail = (label: string, value: string | null | undefined): AuditDetail[] 
 const roleWord = (role: string) => (isRole(role) ? ROLE_LABELS[role] : null);
 const SECTION_ROLES: Record<string, string> = { FELLOW: "Fellow", TA: "TA", INSTRUCTOR: "Instructor" };
 const EXCUSES: Record<string, string> = { ASKED: "Asked", APPROVED: "Excused", DECLINED: "Not excused" };
-const KEY_KINDS: Record<string, string> = { CODE: "Claude Code", MODELS: "Models" };
+const KEY_KINDS: Record<string, string> = { CODE: "Coding", MODELS: "Models" };
 const SOURCES: Record<string, string> = { csv: "A CSV file", invitation: "Their invitation", bootstrap: "The list of first staff in the settings", cohort: "The end of a cohort" };
 const METHODS: Record<string, string> = { github: "GitHub", "magic-link": "A link in an email" };
 const wordFrom = (words: Record<string, string>, value: string | null) => (value !== null && Object.hasOwn(words, value) ? words[value]! : null);
@@ -278,6 +278,8 @@ const WORDS: Record<string, Words> = {
   "user.staff_access_changed": { say: did("changed the staff roles of"), details: ({ fields }) => beforeAfter(access(fields, "from"), access(fields, "to")), nobody: "The script that restores an Admin" },
   "user.teaching_changed": { say: ({ row, target }) => (row.actorId === row.targetId && row.actorId ? [" got what they teach by signing in"] : [" changed what ", target, " teaches"]), details: ({ fields }) => beforeAfter(teaches(fields, "from"), teaches(fields, "to")) },
   "user.placed": { say: ({ target }) => [" gave ", target, " a place"], details: (about) => [...places(about), ...detail("As", roles(about.fields, "role"))] },
+  "user.authenticator_connected": { say: () => [" connected an authenticator app"] },
+  "user.authenticator_reset": { say: did("reset the authenticator app of") },
   "user.closed": {
     say: did("removed the account of"),
     details: ({ fields, names }) => [
@@ -415,7 +417,7 @@ const WORDS: Record<string, Words> = {
   "router_voices.change_refused": { say: () => [" couldn't change the voices of apps, because the router refused"], details: voices },
   "router_limits.change_refused": { say: () => [` couldn't change ${LIMITS}, because the router refused`], details: limits },
 };
-// What a key for Claude Code was called before there were other kinds.
+// What a key for coding was called before there were other kinds.
 WORDS["code_key.given"] = WORDS["router_key.given"]!;
 WORDS["code_key.taken_off"] = WORDS["router_key.taken_off"]!;
 

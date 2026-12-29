@@ -58,6 +58,14 @@ describe("readEvent", () => {
     for (const event of [review("submitted", 5), review("submitted", null), review("submitted", 6, null), review("edited", 6)]) expect(event).toBeNull();
     expect(review("dismissed", 6)).toMatchObject({ change: { is: "review gone", id: "9" } });
   });
+  it("reads that a pull request closes an issue, and not which one", () => {
+    const pull = (body: string | null) => readEvent("pull_request", { ...about, action: "opened", pull_request: { ...issue, user: { id: 5, login: "ana" }, body } });
+    const closes = (body: string | null) => (pull(body) as { change: { issue: { closes?: boolean } } }).change.issue.closes;
+    for (const body of ["Closes #12", "This fixes: night-owls/study-map#3 for good", "Resolved https://github.com/night-owls/study-map/issues/4"]) expect(closes(body), body).toBe(true);
+    // The template's comment isn't what they wrote.
+    for (const body of ["See #12", "It discloses #12", "<!-- Closes #12 -->", "Closes the door", null]) expect(closes(body), String(body)).toBe(false);
+  });
+
   it("takes who opened a pull request, which one it reverts, and nothing else of its text", () => {
     const pull = (body: string | null) => readEvent("pull_request", { ...about, action: "opened", pull_request: { ...issue, user: { id: 5, login: "ana" }, body } });
     const reverts = (body: string | null) => (pull(body) as { change: { issue: { reverts?: number | null } } }).change.issue.reverts;

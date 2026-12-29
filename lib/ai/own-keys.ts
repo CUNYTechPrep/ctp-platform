@@ -102,7 +102,7 @@ async function lowerLimits(rows: readonly (Row & { kind: KeyKind })[], use: Code
   if (use.state !== "ok") return null;
   const all = [...use.keys, ...use.models];
   const known = new Map(all.map((key) => [key.id, key]));
-  // Its keys of the same kind have to be there. One that counts as Claude Code can be for more, so it always has to.
+  // Its keys of the same kind have to be there. One that counts as coding can be for more, so it always has to.
   const kinds = [...(models.includes("code") ? ["CODE"] : []), ...(models.some((name) => name !== "code") ? ["MODELS"] : [])];
   const parts = partsOf(models);
   if (rows.some((row) => (row.kind === "CODE" || kinds.includes(row.kind)) && !known.has(row.routerId))) return null;
@@ -236,7 +236,7 @@ export type OwnKey = {
 export type OwnKeys = { /** Null for their own. */ team: { id: string; name: string; cohort: string } | null; /** What they can make a key for. */ may: ModelName[]; keys: OwnKey[]; /** What the working keys spend, by key when they don't share. */ limits: { names: string[]; parts: KeyPart[] }[]; /** Why they can't make one more, or null. */ whyNot: string | null; /** A new one can have limits of its own. */ ownLimits?: true };
 
 /** What they call a key, or what it's for when nobody gave it a name. */
-const nameOf = (name: string | null, kind: KeyKind) => name ?? (kind === "CODE" ? "Claude Code" : "Models");
+const nameOf = (name: string | null, kind: KeyKind) => name ?? (kind === "CODE" ? "Coding" : "Models");
 const KEYS = { orderBy: [{ createdAt: "asc" as const }, { id: "asc" as const }], select: { id: true, routerId: true, name: true, kind: true, environment: true, createdAt: true } };
 const theirs = (userId: string) => ({ where: onTeam(userId), orderBy: [{ cohort: { startsOn: { sort: "desc" as const, nulls: "last" as const } } }, { name: "asc" as const }], select: { id: true, name: true, semester: { select: SEMESTER_NAME }, keys: KEYS } });
 
@@ -289,7 +289,7 @@ export type NewKeyPage = {
   team: { id: string; name: string } | null;
   /** What the key can be for. */
   may: ModelName[];
-  /** It can be for Claude Code and other models together. */
+  /** It can be for coding and other models together. */
   mixes: boolean;
   /** The key can spend the limits of the ones they have, or it's their first one. */
   canShare: boolean;

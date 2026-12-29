@@ -11,6 +11,7 @@ import { captcha } from "better-auth/plugins/captcha";
 import { magicLink } from "better-auth/plugins/magic-link";
 
 import { createCloudflareMailer, createDevMailer, createUnconfiguredMailer, magicLinkMessage, MailerError, type Mailer } from "../email";
+import { CODE_MINUTES, SESSION_SECONDS } from "./authenticator";
 import { type AuthConfig } from "./config";
 import {
   applySignInGrant,
@@ -29,6 +30,7 @@ import { emailFailureRefusal } from "./messages";
 import { normalizeLogin, REFUSAL_MESSAGES } from "./policy";
 import { isRole } from "../roles";
 import { safeNextPath } from "./redirect";
+import { lastEnd } from "./session-length";
 import { signInLinkUrl } from "./sign-in-link";
 import { fallbackRateStore, type KeyValueStore } from "./rate-limit";
 import { type Db } from "./store";
@@ -66,6 +68,12 @@ const OPEN_WHEN_SUSPENDED = new Set(["/sign-in/magic-link", "/magic-link/verify"
 const isSuspended = (session: unknown) => {
   const status = (session as { user?: { status?: unknown } } | null | undefined)?.user?.status;
   return status !== undefined && status !== "ACTIVE";
+};
+
+/** Came in with an email link, and hasn't typed a code yet. The same paths are open to them as to a suspended person. */
+const isWaiting = (session: unknown) => {
+  const found = (session as { session?: { needsCode?: unknown } } | null | undefined)?.session;
+  return found !== undefined && found?.needsCode !== false;
 };
 
 export function mailerFor(config: AuthConfig, kv: KeyValueStore | null): Mailer {
@@ -137,7 +145,12 @@ export function createAuth(options: CreateAuthOptions) {
     ...(options.openedAtAnyAddress ? { trustedOrigins: (request?: Request) => (request ? [new URL(request.url).origin] : []) } : {}),
     database: prismaAdapter(withEmails(db), { provider: "postgresql" }),
     socialProviders: github,
-    session: { expiresIn: (options.endsAfterHours ?? 7 * 24) * 60 * 60, disableSessionRefresh: options.endsAfterHours !== undefined },
+    session: {
+      expiresIn: options.endsAfterHours === undefined ? SESSION_SECONDS : options.endsAfterHours * 60 * 60,
+      disableSessionRefresh: options.endsAfterHours !== undefined,
+      // Opens nothing unless something says that no code is needed.
+      additionalFields: { needsCode: { type: "boolean", required: false, input: false, defaultValue: true } },
+    },
     plugins: [
       // Runs before our hooks, so a request without the check counts toward no limit.
       ...(config.turnstile ? [captcha({ provider: "cloudflare-turnstile", secretKey: config.turnstile.secretKey, endpoints: ["/sign-in/magic-link"] })] : []),
@@ -212,7 +225,9 @@ export function createAuth(options: CreateAuthOptions) {
             if (refusal) {
               throw new APIError("FORBIDDEN", { code: refusal.code, message: refusal.message });
             }
-            return undefined;
+            // After an email link comes a code from their app (authenticator.ts), and there's a short time for it.
+            if (method === "github") return { data: { ...session, needsCode: false } };
+            return { data: { ...session, needsCode: true, expiresAt: new Date(now().getTime() + CODE_MINUTES * 60_000) } };
           },
           after: async (session, ctx) => {
             const method = methodFromEndpoint(ctx);
@@ -223,24 +238,28 @@ export function createAuth(options: CreateAuthOptions) {
               await deps.db.session.deleteMany({ where: { id: session.id } });
               throw new APIError("FORBIDDEN", { code: refusal.code, message: refusal.message });
             }
+            // With an email link they're signed in once the code is right, so it's counted there.
+            if (method !== "github") return;
             const signedIn = await deps.db.user.findUnique({ where: { id: session.userId }, select: { role: true } });
             if (signedIn?.role) {
               await recordEventSafely(deps.db, "core.user.signed_in", {
                 actorId: session.userId,
                 subjectId: session.userId,
-                properties: { method: method === "github" ? "github" : "magic_link", role: signedIn.role },
+                properties: { method: "github", role: signedIn.role },
               });
             }
           },
         },
         update: {
           // Each visit moves a session's end date. Not for an account without a
-          // role: a session it still has ends on the date it already had.
+          // role, or one that waits for a code: a session it still has ends on the date it already had. And never past a month after signing in.
           before: async (data, ctx) => {
             const current = ctx?.context.session;
             const role: unknown = current?.user.role;
-            if (!current || !data.expiresAt || (typeof role === "string" && isRole(role))) return undefined;
-            return { data: { ...data, expiresAt: current.session.expiresAt } };
+            if (!current || !data.expiresAt) return undefined;
+            if (typeof role !== "string" || !isRole(role) || isWaiting(current)) return { data: { ...data, expiresAt: current.session.expiresAt } };
+            const last = lastEnd(new Date(current.session.createdAt));
+            return new Date(data.expiresAt) > last ? { data: { ...data, expiresAt: last } } : undefined;
           },
         },
       },
@@ -269,7 +288,7 @@ export function createAuth(options: CreateAuthOptions) {
           if (typeof token !== "string") return;
           const email = await readVerificationEmail(ctx.context.internalAdapter, token);
           if (!email) return;
-          const refusal = await screenMagicLinkEmail(deps, email, invitationIdFromToken(token));
+          const refusal = await screenMagicLinkEmail(deps, email, invitationIdFromToken(token), true);
           if (refusal) {
             // Only a same-origin path is honoured. An external errorCallbackURL falls back to /sign-in.
             const query = ctx.query as { errorCallbackURL?: unknown } | undefined;
@@ -281,13 +300,14 @@ export function createAuth(options: CreateAuthOptions) {
         }
 
         // The app's own pages ask loadSession(). These paths don't go through it.
-        if (!OPEN_WHEN_SUSPENDED.has(ctx.path) && isSuspended(await getSessionFromCtx(ctx))) {
-          throw new APIError("FORBIDDEN", { code: "account_suspended", message: REFUSAL_MESSAGES.account_suspended });
-        }
+        if (OPEN_WHEN_SUSPENDED.has(ctx.path)) return;
+        const session = await getSessionFromCtx(ctx);
+        if (isSuspended(session)) throw new APIError("FORBIDDEN", { code: "account_suspended", message: REFUSAL_MESSAGES.account_suspended });
+        if (isWaiting(session)) throw new APIError("FORBIDDEN", { code: "code_needed", message: "Type the code from your authenticator app first." });
       }),
-      // Suspended is the same as signed out, for whoever asks who is signed in.
+      // Suspended is the same as signed out, for whoever asks who is signed in. So is waiting for a code.
       after: createAuthMiddleware(async (ctx) => {
-        if (ctx.path === "/get-session" && isSuspended(ctx.context.returned)) return ctx.json(null);
+        if (ctx.path === "/get-session" && (isSuspended(ctx.context.returned) || isWaiting(ctx.context.returned))) return ctx.json(null);
       }),
     },
     rateLimit: { enabled: false },

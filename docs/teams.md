@@ -33,7 +33,8 @@ What fellows read: [Your team](../content/docs/your-team.mdx). The record: [team
 | Who has which role each sprint | `lib/team-badges/roles.ts`, `/me/team/roles` |
 | What a role badge takes | `lib/team-badges/role-checks.ts`, `/me/team/roles/tpm` ([github-app.md](github-app.md#role-badges)) |
 | Who does what, for a track's teachers and staff | `lib/team-badges/work.ts`, `/me/teams/work` |
-| Tables | `team_badges`, `team_roles` |
+| The notes of the standup in class | `lib/standup/service.ts`, `/me/team/standup` |
+| Tables | `team_badges`, `team_roles`, `standup_notes` |
 
 - **A track without a set has no team badges and none of these pages.** Another track can have badges, pictures and sprints of its own: add its
   set, and a function that says when a team earns each one
@@ -46,6 +47,10 @@ What fellows read: [Your team](../content/docs/your-team.mdx). The record: [team
 - **The board ranks teams, and shows three places.** Never people, and it doesn't say who's last
 - **Roles:** anyone on the team picks who has each role, on one page for the whole semester. One person for each role, and someone can have two. Once a sprint's last
   class starts, an empty role can still be filled, and a pick can't be changed. Whoever was picked before that can earn its badge ([github-app.md](github-app.md#role-badges))
+- **Standup notes** (`lib/standup/`): one for each person and class, in three short boxes. The TPM of the sprint writes them. Someone else on the team can once they say
+  that the TPM isn't there, and the page has the name of who wrote. A fellow can write their own version, and then both stay. The team reads them, and so do the TAs,
+  instructors and staff of the track (`/me/teams/work`). A fellow has theirs on the advancement page, and so has whoever decides about their level. No score is made from
+  them, and a missing one is only "Not filled in". It doesn't use attendance, so nothing there says why someone was away
 - **Moved up** needs all three: the level went up after the sprint's last class (`badges.levelAt`), its switch is on, and members can open the profile. Nobody who was dropped from the cohort is on it. The page never says that someone is missing
 
 ## The public page of a project
@@ -80,7 +85,7 @@ for one of its project's sites, `STAGING` or `PRODUCTION` (`router_keys.environm
   the team's track, and who may handle the key if it has an owner already
 - **Making one:** every fellow on the team can, on `/me/keys`, and can turn one off. An alum who's still on it asks staff ([ai.md](ai.md#keys-that-people-make-themselves)). They see it once
 - **More than one** for the same site is fine, so a team can swap an old key for a new one. They all share one set of limits
-- Only a key for the models. One for Claude Code is for one person
+- Only a key for the models. One for coding is for one person
 - **What it used counts for the team** in every table and warning, also what it used before it was the team's. The router keeps use by key, so we can't split it. The audit log keeps who had it
 - **It stays on** when its cohort is finished, and when someone on the team is dropped or their account is removed. Its own last day still ends it
 - **Who changes it:** the staff of the team's track, also after the semester. A team can only add one and turn one off. The audit log has `router_key.given`, `router_key.taken_off` and `router_key.environment_set`, about the team

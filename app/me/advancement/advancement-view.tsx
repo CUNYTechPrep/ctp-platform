@@ -9,6 +9,7 @@ import { NewestClaims } from "@/components/advancement/newest-claims";
 import { RubricRows } from "@/components/advancement/rubric";
 import { WeekTable } from "@/components/advancement/week-table";
 import { OwnClasses } from "@/components/attendance/own-classes";
+import { StandupsBySprint } from "@/components/standup/standup-to-read";
 import { Button } from "@/components/ui/button";
 import { ladderSteps, type BadgeToSee } from "@/lib/badges/badges";
 import type { OwnAdvancement } from "@/lib/badges/own";
@@ -17,7 +18,7 @@ import { DashboardFrame, type DashboardFrameProps } from "../dashboard-frame";
 import { OwnBadges } from "./own-badges";
 
 /** Where a fellow stands, for themselves: the same counts and words that whoever decides about their level has. */
-export function AdvancementView({ frame, badges, userId, now: at, own: { section, level, ladder, weeks, classes, gave, semesters, entry, notes } }: { frame: DashboardFrameProps; badges: BadgeToSee[]; userId: string; now: Date; own: OwnAdvancement }) {
+export function AdvancementView({ frame, badges, userId, now: at, own: { section, level, ladder, weeks, classes, gave, semesters, entry, notes, standups } }: { frame: DashboardFrameProps; badges: BadgeToSee[]; userId: string; now: Date; own: OwnAdvancement }) {
   const now = weeks.find(({ current }) => current);
   // Someone who was never a fellow can have a role badge, and no level.
   const isOnLadder = badges.some(({ kind }) => kind === "LEVEL");
@@ -74,6 +75,12 @@ export function AdvancementView({ frame, badges, userId, now: at, own: { section
         <AdvancementCard id="kudos" title="Kudos for helping" who="You, staff and whoever wrote it">
           <KudosList kudos={kudos} />
           <KudosGiven gave={gave} />
+        </AdvancementCard>
+      )}
+      {standups.length > 0 && (
+        <AdvancementCard id="standups" title="Standup notes" who="You, your team, and the TAs, instructors and staff of your track">
+          <StandupsBySprint sprints={standups} name="you" />
+          {standups.some(({ notes: all }) => all.some(({ open }) => open)) && <p>Does something here not match? Write your own version of that week. Both stay, and yours is first.</p>}
         </AdvancementCard>
       )}
       <AdvancementCard id="self-advocacy" title="Your self-advocacy" who="You and staff, once it's turned in">
