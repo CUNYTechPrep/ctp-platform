@@ -13,7 +13,7 @@ staging too, and they need to see what a fellow, a TA or a partner sees. Staging
 On staging, anyone who signed in with GitHub can be one of the seed's people, staff included. `mayBeSample` in `lib/staging/samples.ts` is the one rule. The rest
 stays as it was: the Worker's entry decides for each request whether it's a made-up person's. If it is, `readRuntimeEnv()` and `withDb()` give it other
 settings, with a second database that has only made-up people, and no way to reach email, Slack or files. AI and keys go to [the test router](../auth.md#on-staging). It lasts 8 hours, it's checked again for each person they
-pick, and it's never on production.
+pick, and it's never on production. Staging's own audit log says who picked whom.
 
 EPL partners sign in with an email link, so they stay out. So does a fellow who was dropped.
 

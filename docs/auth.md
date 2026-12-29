@@ -318,6 +318,7 @@ included ([ADR](adr/2026-12-29-made-up-people-for-everyone.md)). The link is on 
 - **AI and router keys go to the test router**, the Worker `ctp-sample-router`, which answers with sample text and has keys of its own. A made-up person gets staging's
   `CLASSROOM_ROUTER_` settings only when every address in them is that Worker, on staging's own account. With any other address they get none, and the pages say it isn't set up
 - **Only who signed in with GitHub**, staff included (`mayBeSample`). EPL partners use an email link, so they can't, and neither can a dropped fellow. The route checks their own session each time they pick someone. Their own session stays as it was, and **Be yourself again** or signing out brings it back
+- **Each pick is in staging's own audit log** (`user.sample_picked`), with who it was and which made-up person they picked. Without that entry they don't get the cookie. The made-up people's copy has a log of its own, with only the made-up names
 - **Never on production.** `samplesOn` needs the name of the staging Worker, its address, and `SAMPLE_PEOPLE`, which is in `wrangler.jsonc` for staging alone. A test checks that
 - Everyone shares this copy, so one can see what another typed. The deploy to staging migrates it and seeds it again (`pnpm db:samples`)
 - Never read settings from `cloudflare:workers` or `process.env` yourself, and don't keep an answer in memory for the next request without saying whose settings it came from

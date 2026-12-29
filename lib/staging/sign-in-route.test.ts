@@ -4,23 +4,25 @@ import { beforeEach, expect, it, vi } from "vitest";
 
 import { POST } from "@/app/api/staging/sign-in/route";
 
-const { session, signIn, settings } = vi.hoisted(() => ({ session: vi.fn(), signIn: vi.fn(), settings: vi.fn() }));
+const { session, signIn, settings, writeAudit } = vi.hoisted(() => ({ session: vi.fn(), signIn: vi.fn(), settings: vi.fn(), writeAudit: vi.fn() }));
 vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
 vi.mock("next/navigation", () => ({ forbidden: vi.fn(), redirect: vi.fn() }));
 vi.mock("@/lib/env", async (original) => ({ ...(await original<object>()), readRuntimeEnv: settings }));
 vi.mock("@/lib/auth/runtime", () => ({ withAuth: (work: (auth: object, db: object) => unknown) => work({}, {}) }));
 vi.mock("@/lib/auth/session", () => ({ loadSession: session }));
+vi.mock("@/lib/admin/write-audit", () => ({ writeAudit }));
 vi.mock("@/lib/auth/local-sign-in", () => ({ signInOnStaging: signIn }));
 
 const AT = "https://ctp-platform-staging.example.workers.dev";
 const STAGING = { WORKER_NAME: "ctp-platform-staging", SAMPLE_PEOPLE: "1", BETTER_AUTH_URL: AT };
 const pick = (origin = AT) => POST(new Request(`${AT}/api/staging/sign-in`, { method: "POST", headers: { origin }, body: new URLSearchParams({ email: "carlos.benitez@example.com" }) }));
-const me = (roles: string[], { githubLogin = "made-up" as string | null, dropped = false } = {}) => session.mockResolvedValue({ user: { roles, githubLogin, dropped } });
+const me = (roles: string[], { githubLogin = "made-up" as string | null, dropped = false } = {}) => session.mockResolvedValue({ user: { id: "me", roles, githubLogin, dropped } });
 
 beforeEach(() => {
   vi.clearAllMocks();
   settings.mockResolvedValue(STAGING);
   signIn.mockResolvedValue("theirs=1");
+  writeAudit.mockResolvedValue({ id: "entry" });
 });
 
 it.each(["FELLOW", "STAFF", "INSTRUCTOR"])("lets in a %s who signed in with GitHub", async (role) => {
@@ -35,6 +37,21 @@ it("asks again for every pick", async () => {
   session.mockResolvedValue(null);
   expect((await pick()).status).toBe(403);
   expect(signIn).toHaveBeenCalledTimes(1);
+});
+
+it("writes down who picked whom, and gives nothing without that", async () => {
+  me(["STAFF"]);
+  expect((await pick()).status).toBe(303);
+  expect(writeAudit).toHaveBeenCalledExactlyOnceWith(expect.anything(), { actorId: "me", action: "user.sample_picked", targetType: "user", targetId: "me", metadata: { sample: "carlos.benitez@example.com" } });
+  writeAudit.mockRejectedValue(new Error("made-up"));
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  const answer = await pick();
+  expect([answer.status, answer.headers.get("set-cookie")]).toEqual([503, null]);
+  // Someone who isn't one of the made-up people was never picked.
+  writeAudit.mockClear();
+  signIn.mockResolvedValue(null);
+  expect((await pick()).status).toBe(422);
+  expect(writeAudit).not.toHaveBeenCalled();
 });
 
 it.each<[string, () => unknown]>([
