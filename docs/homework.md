@@ -227,7 +227,11 @@ hint button's place when a problem has `interviewer: true`.
 - **Changes to their work** between two messages go to it as short lines (`work-changes.ts`), each before the message that came after them. So it doesn't apologize because something
   is there now that wasn't. The page works them out, because we keep no older work: the chat in the browser has what the work was at their last message (`seen`), and what changed before each one (`changed`).
   Eight lines at most each time. Moving a piece isn't a change, and for code or writing it's one line. Spaces count only in code. The server treats them like the fellow's own words
-- The chat starts with a line that says it's AI and can be wrong, that it's no part of any grade, and that the platform doesn't show it to anyone else (`INTERVIEWER_NOTE`).
+- **Which tests pass** goes to it with a message or **I'm done** (`test-run.ts`): each test's name and how it went, and never what the code gave back.
+  The tests run in the fellow's browser, so we only have its word for it. It sends the results and no words, and the names come from the problem in our database.
+  They only count for the version and the code they ran on. After a change it hears that the tests haven't run yet. It asks about a failing test, and never says why it fails, what to change,
+  or that the code is right when they all pass. We don't save any of it. A TA or an instructor who tries the chat sends none
+- The chat starts with a line that says it's AI and can be wrong, that it isn't graded, and that the platform shares nothing they say there with staff or anyone else (`INTERVIEWER_NOTE`).
 - 30 messages for a problem and 60 a day. Past that, or with no Haiku, the page
   shows the facts, and the buttons give the written hints and questions. Every ask but the hint button's also counts toward [150 a day](ai.md#what-it-used) (`ai-tries.ts`). Past those it's the same as past 60 messages.
 - When someone writes that they may be in danger, the page shows 988. That message
@@ -483,9 +487,12 @@ signed in yet have a row too.
 
 Fellows on interview prep also get small tasks: work in a repo of their own, in two
 parts, a week each. Each part is an item of its own (`kind: REPO`), with its own week,
-due date and folder, and one `problem.md`. What a fellow turns in is the link to their
-repo. Turns from their agent log go in the weekly entry, so there's no second place for them.
+due date and folder, and one `problem.md`. What a fellow turns in is the link to a
+pull request, one for each part. Turns from their agent log go in the weekly entry, so there's no second place for them.
 
+- The field takes `https://github.com/<owner>/<repo>/pull/<number>` and nothing else (`lib/homework/pull-link.ts`), and not a pull
+  request they turned in for another part. We never ask GitHub if it's there. Once it's turned in, a link that doesn't fit isn't saved over the one
+  their TA may be reading. Links to a repo that were turned in before stay as they are.
 - `interviewPrep: true` gives it only to fellows with `interviewPrep` in the sections file.
 - `opensAfter: tidy-notes`, in Part 2, names Part 1's folder without its number. A
   fellow gets Part 2 once their own Part 1 is turned in, late or not, in either section.
@@ -551,6 +558,7 @@ Write a function that adds up the prices of an order.
 - **Yes or no:** `**Answer:** yes` or `**Answer:** no`
 - **Code:** only the text here. `tests.json` is the same as for a code problem, with at least three tests. Each language needs a starter, a solution and the name of its function in `tests.json`
 - `**Why:**` is optional, on any question, and comes last
+- The import stops at a line that looks like a heading, an option, an answer or a why and isn't written like one, such as `Why:` without bold, and at a code block that doesn't close. Fellows would read it otherwise. It says which question, and never what the line says
 
 `pnpm homework:import <folder>` checks all of it and runs the solutions. `examples/homework/spring-2027/week-02` has a made-up quiz and a made-up mixed set. Real questions and answers stay in the private repo.
 
@@ -568,8 +576,7 @@ An instructor opens a quiz on its page under `/admin/homework`, one section at a
 
 | Who | What | When |
 | --- | --- | --- |
-| Fellow | How many they got right | It's turned in, and closed or past due |
-| Fellow | Which ones, the right answers and why | It's closed or past due in every section that has it |
+| Fellow | How many they got right, which ones, the right answers and why | It's turned in, and closed or past due in every section that has it |
 | TA, instructor | Everything, with the solutions of code | Always |
 
 - A several-answers question is right only with all of them and nothing else
@@ -577,7 +584,18 @@ An instructor opens a quiz on its page under `/admin/homework`, one section at a
 - Fellows never get the solution of a question with code, or why it works
 - The section grid shows the score. It's worked out each time and never saved, so a corrected answer counts at once
 - Changing only the right answers makes no new version
-- Nothing about a question set goes to an AI model: it has no hints, no interviewer, and can't be flagged to share
+- Nothing about a quiz goes to an AI model. A question set has no hints and can't be flagged to share
+
+### Two follow-up questions
+
+Once a fellow turns in a question set that isn't a quiz, the interviewer asks two follow-up questions about the code they wrote (`lib/homework/follow-ups.ts`). They press **Ask me**, or leave it.
+
+- One is about what their code costs, and one about what breaks it. The second picks up on their answer to the first, like the [closing questions](#the-pages) of an interview problem, with the same limits and the same line at the end
+- AI gets the questions with code and the code they wrote. It never gets the other questions, what they picked, a solution or a right answer, so it can't hint at any of them
+- It gives no fix and no feedback, and never says if the code is right. They aren't graded
+- The chat stays in the browser like the others, and nothing in it is shown to staff
+- Without AI there are two written questions that fit any function. With no code of their own there are none
+- They don't change what's turned in, so they stay open after the due date. A TA or an instructor who looks at the page doesn't see them
 
 ## Who sees what
 

@@ -15,7 +15,17 @@ export type ReadTests = (name: string, text: string, errors: string[]) => Tests 
 
 export type QuestionSet = { questions: Question[]; key: KeyPart[] };
 
-type Part = { number: number; lines: { text: string; fenced: boolean }[] };
+type Part = { number: number; /** A code block in it that the reader can't tell the end of. */ badFence: boolean; lines: { text: string; fenced: boolean }[] };
+
+/** Lines that someone meant as something else than text. Fellows would read them, so with an answer in them they can't stay. */
+const MEANT = [
+  /^\s*(?:#{1,6}[\s*_]*question\b|[*_]{2,}\s*question\s*\d)/i,
+  /^[\s>]*(?:(?:[-*+•]|\w{1,2}[.)])\s*)?[*_]*\[(?:\s*[xX]\s*|\s+)\](?![([:])/,
+  /^[\s>]*(?:[-*+•]\s*)?[*_]*\s*(?:(?:right|correct)\s+)?(?:answer|why)\s*[*_]*\s*[:：]/i,
+];
+/** Whether a line only looks like a heading, an option, an answer or a why. The ones that are written right never get here. */
+const isMeant = (text: string) => MEANT.some((pattern) => pattern.test(text));
+const MISWRITTEN = "has a line that looks like a question heading, an option, an answer or a why, and isn't written like one. Fellows would see it. Write it like the examples, or put it in a code block.";
 
 /** Each "## Question 3" with the lines under it. A heading inside a code block is code. */
 function splitQuestions(markdown: string): { before: string; parts: Part[] } {
@@ -25,19 +35,23 @@ function splitQuestions(markdown: string): { before: string; parts: Part[] } {
   for (const text of markdown.split(/\r?\n/)) {
     const mark = /^\s*(`{3,}|~{3,})/.exec(text)?.[1] ?? null;
     const fenced = fence !== null || mark !== null;
+    // "```code```" on one line starts a block that the rest of the page would end up in.
+    if (fence === null && mark && text.trim().slice(mark.length).includes(mark[0]!) && parts.length > 0) parts.at(-1)!.badFence = true;
     if (fence === null) fence = mark;
     else if (mark && mark[0] === fence[0] && mark.length >= fence.length && text.trim() === mark) fence = null;
     const heading = fenced ? null : /^##\s+Question\s+(\d+)\s*$/.exec(text);
-    if (heading) parts.push({ number: Number(heading[1]), lines: [] });
+    if (heading) parts.push({ number: Number(heading[1]), badFence: false, lines: [] });
     else if (parts.length > 0) parts.at(-1)!.lines.push({ text, fenced });
     else before.push(text);
   }
+  if (fence !== null && parts.length > 0) parts.at(-1)!.badFence = true;
   return { before: before.join("\n").trim(), parts };
 }
 
 type Read = { prompt: string; options: { text: string; right: boolean }[]; answer: string | null; why: string | null };
 
-function readPart({ lines }: Part): Read | string {
+function readPart({ lines, badFence }: Part): Read | string {
+  if (badFence) return "has a code block that doesn't close, or that opens and closes on one line. Put ``` on a line of its own before and after the code.";
   const prompt: string[] = [];
   const why: string[] = [];
   const options: Read["options"] = [];
@@ -45,6 +59,7 @@ function readPart({ lines }: Part): Read | string {
   let at: "prompt" | "options" | "answer" | "why" = "prompt";
   for (const { text, fenced } of lines) {
     if (at === "why") {
+      if (!fenced && isMeant(text)) return MISWRITTEN;
       why.push(text);
       continue;
     }
@@ -63,7 +78,8 @@ function readPart({ lines }: Part): Read | string {
       if (answer !== null) return "has two **Answer:** lines.";
       at = "answer";
       answer = said[1]!.trim().toLowerCase();
-    } else if (at === "prompt") prompt.push(text);
+    } else if (!fenced && isMeant(text)) return MISWRITTEN;
+    else if (at === "prompt") prompt.push(text);
     // An option can go on, on lines that start with spaces.
     else if (at === "options" && /^\s{2,}\S/.test(text)) options.at(-1)!.text += `\n${text.replace(/^ {1,6}/, "")}`;
     else if (text.trim() !== "") return "has text between its answers and **Why:**. Put it above the answers.";

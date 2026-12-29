@@ -22,6 +22,7 @@ import { parseProblems, type ParsedProblem } from "./problem-files";
 import { loadManagedItems } from "./publishing";
 import { publishVersion } from "./publish";
 import { saveSections, sectionsSchema } from "./sections";
+import { markCode, type TestRun } from "./test-run";
 import { startOfDayInNewYork } from "./weeks";
 import { inSemester, twoSemesters, teaches } from "../dev-data/test-cohort";
 
@@ -150,6 +151,23 @@ describe("a message", () => {
     const heard = ask.mock.calls[0]![0].messages.slice(1).map(({ content }) => /Change \d+|The newest/.exec(content)?.[0] ?? null);
     expect(heard).toEqual(["Change 1", null, "The newest"]);
     expect(JSON.stringify(await rows())).not.toMatch(/Change|newest/);
+  });
+
+  it("hears which tests pass, only for the code and the version they ran on", async () => {
+    await write("longest = 1");
+    const { id: versionId, testCases } = await db.homeworkVersion.findFirstOrThrow({ where: { itemId: items["longest-name"] }, orderBy: { number: "desc" }, select: { id: true, testCases: { orderBy: { position: "asc" }, select: { name: true } } } });
+    const run: TestRun = { versionId, codeMark: markCode("python", "longest = 1"), outcomes: testCases.map((_, index) => (index === 0 ? "failed" : "passed")) };
+    const heard = async (testRun?: TestRun, as = who()) => {
+      const ask = router(says({ reply: "Go on." }));
+      await talk(db, as, { action: "message", text: "Now?", ...(testRun ? { testRun } : {}) }, ask, []);
+      return /<tests>\n(.*)\n<\/tests>/s.exec(ask.mock.calls[0]![0].messages.at(-1)!.content)?.[1] ?? null;
+    };
+    expect(await heard(run)).toBe(testCases.map(({ name }, index) => `- ${name}: ${index === 0 ? "fails" : "passes"}`).join("\n"));
+    const notRun = "They haven't run the tests on the code they have now.";
+    for (const other of [undefined, { ...run, versionId: "older" }, { ...run, codeMark: markCode("python", "longest = 2") }, { ...run, codeMark: markCode("typescript", "longest = 1") }, { ...run, outcomes: run.outcomes.slice(1) }]) expect(await heard(other)).toBe(notRun);
+    // Before anything is saved, the code they have is what the box starts with.
+    const starter = await db.starterCode.findFirstOrThrow({ where: { versionId, language: "PYTHON" }, select: { code: true } });
+    expect(await heard({ ...run, codeMark: markCode("python", starter.code) }, who("bo"))).toContain("fails");
   });
 
   it("gets a written line when two replies fail their checks", async () => {
