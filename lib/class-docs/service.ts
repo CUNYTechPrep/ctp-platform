@@ -37,8 +37,8 @@ export async function loadSyllabus(db: Db, place: DocsPlace, now: Date, { wanted
     db.classText.findMany({ where: weeksOf(place, drafts), select: { week: true, published: true } }),
   ]);
   const line = lineOf(classes, [...texts.map(({ week }) => week), ...more], now, early);
-  const week = wanted ?? line.opensOn;
-  const stop = line.stops.find((one) => one.week === week);
+  // Another section may not have the week that was open.
+  const stop = line.stops.find(({ week }) => week === wanted) ?? line.stops.find(({ week }) => week === line.opensOn);
   const found = texts.filter(({ published }) => !published).map((text) => text.week);
   if (!stop) return { line, drafts: found, open: null };
   const text = await db.classText.findFirst({

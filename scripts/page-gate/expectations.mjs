@@ -227,6 +227,34 @@ export const PAGES = {
       { name: "someone who isn't a fellow", path: "/admin/badges/{user:tomas.reyes@example.com}", expect: { ...STAFF_ONLY, staff: status(404) } },
     ],
   },
+  // The seeded staff account is the instructor. What a TA, and staff of the track, can open has database tests (lib/class-docs/service-db.test.ts).
+  "/class-docs": {
+    variants: [
+      { name: "the syllabus, this week", path: "/class-docs", matrix: ALL_COMBOS, expect: SECTION_ONLY },
+      { name: "a week that's a draft, or not there for a fellow", path: "/class-docs?week=6", matrix: ["desktop-light", "mobile-dark"], expect: SECTION_ONLY },
+      { name: "a section that isn't theirs", path: "/class-docs?section=gate", expect: { ...SECTION_ONLY, fellow: status(404), staff: status(404) } },
+    ],
+  },
+  "/class-docs/show": {
+    variants: [
+      { name: "the syllabus on a screen in class", path: "/class-docs/show", matrix: ALL_COMBOS, expect: REVIEWERS_ONLY },
+      { name: "a week that isn't there", path: "/class-docs/show?week=gate", expect: { ...REVIEWERS_ONLY, "signed-out": status(404), staff: status(404) } },
+    ],
+  },
+  "/class-docs/[page]": {
+    variants: [
+      { name: "the homework guide", path: "/class-docs/homework-guide", matrix: ALL_COMBOS, expect: SECTION_ONLY },
+      { name: "the ladder, which nobody wrote yet", path: "/class-docs/ladder", matrix: ["desktop-light", "mobile-dark"], expect: SECTION_ONLY },
+      { name: "a page that isn't there", path: "/class-docs/gate-nothing", expect: { "signed-out": status(404), fellow: status(404), partner: status(404), staff: status(404) } },
+    ],
+  },
+  "/class-docs/[page]/edit": { variants: [{ name: "writing the ladder page", path: "/class-docs/ladder/edit", matrix: ["desktop-dark", "mobile-light"], expect: REVIEWERS_ONLY }] },
+  "/class-docs/weeks/[week]/edit": {
+    variants: [
+      { name: "editing a week", path: "/class-docs/weeks/3/edit", matrix: ALL_COMBOS, expect: REVIEWERS_ONLY },
+      { name: "a week that can't be", path: "/class-docs/weeks/21/edit", expect: { "signed-out": status(404), fellow: status(404), partner: status(404), staff: status(404) } },
+    ],
+  },
   "/teaching/attendance": {
     variants: [
       { name: "the classes of a section", path: "/teaching/attendance", matrix: ["desktop-light", "mobile-dark"], expect: REVIEWERS_ONLY },
@@ -786,6 +814,12 @@ export const APIS = [
     route: "/api/homework/excuses/[id]",
     method: "POST",
     path: "/api/homework/excuses/gate-nothing",
+    expect: { "signed-out": status(401), fellow: status(404), partner: status(404), staff: status(422) },
+  },
+  {
+    route: "/api/teaching/class-docs",
+    method: "POST",
+    path: "/api/teaching/class-docs",
     expect: { "signed-out": status(401), fellow: status(404), partner: status(404), staff: status(422) },
   },
   {

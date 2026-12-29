@@ -3,11 +3,12 @@
 // Not in it: pages with a token in the address, sign-in, the API, and pages about one person. A new page of
 // yours goes in here once it exists, as its folder in app/.
 
+import { CLASS_PAGES } from "./class-docs/parts";
 import { looksLike, ROW_ID } from "./observability/private";
 
 export const PAGES_TO_LINK = [
   "/", "/admin", "/admin/audit", "/admin/badges", "/admin/cohorts", "/admin/cohorts/[slug]", "/admin/homework", "/admin/homework/[id]", "/admin/invitations", "/admin/people",
-  "/admin/tokens", "/admin/tokens/backends", "/admin/tokens/keys", "/admin/tokens/limits", "/admin/tokens/usage", "/admin/tracks/[track]", "/directory", "/docs", "/docs/[slug]",
+  "/admin/tokens", "/admin/tokens/backends", "/admin/tokens/keys", "/admin/tokens/limits", "/admin/tokens/usage", "/admin/tracks/[track]", "/class-docs", "/class-docs/[page]", "/class-docs/show", "/directory", "/docs", "/docs/[slug]",
   "/homework", "/homework/review", "/homework/share", "/homework/week/[week]", "/homework/week/[week]/[slug]", "/me", "/me/advancement", "/me/ai-help", "/me/badges", "/me/homework", "/me/team", "/me/team/roles", "/me/teams", "/me/keys", "/me/profile",
   "/partner", "/partner/changes", "/partner/fellows", "/partner/months", "/partner/teams", "/teaching/attendance", "/teaching/attendance/[id]", "/teaching/badges", "/teaching/teams",
 ] as const;
@@ -17,6 +18,7 @@ const PART: Record<string, (part: string) => boolean> = {
   "[id]": (part) => ROW_ID.test(part),
   "[week]": (part) => /^\d{1,2}$/.test(part),
   "[slug]": (part) => /^[a-z0-9]+(-[a-z0-9]+)*$/.test(part) && part.length <= 60 && looksLike(part) === "other text",
+  "[page]": (part) => CLASS_PAGES.some(({ slug }) => slug === part),
   "[track]": (part) => /^[a-z]+(-[a-z]+)*$/.test(part) && part.length <= 30,
 };
 
