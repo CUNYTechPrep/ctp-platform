@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, userEvent, waitFor, within } from "storybook/test";
+import { useState } from "react";
+import { expect, spyOn, userEvent, waitFor, within } from "storybook/test";
 
 import { ProfileIntro } from "../../app/me/profile/intro";
 import { ProfileEditor } from "../../app/me/profile/profile-editor";
@@ -106,6 +107,77 @@ export const SkillLimit: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByPlaceholderText("Type a skill and press Enter")).toBeVisible();
+  },
+};
+
+const LATER = "2026-01-15T12:05:00.000Z";
+const versionSent = () => JSON.parse(String((save.spy.mock.calls[0] as unknown as [string, RequestInit])[1].body)).expectedUpdatedAt;
+/** The page loads again after a picture change, and after anything else that was saved meanwhile. */
+function Refreshed({ meanwhile = {}, ...props }: Parameters<typeof ProfileEditor>[0] & { meanwhile?: Partial<typeof initial> }) {
+  const [again, setAgain] = useState(false);
+  return (
+    <>
+      <button type="button" onClick={() => setAgain(true)}>Load the page again</button>
+      <ProfileEditor {...props} {...(again && { initial: { ...props.initial, ...meanwhile }, updatedAt: LATER })} />
+    </>
+  );
+}
+
+/** Only the picture changed, so what they typed can still be saved. */
+export const PictureWhileEditing: Story = {
+  tags: ["!design-system"],
+  render: (args) => <Refreshed {...args} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.type(canvas.getByLabelText("Location"), " 11101");
+    await userEvent.click(canvas.getByRole("button", { name: "Load the page again" }));
+    await expect(canvas.getByLabelText("Location")).toHaveValue("Queens, NY 11101");
+    await userEvent.click(canvas.getByRole("button", { name: "Save profile" }));
+    await waitFor(() => expect(save.spy).toHaveBeenCalledTimes(1));
+    await expect(versionSent()).toBe(LATER);
+  },
+};
+
+/** The details changed in another tab too, so the save still names the old version and the server refuses it. */
+export const DetailsChangedWhileEditing: Story = {
+  tags: ["!design-system"],
+  render: (args) => <Refreshed {...args} meanwhile={{ headline: "Saved in another tab" }} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.type(canvas.getByLabelText("Location"), " 11101");
+    await userEvent.click(canvas.getByRole("button", { name: "Load the page again" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Save profile" }));
+    await waitFor(() => expect(save.spy).toHaveBeenCalledTimes(1));
+    await expect(versionSent()).toBe(updatedAt);
+  },
+};
+
+/** A link asks first while something isn't saved, and not before or after that. */
+export const LeavingWithoutSaving: Story = {
+  tags: ["!design-system"],
+  play: async ({ canvasElement }) => {
+    const ask = spyOn(window, "confirm").mockReturnValue(false);
+    const stay = (event: MouseEvent) => event.preventDefault();
+    document.addEventListener("click", stay);
+    try {
+      const canvas = within(canvasElement);
+      const link = canvas.getByRole("link", { name: "View your profile" });
+      await userEvent.click(link);
+      await expect(ask).not.toHaveBeenCalled();
+      await userEvent.type(canvas.getByLabelText("Headline"), "!");
+      await userEvent.click(link);
+      await expect(ask).toHaveBeenCalledTimes(1);
+      await expect(canvas.getByLabelText("Headline")).toHaveValue("Web development fellow!");
+      document.removeEventListener("click", stay);
+      await userEvent.click(canvas.getByRole("button", { name: "Save profile" }));
+      await waitFor(() => expect(canvas.getByRole("button", { name: "Save profile" })).toBeEnabled());
+      await waitFor(() => expect(routerMock.refresh).toHaveBeenCalled());
+      document.addEventListener("click", stay);
+      await userEvent.click(link);
+      await expect(ask).toHaveBeenCalledTimes(1);
+    } finally {
+      document.removeEventListener("click", stay);
+    }
   },
 };
 

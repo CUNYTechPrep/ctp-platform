@@ -71,8 +71,9 @@ same user's profile are resolved by the unique constraint: the loser reads the w
   loaded (`expectedUpdatedAt`). The save is a compare-and-swap on that version: if
   the profile changed since (another tab, or a picture change), the server answers
   409 and writes nothing, so an old tab cannot revert a visibility change. An editor
-  with no edits takes the fresh values when the page refreshes; one with edits keeps
-  them and must reload after copying them. The check covers the details form only;
+  with no edits takes the fresh values when the page refreshes. One with edits keeps
+  them, and can still save when only the picture changed. When the details changed too,
+  they must reload after copying their edits. The check covers the details form only;
   the picture has its own compare-and-swap on the avatar key.
 
 ## Public profile (`/people/[id]`)
