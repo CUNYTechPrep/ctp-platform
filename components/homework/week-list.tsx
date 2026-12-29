@@ -3,8 +3,9 @@ import { Braces, CircleHelp, Flag, GitBranch, ListChecks, Lock, Megaphone, PenLi
 import { AppLink } from "@/components/ctp/app-link";
 import { RouteList, RouteStop } from "@/components/ctp/route-list";
 import { ProgressBadge } from "@/components/homework/progress-badge";
-import type { HomeworkWeek, Progress } from "@/lib/homework/fellow";
+import type { HomeworkWeek } from "@/lib/homework/fellow";
 import type { HomeworkKindName } from "@/lib/homework/problem-files";
+import { isSettled } from "@/lib/homework/progress";
 import { formatClassTime } from "@/lib/homework/weeks";
 
 /** What each kind of homework is called, with its icon. */
@@ -17,12 +18,10 @@ export const KIND: Record<HomeworkKindName, { label: string; icon: typeof Braces
   QUESTIONS: { label: "Questions", icon: CircleHelp },
 };
 
-const SETTLED: Progress[] = ["turned-in", "turned-in-late", "excused"];
-
 /** "Due Friday, February 5 at 3:00 PM. 1 of 3 turned in or excused." */
 export function weekSummary({ due, items }: HomeworkWeek, showProgress: boolean): string {
   const when = due ? `Due ${formatClassTime(due)}.` : "No due date yet.";
-  return showProgress && items.length > 0 ? `${when} ${items.filter(({ progress }) => SETTLED.includes(progress)).length} of ${items.length} turned in or excused.` : when;
+  return showProgress && items.length > 0 ? `${when} ${items.filter(({ progress }) => isSettled(progress)).length} of ${items.length} turned in or excused.` : when;
 }
 
 /** The things to do in one week, each a link to its page. A stop fills in once it's turned in or excused. */
@@ -32,7 +31,7 @@ export function WeekItems({ week, showProgress = true, inSection = "" }: { week:
       {week.items.map((item) => {
         const { label, icon: Icon } = KIND[item.kind];
         return (
-          <RouteStop key={item.slug} done={showProgress && SETTLED.includes(item.progress)} className="hover:bg-muted/60">
+          <RouteStop key={item.slug} done={showProgress && isSettled(item.progress)} className="hover:bg-muted/60">
             <Icon className="size-5 shrink-0 text-primary" aria-hidden="true" />
             <div className="min-w-0 flex-1 basis-56">
               <p className="text-sm text-muted-foreground">

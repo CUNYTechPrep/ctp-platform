@@ -7,6 +7,7 @@ import { keyMaker, routerWith } from "@/lib/ai/create-router-key";
 import { loadOwnKeys } from "@/lib/ai/own-keys";
 import { getBackends } from "@/lib/ai/router-backends";
 import { readKeyUse } from "@/lib/ai/router-usage";
+import { hasPage } from "@/lib/dashboard/pages";
 import { readRuntimeEnv } from "@/lib/env";
 
 import { DashboardFrame } from "../dashboard-frame";
@@ -27,7 +28,7 @@ export default async function OwnKeysPage() {
   });
   return (
     <DashboardFrame {...frame} who="CTP staff can see your keys and how much they're used, and your team sees the team's. Nobody can see the key itself again, you included.">
-      <OwnKeysView {...data} />
+      <OwnKeysView {...data} limitsElsewhere={hasPage(frame.pages, "/me/ai-help")} />
     </DashboardFrame>
   );
 }

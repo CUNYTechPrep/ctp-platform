@@ -3,7 +3,8 @@
 
 import type { Db } from "../auth/store";
 import { stillHere } from "../cohorts/dropped";
-import { isSettled, progressOf } from "../homework/fellow";
+import { progressOf } from "../homework/fellow";
+import { isSettled } from "../homework/progress";
 import { itemsOf, loadOut } from "../homework/out";
 import { dueAt } from "../homework/weeks";
 import type { TrackName } from "../permissions";

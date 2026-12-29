@@ -264,7 +264,7 @@ export async function loadOwnKeys(db: Db, userId: string, { readUse, readBackend
       team,
       may,
       keys: all.map(toKey),
-      limits: limitsFor(rows.flatMap(({ routerId, name, kind }) => { const key = known.get(routerId); return key && works(key, now) ? [{ ...key, name: nameOf(name, kind) }] : []; })),
+      limits: limitsFor(workingOf(rows, known, now)),
       whyNot: refusal ? (team ? "Only fellows who are in a cohort now can make one for the team. Ask staff." : refusal.message) : !canMake ? NOT_SET_UP : may.length === 0 ? NOTHING : team === null && staff.own ? whyNot(rows, use, now, staff.amounts) : whyNoMore(rows, use, now),
       ...(team === null && staff.own ? { ownLimits: true as const } : {}),
     };
@@ -272,6 +272,27 @@ export async function loadOwnKeys(db: Db, userId: string, { readUse, readBackend
   const [may, ...theirsMay] = await Promise.all([modelsOf(db, { userId }), ...teams.map(({ id }) => modelsOf(db, { teamId: id }))]);
   return { own: toKeys(mine, null, may), partners: every.filter(({ routerId }) => !ours.has(routerId)).map(toKey), teams: teams.map(({ keys, semester, ...team }, index) => toKeys(keys, { ...team, cohort: semesterName(semester) }, theirsMay[index]!)) };
 }
+
+export type TeamLimits = { id: string; name: string; limits: OwnKeys["limits"] };
+
+/** What the working keys of their teams used, and the limits of each. Only teams with such a key. */
+export async function loadTeamLimits(db: Db, userId: string, readUse: () => Promise<CodeUse>, now = new Date()): Promise<TeamLimits[]> {
+  const [teams, use] = await Promise.all([db.team.findMany(theirs(userId)), readUse()]);
+  if (use.state !== "ok") return [];
+  const known = new Map([...use.keys, ...use.models].map((key) => [key.id, key]));
+  const ours = await withoutBrought(db, teams.flatMap(({ keys }) => keys));
+  return teams.flatMap(({ id, name, keys }) => {
+    const limits = limitsFor(workingOf(keys.filter(({ routerId }) => ours.some((key) => key.routerId === routerId)), known, now));
+    return limits.length > 0 ? [{ id, name, limits }] : [];
+  });
+}
+
+/** The ones that work now, with what the router says about them and the name that people here gave them. */
+const workingOf = (rows: { routerId: string; name: string | null; kind: KeyKind }[], known: Map<string, ModelKey>, now: Date) =>
+  rows.flatMap(({ routerId, name, kind }) => {
+    const key = known.get(routerId);
+    return key && works(key, now) ? [{ ...key, name: nameOf(name, kind) }] : [];
+  });
 
 /** Keys that share their limits are one line, with every part that any of them works for. */
 function limitsFor(keys: ModelKey[]): OwnKeys["limits"] {

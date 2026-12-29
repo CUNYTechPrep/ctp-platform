@@ -1,0 +1,80 @@
+import type { ReactNode } from "react";
+
+import { AppLink } from "@/components/ctp/app-link";
+import { ProgressBadge } from "@/components/homework/progress-badge";
+import { KIND, WeekItems, weekSummary } from "@/components/homework/week-list";
+import type { HomeworkWeek } from "@/lib/homework/fellow";
+import { isSettled, missedQuiz, stillOpen } from "@/lib/homework/progress";
+import { shortClassTime } from "@/lib/homework/weeks";
+
+/** What's past due from any week, the oldest first. A quiz they missed can't be done anymore, so it isn't here. */
+export function StillOpen({ weeks }: { weeks: HomeworkWeek[] }) {
+  const open = stillOpen(weeks);
+  if (open.length === 0) return null;
+  return (
+    <section aria-labelledby="still-open" className="grid gap-3">
+      <div>
+        <h2 id="still-open" className="font-heading text-xl font-semibold">
+          Still open
+        </h2>
+        <p className="text-muted-foreground">You can still turn these in, or ask to be excused.</p>
+      </div>
+      <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card text-card-foreground">
+        {open.map(({ week, due, item }) => {
+          const { label, icon: Icon } = KIND[item.kind];
+          return (
+            <li key={`${week} ${item.slug}`} className="relative flex flex-wrap items-center gap-x-4 gap-y-2 p-4 hover:bg-muted/60">
+              <Icon className="size-5 shrink-0 text-primary" aria-hidden="true" />
+              <div className="min-w-0 flex-1 basis-56">
+                <AppLink href={`/homework/week/${week}/${item.slug}`} className="font-medium after:absolute after:inset-0 hover:underline hover:underline-offset-4">
+                  {item.title}
+                </AppLink>
+                <p className="text-sm text-muted-foreground">
+                  Week {week}, {label.toLowerCase()}. {due && `Was due ${shortClassTime(due)}.`} {item.startedLate && "Started, not turned in."}
+                </p>
+              </div>
+              <ProgressBadge progress={item.progress} />
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
+/** Nothing in it is left to do here: it's in, excused, over, or up in "Still open". */
+const isDone = ({ items, waiting }: HomeworkWeek) => items.length > 0 && waiting.length === 0 && items.every((item) => isSettled(item.progress) || missedQuiz(item) || item.progress === "past-due");
+
+/** A fellow's weeks, the current one first. A week with nothing left to do is one line that opens. */
+export function OwnWeeks({ weeks }: { weeks: HomeworkWeek[] }) {
+  return weeks.map((week) => {
+    const title: ReactNode = (
+      <>
+        Week {week.week}
+        {week.current && <span className="font-sans text-base font-normal text-muted-foreground">, this week</span>}
+      </>
+    );
+    const summary = weekSummary(week, true);
+    if (isDone(week))
+      return (
+        <details key={week.week} className="group rounded-xl border border-border bg-card px-4 text-card-foreground open:border-transparent open:bg-transparent open:px-0">
+          <summary className="cursor-pointer py-3 marker:text-muted-foreground">
+            <h2 className="inline font-heading text-xl font-semibold">{title}</h2>
+            <span className="mt-1 block text-muted-foreground">{summary}</span>
+          </summary>
+          <WeekItems week={week} />
+        </details>
+      );
+    return (
+      <section key={week.week} aria-labelledby={`week-${week.week}`} className="grid gap-3">
+        <div>
+          <h2 id={`week-${week.week}`} className="font-heading text-xl font-semibold">
+            {title}
+          </h2>
+          <p className="text-muted-foreground">{summary}</p>
+        </div>
+        <WeekItems week={week} />
+      </section>
+    );
+  });
+}

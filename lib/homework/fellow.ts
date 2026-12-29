@@ -23,7 +23,7 @@ import { toWork, workSelect } from "./work";
 
 /** "past-due" is not turned in and not excused. Excused work is never "turned-in-late". */
 export type Progress = "not-started" | "started" | "turned-in" | "turned-in-late" | "excuse-asked" | "excused" | "past-due";
-export type WeekItem = { slug: string; title: string; kind: HomeworkKindName; quiz: boolean; progress: Progress; /** Flagged to share in class. */ shared: boolean; /** Only interview prep gets it. */ interviewPrep: boolean };
+export type WeekItem = { slug: string; title: string; kind: HomeworkKindName; quiz: boolean; progress: Progress; /** Past due with something saved. Its progress doesn't say that. */ startedLate?: true; /** Flagged to share in class. */ shared: boolean; /** Only interview prep gets it. */ interviewPrep: boolean };
 /** The Part 1 they still have to turn in. Nothing of Part 2 is in here, not even its name. */
 export type Waiting = { week: number; slug: string; title: string };
 export type HomeworkWeek = { week: number; due: Date | null; current: boolean; items: WeekItem[]; /** One for each item that isn't open to them yet. */ waiting: Waiting[] };
@@ -37,9 +37,6 @@ export function progressOf({ submission, excuse, due, now }: Standing): Progress
   if (due && now >= due) return "past-due";
   return submission ? "started" : "not-started";
 }
-
-/** Late work counts, and so does being excused. */
-export const isSettled = (progress: Progress) => progress === "turned-in" || progress === "turned-in-late" || progress === "excused";
 
 /** Work can change until it's due. Work that isn't turned in yet can still change after that. */
 export function canStillChange(status: SubmissionStatus | null, due: Date | null, now: Date): boolean {
@@ -123,7 +120,8 @@ export async function loadWeeks(db: Db, place: HomeworkPlace, userId: string, no
       continue;
     }
     const submission = item.submissions[0];
-    week.items.push({ slug: item.slug, title: titleOf(item), interviewPrep: item.interviewPrep, kind: item.kind, quiz: item.quiz, progress: progressOf({ submission, excuse: item.excuses[0], due, now }), shared: Boolean(submission?.shareFlag) });
+    const progress = progressOf({ submission, excuse: item.excuses[0], due, now });
+    week.items.push({ slug: item.slug, title: titleOf(item), interviewPrep: item.interviewPrep, kind: item.kind, quiz: item.quiz, progress, ...(progress === "past-due" && submission ? { startedLate: true as const } : {}), shared: Boolean(submission?.shareFlag) });
   }
   return [...weeks.values()];
 }

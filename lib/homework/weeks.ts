@@ -29,6 +29,16 @@ export function formatClassTime(date: Date): string {
   return DUE.format(date).replace(/\u202f/g, " ");
 }
 
+const SHORT = { timeZone: "America/New_York", weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" } as const;
+const SHORT_DUE = new Intl.DateTimeFormat("en-US", SHORT);
+const WITH_YEAR = new Intl.DateTimeFormat("en-US", { ...SHORT, year: "numeric" });
+const YEAR = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", year: "numeric" });
+
+/** "Fri, Feb 5, 3:00 PM" for lists and tables, with the year when it isn't this one. The long form is for the top of a problem. */
+export function shortClassTime(date: Date, now = new Date()): string {
+  return (YEAR.format(date) === YEAR.format(now) ? SHORT_DUE : WITH_YEAR).format(date).replace(/\u202f/g, " ");
+}
+
 const PARTS = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" });
 
 /** What a date and time box shows for a moment: the clock in New York, as "2027-02-05T15:00". */
