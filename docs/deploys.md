@@ -22,7 +22,8 @@ and the page-error gate) on every push and PR. After it passes on
 `main`, **deploy-staging** runs `pnpm db:deploy`, `pnpm db:seed` (refuses a
 database that real people were in first, see
 [data-teams.md](data-teams.md#the-seed-refuses-real-people)),
-`pnpm build:staging`, then `vinext-cloudflare deploy --skip-build`.
+`pnpm db:samples` (a second database next to it, for fellows who are a made-up person
+there: [auth.md](auth.md#on-staging-for-fellows)), `pnpm build:staging`, then `vinext-cloudflare deploy --skip-build`.
 
 `.github/workflows/deploy-production.yml` runs only by hand from `main`. It
 checks that CI passed on that commit, runs `pnpm db:deploy` against production
