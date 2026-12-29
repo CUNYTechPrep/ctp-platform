@@ -150,7 +150,7 @@ export function FellowView({ fellow, filters, by, path = "/admin/badges" }: { fe
             </div>
           </div>
         </div>
-        {isFellow && fellow.toward && <TowardNextLevel toward={fellow.toward} name={name} />}
+        {isFellow && fellow.toward && <TowardNextLevel toward={fellow.toward} unread={fellow.unread} name={name} />}
       </AdvancementCard>
 
       {(fellow.write || fellow.notes.length > 0) && (
