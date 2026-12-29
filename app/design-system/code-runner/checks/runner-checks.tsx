@@ -40,11 +40,6 @@ export function RunnerChecks({ loadChecks = () => import("@/lib/runner/checks").
 
   useEffect(() => {
     const run = new URLSearchParams(window.location.search).get("run");
-    const what = new URLSearchParams(window.location.search).get("diagnose");
-    if (navigator.webdriver && what !== null) {
-      void import("@/lib/runner/diagnose").then(({ diagnose }) => diagnose(what, (result) => setResults((all) => [...all, result]))).then(setReport);
-      return;
-    }
     if (navigator.webdriver && run !== null) void start(isRunnerLanguage(run) ? run : undefined);
     // Once, when the page opens.
     // eslint-disable-next-line react-hooks/exhaustive-deps

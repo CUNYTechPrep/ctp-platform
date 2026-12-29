@@ -59,9 +59,7 @@ jobs:
         run: sudo safaridriver --enable
 
       - name: Run the checks
-        run: pnpm check:runner safari
-        env:
-          RUNNER_DIAGNOSE: "1"
+        run: pnpm check:runner chrome firefox safari
 
       - name: Upload the reports and screenshots
         if: always()

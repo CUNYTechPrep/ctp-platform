@@ -74,7 +74,7 @@ async function runPage(browser, search) {
       throw error;
     }
   };
-  const { report, gone } = await until("the checks", 600_000, look).catch((error) => {
+  const { report, gone } = await until("the checks", 240_000, look).catch((error) => {
     throw new Error(`${error.message}. The page last showed: ${seen}`);
   });
   if (gone) throw new PageGone(`The page is gone: ${gone}. It last showed: ${seen}`);
@@ -159,19 +159,6 @@ try {
     let text;
     try {
       const port = 9515 + index * 10;
-      if (process.env.RUNNER_DIAGNOSE) {
-        for (const [next, what] of ["fresh", "loops", "ts-loops", "loops"].entries()) {
-          const browser = await openBrowser(browserName, port + next);
-          try {
-            const { results } = await runPage(browser, `?diagnose=${what}`);
-            console.log(`== ${what}\n${results.map(({ name, detail }) => `DIAG ${name}: ${detail}`).join("\n")}`);
-          } catch (error) {
-            console.log(`== ${what}\nDIAG failed: ${error.message}`);
-          } finally {
-            await browser.close();
-          }
-        }
-      }
       const report = await checkOne(browserName, port);
       report.results.push(await checkCodeBoxAlone(browserName, port + 3));
       for (const [next, language] of ["typescript", "python"].entries()) report.results.push(...(await checkMemory(browserName, port + 1 + next, language)));
