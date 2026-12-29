@@ -31,7 +31,7 @@ export function AskChange({ name, title, body, doIt, doing, done, why, quiet = f
 }
 
 /** CTP's limits for a partner's backend. The partner's own are apart, and the lower one holds. */
-export function SetLimits({ short, name, all, each }: { short: string; name: string; all: number | null; each: number | null }) {
+export function SetLimits({ short, name, all, each, waits }: { short: string; name: string; all: number | null; each: number | null; /** It gets no models until someone saves its limits, also when they stay as they are. */ waits: boolean }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [typed, setTyped] = useState(() => typedLimits(all, each));
@@ -39,7 +39,7 @@ export function SetLimits({ short, name, all, each }: { short: string; name: str
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const limits = limitsFrom(typed);
-  const same = limits !== null && limits.all === all && limits.key === each;
+  const same = !waits && limits !== null && limits.all === all && limits.key === each;
 
   async function save(event: FormEvent) {
     event.preventDefault();

@@ -107,14 +107,25 @@ const CTP_DELETES = no(409, "CTP turned this one off, so only CTP can delete it.
 export async function waitForLimits(db: Db, backends: readonly Pick<BroughtBackend, "short" | "owner" | "offers" | "status">[]): Promise<Set<string>> {
   const fresh = backends.filter(({ offers, status }) => offers.length === 0 && status !== "deleted" && status !== "deleting");
   if (fresh.length === 0) return new Set();
-  const rows = await db.auditLog.findMany({ where: { action: "partner_backend.changed", targetType: "partner_backend", targetId: { in: backends.map(({ short }) => short) } }, orderBy: { createdAt: "asc" }, select: { targetId: true, metadata: true } });
+  const rows = await db.auditLog.findMany({ where: { action: { in: ["partner_backend.change_asked", "partner_backend.changed", "partner_backend.change_refused"] }, targetType: "partner_backend", targetId: { in: backends.map(({ short }) => short) } }, orderBy: { createdAt: "asc" }, select: { id: true, action: true, targetId: true, metadata: true } });
   /** What an Admin set last for each. Only their change has `keyLimit`. */
   const set = new Map<string, boolean>();
-  for (const { targetId, metadata } of rows) {
-    const limits = z.object({ limit: z.number().nullable(), keyLimit: z.number().nullable() }).safeParse(metadata).data;
-    if (limits) set.set(targetId, limits.limit !== null || limits.keyLimit !== null);
+  /** Limits that were asked for, without a second entry that says what came of it. They can be there, so they count for the others. */
+  const unsure = new Map<string, string>();
+  for (const { id, action, targetId, metadata } of rows) {
+    const limits = z.object({ limit: z.number().nullable(), keyLimit: z.number().nullable(), asked: z.string().optional() }).safeParse(metadata).data;
+    if (!limits) continue;
+    const some = limits.limit !== null || limits.keyLimit !== null;
+    if (action === "partner_backend.change_asked") {
+      if (some) unsure.set(targetId, id);
+      continue;
+    }
+    const changed = action === "partner_backend.changed";
+    // What was saved since then holds. A refusal only says something about its own.
+    if (changed || unsure.get(targetId) === limits.asked) unsure.delete(targetId);
+    if (changed) set.set(targetId, some);
   }
-  return new Set(fresh.filter(({ short, owner }) => !set.has(short) && backends.some((one) => one.owner === owner && set.get(one.short))).map(({ short }) => short));
+  return new Set(fresh.filter(({ short, owner }) => !set.has(short) && backends.some((one) => one.owner === owner && (set.get(one.short) || unsure.has(one.short)))).map(({ short }) => short));
 }
 
 export const ticketSchema = z.discriminatedUnion("action", [z.strictObject({ action: z.literal("create"), short: shortSchema, name: backendNameSchema }), z.strictObject({ action: z.literal("replace"), short: shortSchema })]);
@@ -233,7 +244,7 @@ export async function changeByStaff(db: Db, { router, deleter }: { /** With the 
   if (now.state !== "ok") return NO_ANSWER;
   const one = now.backends.find((backend) => backend.short === asked.short && backend.status !== "deleted");
   if (!one || (one.status === "deleting" && asked.do !== "delete")) return GONE;
-  if (asked.do === "delete") return one.status === "off" || (await hasLeft(db, one.owner)) ? deleteBrought(db, deleter, { ownerId: one.owner, short: asked.short, actorId, note: asked.note }, fetcher) : no(409, "Its owner is still an EPL partner here, so turn it off first. Then you can delete it.");
+  if (asked.do === "delete") return one.status === "off" || one.status === "deleting" || (await hasLeft(db, one.owner)) ? deleteBrought(db, deleter, { ownerId: one.owner, short: asked.short, actorId, note: asked.note }, fetcher) : no(409, "Its owner is still an EPL partner here, so turn it off first. Then you can delete it.");
   const send = (set: Settings, more: Partial<Change> = {}) => makeChange(db, router, { ...change(router, asked.short, actorId, set, asked.note), ...more }, fetcher);
   const under = `${nextToKeys(router, "brought")}/${asked.short}`;
   switch (asked.do) {

@@ -51,7 +51,7 @@ export const offersSchema = z.array(offerSchema).max(MOST_MODELS, `Pick at most 
 
 /** What a fellow types for a model: the provider's name without what's before the last slash. Never one that's taken. */
 export function nameForModel(model: string, taken: readonly string[]): string {
-  const clean = (model.split("/").at(-1) ?? "").replace(/[^A-Za-z0-9._:-]/g, "-").replace(/^[^A-Za-z0-9]+/, "").slice(0, MODEL_NAME_MAX) || "model";
+  const clean = (model.split("/").at(-1) ?? "").replace(/[^A-Za-z0-9._:-]/g, "-").replace(/^(?:sk-|[^A-Za-z0-9])+/, "").slice(0, MODEL_NAME_MAX) || "model";
   for (let next = clean, at = 2; ; at++) {
     if (!taken.includes(next)) return next;
     next = `${clean.slice(0, MODEL_NAME_MAX - 4)}-${at}`;

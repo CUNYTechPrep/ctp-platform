@@ -138,7 +138,7 @@ export async function linkKey(db: Db, { actorId, routerId, kind, userId, team: a
     // A model is being taken off this key, or off the keys it would join. A new key is one that nobody had, and that change sees it.
     if (before && (await isChanging(tx, [before.team ? { teamId: before.team.id } : { userId: before.userId! }, ...(team ? [{ teamId: team.id }] : userId ? [{ userId }] : [])]))) return MODELS_CHANGING;
     if (taken && (await platformKeyOf(tx)) === routerId) return PLATFORM_KEY;
-    if (before && taken && (await isBrought(tx, routerId))) return { ok: false, status: 409, message: "This key is for an EPL partner's backend, so nobody else can have it. They can make their own on their Keys page." };
+    if (taken && (await isBrought(tx, routerId))) return { ok: false, status: 409, message: "This key is for an EPL partner's backend, so nobody else can have it. They can make their own on their Keys page." };
     if (userId) {
       const refusal = await refusalFor(tx, userId);
       if (refusal) return refusal;
