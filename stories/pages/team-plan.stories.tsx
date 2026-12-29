@@ -40,7 +40,7 @@ const planning: OwnSprint = {
 };
 const progress: OwnSprint = {
   ...planning, stage: "progress", work: sprintWork(repo, [5, 6], classes, NOW), ask: askAtStandup(repo, classes, NOW), notes,
-  standup: { id: "owls", name: "Night Owls", cohort: "C12, Spring", weeks: [5], week: 5, locked: false, tpm: planning.tpm, people: people.map((person, at) => ({ ...person, note: at === 0 ? note : null, own: null })) },
+  standup: { id: "owls", name: "Night Owls", cohort: "C12, Spring", weeks: [5], week: 5, sprint: 2, opens: { week: 6, at: "2027-03-12T19:00:00.000Z", wait: 2 * 86_400_000 }, locked: false, tpm: planning.tpm, people: people.map((person, at) => ({ ...person, note: at === 0 ? note : null, own: null })) },
 };
 const ending: OwnSprint = { ...progress, open: { plan: false, retro: true }, over: true, ask: null, work: sprintWork(repo, [5, 6], classes, day(29)), before: beforeClosing({ left: 3, unwritten: [5], retro: false, next: { sprint: 3, goal: false, tpm: false } }) };
 const finished: OwnSprint = { ...ending, stage: "finished", standup: null, open: { plan: false, retro: false }, retro: { text: { wentWell: "Pairing on search.", change: "Reviews waited too long.", tryNext: "Ask for a review in standup." }, at: AT, by: "Ana Lima" }, closed: { at: day(28), by: "Ana Lima", features: { all: 5, done: 2, left: [5, 7, 9] } } };
@@ -156,6 +156,7 @@ export const InProgress: Story = {
     for (const { title } of features) await expect(canvas.getAllByText(title, { exact: false }).filter((one) => one.tagName === "A").length).toBeLessThanOrEqual(title === "Sign-in errors" ? 2 : 1);
     await expect(within(canvas.getByRole("list", { name: "Features left at the end of each day" })).getAllByRole("listitem").length).toBeGreaterThan(5);
     await expect(canvas.getByText(/Ask at standup:/)).toBeVisible();
+    await expect(canvas.getByText(/^Week 6 opens .*These are the notes from Week 5\.$/)).toBeVisible();
     // The boxes of the plan are there for whoever needs them.
     await expect(canvas.getByRole("textbox", { name: "Goal", hidden: true })).not.toBeVisible();
     await userEvent.click(canvas.getByText("Change the plan or the roles"));
