@@ -101,7 +101,7 @@ export const WhoDoesWhat: Story = {
     ]);
     await expect(within(canvas.getByRole("table", { name: "Who's doing what on Paper Boats" })).getAllByRole("columnheader")).toHaveLength(2);
     const standup = within(canvas.getByRole("region", { name: "Standup of Night Owls" }));
-    await expect(standup.getAllByRole("listitem").map(({ textContent }) => textContent)).toEqual(["Ana LimaDidThe map.NextSearch.Ben Cole wrote this", "Ben ColeNot filled in", "Gus HaleNot filled in"]);
+    await expect(standup.getAllByRole("listitem").map(({ textContent }) => textContent)).toEqual(["Ana LimaDidThe map.NextSearch.Ben Cole wrote this on March 5", "Ben ColeNot filled in", "Gus HaleNot filled in"]);
     await expect(canvas.queryByRole("region", { name: "Standup of Paper Boats" })).toBeNull();
   },
 };
