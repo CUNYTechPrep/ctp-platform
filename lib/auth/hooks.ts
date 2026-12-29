@@ -25,6 +25,7 @@ import {
   type RefusalReason,
   type SignInDecision,
 } from "./policy";
+import { hasApp, needsAppFirst } from "./authenticator";
 import { RATE_LIMIT_MESSAGE, SIGN_IN_BUSY_MESSAGE } from "./messages";
 import type { Prisma } from "../../generated/prisma/client";
 import { trackScope } from "../admin/audit-scopes";
@@ -143,7 +144,7 @@ function refusalFor(reason: RefusalReason, role: Role | null): Refusal {
 }
 
 /** Policy for a magic-link sign-in to this email. Used by the request and by the verify pre-check. */
-export async function screenMagicLinkEmail(deps: HookDeps, email: string, invitationId: string | null = null): Promise<Refusal | null> {
+export async function screenMagicLinkEmail(deps: HookDeps, email: string, invitationId: string | null = null, /** They have the link and opened it. Before that nobody is told, or the sign-in page would say who has an account. */ opened = false): Promise<Refusal | null> {
   const normal = normalizeEmail(email);
   if (!normal) return { code: "sign_in_not_invited", message: REFUSAL_MESSAGES.sign_in_not_invited, status: "FORBIDDEN" };
   const existing = await findUserByEmail(deps.db, normal);
@@ -156,9 +157,12 @@ export async function screenMagicLinkEmail(deps: HookDeps, email: string, invita
     githubIds: [],
     invitationId,
   });
-  if (decision.ok) return null;
-  return refusalFor(decision.reason, decision.role);
+  if (!decision.ok) return refusalFor(decision.reason, decision.role);
+  return opened && existing && (await needsAppFirst(deps.db, existing.id, rolesAfter(existing, decision.role))) ? refusalFor("app_needed_first", null) : null;
 }
+
+/** Their roles, or the one they're about to get. */
+const rolesAfter = (user: UserRow, role: Role) => (user.role ? rolesOf({ role: user.role, extraRoles: user.extraRoles }) : [role]);
 
 const overLimit = ({ busy }: { busy?: true }): Refusal =>
   busy
@@ -222,6 +226,8 @@ export async function validateUserInfoHook(
       : null;
   const existing = found ?? (githubLogin ? await findClosedByLogin(deps.db, githubLogin) : null);
   const { decision } = await evaluateSignIn(deps, { method, existing, email, emailVerified, githubLogin, githubIds });
+  // Another GitHub account with the same email address would open theirs without a code.
+  if (decision.ok && source.action === "link-account" && existing && (await hasApp(deps.db, existing.id))) return { error: "github_not_added", errorDescription: REFUSAL_MESSAGES.github_not_added };
   if (decision.ok) return undefined;
   return { error: decision.reason, errorDescription: REFUSAL_MESSAGES[decision.reason] };
 }
@@ -249,7 +255,8 @@ export async function screenSessionCreate(
     githubIds: await gitHubIdsOf(deps.db, user.id),
     invitationId: input.invitationId,
   });
-  return decision.ok ? null : refusalFor(decision.reason, decision.role);
+  if (!decision.ok) return refusalFor(decision.reason, decision.role);
+  return input.method === "magic-link" && (await needsAppFirst(deps.db, user.id, rolesAfter(user, decision.role))) ? refusalFor("app_needed_first", null) : null;
 }
 
 /** Raised inside the grant transaction when a conditional write finds the state has moved on. Rolls the transaction back. */

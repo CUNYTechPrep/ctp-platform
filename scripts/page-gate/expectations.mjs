@@ -99,6 +99,8 @@ export const PAGES = {
   // The gate has no router, so nobody can make a key: the page for a new one goes back to the list, which says so.
   "/me/keys": { variants: [{ name: "my keys", path: "/me/keys", matrix: ALL_COMBOS, expect: { ...FELLOW_ONLY_PART, staff: page() } }] },
   "/me/keys/new": { variants: [{ name: "a new key", path: "/me/keys/new", expect: { ...FELLOW_ONLY_PART, fellow: redirect("/me/keys"), staff: redirect("/me/keys") } }] },
+  // Only for someone who can sign in with GitHub and with email links. Nobody here can do both, and the stories have it.
+  "/me/authenticator": { variants: [{ name: "my authenticator app", path: "/me/authenticator", expect: { ...everyone(redirect("/me")), "signed-out": redirect("/sign-in") } }] },
   "/me/profile": {
     variants: [{ name: "profile editor", path: "/me/profile", matrix: ["desktop-dark", "mobile-light"], expect: SIGNED_IN_ONLY }],
   },
@@ -809,6 +811,7 @@ export const APIS = [
     path: "/api/admin/homework/quizzes/gate-nothing/close",
     expect: { "signed-out": status(401), fellow: status(404), partner: status(404), staff: status(404) },
   },
+  { route: "/api/me/authenticator", method: "POST", path: "/api/me/authenticator", expect: { ...everyone(status(403)), "signed-out": status(401) } },
   {
     route: "/api/me/profile",
     method: "PUT",

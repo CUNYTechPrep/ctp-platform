@@ -8,9 +8,11 @@ import { EVERY_STAFF_ACCESS } from "../permissions";
 import { Role } from "../../generated/prisma-node/enums";
 import { createNodeClient } from "../db-node";
 import type { MailMessage } from "../email";
-import { codeStep, CODE_MINUTES, enterCode, resetAuthenticator, seal, TRIES, unseal } from "./authenticator";
+import { codeStep, CODE_MINUTES, connectApp, enterCode, resetAuthenticator, seal, TRIES, unseal } from "./authenticator";
 import type { AuthConfig } from "./config";
 import { createAuth } from "./create-auth";
+import { screenMagicLinkRequest, screenSessionCreate, validateUserInfoHook } from "./hooks";
+import { fallbackRateStore } from "./rate-limit";
 import { loadSession, loadWaiting } from "./session";
 import { readSignInLink, verifyRequest } from "./sign-in-link";
 import { codeAt, stepAt } from "./totp";
@@ -227,6 +229,105 @@ describe("after that", () => {
     expect(await waitingOf(cookie)).toBeNull();
     const now = later();
     expect(await enterCode(db, SECRET, waiting, await code(userId, now), now)).toMatchObject({ ok: false, status: 409 });
+  });
+});
+
+describe("someone who uses GitHub too", () => {
+  const deps = { db, bootstrapStaffLogins: [], now: () => new Date(), hasStaff: async () => true };
+  const github = (userId: string) => db.account.create({ data: { userId, providerId: "github", accountId: randomUUID() } });
+  const signedIn = async (userId: string) => (await db.session.create({ data: { token: randomUUID(), userId, needsCode: false, expiresAt: new Date(Date.now() + 86_400_000) } })).id;
+  const linking = (address: string, action: string) => validateUserInfoHook(deps, { user: { email: address, emailVerified: true }, source: { action, method: "oauth", oauth: { providerId: "github", profile: { login: "someone-new", id: 987_654 } } } });
+
+  it.each([Role.MENTOR, Role.TA])("gets nowhere with a link until they set up the app with GitHub (%s)", async (role) => {
+    const name = `both-${role.toLowerCase()}`;
+    const userId = await person(name, role);
+    await github(userId);
+    // Asking says nothing, so nobody can find out who has an account.
+    expect(await screenMagicLinkRequest(deps, fallbackRateStore(), { email: email(name), clientIp: null })).toBeNull();
+    const refused = await byLink(email(name));
+    expect(refused).toEqual({ cookie: "", goesTo: "/sign-in?error=app_needed_first" });
+    expect(await screenSessionCreate(deps, { userId, method: "magic-link" })).toMatchObject({ code: "app_needed_first" });
+    expect(await screenSessionCreate(deps, { userId, method: "github" })).toBeNull();
+    expect(await db.session.count({ where: { userId } })).toBe(0);
+
+    const sessionId = await signedIn(userId);
+    const me = { sessionId, userId, email: email(name) };
+    expect(await codeStep(db, SECRET, me)).toMatchObject({ kind: "connect" });
+    // One that was only shown doesn't count.
+    expect((await byLink(email(name))).goesTo).toBe("/sign-in?error=app_needed_first");
+    const now = new Date();
+    expect(await connectApp(db, SECRET, me, "000000x", now)).toMatchObject({ ok: false, status: 422 });
+    const result = await connectApp(db, SECRET, me, await code(userId, now), now);
+    expect(result).toMatchObject({ ok: true });
+    expect((result as { backupCodes: string[] }).backupCodes).toHaveLength(10);
+    expect(await connectApp(db, SECRET, me, await code(userId, now, 1), now)).toMatchObject({ ok: false, status: 409 });
+
+    const { cookie, goesTo } = await byLink(email(name));
+    expect(goesTo).toBe("/sign-in/code?next=%2Fdirectory");
+    await opensNothing(cookie);
+    const waiting = await waitingOf(cookie);
+    expect(await codeStep(db, SECRET, waiting)).toEqual({ kind: "code" });
+    const next = later();
+    expect(await enterCode(db, SECRET, waiting, await code(userId, next), next)).toEqual({ ok: true });
+  });
+
+  it("can't connect an app from a link that was open when GitHub was added", async () => {
+    const userId = await person("added", Role.ALUMNI);
+    const { cookie } = await byLink(email("added"));
+    expect(await waitingOf(cookie)).toMatchObject({ userId });
+    await github(userId);
+    expect(await waitingOf(cookie)).toBeNull();
+  });
+
+  it("still connects the app after a link when links are their only way in", async () => {
+    const userId = await person("was-github", Role.EPL_PARTNER);
+    await github(userId);
+    const { cookie } = await byLink(email("was-github"));
+    expect(await codeStep(db, SECRET, await waitingOf(cookie))).toMatchObject({ kind: "connect" });
+  });
+
+  it("gets no new GitHub account once they have an app", async () => {
+    const userId = await person("late", Role.MENTOR);
+    expect(await linking(email("late"), "link-account")).toBeUndefined();
+    const waiting = await waitingOf((await byLink(email("late"))).cookie);
+    await codeStep(db, SECRET, waiting);
+    expect(await linking(email("late"), "link-account")).toBeUndefined();
+    const now = new Date();
+    await enterCode(db, SECRET, waiting, await code(userId, now), now);
+    expect(await linking(email("late"), "link-account")).toMatchObject({ error: "github_not_added" });
+    // One that was theirs already goes on working.
+    expect(await linking(email("late"), "sign-in")).toBeUndefined();
+    await resetAuthenticator(db, { actorId: staff, userId });
+    expect(await linking(email("late"), "link-account")).toBeUndefined();
+  });
+
+  it("saves nothing when the session ended just as the right code came in", async () => {
+    const userId = await person("ended", Role.MENTOR);
+    const nothing = async () => {
+      expect(await db.authenticator.findUnique({ where: { userId } })).toMatchObject({ confirmedAt: null, lastStep: 0 });
+      expect(await db.backupCode.count({ where: { userId } })).toBe(0);
+      expect(await db.auditLog.count({ where: { targetId: userId } })).toBe(0);
+    };
+    const waiting = await waitingOf((await byLink(email("ended"))).cookie);
+    await codeStep(db, SECRET, waiting);
+    await db.session.delete({ where: { id: waiting.sessionId } });
+    const now = new Date();
+    expect(await enterCode(db, SECRET, waiting, await code(userId, now), now)).toMatchObject({ ok: false, status: 409 });
+    await nothing();
+
+    const me = { sessionId: await signedIn(userId), userId, email: email("ended") };
+    await codeStep(db, SECRET, me);
+    await db.session.delete({ where: { id: me.sessionId } });
+    expect(await connectApp(db, SECRET, me, await code(userId, now), now)).toMatchObject({ ok: false, status: 409 });
+    await nothing();
+  });
+
+  it("keeps a backup code when the session ended", async () => {
+    const { userId, backupCodes } = await connected("kept");
+    const waiting = await waitingOf((await byLink(email("kept"))).cookie);
+    await db.session.delete({ where: { id: waiting.sessionId } });
+    expect(await enterCode(db, SECRET, waiting, backupCodes[0]!, later())).toMatchObject({ ok: false, status: 409 });
+    expect(await db.backupCode.count({ where: { userId, usedAt: null } })).toBe(10);
   });
 });
 

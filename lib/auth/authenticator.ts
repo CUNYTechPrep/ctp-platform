@@ -8,6 +8,8 @@ import { createCipheriv, createDecipheriv, createHmac, hkdfSync, randomBytes, ra
 
 import { recordEventSafely } from "../events/record";
 import { writeAudit } from "../admin/write-audit";
+import { canUseBoth } from "./policy";
+import type { Role } from "../roles";
 import type { Db, Tx } from "./store";
 import { base32, matchingStep, newSecret, setUpAddress } from "./totp";
 
@@ -63,6 +65,19 @@ const newBackupCode = () => {
   return `${letters.slice(0, 5)}-${letters.slice(5)}`;
 };
 
+/** They have an app that's connected, not only one that was shown. */
+export const hasApp = async (db: Pick<Db, "authenticator">, userId: string) => (await db.authenticator.count({ where: { userId, confirmedAt: { not: null } } })) > 0;
+
+/**
+ * Whether an email link has to wait: they have signed in with GitHub, and connected no app yet. They do that while they're signed in with
+ * GitHub, and never from a link. Someone whose roles only allow links has no other way in, so they connect it after their first one.
+ */
+export async function needsAppFirst(db: Pick<Db, "authenticator" | "account">, userId: string, roles: readonly Role[]): Promise<boolean> {
+  if (!canUseBoth(roles)) return false;
+  const [github, app] = await Promise.all([db.account.count({ where: { userId, providerId: "github" } }), hasApp(db, userId)]);
+  return github > 0 && !app;
+}
+
 /** What they see after the link: the QR code the first time, and otherwise a box for the code. */
 export async function codeStep(db: Db, authSecret: string, { sessionId, userId, email }: Waiting): Promise<CodeStep> {
   const fresh = () => ({ secret: seal(newSecret(), userId, authSecret), shownTo: sessionId });
@@ -78,7 +93,7 @@ export async function codeStep(db: Db, authSecret: string, { sessionId, userId, 
 /** Checks a code and opens the session when it's right. The first right code also connects the app. */
 export async function enterCode(db: Db, authSecret: string, waiting: Waiting, code: string, now: Date): Promise<CodeResult> {
   const { sessionId, userId } = waiting;
-  const result = await db.$transaction(async (tx): Promise<CodeResult> => {
+  const result = await undoneWhenEnded(db, async (tx): Promise<CodeResult> => {
     // One try after the other, so many at once can't get past the limit or use one code twice.
     await tx.$queryRaw`SELECT 1 AS one FROM authenticators WHERE "userId" = ${userId} FOR UPDATE`;
     const row = await tx.authenticator.findUnique({ where: { userId }, select: { secret: true, confirmedAt: true, shownTo: true, lastStep: true, misses: true, waitUntil: true } });
@@ -88,11 +103,9 @@ export async function enterCode(db: Db, authSecret: string, waiting: Waiting, co
     const step = matchingStep(unseal(row.secret, userId, authSecret), code.replace(/\s/g, ""), now, row.lastStep);
     if (!row.confirmedAt) {
       if (step === null) return { ok: false, status: 422, message: WRONG };
-      const codes = Array.from({ length: BACKUP_CODES }, newBackupCode);
-      await tx.authenticator.update({ where: { userId }, data: { confirmedAt: now, lastStep: step } });
-      await tx.backupCode.createMany({ data: codes.map((each) => ({ userId, hash: hashOf(each, userId, authSecret) })) });
-      await writeAudit(tx, { actorId: userId, action: "user.authenticator_connected", targetType: "user", targetId: userId });
-      return (await open(tx, waiting, now)) ? { ok: true, backupCodes: codes } : ENDED;
+      const backupCodes = await connect(tx, authSecret, userId, step, now);
+      if (!(await open(tx, waiting, now))) throw new Ended();
+      return { ok: true, backupCodes };
     }
 
     const usedBackup = step === null && (await tx.backupCode.updateMany({ where: { userId, hash: hashOf(code, userId, authSecret), usedAt: null }, data: { usedAt: now } })).count === 1;
@@ -104,11 +117,49 @@ export async function enterCode(db: Db, authSecret: string, waiting: Waiting, co
       return waitUntil ? { ok: false, status: 429, message: waitWords(waitUntil, now) } : { ok: false, status: 422, message: WRONG };
     }
     await tx.authenticator.update({ where: { userId }, data: { misses: 0, waitUntil: null, ...(step === null ? {} : { lastStep: step }) } });
-    if (!(await open(tx, waiting, now))) return ENDED;
+    if (!(await open(tx, waiting, now))) throw new Ended();
     return usedBackup ? { ok: true, left: await tx.backupCode.count({ where: { userId, usedAt: null } }) } : { ok: true };
   });
   if (result.ok) await signedIn(db, userId);
   return result;
+}
+
+/** Saves that the app is theirs, and makes their backup codes. */
+async function connect(tx: Tx, authSecret: string, userId: string, step: number, now: Date): Promise<string[]> {
+  const codes = Array.from({ length: BACKUP_CODES }, newBackupCode);
+  await tx.authenticator.update({ where: { userId }, data: { confirmedAt: now, lastStep: step } });
+  await tx.backupCode.createMany({ data: codes.map((each) => ({ userId, hash: hashOf(each, userId, authSecret) })) });
+  await writeAudit(tx, { actorId: userId, action: "user.authenticator_connected", targetType: "user", targetId: userId });
+  return codes;
+}
+
+/** Connects an app for someone who's signed in with GitHub already. Email links work for them from then on. */
+export async function connectApp(db: Db, authSecret: string, { sessionId, userId }: Omit<Waiting, "email">, code: string, now: Date): Promise<CodeResult> {
+  return undoneWhenEnded(db, async (tx) => {
+    await tx.$queryRaw`SELECT 1 AS one FROM authenticators WHERE "userId" = ${userId} FOR UPDATE`;
+    const row = await tx.authenticator.findUnique({ where: { userId }, select: { secret: true, confirmedAt: true, shownTo: true, lastStep: true } });
+    if (!row || row.confirmedAt || row.shownTo !== sessionId) return { ok: false, status: 409, message: AGAIN };
+    const step = matchingStep(unseal(row.secret, userId, authSecret), code.replace(/\s/g, ""), now, row.lastStep);
+    if (step === null) return { ok: false, status: 422, message: WRONG };
+    const backupCodes = await connect(tx, authSecret, userId, step, now);
+    // This also holds the session until everything is saved, so it can't end in between.
+    const { count } = await tx.session.updateMany({ where: { id: sessionId, userId, needsCode: false, expiresAt: { gt: now }, user: { status: "ACTIVE" } }, data: { updatedAt: now } });
+    if (count !== 1) throw new Ended();
+    return { ok: true, backupCodes };
+  });
+}
+
+/** The session ended just as a right code came in. */
+class Ended extends Error {}
+
+/** Nothing is saved then, or an app would be connected whose backup codes nobody saw. */
+async function undoneWhenEnded(db: Db, work: (tx: Tx) => Promise<CodeResult>): Promise<CodeResult> {
+  try {
+    return await db.$transaction(work);
+  } catch (error) {
+    if (error instanceof Ended) return ENDED;
+    throw error;
+  }
 }
 
 const ENDED: CodeResult = { ok: false, status: 409, message: "Your sign-in ended. Go back to sign in and ask for a new link." };

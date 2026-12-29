@@ -48,6 +48,10 @@ Better Auth's plugin: [the record](adr/2026-12-29-codes-for-email-sign-ins.md).
 - **`/sign-in/code`** shows a QR code the first time, and a box for the code every time (`lib/auth/authenticator.ts`). A right code opens the session for the usual week, and that's
   when `core.user.signed_in` is recorded. Accepting an invitation still happens at the link
 - **The secret belongs to one session until it's confirmed.** Another session gets a new one, so nobody who saw an earlier QR code can make someone's codes
+- **Whoever has signed in with GitHub sets the app up first.** Instructors, TAs, mentors and alumni can use both ways (`canUseBoth`). Once a GitHub account is linked, their email link
+  opens nothing until an app is connected, and it can't be connected from the link (`needsAppFirst`). They do it on `/me/authenticator` while they're signed in
+  (`POST /api/me/authenticator`). The sign-in page says so only after a link was opened, never when one is asked for. GitHub sign-ins ask for no code
+- **A new GitHub account isn't added to someone who has an app,** also when the email address is the same. An Admin resets the app first
 - **Codes** are 6 digits, for 30 seconds, and the ones just before and after count too. None works twice, and none from before the last one used
 - **Ten backup codes,** shown once, and each works once. There's no button for new ones: a reset gives them
 - **Wrong codes:** after five in a row there's a wait of 15 minutes, then 30, and twice as long each time up to a day. A right code or a reset ends it. It's counted per person in the
@@ -55,7 +59,7 @@ Better Auth's plugin: [the record](adr/2026-12-29-codes-for-email-sign-ins.md).
 - **What we keep** (`authenticators`, `backup_codes`): the secret, encrypted for that person with a key made from `BETTER_AUTH_SECRET`, and an HMAC of each backup code. A new
   `BETTER_AUTH_SECRET` makes them unreadable, so then every app has to be reset
 - **An Admin can reset it** on the People page, with a note (`POST /api/admin/people/authenticator`). That ends the person's sessions, app and backup codes, and writes
-  `user.authenticator_reset`. Nobody resets their own. After it, whoever can open their email can connect an app, so be sure who's asking
+  `user.authenticator_reset`. Nobody resets their own. After it, whoever can open the email of someone who never used GitHub here can connect an app, so be sure who's asking
 - **There's no "remember this device".** A session lasts a week from the last visit, as before
 - **To try it locally,** ask for a link with `DEV_OUTBOX=1`. Signing in as a made-up person asks for no code
 
@@ -100,6 +104,7 @@ profile, picture and badges are gone, and their old keys stay off, so they need 
 | New user (GitHub or magic link) | `user.validateUserInfo` (`create-user`) | Refused before any user row is written. |
 | GitHub account link to an existing user | `user.validateUserInfo` (`link-account`) | Refused before the GitHub account is linked. |
 | GitHub sign-in to a linked account | `user.validateUserInfo` (`sign-in`) | Refused with the fresh GitHub profile. |
+| Setting up the app `POST /api/me/authenticator` | `connectApp` (`lib/auth/authenticator.ts`) | A role that doesn't have both ways, a wrong code, an app that's connected already, a session that ended. |
 | The code `POST /api/sign-in/code` | `enterCode` (`lib/auth/authenticator.ts`) | A wrong, used or late code, too many tries, a session that ended, someone who was suspended meanwhile. |
 | Better Auth's other paths under `/api/auth` (sessions, linked accounts, tokens…) | `hooks.before`, and `hooks.after` for `/get-session` | Suspended users get a 403, and `/get-session` answers `null`. The paths that stay open are in `OPEN_WHEN_SUSPENDED`. |
 | Any session creation | `databaseHooks.session.create.before` | Last check: suspended and closed users, method not allowed for the role, uninvited GitHub logins. After an email link, the session waits for a code. |

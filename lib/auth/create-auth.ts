@@ -285,7 +285,7 @@ export function createAuth(options: CreateAuthOptions) {
           if (typeof token !== "string") return;
           const email = await readVerificationEmail(ctx.context.internalAdapter, token);
           if (!email) return;
-          const refusal = await screenMagicLinkEmail(deps, email, invitationIdFromToken(token));
+          const refusal = await screenMagicLinkEmail(deps, email, invitationIdFromToken(token), true);
           if (refusal) {
             // Only a same-origin path is honoured. An external errorCallbackURL falls back to /sign-in.
             const query = ctx.query as { errorCallbackURL?: unknown } | undefined;

@@ -53,6 +53,18 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
+/** Someone who can use GitHub and email links. Links only work once the app is set up. */
+export const AppToSetUp: Story = {
+  render: () => (
+    <On page="/me" pages={only("/me")}>
+      <Overview {...maya} roles={["MENTOR"]} cards={[]} app="none" />
+    </On>
+  ),
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByRole("link", { name: "Set up an authenticator app" })).toHaveAttribute("href", "/me/authenticator");
+  },
+};
+
 /** Their teams, with who else is on them. */
 export const OnATeam: Story = {
   render: () => (

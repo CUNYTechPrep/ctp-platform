@@ -24,7 +24,7 @@ export function ResetAuthenticator({ person: { id, name } }: { person: { id: str
     try {
       const response = await fetch("/api/admin/people/authenticator", { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify({ userId: id, note: why }) });
       if (response.ok) {
-        toast.success(`The authenticator app of ${name} was reset`, { description: "They connect one again after their next sign-in link." });
+        toast.success(`The authenticator app of ${name} was reset`, { description: "They connect one again: from their dashboard if they use GitHub, or after their next sign-in link." });
         setOpen(false);
         router.refresh();
       } else setProblem(((await response.json().catch(() => null)) as { message?: string } | null)?.message ?? "That didn't work. Reload the page, then try again.");
@@ -53,13 +53,13 @@ export function ResetAuthenticator({ person: { id, name } }: { person: { id: str
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Reset the authenticator app of {name}?</DialogTitle>
-          <DialogDescription>First make sure that it&apos;s really them who asks, for example on a call. After this, whoever can open their email can connect an app.</DialogDescription>
+          <DialogDescription>First make sure that it&apos;s really them who asks, for example on a call. If they never used GitHub here, whoever can open their email can connect an app after this.</DialogDescription>
         </DialogHeader>
         <div className="grid gap-3 text-sm">
           <ul className="list-disc pl-5">
             <li>They&apos;re signed out everywhere.</li>
             <li>Their app and their backup codes stop working.</li>
-            <li>After their next sign-in link, they connect an app again.</li>
+            <li>They connect an app again. Someone who uses GitHub does it from their dashboard, and anyone else after their next sign-in link.</li>
           </ul>
           <WhyBox value={why} onChange={setWhy} needed disabled={busy} />
           {problem && (

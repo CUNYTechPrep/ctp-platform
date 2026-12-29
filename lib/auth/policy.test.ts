@@ -25,6 +25,8 @@ it("says on the dashboard how someone signs in", () => {
   expect(signInWords(["MENTOR"], null)).toBe("You sign in with GitHub or a link we email you and a code from your app.");
   expect(signInWords(["MENTOR", "STAFF"], null)).toBe("You sign in with GitHub.");
   expect(signInWords(["EPL_PARTNER"], null)).toBe("You sign in with a link we email you and a code from your app.");
+  expect(signInWords(["MENTOR"], "ana", false)).toBe("You sign in with GitHub as ana.");
+  expect(signInWords(["EPL_PARTNER"], null, false)).toBe("You sign in with a link we email you and a code from your app.");
   expect(signInWords([], null)).toBeNull();
 });
 

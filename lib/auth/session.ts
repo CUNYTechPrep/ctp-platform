@@ -14,7 +14,7 @@ import { forbidden, redirect } from "next/navigation";
 import { can, isOnStaff, STAFF_ACCESS, storedAccess, type Permission, type StaffRole } from "@/lib/permissions";
 import { isRole, rolesOf, type Role } from "@/lib/roles";
 import { isHiddenByDrop } from "@/lib/cohorts/dropped";
-import type { Waiting } from "@/lib/auth/authenticator";
+import { needsAppFirst, type Waiting } from "@/lib/auth/authenticator";
 import { methodsFor } from "@/lib/auth/policy";
 import { codeHref, signInHref } from "@/lib/auth/redirect";
 import { withAuth } from "@/lib/auth/runtime";
@@ -110,7 +110,9 @@ export async function loadWaiting(db: Db, secret: string, requestHeaders: Header
   if (!token) return null;
   const session = await db.session.findUnique({ where: { token }, select: { id: true, needsCode: true, expiresAt: true, user: { select: { id: true, email: true, status: true, role: true, extraRoles: true } } } });
   if (!session?.needsCode || session.expiresAt <= now || session.user.status !== "ACTIVE") return null;
-  if (!session.user.role || !methodsFor(rolesOf({ role: session.user.role, extraRoles: session.user.extraRoles })).includes("magic-link")) return null;
+  if (!session.user.role) return null;
+  const roles = rolesOf({ role: session.user.role, extraRoles: session.user.extraRoles });
+  if (!methodsFor(roles).includes("magic-link") || (await needsAppFirst(db, session.user.id, roles))) return null;
   return { sessionId: session.id, userId: session.user.id, email: session.user.email };
 }
 
