@@ -7,6 +7,7 @@ import { readRuntimeEnv, stringVar, type RuntimeEnv } from "../env";
 import type { CodeUse } from "./code-use";
 import { partsOf, readsPrompts, type KeyPart } from "./limit-names";
 import { logError } from "../observability/log";
+import { isSample } from "../staging/samples";
 
 const TIMEOUT_MS = 3_000;
 const KEEP_MS = 60_000;
@@ -77,7 +78,8 @@ export function forgetCodeUse(): void {
 /** The same answer for a minute, also when there was none, so a slow router doesn't slow every page. */
 export async function getCodeUse(): Promise<CodeUse> {
   const env = await readRuntimeEnv();
-  const from = stringVar(env, "CLASSROOM_ROUTER_URL");
+  // A made-up person on staging has settings of their own, in the same Worker.
+  const from = isSample(env) ? "made-up" : stringVar(env, "CLASSROOM_ROUTER_USAGE_URL");
   if (kept && kept.from === from && Date.now() - kept.at < KEEP_MS) return kept.use;
   const now = await readCodeUse(env);
   // Pages can show some of the keys to some people, so they don't get the ids of all.
