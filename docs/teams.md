@@ -6,8 +6,9 @@ fellows see their own on their dashboard. Why it works like this: [the record](a
 | Part | Where |
 | --- | --- |
 | Reading and changing teams | `lib/teams/service.ts` |
+| Projects that several teams build | `lib/teams/shared-projects.ts`, and what the browser may send in `lib/teams/shared.ts` |
 | What the browser may send | `lib/teams/teams.ts` |
-| Tables | `teams`, `team_members`, `team_partners`, `team_badges`, `router_keys.teamId`, `router_keys.environment` |
+| Tables | `teams`, `shared_projects`, `team_members`, `team_partners`, `team_badges`, `router_keys.teamId`, `router_keys.environment` |
 
 - **Who changes them:** the staff of the team's track, and its instructors while its semester is running, on `/teaching/teams`. Whoever can open the cohort reads them, without the keys
 - **Who can be on one:** a fellow or an alum of the cohort who's in the team's track that semester and wasn't dropped. More than one team is fine, and more than five people only gets a note
@@ -17,6 +18,17 @@ fellows see their own on their dashboard. Why it works like this: [the record](a
 - **Teammates** see each other the same way on their dashboards: a name, and a picture and a link only when the profile is open to them (`lib/profiles/people-to-show.ts`)
 - **History:** leaving sets `leftAt`, and coming back is a new row
 - **Dropped:** they stay in the list with a label for staff, and leave their teammates' dashboards. Undoing the drop brings them back
+
+## Shared projects
+
+Several teams of one semester can build one project. Staff connect them under **Shared projects** on the cohort's Teams page. The record: [teams can share a project](adr/2026-12-29-teams-share-a-project.md).
+
+- **One at most:** a team is in one shared project (`teams.sharedId`). Its teams can be of any section, and don't need to share a repo
+- **Who connects them:** the staff of the track. For teams of two tracks it takes someone who is staff of both. Instructors see it on the team's card
+- **What it turns on:** a team's page has the project's name and line, and the names of the other teams. Nothing else of a team is shared. Read it with `sharedWith()`, and check there what a new page may show
+- **EPL partners:** all its teams have the same partners, or none has one. That's checked when teams are connected and when a team's partners change. If it stops being true some other way, nothing is shared, and the staff's page says so
+- **Stopping** works at once and deletes nothing. The project stays in the list without teams
+- The audit log has `team.shared_created` and `team.shared_changed`
 
 ## Team badges
 

@@ -1,0 +1,27 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+
+import { AskFirst } from "@/components/ctp/ask-first";
+import type { TeamsPage } from "@/lib/teams/service";
+
+import { sendTeamChange } from "../../send";
+
+/** Takes every team out of a shared project. */
+export function StopSharing({ page: { cohort, term }, project: { id, name, about } }: { page: TeamsPage; project: TeamsPage["shared"][number] }) {
+  const router = useRouter();
+  return (
+    <AskFirst
+      doIt="Stop sharing"
+      doing="Stopping..."
+      name={name}
+      title={`Stop sharing ${name}?`}
+      body={<p>Its teams stop seeing each other right away. Nothing of a team is deleted, and you can connect them again.</p>}
+      onYes={async () => {
+        const sent = await sendTeamChange("/shared", { id, cohortId: cohort.id, term, name, about, teams: [] }, `The teams of ${name} aren't connected anymore`);
+        if (sent.ok || sent.stale) router.refresh();
+        return sent.ok;
+      }}
+    />
+  );
+}

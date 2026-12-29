@@ -7,7 +7,7 @@ type Done = string | ((body: unknown) => string);
 /** Sends one change about a cohort, and says how it went. */
 export const sendCohortChange = (path: "" | "/drop" | "/members" | "/track" | "/partners" | "/finish", change: object, done: Done) => send(`/api/admin/cohorts${path}`, change, done);
 /** The same for one of its teams. */
-export const sendTeamChange = (path: "" | "/members", change: object, done: Done) => send(`/api/admin/teams${path}`, change, done);
+export const sendTeamChange = (path: "" | "/members" | "/shared", change: object, done: Done) => send(`/api/admin/teams${path}`, change, done);
 
 async function send(url: string, change: object, done: Done): Promise<Sent> {
   try {

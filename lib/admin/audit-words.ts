@@ -266,6 +266,12 @@ const semester = ({ fields }: About) => detail("Semester", wordFrom(TERM_LABELS,
 const teamIn = (fields: Fields) => textIn(fields, "team") ?? "without a name";
 const teamAs = (fields: Fields, name: string) => ["name", "section", "project", "projectUrl", "repoUrl", "repoLabels"].flatMap((each) => textIn(fieldsOf(fields[name]), each) ?? []).join(", ") || null;
 const teamDetails = (about: About) => [...detail("As", teamAs(about.fields, "to")), ...detail("Track", track(about.fields, "track")), ...semester(about), ...places(about)];
+const sharedAs = (fields: Fields, name: string) => {
+  const about = fieldsOf(fields[name]);
+  const teams = textsIn(about, "teams");
+  return `${textIn(about, "name") ?? "Without a name"} (${teams.length > 0 ? list(teams) : "no teams"}): ${textIn(about, "about") ?? ""}`;
+};
+const sharedIn = (fields: Fields) => textIn(fields, "shared") ?? "without a name";
 const teamRole = ({ fields }: About) => [...detail("Role", badgeWord(textIn(fields, "role"))), ...detail("Sprint", numberIn(fields, "sprint")?.toString())];
 const WORDS: Record<string, Words> = {
   "user.role_changed": {
@@ -352,6 +358,8 @@ const WORDS: Record<string, Words> = {
   "team.role_cleared": { say: ({ target, fields }) => [" took a role on the team ", teamIn(fields), " from ", target], details: teamRole },
   "team.sprint_closed": { say: ({ fields }) => [` closed Sprint ${numberIn(fields, "sprint") ?? ""} of the team `, teamIn(fields)], details: (about) => [...semester(about), ...places(about)] },
   "team.sprint_reopened": { say: ({ fields }) => [` opened Sprint ${numberIn(fields, "sprint") ?? ""} of the team `, teamIn(fields), " again"], details: (about) => [...semester(about), ...places(about)] },
+  "team.shared_created": { say: ({ fields }) => [" connected teams in the shared project ", sharedIn(fields)], details: (about) => [...detail("As", sharedAs(about.fields, "to")), ...semester(about), ...places(about)] },
+  "team.shared_changed": { say: ({ fields }) => [" changed the shared project ", sharedIn(fields)], details: (about) => [...beforeAfter(sharedAs(about.fields, "from"), sharedAs(about.fields, "to")), ...semester(about), ...places(about)] },
   "team.partner_added": { say: ({ target, fields }) => [" linked ", target, " to the team ", teamIn(fields)], details: (about) => [...semester(about), ...places(about)] },
   "team.partner_removed": { say: ({ target, fields }) => [" ended the link of ", target, " to the team ", teamIn(fields)], details: (about) => [...semester(about), ...places(about)] },
   "router_key.environment_set": { say: ({ target }) => [" changed what a key of ", target, " is for"], details: ({ fields }) => [...beforeAfter(environment(fields, "from"), environment(fields, "to")), ...detail("Key's id", keyId(fields))] },

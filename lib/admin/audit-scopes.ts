@@ -91,7 +91,7 @@ export function scopesOf(entry: Written, { fellows, keys, teams, taught, invitat
         return [...cohorts([targetType === "cohort" ? targetId : textIn(fields, "cohortId")]), ...about];
       }
       case "team":
-        return [...cohorts([textIn(fields, "cohortId")]), ...(isTrack(fields.track) ? [trackScope(fields.track)] : [])];
+        return [...cohorts([textIn(fields, "cohortId")]), ...[fields.track, ...textsIn(fields, "tracks")].filter(isTrack).map(trackScope)];
       case "invitation": {
         // What someone on staff may do is for Admins.
         if (["gives", "from", "to"].some((name) => textsIn(fields, name).length > 0)) return [];
