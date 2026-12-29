@@ -1,6 +1,7 @@
 import Link from "next/link";
 
 import { PageHeader } from "@/components/ctp/page-header";
+import { SwitchLink } from "@/components/ctp/switch-link";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import type { Teacher, TrackTeaching } from "@/lib/admin/teaching";
@@ -28,7 +29,7 @@ export function TrackStaffView({ track, people, teaching, myId, mayChange }: { t
       <nav aria-label="Tracks" className="flex flex-wrap gap-2">
         {TRACKS.map((each) => (
           <Button key={each} asChild size="sm" variant={each === track ? "secondary" : "outline"} aria-current={each === track ? "page" : undefined}>
-            <Link href={`/admin/tracks/${TRACK_SLUGS[each]}`} scroll={false}>{TRACK_LABELS[each]}</Link>
+            <SwitchLink href={`/admin/tracks/${TRACK_SLUGS[each]}`}>{TRACK_LABELS[each]}</SwitchLink>
           </Button>
         ))}
       </nav>
