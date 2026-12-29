@@ -49,7 +49,8 @@ describe("an entry in words", () => {
   it("names the platform, a script or an account that's gone", () => {
     expect(says(row("homework.imported", { version: 2 }, { actorId: null, targetType: "homework_item", targetId: "item" }))).toBe("The homework import saved a draft of The longest name (week 1)");
     expect(says(row("section.member_added", { sectionId: "tue", role: "TA" }, { actorId: null, targetType: "github_login", targetId: "ana-codes" }))).toBe("The sections script put ana-codes (on GitHub, without an account then) in a section");
-    expect(says(row("badge.given", { badge: "TPM" }, { actorId: null, targetId: "closed" }))).toBe("Someone whose account is gone gave someone whose account is gone the TPM badge");
+    expect(says(row("badge.given", { badge: "TPM" }, { actorId: null, targetId: "closed" }))).toBe("The platform or someone whose account is gone gave someone whose account is gone the TPM badge");
+    expect(read(row("badge.given", { badge: "DEVOPS", team: "Night Owls", sprint: 2 }, { actorId: null })).details).toEqual(["Team: Night Owls", "Sprint: 2"]);
   });
 
   it("says what came of something that was asked of the router", () => {

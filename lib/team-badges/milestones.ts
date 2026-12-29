@@ -42,6 +42,14 @@ export async function loadRepoWork(db: Db, teams: readonly RepoTeam[], since: Da
 export const isFinished = (plan: Plan | undefined): boolean => plan !== undefined && !plan.unseen && plan.features.length > 0 && plan.features.every(({ done }) => done);
 
 type Classes = readonly { week: number; startsAt: Date }[];
+const WEEK = 7 * 24 * 60 * 60 * 1000;
+
+/** What's from before the semester doesn't count, or from a week before its first class when that's earlier. Without a date yet, everything does. */
+export function countsFrom(semester: { startsOn: Date | null } | undefined, classes: Classes): Date {
+  if (!semester?.startsOn) return new Date(0);
+  return new Date(Math.min(semester.startsOn.getTime(), ...classes.map(({ startsAt }) => startsAt.getTime() - WEEK)));
+}
+
 const startOf = (classes: Classes, week: number) => classes.find((one) => one.week === week)?.startsAt;
 
 /** The week whose milestone is due next: by the start of that week's class. Null after the last class. */
@@ -55,15 +63,16 @@ export function finishedWeeks({ plans }: RepoWork, classes: Classes, now: Date):
 
 export type PersonsWork = { /** Closed for this week, and what they're on. */ closed: string[]; open: string[]; closedInSprint: number; reviewedInSprint: number };
 /** What someone does for a week: the issues they're assigned to, and the pull requests they reviewed. */
-export function workOf({ issues, reviews }: RepoWork, gitHubIds: readonly string[], { classes, week, sprintFrom }: { classes: Classes; week: number; /** The first week of the sprint. */ sprintFrom: number }): PersonsWork {
+export function workOf({ issues, reviews }: RepoWork, gitHubIds: readonly string[], { classes, week, sprintFrom, until }: { classes: Classes; week: number; /** The first week of the sprint. */ sprintFrom: number; /** For a week that's over: what came later isn't counted. */ until?: Date }): PersonsWork {
   const theirs = issues.filter(({ assigneeIds }) => assigneeIds.some((id) => gitHubIds.includes(id)));
   // A milestone's week begins with the class before it.
   const [weekStart, sprintStart] = [week, sprintFrom].map((from) => startOf(classes, from - 1) ?? new Date(0)) as [Date, Date];
-  const closedSince = (from: Date) => theirs.filter(({ closedAt }) => closedAt !== null && closedAt >= from);
+  const inTime = (at: Date, from: Date) => at >= from && (until === undefined || at <= until);
+  const closedSince = (from: Date) => theirs.filter(({ closedAt }) => closedAt !== null && inTime(closedAt, from));
   return {
-    closed: theirs.filter(({ closedAt, week: due }) => closedAt !== null && (closedAt >= weekStart || due === week)).map(({ title }) => title),
+    closed: theirs.filter(({ closedAt, week: due }) => closedAt !== null && (inTime(closedAt, weekStart) || due === week)).map(({ title }) => title),
     open: theirs.filter(({ closedAt, week: due }) => closedAt === null && (due === null || due <= week)).map(({ title }) => title),
     closedInSprint: closedSince(sprintStart).length,
-    reviewedInSprint: new Set(reviews.filter(({ reviewerId, submittedAt }) => gitHubIds.includes(reviewerId) && submittedAt >= sprintStart).map(({ pull }) => pull)).size,
+    reviewedInSprint: new Set(reviews.filter(({ reviewerId, submittedAt }) => gitHubIds.includes(reviewerId) && inTime(submittedAt, sprintStart)).map(({ pull }) => pull)).size,
   };
 }

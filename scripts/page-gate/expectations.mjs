@@ -86,6 +86,8 @@ export const PAGES = {
   "/me/team": { variants: [{ name: "my team", path: "/me/team", matrix: ALL_COMBOS, expect: FELLOW_ONLY_PART }] },
   "/me/team/roles": { variants: [{ name: "who has which role", path: "/me/team/roles", matrix: ALL_COMBOS, expect: FELLOW_ONLY_PART }] },
   // Also for staff, and for TAs and instructors (lib/team-badges/service-db.test.ts).
+  "/me/team/roles/[role]": { variants: ["tpm", "devops", "security", "platform"].map((role) => ({ name: `the ${role} badge`, path: `/me/team/roles/${role}`, matrix: role === "devops" ? ALL_COMBOS : ["desktop-light", "mobile-dark"], expect: FELLOW_ONLY_PART })) },
+  "/me/teams/work": { variants: [{ name: "who's doing what", path: "/me/teams/work", matrix: ALL_COMBOS, expect: { ...FELLOW_ONLY_PART, fellow: redirect("/me/teams"), staff: page() } }] },
   "/me/teams": { variants: [{ name: "every team's badges", path: "/me/teams", matrix: ALL_COMBOS, expect: { ...FELLOW_ONLY_PART, staff: page() } }] },
   "/me/teams/recap": { variants: [{ name: "the recap of a sprint", path: "/me/teams/recap", matrix: ["desktop-light", "mobile-dark"], expect: { ...FELLOW_ONLY_PART, staff: page() } }] },
   // Badges had a page of their own before.

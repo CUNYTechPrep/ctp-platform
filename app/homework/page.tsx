@@ -4,11 +4,13 @@ import Link from "next/link";
 
 import { EmptyState } from "@/components/ctp/empty-state";
 import { PageHeader } from "@/components/ctp/page-header";
+import { KudosCard } from "@/components/homework/kudos-card";
 import { FilterLinks } from "@/components/homework/filter-links";
 import { TokenTable } from "@/components/homework/token-table";
 import { WeekItems, weekSummary } from "@/components/homework/week-list";
 import { Button } from "@/components/ui/button";
 import { loadHomeworkTokens } from "@/lib/ai/token-use";
+import { loadOwnAdvancement } from "@/lib/badges/own";
 import { newestPlaces } from "@/lib/homework/access";
 import { loadWeeks } from "@/lib/homework/fellow";
 import { firstOf, withHomeworkReader, type Search } from "@/lib/homework/page-access";
@@ -21,7 +23,7 @@ export const dynamic = "force-dynamic";
 // Every week that is out, the current one first.
 export default async function HomeworkPage({ searchParams }: { searchParams: Promise<Search> }) {
   const picked = firstOf((await searchParams).section);
-  const { place, droppedOut, sections, inSection, canWork, weeks, login, reviews, tokens } = await withHomeworkReader("/homework", async ({ session, viewer, place, sections, inSection, canWork }, db) => {
+  const { place, droppedOut, sections, inSection, canWork, weeks, login, reviews, tokens, advancement } = await withHomeworkReader("/homework", async ({ session, viewer, place, sections, inSection, canWork }, db) => {
     const publishes = semestersToPublish(viewer);
     return {
     place,
@@ -33,6 +35,7 @@ export default async function HomeworkPage({ searchParams }: { searchParams: Pro
     // Null for everyone who isn't an instructor.
     tokens: publishes.length > 0 ? await loadHomeworkTokens(db, publishes) : null,
     login: session.user.githubLogin,
+    advancement: canWork ? await loadOwnAdvancement(db, { viewer, userId: session.user.id, now: new Date() }) : null,
     weeks: place ? await loadWeeks(db, place, session.user.id, new Date(), !canWork) : [],
     };
   }, picked);
@@ -62,6 +65,7 @@ export default async function HomeworkPage({ searchParams }: { searchParams: Pro
       )}
     </>
   ) : undefined;
+  const sprint = advancement?.gave.find(({ is }) => is === "open");
   const ordered = [...weeks.filter(({ current }) => current), ...weeks.filter(({ current }) => !current).reverse()];
   return (
     <div>
@@ -71,6 +75,7 @@ export default async function HomeworkPage({ searchParams }: { searchParams: Pro
           <FilterLinks label="Section" options={sections.map(({ slug, name }) => ({ href: `/homework?section=${slug}`, text: name, current: slug === place.sectionSlug }))} />
         </div>
       )}
+      {sprint && advancement?.entry && <KudosCard sprint={sprint} entry={advancement.entry} />}
       {ordered.length === 0 ? (
         <EmptyState icon={<NotebookPen aria-hidden="true" />} title="Nothing here yet" body="The first week shows up here when it's ready." />
       ) : (

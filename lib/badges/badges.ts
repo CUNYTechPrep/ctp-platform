@@ -41,7 +41,7 @@ export type BadgeToSee = { kind: BadgeKind; label: string; picture: string; show
 
 /** What the picture of a badge is, in words: its name for the alt text, and what the badge means. FE is Fellow Engineer. */
 export function badgeInWords({ kind, label }: Pick<BadgeToSee, "kind" | "label">): { alt: string; about: string } {
-  if (kind !== "LEVEL") return { alt: `${label} badge`, about: `For the ${label} role on a team. CTP staff give it.` };
+  if (kind !== "LEVEL") return { alt: `${label} badge`, about: `For the ${label} role on a team, from its work on GitHub or from CTP staff.` };
   const level = label.replace("FE", "");
   return { alt: `Fellow Engineer ${level} badge`, about: `Level ${level} of ${LEVELS.length} on the Fellow Engineer ladder. ${level === "1" ? "Every fellow starts here." : "CTP staff give it."}` };
 }

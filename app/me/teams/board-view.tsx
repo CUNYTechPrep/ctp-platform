@@ -10,30 +10,26 @@ import { Button } from "@/components/ui/button";
 import { weeksInWords } from "@/lib/team-badges/board";
 import type { BoardPlace } from "@/lib/team-badges/access";
 import type { TeamBoard } from "@/lib/team-badges/service";
-import { cn } from "@/lib/utils";
 
 import { DashboardFrame, type DashboardFrameProps } from "../dashboard-frame";
+import { Choice } from "./choice";
 
 const TEAMS = "/me/teams";
 const address = (path: string, place: BoardPlace, sprint: number) => `${path}?board=${encodeURIComponent(place.id)}&sprint=${sprint}`;
 
-/** A few links to choose from, with the one that's open now. */
-function Choice({ label, of }: { label: string; of: { href: string; text: string; here: boolean }[] }) {
-  return (
-    <nav aria-label={label} className="flex flex-wrap gap-2">
-      {of.map(({ href, text, here }) => <Link key={href} href={href} aria-current={here ? "page" : undefined} className={cn("rounded-full border border-border px-3 py-1 text-sm hover:bg-accent hover:text-accent-foreground", here && "border-primary bg-primary text-primary-foreground hover:bg-primary hover:text-primary-foreground")}>{text}</Link>)}
-    </nav>
-  );
-}
-
 /** Every team's badges, and the best teams of a sprint. It ranks teams and never people, and shows only the first three places. */
-export function BoardView({ frame, places, board: { place, set, sprints, sprint, weeks, running, top, movedUp, teams } }: { frame: DashboardFrameProps; places: BoardPlace[]; board: TeamBoard }) {
+export function BoardView({ frame, places, work = false, board: { place, set, sprints, sprint, weeks, running, top, movedUp, teams } }: { frame: DashboardFrameProps; places: BoardPlace[]; /** They may see who does what on these teams. */ work?: boolean; board: TeamBoard }) {
   return (
     <DashboardFrame
       {...frame}
       title="Every team's badges"
       description={`What the teams of ${place.name} finished together.`}
-      actions={top.length > 0 ? <Button asChild variant="outline"><Link href={address(`${TEAMS}/recap`, place, sprint)}>Show on a projector</Link></Button> : <></>}
+      actions={
+        <>
+          {work && <Button asChild variant="outline"><Link href={`${TEAMS}/work?board=${encodeURIComponent(place.id)}`}>Who&apos;s doing what</Link></Button>}
+          {top.length > 0 && <Button asChild variant="outline"><Link href={address(`${TEAMS}/recap`, place, sprint)}>Show on a projector</Link></Button>}
+        </>
+      }
       who={<>Fellows, TAs, instructors and CTP staff can open this page. It ranks teams and never people, and it doesn&apos;t say who has or hasn&apos;t turned in homework. <Link href="/docs/your-team#all-teams" className="text-link underline underline-offset-4">How it works</Link></>}
     >
       {places.length > 1 && <Choice label="Cohort and track" of={places.map((one) => ({ href: `${TEAMS}?board=${encodeURIComponent(one.id)}`, text: one.name, here: one.id === place.id }))} />}

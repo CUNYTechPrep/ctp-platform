@@ -628,6 +628,10 @@ model TeamRole {
   /// Its id in lib/team-badges/sets.ts. Not an enum, so a track can have roles of its own without a migration.
   role   String
   userId String
+  /// When the team picked them. Only a pick from before the sprint's last class can earn the badge.
+  pickedAt DateTime @default(now())
+  /// When they earned the badge for it. It's given once, so one that staff took away doesn't come back by itself.
+  earnedAt DateTime?
 
   team Team @relation(fields: [teamId], references: [id], onDelete: Cascade)
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -651,6 +655,8 @@ model GitHubRepo {
   milestones GitHubMilestone[]
   issues     GitHubIssue[]
   reviews    GitHubReview[]
+  builds     GitHubBuild[]
+  alerts     GitHubAlert[]
 
   @@index([installationId])
   @@map("github_repos")
@@ -688,6 +694,8 @@ model GitHubIssue {
   closedAt    DateTime?
   /// Closed as not planned or as a duplicate.
   notPlanned  Boolean   @default(false)
+  /// The commit on main that a merged pull request became.
+  mergeSha    String?
   /// By GitHub's clock, because events can come in another order.
   changedAt   DateTime
 
@@ -711,6 +719,45 @@ model GitHubReview {
 
   @@index([repoId, reviewerId])
   @@map("github_reviews")
+}
+
+/// One finished run of a workflow on the main branch. Running it again is another row.
+/// @protected
+model GitHubBuild {
+  /// GitHub's own number for the run.
+  id       String
+  attempt  Int
+  repoId   String
+  workflow String
+  sha      String
+  passed   Boolean
+  /// It's the one that scans the code for security problems.
+  scan     Boolean
+  endedAt  DateTime
+
+  repo GitHubRepo @relation(fields: [repoId], references: [id], onDelete: Cascade)
+
+  @@id([id, attempt])
+  @@index([repoId, endedAt])
+  @@map("github_builds")
+}
+
+/// That code scanning or Dependabot has an alert about the main branch, and nothing about what or where it is.
+/// @protected
+model GitHubAlert {
+  repoId    String
+  /// "code" or "dependabot". Each has numbers of its own.
+  kind      String
+  number    Int
+  openedAt  DateTime
+  /// Null while it's open.
+  closedAt  DateTime?
+  changedAt DateTime
+
+  repo GitHubRepo @relation(fields: [repoId], references: [id], onDelete: Cascade)
+
+  @@id([repoId, kind, number])
+  @@map("github_alerts")
 }
 
 /// An EPL partner who follows a team of a cohort they work with. It ends with their place in the cohort.

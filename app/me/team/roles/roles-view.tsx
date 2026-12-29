@@ -44,7 +44,7 @@ export function RolesView({ frame, teams }: { frame: DashboardFrameProps; teams:
     <DashboardFrame
       {...frame}
       title="Team roles"
-      description="Pick who has each role, for the whole semester. You can change it until the sprint is over."
+      description="Pick who has each role, for the whole semester. You can change it until the sprint's last class. After that you can only fill in an empty one, and that earns no badge."
       actions={
         <Button asChild variant="outline">
           <Link href="/me/team">Back to your team</Link>
@@ -54,6 +54,16 @@ export function RolesView({ frame, teams }: { frame: DashboardFrameProps; teams:
     >
       {teams.map((team) => (
         <AdvancementCard key={team.id} id={`roles-${team.id}`} title={team.name} who="Everyone on the team now">
+          <p>
+            What each badge takes:{" "}
+            {team.roles.map(({ id, name }, at) => (
+              <span key={id}>
+                {at > 0 && ", "}
+                <Link href={`/me/team/roles/${id.toLowerCase()}`} className="text-link underline underline-offset-4">{name}</Link>
+              </span>
+            ))}
+            .
+          </p>
           <ul className="divide-y divide-border">
             {team.sprints.map((sprint) => (
               <Sprint key={sprint.sprint} team={team} sprint={sprint} />
