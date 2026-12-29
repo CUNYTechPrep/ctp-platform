@@ -23,7 +23,7 @@ export const MoreThanTheyMayUse: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByText("Also works for something Ana Ruiz may not use now: Speech. Take it away on People to take it off the key.")).toBeVisible();
-    await expect(canvas.getByText("For Claude Code")).toBeVisible();
+    await expect(canvas.getByText("For Coding")).toBeVisible();
     await expect(canvas.getByText("For nothing anymore")).toBeVisible();
   },
 };
@@ -142,7 +142,7 @@ export const CreateForATeam: Story = {
       await userEvent.click(within(canvasElement).getByRole("button", { name: "Create key" }));
       const dialog = within(await screen.findByRole("dialog"));
       await userEvent.type(dialog.getByRole("combobox", { name: "Person or team" }), "night{Enter}");
-      await expect(dialog.queryByRole("checkbox", { name: "Claude Code" })).toBeNull();
+      await expect(dialog.queryByRole("checkbox", { name: "Coding" })).toBeNull();
       await userEvent.click(dialog.getByRole("checkbox", { name: "Speech" }));
       await userEvent.click(dialog.getByRole("checkbox", { name: "No last day" }));
       await expect(dialog.getByRole("button", { name: "Create key" })).toBeDisabled();
@@ -159,7 +159,7 @@ export const CreateForATeam: Story = {
 
 const part = (name: KeyPart["name"], used: number, more: Partial<KeyPart> = {}): KeyPart => ({ name, used, limit: 1.5, unit: "usd", period: "month", ...more });
 
-/** Under each key, what it used of each part it works for. A key for Claude Code alone has that in its own row. */
+/** Under each key, what it used of each part it works for. A key for coding alone has that in its own row. */
 export const StaffSeesLimits: Story = {
   render: () => (
     <CodeUseView
@@ -211,7 +211,7 @@ async function createFor(canvasElement: HTMLElement, kind?: string, noLastDay = 
     await expect(lastDay).toHaveAccessibleDescription(/works until staff stop it/);
   }
   if (kind) {
-    // Without a router that can do both, Claude Code goes off.
+    // Without a router that can do both, coding goes off.
     await userEvent.click(within(dialog).getByRole("checkbox", { name: kind }));
   }
   await userEvent.click(within(dialog).getByRole("button", { name: "Create key" }));
@@ -443,7 +443,7 @@ export const OwnLimitsInTheList: Story = {
   ),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getAllByText("Own limits").map((label) => label.parentElement?.textContent)).toEqual(["Own limitsClaude Code $25.00 a month", "Own limitsMaking images turned off, prompts up to 90,000 tokens"]);
+    await expect(canvas.getAllByText("Own limits").map((label) => label.parentElement?.textContent)).toEqual(["Own limitsCoding $25.00 a month", "Own limitsMaking images turned off, prompts up to 90,000 tokens"]);
   },
 };
 
@@ -458,12 +458,12 @@ export const OwnLimits: Story = {
       const dialog = within(await screen.findByRole("dialog", { name: "Limits of key code-4" }));
       // Only what the key works for.
       await expect(dialog.getAllByRole("textbox")).toHaveLength(1);
-      const box = dialog.getByRole("textbox", { name: "Claude Code" });
+      const box = dialog.getByRole("textbox", { name: "Coding" });
       await expect(box).toHaveValue("25");
       await expect(box).toHaveAccessibleDescription("dollars a month Every key: $10.00 a month");
       await userEvent.clear(box);
       await userEvent.click(dialog.getByRole("button", { name: "Continue" }));
-      await expect(await dialog.findByRole("list", { name: "What changes" })).toHaveTextContent("Claude Code: $10.00 a month, like every key");
+      await expect(await dialog.findByRole("list", { name: "What changes" })).toHaveTextContent("Coding: $10.00 a month, like every key");
       await expect(dialog.getByRole("button", { name: "Save" })).toBeDisabled();
       await userEvent.type(dialog.getByRole("textbox", { name: "Why?" }), "Finals are over");
       await userEvent.click(dialog.getByRole("button", { name: "Save" }));
@@ -487,6 +487,6 @@ export const OneTrack: Story = {
 export const OneTrackWithoutKeys: Story = {
   render: () => <CodeUseView use={{ state: "ok", keys: [], models: [] }} people={[]} all={false} called="your track's keys" now={now} />,
   play: async ({ canvasElement }) => {
-    await expect(within(canvasElement).getByText("None of your track's keys is for Claude Code.")).toBeVisible();
+    await expect(within(canvasElement).getByText("None of your track's keys is for coding.")).toBeVisible();
   },
 };

@@ -10,13 +10,14 @@ import { recordEventSafely } from "../events/record";
 import { writeAudit } from "../admin/write-audit";
 import { canUseBoth } from "./policy";
 import type { Role } from "../roles";
+import { SESSION_DAYS } from "./session-length";
 import type { Db, Tx } from "./store";
 import { base32, matchingStep, newSecret, setUpAddress } from "./totp";
 import { kindOf, plainCode, SIX_DIGITS } from "./typed-code";
 
 /** How long there is to type a code after the link, for everyone, also while they connect an app. The page says until when. */
 export const CODE_MINUTES = 15;
-export const SESSION_SECONDS = 7 * 24 * 60 * 60;
+export const SESSION_SECONDS = SESSION_DAYS * 24 * 60 * 60;
 export const BACKUP_CODES = 10;
 /** Wrong codes in a row before a wait. */
 export const TRIES = 5;

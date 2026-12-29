@@ -2,10 +2,10 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { toast } from "@/components/ui/sonner";
 
 /** Turns off a key for good, after a question. */
 export function TurnOff({ id, name, team }: { id: string; name: string; /** Whose site may use it. Null for their own key. */ team: string | null }) {

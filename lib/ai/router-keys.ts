@@ -12,13 +12,13 @@ import { fellowPlaces, mayHandleKeys } from "../admin/scope";
 import { can, keysFor, TRACKS, type Who } from "../permissions";
 import { isShared, type CodeUse } from "./code-use";
 import { KEY_ENVIRONMENTS, type KeyEnvironment, type KeyHolder } from "./key-owner";
-import { ownedAccountOf, recordNewHolder } from "./backend-keys";
+import { isBrought, ownedAccountOf, recordBackendIn, recordNewHolder, withoutBrought } from "./backend-keys";
 import { isChanging } from "./model-claim";
 import { MODELS, mayUse, type ModelName } from "./models";
 import { PLATFORM_KEY, platformKeyOf } from "./platform-key";
 import { writeAudits } from "../admin/write-audit";
 
-/** CODE is for Claude Code and nothing else. MODELS is for the router's other models. */
+/** CODE is for coding with an agent and nothing else. MODELS is for the router's other models. */
 export const KEY_KINDS = ["CODE", "MODELS"] as const;
 export type KeyKind = (typeof KEY_KINDS)[number];
 
@@ -35,9 +35,9 @@ export type Refusal = { ok: false; status: 404 | 409; message: string };
 type Notice = { message: string; beyond: ModelName[] };
 export type LinkResult = { ok: true } | (Refusal & Partial<Notice>);
 
-/** The router's ids of someone's keys. The page checks who's asking. */
+/** The router's ids of someone's keys, without the ones for a partner's backend. The page checks who's asking. */
 export async function keysOf(db: Db, userId: string): Promise<{ routerId: string; kind: KeyKind; name: string | null }[]> {
-  return db.routerKey.findMany({ where: { userId }, orderBy: { createdAt: "asc" }, select: { routerId: true, kind: true, name: true } });
+  return withoutBrought(db, await db.routerKey.findMany({ where: { userId }, orderBy: { createdAt: "asc" }, select: { routerId: true, kind: true, name: true } }));
 }
 
 /** What they call each key that has a name. */
@@ -96,7 +96,7 @@ export async function refusalFor(db: Pick<Db, "user">, userId: string, now = new
   return { ok: false, status: 409, message: "Only fellows, TAs, instructors and staff can have a key." };
 }
 
-export const ONLY_MODELS = { ok: false, status: 409, message: "Only a key for the models can be a team's. A key for Claude Code is for one person." } as const;
+export const ONLY_MODELS = { ok: false, status: 409, message: "Only a key for the models can be a team's. A key for coding is for one person." } as const;
 const MODELS_CHANGING = { ok: false, status: 409, message: "Someone is changing which models they may use right now. Try again in a minute." } as const;
 export const NO_TEAM = { ok: false, status: 404, message: "There's no such team." } as const;
 
@@ -116,7 +116,7 @@ export async function sharedRefusal(db: Db, { routerId, userId, team }: Pick<z.i
 }
 
 /** Gives a key to a person or a team, moves it to another one, or with neither takes it off whoever has it. */
-export async function linkKey(db: Db, { actorId, routerId, kind, userId, team: asked = null, own, notice }: { actorId: string; routerId: string; kind: KeyKind; userId: string | null; team?: z.infer<typeof teamKeySchema> | null; /** For a key they made themselves: its name, and whether they still may. */ own?: { name: string; refusal: (tx: Tx) => Promise<Refusal | null> }; /** Asked in the same step as the move, because what the next owner may use can change until then. */ notice?: (tx: Tx) => Promise<Notice | null> }): Promise<LinkResult> {
+export async function linkKey(db: Db, { actorId, routerId, kind, userId, team: asked = null, own, notice }: { actorId: string; routerId: string; kind: KeyKind; userId: string | null; team?: z.infer<typeof teamKeySchema> | null; /** For a key they made themselves: its name, and whether they still may. */ own?: { name: string; refusal: (tx: Tx) => Promise<Refusal | null>; /** The account it's for from the start. */ backend?: string }; /** Asked in the same step as the move, because what the next owner may use can change until then. */ notice?: (tx: Tx) => Promise<Notice | null> }): Promise<LinkResult> {
   return db.$transaction(async (tx): Promise<LinkResult> => {
     // Two people can press the button at once. The second waits here, and then sees what the first did.
     await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext('router_keys'))::text`;
@@ -138,6 +138,7 @@ export async function linkKey(db: Db, { actorId, routerId, kind, userId, team: a
     // A model is being taken off this key, or off the keys it would join. A new key is one that nobody had, and that change sees it.
     if (before && (await isChanging(tx, [before.team ? { teamId: before.team.id } : { userId: before.userId! }, ...(team ? [{ teamId: team.id }] : userId ? [{ userId }] : [])]))) return MODELS_CHANGING;
     if (taken && (await platformKeyOf(tx)) === routerId) return PLATFORM_KEY;
+    if (taken && (await isBrought(tx, routerId))) return { ok: false, status: 409, message: "This key is for an EPL partner's backend, so nobody else can have it. They can make their own on their Keys page." };
     if (userId) {
       const refusal = await refusalFor(tx, userId);
       if (refusal) return refusal;
@@ -154,7 +155,8 @@ export async function linkKey(db: Db, { actorId, routerId, kind, userId, team: a
     if (before && taken) await tx.routerKey.update({ where: { id }, data: { ...owner, pausedByDrop: false, pausedByCohortId: null } });
     else if (before) await tx.routerKey.delete({ where: { id } });
     else id = (await tx.routerKey.create({ data: { routerId, kind, ...owner }, select: { id: true } })).id;
-    await recordNewHolder(tx, routerId);
+    if (own?.backend) await recordBackendIn(tx, routerId, own.backend);
+    else await recordNewHolder(tx, routerId);
     const entry = (action: string, user: string | null, of: { id: string; name: string } | null, where: KeyEnvironment | null) =>
       of ? [{ actorId, action, targetType: "team", targetId: of.id, metadata: { keyId: id, routerId, team: of.name, environment: where } }] : user ? [{ actorId, action, targetType: "user", targetId: user, metadata: { keyId: id, routerId } }] : [];
     await writeAudits(tx, [...(before ? entry("router_key.taken_off", before.userId, before.team, before.environment) : []), ...entry("router_key.given", userId, team, environment)]);

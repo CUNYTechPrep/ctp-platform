@@ -35,6 +35,7 @@ import {
   generateFakePeople,
 } from "../lib/dev-data/fake-people";
 import { SEED_EVENT_PREFIX, generateFakeEvents } from "../lib/dev-data/fake-events";
+import { FLAGS } from "../lib/experiments/flag-list";
 import { experimentOf } from "../lib/experiments/flag-tests";
 import { PRACTICE_EXPERIMENT, generatePracticeExperiment } from "../lib/dev-data/fake-experiment";
 import { fakeSections, fakeSpringStart } from "../lib/dev-data/fake-sections";
@@ -335,7 +336,7 @@ async function seedFlag(): Promise<void> {
   await db.featureFlag.upsert({
     where: { key: "practice_new_welcome" },
     update: {},
-    create: { key: "practice_new_welcome", description: "Made up, to try rollouts with. Nothing on the platform uses it.", enabled: true, rolloutPercent: 25, roles: [Role.FELLOW] },
+    create: { key: "practice_new_welcome", description: FLAGS.practice_new_welcome, enabled: true, rolloutPercent: 25, roles: [Role.FELLOW] },
   });
 }
 
@@ -398,7 +399,7 @@ async function seedFlagTest(practice: { unitId: string; variant: string; assigne
   const flagKey = "practice_short_profile";
   const id = "practice";
   const DAY = 24 * 60 * 60 * 1000;
-  await db.featureFlag.upsert({ where: { key: flagKey }, update: {}, create: { key: flagKey, description: "Made up, with an A/B test. Nothing on the platform uses it.", enabled: true, roles: [Role.FELLOW] } });
+  await db.featureFlag.upsert({ where: { key: flagKey }, update: {}, create: { key: flagKey, description: FLAGS.practice_short_profile, enabled: true, roles: [Role.FELLOW] } });
   const open = await db.flagTest.count({ where: { flagKey, stoppedAt: null, id: { not: id } } });
   await db.flagTest.upsert({
     where: { id },
@@ -583,6 +584,7 @@ async function seedHomework(): Promise<number> {
   }
 
   await seedSubmissions(maya, madeUp);
+  await seedAttendance(madeUp);
   await seedVoice();
   return result.problems.length;
 }
@@ -703,6 +705,27 @@ async function seedSubmissions(maya: string, madeUp: string[]): Promise<void> {
       if (state) await write(`seed-submission-${row + 2}-${column + 1}`, person.id, item, state);
       else if (row < 3) await excuse(`seed-excuse-${row + 2}-${column + 1}`, person.id, item, row === 0 ? "I was away for a family thing." : "My laptop was in for repair.", row === 0 ? "ASKED" : "APPROVED");
     }
+  }
+}
+
+/**
+ * Who was in the Friday section's first classes: Week 1 is confirmed, Week 2 waits for that, and someone is excused from Week 3 ahead.
+ * A class that has marks already is left alone.
+ */
+async function seedAttendance(madeUp: string[]): Promise<void> {
+  const [classes, members] = await Promise.all([
+    db.classSession.findMany({ where: { week: { in: [1, 2, 3] }, section: { slug: "friday", semester: { slug: HOMEWORK_SEMESTER_SLUG } } }, select: { id: true, week: true, startsAt: true, _count: { select: { marks: true } } } }),
+    db.sectionMember.findMany({ where: { role: "FELLOW", userId: { not: null }, githubLogin: { in: madeUp }, section: { slug: "friday", semester: { slug: HOMEWORK_SEMESTER_SLUG } } }, orderBy: { githubLogin: "asc" }, select: { userId: true, githubLogin: true } }),
+  ]);
+  const here = { state: "HERE" as const };
+  const looks = [here, { ...here, tookPart: true }, { state: "ABSENT" as const, excused: false }, { ...here, cameraOff: true, cameraExcused: true }, { state: "LATE" as const }, { state: "ABSENT" as const, excused: true, reason: "A family thing." }];
+  for (const { id: classSessionId, week, startsAt, _count } of classes) {
+    if (_count.marks > 0) continue;
+    // Maya was there every time, and forgot the camera in Week 1.
+    const marks = members.map(({ userId, githubLogin }, index) => ({ classSessionId, userId: userId!, ...(githubLogin === "example-maya-okafor" ? { ...here, tookPart: true, ...(week === 1 ? { cameraOff: true, cameraExcused: false } : {}) } : looks[(index + week) % looks.length]!) }));
+    const ahead = members.slice(-1).map(({ userId }) => ({ classSessionId, userId: userId!, excused: true, reason: "A trip that was planned before the semester." }));
+    await db.attendanceMark.createMany({ data: week === 3 ? ahead : marks });
+    if (week === 1) await db.classSession.update({ where: { id: classSessionId }, data: { confirmedAt: new Date(startsAt.getTime() + 2 * 60 * 60 * 1000) } });
   }
 }
 

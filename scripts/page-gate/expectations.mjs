@@ -224,6 +224,7 @@ export const PAGES = {
       { name: "a fellow nobody has heard of", path: "/admin/badges?q=gate-nobody", expect: STAFF_ONLY },
       { name: "who misses an entry", path: "/admin/badges?missing=1", expect: STAFF_ONLY },
       { name: "who's ready to review", path: "/admin/badges?ready=1", matrix: ["desktop-light", "mobile-dark"], expect: STAFF_ONLY },
+      { name: "who's ready with the evidence", path: "/admin/badges?ready=2", expect: STAFF_ONLY },
     ],
   },
   "/admin/badges/[userId]": {
@@ -233,10 +234,26 @@ export const PAGES = {
       { name: "someone who isn't a fellow", path: "/admin/badges/{user:tomas.reyes@example.com}", expect: { ...STAFF_ONLY, staff: status(404) } },
     ],
   },
+  "/teaching/attendance": {
+    variants: [
+      { name: "the classes of a section", path: "/teaching/attendance", matrix: ["desktop-light", "mobile-dark"], expect: REVIEWERS_ONLY },
+      { name: "a section that isn't there", path: "/teaching/attendance?section=gate", expect: { ...REVIEWERS_ONLY, staff: status(404) } },
+    ],
+  },
+  "/teaching/attendance/[id]": {
+    variants: [
+      { name: "a class that's confirmed", path: "/teaching/attendance/{class:friday 1}", matrix: ALL_COMBOS, expect: REVIEWERS_ONLY },
+      { name: "a class to confirm", path: "/teaching/attendance/{class:friday 2}", matrix: ALL_COMBOS, expect: REVIEWERS_ONLY },
+      { name: "a class to come", path: "/teaching/attendance/{class:friday 5}", expect: REVIEWERS_ONLY },
+      { name: "no such class", path: "/teaching/attendance/gate-nothing", /* Not an address that a class can have, so it says that before anyone signs in. */ expect: { ...REVIEWERS_ONLY, "signed-out": status(404), staff: status(404) } },
+    ],
+  },
+  "/teaching/attendance/[id]/wheel": { variants: [{ name: "who's next", path: "/teaching/attendance/{class:friday 2}/wheel", matrix: ALL_COMBOS, expect: REVIEWERS_ONLY }] },
   "/teaching/badges": {
     variants: [
       { name: "badges of my fellows", path: "/teaching/badges", matrix: ["desktop-light", "mobile-dark"], expect: STAFF_ONLY },
       { name: "who's ready to review", path: "/teaching/badges?ready=1", expect: STAFF_ONLY },
+      { name: "who's worth a check-in", path: "/teaching/badges?check=1", matrix: ["desktop-light", "mobile-dark"], expect: STAFF_ONLY },
       { name: "a page that isn't there", path: "/teaching/badges?page=9000", expect: { ...STAFF_ONLY, staff: redirect("/teaching/badges") } },
     ],
   },
@@ -258,6 +275,10 @@ export const PAGES = {
   "/partner/teams": {
     variants: [{ name: "the teams a partner is linked to", path: "/partner/teams", matrix: ["desktop-light", "mobile-dark"], expect: PARTNERS_ONLY }],
   },
+  // The gate has no router, so these say that they aren't connected yet. The stories have the rest.
+  "/partner/models": { variants: [{ name: "the models a partner offers", path: "/partner/models", matrix: ["desktop-light", "mobile-dark"], expect: PARTNERS_ONLY }] },
+  "/partner/models/new": { variants: [{ name: "connecting an AI key", path: "/partner/models/new", matrix: ["desktop-dark", "mobile-light"], expect: PARTNERS_ONLY }] },
+  "/partner/models/[short]": { variants: [{ name: "one of a partner's backends", path: "/partner/models/acme", expect: PARTNERS_ONLY }] },
   "/partner": {
     variants: [
       // The gate has no router, so it says the account can't be reached. The stories have the rest.
@@ -289,6 +310,7 @@ export const PAGES = {
     // The gate has no router, so the page says that it isn't set up. The stories have the rest.
     variants: [{ name: "model backends", path: "/admin/tokens/backends", matrix: ["desktop-light", "mobile-dark"], expect: STAFF_ONLY }],
   },
+  "/admin/tokens/partners": { variants: [{ name: "the keys of partners", path: "/admin/tokens/partners", matrix: ["desktop-light", "mobile-dark"], expect: STAFF_ONLY }] },
   "/admin/tokens/usage": {
     variants: [
       { name: "usage", path: "/admin/tokens/usage", matrix: ["desktop-dark", "mobile-light"], expect: STAFF_ONLY },
@@ -370,6 +392,7 @@ export const PAGES = {
     variants: [
       { name: "help, start", path: "/docs", matrix: ALL_COMBOS, expect: SIGNED_IN_ONLY },
       { name: "help, with demos", path: "/docs/interview-problems", matrix: ALL_COMBOS, expect: SIGNED_IN_ONLY },
+      { name: "help, the levels", path: "/docs/levels", matrix: ["desktop-light", "mobile-dark"], expect: SIGNED_IN_ONLY },
       { name: "help, drawing", path: "/docs/drawings", matrix: ["desktop-dark", "mobile-light"], expect: SIGNED_IN_ONLY },
       // For TAs, but a link to it opens for a fellow too. The menu is what leaves it out.
       { name: "help, for TAs", path: "/docs/who-turned-in-what", matrix: ["desktop-light", "mobile-dark"], expect: SIGNED_IN_ONLY },
@@ -552,12 +575,12 @@ export const APIS = [
     expect: { "signed-out": status(401), fellow: status(403), partner: status(403), staff: status(422) },
   },
   // The gate sends no body, so no flag changes and no test starts.
-  ...["/api/admin/flags", "/api/admin/flags/tests"].flatMap((route) => ["POST", "PUT"].map((method) => ({
+  ...[["/api/admin/flags", "PUT"], ["/api/admin/flags/tests", "POST"], ["/api/admin/flags/tests", "PUT"]].map(([route, method]) => ({
     route,
     method,
     path: route,
     expect: { "signed-out": status(401), fellow: status(422), partner: status(403), staff: status(422) },
-  }))),
+  })),
   // The gate sends no body, so no cohort changes.
   {
     route: "/api/admin/cohorts",
@@ -621,6 +644,12 @@ export const APIS = [
     expect: { "signed-out": status(401), fellow: status(403), partner: status(403), staff: status(422) },
   },
   {
+    route: "/api/admin/promotion-notes",
+    method: "POST",
+    path: "/api/admin/promotion-notes",
+    expect: { "signed-out": status(401), fellow: status(403), partner: status(403), staff: status(422) },
+  },
+  {
     route: "/api/admin/evidence",
     method: "POST",
     path: "/api/admin/evidence",
@@ -639,6 +668,10 @@ export const APIS = [
     path: "/api/admin/router-limits",
     expect: { "signed-out": status(401), fellow: status(403), partner: status(403), staff: status(422) },
   },
+  ...[["/api/partner/backends", "PUT"], ["/api/partner/backends", "DELETE"], ["/api/partner/backends/key", "POST"]].map(([route, method]) => ({ route, method, path: route, expect: { "signed-out": status(401), fellow: status(403), partner: status(422), staff: status(403) } })),
+  { route: "/api/me/keys/partner", method: "POST", path: "/api/me/keys/partner", expect: { "signed-out": status(401), fellow: status(422), partner: status(422), staff: status(422) } },
+  { route: "/api/admin/partner-backends", method: "PUT", path: "/api/admin/partner-backends", expect: { "signed-out": status(401), fellow: status(403), partner: status(403), staff: status(422) } },
+  { route: "/api/admin/partner-backends/lost", method: "POST", path: "/api/admin/partner-backends/lost", expect: { "signed-out": status(401), fellow: status(403), partner: status(403), staff: skip("turns off keys, and what it says goes by the keys in the database. Its tests are in practice-partner-keys.test.mjs") } },
   {
     // The gate sends no body, so no limit changes. Staff can't set an owner's limit either.
     route: "/api/partner/limit",
@@ -658,6 +691,12 @@ export const APIS = [
     route: "/api/admin/router-voices",
     method: "PUT",
     path: "/api/admin/router-voices",
+    expect: { "signed-out": status(401), fellow: status(403), partner: status(403), staff: status(422) },
+  },
+  {
+    route: "/api/admin/staff-failover",
+    method: "PUT",
+    path: "/api/admin/staff-failover",
     expect: { "signed-out": status(401), fellow: status(403), partner: status(403), staff: status(422) },
   },
   {
@@ -772,6 +811,18 @@ export const APIS = [
     method: "POST",
     path: "/api/homework/excuses/gate-nothing",
     expect: { "signed-out": status(401), fellow: status(404), partner: status(404), staff: status(422) },
+  },
+  {
+    route: "/api/teaching/attendance/[id]",
+    method: "POST",
+    path: "/api/teaching/attendance/gate-nothing",
+    expect: { "signed-out": status(401), fellow: status(404), partner: status(404), staff: status(422) },
+  },
+  {
+    route: "/api/me/attendance/[id]",
+    method: "POST",
+    path: "/api/me/attendance/gate-nothing",
+    expect: { "signed-out": status(401), fellow: status(422), partner: status(404), staff: status(404) },
   },
   {
     route: "/api/homework/submissions/[id]/share",

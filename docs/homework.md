@@ -186,6 +186,27 @@ In seeded data, Maya Okafor is a fellow in the Friday section, Priya Nair and Jo
 TAs, and Carlos Benitez and Ines Duarte are the instructors. The class dates move with the day you
 seed, so Week 2 is always open.
 
+## Attendance
+
+Every section of every track has it, at `/teaching/attendance`. The rules are in `lib/attendance/marks.ts`, and reading and saving in `lib/attendance/service.ts`.
+
+- **Who:** the section's own TA and the instructors of its track (`canReviewSection`). Another section's TA gets a 404. Nobody marks themselves
+- **Marking** opens an hour before class. Excuses ahead can be set any time before
+- **Excused or Unexcused** is always someone's choice. `excused: null` means nobody chose yet, and a class with one of those can't be confirmed. For a
+  fellow who changed sections before anyone chose, it counts for nothing (`outcomeOf`)
+- **One class a week** counts for a fellow who changed sections (`onePerWeek`), the same on their own page and for the list of who's ready
+- **A request to be excused** can be answered while it counts against the fellow, also after they changed sections. Confirming the class closes the
+  ones that don't count anymore and deletes what was written, with the reason of an absence for someone who came after all
+- **Only a confirmed class counts** (`class_sessions.confirmedAt`). Until then it reads "Not marked yet" and holds nobody back. After that the marks are locked until **Change the marks**
+- **What holds a promotion back** is an unexcused absence or camera in the last sprint that's over (`lib/badges/ready.ts`). Late to class doesn't. `lib/badges/waiting.ts` tells the fellow, from the same rules
+- **In person** there are no cameras. The JSON file of the sections can say `"inPerson": true` for a class, and the page can change it
+- **A new file** that leaves out a class with marks keeps that class
+- **Speaking** is for calling on people, and is in nothing that a fellow or staff can open. The wheel gets first names only
+- **The audit log** has who confirmed a class, opened it again, and excused someone or not while it was confirmed, on every track. It has no reasons, and nothing about speaking
+- There's no Zoom part, and nothing goes to or comes from a spreadsheet
+
+Why: [the record](adr/2026-12-29-a-class-counts-once-its-confirmed.md).
+
 ## The pages
 
 | Page | What it is |
@@ -205,7 +226,7 @@ A TA or an instructor sees the fellows' pages with a note that no work is saved.
 when the tab is hidden (`lib/homework/draft-saver.ts`). Until its scripts have loaded nothing
 could save, so the boxes don't take any typing yet and the page says so (`use-ready.ts`). If saving
 isn't working, the page asks before a link or the Back button takes them away from it
-(`ask-before-leaving.ts`). Safari and Firefox before 2026 can't ask on Back. Each save names the one
+(`ask-before-leaving.ts`). Signing out asks too, before it happens. Safari and Firefox before 2026 can't ask on Back. Each save names the one
 it builds on, so a tab that is behind gets a 409 and a message, and never writes
 over newer work. When the server refuses a save (a 422), the page shows the
 server's own reason. When an answer gets lost on bad wifi, the next try has the same
@@ -321,7 +342,7 @@ something to draw in it (`draw`, in `lib/homework/ask-interviewer.ts`). There's 
 - “There's a server that saves the photo” is drawn, “should there be a cache?” is answered, and a message can be both. When it can't tell, it answers and asks. “What should I draw?” gets a question back.
 - With a few diagrams, the page sends which one is open (`openDiagram`) and Haiku says which one the message is about (`diagram`). It names another one only when they do. When it can't tell, it asks and nothing is drawn. The server sends the number back, and the page opens that tab.
 - Haiku reads each diagram's type. For something the open diagram's type can't show, such as a server on one for tables, it draws nothing and points at the button that adds another.
-- A change belongs to the diagram it was made for, so **Use this** and **Undo** open that one. When they remove another diagram, the numbers kept with the chat move along. When they remove its own, the change stays in the chat and can't be used.
+- A change belongs to the diagram it was made for, so **Use this** and **Undo** open that one. When they remove another diagram, the numbers kept with the chat move along. When they remove its own, the change stays in the chat and can't be used until they put the diagram back with **Undo**.
 - The interviewer sees the drawing in their saved work, and the last changes they didn't put in (`notPutIn`), which come from the page.
 - A message counts once toward the messages. It counts toward the 30 drawings a day only when it's drawn. Each of the two asks takes one of the 150.
 - When the drawings are used up, the reply still comes, and the chat points at Palette. When the messages are used up, what they type goes only to be drawn (`only`, in
@@ -407,8 +428,13 @@ claim, they say what they did and what's next, and they can leave that out, so
 turning in only stops for a missing sentence or a broken link. The platform counts
 nothing and promotes nobody. It has no hints and no interviewer, so it's one
 `problem.md` a week with `hints: false`. It's turned in like everything else, as one
-item with all four there, and who helped them. Nobody grades it. A fellow and whoever
+item with all four there, and who helped them. Their TAs, instructors
+and the staff of their track decide whether each part counts as evidence. A fellow and whoever
 reviews them see the entries from other weeks under each one.
+
+**What each level asks for** is in `lib/badges/ladder.ts`, once, for the advancement pages, the entry and `/docs/levels`. Only web development has this ladder
+(`usesLadder`). A fellow and whoever moves their level see that level next to the next one. A TA sees all four at once, folded, because a level is only for them to see once the
+fellow shows it.
 
 ### The entry page
 
@@ -435,11 +461,12 @@ While a fellow can still change their entry, its page has two sides (`components
 | Kudos | Only the ones where the writer picked them from the list | Also a full name or a GitHub login, marked as not seen by the fellow | `lib/badges/advocacy.ts` |
 | Kudos they gave | One each sprint, with a check mark | The same | `lib/badges/evidence.ts` |
 | Self-advocacy | What they turned in | The same | `lib/badges/advocacy.ts` |
-| Feedback on each part | A check mark on what's accepted, and the notes | The same, and they give it. TAs of the fellow's section give it in `/homework/review/[id]` | `lib/badges/feedback.ts` |
+| Feedback on each part | A check mark on what's accepted, and the notes | The same with the level each part shows, and they give it. TAs of the fellow's section give it in `/homework/review/[id]` | `lib/badges/feedback.ts` |
 
 **Ready to review** on the Badges page (`?ready=1`) lists who can be looked at for the next level (`lib/badges/ready.ts`): below FE4, everything that's due
 is in or excused, at most two late in the last two sprints, and a sprint is over since `badges.levelAt` with an entry turned in. A level given from the
-last class of a sprint on is for that sprint. It never looks at what an entry says. Attendance and cameras aren't in the platform. A track without sprints
+last class of a sprint on is for that sprint. It never looks at what an entry says. In the last sprint that's over, a confirmed
+class can't have an unexcused absence or camera. A track without sprints
 in `lib/team-badges/sets.ts` doesn't have this list.
 
 - **Counts only.** Staff who don't teach never get a title, an answer, a draft or a reason. Homework someone asked to be excused from counts as
@@ -451,6 +478,14 @@ in `lib/team-badges/sets.ts` doesn't have this list.
 - Staff only see kudos from writers they look after too.
 - **Feedback is for the words that were read** (`evidence_feedback.words`). When the fellow changes that part, it isn't accepted anymore. The page says which words it
   showed, so nobody accepts others. Who gave it is in the audit log, without the note.
+- **Accepting says which level it shows** (`evidence_feedback.level`). What was accepted before that has none. The page asks for it, and until then it doesn't
+  count. The fellow never gets the level (`forTheFellow()`)
+- **What it adds up to** is in `lib/badges/toward.ts`: the next level needs all four parts, and earlier sprints count. After moving up, a sprint without an accepted
+  claim at their level makes the next move wait until there's one again. Parts without feedback are counted apart (`unreadParts()`), and the page and the note don't say that something is missing while there are any. `?ready=2` lists who is ready and has all of that. Nothing here moves anyone
+- **The note after a sprint** (`promotion_notes`, `lib/badges/promotion-notes.ts`) starts from the check marks, the levels and the notes, in `draftNote()`. It's for the last sprint whose demo has happened (`demosDone()`), which can be a week before that sprint is over for a level. No AI is
+  involved. The first version is only on the screen of whoever writes it. What they send is saved, and the fellow reads it on this page. The audit log has who sent it, without the words
+- **Worth a check-in** (`lib/badges/check-in.ts`) is for whoever teaches the fellow, on `/teaching/badges`. It's worked out when the page opens and saved nowhere. Staff
+  don't get it, and it's in nothing the fellow can open. A TA sees "No one helped, twice in a row" in the grid of their own section
 - **One kudos each sprint** (the sprints of the track in `lib/team-badges/sets.ts`): anyone they named in an entry that's turned in. Nobody approves it. A track without sprints
   there doesn't show it.
 - No score, no order by who's best and no summary by a model.
@@ -492,12 +527,12 @@ their answer.
 
 - Everything has to be turned in or excused in the end. Late work counts. What's
   past due with neither shows as **Past due**.
-- After a no, the fellow can ask again, take the request back or turn the work in late.
+- After a no, the fellow can ask again or turn the work in late.
 - An answer is for the reason it was given to. When the fellow asked again since, the
   answer isn't saved and the page shows the new reason.
 - Excused work is never late. When a fellow turns it in anyway, the excuse stays and
   only its reason goes away. Without a yes, turning the work in takes the request away.
-- Taking a request back takes its reason away too.
+- A request can be taken back while it waits, and its reason goes with it. An answered one can't, also not through the API.
 - A reason can be private. Only the fellow, their section's TA and the instructors
   read it. It never goes to Claude, a log, an export or an analytics view. An export
   can say Excused or Asked in the item's own column.

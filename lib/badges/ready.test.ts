@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 
-import { isReady, sprintsOver } from "./ready";
+import { demosDone, isReady, sprintsOver } from "./ready";
 import { countWeeks, type Cell, type WeekCount } from "./weeks";
 
 const day = (week: number, more = 0) => new Date(Date.UTC(2027, 0, 29 + (week - 1) * 7, 20) + more * 3_600_000);
@@ -16,6 +16,16 @@ it("has a sprint as over once everything of its last week is due", () => {
   expect(over(day(13)).at(-1)!.weeks).toEqual([11, 12, 13]);
   expect(sprintsOver("WEB_DEV", [], day(9))).toEqual([]);
   expect(sprintsOver("DATA_SCIENCE", classes, day(9))).toEqual([]);
+});
+
+it("has a sprint for its note from the demo on, a week before it's over", () => {
+  const done = (now: Date) => demosDone("WEB_DEV", classes, now).map(({ weeks }) => weeks);
+  expect(done(day(4, -1))).toEqual([]);
+  expect(done(day(4))).toEqual([[3, 4]]);
+  expect(done(day(6, 1))).toEqual([[3, 4], [5, 6]]);
+  expect(over(day(6, 1)).map(({ weeks }) => weeks)).toEqual([[3, 4]]);
+  expect(done(day(13))).toHaveLength(5);
+  expect(demosDone("DATA_SCIENCE", classes, day(9))).toEqual([]);
 });
 
 const cell = (more: Partial<Cell> = {}): Cell => ({ state: "on-time", of: 1, done: 1, late: 0, missing: 0, ...more });
@@ -55,4 +65,12 @@ it("counts a class's homework like a fellow's own weeks", () => {
   const [first, second] = countWeeks([item(1, "CODE", "turned-in-late"), item(1, "CODE", "excuse-asked"), item(1, "ENTRY", "excused"), item(2, "CODE", "not-started")], day(2));
   expect(first).toMatchObject({ week: 1, homework: { of: 2, done: 1, late: 1, missing: 1 }, entry: { state: "excused", missing: 0 } });
   expect(second).toMatchObject({ week: 2, homework: { state: "open", missing: 0 }, entry: null });
+});
+
+it("needs every class of the last sprint, attended or excused", () => {
+  const outcomes = (week: number, outcome: "excused" | "unexcused" | "camera-unexcused" | "late") => [{ week, outcome }];
+  for (const outcome of ["unexcused", "camera-unexcused"] as const) expect(ready({ outcomes: outcomes(6, outcome) })).toBe(false);
+  for (const outcome of ["excused", "late"] as const) expect(ready({ outcomes: outcomes(6, outcome) })).toBe(true);
+  // The one from the sprint before held up that sprint's promotion, and the one that's running is for the next.
+  for (const week of [4, 7]) expect(ready({ outcomes: outcomes(week, "unexcused") })).toBe(true);
 });

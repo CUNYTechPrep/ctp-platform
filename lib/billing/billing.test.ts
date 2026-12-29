@@ -100,7 +100,7 @@ describe("what the router counted", () => {
       ],
       accounts: [
         { id: "anthropic:made", name: "Anthropic account made", owner: null, cost: 30, calls: 10, models: [{ name: "Text", cost: 30, calls: 10 }] },
-        { id: "anthropic:main", name: "Main Anthropic account", owner: null, cost: 21, calls: 50, models: [{ name: "Claude Code", cost: 20, calls: 40 }, { name: "Batches", cost: 1, calls: 10 }] },
+        { id: "anthropic:main", name: "Main Anthropic account", owner: null, cost: 21, calls: 50, models: [{ name: "Coding", cost: 20, calls: 40 }, { name: "Batches", cost: 1, calls: 10 }] },
       ],
     });
     expect(Object.fromEntries(new URL(String(fetcher.mock.calls[0]![0])).searchParams)).toEqual({ by: "backend,model", from: "2027-03-01", to: "2027-03-16", limit: "5000" });

@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 
+import { readBrought } from "@/lib/ai/brought-backends";
+import { loadFellowBackends } from "@/lib/ai/brought-keys";
 import { getCodeUse } from "@/lib/ai/classroom-router-usage";
 import { keyMaker, routerWith } from "@/lib/ai/create-router-key";
 import { loadOwnKeys } from "@/lib/ai/own-keys";
@@ -19,7 +21,9 @@ export default async function OwnKeysPage() {
   const { data, frame } = await openPage("/me/keys", async (db, { userId, now }) => {
     const env = await readRuntimeEnv();
     const canTurnOff = routerWith(env, "CLASSROOM_ROUTER_PAUSE_TOKEN") !== null;
-    return loadOwnKeys(db, userId, { readUse: getCodeUse, readBackends: getBackends, readKeyUse: (routerId) => readKeyUse(env, routerId), canMake: canTurnOff && keyMaker(env) !== null, canTurnOff }, now);
+    const backends = await loadFellowBackends(db, userId, { readAll: () => readBrought(routerWith(env, "CLASSROOM_ROUTER_BACKENDS_TOKEN"), null), readUse: getCodeUse, canMake: canTurnOff && routerWith(env, "CLASSROOM_ROUTER_SCOPES_TOKEN") !== null }, now);
+    const keys = await loadOwnKeys(db, userId, { readUse: getCodeUse, readBackends: getBackends, readKeyUse: (routerId) => readKeyUse(env, routerId), canMake: canTurnOff && keyMaker(env) !== null, canTurnOff }, now);
+    return { ...keys, backends };
   });
   return (
     <DashboardFrame {...frame}>

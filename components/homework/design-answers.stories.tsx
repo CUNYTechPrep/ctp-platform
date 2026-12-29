@@ -49,7 +49,7 @@ export const Empty: Story = {
 };
 
 export const TwoDiagrams: Story = {
-  parameters: { about: "One drawing. Press Add another diagram and pick Tables or System for the next one, up to five. Each has its own tab." },
+  parameters: { about: "One drawing. Press Add another diagram and pick Database or System for the next one, up to five. Each has its own tab." },
   args: { initial: [answer] },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -60,11 +60,39 @@ export const TwoDiagrams: Story = {
     await userEvent.keyboard("{Tab}");
     canvas.getByRole("tab", { name: /^Diagram 2/ }).focus();
     await userEvent.keyboard("{ArrowLeft}");
-    await expect(canvas.getByRole("tab", { name: `Diagram 1: ${answer.title} (Tables)` })).toHaveAttribute("aria-selected", "true");
+    await expect(canvas.getByRole("tab", { name: `Diagram 1: ${answer.title} (Database)` })).toHaveAttribute("aria-selected", "true");
     await userEvent.keyboard("{ArrowRight}");
     await expect(onChange.mock.lastCall![0].map(({ diagram }) => diagram.type)).toEqual(["tables", "system"]);
     await userEvent.click(canvas.getByRole("button", { name: "Remove diagram 2" }));
     await expect(onChange.mock.lastCall![0]).toEqual([{ ...answer, diagram: { ...answer.diagram, type: "tables" } }]);
+  },
+};
+
+/** One press takes a whole diagram away, so one press brings it back: where it was, with its title, drawing, words and chat. */
+export const PuttingBack: Story = {
+  parameters: { about: "Press Remove on the first diagram, and then Undo." },
+  args: { initial: [answer, { ...answer, title: "Another way" }], chatKey: "ctp-drawing-chat:me:undo", onDescribe: drawsInTurn([]) },
+  beforeEach: () => {
+    localStorage.setItem("ctp-drawing-chat:me:undo", JSON.stringify([[said("pets", "used")], [said("vets", "undone")]]));
+    return () => localStorage.removeItem("ctp-drawing-chat:me:undo");
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByText("a pets table")).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Remove diagram 1" }));
+    await expect(onChange.mock.lastCall![0].map(({ title }) => title)).toEqual(["Another way"]);
+    const undo = canvas.getByRole("button", { name: "Undo removing the diagram" });
+    await expect(undo.closest("[role=status]")).toHaveTextContent("Removed.");
+    // What they do with the other one meanwhile stays.
+    await userEvent.type(canvas.getByLabelText("Title"), "!");
+    await userEvent.click(undo);
+    await expect(onChange.mock.lastCall![0]).toEqual([{ ...answer, diagram: { ...answer.diagram, type: "tables" } }, expect.objectContaining({ title: "Another way!" })]);
+    await expect(canvas.getByRole("tab", { name: `Diagram 1: ${answer.title} (Database)` })).toHaveAttribute("aria-selected", "true");
+    await expect(canvas.getByText("The diagram is back.")).toHaveRole("status");
+    await expect(canvas.queryByRole("button", { name: /^Undo removing/ })).toBeNull();
+    await expect(document.activeElement).toContainElement(canvas.getByRole("tablist", { name: "Your diagrams" }));
+    await expect(await canvas.findByText("a pets table")).toBeVisible();
+    await waitFor(() => expect(JSON.parse(localStorage.getItem("ctp-drawing-chat:me:undo")!)).toMatchObject([[{ text: "a pets table" }], [{ text: "a vets table" }]]));
   },
 };
 
@@ -164,6 +192,28 @@ export const DrawingASequence: Story = {
 
 const sequenceStep = (change: Partial<TableChange> & Pick<TableChange, "do" | "table" | "to">): TableChange => ({ columns: [], label: "", from_column: "", to_column: "", ...change });
 
+/** Someone who goes takes their arrows along, and Undo brings all of it back in the same order. */
+export const PuttingBackInASequence: Story = {
+  tags: ["!design-system"],
+  args: { type: "sequence", initial: [photo] },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const before = stepsOf(canvas);
+    await userEvent.click(canvas.getByRole("button", { name: "Remove Server" }));
+    await expect(canvas.queryByRole("list", { name: /^What happens, in order/ })).toBeNull();
+    const undo = canvas.getByRole("button", { name: "Undo" });
+    await expect(undo.closest("[role=status]")).toHaveTextContent("Removed Server, and its arrows.");
+    await userEvent.click(undo);
+    await expect(stepsOf(canvas)).toEqual(before);
+    await expect(onChange.mock.lastCall![0][0]!.diagram).toEqual(photo.diagram);
+    await expect(document.activeElement).toContainElement(canvas.getByRole("list", { name: /^Who takes part/ }));
+    // After another change it's gone, because it would take that back too.
+    await userEvent.click(canvas.getByRole("button", { name: "Remove arrow 2" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Move arrow 2 up" }));
+    await expect(canvas.queryByRole("button", { name: "Undo" })).toBeNull();
+  },
+};
+
 /** Saying it in the chat, and taking it back. */
 export const ASequenceByChat: Story = {
   tags: ["!design-system"],
@@ -217,7 +267,7 @@ export const KeepsTheChats: Story = {
     await waitFor(() => expect(keptTexts()).toEqual([["a pets table"], ["a vets table", "a visits table"]]));
 
     // Without the first drawing, the other one is the first, and its chat goes along.
-    await userEvent.click(canvas.getByRole("tab", { name: `Diagram 1: ${answer.title} (Tables)` }));
+    await userEvent.click(canvas.getByRole("tab", { name: `Diagram 1: ${answer.title} (Database)` }));
     await userEvent.click(canvas.getByRole("button", { name: "Remove diagram 1" }));
     await waitFor(() => expect(keptTexts()).toEqual([["a vets table", "a visits table"]]));
     await expect(canvas.getByText("a vets table")).toBeVisible();
@@ -256,7 +306,7 @@ export const ToRead: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByText("pets to people: belongs to")).toBeInTheDocument();
-    await expect(canvas.getByText("Tables")).toBeVisible();
+    await expect(canvas.getByText("Database")).toBeVisible();
     await waitFor(() => expect(canvasElement.querySelectorAll(".react-flow__edge-path")).toHaveLength(1));
   },
 };

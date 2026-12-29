@@ -118,6 +118,19 @@ export function fillWork(jobs, found) {
   }));
 }
 
+/** Puts the ids of a seeded section's classes into the paths, from its address and the week: {class:friday 1}. */
+export async function fillClasses(client, jobs) {
+  const wanted = [...new Set(jobs.flatMap(({ path }) => [...path.matchAll(/\{class:([^}]+)\}/g)].map((match) => match[1])))];
+  const found = new Map();
+  for (const name of wanted) {
+    const [slug, week] = name.split(" ");
+    const { rows } = await client.query('select c.id from class_sessions c join sections s on s.id = c."sectionId" where s.slug = $1 and c.week = $2 order by c."startsAt" desc limit 1', [slug, Number(week)]);
+    if (!rows[0]) throw new Error(`The seed data the page-error gate needs is missing: the class ${name}. Run pnpm db:seed.`);
+    found.set(name, rows[0].id);
+  }
+  return jobs.map((job) => ({ ...job, path: job.path.replace(/\{class:([^}]+)\}/g, (_match, name) => found.get(name)) }));
+}
+
 /** Puts the ids of seeded accounts into the paths, from their email: {user:someone@example.com}. */
 export async function fillUsers(client, jobs) {
   const emailsIn = (path) => [...path.matchAll(/\{user:([^}]+)\}/g)].map((match) => match[1]);

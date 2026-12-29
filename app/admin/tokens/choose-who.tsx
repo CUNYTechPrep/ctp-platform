@@ -2,10 +2,10 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { toast } from "@/components/ui/sonner";
 import { isTeam, type KeyHolder } from "@/lib/ai/key-owner";
 import { beyond, modelsInWords } from "@/lib/ai/models";
 import type { KeyKind } from "@/lib/ai/router-keys";

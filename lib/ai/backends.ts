@@ -5,15 +5,15 @@
 import { limitAmount } from "./limit-names";
 
 /** What an account can be the one for. A key with an account of its own uses that one for all three. */
-export const USE_NAMES = { claude_code: "Claude Code", claude: "Fellows' app keys", batch: "Batches" } as const;
+export const USE_NAMES = { claude_code: "Coding", claude: "Fellows' app keys", batch: "Batches" } as const;
 export type Use = keyof typeof USE_NAMES;
 /** In the middle of a sentence. */
-export const useInText = (use: Use) => (use === "claude_code" ? USE_NAMES[use] : USE_NAMES[use].toLowerCase());
+export const useInText = (use: Use) => USE_NAMES[use].toLowerCase();
 export const USE_ORDER = Object.keys(USE_NAMES) as Use[];
 
 export type Unit = "usd" | "credits";
 /** Only an account at Anthropic has these. */
-export type Account = { /** Someone else than CTP owns it. The router calls all of these a partner's: only keys that were given it use it. */ partner: boolean; /** The router's ids of the keys that staff gave it. */ keys: string[]; failover: string | null; failoverMax: number | null; failoverReady: boolean };
+export type Account = { /** Someone else than CTP owns it. The router calls all of these a partner's: only keys that were given it use it. */ partner: boolean; /** The router's ids of the keys that staff gave it. */ keys: string[]; failover: string | null; failoverMax: number | null; failoverReady: boolean; /** For one that isn't CTP's: an Admin lets it go on with one of CTP's, who pays from there. Null when the router can't do that yet. */ failoverAllowed: boolean | null; /** What it used past its own limit this month. */ failoverUsed: number | null };
 export type Backend = {
   id: string;
   name: string | null;

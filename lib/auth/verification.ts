@@ -5,6 +5,7 @@
 import { randomBytes } from "node:crypto";
 
 import { AFTER_SIGN_IN, codeHref } from "./redirect";
+import type { Db } from "./store";
 
 export type VerificationReader = {
   findVerificationValue(identifier: string): Promise<{ value: string } | null>;
@@ -19,6 +20,12 @@ export async function readVerificationEmail(reader: VerificationReader, token: s
   } catch {
     return null;
   }
+}
+
+/** Whether a link can still sign someone in. Reading it uses nothing up. */
+export async function linkStillWorks(db: Pick<Db, "verification">, token: string, now = new Date()): Promise<boolean> {
+  const row = await db.verification.findFirst({ where: { identifier: `magic-link:${token}` }, orderBy: { createdAt: "desc" }, select: { expiresAt: true } });
+  return row !== null && row.expiresAt > now;
 }
 
 export type VerificationWriter = {

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef } from "react";
 
-import { askBeforeLeaving } from "@/lib/homework/ask-before-leaving";
+import { agreedToLeave, askBeforeLeaving } from "@/lib/homework/ask-before-leaving";
 
 /** Asks before they leave this page, for as long as `losing` says so. The question for closing the tab is the browser's own. */
 export function useAskBeforeLeaving(losing: () => boolean, question?: string) {
@@ -12,7 +12,7 @@ export function useAskBeforeLeaving(losing: () => boolean, question?: string) {
   });
   useEffect(() => {
     const onLeave = (event: BeforeUnloadEvent) => {
-      if (now.current()) event.preventDefault();
+      if (!agreedToLeave() && now.current()) event.preventDefault();
     };
     const stopAsking = askBeforeLeaving(() => now.current(), undefined, question);
     window.addEventListener("beforeunload", onLeave);

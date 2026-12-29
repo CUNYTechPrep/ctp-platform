@@ -10,6 +10,7 @@ import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle }
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { authClient } from "@/lib/auth/client";
+import { keepLinkEmail, linkEmail } from "@/lib/auth/link-email";
 import { HUMAN_CHECK_MESSAGE, isHumanCheckCode } from "@/lib/auth/messages";
 import { startHumanCheck, type HumanCheck } from "@/lib/auth/turnstile";
 
@@ -19,8 +20,8 @@ const emailSchema = z.email({ error: "Enter an email address, for example name@e
 
 const GENERIC_ERROR = "We could not complete that request. Try again.";
 
-// Two paths: GitHub for fellows, staff, mentors and alumni; an email link for
-// partners, mentors and alumni. Both are for invited people only. The server applies the role policy (lib/auth/policy.ts), so
+// Two paths: GitHub for everyone but partners; an email link for
+// partners, TAs, instructors, mentors and alumni. Both are for invited people only. The server applies the role policy (lib/auth/policy.ts), so
 // these options only choose the method.
 export function SignInOptions({ next, errorMessage, turnstileSiteKey }: { next: string; errorMessage: string | null; turnstileSiteKey?: string }) {
   const router = useRouter();
@@ -30,7 +31,7 @@ export function SignInOptions({ next, errorMessage, turnstileSiteKey }: { next: 
 
   const [githubPending, setGithubPending] = useState(false);
   const [githubError, setGithubError] = useState<string | null>(null);
-  const [email, setEmail] = useState("");
+  const [email, setEmail] = useState(() => linkEmail() ?? "");
   const [emailError, setEmailError] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [emailPending, setEmailPending] = useState(false);
@@ -92,6 +93,7 @@ export function SignInOptions({ next, errorMessage, turnstileSiteKey }: { next: 
         setFormError(isHumanCheckCode(error.code) ? HUMAN_CHECK_MESSAGE : error.message || GENERIC_ERROR);
         return;
       }
+      keepLinkEmail(parsed.data);
       router.push(`/sign-in/check-email?next=${encodeURIComponent(next)}`);
     } catch {
       // A network failure rejects instead of returning an error. Show the retry message.
@@ -112,7 +114,7 @@ export function SignInOptions({ next, errorMessage, turnstileSiteKey }: { next: 
       <div className="grid gap-6 md:grid-cols-2">
         <Card>
           <CardHeader>
-            <CardTitle>Fellows, staff, mentors and alumni</CardTitle>
+            <CardTitle>Fellows, TAs, instructors, staff, mentors and alumni</CardTitle>
             <CardDescription>
               Sign in with your GitHub account. Your invitation must name your GitHub login or a verified email.
             </CardDescription>
@@ -133,7 +135,7 @@ export function SignInOptions({ next, errorMessage, turnstileSiteKey }: { next: 
 
         <Card>
           <CardHeader>
-            <CardTitle>Partners, mentors and alumni</CardTitle>
+            <CardTitle>Partners, TAs, instructors, mentors and alumni</CardTitle>
             <CardDescription>
               Use the email address CTP staff invited. We will email you a sign-in link. It works once and expires in 15 minutes. You also type a code from an app on your phone.
             </CardDescription>

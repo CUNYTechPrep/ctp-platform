@@ -26,6 +26,8 @@ export function AddRole({ asked, onClose }: { asked: RoleToAdd; onClose: (added:
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [why, setWhy] = useState("");
+  /** The role was added, and this is what they should know about the rest. */
+  const [partly, setPartly] = useState<{ saved: string[]; not: string[] } | null>(null);
   const { account, role, cohortId, organizationId, extras } = asked;
   const name = account.name.trim() || account.email;
   // An invitation only ever adds to what someone has.
@@ -43,31 +45,50 @@ export function AddRole({ asked, onClose }: { asked: RoleToAdd; onClose: (added:
     if (isTeachingRole(role)) {
       const saved = await saveTeaching({ userId: account.id, from: account.teaching, to: teaching }, `${name} is ${rolesInWords(to)} now`);
       setBusy(false);
-      onClose(saved);
+      if (!saved) return;
+      onClose(saved === "saved");
       return router.refresh();
     }
     const result = await saveRoles({ userId: account.id, from: account.roles, to, cohortId, organizationId, ...(staffNow ? { note: why } : {}) }, has ? `${name} was added` : `${name} is ${rolesInWords(to)} now`);
-    // The role is there by now, so each of these says itself if it didn't work.
+    const parts = { saved: [] as string[], not: [] as string[] };
     if (result === "saved" && staffNow) {
-      if (extras.staffRoles.length + extras.extraPermissions.length > 0) await saveStaffAccess({ userId: account.id, from: { staffRoles: [], extraPermissions: [] }, to: accessOf(extras), note: why }, `Saved what ${name} can do`);
-      if (teachesMore) await saveTeaching({ userId: account.id, from: account.teaching, to: teaching }, `Saved what ${name} teaches`);
+      if (extras.staffRoles.length + extras.extraPermissions.length > 0) {
+        const access = await saveStaffAccess({ userId: account.id, from: { staffRoles: [], extraPermissions: [] }, to: accessOf(extras), note: why }, `Saved what ${name} can do`);
+        parts[access === "saved" ? "saved" : "not"].push("what they can do as staff");
+      }
+      if (teachesMore) {
+        // "It worked" would take the error away.
+        const taught = await saveTeaching({ userId: account.id, from: account.teaching, to: teaching }, parts.not.length > 0 ? null : `Saved what ${name} teaches`);
+        parts[taught === "saved" ? "saved" : "not"].push("what they teach");
+      }
     }
     setBusy(false);
     if (result === "failed") return;
+    if (parts.not.length > 0) return setPartly(parts);
     onClose(result === "saved");
     router.refresh();
   }
 
+  function close() {
+    onClose(partly !== null);
+    if (partly) router.refresh();
+  }
+
   return (
-    <Dialog open onOpenChange={() => !busy && onClose(false)}>
+    <Dialog open onOpenChange={() => !busy && close()}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>{has ? `${name} has an account` : `Add ${ROLE_LABELS[role]} to the account of ${name}?`}</DialogTitle>
+          <DialogTitle>{partly ? "Not everything was saved" : has ? `${name} has an account` : `Add ${ROLE_LABELS[role]} to the account of ${name}?`}</DialogTitle>
           <DialogDescription>
-            {account.email} is {rolesInWords(account.roles)} now{account.suspended ? ", and suspended" : ""}. They don&apos;t need an invitation.
+            {account.email} is {rolesInWords(partly ? to : account.roles)} now{account.suspended ? ", and suspended" : ""}. They don&apos;t need an invitation.
           </DialogDescription>
         </DialogHeader>
-        {problem ? (
+        {partly ? (
+          <div role="alert" className="grid gap-2 text-sm">
+            <p>Saved: {["the role", ...partly.saved].join(", ")}.</p>
+            <p>Not saved: {partly.not.join(", ")}. Look them up on the People page, and set it there.</p>
+          </div>
+        ) : problem ? (
           <p className="text-sm">{problem}</p>
         ) : (
           <div className="flex flex-col gap-2 text-sm">
@@ -79,10 +100,10 @@ export function AddRole({ asked, onClose }: { asked: RoleToAdd; onClose: (added:
           </div>
         )}
         <DialogFooter className="gap-2">
-          <Button variant={problem ? "default" : "ghost"} onClick={() => onClose(false)} disabled={busy}>
-            {problem ? "Close" : "Cancel"}
+          <Button variant={problem || partly ? "default" : "ghost"} onClick={close} disabled={busy}>
+            {problem || partly ? "Close" : "Cancel"}
           </Button>
-          {problem ? null : (
+          {problem || partly ? null : (
             <Button onClick={() => void add()} disabled={busy || !saysWhy(why, staffNow)}>
               {busy ? "Saving..." : has ? "Add them" : `Add ${ROLE_LABELS[role]}`}
             </Button>

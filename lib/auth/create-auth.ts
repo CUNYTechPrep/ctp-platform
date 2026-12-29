@@ -30,6 +30,7 @@ import { emailFailureRefusal } from "./messages";
 import { normalizeLogin, REFUSAL_MESSAGES } from "./policy";
 import { isRole } from "../roles";
 import { safeNextPath } from "./redirect";
+import { lastEnd } from "./session-length";
 import { signInLinkUrl } from "./sign-in-link";
 import { fallbackRateStore, type KeyValueStore } from "./rate-limit";
 import { type Db } from "./store";
@@ -251,12 +252,14 @@ export function createAuth(options: CreateAuthOptions) {
         },
         update: {
           // Each visit moves a session's end date. Not for an account without a
-          // role, or one that waits for a code: a session it still has ends on the date it already had.
+          // role, or one that waits for a code: a session it still has ends on the date it already had. And never past a month after signing in.
           before: async (data, ctx) => {
             const current = ctx?.context.session;
             const role: unknown = current?.user.role;
-            if (!current || !data.expiresAt || (typeof role === "string" && isRole(role) && !isWaiting(current))) return undefined;
-            return { data: { ...data, expiresAt: current.session.expiresAt } };
+            if (!current || !data.expiresAt) return undefined;
+            if (typeof role !== "string" || !isRole(role) || isWaiting(current)) return { data: { ...data, expiresAt: current.session.expiresAt } };
+            const last = lastEnd(new Date(current.session.createdAt));
+            return new Date(data.expiresAt) > last ? { data: { ...data, expiresAt: last } } : undefined;
           },
         },
       },

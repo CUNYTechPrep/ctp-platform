@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, within } from "storybook/test";
 
 import { ConfirmView } from "../../app/sign-in/confirm/confirm-view";
+import { LinkOverView } from "../../app/sign-in/confirm/link-over-view";
 
 const meta = {
   title: "Pages/Continue signing in",
@@ -40,5 +41,16 @@ export const DoubleClick: Story = {
     } finally {
       window.removeEventListener("submit", count);
     }
+  },
+};
+
+/** The link was used or is too old. There's nothing to press but a way to a new one. */
+export const LinkIsOver: Story = {
+  render: () => <LinkOverView signIn="/sign-in?next=%2Fdirectory" />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole("heading", { name: "This link doesn't work anymore" })).toBeVisible();
+    await expect(canvas.queryByRole("button")).toBeNull();
+    await expect(canvas.getByRole("link", { name: "Get a new link" })).toHaveAttribute("href", "/sign-in?next=%2Fdirectory");
   },
 };

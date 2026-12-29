@@ -4,13 +4,13 @@ import { useState, type ChangeEvent } from "react";
 import { useRouter } from "next/navigation";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
-import { toast } from "sonner";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Form, FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
+import { toast } from "@/components/ui/sonner";
 import { CANNOT_COMBINE, STAFF_NOTE } from "@/lib/admin/role-change";
 import { allowedMethods } from "@/lib/auth/policy";
 import { CSV_MAX_BYTES, readCsvEmails, type CsvEmails } from "@/lib/invitations/csv";
@@ -126,6 +126,7 @@ export function ImportForm({ cohorts, organizations, gives = ROLES }: { cohorts:
   async function readFile(event: ChangeEvent<HTMLInputElement>) {
     const input = event.target;
     const file = input.files?.[0];
+    toast.clearError();
     setFound(null);
     setImported(null);
     form.setValue("emails", []);
@@ -144,6 +145,7 @@ export function ImportForm({ cohorts, organizations, gives = ROLES }: { cohorts:
 
   /** With `seen: null` this only asks what would happen. Null when it didn't work, which it has said by then. */
   async function send(values: ImportInput): Promise<Answer | null> {
+    toast.clearError();
     try {
       const response = await fetch("/api/admin/invitations/import", {
         method: "POST",

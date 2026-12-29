@@ -83,7 +83,7 @@ export function ConnectSteps({ squares, setUpLink, setUpKey, startedBefore }: Co
     <div className="grid gap-6">
       {startedBefore && (
         <Alert>
-          <AlertDescription>You started this before. In your app, delete the old CUNY Tech Prep entry first, then scan this new code.</AlertDescription>
+          <AlertDescription>You started this before. Wasn&apos;t you? Tell CTP staff before you go on. In your app, delete the old CUNY Tech Prep entry first, then scan this new code.</AlertDescription>
         </Alert>
       )}
       <ol className="grid list-decimal gap-6 pl-5">

@@ -228,7 +228,7 @@ export const TakesATaOffStaff: Story = {
     await expect(await dialog.findByRole("heading", { name: "Take Ines Duarte off staff?" })).toBeVisible();
     await expect(dialog.getByText("No router key.")).toBeVisible();
     await expect(dialog.getByText(/^2 router keys of their own, with the limits they have now\./)).toHaveTextContent("separate limits");
-    await expect(dialog.getByText(/stop working for every model except Claude Code, Text, and Summaries/)).toBeVisible();
+    await expect(dialog.getByText(/stop working for every model except Coding, Text, and Summaries/)).toBeVisible();
   },
 };
 

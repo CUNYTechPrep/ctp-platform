@@ -5,8 +5,10 @@ import { renderToString } from "react-dom/server";
 import { expect, fn, spyOn, userEvent, waitFor, within } from "storybook/test";
 
 import { routerMock } from "../../.storybook/mocks/next-navigation";
+import { touchFirst } from "@/lib/stories/touch-first";
 import { chatKey } from "@/lib/homework/kept-chat";
 import { Answer, type AnswerProps } from "@/components/homework/answer";
+import type { TurnInView } from "@/components/homework/turn-in";
 import type { Send } from "@/lib/homework/draft-saver";
 import { MAX_TURNS_CHARS, NO_CLAIMS, type Claim, type Claims } from "@/lib/homework/entry";
 import type { Runner } from "@/lib/runner/client";
@@ -257,6 +259,44 @@ export const TurningIn: Story = {
   },
 };
 
+/** The page after the server read it again, the way it is once `then` is true. */
+const refreshes = (then: Partial<TurnInView>, props: Partial<AnswerProps> = {}): Pick<Story, "render" | "beforeEach"> => ({
+  beforeEach: () => () => void routerMock.refresh.mockReset(),
+  render: function Page(args) {
+    const [after, setAfter] = useState(false);
+    // The real one takes a moment too.
+    routerMock.refresh.mockImplementation(() => void setTimeout(() => setAfter(true), 400));
+    return <Answer {...args} {...(after && props)} turnIn={{ ...args.turnIn, ...(after && then) }} />;
+  },
+});
+
+/** The button is gone once it's in, so the focus goes to what says so. */
+export const TurnedInIsReadOut: Story = {
+  tags: ["!design-system"],
+  args: { body: "Done." },
+  ...refreshes({ turnedIn: "Thursday, February 4 at 8:12 PM" }),
+  play: async ({ canvasElement }) => {
+    post.mockResolvedValue({ status: 200, data: { updatedAt: "2027-02-01T12:00:01.000Z" } });
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Turn in" }));
+    await waitFor(() => expect(canvas.getByText(/^Turned in Thursday/).closest("[role=status]")).toHaveFocus());
+  },
+};
+
+/** The same when it's late, after the window that asks. */
+export const TurnedInLateIsReadOut: Story = {
+  tags: ["!design-system"],
+  args: { body: "Finished at last.", turnIn: { turnedIn: null, due: "Friday, February 5 at 3:00 PM", pastDue: true, tick: false, excuse: null } },
+  ...refreshes({ turnedIn: "Saturday, February 6 at 9:00 AM" }, { mode: "closed" }),
+  play: async ({ canvasElement }) => {
+    post.mockResolvedValue({ status: 200, data: { updatedAt: "2027-02-06T12:00:00.000Z" } });
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Turn in" }));
+    await userEvent.click(within(await within(document.body).findByRole("dialog")).getByRole("button", { name: "Turn it in" }));
+    await waitFor(() => expect(canvas.getByText(/^Turned in Saturday/).closest("[role=status]")).toHaveFocus());
+  },
+};
+
 /** Nothing can change while it's on its way, and typing works again after. */
 export const TurnedInSlowly: Story = {
   play: async ({ canvasElement }) => {
@@ -307,6 +347,34 @@ export const AskingToBeExcused: Story = {
 const pastDue = { turnedIn: null, due: "Friday, February 5 at 3:00 PM", pastDue: true, tick: false };
 const reason = "I was away for a family thing.";
 
+/** Their request takes the button's place, and the focus goes to it. */
+export const AskedIsReadOut: Story = {
+  tags: ["!design-system"],
+  ...refreshes({ excuse: { status: "ASKED", reason } }),
+  play: async ({ canvasElement }) => {
+    post.mockResolvedValue({ status: 200, data: { asked: true } });
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Ask to be excused" }));
+    const dialog = within(await within(document.body).findByRole("dialog"));
+    await userEvent.type(dialog.getByLabelText("Your reason"), reason);
+    await userEvent.click(dialog.getByRole("button", { name: "Send my request" }));
+    await waitFor(() => expect(canvas.getByText(/^You asked to be excused/)).toHaveFocus());
+  },
+};
+
+/** Taken back, so they can ask again. */
+export const TakenBack: Story = {
+  tags: ["!design-system"],
+  args: { turnIn: { ...pastDue, pastDue: false, excuse: { status: "ASKED", reason } } },
+  ...refreshes({ excuse: null }),
+  play: async ({ canvasElement }) => {
+    post.mockResolvedValue({ status: 200, data: { asked: false } });
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Take back my request" }));
+    await waitFor(() => expect(canvas.getByRole("button", { name: "Ask to be excused" })).toHaveFocus());
+  },
+};
+
 export const WaitingForAnAnswer: Story = {
   args: { turnIn: { ...pastDue, pastDue: false, excuse: { status: "ASKED", reason } } },
   play: async ({ canvasElement }) => {
@@ -320,6 +388,7 @@ export const Excused: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByText(/won't be marked late/)).toBeVisible();
+    await expect(canvas.queryByRole("button", { name: "Take back my request" })).toBeNull();
     await userEvent.click(canvas.getByRole("button", { name: "Turn in" }));
     const dialog = await within(document.body).findByRole("dialog", { name: "Turn this in?" });
     await expect(within(dialog).getByText("You can't change it after this.")).toBeInTheDocument();
@@ -330,7 +399,7 @@ export const NotApproved: Story = {
   play: async ({ canvasElement }) => {
     await expect(within(canvasElement).getByText(/wasn't approved/)).toBeVisible();
     await expect(within(canvasElement).getByRole("button", { name: "Ask again" })).toBeEnabled();
-    await expect(within(canvasElement).getByRole("button", { name: "Take back my request" })).toBeEnabled();
+    await expect(within(canvasElement).queryByRole("button", { name: "Take back my request" })).toBeNull();
     await expect(within(canvasElement).getByRole("button", { name: "Turn in" })).toBeEnabled();
   },
 };
@@ -393,6 +462,48 @@ export const WeeklyEntry: Story = {
   },
 };
 
+/** Saving stopped, and the entry is longer than the screen. The note stays in sight and never on top of the box they're in. */
+export const NotSavingOnALongPage: Story = {
+  parameters: { about: "Type something. It can't be saved, so the note stays at the bottom of the screen until it works again." },
+  args: { hints: null, entry: { claims: before, before: [], helpers: [] } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const note = canvas.getByTestId("save-note");
+    const boxes = canvas.getAllByRole("textbox");
+    send.mockResolvedValue(null);
+    await userEvent.type(boxes[0]!, "!");
+    await waitFor(() => expect(note).toHaveTextContent("Can't save to CTP right now"), { timeout: 4000 });
+    const place = (part: Element) => part.getBoundingClientRect();
+    await expect(document.documentElement.scrollHeight).toBeGreaterThan(window.innerHeight + 200);
+    window.scrollTo(0, 0);
+    await waitFor(() => expect(Math.abs(place(note).bottom - window.innerHeight)).toBeLessThan(2));
+    for (const box of boxes) {
+      box.focus();
+      await expect(place(box).bottom).toBeLessThanOrEqual(place(note).top);
+    }
+    send.mockResolvedValue({ updatedAt: "2027-02-01T12:00:00.000Z" });
+    await waitFor(() => expect(note).toHaveTextContent("Saved"), { timeout: 8000 });
+    await expect(getComputedStyle(note).position).toBe("static");
+    await waitFor(() => expect(document.documentElement.style.scrollPaddingBottom).toBe(""));
+  },
+};
+
+/** The code box scrolls by itself, and its cursor stays above the note too. */
+export const NotSavingCode: Story = {
+  tags: ["!design-system"],
+  args: { ...Code.args, hints: null },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const note = canvas.getByTestId("save-note");
+    send.mockResolvedValue(null);
+    await userEvent.click(canvas.getByRole("textbox", { name: "Your code" }));
+    await userEvent.keyboard("x");
+    await waitFor(() => expect(note).toHaveTextContent("Can't save to CTP right now"), { timeout: 4000 });
+    await userEvent.keyboard("{Enter}".repeat(50));
+    await waitFor(() => expect(canvasElement.querySelector(".cm-cursor")!.getBoundingClientRect().bottom).toBeLessThanOrEqual(note.getBoundingClientRect().top));
+  },
+};
+
 /** Turns pasted before there was a list to pick from. They can still change them, and a key is hidden at once. */
 export const WeeklyEntryPastedTurns: Story = {
   args: { hints: null, entry: { ...entry, claims: { ...NO_CLAIMS, agents: { text: "", link: "", turns: "You: Why?" } }, before: [{ submissionId: "e2", week: 1, claims: { ...before, agents: { text: "I asked for a test first.", link: "", turns: "You: Write the test first.\n\nAgent: Here it is, and it fails." } } }] } },
@@ -415,11 +526,12 @@ export const WeeklyEntryPastedTurns: Story = {
 
 const WHO = "entry-example";
 const work: EntryWorkFor = {
+  level: 2,
   week: 3,
   items: [
-    { itemId: "sample-umbrellas", week: 3, title: "Lost umbrellas", kind: "CODE", state: "turned-in", submissionId: "s1" },
-    { itemId: "sample-vet", week: 3, title: "The vet's cards", kind: "WRITING", state: "started", submissionId: null },
-    { itemId: "sample-plants", week: 2, title: "Thirsty plants", kind: "CODE", state: "turned-in-late", submissionId: "s2" },
+    { itemId: "sample-umbrellas", week: 3, href: "/homework/week/3/lost-umbrellas", title: "Lost umbrellas", kind: "CODE", state: "turned-in", submissionId: "s1" },
+    { itemId: "sample-vet", week: 3, href: "/homework/week/3/vets-cards", title: "The vet's cards", kind: "WRITING", state: "started", submissionId: null },
+    { itemId: "sample-plants", week: 2, href: "/homework/week/2/thirsty-plants", title: "Thirsty plants", kind: "CODE", state: "turned-in-late", submissionId: "s2" },
   ],
   homework: [
     { itemId: "sample-umbrellas", week: 3, title: "Lost umbrellas", href: "/homework/week/3/lost-umbrellas", type: "tables" },
@@ -446,6 +558,8 @@ export const WeeklyEntryFromTheirWork: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByText(/Only you see this list/)).toBeVisible();
+    // Each one opens its own page, also when it isn't turned in yet.
+    await expect(canvas.getByRole("link", { name: "The vet's cards" })).toHaveAttribute("href", "/homework/week/3/vets-cards");
     // Homework they turned in goes in a part they choose.
     await expect(canvas.queryByRole("button", { name: "Use The vet's cards" })).toBeNull();
     await userEvent.click(canvas.getByRole("button", { name: "Use Lost umbrellas" }));
@@ -812,7 +926,7 @@ export const RemovingADrawingWhileItAnswers: Story = {
     const answer = post.getMockImplementation()!;
     // It waits until the first diagram is gone.
     post.mockImplementation(async (path, body) => {
-      if ((body as { text?: string }).text === "Is this enough?") await waitFor(() => expect(within(document.body).queryByRole("tab", { name: "Diagram 1: Books (Tables)" })).toBeNull());
+      if ((body as { text?: string }).text === "Is this enough?") await waitFor(() => expect(within(document.body).queryByRole("tab", { name: "Diagram 1: Books (Database)" })).toBeNull());
       return answer(path, body);
     });
     return after;
@@ -873,7 +987,7 @@ export const TwoDrawings: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const drawing = (number: number) => canvas.getByRole("group", { name: new RegExp(`^Diagram ${number}`), hidden: true });
-    const second = canvas.getByRole("tab", { name: "Diagram 2: Loans (Tables)" });
+    const second = canvas.getByRole("tab", { name: "Diagram 2: Loans (Database)" });
     await expect(canvas.getByText("Drawing on Diagram 1: Books")).toBeVisible();
     await expect(drawing(2)).not.toBeVisible();
     await userEvent.click(second);
@@ -885,7 +999,7 @@ export const TwoDrawings: Story = {
     await expect(post).toHaveBeenCalledWith("/api/homework/items/oneChat/chat", expect.objectContaining({ openDiagram: 2 }));
 
     // Undo is about the drawing the change went in, whichever is open.
-    await userEvent.click(canvas.getByRole("tab", { name: "Diagram 1: Books (Tables)" }));
+    await userEvent.click(canvas.getByRole("tab", { name: "Diagram 1: Books (Database)" }));
     await expect(canvas.getByText("On Diagram 2: Loans")).toBeVisible();
     await userEvent.click(canvas.getByRole("button", { name: "Undo" }));
     await waitFor(() => expect(within(drawing(2)).queryByText("books")).toBeNull());
@@ -902,12 +1016,12 @@ export const NamingAnotherDrawing: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await userEvent.type(canvas.getByLabelText("Your message"), "a books table with title, in the loans one{Enter}");
-    await waitFor(() => expect(canvas.getByRole("tab", { name: "Diagram 2: Loans (Tables)" })).toHaveAttribute("aria-selected", "true"));
+    await waitFor(() => expect(canvas.getByRole("tab", { name: "Diagram 2: Loans (Database)" })).toHaveAttribute("aria-selected", "true"));
     await userEvent.click(await canvas.findByRole("button", { name: "Use this" }));
     await waitFor(() => expect(within(canvas.getByRole("group", { name: /^Diagram 2/ })).getByText("books")).toBeInTheDocument());
 
     // Without the first one, the change is still about the same drawing.
-    await userEvent.click(canvas.getByRole("tab", { name: "Diagram 1: Books (Tables)" }));
+    await userEvent.click(canvas.getByRole("tab", { name: "Diagram 1: Books (Database)" }));
     await userEvent.click(canvas.getByRole("button", { name: "Remove diagram 1" }));
     await expect(await canvas.findByRole("heading", { name: "Your diagram" })).toBeVisible();
     await userEvent.click(canvas.getByRole("button", { name: "Undo" }));
@@ -929,6 +1043,15 @@ export const RemovingItsDrawing: Story = {
     await expect(await canvas.findByText("On a diagram you removed")).toBeVisible();
     await expect(canvas.getByText("a books table with title")).toBeVisible();
     await expect(canvas.queryByRole("button", { name: "Use this" })).toBeNull();
+
+    // Undo brings the drawing back, and then the change can go in after all.
+    await userEvent.click(canvas.getByRole("button", { name: "Undo removing the diagram" }));
+    await expect(await canvas.findByText("On Diagram 1: Books")).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Use this" }));
+    await waitFor(() => expect(within(canvas.getByRole("group", { name: /^Diagram 1/ })).getByText("books")).toBeInTheDocument());
+    // The interviewer doesn't hear that it was gone.
+    await userEvent.type(canvas.getByLabelText("Your message"), "And now?{Enter}");
+    await waitFor(() => expect(post).toHaveBeenCalledWith("/api/homework/items/oneChat/chat", expect.objectContaining({ text: "And now?", changed: ["Diagram 1: Added the table books: title"] })));
   },
 };
 
@@ -1035,6 +1158,23 @@ export const FollowUpsWithoutTheQuestion: Story = {
   },
 };
 
+/** On a phone Enter starts a new line, and only the button sends. */
+export const FollowUpsOnAPhone: Story = {
+  tags: ["!design-system"],
+  args: FollowUpQuestions.args,
+  beforeEach: [FollowUpQuestions.beforeEach!, touchFirst].flat(),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Ask me" }));
+    const box = await canvas.findByLabelText("Your answer to the interviewer");
+    await userEvent.type(box, "It looks at each one{Enter}once.");
+    await expect(post).toHaveBeenCalledTimes(1);
+    await expect(box).toHaveAccessibleDescription(/The Send button sends\.$/);
+    await userEvent.click(canvas.getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(post).toHaveBeenLastCalledWith(expect.stringMatching(/\/chat$/), expect.objectContaining({ text: "It looks at each one\nonce." })));
+  },
+};
+
 /** The messages of the day ran out while they wrote an answer. They can still copy it. */
 export const FollowUpsNotSent: Story = {
   tags: ["!design-system"],
@@ -1094,6 +1234,23 @@ export const AQuiz: Story = {
     await userEvent.click(canvas.getByLabelText("No"));
     await expect(canvas.getByText("All of them have an answer.")).toBeVisible();
     await waitFor(() => expect(send).toHaveBeenCalledWith(expect.objectContaining({ replies: { "1": { picked: [1] } } })), { timeout: 5_000 });
+  },
+};
+
+/** What has no answer yet is beside Turn in, which still works. */
+export const QuestionsLeftOpen: Story = {
+  parameters: { about: "Three questions, and one has an answer. The others are named beside Turn in. You can turn it in anyway." },
+  args: { hints: null, updatedAt: "2027-02-01T12:00:00.000Z", questions: { ...quizQuestions, questions: [quizQuestions.questions[0]!, { ...quizQuestions.questions[0]!, prompt: "Can one person have two?" }, withCode.questions[0]!], replies: { "1": { picked: [1] } } } },
+  play: async ({ canvasElement }) => {
+    post.mockResolvedValue({ status: 200, data: { updatedAt: "2027-02-01T12:00:01.000Z" } });
+    const canvas = within(canvasElement);
+    const turnIn = canvas.getByRole("button", { name: "Turn in" });
+    await expect(canvas.getByText("No answer yet: 2, 3")).toBeVisible();
+    await expect(turnIn).toHaveAccessibleDescription("No answer yet: 2, 3");
+    await userEvent.click(within(canvas.getByRole("radiogroup", { name: "Question 2" })).getByLabelText("No"));
+    await expect(canvas.getByText("No answer yet: 3")).toBeVisible();
+    await userEvent.click(turnIn);
+    await waitFor(() => expect(post).toHaveBeenCalledWith("/api/homework/items/sample/submit", expect.anything()));
   },
 };
 

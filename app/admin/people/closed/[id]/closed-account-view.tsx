@@ -24,7 +24,7 @@ const Section = ({ id, title, children }: { id: string; title: string; children:
 );
 
 const DAY = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", dateStyle: "long" });
-const KEY_KIND = { CODE: "Claude Code", MODELS: "Other models" } as const;
+const KEY_KIND = { CODE: "Coding", MODELS: "Other models" } as const;
 
 /** What's kept of a removed account. Staff only. */
 export function ClosedAccountView({ account: { name, email, githubLogin, roles, closed, places, keys, work, tokens, voice } }: { account: ClosedAccount }) {

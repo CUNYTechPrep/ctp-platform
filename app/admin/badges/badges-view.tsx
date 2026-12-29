@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { badgesForStaff } from "@/lib/badges/badges";
+import { badgesForStaff, levelLabel } from "@/lib/badges/badges";
 import { badgesHref, fellowHref, NO_FILTERS, type BadgeFilters, type BadgesPath } from "@/lib/badges/filters";
 import { MOST_LATE } from "@/lib/badges/ready";
 import { entriesInWords } from "@/lib/badges/standing";
@@ -22,9 +22,9 @@ import { ChangeBadges } from "./change-badges";
 export type BadgeList = Awaited<ReturnType<typeof listBadgeHolders>>;
 
 export function BadgesView({ list, filters, pageCount, path = "/admin/badges" }: { path?: BadgesPath; list: BadgeList; filters: BadgeFilters; pageCount: number }) {
-  const { q, section, missing, ready } = filters;
+  const { q, section, missing, ready, shown, check } = filters;
   const to = (change: Partial<BadgeFilters>) => badgesHref({ ...filters, ...change }, 1, path);
-  const isFiltered = q !== "" || section !== "" || missing || ready;
+  const isFiltered = q !== "" || section !== "" || missing || ready || check;
   return (
     <div className="flex flex-col gap-8">
       <PageHeader
@@ -43,26 +43,29 @@ export function BadgesView({ list, filters, pageCount, path = "/admin/badges" }:
         </div>
         {section && <input type="hidden" name="section" value={section} />}
         {missing && <input type="hidden" name="missing" value="1" />}
-        {ready && <input type="hidden" name="ready" value="1" />}
+        {ready && <input type="hidden" name="ready" value={shown ? "2" : "1"} />}
+        {check && <input type="hidden" name="check" value="1" />}
         <Button type="submit" variant="secondary">
           Search
         </Button>
       </form>
-      {(list.sections.length > 0 || section || missing || ready) && (
+      {(list.sections.length > 0 || section || missing || ready || check) && (
         <div className="flex flex-col gap-3">
           {(list.sections.length > 1 || section) && <FilterLinks label="Class" options={[{ href: to({ section: "" }), text: "All", current: section === "" }, ...list.sections.map(({ id, name }) => ({ href: to({ section: id }), text: name, current: id === section }))]} />}
           <FilterLinks
             label="Show"
             options={[
-              { href: to({ missing: false, ready: false }), text: "Everyone", current: !missing && !ready },
-              { href: to({ missing: true, ready: false }), text: "Missing an entry", current: missing },
-              ...(list.sprints || ready ? [{ href: to({ missing: false, ready: true }), text: "Ready to review", current: ready }] : []),
+              { href: to({ missing: false, ready: false, shown: false, check: false }), text: "Everyone", current: !missing && !ready && !check },
+              { href: to({ missing: true, ready: false, shown: false, check: false }), text: "Missing an entry", current: missing },
+              ...(list.sprints || ready ? [{ href: to({ missing: false, ready: true, shown: false, check: false }), text: "Ready to review", current: ready && !shown }, { href: to({ missing: false, ready: true, shown: true, check: false }), text: "Ready, with the evidence", current: shown }] : []),
+              ...(path === "/teaching/badges" && (list.sprints || check) ? [{ href: to({ missing: false, ready: false, shown: false, check: true }), text: "Worth a check-in", current: check }] : []),
             ]}
           />
+          {check && <p className="max-w-prose">Someone wrote twice in a row that no one helped, had nothing accepted in the last sprint, or is still at FE1 after the Week 10 call. It&apos;s a reason to ask how it&apos;s going, and not a score. Fellows don&apos;t see this.</p>}
           {ready && (
             <div className="grid max-w-prose gap-1">
-              <p>Everything that&apos;s due is turned in or excused, and no more than {MOST_LATE} came in late in the last two sprints. Whether the evidence is there is your call.</p>
-              <p>Attendance and cameras aren&apos;t in the platform, so check those yourself.</p>
+              <p>Everything that&apos;s due is turned in or excused, and no more than {MOST_LATE} came in late in the last two sprints. {shown ? "Every part has accepted evidence for the next level, and they kept showing the one they have. The call is still yours." : "Whether the evidence is there is your call."}</p>
+              <p>In the last sprint, they were in every class or excused, with the camera on when it was remote. A class that isn&apos;t confirmed yet holds nobody back.</p>
               <p className="text-muted-foreground">Someone you move up leaves this list until the next sprint is over.</p>
             </div>
           )}
@@ -70,8 +73,8 @@ export function BadgesView({ list, filters, pageCount, path = "/admin/badges" }:
       )}
       {list.rows.length === 0 ? (
         <EmptyState
-          title={q ? "Nobody by that name" : missing ? "Nobody is missing an entry" : ready ? "Nobody to review right now" : isFiltered ? "Nobody here" : "No fellows yet"}
-          body={q ? "Try a part of the name, or their GitHub login. The other filters count too." : missing ? "Every entry that's due is turned in or excused." : ready ? "Fellows are here once a sprint is over, everything that's due is in, and you haven't moved them up since." : isFiltered ? "Pick another class, or see all of them." : "Fellows are here once they have signed in."}
+          title={q ? "Nobody by that name" : check ? "Nobody right now" : missing ? "Nobody is missing an entry" : shown ? "Nobody has it all yet" : ready ? "Nobody to review right now" : isFiltered ? "Nobody here" : "No fellows yet"}
+          body={q ? "Try a part of the name, or their GitHub login. The other filters count too." : check ? "Nothing stands out. You can still ask." : missing ? "Every entry that's due is turned in or excused." : shown ? "Fellows are here once you or their TA accepted all four parts at the next level. Open Ready to review to read entries." : ready ? "Fellows are here once a sprint is over, everything that's due is in, and you haven't moved them up since." : isFiltered ? "Pick another class, or see all of them." : "Fellows are here once they have signed in."}
           action={isFiltered ? <Button asChild variant="outline"><Link href={badgesHref(NO_FILTERS, 1, path)}>Show everyone</Link></Button> : undefined}
         />
       ) : (
@@ -112,6 +115,12 @@ export function BadgesView({ list, filters, pageCount, path = "/admin/badges" }:
                             {person.entries.section}
                             {person.entries.last !== null && ` · Last one: week ${person.entries.last}`}
                           </p>
+                          {check && person.checkIns.map((why) => <p key={why}>{why}</p>)}
+                          {ready && person.toward?.next && (
+                            <p>
+                              {person.toward.parts.filter(({ week }) => week !== null).length} of 4 parts accepted at {levelLabel(person.toward.next)}
+                            </p>
+                          )}
                         </>
                       )}
                     </TableCell>
