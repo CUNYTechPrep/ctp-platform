@@ -990,10 +990,43 @@ model FeatureFlag {
   rolloutPercent Int      @default(100)
   /// Only these roles get the flag. Empty means every role.
   roles          Role[]   @default([])
+  /// The version that whoever the flag reaches gets, picked when a test ended. Null is "on".
+  version        String?
+  /// Someone with `flags.manage` made this setting while the flag was locked. A locked flag is off without it.
+  setWhileLocked Boolean  @default(false)
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
+  tests FlagTest[]
+
   @@map("feature_flags")
+}
+
+/// One A/B test of a feature flag, among the people the flag reaches. Who got which version is in
+/// ExperimentAssignment, as the experiment "flag_" with this id. A flag has one open test at a time.
+/// @protected write
+model FlagTest {
+  id        String    @id @default(cuid())
+  /// @open: the name of the switch
+  flagKey   String
+  /// [{ "key": "off", "weight": 50 }, …]. The first is what the others are compared with. "off" is without the feature.
+  versions  Json
+  /// The event from lib/events/catalog.ts that it's judged by.
+  metric    String
+  /// What they expect to happen, in their own words.
+  expects   String
+  startedAt DateTime  @default(now())
+  /// Nobody new counts after this.
+  endsAt    DateTime
+  /// Null while it's open, also after its end until someone picks what everyone gets.
+  stoppedAt DateTime?
+  /// The version that was picked for everyone when it stopped. Null when the flag was just turned off.
+  picked    String?
+
+  flag FeatureFlag @relation(fields: [flagKey], references: [key], onDelete: Cascade, onUpdate: Cascade)
+
+  @@index([flagKey, stoppedAt])
+  @@map("flag_tests")
 }
 
 /// Which variant a unit got in an experiment. Experiments themselves are
@@ -1229,6 +1262,8 @@ model HomeworkVersion {
   appMap        Json?
   /// The order the tests pass their inputs in. Json does not keep it.
   testParams    String[]      @default([])
+  /// The Python packages it needs, by the name they're installed with.
+  packages      String[]      @default([])
   /// For a set of questions, what fellows see of them. The right answers are in homework_answer_keys.
   questions     Json?
   /// All three go to the item when this version is published.
@@ -1245,6 +1280,7 @@ model HomeworkVersion {
   item         HomeworkItem          @relation(fields: [itemId], references: [id], onDelete: Cascade)
   starters     StarterCode[]
   testCases    TestCase[]
+  dataFiles    HomeworkDataFile[]
   staffNotes   HomeworkStaffNotes?
   solution     HomeworkSolution?
   answerKey    HomeworkAnswerKey?
@@ -1326,6 +1362,21 @@ model StarterCode {
 
   @@unique([versionId, language])
   @@map("starter_codes")
+}
+
+/// A dataset that comes with a problem, as text. Fellows download it (lib/homework/data-files.ts).
+/// @protected
+model HomeworkDataFile {
+  versionId String
+  /// "plants.csv", without a folder.
+  name      String
+  bytes     Int
+  content   String
+
+  version HomeworkVersion @relation(fields: [versionId], references: [id], onDelete: Cascade)
+
+  @@id([versionId, name])
+  @@map("homework_data_files")
 }
 
 /// Fellows can see these: they run in the fellow's own browser.

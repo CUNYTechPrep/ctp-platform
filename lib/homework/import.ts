@@ -8,6 +8,8 @@ import { lockCohort, LONG_WRITE } from "./long-write";
 import type { TrackName } from "../permissions";
 import { loadOutPerSection } from "./out";
 import type { ParsedProblem } from "./problem-files";
+import { RUNNER_LANGUAGES } from "../runner/protocol";
+import { toDatabase } from "./languages";
 import { saveKey } from "./question-keys";
 import { saveSolution } from "./solutions";
 import { writeAudit } from "../admin/write-audit";
@@ -16,9 +18,9 @@ export type ImportedProblem = { versionId: string; slug: string; week: number; t
 export type ImportResult = { ok: true; problems: ImportedProblem[] } | { ok: false; errors: string[] };
 
 /** The same problem always gives the same hash, whatever order its files arrived in. Its solution and the key of its questions aren't in it: they can be corrected without a new version. */
-export function contentHash({ semesterSlug, sectionSlug, opensAfter, interviewPrep, track, solution: _solution, quiz, questionSet, ...problem }: ParsedProblem): string {
+export function contentHash({ semesterSlug, sectionSlug, opensAfter, interviewPrep, track, solution: _solution, quiz, questionSet, packages, data, ...problem }: ParsedProblem): string {
   // These came later and most problems have none of them, so those keep the hash they were saved with.
-  const parts = [...(opensAfter || interviewPrep ? [{ opensAfter, interviewPrep }] : []), ...(track === "WEB_DEV" ? [] : [{ track }]), ...(questionSet ? [{ quiz, questions: questionSet.questions }] : [])];
+  const parts = [...(opensAfter || interviewPrep ? [{ opensAfter, interviewPrep }] : []), ...(track === "WEB_DEV" ? [] : [{ track }]), ...(questionSet ? [{ quiz, questions: questionSet.questions }] : []), ...(packages.length > 0 ? [{ packages }] : []), ...(data.length > 0 ? [{ data }] : [])];
   return createHash("sha256").update(JSON.stringify([semesterSlug, sectionSlug, problem, ...parts])).digest("hex");
 }
 
@@ -42,13 +44,16 @@ function pairProblem(first: InPair, second: InPair): string | null {
   return null;
 }
 
-export async function importProblems(db: Db, problems: ParsedProblem[], now = new Date()): Promise<ImportResult> {
+/** `by` is an instructor who resynced. Without it, a computer sent the files with the import token. */
+export async function importProblems(db: Db, problems: ParsedProblem[], now = new Date(), by?: { actorId: string; commit: string }): Promise<ImportResult> {
+  const about = { actorId: by?.actorId, from: by ? { commit: by.commit } : {} };
   const errors: string[] = [];
   const semesters = new Map((await db.semester.findMany({ where: { slug: { in: problems.map((p) => p.semesterSlug) } }, include: { sections: true } })).map((semester) => [semester.slug, semester]));
   for (const problem of problems) {
     const semester = semesters.get(problem.semesterSlug);
     if (!semester) errors.push(`There's no semester called ${problem.semesterSlug}.`);
     else if (problem.sectionSlug && !semester.sections.some(({ slug }) => slug === problem.sectionSlug)) errors.push(`${problem.slug}: there's no section called ${problem.sectionSlug}.`);
+    else if (problem.starters && !problem.starters.typescript && semester.sections.some(({ slug, track }) => slug === problem.sectionSlug && track === "WEB_DEV")) errors.push(`${problem.slug} is only in Python, and ${problem.sectionSlug} is a web dev section.`);
   }
   if (errors.length > 0) return { ok: false, errors: [...new Set(errors)] };
 
@@ -79,7 +84,7 @@ export async function importProblems(db: Db, problems: ParsedProblem[], now = ne
           // The newest version gets the solution as it is now, also when it was imported before there were any.
           const solved = await saveSolution(tx, latest.id, problem.solution);
           const changed = (await saveKey(tx, latest.id, problem.questionSet?.key ?? null)) || solved;
-          if (changed) await writeAudit(tx, { action: "homework.solution_imported", targetType: "homework_item", targetId: existing!.id, metadata: { version: latest.number } });
+          if (changed) await writeAudit(tx, { actorId: about.actorId, action: "homework.solution_imported", targetType: "homework_item", targetId: existing!.id, metadata: { version: latest.number, ...about.from } });
           out.push({ versionId: latest.id, slug: problem.slug, week: problem.week, title: problem.title, version: latest.number, change: changed ? "solution" : "unchanged" });
           continue;
         }
@@ -102,14 +107,16 @@ export async function importProblems(db: Db, problems: ParsedProblem[], now = ne
             prompt: problem.prompt,
             appMap: problem.appMap ?? undefined,
             testParams: problem.testParams,
+            packages: problem.packages,
+            dataFiles: { create: problem.data.map((file) => ({ ...file, bytes: new TextEncoder().encode(file.content).length })) },
             questions: problem.questionSet?.questions,
             contentHash: hash,
             starters: problem.starters
               ? {
-                  create: [
-                    { language: "TYPESCRIPT", ...problem.starters.typescript },
-                    { language: "PYTHON", ...problem.starters.python },
-                  ],
+                  create: RUNNER_LANGUAGES.flatMap((language) => {
+                    const starter = problem.starters![language];
+                    return starter ? [{ language: toDatabase(language), ...starter }] : [];
+                  }),
                 }
               : undefined,
             // In an object, because a JSON null is a real answer and a column cannot tell it from "no value".
@@ -119,7 +126,7 @@ export async function importProblems(db: Db, problems: ParsedProblem[], now = ne
         });
         await saveSolution(tx, version.id, problem.solution);
         await saveKey(tx, version.id, problem.questionSet?.key ?? null);
-        await writeAudit(tx, { action: "homework.imported", targetType: "homework_item", targetId: item.id, metadata: { version: number } });
+        await writeAudit(tx, { actorId: about.actorId, action: "homework.imported", targetType: "homework_item", targetId: item.id, metadata: { version: number, ...about.from } });
         out.push({ versionId: version.id, slug: problem.slug, week: problem.week, title: problem.title, version: number, change: existing ? "changed" : "new" });
       }
       // Checked at the end, so two problems in one import can trade places.

@@ -170,7 +170,7 @@ describe("the experiment registry", () => {
 });
 
 describe("flagAppliesTo", () => {
-  const flag = { key: "new_layout", enabled: true, rolloutPercent: 100, roles: [] as ("FELLOW" | "STAFF")[] };
+  const flag = { key: "new_layout", enabled: true, rolloutPercent: 100, roles: [] as ("FELLOW" | "STAFF")[], setWhileLocked: false };
 
   it("is off when missing or disabled", async () => {
     expect(await flagAppliesTo(null, { personId: "p" })).toBe(false);
