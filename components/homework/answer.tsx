@@ -28,7 +28,7 @@ import type { DesignAnswer } from "@/lib/homework/design-answers";
 import type { Drawn } from "@/lib/homework/describe-drawing";
 import { drawChatKey } from "@/lib/homework/kept-draw-chat";
 import type { DiagramType } from "@/lib/homework/diagram-types";
-import { MAX_LINK_CHARS, MAX_PICKS, MAX_PICKED, MAX_TURNS_CHARS, NO_CLAIMS, turnsLength, unfinishedLink, type Claims, type Entry } from "@/lib/homework/entry";
+import { MAX_LINK_CHARS, MAX_PICKS, MAX_PICKED, MAX_TURNS_CHARS, NO_CLAIMS, turnsLength, type Claims, type Entry } from "@/lib/homework/entry";
 import type { EntryWorkFor } from "@/lib/homework/entry-work";
 import { pickedOf } from "@/lib/homework/agent-logs";
 import type { DraftPatch, Row, Send } from "@/lib/homework/draft-saver";
@@ -36,6 +36,7 @@ import type { Copy } from "@/lib/homework/kept-work";
 import type { HintState } from "@/lib/homework/hints";
 import type { Interview } from "@/lib/homework/interview-state";
 import type { Runner } from "@/lib/runner/client";
+import { unfinishedPull } from "@/lib/homework/pull-link";
 import type { WorkOnPage } from "@/lib/homework/work-changes";
 import type { RunnerLanguage, RunnerTests } from "@/lib/runner/protocol";
 import { cn } from "@/lib/utils";
@@ -50,7 +51,7 @@ export type AnswerProps = DraftOwner & {
   drawing: { answers: DesignAnswer[]; /** The exercise's own type. */ type: DiagramType } | null;
   body: string;
   maxLength: number;
-  /** Whether they turn in a link to a repo, which is saved as the body. */
+  /** Whether they turn in a link to a pull request, which is saved as the body. */
   repo?: boolean;
   /** The weekly self-advocacy entry. Null for everything else. */
   entry: { claims: Claims; before: Entry[]; helpers: Helper[]; /** What they can pick from, next to it. */ work?: EntryWorkFor | null } | null;
@@ -97,28 +98,29 @@ function InterviewBox({ looking, title, opening, changed, ready, desk, fits, ...
   return <InterviewChat looking={looking} title={title} opening={opening} talk={talk} changed={changed} ready={ready} drawing={drawing} fits={fits} />;
 }
 
-/** The work is in a repo, so they only turn in its link. */
-function RepoLink({ initial, readOnly, onChange }: { initial: string; readOnly: boolean; onChange: (link: string) => void }) {
+/** The work is on GitHub, so they only turn in the link to its pull request. */
+function PullLink({ initial, turnedIn, readOnly, onChange }: { initial: string; /** What they turned in before stays the way it is, also a link to a repo. */ turnedIn: boolean; readOnly: boolean; onChange: (link: string) => void }) {
   const [link, setLink] = useState(initial);
+  const problem = link.trim() && !(turnedIn && link === initial) ? unfinishedPull(link) : null;
   return (
     <div className="grid gap-2">
-      <Label htmlFor="repo">Link to your repo</Label>
+      <Label htmlFor="pull">Link to your pull request</Label>
       <Input
-        id="repo"
+        id="pull"
         type="url"
         inputMode="url"
-        placeholder="https://"
+        placeholder="https://github.com/you/your-repo/pull/1"
         value={link}
         maxLength={MAX_LINK_CHARS}
         readOnly={readOnly}
-        aria-describedby="repo-note"
+        aria-describedby="pull-note"
         onChange={(event) => {
           setLink(event.target.value);
           onChange(event.target.value);
         }}
       />
-      <p id="repo-note" className="text-sm text-muted-foreground">
-        {link.trim() ? (unfinishedLink(link) ?? "Check that your TA can open it.") : "Check that your TA can open it."} A few turns from your coding session go in this week&apos;s self-advocacy entry.
+      <p id="pull-note" className="text-sm text-muted-foreground">
+        {problem ?? "Each part gets a pull request of its own. Check that your TA can open it."} A few turns from your coding session go in this week&apos;s self-advocacy entry.
       </p>
     </div>
   );
@@ -307,7 +309,7 @@ export function Answer({ title, itemId, versionId, userId, updatedAt, mode, code
                 picking={mode === "work" && chat && <PickPreview chat={chat} chosen={chosen} fits={fits} onAdd={addPicked} onCancel={stopPicking} />}
               />
             ) : repo ? (
-              <RepoLink initial={body} readOnly={mode === "closed"} onChange={(link) => change({ body: link })} />
+              <PullLink initial={body} turnedIn={turnIn.turnedIn !== null} readOnly={mode === "closed"} onChange={(link) => change({ body: link })} />
             ) : (
               <div className="grid gap-2">
                 <Label htmlFor="answer">Your answer</Label>

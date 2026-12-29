@@ -33,6 +33,7 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
     if (result.reason === "not-theirs") return errorResponse(401, "unauthenticated", "Someone else is signed in now, so this wasn't saved. Reload the page.");
     if (result.reason === "missing") return nothingHere();
     if (result.reason === "wrong-kind") return errorResponse(422, "validation", OUT_OF_DATE);
+    if (result.reason === "not-a-pull") return errorResponse(422, "validation", result.message);
     if (result.reason === "closed") return errorResponse(403, "forbidden", "This is turned in and past due, so it can't change anymore.");
     return errorResponse(409, "conflict", "You changed this somewhere else, maybe in another tab.");
   });
