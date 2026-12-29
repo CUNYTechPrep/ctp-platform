@@ -28,6 +28,9 @@ const SECRETS: [RegExp, string][] = [
   [/(?<=[ \t]|\\\n)(-[a-zA-Z]{0,8}[uU]|--(?:proxy-)?user(?=[ \t=]))([ \t]*(?:=[ \t]*)?)(?:"[^"\n:]*:[^"\n]*"|'[^'\n:]*:[^'\n]*'|[^\s"':]{0,200}:(?=\S)(?:"[^"\n]*"|'[^'\n]*'|[^\s"'])*|[^\s"':]{1,200}:)/g, `$1$2${HIDDEN}`],
   // The same where the pasted part starts at the option, or it's in a code span. There a line can also be one removed from a file: "-ul:hover {".
   [/(?<=^|[`"'(])(-[a-zA-Z]{0,8}[uU](?=[ \t="'])|-u(?!l[:. ])|--(?:proxy-)?user(?=[ \t=]))([ \t]*(?:=[ \t]*)?)(?:"[^"\n:]*:[^"\n]*"|'[^'\n:]*:[^'\n]*'|[^\s"'`:]{0,200}:(?=[^\s`])(?:"[^"\n]*"|'[^'\n]*'|[^\s"'`])*|(?<=[ \t=])[^\s"'`:]{1,200}:(?=`|[ \t]*$))/gm, `$1$2${HIDDEN}`],
+  // "TOKEN=abc, and the password is:" with the value on the next line. Before the rule for a whole line, which takes the words that give it away.
+  // A next line with a name of its own waits for the rules below.
+  [/((?:(?:api|access|secret|private|auth|client|signing|encryption)[ _-]?key|secret|token|passw(?:or)?d|passcode|credentials?|connection[ _-]?string)["']?[ \t]*(?::|={1,3}>?|\bis\b(?:[ \t]*:)?)[ \t]*\r?\n\s*)(?!(?:You|Agent): |(?:(?:export|set|env|arg)[ \t]+)?[\w-]+["']?[ \t]*[:=])(?:\[hidden\](?![\w.~+/=!@#$%^&*-])|"[^"\n]*"|'[^'\n]*'|[^\s,;]+)/gi, `$1${HIDDEN}`],
   // Lines of an .env file, also in a diff or a quote, or with a line number in front.
   [/^([ \t]*(?:\d{1,6}[ \t:|→>$+-]+|[+>$|-][ \t+>$|-]*)?(?:(?:export|set|ENV|ARG)[ \t]+)?[A-Z][A-Z0-9_]{2,}[ \t]*=[ \t]*)\S.*$/gm, `$1${HIDDEN}`],
   // OPENAI_KEY: or DB_PASS= anywhere in a line. The first look finds the word, so a long name is only read once.

@@ -79,6 +79,12 @@ describe("hideSecrets", () => {
     for (const text of ["Agent: Let me look at the token:\n\nYou: No, stop.", "You: this is the password is\n\nAgent: Thanks."]) expect(hideSecrets(text)).toBe(text);
   });
 
+  it("hides a value on the next line, also after a line of an .env file", () => {
+    for (const end of ["the token is", "the password is:", "and the api key:"]) expect(hideSecrets(`API_TOKEN=${long(9)}, ${end}\n${long(8)} works`)).toBe("API_TOKEN=[hidden]\n[hidden] works");
+    expect(hideSecrets(`API_TOKEN=${long(9)}, the token is\nDB_PASS=one two`)).toBe("API_TOKEN=[hidden]\nDB_PASS=[hidden]");
+    expect(hideSecrets("the token is\nOPENAI_KEY: hunter2")).not.toContain("hunter2");
+  });
+
   it("reads a big file in one go", () => {
     const long = 200_000;
     const start = performance.now();
