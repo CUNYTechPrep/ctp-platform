@@ -23,6 +23,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     const { openedBy, expected, pitch } = body.data;
     if (openedBy !== userId) return otherPerson();
     const who = { place, userId, itemId };
-    return pageAnswer(pitch === null ? await withdrawPitch(db, who, expected!, new Date()) : await savePitch(db, who, pitch, expected, new Date()));
+    const now = () => new Date();
+    return pageAnswer(pitch === null ? await withdrawPitch(db, who, expected!, now) : await savePitch(db, who, pitch, expected, now));
   });
 }

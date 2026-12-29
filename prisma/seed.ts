@@ -771,21 +771,25 @@ async function seedProjects(maya: string, madeUp: string[]): Promise<void> {
   if (mayaId && idea?.versions[0]) await db.submission.createMany({ data: { itemId: idea.id, userId: mayaId, versionId: idea.versions[0].id, status: "SUBMITTED", submittedAt: at, body: "My aunt runs a small repair shop and writes every job on paper. When someone calls to ask if their toaster is done, she looks through a whole box of notes." }, skipDuplicates: true });
 
   const others = members.filter(({ githubLogin }) => githubLogin !== maya).map(({ userId }) => userId!);
-  if ((await db.projectPitch.count({ where: { itemId } })) + (await db.projectVote.count({ where: { itemId } })) > 0) return;
-  const writers = others.slice(0, SEED_PITCHES.length);
-  const pitches = await Promise.all(writers.map((userId, index) => db.projectPitch.create({ data: { itemId, userId, ...SEED_PITCHES[index]! }, select: { id: true } })));
-  const choices = await db.projectChoice.findMany({ where: { sectionId: friday.id }, orderBy: { position: "asc" }, select: { id: true } });
-  const vote = { teammates: "", second: {} };
-  const votes = [
-    { ...vote, userId: others[0], firstChoiceId: choices[0]?.id, reason: "", work: ["FRONT_END" as const], credit: "NO" as const },
-    { ...vote, userId: others[2], firstPitchId: pitches[0]?.id, second: { secondChoiceId: choices[1]?.id }, reason: "I see the same thing at my job every week.", work: ["BACK_END" as const], credit: "YES" as const },
-    { ...vote, userId: others[3], firstChoiceId: choices[0]?.id, second: { secondPitchId: pitches[0]?.id }, reason: "I want to work on something people use already.", teammates: "Someone who has done a database before", work: ["FRONT_END" as const, "AI" as const], credit: "NOT_SURE" as const },
-    // Class credit needs a project, so the page with everyone's picks points this one out.
-    { ...vote, userId: others[4], firstPrep: true, second: { secondChoiceId: choices[0]?.id }, reason: "I have three interviews in March.", work: [], credit: "YES" as const },
-    { ...vote, userId: others[5], firstChoiceId: choices[1]?.id, second: { secondPrep: true }, reason: "My block has two of these gardens.", work: ["FRONT_END" as const], credit: "NO" as const },
-  ].flatMap(({ userId, second, ...rest }) => (userId ? [{ itemId, userId, ...rest, ...second }] : []));
-  await db.projectVote.createMany({ data: votes });
-  await db.submission.createMany({ data: [...new Set([...writers, ...votes.map(({ userId }) => userId)])].map(turnedIn), skipDuplicates: true });
+  // All of it or none, so a seed that stopped in between starts again here.
+  await db.$transaction(async (tx) => {
+    if ((await tx.projectPitch.count({ where: { itemId } })) + (await tx.projectVote.count({ where: { itemId } })) > 0) return;
+    const writers = others.slice(0, SEED_PITCHES.length);
+    const pitches: { id: string }[] = [];
+    for (const [index, userId] of writers.entries()) pitches.push(await tx.projectPitch.create({ data: { itemId, userId, ...SEED_PITCHES[index]! }, select: { id: true } }));
+    const choices = await tx.projectChoice.findMany({ where: { sectionId: friday.id }, orderBy: { position: "asc" }, select: { id: true } });
+    const vote = { teammates: "", second: {} };
+    const votes = [
+      { ...vote, userId: others[0], firstChoiceId: choices[0]?.id, reason: "", work: ["FRONT_END" as const], credit: "NO" as const },
+      { ...vote, userId: others[2], firstPitchId: pitches[0]?.id, second: { secondChoiceId: choices[1]?.id }, reason: "I see the same thing at my job every week.", work: ["BACK_END" as const], credit: "YES" as const },
+      { ...vote, userId: others[3], firstChoiceId: choices[0]?.id, second: { secondPitchId: pitches[0]?.id }, reason: "I want to work on something people use already.", teammates: "Someone who has done a database before", work: ["FRONT_END" as const, "AI" as const], credit: "NOT_SURE" as const },
+      // Class credit needs a project, so the page with everyone's picks points this one out.
+      { ...vote, userId: others[4], firstPrep: true, second: { secondChoiceId: choices[0]?.id }, reason: "I have three interviews in March.", work: [], credit: "YES" as const },
+      { ...vote, userId: others[5], firstChoiceId: choices[1]?.id, second: { secondPrep: true }, reason: "My block has two of these gardens.", work: ["FRONT_END" as const], credit: "NO" as const },
+    ].flatMap(({ userId, second, ...rest }) => (userId ? [{ itemId, userId, ...rest, ...second }] : []));
+    await tx.projectVote.createMany({ data: votes });
+    await tx.submission.createMany({ data: [...new Set([...writers, ...votes.map(({ userId }) => userId)])].map(turnedIn), skipDuplicates: true });
+  });
 }
 
 /** Made-up counts for the voice part of the Homework AI page. Always in the last days, so there's something to see. */

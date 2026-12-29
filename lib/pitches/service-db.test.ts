@@ -18,6 +18,7 @@ import { loadReviewedWork, loadSectionGrid } from "../homework/review";
 import { changeList, loadProjects } from "./list";
 import { loadPicks } from "./picks";
 import { PREP, type ListChange, type Picked, type PitchInput, type VoteInput } from "./rules";
+import { lockSection } from "./on-the-list";
 import { loadPitchPage, savePitch, saveVote, withdrawPitch } from "./service";
 
 const url = process.env.DATABASE_URL;
@@ -175,6 +176,38 @@ describe("two saves", () => {
     expect(await saveVote(db, await who("Ana"), { ...both, credit: "YES" }, null, now)).toMatchObject({ ok: false, status: 409 });
   });
 
+  it("goes by the time when it's their turn", async () => {
+    let time = at(3);
+    const mine = await who("Ana");
+    // Someone changes the list, and pitches close while this one waits.
+    const { late } = await db.$transaction(async (tx) => {
+      await lockSection(tx, sections.friday!);
+      const late = savePitch(db, mine, words("Waited"), null, () => time);
+      await new Promise((done) => setTimeout(done, 200));
+      time = at(4);
+      return { late };
+    });
+    expect(await late).toMatchObject({ ok: false, status: 409, message: expect.stringMatching(/^Pitches are closed/) });
+    expect(await status("Ana")).toBeNull();
+  });
+
+  it("saves and shows nothing for someone who left the section, or whose account is gone", async () => {
+    await pitch("Bo");
+    const mine = await who("Ana");
+    const all = async () => [await savePitch(db, mine, words("Late"), null, now), await saveVote(db, mine, ballot(await line("Alpha"), await line("Beta")), null, now), await withdrawPitch(db, mine, now.toISOString(), now)];
+    const nothing = { ok: false, status: 404, message: "There's no homework here." };
+    await db.sectionMember.updateMany({ where: { userId: ids.Ana! }, data: { sectionId: sections.tuesday! } });
+    expect(await all()).toEqual([nothing, nothing, nothing]);
+    await db.sectionMember.updateMany({ where: { userId: ids.Ana! }, data: { sectionId: sections.friday! } });
+    await db.cohortMembership.updateMany({ where: { userId: ids.Ana! }, data: { droppedAt: now } });
+    expect(await all()).toEqual([nothing, nothing, nothing]);
+    await db.cohortMembership.updateMany({ where: { userId: ids.Ana! }, data: { droppedAt: null } });
+    await db.user.update({ where: { id: ids.Ana! }, data: { status: "CLOSED" } });
+    expect(await all()).toEqual([nothing, nothing, nothing]);
+    await db.user.update({ where: { id: ids.Ana! }, data: { status: "ACTIVE" } });
+    expect([await db.projectPitch.count({ where: { userId: ids.Ana! } }), await db.projectVote.count({ where: { userId: ids.Ana! } }), await status("Ana")]).toEqual([0, 0, null]);
+  });
+
   it("keeps one pitch when two are sent at once", async () => {
     const mine = await who("Ana");
     const results = await Promise.all(["One", "Two"].map((title) => savePitch(db, mine, words(title), null, now)));
@@ -284,15 +317,17 @@ describe("who sees what", () => {
     for (const name of ["Other", "Data"]) expect(await projects(name), name).toBeNull();
     expect((await projects("Teacher"))!.lines[0]).toMatchObject({ title: "Alpha", pickedBy: [{ name: `Bo ${RUN}`, rank: 2, away: false }] });
 
-    const work = async (name: string, of: string) => {
+    const work = async (name: string, of: string, when = now) => {
       const { id } = await db.submission.findUniqueOrThrow({ where: { itemId_userId: { itemId: items["project-pitches"]!, userId: ids[of]! } }, select: { id: true } });
-      return loadReviewedWork(db, await viewer(name), id, now);
+      return loadReviewedWork(db, await viewer(name), id, when);
     };
     expect(await work("Ta", "Ana")).toMatchObject({ pitch: { title: "Ana's idea" }, picksHref: null });
     const voted = await work("Ta", "Bo");
     expect(voted).toMatchObject({ pitch: null, picksHref: null });
     expect(JSON.stringify(voted)).not.toContain("secret");
     expect(await work("Teacher", "Bo")).toMatchObject({ picksHref: `/teaching/projects/picks/${sections.friday}` });
+    // That page closes for them with the semester, and what fellows turned in doesn't.
+    expect(await work("Teacher", "Bo", new Date("2095-12-01T12:00:00Z"))).toMatchObject({ kind: "PITCH", picksHref: null });
     expect(await work("Cy", "Ana")).toBeNull();
   });
 
@@ -423,9 +458,24 @@ describe("importing it", () => {
       const result = await importProblems(db, [problem]);
       return result.ok ? "saved" : result.errors[0];
     };
-    expect(await refused({ ...named("project-pitches"), startsFrom: "nowhere" })).toMatch(/no WRITING item with that name/);
-    expect(await refused({ ...named("project-pitches"), startsFrom: "project-pitches" })).toMatch(/no WRITING item with that name/);
+    for (const startsFrom of ["nowhere", "project-pitches"]) expect(await refused({ ...named("project-pitches"), slug: "again", position: 9, startsFrom })).toMatch(/no WRITING item with that name/);
+    // It's out, so what fellows start with stays the same.
+    for (const startsFrom of ["nowhere", null]) expect(await refused({ ...named("project-pitches"), startsFrom })).toMatch(/^project-pitches is already out/);
     expect(await refused({ ...named("project-pitches"), slug: "again", position: 9 })).toMatch(/both PITCH items/);
     expect(await db.homeworkItem.findUniqueOrThrow({ where: { id: items["project-pitches"]! }, select: { startsFromId: true } })).toEqual({ startsFromId: items["your-idea"] });
+  });
+
+  it("checks what isn't out yet again when only one of the two changes", async () => {
+    const idea: ParsedProblem = { ...named("your-idea"), slug: "data-idea", track: "DATA_SCIENCE" };
+    const pitches: ParsedProblem = { ...named("project-pitches"), slug: "data-pitches", track: "DATA_SCIENCE", startsFrom: "data-idea" };
+    expect(await importProblems(db, [idea, pitches])).toMatchObject({ ok: true });
+    expect(await importProblems(db, [{ ...idea, track: "WEB_DEV", position: 9 }])).toEqual({ ok: false, errors: ["data-pitches starts from data-idea, which has to stay WRITING in the same track."] });
+
+    // Dates that were set for the votes go with them, or the writing would be due then.
+    const { id } = await db.homeworkItem.findFirstOrThrow({ where: { cohortId: COHORT, slug: "data-pitches" }, select: { id: true } });
+    await db.projectDates.create({ data: { itemId: id, sectionId: sections.data!, pitchesDueAt: at(4), votesDueAt: at(6) } });
+    expect(await importProblems(db, [{ ...idea, slug: "data-pitches", position: pitches.position }])).toMatchObject({ ok: true });
+    expect(await db.homeworkItem.findUniqueOrThrow({ where: { id }, select: { kind: true, startsFromId: true, projectDates: { select: { itemId: true } } } })).toEqual({ kind: "WRITING", startsFromId: null, projectDates: [] });
+    await db.homeworkItem.deleteMany({ where: { cohortId: COHORT, track: "DATA_SCIENCE" } });
   });
 });

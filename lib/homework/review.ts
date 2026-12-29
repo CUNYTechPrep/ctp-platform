@@ -1,5 +1,6 @@
 // What a TA or an instructor reads: a section's grid, and one fellow's work.
 
+import { loadManager, managesTeams } from "../admin/managers";
 import type { Db } from "../auth/store";
 import type { EntryFeedback } from "../badges/evidence";
 import { feedbackOn } from "../badges/feedback";
@@ -179,6 +180,8 @@ export async function loadReviewedWork(db: Db, viewer: HomeworkViewer, submissio
   const due = section ? dueOf({ ...item, closings: item.closings.filter(({ sectionId }) => sectionId === section.id), projectDates: item.projectDates.filter(({ sectionId }) => sectionId === section.id) }, section.classSessions) : null;
   const own = viewer.userId === submission.userId;
   const mayAnswer = canAnswerFor(viewer, about(item.sectionId));
+  // The same check as on that page (loadPicks), which ends with the semester.
+  const manager = item.kind === "PITCH" && !own && section ? await loadManager(db, viewer.userId, now) : null;
   return {
     own,
     versionId: submission.versionId,
@@ -195,7 +198,7 @@ export async function loadReviewedWork(db: Db, viewer: HomeworkViewer, submissio
     sectionSlug: section?.slug ?? null,
     current: item.semesterId === viewer.places[0]?.semesterId,
     pitch: item.kind === "PITCH" ? await db.projectPitch.findFirst({ where: { itemId: submission.itemId, userId: submission.userId, live: true }, select: { title: true, problem: true, audience: true, canDo: true, solo: true, lookingFor: true } }) : null,
-    picksHref: item.kind === "PITCH" && !own && section && canPublish(viewer, item) ? `/teaching/projects/picks/${section.id}` : null,
+    picksHref: section && manager && managesTeams(manager, section) && canPublish(viewer, item) ? `/teaching/projects/picks/${section.id}` : null,
     drawn: item.diagrams !== "NONE",
     body: work.body,
     claims: work.claims,

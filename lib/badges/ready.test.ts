@@ -55,6 +55,9 @@ it("counts a class's homework like a fellow's own weeks", () => {
   const [first, second] = countWeeks([item(1, "CODE", "turned-in-late"), item(1, "CODE", "excuse-asked"), item(1, "ENTRY", "excused"), item(2, "CODE", "not-started")], day(2));
   expect(first).toMatchObject({ week: 1, homework: { of: 2, done: 1, late: 1, missing: 1 }, entry: { state: "excused", missing: 0 } });
   expect(second).toMatchObject({ week: 2, homework: { state: "open", missing: 0 }, entry: null });
+  // A vote that's still open isn't missing, also after the class.
+  const vote = { ...item(1, "CODE", "not-started"), ownDue: day(2, 48) };
+  expect([day(2), day(3)].map((now) => countWeeks([item(1, "CODE", "turned-in"), vote], now)[0]!.homework!.missing)).toEqual([0, 1]);
 });
 
 it("needs every class of the last sprint, attended or excused", () => {

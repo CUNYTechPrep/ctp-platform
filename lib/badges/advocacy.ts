@@ -79,7 +79,7 @@ export async function loadStandings(db: Db, manager: Manager, now: Date, review 
             const due = dueOf(item, classSessions);
             const progress = progressOf({ submission: workOn(item.id), excuse: asked.get(key({ itemId: item.id, userId })), due, now });
             // A quiz can be over before the rest of its week is due.
-            return { kind: item.kind, week: item.week, due: dueAt(classSessions, item.week), progress, open: due === null || due > now || isSettled(progress) };
+            return { kind: item.kind, week: item.week, due: dueAt(classSessions, item.week), ownDue: item.projectDates[0]?.votesDueAt, progress, open: due === null || due > now || isSettled(progress) };
           });
         const weeks = all.filter(({ kind }) => kind === "ENTRY").map(({ week, due, progress }) => ({ week, due, progress }));
         const [badge] = user!.badges;

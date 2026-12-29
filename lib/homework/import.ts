@@ -72,12 +72,12 @@ export async function importProblems(db: Db, problems: ParsedProblem[], now = ne
         const hash = contentHash(problem);
         const existing = await tx.homeworkItem.findUnique({
           where: { semesterId_slug: { semesterId: semester.id, slug: problem.slug } },
-          include: { opensAfter: { select: { slug: true } }, versions: { orderBy: { number: "desc" }, select: { id: true, number: true, contentHash: true, publishedAt: true } } },
+          include: { opensAfter: { select: { slug: true } }, startsFrom: { select: { slug: true } }, versions: { orderBy: { number: "desc" }, select: { id: true, number: true, contentHash: true, publishedAt: true } } },
         });
         // Out in one section is enough: from then on it has to stay the same homework for everyone.
         const published = existing !== null && (existing.versions.some(({ publishedAt }) => publishedAt !== null) || (await loadOutPerSection(tx, existing.id, now)).some(({ out }) => out !== null));
-        if (existing && published && (existing.week !== problem.week || existing.position !== problem.position || existing.kind !== problem.kind || existing.diagrams !== problem.diagrams || existing.sectionId !== sectionId || existing.track !== track || existing.quiz !== problem.quiz || existing.interviewPrep !== problem.interviewPrep || (existing.opensAfter?.slug ?? null) !== problem.opensAfter)) {
-          throw new ImportRefused(`${problem.slug} is already out in week ${existing.week}, position ${existing.position}. An import can change its text, but not its place, kind, section, track, what it's drawn with, what it opens after, whether it's a quiz or who gets it.`);
+        if (existing && published && (existing.week !== problem.week || existing.position !== problem.position || existing.kind !== problem.kind || existing.diagrams !== problem.diagrams || existing.sectionId !== sectionId || existing.track !== track || existing.quiz !== problem.quiz || existing.interviewPrep !== problem.interviewPrep || (existing.opensAfter?.slug ?? null) !== problem.opensAfter || (existing.startsFrom?.slug ?? null) !== problem.startsFrom)) {
+          throw new ImportRefused(`${problem.slug} is already out in week ${existing.week}, position ${existing.position}. An import can change its text, but not its place, kind, section, track, what it's drawn with, what it opens after or starts from, whether it's a quiz or who gets it.`);
         }
         const latest = existing?.versions[0];
         if (latest?.contentHash === hash) {
@@ -91,10 +91,12 @@ export async function importProblems(db: Db, problems: ParsedProblem[], now = ne
 
         const settings = { diagrams: problem.diagrams, hintsOn: problem.hintsOn, interviewerOn: problem.interview !== null };
         // What fellows see now changes when an instructor publishes, and not before.
-        const place = { week: problem.week, position: problem.position, kind: problem.kind, sectionId, track, sheetHeading: problem.sheetHeading, interviewPrep: problem.interviewPrep, quiz: problem.quiz, ...(published ? {} : settings) };
+        const place = { week: problem.week, position: problem.position, kind: problem.kind, sectionId, track, sheetHeading: problem.sheetHeading, interviewPrep: problem.interviewPrep, quiz: problem.quiz, ...(problem.kind === "PITCH" ? {} : { startsFromId: null }), ...(published ? {} : settings) };
         const item = existing
           ? await tx.homeworkItem.update({ where: { id: existing.id }, data: place })
           : await tx.homeworkItem.create({ data: { cohortId: semester.cohortId, semesterId: semester.id, slug: problem.slug, ...place } });
+        // Only project pitches have dates of their own, and what they turn into would be due then.
+        if (existing?.kind === "PITCH" && problem.kind !== "PITCH") await tx.projectDates.deleteMany({ where: { itemId: item.id } });
         placed.push({ id: item.id, semesterId: semester.id, sectionId, track, problem });
 
         const number = (latest?.number ?? 0) + 1;
@@ -155,6 +157,11 @@ export async function importProblems(db: Db, problems: ParsedProblem[], now = ne
       for (const { opensAfter: first, ...second } of pairs) {
         const wrong = pairProblem(first!, second);
         if (wrong) throw new ImportRefused(`${second.slug} opens after ${first!.slug}, ${wrong}`);
+      }
+      // The same for what a pitch starts from.
+      const starts = await tx.homeworkItem.findMany({ where: { semesterId: { in: [...semesters.values()].map(({ id }) => id) }, startsFromId: { not: null } }, select: { slug: true, track: true, startsFrom: { select: { slug: true, kind: true, track: true } } } });
+      for (const { slug, track, startsFrom } of starts) {
+        if (startsFrom!.kind !== "WRITING" || startsFrom!.track !== track) throw new ImportRefused(`${slug} starts from ${startsFrom!.slug}, which has to stay WRITING in the same track.`);
       }
       return out;
     }, LONG_WRITE);

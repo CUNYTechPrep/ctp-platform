@@ -687,12 +687,14 @@ startsFrom: your-idea
 ```
 
 `startsFrom` is optional: the folder, without its number, of a `WRITING` item in the same track. What a fellow wrote there is in the box for the problem when they start a pitch.
+Once it's out, an import can't change it.
 There's no code, no hints and no interviewer. A track has one `PITCH` item a semester, because a section has one voting list.
 
 ### How it works
 
 - **Two dates for each section** (`project_dates`), from an instructor on `/teaching/projects`. Pitches close at the first. The item is due at the second, everywhere
-  (`dueOf`). Without a row, both are the start of the next class. The server checks them with every save, and nothing can be saved late
+  (`dueOf`). Without a row, both are the start of the next class. The server checks them with every save, by the time when it's that save's turn, and nothing can be saved late.
+  In **Weeks** and for the next level, a vote counts as missing from the second date on, and not from the class
 - **Turned in** with a pitch or a vote. The submission has no text, so **Who turned in what** treats it like any other item. Withdrawing a pitch without having voted takes that back
 - **A pitch is the first choice of whoever wrote it.** What's `first` in their vote comes after it, so it's their backup, and it moves up by itself when they withdraw (`ranked()`)
 - **The voting list** (`project_choices`) is the instructor's, one for each section, and empty until they fill it or copy another section's.
