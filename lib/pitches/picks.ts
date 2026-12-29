@@ -64,7 +64,8 @@ export async function loadPicks(db: Db, userId: string, sectionId: string, now: 
     };
   });
   const did = ({ pitched, vote }: PersonsPicks) => pitched || vote !== null;
-  people.sort((a, b) => creditOrder(a.vote?.credit ?? null) - creditOrder(b.vote?.credit ?? null) || Number(did(b)) - Number(did(a)) || a.name.localeCompare(b.name));
+  // Whoever did neither comes last, because there's nothing to go by yet.
+  people.sort((a, b) => Number(did(b)) - Number(did(a)) || creditOrder(a.vote?.credit ?? null) - creditOrder(b.vote?.credit ?? null) || a.name.localeCompare(b.name));
   const count = (key: Picked, rank: 0 | 1) => people.filter(({ picks }) => picks[rank]?.key === key).length;
   return {
     section: { id: section.id, name: section.name, slug: section.slug },

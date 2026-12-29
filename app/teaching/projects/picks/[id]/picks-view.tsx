@@ -33,7 +33,7 @@ export function PicksView({ page }: { page: PicksPage }) {
   // Whoever wants it most. A second choice is with the others, because they want a project first.
   const wantsPrep = ({ picks }: PersonsPicks) => picks[0]?.key === PREP.key;
   const groups = [
-    { id: "people", title: `Everyone else in ${section.name}`, people: people.filter((person) => !wantsPrep(person)) },
+    { id: "people", title: "A project first, or no pick yet", people: people.filter((person) => !wantsPrep(person)) },
     { id: "prep", title: PREP.title, people: people.filter(wantsPrep) },
   ];
   if (groups[1]!.people.length === 0) groups[0]!.title = `Everyone in ${section.name}`;

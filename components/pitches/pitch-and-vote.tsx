@@ -28,13 +28,20 @@ async function post(url: string, body: object): Promise<{ ok: boolean; page?: Pi
 
 const until = ({ until: at, open }: PitchPage["votes"], what: string) => (at === null ? `${what} close when your next class starts. It has no date yet.` : `${what} ${open ? "close" : "closed"} ${formatClassTime(new Date(at))}.`);
 
+/** Right under what was saved, and always there, so a screen reader hears it change. */
+const Said = ({ children }: { children: string | null }) => (
+  <p role="status" className={children ? "font-medium" : "sr-only"}>
+    {children}
+  </p>
+);
+
 /** The whole of a PITCH item: pitch, read what others pitched, and vote. */
 export function PitchAndVote({ itemId, userId, first, excuse, looking = false }: { itemId: string; userId: string; first: PitchPage; excuse: Excuse | null; /** A TA or an instructor, who has nothing of their own here. */ looking?: boolean }) {
   const router = useRouter();
   const [page, setPage] = useState(first);
   /** A new form after a withdrawal. A save keeps the one they're in. */
   const [round, setRound] = useState(0);
-  const [said, setSaid] = useState<string | null>(null);
+  const [said, setSaid] = useState<{ about: "pitch" | "vote"; text: string } | null>(null);
   const [notWithdrawn, setNotWithdrawn] = useState<string | null>(null);
   const [writing, setWriting] = useState(first.own !== null || first.start !== null);
   const { pitches, votes, own, vote, others, lines, prepAbout, start } = page;
@@ -49,7 +56,7 @@ export function PitchAndVote({ itemId, userId, first, excuse, looking = false }:
     if (!answer) return { message: NO_ANSWER };
     if (answer.ok && answer.page) {
       setPage(answer.page);
-      setSaid(done);
+      setSaid({ about: what, text: done });
       router.refresh();
       return null;
     }
@@ -94,9 +101,6 @@ export function PitchAndVote({ itemId, userId, first, excuse, looking = false }:
           </p>
         )}
         {!looking && !turnedIn && !votes.open && <p>Pitches and votes are closed, and you have neither. Talk to your TA or instructor.</p>}
-        <p role="status" className={said ? "font-medium" : "sr-only"}>
-          {said}
-        </p>
       </section>
 
       {!looking && (own || pitches.open || pitchedWhenOpened) && (
@@ -115,6 +119,7 @@ export function PitchAndVote({ itemId, userId, first, excuse, looking = false }:
                   Write a pitch
                 </Button>
               )}
+              <Said>{said?.about === "pitch" ? said.text : null}</Said>
               {own && pitches.open && (
                 <div className="grid justify-items-start gap-2">
                   <AskFirst
@@ -175,7 +180,10 @@ export function PitchAndVote({ itemId, userId, first, excuse, looking = false }:
           </h2>
           <WhoSeesIt>Only you, your instructors and your track&apos;s staff see your vote. Other fellows and your TA don&apos;t.</WhoSeesIt>
           {votes.open || votedWhenOpened ? (
-            <VoteForm vote={vote} options={options} hasPitch={own !== null} closed={!votes.open} onSave={saveVote} />
+            <>
+              <VoteForm vote={vote} options={options} hasPitch={own !== null} closed={!votes.open} onSave={saveVote} />
+              <Said>{said?.about === "vote" ? said.text : null}</Said>
+            </>
           ) : vote && (
             <dl className="grid gap-3 text-sm [&_dd]:break-words [&_dt]:font-medium">
               <div>

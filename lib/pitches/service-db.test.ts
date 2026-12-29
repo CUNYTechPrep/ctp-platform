@@ -296,12 +296,12 @@ describe("who sees what", () => {
     expect(await work("Cy", "Ana")).toBeNull();
   });
 
-  it("puts whoever needs class credit first", async () => {
+  it("puts whoever needs class credit first, and whoever did nothing last", async () => {
     const [alpha, beta] = [await line("Alpha"), await line("Beta")];
     await vote("Ana", alpha, beta, { credit: "NO" });
     await vote("Bo", alpha, beta, { credit: "NOT_SURE" });
     await vote("Dee", alpha, beta, { credit: "YES" });
-    expect((await picks()).people.map(({ userId }) => userId)).toEqual(["Dee", "Bo", "Cy", "Ana"].map((name) => ids[name]));
+    expect((await picks()).people.map(({ userId }) => userId)).toEqual(["Dee", "Bo", "Ana", "Cy"].map((name) => ids[name]));
   });
 
   it("writes in the audit log that a list or a date changed, and nothing anyone wrote", async () => {
