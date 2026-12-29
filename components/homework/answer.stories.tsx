@@ -841,7 +841,8 @@ export const InterviewerHearsTheTests: Story = {
       await userEvent.click(canvas.getByRole("button", { name: "Send" }));
       await waitFor(() => expect(canvas.getAllByText("What does the first test check?")).toHaveLength(count));
     };
-    await expect(canvas.getByText(/with which tests pass/)).toBeVisible();
+    await userEvent.click(canvas.getByText("More about this chat"));
+    await expect(canvas.getByText(/Claude also gets which tests pass/)).toBeVisible();
     await say("Where do I start?", 1);
     await userEvent.click(canvas.getByRole("button", { name: "Run tests" }));
     await waitFor(() => expect(canvas.getByText(/of \d+ tests pass/)).toBeVisible());

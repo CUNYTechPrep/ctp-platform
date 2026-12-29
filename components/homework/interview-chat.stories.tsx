@@ -185,8 +185,8 @@ export const FirstMessageFails: Story = {
     await waitFor(() => expect(canvas.getByRole("alert")).toHaveTextContent("can't answer right now"));
     await waitFor(() => expect(canvas.getByRole("log").scrollTop).toBe(0));
     // Where their words go is said before they send any.
-    const [note, send] = [canvas.getByText(/go to Claude the way you wrote them/), canvas.getByRole("button", { name: "Send" })];
-    await expect(note.compareDocumentPosition(send) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    await expect(canvas.getByText(/^Claude gets your messages and your work\./)).toBeVisible();
+    await expect(canvas.getByLabelText("Your message")).toHaveAccessibleDescription(/^Claude gets your messages and your work\./);
   },
 };
 
@@ -197,6 +197,10 @@ export const BeforeTheFirstMessage: Story = {
     const canvas = within(canvasElement);
     await expect(canvas.getByText(/A party app prints name tags/)).toBeVisible();
     await expect(canvas.getByRole("log").scrollTop).toBe(0);
+    // The notes that can wait are folded.
+    await expect(canvas.getByText(/it has no bearing on the FE ladder/)).not.toBeVisible();
+    await userEvent.click(canvas.getByText("More about this chat"));
+    await expect(canvas.getByText(/it has no bearing on the FE ladder/)).toBeVisible();
     await expect(canvas.queryByRole("button", { name: "Back to the problem" })).toBeNull();
   },
 };
@@ -230,8 +234,8 @@ export const OnAPhone: Story = {
     post.mockResolvedValue({ status: 200, data: { interview: { ...fresh, sent: 1 }, said: lines.slice(0, 2) } });
     const canvas = within(canvasElement);
     const box = canvas.getByLabelText("Your message");
-    await expect(box).toHaveAccessibleDescription(/Enter starts a new line\. The Send button sends\.$/);
     await userEvent.type(box, "What if nobody{Enter}is coming?");
+    await expect(box).toHaveAccessibleDescription(/Enter starts a new line\. The Send button sends\.$/);
     await expect(box).toHaveValue("What if nobody\nis coming?");
     await expect(post).not.toHaveBeenCalled();
     await userEvent.click(canvas.getByRole("button", { name: "Send" }));
@@ -289,7 +293,8 @@ export const NotTheirs: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByText(/only in this browser/)).toBeVisible();
+    // There's nothing to clear yet, so it doesn't say to.
+    await expect(canvas.queryByText(/only in this browser/)).toBeNull();
     await expect(canvas.queryByText("What if nobody is coming?")).toBeNull();
     await expect(canvas.queryByRole("button", { name: "Clear this chat" })).toBeNull();
   },
