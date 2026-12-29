@@ -61,7 +61,7 @@ export function KeyForm({ replace }: { /** Puts it in place of the one of this b
     if (!/^https:\/\/\S+$/.test(using.address)) return "The address has to start with https://.";
     if (key.trim().length < 8) return "Paste the key.";
     if ([address, name, short, testModel].some((text) => text.includes(key.trim()))) return "The key is in one of the other boxes too. It only goes in the box for the key.";
-    if ([...headers, ...query].some((pair) => !pair.name.trim() || !pair.value.trim())) return "Fill in both boxes of each extra value, or remove it.";
+    if (!known && [...headers, ...query].some((pair) => !pair.name.trim() || !pair.value.trim())) return "Fill in both boxes of each extra value, or remove it.";
     return null;
   }
 

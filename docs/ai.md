@@ -402,7 +402,7 @@ that doesn't have it, those pages say that it isn't connected yet, and there's n
 - **A partner sees** the names of the fellows with a key and since when. How much was used is in whole millions, and only when at least five fellows had a key
   that month. Never what one fellow uses. Fellows read before they make a key that the partner may be able to read their prompts
 - **Admins** (`router.accounts`) have `/admin/tokens/partners`: approve an address, turn a backend on or off, set CTP's limits, and take a model away. They can't put in
-  a key. They can delete a backend only when it's off, or its owner isn't an EPL partner anymore.
+  a key. They can delete a backend only when it's off, its owner isn't an EPL partner anymore, or its deletion didn't finish.
   While one is off, its owner can't delete it or put in any key. After CTP set limits for one of theirs, a new one gets no models until an Admin set its limits too. Removing the partner's account deletes theirs
 - The audit log has every change as `partner_backend.…`, asked first and then what came of it. A ticket and a key are never in it
 - **Not there yet:** a team's own key for a partner's backend, and staff who bring a backend

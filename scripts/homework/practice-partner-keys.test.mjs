@@ -13,6 +13,7 @@ import { routerWith } from "../../lib/ai/create-router-key";
 import { loadOwnKeys } from "../../lib/ai/own-keys";
 import { loadStaffBackends } from "../../lib/ai/partner-backends-staff";
 import { loadPartnerModels } from "../../lib/ai/partner-models";
+import { linkKey } from "../../lib/ai/router-keys";
 import { createNodeClient } from "../../lib/db-node";
 import { practiceSettings } from "../local/practice.mjs";
 import { startPracticeRouter } from "./stand-in-router.mjs";
@@ -53,7 +54,7 @@ const admins = () => ({ router: routerWith(settings, "CLASSROOM_ROUTER_BACKENDS_
 const readAll = () => readBrought(admins().router, null);
 const readUse = () => readCodeUse(settings);
 const stop = () => stopLostKeys(db, { reader: admins().router, stopper: routerWith(settings, "CLASSROOM_ROUTER_PAUSE_TOKEN") }, staff);
-const make = (userId, backend, models) => createPartnerKey(db, { maker: routerWith(settings, "CLASSROOM_ROUTER_SCOPES_TOKEN"), stopper: routerWith(settings, "CLASSROOM_ROUTER_PAUSE_TOKEN"), readAll, readUse }, { userId, backend, name: "Project", models });
+const make = (userId, backend, models, using = db) => createPartnerKey(using, { maker: routerWith(settings, "CLASSROOM_ROUTER_SCOPES_TOKEN"), stopper: routerWith(settings, "CLASSROOM_ROUTER_PAUSE_TOKEN"), readAll, readUse }, { userId, backend, name: "Project", models });
 /** What the partner's browser does. */
 const upload = ({ upload, ticket }, more = {}, origin = "http://localhost:8787") => fetch(upload, { method: "POST", headers: { origin, authorization: `Bearer ${ticket}`, "content-type": "application/json" }, body: JSON.stringify({ format: "openai", address: "https://api.openai.com/v1", key: SECRET, ...more }) });
 async function connect({ ownerId = pat, offer = ["sample-small"], ...more } = {}) {
@@ -122,9 +123,14 @@ it("keeps one partner's backend from another partner", async () => {
   expect(await deleteBrought(db, owners(), { ownerId: quinn, short })).toMatchObject({ ok: false, status: 404 });
   expect(await askTicket(db, owners(), { ownerId: quinn, asked: { action: "replace", short } })).toMatchObject({ ok: false, status: 404 });
   expect(await askTicket(db, owners(), { ownerId: quinn, asked: { action: "create", short, name: "Mine" } })).toMatchObject({ ok: false, status: 409 });
+  // Both asked for the same short name before either had it.
+  const same = `s${RUN}`;
+  const [first, second] = [await askTicket(db, owners(), { ownerId: pat, asked: { action: "create", short: same, name: "First" } }), await askTicket(db, owners(), { ownerId: quinn, asked: { action: "create", short: same, name: "Second" } })];
+  expect([(await upload(first)).status, (await upload(second)).status]).toEqual([201, 409]);
 });
 
 it("waits for an Admin when the address is one we don't know", async () => {
+  const other = await connect();
   const short = await connect({ address: "https://llm.example.com/v1" });
   const status = async () => (await theirs()).backends.find((one) => one.short === short).status;
   const change = (asked) => changeByStaff(db, admins(), { actorId: staff, asked: { short, ...asked } });
@@ -139,7 +145,6 @@ it("waits for an Admin when the address is one we don't know", async () => {
 
   // Its owner can't bring it back another way: not by deleting it, with a new one, or with another key.
   expect(await deleteBrought(db, owners(), { ownerId: pat, short })).toMatchObject({ ok: false, status: 409 });
-  const other = (await theirs()).backends.find((one) => one.status === "ready").short;
   for (const asked of [{ action: "create", short: `n${RUN}`, name: "Again" }, { action: "replace", short }, { action: "replace", short: other }]) expect(await askTicket(db, owners(), { ownerId: pat, asked })).toMatchObject({ ok: false, status: 409 });
   expect(await change({ do: "delete", note: "Agreed with them" })).toEqual({ ok: true });
   expect(await askTicket(db, owners(), { ownerId: pat, asked: { action: "replace", short: other } })).toMatchObject({ ok: true });
@@ -186,6 +191,42 @@ it("gives a new backend no models until an Admin sets its limits, when another o
   expect(await change(late, { do: "state", on: true })).toEqual({ ok: true });
   expect(await pick(early)).toEqual({ ok: true });
   await db.auditLog.deleteMany({ where: { actorId: staff } });
+});
+
+it("also waits for limits that nobody wrote down what came of", async () => {
+  const [first, late] = [await connect({ ownerId: quinn }), await connect({ ownerId: quinn, offer: [] })];
+  const waits = async () => (await loadStaffBackends(db, await readAll())).backends.find((one) => one.short === late).waits;
+  const set = (all) => changeByStaff(db, admins(), { actorId: staff, asked: { do: "limits", short: first, all, key: null, note: "Because" } });
+  expect(await set(5_000)).toEqual({ ok: true });
+  // The second entry is written after the router did it, and that can fail.
+  await db.auditLog.deleteMany({ where: { actorId: staff, targetId: first, action: "partner_backend.changed" } });
+  expect(await waits()).toBe(true);
+  expect(await changeByOwner(db, owners(), { ownerId: quinn, short: late, offers: [{ name: "sample-small", model: "sample-small", limit: null }] })).toMatchObject({ ok: false, status: 409 });
+  // Until it's saved again.
+  expect(await set(null)).toEqual({ ok: true });
+  expect(await waits()).toBe(false);
+  await db.auditLog.deleteMany({ where: { actorId: staff } });
+});
+
+it("makes one key when two requests come at the same time", async () => {
+  const short = await connect();
+  const scope = `${short}/sample-small`;
+  // The other one is done between our two looks at which keys they have.
+  let other;
+  const keys = new Proxy(db.routerKey, { get: (target, name) => (name === "findMany" ? async (asked) => { other ??= await make(ana, short, [scope]); return target.findMany(asked); } : target[name]) });
+  const slow = new Proxy(db, { get: (target, name) => { if (name === "routerKey") return keys; const value = target[name]; return typeof value === "function" ? value.bind(target) : value; } });
+  expect(await make(ana, short, [scope], slow)).toMatchObject({ ok: false, status: 409 });
+  expect(other).toMatchObject({ ok: true });
+});
+
+it("never gives someone a key that was for a partner's backend, also after it was taken off its fellow", async () => {
+  const short = await connect();
+  expect(await make(ana, short, [`${short}/sample-small`])).toMatchObject({ ok: true });
+  const { routerId } = await db.backendKey.findFirstOrThrow({ where: { userId: ana, removedAt: null }, select: { routerId: true } });
+  const give = (userId) => linkKey(db, { actorId: staff, routerId, kind: "MODELS", userId });
+  expect(await give(ben)).toMatchObject({ ok: false, status: 409 });
+  expect(await give(null)).toMatchObject({ ok: true });
+  expect(await give(ben)).toMatchObject({ ok: false, status: 409 });
 });
 
 it("deletes every key of a partner whose account closes, also one that's off", async () => {

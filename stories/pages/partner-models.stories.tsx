@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, spyOn, userEvent, waitFor, within } from "storybook/test";
+import { expect, screen, spyOn, userEvent, waitFor, within } from "storybook/test";
 
 import { PartnerBackendsView } from "@/app/admin/tokens/partners/partner-backends-view";
 import { NewPartnerKey } from "@/app/me/keys/new/new-partner-key";
@@ -175,15 +175,22 @@ export const ForAdmins: Story = {
     await expect(bodyOf(fetcher.mock.calls[0])).toEqual({ do: "approve", short: "lab", host: "llm.example.com" });
   },
 };
-/** One that CTP turned off, and a new one that waits for limits. */
+/** One that CTP turned off, a new one that waits for limits, and one that wasn't deleted all the way. */
 export const OffAndWaiting: Story = {
   tags: ["!design-system"],
-  render: () => <PartnerBackendsView page={{ state: "ok", lost: 0, backends: [{ ...staff, status: "off" }, { ...staff, short: "lab", name: "Lab", status: "no_models", waits: true, keys: 0, models: [] }] }} />,
+  render: () => <PartnerBackendsView page={{ state: "ok", lost: 0, backends: [{ ...staff, status: "off" }, { ...staff, short: "lab", name: "Lab", status: "no_models", waits: true, limit: null, keyLimit: null, keys: 0, models: [] }, { ...staff, short: "old", name: "Old", status: "deleting", keys: 0, models: [] }] }} />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByRole("button", { name: "Delete Example partner" })).toBeEnabled();
     await expect(canvas.queryByRole("button", { name: "Delete Lab" })).toBeNull();
+    await expect(canvas.getByRole("button", { name: "Delete Old" })).toBeEnabled();
     await expect(canvas.getByText(/Set the limits here too/)).toBeVisible();
+    // No limit is an answer too.
+    await userEvent.click(canvas.getByRole("button", { name: "Set limits of Lab" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    await expect(dialog.getByRole("button", { name: "Save" })).toBeDisabled();
+    await userEvent.type(dialog.getByRole("textbox", { name: "Why?" }), "The other limit is enough");
+    await expect(dialog.getByRole("button", { name: "Save" })).toBeEnabled();
   },
 };
 /** Their owner left, so an Admin can delete it. */
