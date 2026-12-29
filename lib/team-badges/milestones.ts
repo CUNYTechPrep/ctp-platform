@@ -10,7 +10,10 @@ const FEATURE = "type: feature";
 export type RepoTeam = { id: string; repoUrl: string | null; repoLabels: readonly string[] };
 export type Feature = { number: number; title: string; url: string; assigneeIds: string[]; done: boolean };
 export type Plan = { url: string; features: Feature[]; /** The milestone has issues from before the app that the platform can't see yet. */ unseen: boolean };
-export type RepoWork = { plans: Map<number, Plan>; issues: { title: string; assigneeIds: string[]; week: number | null; closedAt: Date | null }[]; reviews: { reviewerId: string; pull: number; submittedAt: Date }[] };
+/** `opened` is null for one from before the platform kept it. */
+export type PlannedFeature = Omit<Feature, "assigneeIds"> & { week: number | null; opened: Date | null; closed: Date | null };
+export type TeamPull = { number: number; title: string; url: string; draft: boolean; reviewed: boolean; approved: boolean; closed: Date | null; merged: boolean };
+export type RepoWork = { url: string; plans: Map<number, Plan>; /** Everything planned, also without a week. */ features: PlannedFeature[]; /** The team's pull requests: with one of its labels in a repo that teams share, or else all of them. */ pulls: TeamPull[]; issues: { title: string; assigneeIds: string[]; week: number | null; closedAt: Date | null }[]; reviews: { reviewerId: string; pull: number; submittedAt: Date }[] };
 
 /** What the platform knows of the repo of each team. A team isn't in it when its repo doesn't have the app. `since` leaves out an earlier semester. */
 export async function loadRepoWork(db: Db, teams: readonly RepoTeam[], since: Date): Promise<Map<string, RepoWork>> {
@@ -23,17 +26,24 @@ export async function loadRepoWork(db: Db, teams: readonly RepoTeam[], since: Da
       if (!repo) return [];
       const weekOf = new Map(repo.milestones.map(({ number, week }) => [number, week]));
       const issues = repo.issues.filter(({ pull, notPlanned, closedAt }) => !pull && !notPlanned && (closedAt === null || closedAt >= since)).map((issue) => ({ ...issue, week: issue.milestone === null ? null : (weekOf.get(issue.milestone) ?? null) }));
-      const planned = issues.filter(({ labels }) => labels.includes(FEATURE) && (repoLabels.length === 0 || labels.some((label) => repoLabels.includes(label))));
+      const isOwn = (labels: string[]) => repoLabels.length === 0 || labels.some((label) => repoLabels.includes(label));
+      const planned = issues.filter(({ labels }) => labels.includes(FEATURE) && isOwn(labels));
+      const url = `https://github.com/${name}`;
+      const features = planned.map(({ number, title, week, openedAt, closedAt }) => ({ number, title, url: `${url}/issues/${number}`, done: closedAt !== null, week, opened: openedAt, closed: closedAt }));
+      const pulls = repo.issues.filter(({ pull, labels, closedAt }) => pull && isOwn(labels) && (closedAt === null || closedAt >= since)).map(({ number, title, draft, closedAt, mergeSha }) => {
+        const reviews = repo.reviews.filter((review) => review.pull === number);
+        return { number, title, url: `${url}/pull/${number}`, draft, reviewed: reviews.length > 0, approved: reviews.some(({ approved }) => approved), closed: closedAt, merged: mergeSha !== null };
+      });
       const plans = new Map<number, Plan>();
       for (const { number, week, issues: count } of [...repo.milestones].sort((a, b) => a.number - b.number)) {
         if (week === null) continue;
-        const features = planned.filter(({ milestone }) => milestone === number).map(({ number: issue, title, assigneeIds, closedAt }) => ({ number: issue, title, url: `https://github.com/${name}/issues/${issue}`, assigneeIds, done: closedAt !== null }));
+        const its = planned.filter(({ milestone }) => milestone === number).map(({ number: issue, title, assigneeIds, closedAt }) => ({ number: issue, title, url: `https://github.com/${name}/issues/${issue}`, assigneeIds, done: closedAt !== null }));
         const unseen = repo.issues.filter(({ milestone }) => milestone === number).length < count;
         // Two milestones for one week are one plan.
         const before = plans.get(week);
-        plans.set(week, before ? { ...before, features: [...before.features, ...features], unseen: before.unseen || unseen } : { url: `https://github.com/${name}/milestone/${number}`, features, unseen });
+        plans.set(week, before ? { ...before, features: [...before.features, ...its], unseen: before.unseen || unseen } : { url: `${url}/milestone/${number}`, features: its, unseen });
       }
-      return [[id, { plans, issues, reviews: repo.reviews }] as const];
+      return [[id, { url, plans, features, pulls, issues, reviews: repo.reviews }] as const];
     }),
   );
 }

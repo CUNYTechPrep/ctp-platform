@@ -3,10 +3,11 @@ import { expect, userEvent, waitFor, within } from "storybook/test";
 
 import { createFetchStub, jsonResponse } from "../../.storybook/mocks/fetch-stub";
 import { routerMock } from "../../.storybook/mocks/next-navigation";
-import { StandupView } from "../../app/me/team/standup/standup-view";
+import { OwnPlanView } from "../../app/me/team/plan/plan-view";
 import { Toaster } from "../../components/ui/sonner";
 import type { DashboardPages } from "../../lib/dashboard/pages";
 import type { TeamStandup } from "../../lib/standup/service";
+import type { OwnPlan } from "../../lib/team-plan/service";
 
 const put = createFetchStub(() => jsonResponse({ ok: true }));
 const sent = () => JSON.parse(String((put.spy.mock.calls as unknown as [string, RequestInit][])[0]![1].body));
@@ -28,11 +29,14 @@ const owls: TeamStandup = {
   ],
 };
 
+/** A team without the app on its repo still has its standup. */
+const withNotes = (standup: TeamStandup): OwnPlan => ({ id: standup.id, name: standup.name, cohort: standup.cohort, repo: true, plan: null, weeks: standup.weeks, week: standup.week, work: null, standup });
+
 const meta = {
   title: "Pages/Standup",
-  component: StandupView,
-  args: { frame: { publicId: "5b0c6f0e-3d1a-4c57-9a52-0f6a2d7e8b11", pages, current: "/me/team" }, teams: [owls] },
-  parameters: { pathname: "/me/team/standup" },
+  component: OwnPlanView,
+  args: { frame: { publicId: "5b0c6f0e-3d1a-4c57-9a52-0f6a2d7e8b11", pages, current: "/me/team" }, tab: "weeks", teams: [withNotes(owls)] },
+  parameters: { pathname: "/me/team/plan" },
   decorators: [
     (Story) => (
       <>
@@ -42,7 +46,7 @@ const meta = {
     ),
   ],
   beforeEach: put.install,
-} satisfies Meta<typeof StandupView>;
+} satisfies Meta<typeof OwnPlanView>;
 
 export default meta;
 type Story = StoryObj<typeof meta>;
@@ -83,7 +87,7 @@ export const StandsIn: Story = {
 
 /** The TPM has boxes for everyone. */
 export const Tpm: Story = {
-  args: { teams: [{ ...owls, tpm: { name: "Maya Okafor", you: true }, people: owls.people.map((person) => (person.you ? { ...person, note: null } : person)) }] },
+  args: { teams: [withNotes({ ...owls, tpm: { name: "Maya Okafor", you: true }, people: owls.people.map((person) => (person.you ? { ...person, note: null } : person)) })] },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getAllByRole("form")).toHaveLength(3);
@@ -93,8 +97,11 @@ export const Tpm: Story = {
 };
 
 export const NobodyIsTpm: Story = {
-  args: { teams: [{ ...owls, tpm: null }] },
+  args: { teams: [withNotes({ ...owls, tpm: null })] },
   play: async ({ canvasElement }) => expect(within(canvasElement).getByText(/Nobody is TPM this sprint, so anyone on the team can write these/)).toBeVisible(),
 };
 
-export const BeforeTheFirstClass: Story = { args: { teams: [{ ...owls, weeks: [], week: null, tpm: null }] } };
+export const BeforeTheWeeksClass: Story = {
+  args: { teams: [{ ...withNotes(owls), standup: null }] },
+  play: async ({ canvasElement }) => expect(within(canvasElement).getByText("You can write it down from an hour before class.")).toBeVisible(),
+};

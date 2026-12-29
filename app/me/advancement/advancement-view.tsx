@@ -81,7 +81,7 @@ export function AdvancementView({ frame, badges, userId, now: at, own: { section
         <AdvancementCard id="standups" title="Standup notes" who="You, your team, and the TAs, instructors and staff of your track">
           <StandupsBySprint sprints={standups} name="you" />
           <p>
-            Does something here not match? <Link href="/me/team/standup" className="text-link underline underline-offset-4">Write your own version</Link>. Both stay, and yours is first.
+            Does something here not match? <Link href="/me/team/plan?by=weeks" className="text-link underline underline-offset-4">Write your own version</Link>. Both stay, and yours is first.
           </p>
         </AdvancementCard>
       )}
