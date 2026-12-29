@@ -1,0 +1,223 @@
+"use client";
+
+import { CircleCheck } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+
+import { AskFirst } from "@/components/ctp/ask-first";
+import { WhoSeesIt } from "@/components/ctp/who-sees-it";
+import { ExcuseBox } from "@/components/homework/excuse-box";
+import { Button } from "@/components/ui/button";
+import type { Excuse } from "@/lib/homework/excuse-state";
+import { formatClassTime } from "@/lib/homework/weeks";
+import { CREDIT, WORK, type Picked, type PitchInput, type PitchPage, type VoteInput } from "@/lib/pitches/rules";
+
+import { PitchForm } from "./pitch-form";
+import { PitchList, PitchText } from "./pitch-text";
+import { VoteForm, type Option, type VoteRefused } from "./vote-form";
+
+const NO_ANSWER = "The platform can't be reached right now, so we can't tell if that was saved. Try again in a moment.";
+const TRY_AGAIN = "That didn't work. Try again in a moment.";
+
+async function post(url: string, body: object): Promise<{ ok: boolean; page?: PitchPage; message?: string; field?: string } | null> {
+  const response = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }).catch(() => null);
+  if (!response) return null;
+  const answer = (await response.json().catch(() => ({}))) as { page?: PitchPage; message?: string; field?: string };
+  return { ...answer, ok: response.ok };
+}
+
+const until = ({ until: at, open }: PitchPage["votes"], what: string) => (at === null ? `${what} close when your next class starts. It has no date yet.` : `${what} ${open ? "close" : "closed"} ${formatClassTime(new Date(at))}.`);
+
+/** The whole of a PITCH item: pitch, read what others pitched, and vote. */
+export function PitchAndVote({ itemId, userId, first, excuse, looking = false }: { itemId: string; userId: string; first: PitchPage; excuse: Excuse | null; /** A TA or an instructor, who has nothing of their own here. */ looking?: boolean }) {
+  const router = useRouter();
+  const [page, setPage] = useState(first);
+  /** A new form after a withdrawal. A save keeps the one they're in. */
+  const [round, setRound] = useState(0);
+  const [said, setSaid] = useState<string | null>(null);
+  const [notWithdrawn, setNotWithdrawn] = useState<string | null>(null);
+  const [writing, setWriting] = useState(first.own !== null || first.start !== null);
+  const { pitches, votes, own, vote, others, lines, start } = page;
+  const api = `/api/homework/items/${encodeURIComponent(itemId)}`;
+  const options: Option[] = [...others.map(({ id, title, by }) => ({ key: `pitch:${id}` as const, name: `${title}, by ${by}` })), ...lines.map(({ id, title }) => ({ key: `choice:${id}` as const, name: title }))];
+  const nameOf = (key: Picked | null) => options.find((option) => option.key === key)?.name ?? "Something that isn't on the list anymore";
+
+  /** Null when it's saved. */
+  async function send(what: "pitch" | "vote", body: object, done: string): Promise<VoteRefused | null> {
+    setSaid(null);
+    const answer = await post(`${api}/${what}`, { ...body, openedBy: userId });
+    if (!answer) return { message: NO_ANSWER };
+    if (answer.ok && answer.page) {
+      setPage(answer.page);
+      setSaid(done);
+      router.refresh();
+      return null;
+    }
+    // Their own pitch and vote stay as this page knows them. Otherwise the next save would go over what another tab saved.
+    if (answer.page) setPage({ ...answer.page, own, vote, start });
+    return { message: answer.message ?? TRY_AGAIN, field: answer.field };
+  }
+  const savePitch = async (pitch: PitchInput) => (await send("pitch", { expected: own?.updatedAt ?? null, pitch }, "Your pitch is saved."))?.message ?? null;
+  const saveVote = (input: VoteInput) => send("vote", { expected: vote?.updatedAt ?? null, vote: input }, "Your vote is saved.");
+  async function withdraw(): Promise<boolean> {
+    const wrong = await send("pitch", { expected: own?.updatedAt, pitch: null }, vote ? "Your pitch is withdrawn. Your backup is your first choice now, so check your vote." : "Your pitch is withdrawn. This homework isn't turned in anymore.");
+    setNotWithdrawn(wrong?.message ?? null);
+    if (!wrong) setRound((before) => before + 1);
+    return true;
+  }
+  async function askExcuse(reason: string | null): Promise<string | null> {
+    const answer = await post(`${api}/excuse`, { openedBy: userId, reason });
+    router.refresh();
+    return !answer ? "The platform can't be reached right now. Try again in a moment." : answer.ok ? null : (answer.message ?? TRY_AGAIN);
+  }
+
+  const turnedIn = own !== null || vote !== null;
+  const [pitchedWhenOpened, votedWhenOpened] = [first.pitches.open, first.votes.open];
+  return (
+    <div className="grid gap-10">
+      <section aria-labelledby="dates" className="grid gap-3">
+        <h2 id="dates" className="font-heading text-xl font-semibold">
+          {looking ? "The two dates" : "Pitch, vote, or both"}
+        </h2>
+        <ul className="grid list-disc gap-1 pl-5">
+          <li>{until(pitches, "Pitches")}</li>
+          <li>{until(votes, "Votes")}</li>
+        </ul>
+        <p>A first choice isn&apos;t promised. Your instructor puts the teams together.</p>
+        {!looking && turnedIn && (
+          <p className="flex items-start gap-2">
+            <CircleCheck className="mt-0.5 size-5 shrink-0 text-success" aria-hidden="true" />
+            <span>
+              {own && vote ? "You pitched and voted" : own ? "You pitched a project" : "You voted"}, so this is turned in.
+              {own && !vote && votes.open && " You can still vote for a backup, and say if you need class credit."}
+            </span>
+          </p>
+        )}
+        {!looking && !turnedIn && !votes.open && <p>Pitches and votes are closed, and you have neither. Talk to your TA or instructor.</p>}
+        <p role="status" className={said ? "font-medium" : "sr-only"}>
+          {said}
+        </p>
+      </section>
+
+      {!looking && (own || pitches.open || pitchedWhenOpened) && (
+        <section aria-labelledby="pitch" className="grid gap-4">
+          <h2 id="pitch" className="font-heading text-xl font-semibold">
+            Your pitch
+          </h2>
+          {pitches.open || pitchedWhenOpened ? (
+            <>
+              <p>Have an idea you want to build? Pitch it, and it&apos;s your first choice.</p>
+              <WhoSeesIt open>The fellows in your section read your pitch with your name, and so do your TA, your instructors and your track&apos;s staff.</WhoSeesIt>
+              {writing || own ? (
+                <PitchForm key={round} own={own} start={start} closed={!pitches.open} onSave={savePitch} />
+              ) : (
+                <Button variant="outline" className="w-fit" onClick={() => setWriting(true)}>
+                  Write a pitch
+                </Button>
+              )}
+              {own && pitches.open && (
+                <div className="grid justify-items-start gap-2">
+                  <AskFirst
+                    name="for this homework"
+                    title="Withdraw your pitch?"
+                    body={<p>We delete what you wrote, and it goes off your section&apos;s list. Whoever voted for it can pick something else.{!vote && " You haven't voted, so this homework won't be turned in anymore."}</p>}
+                    doIt="Withdraw my pitch"
+                    doing="Withdrawing…"
+                    keep="Keep my pitch"
+                    trigger={<Button variant="outline" size="sm">Withdraw my pitch</Button>}
+                    onYes={withdraw}
+                  />
+                  {notWithdrawn && (
+                    <p role="alert" className="text-sm text-destructive">
+                      {notWithdrawn}
+                    </p>
+                  )}
+                </div>
+              )}
+            </>
+          ) : (
+            own && (
+              <div className="grid gap-3 rounded-lg border border-border bg-card p-4">
+                <h3 className="break-words font-medium">{own.title}</h3>
+                <PitchText {...own} />
+              </div>
+            )
+          )}
+        </section>
+      )}
+
+      <section aria-labelledby="list" className="grid gap-5">
+        <h2 id="list" className="font-heading text-xl font-semibold">
+          What you can vote for
+        </h2>
+        {pitches.open && <p className="text-sm text-muted-foreground">More pitches can come in until pitches close.</p>}
+        <div className="grid gap-3">
+          <h3 className="font-medium">{looking ? "Pitches" : "Pitches from your section"}</h3>
+          {others.length === 0 ? <p className="text-sm text-muted-foreground">{own ? "Nobody else pitched yet." : "Nobody pitched yet."}</p> : <PitchList pitches={others} note={(id) => (others.find((pitch) => pitch.id === id)?.changed ? "Changed since you voted for it" : null)} />}
+        </div>
+        {lines.length > 0 && (
+          <div className="grid gap-3">
+            <h3 className="font-medium">From {looking ? "the" : "your"} instructor</h3>
+            <ul className="divide-y divide-border rounded-lg border border-border bg-card">
+              {lines.map(({ id, title, about }) => (
+                <li key={id} className="min-w-0 p-4">
+                  <p className="break-words font-medium">{title}</p>
+                  {about && <p className="whitespace-pre-line break-words text-sm">{about}</p>}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </section>
+
+      {!looking && (vote || votes.open || votedWhenOpened) && (
+        <section aria-labelledby="vote" className="grid gap-4">
+          <h2 id="vote" className="font-heading text-xl font-semibold">
+            Your vote
+          </h2>
+          <WhoSeesIt>Only you, your instructors and your track&apos;s staff see your vote. Other fellows and your TA don&apos;t.</WhoSeesIt>
+          {(votes.open || votedWhenOpened) && (options.length > 0 || vote) ? (
+            <VoteForm vote={vote} options={options} hasPitch={own !== null} closed={!votes.open} onSave={saveVote} />
+          ) : vote ? (
+            <dl className="grid gap-3 text-sm [&_dd]:break-words [&_dt]:font-medium">
+              <div>
+                <dt>{own ? "Your backup" : "Your first choice"}</dt>
+                <dd>{nameOf(vote.first)}</dd>
+              </div>
+              {!own && vote.second && (
+                <div>
+                  <dt>Your second choice</dt>
+                  <dd>{nameOf(vote.second)}</dd>
+                </div>
+              )}
+              {vote.reason && (
+                <div>
+                  <dt>Why</dt>
+                  <dd>{vote.reason}</dd>
+                </div>
+              )}
+              {vote.teammates && (
+                <div>
+                  <dt>Who you&apos;d like on your team</dt>
+                  <dd>{vote.teammates}</dd>
+                </div>
+              )}
+              <div>
+                <dt>What you want to work on</dt>
+                <dd>{vote.work.map((work) => WORK[work]).join(", ")}</dd>
+              </div>
+              <div>
+                <dt>Class credit</dt>
+                <dd>{CREDIT[vote.credit]}</dd>
+              </div>
+            </dl>
+          ) : (
+            <p>There&apos;s nothing to vote for yet. Come back when someone has pitched, or when your instructor has filled the list.</p>
+          )}
+        </section>
+      )}
+
+      {!looking && !turnedIn && <ExcuseBox excuse={excuse} onAsk={askExcuse} />}
+    </div>
+  );
+}

@@ -12,9 +12,11 @@ import { ProblemText } from "@/components/homework/problem-text";
 import { ProgressBadge } from "@/components/homework/progress-badge";
 import { SharedNotice } from "@/components/homework/shared-notice";
 import { SolutionBox } from "@/components/homework/solution-box";
+import { PitchAndVote } from "@/components/pitches/pitch-and-vote";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { getRouter } from "@/lib/ai/classroom-router";
 import { loadWaiting } from "@/lib/badges/own";
+import { canReviewSection } from "@/lib/homework/access";
 import { ownType } from "@/lib/homework/diagram-types";
 import { MAX_ANSWER_CHARS } from "@/lib/homework/drafts";
 import { NO_CLAIMS } from "@/lib/homework/entry";
@@ -26,6 +28,7 @@ import { firstOf, withHomeworkReader, type Search } from "@/lib/homework/page-ac
 import { loadKey } from "@/lib/homework/question-keys";
 import { loadSolution } from "@/lib/homework/solutions";
 import { formatClassTime, weekParam } from "@/lib/homework/weeks";
+import { loadPitchPage } from "@/lib/pitches/service";
 import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Homework | CTP Engineering Platform" };
@@ -40,7 +43,7 @@ export default async function HomeworkProblemPage({ params, searchParams }: { pa
   const week = weekParam(weekText);
   if (week === null || !/^[a-z0-9-]+$/.test(slug)) notFound();
   const router = await getRouter();
-  const { problem, staffKey, helpers, waiting, entryWork, interview, followUps, hints, solution, userId, sectionName, inSection, canWork } = await withHomeworkReader(`/homework/week/${week}/${slug}`, async ({ session, viewer, place, inSection, canWork }, db) => {
+  const { problem, pitchPage, staffKey, helpers, waiting, entryWork, interview, followUps, hints, solution, userId, sectionName, inSection, canWork } = await withHomeworkReader(`/homework/week/${week}/${slug}`, async ({ session, viewer, place, inSection, canWork }, db) => {
     if (!place) notFound();
     const userId = session.user.id;
     const problem = (await loadProblem(db, place, userId, week, slug, !canWork)) ?? notFound();
@@ -53,7 +56,8 @@ export default async function HomeworkProblemPage({ params, searchParams }: { pa
     const waiting = problem.kind === "ENTRY" && canWork ? await loadWaiting(db, { place, userId, now: new Date() }) : null;
     const solution = canWork ? null : await loadSolution(db, viewer, problem.versionId);
     const staffKey = canWork || !problem.questions ? null : await loadKey(db, viewer, problem.versionId);
-    return { problem, staffKey, helpers, waiting, entryWork, interview, followUps, hints, solution, userId, sectionName: place.sectionName, inSection, canWork };
+    const pitchPage = problem.kind === "PITCH" ? { ...(await loadPitchPage(db, { ...who, looking: !canWork }, who.now)), mayOpenList: !canWork && canReviewSection(viewer, { ...place, id: place.sectionId }) } : null;
+    return { problem, pitchPage, staffKey, helpers, waiting, entryWork, interview, followUps, hints, solution, userId, sectionName: place.sectionName, inSection, canWork };
   }, firstOf((await searchParams).section));
 
   const { work, code, due } = problem;
@@ -70,7 +74,16 @@ export default async function HomeworkProblemPage({ params, searchParams }: { pa
   );
   const drawn = ownType(problem.diagrams);
   const besideAnswer = code !== null || problem.diagrams !== "NONE" || interview !== null;
-  const answer = missed ? (
+  const answer = pitchPage ? (
+    <div className="max-w-3xl">
+      {pitchPage.mayOpenList && (
+        <Link href={`/teaching/projects${inSection}`} className="mb-6 block w-fit font-medium text-link underline underline-offset-4">
+          The voting list and the dates of this section
+        </Link>
+      )}
+      <PitchAndVote key={`${userId} ${problem.itemId}`} itemId={problem.itemId} userId={userId} first={pitchPage} excuse={problem.excuse} looking={!canWork} />
+    </div>
+  ) : missed ? (
     <Alert>
       <AlertDescription>This quiz is closed, and you have no answers in it. If you missed that class, talk to your TA.</AlertDescription>
     </Alert>

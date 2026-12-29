@@ -5,7 +5,8 @@ import type { EntryFeedback } from "../badges/evidence";
 import { feedbackOn } from "../badges/feedback";
 import { stillHere } from "../cohorts/dropped";
 import type { RunnerLanguage } from "../runner/protocol";
-import { canAnswerFor, canReadSection, canReadSubmission, type HomeworkViewer, type ReviewSection } from "./access";
+import type { PitchInput } from "../pitches/rules";
+import { canAnswerFor, canPublish, canReadSection, canReadSubmission, type HomeworkViewer, type ReviewSection } from "./access";
 import type { DesignAnswer } from "./design-answers";
 import type { Diagram } from "./diagram";
 import type { ExcuseToRead } from "./excuse-state";
@@ -117,6 +118,10 @@ export type ReviewedWork = {
   sectionSlug: string | null;
   /** Whether it's from the cohort the other pages show this reader. */
   current: boolean;
+  /** What they pitched, for a PITCH item. What they voted for never comes along: that's for whoever makes the teams (lib/pitches/picks.ts). */
+  pitch: PitchInput | null;
+  /** Where an instructor reads the section's votes. */
+  picksHref: string | null;
   /** Whether this one is answered with drawings. */
   drawn: boolean;
   body: string;
@@ -146,6 +151,7 @@ export async function loadReviewedWork(db: Db, viewer: HomeworkViewer, submissio
     select: {
       userId: true,
       versionId: true,
+      itemId: true,
       status: true,
       submittedAt: true,
       ...workSelect,
@@ -185,6 +191,8 @@ export async function loadReviewedWork(db: Db, viewer: HomeworkViewer, submissio
     due,
     sectionSlug: section?.slug ?? null,
     current: item.semesterId === viewer.places[0]?.semesterId,
+    pitch: item.kind === "PITCH" ? await db.projectPitch.findFirst({ where: { itemId: submission.itemId, userId: submission.userId, live: true }, select: { title: true, problem: true, audience: true, canDo: true, solo: true, lookingFor: true } }) : null,
+    picksHref: item.kind === "PITCH" && !own && section && canPublish(viewer, item) ? `/teaching/projects/picks/${section.id}` : null,
     drawn: item.diagrams !== "NONE",
     body: work.body,
     claims: work.claims,
