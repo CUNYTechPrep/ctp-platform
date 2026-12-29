@@ -126,6 +126,7 @@ export function ImportForm({ cohorts, organizations, gives = ROLES }: { cohorts:
   async function readFile(event: ChangeEvent<HTMLInputElement>) {
     const input = event.target;
     const file = input.files?.[0];
+    toast.clearError();
     setFound(null);
     setImported(null);
     form.setValue("emails", []);
@@ -144,6 +145,7 @@ export function ImportForm({ cohorts, organizations, gives = ROLES }: { cohorts:
 
   /** With `seen: null` this only asks what would happen. Null when it didn't work, which it has said by then. */
   async function send(values: ImportInput): Promise<Answer | null> {
+    toast.clearError();
     try {
       const response = await fetch("/api/admin/invitations/import", {
         method: "POST",
