@@ -29,7 +29,7 @@ const ADMIN: Who = { roles: ["STAFF"], staffRoles: ["ADMIN"], extraPermissions: 
 const people: Record<string, string> = {};
 
 type Shown = { id: string; partner?: boolean; limit: number | null; failover?: string | null; failover_max?: number | null; failover_allowed?: boolean; failover_used?: number };
-/** `old` is a router from before this. `meanwhile` runs once, right after the next change. */
+/** `old` is a router from before this. `meanwhile` runs once, right after the next change, and `afterRead` once after the next look. */
 function madeUp({ old = false }: { old?: boolean } = {}) {
   const backends = makeBackends({ keys: () => [], limitOf: () => 0 });
   backends.start({ backends: { [MAIN]: { limit: 150 }, "anthropic:abc": { partner: true }, [OWN]: { partner: true, limit: 25 } } });
@@ -37,9 +37,16 @@ function madeUp({ old = false }: { old?: boolean } = {}) {
     const { backends: list, ...rest } = backends.show() as { backends: Shown[] };
     return { ...rest, backends: old ? list.map(({ failover_allowed: _allowed, failover_used: _used, ...one }) => one) : list };
   };
-  const state = { fails: false, meanwhile: null as (() => Promise<unknown>) | null };
+  const state = { fails: false, refuses: false, meanwhile: null as (() => Promise<unknown>) | null, afterRead: null as (() => Promise<unknown>) | null };
   const fetcher = vi.fn<typeof fetch>(async (address, init) => {
-    if (init?.method === "GET") return Response.json(show());
+    if (state.refuses) return new Response("{}", { status: 401 });
+    if (init?.method === "GET") {
+      const answer = Response.json(show());
+      const { afterRead } = state;
+      state.afterRead = null;
+      await afterRead?.();
+      return answer;
+    }
     if (state.fails) return new Response("{}", { status: 500 });
     const undo = backends.save();
     const problem = backends.set(JSON.parse(String(init?.body)));
@@ -60,7 +67,7 @@ const give = async (to: Router, owner: NewOwner) => setOwner(db, router, { actor
 const entries = () => db.auditLog.findMany({ where: { actorId: people.admin, action: { startsWith: "router_backend.failover" } }, orderBy: { createdAt: "asc" }, select: { action: true, targetId: true, metadata: true, note: true } });
 
 beforeAll(async () => {
-  for (const [name, role] of [["admin", "STAFF"], ["sam", "STAFF"], ["quinn", "STAFF"], ["pat", "EPL_PARTNER"]] as const) people[name] = (await db.user.create({ data: { name: `${name} ${RUN}`, email: `${name}-${RUN}@example.com`, role }, select: { id: true } })).id;
+  for (const [name, role] of [["admin", "STAFF"], ["sam", "STAFF"], ["quinn", "STAFF"], ["lee", "STAFF"], ["pat", "EPL_PARTNER"]] as const) people[name] = (await db.user.create({ data: { name: `${name} ${RUN}`, email: `${name}-${RUN}@example.com`, role }, select: { id: true } })).id;
   await db.staffAccess.create({ data: { userId: people.admin!, staffRoles: ["ADMIN"] } });
 });
 beforeEach(async () => {
@@ -177,8 +184,54 @@ describe("a staff member's backend that's full", () => {
     expect(await remove()).toMatchObject({ ok: false, status: 502, message: expect.stringContaining("still open") });
     expect(await db.backendOwner.count({ where: { backend: OWN } })).toBe(1);
     to.state.fails = false;
+    // A router that refuses our token didn't say that it's off.
+    to.state.refuses = true;
+    expect(await leave()).toMatchObject({ ok: false, status: 502, message: expect.stringContaining("still on staff") });
+    expect(await remove()).toMatchObject({ ok: false, status: 502, message: expect.stringContaining("still open") });
+    expect(await db.backendOwner.count({ where: { backend: OWN } })).toBe(1);
+    to.state.refuses = false;
     expect(await leave()).toMatchObject({ ok: true, saved: true });
     expect(to.own().failover_allowed).toBe(false);
     expect(await db.backendOwner.count({ where: { backend: OWN } })).toBe(0);
+  });
+
+  it("is off when an Admin turns it on while its owner leaves", async () => {
+    const routers = { router: null, scopes: null, backends: router, readUse: async () => ({ state: "off" }) as const, now: new Date() };
+    const asked = { actorId: people.admin!, userId: people.lee!, from: ["STAFF" as const], to: ["MENTOR" as const], note: "Left the program" };
+    const back = async () => {
+      await db.user.update({ where: { id: people.lee! }, data: { role: "STAFF" } });
+      await db.backendOwner.deleteMany({ where: { backend: OWN } });
+      await db.backendOwner.create({ data: { backend: OWN, kind: "STAFF", userId: people.lee! } });
+    };
+    const leave = async (to: Router) => {
+      const look = await takeOffStaff(db, routers, { ...asked, seen: null }, to.fetcher);
+      return takeOffStaff(db, routers, { ...asked, seen: look.ok ? look.seen : "" }, to.fetcher);
+    };
+    const remove = (to: Router) => removeAccount(db, { router: null, backends: router, pictures: null, now: new Date() }, { actorId: people.admin!, userId: people.lee! }, to.fetcher);
+    for (const [go, done] of [[leave, "They're off staff."], [remove, "The account is closed."]] as const) {
+      await back();
+      const to = madeUp();
+      to.state.afterRead = async () => {
+        expect(await set(to)).toEqual({ ok: true });
+        // The router stops answering right after that.
+        to.state.fails = go === leave;
+      };
+      const result = await go(to);
+      if (go === leave) expect(result).toMatchObject({ ok: false, status: 502, message: expect.stringContaining(done) });
+      else expect(result).toMatchObject({ ok: true });
+      expect(to.own().failover_allowed).toBe(go === leave);
+      expect(await db.backendOwner.count({ where: { backend: OWN } })).toBe(0);
+    }
+  });
+
+  it("writes down that a new owner ended it", async () => {
+    await db.user.update({ where: { id: people.sam! }, data: { role: "STAFF" } });
+    const to = madeUp();
+    expect(await set(to)).toEqual({ ok: true });
+    for (const [who, ended] of [["quinn", true], ["sam", undefined]] as const) {
+      expect(await give(to, { kind: "STAFF", userId: people[who]! })).toEqual({ ok: true });
+      const { metadata } = await db.auditLog.findFirstOrThrow({ where: { actorId: people.admin, action: "router_backend.owner_changed" }, orderBy: { createdAt: "desc" }, select: { metadata: true } });
+      expect((metadata as { failoverEnded?: boolean }).failoverEnded).toBe(ended);
+    }
   });
 });

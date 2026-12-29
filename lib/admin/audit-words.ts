@@ -216,7 +216,7 @@ const ownerAs = ({ fields, names }: About, kind: string, users: string) => {
   const people = textsIn(fields, users).map((id) => names.people.get(id) ?? GONE);
   return people.length > 0 ? list(people) : wordFrom(OWNERS, textIn(fields, kind));
 };
-const newOwner = (about: About) => [...beforeAfter(ownerAs(about, "from", "fromUsers"), ownerAs(about, "to", "toUsers")), ...detail("Keys that went back to the usual backends", (numberIn(about.fields, "keys") ?? 0) > 0 ? String(numberIn(about.fields, "keys")) : null)];
+const newOwner = (about: About) => [...beforeAfter(ownerAs(about, "from", "fromUsers"), ownerAs(about, "to", "toUsers")), ...detail("Keys that went back to the usual backends", (numberIn(about.fields, "keys") ?? 0) > 0 ? String(numberIn(about.fields, "keys")) : null), ...detail("Going on with CTP's when it's full", about.fields.failoverEnded === true ? "Ended" : null)];
 const ownerLimit = ({ fields }: About) => detail("Limit a month", dollarsOrNone(fields, "limit"));
 
 const track = (fields: Fields, name: string) => (fields[name] === null ? "None" : wordFrom(TRACK_LABELS, textIn(fields, name)));

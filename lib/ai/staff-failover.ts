@@ -69,12 +69,12 @@ export async function setStaffFailover(db: Db, router: Router | null, { actorId,
   return off ? refused(409, "The owner changed just now, so this is off.") : { ok: false, status: 502, message: "The owner changed just now, and the classroom router didn't confirm that this is off. Reload the page and turn it off." };
 }
 
-/** Turns it off if it's on. True when the router says that it's off, or never could do it. */
+/** Turns it off if it's on. True when the router says that it's off, or never could do it. Any other answer isn't a yes, also one that refuses our token. */
 export async function stopFailover(db: Db, router: Router, { actorId, backend }: { actorId: string; backend: string }, fetcher: typeof fetch): Promise<boolean> {
   const address = nextToKeys(router, "backends");
   if (!address) return true;
   const now = await readBackends(router, fetcher);
-  if (now.state !== "ok") return now.state === "off";
+  if (now.state !== "ok") return false;
   if (!now.backends.find(({ id }) => id === backend)?.account?.failoverAllowed) return true;
   return (await makeChange(db, router, change(address, actorId, backend, null, null), fetcher)).ok;
 }
@@ -83,6 +83,13 @@ export async function stopFailover(db: Db, router: Router, { actorId, backend }:
 export async function stopFailoversOf(db: Db, router: Router | null, { actorId, userId }: { actorId: string; userId: string }, fetcher: typeof fetch): Promise<boolean> {
   if (!router) return true;
   const owns = await db.backendOwner.findMany({ where: { userId, kind: "STAFF" }, orderBy: { backend: "asc" }, select: { backend: true } });
-  for (const { backend } of owns) if (!(await stopFailover(db, router, { actorId, backend }, fetcher))) return false;
-  return true;
+  return stopFailovers(db, router, { actorId, backends: owns.map(({ backend }) => backend) }, fetcher);
+}
+
+/** And once more for the ones they had, after that's saved: an Admin can have turned it on in between. */
+export async function stopFailovers(db: Db, router: Router | null, { actorId, backends }: { actorId: string; backends: readonly string[] }, fetcher: typeof fetch): Promise<boolean> {
+  if (!router) return true;
+  let all = true;
+  for (const backend of backends) if (!(await stopFailover(db, router, { actorId, backend }, fetcher))) all = false;
+  return all;
 }

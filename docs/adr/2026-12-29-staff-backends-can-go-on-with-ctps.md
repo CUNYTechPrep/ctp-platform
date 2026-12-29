@@ -12,7 +12,7 @@ on staff, that stops the fellows on it in the middle of a month.
 
 - An Admin (`router.accounts`) can let a staff member's backend go on with one of CTP's, with a maximum a month. CTP pays from the backend's own limit on.
 - The owner sees it and can't change it.
-- It ends when the owner changes, and before the owner leaves staff or their account closes.
+- It ends when the owner changes, and before the owner leaves staff or their account closes. The router has to confirm it, and it's checked once more after that's saved.
 - Partners' backends still stop when they're full.
 - The router enforces the permission and the maximum. The platform decides that it's only for staff, because the router doesn't know the difference.
 

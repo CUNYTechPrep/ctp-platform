@@ -40,6 +40,9 @@ export async function turnKeysOff(db: Db, router: Router | null, { actorId, user
   return { ok: true, off };
 }
 
+/** The same, once it's saved that they left. `left` is like "The account is closed." */
+export const stillOn = (left: string): Stopped => ({ ok: false, status: 502, message: `${left} But the classroom router didn't confirm that a model backend of theirs stops when it's full. Look at it under Model backends.` });
+
 export const NOT_STOPPED = "They own a model backend that goes on with CTP's when it's full, and the classroom router didn't confirm that this stopped. Try again in a minute.";
 
 /** Their staff roles and single permissions. */

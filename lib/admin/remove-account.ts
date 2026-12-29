@@ -9,13 +9,13 @@
 import { z } from "zod";
 
 import { endOwners } from "../ai/owner-rows";
-import { stopFailoversOf } from "../ai/staff-failover";
+import { stopFailovers, stopFailoversOf } from "../ai/staff-failover";
 import type { Router } from "../ai/create-router-key";
 import { forGitHubAccount, gitHubIdsOf, type Db, type Tx } from "../auth/store";
 import type { AvatarStore } from "../avatars/store";
 import { endPartnerCohorts } from "../cohorts/partners";
 import { rolesOf } from "../roles";
-import { endStaffAccess, keysOf, NOT_STOPPED, revokeInvitations, stopped, turnKeysOff, type Stopped } from "./leaving";
+import { endStaffAccess, keysOf, NOT_STOPPED, revokeInvitations, stillOn, stopped, turnKeysOff, type Stopped } from "./leaving";
 import { loadWho, lockFor, NOT_STAFF_NOW, otherAdmins } from "./roles";
 import { adminsOnly, PEOPLE_PERMISSIONS, removeRefusal } from "./scope";
 import { LAST_ADMIN } from "./staff-access";
@@ -48,10 +48,12 @@ export async function removeAccount(db: Db, { router, backends, pictures, now }:
 
   const closed = await db.$transaction((tx) => close(tx, { actorId, userId, off: keys.off, now, note }), { timeout: 20_000 });
   if (!closed.ok) return closed;
-  return { ok: true, pictureLeft: closed.avatarKey !== null && !(await deletePicture(pictures, closed.avatarKey)) };
+  const pictureLeft = closed.avatarKey !== null && !(await deletePicture(pictures, closed.avatarKey));
+  if (!(await stopFailovers(db, backends, { actorId, backends: closed.had }, fetcher))) return stillOn("The account is closed.");
+  return { ok: true, pictureLeft };
 }
 
-async function close(tx: Tx, { actorId, userId, off, now, note }: { actorId: string; userId: string; off: string[]; now: Date; note?: string }): Promise<{ ok: true; avatarKey: string | null } | Stopped> {
+async function close(tx: Tx, { actorId, userId, off, now, note }: { actorId: string; userId: string; off: string[]; now: Date; note?: string }): Promise<{ ok: true; avatarKey: string | null; /** The backends they owned as staff. */ had: string[] } | Stopped> {
   // The same lock as linkKey, and before the one on the accounts as it does. So a key is linked before this
   // and found here, or after this and refused.
   await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext('router_keys'))::text`;
@@ -74,7 +76,7 @@ async function close(tx: Tx, { actorId, userId, off, now, note }: { actorId: str
   });
   if (!user) return { ok: false, status: 404, message: "There's no such account." };
   // Someone else on staff was faster.
-  if (user.status === "CLOSED") return { ok: true, avatarKey: null };
+  if (user.status === "CLOSED") return { ok: true, avatarKey: null, had: [] };
   const refusal = removeRefusal(who, { roles: rolesOf(user), guarded: (await adminsOnly(tx, [userId], now)).has(userId) });
   if (refusal) return stopped(403, refusal, STILL, off);
   if (user.staffAccess?.staffRoles.includes("ADMIN") && user.status === "ACTIVE" && (await otherAdmins(tx, userId)) === 0) return stopped(409, LAST_ADMIN, STILL, off);
@@ -91,7 +93,7 @@ async function close(tx: Tx, { actorId, userId, off, now, note }: { actorId: str
   await tx.profile.deleteMany({ where: { userId } });
   await tx.badge.deleteMany({ where: { userId } });
   await tx.routerKey.updateMany({ where: { userId }, data: { name: null } });
-  await endOwners(tx, actorId, { userId: { in: [userId] } });
+  const had = await endOwners(tx, actorId, { userId: { in: [userId] } });
   await endPartnerCohorts(tx, actorId, [userId]);
   const tracks = await fellowScopes(tx, userId);
   await tx.cohortMembership.deleteMany({ where: { userId } });
@@ -111,7 +113,7 @@ async function close(tx: Tx, { actorId, userId, off, now, note }: { actorId: str
     organizations: user.organizationMemberships.map(({ organizationId }) => organizationId),
   };
   await writeAudit(tx, { actorId, action: "user.closed", targetType: "user", targetId: userId, metadata, note }, tracks);
-  return { ok: true, avatarKey: user.profile?.avatarKey ?? null };
+  return { ok: true, avatarKey: user.profile?.avatarKey ?? null, had };
 }
 
 /** After the account is closed: nothing leads to the picture by then, so a file that stays can't be opened. */

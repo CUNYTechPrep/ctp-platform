@@ -90,7 +90,7 @@ export async function setOwner(db: Db, router: Router | null, { actor, check = f
     router,
     {
       ...request,
-      audit: { actorId: actor.id, targetType: "router_backend", targetId: backend, metadata: { from: from.kind, fromUsers: from.users, to: to.kind, toUsers: to.users, keys: gone.length } },
+      audit: { actorId: actor.id, targetType: "router_backend", targetId: backend, metadata: { from: from.kind, fromUsers: from.users, to: to.kind, toUsers: to.users, keys: gone.length, ...(one.account.failoverAllowed ? { failoverEnded: true } : {}) } },
       actions: { asked: "router_backend.owner_change_asked", changed: "router_backend.owner_changed", refused: "router_backend.owner_change_refused" },
       check: (answer) => {
         const after = toBackends(answer).backends.find(({ id }) => id === backend);
