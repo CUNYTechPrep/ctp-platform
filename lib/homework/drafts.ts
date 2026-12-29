@@ -12,7 +12,7 @@ import { loadOut } from "./out";
 import { pullProblem } from "./pull-link";
 import { isEarlierTry, SAVE_ID } from "./save-id";
 import { fitsQuestions, mergeReplies, repliesSchema, toQuestions, toReplies } from "./questions";
-import { dueOf } from "./weeks";
+import { datesIn, dueOf } from "./weeks";
 
 export const MAX_ANSWER_CHARS = 50_000;
 const text = z.string().max(MAX_ANSWER_CHARS, "That's longer than the 50,000 characters that fit.");
@@ -53,7 +53,7 @@ export async function saveDraft(db: Db, { place, userId, itemId, input, now }: {
     select: {
       week: true,
       quiz: true,
-      closings: { where: { sectionId: place.sectionId }, select: { closedAt: true } },
+      ...datesIn(place.sectionId),
       kind: true,
       diagrams: true,
       submissions: { where: { userId }, select: { id: true, status: true, updatedAt: true, saveId: true, replies: true, version: { select: { questions: true } } } },
@@ -77,6 +77,8 @@ export async function saveDraft(db: Db, { place, userId, itemId, input, now }: {
 
   const answers = item.diagrams === "NONE" ? undefined : input.answers;
   // Words for a drawn exercise or an entry come from a page that is out of date. Saying "saved" would lose them.
+  // Pitches and votes are saved in lib/pitches.
+  if (item.kind === "PITCH") return { ok: false, reason: "wrong-kind" };
   if ((item.diagrams !== "NONE" || item.kind === "ENTRY" || item.kind === "QUESTIONS") && input.body !== undefined) return { ok: false, reason: "wrong-kind" };
   if (answers && !usesAllowedKinds(answers, item.diagrams)) return { ok: false, reason: "wrong-kind" };
 

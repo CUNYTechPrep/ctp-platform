@@ -1,4 +1,4 @@
-import { Braces, CircleHelp, Flag, GitBranch, ListChecks, Lock, Megaphone, PenLine } from "lucide-react";
+import { Braces, CircleHelp, Flag, GitBranch, Lightbulb, ListChecks, Lock, Megaphone, PenLine } from "lucide-react";
 
 import { AppLink } from "@/components/ctp/app-link";
 import { RouteList, RouteStop } from "@/components/ctp/route-list";
@@ -15,6 +15,7 @@ export const KIND: Record<HomeworkKindName, { label: string; icon: typeof Braces
   ENTRY: { label: "Self-advocacy", icon: Megaphone },
   REPO: { label: "Small task", icon: GitBranch },
   QUESTIONS: { label: "Questions", icon: CircleHelp },
+  PITCH: { label: "Project", icon: Lightbulb },
 };
 
 const SETTLED: Progress[] = ["turned-in", "turned-in-late", "excused"];
@@ -42,6 +43,7 @@ export function WeekItems({ week, showProgress = true, inSection = "" }: { week:
               <AppLink href={`/homework/week/${week.week}/${item.slug}${inSection}`} className="font-medium after:absolute after:inset-0 hover:underline hover:underline-offset-4">
                 {item.title}
               </AppLink>
+              {item.ownDue && <p className="text-sm text-muted-foreground">Due {formatClassTime(item.ownDue)}</p>}
               {item.shared && (
                 <p className="flex items-center gap-1.5 text-sm">
                   <Flag className="size-3.5 text-primary" aria-hidden="true" /> Picked to share in class

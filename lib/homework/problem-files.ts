@@ -13,7 +13,7 @@ import { HINT_TIERS, hintProblems } from "./hint-rules";
 import { isQuestionFile, parseQuestions, type QuestionSet, type ReadTests } from "./question-files";
 import { closingProblems, factProblems } from "./reply-rules";
 
-export const HOMEWORK_KINDS = ["CODE", "WRITING", "TICK", "ENTRY", "REPO", "QUESTIONS"] as const;
+export const HOMEWORK_KINDS = ["CODE", "WRITING", "TICK", "ENTRY", "REPO", "QUESTIONS", "PITCH"] as const;
 export type HomeworkKindName = (typeof HOMEWORK_KINDS)[number];
 
 /** The files an import may send. A set of questions has more, in code/ (isQuestionFile). */
@@ -52,6 +52,8 @@ export type ParsedProblem = {
   track: TrackName;
   /** The slug of the item that has to be turned in first. */
   opensAfter: string | null;
+  /** For a PITCH item, the slug of the writing that a new pitch starts with. */
+  startsFrom: string | null;
   /** Only fellows on interview prep get it. */
   interviewPrep: boolean;
   /** What fellows can draw their answer with. */
@@ -125,6 +127,8 @@ const settingsSchema = z
     track: z.enum(["web-dev", "data-science"], { error: "Write web-dev or data-science." }).transform((slug) => (slug === "web-dev" ? "WEB_DEV" : "DATA_SCIENCE")).default("WEB_DEV"),
     /** Part 2 of something: the name of Part 1's folder, without its number. */
     opensAfter: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, "Write the name of Part 1's folder without its number, like tidy-notes.").optional(),
+    /** For project pitches: the name of the folder, without its number, where they wrote about their idea. */
+    startsFrom: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, "Write the name of the folder without its number, like your-idea.").optional(),
     /** Only fellows on interview prep get it. */
     interviewPrep: yesNo.default(false),
     /** A set of questions for in class. */
@@ -304,6 +308,7 @@ function defaultSheetHeading(kind: HomeworkKindName, week: number, position: num
   if (kind === "ENTRY") return `W${week} Self-advocacy`;
   if (kind === "REPO") return `W${week} Small task: ${title}`;
   if (kind === "QUESTIONS") return `W${week} ${quiz ? "Quiz" : "Questions"}: ${title}`;
+  if (kind === "PITCH") return `W${week} Project pitch or vote`;
   return `W${week} ${kind === "CODE" ? `Problem ${position}` : "Exercise"}: ${title}`;
 }
 
@@ -335,6 +340,7 @@ export function parseProblem({ folder, files }: ProblemFolder): ParseResult {
   if (week !== Number(weekText)) errors.push(`problem.md says week ${week}, but the folder is week-${weekText}.`);
   if (position !== Number(positionText)) errors.push(`problem.md says position ${position}, but the folder starts with ${positionText}.`);
   if (settings.data.opensAfter === slug) errors.push("It can't open after itself.");
+  if (settings.data.startsFrom && kind !== "PITCH") errors.push("Only a PITCH item can start from something else.");
   if (problemFile.body === "") errors.push("problem.md has no text for fellows to read.");
 
   if (quiz && kind !== "QUESTIONS") errors.push("Only a QUESTIONS item can be a quiz.");
@@ -429,6 +435,7 @@ export function parseProblem({ folder, files }: ProblemFolder): ParseResult {
       sectionSlug: settings.data.section ?? null,
       track: settings.data.track,
       opensAfter: settings.data.opensAfter ?? null,
+      startsFrom: settings.data.startsFrom ?? null,
       interviewPrep: settings.data.interviewPrep,
       diagrams,
       hintsOn,

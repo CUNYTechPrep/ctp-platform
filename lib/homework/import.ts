@@ -18,9 +18,9 @@ export type ImportedProblem = { versionId: string; slug: string; week: number; t
 export type ImportResult = { ok: true; problems: ImportedProblem[] } | { ok: false; errors: string[] };
 
 /** The same problem always gives the same hash, whatever order its files arrived in. Its solution and the key of its questions aren't in it: they can be corrected without a new version. */
-export function contentHash({ semesterSlug, sectionSlug, opensAfter, interviewPrep, track, solution: _solution, quiz, questionSet, packages, data, ...problem }: ParsedProblem): string {
+export function contentHash({ semesterSlug, sectionSlug, opensAfter, startsFrom, interviewPrep, track, solution: _solution, quiz, questionSet, packages, data, ...problem }: ParsedProblem): string {
   // These came later and most problems have none of them, so those keep the hash they were saved with.
-  const parts = [...(opensAfter || interviewPrep ? [{ opensAfter, interviewPrep }] : []), ...(track === "WEB_DEV" ? [] : [{ track }]), ...(questionSet ? [{ quiz, questions: questionSet.questions }] : []), ...(packages.length > 0 ? [{ packages }] : []), ...(data.length > 0 ? [{ data }] : [])];
+  const parts = [...(opensAfter || interviewPrep ? [{ opensAfter, interviewPrep }] : []), ...(track === "WEB_DEV" ? [] : [{ track }]), ...(questionSet ? [{ quiz, questions: questionSet.questions }] : []), ...(packages.length > 0 ? [{ packages }] : []), ...(data.length > 0 ? [{ data }] : []), ...(startsFrom ? [{ startsFrom }] : [])];
   return createHash("sha256").update(JSON.stringify([semesterSlug, sectionSlug, problem, ...parts])).digest("hex");
 }
 
@@ -140,6 +140,15 @@ export async function importProblems(db: Db, problems: ParsedProblem[], now = ne
         const first = problem.opensAfter ? await tx.homeworkItem.findUnique({ where: { semesterId_slug: { semesterId, slug: problem.opensAfter } }, select: { id: true } }) : null;
         if (problem.opensAfter && !first) throw new ImportRefused(`${problem.slug} opens after ${problem.opensAfter}, and there's nothing with that name.`);
         await tx.homeworkItem.update({ where: { id }, data: { opensAfterId: first?.id ?? null } });
+      }
+      for (const { id, semesterId, track, problem } of placed) {
+        if (problem.kind !== "PITCH") continue;
+        const from = problem.startsFrom ? await tx.homeworkItem.findUnique({ where: { semesterId_slug: { semesterId, slug: problem.startsFrom } }, select: { id: true, kind: true, track: true } }) : null;
+        if (problem.startsFrom && (from?.kind !== "WRITING" || from.track !== track)) throw new ImportRefused(`${problem.slug} starts from ${problem.startsFrom}, and there's no WRITING item with that name in its track.`);
+        await tx.homeworkItem.update({ where: { id }, data: { startsFromId: from?.id ?? null } });
+        // A section has one voting list, so there's one thing to vote for.
+        const other = await tx.homeworkItem.findFirst({ where: { semesterId, track, kind: "PITCH", id: { not: id } }, select: { slug: true } });
+        if (other) throw new ImportRefused(`${problem.slug} and ${other.slug} are both PITCH items. A track has one in a semester.`);
       }
       // Every pair in the semester, because an import can change just one of the two.
       const pairs = await tx.homeworkItem.findMany({ where: { semesterId: { in: [...semesters.values()].map(({ id }) => id) }, opensAfterId: { not: null } }, select: { ...pairSelect, opensAfter: { select: pairSelect } } });

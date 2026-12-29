@@ -76,6 +76,7 @@ export async function loadHomeworkFeed(db: Db, viewer: HomeworkViewer, fellowId:
         kind: true,
         quiz: true,
         closings: { select: { sectionId: true, closedAt: true } },
+        projectDates: { select: { sectionId: true, votesDueAt: true } },
         sectionId: true,
         submissions: { where: { userId: fellowId }, select: { id: true, status: true, submittedAt: true, version: { select: { title: true } }, shareFlag: { select: { note: true } } } },
         // Not the reason. That stays where the request is answered.
@@ -100,7 +101,7 @@ export async function loadHomeworkFeed(db: Db, viewer: HomeworkViewer, fellowId:
     const excuse = item.excuses[0];
     // Homework for one section goes by that section's dates, and stays in its grid after they move.
     const itsSection = item.sectionId ?? sectionId;
-    const dueIn = () => dueOf({ ...item, closings: item.closings.filter((closing) => closing.sectionId === itsSection) }, classes.filter((date) => date.sectionId === itsSection));
+    const dueIn = () => dueOf({ ...item, closings: item.closings.filter((closing) => closing.sectionId === itsSection), projectDates: item.projectDates.filter((dates) => dates.sectionId === itsSection) }, classes.filter((date) => date.sectionId === itsSection));
     const about = { itemId: item.id, week: item.week, title: submission?.version.title ?? out.get(item.id)?.newest.title ?? "Homework", kind: item.kind };
     const page = own && opens.has(item.id) ? `/homework/week/${item.week}/${item.slug}` : null;
     if (submission?.status === "SUBMITTED" && submission.submittedAt) {
