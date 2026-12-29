@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { runningTerm, trackGroups, type PlaceTracks, type TermName } from "./semesters";
+import { isStillThere, runningTerm, trackGroups, type PlaceTracks, type TermName } from "./semesters";
 import type { TrackName } from "./permissions";
 
 const days = (fall: string | null, spring: string | null) => [
@@ -41,4 +41,9 @@ describe("whose fellow someone is", () => {
     expect(trackGroups([switched, place({ FALL: "WEB_DEV" })], AUTUMN)).toEqual([["DATA_SCIENCE"], ["WEB_DEV"]]);
     expect(trackGroups([place({ FALL: "DATA_SCIENCE", SPRING: "WEB_DEV" }, days(null, null))], AUTUMN)).toEqual([["DATA_SCIENCE"], ["WEB_DEV"]]);
   });
+});
+
+it("leaves out a semester that was deleted while a list was read, or whose cohort was", () => {
+  const rows = [{ term: "FALL", cohort: { name: "C12" } }, { term: "SPRING", cohort: null }, null];
+  expect(rows.map(isStillThere)).toEqual([true, false, false]);
 });

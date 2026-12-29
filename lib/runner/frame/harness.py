@@ -2,6 +2,7 @@
 worker-python.ts, which calls load() for each run and call() for each test.
 Everything that goes back to the page is a plain string or number, as JSON."""
 
+import asyncio
 import builtins
 import io
 import json
@@ -16,6 +17,7 @@ _WITH_ITEMS = (sys, builtins, bisect, collections, copy, datetime, functools, he
 
 # Kept here, so code that sets json.dumps still gets its answer sent back.
 _loads, _dumps = json.loads, json.dumps
+_all_tasks, _get_event_loop = asyncio.all_tasks, asyncio.get_event_loop
 
 FILE = "solution.py"
 MAX_VALUE = 2_000
@@ -159,6 +161,12 @@ class Harness:
         except BaseException as error:
             result.update(status="error", error=_describe(error))
         return _dumps(result)
+
+    def finish(self):
+        """Cancels the tasks the code left for later. One could loop forever after the run is over, with no clock on it.
+        Safari keeps a Python like that busy after it's stopped, and a new frame can take half a minute to open then."""
+        for task in _all_tasks(_get_event_loop()):
+            task.cancel()
 
     def show(self, value):
         return _show(_loads(value))

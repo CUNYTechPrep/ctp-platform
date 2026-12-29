@@ -6,7 +6,7 @@ import type { Db, Tx } from "../auth/store";
 import { isOffCohort, isTeamOffCohort } from "../cohorts/partners";
 import { droppedOut, droppedOutAmong, isDroppedOut, teachesOrHelps } from "../cohorts/dropped";
 import { placesThatCount, storedTeaching, TEACHING } from "../teaching";
-import { looksAfter, SEMESTER_NAME, semesterName } from "../semesters";
+import { isStillThere, looksAfter, SEMESTER_NAME, semesterName } from "../semesters";
 import { hasRole, rolesOf } from "../roles";
 import { fellowPlaces, mayHandleKeys } from "../admin/scope";
 import { can, keysFor, TRACKS, type Who } from "../permissions";
@@ -82,8 +82,7 @@ async function listTeams(db: Db, who: Who | null): Promise<KeyHolder[]> {
     select: { id: true, name: true, track: true, semester: { select: SEMESTER_NAME }, modelGrant: { select: { models: true } }, keys: { orderBy: { createdAt: "asc" }, select: { routerId: true, environment: true, name: true } } },
   });
   return rows.flatMap(({ id, name, track, semester, modelGrant, keys }): KeyHolder[] =>
-    // The semesters are read a moment after the teams, so one that was just deleted is missing.
-    semester ? [{ id, name, handle: semesterName(semester), as: "Team", mine: mine.includes(track), ...(mine.includes(track) ? { may: mayUse({ saved: modelGrant?.models ?? null, team: true }) } : {}), keys: keys.map(({ routerId }) => routerId), environments: Object.fromEntries(keys.flatMap(({ routerId, environment }) => (environment ? [[routerId, environment]] : []))), ...named(keys) }] : [],
+    isStillThere(semester) ? [{ id, name, handle: semesterName(semester), as: "Team", mine: mine.includes(track), ...(mine.includes(track) ? { may: mayUse({ saved: modelGrant?.models ?? null, team: true }) } : {}), keys: keys.map(({ routerId }) => routerId), environments: Object.fromEntries(keys.flatMap(({ routerId, environment }) => (environment ? [[routerId, environment]] : []))), ...named(keys) }] : [],
   );
 }
 
