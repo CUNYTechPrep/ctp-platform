@@ -217,6 +217,7 @@ export const PAGES = {
       { name: "badges", path: "/admin/badges", matrix: ["desktop-dark", "mobile-light"], expect: STAFF_ONLY },
       { name: "a fellow nobody has heard of", path: "/admin/badges?q=gate-nobody", expect: STAFF_ONLY },
       { name: "who misses an entry", path: "/admin/badges?missing=1", expect: STAFF_ONLY },
+      { name: "who's ready to review", path: "/admin/badges?ready=1", matrix: ["desktop-light", "mobile-dark"], expect: STAFF_ONLY },
     ],
   },
   "/admin/badges/[userId]": {
@@ -229,6 +230,7 @@ export const PAGES = {
   "/teaching/badges": {
     variants: [
       { name: "badges of my fellows", path: "/teaching/badges", matrix: ["desktop-light", "mobile-dark"], expect: STAFF_ONLY },
+      { name: "who's ready to review", path: "/teaching/badges?ready=1", expect: STAFF_ONLY },
       { name: "a page that isn't there", path: "/teaching/badges?page=9000", expect: { ...STAFF_ONLY, staff: redirect("/teaching/badges") } },
     ],
   },
@@ -245,9 +247,15 @@ export const PAGES = {
       { name: "a period that isn't there", path: "/admin/tokens?days=gate", expect: STAFF_ONLY },
     ],
   },
+  // Only on staging.
+  "/staging/people": { variants: [{ name: "made-up people to be, off staging", path: "/staging/people", expect: { "signed-out": status(404), fellow: status(404), partner: status(404), staff: status(404) } }] },
   "/partner/teams": {
     variants: [{ name: "the teams a partner is linked to", path: "/partner/teams", matrix: ["desktop-light", "mobile-dark"], expect: PARTNERS_ONLY }],
   },
+  // The gate has no router, so these say that they aren't connected yet. The stories have the rest.
+  "/partner/models": { variants: [{ name: "the models a partner offers", path: "/partner/models", matrix: ["desktop-light", "mobile-dark"], expect: PARTNERS_ONLY }] },
+  "/partner/models/new": { variants: [{ name: "connecting an AI key", path: "/partner/models/new", matrix: ["desktop-dark", "mobile-light"], expect: PARTNERS_ONLY }] },
+  "/partner/models/[short]": { variants: [{ name: "one of a partner's backends", path: "/partner/models/acme", expect: PARTNERS_ONLY }] },
   "/partner": {
     variants: [
       // The gate has no router, so it says the account can't be reached. The stories have the rest.
@@ -279,6 +287,7 @@ export const PAGES = {
     // The gate has no router, so the page says that it isn't set up. The stories have the rest.
     variants: [{ name: "model backends", path: "/admin/tokens/backends", matrix: ["desktop-light", "mobile-dark"], expect: STAFF_ONLY }],
   },
+  "/admin/tokens/partners": { variants: [{ name: "the keys of partners", path: "/admin/tokens/partners", matrix: ["desktop-light", "mobile-dark"], expect: STAFF_ONLY }] },
   "/admin/tokens/usage": {
     variants: [
       { name: "usage", path: "/admin/tokens/usage", matrix: ["desktop-dark", "mobile-light"], expect: STAFF_ONLY },
@@ -431,6 +440,8 @@ export const APIS = [
   },
   // Nothing has gone out.
   { route: "/api/dev/sent", method: "GET", path: "/api/dev/sent", expect: everyone(status(404)) },
+  // Only on staging.
+  { route: "/api/staging/sign-in", method: "POST", path: "/api/staging/sign-in", expect: everyone(status(404)) },
   {
     // Off unless `pnpm local` runs the platform.
     route: "/api/dev/sign-in",
@@ -532,12 +543,12 @@ export const APIS = [
     expect: { "signed-out": status(401), fellow: status(403), partner: status(403), staff: status(422) },
   },
   // The gate sends no body, so no flag changes and no test starts.
-  ...["/api/admin/flags", "/api/admin/flags/tests"].flatMap((route) => ["POST", "PUT"].map((method) => ({
+  ...[["/api/admin/flags", "PUT"], ["/api/admin/flags/tests", "POST"], ["/api/admin/flags/tests", "PUT"]].map(([route, method]) => ({
     route,
     method,
     path: route,
     expect: { "signed-out": status(401), fellow: status(422), partner: status(403), staff: status(422) },
-  }))),
+  })),
   // The gate sends no body, so no cohort changes.
   {
     route: "/api/admin/cohorts",
@@ -619,6 +630,10 @@ export const APIS = [
     path: "/api/admin/router-limits",
     expect: { "signed-out": status(401), fellow: status(403), partner: status(403), staff: status(422) },
   },
+  ...[["/api/partner/backends", "PUT"], ["/api/partner/backends", "DELETE"], ["/api/partner/backends/key", "POST"]].map(([route, method]) => ({ route, method, path: route, expect: { "signed-out": status(401), fellow: status(403), partner: status(422), staff: status(403) } })),
+  { route: "/api/me/keys/partner", method: "POST", path: "/api/me/keys/partner", expect: { "signed-out": status(401), fellow: status(422), partner: status(422), staff: status(422) } },
+  { route: "/api/admin/partner-backends", method: "PUT", path: "/api/admin/partner-backends", expect: { "signed-out": status(401), fellow: status(403), partner: status(403), staff: status(422) } },
+  { route: "/api/admin/partner-backends/lost", method: "POST", path: "/api/admin/partner-backends/lost", expect: { "signed-out": status(401), fellow: status(403), partner: status(403), staff: skip("turns off keys, and what it says goes by the keys in the database. Its tests are in practice-partner-keys.test.mjs") } },
   {
     // The gate sends no body, so no limit changes. Staff can't set an owner's limit either.
     route: "/api/partner/limit",

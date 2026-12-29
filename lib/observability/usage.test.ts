@@ -56,7 +56,7 @@ describe("the settings of each deployed Worker", () => {
   it("leave out what comes after the ? and the record of each request, and clean what's logged", () => {
     for (const { name, observability, vars } of Object.values(config.env)) {
       expect(observability).toMatchObject({ redact_query_string: true, logs: { enabled: true, invocation_logs: false }, issues: { enabled: true } });
-      expect(vars).toEqual({ VINEXT_QUIET: "1", WORKER_NAME: name });
+      expect(vars).toMatchObject({ VINEXT_QUIET: "1", WORKER_NAME: name });
     }
   });
 

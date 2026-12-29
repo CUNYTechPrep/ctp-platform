@@ -2,6 +2,7 @@
 
 import { z } from "zod";
 
+import { isBroughtModel } from "./brought";
 import { LIMIT_NAMES, LIMIT_ORDER, type LimitName } from "./limit-names";
 
 /** The router's names. The two for all Claude models together are limits, and not something a key can work for. */
@@ -40,8 +41,8 @@ export const kindOf = (models: readonly string[]) => (models.includes("code") ? 
 export const isMix = (models: readonly string[]) => models.includes("code") && models.length > 1;
 
 const LIST = new Intl.ListFormat("en");
-/** "Claude Code, Text, and Speech". */
-export const modelsInWords = (models: readonly string[]) => LIST.format(MODELS.filter((name) => models.includes(name)).map((name) => LIMIT_NAMES[name]));
+/** "Claude Code, Text, and Speech". One of a partner's backend has the name it has there, like acme/haiku. */
+export const modelsInWords = (models: readonly string[]) => LIST.format([...MODELS.filter((name) => models.includes(name)).map((name) => LIMIT_NAMES[name]), ...models.filter(isBroughtModel)]);
 /** What a key works for beyond what its owner may use. */
 export const beyond = (can: readonly string[] | undefined, may: readonly string[]) => MODELS.filter((name) => can?.includes(name) && !may.includes(name));
 

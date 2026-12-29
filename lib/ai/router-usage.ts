@@ -60,11 +60,11 @@ export async function readRouterDays(env: RuntimeEnv, days: Period, fetcher: typ
   return usage.state === "ok" ? { state: "ok", rows: usage.rows.map((row) => ({ day: row.day, model: row.model, used: toUsed(row) })) } : usage;
 }
 
-/** What one key did in the last 30 days: how many requests and tokens, and the last day with one, in UTC. */
+/** What one key did in the last 30 days, or in the days that were asked for: how many requests and tokens, and the last day with one, in UTC. */
 export type KeyUse30 = { requests: number; tokens: number; lastDay: string | null };
 /** Null when the router didn't say. The caller checks whose key it is. */
-export async function readKeyUse(env: RuntimeEnv, routerId: string, fetcher: typeof fetch = fetch): Promise<KeyUse30 | null> {
-  const usage = await read(env, 30, `day&key=${encodeURIComponent(routerId)}`, dayRow.omit({ model: true }), fetcher, true);
+export async function readKeyUse(env: RuntimeEnv, routerId: string, fetcher: typeof fetch = fetch, days: Period = 30): Promise<KeyUse30 | null> {
+  const usage = await read(env, days, `day&key=${encodeURIComponent(routerId)}`, dayRow.omit({ model: true }), fetcher, true);
   if (usage.state !== "ok") return null;
   const used = usage.rows.filter(({ requests }) => requests > 0);
   return { requests: used.reduce((sum, row) => sum + row.requests, 0), tokens: used.reduce((sum, row) => sum + row.tokens_in + row.tokens_out, 0), lastDay: used.map(({ day }) => day).sort().at(-1) ?? null };

@@ -1,6 +1,6 @@
 # Feature flags are changed, and counted, on the platform dashboard
 
-- **Status:** Proposed
+- **Status:** Proposed. New flags come in with a PR since [Feature flags are listed in the repo](2026-12-29-feature-flags-listed-in-the-repo.md).
 - **Date:** 2026-12-28
 
 ## Context
