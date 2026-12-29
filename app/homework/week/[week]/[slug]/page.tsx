@@ -37,18 +37,19 @@ export default async function HomeworkProblemPage({ params, searchParams }: { pa
   const week = weekParam(weekText);
   if (week === null || !/^[a-z0-9-]+$/.test(slug)) notFound();
   const router = await getRouter();
-  const { problem, staffKey, helpers, entryWork, interview, hints, solution, userId, sectionName, inSection, canWork } = await withHomeworkReader(`/homework/week/${week}/${slug}`, async ({ session, viewer, place, inSection, canWork }, db) => {
+  const { problem, staffKey, helpers, entryWork, interview, followUps, hints, solution, userId, sectionName, inSection, canWork } = await withHomeworkReader(`/homework/week/${week}/${slug}`, async ({ session, viewer, place, inSection, canWork }, db) => {
     if (!place) notFound();
     const userId = session.user.id;
     const problem = (await loadProblem(db, place, userId, week, slug, !canWork)) ?? notFound();
     const who = { place, userId, itemId: problem.itemId, now: new Date() };
-    const interview = await loadInterview(db, { ...who, looking: !canWork }, router !== null);
+    const chat = await loadInterview(db, { ...who, looking: !canWork }, router !== null);
+    const [interview, followUps] = problem.questions ? [null, chat] : [chat, null];
     const hints = canWork && problem.hintsOn && !interview ? await nextHint(db, { ...who, ask: false }) : null;
     const helpers = problem.kind === "ENTRY" ? await loadHelpers(db, place, userId) : [];
     const entryWork = problem.kind === "ENTRY" && canWork ? await loadEntryWork(db, viewer, userId, week, new Date()) : null;
     const solution = canWork ? null : await loadSolution(db, viewer, problem.versionId);
     const staffKey = canWork || !problem.questions ? null : await loadKey(db, viewer, problem.versionId);
-    return { problem, staffKey, helpers, entryWork, interview, hints, solution, userId, sectionName: place.sectionName, inSection, canWork };
+    return { problem, staffKey, helpers, entryWork, interview, followUps, hints, solution, userId, sectionName: place.sectionName, inSection, canWork };
   }, firstOf((await searchParams).section));
 
   const { work, code, due } = problem;
@@ -86,6 +87,7 @@ export default async function HomeworkProblemPage({ params, searchParams }: { pa
       questions={problem.questions && { questions: problem.questions, replies: work?.replies ?? {}, results: problem.results, testsFolded: false, staffKey }}
       entry={problem.kind === "ENTRY" ? { claims: work?.claims ?? NO_CLAIMS, before: problem.entries, helpers, work: entryWork } : null}
       interview={interview}
+      followUps={followUps}
       hints={hints}
       toClaude={router !== null}
       turnIn={{
