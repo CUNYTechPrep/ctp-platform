@@ -3,7 +3,7 @@ import { Check, Circle, CircleSlash, Clock, VideoOff, X } from "lucide-react";
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { classesSoFar, type Outcome, type WeekClass } from "@/lib/attendance/marks";
 import { cellInWords, pauseNote, soFar, type Cell, type CellState, type WeekCount } from "@/lib/badges/weeks";
-import { formatClassTime } from "@/lib/homework/weeks";
+import { shortClassTime } from "@/lib/homework/weeks";
 import { cn } from "@/lib/utils";
 
 const LOOK: Record<CellState, { icon: typeof Check; className: string; said: string }> = {
@@ -79,7 +79,7 @@ export function WeekTable({ weeks, classes = [] }: { weeks: WeekCount[]; /** Wit
                 What
               </TableHead>
               {weeks.map(({ week, due, current }) => (
-                <TableHead key={week} scope="col" title={due ? `Due ${formatClassTime(due)}` : undefined} className={cn("text-center whitespace-nowrap", current && "text-foreground")}>
+                <TableHead key={week} scope="col" title={due ? `Due ${shortClassTime(due)}` : undefined} className={cn("text-center whitespace-nowrap", current && "text-foreground")}>
                   Week {week}
                   {current && <span className="sr-only">, now</span>}
                 </TableHead>

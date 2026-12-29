@@ -43,11 +43,7 @@ export function PeopleView({ list, filters, choices = {}, batch = null, closed =
       <PageHeader
         title="People"
         description={`${list.total} ${closed ? "closed " : ""}${list.total === 1 ? "account" : "accounts"}${q ? ` for “${q}”` : ""}${isFiltered(filters) ? " with these filters" : ""}, newest first.`}
-        actions={
-          <Button asChild variant="outline">
-            <Link href="/admin">Back to admin</Link>
-          </Button>
-        }
+        back={{ href: "/admin", text: "Admin" }}
       />
       <FilterLinks label="Accounts" options={[{ href: peopleHref({ q }), text: "Open", current: !closed }, { href: peopleHref({ q }, 1, true), text: "Closed", current: closed }]} />
       <PeopleSearch filters={filters} choices={choices} closed={closed} />

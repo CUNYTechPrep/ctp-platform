@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
-import { ArrowLeft, Flag } from "lucide-react";
-import Link from "next/link";
+import { Flag } from "lucide-react";
 import { notFound } from "next/navigation";
 
 import { EmptyState } from "@/components/ctp/empty-state";
@@ -31,10 +30,11 @@ export default async function HomeworkSharePage({ searchParams }: { searchParams
 
   return (
     <div className="max-w-3xl">
-      <Link href={`/homework/review?section=${section.slug}`} className="mb-3 flex w-fit items-center gap-1 text-sm font-medium text-link hover:underline hover:underline-offset-4">
-        <ArrowLeft className="size-4" aria-hidden="true" /> Who turned in what
-      </Link>
-      <PageHeader title="Flagged to share in class" description={`${section.name}. The one flagged last comes first.`} />
+      <PageHeader
+        back={{ href: `/homework/review?section=${section.slug}`, text: "Who turned in what" }}
+        title="Flagged to share in class"
+        description={`${section.name}. The one flagged last comes first.`}
+      />
       <div className="mb-6 grid gap-3">
         {sections.length > 1 && <FilterLinks label="Section" options={sections.map(({ slug, name }) => ({ href: link(slug, filter.id), text: name, current: slug === section.slug }))} />}
         <FilterLinks label="Homework" options={FLAG_FILTERS.map(({ id, text }) => ({ href: link(section.slug, id), text, current: id === filter.id }))} />

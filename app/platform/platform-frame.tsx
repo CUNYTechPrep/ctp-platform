@@ -1,9 +1,7 @@
-import Link from "next/link";
 import type { ReactNode } from "react";
 
 import { MenuFrame } from "@/components/ctp/menu-frame";
 import { FilterLinks } from "@/components/homework/filter-links";
-import { Button } from "@/components/ui/button";
 import { DASHBOARD_DAYS, type DashboardDays } from "@/lib/platform/days";
 
 export const PLATFORM = "/platform";
@@ -24,13 +22,7 @@ export function PlatformFrame({ views, slug, title, description, days, admin = f
       current={withDays(url(slug), days)}
       title={title}
       description={description}
-      actions={
-        admin && (
-          <Button asChild variant="outline">
-            <Link href="/admin">Back to admin</Link>
-          </Button>
-        )
-      }
+      back={admin ? { href: "/admin", text: "Admin" } : undefined}
     >
       <div className="grid min-w-0 gap-8">
         {days !== null && <FilterLinks label="Last" options={DASHBOARD_DAYS.map((each) => ({ href: withDays(url(slug), each), text: `${each} days`, current: each === days }))} />}

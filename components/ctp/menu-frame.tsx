@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-import { PageHeader } from "@/components/ctp/page-header";
+import { PageHeader, type BackTo } from "@/components/ctp/page-header";
 import { SideMenu, type MenuLink, type MenuPart } from "@/components/ctp/side-menu";
 
 type Props = {
@@ -14,6 +14,8 @@ type Props = {
   current: string;
   /** More links under it, like the pages of something that goes with it. */
   more?: readonly MenuPart[];
+  /** The page these belong under, above the title. */
+  back?: BackTo;
   title: string;
   description?: string;
   /** A small line under the title, like who sees the page. */
@@ -23,10 +25,10 @@ type Props = {
 };
 
 /** A few pages that belong together: the menu on the left, folded up above the page on a phone, and the page beside it. With one page there's no menu. */
-export function MenuFrame({ label, folded, pages, current, more = [], title, description, note, actions, children }: Props) {
+export function MenuFrame({ label, folded, pages, current, more = [], back, title, description, note, actions, children }: Props) {
   const page = (
     <>
-      <PageHeader title={title} description={description} note={note} actions={actions} />
+      <PageHeader back={back} title={title} description={description} note={note} actions={actions} />
       {children}
     </>
   );

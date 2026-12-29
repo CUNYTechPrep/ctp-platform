@@ -35,6 +35,7 @@ export default async function AdminHomeworkPage() {
   return (
     <div>
       <PageHeader
+        back={{ href: "/me", text: "Your dashboard" }}
         title="Publish homework"
         description="Homework goes out by itself when that week's class starts, in each section at its own time. Change a time, hold something back, or open one and publish it now."
         actions={

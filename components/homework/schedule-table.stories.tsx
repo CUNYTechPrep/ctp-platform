@@ -27,7 +27,7 @@ const meta = {
           week: 2,
           cells: [cell("fri", "out", FRI[2]), cell("tue", "out", TUE[2], { fixed: false })],
           items: [
-            { itemId: "coat", versionId: "coat-1", title: "Coat check", quiz: false, warnings: [], cells: [cell("fri", "out", FRI[2]), cell("tue", "out", TUE[2])] },
+            { itemId: "coat", versionId: "coat-1", title: "Coat check", quiz: false, warnings: [], cells: [cell("fri", "out", FRI[2]), cell("tue", "out", new Date("2027-02-04T14:00:00Z"), { by: "item" })] },
             { itemId: "extra", versionId: "extra-1", title: "One more loop", quiz: false, warnings: ["Tuesday 6:30 PM: it was imported after its time, so it waits. Pick a time or publish it."], cells: [null, cell("tue", "late", TUE[2])] },
           ],
         },
@@ -69,8 +69,12 @@ const sent = () => JSON.parse(String(request.mock.calls.at(-1)![1]!.body)) as un
 export const Default: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByRole("row", { name: /^Coat check/ })).toHaveTextContent("Out since Friday, February 5 at 3:00 PM");
-    await expect(canvas.getByRole("row", { name: /^Library hold/ })).toHaveTextContent("Goes out Friday, February 12 at 3:00 PM");
+    // The week says when, once. Its homework has a time only when that's another one.
+    await expect(canvas.getByRole("row", { name: /^Week 2/ })).toHaveTextContent("Fri, Feb 5, 3:00 PM");
+    const out = canvas.getByRole("row", { name: /^Coat check/ });
+    await expect(within(out).getAllByRole("cell")[0]).toHaveTextContent(/Out$/);
+    await expect(within(out).getAllByRole("cell")[1]).toHaveTextContent("Out since Thu, Feb 4, 9:00 AM");
+    await expect(canvas.getByRole("row", { name: /^Library hold/ })).toHaveTextContent("With its week");
     await expect(canvas.getByRole("row", { name: /^Library hold/ })).toHaveTextContent("Held back");
     await expect(canvas.getByRole("row", { name: /^One more loop/ })).toHaveTextContent("Not for this section");
     await expect(canvas.queryByRole("button", { name: "Change when Coat check goes out in Friday 3:00 PM" })).toBeNull();

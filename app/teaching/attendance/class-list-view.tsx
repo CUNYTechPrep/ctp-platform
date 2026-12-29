@@ -7,7 +7,7 @@ import { FilterLinks } from "@/components/homework/filter-links";
 import { Badge } from "@/components/ui/badge";
 import type { ClassInList } from "@/lib/attendance/service";
 import { EARLY } from "@/lib/attendance/marks";
-import { currentWeek, formatClassTime } from "@/lib/homework/weeks";
+import { currentWeek, shortClassTime } from "@/lib/homework/weeks";
 
 import { HowItWorks } from "./how-it-works";
 import { RulesCard, type RulesOfSection } from "./rules-card";
@@ -22,7 +22,7 @@ export function ClassListView({ sections, section, classes, rules, now, madeUp =
   const current = currentWeek(classes, new Date(now.getTime() + EARLY));
   return (
     <div className="max-w-3xl">
-      <PageHeader title="Attendance" description={`${section.name}. Mark who's there, and confirm the class so it counts.`} />
+      <PageHeader back={{ href: "/me", text: "Your dashboard" }} title="Attendance" description={`${section.name}. Mark who's there, and confirm the class so it counts.`} />
       <p className="-mt-4 mb-6">
         <HowItWorks />
       </p>
@@ -43,7 +43,7 @@ export function ClassListView({ sections, section, classes, rules, now, madeUp =
                 </Link>
                 {one.week === current && <Badge className="ml-2">{one.startsAt.getTime() - EARLY > now.getTime() ? "Next" : "Now"}</Badge>}
                 <p className="text-sm text-muted-foreground">
-                  {formatClassTime(one.startsAt)}, {one.inPerson ? "in person" : "remote"}
+                  {shortClassTime(one.startsAt)}, {one.inPerson ? "in person" : "remote"}
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2 text-sm">

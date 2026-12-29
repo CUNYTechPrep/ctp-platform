@@ -19,11 +19,7 @@ export function TrackStaffView({ track, people, teaching, myId, mayChange }: { t
       <PageHeader
         title={`${name} staff`}
         description={`Who manages and teaches ${name.toLowerCase()} fellows, and who can add or remove people here.`}
-        actions={
-          <Button asChild variant="outline">
-            <Link href="/admin">Back to admin</Link>
-          </Button>
-        }
+        back={{ href: "/admin", text: "Admin" }}
       />
       <nav aria-label="Tracks" className="flex flex-wrap gap-2">
         {TRACKS.map((each) => (

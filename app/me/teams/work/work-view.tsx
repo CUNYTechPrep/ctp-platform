@@ -4,7 +4,6 @@ import { AdvancementCard } from "@/components/advancement/card";
 import { EmptyState } from "@/components/ctp/empty-state";
 import { StandupToRead } from "@/components/standup/standup-to-read";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import type { BoardPlace } from "@/lib/team-badges/access";
 import type { TeamWork, WorkRow, WorkTeam } from "@/lib/team-badges/work";
@@ -51,7 +50,7 @@ export function WorkView({ frame, places, work: { place, sections, section, week
       {...frame}
       title="Who's doing what"
       description={`The teams of ${place.name}. An issue counts for whoever it's assigned to on GitHub.`}
-      actions={<Button asChild variant="outline"><Link href={`/me/teams?board=${encodeURIComponent(place.id)}`}>Every team&apos;s badges</Link></Button>}
+      back={{ href: `/me/teams?board=${encodeURIComponent(place.id)}`, text: "Every team's badges" }}
       who="Only the TAs, instructors and staff of this track can open this page. Fellows see this for their own team."
     >
       {places.length > 1 && <Choice label="Cohort and track" of={places.map((one) => ({ href: address(one, null, null), text: one.name, here: one.id === place.id }))} />}

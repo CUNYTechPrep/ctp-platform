@@ -40,7 +40,7 @@ export const Default: StoryObj<typeof meta> = {
     await expect(canvas.getByRole("link", { name: "Maya Okafor, The longest name on the list: Turned in, flagged to share in class" })).toBeVisible();
     // One heading for the week, over its four items.
     await expect(canvas.getAllByText("Week 1")).toHaveLength(1);
-    await expect(canvas.getByRole("columnheader", { name: /^Week 1\s*Due Friday, February 5/ })).toHaveAttribute("colspan", "4");
+    await expect(canvas.getByRole("columnheader", { name: /^Week 1\s*Due Fri, Feb 5/ })).toHaveAttribute("colspan", "4");
     await expect(canvas.getByRole("link", { name: "Holding a library book" })).toHaveAttribute("href", "/homework/week/1/item-c?section=friday");
     // The whole cell opens the work, and not only its badge.
     const work = canvas.getByRole("link", { name: "Maya Okafor, Which plants are thirsty?: Turned in late" });

@@ -5,7 +5,6 @@ import { AdvancementCard } from "@/components/advancement/card";
 import { StandupToRead } from "@/components/standup/standup-to-read";
 import { AskAtStandup, Milestones, PlanNow, WeekOfWork } from "@/components/team-plan/plan-parts";
 import { SprintOfTeam } from "@/components/team-plan/sprint-parts";
-import { Button } from "@/components/ui/button";
 import type { OwnPlan, PlanToRead, TeamPlan } from "@/lib/team-plan/service";
 import type { SprintToRead, TeamSprintPage } from "@/lib/team-plan/sprints";
 
@@ -102,7 +101,7 @@ export function OwnPlanView({ frame, tab, teams }: { frame: DashboardFrameProps;
       {...frame}
       title="Team plan"
       description="What's done, late and next, and what happened each week. It's what the TPM runs the week by, and anyone on the team can use it."
-      actions={<Button asChild variant="outline"><Link href="/me/team">Back to your team</Link></Button>}
+      back={{ href: "/me/team", text: "Your team" }}
       who="Your team, and the TAs, instructors and staff of your track. The plan never says who did what."
     >
       <Tabs base="/me/team/plan" tab={tab} pick={weeksOf(teams, tab)} />
@@ -125,7 +124,7 @@ export function PlanToReadView({ frame, tab, team }: { frame: DashboardFrameProp
       {...frame}
       title={`Plan of ${team.name}`}
       description={team.cohort}
-      actions={<Button asChild variant="outline"><Link href="/me/teams/work">Who&apos;s doing what</Link></Button>}
+      back={{ href: "/me/teams/work", text: "Who's doing what" }}
       who="The team sees the same page, and so do the TAs, instructors and staff of its track."
     >
       <Tabs base={`/me/teams/work/${team.id}`} tab={tab} pick={weeksOf([team], tab)} />
@@ -143,7 +142,7 @@ export function OwnSprintView({ frame, teams }: { frame: DashboardFrameProps; te
       {...frame}
       title="Team plan"
       description="Plan the sprint with your team, look back at the end, and close it. The TPM leads."
-      actions={<Button asChild variant="outline"><Link href="/me/team">Back to your team</Link></Button>}
+      back={{ href: "/me/team", text: "Your team" }}
       who={`${NOTES}. It's about the team, and nobody gets a score from it.`}
     >
       <Tabs base="/me/team/plan" tab="sprint" pick={sprintsOf(teams)} />
@@ -164,7 +163,7 @@ export function SprintToReadView({ frame, team }: { frame: DashboardFrameProps; 
       {...frame}
       title={`Sprints of ${team.name}`}
       description={team.cohort}
-      actions={<Button asChild variant="outline"><Link href="/me/teams/work">Who&apos;s doing what</Link></Button>}
+      back={{ href: "/me/teams/work", text: "Who's doing what" }}
       who="The team writes this, and the TAs, instructors and staff of its track read it."
     >
       <Tabs base={`/me/teams/work/${team.id}`} tab="sprint" pick={sprintsOf([team])} />

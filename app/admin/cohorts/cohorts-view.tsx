@@ -3,7 +3,6 @@ import Link from "next/link";
 import { EmptyState } from "@/components/ctp/empty-state";
 import { PageHeader } from "@/components/ctp/page-header";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { daysInWords, WHEN_LABELS } from "@/lib/cohorts/cohorts";
 import type { CohortRow } from "@/lib/cohorts/service";
@@ -19,14 +18,8 @@ export function CohortsView({ cohorts, manages }: { cohorts: CohortRow[]; /** Ma
       <PageHeader
         title="Cohorts"
         description="When each cohort runs, and who is in it. The tracks are the ones of the semester that's running."
-        actions={
-          <>
-            {manages && <CohortDialog cohort={null} />}
-            <Button asChild variant="outline">
-              <Link href="/admin">Back to admin</Link>
-            </Button>
-          </>
-        }
+        back={{ href: "/admin", text: "Admin" }}
+        actions={manages && <CohortDialog cohort={null} />}
       />
       {cohorts.length === 0 ? (
         <EmptyState title="No cohorts yet" body="Once there's one, people can be invited into it." />

@@ -1,8 +1,6 @@
-import Link from "next/link";
 import type { ReactNode } from "react";
 
 import { MenuFrame } from "@/components/ctp/menu-frame";
-import { Button } from "@/components/ui/button";
 import { can, type Permission, type Who } from "@/lib/permissions";
 
 /** Every page about the use of AI, and what someone needs for it. Each page checks that itself. This is only for the menu. */
@@ -33,11 +31,7 @@ export function TokensFrame({ who, current, title, description, children }: Prop
       current={current}
       title={title}
       description={description}
-      actions={
-        <Button asChild variant="outline">
-          <Link href="/admin">Back to admin</Link>
-        </Button>
-      }
+      back={{ href: "/admin", text: "Admin" }}
     >
       {children}
     </MenuFrame>

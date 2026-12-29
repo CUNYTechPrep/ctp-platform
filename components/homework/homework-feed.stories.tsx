@@ -33,10 +33,10 @@ export const Own: Story = {
     await expect(canvas.queryByText(/Nobody but/)).toBeNull();
     const [open, done] = canvas.getAllByRole("list").map((list) => within(list).getAllByRole("listitem"));
     await expect(open).toHaveLength(4);
-    await expect(open![0]).toHaveTextContent("Was due Friday, February 5");
+    await expect(open![0]).toHaveTextContent("Was due Fri, Feb 5");
     await expect(within(open![0]!).getByText("Past due")).toBeVisible();
     await expect(open![0]).toHaveTextContent("Started, not turned in");
-    await expect(open![1]).toHaveTextContent("Due Friday, February 12");
+    await expect(open![1]).toHaveTextContent("Due Fri, Feb 12");
     await expect(within(open![1]!).getByText("Started")).toBeVisible();
     await expect(within(open![2]!).getByText("Not started")).toBeVisible();
     await expect(open![3]).toHaveTextContent("No due date yet");

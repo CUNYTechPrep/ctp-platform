@@ -1,5 +1,3 @@
-import { ArrowLeft } from "lucide-react";
-import Link from "next/link";
 
 import { More } from "@/components/advancement/card";
 import { GiveFeedback } from "@/components/advancement/give-feedback";
@@ -21,7 +19,7 @@ import { DIMENSIONS } from "@/lib/homework/entry";
 import type { Solution } from "@/lib/homework/problem-files";
 import { scoreInWords, scoreOf } from "@/lib/homework/questions";
 import type { ReviewedWork } from "@/lib/homework/review";
-import { formatClassTime } from "@/lib/homework/weeks";
+import { shortClassTime } from "@/lib/homework/weeks";
 
 type Props = {
   submissionId: string;
@@ -51,8 +49,10 @@ function TheirWork({ submissionId, work }: Pick<Props, "submissionId" | "work">)
 
 /** One fellow's work, for whoever may read it. An entry is one column with the work first. Other homework has the problem beside the work, and folded above it on a phone. */
 export function WorkView({ submissionId, work, solution, back, keep = "" }: Props) {
-  const when = work.submittedAt ? `Turned in ${formatClassTime(work.submittedAt)}.` : "Not turned in yet. This is their draft so far.";
-  const due = work.due ? ` ${work.quiz ? "The quiz closed" : "It was due"} ${formatClassTime(work.due)}.` : "";
+  const onTime = work.due !== null && work.submittedAt !== null && work.submittedAt <= work.due;
+  const when = work.submittedAt ? `Turned in ${shortClassTime(work.submittedAt)}${onTime ? ", on time" : ""}.` : "Not turned in yet. This is their draft so far.";
+  // On time says enough. A quiz ends for everyone at once.
+  const due = work.due && !onTime ? ` ${work.quiz ? "The quiz closed" : "It was due"} ${shortClassTime(work.due)}.` : "";
   const isEntry = work.kind === "ENTRY";
   const to = (neighbor: ReviewedWork["next"]) => neighbor && { href: `/homework/review/${encodeURIComponent(neighbor.submissionId)}${keep}`, name: neighbor.name };
   const others = (label: string) => <PreviousNext label={label} previous={to(work.previous)} next={to(work.next)} />;
@@ -96,12 +96,7 @@ export function WorkView({ submissionId, work, solution, back, keep = "" }: Prop
   return (
     // By submission, so a note that's half written stays with its own fellow and never shows on the next one.
     <div key={submissionId}>
-      {back && (
-        <Link href={back.href} className="mb-3 flex w-fit items-center gap-1 text-sm font-medium text-link hover:underline hover:underline-offset-4">
-          <ArrowLeft className="size-4" aria-hidden="true" /> {back.text}
-        </Link>
-      )}
-      <PageHeader title={work.fellow} description={`${work.title}. ${when}${due}`} actions={<ProgressBadge progress={work.progress} />} />
+      <PageHeader back={back ?? undefined} title={work.fellow} description={`${work.title}. ${when}${due}`} actions={<ProgressBadge progress={work.progress} />} />
       <div className={isEntry ? "grid max-w-3xl gap-6" : "grid gap-6"}>
         {others("Other fellows")}
         {isEntry ? (

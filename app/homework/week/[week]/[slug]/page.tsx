@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
@@ -110,10 +109,8 @@ export default async function HomeworkProblemPage({ params, searchParams }: { pa
 
   return (
     <div>
-      <Link href={`/homework/week/${week}${inSection}`} className="mb-3 flex w-fit items-center gap-1 text-sm font-medium text-link hover:underline hover:underline-offset-4">
-        <ArrowLeft className="size-4" aria-hidden="true" /> Week {week}
-      </Link>
       <PageHeader
+        back={{ href: `/homework/week/${week}${inSection}`, text: `Week ${week}` }}
         title={problem.title}
         description={problem.quiz ? (due ? `Closed ${formatClassTime(due)}.` : problem.quizOver ? "This quiz isn't open in your section." : "It's open until your instructor closes it.") : due ? `Due ${formatClassTime(due)}.` : "No due date yet."}
         actions={

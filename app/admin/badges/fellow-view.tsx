@@ -129,11 +129,7 @@ export function FellowView({ fellow, filters, by, path = "/admin/badges" }: { fe
         title={name}
         description={about.join(" · ")}
         className="pb-0"
-        actions={
-          <Button asChild variant="outline">
-            <Link href={badgesHref(filters, 1, path)}>Back to badges</Link>
-          </Button>
-        }
+        back={{ href: badgesHref(filters, 1, path), text: "Badges" }}
       />
       <WhoSeesIt open quiet>{name} has these parts on their own page too. Their AI chats aren&apos;t here, only the turns they picked for an entry.</WhoSeesIt>
 

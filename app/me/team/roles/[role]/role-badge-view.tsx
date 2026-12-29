@@ -5,7 +5,6 @@ import { AdvancementCard } from "@/components/advancement/card";
 import { AppLink } from "@/components/ctp/app-link";
 import { CheckList } from "@/components/team-plan/check-list";
 import { RoleHelp } from "@/components/team-plan/role-helper";
-import { Button } from "@/components/ui/button";
 import { ROLE_BADGES, roleBadgeLabel } from "@/lib/badges/badges";
 import { weeksInWords } from "@/lib/team-badges/board";
 import type { RolePage } from "@/lib/team-badges/role-badges";
@@ -66,7 +65,7 @@ export function RoleBadgeView({ frame, page: { role, name, has, teams } }: { fra
       {...frame}
       title={name}
       description={about}
-      actions={<Button asChild variant="outline"><Link href="/me/team/roles">Who has which role</Link></Button>}
+      back={{ href: "/me/team/roles", text: "Team roles" }}
       who="Your team sees who has the role, and what helps with it. Your team doesn't see how your badge is going. Your instructors and the staff of your track see it once the sprint is over."
     >
       <Choice label="Role badges" of={ROLE_BADGES.map((one) => ({ href: `/me/team/roles/${one.toLowerCase()}`, text: roleBadgeLabel(one), here: one === role }))} />

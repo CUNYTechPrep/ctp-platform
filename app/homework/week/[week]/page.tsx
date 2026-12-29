@@ -1,6 +1,4 @@
 import type { Metadata } from "next";
-import { ArrowLeft } from "lucide-react";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { PageHeader } from "@/components/ctp/page-header";
@@ -28,10 +26,11 @@ export default async function HomeworkWeekPage({ params, searchParams }: Props) 
 
   return (
     <div className="max-w-3xl">
-      <Link href={`/homework${inSection}`} className="mb-3 flex w-fit items-center gap-1 text-sm font-medium text-link hover:underline hover:underline-offset-4">
-        <ArrowLeft className="size-4" aria-hidden="true" /> All homework
-      </Link>
-      <PageHeader title={`Week ${week.week}`} description={weekSummary(week, canWork)} />
+      <PageHeader
+        back={{ href: `/homework${inSection}`, text: "All homework" }}
+        title={`Week ${week.week}`}
+        description={weekSummary(week, canWork)}
+      />
       <p className="mb-6 max-w-prose">
         For the interview problems, part of the code is already there and you write the rest, in TypeScript or Python, whichever you like. Your work saves as you go.
       </p>

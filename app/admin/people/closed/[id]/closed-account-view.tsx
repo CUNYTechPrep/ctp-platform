@@ -7,11 +7,10 @@ import { ProgressBadge } from "@/components/homework/progress-badge";
 import { HomeworkTokenRows } from "@/components/homework/token-table";
 import { VoiceNote, VoiceTable } from "@/components/homework/voice-table";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import type { ClosedAccount } from "@/lib/admin/closed-account";
 import { total } from "@/lib/ai/tokens";
-import { formatClassTime } from "@/lib/homework/weeks";
+import { shortClassTime } from "@/lib/homework/weeks";
 import { NO_NAME } from "@/lib/profiles/name";
 
 const Section = ({ id, title, children }: { id: string; title: string; children: ReactNode }) => (
@@ -34,11 +33,7 @@ export function ClosedAccountView({ account: { name, email, githubLogin, roles, 
       <PageHeader
         title={name.trim() || NO_NAME}
         description={closed ? `This account was removed on ${DAY.format(closed.at)}${closed.by ? ` by ${closed.by}` : ""}. Only staff see this page.` : "This account was removed. Only staff see this page."}
-        actions={
-          <Button asChild variant="outline">
-            <Link href="/admin/people?show=closed">Back to closed accounts</Link>
-          </Button>
-        }
+        back={{ href: "/admin/people?show=closed", text: "Closed accounts" }}
       />
       <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {[
@@ -82,7 +77,7 @@ export function ClosedAccountView({ account: { name, email, githubLogin, roles, 
                       </span>
                     </TableHead>
                     <TableCell>{progress === "not-excused" ? <Badge variant="outline">Not excused</Badge> : <ProgressBadge progress={progress} />}</TableCell>
-                    <TableCell className="whitespace-nowrap text-muted-foreground">{progress === "started" || !submittedAt ? "No" : formatClassTime(submittedAt)}</TableCell>
+                    <TableCell className="whitespace-nowrap text-muted-foreground">{progress === "started" || !submittedAt ? "No" : shortClassTime(submittedAt)}</TableCell>
                   </TableRow>
                 ))}
               </TableBody>

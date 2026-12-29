@@ -16,6 +16,11 @@ export const Default: Story = {};
 
 export const TitleOnly: Story = { args: { description: undefined } };
 
+/** A page that belongs under another one. */
+export const WithAWayBack: Story = {
+  args: { back: { href: "/admin", text: "Admin" }, title: "Cohorts", description: "When each cohort runs, and who is in it." },
+};
+
 export const WithActions: Story = {
   args: {
     title: "Edit your profile",

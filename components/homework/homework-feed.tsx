@@ -5,7 +5,7 @@ import { ProgressBadge } from "@/components/homework/progress-badge";
 import { KIND } from "@/components/homework/week-list";
 import { Badge } from "@/components/ui/badge";
 import type { FeedItem, FeedState, HomeworkFeed as Feed } from "@/lib/homework/feed";
-import { formatClassTime } from "@/lib/homework/weeks";
+import { shortClassTime } from "@/lib/homework/weeks";
 
 /** What fits before the rest is folded away. */
 const SHOWN = 8;
@@ -32,7 +32,7 @@ function Items({ items }: { items: FeedItem[] }) {
                 <p className="font-medium">{title}</p>
               )}
               <p className="text-sm text-muted-foreground">
-                {at ? `${WHEN[state]} ${formatClassTime(at)}` : "No due date yet"}
+                {at ? `${WHEN[state]} ${shortClassTime(at)}` : "No due date yet"}
                 {startedLate && ". Started, not turned in"}
               </p>
               {shared && (
