@@ -11,12 +11,40 @@ It only has counts. It never shows a name, an email, or what one person did.
 ## What's on it
 
 - **What's failing:** how many requests got an error, on which pages, and which problems were logged.
-- **What's slow:** the pages and changes that take the longest. 19 of 20 were faster than the time next to them.
+- **What's slow:** the pages and changes that take the longest, with two times. Half of them were faster than **P50**, the usual time. 19 of 20 were faster than **P95**.
 - **What's being used:** the pages that get opened most, and what people did, like saving a profile.
 
 Below that are the cards of each feature. When a feature has a page of its own, it's in the menu too.
 
 Pick 7 or 30 days at the top. **Problems in the log** is always about the last seven days.
+
+On the live site, the name of a page, a change or a problem opens Cloudflare's logs in a new tab and copies a search for it. Paste that there. You need a Cloudflare sign-in with access to CTP's account for that.
+
+## Feature flags
+
+A feature flag turns a feature on without a new version of the site, for some people or for everyone. [Feature flags](/platform/flags) has all of them: who gets each one, how many people that is now, how often it was checked, and when that changed. It doesn't say who changed it.
+
+| | Look | Change a flag | Change a locked flag |
+| --- | --- | --- | --- |
+| Fellows | Yes | Yes | No |
+| TAs and instructors who have a section now | Yes | No | No |
+| CTP staff who look after flags | Yes | Yes | Yes |
+
+- **You control every flag that isn't locked,** also another team's. Know what one does before you change it, and ask the team when you aren't sure.
+- **Locked** means that protected code uses it.
+- **To add one,** use it in your code first. Then press **Add a flag** and give it the same name. It starts off.
+- **Turn off** works right away. Turning a flag on asks who it's for.
+- Every change goes in the [audit log](/docs/audit-log), with who made it. It only counts for the site you're on.
+
+## A/B tests
+
+An A/B test gives people different versions of a feature, and counts what they do next. Whoever may change a flag may test it. Nobody has to approve it.
+
+1. Press **Start A/B test** at the flag. Pick the versions, who's in it, how long it runs, and what you count.
+2. Look at [A/B tests](/platform/experiments). It shows how many people met each version, and how many of them did what you count within seven days.
+3. Wait for the end, then press **Stop the test** and pick the version that everyone gets.
+
+**Can't tell yet** means that the difference could be chance. A person counts seven days after they first met the test, and a version shows a result once five people count.
 
 ## When a card has no numbers
 
