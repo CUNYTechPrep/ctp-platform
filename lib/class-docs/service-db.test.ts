@@ -96,7 +96,7 @@ it("gives everyone only the sections that are theirs to read", async () => {
 
 it("lets the staff of a track read what's published, without the homework, the drafts or the page for class", async () => {
   const places = (await placesOf("Staff", { who: WEB_STAFF })).filter(({ semesterId }) => semesterId === SPRING);
-  expect(here(places)).toEqual(["friday STAFF", "tuesday STAFF"]);
+  expect(here(places)).toEqual(["friday TRACK_STAFF", "tuesday TRACK_STAFF"]);
   expect(places.every(({ mayEdit, mayShow, hasHomework }) => !mayEdit && !mayShow && !hasHomework)).toBe(true);
   expect(await loadHomework(db, places[0]!, ids.Staff!, now)).toBeNull();
   // An Admin has no track of their own by that role.

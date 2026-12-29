@@ -23,7 +23,7 @@ export type DocsPlace = {
   sectionName: string;
   sectionSlug: string;
   cohortId: string;
-  as: "FELLOW" | "TA" | "INSTRUCTOR" | "STAFF";
+  as: "FELLOW" | "TA" | "INSTRUCTOR" | "TRACK_STAFF";
   /** Writes these docs, and sees drafts. */
   mayEdit: boolean;
   /** Can open the page to show in class. */
@@ -57,8 +57,8 @@ export async function docsPlaces(db: Pick<Db, "section">, viewer: HomeworkViewer
     const fellow = asFellow.some(({ sectionId }) => sectionId === id);
     const mayEdit = canPublish(viewer, row);
     const mayShow = !fellow && canReadSection(viewer, row);
-    const as = fellow ? "FELLOW" : mayEdit ? "INSTRUCTOR" : mayShow ? "TA" : "STAFF";
-    if (as === "STAFF" && !tracks.includes(track)) return [];
+    const as = fellow ? "FELLOW" : mayEdit ? "INSTRUCTOR" : mayShow ? "TA" : "TRACK_STAFF";
+    if (as === "TRACK_STAFF" && !tracks.includes(track)) return [];
     const at = reviews.findIndex((review) => review.id === id);
     const running = semester.term === runningTerm(cohort.semesters, now) && cohort.startsOn !== null && cohort.startsOn <= now;
     // Their own section, then the ones they look after, then the rest. For staff what runs comes before what's still to come.
