@@ -8,7 +8,7 @@ The record: [Brainstorm keeps nothing](adr/2026-12-29-brainstorm-keeps-nothing.m
 Both have to be on:
 
 - **For a team:** its staff or instructors tick **It has Brainstorm** in the team's form (`teams.brainstorms`). It's off at first. A team with an EPL partner, or one that plans somewhere else, can't have it
-- **For everyone:** the flag `brainstorm` at `/platform/flags`. Turning it off stops it for every team
+- **For everyone:** the flag `brainstorm` at `/platform/flags`. Turning it off stops it for every team. It's [locked](experiments.md#locked-flags), so it starts off, and only staff who manage locked flags turn it on
 
 While one is off, there's no button, and the page and the route answer 404.
 
