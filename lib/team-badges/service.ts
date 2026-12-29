@@ -76,6 +76,8 @@ export type WeeksMilestone = {
   unseen: boolean;
   /** What's still open of the week before. */
   behind: { week: number; url: string; features: string[] } | null;
+  /** The weeks after it that have something planned, without what it is. */
+  ahead: { week: number; url: string; features: number }[];
   /** In the order of the people on the team. */
   work: PersonsWork[];
 };
@@ -94,6 +96,7 @@ function milestoneOf({ plans, ...repo }: RepoWork, people: readonly { name: stri
     features: (plan?.features ?? []).map(({ assigneeIds, ...feature }) => ({ ...feature, people: people.filter(({ gitHubIds }) => gitHubIds.some((id) => assigneeIds.includes(id))).map(({ name }) => name) })),
     unseen: plan?.unseen ?? false,
     behind: last && open.length > 0 ? { week: week - 1, url: last.url, features: open.map(({ title }) => title) } : null,
+    ahead: [...plans].filter(([other, { features }]) => other > week && features.length > 0).sort(([a], [b]) => a - b).map(([other, { url, features }]) => ({ week: other, url, features: features.length })),
     work: people.map(({ gitHubIds }) => workOf({ plans, ...repo }, gitHubIds, { classes, week, sprintFrom })),
   };
 }

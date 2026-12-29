@@ -15,7 +15,7 @@ const has = (badges: readonly EarnedBadge[], week: number) => badges.some((one) 
 /** What the team planned for the next class, from its milestone on GitHub. */
 export function MilestoneCard({ team: { id, name, repoUrl, badges, milestone }, of }: { team: TeamProgress; of: string }) {
   if (!milestone) return null;
-  const { week, due, url, features, unseen, behind } = milestone;
+  const { week, due, url, features, unseen, behind, ahead } = milestone;
   const done = features.filter((feature) => feature.done).length;
   return (
     <AdvancementCard id={`milestone-${id}`} title={`Week ${week} milestone${of}`}>
@@ -55,6 +55,18 @@ export function MilestoneCard({ team: { id, name, repoUrl, badges, milestone }, 
         </p>
       )}
       {(url ?? repoUrl) && <AppLink href={(url ?? repoUrl)!} className={`${LINK} w-fit`}>{url ? `Open Week ${week} on GitHub` : "Open the repo on GitHub"}</AppLink>}
+      {ahead.length > 0 && (
+        <div className="grid gap-2 border-t border-border pt-4">
+          <h3 className="font-medium">Coming up</h3>
+          <ul aria-label={`Milestones of ${name} after Week ${week}`} className="grid gap-1.5">
+            {ahead.map((one) => (
+              <li key={one.week}>
+                <AppLink href={one.url} className={LINK}>Week {one.week}</AppLink>, {some(one.features, "feature")}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
     </AdvancementCard>
   );
 }

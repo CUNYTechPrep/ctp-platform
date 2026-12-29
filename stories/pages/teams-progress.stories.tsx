@@ -27,7 +27,7 @@ const owls: TeamProgress = {
 const url = (path: string) => `https://github.com/example-night-owls/study-map/${path}`;
 const feature = (number: number, title: string, people: string[], done: boolean) => ({ number, title, url: url(`issues/${number}`), people, done });
 const milestone: NonNullable<TeamProgress["milestone"]> = {
-  week: 6, due: new Date("2027-03-12T20:00:00Z"), url: url("milestone/6"), unseen: false, behind: null,
+  week: 6, due: new Date("2027-03-12T20:00:00Z"), url: url("milestone/6"), unseen: false, behind: null, ahead: [{ week: 7, url: url("milestone/7"), features: 2 }, { week: 9, url: url("milestone/9"), features: 1 }],
   features: [feature(61, "Filter spots by noise", ["Ana Lima", "Maya Okafor"], true), feature(62, "Save a favorite spot", ["Omar Haddad"], true), feature(63, "Opening hours and directions", [], false)],
   work: [
     { closed: ["Quiet hours filter", "Pick a noise level"], open: ["Search by campus"], closedInSprint: 5, reviewedInSprint: 1 },
@@ -45,7 +45,8 @@ export const Milestone: Story = {
     const week = within(canvas.getByRole("region", { name: "Week 6 milestone" }));
     await expect(week.getByText("2 of 3 features done.")).toBeVisible();
     await expect(week.getByText("Due by class on Friday, March 12 at 3:00 PM.")).toBeVisible();
-    await expect(within(week.getByRole("list")).getAllByRole("listitem").map(({ textContent }) => textContent)).toEqual(["Filter spots by noiseAna Lima and Maya OkaforDone", "Save a favorite spotOmar HaddadDone", "Opening hours and directionsNobody on the team is assignedOpen"]);
+    await expect(within(week.getByRole("list", { name: "Milestones of Night Owls after Week 6" })).getAllByRole("listitem").map(({ textContent }) => textContent)).toEqual(["Week 7, 2 features", "Week 9, 1 feature"]);
+    await expect(within(week.getByRole("list", { name: "Week 6 features of Night Owls" })).getAllByRole("listitem").map(({ textContent }) => textContent)).toEqual(["Filter spots by noiseAna Lima and Maya OkaforDone", "Save a favorite spotOmar HaddadDone", "Opening hours and directionsNobody on the team is assignedOpen"]);
     await expect(week.getByRole("link", { name: "Open Week 6 on GitHub" })).toHaveAttribute("href", url("milestone/6"));
     const work = within(canvas.getByRole("list", { name: "Who's on Night Owls" })).getAllByRole("listitem");
     await expect(work.map(({ textContent }) => textContent)).toContain("MOMaya Okafor (you)Week 6 homework doneNothing open for Week 6Closed 1 for Week 6: Sign-in errorsThis sprint: 1 issue closed, 4 pull requests reviewed");
