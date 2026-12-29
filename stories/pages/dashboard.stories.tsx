@@ -202,7 +202,7 @@ const advancement: OwnAdvancement = {
     },
   ],
   entry: "/homework/week/3/self-advocacy",
-  standups: [{ semesterId: "spring", sprint: 2, weeks: [5, 6], notes: [{ week: 6, team: "Night Owls", note: { did: "Drew the tables.", next: "Search.", inTheWay: "", at: "2027-03-05T20:10:00.000Z", by: "Ana Lima" }, own: { did: "Drew the tables, and wrote down why.", next: "Search.", inTheWay: "", at: "2027-03-05T21:10:00.000Z", by: null } }, { week: 5, team: "Night Owls", note: { did: "Drew the tables.", next: "Search.", inTheWay: "", at: "2027-03-05T20:10:00.000Z", by: "Ana Lima" }, own: null }] }, { semesterId: "spring", sprint: 0, weeks: [], notes: [{ week: 2, team: "Night Owls", note: null, own: { did: "Drew the tables, and wrote down why.", next: "Search.", inTheWay: "", at: "2027-03-05T21:10:00.000Z", by: null } }] }],
+  standups: [{ semesterId: "spring", sprint: 2, weeks: [5, 6], notes: [{ week: 6, team: "Night Owls", open: true, note: { did: "Drew the tables.", next: "Search.", inTheWay: "", at: "2027-03-05T20:10:00.000Z", by: "Ana Lima" }, own: { did: "Drew the tables, and wrote down why.", next: "Search.", inTheWay: "", at: "2027-03-05T21:10:00.000Z", by: null } }, { week: 5, team: "Night Owls", open: true, note: { did: "Drew the tables.", next: "Search.", inTheWay: "", at: "2027-03-05T20:10:00.000Z", by: "Ana Lima" }, own: null }] }, { semesterId: "spring", sprint: 0, weeks: [], notes: [{ week: 2, team: "Night Owls", open: true, note: null, own: { did: "Drew the tables, and wrote down why.", next: "Search.", inTheWay: "", at: "2027-03-05T21:10:00.000Z", by: null } }] }],
   notes: [{ semesterId: "spring", sprint: 2, weeks: [5, 6], text: "You moved up to FE2.\n\nStill needed for FE3: Ownership.", sentAt: "2027-03-06T15:00:00.000Z" }, { semesterId: "spring", sprint: 1, weeks: [3, 4], text: "Keep going.", sentAt: "2027-02-20T15:00:00.000Z" }],
 };
 
@@ -222,14 +222,19 @@ export const Advancement: Story = {
     await expect(canvas.getByRole("article", { name: "After Sprint 2" })).toHaveTextContent("Still needed for FE3: Ownership.");
     await expect(canvas.getByText("Read the one before")).toBeVisible();
     const standups = within(canvas.getByRole("region", { name: "Sprint 2" }));
-    await expect(standups.getByText("You wrote this")).toBeVisible();
-    await expect(standups.getByText("Ana Lima wrote this too")).toBeVisible();
+    await expect(standups.getByText("You wrote this on March 5")).toBeVisible();
+    await expect(standups.getAllByText("Ana Lima wrote this on March 5")).toHaveLength(2);
+    // Each week opens its own notes.
+    await expect(standups.getByRole("link", { name: "Change your version for Week 6" })).toHaveAttribute("href", "/me/team/plan?by=weeks&week=6");
+    await expect(standups.getByRole("link", { name: "Write your own version for Week 5" })).toHaveAttribute("href", "/me/team/plan?by=weeks&week=5");
     await expect(canvas.getByText("Show the sprint before")).toBeVisible();
     await expect(canvas.getByText("Unexcused absence")).toBeVisible();
     await expect(canvas.getByText("Not marked yet")).toBeVisible();
     await expect(canvas.getAllByRole("button", { name: /^Ask to be excused/ })).toHaveLength(1);
     await expect(canvas.getAllByText("Accepted as evidence")[0]).toBeVisible();
     await expect(canvas.getByText("2 claims, 1 accepted")).toBeVisible();
+    await expect(canvas.getByText(/It can be for the level you're at or a lower one, so ask your TA or instructor which one\.$/)).toBeVisible();
+    await expect(canvas.getByText("Pull requests, reviews and issues don't count here. Link the ones that matter in your entry.")).toBeVisible();
     await expect(canvas.getAllByText("Link a review you gave.")[0]).toBeVisible();
     await expect(canvas.getByText("Weeks 3 and 4. Given")).toBeVisible();
     await userEvent.click(canvas.getByText("Read all 2 weeks"));

@@ -9,9 +9,10 @@ import type { TrackName } from "../permissions";
 import { sprintWeeks } from "../team-badges/board";
 import { TEAM_BADGES } from "../team-badges/sets";
 import type { PromotionNote, PromotionNoteChange } from "./promotion-note";
-import { sprintsOver } from "./ready";
+import { demosDone } from "./ready";
 
-export type NoteResult = { ok: true } | { ok: false; status: 404 | 409; message: string };
+/** `sentAt` is when the note that's there now was sent, or null without one. */
+export type NoteResult = { ok: true; sentAt: string | null } | { ok: false; status: 404 | 409; message: string };
 const NOT_THERE = { ok: false, status: 404, message: "That fellow isn't there, or they aren't yours to write to." } as const;
 
 /** Sends a note, changes the one that was sent, or takes it back. It's written to the audit log without its words. */
@@ -28,16 +29,16 @@ export async function sendNote(db: Db, { actorId, userId, semesterId, sprint, te
     const sprints = section && TEAM_BADGES[section.track]?.sprints;
     if (!section || !sprints || !managesTeams(manager, { semesterId, track: section.track })) return NOT_THERE;
     const last = sprintWeeks(sprints, sprint).at(-1);
-    if (sprint > sprints.count || !sprintsOver(section.track, section.classSessions, now).some(({ weeks }) => weeks.at(-1) === last)) return { ok: false, status: 409, message: "That sprint isn't over yet." };
+    if (sprint > sprints.count || !demosDone(section.track, section.classSessions, now).some(({ weeks }) => weeks.at(-1) === last)) return { ok: false, status: 409, message: "That sprint's demo hasn't happened yet." };
 
     const where = { userId_semesterId_sprint: { userId, semesterId, sprint } };
     const before = await tx.promotionNote.findUnique({ where, select: { sentAt: true, text: true } });
     if ((before?.sentAt.toISOString() ?? null) !== seen) return { ok: false, status: 409, message: "Someone else changed this note since you opened the page. It shows the latest now." };
-    if (text === (before?.text ?? "")) return { ok: true };
+    if (text === (before?.text ?? "")) return { ok: true, sentAt: seen };
     if (text) await tx.promotionNote.upsert({ where, update: { text, sentAt: now }, create: { userId, semesterId, sprint, track: section.track, text, sentAt: now } });
     else await tx.promotionNote.delete({ where });
     await writeAudit(tx, { actorId, action: !text ? "evidence.summary_taken_back" : before ? "evidence.summary_changed" : "evidence.summary_sent", targetType: "user", targetId: userId, metadata: { sprint, track: section.track } });
-    return { ok: true };
+    return { ok: true, sentAt: text ? now.toISOString() : null };
   });
 }
 

@@ -7,6 +7,7 @@ import { limitAmount } from "@/lib/ai/limit-names";
 import { keyText, type KeyRow } from "@/lib/ai/router-key-rows";
 
 import { EditBackend } from "./edit-backend";
+import { StaffFailover } from "./staff-failover";
 import { GiveKey, TakeKeyOff } from "./key-account";
 import { ChangeOwner, TurnOff } from "./owner";
 import { EditUses } from "./edit-uses";
@@ -107,6 +108,7 @@ function AccountCard({ backend, backends, keys, owners, people, actor, platformK
   const held = (value: number | null) => (both && value === holds ? "This one holds" : undefined);
   // Keys that work and weren't given to a backend. They use the usual ones.
   const usual = keys.filter((key) => key.works && !accountOf(backends, key.id)).length;
+  const ctps = backends.filter((other) => other.account && !other.account.partner && other.ready && other.id !== id);
   const failover = account?.failover ? backends.find((other) => other.id === account.failover) : null;
   return (
     <li aria-labelledby={heading} className="grid min-w-0 gap-4 rounded-lg border border-border p-4">
@@ -124,7 +126,8 @@ function AccountCard({ backend, backends, keys, owners, people, actor, platformK
         <div className="flex flex-wrap gap-2">
           {owned.kind === "NONE" && actor.admin && !off && <TurnOff backend={backend} />}
           {account && mayChangeOwner(actor, owned) && <ChangeOwner backend={backend} owned={owned} people={people} />}
-          {changes && <EditBackend backend={backend} partner={partners} others={backends.filter((other) => other.account && !other.account.partner && other.ready && other.id !== id)} />}
+          {changes && <EditBackend backend={backend} partner={partners} others={ctps} />}
+          {actor.admin && account && (account.failoverAllowed || (owned.kind === "STAFF" && account.failoverAllowed !== null)) && <StaffFailover backend={backend} owned={owned} others={ctps} />}
         </div>
       </div>
       {owned.kind === "NONE" && (
@@ -143,6 +146,11 @@ function AccountCard({ backend, backends, keys, owners, people, actor, platformK
         <Fact name={partners ? "CTP's limit a month" : "Limit a month"} more={held(limit)}>{amount(limit)}</Fact>
         {(partners || ownerLimit !== null) && <Fact name="The owner's limit a month" more={held(ownerLimit)}>{amount(ownerLimit)}</Fact>}
         <Fact name="What all keys could use" more={<>If every key used all of its limits.{holds !== null && ` Warns from ${warn}%.`}</>}>{keysTotal === null ? "No end" : `${limitAmount(keysTotal, unit)} a month`}</Fact>
+        {account?.partner && (account.failoverAllowed || owned.kind === "STAFF") && (
+          <Fact name="When it's full" more={account.failoverAllowed ? `CTP pays for that, up to ${amount(account.failoverMax)} a month. ${amount(account.failoverUsed ?? 0)} so far.` : account.failoverAllowed === null ? "Going on with CTP's isn't available yet" : "Only an Admin can let it go on with one of CTP's"}>
+            {account.failoverAllowed ? `Goes on with ${failover ? backendName(failover) : "one of CTP's"}` : "It stops"}
+          </Fact>
+        )}
         {account && !account.partner && (
           <Fact name="When it's full" more={failover && (account.failoverMax !== null ? `Up to ${amount(account.failoverMax)} a month` : "Without a limit for that")}>
             {failover ? `Goes on with ${backendName(failover)}` : "It stops"}

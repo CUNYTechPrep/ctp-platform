@@ -2,6 +2,7 @@
 
 - **Status:** Proposed
 - **Date:** 2026-12-26
+- **Changed since:** what a partner sees of the use, by [Partners see the whole total of their account](2026-12-29-partners-see-the-whole-total.md)
 
 ## Context
 

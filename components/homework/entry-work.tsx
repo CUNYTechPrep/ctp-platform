@@ -99,7 +99,7 @@ const GROUPS = [
   { id: "commented", name: "You commented on", first: "collaboration" },
 ] as const;
 
-function Pull({ pull: { link, title, state, isPrivate }, first, claims, onUse }: { pull: PullToUse; first?: Dimension; claims: Claims; onUse: (dimension: Dimension, link: string) => void }) {
+function Pull({ pull: { link, number, title, state, isPrivate }, first, claims, onUse }: { pull: PullToUse; first?: Dimension; claims: Claims; onUse: (dimension: Dimension, link: string) => void }) {
   const { label, Icon } = PULL[state ?? "unknown"];
   const about = (
     <div className="mb-1 flex flex-wrap items-center gap-1.5">
@@ -109,7 +109,7 @@ function Pull({ pull: { link, title, state, isPrivate }, first, claims, onUse }:
       {isPrivate && "Private repo"}
     </div>
   );
-  return <Piece kind={about} title={title} href={link} link={link} first={first} claims={claims} onUse={onUse} />;
+  return <Piece kind={about} title={`#${number} ${title}`} href={link} link={link} first={first} claims={claims} onUse={onUse} />;
 }
 
 function OnGitHub({ activity: { gitHub, without }, claims, onUse }: { activity: EntryActivity; claims: Claims; onUse: (dimension: Dimension, link: string) => void }) {
@@ -223,11 +223,11 @@ export function EntryWork({ work: { week, items, homework, activity }, claims, u
       </Box>
       {(activity.standups.length > 0 || activity.roles.length > 0) && (
         <Box title="Your team">
-          {activity.roles.length > 0 && <p>Your role this sprint: {new Intl.ListFormat("en").format(activity.roles)}. <Link href="/me/advancement#role-badges" className="text-link underline underline-offset-4">Whether you met what its badge asks for</Link> is on your advancement page once the sprint is over.</p>}
+          {activity.roles.length > 0 && <p>{activity.sprint === 0 ? "Your role" : `Your role in Sprint ${activity.sprint}`}: {new Intl.ListFormat("en").format(activity.roles)}. <Link href="/me/advancement#role-badges" className="text-link underline underline-offset-4">Whether you met what its badge asks for</Link> is on your advancement page once the sprint is over.</p>}
           {activity.standups.map((standup) => (
             <section key={`${standup.week} ${standup.team}`} aria-label={`Standup, Week ${standup.week}, ${standup.team}`} className="grid gap-1">
               <h4 className="font-medium">Standup, Week {standup.week}</h4>
-              <StandupToRead standup={standup} name="you" />
+              <StandupToRead standup={standup} name={null} />
             </section>
           ))}
         </Box>
