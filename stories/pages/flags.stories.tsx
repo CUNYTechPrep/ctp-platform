@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { useEffect, useState } from "react";
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
 
 import { routerMock } from "../../.storybook/mocks/next-navigation";
@@ -93,6 +94,50 @@ export const SomeoneElseChangedIt: Story = {
     await userEvent.click(dialog.getByRole("button", { name: "Save" }));
     await expect(await dialog.findByRole("alert")).toHaveTextContent("Someone changed this flag");
     await expect(bodies()).toEqual([["PUT", { key: "events_waitlist", percent: 25, roles: ["FELLOW", "TA"], seen: "2027-03-04T15:20:00.000Z" }]]);
+  },
+};
+
+/** The page shows the newer rollout then, so the form is gone. It still says why. */
+export const TheirChangeShowsUp: Story = {
+  render: function TheirChange(args) {
+    const [now, setNow] = useState(args.overview);
+    useEffect(() => {
+      routerMock.refresh.mockImplementation(() => setNow((old) => ({ ...old, flags: old.flags.map((flag) => (flag.key === "events_waitlist" ? { ...flag, rollout: { ...waitlist, percent: 40 }, updatedAt: new Date("2027-03-05T10:00:00Z") } : flag)) })));
+      return () => void routerMock.refresh.mockReset();
+    }, []);
+    return (
+      <PlatformFrame views={[]} slug={FLAGS.slug} title="Feature flags" days={7}>
+        <FlagsView {...args} overview={now} />
+      </PlatformFrame>
+    );
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    request.mockResolvedValue(Response.json({ message: "Someone changed this flag since you opened the page." }, { status: 409 }));
+    await userEvent.click(canvas.getByRole("button", { name: "Change rollout events_waitlist" }));
+    await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await expect(await canvas.findByRole("alert")).toHaveTextContent("Someone changed this flag");
+    await expect(canvas.getAllByText("Fellow, 40%").length).toBeGreaterThan(0);
+  },
+};
+
+/** It can't be closed while it's sending, so what comes back never closes another one. */
+export const AddOneSlowly: Story = {
+  play: async ({ canvasElement }) => {
+    let answer: (response: Response) => void = () => {};
+    request.mockImplementation(() => new Promise((resolve) => (answer = resolve)));
+    await userEvent.click(within(canvasElement).getByRole("button", { name: "Add a flag" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    await userEvent.type(dialog.getByLabelText("Name"), "teams_chat");
+    await userEvent.type(dialog.getByLabelText("What it turns on"), "A chat for each team.");
+    await userEvent.click(dialog.getByRole("button", { name: "Add" }));
+    await expect(await dialog.findByRole("button", { name: "Adding…" })).toBeDisabled();
+    await expect(dialog.getByRole("button", { name: "Cancel" })).toBeDisabled();
+    await userEvent.keyboard("{Escape}");
+    await expect(screen.getByRole("dialog")).toBeVisible();
+    answer(Response.json({ ok: true }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   },
 };
 
