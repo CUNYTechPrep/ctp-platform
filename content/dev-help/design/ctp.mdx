@@ -55,6 +55,17 @@ For a change that takes something away or that others notice. The window says wh
 
 <Stories of="ask-first" />
 
+## Change menu
+
+One button for everything that can change about a row, like a person or a key. Use it when a row would have two buttons or more.
+
+- Give it the name of the row. A screen reader hears "Change Maya Okafor", and not the same word fifty times.
+- Leave out what the one who looks may not do. With nothing left there's no button.
+- A choice that stops or removes something is `risky`, and its window still asks first.
+- The window uses `useMenuWindow()` in place of its own `open`, and gives `onCloseAutoFocus` to its `DialogContent`. `AskFirst` does that already. Closing it goes back to the button.
+
+<Stories of="change-menu" />
+
 ## Who sees it
 
 One line at the top of a page about somebody, that says who can open it. It has a lock on a private page, and an eye on one that other people see.
