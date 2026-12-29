@@ -12,4 +12,4 @@ A made-up task, part 2. People like your notes page, and now they'd like two not
 - Notes that were already there belong in the home notebook.
 - Add a line to the README about what surprised you.
 
-Turn in the link to your repo again.
+Open a new pull request for this part, and turn in its link.
