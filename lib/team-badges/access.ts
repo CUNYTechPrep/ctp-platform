@@ -4,7 +4,7 @@
 import type { Db } from "../auth/store";
 import type { HomeworkViewer } from "../homework/access";
 import { TRACK_LABELS, type TrackName } from "../permissions";
-import { SEMESTER_NAME, semesterName, semesterNow } from "../semesters";
+import { isStillThere, SEMESTER_NAME, semesterName, semesterNow } from "../semesters";
 import { TRACKS_WITH_BADGES } from "./sets";
 
 export type Place = { semesterId: string; track: TrackName };
@@ -24,8 +24,7 @@ export async function boardPlaces(db: Db, viewer: HomeworkViewer, isStaff: boole
   const semesters = await db.semester.findMany({ where: { ...semesterNow(now), ...(!isStaff && { id: { in: mine.map(({ semesterId }) => semesterId) } }) }, orderBy: [{ startsOn: "desc" }, { id: "asc" }], select: { id: true, ...SEMESTER_NAME } });
   const isMine = ({ semesterId, track }: Place) => mine.some((place) => place.semesterId === semesterId && place.track === track);
   return semesters
-    // Prisma reads the cohort a moment after the semester, so one that was just deleted is missing.
-    .filter(({ cohort }) => cohort)
+    .filter(isStillThere)
     .flatMap((semester) => TRACKS_WITH_BADGES.map((track) => ({ id: `${semester.id}.${track}`, semesterId: semester.id, track, name: `${semesterName(semester)}, ${TRACK_LABELS[track]}` })))
     .filter((place) => isStaff || isMine(place))
     .sort((a, b) => Number(isMine(b)) - Number(isMine(a)));
