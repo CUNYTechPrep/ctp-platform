@@ -29,6 +29,7 @@ type Failure = { key: string; change: ClassChange; note?: Note; message: string 
 /** These two aren't marks, so the class can be confirmed without them. */
 const isMark = ({ change }: Failure) => change.do !== "confirm" && change.do !== "open-again";
 /** The page only shows these once the server did them. */
+const deletedNote = (reason: string) => (reason ? " What they wrote is deleted." : "");
 const isSlow = (change: ClassChange) => change.do === "confirm" || change.do === "open-again" || change.do === "answer";
 
 type Retry = { failures: Failure[]; tap: Tap; leave: (key: string) => void };
@@ -160,7 +161,7 @@ function Asked({ person: { userId, name, mark }, inPerson, tap }: { person: Pick
       <p className="text-sm font-medium">{name} asked to be excused:</p>
       <p className="break-words whitespace-pre-wrap">{reason}</p>
       <div className="flex flex-wrap gap-2">
-        <Button type="button" size="sm" onClick={() => tap({ do: "answer", userId, approve: true, askedAt: at }, { said: `You excused ${name}.` })}>
+        <Button type="button" size="sm" onClick={() => tap({ do: "answer", userId, approve: true, askedAt: at }, { said: `You excused ${name}.${deletedNote(reason)}` })}>
           Excuse<span className="sr-only"> {name}</span>
         </Button>
         <Button type="button" size="sm" variant="outline" onClick={() => tap({ do: "answer", userId, approve: false, askedAt: at }, { said: `You didn't excuse ${name}. They can ask again.` })}>
@@ -173,7 +174,7 @@ function Asked({ person: { userId, name, mark }, inPerson, tap }: { person: Pick
 
 /** What picking "Excused" or "Unexcused" says, and how to get back what was there, with its reason. */
 function excuseNote({ name, userId, mark: { excused, reason, ask } }: ClassPerson, next: boolean | null, locked: boolean): Note {
-  const said = next === null ? `The excuse of ${name} is gone.` : `${name} is ${next ? "excused" : "unexcused"}.`;
+  const said = next === null ? `The excuse of ${name} is gone.` : `${name} is ${next ? "excused" : "unexcused"}.${next && ask ? deletedNote(ask.reason) : ""}`;
   // Excusing someone who asked answers them too, and that isn't taken back with this.
   return excused === next || (locked && excused === null) || (next && ask) ? { said } : { said, change: { do: "excuse", userId, excused, ...(excused && { reason }) } };
 }
@@ -298,6 +299,8 @@ export function ClassView({ sheet: first, meeting, save = (change) => sendChange
   const saved = useRef({ number: 0, sheet: first });
   const taps = useRef(0);
   const queue = useRef<Promise<void>>(Promise.resolve());
+  /** What isn't sent yet, in order. */
+  const unsent = useRef<{ key: string; change: ClassChange; send: () => Promise<Sent> }[]>([]);
 
   const leave = (key: string) => setFailures((now) => now.filter((one) => one.key !== key));
   const tap: Tap = (change, back) => {
@@ -307,9 +310,19 @@ export function ClassView({ sheet: first, meeting, save = (change) => sendChange
     setWaiting((now) => (now ?? 0) + 1);
     setNote(isSlow(change) ? null : (back ?? null));
     setSheet((now) => withChange(now, change));
+    let sent: Promise<Sent> | undefined;
+    const one = {
+      key,
+      change,
+      send: () => {
+        unsent.current = unsent.current.filter((other) => other !== one);
+        return (sent ??= save(change));
+      },
+    };
+    unsent.current.push(one);
     // In order, so the last tap wins on the server too.
     queue.current = queue.current.then(async () => {
-      const result = await save(change);
+      const result = await one.send();
       setWaiting((now) => now! - 1);
       if (result.sheet) saved.current = { number, sheet: result.sheet };
       if (!result.ok) setFailures((now) => [...now.filter((one) => one.key !== key), { key, change, note: back, message: result.message }]);
@@ -319,6 +332,20 @@ export function ClassView({ sheet: first, meeting, save = (change) => sendChange
   };
 
   useAskBeforeLeaving(() => Boolean(waiting) || failures.some(isMark), "Your last marks aren't saved yet. Leave anyway?");
+
+  // A phone that locks stops the page, so what's waiting goes out right then. Confirming doesn't: it has to come after the marks.
+  useEffect(() => {
+    const send = () => {
+      if (document.visibilityState !== "hidden") return;
+      const last = unsent.current.findIndex(({ change }) => isSlow(change));
+      const now = last < 0 ? unsent.current : unsent.current.slice(0, last);
+      // Two for the same thing could arrive the other way around, so those wait for their turn.
+      const once = now.filter(({ key }) => now.filter((other) => other.key === key).length === 1);
+      for (const { send: sendNow } of once) void sendNow();
+    };
+    document.addEventListener("visibilitychange", send);
+    return () => document.removeEventListener("visibilitychange", send);
+  }, []);
 
   // Someone who comes back to the page, from the wheel for example, sees the marks as they are then.
   const asked = useRef(-1);

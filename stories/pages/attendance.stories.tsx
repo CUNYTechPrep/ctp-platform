@@ -82,6 +82,22 @@ export const TakingATapBack: Story = {
   },
 };
 
+/** A phone that locks stops the page, so marks that wait for an earlier one go out right then. */
+export const ThePhoneLocks: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    save.spy.mockImplementation(() => new Promise<Response>(() => {}));
+    const [first, second] = sheet.people;
+    await userEvent.click(canvas.getByRole("button", { name: `Here for ${first!.name}` }));
+    await userEvent.click(canvas.getByRole("button", { name: `Late for ${second!.name}` }));
+    await waitFor(() => expect(sent()).toHaveLength(1));
+    Object.defineProperty(document, "visibilityState", { configurable: true, value: "hidden" });
+    document.dispatchEvent(new Event("visibilitychange"));
+    Reflect.deleteProperty(document, "visibilityState");
+    await expect(sent()).toEqual([expect.objectContaining({ userId: first!.userId }), expect.objectContaining({ userId: second!.userId, state: "LATE" })]);
+  },
+};
+
 /** In person there are no cameras. */
 export const InPerson: Story = {
   args: { sheet: { ...sheet, people: sheet.people.map((one) => ({ ...one, mark: { ...NO_MARK, state: "HERE" as const } })) } },
@@ -102,7 +118,7 @@ export const Confirmed: Story = {
     await expect(canvas.getByText(asked.reason)).toBeVisible();
     await userEvent.click(canvas.getByRole("button", { name: "Excuse Bo Chen" }));
     await waitFor(() => expect(sent()).toEqual([{ do: "answer", userId: "bo", approve: true, askedAt: asked.at }]));
-    await waitFor(() => expect(canvas.getByRole("status")).toHaveTextContent("You excused Bo Chen."));
+    await waitFor(() => expect(canvas.getByRole("status")).toHaveTextContent("You excused Bo Chen. What they wrote is deleted."));
   },
 };
 
