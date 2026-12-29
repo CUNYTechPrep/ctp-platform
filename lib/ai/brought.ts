@@ -70,11 +70,3 @@ export const inTokens = (value: number) => `${value.toLocaleString("en-US")} ${v
 
 /** The same ones, from another place each time. When there's no time for all of them, one that keeps failing doesn't hold up the ones after it. */
 export const fromSomewhere = <T>(all: readonly T[], start = Math.floor(Math.random() * all.length)): T[] => [...all.slice(start), ...all.slice(0, start)];
-
-/** With fewer fellows who used it, a number would say what one of them does. */
-export const ENOUGH_FELLOWS = 5;
-/** How much was used, for its owner: whole millions, and nothing while only a few fellows used it. */
-export function usedInWords(used: number, fellows: number): string {
-  if (fellows < ENOUGH_FELLOWS) return "Not enough use yet to show";
-  return used < 1_000_000 ? "Under 1 million tokens" : `About ${Math.round(used / 1_000_000).toLocaleString("en-US")} million tokens`;
-}

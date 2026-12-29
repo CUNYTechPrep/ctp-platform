@@ -20,7 +20,7 @@ const canOffer = ["claude-haiku-5-5", "claude-sonnet-5-6", "claude-opus-5-6", ..
 const backend: PartnerBackend = {
   short: "acme", name: "Example partner", status: "ready", format: "anthropic", address: "https://api.anthropic.com", host: "api.anthropic.com", last4: "x7Qa", canOffer,
   models: [{ name: "claude-haiku-5-5", model: "claude-haiku-5-5", limit: 20_000_000 }],
-  limit: 100_000_000, ownerLimit: 50_000_000, keyLimit: 5_000_000, ownerKeyLimit: null, over: false, used: "About 9 million tokens", fellows: [{ name: "Ana Ruiz", since: "2027-03-02" }], teams: [{ name: "Night Owls", since: "2027-03-04" }],
+  limit: 100_000_000, ownerLimit: 50_000_000, keyLimit: 5_000_000, ownerKeyLimit: null, over: false, used: 9_412_345, fellows: [{ name: "Ana Ruiz", since: "2027-03-02" }], teams: [{ name: "Night Owls", since: "2027-03-04" }],
 };
 const ok = (backends: PartnerBackend[], ready = true) => ({ state: "ok" as const, ready, backends });
 const answer = (body: unknown, status = 200) => async () => Response.json(body, { status });
@@ -28,7 +28,7 @@ const bodyOf = (call: Parameters<typeof fetch> | undefined) => JSON.parse(String
 
 /** Every key that a partner connected. */
 export const TheirKeys: Story = {
-  render: () => <ModelsView page={ok([backend, { ...backend, short: "acme-lab", name: "Lab", status: "needs_approval", host: "llm.example.com", models: [], used: "Not enough use yet to show" }])} />,
+  render: () => <ModelsView page={ok([backend, { ...backend, short: "acme-lab", name: "Lab", status: "needs_approval", host: "llm.example.com", models: [], used: 0 }])} />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const [first, second] = within(canvas.getByRole("list", { name: "Your AI keys" })).getAllByRole("listitem");
@@ -114,10 +114,12 @@ export const AnotherAddress: Story = {
 
 /** What the endpoint has, with a search, and what fellows can use. */
 export const PickingModels: Story = {
-  render: () => <BackendView backend={backend} ready />,
+  render: () => <BackendView backend={backend} ready months={[{ month: "2027-02", state: "ok", tokensIn: 1_200, tokensOut: 34 }]} />,
   play: async ({ canvasElement }) => {
     const fetcher = spyOn(window, "fetch").mockImplementation(answer({ ok: true }));
     const canvas = within(canvasElement);
+    await expect(canvas.getByText("Used this month").parentElement).toHaveTextContent("9,412,345 tokens");
+    await expect(canvas.getByRole("region", { name: "Past usage" })).toHaveTextContent("February 20271,200 tokens in, 34 out");
     const region = within(canvas.getByRole("region", { name: "Models" }));
     await expect(region.getByRole("status")).toHaveTextContent("33 models");
     await expect(region.getByRole("button", { name: "Save" })).toBeDisabled();
