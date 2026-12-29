@@ -5,6 +5,7 @@ import type { EntryFeedback } from "../badges/evidence";
 import { noOneTwice } from "../badges/check-in";
 import { checkPulls, type PullChecks } from "../github/pull-checks";
 import { feedbackOn } from "../badges/feedback";
+import { usesLadder } from "../badges/ladder";
 import { stillHere } from "../cohorts/dropped";
 import type { RunnerLanguage } from "../runner/protocol";
 import { canAnswerFor, canReadSection, canReadSubmission, type HomeworkViewer, type ReviewSection } from "./access";
@@ -138,6 +139,8 @@ export type ReviewedWork = {
   feedback: EntryFeedback | null;
   /** What we know about the pull requests they linked, for the same people. */
   checks: PullChecks;
+  /** Whether its track has the ladder. */
+  ladder: boolean;
   /** Only for the fellow who got them, because asking for a hint costs nobody anything. And for staff once the account is closed. */
   hints: { tier: number; text: string }[];
 };
@@ -203,6 +206,7 @@ export async function loadReviewedWork(db: Db, viewer: HomeworkViewer, submissio
       .sort((a, b) => Number(b.language === work.language) - Number(a.language === work.language)),
     feedback: answers ? feedbackOn(work.claims, submission.feedback) : null,
     checks: answers ? (await checkPulls(db, submission.userId, [work.claims]))[0]! : {},
+    ladder: usesLadder(item.track),
     share: !mayAnswer || submission.status !== "SUBMITTED" || !canBeShared(item.kind) ? null : { note: submission.shareFlag?.note ?? null, left: !hasItem(item.sectionId, sections) },
     hints: own || closed ? submission.hints : [],
   };
