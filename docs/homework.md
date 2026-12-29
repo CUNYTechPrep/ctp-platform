@@ -202,7 +202,7 @@ Every section of every track has it, at `/teaching/attendance`. The rules are in
 - **In person** there are no cameras. The JSON file of the sections can say `"inPerson": true` for a class, and the page can change it
 - **A new file** that leaves out a class with marks keeps that class
 - **Speaking** is for calling on people, and is in nothing that a fellow or staff can open. The wheel gets first names only
-- **The audit log** has who confirmed a class, opened it again, and excused someone or not after it was confirmed, on every track. It has no reasons, and nothing about speaking
+- **The audit log** has who confirmed a class, opened it again, and excused someone or not while it was confirmed, on every track. It has no reasons, and nothing about speaking
 - There's no Zoom part, and nothing goes to or comes from a spreadsheet
 
 Why: [the record](adr/2026-12-29-a-class-counts-once-its-confirmed.md).
