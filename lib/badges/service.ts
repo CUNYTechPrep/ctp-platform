@@ -169,14 +169,15 @@ export async function loadBadgeHolder(db: Db, userId: string, asking: Asking): P
   const person = toHolder(row, manager, standings, now);
   if (!person.mine) return null;
   const place = standings.of.get(userId)?.place;
-  const [semesters, homework, list, classes, notes, standups] = await Promise.all([
+  const [semesters, homework, list, classes, notes] = await Promise.all([
     loadEntrySemesters(db, manager, person, now),
     place ? loadWeeks(db, place, userId, now) : [],
     db.user.findMany({ where: { AND: [{ OR: [filtered(asking, standings, now), { id: userId }] }, { status: { not: "CLOSED" } }] }, orderBy: BY_NAME, select: HOLDER }),
     place && TEAM_BADGES[place.track] ? loadOwnClasses(db, userId, place) : [],
     place ? loadNotes(db, userId, [place.semesterId], (note) => managesTeams(manager, note)) : [],
-    place ? loadStandups(db, userId, [place.semesterId], (team) => managesTeams(manager, team)) : [],
   ]);
+  // Also last semester's, like the entries above.
+  const standups = await loadStandups(db, userId, [...new Set([...(place ? [place.semesterId] : []), ...semesters.map(({ semesterId }) => semesterId)])], (team) => managesTeams(manager, team), now);
   // They stay in their place here once they're off the list, like after they moved up, so "Next" goes on.
   const others = list.filter((one) => one.id === userId || toHolder(one, manager, standings, now).mine);
   const at = others.findIndex(({ id }) => id === userId);

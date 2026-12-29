@@ -193,7 +193,7 @@ export function EntryWork({ work: { week, items, homework, activity }, claims, u
           {activity.standups.map((standup) => (
             <section key={`${standup.week} ${standup.team}`} aria-label={`Standup, Week ${standup.week}, ${standup.team}`} className="grid gap-1">
               <h4 className="font-medium">Standup, Week {standup.week}</h4>
-              <StandupToRead standup={standup} name="you" />
+              <StandupToRead standup={standup} name={null} />
             </section>
           ))}
         </Box>

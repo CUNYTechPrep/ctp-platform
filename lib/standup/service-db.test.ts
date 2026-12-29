@@ -92,6 +92,24 @@ it("is only for the people on the team, from an hour before that class", async (
   expect(await save("Ana", "Cy", "Hello", { now: at(7) })).toMatchObject({ ok: false, status: 409 });
 });
 
+it("doesn't save anything about an account that's removed meanwhile", async () => {
+  // Removing it has the lock on the account, and this waits for that.
+  const { late } = await db.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT "id" FROM "users" WHERE "id" = ${ids.Bo!} FOR UPDATE`;
+    const late = save("Ana", "Bo", "Search");
+    await new Promise((done) => setTimeout(done, 200));
+    await tx.teamMember.update({ where: { id: stays.Bo! }, data: { leftAt: at(5) } });
+    return { late };
+  });
+  expect(await late).toMatchObject({ ok: false, status: 409 });
+  expect(await db.standupNote.count({ where: { teamId } })).toBe(0);
+});
+
+it("shows each team its own week when the address names one for each", async () => {
+  expect((await loadTeamStandups(db, ids.Ana!, new Map([[teamId, 3]]), at(12)))[0]).toMatchObject({ week: 3 });
+  expect((await loadTeamStandups(db, ids.Ana!, new Map([["other", 3]]), at(12)))[0]).toMatchObject({ week: 4 });
+});
+
 it("gives a fellow theirs by sprint, and leaves out a track that isn't the reader's", async () => {
   await save("Ana", "Bo", "Search");
   await save("Bo", "Bo", "Quiet hours", { week: 4, now: at(12) });
@@ -101,6 +119,9 @@ it("gives a fellow theirs by sprint, and leaves out a track that isn't the reade
   // They can write their own only while they're on that team.
   const open = async () => (await loadStandups(db, ids.Bo!, [SEMESTER], undefined, at(12)))[0]!.notes.map((one) => one.open);
   expect(await open()).toEqual([true, true]);
+  // Nobody filled in anything about Cy, who joined after the first class.
+  await db.teamMember.update({ where: { id: stays.Cy! }, data: { joinedAt: at(6) } });
+  expect(await loadStandups(db, ids.Cy!, [SEMESTER], undefined, at(12))).toMatchObject([{ sprint: 1, notes: [{ week: 4, team: "Owls", open: true, note: null, own: null }] }]);
   await db.teamMember.update({ where: { id: stays.Bo! }, data: { leftAt: at(11) } });
   expect(await open()).toEqual([false, false]);
   expect((await standupsOf(db, [teamId], 3))(teamId, ids.Bo!)).toMatchObject({ note: { did: "Search" }, own: null });
@@ -115,6 +136,8 @@ it("shows a track's teachers the last standup there was", async () => {
   expect(team.standup).toBe(3);
   expect(team.people.find(({ name }) => name === "Bo")!.standup).toMatchObject({ note: { did: "Search", by: "Ana" } });
   expect(await work(at(4))).toMatchObject({ standup: null });
+  // From an hour before the class, like the page where they write it.
+  expect([(await work(at(5, 18))).standup, (await work(at(5, 19))).standup]).toEqual([null, 3]);
 });
 
 it("puts a week's standup, role and GitHub work next to their own entry", async () => {

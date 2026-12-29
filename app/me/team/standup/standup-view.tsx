@@ -13,6 +13,9 @@ import { TeamNotes } from "./team-notes";
 export function StandupView({ frame, teams }: { frame: DashboardFrameProps; teams: TeamStandup[] }) {
   // Two teams can be in two sections, and one of them can have had its class.
   const weeks = [...new Set(teams.flatMap((team) => team.weeks))].sort((a, b) => b - a);
+  // With several teams their weeks can differ, so the address names one for each.
+  const shown = teams.filter((team) => team.week !== null);
+  const stay = shown.length === 0 ? null : `/me/team/standup?${teams.length === 1 ? `week=${shown[0]!.week}` : shown.map((team) => `on=${encodeURIComponent(`${team.id}.${team.week}`)}`).join("&")}`;
   const week = teams.find((team) => team.week !== null)?.week ?? null;
   return (
     <DashboardFrame
@@ -34,7 +37,7 @@ export function StandupView({ frame, teams }: { frame: DashboardFrameProps; team
       {weeks.length > 1 && <Choice label="Week" of={weeks.map((one) => ({ href: `/me/team/standup?week=${one}`, text: `Week ${one}`, here: one === week }))} />}
       {teams.map((team) => (
         <AdvancementCard key={team.id} id={`standup-${team.id}`} title={team.week === null ? team.name : `${team.name}, Week ${team.week}`} who="Your team, and the TAs, instructors and staff of your track">
-          {team.opens && <OpensNext key={team.opens.week} opens={team.opens} shown={team.week} stay={teams.length === 1 && team.week !== null ? `/me/team/standup?week=${team.week}` : null} />}
+          {team.opens && <OpensNext key={team.opens.week} opens={team.opens} shown={team.week} stay={stay} />}
           {team.week !== null && team.week !== team.weeks[0] && (
             <p>
               These are the notes from Week {team.week}. <Link href={`/me/team/standup?week=${team.weeks[0]}`} className="text-link underline underline-offset-4">Open Week {team.weeks[0]}</Link>
