@@ -131,6 +131,18 @@ export const ChooseCode: Story = {
   },
 };
 
+/** The problem is only in Python now. Their TypeScript is saved with the rest, and the box shows the Python. */
+export const PutBackInAnotherLanguage: Story = {
+  args: { code: { drafts: { typescript: "", python: "# on CTP" }, languages: ["python"], tests: SAMPLE_TESTS, language: "python", testsFolded: false } },
+  beforeEach: keep({ patch: { language: "typescript", code: { typescript: "// mine" } } }),
+  tags: ["!design-system"],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByText("# on CTP")).toBeVisible();
+    await waitFor(() => expect(send).toHaveBeenCalledExactlyOnceWith({ code: { typescript: "// mine" }, expectedUpdatedAt: FIRST, saveId: "before.3" }));
+  },
+};
+
 /** It closed before the work was saved, so it can only be read. */
 export const TooLate: Story = {
   args: { mode: "closed", turnIn: { turnedIn: "Thursday, February 4 at 8:12 PM", due: "Friday, February 5 at 3:00 PM", pastDue: true, tick: false, excuse: null } },

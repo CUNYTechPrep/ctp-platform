@@ -18,6 +18,7 @@ export const Default: Story = {
     await expect(canvas.getByRole("link", { name: "plants.csv" })).toHaveAttribute("href", "/api/homework/items/plants/data/plants.csv");
     await expect(canvas.getByText("18 KB")).toBeInTheDocument();
     await expect(canvas.getByText("This one uses numpy and pandas.")).toBeInTheDocument();
+    await expect(canvas.getByText(/can’t open these files or use packages yet/)).toBeInTheDocument();
   },
 };
 
@@ -27,6 +28,17 @@ export const Preview: Story = {
   tags: ["!design-system"],
   play: async ({ canvasElement }) => {
     await expect(within(canvasElement).getByRole("link", { name: "plants.csv" })).toHaveAttribute("href", "/api/homework/items/plants/data/plants.csv?version=draft");
+  },
+};
+
+/** Staff who look after more than one section get the file of the one they have open. */
+export const InOneSection: Story = {
+  args: { inSection: "?section=friday", files: [{ name: "plants.csv", bytes: 18_400 }], packages: [] },
+  tags: ["!design-system"],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole("link", { name: "plants.csv" })).toHaveAttribute("href", "/api/homework/items/plants/data/plants.csv?section=friday");
+    await expect(canvas.getByText(/can’t open this file yet/)).toBeInTheDocument();
   },
 };
 
