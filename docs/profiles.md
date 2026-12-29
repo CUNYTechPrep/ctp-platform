@@ -157,7 +157,8 @@ to create them. Local `pnpm start` simulates `ctp-avatars-local` with miniflare.
 **Upload: `POST /api/me/avatar`** (multipart, field `file`).
 - Signed in only. Same-origin `Origin` header required (see below).
 - Size: at most 2 MB (2 097 152 bytes). A larger `Content-Length` is refused
-  before the body is read (413).
+  before the body is read (413). The page makes a larger one smaller before it sends it
+  (`lib/avatars/shrink.ts`): a JPEG of at most 1024 pixels on the longest side.
 - Type: decided by the file's magic bytes (`lib/avatars/validate.ts`), not by the
   name or the browser's declared type. PNG (`89 50 4E 47 0D 0A 1A 0A`), JPEG
   (`FF D8 FF`) and WebP (`RIFF....WEBP`) pass. Anything else, including SVG and

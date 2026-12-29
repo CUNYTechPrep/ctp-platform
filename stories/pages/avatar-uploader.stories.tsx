@@ -28,7 +28,7 @@ type Story = StoryObj<typeof meta>;
 export const NoPicture: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByText("PNG, JPEG or WebP, up to 2 MB.")).toBeVisible();
+    await expect(canvas.getByText("PNG, JPEG or WebP. We make a large one smaller.")).toBeVisible();
     await expect(canvas.getByRole("button", { name: "Upload" })).toBeDisabled();
     await expect(canvas.queryByRole("button", { name: "Remove picture" })).toBeNull();
   },
@@ -71,12 +71,51 @@ export const RejectsOtherFileTypes: Story = {
   },
 };
 
-export const RejectsLargeFiles: Story = {
+/** A photo that lies on its side in the file, with a note that says how to turn it, and over 2 MB. */
+async function largePhoto() {
+  const canvas = Object.assign(document.createElement("canvas"), { width: 1600, height: 1200 });
+  const context = canvas.getContext("2d")!;
+  context.fillStyle = "red";
+  context.fillRect(0, 0, 800, 1200);
+  context.fillStyle = "blue";
+  context.fillRect(800, 0, 800, 1200);
+  const jpeg = new Uint8Array(await (await new Promise<Blob>((done) => canvas.toBlob((blob) => done(blob!), "image/jpeg"))).arrayBuffer());
+  // Orientation 6: turn it a quarter to the right.
+  const turn = [0xff, 0xe1, 0, 34, 0x45, 0x78, 0x69, 0x66, 0, 0, 0x4d, 0x4d, 0, 42, 0, 0, 0, 8, 0, 1, 1, 0x12, 0, 3, 0, 0, 0, 1, 0, 6, 0, 0, 0, 0, 0, 0];
+  return new File([jpeg.slice(0, 2), new Uint8Array(turn), jpeg.slice(2), new Uint8Array(AVATAR_MAX_BYTES)], "beach.photo.jpeg", { type: "image/jpeg" });
+}
+
+/** It's made smaller in the browser, and only that one is sent. */
+export const LargePhoto: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.upload(canvas.getByLabelText("Choose image"), await largePhoto());
+    await expect(await canvas.findByText("beach.photo.jpg")).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Upload" }));
+    await waitFor(() => expect(upload.spy).toHaveBeenCalledTimes(1));
+    const [, init] = upload.spy.mock.calls[0] as unknown as [string, RequestInit];
+    const sent = (init.body as FormData).get("file") as File;
+    await expect(sent.type).toBe("image/jpeg");
+    await expect(sent.size).toBeLessThan(AVATAR_MAX_BYTES);
+    const bitmap = await createImageBitmap(sent);
+    await expect([bitmap.width, bitmap.height]).toEqual([768, 1024]);
+    // Turned, so what was on the left is on top.
+    const context = Object.assign(document.createElement("canvas"), { width: 768, height: 1024 }).getContext("2d")!;
+    context.drawImage(bitmap, 0, 0);
+    const [red, , blue] = context.getImageData(384, 100, 1, 1).data;
+    await expect(red).toBeGreaterThan(200);
+    await expect(blue).toBeLessThan(60);
+  },
+};
+
+export const CantBeMadeSmaller: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const big = new File([new Uint8Array(AVATAR_MAX_BYTES + 1)], "huge.png", { type: "image/png" });
     await userEvent.upload(canvas.getByLabelText("Choose image"), big);
-    await expect(await canvas.findByText("The image is larger than 2 MB. Choose a smaller image.")).toBeVisible();
+    await expect(await canvas.findByRole("alert")).toHaveTextContent("Take a screenshot of it and choose that, or choose another picture.");
+    await expect(canvas.getByRole("button", { name: "Upload" })).toBeDisabled();
+    await expect(canvas.getByLabelText("Choose image")).toBeEnabled();
   },
 };
 

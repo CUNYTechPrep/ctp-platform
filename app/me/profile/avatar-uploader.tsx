@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { UserAvatar } from "@/components/ctp/user-avatar";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { shrinkPicture } from "@/lib/avatars/shrink";
 import { AVATAR_MAX_BYTES } from "@/lib/avatars/validate";
 
 const ACCEPT = "image/png,image/jpeg,image/webp";
@@ -22,7 +23,7 @@ export function AvatarUploader({ name, currentUrl }: { name: string; currentUrl:
   const [preview, setPreview] = useState<string | null>(null);
   const [shownUrl, setShownUrl] = useState<string | null>(currentUrl);
   const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState<"upload" | "remove" | null>(null);
+  const [busy, setBusy] = useState<"shrink" | "upload" | "remove" | null>(null);
 
   useEffect(() => {
     if (!picked) {
@@ -34,7 +35,7 @@ export function AvatarUploader({ name, currentUrl }: { name: string; currentUrl:
     return () => URL.revokeObjectURL(url);
   }, [picked]);
 
-  function choose(file: File | undefined) {
+  async function choose(file: File | undefined) {
     setError(null);
     if (!file) {
       setPicked(null);
@@ -47,7 +48,11 @@ export function AvatarUploader({ name, currentUrl }: { name: string; currentUrl:
     }
     if (file.size > AVATAR_MAX_BYTES) {
       setPicked(null);
-      setError("The image is larger than 2 MB. Choose a smaller image.");
+      setBusy("shrink");
+      const smaller = await shrinkPicture(file);
+      setBusy(null);
+      if (smaller) setPicked(smaller);
+      else setError("This picture is over 2 MB, and we couldn't make it smaller here. Take a screenshot of it and choose that, or choose another picture.");
       return;
     }
     setPicked(file);
@@ -102,7 +107,7 @@ export function AvatarUploader({ name, currentUrl }: { name: string; currentUrl:
       <div className="flex items-center gap-4">
         <UserAvatar name={name} image={preview ?? shownUrl} size="xl" />
         <div className="flex min-w-0 flex-col gap-1 text-sm text-muted-foreground">
-          {preview ? <span>Preview. Upload to save it.</span> : <span>PNG, JPEG or WebP, up to 2 MB.</span>}
+          <span role="status">{busy === "shrink" ? "Making it smaller..." : preview ? "Preview. Upload to save it." : "PNG, JPEG or WebP. We make a large one smaller."}</span>
           {picked ? <span className="truncate">{picked.name}</span> : null}
         </div>
       </div>
@@ -123,7 +128,7 @@ export function AvatarUploader({ name, currentUrl }: { name: string; currentUrl:
           className="sr-only"
           aria-describedby={error ? errorId : undefined}
           onChange={(event) => {
-            choose(event.target.files?.[0]);
+            void choose(event.target.files?.[0]);
             event.target.value = "";
           }}
         />
