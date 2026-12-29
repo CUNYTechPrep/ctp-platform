@@ -40,19 +40,23 @@ export async function loadTeamWork(db: Db, place: BoardPlace, { viewer, section:
   const week = weeks.find((one) => one === askedWeek) ?? current;
   const homework = canReadSection(viewer, place) ? (classes.filter((one) => week !== null && one.week < week).at(-1)?.week ?? null) : null;
   const classTime = classes.find((one) => one.week === week)?.startsAt;
-  const stoodUp = classes.filter((one) => week !== null && one.week <= week && standupIsOpen(one, now)).at(-1)?.week ?? null;
   const teams = await db.team.findMany({
     where: { semesterId, track, OR: [{ sectionId: section }, { sectionId: null }] },
     orderBy: { name: "asc" },
-    select: { id: true, name: true, project: true, repoUrl: true, repoLabels: true, cohortId: true, semester: { select: { startsOn: true } }, roles: { select: { sprint: true, role: true, userId: true } }, members: { where: { leftAt: null, user: { status: "ACTIVE" } }, orderBy: { user: { name: "asc" } }, select: { userId: true, user: { select: { name: true, accounts: { where: { providerId: "github" }, select: { accountId: true } } } } } } },
+    select: { id: true, sectionId: true, name: true, project: true, repoUrl: true, repoLabels: true, cohortId: true, semester: { select: { startsOn: true } }, roles: { select: { sprint: true, role: true, userId: true } }, members: { where: { leftAt: null, user: { status: "ACTIVE" } }, orderBy: { user: { name: "asc" } }, select: { userId: true, user: { select: { name: true, accounts: { where: { providerId: "github" }, select: { accountId: true } } } } } } },
   });
   const ids = [...new Set(teams.flatMap(({ members }) => members.map(({ userId }) => userId)))];
   const cohortId = teams[0]?.cohortId;
-  const [repos, done, here, standup] = await Promise.all([
+  const stoodUpIn = (of: typeof classes) => of.filter((one) => week !== null && one.week <= week && standupIsOpen(one, now)).at(-1)?.week ?? null;
+  // A team without a section goes by the track's classes, like where it writes its notes.
+  const [bySection, byTrack] = [stoodUpIn(classes), teams.some(({ sectionId }) => sectionId === null) ? stoodUpIn(await classesOf(db, place)) : null];
+  const [ours, tracks] = [teams.filter(({ sectionId }) => sectionId !== null).map(({ id }) => id), teams.filter(({ sectionId }) => sectionId === null).map(({ id }) => id)];
+  const [repos, done, here, ourStandup, trackStandup] = await Promise.all([
     loadRepoWork(db, teams, countsFrom(teams[0]?.semester, classes)),
     homework !== null ? doneWeeks(db, { semesterId, track, userIds: ids }, now) : new Map<string, never[]>(),
     cohortId ? db.user.findMany({ where: { AND: [{ id: { in: ids } }, notDroppedFrom(cohortId)] }, select: { id: true } }) : [],
-    standupsOf(db, teams.map(({ id }) => id), stoodUp ?? 0),
+    standupsOf(db, ours, bySection ?? 0),
+    standupsOf(db, tracks, byTrack ?? 0),
   ]);
   const sprint = week === null ? 0 : sprintOf(sprints, week);
   const sprintFrom = sprintWeeks(sprints, Math.max(1, sprint))[0]!;
@@ -63,7 +67,7 @@ export async function loadTeamWork(db: Db, place: BoardPlace, { viewer, section:
     weeks,
     week,
     homework,
-    teams: teams.map(({ id, name, project, members, roles: picks }) => {
+    teams: teams.map(({ id, sectionId, name, project, members, roles: picks }) => {
       const repo = repos.get(id);
       const plan = week === null ? undefined : repo?.plans.get(week);
       return {
@@ -71,7 +75,7 @@ export async function loadTeamWork(db: Db, place: BoardPlace, { viewer, section:
         name,
         project,
         plan: repo ? { done: plan?.features.filter((feature) => feature.done).length ?? 0, all: plan?.features.length ?? 0, finished: isFinished(plan) } : null,
-        standup: stoodUp,
+        standup: sectionId === null ? byTrack : bySection,
         people: members
           .filter(({ userId }) => here.some((one) => one.id === userId))
           .map(({ userId, user }) => ({
@@ -79,7 +83,7 @@ export async function loadTeamWork(db: Db, place: BoardPlace, { viewer, section:
             roles: roles.filter((role) => picks.some((pick) => pick.userId === userId && pick.sprint === sprint && pick.role === role.id)).map((role) => role.name),
             work: repo && week !== null && user.accounts.length > 0 ? workOf(repo, user.accounts.map(({ accountId }) => accountId), { classes, week, sprintFrom, ...(classTime && classTime <= now && { until: classTime }) }) : null,
             homework: done.get(userId)?.find((one) => one.week === homework)?.done ?? null,
-            standup: standup(id, userId),
+            standup: (sectionId === null ? trackStandup : ourStandup)(id, userId),
           })),
       };
     }),
