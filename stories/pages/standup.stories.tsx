@@ -239,7 +239,8 @@ export const ThePageIsFaster: Story = {
     await userEvent.click(within(canvas.getByRole("form", { name: "Standup note about Ben Cole" })).getByRole("button", { name: /^Save/ }));
     await userEvent.click(canvas.getByRole("button", { name: "Load again" }));
     answer();
-    await expect(await canvas.findByText("Saved")).toBeVisible();
+    // It fades in.
+    await waitFor(() => expect(canvas.getByText("Saved")).toBeVisible());
     await expect(canvas.queryByText(/changed this too/)).toBeNull();
   },
 };
