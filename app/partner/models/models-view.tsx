@@ -106,16 +106,16 @@ export function BackendView({ backend, ready }: { backend: PartnerBackend; ready
               <ul aria-label="Fellows with a key" className="grid gap-1 text-sm">{fellows.map(({ name, since }) => <li key={`${name} ${since}`}>{name}, since {dayInWords(since)}</li>)}</ul>
             )}
           </Section>
-          {ready && (
+          {ready && status !== "off" && (
             <Section id="replace" title="Put in another key" body="The one you have works until the new one is checked. Put in the same key again to get the newest list of models.">
               <KeyForm replace={{ short, format, address: address ?? "" }} />
             </Section>
           )}
         </>
       )}
-      <Section id="delete" title="Delete" body="Deletes the key from CTP's router and stops its models for everyone. You can't undo it, or use the same short name again.">
+      {status !== "off" && <Section id="delete" title="Delete" body="Deletes the key from CTP's router and stops its models for everyone. You can't undo it, or use the same short name again.">
         <DeleteBackend short={short} name={name} />
-      </Section>
+      </Section>}
     </Frame>
   );
 }
