@@ -17,7 +17,8 @@ export function LevelLadder({ steps }: { steps: LadderStep[] }) {
               <p className="font-semibold">
                 {badge.label}, {name}
               </p>
-              {(here || about) && <p className="text-sm text-muted-foreground">{here ? "You're here" : about}</p>}
+              <p className="text-sm text-muted-foreground">{about}</p>
+              {here && <p className="text-sm font-medium">You&apos;re here</p>}
             </div>
           </li>
         );

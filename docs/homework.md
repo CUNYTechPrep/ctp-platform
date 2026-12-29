@@ -424,8 +424,13 @@ claim, they say what they did and what's next, and they can leave that out, so
 turning in only stops for a missing sentence or a broken link. The platform counts
 nothing and promotes nobody. It has no hints and no interviewer, so it's one
 `problem.md` a week with `hints: false`. It's turned in like everything else, as one
-item with all four there, and who helped them. Nobody grades it. A fellow and whoever
+item with all four there, and who helped them. Their TAs, instructors
+and the staff of their track decide whether each part counts as evidence. A fellow and whoever
 reviews them see the entries from other weeks under each one.
+
+**What each level asks for** is in `lib/badges/ladder.ts`, once, for the advancement pages, the entry and `/docs/levels`. Only web development has this ladder
+(`usesLadder`). A fellow and whoever moves their level see that level next to the next one. A TA sees all four at once, folded, because a level is only for them to see once the
+fellow shows it.
 
 ### The entry page
 

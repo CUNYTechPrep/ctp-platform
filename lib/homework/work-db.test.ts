@@ -541,8 +541,17 @@ describe("the weekly entry", () => {
     // They aren't on a team, so there's nothing to look at on GitHub.
     expect(mine.activity).toEqual({ standups: [], roles: [], gitHub: null, without: [] });
     expect(mine.items.map(({ kind }) => kind)).not.toContain("ENTRY");
+    for (const { week, href } of mine.items) expect(href).toMatch(new RegExp(`^/homework/week/${week}/`));
     const rows = await db.submission.findMany({ where: { userId: people.cy!.id }, select: { id: true, itemId: true, status: true } });
     for (const { itemId: id, submissionId } of mine.items) expect(submissionId).toBe(rows.find((row) => row.itemId === id && row.status === "SUBMITTED")?.id ?? null);
+    // What their level asks for goes in the entry. Everyone starts at the first one.
+    expect(mine.level).toBe(1);
+    await db.badge.create({ data: { userId: people.cy!.id, kind: "LEVEL", level: 3 } });
+    try {
+      expect((await work("cy"))!.level).toBe(3);
+    } finally {
+      await db.badge.deleteMany({ where: { userId: people.cy!.id } });
+    }
     // Not for their TA, their instructor or another fellow.
     for (const who of ["ta", "teacher", "ana"]) expect(await work(who, "cy")).toBeNull();
   });

@@ -3,6 +3,7 @@
 import { Check, Lock } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
+import { AppLink } from "@/components/ctp/app-link";
 import { AddSession } from "@/components/homework/add-session";
 import type { ChatToPick } from "@/components/homework/pick-turns";
 import { ProgressBadge } from "@/components/homework/progress-badge";
@@ -37,7 +38,7 @@ const In = ({ children }: { children: ReactNode }) => (
 );
 
 /** Something they can put in their entry by its link. Without a link it shows how it's going instead. */
-function Piece({ kind, title, link, state, claims, onUse }: { kind: string; title: string; link: string | null; state?: ReactNode; claims: Claims; onUse: (dimension: Dimension, link: string) => void }) {
+function Piece({ kind, title, href, link, state, claims, onUse }: { kind: string; title: string; /** Its page, when they can open it. */ href?: string | null; link: string | null; state?: ReactNode; claims: Claims; onUse: (dimension: Dimension, link: string) => void }) {
   const [open, setOpen] = useState(false);
   const usedIn = LINKED.filter(({ id }) => link !== null && claims[id].link.trim() === link);
   return (
@@ -45,7 +46,7 @@ function Piece({ kind, title, link, state, claims, onUse }: { kind: string; titl
       <div className="flex min-w-0 flex-wrap items-start justify-between gap-2">
         <div className="min-w-0 flex-1 basis-40">
           <p className="text-sm text-muted-foreground">{kind}</p>
-          <p className="font-medium break-words">{title}</p>
+          <p className="font-medium break-words">{href ? <AppLink href={href} className="text-link underline underline-offset-4">{title}</AppLink> : title}</p>
         </div>
         {link ? (
           <Button type="button" size="sm" variant="outline" aria-expanded={open} aria-label={`Use ${title}`} onClick={() => setOpen(!open)}>
@@ -150,11 +151,12 @@ export function EntryWork({ work: { week, items, homework, activity }, claims, u
   const older = items.filter((item) => item.week !== week && item.submissionId !== null);
   const list = "divide-y divide-border";
   const row = (chat: Chat) => <ChatRow key={chat.id} chat={chat} claims={claims} onPick={onPick} />;
-  const piece = ({ itemId, kind, title: name, state, submissionId }: WorkItem) => (
+  const piece = ({ itemId, kind, href, title: name, state, submissionId }: WorkItem) => (
     <Piece
       key={itemId}
       kind={KIND[kind].label}
       title={name}
+      href={href}
       link={submissionId && kind !== "TICK" ? workLink(submissionId) : null}
       state={state === "not-excused" ? <span className="text-sm text-muted-foreground">Not excused</span> : <ProgressBadge progress={state} />}
       claims={claims}
