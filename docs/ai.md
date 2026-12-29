@@ -90,7 +90,7 @@ code in the app that asks it for text, in OpenAI's chat format, for Claude too. 
 
 | Setting | What it is |
 | --- | --- |
-| `CLASSROOM_ROUTER_URL` | The address up to `/v1`, for example `https://router.example/v1`. Whoever makes a key sees it next to the new key |
+| `CLASSROOM_ROUTER_URL` | The address up to `/v1`, for example `https://router.example/v1`. Whoever makes a key for themselves sees it next to the new key |
 | `CLASSROOM_ROUTER_KEY` | The platform's own key there. A secret |
 | `CLASSROOM_ROUTER_MODEL` | What Haiku is called there |
 
