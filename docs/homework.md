@@ -266,7 +266,7 @@ hint button's place when a problem has `interviewer: true`.
   The tests run in the fellow's browser, so we only have its word for it. It sends the results and no words, and the names come from the problem in our database.
   They only count for the version and the code they ran on. After a change it hears that the tests haven't run yet. It asks about a failing test, and never says why it fails, what to change,
   or that the code is right when they all pass. We don't save any of it. A TA or an instructor who tries the chat sends none
-- The chat starts with a line that says it's AI and can be wrong, that it isn't graded, and that the platform shares nothing they say there with staff or anyone else (`INTERVIEWER_NOTE`).
+- The chat starts with a line that says it's AI and can be wrong, that it isn't graded, and that the platform doesn't show the chat to staff or anyone else (`INTERVIEWER_NOTE`).
 - 30 messages for a problem and 60 a day. Past that, or with no Haiku, the page
   shows the facts, and the buttons give the written hints and questions. Every ask but the hint button's also counts toward [150 a day](ai.md#what-it-used) (`ai-tries.ts`). Past those it's the same as past 60 messages.
 - When someone writes that they may be in danger, the page shows 988. That message

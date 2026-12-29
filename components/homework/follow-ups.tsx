@@ -13,7 +13,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { chatFile } from "@/lib/homework/chat-file";
-import { MAX_MESSAGE_CHARS, type Interview } from "@/lib/homework/interview-state";
+import { isTheirs, MAX_MESSAGE_CHARS, type Interview } from "@/lib/homework/interview-state";
 
 const LATER = { "problem-limit": "That's all the messages for this homework.", "day-limit": "That's all the messages for today. They come back tomorrow, when you reload the page." };
 
@@ -23,6 +23,10 @@ export function FollowUps({ title, itemId, userId, first, post, changed, ready, 
   const [text, setText] = useState("");
   const { out } = interview;
   const done = changed && interview.done === "empty" ? null : interview.done;
+  // Only this browser has the question, so it's gone once they clear the chat, and it isn't in another browser.
+  const last = lines.at(-1);
+  const asked = last !== undefined && !isTheirs(last.kind);
+  const canAnswer = done === "answer" && asked;
 
   async function send() {
     const message = text.trim();
@@ -44,7 +48,7 @@ export function FollowUps({ title, itemId, userId, first, post, changed, ready, 
       </CardHeader>
       <CardContent className="grid gap-4">
         <p className="max-w-prose text-sm text-muted-foreground">
-          An interviewer would ask about the code you wrote, so practice that here. It isn&apos;t graded, and the platform shares nothing you say here with CTP staff or anyone else.
+          An interviewer would ask about the code you wrote, so practice that here. It isn&apos;t graded, and the platform doesn&apos;t show this chat to CTP staff or anyone else.
         </p>
         {(lines.length > 0 || sending) && (
           <div role="log" aria-label="Follow-up questions">
@@ -86,7 +90,14 @@ export function FollowUps({ title, itemId, userId, first, post, changed, ready, 
             </div>
           )}
           {done === "empty" && <p className="text-sm text-muted-foreground">You didn&apos;t write any code in this one, so there&apos;s nothing to ask about.</p>}
-          {done === "answer" && (
+          {!canAnswer && text.trim() && (
+            <div className="grid gap-1 rounded-lg border border-border p-4">
+              <p className="text-sm font-semibold">You wrote this, and it wasn&apos;t sent:</p>
+              <p className="whitespace-pre-wrap break-words">{text}</p>
+            </div>
+          )}
+          {done === "answer" && !asked && <p className="max-w-prose text-sm text-muted-foreground">The question that waits for your answer isn&apos;t in this browser. You cleared the chat, or you asked in another browser. CTP doesn&apos;t save it.</p>}
+          {canAnswer && (
             <div className="grid gap-2">
               <Label htmlFor="follow-up">Your answer to the interviewer</Label>
               <Textarea id="follow-up" rows={3} value={text} maxLength={MAX_MESSAGE_CHARS} aria-describedby="follow-up-note follow-up-keys" onChange={(event) => setText(event.target.value)} onKeyDown={onKeyDown} />
@@ -110,7 +121,7 @@ export function FollowUps({ title, itemId, userId, first, post, changed, ready, 
                 <Button type="button" variant="outline" size="sm" onClick={() => saveText(chatFile({ title, lines, now: new Date() }))}>
                   <Download aria-hidden="true" /> Download this chat
                 </Button>
-                {kept.lines.length > 0 && <ClearChat note="The messages you sent still count." onClear={kept.clear} disabled={sending} />}
+                {kept.lines.length > 0 && <ClearChat note="The messages you sent still count." onClear={() => { kept.clear(); setText(""); }} disabled={sending} />}
               </div>
             </div>
           )}
