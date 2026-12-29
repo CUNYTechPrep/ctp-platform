@@ -32,7 +32,7 @@ const LIMITS = {
 const usual = ({ value, unit, period }: RouterLimit) => (value === null ? "no limit" : value === 0 ? "turned off" : `${limitAmount(value, unit)} ${PERIODS[period]}`);
 
 /** Asks before they leave this page, for as long as `losing` says so. The question for closing the tab is the browser's own. */
-function useAskBeforeLeaving(losing: () => boolean, question: string) {
+export function useAskBeforeLeaving(losing: () => boolean, question: string) {
   const now = useRef(losing);
   useEffect(() => {
     now.current = losing;
@@ -50,7 +50,7 @@ function useAskBeforeLeaving(losing: () => boolean, question: string) {
   }, [question]);
 }
 
-type Made = { value: string; name: string; expires: string | null };
+export type Made = { value: string; name: string; expires: string | null };
 
 /** A form for one new key, and then the key itself, once. It's only in this page's memory, and gone when they leave. */
 export function NewKey({ team, may, mixes, canShare, own, lastDay }: NewKeyPage & { /** When a new one stops. Null for one without a last day. */ lastDay: string | null }) {
