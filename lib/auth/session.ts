@@ -113,7 +113,18 @@ export async function loadWaiting(db: Db, secret: string, requestHeaders: Header
   if (!session.user.role) return null;
   const roles = rolesOf({ role: session.user.role, extraRoles: session.user.extraRoles });
   if (!methodsFor(roles).includes("magic-link") || (await needsAppFirst(db, session.user.id, roles))) return null;
-  return { sessionId: session.id, userId: session.user.id, email: session.user.email };
+  return { sessionId: session.id, userId: session.user.id, email: session.user.email, endsAt: session.expiresAt };
+}
+
+/**
+ * Whether these headers have a sign-in of ours that is over, so the page can say why it's gone. Only someone with a cookie that we signed
+ * gets a yes, and never for one that's still open or waiting. The row may be gone already: Better Auth deletes one that ended.
+ */
+export async function signInEnded(db: Db, secret: string, requestHeaders: Headers, now = new Date()): Promise<boolean> {
+  const token = tokenFrom(requestHeaders.get("cookie"), secret);
+  if (!token) return false;
+  const session = await db.session.findUnique({ where: { token }, select: { expiresAt: true } });
+  return session === null || session.expiresAt <= now;
 }
 
 /** For the sign-in pages: goes on to the page that takes the code, for someone who still has to type one. */

@@ -5,6 +5,7 @@ import { connectApp } from "@/lib/auth/authenticator";
 import { canUseBoth } from "@/lib/auth/policy";
 import { withAuth } from "@/lib/auth/runtime";
 import { loadSession } from "@/lib/auth/session";
+import { SIX_DIGITS } from "@/lib/auth/typed-code";
 
 export const dynamic = "force-dynamic";
 
@@ -20,7 +21,7 @@ export async function POST(request: Request) {
     if (!session) return errorResponse(401, "unauthenticated", "Sign in to connect an app.");
     if (!canUseBoth(session.user.roles)) return errorResponse(403, "forbidden", "Your account doesn't use both GitHub and email links.");
     const parsed = schema.safeParse(await readJson(request));
-    if (!parsed.success) return errorResponse(422, "validation", "Type the 6 digits from your app.");
+    if (!parsed.success) return errorResponse(422, "validation", SIX_DIGITS);
     const result = await connectApp(db, config.secret, { sessionId: session.id, userId: session.user.id }, parsed.data.code, new Date());
     return result.ok ? jsonResponse(result) : errorResponse(result.status, CODES[result.status], result.message);
   });

@@ -13,7 +13,7 @@ import type { AuthConfig } from "./config";
 import { createAuth } from "./create-auth";
 import { screenMagicLinkRequest, screenSessionCreate, validateUserInfoHook } from "./hooks";
 import { fallbackRateStore } from "./rate-limit";
-import { loadSession, loadWaiting } from "./session";
+import { loadSession, loadWaiting, signInEnded } from "./session";
 import { readSignInLink, verifyRequest } from "./sign-in-link";
 import { codeAt, stepAt } from "./totp";
 import { createSignInPath } from "./verification";
@@ -123,6 +123,19 @@ describe("a link alone", () => {
     expect(await loadSession(auth, db, headersOf(cookie))).toBeNull();
   });
 
+  it("says that the time was over only to whoever had the sign-in", async () => {
+    const { cookie } = await byLink(email("pat"));
+    const ended = (of: string, now?: Date) => signInEnded(db, SECRET, headersOf(of), now);
+    const { endsAt } = await waitingOf(cookie);
+    expect(await ended(cookie)).toBe(false);
+    expect(await ended(cookie, endsAt)).toBe(true);
+    // Better Auth deletes one that's over as soon as something asks for it.
+    await db.session.deleteMany({ where: { userId: pat } });
+    expect(await ended(cookie)).toBe(true);
+    expect(await ended(cookie.slice(0, -12) + "AAAAAAAAAAAA")).toBe(false);
+    expect(await ended("")).toBe(false);
+  });
+
   it("can still sign out", async () => {
     const { cookie } = await byLink(email("pat"));
     expect((await call("/sign-out", cookie, { method: "POST", body: "{}" })).status).toBe(200);
@@ -141,7 +154,7 @@ describe("the first time", () => {
     const { cookie } = await byLink(email("pat"));
     const waiting = await waitingOf(cookie);
     const step = await codeStep(db, SECRET, waiting);
-    expect(step.kind).toBe("connect");
+    expect(step).toMatchObject({ kind: "connect", startedBefore: false });
     // The same one when they reload the page.
     expect(await codeStep(db, SECRET, waiting)).toEqual(step);
     expect(await enterCode(db, SECRET, waiting, "000000x", new Date())).toMatchObject({ ok: false, status: 422 });
@@ -167,11 +180,20 @@ describe("the first time", () => {
     const now = new Date();
     const old = await code(pat, now);
     const second = await waitingOf((await byLink(email("pat"))).cookie);
-    expect(await codeStep(db, SECRET, second)).toMatchObject({ kind: "connect" });
+    expect(await codeStep(db, SECRET, second)).toMatchObject({ kind: "connect", startedBefore: true });
     expect(await enterCode(db, SECRET, first, old, now)).toMatchObject({ ok: false, status: 409 });
     expect(await enterCode(db, SECRET, first, await code(pat, now), now)).toMatchObject({ ok: false, status: 409 });
     expect(await enterCode(db, SECRET, second, await code(pat, now), now)).toMatchObject({ ok: true });
     expect(await codeStep(db, SECRET, first)).toEqual({ kind: "code" });
+  });
+
+  it("still says after a reload that there was an earlier start", async () => {
+    await codeStep(db, SECRET, await waitingOf((await byLink(email("pat"))).cookie));
+    await db.authenticator.update({ where: { userId: pat }, data: { createdAt: new Date(Date.now() - 20 * 60_000) } });
+    const waiting = await waitingOf((await byLink(email("pat"))).cookie);
+    const step = await codeStep(db, SECRET, waiting);
+    expect(step).toMatchObject({ kind: "connect", startedBefore: true });
+    expect(await codeStep(db, SECRET, waiting)).toEqual(step);
   });
 });
 
@@ -208,7 +230,10 @@ describe("after that", () => {
     const tries = await Promise.all(Array.from({ length: TRIES + 3 }, () => enterCode(db, SECRET, waiting, wrong, now)));
     expect(tries.map((each) => (each.ok ? 200 : each.status)).sort()).toEqual([422, 422, 422, 422, 429, 429, 429, 429]);
     expect(await db.authenticator.findUnique({ where: { userId } })).toMatchObject({ misses: TRIES, waitUntil: new Date(now.getTime() + 15 * 60_000) });
-    expect(await enterCode(db, SECRET, waiting, await code(userId, now), now)).toMatchObject({ ok: false, status: 429, message: expect.stringContaining("Wait 15 minutes") });
+    expect(await enterCode(db, SECRET, waiting, await code(userId, now), now)).toMatchObject({ ok: false, status: 429, message: expect.stringContaining("Wait 15 minutes, then ask for a new sign-in link.") });
+    expect(await codeStep(db, SECRET, waiting, now)).toEqual({ kind: "code", locked: expect.stringContaining("ask for a new sign-in link") });
+    // Near its end, the wait is over before this sign-in is.
+    expect(await codeStep(db, SECRET, { ...waiting, endsAt: new Date(now.getTime() + 20 * 60_000) }, new Date(now.getTime() + 13 * 60_000))).toEqual({ kind: "code", locked: expect.stringContaining("Wait 2 minutes, then reload this page and try again.") });
 
     await db.session.update({ where: { id: waiting.sessionId }, data: { expiresAt: new Date(now.getTime() + 86_400_000) } });
     const after = new Date(now.getTime() + 16 * 60_000);
@@ -217,6 +242,26 @@ describe("after that", () => {
     const free = new Date(after.getTime() + 31 * 60_000);
     expect(await enterCode(db, SECRET, waiting, await code(userId, free), free)).toEqual({ ok: true });
     expect(await db.authenticator.findUnique({ where: { userId } })).toMatchObject({ misses: 0, waitUntil: null });
+  });
+
+  it("says which kind of code was wrong, and counts none that's too short", async () => {
+    const { userId, backupCodes } = await connected("kinds");
+    const waiting = await waitingOf((await byLink(email("kinds"))).cookie);
+    const now = later();
+    const says = async (typed: string) => {
+      const result = await enterCode(db, SECRET, waiting, typed, now);
+      return result.ok ? null : `${result.status} ${result.message}`;
+    };
+    const misses = async () => (await db.authenticator.findUniqueOrThrow({ where: { userId } })).misses;
+    for (let at = 0; at <= TRIES; at += 1) expect(await says("12 34 5")).toBe("422 Type all 6 digits from your app.");
+    expect(await misses()).toBe(0);
+    expect(await says(await code(userId, now, -120))).toMatch(/^422 That code isn't right.*Set the time on your phone to automatic\.$/);
+    const nearly = `${backupCodes[0]!.slice(0, -1)}${backupCodes[0]!.endsWith("a") ? "b" : "a"}`;
+    const wrong = await says(nearly);
+    expect(wrong).toMatch(/^422 That backup code isn't right/);
+    // The same for one that's far off, and one that was used.
+    expect(await says("x")).toBe(wrong);
+    expect(await misses()).toBe(3);
   });
 
   it("opens nothing for someone who was suspended, or can only use GitHub now", async () => {

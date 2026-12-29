@@ -31,6 +31,9 @@ export function signInHref(next: string): string {
   return `/sign-in?next=${encodeURIComponent(safeNextPath(next))}`;
 }
 
+/** The sign-in page, for someone whose time to type a code was over. */
+export const timeOverHref = (next: string): string => `${signInHref(next)}&error=code_time_over`;
+
 /** The page that takes the code after an email link. */
 export const codeHref = (next: string): string => `/sign-in/code?next=${encodeURIComponent(safeNextPath(next, AFTER_SIGN_IN))}`;
 

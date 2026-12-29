@@ -12,8 +12,9 @@ import { canUseBoth } from "./policy";
 import type { Role } from "../roles";
 import type { Db, Tx } from "./store";
 import { base32, matchingStep, newSecret, setUpAddress } from "./totp";
+import { kindOf, plainCode, SIX_DIGITS } from "./typed-code";
 
-/** How long there is to type a code after the link. */
+/** How long there is to type a code after the link, for everyone, also while they connect an app. The page says until when. */
 export const CODE_MINUTES = 15;
 export const SESSION_SECONDS = 7 * 24 * 60 * 60;
 export const BACKUP_CODES = 10;
@@ -25,20 +26,25 @@ const ISSUER = "CUNY Tech Prep";
 const LETTERS = "abcdefghjkmnpqrstuvwxyz23456789";
 
 /** Who's waiting to type a code, from loadWaiting() in session.ts. */
-export type Waiting = { sessionId: string; userId: string; email: string };
+export type Waiting = { sessionId: string; userId: string; email: string; /** When the sign-in ends, unless the code was right by then. */ endsAt: Date };
 
 export type CodeStep =
-  | { kind: "connect"; /** What the QR code says. */ address: string; /** The same secret, to type. */ key: string }
-  | { kind: "code" };
+  | { kind: "connect"; /** What the QR code says. */ address: string; /** The same secret, to type. */ key: string; /** An earlier sign-in was shown another secret, so there may be an entry in their app that never gives a right code. */ startedBefore: boolean }
+  | { kind: "code"; /** There were too many wrong codes, and none counts yet. */ locked?: string };
 
 export type CodeResult = { ok: true; /** Only right after connecting, and never again. */ backupCodes?: string[]; /** How many are left, after one was used. */ left?: number } | { ok: false; status: 409 | 422 | 429; message: string };
 
-const WRONG = "That code isn't right. Wait for the next one in your app, then type it.";
+/** Only what kind of code it was, and nothing about how close it came. */
+const WRONG = {
+  app: "That code isn't right. Wait for the next one in your app, then type it. Still wrong? Set the time on your phone to automatic.",
+  backup: "That backup code isn't right, or it was used before. Check each letter and digit, or type another one.",
+};
 const AGAIN = "This page is out of date. Reload it, then scan the new QR code.";
-const waitWords = (until: Date, now: Date) => {
+const waitWords = (until: Date, now: Date, endsAt: Date) => {
   const minutes = Math.max(1, Math.ceil((until.getTime() - now.getTime()) / 60_000));
   const time = minutes < 60 ? `${minutes} ${minutes === 1 ? "minute" : "minutes"}` : `${Math.ceil(minutes / 60)} ${minutes <= 60 ? "hour" : "hours"}`;
-  return `Too many wrong codes. Wait ${time}, then try again, or ask CTP staff for help.`;
+  // The wait mostly outlasts the sign-in, and then only a new link helps.
+  return `Too many wrong codes. Wait ${time}, then ${until < endsAt ? "reload this page and try again" : "ask for a new sign-in link"}. Lost your phone or your app? Ask CTP staff to reset it.`;
 };
 
 const keyFor = (secret: string, use: string) => Buffer.from(hkdfSync("sha256", secret, "", `ctp authenticator ${use}`, 32));
@@ -58,8 +64,7 @@ export function unseal(stored: string, userId: string, authSecret: string): Uint
   return Buffer.concat([decipher.update(bytes.subarray(28)), decipher.final()]);
 }
 
-const plain = (code: string) => code.toLowerCase().replace(/[\s-]/g, "");
-const hashOf = (code: string, userId: string, authSecret: string) => createHmac("sha256", keyFor(authSecret, "backup")).update(`${userId}:${plain(code)}`).digest("base64url");
+const hashOf = (code: string, userId: string, authSecret: string) => createHmac("sha256", keyFor(authSecret, "backup")).update(`${userId}:${plainCode(code)}`).digest("base64url");
 const newBackupCode = () => {
   const letters = Array.from({ length: 10 }, () => LETTERS[randomInt(LETTERS.length)]).join("");
   return `${letters.slice(0, 5)}-${letters.slice(5)}`;
@@ -78,31 +83,42 @@ export async function needsAppFirst(db: Pick<Db, "authenticator" | "account">, u
   return github > 0 && !app;
 }
 
+/** The database and the app each have a clock. */
+const CLOCKS_DIFFER_MS = 5_000;
+
 /** What they see after the link: the QR code the first time, and otherwise a box for the code. */
-export async function codeStep(db: Db, authSecret: string, { sessionId, userId, email }: Waiting): Promise<CodeStep> {
+export async function codeStep(db: Db, authSecret: string, { sessionId, userId, email, endsAt }: Omit<Waiting, "endsAt"> & Partial<Waiting>, now = new Date()): Promise<CodeStep> {
   const fresh = () => ({ secret: seal(newSecret(), userId, authSecret), shownTo: sessionId });
   await db.authenticator.createMany({ data: { userId, ...fresh() }, skipDuplicates: true });
   // One that another session was shown and didn't confirm is replaced. So a secret that someone else saw never becomes theirs.
-  await db.authenticator.updateMany({ where: { userId, confirmedAt: null, shownTo: { not: sessionId } }, data: fresh() });
-  const row = await db.authenticator.findUniqueOrThrow({ where: { userId }, select: { secret: true, confirmedAt: true, shownTo: true } });
+  const replaced = await db.authenticator.updateMany({ where: { userId, confirmedAt: null, shownTo: { not: sessionId } }, data: fresh() });
+  const row = await db.authenticator.findUniqueOrThrow({ where: { userId }, select: { secret: true, confirmedAt: true, shownTo: true, waitUntil: true, createdAt: true } });
+  if (row.confirmedAt && endsAt && row.waitUntil && row.waitUntil > now) return { kind: "code", locked: waitWords(row.waitUntil, now, endsAt) };
   if (row.confirmedAt || row.shownTo !== sessionId) return { kind: "code" };
+  // The row stays when its secret is replaced. So after a reload, one that's older than this sign-in still says that there was another.
+  const session = await db.session.findUnique({ where: { id: sessionId }, select: { createdAt: true } });
+  const startedBefore = replaced.count > 0 || (session !== null && row.createdAt.getTime() < session.createdAt.getTime() - CLOCKS_DIFFER_MS);
   const secret = unseal(row.secret, userId, authSecret);
-  return { kind: "connect", address: setUpAddress(secret, email, ISSUER), key: base32(secret) };
+  return { kind: "connect", address: setUpAddress(secret, email, ISSUER), key: base32(secret), startedBefore };
 }
 
 /** Checks a code and opens the session when it's right. The first right code also connects the app. */
 export async function enterCode(db: Db, authSecret: string, waiting: Waiting, code: string, now: Date): Promise<CodeResult> {
-  const { sessionId, userId } = waiting;
+  const { sessionId, userId, endsAt } = waiting;
+  const kind = kindOf(code);
+  // It can't be right, so it's no try. Whoever guesses learns nothing from it.
+  if (kind === "short") return { ok: false, status: 422, message: SIX_DIGITS };
   const result = await undoneWhenEnded(db, async (tx): Promise<CodeResult> => {
     // One try after the other, so many at once can't get past the limit or use one code twice.
     await tx.$queryRaw`SELECT 1 AS one FROM authenticators WHERE "userId" = ${userId} FOR UPDATE`;
     const row = await tx.authenticator.findUnique({ where: { userId }, select: { secret: true, confirmedAt: true, shownTo: true, lastStep: true, misses: true, waitUntil: true } });
     if (!row || (!row.confirmedAt && row.shownTo !== sessionId)) return { ok: false, status: 409, message: AGAIN };
-    if (row.waitUntil && row.waitUntil > now) return { ok: false, status: 429, message: waitWords(row.waitUntil, now) };
+    if (row.waitUntil && row.waitUntil > now) return { ok: false, status: 429, message: waitWords(row.waitUntil, now, endsAt) };
 
     const step = matchingStep(unseal(row.secret, userId, authSecret), code.replace(/\s/g, ""), now, row.lastStep);
     if (!row.confirmedAt) {
-      if (step === null) return { ok: false, status: 422, message: WRONG };
+      // They have no backup codes yet.
+      if (step === null) return { ok: false, status: 422, message: kind === "app" ? WRONG.app : SIX_DIGITS };
       const backupCodes = await connect(tx, authSecret, userId, step, now);
       if (!(await open(tx, waiting, now))) throw new Ended();
       return { ok: true, backupCodes };
@@ -114,7 +130,7 @@ export async function enterCode(db: Db, authSecret: string, waiting: Waiting, co
       // Every five in a row, and twice as long each time, up to a day.
       const waitUntil = misses % TRIES === 0 ? new Date(now.getTime() + Math.min(LONGEST_WAIT, FIRST_WAIT * 2 ** (misses / TRIES - 1)) * 60_000) : null;
       await tx.authenticator.update({ where: { userId }, data: { misses, waitUntil } });
-      return waitUntil ? { ok: false, status: 429, message: waitWords(waitUntil, now) } : { ok: false, status: 422, message: WRONG };
+      return waitUntil ? { ok: false, status: 429, message: waitWords(waitUntil, now, endsAt) } : { ok: false, status: 422, message: WRONG[kind] };
     }
     await tx.authenticator.update({ where: { userId }, data: { misses: 0, waitUntil: null, ...(step === null ? {} : { lastStep: step }) } });
     if (!(await open(tx, waiting, now))) throw new Ended();
@@ -134,13 +150,13 @@ async function connect(tx: Tx, authSecret: string, userId: string, step: number,
 }
 
 /** Connects an app for someone who's signed in with GitHub already. Email links work for them from then on. */
-export async function connectApp(db: Db, authSecret: string, { sessionId, userId }: Omit<Waiting, "email">, code: string, now: Date): Promise<CodeResult> {
+export async function connectApp(db: Db, authSecret: string, { sessionId, userId }: Pick<Waiting, "sessionId" | "userId">, code: string, now: Date): Promise<CodeResult> {
   return undoneWhenEnded(db, async (tx) => {
     await tx.$queryRaw`SELECT 1 AS one FROM authenticators WHERE "userId" = ${userId} FOR UPDATE`;
     const row = await tx.authenticator.findUnique({ where: { userId }, select: { secret: true, confirmedAt: true, shownTo: true, lastStep: true } });
     if (!row || row.confirmedAt || row.shownTo !== sessionId) return { ok: false, status: 409, message: AGAIN };
     const step = matchingStep(unseal(row.secret, userId, authSecret), code.replace(/\s/g, ""), now, row.lastStep);
-    if (step === null) return { ok: false, status: 422, message: WRONG };
+    if (step === null) return { ok: false, status: 422, message: kindOf(code) === "app" ? WRONG.app : SIX_DIGITS };
     const backupCodes = await connect(tx, authSecret, userId, step, now);
     // This also holds the session until everything is saved, so it can't end in between.
     const { count } = await tx.session.updateMany({ where: { id: sessionId, userId, needsCode: false, expiresAt: { gt: now }, user: { status: "ACTIVE" } }, data: { updatedAt: now } });
