@@ -30,6 +30,7 @@ describe("an entry in words", () => {
     expect(read(row("excuse.declined", { itemId: "item", from: "APPROVED", to: "DECLINED" }))).toMatchObject({ says: "Carlos Benitez didn't excuse Ana Lima from homework", details: ["Homework: The longest name (week 1)", "Before: Excused"] });
     expect(says(row("invitation.created", { role: "FELLOW", email: "new@example.com" }, { targetType: "invitation", targetId: "gone" }))).toBe("Carlos Benitez invited new@example.com");
     expect(says(row("user.role_changed", { from: null, to: "FELLOW", source: "invitation" }, { actorId: "ana" }))).toBe("Ana Lima got their role by signing in");
+    expect(says(row("user.sample_picked", { sample: "maya.okafor@example.com" }, { actorId: "ana" }))).toBe("Ana Lima became Maya Okafor, a made-up person on staging");
     // Records from when an account without a role was a guest.
     expect(read(row("user.role_changed", { from: "GUEST", to: "FELLOW", source: "invitation" }, { actorId: "ana" })).details).toContain("After: Fellow");
   });

@@ -86,7 +86,7 @@ export const OnSomeoneElsesBackend: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const REST = "This platform doesn't show them what you write, but they may be able to read your prompts and the answers through their AI provider.";
-    for (const who of ["An EPL partner owns the model backend Laptop uses.", "Someone on staff owns the model backend Vercel uses.", "Someone other than CTP owns the model backend Practice site uses."]) await expect(canvas.getByText(new RegExp(`^${who.replaceAll(".", "\\.")} ${REST.replaceAll(".", "\\.")}`))).toBeVisible();
+    for (const who of ["An EPL partner owns the model backend Laptop uses. They see how much everyone on it uses together.", "Someone on staff owns the model backend Vercel uses.", "Someone other than CTP owns the model backend Practice site uses."]) await expect(canvas.getByText(new RegExp(`^${who.replaceAll(".", "\\.")} ${REST.replaceAll(".", "\\.")}`))).toBeVisible();
     await expect(canvas.getAllByText(/may be able to read your prompts/)).toHaveLength(3);
     for (const link of canvas.getAllByRole("link", { name: "What they can see" })) await expect(link).toHaveAttribute("href", "/docs/token-use#when-someone-else-owns-the-backend");
   },
