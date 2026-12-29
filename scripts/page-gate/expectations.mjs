@@ -242,6 +242,19 @@ export const PAGES = {
     ],
   },
   "/teaching/attendance/[id]/wheel": { variants: [{ name: "who's next", path: "/teaching/attendance/{class:friday 2}/wheel", matrix: ALL_COMBOS, expect: REVIEWERS_ONLY }] },
+  "/teaching/projects": {
+    variants: [
+      { name: "a voting list with votes", path: "/teaching/projects", matrix: ALL_COMBOS, expect: REVIEWERS_ONLY },
+      { name: "a list that's still empty", path: "/teaching/projects?section=tuesday", expect: REVIEWERS_ONLY },
+      { name: "a section that isn't there", path: "/teaching/projects?section=gate", expect: { ...REVIEWERS_ONLY, staff: status(404) } },
+    ],
+  },
+  "/teaching/projects/picks/[id]": {
+    variants: [
+      { name: "what everyone picked", path: "/teaching/projects/picks/{section:friday}", matrix: ALL_COMBOS, expect: REVIEWERS_ONLY },
+      { name: "no such section", path: "/teaching/projects/picks/gate-nothing", /* Not an address that a section can have, so it says that before anyone signs in. */ expect: { ...REVIEWERS_ONLY, "signed-out": status(404), staff: status(404) } },
+    ],
+  },
   "/teaching/badges": {
     variants: [
       { name: "badges of my fellows", path: "/teaching/badges", matrix: ["desktop-light", "mobile-dark"], expect: STAFF_ONLY },
@@ -348,6 +361,7 @@ export const PAGES = {
       { name: "a system design exercise", path: "/homework/week/2/photo-wall", matrix: ["desktop-light", "mobile-dark"], expect: SECTION_ONLY },
       { name: "a quiz", path: "/homework/week/2/park-quiz", matrix: ["desktop-light", "mobile-dark"], expect: SECTION_ONLY },
       { name: "a set of questions", path: "/homework/week/2/snack-bar-questions", matrix: ALL_COMBOS, expect: SECTION_ONLY },
+      { name: "project pitches and votes", path: "/homework/week/1/project-pitches", matrix: ALL_COMBOS, expect: SECTION_ONLY },
       { name: "a design exercise", path: "/homework/week/2/vet-office", matrix: ["desktop-dark", "mobile-light"], expect: SECTION_ONLY },
     ],
   },
@@ -758,6 +772,18 @@ export const APIS = [
     expect: { "signed-out": status(401), fellow: status(422), partner: status(404), staff: status(404) },
   },
   {
+    route: "/api/homework/items/[id]/pitch",
+    method: "POST",
+    path: "/api/homework/items/gate-nothing/pitch",
+    expect: { "signed-out": status(401), fellow: status(422), partner: status(404), staff: status(404) },
+  },
+  {
+    route: "/api/homework/items/[id]/vote",
+    method: "POST",
+    path: "/api/homework/items/gate-nothing/vote",
+    expect: { "signed-out": status(401), fellow: status(422), partner: status(404), staff: status(404) },
+  },
+  {
     route: "/api/homework/items/[id]/data/[name]",
     method: "GET",
     path: "/api/homework/items/gate-nothing/data/plants.csv",
@@ -792,6 +818,12 @@ export const APIS = [
     route: "/api/teaching/attendance/[id]",
     method: "POST",
     path: "/api/teaching/attendance/gate-nothing",
+    expect: { "signed-out": status(401), fellow: status(404), partner: status(404), staff: status(422) },
+  },
+  {
+    route: "/api/teaching/projects/[id]",
+    method: "POST",
+    path: "/api/teaching/projects/gate-nothing",
     expect: { "signed-out": status(401), fellow: status(404), partner: status(404), staff: status(422) },
   },
   {
