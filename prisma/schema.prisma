@@ -294,6 +294,9 @@ model Badge {
   /// 1 to 4 for LEVEL, and null for the others. A CHECK constraint keeps it so.
   /// @protected
   level     Int?
+  /// When their level last went up. Null after it went down, and for one from before this was kept.
+  /// @protected
+  levelAt   DateTime?
   /// Whether others see it on the profile. Theirs to turn on. It stays as it is when the level changes.
   shown     Boolean   @default(false)
   createdAt DateTime  @default(now())
@@ -559,6 +562,8 @@ model Team {
   projectUrl String?
   /// Its code: https://github.com/owner/name
   repoUrl    String?
+  /// When several teams share the repo: an issue is theirs with one of these labels. Without any, all of them are.
+  repoLabels String[]
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
 
@@ -571,6 +576,7 @@ model Team {
   modelGrant  ModelGrant?
   /// When its keys used a backend of their own.
   backendKeys BackendKey[]
+  badges      TeamBadge[]
 
   @@unique([semesterId, name])
   @@unique([id, cohortId])
@@ -594,6 +600,98 @@ model TeamMember {
   @@index([teamId])
   @@index([userId])
   @@map("team_members")
+}
+
+/// Something a team finished together in one week. It stays when the people on the team change.
+/// @protected write
+model TeamBadge {
+  id       String   @id @default(cuid())
+  teamId   String
+  /// Its id in lib/team-badges/sets.ts. Not an enum, so a track can have badges of its own without a migration.
+  badge    String
+  week     Int
+  earnedAt DateTime @default(now())
+
+  team Team @relation(fields: [teamId], references: [id], onDelete: Cascade)
+
+  @@unique([teamId, badge, week])
+  @@map("team_badges")
+}
+
+/// A team's repo that has CTP's GitHub app (docs/github-app.md), as GitHub's events tell it. It goes, with everything below, when
+/// the app or the team's link to it does.
+/// @protected
+model GitHubRepo {
+  /// GitHub's own number for it.
+  id             String   @id
+  installationId String
+  /// owner/name, lowercase.
+  fullName       String   @unique
+  createdAt      DateTime @default(now())
+
+  milestones GitHubMilestone[]
+  issues     GitHubIssue[]
+  reviews    GitHubReview[]
+
+  @@index([installationId])
+  @@map("github_repos")
+}
+
+/// @protected
+model GitHubMilestone {
+  repoId    String
+  number    Int
+  /// From its title: 5 for "Week 5: sign in". Null for another kind of milestone.
+  week      Int?
+  /// How many issues and pull requests GitHub says it has, open or closed.
+  issues    Int
+  changedAt DateTime
+
+  repo GitHubRepo @relation(fields: [repoId], references: [id], onDelete: Cascade)
+
+  @@id([repoId, number])
+  @@map("github_milestones")
+}
+
+/// An issue or a pull request, without what's written in it. People are only GitHub's numbers for them.
+/// @protected
+model GitHubIssue {
+  repoId      String
+  number      Int
+  pull        Boolean
+  title       String
+  /// Lowercase.
+  labels      String[]
+  /// The number of its milestone.
+  milestone   Int?
+  assigneeIds String[]
+  /// Null while it's open.
+  closedAt    DateTime?
+  /// Closed as not planned or as a duplicate.
+  notPlanned  Boolean   @default(false)
+  /// By GitHub's clock, because events can come in another order.
+  changedAt   DateTime
+
+  repo GitHubRepo @relation(fields: [repoId], references: [id], onDelete: Cascade)
+
+  @@id([repoId, number])
+  @@map("github_issues")
+}
+
+/// That someone reviewed another person's pull request, and nothing about what they said.
+/// @protected
+model GitHubReview {
+  /// GitHub's own number for it.
+  id          String   @id
+  repoId      String
+  pull        Int
+  reviewerId  String
+  submittedAt DateTime
+
+  repo GitHubRepo @relation(fields: [repoId], references: [id], onDelete: Cascade)
+
+  @@index([repoId, reviewerId])
+  @@map("github_reviews")
 }
 
 /// An EPL partner who follows a team of a cohort they work with. It ends with their place in the cohort.
