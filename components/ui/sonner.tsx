@@ -3,8 +3,8 @@
 import { useTheme } from "next-themes"
 import { toast as sonner, Toaster as Sonner, type ExternalToast } from "sonner"
 
-/** One error at a time, and what worked after it takes it away. */
-const ERROR = "error"
+/** One error at a time, and what worked after it takes it away. Each has its own id, because one that's closing can't come back. */
+let shown: string | number | undefined
 
 /**
  * What a save says. "It worked" goes away by itself. An error stays until someone closes it, because it's often the only
@@ -12,11 +12,18 @@ const ERROR = "error"
  */
 export const toast = {
   success(message: string, options?: ExternalToast) {
-    sonner.dismiss(ERROR)
+    toast.clear()
     return sonner.success(message, options)
   },
   error(message: string, options?: ExternalToast) {
-    return sonner.error(message, { id: ERROR, duration: Infinity, closeButton: true, ...options })
+    toast.clear()
+    shown = sonner.error(message, { duration: Infinity, closeButton: true, ...options })
+    return shown
+  },
+  /** For when it worked after all, and the page says so itself. */
+  clear() {
+    if (shown !== undefined) sonner.dismiss(shown)
+    shown = undefined
   },
 }
 

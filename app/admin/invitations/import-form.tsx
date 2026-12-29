@@ -151,7 +151,11 @@ export function ImportForm({ cohorts, organizations, gives = ROLES }: { cohorts:
         body: JSON.stringify(values),
       });
       const body = (await response.json().catch(() => null)) as (Partial<Answer> & { message?: string }) | null;
-      if (response.ok && body?.rows && body.seen) return { rows: body.rows, seen: body.seen };
+      if (response.ok && body?.rows && body.seen) {
+        // The page shows what came of it, so an error from before would be wrong.
+        toast.clear();
+        return { rows: body.rows, seen: body.seen };
+      }
       toast.error(values.seen ? "Nothing was changed" : "We couldn't check this file", { description: body?.message ?? "Try again in a moment." });
       // Something changed since the preview, so it has to be made again.
       if (response.status === 409) setAsked(null);
