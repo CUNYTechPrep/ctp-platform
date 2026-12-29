@@ -432,6 +432,10 @@ item with all four there, and who helped them. Their TAs, instructors
 and the staff of their track decide whether each part counts as evidence. A fellow and whoever
 reviews them see the entries from other weeks under each one.
 
+**What each level asks for** is in `lib/badges/ladder.ts`, once, for the advancement pages, the entry and `/docs/levels`. Only web development has this ladder
+(`usesLadder`). A fellow and whoever moves their level see that level next to the next one. A TA sees all four at once, folded, because a level is only for them to see once the
+fellow shows it.
+
 ### The entry page
 
 While a fellow can still change their entry, its page has two sides (`components/homework/answer.tsx`):

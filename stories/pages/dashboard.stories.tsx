@@ -176,6 +176,7 @@ const claims: Claims = {
 const advancement: OwnAdvancement = {
   section: "Friday 3:00 PM",
   level: 2,
+  ladder: true,
   weeks: [
     { week: 1, due: new Date("2027-02-05T20:00:00Z"), current: false, homework: cell("on-time"), entry: cell("on-time", 1), kudos: 0 },
     { week: 2, due: new Date("2027-02-12T20:00:00Z"), current: false, homework: cell("late"), entry: cell("on-time", 1), kudos: 1 },

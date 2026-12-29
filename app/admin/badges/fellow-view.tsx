@@ -7,6 +7,7 @@ import { GiveFeedback } from "@/components/advancement/give-feedback";
 import { AdvancementCard, More } from "@/components/advancement/card";
 import { KudosGiven } from "@/components/advancement/evidence";
 import { KudosList } from "@/components/advancement/kudos-list";
+import { eachPart, PartAtLevels, RubricRows } from "@/components/advancement/rubric";
 import { WeekTable } from "@/components/advancement/week-table";
 import { FellowBadges } from "@/components/ctp/fellow-badges";
 import { PageHeader } from "@/components/ctp/page-header";
@@ -16,8 +17,9 @@ import { FilterLinks } from "@/components/homework/filter-links";
 import { KudosToRead } from "@/components/homework/kudos-box";
 import { Button } from "@/components/ui/button";
 import type { EntrySemester } from "@/lib/badges/advocacy";
-import { badgesForStaff, LEVELS } from "@/lib/badges/badges";
+import { badgesForStaff, LEVELS, type Level } from "@/lib/badges/badges";
 import { badgesHref, fellowHref, type BadgeFilters, type BadgesPath, type EntryOrder } from "@/lib/badges/filters";
+import { usesLadder } from "@/lib/badges/ladder";
 import type { FellowToRead } from "@/lib/badges/service";
 import { entriesInWords } from "@/lib/badges/standing";
 import { semesterInWords } from "@/lib/badges/weeks";
@@ -72,12 +74,14 @@ const feedbackOn = ({ submissionId, week, claims, feedback }: EntrySemester["ent
   <GiveFeedback key={id} submissionId={submissionId} part={id} about={`${name}, Week ${week}`} empty={claims[id].text.trim() === ""} state={feedback[id]} />
 );
 
-function Entries({ entries, by, name }: { entries: EntrySemester["entries"]; by: EntryOrder; name: string }) {
-  if (by === "week") return <NewestFirst rows={entries.map((entry) => ({ id: entry.submissionId, week: entry.week, children: <ClaimList claims={entry.claims} by={name} feedback={Object.fromEntries(DIMENSIONS.map((part) => [part.id, feedbackOn(entry, part)]))} /> }))} />;
+function Entries({ entries, by, name, level }: { entries: EntrySemester["entries"]; by: EntryOrder; name: string; /** Their level, on a track that has the ladder. */ level: Level | null }) {
+  const asks = level === null ? undefined : eachPart((part) => <PartAtLevels part={part} level={level} />);
+  if (by === "week") return <NewestFirst rows={entries.map((entry) => ({ id: entry.submissionId, week: entry.week, children: <ClaimList claims={entry.claims} by={name} asks={asks} feedback={Object.fromEntries(DIMENSIONS.map((part) => [part.id, feedbackOn(entry, part)]))} /> }))} />;
   return (
     <>
       {DIMENSIONS.map(({ id, name: part }) => (
         <Part key={id} title={part}>
+          {asks?.[id]}
           <Weeks
             rows={entries.map((entry) => ({
               id: entry.submissionId,
@@ -103,6 +107,7 @@ function Entries({ entries, by, name }: { entries: EntrySemester["entries"]; by:
 export function FellowView({ fellow, filters, by, path = "/admin/badges" }: { fellow: FellowToRead; filters: BadgeFilters; by: EntryOrder; path?: BadgesPath }) {
   const name = fellow.name.trim() || fellow.githubLogin || NO_NAME;
   const isFellow = fellow.roles.includes("FELLOW");
+  const ladder = isFellow && fellow.tracks.some(usesLadder);
   const up = LEVELS.find((level) => level === fellow.badges.level + 1);
   const about = [fellow.entries?.section, fellow.githubLogin, ...fellow.tracks.map((track) => TRACK_LABELS[track]), ...fellow.cohorts].filter(Boolean);
   const kudos = fellow.semesters.flatMap(({ thanks }) => thanks);
@@ -138,6 +143,7 @@ export function FellowView({ fellow, filters, by, path = "/admin/badges" }: { fe
           </div>
         </div>
         {isFellow && fellow.toward && <TowardNextLevel toward={fellow.toward} name={name} />}
+        {ladder && <RubricRows level={fellow.badges.level} />}
       </AdvancementCard>
 
       {fellow.entries && (
@@ -181,7 +187,7 @@ export function FellowView({ fellow, filters, by, path = "/admin/badges" }: { fe
               {semester}
               {written.filter((one) => one.semesterId === semesterId).length > 1 && ` (${track})`}
             </h3>
-            <Entries entries={entries} by={by} name={name} />
+            <Entries entries={entries} by={by} name={name} level={ladder ? fellow.badges.level : null} />
           </section>
         ))}
       </AdvancementCard>
