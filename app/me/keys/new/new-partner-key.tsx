@@ -70,7 +70,7 @@ export function NewPartnerKey({ backend: { short, name: backend, partner, teams,
         {team && <Choice label="What the team uses it for" options={(Object.keys(SITES) as KeyEnvironment[]).map((value) => ({ value, name: ENVIRONMENT_LABELS[value], about: SITES[value] }))} value={environment} onPick={setEnvironment} busy={busy} />}
         <fieldset className="grid gap-3" disabled={busy}>
           <legend className="mb-2 text-sm font-medium">Models</legend>
-          {offered.length >= SEARCH_FROM && <Input type="search" aria-label="Search the models" autoComplete="off" value={search} onChange={(event) => setSearch(event.target.value)} />}
+          {offered.length >= SEARCH_FROM && <Input type="search" aria-label="Search the models" autoComplete="off" value={search} onChange={(event) => setSearch(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") event.preventDefault(); }} />}
           <div className="grid max-h-80 gap-2 overflow-y-auto">
             {shown.map((scope) => (
               <div key={scope} className="flex items-center gap-2">

@@ -261,6 +261,20 @@ export const AFellowMakesOne: Story = {
     await userEvent.click(canvas.getByRole("button", { name: "I've saved it" }));
   },
 };
+/** Enter in the search only searches. */
+export const EnterInTheSearch: Story = {
+  tags: ["!design-system"],
+  render: () => <NewPartnerKey backend={{ ...offered, models: Array.from({ length: 9 }, (_, at) => `acme/model-${at + 1}`) }} />,
+  play: async ({ canvasElement }) => {
+    const fetcher = spyOn(window, "fetch").mockImplementation(answer({ key: "sk-made-up-1" }, 201));
+    const canvas = within(canvasElement);
+    await userEvent.type(canvas.getByRole("textbox", { name: "Name" }), "Project");
+    await userEvent.type(canvas.getByRole("searchbox", { name: "Search the models" }), "model-7{Enter}");
+    await expect(canvas.getAllByRole("checkbox")).toHaveLength(1);
+    await expect(fetcher).not.toHaveBeenCalled();
+    await expect(canvas.getByRole("button", { name: "Make the key" })).toBeEnabled();
+  },
+};
 /** For the team's hosted project. What people type into it can be read too. */
 export const AKeyForATeam: Story = {
   render: () => <NewPartnerKey backend={offered} team={offered.teams[0]} />,
