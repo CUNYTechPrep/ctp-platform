@@ -14,7 +14,7 @@ The platform never runs a fellow's code ([the runner](2026-12-22-run-homework-co
 - One kind of homework, `QUESTIONS`, is for both. A quiz is the same thing with `quiz: true`.
 - The questions are in the version, as JSON. The right answers are in a table of their own, with one reader (`lib/homework/question-keys.ts`).
 - An instructor opens and closes a quiz in each section. No date does it, and a closed quiz stays closed there.
-- A fellow sees their score once their work can't change, and the right answers once every section is done.
+- A fellow sees their score and the right answers once every section is done. Before that the page only says so.
 - The score is worked out when someone looks. Code isn't scored.
 
 ## Consequences
@@ -28,7 +28,7 @@ The platform never runs a fellow's code ([the runner](2026-12-22-run-homework-co
 ### Negative
 
 - A TA still reads the code answers, and runs their tests by hand.
-- A section that never closes a quiz keeps the right answers from every other section.
+- A section that never closes a quiz keeps the scores and the right answers from every other section.
 - The questions in a version aren't rows, so finding which question most people missed needs code and not a query.
 
 ## Alternatives considered
