@@ -88,6 +88,7 @@ async function close(tx: Tx, { actorId, userId, off, now, note }: { actorId: str
   await tx.$executeRaw`DELETE FROM verifications WHERE strpos(lower(value), ${`"email":${JSON.stringify(email)}`}) > 0`;
   await tx.profile.deleteMany({ where: { userId } });
   await tx.badge.deleteMany({ where: { userId } });
+  await tx.promotionNote.deleteMany({ where: { userId } });
   await tx.routerKey.updateMany({ where: { userId }, data: { name: null } });
   await endOwners(tx, actorId, { userId: { in: [userId] } });
   await endPartnerCohorts(tx, actorId, [userId]);

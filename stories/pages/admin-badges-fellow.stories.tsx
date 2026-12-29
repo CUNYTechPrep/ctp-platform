@@ -38,6 +38,9 @@ const maya: FellowToRead = {
     { week: 3, due: new Date("2027-02-19T20:00:00Z"), current: false, homework: { state: "on-time", of: 2, done: 2, late: 0, missing: 0 }, entry: { state: "on-time", of: 1, done: 1, late: 0, missing: 0 }, kudos: 0 },
     { week: 4, due: new Date("2027-02-26T20:00:00Z"), current: true, homework: { state: "open", of: 3, done: 1, late: 0, missing: 0 }, entry: { state: "excused", of: 0, done: 0, late: 0, missing: 0 }, kudos: 0 },
   ],
+  checkIns: [],
+  notes: [],
+  write: { semesterId: "spring", sprint: 1, weeks: [3, 4], draft: "You're at FE1 after Weeks 3 and 4.\n\nStill needed for FE2: Agents, Ownership, and Collaboration." },
   toward: { level: 1, next: 2, parts: [{ id: "agents", week: null }, { id: "execution", week: 1 }, { id: "ownership", week: null }, { id: "collaboration", week: null }], without: [], waits: false, noLevel: [] },
   classes: [{ week: 1, outcome: "here", over: true }, { week: 2, outcome: "excused", over: true }, { week: 3, outcome: "unexcused", over: true }, { week: 4, outcome: null, over: true }],
   gave: [{ sprint: 1, weeks: [3, 4], is: "given" }],
@@ -163,6 +166,35 @@ export const NeedsALevel: Story = {
   },
 };
 
+/** The first version comes from what's accepted. The fellow has nothing until it's sent. */
+export const WritesTheNote: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const box = canvas.getByRole("textbox", { name: "After Sprint 1, Weeks 3 and 4" });
+    await expect(box).toHaveValue(maya.write!.draft);
+    await expect(canvas.getByText(/sees nothing until you send it/)).toBeVisible();
+    await userEvent.clear(box);
+    await userEvent.type(box, "Your review was the strongest part.");
+    await userEvent.click(canvas.getByRole("button", { name: "Send to their page" }));
+    await waitFor(() => expect(post.spy).toHaveBeenCalledOnce());
+    await expect(sent()).toEqual({ userId: "maya", semesterId: "spring", sprint: 1, text: "Your review was the strongest part.", seen: null });
+    await waitFor(() => expect(routerMock.refresh).toHaveBeenCalled());
+  },
+};
+
+/** Sent already, on an instructor's page with a reason to check in. */
+export const NoteIsSent: Story = {
+  args: { path: "/teaching/badges", fellow: { ...maya, checkIns: ["They wrote twice in a row that no one helped them."], notes: [{ semesterId: "spring", sprint: 1, weeks: [3, 4], text: "Break the next one into issues.", sentAt: "2027-02-20T15:00:00.000Z" }] } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole("heading", { name: "Worth a check-in" })).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "Send the change" })).toBeDisabled();
+    await userEvent.click(canvas.getByRole("button", { name: "Take it back" }));
+    await waitFor(() => expect(post.spy).toHaveBeenCalledOnce());
+    await expect(sent()).toMatchObject({ text: "", seen: "2027-02-20T15:00:00.000Z" });
+  },
+};
+
 /** A note on its own accepts nothing. On an accepted part, it stays accepted. */
 export const WritesANote: Story = {
   play: async ({ canvasElement }) => {
@@ -179,11 +211,11 @@ export const WritesANote: Story = {
   },
 };
 
-export const NothingYet: Story = { args: { fellow: { ...maya, badges: { level: 4, roles: [] }, entries: { ...maya.entries!, of: 0, turnedIn: 0, missing: 0, excused: 0, last: null }, weeks: [], gave: [], semesters: [], next: null } } };
+export const NothingYet: Story = { args: { fellow: { ...maya, badges: { level: 4, roles: [] }, entries: { ...maya.entries!, of: 0, turnedIn: 0, missing: 0, excused: 0, last: null }, weeks: [], write: null, toward: null, gave: [], semesters: [], next: null } } };
 
 /** Someone who isn't a fellow anymore. Their level can only go back. */
 export const FormerFellow: Story = {
-  args: { path: "/teaching/badges", fellow: { ...maya, roles: ["ALUMNI"], badges: { level: 2, roles: [] }, entries: null, weeks: [], gave: [], semesters: [] } },
+  args: { path: "/teaching/badges", fellow: { ...maya, roles: ["ALUMNI"], badges: { level: 2, roles: [] }, entries: null, write: null, toward: null, weeks: [], gave: [], semesters: [] } },
   play: async ({ canvasElement }) => {
     await expect(within(canvasElement).queryByRole("button", { name: /^Move to/ })).toBeNull();
     await expect(within(canvasElement).getByRole("button", { name: "Change the badges of Maya Okafor" })).toBeVisible();

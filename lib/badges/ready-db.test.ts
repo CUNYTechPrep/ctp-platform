@@ -7,6 +7,8 @@ import { afterAll, beforeAll, expect, it } from "vitest";
 import { loadManager, type Manager } from "../admin/managers";
 import { createNodeClient } from "../db-node";
 import { inSemester, teaches, twoSemesters, withTracks } from "../dev-data/test-cohort";
+import { NO_CLAIMS } from "../homework/entry";
+import { loadNotes, sendNote } from "./promotion-notes";
 import { changeBadge, listBadgeHolders, loadBadgeHolder } from "./service";
 
 const url = process.env.DATABASE_URL;
@@ -105,6 +107,49 @@ it("lets go of someone who moves up, and Next still goes on from there", async (
 
   expect(await move("Bo", 2, 1)).toEqual({ ok: true });
   expect(await list()).toEqual(["Ana", "Bo", "Cy"]);
+});
+
+it("puts a note on their page once it's sent, and only then", async () => {
+  const { semesterId, sprint, draft } = (await open("Ana"))!.write!;
+  expect(draft).toMatch(/^You're at FE1 after Weeks 3 and 4\./);
+  const own = () => loadNotes(db, ids.Ana!, [semesterId]);
+  const send = (text: string, { by = "Teacher", to = "Ana", seen = null as string | null, of = sprint, at = now } = {}) => sendNote(db, { actorId: ids[by]!, userId: ids[to]!, semesterId, sprint: of, text, seen }, at);
+  expect(await own()).toEqual([]);
+  // Not from a fellow, not to yourself, and not about a sprint that isn't over.
+  for (const by of ["Bo", "Ana"]) expect(await send("Hello", { by })).toMatchObject({ ok: false, status: 404 });
+  expect(await send("Hello", { of: 2 })).toMatchObject({ ok: false, status: 409 });
+  expect(await send("Hello", { of: 9 })).toMatchObject({ ok: false, status: 409 });
+
+  expect(await send("Break it into issues.")).toEqual({ ok: true });
+  expect(await own()).toMatchObject([{ sprint: 1, weeks: [3, 4], text: "Break it into issues." }]);
+  expect((await open("Ana"))!.notes).toHaveLength(1);
+  expect(await loadNotes(db, ids.Ana!, [semesterId], () => false)).toEqual([]);
+  // Someone who hasn't read it can't write over it.
+  expect(await send("Something else")).toMatchObject({ ok: false, status: 409 });
+  const seen = now.toISOString();
+  expect(await send("Break the next one into issues.", { seen, at: day(5, 2) })).toEqual({ ok: true });
+  expect(await send("", { seen: day(5, 2).toISOString() })).toEqual({ ok: true });
+  expect(await own()).toEqual([]);
+
+  const log = await db.auditLog.findMany({ where: { targetId: ids.Ana!, action: { startsWith: "evidence.summary" } }, orderBy: { createdAt: "asc" }, select: { action: true, metadata: true, scopes: true } });
+  expect(log.map(({ action }) => action)).toEqual(["evidence.summary_sent", "evidence.summary_changed", "evidence.summary_taken_back"]);
+  expect(log[0]).toMatchObject({ metadata: { sprint: 1, track: "WEB_DEV" }, scopes: ["track:WEB_DEV"] });
+  expect(JSON.stringify(log)).not.toContain("issues");
+});
+
+it("asks only whoever teaches them to check in", async () => {
+  await db.submission.updateMany({ where: { userId: ids.Cy!, item: { kind: "ENTRY", week: { in: [3, 4] } } }, data: { claims: { ...NO_CLAIMS, kudos: { noOne: true, people: [] } } } });
+  const teacher = (await loadManager(db, ids.Teacher!, now))!;
+  const reasons = async (manager: Manager, name: string) => (await loadBadgeHolder(db, ids[name]!, { manager, now, filters: { q: RUN } }))!.checkIns;
+  expect(await reasons(teacher, "Cy")).toEqual(["They wrote twice in a row that no one helped them.", "Nothing is accepted at FE1 or higher in Weeks 3 and 4."]);
+  expect(await reasons(teacher, "Ana")).toHaveLength(1);
+  // Staff of the track read the same entries, and don't get this.
+  expect(await reasons(web, "Cy")).toEqual([]);
+  expect((await listBadgeHolders(db, { manager: web, now, filters: { q: RUN, check: true } })).rows).toEqual([]);
+  const rows = (await listBadgeHolders(db, { manager: teacher, taught: true, now, filters: { q: RUN, check: true } })).rows;
+  // By name, whatever the reason.
+  expect(rows.map(({ name }) => name.split(" ")[0])).toEqual(rows.map(({ name }) => name.split(" ")[0]).sort());
+  expect(rows.find(({ id }) => id === ids.Cy)?.checkIns).toHaveLength(2);
 });
 
 it("has nobody who was dropped, or isn't a fellow anymore", async () => {

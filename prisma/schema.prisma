@@ -147,6 +147,7 @@ model User {
   excusesAnswered         ExcuseRequest[]          @relation("answersExcuses")
   attendance              AttendanceMark[]
   attendanceExceptions    AttendanceException[]
+  promotionNotes          PromotionNote[]
   classesConfirmed        ClassSession[]
   shareFlags              ShareFlag[]
   chatMessages            ChatMessage[]
@@ -522,11 +523,12 @@ model Semester {
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
 
-  cohort        Cohort          @relation(fields: [cohortId], references: [id], onDelete: Cascade)
-  tracks        SemesterTrack[]
-  sections      Section[]
-  homeworkItems HomeworkItem[]
-  teams         Team[]
+  cohort         Cohort          @relation(fields: [cohortId], references: [id], onDelete: Cascade)
+  tracks         SemesterTrack[]
+  sections       Section[]
+  homeworkItems  HomeworkItem[]
+  promotionNotes PromotionNote[]
+  teams          Team[]
 
   @@unique([cohortId, term])
   /// So a section, a team or homework can't have the semester of another cohort.
@@ -1768,6 +1770,25 @@ model AttendanceException {
   @@id([sectionId, userId, kind])
   @@index([userId])
   @@map("attendance_exceptions")
+}
+
+/// What whoever decides about a fellow's level wrote to them after a sprint: what moved, and what's needed next. Only what was sent is here.
+/// Who sent it is in the audit log.
+/// @protected
+model PromotionNote {
+  userId     String
+  semesterId String
+  sprint     Int
+  track      Track
+  text       String
+  sentAt     DateTime
+
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  semester Semester @relation(fields: [semesterId], references: [id], onDelete: Cascade)
+
+  @@id([userId, semesterId, sprint])
+  @@index([semesterId])
+  @@map("promotion_notes")
 }
 
 /// A fellow asked to be excused from one piece of homework. The reason can be

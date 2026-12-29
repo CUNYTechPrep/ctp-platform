@@ -2,6 +2,8 @@ import type { ReactNode } from "react";
 import { Eye, Lock } from "lucide-react";
 import Link from "next/link";
 
+import { NotesToRead } from "@/components/advancement/notes-to-read";
+import { WriteNote } from "@/components/advancement/write-note";
 import { TowardNextLevel } from "@/components/advancement/toward-next";
 import { GiveFeedback } from "@/components/advancement/give-feedback";
 import { AdvancementCard, More } from "@/components/advancement/card";
@@ -126,6 +128,16 @@ export function FellowView({ fellow, filters, by, path = "/admin/badges" }: { fe
       />
       <WhoSeesIt open>{name} has these parts on their own page too. Their AI chats aren&apos;t here, only the turns they picked for an entry.</WhoSeesIt>
 
+      {fellow.checkIns.length > 0 && (
+        <AdvancementCard id="check-in" title="Worth a check-in" who="Only instructors of this track">
+          <ul className="grid gap-1">
+            {fellow.checkIns.map((why) => (
+              <li key={why}>{why}</li>
+            ))}
+          </ul>
+        </AdvancementCard>
+      )}
+
       <AdvancementCard id="level" title="Level and badges">
         <div className="flex flex-wrap items-center justify-between gap-6">
           <FellowBadges badges={badgesForStaff(fellow.badges)} />
@@ -139,6 +151,13 @@ export function FellowView({ fellow, filters, by, path = "/admin/badges" }: { fe
         </div>
         {isFellow && fellow.toward && <TowardNextLevel toward={fellow.toward} name={name} />}
       </AdvancementCard>
+
+      {(fellow.write || fellow.notes.length > 0) && (
+        <AdvancementCard id="notes" title="After each sprint" who={`${name} once it's sent, their instructors and staff`}>
+          {fellow.write && <WriteNote key={`${fellow.id} ${fellow.write.sprint}`} userId={fellow.id} name={name} write={fellow.write} sent={fellow.notes.find((note) => note.semesterId === fellow.write!.semesterId && note.sprint === fellow.write!.sprint) ?? null} />}
+          <NotesToRead notes={fellow.notes.filter((note) => note.sprint !== fellow.write?.sprint)} />
+        </AdvancementCard>
+      )}
 
       {fellow.entries && (
         <AdvancementCard id="weeks" title="Week by week" who={`${name}, their TAs and instructors, and staff`}>
