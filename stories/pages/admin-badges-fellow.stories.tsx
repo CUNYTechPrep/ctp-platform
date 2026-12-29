@@ -38,6 +38,7 @@ const maya: FellowToRead = {
     { week: 3, due: new Date("2027-02-19T20:00:00Z"), current: false, homework: { state: "on-time", of: 2, done: 2, late: 0, missing: 0 }, entry: { state: "on-time", of: 1, done: 1, late: 0, missing: 0 }, kudos: 0 },
     { week: 4, due: new Date("2027-02-26T20:00:00Z"), current: true, homework: { state: "open", of: 3, done: 1, late: 0, missing: 0 }, entry: { state: "excused", of: 0, done: 0, late: 0, missing: 0 }, kudos: 0 },
   ],
+  toward: { level: 1, next: 2, parts: [{ id: "agents", week: null }, { id: "execution", week: 1 }, { id: "ownership", week: null }, { id: "collaboration", week: null }], without: [], waits: false, noLevel: [] },
   classes: [{ week: 1, outcome: "here", over: true }, { week: 2, outcome: "excused", over: true }, { week: 3, outcome: "unexcused", over: true }, { week: 4, outcome: null, over: true }],
   gave: [{ sprint: 1, weeks: [3, 4], is: "given" }],
   semesters: [
@@ -46,8 +47,8 @@ const maya: FellowToRead = {
       name: "C12, Spring",
       track: "Web development",
       entries: [
-        { submissionId: "e3", week: 3, claims: third, feedback: { ...NO_FEEDBACK, execution: { words: "w3", feedback: null }, ownership: { words: "w", feedback: { accepted: false, note: "Say what you'd do sooner next time.", at: "2027-02-20T15:00:00.000Z", changed: true } } } },
-        { submissionId: "e1", week: 1, claims: first, feedback: { ...NO_FEEDBACK, execution: { words: "w1", feedback: { accepted: true, note: "The empty list test is what makes this strong.", at: "2027-02-08T15:00:00.000Z", changed: false } } } },
+        { submissionId: "e3", week: 3, claims: third, feedback: { ...NO_FEEDBACK, execution: { words: "w3", feedback: null }, ownership: { words: "w", feedback: { accepted: false, level: null, note: "Say what you'd do sooner next time.", at: "2027-02-20T15:00:00.000Z", changed: true } } } },
+        { submissionId: "e1", week: 1, claims: first, feedback: { ...NO_FEEDBACK, execution: { words: "w1", feedback: { accepted: true, level: 2, note: "The empty list test is what makes this strong.", at: "2027-02-08T15:00:00.000Z", changed: false } } } },
       ],
       thanks: [{ submissionId: "o2", from: "Omar Reyes", week: 2, text: "Maya Okafor helped me with reading a failing test, and now I start from the first red line.", seen: false }],
     },
@@ -136,16 +137,29 @@ export const MovesUpALevel: Story = {
 
 const sent = () => JSON.parse(String((post.spy.mock.calls as unknown as [string, RequestInit][])[0]![1].body)) as unknown;
 
-/** One press accepts a part, and says which words were on the page. */
+/** One press on a level accepts a part, and says which words were on the page. */
 export const AcceptsEvidence: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByText("Accepted as evidence")).toBeVisible();
     await expect(canvas.getByText(/changed after the feedback/)).toBeVisible();
-    await userEvent.click(within(canvas.getByRole("group", { name: "Feedback on Execution, Week 3" })).getByRole("button", { name: "Accept" }));
+    await userEvent.click(within(canvas.getByRole("group", { name: "Feedback on Execution, Week 3" })).getByRole("button", { name: "FE2" }));
     await waitFor(() => expect(post.spy).toHaveBeenCalledOnce());
-    await expect(sent()).toEqual({ submissionId: "e3", part: "execution", accepted: true, note: "", seen: { words: "w3", at: null } });
+    await expect(sent()).toEqual({ submissionId: "e3", part: "execution", accepted: true, level: 2, note: "", seen: { words: "w3", at: null } });
     await waitFor(() => expect(routerMock.refresh).toHaveBeenCalled());
+  },
+};
+
+/** What was accepted before there were levels asks for one, and the last sprint had nothing at their level. */
+export const NeedsALevel: Story = {
+  args: { fellow: { ...maya, badges: { level: 2, roles: [] }, toward: { level: 2, next: 3, parts: maya.toward!.parts, without: [[3, 4]], waits: true, noLevel: [{ id: "execution", week: 1 }] }, semesters: maya.semesters.map((one) => ({ ...one, entries: one.entries.map((entry) => (entry.submissionId === "e1" ? { ...entry, feedback: { ...entry.feedback, execution: { words: "w1", feedback: { ...entry.feedback.execution.feedback!, level: null } } } } : entry)) })) } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText("Nothing accepted at FE2 or higher in Weeks 3 and 4. FE3 waits until they show FE2 again.")).toBeVisible();
+    await expect(canvas.getByText(/^1 accepted part has no level yet.*Execution in Week 1/)).toBeVisible();
+    const part = within(canvas.getByRole("group", { name: "Feedback on Execution, Week 1" }));
+    await expect(part.getByText("Which level does it show?")).toBeVisible();
+    for (const button of part.getAllByRole("button", { name: /^FE/ })) await expect(button).toHaveAttribute("aria-pressed", "false");
   },
 };
 
@@ -160,7 +174,7 @@ export const WritesANote: Story = {
     await userEvent.type(box, "Link the test too.");
     await userEvent.click(part.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(post.spy).toHaveBeenCalledOnce());
-    await expect(sent()).toEqual({ submissionId: "e1", part: "execution", accepted: true, note: "Link the test too.", seen: { words: "w1", at: "2027-02-08T15:00:00.000Z" } });
+    await expect(sent()).toEqual({ submissionId: "e1", part: "execution", accepted: true, level: 2, note: "Link the test too.", seen: { words: "w1", at: "2027-02-08T15:00:00.000Z" } });
     await waitFor(() => expect(part.queryByRole("textbox")).toBeNull());
   },
 };
