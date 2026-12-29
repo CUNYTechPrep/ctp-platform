@@ -36,7 +36,7 @@ export function WriteStandup({ about, saved, draft, disabled, onChange }: WriteS
       </div>
       {draft?.problem && !newer && (
         <p role="alert" className="text-sm font-medium text-destructive">
-          Not saved. {draft.problem}
+          {draft.problem}
         </p>
       )}
       {newer ? (

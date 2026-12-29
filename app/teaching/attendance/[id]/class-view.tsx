@@ -39,7 +39,7 @@ function NotSaved({ retry: { failures, tap, leave }, about }: { retry: Retry; ab
   return failures.map(({ key, change, note, message }) => (
     <div key={key} className="flex flex-wrap items-center gap-2 text-sm">
       <p role="alert" className="font-medium text-destructive">
-        Not saved. {message}
+        {message}
       </p>
       <Button type="button" size="sm" variant="outline" onClick={() => tap(change, note)}>
         Try again{about && <span className="sr-only"> for {about}</span>}

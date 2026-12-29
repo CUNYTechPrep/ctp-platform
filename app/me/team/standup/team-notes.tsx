@@ -24,7 +24,7 @@ async function send(change: StandupChange): Promise<string | null> {
   const response = await fetch("/api/me/standup", { method: "PUT", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify(change) }).catch(() => null);
   if (response?.ok) return null;
   if (!response) return "We couldn't tell if that was saved. Check your connection, then save again.";
-  return ((await response.json().catch(() => null)) as { message?: string } | null)?.message ?? "Try again in a moment.";
+  return `Not saved. ${((await response.json().catch(() => null)) as { message?: string } | null)?.message ?? "Try again in a moment."}`;
 }
 
 type PersonProps = { person: StandupPerson; locked: boolean; writes: boolean; draft: StandupDraft | null; saving: boolean; onChange: (draft: StandupDraft | null) => void; onOpen: () => void; opened: boolean };

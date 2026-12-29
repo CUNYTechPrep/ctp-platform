@@ -161,7 +161,7 @@ export const AMarkThatDidntSave: Story = {
     save.spy.mockImplementationOnce(async () => jsonResponse({}, 503));
     await userEvent.click(canvas.getByRole("button", { name: "Absent for Bo Chen" }));
     const row = within(within(canvas.getByRole("list", { name: "Fellows" })).getAllByRole("listitem")[1]!);
-    await expect(await row.findByRole("alert")).toHaveTextContent("Not saved. We couldn't tell if that was saved.");
+    await expect(await row.findByRole("alert")).toHaveTextContent("We couldn't tell if that was saved.");
     await expect(confirm).toBeDisabled();
     const ask = spyOn(window, "confirm").mockReturnValue(false);
     await userEvent.click(canvas.getByRole("link", { name: "Attendance" }));
