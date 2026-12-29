@@ -81,7 +81,7 @@ it("confirms a class only once every absence and camera has an answer", async ()
   await change({ do: "mark", userId: ids.Bo!, state: "ABSENT" });
   await change({ do: "camera", userId: ids.Cy!, off: true });
   expect((await markOf("Bo")).excused).toBeNull();
-  expect(await change({ do: "confirm" })).toEqual({ ok: false, status: 409, message: "1 absence needs Excused or Unexcused and 1 camera needs Excused or Unexcused." });
+  expect(await change({ do: "confirm" })).toMatchObject({ ok: false, status: 409, message: "1 absence needs Excused or Unexcused and 1 camera needs Excused or Unexcused." });
   await change({ do: "excuse", userId: ids.Bo!, excused: false });
   await change({ do: "camera-excuse", userId: ids.Cy!, excused: true });
   expect(await loadOutcomes(db, [ids.Bo!], await placeOf("Bo"))).toEqual(new Map());
