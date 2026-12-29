@@ -32,6 +32,7 @@ export const PERMISSIONS = {
   "keys.staff": "Create, link and stop the router keys of staff, and of nobody in particular",
   "billing.view": "See the billing report: what Workers AI and the calls to Anthropic cost",
   "platform.view": "See what's failing, slow and used on the platform",
+  "flags.manage": "Turn feature flags on and off, and set who gets them",
   "router.limits": "Set the limits for every router key",
   "router.voices": "Choose the voices that apps can speak with",
   "router.accounts": "Manage model backends",
@@ -59,7 +60,7 @@ const TRACK_STAFF: readonly Permission[] = ["help.view", "tokens.view", "audit.v
 
 /** An Admin doesn't look after the fellows of a track. That takes the track's own role. */
 export const STAFF_ROLE_PERMISSIONS: Record<StaffRole, readonly Permission[]> = {
-  ADMIN: ["staff.manage", "web_dev.staff", "data_science.staff", "people.others", "people.fellows", "cohorts.manage", "people.closed", "help.view", "tokens.view", "use.everyone", "audit.view", "audit.all", "keys.staff", "billing.view", "platform.view", "router.limits", "router.voices", "router.accounts"],
+  ADMIN: ["staff.manage", "web_dev.staff", "data_science.staff", "people.others", "people.fellows", "cohorts.manage", "people.closed", "help.view", "tokens.view", "use.everyone", "audit.view", "audit.all", "keys.staff", "billing.view", "platform.view", "flags.manage", "router.limits", "router.voices", "router.accounts"],
   WEB_DEV: ["web_dev.fellows", "web_dev.keys", ...TRACK_STAFF],
   DATA_SCIENCE: ["data_science.fellows", "data_science.keys", ...TRACK_STAFF],
   PROGRAM: ["people.others"],

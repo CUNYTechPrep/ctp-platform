@@ -125,7 +125,8 @@ export async function loadManagedItems(db: Db, publishes: Publishes[], plans?: S
   });
 }
 
-export type VersionPreview = Pick<ManagedItem, "interviewPrep" | "opensAfter"> & Pick<Problem, "title" | "prompt" | "appMap" | "code" | "kind" | "week" | "diagrams"> & {
+export type VersionPreview = Pick<ManagedItem, "interviewPrep" | "opensAfter"> & Pick<Problem, "title" | "prompt" | "appMap" | "code" | "packages" | "dataFiles" | "kind" | "week" | "diagrams"> & {
+  itemId: string;
   versionId: string;
   number: number;
   published: boolean;
@@ -153,6 +154,7 @@ export async function loadVersionPreview(db: Db, viewer: HomeworkViewer, version
   const sections = names.map(({ id, name }) => ({ id, name, out: there.get(id)?.versionIds.includes(version.id) ?? false }));
   const published = version.publishedAt !== null || (sections.length > 0 && sections.every(({ out }) => out));
   return {
+    itemId: version.item.id,
     versionId: version.id,
     number: version.number,
     published,
@@ -167,6 +169,8 @@ export async function loadVersionPreview(db: Db, viewer: HomeworkViewer, version
     title: version.title,
     prompt: version.prompt,
     appMap: version.appMap as Diagram | null,
+    packages: version.packages,
+    dataFiles: version.dataFiles,
     code: toProblemCode(version, "typescript"),
     questions: version.item.kind === "QUESTIONS" ? toQuestions(version.questions) : null,
     quiz: version.item.quiz ? { itemId: version.item.id, sections: await loadQuizSections(db, version.item.id, new Date()) } : null,

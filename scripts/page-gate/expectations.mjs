@@ -84,6 +84,7 @@ export const PAGES = {
   "/me/agent-logs": { variants: [{ name: "my agent logs", path: "/me/agent-logs", matrix: ["desktop-dark", "mobile-light"], expect: FELLOW_ONLY_PART }] },
   "/me/advancement": { variants: [{ name: "my advancement", path: "/me/advancement", matrix: ALL_COMBOS, expect: FELLOW_ONLY_PART }] },
   "/me/team": { variants: [{ name: "my team", path: "/me/team", matrix: ALL_COMBOS, expect: FELLOW_ONLY_PART }] },
+  "/me/team/roles": { variants: [{ name: "who has which role", path: "/me/team/roles", matrix: ALL_COMBOS, expect: FELLOW_ONLY_PART }] },
   // Also for staff, and for TAs and instructors (lib/team-badges/service-db.test.ts).
   "/me/teams": { variants: [{ name: "every team's badges", path: "/me/teams", matrix: ALL_COMBOS, expect: { ...FELLOW_ONLY_PART, staff: page() } }] },
   "/me/teams/recap": { variants: [{ name: "the recap of a sprint", path: "/me/teams/recap", matrix: ["desktop-light", "mobile-dark"], expect: { ...FELLOW_ONLY_PART, staff: page() } }] },
@@ -371,6 +372,12 @@ export const PAGES = {
       { name: "30 days", path: "/platform?days=30", expect: PLATFORM_DASHBOARD },
     ],
   },
+  "/platform/flags": {
+    variants: [{ name: "feature flags", path: "/platform/flags", matrix: ["desktop-dark", "mobile-light"], expect: PLATFORM_DASHBOARD }],
+  },
+  "/platform/experiments": {
+    variants: [{ name: "experiments", path: "/platform/experiments", matrix: ["desktop-dark", "mobile-light"], expect: PLATFORM_DASHBOARD }],
+  },
   "/platform/[feature]": {
     variants: [
       { name: "a feature's view", path: "/platform/profiles", matrix: ["desktop-light", "mobile-dark"], expect: PLATFORM_DASHBOARD },
@@ -459,6 +466,12 @@ export const APIS = [
     expect: { "signed-out": status(401), fellow: status(403), partner: status(403), staff: status(422) },
   },
   {
+    route: "/api/me/team-roles",
+    method: "PUT",
+    path: "/api/me/team-roles",
+    expect: { "signed-out": status(401), fellow: status(422), partner: status(422), staff: status(422) },
+  },
+  {
     route: "/api/me/badges",
     method: "PUT",
     path: "/api/me/badges",
@@ -515,6 +528,13 @@ export const APIS = [
     path: "/api/admin/people/take-off-staff",
     expect: { "signed-out": status(401), fellow: status(403), partner: status(403), staff: status(422) },
   },
+  // The gate sends no body, so no flag changes and no test starts.
+  ...["/api/admin/flags", "/api/admin/flags/tests"].flatMap((route) => ["POST", "PUT"].map((method) => ({
+    route,
+    method,
+    path: route,
+    expect: { "signed-out": status(401), fellow: status(422), partner: status(403), staff: status(422) },
+  }))),
   // The gate sends no body, so no cohort changes.
   {
     route: "/api/admin/cohorts",
@@ -700,6 +720,12 @@ export const APIS = [
     expect: { "signed-out": status(401), fellow: status(422), partner: status(404), staff: status(404) },
   },
   {
+    route: "/api/homework/items/[id]/data/[name]",
+    method: "GET",
+    path: "/api/homework/items/gate-nothing/data/plants.csv",
+    expect: { "signed-out": status(401), fellow: status(404), partner: status(404), staff: status(404) },
+  },
+  {
     route: "/api/homework/items/[id]/excuse",
     method: "POST",
     path: "/api/homework/items/gate-nothing/excuse",
@@ -734,6 +760,13 @@ export const APIS = [
     route: "/api/homework/submissions/[id]/feedback",
     method: "POST",
     path: "/api/homework/submissions/gate-nothing/feedback",
+    expect: { "signed-out": status(401), fellow: status(404), partner: status(404), staff: status(422) },
+  },
+  {
+    // The same here. A body with a semester would ask GitHub, and only where that's set up.
+    route: "/api/admin/homework/resync",
+    method: "POST",
+    path: "/api/admin/homework/resync",
     expect: { "signed-out": status(401), fellow: status(404), partner: status(404), staff: status(422) },
   },
   {

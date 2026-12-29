@@ -172,6 +172,11 @@ it("has the same sample numbers each time for the same days", () => {
   expect(sampleCounts(daysUntil(7, NOW))).toEqual(sampleCounts(daysUntil(7, NOW)));
 });
 
+it("keeps /platform/flags for the feature flags", () => {
+  expect(FEATURES.map(({ slug }) => slug)).not.toContain("flags");
+  expect(FEATURES.map(({ slug }) => slug)).not.toContain("experiments");
+});
+
 describe("the way to Cloudflare's logs", () => {
   it("looks for one page or problem, in one Worker", () => {
     expect(searchFor("ctp-platform", { route: "/people/[id]" })).toBe('$metadata.service = "ctp-platform" AND route = "/people/[id]"');

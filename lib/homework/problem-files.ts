@@ -7,7 +7,7 @@
 import { z } from "zod";
 
 import type { TrackName } from "../permissions";
-import type { RunnerTest } from "../runner/protocol";
+import type { RunnerLanguage, RunnerTest } from "../runner/protocol";
 import { appMapSchema, type Diagram } from "./diagram";
 import { HINT_TIERS, hintProblems } from "./hint-rules";
 import { isQuestionFile, parseQuestions, type QuestionSet, type ReadTests } from "./question-files";
@@ -19,7 +19,19 @@ export type HomeworkKindName = (typeof HOMEWORK_KINDS)[number];
 /** The files an import may send. A set of questions has more, in code/ (isQuestionFile). */
 export const IMPORT_FILES = ["problem.md", "questions.md", "starter.ts", "starter.py", "map.json", "tests.json", "staff/hints.md", "staff/facts.md", "staff/solution.ts", "staff/solution.py", "staff/solution.md"] as const;
 
-export const isImportFile = (name: string) => (IMPORT_FILES as readonly string[]).includes(name) || isQuestionFile(name);
+/** A dataset. Fellows can download it, so nothing in it can be a secret. */
+const DATA_FILE = /^data\/[a-z0-9][a-z0-9_-]{0,59}\.(?:csv|tsv|json|txt)$/;
+export const isDataPath = (name: string) => name.startsWith("data/");
+
+export const isImportFile = (name: string) => (IMPORT_FILES as readonly string[]).includes(name) || isQuestionFile(name) || DATA_FILE.test(name);
+
+const MAX_DATA_FILES = 10;
+/** In bytes. The rows of the database hold them, so a big dataset is a link in problem.md. */
+const MAX_DATA_FILE = 512 * 1024;
+const MAX_DATA = 1024 * 1024;
+/** The name to install it by, like scikit-learn. */
+const PACKAGE = /^[a-z0-9]+(?:[-_.][a-z0-9]+)*$/;
+const MAX_PACKAGES = 10;
 
 const MAX_SOLUTION_CHARS = 40_000;
 
@@ -46,7 +58,12 @@ export type ParsedProblem = {
   diagrams: DiagramPiecesName;
   hintsOn: boolean;
   appMap: Diagram | null;
-  starters: { typescript: { functionName: string; code: string }; python: { functionName: string; code: string } } | null;
+  /** Web dev always has both languages. Data science can have only Python. */
+  starters: Starters | null;
+  /** The Python packages it needs. */
+  packages: string[];
+  /** Its datasets, by name and without the folder. */
+  data: DataFile[];
   testParams: string[];
   tests: RunnerTest[];
   neverSay: string[];
@@ -60,6 +77,9 @@ export type ParsedProblem = {
   /** Only for a set of questions. The key isn't part of a version either. */
   questionSet: QuestionSet | null;
 };
+
+export type Starters = Partial<Record<RunnerLanguage, { functionName: string; code: string }>>;
+export type DataFile = { name: string; content: string };
 
 /** `notes` is markdown. */
 export type Solution = { typescript: string | null; python: string | null; notes: string | null };
@@ -109,6 +129,8 @@ const settingsSchema = z
     interviewPrep: yesNo.default(false),
     /** A set of questions for in class. */
     quiz: yesNo.default(false),
+    /** The Python packages it needs, as a list. */
+    packages: z.array(z.string().regex(PACKAGE, "Write a package by the name you install it with, like pandas.")).max(MAX_PACKAGES).default([]),
   })
   .strict();
 
@@ -255,9 +277,10 @@ function checkInputs(name: string, { params, tests }: { params: string[]; tests:
   }
 }
 
-/** A question can be in one language, and a problem is always in both. */
+/** For a question, and for a data science problem. A web dev problem is always in both languages. */
+const oneLanguageIsEnough = testsSchema.extend({ function: functionNames.partial() });
 const readQuestionTests: ReadTests = (name, text, errors) => {
-  const parsed = parseJson(name, text, testsSchema.extend({ function: functionNames.partial() }), errors);
+  const parsed = parseJson(name, text, oneLanguageIsEnough, errors);
   if (parsed) checkInputs(name, parsed, errors);
   return parsed;
 };
@@ -295,7 +318,7 @@ export function parseProblem({ folder, files }: ProblemFolder): ParseResult {
   const [, semesterSlug, weekText, positionText, slug] = place as unknown as [string, string, string, string, string];
 
   for (const name of Object.keys(files)) {
-    if (!isImportFile(name)) errors.push(`${name} can't be imported.`);
+    if (!isImportFile(name)) errors.push(`${name} can't be imported.${isDataPath(name) ? " A dataset is a .csv, .tsv, .json or .txt file with a short name in small letters, like data/plants.csv." : ""}`);
   }
 
   const problemFile = splitSettings(files["problem.md"] ?? "");
@@ -332,21 +355,36 @@ export function parseProblem({ folder, files }: ProblemFolder): ParseResult {
   if (files["map.json"] !== undefined) appMap = parseJson("map.json", files["map.json"], appMapSchema, errors);
 
   if (kind === "CODE") {
-    for (const name of ["starter.ts", "starter.py", "tests.json", "map.json"] as const) if (!files[name]?.trim()) errors.push(`A code problem needs ${name}.`);
-    const parsed = files["tests.json"] ? parseJson("tests.json", files["tests.json"], testsSchema, errors) : null;
+    const webDev = settings.data.track === "WEB_DEV";
+    // Data science is in Python, and a notebook's worth of analysis has no app to draw. TypeScript is fine there too, with all its files.
+    const both = webDev || ["starter.ts", "staff/solution.ts"].some((name) => files[name] !== undefined);
+    for (const name of [...(both ? ["starter.ts"] : []), "starter.py", "tests.json", ...(webDev ? ["map.json"] : [])]) if (!files[name]?.trim()) errors.push(`A code problem needs ${name}.`);
+    const parsed = files["tests.json"] ? parseJson("tests.json", files["tests.json"], both ? testsSchema : oneLanguageIsEnough, errors) : null;
     if (parsed) {
       testParams = parsed.params;
       tests = parsed.tests;
       checkInputs("tests.json", parsed, errors);
       const names = parsed.function;
-      if (files["starter.ts"] && !new RegExp(`\\b(function|const|let)\\s+${names.typescript.replace(/\$/g, "\\$")}(?![\\w$])`).test(files["starter.ts"])) errors.push(`starter.ts has no function called ${names.typescript}, which the tests call.`);
-      if (files["starter.py"] && !new RegExp(`^def\\s+${names.python}\\b`, "m").test(files["starter.py"])) errors.push(`starter.py has no function called ${names.python}, which the tests call.`);
+      if (!names.python) errors.push("tests.json needs the name of the function in Python.");
+      if (!both && names.typescript) errors.push("tests.json names a function in TypeScript, and there's no starter.ts.");
+      if (names.typescript && files["starter.ts"] && !new RegExp(`\\b(function|const|let)\\s+${names.typescript.replace(/\$/g, "\\$")}(?![\\w$])`).test(files["starter.ts"])) errors.push(`starter.ts has no function called ${names.typescript}, which the tests call.`);
+      if (names.python && files["starter.py"] && !new RegExp(`^def\\s+${names.python}\\b`, "m").test(files["starter.py"])) errors.push(`starter.py has no function called ${names.python}, which the tests call.`);
       starters = {
-        typescript: { functionName: names.typescript, code: files["starter.ts"] ?? "" },
-        python: { functionName: names.python, code: files["starter.py"] ?? "" },
+        ...(names.typescript ? { typescript: { functionName: names.typescript, code: files["starter.ts"] ?? "" } } : {}),
+        ...(names.python ? { python: { functionName: names.python, code: files["starter.py"] ?? "" } } : {}),
       };
     }
   }
+
+  const { packages } = settings.data;
+  if (new Set(packages).size !== packages.length) errors.push("The same package is in the list twice.");
+  if (packages.length > 0 && kind !== "CODE" && kind !== "WRITING") errors.push("Only a CODE or a WRITING item can need packages.");
+  const data = Object.keys(files).filter((name) => DATA_FILE.test(name)).sort().map((name) => ({ name: name.slice("data/".length), content: files[name]! }));
+  const sizes = data.map(({ content }) => new TextEncoder().encode(content).length);
+  if (data.length > MAX_DATA_FILES) errors.push(`A problem can have ${MAX_DATA_FILES} datasets at most.`);
+  if (sizes.some((size) => size > MAX_DATA_FILE) || sizes.reduce((sum, size) => sum + size, 0) > MAX_DATA) errors.push(`A dataset can be ${MAX_DATA_FILE / 1024} KB at most, and all of them ${MAX_DATA / 1024} KB. Link to a bigger one in problem.md.`);
+  // The database can't keep the first, and the second is what's left of bytes that aren't text.
+  for (const { name, content } of data) if (content.trim() === "" || /[\0\uFFFD]/.test(content)) errors.push(`data/${name} is empty, or it isn't UTF-8 text.`);
 
   const hintsOn = hints && helped;
   let staff: Hints = { hints: [], neverSay: [] };
@@ -396,6 +434,8 @@ export function parseProblem({ folder, files }: ProblemFolder): ParseResult {
       hintsOn,
       appMap,
       starters,
+      packages,
+      data,
       testParams,
       tests,
       ...staff,

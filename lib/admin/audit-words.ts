@@ -10,6 +10,8 @@ import { ENVIRONMENT_LABELS, KEY_NAME_MAX } from "../ai/key-owner";
 import { LIMIT_NAMES } from "../ai/limit-names";
 import { badgeWord } from "../badges/badges";
 import { daysInWords } from "../cohorts/cohorts";
+import { FLAG_KEY, rolloutInWords } from "../experiments/flag-rollout";
+import { splitInWords, versionsSchema } from "../experiments/flag-tests";
 import { formatClassTime } from "../homework/weeks";
 import { isPermission, PERMISSIONS, STAFF_ROLE_LABELS, STAFF_ROLES, TRACK_LABELS, TRACKS } from "../permissions";
 import { isRole, ROLE_LABELS } from "../roles";
@@ -39,6 +41,7 @@ export const AUDIT_KINDS = {
   limits: { label: "Router limits", starts: ["router_limits."] },
   voices: { label: "Voices", starts: ["router_voices."] },
   backends: { label: "Model backends", starts: ["router_backend."] },
+  flags: { label: "Feature flags", starts: ["flag."] },
   other: { label: "Everything else", starts: [] },
 } as const satisfies Record<string, { label: string; starts: readonly string[] }>;
 export type AuditKind = keyof typeof AUDIT_KINDS;
@@ -112,6 +115,8 @@ const places = ({ fields, names }: About) => [
 const several = (label: string, names: ReadonlyMap<string, string>, ids: string[]) => detail(label, ids.length > 0 ? list(ids.map((id) => names.get(id) ?? "one that's gone")) : null);
 const invitation = (about: About) => [...detail("Role", roles(about.fields, "role")), ...places(about)];
 const version = ({ fields }: About) => detail("Version", numberIn(fields, "version")?.toString());
+/** The commit of the homework repo, when an instructor resynced. */
+const imported = (about: About) => [...version(about), ...detail("From commit", /^[0-9a-f]{7}$/.exec(textIn(about.fields, "commit") ?? "")?.[0])];
 const homework = ({ fields, names }: About) => detail("Homework", nameOf(names.items, textIn(fields, "itemId"), "One that's gone"));
 const goesOut = (about: About) => {
   const when = textIn(about.fields, "when");
@@ -228,12 +233,18 @@ const cohortAs = (fields: Fields, name: string) => {
 const evidence = ({ fields }: About) => [...detail("Part", DIMENSIONS.find(({ id }) => id === textIn(fields, "part"))?.name), ...detail("Week", numberIn(fields, "week")?.toString())];
 const LIMITS = "the classroom router's limits";
 const SCRIPT = "The sections script";
+/** A flag's rollout from an entry, in words. */
+const flagState = (value: unknown): string | null => {
+  const fields = fieldsOf(value);
+  return typeof fields.enabled === "boolean" ? rolloutInWords({ enabled: fields.enabled, percent: numberIn(fields, "percent") ?? 0, roles: textsIn(fields, "roles").filter(isRole) }) : null;
+};
 const did = (words: string): Words["say"] => ({ target }) => [` ${words} `, target];
 
 const semester = ({ fields }: About) => detail("Semester", wordFrom(TERM_LABELS, textIn(fields, "term")));
 const teamIn = (fields: Fields) => textIn(fields, "team") ?? "without a name";
 const teamAs = (fields: Fields, name: string) => ["name", "section", "project", "projectUrl", "repoUrl", "repoLabels"].flatMap((each) => textIn(fieldsOf(fields[name]), each) ?? []).join(", ") || null;
 const teamDetails = (about: About) => [...detail("As", teamAs(about.fields, "to")), ...detail("Track", track(about.fields, "track")), ...semester(about), ...places(about)];
+const teamRole = ({ fields }: About) => [...detail("Role", badgeWord(textIn(fields, "role"))), ...detail("Sprint", numberIn(fields, "sprint")?.toString())];
 const WORDS: Record<string, Words> = {
   "user.role_changed": {
     // They signed in and got the role an invitation or the settings had for them.
@@ -275,8 +286,13 @@ const WORDS: Record<string, Words> = {
   "evidence.accepted": { say: ({ target }) => [" accepted evidence of ", target], details: evidence },
   "evidence.taken_back": { say: ({ target }) => [" took back that evidence of ", target, " was accepted"], details: evidence },
   "evidence.note_changed": { say: ({ target }) => [" changed the feedback for ", target], details: evidence },
-  "homework.solution_imported": { say: did("changed the solution or the right answers for"), details: version, nobody: "The homework import" },
-  "homework.imported": { say: did("saved a draft of"), details: version, nobody: "The homework import" },
+  "flag.added": { say: did("added the feature flag") },
+  "flag.rolled_out": { say: did("changed who gets the feature flag"), details: ({ fields }) => beforeAfter(flagState(fields.from), flagState(fields.to)) },
+  "flag.turned_off": { say: did("turned off the feature flag"), details: ({ fields }) => detail("Before", flagState(fields.from)) },
+  "flag.test_started": { say: did("started an A/B test of the feature flag"), details: ({ fields }) => [...detail("Versions", versionsSchema.safeParse(fields.versions).data ? splitInWords(versionsSchema.parse(fields.versions)) : null), ...detail("Judged by", textIn(fields, "metric"))] },
+  "flag.test_stopped": { say: did("stopped the A/B test of the feature flag"), details: ({ fields }) => detail("Everyone gets", textIn(fields, "picked")) },
+  "homework.solution_imported": { say: did("changed the solution or the right answers for"), details: imported, nobody: "The homework import" },
+  "homework.imported": { say: did("saved a draft of"), details: imported, nobody: "The homework import" },
   "homework.published": { say: did("published"), details: (about) => [...version(about), ...several("Only in", about.names.sections, textsIn(about.fields, "sections"))], nobody: "The platform or someone whose account is gone" },
   "homework.quiz_closed": { say: did("closed the quiz"), details: (about) => [...several("In", about.names.sections, textsIn(about.fields, "sections")), ...detail("Turned in by closing it", numberIn(about.fields, "turnedInByClosing")?.toString())] },
   "homework.date_set": { say: ({ target }) => [" set when homework goes out in ", target], details: goesOut },
@@ -301,6 +317,8 @@ const WORDS: Record<string, Words> = {
   "team.changed": { say: ({ fields }) => [" changed the team ", teamIn(fields)], details: ({ fields }) => beforeAfter(teamAs(fields, "from"), teamAs(fields, "to")) },
   "team.member_added": { say: ({ target, fields }) => [" put ", target, " on the team ", teamIn(fields)], details: (about) => [...semester(about), ...places(about)] },
   "team.member_left": { say: ({ target, fields }) => [" took ", target, " off the team ", teamIn(fields)], details: (about) => [...semester(about), ...places(about)] },
+  "team.role_picked": { say: ({ target, fields }) => [" picked ", target, " for a role on the team ", teamIn(fields)], details: teamRole },
+  "team.role_cleared": { say: ({ target, fields }) => [" took a role on the team ", teamIn(fields), " from ", target], details: teamRole },
   "team.partner_added": { say: ({ target, fields }) => [" linked ", target, " to the team ", teamIn(fields)], details: (about) => [...semester(about), ...places(about)] },
   "team.partner_removed": { say: ({ target, fields }) => [" ended the link of ", target, " to the team ", teamIn(fields)], details: (about) => [...semester(about), ...places(about)] },
   "router_key.environment_set": { say: ({ target }) => [" changed what a key of ", target, " is for"], details: ({ fields }) => [...beforeAfter(environment(fields, "from"), environment(fields, "to")), ...detail("Key's id", keyId(fields))] },
@@ -380,6 +398,8 @@ function targetOf({ targetType, targetId }: AuditRow, fields: Fields, names: Aud
       return names.items.get(targetId) ?? "homework that's gone";
     case "section":
       return names.sections.get(targetId) ?? "one that's gone";
+    case "feature_flag":
+      return FLAG_KEY.test(targetId) ? targetId : "one without a name";
     case "cohort":
       return names.cohorts.get(targetId) ?? "a cohort that's gone";
     case "team":
