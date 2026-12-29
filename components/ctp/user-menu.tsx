@@ -18,6 +18,7 @@ import {
 import { authClient } from "@/lib/auth/client";
 import type { Role } from "@/lib/roles";
 import { isOnStaff } from "@/lib/permissions";
+import { forgetDrafts } from "@/lib/team-notes/forget-drafts";
 
 // Header menu for a signed-in user. The server passes the session, so the
 // client does not fetch it. Sign out clears the session cookie, then loads
@@ -45,6 +46,7 @@ export function UserMenu({
     try {
       const { error } = await authClient.signOut();
       if (!error) {
+        forgetDrafts();
         window.location.assign("/");
         return;
       }

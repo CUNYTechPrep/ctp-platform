@@ -94,6 +94,22 @@ What fellows read: [Your team](../content/docs/your-team.mdx). The record: [team
 - **A partner's team has no repo with the app,** so when one plans here, its page leaves out the milestones and the chart, and doesn't say that something is missing
 - **Moved up** needs all three: the level went up after the sprint's last class (`badges.levelAt`), its switch is on, and members can open the profile. Nobody who was dropped from the cohort is on it. The page never says that someone is missing
 
+
+## The staff's weekly notes
+
+`/teaching/team-notes` has every team of a section, to write a few words about each one after class. It works on every track, and for teams that plan somewhere else.
+
+- **What's in one:** a worry number from 1 to 5 and why, both needed, and what to follow up next week if there's something. The words for each number are in `lib/team-notes/notes.ts`. No number is picked beforehand
+- **Who writes and reads:** the TAs and instructors of the track, and staff who look after its fellows, while the semester is on. Never someone who is or was on that team. `lib/team-notes/service.ts` is the one place that reads the table
+- **Several people** can write about the same week. Everyone changes only their own, and two different numbers both show. Nothing is averaged
+- **To follow up** comes back on top of the team's next notes until anyone presses **Done**
+- **Next to it:** the milestone, roles and standup notes the platform has, and who was away once the class is confirmed. A TA of another section doesn't see who was away. What a team doesn't have is left out
+- **On the page about a fellow's level,** "Their team lately" has the notes since they last moved up. The number is about the team, so nothing counts or filters by it
+- **How long:** 90 days after the cohort's last day. The next saved note deletes them, because the platform has no job that runs by itself
+- **Not saved yet?** The browser keeps it, for a week at most, and signing out clears it
+
+Who sees what is in [privacy.md](privacy.md#who-sees-a-fellows-work).
+
 ## The public page of a project
 
 `/projects/<team id>`. Anyone with the address can open it, signed in or not. The record: [a public page for each project](adr/2026-12-28-public-project-page.md).

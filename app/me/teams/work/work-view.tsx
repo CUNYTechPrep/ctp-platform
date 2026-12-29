@@ -52,7 +52,7 @@ export function WorkView({ frame, places, work: { place, sections, section, week
       title="Who's doing what"
       description={`The teams of ${place.name}. An issue counts for whoever it's assigned to on GitHub.`}
       back={{ href: `/me/teams?board=${encodeURIComponent(place.id)}`, text: "Every team's badges" }}
-      actions={<Button asChild variant="outline"><Link href={`/me/teams/timeline?${new URLSearchParams({ board: place.id, ...(section && sections.length > 1 && { section }) })}`}>Timeline</Link></Button>}
+      actions={<><Button asChild variant="outline"><Link href={`/teaching/team-notes${section ? `?section=${encodeURIComponent(section)}` : ""}`}>Team notes</Link></Button><Button asChild variant="outline"><Link href={`/me/teams/timeline?${new URLSearchParams({ board: place.id, ...(section && sections.length > 1 && { section }) })}`}>Timeline</Link></Button></>}
       who="Only the TAs, instructors and staff of this track can open this page. Fellows see this for their own team."
     >
       {places.length > 1 && <Choice label="Cohort and track" of={places.map((one) => ({ href: address(one, null, null), text: one.name, here: one.id === place.id }))} />}

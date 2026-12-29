@@ -61,6 +61,10 @@ up to 30 days.
   ([teams.md](teams.md#connected-teams), [your team](../content/docs/your-team.mdx#teams-that-yours-is-connected-with))
 - **What they did on GitHub in a week** is next to their own entry, and only they see that list. It has the pull requests they opened, reviewed or commented on in their team's repo,
   and the ones they reviewed in the repo of a team that's connected with theirs, also a private one.
+- **What TAs, instructors and staff write about a team** is only for the TAs, instructors and staff of that track: how worried they are, from 1 to 5, and why. They read it on their Team notes pages, and on the page
+  where they decide about a fellow's level, next to what that fellow did. No fellow reads it on any page, in an email or in an export, and it isn't in an analytics view. Nothing sends it to an AI. Someone who is or was on a team never
+  sees the notes about it, also when they teach. The audit log says that someone changed or deleted a note of theirs, and never what it said. We delete the notes 90 days after the cohort's last day: they go the next time anyone saves a note.
+  What someone types is kept in their own browser until they save it, for a week at most, and signing out clears it ([teams.md](teams.md#the-staffs-weekly-notes))
   Of a comment we keep which pull request it's on, whose account wrote it and when, and never what it says. Nobody counts them
 - **What's theirs on GitHub** is for the people on their team, and for the TAs, instructors and staff of their track: the issues they're assigned to in the team's repo, and how many pull requests they
   reviewed this sprint. For the Platform badge we also keep who opened a pull request, whether it's a draft, whether a review approved it, which pull request it reverts, and which issues it says it closes. We keep titles and never the text, a private repo's too,

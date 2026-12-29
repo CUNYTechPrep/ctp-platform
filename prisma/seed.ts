@@ -464,6 +464,7 @@ async function seedTeams(cohortId: string, /** Follows the second team. */ partn
   await seedOtherRepos();
   await seedPullsToReview();
   await seedBrainstorm();
+  await seedTeamNotes(cohortId);
   return teams.length;
 }
 
@@ -478,6 +479,27 @@ async function seedBrainstorm(): Promise<void> {
   const hours = (ago: number) => new Date(Date.now() - ago * 60 * 60 * 1000);
   const ask = (teamId: string, ago: number, tokensIn: number, tokensOut: number) => ({ teamId, createdAt: hours(ago), tokensIn, tokensOut, tokensCached: 600, tokensStored: 0 });
   await db.brainstormAsk.createMany({ data: [ask("seed-night-owls", 240, 1_900, 260), ask("seed-night-owls", 239, 2_300, 310), ask("seed-badge-makers", 190, 2_100, 240), ask("seed-night-owls", 50, 2_600, 330)] });
+}
+
+/** What a TA and an instructor wrote about some teams after the first class. The rest has no note yet, and once there are notes nothing is added. */
+async function seedTeamNotes(cohortId: string): Promise<void> {
+  if ((await db.teamNote.count({ where: { team: { cohortId } } })) > 0) return;
+  const [teams, section] = await Promise.all([
+    db.team.findMany({ where: { cohortId, semester: { term: "SPRING" } }, select: { id: true, name: true } }),
+    db.section.findFirst({ where: { cohortId, slug: "friday" }, select: { members: { where: { role: { not: "FELLOW" }, userId: { not: null } }, orderBy: { role: "asc" }, select: { userId: true, role: true } } } }),
+  ]);
+  const by = (role: string) => section?.members.find((member) => member.role === role)?.userId;
+  const [ta, instructor] = [by("TA"), by("INSTRUCTOR")];
+  if (!ta || !instructor) return;
+  const note = (team: string, authorId: string, worry: number, text: string, followUp = "") => teams.filter(({ name }) => name === team).map(({ id: teamId }) => ({ teamId, week: 1, authorId, worry, text, followUp, writtenAt: new Date() }));
+  await db.teamNote.createMany({
+    data: [
+      ...note("Night Owls", ta, 2, "The map works. Two of them do most of the reviews.", "Ask who reviewed what."),
+      ...note("Night Owls", instructor, 3, "They wait for a list of buildings that nobody asked for yet."),
+      ...note("Badge Makers", instructor, 1, "Clear plan, and everyone could say what they do next."),
+      ...note("Slow Trains", instructor, 4, "They don't have their data yet.", "Do they have the file?"),
+    ],
+  });
 }
 
 /** Teams that are connected, for two projects: one in a repo they share, and one in two repos. A team that staff put somewhere stays there. */

@@ -360,6 +360,8 @@ const WORDS: Record<string, Words> = {
   "team.sprint_reopened": { say: ({ fields }) => [` opened Sprint ${numberIn(fields, "sprint") ?? ""} of the team `, teamIn(fields), " again"], details: (about) => [...semester(about), ...places(about)] },
   "team.shared_created": { say: ({ fields }) => [" connected teams as ", sharedIn(fields)], details: (about) => [...detail("As", sharedAs(about.fields, "to")), ...semester(about), ...places(about)] },
   "team.shared_changed": { say: ({ fields }) => [" changed the connected teams of ", sharedIn(fields)], details: (about) => [...beforeAfter(sharedAs(about.fields, "from"), sharedAs(about.fields, "to")), ...semester(about), ...places(about)] },
+  "team.note_changed": { say: ({ fields }) => [" changed their note about the team ", teamIn(fields)], details: (about) => [...weekOf(about), ...detail("Track", track(about.fields, "track")), ...places(about)] },
+  "team.note_deleted": { say: ({ fields }) => [" deleted their note about the team ", teamIn(fields)], details: (about) => [...weekOf(about), ...detail("Track", track(about.fields, "track")), ...places(about)] },
   "team.partner_added": { say: ({ target, fields }) => [" linked ", target, " to the team ", teamIn(fields)], details: (about) => [...semester(about), ...places(about)] },
   "team.partner_removed": { say: ({ target, fields }) => [" ended the link of ", target, " to the team ", teamIn(fields)], details: (about) => [...semester(about), ...places(about)] },
   "router_key.environment_set": { say: ({ target }) => [" changed what a key of ", target, " is for"], details: ({ fields }) => [...beforeAfter(environment(fields, "from"), environment(fields, "to")), ...detail("Key's id", keyId(fields))] },

@@ -160,6 +160,8 @@ model User {
   teamRoles               TeamRole[]
   standups                StandupNote[]            @relation("StandupAbout")
   standupsWritten         StandupNote[]            @relation("StandupWriter")
+  teamNotes               TeamNote[]               @relation("TeamNoteWriter")
+  teamNotesFollowedUp     TeamNote[]               @relation("TeamNoteFollowedUp")
   sprintsPlanned          TeamSprint[]             @relation("SprintPlanner")
   sprintsLookedBack       TeamSprint[]             @relation("SprintRetroWriter")
   sprintsClosed           TeamSprint[]             @relation("SprintCloser")
@@ -626,6 +628,7 @@ model Team {
   badges         TeamBadge[]
   roles          TeamRole[]
   standups       StandupNote[]
+  notes          TeamNote[]
   brainstormAsks BrainstormAsk[]
   sprints        TeamSprint[]
 
@@ -716,6 +719,35 @@ model StandupNote {
   @@index([userId])
   @@index([writtenById])
   @@map("standup_notes")
+}
+
+/// What a TA, an instructor or staff wrote about a team after a week's class, and how worried they are. Several can write one about the same
+/// week. No fellow ever reads it, and it isn't in an export, an analytics view, an email, the audit log or anything that goes to an AI.
+/// @protected
+model TeamNote {
+  id             String    @id @default(cuid())
+  teamId         String
+  week           Int
+  authorId       String?
+  /// 1 to 5. The words for each are in lib/team-notes/notes.ts.
+  worry          Int
+  text           String
+  /// What to look at next week. It comes back with every later week until someone ticks it off.
+  followUp       String    @default("")
+  followedUpAt   DateTime?
+  followedUpById String?
+  createdAt      DateTime  @default(now())
+  /// When its author last changed the number or the words.
+  writtenAt      DateTime
+
+  team         Team  @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  author       User? @relation("TeamNoteWriter", fields: [authorId], references: [id], onDelete: SetNull)
+  followedUpBy User? @relation("TeamNoteFollowedUp", fields: [followedUpById], references: [id], onDelete: SetNull)
+
+  @@unique([teamId, week, authorId])
+  @@index([authorId])
+  @@index([followedUpById])
+  @@map("team_notes")
 }
 
 /// What a team wrote down for one sprint: its plan, its retro, and how much was done when it closed the sprint. The features themselves stay on
