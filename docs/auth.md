@@ -82,7 +82,7 @@ Why it works like this: [the record](adr/2026-12-26-staff-close-accounts.md).
 | Goes | Stays |
 | --- | --- |
 | Sessions, unused sign-in links, the authenticator app and backup codes, the tokens from GitHub | The `users` row, and the `accounts` row that ties it to their GitHub account |
-| Profile, picture, badges, the names on their router keys | Submissions, drafts, hints, excuses, flags |
+| Profile, picture, badges, attendance, the reasons on their excuses, the names on their router keys | Submissions, drafts, hints, excuses without the reason, flags |
 | Cohort, section and organization memberships | Token use: `chat_messages`, `drawing_asks`, `log_reads`, `voice_uses`, `hints`, and the tries of their last day (`ai_tries`) |
 | Staff roles and permissions, and open invitations to them or from them (revoked) | `router_keys`, `audit_logs` (also what they called a key when they made it), `events` |
 
@@ -92,7 +92,7 @@ Why it works like this: [the record](adr/2026-12-26-staff-close-accounts.md).
   in, and `invitation.revoked` for each invitation.
 - `createInvitation`, the CSV upload, `changeRoles`, `changeBadge`, `linkKey` and `saveSections` all refuse a closed account or leave it out.
 - Only staff see their work ([homework.md](homework.md#who-sees-what)), from **Closed** on the People page
-  (`/admin/people/closed/[id]`, `lib/admin/closed-account.ts`). It doesn't show the reason for an excuse.
+  (`/admin/people/closed/[id]`, `lib/admin/closed-account.ts`). The reason for an excuse is gone by then.
 
 **Opening one again** has no button. By hand, set `status` back to `ACTIVE`. They can then sign in with the roles they had, and get
 an empty profile. Someone on staff has no staff roles until an Admin picks them. The `user.closed` row says which cohorts, sections and organizations to add them to again. The

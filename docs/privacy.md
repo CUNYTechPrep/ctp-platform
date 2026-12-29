@@ -131,8 +131,8 @@ This protects everyone on the platform from the people who build it, us included
 
 ## What stays
 
-- **When staff remove an account,** its profile, picture, badges and authenticator app are deleted. The name, email, GitHub login, homework, hints and token
-  use stay, and only staff who may open removed accounts can open them. Requests to be excused, flags on answers, team history, product
+- **When staff remove an account,** its profile, picture, badges, attendance and authenticator app are deleted. The name, email, GitHub login, homework, hints and token
+  use stay, and only staff who may open removed accounts can open them. Requests to be excused from homework stay without the reason. Flags on answers, team history, product
   events and the audit log stay too, so other staff can still come across the name in an entry they may read
   ([auth.md](auth.md#removing-an-account), [when you leave](../content/docs/your-account.mdx#when-you-leave))
 - **The audit log** has who changed what. It never has homework, a chat, a key, the note on an answer or why someone asked to be excused
