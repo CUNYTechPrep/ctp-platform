@@ -14,6 +14,9 @@ import { loadEntrySemesters, loadStandings, type EntrySemester, type Standings }
 import type { BadgeFilters } from "./filters";
 import { kudosBySprint, type SprintKudos } from "./evidence";
 import { countEntries } from "./standing";
+import { toWeekClasses, type WeekClass } from "../attendance/marks";
+import { loadOwnClasses } from "../attendance/service";
+import { TEAM_BADGES } from "../team-badges/sets";
 import { toWeekCounts, type WeekCount } from "./weeks";
 
 export const BADGES_PAGE_SIZE = 50;
@@ -144,7 +147,7 @@ export async function listBadgeHolders(db: Db, { page: asked = 1, ...asking }: A
 }
 
 type Neighbour = { id: string; name: string } | null;
-export type FellowToRead = BadgeHolder & { /** This semester, as counts. Empty for someone without a section. */ weeks: WeekCount[]; /** Whether they gave one kudos each sprint. */ gave: SprintKudos[]; semesters: EntrySemester[]; /** The ones before and after them in the same list. */ previous: Neighbour; next: Neighbour };
+export type FellowToRead = BadgeHolder & { /** This semester, as counts. Empty for someone without a section. */ weeks: WeekCount[]; /** How the classes went, without a reason. Empty on a track without the ladder. */ classes: WeekClass[]; /** Whether they gave one kudos each sprint. */ gave: SprintKudos[]; semesters: EntrySemester[]; /** The ones before and after them in the same list. */ previous: Neighbour; next: Neighbour };
 
 /** One fellow with their entries. Null for a closed account, and for anyone whose badges the reader can't change. */
 export async function loadBadgeHolder(db: Db, userId: string, asking: Asking): Promise<FellowToRead | null> {
@@ -155,10 +158,11 @@ export async function loadBadgeHolder(db: Db, userId: string, asking: Asking): P
   const person = toHolder(row, manager, standings, now);
   if (!person.mine) return null;
   const place = standings.of.get(userId)?.place;
-  const [semesters, homework, list] = await Promise.all([
+  const [semesters, homework, list, classes] = await Promise.all([
     loadEntrySemesters(db, manager, person, now),
     place ? loadWeeks(db, place, userId, now) : [],
     db.user.findMany({ where: { AND: [{ OR: [filtered(asking, standings, now), { id: userId }] }, { status: { not: "CLOSED" } }] }, orderBy: BY_NAME, select: HOLDER }),
+    place && TEAM_BADGES[place.track] ? loadOwnClasses(db, userId, place) : [],
   ]);
   // They stay in their place here once they're off the list, like after they moved up, so "Next" goes on.
   const others = list.filter((one) => one.id === userId || toHolder(one, manager, standings, now).mine);
@@ -169,5 +173,5 @@ export async function loadBadgeHolder(db: Db, userId: string, asking: Asking): P
   };
   const here = semesters.filter(({ semesterId }) => semesterId === place?.semesterId);
   const weeks = toWeekCounts(homework, here.flatMap(({ thanks }) => thanks), now);
-  return { ...person, weeks, gave: place ? kudosBySprint(place.track, weeks, here.flatMap(({ entries }) => entries), now) : [], semesters, previous: neighbour(at - 1), next: neighbour(at + 1) };
+  return { ...person, weeks, classes: toWeekClasses(classes, now), gave: place ? kudosBySprint(place.track, weeks, here.flatMap(({ entries }) => entries), now) : [], semesters, previous: neighbour(at - 1), next: neighbour(at + 1) };
 }

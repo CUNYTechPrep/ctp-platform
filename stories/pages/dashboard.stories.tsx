@@ -182,6 +182,11 @@ const advancement: OwnAdvancement = {
     { week: 2, due: new Date("2027-02-12T20:00:00Z"), current: false, homework: cell("late"), entry: cell("on-time", 1), kudos: 1 },
     { week: 3, due: new Date("2027-02-19T20:00:00Z"), current: true, homework: cell("open", 3, 2), entry: cell("open", 1, 0), kudos: 0 },
   ],
+  classes: [
+    { id: "class-1", week: 1, startsAt: new Date("2027-01-29T20:00:00Z"), inPerson: false, outcome: "here", excusedAhead: false, reason: "", ask: null },
+    { id: "class-2", week: 2, startsAt: new Date("2027-02-05T20:00:00Z"), inPerson: true, outcome: "unexcused", excusedAhead: false, reason: "", ask: null },
+    { id: "class-3", week: 3, startsAt: new Date("2027-02-12T20:00:00Z"), inPerson: false, outcome: null, excusedAhead: false, reason: "", ask: null },
+  ],
   gave: [{ sprint: 1, weeks: [3, 4], is: "given" }, { sprint: 2, weeks: [5, 6], is: "open" }],
   semesters: [
     {
@@ -197,7 +202,7 @@ const advancement: OwnAdvancement = {
 
 /** What whoever decides about their level sees, for the fellow themselves. */
 export const Advancement: Story = {
-  render: () => <AdvancementView frame={frame} badges={badges} own={advancement} />,
+  render: () => <AdvancementView userId="maya" now={new Date("2027-02-13T00:00:00Z")} frame={frame} badges={badges} own={advancement} />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByRole("heading", { level: 1, name: "Your advancement" })).toBeVisible();
@@ -208,6 +213,9 @@ export const Advancement: Story = {
     await expect(within(canvas.getByRole("list", { name: "Levels" })).getAllByRole("listitem").map((level) => level.getAttribute("aria-current"))).toEqual([null, "step", null, null]);
     await expect(canvas.getByText(/the homework count paused there/)).toBeVisible();
     await expect(canvas.getByText(/reading a failing test/)).toBeVisible();
+    await expect(canvas.getByText("Unexcused absence")).toBeVisible();
+    await expect(canvas.getByText("Not marked yet")).toBeVisible();
+    await expect(canvas.getAllByRole("button", { name: /^Ask to be excused/ })).toHaveLength(1);
     await expect(canvas.getAllByText("Accepted as evidence")[0]).toBeVisible();
     await expect(canvas.getByText("2 claims, 1 accepted")).toBeVisible();
     await expect(canvas.getAllByText("Link a review you gave.")[0]).toBeVisible();
@@ -221,7 +229,7 @@ export const Advancement: Story = {
 
 /** The first day: a level, and nothing counted yet. */
 export const AdvancementNothingYet: Story = {
-  render: () => <AdvancementView frame={frame} badges={badges.slice(0, 1)} own={{ ...advancement, level: 1, weeks: [], gave: [], semesters: [], entry: null }} />,
+  render: () => <AdvancementView userId="maya" now={new Date("2027-02-13T00:00:00Z")} frame={frame} badges={badges.slice(0, 1)} own={{ ...advancement, level: 1, weeks: [], classes: [], gave: [], semesters: [], entry: null }} />,
   play: async ({ canvasElement }) => {
     await expect(within(canvasElement).getByText("No homework is out yet this semester.")).toBeVisible();
   },
@@ -230,7 +238,7 @@ export const AdvancementNothingYet: Story = {
 /** Someone who was never a fellow can have a role badge. They aren't on the ladder, so there's no level. */
 export const AdvancementWithoutLevel: Story = {
   tags: ["!design-system"],
-  render: () => <AdvancementView frame={frame} badges={badges.slice(1)} own={{ ...advancement, section: null, level: 1, weeks: [], semesters: [], entry: null }} />,
+  render: () => <AdvancementView userId="maya" now={new Date("2027-02-13T00:00:00Z")} frame={frame} badges={badges.slice(1)} own={{ ...advancement, section: null, level: 1, weeks: [], classes: [], semesters: [], entry: null }} />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.queryByRole("list", { name: "Levels" })).toBeNull();

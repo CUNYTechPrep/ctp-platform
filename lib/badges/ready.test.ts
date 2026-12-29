@@ -56,3 +56,11 @@ it("counts a class's homework like a fellow's own weeks", () => {
   expect(first).toMatchObject({ week: 1, homework: { of: 2, done: 1, late: 1, missing: 1 }, entry: { state: "excused", missing: 0 } });
   expect(second).toMatchObject({ week: 2, homework: { state: "open", missing: 0 }, entry: null });
 });
+
+it("needs every class of the last sprint, attended or excused", () => {
+  const outcomes = (week: number, outcome: "excused" | "unexcused" | "camera-unexcused" | "late") => [{ week, outcome }];
+  for (const outcome of ["unexcused", "camera-unexcused"] as const) expect(ready({ outcomes: outcomes(6, outcome) })).toBe(false);
+  for (const outcome of ["excused", "late"] as const) expect(ready({ outcomes: outcomes(6, outcome) })).toBe(true);
+  // The one from the sprint before held up that sprint's promotion, and the one that's running is for the next.
+  for (const week of [4, 7]) expect(ready({ outcomes: outcomes(week, "unexcused") })).toBe(true);
+});

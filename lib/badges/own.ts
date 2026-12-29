@@ -1,21 +1,25 @@
 // A fellow's own advancement page: what whoever decides about their level sees, minus what isn't theirs to read.
 
 import type { Db } from "../auth/store";
-import { fellowPlace, type HomeworkViewer } from "../homework/access";
+import type { OwnClass } from "../attendance/marks";
+import { loadOwnClasses } from "../attendance/service";
+import { fellowPlace, type HomeworkPlace, type HomeworkViewer } from "../homework/access";
 import { loadWeeks } from "../homework/fellow";
 import { loadOwnSemesters, type EntrySemester } from "./advocacy";
-import { badgesFrom, type Level } from "./badges";
+import { badgesFrom, LEVELS, type Level } from "./badges";
 import { kudosBySprint, type SprintKudos } from "./evidence";
 import { usesLadder } from "./ladder";
+import { waitingFor, type Waiting } from "./waiting";
 import { toWeekCounts, type WeekCount } from "./weeks";
 
-export type OwnAdvancement = { /** Null for someone who isn't in a section now. */ section: string | null; level: Level; /** Whether their track has the ladder. */ ladder: boolean; weeks: WeekCount[]; /** Whether they gave one kudos each sprint. */ gave: SprintKudos[]; semesters: EntrySemester[]; /** The entry to write now, if there is one. */ entry: string | null };
+export type OwnAdvancement = { /** Null for someone who isn't in a section now. */ section: string | null; level: Level; /** Whether their track has the ladder. */ ladder: boolean; weeks: WeekCount[]; /** Their section's classes, also the ones to come. */ classes: OwnClass[]; /** Whether they gave one kudos each sprint. */ gave: SprintKudos[]; semesters: EntrySemester[]; /** The entry to write now, if there is one. */ entry: string | null };
 
 export async function loadOwnAdvancement(db: Db, { viewer, userId, now }: { viewer: HomeworkViewer; userId: string; now: Date }): Promise<OwnAdvancement> {
   const place = fellowPlace(viewer);
-  const [person, homework] = await Promise.all([
+  const [person, homework, classes] = await Promise.all([
     db.user.findUniqueOrThrow({ where: { id: userId }, select: { profile: { select: { publicId: true } }, badges: { select: { kind: true, level: true } } } }),
     place ? loadWeeks(db, place, userId, now) : [],
+    place ? loadOwnClasses(db, userId, place) : [],
   ]);
   const semesters = await loadOwnSemesters(db, { id: userId, publicId: person.profile?.publicId ?? "", dropped: viewer.droppedOut === true }, now);
   const open = homework.filter(({ due }) => due === null || due > now).flatMap(({ week, items }) => items.filter(({ kind, progress }) => kind === "ENTRY" && (progress === "started" || progress === "not-started")).map(({ slug }) => `/homework/week/${week}/${slug}`));
@@ -26,8 +30,16 @@ export async function loadOwnAdvancement(db: Db, { viewer, userId, now }: { view
     level: badgesFrom(person.badges).level,
     ladder: usesLadder(place?.track),
     weeks,
+    classes,
     gave: place ? kudosBySprint(place.track, weeks, here.flatMap(({ entries }) => entries), now) : [],
     semesters,
     entry: open[0] ?? null,
   };
+}
+
+/** What stands in the way of a fellow's next level, for the page of their weekly entry. Without a level to move up to, only their classes. */
+export async function loadWaiting(db: Db, { place, userId, now }: { place: HomeworkPlace; userId: string; now: Date }): Promise<Waiting> {
+  const [badges, weeks, classes] = await Promise.all([db.badge.findMany({ where: { userId }, select: { kind: true, level: true } }), loadWeeks(db, place, userId, now), loadOwnClasses(db, userId, place)]);
+  const waiting = waitingFor({ track: place.track, weeks, classes, now });
+  return badgesFrom(badges).level >= LEVELS.at(-1)! ? { ...waiting, ladder: false, missing: [], late: [] } : waiting;
 }

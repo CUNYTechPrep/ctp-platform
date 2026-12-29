@@ -62,7 +62,7 @@ export function BadgesView({ list, filters, pageCount, path = "/admin/badges" }:
           {ready && (
             <div className="grid max-w-prose gap-1">
               <p>Everything that&apos;s due is turned in or excused, and no more than {MOST_LATE} came in late in the last two sprints. Whether the evidence is there is your call.</p>
-              <p>Attendance and cameras aren&apos;t in the platform, so check those yourself.</p>
+              <p>In the last sprint, they were in every class or excused, with the camera on when it was remote. A class that isn&apos;t confirmed yet holds nobody back.</p>
               <p className="text-muted-foreground">Someone you move up leaves this list until the next sprint is over.</p>
             </div>
           )}

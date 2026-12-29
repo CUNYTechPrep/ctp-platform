@@ -19,15 +19,16 @@ describe("the cards on a dashboard", () => {
   it("fills the one of a TA or an instructor from their sections of the newest cohort", () => {
     expect(titles(["STAFF", "INSTRUCTOR"], viewer(["INSTRUCTOR", "Friday"]))).toEqual(["Staff", "Instructor"]);
     const [, ta] = roleCards(["ALUMNI", "TA"], viewer(["TA", "Friday"], ["TA", "Tuesday"], ["FELLOW", "Monday", "before"]));
-    expect(ta).toMatchObject({ title: "TA", about: "The fellows in Friday and Tuesday. You can read the work of the other sections too.", links: [{ href: "/homework/review" }, { href: "/platform" }] });
+    expect(ta).toMatchObject({ title: "TA", about: "The fellows in Friday and Tuesday. You can read the work of the other sections too.", links: [{ href: "/homework/review" }, { href: "/teaching/attendance" }, { href: "/platform" }] });
     expect(roleCards(["TA"], viewer(["FELLOW", "Friday"], ["TA", "Tuesday", "before"]))[0]!.links).toEqual([{ href: "/docs", text: "Help pages" }]);
   });
 
-  it("links an instructor of the semester that's running to badges and teams, and nobody else", () => {
+  it("links an instructor of the semester that's running to badges and teams, and whoever teaches to attendance", () => {
     const hrefs = (...input: Parameters<typeof roleCards>) => roleCards(...input).flatMap(({ links }) => links.map(({ href }) => href)).filter((href) => href.startsWith("/teaching"));
-    expect(hrefs(["INSTRUCTOR"], viewer(["INSTRUCTOR", "Friday"]), [], true)).toEqual(["/teaching/badges", "/teaching/teams"]);
-    expect(hrefs(["INSTRUCTOR"], viewer(["INSTRUCTOR", "Friday"]))).toEqual([]);
-    expect(hrefs(["TA"], viewer(["TA", "Friday"]), [], true)).toEqual([]);
+    expect(hrefs(["INSTRUCTOR"], viewer(["INSTRUCTOR", "Friday"]), [], true)).toEqual(["/teaching/attendance", "/teaching/badges", "/teaching/teams"]);
+    expect(hrefs(["INSTRUCTOR"], viewer(["INSTRUCTOR", "Friday"]))).toEqual(["/teaching/attendance"]);
+    expect(hrefs(["TA"], viewer(["TA", "Friday"]), [], true)).toEqual(["/teaching/attendance"]);
+    expect(hrefs(["FELLOW"], viewer(["FELLOW", "Friday"]), [], true)).toEqual([]);
   });
 
   it("links whoever teaches to what's flagged in their sections", () => {
