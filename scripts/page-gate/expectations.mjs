@@ -83,6 +83,10 @@ export const PAGES = {
   "/me/ai-help": { variants: [{ name: "my AI help", path: "/me/ai-help", matrix: ALL_COMBOS, expect: FELLOW_ONLY_PART }] },
   "/me/agent-logs": { variants: [{ name: "my agent logs", path: "/me/agent-logs", matrix: ["desktop-dark", "mobile-light"], expect: FELLOW_ONLY_PART }] },
   "/me/advancement": { variants: [{ name: "my advancement", path: "/me/advancement", matrix: ALL_COMBOS, expect: FELLOW_ONLY_PART }] },
+  "/me/team": { variants: [{ name: "my team", path: "/me/team", matrix: ALL_COMBOS, expect: FELLOW_ONLY_PART }] },
+  // Also for staff, and for TAs and instructors (lib/team-badges/service-db.test.ts).
+  "/me/teams": { variants: [{ name: "every team's badges", path: "/me/teams", matrix: ALL_COMBOS, expect: { ...FELLOW_ONLY_PART, staff: page() } }] },
+  "/me/teams/recap": { variants: [{ name: "the recap of a sprint", path: "/me/teams/recap", matrix: ["desktop-light", "mobile-dark"], expect: { ...FELLOW_ONLY_PART, staff: page() } }] },
   // Badges had a page of their own before.
   "/me/badges": { variants: [{ name: "the old badges page", path: "/me/badges", expect: { ...everyone(redirect("/me/advancement")), "signed-out": redirect("/sign-in") } }] },
   // The gate has no router, so nobody can make a key: the page for a new one goes back to the list, which says so.

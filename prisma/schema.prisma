@@ -294,6 +294,9 @@ model Badge {
   /// 1 to 4 for LEVEL, and null for the others. A CHECK constraint keeps it so.
   /// @protected
   level     Int?
+  /// When their level last went up. Null after it went down, and for one from before this was kept.
+  /// @protected
+  levelAt   DateTime?
   /// Whether others see it on the profile. Theirs to turn on. It stays as it is when the level changes.
   shown     Boolean   @default(false)
   createdAt DateTime  @default(now())
@@ -571,6 +574,7 @@ model Team {
   modelGrant  ModelGrant?
   /// When its keys used a backend of their own.
   backendKeys BackendKey[]
+  badges      TeamBadge[]
 
   @@unique([semesterId, name])
   @@unique([id, cohortId])
@@ -594,6 +598,22 @@ model TeamMember {
   @@index([teamId])
   @@index([userId])
   @@map("team_members")
+}
+
+/// Something a team finished together in one week. It stays when the people on the team change.
+/// @protected write
+model TeamBadge {
+  id       String   @id @default(cuid())
+  teamId   String
+  /// Its id in lib/team-badges/sets.ts. Not an enum, so a track can have badges of its own without a migration.
+  badge    String
+  week     Int
+  earnedAt DateTime @default(now())
+
+  team Team @relation(fields: [teamId], references: [id], onDelete: Cascade)
+
+  @@unique([teamId, badge, week])
+  @@map("team_badges")
 }
 
 /// An EPL partner who follows a team of a cohort they work with. It ends with their place in the cohort.

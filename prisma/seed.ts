@@ -422,7 +422,15 @@ async function seedTeams(cohortId: string, /** Follows the first team. */ partne
     if ((await db.teamMember.count({ where: { teamId } })) > 0) continue;
     await db.teamMember.createMany({ data: people.map(({ userId }, index) => ({ teamId, userId, joinedAt: day(20), leftAt: name === "Night Owls" && index === 4 ? day(6) : null })) });
   }
+  await seedTeamBadges(cohortId);
   return teams.length;
+}
+
+/** Team badges of weeks that are still to come, so there's a board to look at. */
+async function seedTeamBadges(cohortId: string): Promise<void> {
+  const EARNED: Record<string, Record<string, number[]>> = { "Night Owls": { MILESTONE: [3, 4, 5, 6], HOMEWORK: [3, 5, 6] }, "Paper Boats": { MILESTONE: [3, 5], HOMEWORK: [4, 5, 6] } };
+  const teams = await db.team.findMany({ where: { cohortId, name: { in: Object.keys(EARNED) }, semester: { term: "SPRING" } }, select: { id: true, name: true } });
+  await db.teamBadge.createMany({ data: teams.flatMap(({ id: teamId, name }) => Object.entries(EARNED[name]!).flatMap(([badge, weeks]) => weeks.map((week) => ({ teamId, badge, week })))), skipDuplicates: true });
 }
 
 /** Two keys for the models that only `pnpm homework:router` knows, for the hosted project of the Night Owls. */
