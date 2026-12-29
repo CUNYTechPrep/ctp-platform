@@ -171,14 +171,15 @@ export const StaysOnEachTeamsWeek: Story = {
   },
 };
 
-const LATER = "2027-03-05T20:20:00.000Z";
+const [LATER, LAST] = ["2027-03-05T20:20:00.000Z", "2027-03-05T20:21:00.000Z"];
 const withBen = (ben: TeamStandup["people"][number]["note"]): TeamStandup => ({ ...owls, tpm: { name: "Maya Okafor", you: true }, people: owls.people.map((person) => (person.member === "ben" ? { ...person, note: ben } : person)) });
 function LoadsAgain(args: ComponentProps<typeof StandupView>) {
-  const [teams, setTeams] = useState([withBen(note)]);
+  const [times, setTimes] = useState(0);
+  const versions = [note, { ...note, did: "Drew the tables with Cy.", at: LATER, by: "Cy Patel" }, { ...note, did: "Drew them again.", at: LAST, by: "Ana Lima" }];
   return (
     <>
-      <Button onClick={() => setTeams([withBen({ ...note, did: "Drew the tables with Cy.", at: LATER, by: "Cy Patel" })])}>Load again</Button>
-      <StandupView {...args} teams={teams} />
+      <Button onClick={() => setTimes(times + 1)}>Load again</Button>
+      <StandupView {...args} teams={[withBen(versions[times]!)]} />
     </>
   );
 }
@@ -242,6 +243,28 @@ export const ThePageIsFaster: Story = {
     // It fades in.
     await waitFor(() => expect(canvas.getByText("Saved")).toBeVisible());
     await expect(canvas.queryByText(/changed this too/)).toBeNull();
+  },
+};
+
+/** Theirs was saved and Ana wrote a newer one, and only then their answer comes. The boxes stay with the newest, so they can't save over it unseen. */
+export const TheirAnswerComesLast: Story = {
+  render: (args) => <LoadsAgain {...args} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    let answer = () => {};
+    put.spy.mockImplementation(() => new Promise((resolve) => (answer = () => resolve(jsonResponse({ ok: true })))));
+    const did = canvas.getByRole("textbox", { name: "Did about Ben Cole" });
+    await userEvent.clear(did);
+    await userEvent.type(did, "Drew the tables with Cy.");
+    const save = within(canvas.getByRole("form", { name: "Standup note about Ben Cole" })).getByRole("button", { name: /^Save/ });
+    await userEvent.click(save);
+    await userEvent.click(canvas.getByRole("button", { name: "Load again" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Load again" }));
+    await waitFor(() => expect(did).toHaveValue("Drew them again."));
+    answer();
+    await waitFor(() => expect(canvas.getByText("Saved")).toBeVisible());
+    await expect(did).toHaveValue("Drew them again.");
+    await expect(save).toBeDisabled();
   },
 };
 

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
 
-import { BackupCodes, CodeBox, ConnectSteps, keptAfterWrong, StepHeader, tooShort, type Connect, type Problem } from "@/app/sign-in/code/connect-app";
+import { BackupCodes, CodeBox, ConnectSteps, keptAfterWrong, StepHeader, tooShort, useWaitForBackupCodes, type Connect, type Problem } from "@/app/sign-in/code/connect-app";
 import { PageHeader } from "@/components/ctp/page-header";
 import { Button } from "@/components/ui/button";
 
@@ -15,6 +15,7 @@ export function AuthenticatorView({ email, connect }: { email: string; connect: 
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<Problem | null>(null);
   const [backupCodes, setBackupCodes] = useState<string[] | null>(null);
+  useWaitForBackupCodes(busy);
 
   async function send(event: FormEvent) {
     event.preventDefault();
@@ -58,9 +59,15 @@ export function AuthenticatorView({ email, connect }: { email: string; connect: 
           <Button type="submit" size="lg" disabled={busy || code.trim() === ""}>
             {busy ? "Checking..." : "Connect"}
           </Button>
-          <Button asChild size="lg" variant="ghost">
-            <Link href="/me">Not now</Link>
-          </Button>
+          {busy ? (
+            <Button type="button" size="lg" variant="ghost" disabled>
+              Not now
+            </Button>
+          ) : (
+            <Button asChild size="lg" variant="ghost">
+              <Link href="/me">Not now</Link>
+            </Button>
+          )}
         </div>
       </form>
     </div>

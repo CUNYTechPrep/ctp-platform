@@ -6,8 +6,10 @@
 
 import { createCipheriv, createDecipheriv, createHmac, hkdfSync, randomBytes, randomInt } from "node:crypto";
 
-import { recordEventSafely } from "../events/record";
+import { lockFor, NOT_STAFF_NOW } from "../admin/roles";
 import { writeAudit } from "../admin/write-audit";
+import { recordEventSafely } from "../events/record";
+import { logError } from "../observability/log";
 import { canUseBoth } from "./policy";
 import type { Role } from "../roles";
 import { SESSION_DAYS } from "./session-length";
@@ -31,7 +33,8 @@ export type Waiting = { sessionId: string; userId: string; email: string; /** Wh
 
 export type CodeStep =
   | { kind: "connect"; /** What the QR code says. */ address: string; /** The same secret, to type. */ key: string; /** An earlier sign-in was shown another secret, so there may be an entry in their app that never gives a right code. */ startedBefore: boolean }
-  | { kind: "code"; /** There were too many wrong codes, and none counts yet. */ locked?: string };
+  | { kind: "code"; /** There were too many wrong codes, and none counts yet. */ locked?: string }
+  | { /** The sign-in is over: it was ended meanwhile, or their account isn't open anymore. */ kind: "ended" };
 
 export type CodeResult = { ok: true; /** Only right after connecting, and never again. */ backupCodes?: string[]; /** How many are left, after one was used. */ left?: number } | { ok: false; status: 409 | 422 | 429; message: string };
 
@@ -84,21 +87,31 @@ export async function needsAppFirst(db: Pick<Db, "authenticator" | "account">, u
   return github > 0 && !app;
 }
 
+/** Everything about one person's app waits for this, and so does removing their account. Always first, so two of these never wait for each other. */
+const holdAccount = (tx: Tx, userId: string) => tx.$queryRaw`SELECT 1 AS one FROM users WHERE id = ${userId} FOR NO KEY UPDATE`;
+
 /** The database and the app each have a clock. */
 const CLOCKS_DIFFER_MS = 5_000;
 
 /** What they see after the link: the QR code the first time, and otherwise a box for the code. */
 export async function codeStep(db: Db, authSecret: string, { sessionId, userId, email, endsAt }: Omit<Waiting, "endsAt"> & Partial<Waiting>, now = new Date()): Promise<CodeStep> {
   const fresh = () => ({ secret: seal(newSecret(), userId, authSecret), shownTo: sessionId });
-  await db.authenticator.createMany({ data: { userId, ...fresh() }, skipDuplicates: true });
-  // One that another session was shown and didn't confirm is replaced. So a secret that someone else saw never becomes theirs.
-  const replaced = await db.authenticator.updateMany({ where: { userId, confirmedAt: null, shownTo: { not: sessionId } }, data: fresh() });
-  const row = await db.authenticator.findUniqueOrThrow({ where: { userId }, select: { secret: true, confirmedAt: true, shownTo: true, waitUntil: true, createdAt: true } });
+  const found = await db.$transaction(async (tx) => {
+    await holdAccount(tx, userId);
+    // After a removal nothing of theirs is made again.
+    const session = await tx.session.findFirst({ where: { id: sessionId, userId, user: { status: "ACTIVE" } }, select: { createdAt: true } });
+    if (!session) return null;
+    await tx.authenticator.createMany({ data: { userId, ...fresh() }, skipDuplicates: true });
+    // One that another session was shown and didn't confirm is replaced. So a secret that someone else saw never becomes theirs.
+    const replaced = await tx.authenticator.updateMany({ where: { userId, confirmedAt: null, shownTo: { not: sessionId } }, data: fresh() });
+    return { session, replaced, row: await tx.authenticator.findUniqueOrThrow({ where: { userId }, select: { secret: true, confirmedAt: true, waitUntil: true, createdAt: true } }) };
+  });
+  if (!found) return { kind: "ended" };
+  const { session, replaced, row } = found;
   if (row.confirmedAt && endsAt && row.waitUntil && row.waitUntil > now) return { kind: "code", locked: waitWords(row.waitUntil, now, endsAt) };
-  if (row.confirmedAt || row.shownTo !== sessionId) return { kind: "code" };
+  if (row.confirmedAt) return { kind: "code" };
   // The row stays when its secret is replaced. So after a reload, one that's older than this sign-in still says that there was another.
-  const session = await db.session.findUnique({ where: { id: sessionId }, select: { createdAt: true } });
-  const startedBefore = replaced.count > 0 || (session !== null && row.createdAt.getTime() < session.createdAt.getTime() - CLOCKS_DIFFER_MS);
+  const startedBefore = replaced.count > 0 || row.createdAt.getTime() < session.createdAt.getTime() - CLOCKS_DIFFER_MS;
   const secret = unseal(row.secret, userId, authSecret);
   return { kind: "connect", address: setUpAddress(secret, email, ISSUER), key: base32(secret), startedBefore };
 }
@@ -111,12 +124,12 @@ export async function enterCode(db: Db, authSecret: string, waiting: Waiting, co
   if (kind === "short") return { ok: false, status: 422, message: SIX_DIGITS };
   const result = await undoneWhenEnded(db, async (tx): Promise<CodeResult> => {
     // One try after the other, so many at once can't get past the limit or use one code twice.
-    await tx.$queryRaw`SELECT 1 AS one FROM authenticators WHERE "userId" = ${userId} FOR UPDATE`;
+    await holdAccount(tx, userId);
     const row = await tx.authenticator.findUnique({ where: { userId }, select: { secret: true, confirmedAt: true, shownTo: true, lastStep: true, misses: true, waitUntil: true } });
     if (!row || (!row.confirmedAt && row.shownTo !== sessionId)) return { ok: false, status: 409, message: AGAIN };
     if (row.waitUntil && row.waitUntil > now) return { ok: false, status: 429, message: waitWords(row.waitUntil, now, endsAt) };
 
-    const step = matchingStep(unseal(row.secret, userId, authSecret), code.replace(/\s/g, ""), now, row.lastStep);
+    const step = matchingStep(unseal(row.secret, userId, authSecret), plainCode(code), now, row.lastStep);
     if (!row.confirmedAt) {
       // They have no backup codes yet.
       if (step === null) return { ok: false, status: 422, message: kind === "app" ? WRONG.app : SIX_DIGITS };
@@ -153,10 +166,10 @@ async function connect(tx: Tx, authSecret: string, userId: string, step: number,
 /** Connects an app for someone who's signed in with GitHub already. Email links work for them from then on. */
 export async function connectApp(db: Db, authSecret: string, { sessionId, userId }: Pick<Waiting, "sessionId" | "userId">, code: string, now: Date): Promise<CodeResult> {
   return undoneWhenEnded(db, async (tx) => {
-    await tx.$queryRaw`SELECT 1 AS one FROM authenticators WHERE "userId" = ${userId} FOR UPDATE`;
+    await holdAccount(tx, userId);
     const row = await tx.authenticator.findUnique({ where: { userId }, select: { secret: true, confirmedAt: true, shownTo: true, lastStep: true } });
     if (!row || row.confirmedAt || row.shownTo !== sessionId) return { ok: false, status: 409, message: AGAIN };
-    const step = matchingStep(unseal(row.secret, userId, authSecret), code.replace(/\s/g, ""), now, row.lastStep);
+    const step = matchingStep(unseal(row.secret, userId, authSecret), plainCode(code), now, row.lastStep);
     if (step === null) return { ok: false, status: 422, message: kindOf(code) === "app" ? WRONG.app : SIX_DIGITS };
     const backupCodes = await connect(tx, authSecret, userId, step, now);
     // This also holds the session until everything is saved, so it can't end in between.
@@ -187,18 +200,22 @@ async function open(tx: Tx, { sessionId, userId }: Waiting, now: Date): Promise<
   return count === 1;
 }
 
-/** Counted here and not when the link was used, because nobody is signed in before the code. */
+/** Counted here and not when the link was used, because nobody is signed in before the code. It never fails, or nobody would see their new backup codes. */
 async function signedIn(db: Db, userId: string): Promise<void> {
-  const user = await db.user.findUnique({ where: { id: userId }, select: { role: true } });
+  const user = await db.user.findUnique({ where: { id: userId }, select: { role: true } }).catch((error: unknown) => {
+    logError("events.event.not_saved", { event: "core.user.signed_in" }, error);
+    return null;
+  });
   if (user?.role) await recordEventSafely(db, "core.user.signed_in", { actorId: userId, subjectId: userId, properties: { method: "magic_link", role: user.role } });
 }
 
-export type ResetResult = { ok: true } | { ok: false; status: 404 | 409; message: string };
+export type ResetResult = { ok: true } | { ok: false; status: 403 | 404 | 409; message: string };
 
 /** For someone who lost their phone and their backup codes. They're signed out everywhere, and connect an app again after their next link. */
 export async function resetAuthenticator(db: Db, { actorId, userId, note }: { actorId: string; userId: string; note?: string }): Promise<ResetResult> {
   if (actorId === userId) return { ok: false, status: 409, message: "You can't reset your own. Ask another Admin." };
   return db.$transaction(async (tx): Promise<ResetResult> => {
+    if (!(await lockFor(tx, ["staff.manage"], actorId, [userId]))) return { ok: false, status: 403, message: NOT_STAFF_NOW };
     const { count } = await tx.authenticator.deleteMany({ where: { userId, confirmedAt: { not: null } } });
     if (count === 0) return { ok: false, status: 404, message: "They have no authenticator app connected." };
     await tx.session.deleteMany({ where: { userId } });

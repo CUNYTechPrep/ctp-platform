@@ -39,7 +39,7 @@ The rules are pure functions in `lib/auth/policy.ts`, tested in `lib/auth/policy
 
 ## The code after an email link
 
-Whoever signs in by email also types a code from an authenticator app (TOTP), every time. GitHub sign-ins have their own second step at GitHub. Why it's ours and not
+Whoever signs in by email also types a code from an authenticator app (TOTP), every time. With GitHub, a second step is up to GitHub and to how that account is set up: we don't ask for one. Why it's ours and not
 Better Auth's plugin: [the record](adr/2026-12-29-codes-for-email-sign-ins.md).
 
 - **A link alone opens nothing.** The session it makes has `needsCode`. `loadSession()` and Better Auth's `/get-session` answer as if nobody is signed in, and Better Auth's other paths

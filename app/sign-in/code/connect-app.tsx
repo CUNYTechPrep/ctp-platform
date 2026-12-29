@@ -128,6 +128,9 @@ function QrCode({ squares }: { squares: boolean[][] }) {
 }
 
 /** Shown once, right after the first right code. So leaving asks first, until they say that they saved them. */
+/** While the answer with their backup codes is on its way: it comes once, and they'd need a reset without it. */
+export const useWaitForBackupCodes = (waiting: boolean) => useAskBeforeLeaving(() => waiting, "Your backup codes are on their way, and we can't show them again. Leave anyway?");
+
 export function BackupCodes({ codes, onDone }: { codes: string[]; onDone: () => void }) {
   const saved = useRef(false);
   useAskBeforeLeaving(() => !saved.current, "Did you save your backup codes? We can't show them again. Leave anyway?");
