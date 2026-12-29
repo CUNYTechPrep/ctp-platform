@@ -42,7 +42,7 @@ export const Own: Story = {
     await expect(open![3]).toHaveTextContent("No due date yet");
     const rows = done!;
     await expect(rows).toHaveLength(6);
-    await expect(rows[0]).toHaveTextContent("Asked Tuesday, February 9");
+    await expect(rows[0]).toHaveTextContent("Asked Tue, Feb 9");
     await expect(within(rows[1]!).getByText("Turned in late")).toBeVisible();
     await expect(rows[3]).toHaveTextContent("Picked to share in class: Talk about why");
     // Nothing to open, so it isn't a link.
