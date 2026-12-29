@@ -8,6 +8,7 @@
 import { backendName, USE_NAMES } from "../ai/backends";
 import { ENVIRONMENT_LABELS, KEY_NAME_MAX } from "../ai/key-owner";
 import { LIMIT_NAMES } from "../ai/limit-names";
+import { SAMPLE_PEOPLE } from "../auth/sample-people";
 import { badgeWord } from "../badges/badges";
 import { daysInWords } from "../cohorts/cohorts";
 import { FLAG_KEY, rolloutInWords } from "../experiments/flag-rollout";
@@ -37,6 +38,7 @@ export const AUDIT_KINDS = {
   badges: { label: "Badges", starts: ["badge.", "evidence."] },
   homework: { label: "Homework", starts: ["homework."] },
   answers: { label: "Excuses and answers to share", starts: ["excuse.", "share_flag."] },
+  attendance: { label: "Attendance", starts: ["attendance."] },
   sections: { label: "Sections", starts: ["section."] },
   keys: { label: "Router keys", starts: ["router_key.", "code_key."] },
   limits: { label: "Router limits", starts: ["router_limits."] },
@@ -125,6 +127,8 @@ const goesOut = (about: About) => {
   return [...detail("Week", numberIn(about.fields, "week")?.toString()), ...homework(about), ...detail("Goes out", when === "hold" ? "Held back" : when === "usual" ? "At the usual time" : time)];
 };
 const section = ({ fields, names }: About) => detail("Section", nameOf(names.sections, textIn(fields, "sectionId"), "One that's gone"));
+const weekOf = ({ fields }: About) => detail("Week", numberIn(fields, "week")?.toString());
+const missed = (about: About) => [...section(about), ...weekOf(about), ...detail("They asked for it", about.fields.asked === true ? "Yes" : null)];
 const prep = ({ fields }: About) => detail("Interview prep", fields.interviewPrep === true ? "Yes" : fields.interviewPrep === false ? "No" : null);
 const sectionRole = (fields: Fields, name: string) => wordFrom(SECTION_ROLES, textIn(fields, name));
 
@@ -217,7 +221,8 @@ const ownerAs = ({ fields, names }: About, kind: string, users: string) => {
   const people = textsIn(fields, users).map((id) => names.people.get(id) ?? GONE);
   return people.length > 0 ? list(people) : wordFrom(OWNERS, textIn(fields, kind));
 };
-const newOwner = (about: About) => [...beforeAfter(ownerAs(about, "from", "fromUsers"), ownerAs(about, "to", "toUsers")), ...detail("Keys that went back to the usual backends", (numberIn(about.fields, "keys") ?? 0) > 0 ? String(numberIn(about.fields, "keys")) : null)];
+/** What going on with CTP's does with the owner: it ends once the router changed that, and stays when it refused. */
+const newOwner = (ended: string) => (about: About) => [...beforeAfter(ownerAs(about, "from", "fromUsers"), ownerAs(about, "to", "toUsers")), ...detail("Keys that went back to the usual backends", (numberIn(about.fields, "keys") ?? 0) > 0 ? String(numberIn(about.fields, "keys")) : null), ...detail("Going on with CTP's when it's full", about.fields.failoverEnded === true ? ended : null)];
 /** The provider's names of models. One that looks like something else isn't shown. */
 const providerModels = (names: string[]) => { const known = names.filter((name) => providerModelSchema.safeParse(name).success); return known.length > 0 ? list(known) : null; };
 const tokensIn = (fields: Fields, name: string) => (fields[name] === null ? "None" : numberIn(fields, name) === null ? null : inTokens(numberIn(fields, name)!));
@@ -244,7 +249,7 @@ const cohortAs = (fields: Fields, name: string) => {
   return textIn(saved, "name") && `${textIn(saved, "name")}, ${when}`;
 };
 
-const evidence = ({ fields }: About) => [...detail("Part", DIMENSIONS.find(({ id }) => id === textIn(fields, "part"))?.name), ...detail("Week", numberIn(fields, "week")?.toString())];
+const evidence = ({ fields }: About) => [...detail("Part", DIMENSIONS.find(({ id }) => id === textIn(fields, "part"))?.name), ...detail("Week", numberIn(fields, "week")?.toString()), ...detail("Level", textIn(fields, "level"))];
 const LIMITS = "the classroom router's limits";
 const SCRIPT = "The sections script";
 /** A flag's rollout from an entry, in words. */
@@ -279,6 +284,7 @@ const WORDS: Record<string, Words> = {
       ...several("Organizations they were in", names.organizations, textsIn(fields, "organizations")),
     ],
   },
+  "user.sample_picked": { say: ({ fields }) => { const sample = SAMPLE_PEOPLE.find(({ email }) => email === textIn(fields, "sample")); return [` became ${sample ? `${sample.name}, ` : ""}a made-up person on staging`]; } },
   "invitation.changed": { say: did("changed what the invitation gives of"), details: (about) => [...detail("Role", roles(about.fields, "role")), ...beforeAfter(gives(about.fields, "from") ?? "Only the role", gives(about.fields, "to") ?? "Only the role")] },
   "invitation.created": { say: did("invited"), details: (about) => [...invitation(about), ...detail("Also gives", gives(about.fields, "gives")), ...detail("Open until", timeIn(about.fields, "expiresAt")), ...detail("From", wordFrom(SOURCES, textIn(about.fields, "source")))] },
   "invitation.emailed": { say: did("emailed the invitation to"), details: invitation },
@@ -299,6 +305,9 @@ const WORDS: Record<string, Words> = {
   "badge.taken_away": { say: (about) => (isLevel(about) ? [" moved ", about.target, " down a level"] : [` took ${badge(about) ? `the ${badge(about)} badge` : "a badge"} from `, about.target]), details: levels },
   "evidence.accepted": { say: ({ target }) => [" accepted evidence of ", target], details: evidence },
   "evidence.taken_back": { say: ({ target }) => [" took back that evidence of ", target, " was accepted"], details: evidence },
+  "evidence.summary_sent": { say: ({ target }) => [" sent ", target, " a note about a sprint"], details: teamRole },
+  "evidence.summary_changed": { say: ({ target }) => [" changed the note about a sprint for ", target], details: teamRole },
+  "evidence.summary_taken_back": { say: ({ target }) => [" took back the note about a sprint for ", target], details: teamRole },
   "evidence.note_changed": { say: ({ target }) => [" changed the feedback for ", target], details: evidence },
   "flag.added": { say: did("added the feature flag") },
   "flag.rolled_out": { say: did("changed who gets the feature flag"), details: ({ fields }) => beforeAfter(flagState(fields.from), flagState(fields.to)) },
@@ -312,6 +321,10 @@ const WORDS: Record<string, Words> = {
   "homework.date_set": { say: ({ target }) => [" set when homework goes out in ", target], details: goesOut },
   "excuse.approved": { say: ({ target }) => [" excused ", target, " from homework"], details: (about) => [...homework(about), ...detail("Before", wordFrom(EXCUSES, textIn(about.fields, "from")))] },
   "excuse.declined": { say: ({ target }) => [" didn't excuse ", target, " from homework"], details: (about) => [...homework(about), ...detail("Before", wordFrom(EXCUSES, textIn(about.fields, "from")))] },
+  "attendance.confirmed": { say: did("confirmed the attendance of"), details: (about) => [...weekOf(about), ...detail("Class", about.fields.inPerson === true ? "In person" : about.fields.inPerson === false ? "Remote" : null)] },
+  "attendance.opened_again": { say: did("opened the attendance again of"), details: weekOf },
+  "attendance.excused": { say: ({ target, fields }) => [" excused ", target, fields.about === "camera" ? " from having the camera on" : " from a class"], details: missed },
+  "attendance.unexcused": { say: ({ target, fields }) => [" didn't excuse ", target, fields.about === "camera" ? " from having the camera on" : " from a class"], details: missed },
   "share_flag.added": { say: ({ target }) => [" flagged an answer of ", target, " to share in class"], details: homework },
   "share_flag.note_changed": { say: ({ target }) => [" changed the note for ", target, " on an answer to share"], details: homework },
   "share_flag.removed": { say: ({ target }) => [" took the flag off an answer of ", target], details: homework },
@@ -373,6 +386,9 @@ const WORDS: Record<string, Words> = {
   "router_backend.change_asked": { say: did("asked the router to change"), details: accountSettings },
   "router_backend.changed": { say: did("changed"), details: accountSettings },
   "router_backend.change_refused": { say: ({ target }) => [" couldn't change ", target, ", because the router refused"], details: accountSettings },
+  "router_backend.failover_change_asked": { say: ({ target }) => [" asked the router to change what ", target, " does when it's full"], details: accountSettings },
+  "router_backend.failover_changed": { say: ({ target }) => [" changed what ", target, " does when it's full"], details: accountSettings },
+  "router_backend.failover_change_refused": { say: ({ target }) => [" couldn't change what ", target, " does when it's full, because the router refused"], details: accountSettings },
   "router_backend.uses_change_asked": { say: () => [" asked the router to change which backend is used for what"], details: accountUses },
   "router_backend.uses_changed": { say: () => [" changed which backend is used for what"], details: accountUses },
   "router_backend.uses_change_refused": { say: () => [" couldn't change which backend is used for what, because the router refused"], details: accountUses },
@@ -381,9 +397,9 @@ const WORDS: Record<string, Words> = {
   "router_backend.key_change_refused": { say: ({ target }) => [" couldn't change the backend of ", target, ", because the router refused"], details: keyAccount },
   "router_backend.owner_added": { say: ({ target }) => [" made ", target, " an owner of a model backend"], details: ofAccount },
   "router_backend.owner_removed": { say: ({ target }) => [" removed ", target, " as an owner of a model backend"], details: ofAccount },
-  "router_backend.owner_change_asked": { say: ({ target }) => [" asked the router to change the owner of ", target], details: newOwner },
-  "router_backend.owner_changed": { say: ({ target }) => [" changed the owner of ", target], details: newOwner },
-  "router_backend.owner_change_refused": { say: ({ target }) => [" couldn't change the owner of ", target, ", because the router refused"], details: newOwner },
+  "router_backend.owner_change_asked": { say: ({ target }) => [" asked the router to change the owner of ", target], details: newOwner("Ends with this") },
+  "router_backend.owner_changed": { say: ({ target }) => [" changed the owner of ", target], details: newOwner("Ended") },
+  "router_backend.owner_change_refused": { say: ({ target }) => [" couldn't change the owner of ", target, ", because the router refused"], details: newOwner("Still on") },
   "router_backend.owner_limit_change_asked": { say: ({ target }) => [" asked the router to change the owner's limit of ", target], details: ownerLimit },
   "router_backend.owner_limit_changed": { say: ({ target }) => [" changed the owner's limit of ", target], details: ownerLimit },
   "router_backend.owner_limit_change_refused": { say: ({ target }) => [" couldn't change the owner's limit of ", target, ", because the router refused"], details: ownerLimit },

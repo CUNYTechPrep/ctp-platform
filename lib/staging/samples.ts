@@ -1,4 +1,4 @@
-// Being a made-up person on staging, so fellows can build and test what staff see (docs/auth.md).
+// Being a made-up person on staging, to build and test what someone else sees (docs/auth.md).
 //
 // Staging's own database also has the names and emails of whoever signed in there. So a made-up person never works with that
 // one. Their whole request gets other settings: a second database with made-up people only, and nothing that reaches
@@ -7,6 +7,7 @@
 // It can't be on for production: the name of the Worker and the switch are both in wrangler.jsonc, for staging alone.
 
 import type { RuntimeEnv } from "../env";
+import type { Role } from "../roles";
 
 export const STAGING_WORKER = "ctp-platform-staging";
 /** Always answered as whoever really is signed in. */
@@ -31,6 +32,12 @@ function hostOf(address: string): string {
 export const samplesOn = (env: RuntimeEnv): boolean => env.WORKER_NAME === STAGING_WORKER && env.SAMPLE_PEOPLE === "1" && hostOf(text(env.BETTER_AUTH_URL)).split(".")[0] === STAGING_WORKER;
 /** This request is a made-up person's. */
 export const isSample = (env: RuntimeEnv): boolean => env.IS_SAMPLE === "1";
+
+/**
+ * Whoever signed in to staging with GitHub, staff included. Only GitHub's own answer ever sets the login. An EPL partner signs in with
+ * an email link, so they stay out, also with a login from an earlier role. So does a dropped fellow.
+ */
+export const mayBeSample = ({ roles, githubLogin, dropped }: { roles: readonly Role[]; githubLogin: string | null; dropped: boolean }): boolean => githubLogin !== null && !dropped && !roles.includes("EPL_PARTNER");
 
 /** The database next to staging's own, on the same server. */
 export function samplesUrl(databaseUrl: string): string {

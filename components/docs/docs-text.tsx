@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { ComponentProps } from "react";
 
 import { DrawingDemo, HintsDemo, InterviewerDemo, OneChatDemo } from "@/components/docs/demos";
+import { LadderTable } from "@/components/advancement/rubric";
 import { ExcuseExample, GridExample, StatusList } from "@/components/docs/examples";
 import { ScrollFrame } from "@/components/docs/scroll-frame";
 
@@ -31,6 +32,7 @@ export const docsComponents = {
   th: (props: ComponentProps<"th">) => <th scope="col" className="border-b border-border bg-muted px-3 py-2 align-top font-semibold" {...props} />,
   td: (props: ComponentProps<"td">) => <td className="min-w-32 border-t border-border px-3 py-2 align-top leading-6" {...props} />,
   a: TextLink,
+  LadderTable,
   StatusList,
   GridExample,
   ExcuseExample,

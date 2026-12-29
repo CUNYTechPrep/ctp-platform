@@ -1,0 +1,93 @@
+import Link from "next/link";
+import { Fragment, type ReactNode } from "react";
+
+import { More } from "@/components/advancement/card";
+import { LEVELS, LEVEL_NAMES, levelLabel, type Level } from "@/lib/badges/badges";
+import { LADDER, nowAndNext } from "@/lib/badges/ladder";
+import { DIMENSIONS, type Dimension } from "@/lib/homework/entry";
+
+export const LadderLink = () => (
+  <Link href="/docs/levels" className="w-fit text-link underline underline-offset-4">
+    See all four levels
+  </Link>
+);
+
+/** What one part looks like at someone's level and at the next one. Under each other on a phone. */
+export function PartAtLevels({ part, level }: { part: Dimension; level: Level }) {
+  return (
+    <dl className="grid gap-x-6 gap-y-2 rounded-lg bg-muted px-3 py-2 text-sm text-foreground sm:auto-cols-fr sm:grid-flow-col">
+      {nowAndNext(level).map((one) => (
+        <div key={one.level}>
+          <dt className="font-semibold">
+            {levelLabel(one.level)}, {one.is}
+          </dt>
+          <dd>{LADDER[one.level][part]}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+/** Something for each of the four parts. */
+export const eachPart = (show: (part: Dimension) => ReactNode) => Object.fromEntries(DIMENSIONS.map(({ id }) => [id, <Fragment key={id}>{show(id)}</Fragment>])) as Record<Dimension, ReactNode>;
+
+/** What one part looks like at every level, folded. For a TA, whose page doesn't say what level the fellow is at. */
+export function PartAtEveryLevel({ part }: { part: Dimension }) {
+  return (
+    <div className="text-sm">
+      <More text="What each level asks for">
+        <dl className="grid gap-2">
+          {LEVELS.map((level) => (
+            <div key={level}>
+              <dt className="font-semibold">{levelLabel(level)}</dt>
+              <dd>{LADDER[level][part]}</dd>
+            </div>
+          ))}
+        </dl>
+      </More>
+    </div>
+  );
+}
+
+/** All four parts at someone's level and at the next one. */
+export function RubricRows({ level }: { level: Level }) {
+  const [, next] = nowAndNext(level);
+  return (
+    <section aria-label="What the levels ask for" className="grid gap-3">
+      <h3 className="font-heading text-lg font-semibold">{next ? `What ${levelLabel(level)} and ${levelLabel(next.level)} ask for` : `What ${levelLabel(level)} asks for`}</h3>
+      <ul className="grid gap-3">
+        {DIMENSIONS.map(({ id, name }) => (
+          <li key={id} className="grid gap-1 sm:grid-cols-[9rem_1fr] sm:gap-4">
+            <h4 className="font-medium sm:py-2">{name}</h4>
+            <PartAtLevels part={id} level={level} />
+          </li>
+        ))}
+      </ul>
+      <LadderLink />
+    </section>
+  );
+}
+
+/** The whole table, for the help page. On a phone each level is a list of its own. */
+export function LadderTable() {
+  return (
+    <div className="my-6 grid gap-6">
+      {LEVELS.map((level) => (
+        <section key={level} aria-label={levelLabel(level)} className="rounded-xl border border-border bg-card p-4 text-card-foreground">
+          <h2 className="font-heading text-lg font-semibold">
+            {levelLabel(level)}, {LEVEL_NAMES[level].name}
+          </h2>
+          <p className="text-muted-foreground">{LEVEL_NAMES[level].about}</p>
+          <dl className="mt-3 grid gap-x-6 gap-y-3 sm:grid-cols-2">
+            {DIMENSIONS.map(({ id, name }) => (
+              <div key={id}>
+                <dt className="font-semibold">{name}</dt>
+                <dd>{LADDER[level][id]}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+      ))}
+    </div>
+  );
+}

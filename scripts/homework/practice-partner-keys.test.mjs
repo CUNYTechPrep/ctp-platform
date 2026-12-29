@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
 
+import { FOR_FELLOW, troublesOf } from "../../lib/ai/brought-trouble";
 import { askTicket, changeByOwner, changeByStaff, deleteBrought, deleteBroughtOf, readBrought } from "../../lib/ai/brought-backends";
 import { createPartnerKey, loadFellowBackends, lostKeys, stopLostKeys } from "../../lib/ai/brought-keys";
 import { readCodeUse } from "../../lib/ai/classroom-router-usage";
@@ -14,7 +15,6 @@ import { loadOwnKeys } from "../../lib/ai/own-keys";
 import { loadStaffBackends } from "../../lib/ai/partner-backends-staff";
 import { loadPartnerModels } from "../../lib/ai/partner-models";
 import { linkKey } from "../../lib/ai/router-keys";
-import { readKeyUse } from "../../lib/ai/router-usage";
 import { setKeyState } from "../../lib/ai/stop-router-key";
 import { createNodeClient } from "../../lib/db-node";
 import { practiceSettings } from "../local/practice.mjs";
@@ -68,12 +68,12 @@ async function connect({ ownerId = pat, offer = ["sample-small"], ...more } = {}
   return short;
 }
 const chat = async (key, model) => (await fetch(`${settings.CLASSROOM_ROUTER_URL}/chat/completions`, { method: "POST", headers: { authorization: `Bearer ${key}` }, body: JSON.stringify({ model, messages: [{ role: "user", content: "Hello" }] }) })).status;
-const theirs = async (ownerId = pat, readUse = (routerId) => readKeyUse(settings, routerId)) => loadPartnerModels(db, ownerId, () => readBrought(owners(), ownerId), readUse);
+const theirs = async (ownerId = pat) => loadPartnerModels(db, ownerId, () => readBrought(owners(), ownerId));
 
 it("goes from a partner's key to a fellow's, which stops when they leave the team", async () => {
   const short = await connect({ offer: ["sample-small", "sample-large"] });
   const page = (await theirs()).backends.find((one) => one.short === short);
-  expect(page).toMatchObject({ status: "ready", last4: "last", canOffer: ["sample-small", "sample-large", "sample-reasoning", "sample-embedding"], models: [{ model: "sample-small" }, { model: "sample-large" }], fellows: [], used: "Not enough use yet to show" });
+  expect(page).toMatchObject({ status: "ready", last4: "last", canOffer: ["sample-small", "sample-large", "sample-reasoning", "sample-embedding"], models: [{ model: "sample-small" }, { model: "sample-large" }], fellows: [], used: 0 });
 
   const [offered] = (await loadFellowBackends(db, ana, { readAll, readUse, canMake: true })).filter((one) => one.short === short);
   expect(offered).toMatchObject({ partner: "pat", teams: [{ id: teamId, name: "Owls", whyNot: null }], models: [`${short}/sample-small`, `${short}/sample-large`], whyNot: null });
@@ -98,35 +98,16 @@ it("goes from a partner's key to a fellow's, which stops when they leave the tea
   expect(await loadFellowBackends(db, ana, { readAll, readUse, canMake: true })).toEqual([]);
 });
 
-it("tells a partner how much was used once five fellows used it this month, and not when five have a key", async () => {
+it("tells a partner how much was used, from the first token on, and never by whom", async () => {
   const short = await connect();
   const made = await make(ana, short, [`${short}/sample-small`]);
+  const mine = async () => (await theirs()).backends.find((one) => one.short === short);
+  expect((await mine()).used).toBe(0);
   expect(await chat(made.key, `${short}/sample-small`)).toBe(200);
-  const { routerId } = await db.backendKey.findFirstOrThrow({ where: { userId: ana, removedAt: null }, select: { routerId: true } });
-  const others = [1, 2, 3, 4].map((at) => `other${at}-${RUN}`);
-  await db.user.createMany({ data: others.map((id) => ({ id, name: "Other", email: `${id}@example.test`, role: "FELLOW", status: "ACTIVE" })) });
-  try {
-    await db.backendKey.createMany({ data: others.map((userId) => ({ routerId: `key-${userId}`, backend: `brought:${short}`, userId, fellow: true })) });
-    const used = async (readUse) => (await theirs(pat, readUse)).backends.find((one) => one.short === short).used;
-    // The practice router knows what Ana's key did, and nothing about the others.
-    expect((await readKeyUse(settings, routerId)).requests).toBe(1);
-    expect(await used()).toBe("Not enough use yet to show");
-    const [today, before] = [new Date().toISOString().slice(0, 10), new Date(Date.now() - 32 * 86_400_000).toISOString().slice(0, 10)];
-    const last = (days) => async (id) => ({ requests: 1, tokens: 2, lastDay: days(id) });
-    expect(await used(last(() => today))).toBe("Under 1 million tokens");
-    expect(await used(last((id) => (id === `key-${others[0]}` ? before : today)))).toBe("Not enough use yet to show");
-    expect(await used(async () => null)).toBe("Not enough use yet to show");
-    // The total is from after the count.
-    const said = [];
-    const mine = await readBrought(owners(), pat);
-    const readMine = async () => (said.push("total"), { ...mine, backends: mine.backends.map((one) => ({ ...one, used: said.includes("count") ? 7_000_000 : 1 })) });
-    const page = await loadPartnerModels(db, pat, readMine, async () => (said.push("count"), { requests: 1, tokens: 2, lastDay: today }));
-    expect(page.backends.find((one) => one.short === short).used).toBe("About 7 million tokens");
-    expect(said.at(-1)).toBe("total");
-  } finally {
-    await db.backendKey.deleteMany({ where: { userId: { in: others } } });
-    await db.user.deleteMany({ where: { id: { in: others } } });
-  }
+  const { used, fellows } = await mine();
+  expect(used).toBe((await readBrought(owners(), pat)).backends.find((one) => one.short === short).used);
+  expect(used).toBeGreaterThan(0);
+  expect(fellows).toEqual([{ name: "ana", since: expect.any(String) }]);
 });
 
 it("gives a team keys for its site, which stay when someone leaves and stop when the partner does", async () => {
@@ -218,8 +199,9 @@ it("waits for an Admin when the address is one we don't know", async () => {
   const change = (asked) => changeByStaff(db, admins(), { actorId: staff, asked: { short, ...asked } });
   expect(await status()).toBe("needs_approval");
   expect(await make(ana, short, [`${short}/sample-small`])).toMatchObject({ ok: false, status: 404 });
-  expect(await change({ do: "approve", host: "other.example.com" })).toMatchObject({ ok: false, status: 409 });
-  expect(await change({ do: "approve", host: "llm.example.com" })).toEqual({ ok: true });
+  const { setup } = (await readAll()).backends.find((one) => one.short === short);
+  for (const seen of [{ host: "other.example.com", setup }, { host: "llm.example.com", setup: "another" }]) expect(await change({ do: "approve", ...seen })).toMatchObject({ ok: false, status: 409 });
+  expect(await change({ do: "approve", host: "llm.example.com", setup })).toEqual({ ok: true });
   expect(await status()).toBe("ready");
   const { key } = await make(ana, short, [`${short}/sample-small`]);
   expect(await change({ do: "state", on: false, note: "Too much use" })).toEqual({ ok: true });
@@ -230,6 +212,58 @@ it("waits for an Admin when the address is one we don't know", async () => {
   for (const asked of [{ action: "create", short: `n${RUN}`, name: "Again" }, { action: "replace", short }, { action: "replace", short: other }]) expect(await askTicket(db, owners(), { ownerId: pat, asked })).toMatchObject({ ok: false, status: 409 });
   expect(await change({ do: "delete", note: "Agreed with them" })).toEqual({ ok: true });
   expect(await askTicket(db, owners(), { ownerId: pat, asked: { action: "replace", short: other } })).toMatchObject({ ok: true });
+});
+
+it("only takes and approves an ordinary address", async () => {
+  const short = await connect({ address: "https://llm.example.com/v1" });
+  const ticket = await askTicket(db, owners(), { ownerId: pat, asked: { action: "replace", short } });
+  for (const address of ["https://name:word@llm.example.com/v1", "https://name@llm.example.com/v1", "https://llm.example.com/v1?a=1", "http://llm.example.com/v1"]) expect((await upload(ticket, { address })).status).toBe(400);
+  // Also when a router has one all the same.
+  const odd = async (...asked) => {
+    const response = await fetch(...asked);
+    return new Response((await response.text()).replaceAll("https://llm.example.com/v1", "https://name:word@llm.example.com/v1"), response);
+  };
+  const shown = (await readBrought(admins().router, null, odd)).backends.find((one) => one.short === short);
+  expect(shown).toMatchObject({ address: null, host: "llm.example.com", setup: null });
+  const { setup } = (await readAll()).backends.find((one) => one.short === short);
+  expect(await changeByStaff(db, admins(), { actorId: staff, asked: { do: "approve", short, host: "llm.example.com", setup } }, odd)).toMatchObject({ ok: false, status: 409 });
+});
+
+it("asks for an approval again after another address or another extra value, and not after another key", async () => {
+  const address = "https://llm.example.com/v1";
+  const extras = { headers: { "X-Team": "made-up-value-1" }, query: { "api-version": "1" } };
+  const short = await connect({ address, ...extras });
+  const now = async () => (await readAll()).backends.find((one) => one.short === short);
+  const approve = async ({ host, setup }) => changeByStaff(db, admins(), { actorId: staff, asked: { do: "approve", short, host, setup } });
+  const again = async (more) => (await upload(await askTicket(db, owners(), { ownerId: pat, asked: { action: "replace", short } }), { address, ...extras, ...more })).status;
+  const first = await now();
+  expect(first).toMatchObject({ status: "needs_approval", extras: { headers: ["x-team"], query: ["api-version"] } });
+  expect(JSON.stringify(first)).not.toContain("made-up-value-1");
+  expect(await approve(first)).toEqual({ ok: true });
+  expect(await again({ key: "made-up-provider-key-new5" })).toBe(200);
+  expect(await now()).toMatchObject({ status: "ready", last4: "new5", setup: first.setup });
+  for (const more of [{ address: "https://llm.example.com/v2" }, { headers: { "X-Team": "made-up-value-2" } }, { query: {} }]) {
+    expect(await again(more)).toBe(200);
+    expect(await now()).toMatchObject({ status: "needs_approval" });
+    expect((await loadFellowBackends(db, ana, { readAll, readUse, canMake: true })).map((one) => one.short)).not.toContain(short);
+    // What they saw before isn't it anymore.
+    expect(await approve(first)).toMatchObject({ ok: false, status: 409 });
+    expect(await approve(await now())).toEqual({ ok: true });
+  }
+  // The router keeps an address without the / behind it, so that's no other one.
+  const last = await now();
+  expect(await again({ query: {}, address: `${address}/` })).toBe(200);
+  expect(await now()).toMatchObject({ status: "ready", address, setup: last.setup });
+  expect(await again({ key: "short" })).toBe(400);
+  expect(await again({ headers: { "made-up-provider-key-new6": "1" }, key: "made-up-provider-key-new6" })).toBe(400);
+});
+
+it("opens no page for a key while the router can't take one", async () => {
+  const asked = { ownerId: pat, asked: { action: "create", short: `r${RUN}`, name: "Later" } };
+  const none = { ok: false, status: 503, message: expect.stringContaining("can't take keys from partners yet") };
+  expect(await askTicket(db, owners(), asked, async () => Response.json({ backends: [], ready: false }))).toMatchObject(none);
+  // It was ready a moment ago.
+  expect(await askTicket(db, owners(), asked, async (_url, init) => (init.method === "POST" ? Response.json({ error: { message: "ROUTER_HOSTS" } }, { status: 503 }) : Response.json({ backends: [], ready: true })))).toMatchObject(none);
 });
 
 it("lets an Admin take a model away and set limits, and delete it only once its owner left", async () => {
@@ -313,6 +347,8 @@ it("never gives someone a key that was for a partner's backend, also after it wa
   expect(await give(ben)).toMatchObject({ ok: false, status: 409 });
   expect(await give(null)).toMatchObject({ ok: true });
   expect(await give(ben)).toMatchObject({ ok: false, status: 409 });
+  // A new key that's nobody's looks like one that's still being made, and that would hold up the next one.
+  await db.auditLog.deleteMany({ where: { actorId: ana } });
 });
 
 it("deletes every key of a partner whose account closes, also one that's off", async () => {
@@ -333,6 +369,32 @@ it("puts in another key, and says why one isn't taken", async () => {
   // Once.
   expect((await upload(ticket)).status).toBe(401);
   expect((await theirs()).backends.find((one) => one.short === short)).toMatchObject({ last4: "new4", models: [{ model: "sample-small" }] });
+});
+
+it("warns the partner, staff and the fellow when a backend stops working, and not after it's fixed", async () => {
+  const short = await connect({ key: "made-up-expired-key" });
+  const model = `${short}/sample-small`;
+  const seen = async () => {
+    const all = await readAll();
+    const canMake = { readAll: async () => all, readUse, canMake: true };
+    const own = (await readBrought(owners(), pat)).backends;
+    const fellow = (await loadFellowBackends(db, ana, canMake)).find((one) => one.short === short);
+    const pick = (troubles) => troubles.filter((one) => one.short === short).map(({ kind }) => kind);
+    return { owner: pick(troublesOf(own)), staff: pick((await loadStaffBackends(db, all)).troubles), fellow: fellow.trouble, whyNot: fellow.whyNot };
+  };
+  const { key } = await make(ana, short, [model]);
+  expect(await seen()).toMatchObject({ owner: [], staff: [], fellow: null });
+  expect(await chat(key, model)).toBe(502);
+  expect(await seen()).toMatchObject({ owner: ["key"], staff: ["key"], fellow: FOR_FELLOW.key });
+
+  const ticket = await askTicket(db, owners(), { ownerId: pat, asked: { action: "replace", short } });
+  expect((await upload(ticket)).status).toBe(200);
+  expect(await chat(key, model)).toBe(200);
+  expect(await seen()).toMatchObject({ owner: [], staff: [], fellow: null });
+
+  expect(await changeByStaff(db, admins(), { actorId: staff, asked: { do: "state", short, on: false, note: "Checking this" } })).toEqual({ ok: true });
+  expect(await seen()).toMatchObject({ owner: ["off"], staff: ["off"], fellow: null, whyNot: FOR_FELLOW.off });
+  expect(await changeByStaff(db, admins(), { actorId: staff, asked: { do: "state", short, on: true } })).toEqual({ ok: true });
 });
 
 it("never has the partner's key: not in the database, the lists or the practice router's file", async () => {

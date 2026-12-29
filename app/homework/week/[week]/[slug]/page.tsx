@@ -3,6 +3,7 @@ import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
+import { WaitingBox } from "@/components/attendance/waiting-box";
 import { PageHeader } from "@/components/ctp/page-header";
 import { LatestAnswer } from "@/components/homework/latest-work";
 import { AppMap } from "@/components/homework/app-map";
@@ -13,6 +14,7 @@ import { SharedNotice } from "@/components/homework/shared-notice";
 import { SolutionBox } from "@/components/homework/solution-box";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { getRouter } from "@/lib/ai/classroom-router";
+import { loadWaiting } from "@/lib/badges/own";
 import { ownType } from "@/lib/homework/diagram-types";
 import { MAX_ANSWER_CHARS } from "@/lib/homework/drafts";
 import { NO_CLAIMS } from "@/lib/homework/entry";
@@ -38,7 +40,7 @@ export default async function HomeworkProblemPage({ params, searchParams }: { pa
   const week = weekParam(weekText);
   if (week === null || !/^[a-z0-9-]+$/.test(slug)) notFound();
   const router = await getRouter();
-  const { problem, staffKey, helpers, entryWork, interview, followUps, hints, solution, userId, sectionName, inSection, canWork } = await withHomeworkReader(`/homework/week/${week}/${slug}`, async ({ session, viewer, place, inSection, canWork }, db) => {
+  const { problem, staffKey, helpers, waiting, entryWork, interview, followUps, hints, solution, userId, sectionName, inSection, canWork } = await withHomeworkReader(`/homework/week/${week}/${slug}`, async ({ session, viewer, place, inSection, canWork }, db) => {
     if (!place) notFound();
     const userId = session.user.id;
     const problem = (await loadProblem(db, place, userId, week, slug, !canWork)) ?? notFound();
@@ -48,9 +50,10 @@ export default async function HomeworkProblemPage({ params, searchParams }: { pa
     const hints = canWork && problem.hintsOn && !interview ? await nextHint(db, { ...who, ask: false }) : null;
     const helpers = problem.kind === "ENTRY" ? await loadHelpers(db, place, userId) : [];
     const entryWork = problem.kind === "ENTRY" && canWork ? await loadEntryWork(db, viewer, userId, week, new Date()) : null;
+    const waiting = problem.kind === "ENTRY" && canWork ? await loadWaiting(db, { place, userId, now: new Date() }) : null;
     const solution = canWork ? null : await loadSolution(db, viewer, problem.versionId);
     const staffKey = canWork || !problem.questions ? null : await loadKey(db, viewer, problem.versionId);
-    return { problem, staffKey, helpers, entryWork, interview, followUps, hints, solution, userId, sectionName: place.sectionName, inSection, canWork };
+    return { problem, staffKey, helpers, waiting, entryWork, interview, followUps, hints, solution, userId, sectionName: place.sectionName, inSection, canWork };
   }, firstOf((await searchParams).section));
 
   const { work, code, due } = problem;
@@ -132,6 +135,7 @@ export default async function HomeworkProblemPage({ params, searchParams }: { pa
         </Alert>
       )}
       {problem.shared && <SharedNotice shared={problem.shared} />}
+      {waiting && <WaitingBox waiting={waiting} userId={userId} now={now} />}
       {besideAnswer ? (
         answer
       ) : (

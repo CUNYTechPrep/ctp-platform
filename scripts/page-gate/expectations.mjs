@@ -218,6 +218,7 @@ export const PAGES = {
       { name: "a fellow nobody has heard of", path: "/admin/badges?q=gate-nobody", expect: STAFF_ONLY },
       { name: "who misses an entry", path: "/admin/badges?missing=1", expect: STAFF_ONLY },
       { name: "who's ready to review", path: "/admin/badges?ready=1", matrix: ["desktop-light", "mobile-dark"], expect: STAFF_ONLY },
+      { name: "who's ready with the evidence", path: "/admin/badges?ready=2", expect: STAFF_ONLY },
     ],
   },
   "/admin/badges/[userId]": {
@@ -227,10 +228,26 @@ export const PAGES = {
       { name: "someone who isn't a fellow", path: "/admin/badges/{user:tomas.reyes@example.com}", expect: { ...STAFF_ONLY, staff: status(404) } },
     ],
   },
+  "/teaching/attendance": {
+    variants: [
+      { name: "the classes of a section", path: "/teaching/attendance", matrix: ["desktop-light", "mobile-dark"], expect: REVIEWERS_ONLY },
+      { name: "a section that isn't there", path: "/teaching/attendance?section=gate", expect: { ...REVIEWERS_ONLY, staff: status(404) } },
+    ],
+  },
+  "/teaching/attendance/[id]": {
+    variants: [
+      { name: "a class that's confirmed", path: "/teaching/attendance/{class:friday 1}", matrix: ALL_COMBOS, expect: REVIEWERS_ONLY },
+      { name: "a class to confirm", path: "/teaching/attendance/{class:friday 2}", matrix: ALL_COMBOS, expect: REVIEWERS_ONLY },
+      { name: "a class to come", path: "/teaching/attendance/{class:friday 5}", expect: REVIEWERS_ONLY },
+      { name: "no such class", path: "/teaching/attendance/gate-nothing", /* Not an address that a class can have, so it says that before anyone signs in. */ expect: { ...REVIEWERS_ONLY, "signed-out": status(404), staff: status(404) } },
+    ],
+  },
+  "/teaching/attendance/[id]/wheel": { variants: [{ name: "who's next", path: "/teaching/attendance/{class:friday 2}/wheel", matrix: ALL_COMBOS, expect: REVIEWERS_ONLY }] },
   "/teaching/badges": {
     variants: [
       { name: "badges of my fellows", path: "/teaching/badges", matrix: ["desktop-light", "mobile-dark"], expect: STAFF_ONLY },
       { name: "who's ready to review", path: "/teaching/badges?ready=1", expect: STAFF_ONLY },
+      { name: "who's worth a check-in", path: "/teaching/badges?check=1", matrix: ["desktop-light", "mobile-dark"], expect: STAFF_ONLY },
       { name: "a page that isn't there", path: "/teaching/badges?page=9000", expect: { ...STAFF_ONLY, staff: redirect("/teaching/badges") } },
     ],
   },
@@ -369,6 +386,7 @@ export const PAGES = {
     variants: [
       { name: "help, start", path: "/docs", matrix: ALL_COMBOS, expect: SIGNED_IN_ONLY },
       { name: "help, with demos", path: "/docs/interview-problems", matrix: ALL_COMBOS, expect: SIGNED_IN_ONLY },
+      { name: "help, the levels", path: "/docs/levels", matrix: ["desktop-light", "mobile-dark"], expect: SIGNED_IN_ONLY },
       { name: "help, drawing", path: "/docs/drawings", matrix: ["desktop-dark", "mobile-light"], expect: SIGNED_IN_ONLY },
       // For TAs, but a link to it opens for a fellow too. The menu is what leaves it out.
       { name: "help, for TAs", path: "/docs/who-turned-in-what", matrix: ["desktop-light", "mobile-dark"], expect: SIGNED_IN_ONLY },
@@ -611,6 +629,12 @@ export const APIS = [
     expect: { "signed-out": status(401), fellow: status(403), partner: status(403), staff: status(422) },
   },
   {
+    route: "/api/admin/promotion-notes",
+    method: "POST",
+    path: "/api/admin/promotion-notes",
+    expect: { "signed-out": status(401), fellow: status(403), partner: status(403), staff: status(422) },
+  },
+  {
     route: "/api/admin/evidence",
     method: "POST",
     path: "/api/admin/evidence",
@@ -652,6 +676,12 @@ export const APIS = [
     route: "/api/admin/router-voices",
     method: "PUT",
     path: "/api/admin/router-voices",
+    expect: { "signed-out": status(401), fellow: status(403), partner: status(403), staff: status(422) },
+  },
+  {
+    route: "/api/admin/staff-failover",
+    method: "PUT",
+    path: "/api/admin/staff-failover",
     expect: { "signed-out": status(401), fellow: status(403), partner: status(403), staff: status(422) },
   },
   {
@@ -766,6 +796,18 @@ export const APIS = [
     method: "POST",
     path: "/api/homework/excuses/gate-nothing",
     expect: { "signed-out": status(401), fellow: status(404), partner: status(404), staff: status(422) },
+  },
+  {
+    route: "/api/teaching/attendance/[id]",
+    method: "POST",
+    path: "/api/teaching/attendance/gate-nothing",
+    expect: { "signed-out": status(401), fellow: status(404), partner: status(404), staff: status(422) },
+  },
+  {
+    route: "/api/me/attendance/[id]",
+    method: "POST",
+    path: "/api/me/attendance/gate-nothing",
+    expect: { "signed-out": status(401), fellow: status(422), partner: status(404), staff: status(404) },
   },
   {
     route: "/api/homework/submissions/[id]/share",
