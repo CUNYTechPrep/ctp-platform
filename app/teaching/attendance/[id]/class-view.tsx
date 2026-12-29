@@ -13,8 +13,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
-import type { LiveSource } from "@/lib/attendance/live";
-import { isExcusedAhead, isFlag, isInClass, MAX_REASON, openInWords, outcomeOf, withChange, yetToTakePart, type ClassChange, type ClassPerson, type ClassSheet } from "@/lib/attendance/marks";
+import { fellowOf, meetingMarks, wasSeen, withPick, type LiveSource } from "@/lib/attendance/live";
+import { isExcusedAhead, isFlag, isInClass, MAX_REASON, meetingInWords, openInWords, outcomeOf, withChange, yetToTakePart, type ClassChange, type ClassPerson, type ClassSheet, type Seen } from "@/lib/attendance/marks";
 import { formatClassTime } from "@/lib/homework/weeks";
 import { cn } from "@/lib/utils";
 
@@ -185,6 +185,7 @@ function Person({ person, sheet, tap, retry: all, presence }: { person: ClassPer
   const excuse = (excused: boolean | null) => tap({ do: "excuse", userId, excused }, excuseNote(person, excused, locked));
   const here = isInClass(mark);
   const ahead = isExcusedAhead(mark);
+  const fromMeeting = meetingInWords(mark, sheet.inPerson);
   const about = [ahead && "Excused ahead", quiet && "Excused from speaking"].filter(Boolean);
   return (
     <li className="grid gap-3 p-4">
@@ -219,6 +220,7 @@ function Person({ person, sheet, tap, retry: all, presence }: { person: ClassPer
           <More person={person} sheet={sheet} tap={tap} retry={retry} />
         </div>
       </div>
+      {fromMeeting && <p className="text-sm text-muted-foreground sm:pl-48">{fromMeeting}</p>}
       <NotSaved retry={retry} about={name} />
       {mark.state === "ABSENT" && <Excused what="Absence" name={name} picked={mark.excused} onPick={excuse} />}
       {here && !sheet.inPerson && mark.cameraOff && <Excused what="Camera off" name={name} picked={mark.cameraExcused} onPick={(excused) => tap({ do: "camera-excuse", userId, excused }, { said: `The camera of ${name} is ${excused ? "excused" : "unexcused"}.` })} />}
@@ -286,7 +288,7 @@ type ClassViewProps = {
   madeUp?: boolean;
 };
 
-/** One class: a tap for each fellow, saved right away. It counts once it's confirmed. */
+/** One class: the marks that come from the meeting, and a tap for each fellow to change them. Both are saved right away. It counts once it's confirmed. */
 export function ClassView({ sheet: first, meeting, save = (change) => sendChange(first.id, change), madeUp = false }: ClassViewProps) {
   const [sheet, setSheet] = useState(first);
   const [failures, setFailures] = useState<Failure[]>([]);
@@ -298,6 +300,37 @@ export function ClassView({ sheet: first, meeting, save = (change) => sendChange
   const saved = useRef({ number: 0, sheet: first });
   const taps = useRef(0);
   const queue = useRef<Promise<void>>(Promise.resolve());
+
+  const following = useLive(meeting ?? null, sheet.people);
+  const followed = following?.live;
+  /** A mark from the meeting is on its way, or didn't save and waits for a while. */
+  const feed = useRef({ busy: false, notBefore: 0, shares: 0 });
+  const [unsaved, setUnsaved] = useState(false);
+
+  /** Sends what the meeting says. It leaves alone what someone taps meanwhile, and what the line at the bottom says. */
+  const sendMeeting = (people: Seen[]) => {
+    const change: ClassChange = { do: "meeting", people };
+    const number = ++taps.current;
+    feed.current.busy = true;
+    setSheet((now) => withChange(now, change));
+    queue.current = queue.current.then(async () => {
+      const result = await save(change);
+      if (result.sheet) saved.current = { number, sheet: result.sheet };
+      feed.current = { ...feed.current, busy: false, notBefore: result.ok ? 0 : Date.now() + 15_000 };
+      setUnsaved(!result.ok);
+      if (number === taps.current) setSheet(saved.current.sheet);
+    });
+  };
+  useEffect(() => {
+    if (!followed?.now || feed.current.busy || Date.now() < feed.current.notBefore) return;
+    const marks = meetingMarks(followed, sheet);
+    // How often a camera was on changes all the time, so that alone goes once a minute, and when the meeting is over.
+    const at = Date.parse(followed.now);
+    const shares = followed.state === "ended" || at - feed.current.shares >= 60_000 ? marks.later : [];
+    if (marks.now.length + shares.length === 0) return;
+    if (shares.length > 0) feed.current.shares = at;
+    sendMeeting([...marks.now, ...shares]);
+  });
 
   const leave = (key: string) => setFailures((now) => now.filter((one) => one.key !== key));
   const tap: Tap = (change, back) => {
@@ -352,7 +385,14 @@ export function ClassView({ sheet: first, meeting, save = (change) => sendChange
   // The rows have their own. This is what's about the whole class, or about someone who isn't in a row.
   const others = of(retry, (failure) => isMark(failure) && !("userId" in failure.change && ids.has(failure.change.userId)));
   const notSaved = failures.filter(isMark).length;
-  const following = useLive(meeting ?? null, people);
+  const match = (name: string, userId: string | null) => {
+    if (!following) return;
+    const before = fellowOf(following.live, people, name);
+    following.match(name, userId);
+    // What the meeting said about them was someone else's.
+    const person = people.find((one) => one.userId === before);
+    if (person && !confirmed && before !== userId && !wasSeen(withPick(following.live, name, userId), people, person.userId)) tap({ do: "forget-meeting", userId: person.userId }, { said: `The marks of ${person.name} from the meeting are gone.` });
+  };
   // In a room there's no meeting to follow.
   const live = sheet.open && !inPerson ? following : null;
   const open = openInWords(people.map(({ mark }) => mark), inPerson);
@@ -383,7 +423,7 @@ export function ClassView({ sheet: first, meeting, save = (change) => sendChange
         {/* On a phone the live part comes before the list, and on a laptop it's next to it. */}
         {live && (
           <div className="min-w-0 lg:col-start-2 lg:row-start-1">
-            <LiveFeed live={live} people={people} />
+            <LiveFeed live={{ ...live, match }} sheet={sheet} unsaved={unsaved} />
           </div>
         )}
         <div className={cn("grid min-w-0 gap-4", live && "lg:col-start-1 lg:row-span-2 lg:row-start-1")}>
@@ -427,7 +467,12 @@ export function ClassView({ sheet: first, meeting, save = (change) => sendChange
                 {open && <p className="text-sm">Still open: {open}</p>}
                 {!sheet.started && <p className="text-sm">You can confirm it once it has started. Reload the page then.</p>}
                 {notSaved > 0 && <p className="text-sm">{notSaved === 1 ? "A mark isn't saved" : `${notSaved} marks aren't saved`}. Try again above first.</p>}
-                <Button type="button" disabled={open !== null || !sheet.started || notSaved > 0} onClick={() => tap({ do: "confirm" }, { said: "This class is confirmed." })}>
+                <Button type="button" disabled={open !== null || !sheet.started || notSaved > 0} onClick={() => {
+                    // With the last of what the meeting said.
+                    const marks = followed && meetingMarks(followed, sheet);
+                    if (marks && marks.now.length + marks.later.length > 0) sendMeeting([...marks.now, ...marks.later]);
+                    tap({ do: "confirm" }, { said: "This class is confirmed." });
+                  }}>
                   Confirm this class
                 </Button>
                 <NotSaved retry={of(retry, ({ change }) => change.do === "confirm")} />

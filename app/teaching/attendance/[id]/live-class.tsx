@@ -1,13 +1,13 @@
 "use client";
 
-import { LogIn, LogOut, Video, VideoOff } from "lucide-react";
+import { LogIn, LogOut, Mic, Video, VideoOff } from "lucide-react";
 import { useEffect, useId, useReducer, useRef } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { clock, feedInWords, namesToMatch, NOT_A_FELLOW, NOT_LIVE, presenceInWords, presenceOf, withEvent, withPick, type FeedLine, type Live, type LiveEvent, type LiveSource } from "@/lib/attendance/live";
-import type { ClassPerson } from "@/lib/attendance/marks";
+import { clock, feedInWords, missed, namesToMatch, NOT_A_FELLOW, NOT_LIVE, presenceInWords, presenceOf, withEvent, withPick, type FeedLine, type Live, type LiveEvent, type LiveSource } from "@/lib/attendance/live";
+import type { ClassPerson, ClassSheet } from "@/lib/attendance/marks";
 import { cn } from "@/lib/utils";
 
 type Step = { event: LiveEvent } | { name: string; userId: string | null };
@@ -61,10 +61,12 @@ function WhoIs({ name, people, onPick }: { name: string; people: readonly ClassP
   );
 }
 
-const ICONS: Record<FeedLine["what"], typeof LogIn> = { came: LogIn, back: LogIn, left: LogOut, "camera-on": Video, "camera-off": VideoOff };
+const ICONS: Record<FeedLine["what"], typeof LogIn> = { came: LogIn, back: LogIn, left: LogOut, "camera-on": Video, "camera-off": VideoOff, spoke: Mic };
 
-/** What's happening in the meeting, the newest first. It marks nobody. */
-export function LiveFeed({ live: { live, match }, people }: { live: LiveClass; people: readonly ClassPerson[] }) {
+/** What's happening in the meeting, the newest first, and what it marks. */
+export function LiveFeed({ live: { live, match }, sheet, unsaved }: { live: LiveClass; sheet: ClassSheet; /** The last marks from the meeting didn't save. */ unsaved: boolean }) {
+  const { people, rules } = sheet;
+  const gaps = missed(live, sheet);
   const lines = feedInWords(live, people);
   const { unknown, picked } = namesToMatch(live, people);
   const present = people.map((person) => ({ person, presence: presenceOf(live, people, person.userId) })).filter(({ presence }) => presence?.in);
@@ -125,7 +127,16 @@ export function LiveFeed({ live: { live, match }, people }: { live: LiveClass; p
           )}
         </>
       )}
-      <p className="text-sm text-muted-foreground">This marks nobody. You still do that.</p>
+      {unsaved && (
+        <p role="alert" className="text-sm font-medium text-destructive">
+          The last marks from the meeting aren&apos;t saved yet. The page tries again by itself.
+        </p>
+      )}
+      {gaps.start && <p className="text-sm">The page came in after class began, so it marks nobody as late.</p>}
+      {gaps.watched !== null && <p className="text-sm">The page was there for {gaps.watched}% of the class, so it marks no cameras yet.</p>}
+      <p className="text-sm text-muted-foreground">
+        The meeting marks who&apos;s here, who came more than {rules.lateAfter} {rules.lateAfter === 1 ? "minute" : "minutes"} late, {rules.cameraShare > 0 && `cameras that were on less than ${rules.cameraShare}% of the time, `}and who spoke. What you tap stays. It marks nobody as absent, and nothing counts until you confirm.
+      </p>
     </section>
   );
 }

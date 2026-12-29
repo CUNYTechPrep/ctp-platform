@@ -203,15 +203,21 @@ Every section of every track has it, at `/teaching/attendance`. The rules are in
 - **A new file** that leaves out a class with marks keeps that class
 - **Speaking** is for calling on people, and is in nothing that a fellow or staff can open. The wheel gets first names only
 - **The audit log** has who confirmed a class, opened it again, and excused someone or not while it was confirmed, on every track. It has no reasons, and nothing about speaking
-- **The live part** (`lib/attendance/live.ts`) shows who's in the meeting, whose camera is on and what just happened, next to the marks. It marks nobody, and nothing
-  of it is saved or sent. All of it comes from one `LiveSource`, a function that the page listens to in the browser. A real meeting only has to be another one.
+- **The live part** (`lib/attendance/live.ts`) shows who's in the meeting, whose camera is on and what just happened, next to the marks. All of it comes from one `LiveSource`, a function that the page listens to in the browser. A real meeting only has to be another one.
   No meeting is connected yet, so the page of a real class doesn't have it
-- **A made-up class** at `/teaching/attendance/made-up` plays a meeting of a minute and a half, with names nobody has to have. Its people and marks are only in the browser. The link is under the list of
+- **The meeting marks people** (`meetingMarks`), and the marks count once the class is confirmed. It fills in what nobody tapped (`fromMeeting`), and `stateBy`, `cameraBy` and `partBy` say who set each part:
+  - here, or late when they first came more than `sections.lateAfter` minutes after the start. Nobody is late when the page itself came in after that
+  - the camera, by how much of their time in the meeting it was on (`cameraShare`, in percent). Under `sections.cameraShare` it's off. That needs five minutes of someone, and the page there for half of the class so far.
+    A breakout room, being out of the meeting and time that the page missed don't count. There's no percentage for someone whose camera can be off
+  - whether they spoke. Turning on a microphone isn't enough
+  - never an absence, and never Excused or Unexcused
+- **Only the marks and the percentage are saved.** The events stay in the browser. An instructor changes the two numbers at the bottom of the list of classes (`saveRules`), and it goes in the audit log
+- **A made-up class** at `/teaching/attendance/made-up` plays a meeting of a minute and a half, a minute of class in each second, with names nobody has to have. Its people and marks are only in the browser. The link is under the list of
   classes, on your own computer and for a made-up person on staging (`madeUpClassOn`). Anywhere else it's a 404
 - The meeting gives names and no accounts. The same name is matched by itself, and whoever teaches the class picks the others. A pick holds until the page is reloaded
 - Nothing goes to or comes from a spreadsheet
 
-Why: [the record](adr/2026-12-29-a-class-counts-once-its-confirmed.md).
+Why: [a class counts once it's confirmed](adr/2026-12-29-a-class-counts-once-its-confirmed.md), and [the marks from a meeting](adr/2026-12-29-marks-come-from-the-meeting.md).
 
 ## The pages
 

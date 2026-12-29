@@ -635,15 +635,15 @@ model TeamBadge {
 /// Who has a role on a team in one sprint. The people on the team pick it themselves.
 /// @protected write
 model TeamRole {
-  teamId   String
-  sprint   Int
+  teamId     String
+  sprint     Int
   /// Its id in lib/team-badges/sets.ts. Not an enum, so a track can have roles of its own without a migration.
-  role     String
-  userId   String
+  role       String
+  userId     String
   /// When the team picked them. Only a pick from before the sprint's last class can earn the badge.
-  pickedAt DateTime  @default(now())
+  pickedAt   DateTime  @default(now())
   /// When staff or an instructor gave them the badge for it.
-  earnedAt DateTime?
+  earnedAt   DateTime?
   /// When whoever decides said that this sprint doesn't give the badge. The fellow doesn't see it.
   /// @protected
   declinedAt DateTime?
@@ -684,20 +684,20 @@ model StandupNote {
 /// GitHub. Nothing else on the platform goes by whether a sprint is closed. Everything in it is about the team, and not about a person.
 /// @protected
 model TeamSprint {
-  teamId      String
-  sprint      Int
-  goal        String    @default("")
-  away        String    @default("")
-  waitsOn     String    @default("")
-  plannedById String?
-  plannedAt   DateTime?
-  wentWell    String    @default("")
-  change      String    @default("")
-  tryNext     String    @default("")
-  retroById   String?
-  retroAt     DateTime?
-  closedById  String?
-  closedAt    DateTime?
+  teamId       String
+  sprint       Int
+  goal         String    @default("")
+  away         String    @default("")
+  waitsOn      String    @default("")
+  plannedById  String?
+  plannedAt    DateTime?
+  wentWell     String    @default("")
+  change       String    @default("")
+  tryNext      String    @default("")
+  retroById    String?
+  retroAt      DateTime?
+  closedById   String?
+  closedAt     DateTime?
   /// How many features were planned for its weeks when it was closed, and how many of those were done. Null without the GitHub app.
   featuresAll  Int?
   featuresDone Int?
@@ -1225,14 +1225,18 @@ enum HintSource {
 /// One class group of a cohort, for example Tuesday 6:30.
 /// @protected write
 model Section {
-  id         String   @id @default(cuid())
-  cohortId   String
-  semesterId String
-  track      Track    @default(WEB_DEV)
-  name       String
-  slug       String
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
+  id          String   @id @default(cuid())
+  cohortId    String
+  semesterId  String
+  track       Track    @default(WEB_DEV)
+  name        String
+  slug        String
+  /// Someone who joins the meeting of a class more than this many minutes after its start is late.
+  lateAfter   Int      @default(10)
+  /// A camera that was on for a smaller part of the time than this counts as off, in percent.
+  cameraShare Int      @default(75)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
 
   cohort        Cohort                @relation(fields: [cohortId], references: [id], onDelete: Cascade)
   semester      Semester              @relation(fields: [semesterId, cohortId], references: [id, cohortId], onDelete: Cascade)
@@ -1812,6 +1816,12 @@ enum AttendanceState {
   ABSENT
 }
 
+/// Who set a part of a mark. What a person tapped is never changed by the meeting.
+enum AttendanceBy {
+  MEETING
+  HAND
+}
+
 /// One fellow in one class (lib/attendance). Their TA, their instructors and they themselves read it. The reasons can be
 /// private: they never go to a log, a level's page or an analytics view.
 /// @protected
@@ -1826,7 +1836,12 @@ model AttendanceMark {
   cameraOff      Boolean          @default(false)
   /// The same as `excused`, for a camera that was off.
   cameraExcused  Boolean?
+  /// How much of the time in the meeting their camera was on, in percent. Null when nobody could see it.
+  cameraShare    Int?
   tookPart       Boolean          @default(false)
+  stateBy        AttendanceBy?
+  cameraBy       AttendanceBy?
+  partBy         AttendanceBy?
   /// The fellow asked afterwards to be excused, and what came of it.
   ask            ExcuseStatus?
   askReason      String           @default("")

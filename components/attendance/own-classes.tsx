@@ -1,4 +1,4 @@
-import { isFlag, classDay, outcomeInWords, type OwnClass } from "@/lib/attendance/marks";
+import { isFlag, classDay, outcomeInWords, shareInWords, type OwnClass } from "@/lib/attendance/marks";
 
 import { AskAboutClass } from "./ask-about-class";
 
@@ -18,6 +18,7 @@ export function OwnClasses({ classes, userId, now }: { classes: OwnClass[]; user
           </p>
           <div className="grid justify-items-start gap-2">
             <p>{outcomeInWords(one, now)}</p>
+            {one.cameraShare !== null && <p className="text-sm text-muted-foreground">{shareInWords(one.cameraShare)}</p>}
             {one.reason && <p className="text-sm break-words text-muted-foreground">Reason: {one.reason}</p>}
             {(isFlag(one.outcome) || one.ask?.status === "ASKED") && <AskAboutClass classId={one.id} userId={userId} startsAt={one.startsAt} camera={one.outcome === "camera-unexcused"} ask={one.ask} />}
           </div>

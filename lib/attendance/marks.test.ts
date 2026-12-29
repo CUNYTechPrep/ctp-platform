@@ -3,7 +3,7 @@ import { expect, it } from "vitest";
 import { sprintsOver } from "../badges/ready";
 import { waitingFor } from "../badges/waiting";
 import type { HomeworkWeek, Progress } from "../homework/fellow";
-import { firstNames, NO_MARK, onePerWeek, openInWords, outcomeInWords, outcomeOf, pickOne, toWeekClasses, weeksThatMatter, withChange, yetToTakePart, type ClassPerson, type ClassSheet, type Mark, type OwnClass } from "./marks";
+import { fromMeeting, meetingInWords, withoutMeeting, firstNames, NO_MARK, onePerWeek, openInWords, outcomeInWords, outcomeOf, pickOne, toWeekClasses, weeksThatMatter, withChange, yetToTakePart, type ClassPerson, type ClassSheet, type Mark, type OwnClass } from "./marks";
 
 const mark = (more: Partial<Mark> = {}): Mark => ({ ...NO_MARK, ...more });
 
@@ -37,7 +37,7 @@ it("counts one class a week for someone who changed sections", () => {
 });
 
 const day = (week: number, hours = 0) => new Date(Date.UTC(2027, 0, 29 + (week - 1) * 7, 20 + hours));
-const own = (week: number, more: Partial<OwnClass> = {}): OwnClass => ({ id: `class-${week}`, week, startsAt: day(week), inPerson: false, outcome: "here", excusedAhead: false, reason: "", ask: null, ...more });
+const own = (week: number, more: Partial<OwnClass> = {}): OwnClass => ({ id: `class-${week}`, week, startsAt: day(week), inPerson: false, outcome: "here", excusedAhead: false, reason: "", ask: null, cameraShare: null, ...more });
 
 it("says that a class isn't marked, and never that someone missed it", () => {
   expect(outcomeInWords(own(2, { outcome: null }), day(3))).toBe("Not marked yet");
@@ -89,10 +89,33 @@ it("gives everyone on the wheel the same chance", () => {
 });
 
 it("shows a tap before the server answers", () => {
-  const sheet: ClassSheet = { id: "c", week: 1, startsAt: day(1).toISOString(), section: { name: "Friday", slug: "friday" }, inPerson: false, confirmed: null, open: true, started: true, people: [person("Ana", { mark: mark() }), person("Bo", { mark: mark({ excused: true }) }), person("Cy", { cameraFree: true })], moved: [], notHereYet: [], lastWeek: 13 };
+  const sheet: ClassSheet = { id: "c", week: 1, startsAt: day(1).toISOString(), section: { name: "Friday", slug: "friday" }, inPerson: false, rules: { lateAfter: 10, cameraShare: 75 }, confirmed: null, open: true, started: true, people: [person("Ana", { mark: mark() }), person("Bo", { mark: mark({ excused: true }) }), person("Cy", { cameraFree: true })], moved: [], notHereYet: [], lastWeek: 13 };
   const states = (after: ClassSheet) => after.people.map(({ mark: { state } }) => state);
   const everyone = withChange(sheet, { do: "everyone-here" });
   expect(states(everyone)).toEqual(["HERE", null, "HERE"]);
   expect(states(withChange(everyone, { do: "undo-here", userIds: ["Ana"] }))).toEqual([null, null, "HERE"]);
   expect(withChange(sheet, { do: "camera", userId: "Cy", off: true }).people[2]!.mark).toMatchObject({ cameraOff: true, cameraExcused: true });
+});
+
+it("takes from the meeting what nobody tapped, and says where a mark is from", () => {
+  const how = { cameraFree: false, inPerson: false };
+  const seen = { state: "LATE", cameraOff: true, cameraShare: 40, tookPart: true } as const;
+  const from = { ...mark(), ...fromMeeting(mark(), seen, how) };
+  expect(from).toMatchObject({ state: "LATE", stateBy: "MEETING", cameraOff: true, cameraExcused: null, cameraBy: "MEETING", cameraShare: 40, tookPart: true, partBy: "MEETING" });
+  expect(meetingInWords(from, false)).toBe("From the meeting: late, camera off, took part. Camera on 40% of the time.");
+  // The camera comes on again, and the state stays what it was.
+  expect(fromMeeting(from, { ...seen, state: "HERE", cameraOff: false, cameraShare: 80 }, how)).toEqual({ cameraShare: 80, cameraOff: false, cameraExcused: null, cameraBy: "MEETING" });
+  expect(withoutMeeting(from)).toEqual({ state: null, stateBy: null, cameraOff: false, cameraExcused: null, cameraBy: null, cameraShare: null, tookPart: false, partBy: null });
+
+  // Someone tapped all of it, or did before a meeting could.
+  const tapped = mark({ state: "HERE", stateBy: "HAND", cameraBy: "HAND", partBy: "HAND" });
+  expect(fromMeeting(tapped, seen, how)).toEqual({ cameraShare: 40 });
+  expect(fromMeeting(mark({ state: "HERE", cameraOff: true, cameraExcused: false }), { ...seen, cameraOff: false }, how)).toMatchObject({ cameraShare: 40, tookPart: true });
+  expect(fromMeeting(mark({ state: "HERE", cameraOff: true, cameraExcused: false }), { ...seen, cameraOff: false }, how)).not.toHaveProperty("cameraOff");
+  expect(withoutMeeting({ ...tapped, tookPart: true })).toEqual({ cameraShare: null });
+  expect(fromMeeting(mark({ state: "ABSENT", stateBy: "HAND" }), seen, how)).toEqual({});
+  // They said they wouldn't come, and did.
+  expect(fromMeeting(mark({ excused: true, reason: "A trip" }), { state: "HERE" }, how)).toEqual({ state: "HERE", stateBy: "MEETING" });
+  // Nothing about a camera that can be off, or in a room.
+  for (const free of [{ ...how, cameraFree: true }, { ...how, inPerson: true }]) expect(Object.keys(fromMeeting(mark(), seen, free))).toEqual(["state", "stateBy", "tookPart", "partBy"]);
 });

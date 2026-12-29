@@ -1,10 +1,10 @@
-// Who was in class, and what it means. Nothing here decides for a TA: every absence, and every camera that was off, stays
-// open until someone picks "Excused" or "Unexcused". A class counts for nothing until it's confirmed. Pure, for the pages,
+// Who was in class, and what it means. A meeting can mark who came, late or not, whose camera was on, and who spoke. Whoever
+// teaches the class can change each of those, and an absence, or a camera that was off, stays open until they pick "Excused" or "Unexcused". A class counts for nothing until it's confirmed. Pure, for the pages,
 // the service and the stories.
 
 import { z } from "zod";
 
-import type { AttendanceState, ExcuseStatus } from "../../generated/prisma/enums";
+import type { AttendanceBy, AttendanceState, ExcuseStatus } from "../../generated/prisma/enums";
 import type { TrackName } from "../permissions";
 import { sprintWeeks } from "../team-badges/board";
 import { TEAM_BADGES } from "../team-badges/sets";
@@ -20,14 +20,56 @@ export type Mark = {
   cameraOff: boolean;
   cameraExcused: boolean | null;
   tookPart: boolean;
+  /** How much of the time their camera was on, in percent. Null when no meeting said so. */
+  cameraShare: number | null;
+  /** Who set it. The meeting never changes what a person tapped. */
+  stateBy: AttendanceBy | null;
+  cameraBy: AttendanceBy | null;
+  partBy: AttendanceBy | null;
   /** They asked afterwards to be excused. */
   ask: { status: ExcuseStatus; reason: string; at: string } | null;
 };
-export const NO_MARK: Mark = { state: null, excused: null, reason: "", cameraOff: false, cameraExcused: null, tookPart: false, ask: null };
+export const NO_MARK: Mark = { state: null, excused: null, reason: "", cameraOff: false, cameraExcused: null, tookPart: false, cameraShare: null, stateBy: null, cameraBy: null, partBy: null, ask: null };
 
 /** An excuse that's there before the class: it's an absence unless they come after all. */
 export const isExcusedAhead = ({ state, excused }: Pick<Mark, "state" | "excused">) => state === null && excused === true;
 export const isInClass = ({ state }: Pick<Mark, "state">) => state === "HERE" || state === "LATE";
+
+/** What a section says about late and cameras. `cameraShare` is in percent, and with 0 no camera counts as off. */
+export const rulesSchema = z.object({ lateAfter: z.number().int().min(0).max(60), cameraShare: z.number().int().min(0).max(100) }).strict();
+export type ClassRules = z.infer<typeof rulesSchema>;
+
+/** What the meeting says about someone. Nothing about an absence: that's for whoever teaches the class. */
+const seenSchema = z.object({ userId: z.string().min(1).max(64), state: z.enum(["HERE", "LATE"]).optional(), cameraOff: z.boolean().optional(), cameraShare: z.number().int().min(0).max(100).optional(), tookPart: z.literal(true).optional() }).strict();
+export type Seen = z.infer<typeof seenSchema>;
+
+/** What of it changes the mark. Never what a person tapped, and never the camera of someone whose camera can be off. */
+export function fromMeeting(mark: Mark, seen: Omit<Seen, "userId">, { cameraFree, inPerson }: { cameraFree: boolean; inPerson: boolean }): Partial<Mark> {
+  const state = mark.state === null && seen.state ? { state: seen.state, stateBy: "MEETING" as const } : {};
+  if (!isInClass({ ...mark, ...state })) return {};
+  const part = seen.tookPart && !mark.tookPart && mark.partBy === null ? { tookPart: true, partBy: "MEETING" as const } : {};
+  if (cameraFree || inPerson) return { ...state, ...part };
+  const share = seen.cameraShare !== undefined && seen.cameraShare !== mark.cameraShare ? { cameraShare: seen.cameraShare } : {};
+  const theirs = mark.cameraBy === "MEETING" || (mark.cameraBy === null && !mark.cameraOff);
+  const camera = theirs && seen.cameraOff !== undefined && (seen.cameraOff !== mark.cameraOff || mark.cameraBy === null) ? { cameraOff: seen.cameraOff, cameraExcused: null, cameraBy: "MEETING" as const } : {};
+  return { ...state, ...part, ...share, ...camera };
+}
+
+/** Without what the meeting said, for a name that turned out to be someone else's. */
+export const withoutMeeting = (mark: Mark): Partial<Mark> => ({
+  cameraShare: null,
+  ...(mark.stateBy === "MEETING" ? { state: null, stateBy: null } : {}),
+  ...(mark.cameraBy === "MEETING" ? { cameraOff: false, cameraExcused: null, cameraBy: null } : {}),
+  ...(mark.partBy === "MEETING" ? { tookPart: false, partBy: null } : {}),
+});
+
+/** "From the meeting: late, took part. Camera on 40% of the time." Null when it said nothing. */
+export function meetingInWords(mark: Mark, inPerson: boolean): string | null {
+  const parts = [mark.stateBy === "MEETING" && (mark.state === "LATE" ? "late" : "here"), !inPerson && mark.cameraBy === "MEETING" && mark.cameraOff && "camera off", mark.partBy === "MEETING" && mark.tookPart && "took part"].filter(Boolean);
+  const share = !inPerson && isInClass(mark) && mark.cameraShare !== null ? shareInWords(mark.cameraShare) : null;
+  return [parts.length > 0 && `From the meeting: ${parts.join(", ")}.`, share].filter(Boolean).join(" ") || null;
+}
+export const shareInWords = (share: number) => `Camera on ${share}% of the time.`;
 
 export type Needs = "mark" | "absence" | "camera";
 /** What's still open for one fellow before the class can be confirmed, or null. */
@@ -69,7 +111,7 @@ export function onePerWeek<T extends { week: number; sectionId: string; outcome:
 }
 
 /** What a fellow sees of one class. */
-export type OwnClass = { id: string; week: number; startsAt: Date; inPerson: boolean; /** Not marked until the class is confirmed. */ outcome: Outcome | null; /** They're excused, and the class isn't confirmed yet. */ excusedAhead: boolean; reason: string; ask: Mark["ask"] };
+export type OwnClass = { id: string; week: number; startsAt: Date; inPerson: boolean; /** Not marked until the class is confirmed. */ outcome: Outcome | null; /** They're excused, and the class isn't confirmed yet. */ excusedAhead: boolean; reason: string; ask: Mark["ask"]; /** Only once the class is confirmed. */ cameraShare: number | null };
 
 const DAY = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", weekday: "long", month: "long", day: "numeric" });
 /** "Friday, February 5", always New York time. */
@@ -127,6 +169,9 @@ export const changeSchema = z.discriminatedUnion("do", [
   /** Until the end of this class, until a week, or until null, which is the rest of the semester. `off` takes it away. */
   z.object({ do: z.literal("exception"), userId, kind: z.enum(["CAMERA", "SPEAKING"]), off: z.boolean(), untilWeek: z.number().int().min(1).max(99).nullable() }).strict(),
   z.object({ do: z.literal("answer"), userId, approve: z.boolean(), askedAt: z.iso.datetime() }).strict(),
+  /** From the page, while it follows the meeting. */
+  z.object({ do: z.literal("meeting"), people: z.array(seenSchema).min(1).max(200) }).strict(),
+  z.object({ do: z.literal("forget-meeting"), userId }).strict(),
   z.object({ do: z.literal("everyone-here") }).strict(),
   z.object({ do: z.literal("undo-here"), userIds: z.array(userId).max(200) }).strict(),
   z.object({ do: z.literal("in-person"), inPerson: z.boolean() }).strict(),
@@ -142,6 +187,7 @@ export type ClassSheet = {
   startsAt: string;
   section: { name: string; slug: string };
   inPerson: boolean;
+  rules: ClassRules;
   confirmed: { at: string; by: string | null } | null;
   /** The marks can start: the class is about to, or did. Until then only excuses can. */
   open: boolean;
@@ -156,24 +202,35 @@ export type ClassSheet = {
   lastWeek: number;
 };
 
+/** Taking a mark away leaves it to the meeting again. */
+export const byHand = { state: (state: AttendanceState | null) => ({ state, stateBy: state === null ? null : ("HAND" as const) }) };
+
 /** The class right after a tap, before the server answers. What needs the server to know more stays as it is until then. */
 export function withChange(sheet: ClassSheet, change: ClassChange): ClassSheet {
   const each = (update: (person: ClassPerson) => Partial<Mark> | null) => ({ ...sheet, people: sheet.people.map((person) => ({ ...person, mark: { ...person.mark, ...update(person) } })) });
   switch (change.do) {
     case "mark":
-      return each(({ userId }) => (userId === change.userId ? { state: change.state } : null));
+      return each(({ userId }) => (userId === change.userId ? byHand.state(change.state) : null));
     case "excuse":
       return each(({ userId, mark }) => (userId === change.userId ? { excused: change.excused, reason: change.excused ? (change.reason ?? mark.reason) : "" } : null));
     case "camera":
-      return each(({ userId, cameraFree }) => (userId === change.userId ? { cameraOff: change.off, cameraExcused: change.off && cameraFree ? true : null } : null));
+      return each(({ userId, cameraFree }) => (userId === change.userId ? { cameraOff: change.off, cameraExcused: change.off && cameraFree ? true : null, cameraBy: "HAND" } : null));
     case "camera-excuse":
-      return each(({ userId }) => (userId === change.userId ? { cameraExcused: change.excused } : null));
+      return each(({ userId }) => (userId === change.userId ? { cameraExcused: change.excused, cameraBy: "HAND" } : null));
     case "took-part":
-      return each(({ userId }) => (userId === change.userId ? { tookPart: change.tookPart } : null));
+      return each(({ userId }) => (userId === change.userId ? { tookPart: change.tookPart, partBy: "HAND" } : null));
     case "everyone-here":
-      return each(({ mark }) => (mark.state === null && !isExcusedAhead(mark) ? { state: "HERE" } : null));
+      return each(({ mark }) => (mark.state === null && !isExcusedAhead(mark) ? byHand.state("HERE") : null));
     case "undo-here":
-      return each(({ userId, mark }) => (change.userIds.includes(userId) && mark.state === "HERE" ? { state: null } : null));
+      return each(({ userId, mark }) => (change.userIds.includes(userId) && mark.state === "HERE" ? byHand.state(null) : null));
+    case "meeting":
+      if (sheet.confirmed) return sheet;
+      return each(({ userId, mark, cameraFree }) => {
+        const seen = change.people.find((one) => one.userId === userId);
+        return seen ? fromMeeting(mark, seen, { cameraFree, inPerson: sheet.inPerson }) : null;
+      });
+    case "forget-meeting":
+      return each(({ userId, mark }) => (userId === change.userId ? withoutMeeting(mark) : null));
     case "in-person":
       return { ...sheet, inPerson: change.inPerson };
     default:

@@ -8,12 +8,14 @@ import { Badge } from "@/components/ui/badge";
 import type { ClassInList } from "@/lib/attendance/service";
 import { currentWeek, formatClassTime } from "@/lib/homework/weeks";
 
+import { RulesCard, type RulesOfSection } from "./rules-card";
+
 type Named = { slug: string; name: string };
 
 const stateOf = ({ confirmed, marked, startsAt }: ClassInList, now: Date) => (confirmed ? "Confirmed" : startsAt > now ? "Coming up" : marked ? "Not confirmed yet" : "Not marked");
 
 /** Every class of one section, to mark it or to excuse someone ahead. */
-export function ClassListView({ sections, section, classes, now, madeUp = false }: { sections: Named[]; section: Named; classes: ClassInList[]; now: Date; /** There's a made-up class to try here. */ madeUp?: boolean }) {
+export function ClassListView({ sections, section, classes, rules, now, madeUp = false }: { sections: Named[]; section: Named; classes: ClassInList[]; rules: RulesOfSection; now: Date; /** There's a made-up class to try here. */ madeUp?: boolean }) {
   const current = currentWeek(classes, now);
   return (
     <div className="max-w-3xl">
@@ -47,6 +49,7 @@ export function ClassListView({ sections, section, classes, now, madeUp = false 
           ))}
         </ul>
       )}
+      <RulesCard key={rules.sectionId} rules={rules} />
       {madeUp && (
         <p className="mt-6">
           <Link href="/teaching/attendance/made-up" className="font-medium text-link underline underline-offset-4">
