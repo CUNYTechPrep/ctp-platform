@@ -13,20 +13,23 @@ import type { HomeworkPlace } from "../homework/access";
 import { kudoSentence, namedKudos, toClaims, type Claims, type Kudo } from "../homework/entry";
 import { progressOf } from "../homework/fellow";
 import { itemsOf, loadOut } from "../homework/out";
-import { dueAt } from "../homework/weeks";
+import { dueAt, dueOf } from "../homework/weeks";
 import { TRACK_LABELS, type TrackName } from "../permissions";
 import { runningTerm, SEMESTER_NAME, semesterName, semesterNow } from "../semesters";
+import { TEAM_BADGES } from "../team-badges/sets";
 import type { EntryFeedback } from "./evidence";
 import { feedbackOn } from "./feedback";
+import { isReady, sprintsOver } from "./ready";
 import { names, plain, type EntryWeek } from "./standing";
+import { countWeeks } from "./weeks";
 
 const placesOf = (now: Date) => ({ ...fellowPlaces(now), select: { ...fellowPlaces(now).select, cohortId: true } });
 
 export type SectionChoice = { id: string; name: string };
-export type Standings = { sections: SectionChoice[]; /** By account. Someone who isn't in a section, or was dropped, isn't in it. */ of: Map<string, { section: SectionChoice; place: HomeworkPlace; weeks: EntryWeek[]; last: number | null }> };
+export type Standings = { sections: SectionChoice[]; /** Whether any of these sections has sprints, so someone can be ready for the next level. */ sprints: boolean; /** By account. Someone who isn't in a section, or was dropped, isn't in it. */ of: Map<string, { section: SectionChoice; place: HomeworkPlace; weeks: EntryWeek[]; last: number | null; /** Ready to be looked at for the next level. False when nobody asked for it. */ ready: boolean }> };
 
-/** Where the fellows someone manages are with their entries this semester. */
-export async function loadStandings(db: Db, manager: Manager, now: Date, only?: string): Promise<Standings> {
+/** Where the fellows someone manages are with their entries this semester. `review` reads the rest of their homework too, to say who's ready for the next level. */
+export async function loadStandings(db: Db, manager: Manager, now: Date, review = false): Promise<Standings> {
   const all = await db.section.findMany({
     where: { semester: semesterNow(now) },
     orderBy: [{ track: "asc" }, { slug: "asc" }],
@@ -41,32 +44,41 @@ export async function loadStandings(db: Db, manager: Manager, now: Date, only?: 
   const found = await Promise.all(
     sections.map(async ({ id, name, slug, semesterId, track, cohortId, classSessions }) => {
       const place = { semesterId, track, sectionId: id };
-      const entries = { kind: "ENTRY" as const };
+      const wanted = review ? {} : { kind: "ENTRY" as const };
       const [out, members] = await Promise.all([
-        loadOut(db, place, now, entries),
-        db.sectionMember.findMany({ where: { sectionId: id, role: "FELLOW", userId: only ?? { not: null }, ...stillHere(cohortId) }, select: { userId: true, interviewPrep: true, user: { select: { status: true, cohortMemberships: placesOf(now) } } } }),
+        loadOut(db, place, now, wanted),
+        db.sectionMember.findMany({ where: { sectionId: id, role: "FELLOW", userId: { not: null }, ...stillHere(cohortId) }, select: { userId: true, interviewPrep: true, user: { select: { status: true, badges: { where: { kind: "LEVEL" }, select: { level: true, levelAt: true } }, cohortMemberships: placesOf(now) } } } }),
       ]);
       const mine = members.filter(({ user }) => user !== null && user.status !== "CLOSED" && managesFellow(manager, user.cohortMemberships, now));
-      const [items, submissions, excuses] = await Promise.all([
-        db.homeworkItem.findMany({ where: { ...itemsOf(place), id: { in: [...out.keys()] } }, orderBy: [{ week: "asc" }, { position: "asc" }], select: { id: true, week: true, interviewPrep: true } }),
-        db.submission.findMany({ where: { itemId: { in: [...out.keys()] }, userId: { in: mine.map(({ userId }) => userId!) } }, select: { itemId: true, userId: true, status: true, submittedAt: true } }),
-        db.excuseRequest.findMany({ where: { itemId: { in: [...out.keys()] }, userId: { in: mine.map(({ userId }) => userId!) } }, select: { itemId: true, userId: true, status: true } }),
+      const theirs = { userId: { in: mine.map(({ userId }) => userId!) } };
+      const items = await db.homeworkItem.findMany({
+        // As on their own page (loadWeeks): what's out here, and what someone who moved here brought along.
+        where: { AND: [itemsOf(place), wanted, { OR: [{ id: { in: [...out.keys()] } }, ...(review ? [{ submissions: { some: theirs } }] : [])] }] },
+        orderBy: [{ week: "asc" }, { position: "asc" }],
+        select: { id: true, week: true, kind: true, quiz: true, closings: { where: { sectionId: id }, select: { closedAt: true } }, opensAfterId: true, interviewPrep: true },
+      });
+      const about = { itemId: { in: items.map((item) => item.id) }, ...theirs };
+      const [submissions, excuses] = await Promise.all([
+        db.submission.findMany({ where: about, select: { itemId: true, userId: true, status: true, submittedAt: true } }),
+        db.excuseRequest.findMany({ where: about, select: { itemId: true, userId: true, status: true } }),
       ]);
+      const over = review ? sprintsOver(track, classSessions, now) : [];
       const key = ({ itemId, userId }: { itemId: string; userId: string | null }) => `${userId} ${itemId}`;
       const [work, asked] = [new Map(submissions.map((row) => [key(row), row])), new Map(excuses.map((row) => [key(row), row]))];
-      return mine.map(({ userId, interviewPrep }) => {
-        const weeks = items
-          .filter((item) => interviewPrep || !item.interviewPrep || work.get(key({ itemId: item.id, userId }))?.status === "SUBMITTED")
-          .map((item) => {
-            const due = dueAt(classSessions, item.week);
-            return { week: item.week, due, progress: progressOf({ submission: work.get(key({ itemId: item.id, userId })), excuse: asked.get(key({ itemId: item.id, userId })), due, now }) };
-          });
+      return mine.map(({ userId, interviewPrep, user }) => {
+        const workOn = (itemId: string) => work.get(key({ itemId, userId }));
+        const all = items
+          .filter((item) => (interviewPrep || !item.interviewPrep || workOn(item.id)?.status === "SUBMITTED") && (out.has(item.id) || workOn(item.id)) && (item.opensAfterId === null || workOn(item.opensAfterId)?.status === "SUBMITTED"))
+          .map((item) => ({ kind: item.kind, week: item.week, due: dueAt(classSessions, item.week), progress: progressOf({ submission: workOn(item.id), excuse: asked.get(key({ itemId: item.id, userId })), due: dueOf(item, classSessions), now }) }));
+        const weeks = all.filter(({ kind }) => kind === "ENTRY").map(({ week, due, progress }) => ({ week, due, progress }));
+        const [badge] = user!.badges;
+        const ready = review && isReady({ level: badge?.level ?? 1, levelAt: badge?.levelAt ?? null, over, weeks: countWeeks(all, now) });
         const last = weeks.filter(({ progress }) => progress === "turned-in" || progress === "turned-in-late").at(-1)?.week ?? null;
-        return [userId!, { section: { id, name }, place: { sectionId: id, sectionName: name, sectionSlug: slug, cohortId, semesterId, track }, weeks, last }] as const;
+        return [userId!, { section: { id, name }, place: { sectionId: id, sectionName: name, sectionSlug: slug, cohortId, semesterId, track }, weeks, last, ready }] as const;
       });
     }),
   );
-  return { sections: sections.map(({ id, name }) => ({ id, name })), of: new Map(found.flat().reverse()) };
+  return { sections: sections.map(({ id, name }) => ({ id, name })), sprints: sections.some(({ track }) => TEAM_BADGES[track]), of: new Map(found.flat().reverse()) };
 }
 
 export type FellowEntry = { submissionId: string; week: number; claims: Claims; /** What whoever decides about their level said about each part. */ feedback: EntryFeedback };
