@@ -17,14 +17,25 @@ export type SprintOver = { weeks: number[]; /** The class of its last week. A le
 
 /** The sprints that are over in a section: everything of their last week is due. The last one is over with its last class, when no class comes after it. */
 export function sprintsOver(track: TrackName, classes: ClassDate[], now: Date): SprintOver[] {
+  return sprintsWithDemo(track, classes).flatMap(({ weeks, demo, isLast }) => {
+    const over = dueAt(classes, weeks.at(-1)!) ?? (isLast ? demo : null);
+    return over && over <= now ? [{ weeks, demo }] : [];
+  });
+}
+
+function sprintsWithDemo(track: TrackName, classes: ClassDate[]) {
   const sprints = TEAM_BADGES[track]?.sprints;
   if (!sprints) return [];
   return Array.from({ length: sprints.count }, (_, at) => sprintWeeks(sprints, at + 1)).flatMap((weeks, at) => {
     const last = weeks.at(-1)!;
     const demo = classes.find(({ week }) => week === last)?.startsAt ?? dueAt(classes, last);
-    const over = dueAt(classes, last) ?? (at === sprints.count - 1 ? demo : null);
-    return demo && over && over <= now ? [{ weeks, demo }] : [];
+    return demo ? [{ weeks, demo, isLast: at === sprints.count - 1 }] : [];
   });
+}
+
+/** The sprints whose demo has happened, for the note after it. The last one can still have work that's due with the next class, so it may not be over yet. */
+export function demosDone(track: TrackName, classes: ClassDate[], now: Date): SprintOver[] {
+  return sprintsWithDemo(track, classes).filter(({ demo }) => demo <= now);
 }
 
 type Asked = { level: number; levelAt: Date | null; weeks: readonly WeekCount[]; over: readonly SprintOver[]; /** From the classes that are confirmed. One that isn't holds nobody back. */ outcomes?: readonly ClassOutcome[] };
