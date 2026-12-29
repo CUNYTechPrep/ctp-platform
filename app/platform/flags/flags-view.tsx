@@ -1,9 +1,11 @@
 import { Lock } from "lucide-react";
+import Link from "next/link";
 
 import { SampleBadge, WHY_NOT } from "@/components/ctp/dashboard-card";
 import { StackedDays } from "@/components/ctp/stacked-days";
 import { Badge } from "@/components/ui/badge";
 import type { FlagOverview, FlagSeen } from "@/lib/experiments/flag-overview";
+import { splitInWords } from "@/lib/experiments/flag-tests";
 import { rolloutInWords } from "@/lib/experiments/flag-rollout";
 import { count } from "@/lib/platform/feature";
 import type { FlagAccess } from "@/lib/platform/flag-access";
@@ -11,11 +13,12 @@ import type { FlagAccess } from "@/lib/platform/flag-access";
 import { AddFlag, FlagControls } from "./flag-controls";
 
 const WHEN = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+const DAY = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", month: "short", day: "numeric" });
 const PARTS = [{ id: "on", name: "Came out on" }, { id: "off", name: "Came out off" }];
 const MOVES = 5;
 
 function Flag({ flag, people, counts, allDays, mayChange }: { flag: FlagSeen; mayChange: boolean } & Omit<FlagOverview, "flags">) {
-  const { key, description, locked, waits, rollout, reaches, updatedAt, uses, moves } = flag;
+  const { key, description, locked, waits, version, test, rollout, reaches, updatedAt, uses, moves } = flag;
   const change = ({ from, to }: FlagSeen["moves"][number]) => `${rolloutInWords(from)} → ${rolloutInWords(to)}`;
   // Cloudflare's days are in UTC, and so are these.
   const days = allDays.map((day) => {
@@ -36,13 +39,14 @@ function Flag({ flag, people, counts, allDays, mayChange }: { flag: FlagSeen; ma
           </div>
           <p className="text-muted-foreground">{description}</p>
           {locked && !mayChange && <p className="mt-1 text-sm">Protected code uses this one, so only CTP&apos;s staff can change it.</p>}
-          {waits && <p className="mt-1 text-sm">It was on before it was locked, so it&apos;s off for everyone until {mayChange ? "you turn it on again" : "staff turn it on again"}.</p>}
+          {waits && <p className="mt-1 text-sm">It was on before it was locked, so it&apos;s off for everyone until {mayChange ? "you" : "staff"} {test ? "stop its test and " : ""}turn it on again.</p>}
         </div>
-        {mayChange && <FlagControls flag={{ key, rollout, updatedAt }} />}
+        {mayChange && <FlagControls flag={{ key, rollout, updatedAt, test }} />}
       </div>
       <dl className="flex flex-wrap gap-x-8 gap-y-3">
         {[
           ["Who gets it", rollout.enabled ? rolloutInWords(rollout) : "Nobody"],
+          ...(test ? [["A/B test", `${splitInWords(test.versions)}, until ${DAY.format(test.endsAt)}`]] : version ? [["Version", version]] : []),
           ["Reaches now", `${count(reaches)} of ${count(people)} people`],
           ["Last changed", WHEN.format(updatedAt)],
           ...(counts === "ok" || counts === "sample" ? [["Checked", `${count(checks)} times`]] : []),
@@ -53,6 +57,7 @@ function Flag({ flag, people, counts, allDays, mayChange }: { flag: FlagSeen; ma
           </div>
         ))}
       </dl>
+      {test && <p className="text-sm"><Link href="/platform/experiments" className="underline underline-offset-4">See what comes of the test</Link></p>}
       {counts === "off" || counts === "unavailable" ? <p className="text-muted-foreground">{WHY_NOT[counts]}</p> : checks === 0 ? <p className="text-muted-foreground">Nothing checked it in these days.</p> : <StackedDays parts={PARTS} days={days} markName="Rollout changed" />}
       {moves.length > 0 && (
         <div>

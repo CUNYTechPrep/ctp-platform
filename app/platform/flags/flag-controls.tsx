@@ -4,27 +4,30 @@ import { useRouter } from "next/navigation";
 import { useId, useState, type FormEvent } from "react";
 
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import type { FlagTest } from "@/lib/experiments/flag-tests";
 import { isForAll, rolloutInWords, type Rollout } from "@/lib/experiments/flag-rollout";
-import { ROLE_LABELS, ROLES, type Role } from "@/lib/roles";
+import { ROLES, type Role } from "@/lib/roles";
+
+import { StartTest, StopTest } from "./test-controls";
+import { WhoGetsIt } from "./who-gets-it";
 
 const NO_ANSWER = "The platform didn't answer, so look at the flag before you try again.";
 
 /** Null when it worked, and otherwise what went wrong. */
-async function send(method: "POST" | "PUT", body: object): Promise<string | null> {
-  const response = await fetch("/api/admin/flags", { method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) }).catch(() => null);
+export async function send(method: "POST" | "PUT", body: object, to = "/api/admin/flags"): Promise<string | null> {
+  const response = await fetch(to, { method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) }).catch(() => null);
   if (response?.ok) return null;
   const answer = (await response?.json().catch(() => null)) as { message?: string } | null;
   return answer?.message ?? NO_ANSWER;
 }
 
-const Problem = ({ children }: { children: string | null }) => (children ? <p role="alert" className="text-sm text-destructive">{children}</p> : null);
+export const Problem = ({ children }: { children: string | null }) => (children ? <p role="alert" className="text-sm text-destructive">{children}</p> : null);
 
 /** Off in one press, for when something breaks. Turning it on asks for whom, and asks again before it's for everyone. */
-export function FlagControls({ flag: { key, rollout, updatedAt } }: { flag: { key: string; rollout: Rollout; updatedAt: Date } }) {
+export function FlagControls({ flag: { key, rollout, updatedAt, test } }: { flag: { key: string; rollout: Rollout; updatedAt: Date; test: FlagTest | null } }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -43,7 +46,14 @@ export function FlagControls({ flag: { key, rollout, updatedAt } }: { flag: { ke
             <span className="sr-only"> {key}</span>
           </Button>
         )}
-        <ChangeRollout key={updatedAt.toISOString()} flag={key} rollout={rollout} seen={updatedAt.toISOString()} />
+        {test ? (
+          <StopTest flag={key} test={test} />
+        ) : (
+          <>
+            <ChangeRollout key={updatedAt.toISOString()} flag={key} rollout={rollout} seen={updatedAt.toISOString()} />
+            <StartTest key={`test-${updatedAt.toISOString()}`} flag={key} rollout={rollout} seen={updatedAt.toISOString()} />
+          </>
+        )}
       </div>
       <Problem>{problem}</Problem>
     </div>
@@ -51,7 +61,6 @@ export function FlagControls({ flag: { key, rollout, updatedAt } }: { flag: { ke
 }
 
 function ChangeRollout({ flag, rollout, seen }: { flag: string; rollout: Rollout; seen: string }) {
-  const id = useId();
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [percent, setPercent] = useState(String(rollout.percent || 10));
@@ -101,29 +110,7 @@ function ChangeRollout({ flag, rollout, seen }: { flag: string; rollout: Rollout
           </DialogHeader>
           {!asking && (
             <>
-              <div className="grid gap-2">
-                <Label htmlFor={`${id}-percent`}>Share of people, in percent</Label>
-                <div className="flex flex-wrap items-center gap-2">
-                  <Input id={`${id}-percent`} type="number" inputMode="numeric" min={1} max={100} step={1} required className="w-24" value={percent} onChange={(event) => setPercent(event.target.value)} disabled={busy} />
-                  {[10, 25, 50, 100].map((share) => (
-                    <Button key={share} type="button" variant="outline" size="sm" disabled={busy} onClick={() => setPercent(String(share))}>
-                      {share}%
-                    </Button>
-                  ))}
-                </div>
-              </div>
-              <fieldset className="grid gap-2" disabled={busy}>
-                <legend className="mb-1 text-sm font-medium">Only for these roles</legend>
-                <p className="text-sm text-muted-foreground">Leave them all empty for every role.</p>
-                <div className="grid grid-cols-2 gap-2">
-                  {ROLES.map((role) => (
-                    <Label key={role} className="flex items-center gap-2 font-normal">
-                      <Checkbox checked={roles.includes(role)} onCheckedChange={(checked) => setRoles(checked === true ? [...roles, role] : roles.filter((each) => each !== role))} />
-                      {ROLE_LABELS[role]}
-                    </Label>
-                  ))}
-                </div>
-              </fieldset>
+              <WhoGetsIt percent={percent} setPercent={setPercent} roles={roles} setRoles={setRoles} busy={busy} />
               {fits && <p className="text-sm">After this: <strong className="font-medium">{rolloutInWords(next)}</strong></p>}
             </>
           )}

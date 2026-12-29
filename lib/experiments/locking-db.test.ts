@@ -4,9 +4,10 @@ import "dotenv/config";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 
 import { createNodeClient } from "../db-node";
-import { addFlag, changeFlag } from "./flag-changes";
+import { addFlag, changeFlag, startTest, stopTest } from "./flag-changes";
 import { loadFlags } from "./flag-overview";
-import { isFlagEnabled } from "./flags";
+import { TEST_METRICS } from "./flag-tests";
+import { flagVersion, isFlagEnabled } from "./flags";
 import { LOCKED_FLAGS } from "./locked-flags";
 
 const { KEY, NEW } = vi.hoisted(() => {
@@ -27,6 +28,7 @@ beforeAll(async () => {
 afterAll(async () => {
   await db.auditLog.deleteMany({ where: { targetType: "feature_flag", targetId: { in: [KEY, NEW] } } });
   await db.featureFlag.deleteMany({ where: { key: { in: [KEY, NEW] } } });
+  await db.experimentAssignment.deleteMany({ where: { unitId: actorId } });
   await db.user.deleteMany({ where: { id: actorId } });
   await db.$disconnect();
 });
@@ -61,4 +63,21 @@ it("forgets that when someone changes it while it isn't locked", async () => {
 it("starts off when staff add it, and then goes by what they set", async () => {
   expect(await addFlag(db, { actorId, all: true }, { key: NEW, description: "A test" })).toEqual({ ok: true });
   expect(await db.featureFlag.findUnique({ where: { key: NEW }, select: { enabled: true, setWhileLocked: true } })).toEqual({ enabled: false, setWhileLocked: true });
+});
+
+it("is off with a test that was open when it got locked, until staff stop the test and turn it on", async () => {
+  await db.featureFlag.deleteMany({ where: { key: KEY } });
+  await addFlag(db, { actorId, all: false }, { key: KEY, description: "A test" }, NOT_YET);
+  const seen = (await shown()).updatedAt.toISOString();
+  expect(await startTest(db, { actorId, all: false }, { key: KEY, versions: [{ key: "one", weight: 50 }, { key: "two", weight: 50 }], metric: TEST_METRICS[0]!, expects: "It changes something", days: 14, percent: 100, roles: [], seen }, NOT_YET)).toEqual({ ok: true });
+  const who = { personId: actorId, roles: ["STAFF" as const] };
+  expect(await flagVersion(db, KEY, who)).toBe("off");
+  // Nobody is counted in it either.
+  expect(await db.experimentAssignment.count({ where: { unitId: actorId } })).toBe(0);
+  const { test } = await shown();
+  expect(await shown()).toMatchObject({ waits: true, reaches: 0, rollout: { enabled: false } });
+  expect(await stopTest(db, { actorId, all: true }, { key: KEY, test: test!.id, pick: "two" })).toEqual({ ok: true });
+  expect(await flagVersion(db, KEY, who)).toBe("off");
+  expect(await rollOut(true, LOCKED_FLAGS)).toEqual({ ok: true });
+  expect(await flagVersion(db, KEY, who)).toBe("two");
 });

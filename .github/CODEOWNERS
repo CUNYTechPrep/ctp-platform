@@ -182,8 +182,11 @@
 #   open: *
 /lib/experiments/flag-changes.*   @shiftyp
 /lib/experiments/flags.*          @shiftyp
-#   open: isFlagEnabled flagAppliesTo
+#   open: isFlagEnabled flagVersion flagAppliesTo
+/lib/experiments/flag-tests.*     @shiftyp
+#   open: *
 /lib/experiments/flag-overview.*  @shiftyp
+/lib/experiments/results.*        @shiftyp
 /lib/experiments/assign.*         @shiftyp
 #   open: *
 /lib/experiments/bucket.*         @shiftyp

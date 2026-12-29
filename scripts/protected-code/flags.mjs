@@ -7,11 +7,11 @@ import { resolver } from "./program.mjs";
 const FLAGS = "lib/experiments/flags.ts";
 const ASSIGN = "lib/experiments/assign.ts";
 /** What reads the tables, and what a protected file may import without going by a flag. Ryan owns each one. */
-export const FLAG_FILES = [FLAGS, ASSIGN, "lib/experiments/flag-changes.ts", "lib/experiments/flag-overview.ts"];
-/** They have the settings of every flag, for the page that shows them. */
-const READERS = new Set(["lib/experiments/flag-overview.ts"]);
-const SHOWS = /^app\/platform\/flags\//;
-const ASKS = new Set(["isFlagEnabled", "flagAppliesTo"]);
+export const FLAG_FILES = [FLAGS, ASSIGN, "lib/experiments/flag-changes.ts", "lib/experiments/flag-overview.ts", "lib/experiments/results.ts"];
+/** They have the settings of every flag, for the pages that show them. */
+const READERS = new Set(["lib/experiments/flag-overview.ts", "lib/experiments/results.ts"]);
+const SHOWS = /^app\/platform\/(flags|experiments)\//;
+const ASKS = new Set(["isFlagEnabled", "flagVersion", "flagAppliesTo"]);
 const TABLES = /^(featureFlag|flagTest)$|\b(feature_flags|flag_tests)\b/;
 /** They load a file by an address that they make up: the code runner, in the browser. */
 export const LOADS_BY_ADDRESS = ["lib/runner/frame/worker-python.ts", "lib/runner/frame/worker-typescript.ts"];

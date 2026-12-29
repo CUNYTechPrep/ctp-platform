@@ -11,6 +11,7 @@ import { LIMIT_NAMES } from "../ai/limit-names";
 import { badgeWord } from "../badges/badges";
 import { daysInWords } from "../cohorts/cohorts";
 import { FLAG_KEY, rolloutInWords } from "../experiments/flag-rollout";
+import { splitInWords, versionsSchema } from "../experiments/flag-tests";
 import { formatClassTime } from "../homework/weeks";
 import { isPermission, PERMISSIONS, STAFF_ROLE_LABELS, STAFF_ROLES, TRACK_LABELS, TRACKS } from "../permissions";
 import { isRole, ROLE_LABELS } from "../roles";
@@ -282,6 +283,8 @@ const WORDS: Record<string, Words> = {
   "flag.added": { say: did("added the feature flag") },
   "flag.rolled_out": { say: did("changed who gets the feature flag"), details: ({ fields }) => beforeAfter(flagState(fields.from), flagState(fields.to)) },
   "flag.turned_off": { say: did("turned off the feature flag"), details: ({ fields }) => detail("Before", flagState(fields.from)) },
+  "flag.test_started": { say: did("started an A/B test of the feature flag"), details: ({ fields }) => [...detail("Versions", versionsSchema.safeParse(fields.versions).data ? splitInWords(versionsSchema.parse(fields.versions)) : null), ...detail("Judged by", textIn(fields, "metric"))] },
+  "flag.test_stopped": { say: did("stopped the A/B test of the feature flag"), details: ({ fields }) => detail("Everyone gets", textIn(fields, "picked")) },
   "homework.solution_imported": { say: did("changed the solution or the right answers for"), details: imported, nobody: "The homework import" },
   "homework.imported": { say: did("saved a draft of"), details: imported, nobody: "The homework import" },
   "homework.published": { say: did("published"), details: (about) => [...version(about), ...several("Only in", about.names.sections, textsIn(about.fields, "sections"))], nobody: "The platform or someone whose account is gone" },

@@ -174,6 +174,7 @@ it("has the same sample numbers each time for the same days", () => {
 
 it("keeps /platform/flags for the feature flags", () => {
   expect(FEATURES.map(({ slug }) => slug)).not.toContain("flags");
+  expect(FEATURES.map(({ slug }) => slug)).not.toContain("experiments");
 });
 
 describe("the way to Cloudflare's logs", () => {

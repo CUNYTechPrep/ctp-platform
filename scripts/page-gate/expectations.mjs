@@ -374,6 +374,9 @@ export const PAGES = {
   "/platform/flags": {
     variants: [{ name: "feature flags", path: "/platform/flags", matrix: ["desktop-dark", "mobile-light"], expect: PLATFORM_DASHBOARD }],
   },
+  "/platform/experiments": {
+    variants: [{ name: "experiments", path: "/platform/experiments", matrix: ["desktop-dark", "mobile-light"], expect: PLATFORM_DASHBOARD }],
+  },
   "/platform/[feature]": {
     variants: [
       { name: "a feature's view", path: "/platform/profiles", matrix: ["desktop-light", "mobile-dark"], expect: PLATFORM_DASHBOARD },
@@ -518,13 +521,13 @@ export const APIS = [
     path: "/api/admin/people/take-off-staff",
     expect: { "signed-out": status(401), fellow: status(403), partner: status(403), staff: status(422) },
   },
-  // The gate sends no body, so no flag changes.
-  ...["POST", "PUT"].map((method) => ({
-    route: "/api/admin/flags",
+  // The gate sends no body, so no flag changes and no test starts.
+  ...["/api/admin/flags", "/api/admin/flags/tests"].flatMap((route) => ["POST", "PUT"].map((method) => ({
+    route,
     method,
-    path: "/api/admin/flags",
+    path: route,
     expect: { "signed-out": status(401), fellow: status(422), partner: status(403), staff: status(422) },
-  })),
+  }))),
   // The gate sends no body, so no cohort changes.
   {
     route: "/api/admin/cohorts",
