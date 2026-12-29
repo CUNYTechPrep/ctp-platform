@@ -61,6 +61,14 @@ function checkPython(harness: PythonHarness, unit: Unit, source: string): string
   return errors;
 }
 
+/** Python with nothing in it yet but the harness, and the folder it starts in. */
+async function startPython(packageCacheDir: string) {
+  const pyodide = await loadPyodide({ packageCacheDir });
+  const harnessFile = new URL("../../lib/runner/frame/harness.py", import.meta.url);
+  const harness = (pyodide.runPython(readFileSync(harnessFile, "utf8")) as (emit: () => void) => PythonHarness)(() => {});
+  return { pyodide, harness, home: JSON.stringify(pyodide.runPython("import os; os.getcwd()")) };
+}
+
 /** Problems with the solutions, by folder. Empty when every solution passes every test. */
 export async function checkSolutions(folders: { disk: ProblemFolder; problem: ParsedProblem }[]): Promise<Record<string, string[]>> {
   const code = folders.map(({ disk, problem }) => ({ folder: disk.folder, units: unitsOf(problem), packages: problem.packages, data: problem.data })).filter(({ units, packages }) => units.length > 0 || packages.length > 0);
@@ -70,11 +78,8 @@ export async function checkSolutions(folders: { disk: ProblemFolder; problem: Pa
   // Packages come from Pyodide's own address, and it checks each one against its lock file.
   const packageCacheDir = fileURLToPath(new URL("../../node_modules/.cache/pyodide", import.meta.url));
   mkdirSync(packageCacheDir, { recursive: true });
-  const pyodide = await loadPyodide({ packageCacheDir });
-  const known = new Set(Object.keys(pyodide.lockfile.packages));
-  const home = JSON.stringify(pyodide.runPython("import os; os.getcwd()"));
-  const harnessFile = new URL("../../lib/runner/frame/harness.py", import.meta.url);
-  const harness = (pyodide.runPython(readFileSync(harnessFile, "utf8")) as (emit: () => void) => PythonHarness)(() => {});
+  let started = await startPython(packageCacheDir);
+  const known = new Set(Object.keys(started.pyodide.lockfile.packages));
 
   for (const { folder, units, packages, data } of code) {
     const errors: string[] = [];
@@ -84,6 +89,9 @@ export async function checkSolutions(folders: { disk: ProblemFolder; problem: Pa
       out[folder] = missing.map((name) => `Pyodide has no package called ${name}, so it can't run in a browser.`);
       continue;
     }
+    // The next problem starts without the packages of this one, so its own list has to be complete.
+    if (Object.keys(started.pyodide.loadedPackages).length > 0) started = await startPython(packageCacheDir);
+    const { pyodide, harness, home } = started;
     if (packages.length > 0 && units.length > 0) {
       await pyodide.loadPackage(packages, { messageCallback: () => {}, errorCallback: () => {} });
       const failed = packages.filter((name) => !(name in pyodide.loadedPackages));
