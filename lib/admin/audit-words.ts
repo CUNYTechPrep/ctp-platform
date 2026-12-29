@@ -233,7 +233,7 @@ const cohortAs = (fields: Fields, name: string) => {
   return textIn(saved, "name") && `${textIn(saved, "name")}, ${when}`;
 };
 
-const evidence = ({ fields }: About) => [...detail("Part", DIMENSIONS.find(({ id }) => id === textIn(fields, "part"))?.name), ...detail("Week", numberIn(fields, "week")?.toString())];
+const evidence = ({ fields }: About) => [...detail("Part", DIMENSIONS.find(({ id }) => id === textIn(fields, "part"))?.name), ...detail("Week", numberIn(fields, "week")?.toString()), ...detail("Level", textIn(fields, "level"))];
 const LIMITS = "the classroom router's limits";
 const SCRIPT = "The sections script";
 /** A flag's rollout from an entry, in words. */
