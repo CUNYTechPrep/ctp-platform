@@ -9,7 +9,7 @@ import { nextUpdate } from "../homework/drafts";
 import { fromNewYorkClock, toNewYorkClock } from "../homework/weeks";
 import { NO_NAME } from "../profiles/name";
 import { loadDates, lockSection, onTheList, pitchesHere, pitchItemOf } from "./on-the-list";
-import { MAX_CHOICES, PREP, type ListChange, type ListLine, type ProjectsPage } from "./rules";
+import { isOpen, MAX_CHOICES, PREP, type ListChange, type ListLine, type ProjectsPage } from "./rules";
 
 /** Null for someone who doesn't look after this section. */
 export async function loadProjects(db: Db, viewer: HomeworkViewer, section: ReviewSection, now: Date): Promise<ProjectsPage | null> {
@@ -34,6 +34,7 @@ export async function loadProjects(db: Db, viewer: HomeworkViewer, section: Revi
     dates: {
       pitches: dates.pitches?.toISOString() ?? null,
       votes: dates.votes?.toISOString() ?? null,
+      open: { pitches: isOpen(dates.pitches, now), votes: isOpen(dates.votes, now) },
       set,
       clocks: { pitches: dates.pitches ? toNewYorkClock(dates.pitches) : "", votes: dates.votes ? toNewYorkClock(dates.votes) : "" },
     },

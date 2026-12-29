@@ -10,7 +10,7 @@ export function dueAt(classes: ClassDate[], week: number): Date | null {
 }
 
 /** What dueOf() needs of an item, for one section. */
-export const datesIn = (sectionId: string) => ({ closings: { where: { sectionId }, select: { closedAt: true } }, projectDates: { where: { sectionId }, select: { votesDueAt: true } } }) as const;
+export const datesIn = (sectionId: string) => ({ closings: { where: { sectionId }, select: { closedAt: true } }, projectDates: { where: { sectionId }, select: { pitchesDueAt: true, votesDueAt: true } } }) as const;
 
 /**
  * When one item is due in a section. A quiz has no date: it's over when an instructor closes it there. Project pitches

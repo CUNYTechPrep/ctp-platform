@@ -4,7 +4,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { PageHeader } from "@/components/ctp/page-header";
-import { WeekItems, weekSummary } from "@/components/homework/week-list";
+import { HowItSaves, WeekItems, weekSummary } from "@/components/homework/week-list";
 import { loadWeeks } from "@/lib/homework/fellow";
 import { firstOf, withHomeworkReader, type Search } from "@/lib/homework/page-access";
 import { weekParam } from "@/lib/homework/weeks";
@@ -32,9 +32,7 @@ export default async function HomeworkWeekPage({ params, searchParams }: Props) 
         <ArrowLeft className="size-4" aria-hidden="true" /> All homework
       </Link>
       <PageHeader title={`Week ${week.week}`} description={weekSummary(week, canWork)} />
-      <p className="mb-6 max-w-prose">
-        For the interview problems, part of the code is already there and you write the rest, in TypeScript or Python, whichever you like. Your work saves as you go.
-      </p>
+      <HowItSaves items={week.items} />
       <WeekItems week={week} showProgress={canWork} inSection={inSection} />
     </div>
   );

@@ -16,14 +16,18 @@ import { PitchForm } from "./pitch-form";
 import { PitchList, PitchText } from "./pitch-text";
 import { VoteForm, type Option, type VoteRefused } from "./vote-form";
 
-const NO_ANSWER = "The platform can't be reached right now, so we can't tell if that was saved. Try again in a moment.";
+const NO_ANSWER = "The platform isn't answering, so this may not be saved. What you wrote is still here. Try again in a moment.";
+/** So bad wifi doesn't lock the form. */
+const WAIT_MS = 15_000;
 const TRY_AGAIN = "That didn't work. Try again in a moment.";
 
+/** Null when there's no telling whether it arrived. */
 async function post(url: string, body: object): Promise<{ ok: boolean; page?: PitchPage; message?: string; field?: string } | null> {
-  const response = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }).catch(() => null);
+  const response = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(WAIT_MS) }).catch(() => null);
   if (!response) return null;
-  const answer = (await response.json().catch(() => ({}))) as { page?: PitchPage; message?: string; field?: string };
-  return { ...answer, ok: response.ok };
+  // The time can also run out halfway through the answer.
+  const answer = (await response.json().catch(() => null)) as { page?: PitchPage; message?: string; field?: string } | null;
+  return answer || !response.ok ? { ...answer, ok: response.ok } : null;
 }
 
 const until = ({ until: at, open }: PitchPage["votes"], what: string) => (at === null ? `${what} close when your next class starts. It has no date yet.` : `${what} ${open ? "close" : "closed"} ${formatClassTime(new Date(at))}.`);
@@ -35,16 +39,25 @@ const Said = ({ children }: { children: string | null }) => (
   </p>
 );
 
+const Elsewhere = ({ what }: { what: "pitch" | "vote" }) => <p role="status" className="text-sm">You changed your {what} in another tab or on another device. Reload the page to see the newest.</p>;
+
+/**
+ * What this page knows of the part that a save wasn't about. A newer one from another tab isn't in its form, so it stays out of the
+ * page: the next save would go over it otherwise. With the same date the server's is right, because a withdrawal can empty parts of a vote.
+ */
+const keep = <Part extends { updatedAt: string } | null>(mine: Part, server: Part): Part => (mine?.updatedAt === server?.updatedAt ? server : mine);
+const isNewer = (server: { updatedAt: string } | null, mine: { updatedAt: string } | null) => (server?.updatedAt ?? "") > (mine?.updatedAt ?? "");
+
 /** The whole of a PITCH item: pitch, read what others pitched, and vote. */
 export function PitchAndVote({ itemId, userId, first, excuse, looking = false }: { itemId: string; userId: string; first: PitchPage; excuse: Excuse | null; /** A TA or an instructor, who has nothing of their own here. */ looking?: boolean }) {
   const router = useRouter();
-  const [page, setPage] = useState(first);
+  const [page, setPage] = useState<PitchPage & { /** The part that another tab saved since. */ elsewhere?: "pitch" | "vote" | null }>(first);
   /** A new form after a withdrawal. A save keeps the one they're in. */
   const [round, setRound] = useState(0);
   const [said, setSaid] = useState<{ about: "pitch" | "vote"; text: string } | null>(null);
   const [notWithdrawn, setNotWithdrawn] = useState<string | null>(null);
   const [writing, setWriting] = useState(first.own !== null || first.start !== null);
-  const { pitches, votes, own, vote, others, lines, prepAbout, start } = page;
+  const { pitches, votes, own, vote, others, lines, prepAbout, start, elsewhere } = page;
   const api = `/api/homework/items/${encodeURIComponent(itemId)}`;
   const options: Option[] = [...others.map(({ id, title, by }) => ({ key: `pitch:${id}` as const, name: `${title}, by ${by}` })), ...lines.map(({ id, title }) => ({ key: `choice:${id}` as const, name: title })), { key: PREP.key, name: PREP.title }];
   const nameOf = (key: Picked | null) => options.find((option) => option.key === key)?.name ?? "Something that isn't on the list anymore";
@@ -54,14 +67,17 @@ export function PitchAndVote({ itemId, userId, first, excuse, looking = false }:
     setSaid(null);
     const answer = await post(`${api}/${what}`, { ...body, openedBy: userId });
     if (!answer) return { message: NO_ANSWER };
-    if (answer.ok && answer.page) {
-      setPage(answer.page);
+    const { page: next } = answer;
+    if (answer.ok && next) {
+      // By what the page knows when the answer comes, because the other form can be saved meanwhile.
+      if (what === "pitch") setPage((now) => ({ ...next, vote: keep(now.vote, next.vote), elsewhere: isNewer(next.vote, now.vote) ? "vote" : null }));
+      else setPage((now) => ({ ...next, own: keep(now.own, next.own), start: now.start, elsewhere: isNewer(next.own, now.own) ? "pitch" : null }));
       setSaid({ about: what, text: done });
       router.refresh();
       return null;
     }
     // Their own pitch and vote stay as this page knows them. Otherwise the next save would go over what another tab saved.
-    if (answer.page) setPage({ ...answer.page, own, vote, start });
+    if (next) setPage((now) => ({ ...next, own: now.own, vote: now.vote, start: now.start }));
     return { message: answer.message ?? TRY_AGAIN, field: answer.field };
   }
   const savePitch = async (pitch: PitchInput) => (await send("pitch", { expected: own?.updatedAt ?? null, pitch }, "Your pitch is saved."))?.message ?? null;
@@ -100,7 +116,7 @@ export function PitchAndVote({ itemId, userId, first, excuse, looking = false }:
             </span>
           </p>
         )}
-        {!looking && !turnedIn && !votes.open && <p>Pitches and votes are closed, and you have neither. Talk to your TA or instructor.</p>}
+        {!looking && !turnedIn && !votes.open && <p>Pitches and votes are closed, and you have neither.{!excuse && " Talk to your TA or instructor."}</p>}
       </section>
 
       {!looking && (own || pitches.open || pitchedWhenOpened) && (
@@ -120,6 +136,7 @@ export function PitchAndVote({ itemId, userId, first, excuse, looking = false }:
                 </Button>
               )}
               <Said>{said?.about === "pitch" ? said.text : null}</Said>
+              {elsewhere === "pitch" && <Elsewhere what="pitch" />}
               {own && pitches.open && (
                 <div className="grid justify-items-start gap-2">
                   <AskFirst
@@ -143,7 +160,7 @@ export function PitchAndVote({ itemId, userId, first, excuse, looking = false }:
           ) : (
             own && (
               <div className="grid gap-3 rounded-lg border border-border bg-card p-4">
-                <h3 className="break-words font-medium">{own.title}</h3>
+                <h3 className="wrap-anywhere font-medium">{own.title}</h3>
                 <PitchText {...own} />
               </div>
             )
@@ -165,8 +182,8 @@ export function PitchAndVote({ itemId, userId, first, excuse, looking = false }:
           <ul className="divide-y divide-border rounded-lg border border-border bg-card">
             {[...lines, { ...PREP, id: PREP.key, about: prepAbout }].map(({ id, title, about }) => (
               <li key={id} className="min-w-0 p-4">
-                <p className="break-words font-medium">{title}</p>
-                {about && <p className="whitespace-pre-line break-words text-sm">{about}</p>}
+                <p className="wrap-anywhere font-medium">{title}</p>
+                {about && <p className="whitespace-pre-line wrap-anywhere text-sm">{about}</p>}
               </li>
             ))}
           </ul>
@@ -183,9 +200,10 @@ export function PitchAndVote({ itemId, userId, first, excuse, looking = false }:
             <>
               <VoteForm vote={vote} options={options} hasPitch={own !== null} closed={!votes.open} onSave={saveVote} />
               <Said>{said?.about === "vote" ? said.text : null}</Said>
+              {elsewhere === "vote" && <Elsewhere what="vote" />}
             </>
           ) : vote && (
-            <dl className="grid gap-3 text-sm [&_dd]:break-words [&_dt]:font-medium">
+            <dl className="grid gap-3 text-sm [&_dd]:wrap-anywhere [&_dt]:font-medium">
               <div>
                 <dt>{own ? "Your backup" : "Your first choice"}</dt>
                 <dd>{nameOf(vote.first)}</dd>
@@ -223,7 +241,7 @@ export function PitchAndVote({ itemId, userId, first, excuse, looking = false }:
         </section>
       )}
 
-      {!looking && !turnedIn && <ExcuseBox excuse={excuse} onAsk={askExcuse} />}
+      {!looking && !turnedIn && <ExcuseBox excuse={excuse} closed={!votes.open} onAsk={askExcuse} />}
     </div>
   );
 }
