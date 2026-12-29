@@ -7,6 +7,7 @@ import { readEventCounts, type EventCount } from "@/lib/observability/read-event
 import { readProblemCounts, type ProblemCount, type ProblemCounts } from "@/lib/observability/read-problems";
 import { sampleCounts, sampleProblems } from "@/lib/observability/sample";
 import type { DashboardDays } from "./days";
+import { keep } from "./keep";
 
 /** Cloudflare isn't connected, or doesn't answer. The card says so in its place. */
 export class CantRead extends Error {
@@ -44,12 +45,13 @@ export const mayMakeUp = (env: RuntimeEnv) => stringVar(env, "WORKER_NAME") === 
 
 export function openSources(db: Db, env: RuntimeEnv, days: DashboardDays, now: Date, fetcher: typeof fetch = fetch): Sources {
   const orSample = <Value extends { state: string }>(value: Value, sample: () => Value) => (value.state === "off" && mayMakeUp(env) ? sample() : value);
+  const worker = stringVar(env, "WORKER_NAME") ?? "";
   return {
     db,
     days,
     now,
-    counts: once(async () => orSample(await readCounts(env, days, fetcher), () => sampleCounts(daysUntil(days, now)))),
-    problems: once(async () => orSample(await readProblemCounts(env, now, fetcher), sampleProblems)),
+    counts: once(async () => orSample(await keep(`counts ${worker} ${days}`, () => readCounts(env, days, fetcher)), () => sampleCounts(daysUntil(days, now)))),
+    problems: once(async () => orSample(await keep(`problems ${worker}`, () => readProblemCounts(env, now, fetcher)), sampleProblems)),
     events: once(() => readEventCounts(db, days, now)),
   };
 }
