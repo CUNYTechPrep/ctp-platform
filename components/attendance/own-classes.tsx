@@ -4,7 +4,7 @@ import { AskAboutClass } from "./ask-about-class";
 
 /** A fellow's own classes that were, the newest first, and the ones they're already excused from. */
 export function OwnClasses({ classes, userId, now }: { classes: OwnClass[]; userId: string; now: Date }) {
-  const shown = classes.filter(({ startsAt, excusedAhead }) => startsAt <= now || excusedAhead).reverse();
+  const shown = classes.filter(({ startsAt, excusedAhead, outcome, ask }) => startsAt <= now || excusedAhead || outcome !== null || ask !== null).reverse();
   if (shown.length === 0) return <p className="text-muted-foreground">Your first class hasn&apos;t started yet.</p>;
   return (
     <ul className="divide-y divide-border">
