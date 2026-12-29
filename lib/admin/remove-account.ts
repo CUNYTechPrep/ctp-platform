@@ -92,6 +92,10 @@ async function close(tx: Tx, { actorId, userId, off, now, note }: { actorId: str
   await tx.standupNote.deleteMany({ where: { userId } });
   // What they wrote down about a teammate stays, without who wrote it.
   await tx.standupNote.updateMany({ where: { writtenById: userId }, data: { writtenById: null } });
+  // The same for their team's sprints.
+  await tx.teamSprint.updateMany({ where: { plannedById: userId }, data: { plannedById: null } });
+  await tx.teamSprint.updateMany({ where: { retroById: userId }, data: { retroById: null } });
+  await tx.teamSprint.updateMany({ where: { closedById: userId }, data: { closedById: null } });
   await tx.routerKey.updateMany({ where: { userId }, data: { name: null } });
   await endOwners(tx, actorId, { userId: { in: [userId] } });
   await endPartnerCohorts(tx, actorId, [userId]);
