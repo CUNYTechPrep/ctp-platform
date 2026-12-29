@@ -172,7 +172,7 @@ describe("a staff member's backend that's full", () => {
   it("stops before its owner leaves, or they stay", async () => {
     const to = madeUp();
     await set(to);
-    const routers = { router: null, scopes: null, backends: router, readUse: async () => ({ state: "off" }) as const, now: new Date() };
+    const routers = { router: null, scopes: null, backends: router as typeof router | null, readUse: async () => ({ state: "off" }) as const, now: new Date() };
     const leave = async () => {
       const asked = { actorId: people.admin!, userId: people.sam!, from: ["STAFF" as const], to: ["MENTOR" as const], note: "Left the program" };
       const look = await takeOffStaff(db, routers, { ...asked, seen: null }, to.fetcher);
@@ -190,6 +190,12 @@ describe("a staff member's backend that's full", () => {
     expect(await remove()).toMatchObject({ ok: false, status: 502, message: expect.stringContaining("still open") });
     expect(await db.backendOwner.count({ where: { backend: OWN } })).toBe(1);
     to.state.refuses = false;
+    // Nor does one that isn't connected anymore.
+    routers.backends = null;
+    expect(await leave()).toMatchObject({ ok: false, status: 502, message: expect.stringContaining("still on staff") });
+    expect(await db.backendOwner.count({ where: { backend: OWN } })).toBe(1);
+    expect(to.own().failover_allowed).toBe(true);
+    routers.backends = router;
     expect(await leave()).toMatchObject({ ok: true, saved: true });
     expect(to.own().failover_allowed).toBe(false);
     expect(await db.backendOwner.count({ where: { backend: OWN } })).toBe(0);
