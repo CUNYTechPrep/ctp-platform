@@ -64,5 +64,31 @@ const asks = (first: number): Story["play"] => async ({ canvasElement }) => {
 /** It asks when the page loads, and then once a day. */
 export const OnceADay: Story = { play: asks(1) };
 
+/** After a request that failed, it asks again a few minutes later, and not only the next day. */
+export const AgainSoonAfterAFailure: Story = {
+  play: async ({ canvasElement }) => {
+    const real = Date.now;
+    const at = (minutes: number) => (Date.now = () => real.call(Date) + minutes * 60_000);
+    const nextPage = () => userEvent.click(within(canvasElement).getByRole("button", { name: "Next page" }));
+    session.spy.mockImplementation(async () => jsonResponse(null, 503));
+    try {
+      at(25 * 60);
+      await nextPage();
+      await expect(session.spy).toHaveBeenCalledTimes(2);
+      await nextPage();
+      await expect(session.spy).toHaveBeenCalledTimes(2);
+      session.spy.mockImplementation(async () => jsonResponse(null));
+      at(25 * 60 + 6);
+      await nextPage();
+      await expect(session.spy).toHaveBeenCalledTimes(3);
+      at(25 * 60 + 12);
+      await nextPage();
+      await expect(session.spy).toHaveBeenCalledTimes(3);
+    } finally {
+      Date.now = real;
+    }
+  },
+};
+
 /** Someone who signed in today isn't asked for until a day later. */
 export const NotOnTheFirstDay: Story = { args: { renews: false }, play: asks(0) };
