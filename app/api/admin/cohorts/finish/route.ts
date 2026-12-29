@@ -1,4 +1,5 @@
 import { withPermission } from "@/lib/admin/staff-request";
+import { endPartnerKeys } from "@/lib/ai/end-partner-keys";
 import { readCodeUse } from "@/lib/ai/classroom-router-usage";
 import { routerWith } from "@/lib/ai/create-router-key";
 import { forgetRouter } from "@/lib/ai/router-answer";
@@ -17,6 +18,8 @@ export async function POST(request: Request) {
     if (!parsed.success) return wrong(parsed.error);
     const env = await readRuntimeEnv();
     const result = await finishCohort(db, { router: routerWith(env, "CLASSROOM_ROUTER_PAUSE_TOKEN"), readUse: () => readCodeUse(env) }, { actorId, now: new Date(), ...parsed.data });
+    // The partners aren't on its teams' projects anymore.
+    if (result.ok) await endPartnerKeys(db, actorId);
     // Some keys can be paused, also when it stopped halfway.
     forgetRouter();
     return cohortAnswer(result);

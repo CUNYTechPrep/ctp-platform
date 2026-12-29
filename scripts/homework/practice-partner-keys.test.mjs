@@ -35,13 +35,13 @@ beforeAll(async () => {
   await db.teamPartner.create({ data: { teamId, userId: pat, cohortId } });
 });
 beforeEach(async () => {
-  await db.backendKey.deleteMany({ where: { userId: { in: [ana, ben] } } });
+  await db.backendKey.deleteMany({ where: { OR: [{ userId: { in: [ana, ben] } }, { teamId }] } });
   await db.teamMember.updateMany({ where: { teamId }, data: { leftAt: null } });
 });
 afterAll(async () => {
   await router?.close();
   rmSync(folder, { recursive: true, force: true });
-  await db.backendKey.deleteMany({ where: { userId: { in: [ana, ben] } } });
+  await db.backendKey.deleteMany({ where: { OR: [{ userId: { in: [ana, ben] } }, { teamId }] } });
   await db.auditLog.deleteMany({ where: { actorId: { in: [pat, quinn, ana, ben, staff] } } });
   if (cohortId) await db.cohort.delete({ where: { id: cohortId } });
   await db.user.deleteMany({ where: { id: { in: [pat, quinn, ana, ben, staff] } } });
@@ -53,7 +53,7 @@ const admins = () => ({ router: routerWith(settings, "CLASSROOM_ROUTER_BACKENDS_
 const readAll = () => readBrought(admins().router, null);
 const readUse = () => readCodeUse(settings);
 const stop = () => stopLostKeys(db, { reader: admins().router, stopper: routerWith(settings, "CLASSROOM_ROUTER_PAUSE_TOKEN") }, staff);
-const make = (userId, backend, models) => createPartnerKey(db, { maker: routerWith(settings, "CLASSROOM_ROUTER_SCOPES_TOKEN"), stopper: routerWith(settings, "CLASSROOM_ROUTER_PAUSE_TOKEN"), readAll, readUse }, { userId, backend, name: "Project", models });
+const make = (userId, backend, models, environment) => createPartnerKey(db, { maker: routerWith(settings, "CLASSROOM_ROUTER_SCOPES_TOKEN"), stopper: routerWith(settings, "CLASSROOM_ROUTER_PAUSE_TOKEN"), readAll, readUse }, { userId, backend, name: "Project", models, ...(environment ? { team: { id: teamId, environment } } : {}) });
 /** What the partner's browser does. */
 const upload = ({ upload, ticket }, more = {}, origin = "http://localhost:8787") => fetch(upload, { method: "POST", headers: { origin, authorization: `Bearer ${ticket}`, "content-type": "application/json" }, body: JSON.stringify({ format: "openai", address: "https://api.openai.com/v1", key: SECRET, ...more }) });
 async function connect({ ownerId = pat, offer = ["sample-small"], ...more } = {}) {
@@ -73,7 +73,7 @@ it("goes from a partner's key to a fellow's, which stops when they leave the tea
   expect(page).toMatchObject({ status: "ready", last4: "last", canOffer: ["sample-small", "sample-large", "sample-reasoning", "sample-embedding"], models: [{ model: "sample-small" }, { model: "sample-large" }], fellows: [], used: "Not enough use yet to show" });
 
   const [offered] = (await loadFellowBackends(db, ana, { readAll, readUse, canMake: true })).filter((one) => one.short === short);
-  expect(offered).toMatchObject({ partner: "pat", teams: ["Owls"], models: [`${short}/sample-small`, `${short}/sample-large`], whyNot: null });
+  expect(offered).toMatchObject({ partner: "pat", teams: [{ id: teamId, name: "Owls", whyNot: null }], models: [`${short}/sample-small`, `${short}/sample-large`], whyNot: null });
   const made = await make(ana, short, [`${short}/sample-small`]);
   expect(made).toMatchObject({ ok: true, name: "Project" });
   expect(await chat(made.key, `${short}/sample-small`)).toBe(200);
@@ -91,6 +91,35 @@ it("goes from a partner's key to a fellow's, which stops when they leave the tea
   expect(await stop()).toEqual({ stopped: 1, left: 0 });
   expect(await chat(made.key, `${short}/sample-small`)).toBe(401);
   expect(await loadFellowBackends(db, ana, { readAll, readUse, canMake: true })).toEqual([]);
+});
+
+it("gives a team keys for its site, which stay when someone leaves and stop when the partner does", async () => {
+  const short = await connect();
+  const model = `${short}/sample-small`;
+  expect(await make(ben, short, [model], "STAGING")).toMatchObject({ ok: false, status: 404 });
+  const made = [];
+  for (const environment of ["STAGING", "PRODUCTION", "PRODUCTION"]) made.push(await make(ana, short, [model], environment));
+  expect(made).toMatchObject([{ ok: true }, { ok: true }, { ok: true }]);
+  // One that works and one to change to, for each.
+  expect(await make(ana, short, [model], "PRODUCTION")).toMatchObject({ ok: false, status: 409 });
+  // Their own is apart from the team's.
+  expect(await make(ana, short, [model])).toMatchObject({ ok: true });
+  const page = (await theirs()).backends.find((one) => one.short === short);
+  expect(page).toMatchObject({ teams: [{ name: "Owls" }], fellows: [{ name: "ana" }] });
+  const { teams } = await loadOwnKeys(db, ana, { readUse, readBackends: async () => ({ state: "off" }), readKeyUse: async () => null, canMake: true, canTurnOff: true });
+  expect(teams[0].keys.filter(({ models }) => models.includes(model))).toMatchObject([{ owner: "PARTNER", environment: "STAGING" }, { owner: "PARTNER" }, { owner: "PARTNER" }]);
+  expect(teams[0].limits).toEqual([]);
+
+  await db.teamMember.updateMany({ where: { teamId, userId: ana }, data: { leftAt: new Date() } });
+  expect(await stop()).toEqual({ stopped: 1, left: 0 });
+  expect(await chat(made[0].key, model)).toBe(200);
+  await db.teamPartner.deleteMany({ where: { teamId } });
+  try {
+    expect(await stop()).toEqual({ stopped: 3, left: 0 });
+    for (const { key } of made) expect(await chat(key, model)).toBe(401);
+  } finally {
+    await db.teamPartner.create({ data: { teamId, userId: pat, cohortId } });
+  }
 });
 
 it("gives a fellow who isn't on the partner's team nothing", async () => {

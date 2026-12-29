@@ -76,7 +76,7 @@ const Fact = ({ label, children }: { label: string; children: ReactNode }) => (
 
 /** One backend: its key, its models, the limits, and who has a key for it. */
 export function BackendView({ backend, ready }: { backend: PartnerBackend; ready: boolean }) {
-  const { short, name, status, format, address, host, last4, canOffer, models, limit, ownerLimit, keyLimit, ownerKeyLimit, over, used, fellows } = backend;
+  const { short, name, status, format, address, host, last4, canOffer, models, limit, ownerLimit, keyLimit, ownerKeyLimit, over, used, fellows, teams } = backend;
   const there = status !== "deleting";
   return (
     <Frame title={name} about={STATUS_WORDS[status].about}>
@@ -101,8 +101,9 @@ export function BackendView({ backend, ready }: { backend: PartnerBackend; ready
             {(limit !== null || keyLimit !== null) && <p className="text-sm">CTP&apos;s limits: {limit === null ? "none" : inTokens(limit)} for everyone together, and {keyLimit === null ? "none" : inTokens(keyLimit)} for each key on each model. The lower one holds.</p>}
             {over && <p className="text-sm font-medium">All keys together could use more than there is. Everything still stops at the limit, so a few fellows could use it up early in the month.</p>}
           </Section>
-          <Section id="fellows" title="Fellows with a key" body="A fellow can make one while they're on a team you're linked to, and it stops when they leave it. You don't see what each of them uses.">
-            {fellows.length === 0 ? <p className="text-sm text-muted-foreground">Nobody has one yet.</p> : (
+          <Section id="fellows" title="Who has a key" body="A fellow can make one while they're on a team you're linked to, and it stops when they leave it. A team can have keys for its hosted project, until you aren't linked to it anymore. You don't see what each of them uses.">
+            {teams.length > 0 && <ul aria-label="Teams with a key" className="grid gap-1 text-sm">{teams.map(({ name, since }) => <li key={name}>{name} (team), since {dayInWords(since)}</li>)}</ul>}
+            {fellows.length + teams.length === 0 ? <p className="text-sm text-muted-foreground">Nobody has one yet.</p> : fellows.length > 0 && (
               <ul aria-label="Fellows with a key" className="grid gap-1 text-sm">{fellows.map(({ name, since }) => <li key={`${name} ${since}`}>{name}, since {dayInWords(since)}</li>)}</ul>
             )}
           </Section>
