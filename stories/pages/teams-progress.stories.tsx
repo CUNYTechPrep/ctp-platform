@@ -133,11 +133,11 @@ const teams = [
   team("Night Owls", "A map of quiet places to study at night", earned([3, 4, 5, 6], [3, 4, 5, 6]), { streak: 4, yours: true }),
   team("Rooftop Signals", "Which campus Wi-Fi works where", earned([3, 4, 5, 6], [4, 5, 6]), { streak: 3 }),
   team("Side Door", "Which building entrances are step-free", []),
-  team("Unassigned", "", earned([], [3, 5]), { noProject: true }),
+  team("Unassigned", "", earned([], [3, 5, 6]), { noProject: true }),
 ];
 const place = { id: "c12.WEB_DEV", semesterId: "c12", track: "WEB_DEV" as const, name: "C12, Spring, Web dev" };
 const weeks = [5, 6];
-const moved = (name: string, level: string, on: string) => ({ name, image: null, profile: `/people/${name.split(" ")[0]!.toLowerCase()}`, level, picture: `/badges/${level.toLowerCase()}.webp`, team: on });
+const moved = (name: string, level: string, on: string | null) => ({ name, image: null, profile: `/people/${name.split(" ")[0]!.toLowerCase()}`, level, picture: `/badges/${level.toLowerCase()}.webp`, team: on });
 const board: TeamBoard = { place, set: TEAM_BADGES.WEB_DEV!, sprints: [1, 2, 3], sprint: 2, weeks, running: false, top: topTeams(teams, weeks), movedUp: [moved("Ana Lima", "FE2", "Night Owls"), moved("Gus Hale", "FE3", "Corner Store")], teams };
 
 export const EveryTeam: Story = {
@@ -177,5 +177,23 @@ export const Recap: Story = {
     await expect(canvas.queryByText(/FE\d/)).toBeNull();
     // A team without a badge in this sprint isn't named.
     await expect(canvas.queryByText("Side Door")).toBeNull();
+  },
+};
+
+const alone = { ...board, top: topTeams([teams.at(-1)!], weeks), movedUp: [moved("Fay Reed", "FE2", null)] };
+/** A team without a project among the best. It says why it only has homework badges, and Fay's name has no team next to it. */
+export const TopWithoutAProject: Story = {
+  render: () => <BoardView frame={{ ...frame, current: "/me/teams" }} places={[place]} board={alone} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(within(canvas.getByRole("list", { name: "Top teams" })).getByText("No project, so homework badges only")).toBeVisible();
+    await expect(within(canvas.getByRole("list", { name: "Moved up" })).getByRole("listitem")).toHaveTextContent(/Fay Reed$/);
+  },
+};
+
+export const RecapWithoutAProject: Story = {
+  render: () => <RecapView board={alone} />,
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByText("No project, so homework badges only")).toBeVisible();
   },
 };

@@ -29,7 +29,7 @@ export function RecapView({ board: { place, set, sprint, weeks, top, movedUp, te
               {top.map(({ place: at, team, badges }) => (
                 <li key={team.id} className="flex flex-wrap items-center gap-x-8 gap-y-4 rounded-xl border border-border bg-card p-6 text-card-foreground">
                   <span className="font-heading text-5xl font-semibold"><span className="sr-only">Place </span>{at}</span>
-                  <span className="min-w-48 flex-1 text-4xl font-semibold break-words">{team.name}</span>
+                  <span className="min-w-48 flex-1 text-4xl font-semibold break-words">{team.name}{team.noProject && <span className="mt-1 block text-xl font-normal text-muted-foreground">No project, so homework badges only</span>}</span>
                   <BadgeRow set={set} badges={badges} label={`Badges of ${team.name}`} size="lg" />
                 </li>
               ))}

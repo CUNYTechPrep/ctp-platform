@@ -44,7 +44,7 @@ export function BoardView({ frame, places, work = false, board: { place, set, sp
               {top.map(({ place: at, team, badges }) => (
                 <li key={team.id} className="flex flex-wrap items-center gap-x-5 gap-y-3 py-4 first:pt-0 last:pb-0">
                   <span className="w-6 font-heading text-2xl font-semibold"><span className="sr-only">Place </span>{at}</span>
-                  <span className="min-w-32 flex-1 font-semibold break-words">{team.name} {team.yours && <Badge variant="secondary">Your team</Badge>}</span>
+                  <span className="min-w-32 flex-1 font-semibold break-words">{team.name} {team.yours && <Badge variant="secondary">Your team</Badge>}{team.noProject && <span className="block text-sm font-normal text-muted-foreground">No project, so homework badges only</span>}</span>
                   <BadgeRow set={set} badges={badges} label={`Badges of ${team.name} in Sprint ${sprint}`} />
                   <span className="w-20 text-sm sm:text-right">{badges.length} {badges.length === 1 ? "badge" : "badges"}</span>
                 </li>

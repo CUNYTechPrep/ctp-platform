@@ -120,7 +120,7 @@ export async function loadOwnTeams(db: Db, viewer: NonNullable<Viewer>, now: Dat
 }
 
 export type BoardTeam = { id: string; name: string; /** So it earns badges for homework only. */ noProject: boolean; project: string; yours: boolean; badges: EarnedBadge[]; streak: number };
-export type MovedUp = { name: string; image: string | null; profile: string | null; level: string; picture: string; team: string | null };
+export type MovedUp = { name: string; image: string | null; profile: string | null; level: string; picture: string; /** Null for a team without a project, so nobody is shown next to "Unassigned". */ team: string | null };
 export type TeamBoard = { place: BoardPlace; set: TeamBadgeSet; /** The ones there are by now. */ sprints: number[]; /** The one on the page. */ sprint: number; weeks: number[]; /** It's still going on. */ running: boolean; top: Placed<BoardTeam>[]; movedUp: MovedUp[]; teams: BoardTeam[] };
 
 /** Every team's badges. Whoever calls it has the place from boardPlaces(). */
@@ -145,9 +145,11 @@ async function loadMovedUp(db: Db, teams: readonly TeamHere[], { sprints }: Team
   // They're all teams of one semester, so of one cohort.
   const cohortId = teams[0]?.cohortId;
   if (!from || from > now || !cohortId) return [];
-  const teamOf = new Map(teams.flatMap(({ name, members }) => members.filter(({ leftAt }) => leftAt === null).map(({ userId }) => [userId, name] as const)));
+  const onOne = (all: readonly TeamHere[]) => all.flatMap(({ name, members }) => members.filter(({ leftAt }) => leftAt === null).map(({ userId }) => [userId, name] as const));
+  // Everyone in the track reads this, so a team without a project isn't named here.
+  const teamOf = new Map(onOne(teams.filter(({ noProject }) => !noProject)));
   const until = start(sprint + 1);
-  const rows = await db.badge.findMany({ where: { kind: "LEVEL", shown: true, level: { gt: 1 }, levelAt: { gte: from, ...(until && { lt: until }) }, userId: { in: [...teamOf.keys()] }, user: { status: "ACTIVE", ...notDroppedFrom(cohortId) } }, orderBy: { user: { name: "asc" } }, select: { userId: true, level: true, user: { select: { name: true } } } });
+  const rows = await db.badge.findMany({ where: { kind: "LEVEL", shown: true, level: { gt: 1 }, levelAt: { gte: from, ...(until && { lt: until }) }, userId: { in: onOne(teams).map(([userId]) => userId) }, user: { status: "ACTIVE", ...notDroppedFrom(cohortId) } }, orderBy: { user: { name: "asc" } }, select: { userId: true, level: true, user: { select: { name: true } } } });
   // What any member may see, also when it's staff who looks: the page can be on a projector.
   const open = await profilesToShow(db, { userId: "", roles: ["FELLOW"], dropped: false }, rows.map(({ userId }) => userId), now);
   return rows.flatMap(({ userId, level, user }) => {

@@ -244,6 +244,10 @@ it("lists who moved up only when they show it, with a profile that members can o
   expect(await up()).toEqual([]);
   await set({ shown: true });
   expect(await up()).toEqual([["Ana", "FE2", "Owls"]]);
+  // Without a project the name of the team says something about the person, so it stays on the server.
+  await db.team.update({ where: { id: owls! }, data: { noProject: true, project: "", projectUrl: null, repoUrl: null } });
+  expect(await up()).toEqual([["Ana", "FE2", null]]);
+  await db.team.update({ where: { id: owls! }, data: { noProject: false } });
   await db.profile.update({ where: { userId: ids.Ana! }, data: { visibility: "PRIVATE" } });
   expect(await up()).toEqual([]);
   await db.profile.update({ where: { userId: ids.Ana! }, data: { visibility: "PUBLIC" } });
