@@ -53,11 +53,11 @@ export function SentView({ status, list, pageCount, actor }: SentViewProps) {
       <div className="flex min-w-0 flex-col gap-4">
         <nav aria-label="Filter by status" className="flex flex-wrap gap-2">
           <Button asChild size="sm" variant={status ? "outline" : "secondary"} aria-current={status ? undefined : "page"}>
-            <Link href={invitationsHref(undefined)}>All</Link>
+            <Link href={invitationsHref(undefined)} scroll={false}>All</Link>
           </Button>
           {INVITATION_STATUSES.map((value) => (
             <Button key={value} asChild size="sm" variant={status === value ? "secondary" : "outline"} aria-current={status === value ? "page" : undefined}>
-              <Link href={invitationsHref(value)}>{STATUS_LABELS[value]}</Link>
+              <Link href={invitationsHref(value)} scroll={false}>{STATUS_LABELS[value]}</Link>
             </Button>
           ))}
         </nav>

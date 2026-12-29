@@ -28,7 +28,7 @@ export function TrackStaffView({ track, people, teaching, myId, mayChange }: { t
       <nav aria-label="Tracks" className="flex flex-wrap gap-2">
         {TRACKS.map((each) => (
           <Button key={each} asChild size="sm" variant={each === track ? "secondary" : "outline"} aria-current={each === track ? "page" : undefined}>
-            <Link href={`/admin/tracks/${TRACK_SLUGS[each]}`}>{TRACK_LABELS[each]}</Link>
+            <Link href={`/admin/tracks/${TRACK_SLUGS[each]}`} scroll={false}>{TRACK_LABELS[each]}</Link>
           </Button>
         ))}
       </nav>
