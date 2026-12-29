@@ -9,6 +9,7 @@ import type { TrackName } from "../permissions";
 import { profilesToShow, type PersonToShow } from "../profiles/people-to-show";
 import type { Viewer } from "../profiles/visibility";
 import { SEMESTER_NAME, semesterName } from "../semesters";
+import { loadLinkedTeams, type LinkedTeam } from "../teams/linked-work";
 import { sharedWith, type SharedWith } from "../teams/shared-projects";
 import { onTeam, type BoardPlace, type Place } from "./access";
 import { classesOf } from "./classes";
@@ -65,7 +66,7 @@ async function teamsWithBadges(db: Db, place: Place, now: Date) {
 }
 
 export type Teammate = PersonToShow & { you: boolean; /** Null without homework this week. */ done: boolean | null; /** The names of their roles in this sprint. */ roles: string[] };
-export type TeamProgress = { id: string; name: string; /** It has a sprint page and roles here. */ plansHere: boolean; project: string; projectUrl: string | null; repoUrl: string | null; cohort: string; track: TrackName; week: number | null; people: Teammate[]; badges: EarnedBadge[]; streak: number; /** Null without the app on its repo, and after the last class. */ milestone: WeeksMilestone | null; /** The project it builds with other teams. */ shared: SharedWith | null };
+export type TeamProgress = { id: string; name: string; /** It has a sprint page and roles here. */ plansHere: boolean; project: string; projectUrl: string | null; repoUrl: string | null; cohort: string; track: TrackName; week: number | null; people: Teammate[]; badges: EarnedBadge[]; streak: number; /** Null without the app on its repo, and after the last class. */ milestone: WeeksMilestone | null; /** What staff connected it with other teams for. */ shared: SharedWith | null; /** Those teams, and what could use a review there. */ linked: LinkedTeam[] };
 export type WeeksMilestone = {
   week: number;
   due: Date;
@@ -102,6 +103,7 @@ export async function loadOwnTeams(db: Db, viewer: NonNullable<Viewer>, now: Dat
   const { userId } = viewer;
   const mine = await db.team.findMany({ where: onTeam(userId, now), orderBy: { name: "asc" }, select: { id: true, name: true, plansHere: true, project: true, projectUrl: true, repoUrl: true, track: true, sectionId: true, semesterId: true, cohortId: true, semester: { select: SEMESTER_NAME }, roles: { select: { sprint: true, role: true, userId: true } } } });
   const shared = await sharedWith(db, mine.map(({ id }) => id));
+  const linked = await loadLinkedTeams(db, mine, shared);
   return Promise.all(
     mine.map(async ({ semesterId, cohortId, sectionId, semester, roles, ...team }) => {
       const place = { semesterId, track: team.track };
@@ -116,7 +118,7 @@ export async function loadOwnTeams(db: Db, viewer: NonNullable<Viewer>, now: Dat
       const people = on.map((member) => ({ name: member.user.name.trim() || NO_NAME, profile: null, image: null, ...open.get(member.userId), you: member.userId === userId, done: weeks.get(member.userId)?.find((one) => one.week === week)?.done ?? null, roles: TEAM_BADGES[team.track]!.roles.filter(({ id }) => team.plansHere && roles.some((one) => one.role === id && one.sprint === sprint && one.userId === member.userId)).map((role) => role.name) }));
       const repo = repos.get(team.id);
       const theirIds = on.map(({ userId: id, user }) => ({ name: user.name.trim() || NO_NAME, gitHubIds: current.find((one) => one.id === id)!.accounts.map(({ accountId }) => accountId) }));
-      return { ...team, cohort: semesterName(semester), week, people, badges, streak: streakOf(badges, HOMEWORK, week), milestone: repo ? milestoneOf(repo, theirIds, sectionId ? await classesOf(db, place, sectionId) : classes, TEAM_BADGES[team.track]!, now) : null, shared: shared.get(team.id) ?? null };
+      return { ...team, cohort: semesterName(semester), week, people, badges, streak: streakOf(badges, HOMEWORK, week), milestone: repo ? milestoneOf(repo, theirIds, sectionId ? await classesOf(db, place, sectionId) : classes, TEAM_BADGES[team.track]!, now) : null, shared: shared.get(team.id) ?? null, linked: linked.get(team.id) ?? [] };
     }),
   );
 }

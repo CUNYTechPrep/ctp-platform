@@ -8,6 +8,7 @@ import type { TeamProgress } from "@/lib/team-badges/service";
 import { TEAM_BADGES } from "@/lib/team-badges/sets";
 
 import { DashboardFrame, type DashboardFrameProps } from "../dashboard-frame";
+import { LinkedTeamsCard } from "./linked-teams-card";
 import { MilestoneCard } from "./milestone-card";
 import { PeopleCard } from "./people-card";
 import { SharedLine } from "./shared-line";
@@ -44,6 +45,7 @@ export function TeamView({ frame, teams, brainstorm = false }: { frame: Dashboar
             {team.shared && <SharedLine shared={team.shared} timeline={team.plansHere} />}
             <MilestoneCard team={team} of={of} />
             <PeopleCard team={team} of={of} />
+            <LinkedTeamsCard team={team} of={of} />
             <AdvancementCard id={`badges-${team.id}`} title={`Team badges${of}`} who="Everyone who can open All teams">
               {team.badges.length === 0 ? <p className="text-muted-foreground">None yet. The first one comes when the team finishes a week&apos;s milestone, or everyone is done with a week&apos;s homework.</p> : <AllBadges set={TEAM_BADGES[team.track]!} team={team.name} badges={team.badges} streak={team.streak} />}
             </AdvancementCard>
