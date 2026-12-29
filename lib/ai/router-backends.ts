@@ -10,7 +10,7 @@ import type { Db } from "../auth/store";
 import { isOffCohort, isTeamOffCohort } from "../cohorts/partners";
 import { readRuntimeEnv } from "../env";
 import { can, type Who } from "../permissions";
-import { recordBackendOf } from "./backend-keys";
+import { isBrought, recordBackendOf, withoutBrought } from "./backend-keys";
 import { readOwners } from "./owner-rows";
 import { pickPlatformKey, platformKeyOf } from "./platform-key";
 import { backendName, mayAddKeys, mayChangeBackend, ownerOf, USE_ORDER, type Backend, type BackendActor, type Backends, type Fit, type OwnerRow, type Use } from "./backends";
@@ -239,6 +239,7 @@ async function problemWith(db: Db, now: Ok, change: BackendsChange): Promise<Ref
   const own = platform ? platform.backend : "routerId" in change && change.routerId === key ? change.backend : accountWith(now, key);
   if (othersFor(backends, uses, own).some((id) => !before.includes(id))) return { ok: false, status: 409, message: "That backend isn't CTP's, so it's only for the keys that are given to it. The platform's own key can't use it, and neither can everyone. Nothing changed." };
   if (platform && (await db.routerKey.findUnique({ where: { routerId: platform.routerId }, select: { id: true } }))) return { ok: false, status: 409, message: "That key belongs to a person or a team. Pick one that nobody has. Nothing changed." };
+  if ("routerId" in change && (await isBrought(db, change.routerId))) return { ok: false, status: 409, message: "This key is for the backend that an EPL partner brought, and it can't move to another one. Nothing changed." };
   if ("routerId" in change && change.backend !== null && now.backends.find(({ id }) => id === change.backend)?.account?.partner) {
     const holder = await db.routerKey.findUnique({ where: { routerId: change.routerId }, select: { userId: true, teamId: true } });
     const partners = await db.backendOwner.count({ where: { backend: change.backend, kind: "PARTNER" } });
@@ -270,7 +271,7 @@ export async function changeBackends(db: Db, router: Router | null, { actorId, w
     const rest = holder && "routerId" in change ? await db.routerKey.findMany({ where: { userId: holder.userId, teamId: holder.teamId, routerId: { not: change.routerId } }, select: { routerId: true } }) : [];
     // One that's off for good doesn't use a backend anymore, also when the router still lists it there.
     const off = rest.length > 0 ? await db.auditLog.findMany({ where: { action: "router_key.turned_off", targetType: "router_key", targetId: { in: rest.map(({ routerId }) => routerId) } }, select: { targetId: true } }) : [];
-    const others = rest.filter(({ routerId }) => !off.some(({ targetId }) => targetId === routerId));
+    const others = (await withoutBrought(db, rest)).filter(({ routerId }) => !off.some(({ targetId }) => targetId === routerId));
     const after = others.length > 0 ? await readBackends(router, fetcher) : null;
     if (after && after.state !== "ok") throw new Error("the router didn't say which keys moved");
     for (const { routerId } of others) await recordBackendOf(db, routerId, after ? accountWith(after, routerId) : null);

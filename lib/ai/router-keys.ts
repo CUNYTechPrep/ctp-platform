@@ -12,7 +12,7 @@ import { fellowPlaces, mayHandleKeys } from "../admin/scope";
 import { can, keysFor, TRACKS, type Who } from "../permissions";
 import { isShared, type CodeUse } from "./code-use";
 import { KEY_ENVIRONMENTS, type KeyEnvironment, type KeyHolder } from "./key-owner";
-import { ownedAccountOf, recordNewHolder } from "./backend-keys";
+import { isBrought, ownedAccountOf, recordNewHolder, withoutBrought } from "./backend-keys";
 import { isChanging } from "./model-claim";
 import { MODELS, mayUse, type ModelName } from "./models";
 import { PLATFORM_KEY, platformKeyOf } from "./platform-key";
@@ -35,9 +35,9 @@ export type Refusal = { ok: false; status: 404 | 409; message: string };
 type Notice = { message: string; beyond: ModelName[] };
 export type LinkResult = { ok: true } | (Refusal & Partial<Notice>);
 
-/** The router's ids of someone's keys. The page checks who's asking. */
+/** The router's ids of someone's keys, without the ones for a partner's backend. The page checks who's asking. */
 export async function keysOf(db: Db, userId: string): Promise<{ routerId: string; kind: KeyKind; name: string | null }[]> {
-  return db.routerKey.findMany({ where: { userId }, orderBy: { createdAt: "asc" }, select: { routerId: true, kind: true, name: true } });
+  return withoutBrought(db, await db.routerKey.findMany({ where: { userId }, orderBy: { createdAt: "asc" }, select: { routerId: true, kind: true, name: true } }));
 }
 
 /** What they call each key that has a name. */
@@ -138,6 +138,7 @@ export async function linkKey(db: Db, { actorId, routerId, kind, userId, team: a
     // A model is being taken off this key, or off the keys it would join. A new key is one that nobody had, and that change sees it.
     if (before && (await isChanging(tx, [before.team ? { teamId: before.team.id } : { userId: before.userId! }, ...(team ? [{ teamId: team.id }] : userId ? [{ userId }] : [])]))) return MODELS_CHANGING;
     if (taken && (await platformKeyOf(tx)) === routerId) return PLATFORM_KEY;
+    if (before && taken && (await isBrought(tx, routerId))) return { ok: false, status: 409, message: "This key is for an EPL partner's backend, so nobody else can have it. They can make their own on their Keys page." };
     if (userId) {
       const refusal = await refusalFor(tx, userId);
       if (refusal) return refusal;

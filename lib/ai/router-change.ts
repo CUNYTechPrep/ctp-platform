@@ -14,7 +14,7 @@ export type Refused = { ok: false; status: 403 | 404 | 409 | 422 | 502 | 503; me
 export type SaveResult = { ok: true; /** What to look out for. Left out when it all fits. */ warnings?: Fit[]; /** Whose keys don't use the backend anymore, after a new owner. */ stops?: string[] } | Refused;
 
 /** The list of keys is the address in the settings, and the rest is next to it. */
-export const nextToKeys = (router: Router | null, name: "limits" | "backends" | "usage" | "voices" | "models") => (router && /\/keys\/?$/.test(router.url) ? router.url.replace(/\/keys\/?$/, `/${name}`) : null);
+export const nextToKeys = (router: Router | null, name: "limits" | "backends" | "usage" | "voices" | "models" | "brought") => (router && /\/keys\/?$/.test(router.url) ? router.url.replace(/\/keys\/?$/, `/${name}`) : null);
 export const ofKey = (router: Router, routerId: string, name: string) => `${router.url.replace(/\/+$/, "")}/${encodeURIComponent(routerId)}/${name}`;
 
 export const ask = (router: Router, address: string, timeout: number, fetcher: typeof fetch, body?: unknown, method = body ? "PUT" : "GET") =>
@@ -41,11 +41,13 @@ export async function tooMuch(response: Response): Promise<(Refused & { over: Fi
 type About = { targetType: string; targetId: string; metadata: Prisma.InputJsonObject };
 export type Change = {
   address: string;
+  /** PUT, unless it says something else. */
+  method?: "POST" | "DELETE";
   body: Prisma.InputJsonObject;
   /** For the audit log. A change of several things at once has an entry for each. */
   audit: { actorId: string; /** Why. It's on the first entry only, and the router doesn't get it. */ note?: string } & (About | { each: readonly About[] });
   actions: { asked: string; changed: string; refused: string };
-  problems: { 400: string; 404?: string };
+  problems: { 400: string; 404?: string; /** For a 409 that isn't about the limits. */ 409?: string };
   /** Throws when the answer isn't the one for this change. */
   check: (answer: unknown) => unknown;
 };
@@ -58,6 +60,7 @@ async function refusalOf(response: Response, problems: Change["problems"]): Prom
   if (over) return over;
   if (response.status === 400) return { ok: false, status: 422, message: problems[400] };
   if (response.status === 404 && problems[404]) return { ok: false, status: 404, message: problems[404] };
+  if (response.status === 409 && problems[409]) return { ok: false, status: 409, message: problems[409] };
   return response.status < 500 ? { ok: false, status: 502, message: "The classroom router refused. Check its settings." } : null;
 }
 
@@ -81,7 +84,7 @@ export async function checkChange(router: Router, { address, body, problems }: P
  * Written down before the router is asked, so there's no change without a record of who asked for it.
  * What came of it is a second entry. Without one, the answer was unclear or couldn't be written down.
  */
-export async function makeChange(db: Db, router: Router, { address, body, audit, actions, problems, check }: Change, fetcher: typeof fetch): Promise<SaveResult> {
+export async function makeChange(db: Db, router: Router, { address, method, body, audit, actions, problems, check }: Change, fetcher: typeof fetch): Promise<SaveResult> {
   const { actorId, note } = audit;
   const about: readonly About[] = "each" in audit ? audit.each : [{ targetType: audit.targetType, targetId: audit.targetId, metadata: audit.metadata }];
   /** `asked` has the first entry of each. */
@@ -102,7 +105,7 @@ export async function makeChange(db: Db, router: Router, { address, body, audit,
   };
   let warnings: Fit[];
   try {
-    const response = await ask(router, address, 10_000, fetcher, body);
+    const response = await ask(router, address, 10_000, fetcher, body, method);
     if (!response.ok) {
       logError("router.change.refused", { status: response.status });
       const refusal = await refusalOf(response, problems);
