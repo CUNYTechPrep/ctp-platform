@@ -8,26 +8,27 @@ import { findProblems, readProblem } from "./repo-files";
 import { MAX_STARTER_ZIP, starterZipProblems } from "./starter-zip";
 
 type Files = Record<string, string | Buffer>;
-/** A zip the plain way. `mode` is for a file that isn't a normal one, and `says` for a size that isn't true. */
-function zipOf(files: Files, { mode = 0o100644, says }: { mode?: number; says?: number } = {}): Uint8Array {
+/** A zip the plain way. `mode` is for a file that isn't a normal one, `says` for a size that isn't true, `calls` for another name next to the file itself, and `extra` for more about each file. */
+function zipOf(files: Files, { mode = 0o100644, says, calls = {}, extra = Buffer.alloc(0) }: { mode?: number; says?: number; calls?: Record<string, string>; extra?: Buffer } = {}): Uint8Array {
   const [parts, list]: [Buffer[], Buffer[]] = [[], []];
   let at = 0;
   for (const [path, text] of Object.entries(files)) {
-    const [name, content] = [Buffer.from(path), Buffer.from(text)];
+    const [name, own, content] = [Buffer.from(path), Buffer.from(calls[path] ?? path), Buffer.from(text)];
     const packed = deflateRawSync(content);
     const [local, entry] = [Buffer.alloc(30), Buffer.alloc(46)];
     local.writeUInt32LE(0x04034b50, 0);
-    local.writeUInt16LE(name.length, 26);
+    local.writeUInt16LE(own.length, 26);
     entry.writeUInt32LE(0x02014b50, 0);
     entry.writeUInt16LE(8, 10);
     entry.writeUInt32LE(packed.length, 20);
     entry.writeUInt32LE(says ?? content.length, 24);
     entry.writeUInt16LE(name.length, 28);
+    entry.writeUInt16LE(extra.length, 30);
     entry.writeUInt32LE((mode << 16) >>> 0, 38);
     entry.writeUInt32LE(at, 42);
-    parts.push(local, name, packed);
-    list.push(entry, name);
-    at += 30 + name.length + packed.length;
+    parts.push(local, own, packed);
+    list.push(entry, name, extra);
+    at += 30 + own.length + packed.length;
   }
   const end = Buffer.alloc(22);
   end.writeUInt32LE(0x06054b50, 0);
@@ -71,6 +72,53 @@ describe("the starter code of a small task", () => {
     for (const setting of ['[remote "origin"]\n\turl = https://github.com/a/b', "[user]\n\tname = Someone", "[core]\n\tsshCommand = something"]) expect(wrong({ ".git/config": setting }), setting).toContain(".git/config");
     expect(wrong({ "node_modules/a/index.js": "" })).toContain("node_modules is in starter.zip");
     expect(wrong({ ".env": "" })).toContain(".env is in");
+  });
+
+  it("takes only what a new repo has in .git, and only one repo", () => {
+    const fine = [".git/description", ".git/info/exclude", ".git/index", ".git/ORIG_HEAD", ".git/packed-refs", ".git/logs/HEAD", ".git/logs/refs/heads/notes/one", ".git/refs/heads/notes/one", ".git/refs/tags/v1"];
+    expect(wrong(Object.fromEntries(fine.map((path) => [path, ""])))).toBe("");
+    const more = [".git/config.worktree", ".git/commondir", ".git/info/attributes", ".git/info/grafts", ".git/shallow", ".git/refs/remotes/origin/main", ".git/modules/a/HEAD", ".git/Hooks/post-checkout", ".git/Config", ".git/hooks/a/b.sample", ".git/objects/ab/notes"];
+    for (const path of more) expect(wrong({ [path]: "" }), path).toContain(`has ${path.slice(".git/".length)}, which a new repo doesn't have`);
+    expect(wrong({ ".git/packed-refs": `${"0".repeat(40)} refs/remotes/origin/main` })).toContain("refs/remotes/origin/main");
+    for (const path of ["lib/.git/config", "lib/.git", ".GIT/hooks/post-checkout", "lib/.git./config", "lib/.git /config", "GIT~1/config", "lib/.g\u200cit/config", ".git/refs/heads/.git/config"]) expect(wrong({ [path]: "" }), path).toContain("a second git repo");
+    expect(wrong(Object.fromEntries([tree("README.md", ".Git")]))).toContain("history of starter.zip has a second git repo");
+    expect(wrong({ ".gitignore": "", ".gitattributes": "", ".github/pull_request_template.md": "" })).toBe("");
+  });
+
+  it("refuses a file with two names, because programs differ in which one they use", () => {
+    expect(starterZipProblems(zipOf({ ...REPO, "notes.txt": "" }, { calls: { "notes.txt": ".git/hooks/post-checkout" } }))).toEqual([expect.stringContaining("two names for notes.txt")]);
+    // Also for a folder in the list that's a file next to its content.
+    expect(starterZipProblems(zipOf({ ...REPO, "src/": "" }, { calls: { "src/": "src" } }))).toEqual([expect.stringContaining("two names for src/")]);
+    // What some programs write for a name with other letters.
+    const other = Buffer.from([0x75, 0x70, 6, 0, 1, 0, 0, 0, 0, 0x61]);
+    expect(starterZipProblems(zipOf(REPO, { extra: other }))).toEqual([expect.stringContaining("two names")]);
+    // The time of a file is fine.
+    expect(starterZipProblems(zipOf(REPO, { extra: Buffer.from([0x55, 0x54, 5, 0, 1, 0, 0, 0, 0]) }))).toEqual([]);
+  });
+
+  it("refuses names for staff on a branch, on a tag and in a commit message", () => {
+    for (const path of ["hints/one.md", "answers/a.txt", "answer-key.txt", "src/Answer_Keys.json"]) expect(wrong({ [path]: "" }), path).toContain("staff only");
+    for (const path of ["src/answers.ts", "src/hints.ts", "answered/a.ts"]) expect(wrong({ [path]: "" }), path).toBe("");
+    for (const ref of ["heads/solution", "heads/staff/notes", "tags/answer-key", "heads/hidden-tests"]) {
+      const name = ref.split("/").slice(1).join("/");
+      expect(wrong({ [`.git/refs/${ref}`]: "" }), ref).toContain(`branch or tag ${name} in`);
+      expect(wrong({ ".git/packed-refs": `# pack-refs\n${"0".repeat(40)} refs/${ref}\n` }), ref).toContain(`branch or tag ${name} in`);
+    }
+    // One that was deleted.
+    expect(wrong({ ".git/logs/refs/heads/solution": "" })).toContain("branch or tag solution in");
+    expect(wrong(Object.fromEntries([object("tag", Buffer.from(`object ${"0".repeat(40)}\ntype commit\ntag answers\n\nWeek 1`))]))).toContain("branch or tag answers in");
+
+    const commit = (message: string) => object("commit", Buffer.from(`tree ${"0".repeat(40)}\nauthor Made-up starter <starter@example.com> 0 +0000\n\n${message}\n`));
+    for (const message of ["Add the solution.", "Take out staff/notes.md", "Fix (hidden tests)", "Remove the answer key", "Start\n\nWith hints.md"]) {
+      const said = wrong(Object.fromEntries([commit(message)]));
+      expect(said, message).toContain("A commit message in starter.zip");
+      expect(said).not.toContain(message);
+      expect(wrong({ ".git/COMMIT_EDITMSG": message }), message).toContain("A commit message");
+    }
+    expect(wrong({ ".git/logs/HEAD": `${"0".repeat(40)} ${"0".repeat(40)} Made-up <starter@example.com> 0 +0000\tcommit: Add the solution` })).toContain("A commit message");
+    expect(wrong(Object.fromEntries([commit("Start of the notes page, with tests")]))).toBe("");
+    const line = "Only the newest note is lost, because the old one is written over.";
+    expect(wrong(Object.fromEntries([commit(line)]), [line])).toContain("A line of a staff file");
   });
 
   it("refuses staff files in the folder, and on a branch that isn't open", () => {

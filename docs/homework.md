@@ -585,7 +585,9 @@ their own, and turn in a pull request. Later parts link to the part that has it.
   on the commits is what fellows see
 - **1 MB at most.** It's a row in Postgres, with the version. A changed zip makes a new version, and a fellow who has started keeps the one they started with
 - **The import looks through all of it,** every branch and the git history too (`lib/homework/starter-zip.ts`), and refuses names that look like staff files (`staff/`, `solution.ts`, `hints.md`,
-  `hidden-tests/`), lines from `staff/solution.md`, `.env`, `node_modules`, hooks, links and settings of your own, such as a remote. It can't look into packed history, so don't run `git gc` first
+  `hints/`, `answers/`, `answer-key`, `hidden-tests/`), lines from `staff/solution.md`, `.env`, `node_modules`, hooks, links and settings of your own, such as a remote. It can't look into packed history, so don't run `git gc` first
+- **The names for staff count for branches, tags and commit messages too.** So a commit called "Add the solution" has to go, also when no branch has it anymore
+- **`.git` can only have what a new repo has,** and there's one repo in the zip. Zip the folder with plain letters in its names, or the import says that a file has two names
 - **It can't know an answer by any other name.** Whoever makes the zip still has to look
 - `lib/homework/starter-repo.ts` is its one reader. Whoever has the problem on their page can download it, and it has no public address
 
