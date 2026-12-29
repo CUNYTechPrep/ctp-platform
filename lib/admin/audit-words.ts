@@ -36,6 +36,7 @@ export const AUDIT_KINDS = {
   badges: { label: "Badges", starts: ["badge.", "evidence."] },
   homework: { label: "Homework", starts: ["homework."] },
   answers: { label: "Excuses and answers to share", starts: ["excuse.", "share_flag."] },
+  attendance: { label: "Attendance", starts: ["attendance."] },
   sections: { label: "Sections", starts: ["section."] },
   keys: { label: "Router keys", starts: ["router_key.", "code_key."] },
   limits: { label: "Router limits", starts: ["router_limits."] },
@@ -124,6 +125,8 @@ const goesOut = (about: About) => {
   return [...detail("Week", numberIn(about.fields, "week")?.toString()), ...homework(about), ...detail("Goes out", when === "hold" ? "Held back" : when === "usual" ? "At the usual time" : time)];
 };
 const section = ({ fields, names }: About) => detail("Section", nameOf(names.sections, textIn(fields, "sectionId"), "One that's gone"));
+const weekOf = ({ fields }: About) => detail("Week", numberIn(fields, "week")?.toString());
+const missed = (about: About) => [...section(about), ...weekOf(about), ...detail("They asked for it", about.fields.asked === true ? "Yes" : null)];
 const prep = ({ fields }: About) => detail("Interview prep", fields.interviewPrep === true ? "Yes" : fields.interviewPrep === false ? "No" : null);
 const sectionRole = (fields: Fields, name: string) => wordFrom(SECTION_ROLES, textIn(fields, name));
 
@@ -298,6 +301,10 @@ const WORDS: Record<string, Words> = {
   "homework.date_set": { say: ({ target }) => [" set when homework goes out in ", target], details: goesOut },
   "excuse.approved": { say: ({ target }) => [" excused ", target, " from homework"], details: (about) => [...homework(about), ...detail("Before", wordFrom(EXCUSES, textIn(about.fields, "from")))] },
   "excuse.declined": { say: ({ target }) => [" didn't excuse ", target, " from homework"], details: (about) => [...homework(about), ...detail("Before", wordFrom(EXCUSES, textIn(about.fields, "from")))] },
+  "attendance.confirmed": { say: did("confirmed the attendance of"), details: (about) => [...weekOf(about), ...detail("Class", about.fields.inPerson === true ? "In person" : about.fields.inPerson === false ? "Remote" : null)] },
+  "attendance.opened_again": { say: did("opened the attendance again of"), details: weekOf },
+  "attendance.excused": { say: ({ target, fields }) => [" excused ", target, fields.about === "camera" ? " from having the camera on" : " from a class"], details: missed },
+  "attendance.unexcused": { say: ({ target, fields }) => [" didn't excuse ", target, fields.about === "camera" ? " from having the camera on" : " from a class"], details: missed },
   "share_flag.added": { say: ({ target }) => [" flagged an answer of ", target, " to share in class"], details: homework },
   "share_flag.note_changed": { say: ({ target }) => [" changed the note for ", target, " on an answer to share"], details: homework },
   "share_flag.removed": { say: ({ target }) => [" took the flag off an answer of ", target], details: homework },

@@ -26,7 +26,7 @@ const sectionsFile = z
           name: z.string().min(1).max(120),
           slug,
           track: z.enum(["web-dev", "data-science"]).default("web-dev"),
-          classes: z.array(z.object({ week: z.number().int().min(1).max(20), startsAt: z.iso.datetime({ offset: true, error: "Write the time with its offset, like 2027-01-29T15:00:00-05:00." }) })).min(1),
+          classes: z.array(z.object({ week: z.number().int().min(1).max(20), startsAt: z.iso.datetime({ offset: true, error: "Write the time with its offset, like 2027-01-29T15:00:00-05:00." }), /** Remote without it. A TA can change it on the page of the class. */ inPerson: z.boolean().optional() })).min(1),
           members: z.array(z.object({ github: z.string().trim().toLowerCase().regex(/^[a-z0-9-]+$/), role: z.enum(["FELLOW", "TA", "INSTRUCTOR"]), /** Also gets the small tasks. */ interviewPrep: z.boolean().optional() })),
         }),
       )
@@ -176,7 +176,7 @@ export async function saveSections(
     const changes: AuditWrite[] = [];
     for (const { name, slug: sectionSlug, track: trackSlug, classes, members: inFile } of input.sections) {
       const members = inFile.filter((member) => !leftOut.includes(member.github) && !isDropped(member));
-      const before = await tx.section.findUnique({ where: { semesterId_slug: { semesterId: semester.id, slug: sectionSlug } }, select: { name: true, classSessions: { select: { week: true, startsAt: true } }, members: { select: { githubLogin: true, userId: true, role: true, interviewPrep: true } } } });
+      const before = await tx.section.findUnique({ where: { semesterId_slug: { semesterId: semester.id, slug: sectionSlug } }, select: { name: true, classSessions: { select: { week: true, startsAt: true, _count: { select: { marks: true } } } }, members: { select: { githubLogin: true, userId: true, role: true, interviewPrep: true } } } });
       const section = await tx.section.upsert({
         where: { semesterId_slug: { semesterId: semester.id, slug: sectionSlug } },
         update: { name },
@@ -184,9 +184,14 @@ export async function saveSections(
       });
       // Homework that went out with a class stays out when that class gets another date.
       if (before) await keepOut(tx, { semesterId: semester.id, track: trackFromSlug(trackSlug)!, sectionId: section.id }, now);
-      await tx.classSession.deleteMany({ where: { sectionId: section.id, week: { notIn: classes.map(({ week }) => week) } } });
-      for (const { week, startsAt } of classes) {
-        await tx.classSession.upsert({ where: { sectionId_week: { sectionId: section.id, week } }, update: { startsAt }, create: { sectionId: section.id, week, startsAt } });
+      // A class that has marks stays, also when the file leaves it out.
+      await tx.classSession.deleteMany({ where: { sectionId: section.id, week: { notIn: classes.map(({ week }) => week) }, marks: { none: {} } } });
+      const kept = (before?.classSessions ?? []).filter(({ week, _count }) => _count.marks > 0 && !classes.some((one) => one.week === week));
+      for (const { week, startsAt, inPerson } of classes) {
+        const where = { sectionId_week: { sectionId: section.id, week } };
+        await tx.classSession.upsert({ where, update: { startsAt }, create: { sectionId: section.id, week, startsAt, inPerson: inPerson ?? false } });
+        // Once a class has marks, whether it was in person is up to whoever marks it.
+        if (inPerson !== undefined) await tx.classSession.updateMany({ where: { sectionId: section.id, week, marks: { none: {} } }, data: { inPerson } });
       }
       await tx.sectionMember.deleteMany({ where: { sectionId: section.id, OR: [{ role: { not: "FELLOW" } }, { userId: null }, { userId: { notIn: droppedIds } }], githubLogin: { notIn: members.map(({ github }) => github), ...(mayRemove && { in: [...mayRemove] }) } } });
       for (const { github: githubLogin, role, interviewPrep } of members) {
@@ -194,7 +199,7 @@ export async function saveSections(
         await tx.sectionMember.upsert({ where: { sectionId_githubLogin: { sectionId: section.id, githubLogin } }, update: values, create: { sectionId: section.id, githubLogin, ...values } });
       }
       const after = await tx.sectionMember.findMany({ where: { sectionId: section.id }, select: { githubLogin: true, userId: true, role: true, interviewPrep: true } });
-      changes.push(...sectionChanges(section.id, before, { name, classSessions: classes.map(({ week, startsAt }) => ({ week, startsAt: new Date(startsAt) })), members: after }));
+      changes.push(...sectionChanges(section.id, before, { name, classSessions: [...kept, ...classes.map(({ week, startsAt }) => ({ week, startsAt: new Date(startsAt) }))], members: after }));
     }
     if (changes.length > 0) await writeAudits(tx, changes);
   }, LONG_WRITE);

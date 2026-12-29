@@ -1,0 +1,177 @@
+// Who was in class, and what it means. Nothing here decides for a TA: every absence, and every camera that was off, stays
+// open until someone picks "Excused" or "Unexcused". A class counts for nothing until it's confirmed. Pure, for the pages,
+// the service and the stories.
+
+import { z } from "zod";
+
+import type { AttendanceState, ExcuseStatus } from "../../generated/prisma/enums";
+import type { TrackName } from "../permissions";
+import { sprintWeeks } from "../team-badges/board";
+import { TEAM_BADGES } from "../team-badges/sets";
+
+export const MAX_REASON = 200;
+/** How long before a class its marks can start, so a TA can get going while people come in. */
+export const EARLY = 60 * 60 * 1000;
+
+export type Mark = {
+  state: AttendanceState | null;
+  excused: boolean | null;
+  reason: string;
+  cameraOff: boolean;
+  cameraExcused: boolean | null;
+  tookPart: boolean;
+  /** They asked afterwards to be excused. */
+  ask: { status: ExcuseStatus; reason: string; at: string } | null;
+};
+export const NO_MARK: Mark = { state: null, excused: null, reason: "", cameraOff: false, cameraExcused: null, tookPart: false, ask: null };
+
+/** An excuse that's there before the class: it's an absence unless they come after all. */
+export const isExcusedAhead = ({ state, excused }: Pick<Mark, "state" | "excused">) => state === null && excused === true;
+export const isInClass = ({ state }: Pick<Mark, "state">) => state === "HERE" || state === "LATE";
+
+export type Needs = "mark" | "absence" | "camera";
+/** What's still open for one fellow before the class can be confirmed, or null. */
+export function needs(mark: Mark, inPerson: boolean): Needs | null {
+  if (mark.state === null) return isExcusedAhead(mark) ? null : "mark";
+  if (mark.state === "ABSENT") return mark.excused === null ? "absence" : null;
+  return !inPerson && mark.cameraOff && mark.cameraExcused === null ? "camera" : null;
+}
+
+/** What still has to happen before a class can be confirmed, in words. Null when nothing does. */
+export function openInWords(marks: readonly Mark[], inPerson: boolean): string | null {
+  const count = (what: Needs) => marks.filter((mark) => needs(mark, inPerson) === what).length;
+  const [mark, absence, camera] = [count("mark"), count("absence"), count("camera")];
+  const people = (number: number, one: string, more: string) => (number === 0 ? [] : [`${number} ${number === 1 ? one : more}`]);
+  const open = [...people(mark, "person isn't marked", "people aren't marked"), ...people(absence, "absence needs Excused or Unexcused", "absences need Excused or Unexcused"), ...people(camera, "camera needs Excused or Unexcused", "cameras need Excused or Unexcused")];
+  return open.length === 0 ? null : `${new Intl.ListFormat("en").format(open)}.`;
+}
+
+/** What a class that's confirmed says about someone. */
+export type Outcome = "here" | "late" | "excused" | "unexcused" | "camera-excused" | "camera-unexcused";
+export function outcomeOf(mark: Mark, inPerson: boolean): Outcome | null {
+  if (mark.state === "ABSENT" || isExcusedAhead(mark)) return mark.excused ? "excused" : "unexcused";
+  if (mark.state === null) return null;
+  if (!inPerson && mark.cameraOff) return mark.cameraExcused ? "camera-excused" : "camera-unexcused";
+  return mark.state === "LATE" ? "late" : "here";
+}
+/** Only these two stand in the way of a level, and only from a class that's confirmed. */
+export const isFlag = (outcome: Outcome | null) => outcome === "unexcused" || outcome === "camera-unexcused";
+
+/** What a fellow sees of one class. */
+export type OwnClass = { id: string; week: number; startsAt: Date; inPerson: boolean; /** Not marked until the class is confirmed. */ outcome: Outcome | null; /** They're excused, and the class isn't confirmed yet. */ excusedAhead: boolean; reason: string; ask: Mark["ask"] };
+
+const DAY = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", weekday: "long", month: "long", day: "numeric" });
+/** "Friday, February 5", always New York time. */
+export const classDay = (date: Date) => DAY.format(date);
+
+const OUTCOMES: Record<Outcome, string> = { here: "Here", late: "Late", excused: "Excused absence", unexcused: "Unexcused absence", "camera-excused": "Camera off, excused", "camera-unexcused": "Camera off, unexcused" };
+export const outcomeInWords = (own: Pick<OwnClass, "outcome" | "excusedAhead" | "startsAt">, now: Date) => (own.outcome ? OUTCOMES[own.outcome] : own.excusedAhead ? "Excused" : own.startsAt > now ? "Coming up" : "Not marked yet");
+
+/**
+ * The classes a level that's given after `sprint` looks at: that sprint's. An absence can't be made up, so it holds up
+ * one sprint's promotion and not the ones after it.
+ */
+export const heldBack = (flagged: readonly number[], weeks: readonly number[]) => flagged.some((week) => weeks.includes(week));
+
+/** The weeks whose flags matter now: the sprint that was over last, and the one that's running. All of them on a track without sprints. */
+export function weeksThatMatter(track: TrackName, lastOver: readonly number[] | null): (week: number) => boolean {
+  const sprints = TEAM_BADGES[track]?.sprints;
+  if (!sprints) return () => true;
+  const over = lastOver?.at(-1) ?? 0;
+  const next = Array.from({ length: sprints.count }, (_, at) => sprintWeeks(sprints, at + 1)).find((weeks) => weeks.at(-1)! > over);
+  const all = [...(lastOver ?? []), ...(next ?? [])];
+  return (week) => all.includes(week);
+}
+
+// Taking part. It's there to call on people who haven't spoken, and counts for nothing.
+
+export type InClass = { userId: string; name: string; mark: Mark; /** They aren't called on in this class. */ quiet: boolean; /** The last class before this one that they took part in. */ lastPart: number | null };
+
+/** Who's here and hasn't taken part yet, whoever it's been longest for first. Never someone who's excused from speaking. */
+export const yetToTakePart = <T extends InClass>(people: readonly T[]): T[] => people.filter(({ mark, quiet }) => isInClass(mark) && !mark.tookPart && !quiet).sort((a, b) => (a.lastPart ?? 0) - (b.lastPart ?? 0) || a.name.localeCompare(b.name));
+
+/** First names for a screen that everyone sees. Two with the same one get the first letter of the rest too. */
+export function firstNames(people: readonly { userId: string; name: string }[]): { userId: string; name: string }[] {
+  const parts = people.map(({ userId, name }) => ({ userId, words: name.trim().split(/\s+/) }));
+  const same = (word: string) => parts.filter(({ words }) => words[0]!.toLowerCase() === word.toLowerCase()).length > 1;
+  return parts.map(({ userId, words }) => ({ userId, name: same(words[0]!) && words.length > 1 ? `${words[0]} ${words.at(-1)![0]!.toUpperCase()}.` : words[0]! }));
+}
+
+/** One of them, each as likely as the others. */
+export function pickOne(count: number, random: () => number = () => crypto.getRandomValues(new Uint32Array(1))[0]!): number {
+  const limit = 2 ** 32 - (2 ** 32 % count);
+  let number = random();
+  while (number >= limit) number = random();
+  return number % count;
+}
+
+const userId = z.string().min(1).max(64);
+/** One thing a TA or an instructor does on the page of a class. */
+export const changeSchema = z.discriminatedUnion("do", [
+  z.object({ do: z.literal("mark"), userId, state: z.enum(["HERE", "LATE", "ABSENT"]).nullable() }).strict(),
+  z.object({ do: z.literal("excuse"), userId, excused: z.boolean().nullable(), reason: z.string().trim().max(MAX_REASON).optional() }).strict(),
+  z.object({ do: z.literal("camera"), userId, off: z.boolean() }).strict(),
+  z.object({ do: z.literal("camera-excuse"), userId, excused: z.boolean() }).strict(),
+  z.object({ do: z.literal("took-part"), userId, tookPart: z.boolean() }).strict(),
+  /** Until the end of this class, until a week, or until null, which is the rest of the semester. `off` takes it away. */
+  z.object({ do: z.literal("exception"), userId, kind: z.enum(["CAMERA", "SPEAKING"]), off: z.boolean(), untilWeek: z.number().int().min(1).max(99).nullable() }).strict(),
+  z.object({ do: z.literal("answer"), userId, approve: z.boolean(), askedAt: z.iso.datetime() }).strict(),
+  z.object({ do: z.literal("everyone-here") }).strict(),
+  z.object({ do: z.literal("undo-here"), userIds: z.array(userId).max(200) }).strict(),
+  z.object({ do: z.literal("in-person"), inPerson: z.boolean() }).strict(),
+  z.object({ do: z.literal("confirm") }).strict(),
+  z.object({ do: z.literal("open-again") }).strict(),
+]);
+export type ClassChange = z.infer<typeof changeSchema>;
+
+export type ClassPerson = InClass & { /** Their camera can be off in this class. */ cameraFree: boolean; cameraUntil: number | null; quietUntil: number | null };
+export type ClassSheet = {
+  id: string;
+  week: number;
+  startsAt: string;
+  section: { name: string; slug: string };
+  inPerson: boolean;
+  confirmed: { at: string; by: string | null } | null;
+  /** The marks can start: the class is about to, or did. Until then only excuses can. */
+  open: boolean;
+  /** It can be confirmed once it started. */
+  started: boolean;
+  people: ClassPerson[];
+  /** In the section without an account yet, so there's nobody to mark. */
+  notHereYet: string[];
+  /** The last week with a class. */
+  lastWeek: number;
+};
+
+/** The class right after a tap, before the server answers. What needs the server to know more stays as it is until then. */
+export function withChange(sheet: ClassSheet, change: ClassChange): ClassSheet {
+  const each = (update: (person: ClassPerson) => Partial<Mark> | null) => ({ ...sheet, people: sheet.people.map((person) => ({ ...person, mark: { ...person.mark, ...update(person) } })) });
+  switch (change.do) {
+    case "mark":
+      return each(({ userId }) => (userId === change.userId ? { state: change.state } : null));
+    case "excuse":
+      return each(({ userId, mark }) => (userId === change.userId ? { excused: change.excused, reason: change.excused ? (change.reason ?? mark.reason) : "" } : null));
+    case "camera":
+      return each(({ userId, cameraFree }) => (userId === change.userId ? { cameraOff: change.off, cameraExcused: change.off && cameraFree ? true : null } : null));
+    case "camera-excuse":
+      return each(({ userId }) => (userId === change.userId ? { cameraExcused: change.excused } : null));
+    case "took-part":
+      return each(({ userId }) => (userId === change.userId ? { tookPart: change.tookPart } : null));
+    case "everyone-here":
+      return each(({ mark }) => (mark.state === null && !isExcusedAhead(mark) ? { state: "HERE" } : null));
+    case "undo-here":
+      return each(({ userId, mark }) => (change.userIds.includes(userId) && mark.state === "HERE" ? { state: null } : null));
+    case "in-person":
+      return { ...sheet, inPerson: change.inPerson };
+    default:
+      return sheet;
+  }
+}
+
+/** One class in the table of weeks, for the fellow and whoever decides about their level. */
+export type WeekClass = { week: number; outcome: Outcome | null; /** It was, so without an outcome it isn't marked. */ over: boolean };
+export const toWeekClasses = (classes: readonly OwnClass[], now: Date): WeekClass[] => classes.map(({ week, outcome, startsAt }) => ({ week, outcome, over: startsAt <= now }));
+export function classesSoFar(classes: readonly WeekClass[]): string {
+  const marked = classes.filter(({ outcome }) => outcome !== null);
+  return `${marked.filter(({ outcome }) => outcome !== "excused" && outcome !== "unexcused").length} of ${marked.length} attended`;
+}
