@@ -537,12 +537,12 @@ export const APIS = [
     expect: { "signed-out": status(401), fellow: status(403), partner: status(403), staff: status(422) },
   },
   // The gate sends no body, so no flag changes and no test starts.
-  ...["/api/admin/flags", "/api/admin/flags/tests"].flatMap((route) => ["POST", "PUT"].map((method) => ({
+  ...[["/api/admin/flags", "PUT"], ["/api/admin/flags/tests", "POST"], ["/api/admin/flags/tests", "PUT"]].map(([route, method]) => ({
     route,
     method,
     path: route,
     expect: { "signed-out": status(401), fellow: status(422), partner: status(403), staff: status(422) },
-  }))),
+  })),
   // The gate sends no body, so no cohort changes.
   {
     route: "/api/admin/cohorts",

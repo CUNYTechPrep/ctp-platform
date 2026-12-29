@@ -1,12 +1,10 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useId, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import type { FlagTest } from "@/lib/experiments/flag-tests";
 import { isForAll, rolloutInWords, type Rollout } from "@/lib/experiments/flag-rollout";
 import { ROLES, type Role } from "@/lib/roles";
@@ -27,8 +25,9 @@ export async function send(method: "POST" | "PUT", body: object, to = "/api/admi
 export const Problem = ({ children }: { children: string | null }) => (children ? <p role="alert" className="text-sm text-destructive">{children}</p> : null);
 
 /** Off in one press, for when something breaks. Turning it on asks for whom, and asks again before it's for everyone. */
-export function FlagControls({ flag: { key, rollout, updatedAt, test } }: { flag: { key: string; rollout: Rollout; updatedAt: Date; test: FlagTest | null } }) {
+export function FlagControls({ flag: { key, rollout, updatedAt, test } }: { flag: { key: string; rollout: Rollout; updatedAt: Date | null; test: FlagTest | null } }) {
   const router = useRouter();
+  const seen = updatedAt?.toISOString() ?? null;
   const [busy, setBusy] = useState(false);
   /** Also what went wrong in a form that's gone, because the page shows a newer rollout now. */
   const [problem, setProblem] = useState<string | null>(null);
@@ -51,8 +50,8 @@ export function FlagControls({ flag: { key, rollout, updatedAt, test } }: { flag
           <StopTest flag={key} test={test} />
         ) : (
           <>
-            <ChangeRollout key={updatedAt.toISOString()} flag={key} rollout={rollout} seen={updatedAt.toISOString()} onProblem={setProblem} />
-            <StartTest key={`test-${updatedAt.toISOString()}`} flag={key} rollout={rollout} seen={updatedAt.toISOString()} onProblem={setProblem} />
+            <ChangeRollout key={seen} flag={key} rollout={rollout} seen={seen} onProblem={setProblem} />
+            <StartTest key={`test-${seen}`} flag={key} rollout={rollout} seen={seen} onProblem={setProblem} />
           </>
         )}
       </div>
@@ -61,7 +60,7 @@ export function FlagControls({ flag: { key, rollout, updatedAt, test } }: { flag
   );
 }
 
-function ChangeRollout({ flag, rollout, seen, onProblem }: { flag: string; rollout: Rollout; seen: string; onProblem: (problem: string | null) => void }) {
+function ChangeRollout({ flag, rollout, seen, onProblem }: { flag: string; rollout: Rollout; seen: string | null; onProblem: (problem: string | null) => void }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [percent, setPercent] = useState(String(rollout.percent || 10));
@@ -125,61 +124,6 @@ function ChangeRollout({ flag, rollout, seen, onProblem }: { flag: string; rollo
             <Button type="submit" disabled={busy || !fits}>
               {busy ? "Saving…" : asking ? "Turn on for everyone" : doIt}
             </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-/** A new flag is off, so nothing changes until someone turns it on. */
-export function AddFlag() {
-  const id = useId();
-  const router = useRouter();
-  const [open, setOpen] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const form = new FormData(event.currentTarget);
-    setBusy(true);
-    const wrong = await send("POST", { key: form.get("key"), description: form.get("description") });
-    setBusy(false);
-    setProblem(wrong);
-    if (wrong === null) setOpen(false);
-    router.refresh();
-  }
-  return (
-    <Dialog
-      open={open}
-      onOpenChange={(to) => {
-        if (busy) return;
-        setProblem(null);
-        setOpen(to);
-      }}
-    >
-      <DialogTrigger asChild>
-        <Button variant="outline">Add a flag</Button>
-      </DialogTrigger>
-      <DialogContent>
-        <form onSubmit={submit} className="grid gap-4">
-          <DialogHeader>
-            <DialogTitle>Add a flag</DialogTitle>
-            <DialogDescription>Use the name that the code asks for. It starts off.</DialogDescription>
-          </DialogHeader>
-          <div className="grid gap-2">
-            <Label htmlFor={`${id}-key`}>Name</Label>
-            <Input id={`${id}-key`} name="key" required maxLength={60} pattern="[a-z][a-z0-9_]{2,59}" autoComplete="off" autoCapitalize="none" spellCheck={false} aria-describedby={`${id}-about`} />
-            <p id={`${id}-about`} className="text-sm text-muted-foreground">Small letters, digits and _, with the feature first, like events_waitlist.</p>
-          </div>
-          <div className="grid gap-2">
-            <Label htmlFor={`${id}-description`}>What it turns on</Label>
-            <Input id={`${id}-description`} name="description" required maxLength={200} autoComplete="off" />
-          </div>
-          <Problem>{problem}</Problem>
-          <DialogFooter className="gap-2">
-            <Button type="button" variant="ghost" disabled={busy} onClick={() => setOpen(false)}>Cancel</Button>
-            <Button type="submit" disabled={busy}>{busy ? "Adding…" : "Add"}</Button>
           </DialogFooter>
         </form>
       </DialogContent>
