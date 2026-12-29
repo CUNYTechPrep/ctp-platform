@@ -68,20 +68,23 @@ export const NoKeysYet: Story = {
   },
 };
 
-/** Whoever owns a backend may be able to read what's sent, so it says so next to the key. One that doesn't work anymore says nothing. */
+/** Whoever owns a backend may be able to read what's sent, so it says so once, over the keys it's true for. One that doesn't work anymore says nothing. */
 export const OnSomeoneElsesBackend: Story = {
   render: () => <OwnKeysView own={{ ...own, keys: [key("a", "Laptop", { owner: "PARTNER" }), key("b", "Desktop"), key("c", "Old laptop", { stopped: "is off", canTurnOff: false, owner: "PARTNER" })] }} teams={[{ ...team, keys: [key("d", "Vercel", { kind: "MODELS", models: ["generate", "summarize"], environment: "PRODUCTION", owner: "STAFF" }), key("e", "Practice site", { kind: "MODELS", models: null, environment: "STAGING", owner: "OTHER" })] }]} />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    const [laptop, desktop] = within(canvas.getByRole("list", { name: "Your keys" })).getAllByRole("listitem");
-    const MAY = "owns the model backend it uses. This platform doesn't show them what you write, but they may be able to read your prompts and the answers through their AI provider.";
-    await expect(laptop).toHaveTextContent(`An EPL partner ${MAY}`);
-    await expect(desktop).not.toHaveTextContent("owns the model backend");
-    await expect(canvas.getByRole("list", { name: "Keys of Night Owls" })).toHaveTextContent(`Someone on staff ${MAY}`);
-    await expect(canvas.getByRole("list", { name: "Keys of Night Owls" })).toHaveTextContent(`Someone other than CTP ${MAY}`);
+    const REST = "This platform doesn't show them what you write, but they may be able to read your prompts and the answers through their AI provider.";
+    for (const who of ["An EPL partner owns the model backend Laptop uses.", "Someone on staff owns the model backend Vercel uses.", "Someone other than CTP owns the model backend Practice site uses."]) await expect(canvas.getByText(new RegExp(`^${who.replaceAll(".", "\\.")} ${REST.replaceAll(".", "\\.")}`))).toBeVisible();
     await expect(canvas.getAllByText(/may be able to read your prompts/)).toHaveLength(3);
-    await expect(canvas.getByRole("link", { name: "What they can see of Laptop" })).toHaveAttribute("href", "/docs/token-use#when-someone-else-owns-the-backend");
+    for (const link of canvas.getAllByRole("link", { name: "What they can see" })) await expect(link).toHaveAttribute("href", "/docs/token-use#when-someone-else-owns-the-backend");
   },
+};
+
+/** Every key is on it, so there's no list of names. */
+export const AllOnSomeoneElsesBackend: Story = {
+  tags: ["!design-system"],
+  render: () => <OwnKeysView own={{ ...own, keys: [key("a", "Laptop", { owner: "PARTNER" }), key("b", "Desktop", { owner: "PARTNER" })] }} teams={[]} />,
+  play: async ({ canvasElement }) => expect(within(canvasElement).getByText(/^An EPL partner owns the model backend these keys use\./)).toBeVisible(),
 };
 
 /** It asks first, and says what stops working. */

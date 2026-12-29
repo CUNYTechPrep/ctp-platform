@@ -16,15 +16,17 @@ type Props = {
   more?: readonly MenuPart[];
   title: string;
   description?: string;
+  /** A small line under the title, like who sees the page. */
+  note?: ReactNode;
   actions?: ReactNode;
   children: ReactNode;
 };
 
 /** A few pages that belong together: the menu on the left, folded up above the page on a phone, and the page beside it. With one page there's no menu. */
-export function MenuFrame({ label, folded, pages, current, more = [], title, description, actions, children }: Props) {
+export function MenuFrame({ label, folded, pages, current, more = [], title, description, note, actions, children }: Props) {
   const page = (
     <>
-      <PageHeader title={title} description={description} actions={actions} />
+      <PageHeader title={title} description={description} note={note} actions={actions} />
       {children}
     </>
   );

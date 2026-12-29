@@ -19,7 +19,7 @@ function ThisWeek({ team: { id, name, week, people, badges }, of }: { team: Team
   const earned = badges.some((one) => one.badge === HOMEWORK && one.week === week);
   if (week === null || has.length === 0) return null;
   return (
-    <AdvancementCard id={`week-${id}`} title={`Week ${week} homework${of}`} who="Everyone on the team now">
+    <AdvancementCard id={`week-${id}`} title={`Week ${week} homework${of}`}>
       <p>{done} of {has.length} complete.</p>
       <ul aria-label={`Week ${week} homework of ${name}`} className="grid divide-y divide-border">
         {has.map((person, index) => (
@@ -55,7 +55,7 @@ export function TeamView({ frame, teams }: { frame: DashboardFrameProps; teams: 
       actions={<></>}
       who={
         <>
-          Only the people on your team can open this page. They see what&apos;s yours on GitHub and whether you&apos;re done with this week&apos;s homework, and never your homework itself.{" "}
+          Your team sees your GitHub work and whether your homework is done, never the homework itself.{" "}
           <Link href="/docs/your-team#what-teammates-see-of-your-homework" className="text-link underline underline-offset-4">What teammates see</Link>
         </>
       }

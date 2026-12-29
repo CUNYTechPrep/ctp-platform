@@ -15,3 +15,6 @@ export const Private: Story = {
 };
 
 export const OthersSeeIt: Story = { args: { open: true, children: "Other people see this page: signed-in members (not guests)." } };
+
+/** Under the title of a page someone works on. */
+export const Quiet: Story = { args: { open: true, quiet: true, children: "You and CTP staff can see this." } };

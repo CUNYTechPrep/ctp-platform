@@ -6,7 +6,7 @@ import { NotesToRead } from "@/components/advancement/notes-to-read";
 import { WriteNote } from "@/components/advancement/write-note";
 import { TowardNextLevel } from "@/components/advancement/toward-next";
 import { GiveFeedback } from "@/components/advancement/give-feedback";
-import { AdvancementCard, More } from "@/components/advancement/card";
+import { AdvancementCard, More, READING } from "@/components/advancement/card";
 import { KudosGiven } from "@/components/advancement/evidence";
 import { KudosList } from "@/components/advancement/kudos-list";
 import { eachPart, PartAtLevels, RubricRows } from "@/components/advancement/rubric";
@@ -30,6 +30,7 @@ import { semesterInWords } from "@/lib/badges/weeks";
 import { DIMENSIONS, type Dimension } from "@/lib/homework/entry";
 import { TRACK_LABELS } from "@/lib/permissions";
 import { NO_NAME } from "@/lib/profiles/name";
+import { cn } from "@/lib/utils";
 
 import { ChangeBadges } from "./change-badges";
 import { DecideRole } from "./decide-role";
@@ -118,7 +119,7 @@ export function FellowView({ fellow, filters, by, path = "/admin/badges" }: { fe
   const kudos = fellow.semesters.flatMap(({ thanks }) => thanks);
   const written = fellow.semesters.filter(({ entries }) => entries.length > 0);
   return (
-    <div className="flex flex-col gap-6">
+    <div className={cn("flex flex-col gap-6", READING)}>
       <p className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl bg-foreground px-5 py-3 text-background">
         <Eye className="size-5 shrink-0" aria-hidden="true" />
         <strong className="font-heading text-lg font-semibold">Staff view</strong>
@@ -134,7 +135,7 @@ export function FellowView({ fellow, filters, by, path = "/admin/badges" }: { fe
           </Button>
         }
       />
-      <WhoSeesIt open>{name} has these parts on their own page too. Their AI chats aren&apos;t here, only the turns they picked for an entry.</WhoSeesIt>
+      <WhoSeesIt open quiet>{name} has these parts on their own page too. Their AI chats aren&apos;t here, only the turns they picked for an entry.</WhoSeesIt>
 
       {fellow.checkIns.length > 0 && (
         <AdvancementCard id="check-in" title="Worth a check-in" who="Only instructors of this track">
@@ -162,7 +163,7 @@ export function FellowView({ fellow, filters, by, path = "/admin/badges" }: { fe
       </AdvancementCard>
 
       {fellow.roleResults.length > 0 && (
-        <AdvancementCard id="role-badges" title="Role badges" who={`${name}, their instructors and staff`}>
+        <AdvancementCard id="role-badges" title="Role badges">
           <p>Whether they met what each role asks for is counted from GitHub. Nobody gets the badge until you give it.</p>
           <RoleResults
             results={fellow.roleResults}
@@ -179,7 +180,7 @@ export function FellowView({ fellow, filters, by, path = "/admin/badges" }: { fe
       )}
 
       {fellow.entries && (
-        <AdvancementCard id="weeks" title="Week by week" who={`${name}, their TAs and instructors, and staff`}>
+        <AdvancementCard id="weeks" title="Week by week" wide>
           <WeekTable weeks={fellow.weeks} classes={fellow.classes} />
           <p>{semesterInWords(fellow.weeks)}</p>
           <p className="flex items-start gap-1.5 text-sm text-muted-foreground">
@@ -200,17 +201,17 @@ export function FellowView({ fellow, filters, by, path = "/admin/badges" }: { fe
       )}
 
       {fellow.standups.length > 0 && (
-        <AdvancementCard id="standups" title="Standup notes" who={`${name}, their team, their TAs and instructors, and staff`}>
+        <AdvancementCard id="standups" title="Standup notes">
           <StandupsBySprint sprints={fellow.standups} name={name} />
         </AdvancementCard>
       )}
 
-      <AdvancementCard id="kudos" title="Kudos for helping" who={`${name}, staff and whoever wrote it`}>
+      <AdvancementCard id="kudos" title="Kudos for helping">
         <KudosList kudos={kudos} about={name} />
         <KudosGiven gave={fellow.gave} about={name} />
       </AdvancementCard>
 
-      <AdvancementCard id="self-advocacy" title="Self-advocacy" who={`${name} and staff, once it's turned in`}>
+      <AdvancementCard id="self-advocacy" title="Self-advocacy">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p>{fellow.entries ? `${entriesInWords(fellow.entries)}.` : written.length === 0 ? "Nothing is turned in." : ""}</p>
           {written.length > 0 && (

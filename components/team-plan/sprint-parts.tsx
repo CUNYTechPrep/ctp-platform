@@ -65,11 +65,10 @@ const Closed = ({ closed: { at, by, features } }: { closed: SprintClosed }) => (
 /** Planning, looking back and closing, for one sprint of one team. `reopen` is for whoever only reads it. */
 export function SprintOfTeam({ team, reads }: { team: TeamSprintPage; /** Someone who isn't on the team, and whether they can open a closed one again. */ reads?: { reopens: boolean } }) {
   const { id, name, sprint, weeks, is, tpm, roles, plan, retro, tryNow, work, closed, open, before } = team;
-  const who = reads ? "The team, and the TAs, instructors and staff of its track" : "Your team, and the TAs, instructors and staff of your track";
   const missing = roles.filter(({ holder }) => holder === null);
   const parts = (
     <>
-      <AdvancementCard id={`plan-${id}`} title={`Plan of Sprint ${sprint}, ${weeksInWords(weeks)}`} who={who}>
+      <AdvancementCard id={`plan-${id}`} title={`Plan of Sprint ${sprint}, ${weeksInWords(weeks)}`}>
         {tryNow && <p className="rounded-lg bg-muted p-4 break-words whitespace-pre-wrap"><span className="font-medium">From the last retro, one thing to try:</span> {tryNow}</p>}
         {reads ? <SprintRead part="plan" written={plan} /> : <SprintText part="plan" written={plan} open={open.plan} />}
         <Part title="Roles">
@@ -80,7 +79,7 @@ export function SprintOfTeam({ team, reads }: { team: TeamSprintPage; /** Someon
         </Part>
         {work ? <OnGitHub work={work} weeks={weeks} over={is === "over" || closed !== null} /> : <p className="rounded-lg bg-muted p-4">The features aren&apos;t here, because the team doesn&apos;t have a repo with CTP&apos;s GitHub app.</p>}
       </AdvancementCard>
-      <AdvancementCard id={`retro-${id}`} title={`Retro of Sprint ${sprint}`} who={who}>
+      <AdvancementCard id={`retro-${id}`} title={`Retro of Sprint ${sprint}`}>
         {!reads && open.retro && <p>Write down what the team agrees on. It&apos;s about how you work together, so leave names out.</p>}
         {!open.retro && !closed && !retro ? <p className="text-muted-foreground">It opens an hour before the sprint&apos;s last class.</p> : reads ? <SprintRead part="retro" written={retro} /> : <SprintText part="retro" written={retro} open={open.retro} />}
       </AdvancementCard>

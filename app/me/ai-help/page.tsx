@@ -20,7 +20,7 @@ export default async function OwnHelpPage() {
     return { use, backendNotices };
   });
   return (
-    <DashboardFrame {...frame}>
+    <DashboardFrame {...frame} wide who="You and CTP staff can see this.">
       <BackendNotice notices={data.backendNotices} />
       {data.use && <HelpUseSection use={data.use} now={now} />}
     </DashboardFrame>

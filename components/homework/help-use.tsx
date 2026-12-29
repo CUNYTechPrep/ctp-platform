@@ -35,10 +35,11 @@ export function HelpUseSection({ use: { own, limits, tokens, voice, code, models
         <h2 id="ai-help" className="scroll-mt-20 font-heading text-xl font-semibold">
           {own ? "Your AI help" : "AI help"}
         </h2>
-        <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
+        {/* Their own page says it once, under its title. */}
+        {!own && <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
           <Lock className="size-3.5 shrink-0" aria-hidden="true" />
-          {own ? "Nobody but you and staff can see this." : "Nobody but this fellow and staff can see this."}
-        </p>
+          Nobody but this fellow and staff can see this.
+        </p>}
         <p className="mt-2 text-sm">
           <Link href="/docs/token-use" className="text-link underline underline-offset-4">
             How to read this, and how to use fewer tokens
