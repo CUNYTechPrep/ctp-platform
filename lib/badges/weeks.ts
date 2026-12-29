@@ -1,7 +1,7 @@
 // A fellow's weeks as counts: how much of the homework came in, and whether it was on time. It has no titles, no
 // answers and no reasons, because staff who don't teach read it too. It judges nobody. Pure, for the pages and the stories.
 
-import type { HomeworkWeek, Progress } from "../homework/fellow";
+import type { HomeworkWeek, Progress, WeekItem } from "../homework/fellow";
 
 export type CellState = "on-time" | "late" | "missing" | "excused" | "open";
 /** Some homework of one week. `of` leaves out what's excused. */
@@ -25,6 +25,16 @@ export const toWeekCounts = (weeks: readonly HomeworkWeek[], kudos: readonly { w
     const progress = (entry: boolean) => items.filter(({ kind }) => (kind === "ENTRY") === entry).map((item) => item.progress);
     return { week, due, current, homework: cellOf(progress(false), pastDue), entry: cellOf(progress(true), pastDue), kudos: kudos.filter((one) => one.week === week).length };
   });
+
+/** The same from a list of homework, for a whole class at once. Without kudos, and no week is the current one. */
+export function countWeeks(all: readonly { week: number; due: Date | null; kind: WeekItem["kind"]; progress: Progress }[], now: Date): WeekCount[] {
+  const weeks = [...new Map(all.map(({ week, due }) => [week, due]))];
+  return weeks.map(([week, due]) => {
+    const progress = (entry: boolean) => all.filter((item) => item.week === week && (item.kind === "ENTRY") === entry).map((item) => item.progress);
+    const pastDue = due !== null && due <= now;
+    return { week, due, current: false, homework: cellOf(progress(false), pastDue), entry: cellOf(progress(true), pastDue), kudos: 0 };
+  });
+}
 
 /** Weeks with everything in on time. A late one or a missing one isn't counted, and never takes the others away. */
 export const onTime = (cells: readonly (Cell | null)[]) => cells.filter((cell) => cell?.state === "on-time").length;
