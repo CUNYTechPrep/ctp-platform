@@ -353,8 +353,12 @@ says that it isn't set up, and everything else works as before.
   platform's own key or everyone would use such an account, also as the one to go on with
 - **Who changes what:** Admins (`router.accounts`) change CTP's and the partners'. Only the owner changes one of someone on staff, also without that
   permission. An Admin sees it, can put keys on it, and can give it another owner. `mayChangeBackend()`, `mayAddKeys()` and `mayChangeOwner()` say so, and `changeBackends` and `setOwner` ask them on the server
-- **Changing the owner** (`PUT /api/admin/backend-owners`) sends the router the new state first: the old owner's limit goes, and one that isn't CTP's has no failover. With a
+- **Changing the owner** (`PUT /api/admin/backend-owners`) sends the router the new state first: the old owner's limit goes, and so does what it did when it was full. With a
   partner as the new owner, the keys of fellows and teams outside their cohorts go back to the usual accounts. The page shows all of it before it's saved. It's one row for each account, and it counts from that day
+- **A full backend of someone on staff** stops, unless an Admin lets it go on with one of CTP's (`PUT /api/admin/staff-failover`, `lib/ai/staff-failover.ts`). CTP pays
+  from there, so a maximum a month is needed. The router gets `owner`, `failover_allowed`, `failover` and `failover_max`. It can't tell staff from a partner, so the platform sends
+  that only for an owner of the kind `STAFF`. The owner sees it, and `changeBackends` refuses a failover for any backend that isn't CTP's. It's turned off with a new owner, and
+  before the owner leaves staff or their account closes. If the router doesn't confirm that, or isn't connected, they stay. A router that doesn't say `failover_allowed` can't do it, and the page says so
 - **`backend_owners`** counts only while the person has the role that goes with its `kind` and an active account. The row goes, with an audit entry, when
   someone loses the role and when their account closes (`lib/ai/owner-rows.ts`). Then the account needs an owner: it keeps its keys, gets no new ones, and
   an Admin can only turn it off or give it an owner. Several rows for one account are from before there was one owner, and stay until staff pick one
@@ -397,15 +401,19 @@ that doesn't have it, those pages say that it isn't connected yet, and there's n
   no part in their own limits or models. What a partner offers counts as given to those fellows
 - **It stops** when they leave the team, when the partner isn't linked to it anymore, or when the backend is deleted (`lib/ai/end-partner-keys.ts`). When the router
   doesn't confirm that, `/admin/tokens/partners` has a button to try again. A drop or a finished cohort pauses it like any other key
+- **A team's key** is for its hosted project, staging or production, and works like the team's other keys: any fellow on the team can make one or turn it off, and it
+  stays when someone leaves. It stops when the partner isn't linked to the team anymore. For each of the two there can be two that work, so a team can change to a new one,
+  and four new ones a month. Unlike CTP's, it has a last day: the end of the semester, or the middle of May. The router takes no key without one for these.
+  While one is paused, there's no new one for that backend, also not for the other place
 - **Limits are in tokens a month,** because we don't know the partner's prices. The partner and CTP each have their own, for everyone together and for each
   key on each model. The lower one holds
-- **A partner sees** the names of the fellows with a key and since when. How much was used is in whole millions, and only when at least five fellows used it
+- **A partner sees** the names of the fellows and teams with a key and since when. How much was used is in whole millions, and only when at least five fellows used it
   that month. Never what one fellow uses. Fellows read before they make a key that the partner may be able to read their prompts
 - **Admins** (`router.accounts`) have `/admin/tokens/partners`: approve an address, turn a backend on or off, set CTP's limits, and take a model away. They can't put in
   a key. They can delete a backend only when it's off, its owner isn't an EPL partner anymore, or its deletion didn't finish.
   While one is off, its owner can't delete it or put in any key. After CTP set limits for one of theirs, a new one gets no models until an Admin set its limits too. Removing the partner's account deletes theirs
 - The audit log has every change as `partner_backend.…`, asked first and then what came of it. A ticket and a key are never in it
-- **Not there yet:** a team's own key for a partner's backend, and staff who bring a backend
+- **Not there yet:** staff who bring a backend
 
 ### Setting the tokens of a request
 

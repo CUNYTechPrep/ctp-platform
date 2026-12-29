@@ -5,6 +5,8 @@ const USES = ["claude", "claude_code", "batch"];
 const WORKERS_AI = ["summarize", "embed", "transcribe", "decide", "safety", "image"];
 const isAccount = (id) => id.startsWith("anthropic:");
 const infinite = (value) => value ?? Infinity;
+/** Where one goes on when it's full. One that isn't CTP's (`partner`) needs an Admin's permission and a maximum for that. */
+const nextOf = ({ partner, failover = null, failover_max = null, failover_allowed }) => (failover && (!partner || (failover_allowed === true && failover_max !== null)) ? failover : null);
 const finite = (value) => (Number.isFinite(value) ? value : null);
 /** The lower one of staff's limit and the owner's. */
 const holdsOf = ({ limit = null, owner_limit = null }) => finite(Math.min(infinite(limit), infinite(owner_limit)));
@@ -48,8 +50,9 @@ export function makeBackends({ keys: every, limitOf }) {
       if (key.scopes.includes("speak")) total.elevenlabs += limitOf(key, "speak");
     }
     return Object.fromEntries(
-      Object.entries(state.backends).map(([id, { warn = 80, failover = null, failover_max = null, ...rest }]) => {
+      Object.entries(state.backends).map(([id, { warn = 80, failover_max = null, ...rest }]) => {
         const limit = holdsOf(rest);
+        const failover = nextOf({ ...rest, failover_max });
         const other = failover && holdsOf(state.backends[failover]);
         const room = other === null || !failover ? infinite(failover ? failover_max : 0) : Math.max(0, other - total[failover]);
         const most = limit === null ? null : limit + (Number.isFinite(Math.min(room, infinite(failover_max))) ? Math.min(room, infinite(failover_max)) : 0);
@@ -79,7 +82,13 @@ export function makeBackends({ keys: every, limitOf }) {
   function set({ backends = {}, uses = {}, keys: assigned = {} }) {
     for (const [id, change] of Object.entries(backends)) {
       if (!state.backends[id]) return 400;
-      state.backends[id] = { ...state.backends[id], ...change };
+      const was = state.backends[id];
+      const next = { ...was, ...change };
+      // With another owner, or without the permission, the failover goes too, unless this change sets it again.
+      const moved = (was.owner ?? null) !== (next.owner ?? null) || (was.partner === true) !== (next.partner === true);
+      const gone = [...(moved ? ["failover_allowed"] : []), ...(moved || (next.partner && !next.failover_allowed) ? ["failover", "failover_max"] : []), ...(was.partner && !next.partner ? ["owner"] : [])];
+      for (const name of gone) if (!(name in change)) delete next[name];
+      state.backends[id] = next;
     }
     for (const [use, id] of Object.entries(uses)) state.uses[use] = id ?? "anthropic:main";
     for (const [asked, id] of Object.entries(assigned)) {
@@ -89,7 +98,7 @@ export function makeBackends({ keys: every, limitOf }) {
       else state.assigned[key] = id;
     }
     const partner = (id) => state.backends[id]?.partner === true;
-    const wrong = Object.values(state.uses).some(partner) || Object.entries(state.backends).some(([id, { failover }]) => failover && (partner(id) || partner(failover)));
+    const wrong = Object.values(state.uses).some(partner) || Object.entries(state.backends).some(([id, { failover, failover_max = null, failover_allowed, owner }]) => (partner(id) ? (failover_allowed && !owner) || (failover && (!failover_allowed || failover_max === null)) : failover_allowed || owner) || (failover && partner(failover)));
     return wrong ? 400 : undefined;
   }
 
@@ -97,12 +106,12 @@ export function makeBackends({ keys: every, limitOf }) {
     const now = new Date();
     const [start, end] = [0, 1].map((more) => Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + more, 1));
     const all = sums();
-    const list = Object.entries(state.backends).map(([id, { name = null, partner = false, limit = null, owner_limit = null, warn, failover = null, failover_max = null }]) => {
+    const list = Object.entries(state.backends).map(([id, { name = null, partner = false, limit = null, owner_limit = null, warn, failover = null, failover_max = null, owner = null, failover_allowed = false }]) => {
       const holds = holdsOf({ limit, owner_limit });
-      const out = holds === null ? Infinity : start + ((now - start) * holds) / used[id];
+      const out = holds === null ? Infinity : start + ((now - start) * holds) / (used[id] ?? 0);
       return {
-        ...all[id], id, name, unit: id === "elevenlabs" ? "credits" : "usd", ready: true, uses: USES.filter((use) => state.uses[use] === id), limit, owner_limit, holds, warn: warn ?? 80, used: used[id], runs_out: out < end ? new Date(out).toISOString() : null,
-        ...(isAccount(id) ? { partner, keys: every().map((key) => key.id).filter((key) => state.assigned[first(key)] === id), failover, failover_max, failover_ready: failover !== null } : {}),
+        ...all[id], id, name, unit: id === "elevenlabs" ? "credits" : "usd", ready: true, uses: USES.filter((use) => state.uses[use] === id), limit, owner_limit, holds, warn: warn ?? 80, used: used[id] ?? 0, runs_out: out < end ? new Date(out).toISOString() : null,
+        ...(isAccount(id) ? { partner, keys: every().map((key) => key.id).filter((key) => state.assigned[first(key)] === id), failover, failover_max, failover_ready: failover !== null, owner, failover_allowed, failover_used: failover ? (id === "anthropic:own" ? 3.2 : 0) : 0 } : {}),
       };
     });
     return { backends: list, uses: state.uses, changed: null };
