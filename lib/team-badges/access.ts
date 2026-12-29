@@ -24,6 +24,8 @@ export async function boardPlaces(db: Db, viewer: HomeworkViewer, isStaff: boole
   const semesters = await db.semester.findMany({ where: { ...semesterNow(now), ...(!isStaff && { id: { in: mine.map(({ semesterId }) => semesterId) } }) }, orderBy: [{ startsOn: "desc" }, { id: "asc" }], select: { id: true, ...SEMESTER_NAME } });
   const isMine = ({ semesterId, track }: Place) => mine.some((place) => place.semesterId === semesterId && place.track === track);
   return semesters
+    // Prisma reads the cohort a moment after the semester, so one that was just deleted is missing.
+    .filter(({ cohort }) => cohort)
     .flatMap((semester) => TRACKS_WITH_BADGES.map((track) => ({ id: `${semester.id}.${track}`, semesterId: semester.id, track, name: `${semesterName(semester)}, ${TRACK_LABELS[track]}` })))
     .filter((place) => isStaff || isMine(place))
     .sort((a, b) => Number(isMine(b)) - Number(isMine(a)));
