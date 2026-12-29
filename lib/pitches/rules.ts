@@ -122,7 +122,7 @@ export type ProjectsPage = {
   /** Null for whoever doesn't see votes. */
   picksHref: string | null;
   item: { title: string; week: number; slug: string; out: boolean } | null;
-  dates: { pitches: string | null; votes: string | null; /** False while both are the next class. */ set: boolean; /** For the boxes, on New York's clock. */ clocks: { pitches: string; votes: string } };
+  dates: { pitches: string | null; votes: string | null; /** As of when the server answered. */ open: { pitches: boolean; votes: boolean }; /** False while both are the next class. */ set: boolean; /** For the boxes, on New York's clock. */ clocks: { pitches: string; votes: string } };
   lines: ListLine[];
   /** Interview prep, which is on every list. `saved` is the instructor's own words, or null for the usual ones. */
   prep: { about: string; saved: string | null; pickedBy: PickedBy[] | null };

@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { page as browser } from "vitest/browser";
-import { expect, screen, spyOn, userEvent, waitFor, within } from "storybook/test";
+import { expect, fireEvent, screen, spyOn, userEvent, waitFor, within } from "storybook/test";
 
 import { createFetchStub, jsonResponse } from "../../.storybook/mocks/fetch-stub";
 import { ProjectsView } from "../../app/teaching/projects/projects-view";
@@ -327,7 +327,7 @@ const projects: ProjectsPage = {
   mayChange: true,
   picksHref: "/teaching/projects/picks/friday",
   item: { title: "Pitch or vote for a project", week: 1, slug: "project-pitches", out: true },
-  dates: { pitches: PITCHES, votes: VOTES, set: true, clocks: { pitches: "2027-02-01T17:00", votes: "2027-02-03T17:00" } },
+  dates: { pitches: PITCHES, votes: VOTES, open: { pitches: true, votes: true }, set: true, clocks: { pitches: "2027-02-01T17:00", votes: "2027-02-03T17:00" } },
   lines: [
     { ...lines[0]!, hidden: false, updatedAt: SAVED, pickedBy: [{ name: "Cy Patel", rank: 1, away: false }, { name: "Dee Moss", rank: 2, away: true }] },
     { ...lines[1]!, hidden: true, updatedAt: SAVED, pickedBy: [] },
@@ -367,6 +367,57 @@ export const TheList: StoryObj = {
     await userEvent.click(canvas.getByRole("button", { name: "Move down Platform team" }));
     await userEvent.click(await canvas.findByRole("button", { name: "Show Garden map" }));
     await waitFor(() => expect(changes()).toEqual([{ do: "add", title: "Bike shop", about: "" }, { do: "move", id: "platform", by: 1 }, { do: "hide", id: "garden", hidden: false }]));
+  },
+};
+
+const changed = (next: ProjectsPage) => () => {
+  const stop = api.install();
+  api.spy.mockImplementation(async () => jsonResponse({ page: next }));
+  return stop;
+};
+const platformHidden = { ...projects, lines: projects.lines.map((line) => ({ ...line, hidden: true })) };
+
+/** Someone picked it, so it asks first. Whoever isn't in the section now has nothing to pick again. */
+export const HidingAPick: StoryObj = {
+  render: () => <ProjectsView sections={sections} first={projects} />,
+  beforeEach: changed(platformHidden),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Hide Platform team" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "Hide Platform team?" }));
+    await waitFor(() => expect(dialog.getByText("Cy Patel picked it. They have to pick again, and the platform doesn't tell them.")).toBeVisible());
+    await expect(changes()).toEqual([]);
+    await userEvent.click(dialog.getByRole("button", { name: "Hide it" }));
+    await expect(await canvas.findByText("Platform team is hidden.")).toBeVisible();
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await expect(changes()).toEqual([{ do: "hide", id: "platform", hidden: true }]);
+  },
+};
+
+export const HidingAPickAfterVotesClosed: StoryObj = {
+  render: () => <ProjectsView sections={sections} first={{ ...projects, dates: { ...projects.dates, open: { pitches: false, votes: false } } }} />,
+  beforeEach: api.install,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText("Votes closed Wednesday, February 3 at 5:00 PM. The homework was due then.")).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Hide Platform team" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    await waitFor(() => expect(dialog.getByText(/Votes are closed, so they can't pick again/)).toBeVisible());
+    await userEvent.click(dialog.getByRole("button", { name: "Keep it on the list" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await expect(changes()).toEqual([]);
+  },
+};
+
+/** Nobody picked it, so it's hidden right away. Show brings it back. */
+export const HidingWhatNobodyPicked: StoryObj = {
+  render: () => <ProjectsView sections={sections} first={{ ...projects, lines: [{ ...projects.lines[1]!, hidden: false }] }} />,
+  beforeEach: changed(projects),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Hide Garden map" }));
+    await expect(await canvas.findByText("Garden map is hidden.")).toBeVisible();
+    await expect(screen.queryByRole("dialog")).toBeNull();
   },
 };
 
@@ -423,6 +474,25 @@ export const ChangingTheDates: StoryObj = {
     await userEvent.click(canvas.getByRole("button", { name: "Save the dates" }));
     await expect(await canvas.findByRole("alert")).toHaveTextContent("Votes can't close before pitches do.");
     await expect(changes()).toEqual([{ do: "dates", pitches: "2027-02-01T17:00", votes: "2027-02-03T17:00" }]);
+  },
+};
+
+/** A date that's over closes it right away, so it says so before Save. */
+export const ADateInThePast: StoryObj = {
+  render: () => <ProjectsView sections={sections} first={projects} />,
+  beforeEach: changed({ ...projects, dates: { pitches: "2026-01-05T22:00:00.000Z", votes: "2026-01-06T22:00:00.000Z", open: { pitches: false, votes: false }, set: true, clocks: { pitches: "2026-01-05T17:00", votes: "2026-01-06T17:00" } } }),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Change the dates" }));
+    await expect(canvas.queryByText(/in the past/)).toBeNull();
+    fireEvent.change(canvas.getByLabelText("Pitches close"), { target: { value: "2026-01-05T17:00" } });
+    await expect(canvas.getByText("That's in the past, so pitches close as soon as you save. The pitches that are in stay on the list.")).toBeVisible();
+    await expect(canvas.queryByText(/so votes close/)).toBeNull();
+    fireEvent.change(canvas.getByLabelText("Votes close"), { target: { value: "2026-01-06T17:00" } });
+    await expect(canvas.getByText("That's in the past, so votes close as soon as you save. Whoever turned it in after that time shows as late.")).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Save the dates" }));
+    await expect(await canvas.findByText("Votes closed Tuesday, January 6 at 5:00 PM. The homework was due then.")).toBeVisible();
+    await expect(canvas.getByText("Pitches closed Monday, January 5 at 5:00 PM.")).toBeVisible();
   },
 };
 

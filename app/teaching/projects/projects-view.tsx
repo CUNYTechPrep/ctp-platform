@@ -14,7 +14,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { formatClassTime } from "@/lib/homework/weeks";
+import { formatClassTime, fromNewYorkClock } from "@/lib/homework/weeks";
 import { MAX, PREP, type ListChange, type ListLine, type PickedBy, type ProjectsPage } from "@/lib/pitches/rules";
 
 type Named = { slug: string; name: string };
@@ -113,7 +113,13 @@ function DatesPart({ dates, mayChange, send }: { dates: ProjectsPage["dates"]; m
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   useAskBeforeLeaving(() => open && JSON.stringify(clocks) !== JSON.stringify(dates.clocks), UNSAVED);
-  const inWords = (at: string | null) => (at ? formatClassTime(new Date(at)) : "when the next class starts, which has no date yet");
+  const inWords = (name: "pitches" | "votes") => `${dates.open[name] ? "close" : "closed"} ${dates[name] ? formatClassTime(new Date(dates[name])) : "when the next class starts, which has no date yet"}`;
+  /** A new date that's over already. Only the votes' date says who's late, because the homework is due then. */
+  const isOver = (name: "pitches" | "votes") => {
+    const at = clocks[name] === dates.clocks[name] ? null : fromNewYorkClock(clocks[name]);
+    return at !== null && at <= new Date();
+  };
+  const closes = (name: "pitches" | "votes") => (dates.open[name] ? `${name} close as soon as you save` : `${name} stay closed`);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -130,8 +136,10 @@ function DatesPart({ dates, mayChange, send }: { dates: ProjectsPage["dates"]; m
         Dates
       </h2>
       <ul className="grid list-disc gap-1 pl-5">
-        <li>Pitches close {inWords(dates.pitches)}.</li>
-        <li>Votes close {inWords(dates.votes)}. The homework is due then.</li>
+        <li>Pitches {inWords("pitches")}.</li>
+        <li>
+          Votes {inWords("votes")}. The homework {dates.open.votes ? "is" : "was"} due then.
+        </li>
       </ul>
       {!dates.set && <p className="text-sm text-muted-foreground">{mayChange ? "You haven't set these yet" : "Nobody set these yet"}, so both are when the next class starts.</p>}
       {mayChange && !open && (
@@ -150,6 +158,10 @@ function DatesPart({ dates, mayChange, send }: { dates: ProjectsPage["dates"]; m
             </Field>
           </div>
           <p className="text-sm text-muted-foreground">In New York time. After these, nobody can pitch or vote anymore. A later date opens it again.</p>
+          <div role="status" className="grid gap-2 text-sm font-medium empty:sr-only">
+            {isOver("pitches") && <p>That&apos;s in the past, so {closes("pitches")}. The pitches that are in stay on the list.</p>}
+            {isOver("votes") && <p>That&apos;s in the past, so {closes("votes")}. Whoever turned it in after that time shows as late.</p>}
+          </div>
           <Wrong>{problem}</Wrong>
           <div className="flex flex-wrap gap-2">
             <Button type="submit" disabled={busy}>
@@ -174,7 +186,7 @@ function DatesPart({ dates, mayChange, send }: { dates: ProjectsPage["dates"]; m
   );
 }
 
-function ListPart({ page: { lines, prep, mayChange, copyFrom, section }, send }: { page: ProjectsPage; send: Send }) {
+function ListPart({ page: { lines, prep, mayChange, copyFrom, section, dates }, send }: { page: ProjectsPage; send: Send }) {
   const [adding, setAdding] = useState(false);
   const [notCopied, setNotCopied] = useState<string | null>(null);
   return (
@@ -188,7 +200,7 @@ function ListPart({ page: { lines, prep, mayChange, copyFrom, section }, send }:
       ) : (
         <ol className="divide-y divide-border rounded-lg border border-border bg-card">
           {lines.map((line, index) => (
-            <LineRow key={line.id} line={line} isFirst={index === 0} isLast={index === lines.length - 1} mayChange={mayChange} send={send} />
+            <LineRow key={line.id} line={line} isFirst={index === 0} isLast={index === lines.length - 1} mayChange={mayChange} votesOpen={dates.open.votes} send={send} />
           ))}
         </ol>
       )}
@@ -312,7 +324,7 @@ function PrepRow({ prep: { about, saved, pickedBy }, mayChange, send }: { prep: 
   );
 }
 
-function LineRow({ line, isFirst, isLast, mayChange, send }: { line: ListLine; isFirst: boolean; isLast: boolean; mayChange: boolean; send: Send }) {
+function LineRow({ line, isFirst, isLast, mayChange, votesOpen, send }: { line: ListLine; isFirst: boolean; isLast: boolean; mayChange: boolean; votesOpen: boolean; send: Send }) {
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -322,6 +334,9 @@ function LineRow({ line, isFirst, isLast, mayChange, send }: { line: ListLine; i
     setProblem(await send(what, done));
     setBusy(false);
   }
+  const hide = () => change({ do: "hide", id, hidden: !hidden }, hidden ? `${title} is on the list again.` : `${title} is hidden.`);
+  /** Whoever hiding it does something to. A vote of someone who left is for this section's list, so nothing changes for them. */
+  const lose = hidden ? [] : (pickedBy ?? []).filter(({ away }) => !away).map(({ name }) => name);
   const small = { variant: "ghost", size: "sm", disabled: busy } as const;
   const forWhom = <span className="sr-only"> {title}</span>;
   return (
@@ -352,10 +367,30 @@ function LineRow({ line, isFirst, isLast, mayChange, send }: { line: ListLine; i
               Move down{forWhom}
             </Button>
           )}
-          <Button {...small} onClick={() => void change({ do: "hide", id, hidden: !hidden }, hidden ? `${title} is on the list again.` : `${title} is hidden.`)}>
-            {hidden ? "Show" : "Hide"}
-            {forWhom}
-          </Button>
+          {lose.length > 0 ? (
+            <AskFirst
+              name={title}
+              title={`Hide ${title}?`}
+              body={
+                <p>
+                  {new Intl.ListFormat("en", { type: "conjunction" }).format(lose)} picked it. {votesOpen ? "They have to pick again, and the platform doesn't tell them." : "Votes are closed, so they can't pick again, and the platform doesn't tell them."}
+                </p>
+              }
+              doIt="Hide it"
+              doing="Hiding…"
+              keep="Keep it on the list"
+              trigger={<Button {...small}>Hide{forWhom}</Button>}
+              onYes={async () => {
+                await hide();
+                return true;
+              }}
+            />
+          ) : (
+            <Button {...small} onClick={() => void hide()}>
+              {hidden ? "Show" : "Hide"}
+              {forWhom}
+            </Button>
+          )}
           {pickedBy?.length === 0 && (
             <AskFirst
               name={title}

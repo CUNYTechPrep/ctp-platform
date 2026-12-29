@@ -137,6 +137,17 @@ describe("turning it in", () => {
     expect(await pitch("Bo", "In time now", at(6))).toMatchObject({ ok: true });
   });
 
+  it("closes right away with a date in the past, and whoever turned it in after that is late", async () => {
+    await pitch("Ana", "Before", at(1, 21));
+    await pitch("Bo", "After", at(2, 10));
+    expect(await projects("Teacher")).toMatchObject({ dates: { open: { pitches: true, votes: true } } });
+    expect(await change({ do: "dates", pitches: "2095-02-01T18:00", votes: "2095-02-01T19:00" })).toMatchObject({ ok: true, page: { dates: { open: { pitches: false, votes: false } }, pitches: [{ title: "After" }, { title: "Before" }] } });
+    const section = (await reviewSections(db, await viewer("Ta"))).find(({ slug }) => slug === "friday")!;
+    const { columns, rows } = await loadSectionGrid(db, section, 1, now);
+    const column = columns.findIndex(({ slug }) => slug === "project-pitches");
+    expect(Object.fromEntries(rows.map(({ name, cells }) => [name.split(" ")[0], cells[column]!.progress]))).toMatchObject({ Ana: "turned-in", Bo: "turned-in-late" });
+  });
+
   it("is open until the next class when nobody set dates", async () => {
     await db.projectDates.deleteMany({ where: { sectionId: sections.friday! } });
     expect(await page("Ana")).toMatchObject({ pitches: { until: at(8).toISOString(), open: true }, votes: { until: at(8).toISOString(), open: true } });
