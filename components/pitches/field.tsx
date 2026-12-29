@@ -29,5 +29,8 @@ export function FieldError({ id, error }: { id: string; error?: string }) {
   ) : null;
 }
 
+/** Next to the button that saves it. */
+export const NotSaved = ({ button }: { button: string }) => <p className="text-sm text-muted-foreground">This isn&apos;t saved yet. Press {button} to save it.</p>;
+
 /** After the errors are on the page. */
 export const focusOn = (id: string) => window.setTimeout(() => document.getElementById(id)?.focus());

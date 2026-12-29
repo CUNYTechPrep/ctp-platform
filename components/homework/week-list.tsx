@@ -26,6 +26,16 @@ export function weekSummary({ due, items }: HomeworkWeek, showProgress: boolean)
   return showProgress && items.length > 0 ? `${when} ${items.filter(({ progress }) => SETTLED.includes(progress)).length} of ${items.length} turned in or excused.` : when;
 }
 
+/** Over the list of one week. A pitch and a vote are sent with their own button. */
+export function HowItSaves({ items }: Pick<HomeworkWeek, "items">) {
+  return (
+    <p className="mb-6 max-w-prose">
+      For the interview problems, part of the code is already there and you write the rest, in TypeScript or Python, whichever you like. Your work saves as you go
+      {items.some(({ kind }) => kind === "PITCH") ? ", apart from a project pitch or vote. Those you save yourself." : "."}
+    </p>
+  );
+}
+
 /** The things to do in one week, each a link to its page. A stop fills in once it's turned in or excused. */
 export function WeekItems({ week, showProgress = true, inSection = "" }: { week: HomeworkWeek; showProgress?: boolean; /** For staff, the section they picked. */ inSection?: string }) {
   return (

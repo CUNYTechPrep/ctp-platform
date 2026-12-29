@@ -11,7 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@/components/ui/textarea";
 import { asksForProject, CREDIT, creditNeedsProject, CREDITS, MAX, PREP, voteProblem, WORK, WORKS, type Credit, type Picked, type PitchPage, type VoteInput, type Work } from "@/lib/pitches/rules";
 
-import { Field, FieldError, focusOn } from "./field";
+import { Field, FieldError, focusOn, NotSaved } from "./field";
 import { UNSAVED } from "./pitch-form";
 
 export type Option = { key: Picked; name: string };
@@ -30,6 +30,7 @@ export function VoteForm({ vote, options, hasPitch, closed, onSave }: { vote: Pi
   const change = (some: Partial<Draft>) => setDraft((before) => ({ ...before, ...some }));
   const dirty = JSON.stringify(draft) !== JSON.stringify(saved);
   useAskBeforeLeaving(() => dirty, UNSAVED);
+  const button = vote ? "Save my changes" : "Turn in my vote";
 
   const onTheList = (key: Picked | null) => (options.some((option) => option.key === key) ? key : null);
   const [first, second] = [onTheList(draft.first), hasPitch ? null : onTheList(draft.second)];
@@ -125,10 +126,11 @@ export function VoteForm({ vote, options, hasPitch, closed, onSave }: { vote: Pi
       <div className="grid gap-2">
         {!closed && (
           <Button type="submit" className="w-fit" disabled={busy || (vote !== null && !dirty && !gone && !unasked)}>
-            {busy ? "Saving…" : vote ? "Save my changes" : "Turn in my vote"}
+            {busy ? "Saving…" : button}
           </Button>
         )}
-        {vote && dirty && !closed && <p className="text-sm text-muted-foreground">Your changes aren&apos;t saved yet.</p>}
+        {/* After a try that went wrong, what's below says how it stands. */}
+        {dirty && !closed && !busy && !problem && <NotSaved button={button} />}
         {problem && (
           <p role="alert" className="text-sm text-destructive">
             {problem}

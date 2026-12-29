@@ -10,7 +10,7 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { MAX, pitchSchema, THINGS, type PitchInput, type PitchPage } from "@/lib/pitches/rules";
 
-import { Field, focusOn } from "./field";
+import { Field, focusOn, NotSaved } from "./field";
 
 const ORDER = ["title", "problem", "audience", ...Array.from({ length: THINGS }, (_, index) => `canDo.${index}`), "lookingFor"];
 export const UNSAVED = "What you changed here isn't saved. Leave anyway?";
@@ -26,6 +26,7 @@ export function PitchForm({ own, start, closed, onSave }: { own: PitchPage["own"
   const change = (some: Partial<PitchInput>) => setPitch((before) => ({ ...before, ...some }));
   const dirty = JSON.stringify(pitch) !== JSON.stringify(saved);
   useAskBeforeLeaving(() => dirty, UNSAVED);
+  const button = own ? "Save my changes" : "Turn in my pitch";
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -82,10 +83,11 @@ export function PitchForm({ own, start, closed, onSave }: { own: PitchPage["own"
       <div className="grid gap-2">
         {!closed && (
           <Button type="submit" className="w-fit" disabled={busy || (own !== null && !dirty)}>
-            {busy ? "Saving…" : own ? "Save my changes" : "Turn in my pitch"}
+            {busy ? "Saving…" : button}
           </Button>
         )}
-        {own && dirty && !closed && <p className="text-sm text-muted-foreground">Your changes aren&apos;t saved yet.</p>}
+        {/* After a try that went wrong, what's below says how it stands. */}
+        {dirty && !closed && !busy && !problem && <NotSaved button={button} />}
         {problem && (
           <p role="alert" className="text-sm text-destructive">
             {problem}

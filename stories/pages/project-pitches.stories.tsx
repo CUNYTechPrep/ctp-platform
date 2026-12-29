@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, screen, userEvent, waitFor, within } from "storybook/test";
+import { expect, screen, spyOn, userEvent, waitFor, within } from "storybook/test";
 
 import { createFetchStub, jsonResponse } from "../../.storybook/mocks/fetch-stub";
 import { ProjectsView } from "../../app/teaching/projects/projects-view";
@@ -102,6 +102,38 @@ export const Voting: Story = {
   },
 };
 
+/** No answer comes, like on bad wifi. After 15 seconds the form can be used again, with everything still in it. */
+export const NoAnswer: Story = {
+  beforeEach: () => {
+    const stop = api.install();
+    const timeout = AbortSignal.timeout.bind(AbortSignal);
+    const limit = spyOn(AbortSignal, "timeout").mockImplementation((ms) => timeout(ms / 100));
+    api.spy.mockImplementation((_url, init) => new Promise((_resolve, reject) => init!.signal!.addEventListener("abort", () => reject(init!.signal!.reason))));
+    return () => {
+      limit.mockRestore();
+      stop();
+    };
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const why = canvas.getByRole("textbox", { name: "Why your first choice?" });
+    await expect(canvas.queryByText(/This isn't saved yet/)).toBeNull();
+    await userEvent.type(why, "It happens at my job.");
+    await expect(canvas.getByText("This isn't saved yet. Press Turn in my vote to save it.")).toBeVisible();
+    await pick(canvas, "Your first choice", "Platform team");
+    await pick(canvas, "Your second choice", "Garden map");
+    await userEvent.click(canvas.getByRole("checkbox", { name: "Front end" }));
+    await userEvent.click(canvas.getByRole("radio", { name: "No" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Turn in my vote" }));
+    await expect(await canvas.findByRole("alert")).toHaveTextContent("this may not be saved. What you wrote is still here.");
+    await expect(AbortSignal.timeout).toHaveBeenCalledWith(15_000);
+    await expect(canvas.queryByText(/This isn't saved yet/)).toBeNull();
+    await expect(why).toHaveValue("It happens at my job.");
+    await expect(why).not.toHaveAttribute("readonly");
+    await expect(canvas.getByRole("button", { name: "Turn in my vote" })).toBeEnabled();
+  },
+};
+
 /** A new pitch starts with what they wrote before. After it they can vote for one backup. */
 export const Pitching: Story = {
   args: { first: { ...page, start: { title: "Your idea", body: "My aunt writes every repair on paper." } } },
@@ -116,6 +148,7 @@ export const Pitching: Story = {
 
     await userEvent.type(form.getByRole("textbox", { name: "Title" }), "Repair shop");
     await userEvent.type(form.getByRole("textbox", { name: "Who it's for" }), "Small shops");
+    await expect(form.getByText("This isn't saved yet. Press Turn in my pitch to save it.")).toBeVisible();
     for (const [index, thing] of ["Add a job", "Look one up", "Say it's done"].entries()) await userEvent.type(form.getByRole("textbox", { name: `Thing ${index + 1}` }), thing);
     await userEvent.click(form.getByRole("switch", { name: "I want to build this alone" }));
     await expect(form.queryByRole("textbox", { name: "Who you're looking for" })).toBeNull();
@@ -166,6 +199,7 @@ export const TwoTabs: Story = {
     api.spy.mockImplementation(async () => jsonResponse({ error: "conflict", message, page: { ...page, vote: { ...vote, reason: "From the other tab", updatedAt: VOTES } } }, 409));
     const why = canvas.getByRole("textbox", { name: "Why your first choice?" });
     await userEvent.type(why, " Really.");
+    await expect(canvas.getByText("This isn't saved yet. Press Save my changes to save it.")).toBeVisible();
     for (const time of [1, 2]) {
       await userEvent.click(canvas.getByRole("button", { name: "Save my changes" }));
       await waitFor(() => expect(calls()).toHaveLength(time));

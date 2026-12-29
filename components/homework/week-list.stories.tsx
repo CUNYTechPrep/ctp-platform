@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, within } from "storybook/test";
 
-import { WeekItems } from "@/components/homework/week-list";
+import { HowItSaves, WeekItems } from "@/components/homework/week-list";
 
 const meta = {
   title: "Homework/WeekItems",
@@ -35,6 +35,27 @@ export const Default: Story = {
     await expect(picked[0]).toHaveTextContent("The longest name on the list");
     const filled = [...canvasElement.querySelectorAll('[data-slot="route-stop"]')].map((stop) => stop.getAttribute("data-done"));
     await expect(filled).toEqual(["true", "true", "false", "false"]);
+  },
+};
+
+/** A pitch or a vote doesn't save by itself, so a week that has one says so. */
+export const WithProjectPitches: Story = {
+  args: { week: { ...meta.args.week, items: [...meta.args.week.items, { slug: "project-pitches", title: "Pitch or vote for a project", kind: "PITCH", quiz: false, progress: "not-started", shared: false, interviewPrep: false }] } },
+  render: (args) => (
+    <>
+      <HowItSaves items={args.week.items} />
+      <WeekItems {...args} />
+    </>
+  ),
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByText(/Your work saves as you go, apart from a project pitch or vote\. Those you save yourself\.$/)).toBeVisible();
+  },
+};
+
+export const WithoutProjectPitches: Story = {
+  render: (args) => <HowItSaves items={args.week.items} />,
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByText(/Your work saves as you go\.$/)).toBeVisible();
   },
 };
 

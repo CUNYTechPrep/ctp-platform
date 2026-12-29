@@ -16,14 +16,18 @@ import { PitchForm } from "./pitch-form";
 import { PitchList, PitchText } from "./pitch-text";
 import { VoteForm, type Option, type VoteRefused } from "./vote-form";
 
-const NO_ANSWER = "The platform can't be reached right now, so we can't tell if that was saved. Try again in a moment.";
+const NO_ANSWER = "The platform isn't answering, so this may not be saved. What you wrote is still here. Try again in a moment.";
+/** So bad wifi doesn't lock the form. */
+const WAIT_MS = 15_000;
 const TRY_AGAIN = "That didn't work. Try again in a moment.";
 
+/** Null when there's no telling whether it arrived. */
 async function post(url: string, body: object): Promise<{ ok: boolean; page?: PitchPage; message?: string; field?: string } | null> {
-  const response = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }).catch(() => null);
+  const response = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(WAIT_MS) }).catch(() => null);
   if (!response) return null;
-  const answer = (await response.json().catch(() => ({}))) as { page?: PitchPage; message?: string; field?: string };
-  return { ...answer, ok: response.ok };
+  // The time can also run out halfway through the answer.
+  const answer = (await response.json().catch(() => null)) as { page?: PitchPage; message?: string; field?: string } | null;
+  return answer || !response.ok ? { ...answer, ok: response.ok } : null;
 }
 
 const until = ({ until: at, open }: PitchPage["votes"], what: string) => (at === null ? `${what} close when your next class starts. It has no date yet.` : `${what} ${open ? "close" : "closed"} ${formatClassTime(new Date(at))}.`);
