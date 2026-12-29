@@ -34,6 +34,7 @@
     "db:check-production": "tsx scripts/check-production-people.ts",
     "db:studio": "prisma studio",
     "homework:import": "tsx scripts/homework/import.ts",
+    "homework:repo": "node scripts/homework/stand-in-github.mjs",
     "homework:router": "node scripts/homework/stand-in-router.mjs",
     "homework:sections": "tsx scripts/homework/sections.ts",
     "staff:restore-admin": "tsx scripts/staff/restore-admin.ts",

@@ -68,6 +68,9 @@ What it can't see: a private number that goes in as a number, like a score under
 | `blob4` | `ok`, `sent on` (a redirect), `refused` (400 to 499) or `failed` (500 and up) |
 | `double1` | Milliseconds until the answer began |
 
+A check of a [feature flag](experiments.md#feature-flags) is counted there too, with the name of the flag in `blob1`, `flag` in `blob2`, and `on` or `off` in `blob4`.
+So a query about pages names their kind.
+
 It has no person, address, network, browser or place in it, so it can't say how many people did something. For that, and for what a team wants to know about its own feature, use [the events table](events.md).
 
 The most opened pages of the last 30 days, with a token that may only read analytics:

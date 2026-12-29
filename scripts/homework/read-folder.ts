@@ -1,28 +1,23 @@
 // Finds problem folders on disk: every folder with a problem.md in it.
 
-import { readdirSync, readFileSync } from "node:fs";
-import { join, relative, sep } from "node:path";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 
-import { isImportFile, type ProblemFolder } from "../../lib/homework/problem-files";
+import type { ProblemFolder } from "../../lib/homework/problem-files";
+import { findProblems, readSemesterFile, SEMESTER_FILE } from "../../lib/homework/repo-files";
 
 export function readProblemFolders(root: string): ProblemFolder[] {
-  const found: ProblemFolder[] = [];
-
-  function walk(dir: string) {
-    const entries = readdirSync(dir, { withFileTypes: true });
-    if (entries.some((entry) => entry.isFile() && entry.name === "problem.md")) {
-      const files: Record<string, string> = {};
-      for (const entry of readdirSync(dir, { withFileTypes: true, recursive: true })) {
-        const path = join(entry.parentPath, entry.name);
-        const name = relative(dir, path).split(sep).join("/");
-        if (entry.isFile() && isImportFile(name)) files[name] = readFileSync(path, "utf8");
-      }
-      found.push({ folder: relative(root, dir).split(sep).join("/"), files });
-      return;
+  const paths: string[] = [];
+  const walk = (dir: string) => {
+    for (const entry of readdirSync(join(root, dir), { withFileTypes: true })) {
+      const path = `${dir}${entry.name}`;
+      if (entry.isFile()) paths.push(path);
+      else if (entry.isDirectory() && !entry.name.startsWith(".") && entry.name !== "node_modules") walk(`${path}/`);
     }
-    for (const entry of entries) if (entry.isDirectory() && !entry.name.startsWith(".") && entry.name !== "node_modules") walk(join(dir, entry.name));
-  }
-
-  walk(root);
-  return found.sort((a, b) => a.folder.localeCompare(b.folder));
+  };
+  walk("");
+  const file = join(root, SEMESTER_FILE);
+  const semester = existsSync(file) ? readSemesterFile(readFileSync(file, "utf8")) : null;
+  if (semester === null && existsSync(file)) throw new Error(`${SEMESTER_FILE} should look like { "semester": "spring-2027" }.`);
+  return findProblems(paths, semester).map(({ folder, files }) => ({ folder, files: Object.fromEntries(files.map(({ name, path }) => [name, readFileSync(join(root, path), "utf8")])) }));
 }

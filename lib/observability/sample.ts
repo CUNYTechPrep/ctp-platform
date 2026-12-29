@@ -2,7 +2,7 @@
 // They're the same for the same day.
 
 import { PROBLEMS, type Problem } from "../problems";
-import type { Counts, Speed, Use } from "./read-counts";
+import type { Counts, FlagUse, Speed, Use } from "./read-counts";
 import type { ProblemCounts } from "./read-problems";
 
 /** How many a day, how many of a thousand fail, and how long they take. */
@@ -46,3 +46,11 @@ const SAMPLE_PROBLEMS: [Problem, number][] = [
   ["email.person.not_sent", 1],
 ];
 export const sampleProblems = (): ProblemCounts => ({ state: "sample", problems: SAMPLE_PROBLEMS.map(([problem, count]) => ({ problem, says: PROBLEMS[problem], count })) });
+
+/** Checks of one flag, as if it had this rollout all along. */
+export const sampleFlagUses = (days: readonly string[], key: string, percent: number): FlagUse[] =>
+  days.flatMap((day) => {
+    const all = Math.round(160 * wobble(`${day}${key}`));
+    const on = Math.round((all * percent) / 100);
+    return [{ day, key, on: true, count: on }, { day, key, on: false, count: all - on }].filter(({ count }) => count > 0);
+  });

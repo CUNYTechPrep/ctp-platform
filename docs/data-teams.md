@@ -86,6 +86,7 @@ what people did and filled in, as counts ([why](adr/2026-12-26-counts-in-analyti
 | `analytics.profile_counts` | for each cohort, role and track (of the latest semester) with at least five people: how many have a headline, bio, picture, skills, LinkedIn, GitHub link and website (`has_…`), and how many profiles are public, platform or private (`is_…`) | anybody's own profile |
 | `analytics.experiment_assignments` | experiment key, unit type, `unit_id` (a person id or a random visitor id), variant, the days they were assigned and first exposed. See [experiments.md](experiments.md) | nothing personal |
 | `analytics.experiment_results` | for each experiment, variant, event name and number of days (7, 14 or 28): how many people, how many of them did it in the days after they first met the experiment, and the mean and standard deviation | who did it. A variant with fewer than five people whose days are over |
+| `analytics.flag_tests` | each A/B test of a flag: its key in the experiment views, flag, versions and shares, the event it's judged by, the days it started, ends and stopped, and the version that was picked | what someone expected, in their own words |
 | `analytics.feature_flags` | each flag's key, state, rollout share, roles and when it last changed | the free-text description |
 | `analytics.invitations` | role, cohort, organization, whether it was by email or GitHub, the days it was created, expires, was accepted and was revoked | the invitee's email and GitHub login, who sent it |
 

@@ -8,7 +8,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import type { JsonValue, RunnerError, TestResult } from "../protocol";
 import { SAMPLE_FINISHED, SAMPLE_STARTER, SAMPLE_TESTS } from "../sample";
 
-type Harness = { load(source: string): string; call(name: string, args: string, expected: string): string };
+type Harness = { load(source: string): string; call(name: string, args: string, expected: string): string; finish(): void };
 
 let harness: Harness;
 let printed: [string, string][] = [];
@@ -68,6 +68,18 @@ describe("harness.py", () => {
     expect(text("out")).toBe("False 1 [1] 1/2 0123456789\n");
     load("import sys\nsys.modules.clear()\n");
     expect(load("import math\nprint(math.floor(2.5))\n")).toBeNull();
+  });
+
+  it("drops the tasks that a run left for later", async () => {
+    const LEFT = "import asyncio\nasync def later():\n    print('late')\nasync def slow():\n    await asyncio.sleep(0.01)\n    print('slow')\nasyncio.ensure_future(later())\nasyncio.ensure_future(slow())\nprint('now')\n";
+    const wait = () => new Promise((resolve) => setTimeout(resolve, 100));
+    load(LEFT);
+    await wait();
+    expect(text("out")).toBe("now\nlate\nslow\n");
+    load(LEFT);
+    harness.finish();
+    await wait();
+    expect(text("out")).toBe("now\n");
   });
 
   it("does that quickly", () => {
