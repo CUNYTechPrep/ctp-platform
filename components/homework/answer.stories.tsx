@@ -5,6 +5,7 @@ import { renderToString } from "react-dom/server";
 import { expect, fn, spyOn, userEvent, waitFor, within } from "storybook/test";
 
 import { routerMock } from "../../.storybook/mocks/next-navigation";
+import { touchFirst } from "@/lib/stories/touch-first";
 import { chatKey } from "@/lib/homework/kept-chat";
 import { Answer, type AnswerProps } from "@/components/homework/answer";
 import type { TurnInView } from "@/components/homework/turn-in";
@@ -1111,6 +1112,23 @@ export const FollowUpsWithoutTheQuestion: Story = {
     const canvas = within(canvasElement);
     await expect(await canvas.findByText(/The question that waits for your answer isn't in this browser/)).toBeVisible();
     await expect(canvas.queryByLabelText("Your answer to the interviewer")).toBeNull();
+  },
+};
+
+/** On a phone Enter starts a new line, and only the button sends. */
+export const FollowUpsOnAPhone: Story = {
+  tags: ["!design-system"],
+  args: FollowUpQuestions.args,
+  beforeEach: [FollowUpQuestions.beforeEach!, touchFirst].flat(),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Ask me" }));
+    const box = await canvas.findByLabelText("Your answer to the interviewer");
+    await userEvent.type(box, "It looks at each one{Enter}once.");
+    await expect(post).toHaveBeenCalledTimes(1);
+    await expect(box).toHaveAccessibleDescription(/The Send button sends\.$/);
+    await userEvent.click(canvas.getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(post).toHaveBeenLastCalledWith(expect.stringMatching(/\/chat$/), expect.objectContaining({ text: "It looks at each one\nonce." })));
   },
 };
 
