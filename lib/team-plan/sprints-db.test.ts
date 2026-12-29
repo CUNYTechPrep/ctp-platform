@@ -8,7 +8,7 @@ import { createNodeClient } from "../db-node";
 import { twoSemesters, withTracks } from "../dev-data/test-cohort";
 import { loadTeamRoles, pickRole } from "../team-badges/roles";
 import { NO_STANDUP } from "../standup/notes";
-import { loadTeamStandups, saveStandup } from "../standup/service";
+import { loadStandups, loadTeamStandups, saveStandup } from "../standup/service";
 import { featuresOf, type SprintPart } from "./sprint";
 import { closeSprint, loadOwnSprints, loadSprintToRead, reopenSprint, saveNorthStar, saveSprintText, startSprint } from "./sprints";
 
@@ -160,7 +160,12 @@ it("locks the standup notes of a closed sprint, and only those", async () => {
   for (const about of ["Ana", "Bo"]) expect(await note("Ana", about, "Search")).toEqual({ ok: true });
   expect((await page("Ana", LAST_CLASS))!.before.filter((one) => one.includes("standup"))).toEqual([expect.stringContaining("Week 3")]);
   expect((await standup(4)).locked).toBe(false);
+  // Someone's own page has a link to each week they can still write about.
+  const canWrite = async () => (await loadStandups(db, ids.Bo!, [SEMESTER], undefined, at(26))).flatMap(({ notes }) => notes.filter((one) => one.open).map(({ week }) => week));
+  expect(await canWrite()).toEqual(expect.arrayContaining([3, 4, 5]));
   await close("Ana");
+  expect(await canWrite()).toContain(5);
+  for (const week of [3, 4]) expect(await canWrite()).not.toContain(week);
   expect((await standup(4)).locked).toBe(true);
   const [seen, late] = [LAST_CLASS.toISOString(), at(26)];
   const refused = { ok: false, status: 409, message: "This sprint is finished and locked. CTP staff can open it again." };

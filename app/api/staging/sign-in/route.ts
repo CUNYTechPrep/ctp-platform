@@ -1,12 +1,14 @@
+import { writeAudit } from "@/lib/admin/write-audit";
 import { sameOriginOrResponse } from "@/lib/api/respond";
 import { signInOnStaging } from "@/lib/auth/local-sign-in";
 import { AFTER_SIGN_IN } from "@/lib/auth/redirect";
 import { withAuth } from "@/lib/auth/runtime";
 import { loadSession } from "@/lib/auth/session";
 import { readRuntimeEnv } from "@/lib/env";
-import { sampleCookie, samplesOn } from "@/lib/staging/samples";
+import { logError } from "@/lib/observability/log";
+import { mayBeSample, sampleCookie, samplesOn } from "@/lib/staging/samples";
 
-// Only on staging: a signed-in fellow becomes one of the made-up people, or themselves again (lib/staging/samples.ts).
+// Only on staging: whoever signed in with GitHub becomes one of the made-up people, or themselves again (lib/staging/samples.ts).
 // Anywhere else it answers 404, as if it isn't there.
 export const dynamic = "force-dynamic";
 
@@ -23,7 +25,15 @@ export async function POST(request: Request) {
   if (email === "") return go(sampleCookie(env, "", 0));
   // Checked again for every person they pick.
   const session = await withAuth((auth, db) => loadSession(auth, db, request.headers));
-  if (!session?.user.roles.includes("FELLOW") || session.user.dropped) return say(403, "Only fellows who are signed in to staging can do this.");
+  if (!session || !mayBeSample(session.user)) return say(403, "Only people who signed in to staging with GitHub can do this.");
   const cookie = typeof email === "string" ? await signInOnStaging(env, email) : null;
-  return cookie ? go(cookie) : say(422, "That isn't one of the made-up people, or someone changed their account. The next deploy to staging puts them back.");
+  if (!cookie) return say(422, "That isn't one of the made-up people, or someone changed their account. The next deploy to staging puts them back.");
+  try {
+    // In staging's own log, before they get the cookie: what a made-up person does only has the made-up name.
+    await withAuth((_auth, db) => writeAudit(db, { actorId: session.user.id, action: "user.sample_picked", targetType: "user", targetId: session.user.id, metadata: { sample: email as string } }));
+  } catch {
+    logError("people.sample.not_written_down");
+    return say(503, "We couldn't write down who you picked, so nothing changed. Try again in a minute.");
+  }
+  return go(cookie);
 }
