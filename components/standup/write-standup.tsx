@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useId, useState, useTransition } from "react";
+import { useEffect, useId, useRef, useState, useTransition } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -25,6 +25,11 @@ export function WriteStandup({ teamId, week, member, about, saved, standIn, onTy
   const [last, setLast] = useState(saved);
   // Goes up when the boxes move on to another version.
   const [turn, setTurn] = useState(0);
+  // Undo is in a toast, and an answer can take a while, so either can come after the boxes moved on.
+  const turnNow = useRef(turn);
+  useEffect(() => {
+    turnNow.current = turn;
+  }, [turn]);
   const [saving, setSaving] = useState(false);
   // Until the page has what was saved, another save would name the version before it.
   const [loading, startLoading] = useTransition();
@@ -50,13 +55,15 @@ export function WriteStandup({ teamId, week, member, about, saved, standIn, onTy
   /** Taking a note away has an Undo, that puts the same words back. */
   async function save(words: StandupText, seen: string | null, undo = false) {
     setSaving(true);
+    const started = turnNow.current;
     const change: StandupChange = { teamId, week, member, did: words.did, next: words.next, inTheWay: words.inTheWay, seen, standIn };
     try {
       const response = await fetch("/api/me/standup", { method: "PUT", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify(change) });
       if (response.ok) {
-        setKept({ words, turn });
-        // Not before, because they can have typed something new since, and an Undo that isn't saved leaves that alone.
-        if (undo) setText(words);
+        setKept({ words, turn: started });
+        // Not before, because they can have typed something new since, and an Undo that isn't saved leaves that alone. So does one
+        // whose answer comes when the boxes already have a newer version.
+        if (undo && turnNow.current === started) setText(words);
         if (isEmptyStandup(words) && base) toast.success("The note is gone", { action: { label: "Undo", onClick: () => void save(wordsOf(base), null, true) } });
         else toast.success("Saved");
       } else {

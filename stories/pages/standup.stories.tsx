@@ -287,6 +287,27 @@ export const TheirAnswerComesLast: Story = {
   },
 };
 
+/** An Undo was saved and Ana wrote a newer one, and only then its answer comes. */
+export const AnUndoComesLast: Story = {
+  render: (args) => <LoadsAgain {...args} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const form = within(canvas.getByRole("form", { name: "Standup note about Ben Cole" }));
+    for (const box of form.getAllByRole("textbox")) await userEvent.clear(box);
+    await userEvent.click(form.getByRole("button", { name: /^Save/ }));
+    const undo = await within(document.body).findByRole("button", { name: "Undo" });
+    let answer = () => {};
+    put.spy.mockImplementation(() => new Promise((resolve) => (answer = () => resolve(jsonResponse({ ok: true })))));
+    await userEvent.click(undo);
+    await userEvent.click(canvas.getByRole("button", { name: "Load again" }));
+    const did = form.getByRole("textbox", { name: "Did about Ben Cole" });
+    await waitFor(() => expect(did).toHaveValue("Drew the tables with Cy."));
+    answer();
+    await waitFor(() => expect(canvas.getByText("Saved")).toBeVisible());
+    await expect(did).toHaveValue("Drew the tables with Cy.");
+  },
+};
+
 /** Boxes that nobody typed in just show the newest. */
 export const ShowsTheNewest: Story = {
   render: (args) => <LoadsAgain {...args} />,
