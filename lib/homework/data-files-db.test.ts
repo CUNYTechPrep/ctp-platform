@@ -39,16 +39,17 @@ const read = (folder: ProblemFolder) => {
 };
 const item = () => db.homeworkItem.findFirstOrThrow({ where: { cohortId }, include: { versions: { orderBy: { number: "desc" } } } });
 const viewer = async (name: string) => loadHomeworkViewer(db, await db.user.findUniqueOrThrow({ where: { id: ids[name]! } }), NOW);
-const download = async (name: string, more: { name?: string; versionId?: string } = {}) => loadDataFile(db, await viewer(name), { itemId: (await item()).id, name: "plants.csv", now: NOW, ...more });
+const download = async (name: string, more: { name?: string; versionId?: string; section?: string } = {}) => loadDataFile(db, await viewer(name), { itemId: (await item()).id, name: "plants.csv", now: NOW, ...more });
 
 beforeAll(async () => {
   cohortId = (await db.cohort.create({ data: { name: COHORT, ...twoSemesters(COHORT) } })).id;
-  const accounts = { ana: {}, bo: {}, web: {}, ta: teaches("TA", "DATA_SCIENCE"), teacher: teaches("INSTRUCTOR", "DATA_SCIENCE"), webTeacher: teaches("INSTRUCTOR") };
+  const accounts = { ana: {}, bo: {}, eve: {}, web: {}, ta: teaches("TA", "DATA_SCIENCE"), teacher: teaches("INSTRUCTOR", "DATA_SCIENCE"), webTeacher: teaches("INSTRUCTOR") };
   for (const [name, more] of Object.entries(accounts)) ids[name] = (await db.user.create({ data: { name, role: "FELLOW", email: `${name}-${RUN}@ctp-test.example`.toLowerCase(), emailVerified: true, githubLogin: `${name}-${RUN}`.toLowerCase(), ...more } })).id;
   const people = (list: [string, string][]) => list.map(([name, role]) => ({ github: `${name}-${RUN}`, role }));
   const classes = [{ week: 1, startsAt: "2027-01-28T20:00:00Z" }];
   const sections = [
     { name: "Data", slug: "data", track: "data-science", classes, members: people([["ana", "FELLOW"], ["bo", "FELLOW"], ["ta", "TA"], ["teacher", "INSTRUCTOR"]]) },
+    { name: "Evening", slug: "evening", track: "data-science", classes, members: people([["eve", "FELLOW"]]) },
     { name: "Web", slug: "web", classes, members: people([["web", "FELLOW"], ["webTeacher", "INSTRUCTOR"]]) },
   ];
   expect(await saveSections(db, sectionsSchema.parse({ semester: COHORT, sections }))).toMatchObject({ ok: true });
@@ -87,6 +88,20 @@ it("stays with its version, so a draft's data is the instructor's until it's out
   expect(await download("teacher", { versionId: "someone-elses" })).toBeNull();
 });
 
+it("is the one of the section that staff have open", async () => {
+  const evening = await db.section.findFirstOrThrow({ where: { cohortId, slug: "evening" }, select: { id: true } });
+  expect(await publishVersion(db, (await item()).versions[0]!.id, null, { sectionIds: [evening.id] })).toBe("published");
+  for (const name of ["ta", "teacher"]) {
+    expect(await download(name, { section: "evening" }), name).toBe("name\nFern\nIvy\n");
+    for (const section of [undefined, "data"]) expect(await download(name, { section }), name).toBe("name\nFern\nMoss\n");
+    expect(await download(name, { section: "web" }), name).toBeNull();
+  }
+  // A fellow has one section, whatever the address says.
+  expect(await download("ana", { section: "evening" })).toBe("name\nFern\nMoss\n");
+  expect(await download("eve")).toBe("name\nFern\nIvy\n");
+  expect(await download("webTeacher", { section: "evening" })).toBeNull();
+});
+
 it("isn't for one web dev section when it's only in Python", async () => {
   const folder = plants("name\nFern\nMoss\n");
   folder.files["problem.md"] = folder.files["problem.md"]!.replace("track:", "section: web\ntrack:");
@@ -107,6 +122,9 @@ it("runs the solution next to its own data, and to no other problem's", async ()
   delete other.files["data/plants.csv"];
   const errors = await check([good, other]);
   expect(Object.keys(errors)).toEqual([other.folder]);
+  // Nor when a solution moved into the folder with the data.
+  const solved = (folder: ProblemFolder, first: string): ProblemFolder => ({ ...folder, files: { ...folder.files, "staff/solution.py": `import os\ndef rows(path):\n    ${first}\n    with open(os.path.basename(path)) as file:\n        return len(file.readlines()) - 1\n` } });
+  expect(Object.keys(await check([solved(good, "if os.path.isdir('data'): os.chdir('data')"), solved(other, "pass")]))).toEqual([other.folder]);
   // A package that Pyodide doesn't have is found without the internet.
   const odd = { ...good, files: { ...good.files, "problem.md": good.files["problem.md"]!.replace("hints: false", "hints: false\npackages:\n  - not-a-package") } };
   expect(await check([odd])).toEqual({ [good.folder]: ["Pyodide has no package called not-a-package, so it can't run in a browser."] });
