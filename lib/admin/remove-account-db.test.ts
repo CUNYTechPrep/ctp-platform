@@ -62,7 +62,7 @@ const giveKeys = async (name: string, ...keys: string[]) => {
   for (const key of keys) await db.routerKey.create({ data: { routerId: `${RUN}-${key}`, kind: "CODE", userId: ids[name]! } });
 };
 const remove = (name: string, { fetcher = works(), actor = "staff", pictures = memoryAvatarStore() as AvatarStore | null, using = router as typeof router | null } = {}) =>
-  removeAccount(db, { router: using, pictures, now: new Date() }, { actorId: ids[actor]!, userId: ids[name]! }, fetcher);
+  removeAccount(db, { router: using, backends: null, pictures, now: new Date() }, { actorId: ids[actor]!, userId: ids[name]! }, fetcher);
 const statusOf = async (name: string) => (await db.user.findUniqueOrThrow({ where: { id: ids[name]! } })).status;
 const viewer = async (name: string) => loadHomeworkViewer(db, { id: ids[name]!, githubLogin: login(name) }, NOW);
 
@@ -181,7 +181,7 @@ describe("who can remove whom", () => {
     await db.user.update({ where: { id: ids["was-staff"]! }, data: { status: "SUSPENDED" } });
     for (const actor of ["a-ta", "was-staff"]) expect(await remove("target", { actor })).toMatchObject({ ok: false, status: 403 });
     expect(await remove("staff")).toMatchObject({ ok: false, status: 409, message: expect.stringContaining("your own account") });
-    expect(await removeAccount(db, { router, pictures: null, now: NOW }, { actorId: ids.staff!, userId: "nobody" })).toMatchObject({ ok: false, status: 404 });
+    expect(await removeAccount(db, { router, backends: null, pictures: null, now: NOW }, { actorId: ids.staff!, userId: "nobody" })).toMatchObject({ ok: false, status: 404 });
     expect([await statusOf("target"), await statusOf("staff")]).toEqual(["ACTIVE", "ACTIVE"]);
   });
 

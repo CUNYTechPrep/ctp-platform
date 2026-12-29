@@ -40,6 +40,8 @@ export async function turnKeysOff(db: Db, router: Router | null, { actorId, user
   return { ok: true, off };
 }
 
+export const NOT_STOPPED = "They own a model backend that goes on with CTP's when it's full, and the classroom router didn't confirm that this stopped. Try again in a minute.";
+
 /** Their staff roles and single permissions. */
 export async function endStaffAccess(tx: Tx, actorId: string, userId: string): Promise<void> {
   const row = await tx.staffAccess.findUnique({ where: { userId } });

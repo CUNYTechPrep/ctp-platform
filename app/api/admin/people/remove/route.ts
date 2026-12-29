@@ -19,7 +19,7 @@ export async function POST(request: Request) {
     if (!parsed.success) return errorResponse(422, "validation", "Pick whose account to remove.");
     if (!saysWhy(parsed.data.note)) return errorResponse(422, "validation", NOTE_NEEDED);
     const [env, pictures] = await Promise.all([readRuntimeEnv(), avatarStoreFromEnv()]);
-    const result = await removeAccount(db, { router: routerWith(env, "CLASSROOM_ROUTER_PAUSE_TOKEN"), pictures, now: new Date() }, { actorId, ...parsed.data });
+    const result = await removeAccount(db, { router: routerWith(env, "CLASSROOM_ROUTER_PAUSE_TOKEN"), backends: routerWith(env, "CLASSROOM_ROUTER_BACKENDS_TOKEN"), pictures, now: new Date() }, { actorId, ...parsed.data });
     // Some keys can be off, also when it stopped halfway.
     forgetRouter();
     return result.ok ? jsonResponse(result) : errorResponse(result.status, CODES[result.status], result.message);

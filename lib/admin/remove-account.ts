@@ -9,12 +9,13 @@
 import { z } from "zod";
 
 import { endOwners } from "../ai/owner-rows";
+import { stopFailoversOf } from "../ai/staff-failover";
 import type { Router } from "../ai/create-router-key";
 import { forGitHubAccount, gitHubIdsOf, type Db, type Tx } from "../auth/store";
 import type { AvatarStore } from "../avatars/store";
 import { endPartnerCohorts } from "../cohorts/partners";
 import { rolesOf } from "../roles";
-import { endStaffAccess, keysOf, revokeInvitations, stopped, turnKeysOff, type Stopped } from "./leaving";
+import { endStaffAccess, keysOf, NOT_STOPPED, revokeInvitations, stopped, turnKeysOff, type Stopped } from "./leaving";
 import { loadWho, lockFor, NOT_STAFF_NOW, otherAdmins } from "./roles";
 import { adminsOnly, PEOPLE_PERMISSIONS, removeRefusal } from "./scope";
 import { LAST_ADMIN } from "./staff-access";
@@ -31,7 +32,7 @@ export const closedMetadataSchema = z.object({ keys: z.number(), cohorts: z.arra
 
 const STILL = "The account is still open.";
 
-export async function removeAccount(db: Db, { router, pictures, now }: { router: Router | null; pictures: AvatarStore | null; now: Date }, { actorId, userId, note }: { actorId: string; userId: string; note?: string }, fetcher: typeof fetch = fetch): Promise<RemoveResult> {
+export async function removeAccount(db: Db, { router, backends, pictures, now }: { router: Router | null; /** For the backends they own. */ backends: Router | null; pictures: AvatarStore | null; now: Date }, { actorId, userId, note }: { actorId: string; userId: string; note?: string }, fetcher: typeof fetch = fetch): Promise<RemoveResult> {
   if (actorId === userId) return { ok: false, status: 409, message: "You can't remove your own account. Ask someone else on staff." };
   const user = await db.user.findUnique({ where: { id: userId }, select: { status: true, role: true, extraRoles: true } });
   if (!user) return { ok: false, status: 404, message: "There's no such account." };
@@ -43,6 +44,7 @@ export async function removeAccount(db: Db, { router, pictures, now }: { router:
 
   const keys = await turnKeysOff(db, router, { actorId, userId, still: STILL }, fetcher);
   if (!keys.ok) return keys;
+  if (!(await stopFailoversOf(db, backends, { actorId, userId }, fetcher))) return stopped(502, NOT_STOPPED, STILL, keys.off);
 
   const closed = await db.$transaction((tx) => close(tx, { actorId, userId, off: keys.off, now, note }), { timeout: 20_000 });
   if (!closed.ok) return closed;

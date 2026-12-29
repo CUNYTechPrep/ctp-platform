@@ -12,6 +12,7 @@ import type { Prisma } from "../../generated/prisma/client";
 import type { SectionRole } from "../../generated/prisma/enums";
 import type { CodeUse } from "../ai/code-use";
 import type { Router } from "../ai/create-router-key";
+import { stopFailoversOf } from "../ai/staff-failover";
 import { AFTER_STAFF } from "../ai/end-staff-models";
 import { takeThen } from "../ai/model-grants";
 import { MODELS } from "../ai/models";
@@ -23,7 +24,7 @@ import { teachesOrHelps } from "../cohorts/dropped";
 import { rolesOf, type Role } from "../roles";
 import { storedTeaching, TEACHING, TEACHING_ROLES } from "../teaching";
 import { SEMESTER_NAME, semesterName } from "../semesters";
-import { endStaffAccess, keysOf, revokeInvitations, stopped, turnKeysOff, type Stopped } from "./leaving";
+import { endStaffAccess, keysOf, NOT_STOPPED, revokeInvitations, stopped, turnKeysOff, type Stopped } from "./leaving";
 import { roleChangeProblem, roleChangeSchema, sameRoles } from "./role-change";
 import { loadWho, lockFor, otherAdmins, writeRoles } from "./roles";
 import { changeRefusal } from "./scope";
@@ -103,9 +104,9 @@ async function look(db: Db | Tx, { actorId, userId, from, to }: Asked, now: Date
 }
 
 /** `router` turns keys off. `scopes` takes models off a key, for someone who keeps theirs because they still teach. `readUse` has to ask the router now. */
-export type TakeOffRouters = { router: Router | null; scopes: Router | null; readUse: () => Promise<CodeUse>; now: Date };
+export type TakeOffRouters = { router: Router | null; scopes: Router | null; /** For the backends they own. */ backends: Router | null; readUse: () => Promise<CodeUse>; now: Date };
 
-export async function takeOffStaff(db: Db, { router, scopes, readUse, now }: TakeOffRouters, { seen, note, ...asked }: Asked & { seen: string | null; note?: string }, fetcher: typeof fetch = fetch): Promise<TakeOffResult> {
+export async function takeOffStaff(db: Db, { router, scopes, backends, readUse, now }: TakeOffRouters, { seen, note, ...asked }: Asked & { seen: string | null; note?: string }, fetcher: typeof fetch = fetch): Promise<TakeOffResult> {
   const { actorId, userId, from, to } = asked;
   const first = await look(db, asked, now);
   if (!first.ok || seen === null) return first.ok ? { ok: true, saved: false, leaves: first.leaves, seen: first.seen } : first;
@@ -116,6 +117,7 @@ export async function takeOffStaff(db: Db, { router, scopes, readUse, now }: Tak
   const staysOn = first.keepsKeys;
   const keys = staysOn ? { ok: true as const, off: [] } : await turnKeysOff(db, router, { actorId, userId, still: STILL }, fetcher);
   if (!keys.ok) return keys;
+  if (!(await stopFailoversOf(db, backends, { actorId, userId }, fetcher))) return stopped(502, NOT_STOPPED, STILL, keys.off);
 
   /** With `still` their keys lost some models before this, and it says whether that still holds. */
   const save = (still?: (tx: Tx) => Promise<string | null>) => db.$transaction(
