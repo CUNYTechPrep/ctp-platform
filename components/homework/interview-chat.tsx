@@ -66,7 +66,8 @@ function Feedback({ text }: { text: string }) {
   );
 }
 
-function Line({ line, children }: { line: ChatLine; /** What goes under the words. */ children?: ReactNode }) {
+/** One line of a chat, with who said it. */
+export function Line({ line, children }: { line: ChatLine; /** What goes under the words. */ children?: ReactNode }) {
   const theirs = isTheirs(line.kind);
   if (line.kind === "FEEDBACK")
     return (
