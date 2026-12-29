@@ -33,9 +33,9 @@ describe("a semester", () => {
   const weeks = toWeekCounts([week(1, ["turned-in"], "turned-in"), week(2, ["turned-in-late"], "turned-in"), week(3, ["turned-in"], "turned-in"), week(4, ["started"], "not-started")], [{ week: 2 }, { week: 2 }], now);
 
   it("goes by a vote's own date, before and after the class", () => {
-    const withVote = (ownDue: Date, progress: Progress) => {
+    const withVote = (votes: Date, progress: Progress) => {
       const one = week(3, ["turned-in"], "turned-in");
-      return toWeekCounts([{ ...one, items: [...one.items, { ...one.items[0]!, kind: "PITCH", progress, ownDue }] }], [], now)[0]!.homework;
+      return toWeekCounts([{ ...one, items: [...one.items, { ...one.items[0]!, kind: "PITCH", progress, closes: { pitches: null, votes } }] }], [], now)[0]!.homework;
     };
     const [later, earlier] = [new Date("2027-02-22T20:00:00Z"), new Date("2027-02-18T20:00:00Z")];
     expect(withVote(later, "not-started")).toMatchObject({ state: "open", of: 2, done: 1, missing: 0 });

@@ -25,7 +25,7 @@ const isOver = (due: Date | null, now: Date) => due !== null && due <= now;
 
 export const toWeekCounts = (weeks: readonly HomeworkWeek[], kudos: readonly { week: number }[], now: Date): WeekCount[] =>
   weeks.map(({ week, due, current, items }) => {
-    const part = (entry: boolean) => cellOf(items.filter(({ kind }) => (kind === "ENTRY") === entry).map(({ progress, ownDue }) => ({ progress, pastDue: isOver(ownDue ?? due, now) })));
+    const part = (entry: boolean) => cellOf(items.filter(({ kind }) => (kind === "ENTRY") === entry).map(({ progress, closes }) => ({ progress, pastDue: isOver(closes?.votes ?? due, now) })));
     return { week, due, current, homework: part(false), entry: part(true), kudos: kudos.filter((one) => one.week === week).length };
   });
 
