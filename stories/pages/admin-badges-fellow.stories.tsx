@@ -51,7 +51,7 @@ const maya: FellowToRead = {
       name: "C12, Spring",
       track: "Web development",
       entries: [
-        { submissionId: "e3", week: 3, claims: third, checks: { execution: { theirs: true, state: "merged", closes: true }, collaboration: "unknown" }, feedback: { ...NO_FEEDBACK, execution: { words: "w3", feedback: null }, ownership: { words: "w", feedback: { accepted: false, level: null, note: "Say what you'd do sooner next time.", at: "2027-02-20T15:00:00.000Z", changed: true } } } },
+        { submissionId: "e3", week: 3, claims: third, checks: { execution: { theirs: true, state: "merged", reviewed: false, isPrivate: true, closes: true }, collaboration: "unknown" }, feedback: { ...NO_FEEDBACK, execution: { words: "w3", feedback: null }, ownership: { words: "w", feedback: { accepted: false, level: null, note: "Say what you'd do sooner next time.", at: "2027-02-20T15:00:00.000Z", changed: true } } } },
         { submissionId: "e1", week: 1, claims: first, feedback: { ...NO_FEEDBACK, execution: { words: "w1", feedback: { accepted: true, level: 2, note: "The empty list test is what makes this strong.", at: "2027-02-08T15:00:00.000Z", changed: false } } } },
       ],
       thanks: [{ submissionId: "o2", from: "Omar Reyes", week: 2, text: "Maya Okafor helped me with reading a failing test, and now I start from the first red line.", seen: false }],
@@ -148,7 +148,7 @@ export const AcceptsEvidence: Story = {
     await expect(canvas.getByText("Accepted as evidence")).toBeVisible();
     await expect(canvas.getByText("Ana Lima wrote this")).toBeVisible();
     // Something to look at, and it blocks nothing: the levels are there either way.
-    await expect(canvas.getByText("Their own pull request. Merged. It says it closes an issue.")).toBeVisible();
+    await expect(canvas.getByText("Their own pull request. Merged. It says it closes an issue. Its repo is private, so you may not be able to open it.")).toBeVisible();
     await expect(canvas.getByText(/^We can't check this pull request/)).toBeVisible();
     await expect(canvas.getByText(/changed after the feedback/)).toBeVisible();
     await userEvent.click(within(canvas.getByRole("group", { name: "Feedback on Execution, Week 3" })).getByRole("button", { name: "FE2" }));

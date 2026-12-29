@@ -29,13 +29,13 @@ describe("readEvent", () => {
   it("takes only what's needed from an issue", () => {
     const event = readEvent("issues", { action: "opened", issue, ...about, sender: { login: "ana" } });
     expect(event).toEqual({
-      of: "repo", installationId: "7", repo: { id: "1", full_name: "night-owls/study-map" },
+      of: "repo", installationId: "7", repo: { id: "1", full_name: "night-owls/study-map", private: true },
       change: {
         is: "issue", leaves: null, milestone: { number: 3, week: 5, issues: 3, changedAt: new Date("2027-03-01T12:00:00Z") },
         issue: { number: 12, pull: false, title: "Sign in", labels: ["type: feature"], milestone: 3, assigneeIds: ["5"], closedAt: null, notPlanned: false, changedAt: new Date("2027-03-02T12:00:00Z") },
       },
     });
-    expect(JSON.stringify(event)).not.toMatch(/ana|private|secret/);
+    expect(JSON.stringify(event)).not.toMatch(/ana|private note|secret/);
   });
   it("knows a pull request, one that isn't planned, one that's gone, and a milestone that was taken off", () => {
     const change = (name: string, payload: object) => {
@@ -70,8 +70,21 @@ describe("readEvent", () => {
     const pull = (body: string | null) => readEvent("pull_request", { ...about, action: "opened", pull_request: { ...issue, user: { id: 5, login: "ana" }, body } });
     const reverts = (body: string | null) => (pull(body) as { change: { issue: { reverts?: number | null } } }).change.issue.reverts;
     expect(pull("Reverts Night-Owls/study-map#7\n\nA private reason")).toMatchObject({ change: { issue: { authorId: "5", reverts: 7 } } });
-    expect(JSON.stringify(pull("Reverts #7\n\nA private reason"))).not.toMatch(/private|ana/);
+    expect(JSON.stringify(pull("Reverts #7\n\nA secret reason"))).not.toMatch(/secret|ana/);
     expect([reverts("Reverts #7"), reverts("Reverts other/repo#7"), reverts("It reverts #7"), reverts(null)]).toEqual([7, null, null, null]);
+  });
+  it("takes that someone commented on another person's pull request, and never what they said", () => {
+    const comment = (action: string, by: number | null, { type = "User", pull = true } = {}) => readEvent("issue_comment", { ...about, action, issue: { ...issue, number: 20, title: "a title", user: { id: 5 }, ...(pull && { pull_request: {} }) }, comment: { id: 9, user: by === null ? null : { id: by, login: "bo", type }, created_at: "2027-03-02T12:00:00Z", body: "a harsh word" } });
+    expect(comment("created", 6)).toMatchObject({ change: { is: "comment", id: "9", pull: 20, authorId: "6", at: new Date("2027-03-02T12:00:00Z") } });
+    expect(JSON.stringify(comment("created", 6))).not.toMatch(/harsh|title|bo"/);
+    // On an issue, from a bot, on their own, without an account, and a change of its words.
+    for (const event of [comment("created", 6, { pull: false }), comment("created", 6, { type: "Bot" }), comment("created", 5), comment("created", null), comment("edited", 6)]) expect(event).toBeNull();
+    expect(comment("deleted", 6)).toMatchObject({ change: { is: "comment gone", id: "9" } });
+  });
+  it("knows a draft, when a pull request was opened, and whether its repo is private", () => {
+    const pull = (more: object) => readEvent("pull_request", { ...about, repository: { ...about.repository, private: true }, action: "opened", pull_request: { ...issue, ...more } });
+    expect(pull({ draft: true, created_at: "2027-03-01T12:00:00Z" })).toMatchObject({ repo: { private: true }, change: { issue: { draft: true, openedAt: new Date("2027-03-01T12:00:00Z") } } });
+    expect(pull({ draft: false })).toMatchObject({ change: { issue: { draft: false } } });
   });
   it("follows where the app is", () => {
     const repositories = [{ id: 1, full_name: "A/B" }];
@@ -83,7 +96,7 @@ describe("readEvent", () => {
   });
   it("leaves out other events, and says when the format is another one", () => {
     for (const name of ["ping", "push", "", "constructor"]) expect(readEvent(name, {})).toBeNull();
-    for (const name of ["issues", "pull_request", "milestone", "pull_request_review", "installation", "installation_repositories"]) for (const payload of [null, {}, []]) expect(readEvent(name, payload), name).toBe("unreadable");
+    for (const name of ["issues", "pull_request", "milestone", "pull_request_review", "issue_comment", "installation", "installation_repositories"]) for (const payload of [null, {}, []]) expect(readEvent(name, payload), name).toBe("unreadable");
   });
 });
 

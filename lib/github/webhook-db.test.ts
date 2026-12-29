@@ -202,3 +202,24 @@ it("counts a pull request once for whoever reviewed it", async () => {
   await review(3, 21, BO, "dismissed");
   expect((await team()).milestone!.work[1]!.reviewedInSprint).toBe(1);
 });
+
+it("keeps a comment on someone else's pull request until it's deleted, and it earns nothing", async () => {
+  await issue(1);
+  const comment = (action: string) => send("issue_comment", { ...about(), action, issue: { number: 20, user: { id: ANA }, pull_request: {} }, comment: { id: REPO.id + 1, user: { id: BO, type: "User" }, created_at: "2094-03-09T10:00:00Z", body: "Nice" } });
+  await comment("created");
+  await comment("created");
+  const kept = () => db.gitHubComment.findMany({ where: { repoId: String(REPO.id) }, select: { pull: true, authorId: true } });
+  expect(await kept()).toEqual([{ pull: 20, authorId: String(BO) }]);
+  expect((await team()).milestone!.work.map(({ reviewedInSprint }) => reviewedInSprint)).toEqual([0, 0]);
+  await comment("deleted");
+  expect(await kept()).toEqual([]);
+});
+
+it("knows that a pull request is ready now, and that its repo is private", async () => {
+  const pull = (draft: boolean, hour: number) => send("pull_request", { ...about({ ...REPO, private: true } as typeof REPO), action: draft ? "opened" : "ready_for_review", pull_request: { number: 20, title: "Search", draft, milestone: null, closed_at: null, user: { id: ANA }, created_at: "2094-03-09T10:00:00Z", updated_at: `2094-03-09T${hour}:00:00Z` } });
+  const now = () => db.gitHubIssue.findFirst({ where: { repoId: String(REPO.id), number: 20 }, select: { draft: true, repo: { select: { private: true } } } });
+  await pull(true, 10);
+  expect(await now()).toEqual({ draft: true, repo: { private: true } });
+  await pull(false, 11);
+  expect(await now()).toEqual({ draft: false, repo: { private: true } });
+});

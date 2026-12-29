@@ -19,11 +19,11 @@ async function onATeam(db: Db, repos: readonly Repo[]): Promise<Repo[]> {
 }
 
 /** GitHub can send two at once, so nothing here goes wrong when a row is there already. */
-async function keepRepo(db: Db, { id, full_name: fullName }: Repo, installationId: string) {
+async function keepRepo(db: Db, { id, full_name: fullName, private: isPrivate }: Repo, installationId: string) {
   // Another repo had that name before.
   await db.gitHubRepo.deleteMany({ where: { fullName, id: { not: id } } });
-  const { count } = await db.gitHubRepo.updateMany({ where: { id }, data: { fullName, installationId } });
-  if (count === 0) await db.gitHubRepo.createMany({ data: [{ id, fullName, installationId }], skipDuplicates: true });
+  const { count } = await db.gitHubRepo.updateMany({ where: { id }, data: { fullName, installationId, private: isPrivate } });
+  if (count === 0) await db.gitHubRepo.createMany({ data: [{ id, fullName, installationId, private: isPrivate }], skipDuplicates: true });
 }
 
 async function keepMilestone(db: Db, repoId: string, { number, ...data }: Milestone) {
@@ -67,6 +67,14 @@ async function keepChange(db: Db, repoId: string, change: Change) {
     }
     case "review gone":
       await db.gitHubReview.deleteMany({ where: { id: change.id, repoId } });
+      return;
+    case "comment": {
+      const { id, pull, authorId, at } = change;
+      await db.gitHubComment.createMany({ data: [{ id, repoId, pull, authorId, at }], skipDuplicates: true });
+      return;
+    }
+    case "comment gone":
+      await db.gitHubComment.deleteMany({ where: { id: change.id, repoId } });
       return;
     case "build":
       await db.gitHubBuild.createMany({ data: [{ repoId, ...change.build }], skipDuplicates: true });

@@ -2,6 +2,7 @@
 // about them in their teams' repos. Only for themselves. Server only.
 
 import type { Db } from "../auth/store";
+import { pullState, type PullState } from "../github/pull-checks";
 import { repoOf } from "../github/store";
 import { isFilledIn, type Standup } from "../standup/notes";
 import { standupsOf } from "../standup/service";
@@ -10,13 +11,16 @@ import { sprintOf } from "../team-badges/board";
 import { TEAM_BADGES } from "../team-badges/sets";
 import type { HomeworkPlace } from "./access";
 
-export type GitHubItem = { link: string; title: string; what: "Pull request, merged" | "Pull request, open" | "Pull request, closed" | "Your review" };
+/** A pull request as it is now. `state` is null for one from before the app came. */
+export type PullToUse = { link: string; title: string; state: PullState | null; /** Not everyone who reads the entry can open it then. */ isPrivate: boolean };
+/** Each pull request once: their own, then the ones they reviewed, then the ones they only commented on. */
+export type OwnPulls = { created: PullToUse[]; reviewed: PullToUse[]; commented: PullToUse[] };
 export type EntryActivity = {
   standups: (Standup & { week: number; team: string })[];
   /** The roles they have in the week's sprint. */
   roles: string[];
   /** Null when we can't look: none of their teams' repos has the app, or we don't know their GitHub account. */
-  gitHub: GitHubItem[] | null;
+  gitHub: OwnPulls | null;
   /** Their teams whose repo doesn't have the app. */
   without: string[];
 };
@@ -32,7 +36,7 @@ export async function loadEntryActivity(db: Db, { place: { sectionId }, userId, 
   const linked = teams.flatMap(({ name, repoUrl }) => (repoUrl ? [{ team: name, repo: repoOf(repoUrl) }] : []));
   // The class at the end of the week is where they said what they did in it.
   const weeks = [week + 1, week];
-  const [notes, repos] = await Promise.all([Promise.all(weeks.map((one) => standupsOf(db, teamIds, one))), db.gitHubRepo.findMany({ where: { fullName: { in: linked.map(({ repo }) => repo) } }, select: { id: true, fullName: true } })]);
+  const [notes, repos] = await Promise.all([Promise.all(weeks.map((one) => standupsOf(db, teamIds, one))), db.gitHubRepo.findMany({ where: { fullName: { in: linked.map(({ repo }) => repo) } }, select: { id: true, fullName: true, private: true } })]);
   const ids = accounts.map(({ accountId }) => accountId);
   const from = classes.find((one) => one.week === week)?.startsAt;
   const until = classes.find((one) => one.week > week)?.startsAt;
@@ -48,25 +52,33 @@ export async function loadEntryActivity(db: Db, { place: { sectionId }, userId, 
   };
 }
 
-async function loadGitHub(db: Db, { repos, ids, from, until, now }: { repos: { id: string; fullName: string }[]; ids: string[]; from?: Date; until?: Date; now: Date }): Promise<GitHubItem[]> {
-  if (!from) return [];
+async function loadGitHub(db: Db, { repos, ids, from, until, now }: { repos: { id: string; fullName: string; private: boolean | null }[]; ids: string[]; from?: Date; until?: Date; now: Date }): Promise<OwnPulls> {
+  if (!from) return { created: [], reviewed: [], commented: [] };
   const during = { gte: from, ...(until && { lt: until }) };
   const inRepo = { in: repos.map(({ id }) => id) };
-  // One that's open is from now, so it isn't part of a week that's over.
+  // One from an earlier week that's still open is from now, so it isn't part of a week that's over.
   const isNow = from <= now && (!until || now < until);
-  const [own, reviews] = await Promise.all([
-    db.gitHubIssue.findMany({ where: { repoId: inRepo, pull: true, authorId: { in: ids }, OR: [{ closedAt: during }, ...(isNow ? [{ closedAt: null }] : [])] }, orderBy: { number: "desc" }, take: 50, select: { repoId: true, number: true, title: true, mergeSha: true, closedAt: true } }),
-    db.gitHubReview.findMany({ where: { repoId: inRepo, reviewerId: { in: ids }, submittedAt: during }, orderBy: { submittedAt: "desc" }, take: 100, select: { repoId: true, pull: true } }),
+  const about = { repoId: true, number: true, title: true, authorId: true, mergeSha: true, closedAt: true, draft: true } as const;
+  const [own, reviews, comments] = await Promise.all([
+    db.gitHubIssue.findMany({ where: { repoId: inRepo, pull: true, authorId: { in: ids }, OR: [{ openedAt: during }, { closedAt: during }, ...(isNow ? [{ closedAt: null }] : [])] }, orderBy: { number: "desc" }, take: 50, select: about }),
+    db.gitHubReview.findMany({ where: { repoId: inRepo, reviewerId: { in: ids }, submittedAt: during }, distinct: ["repoId", "pull"], orderBy: { submittedAt: "desc" }, take: 50, select: { repoId: true, pull: true } }),
+    db.gitHubComment.findMany({ where: { repoId: inRepo, authorId: { in: ids }, at: during }, distinct: ["repoId", "pull"], orderBy: { at: "desc" }, take: 50, select: { repoId: true, pull: true } }),
   ]);
-  const reviewed = reviews.filter(({ repoId, pull }, at) => reviews.findIndex((one) => one.repoId === repoId && one.pull === pull) === at);
-  const pulls = await db.gitHubIssue.findMany({ where: { OR: reviewed.map(({ repoId, pull }) => ({ repoId, number: pull })) }, select: { repoId: true, number: true, title: true, authorId: true } });
-  const link = (repoId: string, number: number) => `https://github.com/${repos.find(({ id }) => id === repoId)!.fullName}/pull/${number}`;
-  return [
-    ...own.map(({ repoId, number, title, mergeSha, closedAt }): GitHubItem => ({ link: link(repoId, number), title, what: mergeSha ? "Pull request, merged" : closedAt ? "Pull request, closed" : "Pull request, open" })),
-    ...reviewed.flatMap(({ repoId, pull }): GitHubItem[] => {
-      const of = pulls.find((one) => one.repoId === repoId && one.number === pull);
-      // A comment on their own pull request is a review for GitHub, and isn't one here.
-      return of?.authorId && ids.includes(of.authorId) ? [] : [{ link: link(repoId, pull), title: of?.title ?? `Pull request ${pull}`, what: "Your review" }];
-    }),
-  ];
+  const same = (one: { repoId: string; pull: number }) => (two: { repoId: string; pull: number }) => one.repoId === two.repoId && one.pull === two.pull;
+  const others = [...reviews, ...comments];
+  const pulls = others.length === 0 ? [] : await db.gitHubIssue.findMany({ where: { pull: true, OR: others.map(({ repoId, pull }) => ({ repoId, number: pull })) }, select: about });
+  const show = (repoId: string, number: number, pull?: (typeof pulls)[number]): PullToUse => {
+    const repo = repos.find(({ id }) => id === repoId)!;
+    return { link: `https://github.com/${repo.fullName}/pull/${number}`, title: pull?.title ?? `Pull request ${number}`, state: pull ? pullState(pull) : null, isPrivate: repo.private === true };
+  };
+  const someoneElses = (list: typeof reviews) => list.flatMap(({ repoId, pull }) => {
+    const of = pulls.find((one) => one.repoId === repoId && one.number === pull);
+    // A comment on their own pull request can be a review for GitHub, and isn't one here.
+    return of?.authorId && ids.includes(of.authorId) ? [] : [show(repoId, pull, of)];
+  });
+  return {
+    created: own.map((pull) => show(pull.repoId, pull.number, pull)),
+    reviewed: someoneElses(reviews),
+    commented: someoneElses(comments.filter((one) => !reviews.some(same(one)))),
+  };
 }

@@ -16,10 +16,11 @@ one permission to write, and never share a secret between them.
 
 | Table | Has |
 | --- | --- |
-| `github_repos` | GitHub's number for the repo, its name, and the installation |
+| `github_repos` | GitHub's number for the repo, its name, whether it's private, and the installation |
 | `github_milestones` | The week in the title, and how many issues GitHub says it has |
-| `github_issues` | Issues and pull requests: title, labels, milestone, who's assigned, when it was closed. For a pull request also who opened it, which one it reverts, and whether it says that it closes an issue |
+| `github_issues` | Issues and pull requests: title, labels, milestone, who's assigned, when it was closed. For a pull request also who opened it and when, whether it's a draft, which one it reverts, and whether it says that it closes an issue |
 | `github_reviews` | Who reviewed which pull request, when, and whether they approved it |
+| `github_comments` | Who commented on another person's pull request, and when. Never what they said, and nothing for issues or bots |
 | `github_builds` | Finished runs of workflows on the main branch: passed or not, and when |
 | `github_alerts` | That code scanning or Dependabot has an alert, and when it opened and closed. Never what or where it is |
 
@@ -37,8 +38,11 @@ everything about it is deleted at once. When staff take the repo off its team, t
 
 ## A pull request in a weekly entry
 
+Next to their own entry, a fellow sees the pull requests they opened, reviewed or commented on that week, each one once, with whether it's a draft, open, merged or closed
+(`lib/homework/entry-activity.ts`). **Use** puts its link in a part. Only they see the list. Nobody counts or ranks what's in it, and a comment earns no badge.
+
 When a fellow links a pull request, whoever may accept that part reads one line about it: whether it's their own, whether it's merged, and whether it says that it
-closes an issue (`lib/github/pull-checks.ts`). It's something to look at. It blocks nothing, and the buttons are the same either way.
+closes an issue (`lib/github/pull-checks.ts`). For someone else's it says whether they reviewed it, and for a private repo that the reader may not be able to open it. It's something to look at. It blocks nothing, and the buttons are the same either way.
 
 - **"We can't check this pull request"** is for a repo without the app, and for one from before the app came. It doesn't mean that something is wrong
 - **Closes an issue** is read from words like "Closes #12" in the text of the pull request. We keep yes or no, and not the text. One that's only linked by hand on
@@ -89,7 +93,8 @@ For Ryan, once. In the CUNYTechPrep organization: **Settings → Developer setti
 | SSL verification | On |
 | Repository permissions | **Issues**, **Pull requests**, **Actions**, **Code scanning alerts** and **Dependabot alerts**, each **Read-only**. GitHub adds Metadata: Read-only by itself. Everything else: No access |
 | Organization and account permissions | No access to any |
-| Subscribe to events | **Issues**, **Milestone**, **Pull request**, **Pull request review**, **Workflow run**, **Code scanning alert** and **Dependabot alert** |
+| Subscribe to events | **Issues**, **Milestone**, **Pull request**, **Pull request review**, **Issue comment**, **Workflow run**, **Code scanning alert** and **Dependabot alert** |
+| Why **Issue comment** | GitHub sends comments on pull requests as that event. It needs no other permission than **Issues: Read-only** |
 | Where can this GitHub App be installed? | **Any account**, because teams have organizations of their own |
 
 Then:

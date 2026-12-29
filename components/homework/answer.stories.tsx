@@ -429,7 +429,11 @@ const work: EntryWorkFor = {
   activity: {
     roles: ["TPM"],
     standups: [{ week: 4, team: "Night Owls", note: { did: "Drew the tables.", next: "Search.", inTheWay: "", at: "2027-03-05T20:10:00.000Z", by: "Ana Lima" }, own: null }],
-    gitHub: [{ link: "https://github.com/example-night-owls/study-map/pull/21", title: "Search by name", what: "Pull request, merged" }, { link: "https://github.com/example-night-owls/study-map/pull/22", title: "Quiet hours", what: "Your review" }],
+    gitHub: {
+      created: [["21", "Search by name", "merged"], ["25", "Subway directions", "draft"], ["20", "A darker map", "closed"]].map(([number, title, state]) => ({ link: `https://github.com/example-night-owls/study-map/pull/${number}`, title: title!, state: state as "merged", isPrivate: false })),
+      reviewed: [{ link: "https://github.com/example-night-owls/study-map/pull/22", title: "Quiet hours", state: "open", isPrivate: false }],
+      commented: [{ link: "https://github.com/example-paper-boats/harbor/pull/4", title: "Pull request 4", state: null, isPrivate: true }],
+    },
     without: ["Paper Boats"],
   },
 };
@@ -462,7 +466,14 @@ export const WeeklyEntryFromTheirWork: Story = {
     await expect(within(canvas.getByRole("group", { name: "Execution" })).getByLabelText("A link that shows it")).toHaveValue("/homework/review/s1");
     await expect(canvas.getByText("In Execution")).toBeVisible();
     // The same for what they did on GitHub.
+    // Drafts and closed ones are there too, and each opens on GitHub.
+    const opened = within(canvas.getByRole("region", { name: "You opened" }));
+    for (const state of ["Merged", "Draft", "Closed, not merged"]) await expect(opened.getByText(state)).toBeVisible();
+    await expect(opened.getByRole("link", { name: "Subway directions" })).toHaveAttribute("href", "https://github.com/example-night-owls/study-map/pull/25");
+    await expect(canvas.getByText(/can open a private repo/)).toBeVisible();
     await userEvent.click(canvas.getByRole("button", { name: "Use Quiet hours" }));
+    // A review fits Collaboration best, so that's first.
+    await expect(within(canvas.getByRole("group", { name: "Put Quiet hours in" })).getAllByRole("button")[0]).toHaveTextContent("Collaboration");
     await userEvent.click(within(canvas.getByRole("group", { name: "Put Quiet hours in" })).getByRole("button", { name: "Collaboration" }));
     await expect(within(canvas.getByRole("group", { name: "Collaboration" })).getByLabelText("A link that shows it")).toHaveValue("https://github.com/example-night-owls/study-map/pull/22");
     await expect(canvas.getByText(/^We can't see the repo of Paper Boats/)).toBeVisible();
