@@ -202,7 +202,7 @@ Every section of every track has it, at `/teaching/attendance`. The rules are in
 - **In person** there are no cameras. The JSON file of the sections can say `"inPerson": true` for a class, and the page can change it
 - **A new file** that leaves out a class with marks keeps that class
 - **Speaking** is for calling on people, and is in nothing that a fellow or staff can open. The wheel gets first names only
-- **The audit log** has who confirmed a class, opened it again, and excused someone or not after it was confirmed, on every track. It has no reasons, and nothing about speaking
+- **The audit log** has who confirmed a class, opened it again, and excused someone or not while it was confirmed, on every track. It has no reasons, and nothing about speaking
 - **The live part** (`lib/attendance/live.ts`) shows who's in the meeting, whose camera is on and what just happened, next to the marks. It marks nobody, and nothing
   of it is saved or sent. All of it comes from one `LiveSource`, a function that the page listens to in the browser. A real meeting only has to be another one.
   No meeting is connected yet, so the page of a real class doesn't have it
