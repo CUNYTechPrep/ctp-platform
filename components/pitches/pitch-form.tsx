@@ -8,15 +8,17 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
+import { pitchBoxes } from "@/lib/pitches/kept-form";
 import { MAX, pitchSchema, THINGS, type PitchInput, type PitchPage } from "@/lib/pitches/rules";
 
 import { Field, focusOn, NotSaved } from "./field";
+import { useKeptForm } from "./use-kept-form";
 
 const ORDER = ["title", "problem", "audience", ...Array.from({ length: THINGS }, (_, index) => `canDo.${index}`), "lookingFor"];
 export const UNSAVED = "What you changed here isn't saved. Leave anyway?";
 
 /** Says what's wrong, or null when it's saved. */
-export function PitchForm({ own, start, closed, onSave }: { own: PitchPage["own"]; start: PitchPage["start"]; /** It closed while they were writing. */ closed: boolean; onSave: (pitch: PitchInput) => Promise<string | null> }) {
+export function PitchForm({ keptAs, own, start, closed, onSave }: { /** Where this browser keeps what isn't saved. */ keptAs: string; own: PitchPage["own"]; start: PitchPage["start"]; /** It closed while they were writing. */ closed: boolean; onSave: (pitch: PitchInput) => Promise<string | null> }) {
   const id = useId();
   const [saved, setSaved] = useState<PitchInput>(() => (own ? { title: own.title, problem: own.problem, audience: own.audience, canDo: own.canDo, solo: own.solo, lookingFor: own.lookingFor } : { title: "", problem: start?.body ?? "", audience: "", canDo: Array<string>(THINGS).fill(""), solo: false, lookingFor: "" }));
   const [pitch, setPitch] = useState(saved);
@@ -31,6 +33,7 @@ export function PitchForm({ own, start, closed, onSave }: { own: PitchPage["own"
   }
   const dirty = JSON.stringify(pitch) !== JSON.stringify(saved);
   useAskBeforeLeaving(() => dirty, UNSAVED);
+  const kept = useKeptForm({ name: keptAs, schema: pitchBoxes, saved, now: pitch, from: own?.updatedAt ?? null, use: setPitch });
   const button = own ? "Save my changes" : "Turn in my pitch";
 
   async function submit(event: FormEvent) {
@@ -58,6 +61,7 @@ export function PitchForm({ own, start, closed, onSave }: { own: PitchPage["own"
 
   return (
     <form noValidate onSubmit={submit} className="grid gap-5" aria-label="Your pitch">
+      {!closed && kept}
       {!own && start && <p className="text-sm">The box for the problem starts with what you wrote for {start.title}. Change it as much as you like.</p>}
       <Field id={`${id}-title`} label="Title" required error={errors.title}>
         {(wiring) => <Input {...wiring} {...box} maxLength={MAX.title} value={pitch.title} onChange={({ target }) => change({ title: target.value })} />}

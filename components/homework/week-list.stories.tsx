@@ -54,6 +54,14 @@ export const WithProjectPitches: Story = {
   },
 };
 
+/** Something they voted for was withdrawn or hidden, and votes are still open. */
+export const PickAgain: Story = {
+  args: { ...WithProjectPitches.args, week: { ...meta.args.week, items: [{ ...WithProjectPitches.args!.week!.items.at(-1)!, progress: "turned-in", pickAgain: true }] } },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByText("Something you picked isn't on the list anymore. Pick again.")).toBeVisible();
+  },
+};
+
 export const WithoutProjectPitches: Story = {
   render: (args) => <HowItSaves items={args.week.items} />,
   play: async ({ canvasElement }) => {

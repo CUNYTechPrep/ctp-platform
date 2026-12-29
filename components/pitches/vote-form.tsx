@@ -9,10 +9,12 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { asksForProject, CREDIT, creditNeedsProject, CREDITS, MAX, PREP, voteProblem, WORK, WORKS, type Credit, type Picked, type PitchPage, type VoteInput, type Work } from "@/lib/pitches/rules";
+import { voteBoxes } from "@/lib/pitches/kept-form";
+import { asksForProject, CREDIT, creditNeedsProject, CREDITS, MAX, pickIsGone, PREP, voteProblem, WORK, WORKS, type Credit, type Picked, type PitchPage, type VoteInput, type Work } from "@/lib/pitches/rules";
 
 import { Field, FieldError, focusOn, NotSaved } from "./field";
 import { UNSAVED } from "./pitch-form";
+import { useKeptForm } from "./use-kept-form";
 
 export type Option = { key: Picked; name: string };
 type Draft = { first: Picked | null; second: Picked | null; reason: string; teammates: string; work: Work[]; credit: Credit | null };
@@ -20,7 +22,7 @@ export type VoteRefused = { message: string; field?: string };
 
 const EMPTY: Draft = { first: null, second: null, reason: "", teammates: "", work: [], credit: null };
 
-export function VoteForm({ vote, options, hasPitch, closed, onSave }: { vote: PitchPage["vote"]; options: Option[]; hasPitch: boolean; closed: boolean; onSave: (vote: VoteInput) => Promise<VoteRefused | null> }) {
+export function VoteForm({ keptAs, vote, options, hasPitch, closed, onSave }: { /** Where this browser keeps what isn't saved. */ keptAs: string; vote: PitchPage["vote"]; options: Option[]; hasPitch: boolean; closed: boolean; onSave: (vote: VoteInput) => Promise<VoteRefused | null> }) {
   const id = useId();
   const [saved, setSaved] = useState<Draft>(() => (vote ? { first: vote.first, second: vote.second, reason: vote.reason, teammates: vote.teammates, work: vote.work, credit: vote.credit } : EMPTY));
   const [draft, setDraft] = useState(saved);
@@ -37,6 +39,7 @@ export function VoteForm({ vote, options, hasPitch, closed, onSave }: { vote: Pi
   }
   const dirty = JSON.stringify(draft) !== JSON.stringify(saved);
   useAskBeforeLeaving(() => dirty, UNSAVED);
+  const kept = useKeptForm<Draft>({ name: keptAs, schema: voteBoxes, saved, now: draft, from: vote?.updatedAt ?? null, use: setDraft });
   const button = vote ? "Save my changes" : "Turn in my vote";
 
   const onTheList = (key: Picked | null) => (options.some((option) => option.key === key) ? key : null);
@@ -50,7 +53,9 @@ export function VoteForm({ vote, options, hasPitch, closed, onSave }: { vote: Pi
   const asks = asksForProject(first, hasPitch);
   const needsSecond = !hasPitch && options.length > 1;
   // From a vote they saved, and not from a pick they just made.
-  const gone = vote !== null && (onTheList(vote.first) === null || (needsSecond && vote.second !== null && onTheList(vote.second) === null));
+  const gone = vote !== null && pickIsGone(vote, options.map(({ key }) => key), hasPitch);
+  // They withdrew their pitch, and their backup moved up.
+  const movedUp = vote !== null && !gone && needsSecond && vote.second === null;
 
   // They pitched after they voted for interview prep, so nobody asked them yet.
   const unasked = vote !== null && asksForProject(vote.first, hasPitch) && vote.work.length === 0;
@@ -102,6 +107,8 @@ export function VoteForm({ vote, options, hasPitch, closed, onSave }: { vote: Pi
 
   return (
     <form noValidate onSubmit={submit} className="grid gap-5" aria-label="Your vote">
+      {!closed && kept}
+      {movedUp && !closed && <p className="rounded-lg border border-border bg-muted px-4 py-3 text-sm">Your backup is your first choice now. Pick a second one{vote.reason === "" && ", say why,"} and save.</p>}
       {gone && !closed && <p className="rounded-lg border border-border bg-muted px-4 py-3 text-sm">Something you picked isn&apos;t on the list anymore. Pick another one and save. Your homework still counts as turned in.</p>}
       {unasked && !closed && <p className="rounded-lg border border-border bg-muted px-4 py-3 text-sm">You have a pitch now, so say what you want to work on too.</p>}
       {picker("first", hasPitch ? "Your backup, in case your pitch isn't picked" : "Your first choice", first, options)}
@@ -144,7 +151,7 @@ export function VoteForm({ vote, options, hasPitch, closed, onSave }: { vote: Pi
       </fieldset>
       <div className="grid gap-2">
         {!closed && (
-          <Button type="submit" className="w-fit" disabled={busy || (vote !== null && !dirty && !gone && !unasked)}>
+          <Button type="submit" className="w-fit" disabled={busy || (vote !== null && !dirty && !gone && !unasked && !movedUp)}>
             {busy ? "Saving…" : button}
           </Button>
         )}

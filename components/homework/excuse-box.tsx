@@ -24,8 +24,11 @@ const STANDS_CLOSED: Record<Excuse["status"], string> = {
   DECLINED: "Your request to be excused wasn't approved, and this one is closed. Talk to your TA or instructor.",
 };
 
+/** Late work doesn't count for a project pitch or vote, because nobody can send one after votes close. */
+const DECLINED_UNTIL_VOTES_CLOSE = "Your request to be excused wasn't approved. You can still turn this in until votes close.";
+
 /** The other choice beside turning it in: asking to be excused, with a reason. */
-export function ExcuseBox({ excuse, closed = false, onAsk }: { excuse: Excuse | null; /** Nothing can be turned in anymore, also not late. */ closed?: boolean; onAsk: AskExcuse }) {
+export function ExcuseBox({ excuse, closed = false, untilVotesClose = false, onAsk }: { excuse: Excuse | null; /** Nothing can be turned in anymore, also not late. */ closed?: boolean; /** Project pitches and votes. */ untilVotesClose?: boolean; onAsk: AskExcuse }) {
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
@@ -46,7 +49,7 @@ export function ExcuseBox({ excuse, closed = false, onAsk }: { excuse: Excuse | 
 
   return (
     <div className="grid justify-items-start gap-2">
-      {excuse && <p role="status">{(closed ? STANDS_CLOSED : STANDS)[excuse.status]}</p>}
+      {excuse && <p role="status">{!closed && untilVotesClose && excuse.status === "DECLINED" ? DECLINED_UNTIL_VOTES_CLOSE : (closed ? STANDS_CLOSED : STANDS)[excuse.status]}</p>}
       {(!excuse || excuse.status === "DECLINED") && (
         <Dialog
           open={open}

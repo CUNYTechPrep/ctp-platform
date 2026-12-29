@@ -30,7 +30,7 @@ export function PitchText({ problem, audience, canDo, solo, lookingFor }: PitchI
   );
 }
 
-/** The pitches of a section, with who wrote them. */
+/** The pitches of a section, with who wrote them. The long part is folded, so there can be many. */
 export function PitchList({ pitches, note }: { pitches: PitchToRead[]; /** Goes next to a pitch, like that it changed. */ note?: (id: string) => string | null }) {
   return (
     <ul className="grid gap-4">
@@ -41,7 +41,15 @@ export function PitchList({ pitches, note }: { pitches: PitchToRead[]; /** Goes 
             <p className="text-sm text-muted-foreground">Pitched by {pitch.by}</p>
             {note?.(pitch.id) && <p className="text-sm font-medium">{note(pitch.id)}</p>}
           </div>
-          <PitchText {...pitch} />
+          <p className="line-clamp-2 text-sm wrap-anywhere">{pitch.problem}</p>
+          <details>
+            <summary className="w-fit cursor-pointer text-sm font-medium text-link">
+              Read the whole pitch<span className="sr-only">: {pitch.title}</span>
+            </summary>
+            <div className="mt-3">
+              <PitchText {...pitch} />
+            </div>
+          </details>
         </li>
       ))}
     </ul>
