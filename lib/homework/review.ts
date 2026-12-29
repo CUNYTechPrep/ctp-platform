@@ -3,6 +3,7 @@
 import type { Db } from "../auth/store";
 import type { EntryFeedback } from "../badges/evidence";
 import { feedbackOn } from "../badges/feedback";
+import { usesLadder } from "../badges/ladder";
 import { stillHere } from "../cohorts/dropped";
 import type { RunnerLanguage } from "../runner/protocol";
 import type { PitchInput } from "../pitches/rules";
@@ -138,6 +139,8 @@ export type ReviewedWork = {
   share: { note: string | null; /** They don't have this homework anymore, so they don't see the flag. */ left: boolean } | null;
   /** For whoever may answer about it, on a weekly entry that's turned in. */
   feedback: EntryFeedback | null;
+  /** Whether its track has the ladder. */
+  ladder: boolean;
   /** Only for the fellow who got them, because asking for a hint costs nobody anything. And for staff once the account is closed. */
   hints: { tier: number; text: string }[];
 };
@@ -204,6 +207,7 @@ export async function loadReviewedWork(db: Db, viewer: HomeworkViewer, submissio
       .flatMap((language) => (work.drafts[language] === undefined ? [] : [{ language, code: work.drafts[language] }]))
       .sort((a, b) => Number(b.language === work.language) - Number(a.language === work.language)),
     feedback: mayAnswer && submission.status === "SUBMITTED" && item.kind === "ENTRY" ? feedbackOn(work.claims, submission.feedback) : null,
+    ladder: usesLadder(item.track),
     share: !mayAnswer || submission.status !== "SUBMITTED" || !canBeShared(item.kind) ? null : { note: submission.shareFlag?.note ?? null, left: !hasItem(item.sectionId, sections) },
     hints: own || closed ? submission.hints : [],
   };

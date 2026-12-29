@@ -1564,6 +1564,8 @@ model EvidenceFeedback {
   part         String
   /// It counts as evidence for the next level.
   accepted     Boolean
+  /// Which level of the ladder it shows, 1 to 4, from whoever accepted it. Null when it isn't accepted, or was before there was a level to pick.
+  level        Int?
   note         String   @default("")
   /// Which words it's about, as a hash. When the fellow changes them, it isn't accepted anymore. Who said it is in the audit log.
   words        String

@@ -434,6 +434,10 @@ item with all four there, and who helped them. Their TAs, instructors
 and the staff of their track decide whether each part counts as evidence. A fellow and whoever
 reviews them see the entries from other weeks under each one.
 
+**What each level asks for** is in `lib/badges/ladder.ts`, once, for the advancement pages, the entry and `/docs/levels`. Only web development has this ladder
+(`usesLadder`). A fellow and whoever moves their level see that level next to the next one. A TA sees all four at once, folded, because a level is only for them to see once the
+fellow shows it.
+
 ### The entry page
 
 While a fellow can still change their entry, its page has two sides (`components/homework/answer.tsx`):
@@ -459,7 +463,7 @@ While a fellow can still change their entry, its page has two sides (`components
 | Kudos | Only the ones where the writer picked them from the list | Also a full name or a GitHub login, marked as not seen by the fellow | `lib/badges/advocacy.ts` |
 | Kudos they gave | One each sprint, with a check mark | The same | `lib/badges/evidence.ts` |
 | Self-advocacy | What they turned in | The same | `lib/badges/advocacy.ts` |
-| Feedback on each part | A check mark on what's accepted, and the notes | The same, and they give it. TAs of the fellow's section give it in `/homework/review/[id]` | `lib/badges/feedback.ts` |
+| Feedback on each part | A check mark on what's accepted, and the notes | The same with the level each part shows, and they give it. TAs of the fellow's section give it in `/homework/review/[id]` | `lib/badges/feedback.ts` |
 
 **Ready to review** on the Badges page (`?ready=1`) lists who can be looked at for the next level (`lib/badges/ready.ts`): below FE4, everything that's due
 is in or excused, at most two late in the last two sprints, and a sprint is over since `badges.levelAt` with an entry turned in. A level given from the
@@ -476,6 +480,10 @@ in `lib/team-badges/sets.ts` doesn't have this list.
 - Staff only see kudos from writers they look after too.
 - **Feedback is for the words that were read** (`evidence_feedback.words`). When the fellow changes that part, it isn't accepted anymore. The page says which words it
   showed, so nobody accepts others. Who gave it is in the audit log, without the note.
+- **Accepting says which level it shows** (`evidence_feedback.level`). What was accepted before that has none. The page asks for it, and until then it doesn't
+  count. The fellow never gets the level (`forTheFellow()`)
+- **What it adds up to** is in `lib/badges/toward.ts`: the next level needs all four parts, and earlier sprints count. After moving up, a sprint without an accepted
+  claim at their level makes the next move wait until there's one again. `?ready=2` lists who is ready and has all of that. Nothing here moves anyone
 - **One kudos each sprint** (the sprints of the track in `lib/team-badges/sets.ts`): anyone they named in an entry that's turned in. Nobody approves it. A track without sprints
   there doesn't show it.
 - No score, no order by who's best and no summary by a model.

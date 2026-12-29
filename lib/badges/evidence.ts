@@ -3,6 +3,7 @@
 import { z } from "zod";
 
 import { auditNoteSchema } from "../admin/audit-note";
+import { LEVELS, type Level } from "./badges";
 import { DIMENSIONS, namedKudos, type Claims, type Dimension } from "../homework/entry";
 import type { TrackName } from "../permissions";
 import { sprintWeeks } from "../team-badges/board";
@@ -12,6 +13,8 @@ import type { WeekCount } from "./weeks";
 /** What a fellow reads about one part. */
 export type Feedback = {
   accepted: boolean;
+  /** Which level it shows. Null when nobody picked one yet, and always for the fellow themselves. */
+  level: Level | null;
   note: string;
   at: string;
   /** They changed the part since, so it isn't accepted now. */
@@ -30,6 +33,8 @@ export const feedbackSchema = z.object({
   submissionId: z.string().min(1).max(64),
   part: z.enum(PARTS as [Dimension, ...Dimension[]]),
   accepted: z.boolean(),
+  /** The level it shows, with every accept. */
+  level: z.union(LEVELS.map((each) => z.literal(each))).nullable().default(null),
   note: auditNoteSchema,
   /** What the page showed. */
   seen: z.object({ words: z.string().max(100), at: z.iso.datetime().nullable() }),

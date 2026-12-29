@@ -8,6 +8,7 @@
 import { backendName, USE_NAMES } from "../ai/backends";
 import { ENVIRONMENT_LABELS, KEY_NAME_MAX } from "../ai/key-owner";
 import { LIMIT_NAMES } from "../ai/limit-names";
+import { SAMPLE_PEOPLE } from "../auth/sample-people";
 import { badgeWord } from "../badges/badges";
 import { daysInWords } from "../cohorts/cohorts";
 import { FLAG_KEY, rolloutInWords } from "../experiments/flag-rollout";
@@ -249,7 +250,7 @@ const cohortAs = (fields: Fields, name: string) => {
   return textIn(saved, "name") && `${textIn(saved, "name")}, ${when}`;
 };
 
-const evidence = ({ fields }: About) => [...detail("Part", DIMENSIONS.find(({ id }) => id === textIn(fields, "part"))?.name), ...detail("Week", numberIn(fields, "week")?.toString())];
+const evidence = ({ fields }: About) => [...detail("Part", DIMENSIONS.find(({ id }) => id === textIn(fields, "part"))?.name), ...detail("Week", numberIn(fields, "week")?.toString()), ...detail("Level", textIn(fields, "level"))];
 const LIMITS = "the classroom router's limits";
 const SCRIPT = "The sections script";
 /** A flag's rollout from an entry, in words. */
@@ -286,6 +287,7 @@ const WORDS: Record<string, Words> = {
       ...several("Organizations they were in", names.organizations, textsIn(fields, "organizations")),
     ],
   },
+  "user.sample_picked": { say: ({ fields }) => { const sample = SAMPLE_PEOPLE.find(({ email }) => email === textIn(fields, "sample")); return [` became ${sample ? `${sample.name}, ` : ""}a made-up person on staging`]; } },
   "invitation.changed": { say: did("changed what the invitation gives of"), details: (about) => [...detail("Role", roles(about.fields, "role")), ...beforeAfter(gives(about.fields, "from") ?? "Only the role", gives(about.fields, "to") ?? "Only the role")] },
   "invitation.created": { say: did("invited"), details: (about) => [...invitation(about), ...detail("Also gives", gives(about.fields, "gives")), ...detail("Open until", timeIn(about.fields, "expiresAt")), ...detail("From", wordFrom(SOURCES, textIn(about.fields, "source")))] },
   "invitation.emailed": { say: did("emailed the invitation to"), details: invitation },
