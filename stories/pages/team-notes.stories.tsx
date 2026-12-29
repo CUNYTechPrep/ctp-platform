@@ -33,6 +33,12 @@ const owls = team("owls", "Night Owls", {
 const makers = team("makers", "Badge Makers", { notes: [note("n1", { worry: 5, text: "Two people do all of the work." })] });
 const page: NotesPage = { sections: [friday, { ...friday, id: "tuesday", slug: "tuesday", name: "Tuesday 6:30 PM" }], section: friday, weeks: [5, 4, 3], week: 5, teams: [makers, owls, team("trains", "Slow Trains")] };
 
+async function pick(form: ReturnType<typeof within>, worry: string) {
+  await userEvent.click(form.getByRole("combobox", { name: "How worried are you?" }));
+  await userEvent.click(await within(document.body).findByRole("option", { name: worry }));
+  await waitFor(() => expect(within(document.body).queryByRole("listbox")).toBeNull());
+}
+
 const meta = {
   title: "Pages/Team notes",
   component: NotesView,
@@ -59,11 +65,12 @@ export const AfterClass: Story = {
     await expect(canvas.getByText("No note for Week 5 yet: Night Owls and Slow Trains.")).toBeVisible();
     await expect(canvas.getByText("Week 4: 3 and 4")).toBeVisible();
     const form = within(canvas.getByRole("form", { name: "Your note about Night Owls" }));
-    for (const one of form.getAllByRole("radio")) await expect(one).not.toBeChecked();
+    // Nothing is picked beforehand.
+    await expect(form.getByRole("combobox", { name: "How worried are you?" })).toHaveTextContent("Pick one");
     await userEvent.type(form.getByLabelText("Why"), "Search is late");
     await userEvent.click(form.getByRole("button", { name: /^Save/ }));
-    await expect(form.getByRole("alert")).toHaveTextContent("Pick a number first.");
-    await userEvent.click(form.getByRole("radio", { name: "4, Needs help this week" }));
+    await expect(form.getByRole("alert")).toHaveTextContent("Say how worried you are first.");
+    await pick(form, "4, Needs help this week");
     await expect(form.getByText("Not saved yet. This browser keeps it for you.")).toBeVisible();
     await expect(localStorage.getItem(draftKey("priya", "owls", 5))).toContain("Search is late");
     await userEvent.click(form.getByRole("button", { name: /^Save/ }));
@@ -79,7 +86,7 @@ export const TypedBefore: Story = {
   play: async ({ canvasElement }) => {
     const form = within(within(canvasElement).getByRole("form", { name: "Your note about Slow Trains" }));
     await expect(form.getByLabelText("Why")).toHaveValue("Half a sentence");
-    await expect(form.getByRole("radio", { name: "3, Slipping, check in with them" })).toBeChecked();
+    await expect(form.getByRole("combobox", { name: "How worried are you?" })).toHaveTextContent("3, Slipping, check in with them");
   },
 };
 
@@ -88,7 +95,7 @@ export const NotSaved: Story = {
   play: async ({ canvasElement }) => {
     put.spy.mockImplementation(async () => jsonResponse({ message: "That class hasn't started yet." }, 409));
     const form = within(within(canvasElement).getByRole("form", { name: "Your note about Slow Trains" }));
-    await userEvent.click(form.getByRole("radio", { name: "1, On track" }));
+    await pick(form, "1, On track");
     await userEvent.type(form.getByLabelText("Why"), "Good");
     await userEvent.click(form.getByRole("button", { name: /^Save/ }));
     await waitFor(() => expect(form.getByRole("alert")).toHaveTextContent("That class hasn't started yet."));

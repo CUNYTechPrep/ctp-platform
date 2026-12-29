@@ -8,6 +8,7 @@ import { NoteToRead } from "@/components/team-notes/notes-to-read";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "@/components/ui/sonner";
 import { Textarea } from "@/components/ui/textarea";
 import { draftKey, dropOldDrafts, readDraft, type Draft } from "@/lib/team-notes/drafts";
@@ -81,7 +82,7 @@ export function WriteNote({ userId, team, week, mine, others }: Props) {
   }
   async function save() {
     if (words.worry === null || words.text.trim() === "") {
-      setProblem(words.worry === null ? "Pick a number first." : "Write why in a few words.");
+      setProblem(words.worry === null ? "Say how worried you are first." : "Write why in a few words.");
       return;
     }
     setBusy(true);
@@ -140,17 +141,21 @@ export function WriteNote({ userId, team, week, mine, others }: Props) {
           </div>
         </div>
       )}
-      <fieldset className="grid gap-2" disabled={busy}>
-        <legend className="mb-2 font-medium">How worried are you?</legend>
-        <div className="flex flex-wrap gap-2">
-          {WORRIES.map((worry) => (
-            <label key={worry} className="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border border-border px-3 py-2 text-sm has-checked:border-primary has-checked:bg-primary has-checked:text-primary-foreground has-focus-visible:ring-3 has-focus-visible:ring-ring">
-              <input type="radio" name={`${id}-worry`} value={worry} checked={words.worry === worry} onChange={() => change({ worry })} className="size-4 accent-current outline-none" />
-              {worryInWords(worry)}
-            </label>
-          ))}
-        </div>
-      </fieldset>
+      <div className="grid gap-2">
+        <Label htmlFor={`${id}-worry`}>How worried are you?</Label>
+        <Select value={words.worry === null ? "" : String(words.worry)} disabled={busy} onValueChange={(value) => { const worry = WORRIES.find((one) => String(one) === value); if (worry) change({ worry }); }}>
+          <SelectTrigger id={`${id}-worry`} className="h-11 w-full text-base md:h-9 md:text-sm">
+            <SelectValue placeholder="Pick one" />
+          </SelectTrigger>
+          <SelectContent>
+            {WORRIES.map((worry) => (
+              <SelectItem key={worry} value={String(worry)} className="min-h-11 md:min-h-0">
+                {worryInWords(worry)}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
       <div className="grid gap-2">
         <Label htmlFor={`${id}-text`}>Why</Label>
         <Textarea id={`${id}-text`} rows={3} maxLength={MAX_NOTE} value={words.text} disabled={busy} onChange={(event) => change({ text: event.target.value })} />
