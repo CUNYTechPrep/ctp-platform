@@ -19,8 +19,64 @@ const earned = (milestones: number[], homework: number[]): EarnedBadge[] => [...
 const person = (name: string, done: boolean | null, more = {}) => ({ name, profile: null, image: null, you: false, done, ...more });
 
 const owls: TeamProgress = {
-  id: "owls", name: "Night Owls", project: "A map of quiet places to study at night", projectUrl: "https://owls.example.com", repoUrl: null, cohort: "C12, Spring", track: "WEB_DEV", week: 6, streak: 3, badges: earned([3, 4, 5], [3, 4, 5]),
+  id: "owls", name: "Night Owls", project: "A map of quiet places to study at night", projectUrl: "https://owls.example.com", repoUrl: null, cohort: "C12, Spring", track: "WEB_DEV", week: 6, streak: 3, badges: earned([3, 4, 5], [3, 4, 5]), milestone: null,
   people: [person("Ana Lima", true, { profile: "/people/ana" }), person("Ben Cole", false), person("Maya Okafor", true, { you: true }), person("Omar Haddad", true)],
+};
+
+const url = (path: string) => `https://github.com/example-night-owls/study-map/${path}`;
+const feature = (number: number, title: string, people: string[], done: boolean) => ({ number, title, url: url(`issues/${number}`), people, done });
+const milestone: NonNullable<TeamProgress["milestone"]> = {
+  week: 6, due: new Date("2027-03-12T20:00:00Z"), url: url("milestone/6"), unseen: false, behind: null,
+  features: [feature(61, "Filter spots by noise", ["Ana Lima", "Maya Okafor"], true), feature(62, "Save a favorite spot", ["Omar Haddad"], true), feature(63, "Opening hours and directions", [], false)],
+  work: [
+    { closed: ["Quiet hours filter", "Pick a noise level"], open: ["Search by campus"], closedInSprint: 5, reviewedInSprint: 1 },
+    { closed: [], open: ["Subway directions"], closedInSprint: 4, reviewedInSprint: 3 },
+    { closed: ["Sign-in errors"], open: [], closedInSprint: 1, reviewedInSprint: 4 },
+    { closed: [], open: [], closedInSprint: 0, reviewedInSprint: 0 },
+  ],
+};
+
+/** With the GitHub app on the team's repo. */
+export const Milestone: Story = {
+  render: () => <TeamView frame={{ ...frame, current: "/me/team" }} teams={[{ ...owls, milestone }]} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const week = within(canvas.getByRole("region", { name: "Week 6 milestone" }));
+    await expect(week.getByText("2 of 3 features done.")).toBeVisible();
+    await expect(week.getByText("Due by class on Friday, March 12 at 3:00 PM.")).toBeVisible();
+    await expect(within(week.getByRole("list")).getAllByRole("listitem").map(({ textContent }) => textContent)).toEqual(["Filter spots by noiseAna Lima and Maya OkaforDone", "Save a favorite spotOmar HaddadDone", "Opening hours and directionsNobody on the team is assignedOpen"]);
+    await expect(week.getByRole("link", { name: "Open Week 6 on GitHub" })).toHaveAttribute("href", url("milestone/6"));
+    const work = within(canvas.getByRole("list", { name: "Who's doing what on Night Owls" })).getAllByRole("listitem");
+    await expect(work.map(({ textContent }) => textContent)).toContain("MOMaya Okafor (you)Closed 1: Sign-in errorsNothing openThis sprint: 1 issue closed, 4 pull requests reviewed");
+  },
+};
+
+export const MilestoneFinished: Story = {
+  render: () => <TeamView frame={{ ...frame, current: "/me/team" }} teams={[{ ...owls, badges: earned([3, 4, 5, 6], [3, 4, 5]), milestone: { ...milestone, features: milestone.features.map((one) => ({ ...one, done: true })) } }]} />,
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByText(/^The team has the Week 6 milestone badge\./)).toBeVisible();
+  },
+};
+
+export const NothingPlanned: Story = {
+  render: () => <TeamView frame={{ ...frame, current: "/me/team" }} teams={[{ ...owls, repoUrl: url(""), milestone: { ...milestone, url: null, features: [] } }]} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText(/A week with nothing planned has no badge\./)).toBeVisible();
+    await expect(canvas.queryByText(/gets the Week 6 milestone badge/)).toBeNull();
+    await expect(canvas.getByRole("link", { name: "Open the repo on GitHub" })).toBeVisible();
+  },
+};
+
+/** The week before ended short, and the platform hasn't seen every issue of this one. */
+export const LeftFromLastWeek: Story = {
+  render: () => <TeamView frame={{ ...frame, current: "/me/team" }} teams={[{ ...owls, milestone: { ...milestone, unseen: true, behind: { week: 5, url: url("milestone/5"), features: ["Sign in with GitHub"] } } }]} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText("One feature of Week 5 is still open")).toBeVisible();
+    await expect(canvas.getByText(/^Sign in with GitHub\. Finish it, or your TPM can move it/)).toBeVisible();
+    await expect(canvas.getByText(/issues that the platform can't see yet/)).toBeVisible();
+  },
 };
 
 export const YourTeam: Story = {

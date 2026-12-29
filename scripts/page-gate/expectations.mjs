@@ -665,6 +665,8 @@ export const APIS = [
     path: "/api/invite",
     expect: everyone(status(303)),
   },
+  // Off when GITHUB_APP_WEBHOOK_SECRET isn't set, as here. The route's own tests cover the rest.
+  { route: "/api/github/webhook", method: "POST", path: "/api/github/webhook", expect: everyone(status(404)) },
   {
     // Off when HOMEWORK_IMPORT_TOKEN isn't set, as here. The route's own tests cover the rest.
     route: "/api/admin/homework/import",
