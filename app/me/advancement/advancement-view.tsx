@@ -6,6 +6,7 @@ import { KudosList } from "@/components/advancement/kudos-list";
 import { LevelLadder } from "@/components/advancement/level-ladder";
 import { NotesToRead } from "@/components/advancement/notes-to-read";
 import { NewestClaims } from "@/components/advancement/newest-claims";
+import { RubricRows } from "@/components/advancement/rubric";
 import { WeekTable } from "@/components/advancement/week-table";
 import { OwnClasses } from "@/components/attendance/own-classes";
 import { StandupsBySprint } from "@/components/standup/standup-to-read";
@@ -17,7 +18,7 @@ import { DashboardFrame, type DashboardFrameProps } from "../dashboard-frame";
 import { OwnBadges } from "./own-badges";
 
 /** Where a fellow stands, for themselves: the same counts and words that whoever decides about their level has. */
-export function AdvancementView({ frame, badges, userId, now: at, own: { section, level, weeks, classes, gave, semesters, entry, notes, standups } }: { frame: DashboardFrameProps; badges: BadgeToSee[]; userId: string; now: Date; own: OwnAdvancement }) {
+export function AdvancementView({ frame, badges, userId, now: at, own: { section, level, ladder, weeks, classes, gave, semesters, entry, notes, standups } }: { frame: DashboardFrameProps; badges: BadgeToSee[]; userId: string; now: Date; own: OwnAdvancement }) {
   const now = weeks.find(({ current }) => current);
   // Someone who was never a fellow can have a role badge, and no level.
   const isOnLadder = badges.some(({ kind }) => kind === "LEVEL");
@@ -50,6 +51,7 @@ export function AdvancementView({ frame, badges, userId, now: at, own: { section
           <>
             <LevelLadder steps={ladderSteps(level)} />
             <p>Your instructor or the CTP staff of your track read your entries after each sprint&apos;s demo and decide.</p>
+            {ladder && <RubricRows level={level} />}
           </>
         )}
         {badges.length > 0 && <OwnBadges badges={badges} />}
