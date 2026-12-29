@@ -20,7 +20,7 @@ beforeAll(async () => {
   const make = async (name: string, accountId: string | null) => (await db.user.create({ data: { name, email: `${name}-${RUN}@ctp-test.example`, emailVerified: true, ...(accountId ? { accounts: { create: { id: `${name}-${RUN}`, providerId: "github", accountId } } } : {}) } })).id;
   [ana, bo] = [await make("ana", `7${RUN}`), await make("bo", null)];
   const pull = (number: number, more = {}) => ({ number, pull: true, title: "Search", labels: [], assigneeIds: [], changedAt: at, authorId: `7${RUN}`, closes: true, ...more });
-  await db.gitHubRepo.create({ data: { id: RUN, installationId: RUN, fullName: REPO, private: true, reviews: { create: [2, 1].map((number) => ({ id: `${RUN}-${number}`, pull: number, reviewerId: `7${RUN}`, submittedAt: at })) }, issues: { create: [pull(1, { closedAt: at, mergeSha: "a" }), pull(2, { authorId: "8", closes: false }), pull(3, { closedAt: at, closes: null }), { ...pull(4), pull: false }, pull(5, { authorId: null }), pull(6, { draft: true })] } } });
+  await db.gitHubRepo.create({ data: { id: RUN, installationId: RUN, fullName: REPO, private: true, reviews: { create: [2, 1, 7].map((number) => ({ id: `${RUN}-${number}`, pull: number, reviewerId: `7${RUN}`, submittedAt: at })) }, issues: { create: [pull(1, { closedAt: at, mergeSha: "a" }), pull(2, { authorId: "8", closes: false }), pull(3, { closedAt: at, closes: null }), { ...pull(4), pull: false }, pull(5, { authorId: null }), pull(6, { draft: true }), pull(7, { authorId: null })] } } });
 });
 afterAll(async () => {
   await db.gitHubRepo.deleteMany({ where: { id: RUN } });
@@ -35,6 +35,8 @@ it("knows whose it is, whether it's merged and whether it closes an issue", asyn
   expect(await on(2)).toEqual({ theirs: false, state: "open", reviewed: true, isPrivate: true, closes: false });
   expect(await on(3)).toEqual({ theirs: true, state: "closed", reviewed: false, isPrivate: true, closes: null });
   expect(await on(6)).toMatchObject({ state: "draft" });
+  // Nobody can review their own, so it's someone else's even when we don't know whose.
+  expect(await on(7)).toEqual({ theirs: false, state: "open", reviewed: true, isPrivate: true, closes: true });
 });
 
 it("says it can't check, and never that it failed", async () => {

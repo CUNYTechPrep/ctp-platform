@@ -17,6 +17,7 @@ import { POST as keyState } from "@/app/api/admin/router-keys/state/route";
 import { PUT as limits } from "@/app/api/admin/router-limits/route";
 import { PUT as voices } from "@/app/api/admin/router-voices/route";
 
+import { PUT as staffFailover } from "@/app/api/admin/staff-failover/route";
 import { NOTE_NEEDED } from "./audit-note";
 
 const { did } = vi.hoisted(() => ({ did: vi.fn() }));
@@ -38,6 +39,7 @@ vi.mock("@/lib/admin/take-off-staff", async (original) => ({ ...(await original<
 vi.mock("@/lib/ai/end-partner-keys", () => ({ endPartnerKeys: async () => {} }));
 vi.mock("@/lib/ai/brought-backends", async (original) => ({ ...(await original<object>()), changeByStaff: did, deleteBroughtOf: async () => {} }));
 vi.mock("@/lib/ai/router-backends", async (original) => ({ ...(await original<object>()), changeBackends: did }));
+vi.mock("@/lib/ai/staff-failover", async (original) => ({ ...(await original<object>()), setStaffFailover: did }));
 vi.mock("@/lib/ai/router-limits", async (original) => ({ ...(await original<object>()), saveKeyLimits: did, savePromptLimit: did, saveRouterLimits: did }));
 vi.mock("@/lib/ai/router-voices", async (original) => ({ ...(await original<object>()), saveRouterVoices: did }));
 vi.mock("@/lib/ai/stop-router-key", async (original) => ({ ...(await original<object>()), setKeyState: did }));
@@ -60,6 +62,8 @@ const needed: [string, Route, object][] = [
   ["the limits of one key", keyLimits, { routerId: "0000000a", limits: { code: 5 } }],
   ["the prompt limit of one key", promptLimit, { routerId: "0000000a", tokens: 90_000 }],
   ["the limit of a model backend", backends, { backend: "anthropic:main", set: { limit: 5 } }],
+  ["letting a staff member's backend go on with CTP's", staffFailover, { backend: "anthropic:own", seen: "STAFF u", set: { failover: "anthropic:main", failoverMax: 50 } }],
+  ["stopping that", staffFailover, { backend: "anthropic:own", seen: "STAFF u", set: null }],
   ["turning off a partner's backend", partnerBackends, { do: "state", short: "acme", on: false }],
   ["taking a model of a partner away", partnerBackends, { do: "remove_model", short: "acme", model: "sample-small" }],
   ["the limits of a partner's backend", partnerBackends, { do: "limits", short: "acme", all: 5, key: null }],
@@ -75,11 +79,12 @@ const optional: [string, Route, object, string?][] = [
   ["a track", track, { cohortId: "c", term: "FALL", userIds: ["u"], from: "WEB_DEV", to: null }],
   ["another role", roles, { userId: "u", from: ["MENTOR"], to: ["ALUMNI"] }],
   ["the name of a model backend", backends, { backend: "anthropic:main", set: { name: "Main" } }],
-  ["approving the address of a partner's backend", partnerBackends, { do: "approve", short: "acme", host: "llm.example.com" }],
+  ["approving the address of a partner's backend", partnerBackends, { do: "approve", short: "acme", host: "llm.example.com", setup: "a1" }],
   ["turning on a partner's backend", partnerBackends, { do: "state", short: "acme", on: true }],
   ["asking what someone loses", takeOff, { userId: "u", from: ["STAFF"], to: ["MENTOR"], seen: null }],
   ["asking what a limit would do", limits, { limits: { code: 5 } }, "?check=1"],
   ["asking what the limit of one key would do", keyLimits, { routerId: "0000000a", limits: { code: 5 } }, "?check=1"],
+  ["asking what going on with CTP's would do", staffFailover, { backend: "anthropic:own", seen: "STAFF u", set: null }, "?check=1"],
   ["asking what the limit of a backend would do", backends, { backend: "anthropic:main", set: { limit: 5 } }, "?check=1"],
 ];
 

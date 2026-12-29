@@ -23,7 +23,7 @@ import { copyText } from "@/lib/copy-text";
 
 const MAKING = "Your key is being made, and you only see it here. Leave anyway?";
 const LEAVING = "You won't see this key again. Leave without saving it?";
-const SITES: Record<KeyEnvironment, string> = { STAGING: "Where your team tries things first.", PRODUCTION: "The live site of your project." };
+export const SITES: Record<KeyEnvironment, string> = { STAGING: "Where your team tries things first.", PRODUCTION: "The live site of your project." };
 
 const LIMITS = {
   SHARED: { name: "Shared with your other keys", about: "It spends the limits of your first key, so all of them together can't use more." },
@@ -114,7 +114,7 @@ export function NewKey({ team, may, mixes, canShare, own, lastDay }: NewKeyPage 
   );
 }
 
-function Choice<Value extends string>({ label, options, value, onPick, busy }: { label: string; options: { value: Value; name: string; about: string }[]; value: Value | null; onPick: (value: Value) => void; busy: boolean }) {
+export function Choice<Value extends string>({ label, options, value, onPick, busy }: { label: string; options: { value: Value; name: string; about: string }[]; value: Value | null; onPick: (value: Value) => void; busy: boolean }) {
   const id = useId();
   return (
     <div className="grid gap-1.5">

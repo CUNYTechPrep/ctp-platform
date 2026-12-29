@@ -127,6 +127,8 @@
 #   open: LEVELS ROLE_BADGES BADGES_PAGE_SIZE badgeInWords badgeWord levelLabel roleBadgeLabel isOnLadder
 #   open: badgesForStaff badgesOnProfile badgeChangeSchema badgeShownSchema
 /lib/standup/                     @shiftyp
+# Who reads and changes the plan of a team's sprint
+/lib/team-plan/                   @shiftyp
 /app/admin/                       @shiftyp
 /app/api/admin/                   @shiftyp
 /app/api/teaching/                @shiftyp
