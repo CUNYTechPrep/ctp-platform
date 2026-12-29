@@ -136,6 +136,7 @@
 /app/api/dev/                     @shiftyp
 /app/api/invite/                  @shiftyp
 /app/api/sign-in-link/            @shiftyp
+/app/api/sign-in/                 @shiftyp
 /app/sign-in/                     @shiftyp
 /app/invite/                      @shiftyp
 # Being a made-up person on staging, with settings and a database of their own (docs/auth.md)
