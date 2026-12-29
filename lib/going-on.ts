@@ -2,7 +2,7 @@
 
 import { dayInNewYork } from "./ai/key-dates";
 
-const DAY_MS = 24 * 60 * 60 * 1000;
+export const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** A cohort's last day counts, in every time zone. One without an end is still going. */
 export const isGoingOn = ({ endsOn }: { endsOn: Date | null }, now: Date) => endsOn === null || endsOn.getTime() + 2 * DAY_MS > now.getTime();
