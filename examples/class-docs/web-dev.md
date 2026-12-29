@@ -30,7 +30,7 @@ One question about last week's homework.
 ## Week 3: Planning a lemonade stand
 
 - Note (Friday): We're in the room with the round tables.
-- Date: Monday, February 22, your idea for the stand is due
+- Date: The Monday after this class, your idea for the stand is due
 - Link: [How teams work](/docs/your-team)
 
 The first sprint starts. Teams plan a lemonade stand that takes orders.
