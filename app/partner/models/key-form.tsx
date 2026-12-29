@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { backendNameSchema, FORMATS, KEY_HEADERS, PROVIDERS, shortSchema, type Format } from "@/lib/ai/brought";
+import { backendNameSchema, FORMATS, KEY_HEADERS, newShortSchema, PROVIDERS, type Format } from "@/lib/ai/brought";
 
 import { send } from "./send";
 
@@ -55,10 +55,10 @@ export function KeyForm({ replace }: { /** Puts it in place of the one of this b
 
   function problem(): string | null {
     if (!replace) {
-      const wrong = [backendNameSchema.safeParse(name), shortSchema.safeParse(short.trim())].find(({ success }) => !success);
+      const wrong = [backendNameSchema.safeParse(name), newShortSchema.safeParse(short.trim())].find(({ success }) => !success);
       if (wrong?.error) return wrong.error.issues[0]!.message;
     }
-    if (!/^https:\/\/\S+$/.test(using.address)) return "The address has to start with https://.";
+    if (!/^https:\/\/\S+$/.test(using.address) || !URL.canParse(using.address)) return "The address has to start with https://.";
     if (key.trim().length < 8) return "Paste the key.";
     if ([address, name, short, testModel].some((text) => text.includes(key.trim()))) return "The key is in one of the other boxes too. It only goes in the box for the key.";
     if (!known && [...headers, ...query].some((pair) => !pair.name.trim() || !pair.value.trim())) return "Fill in both boxes of each extra value, or remove it.";

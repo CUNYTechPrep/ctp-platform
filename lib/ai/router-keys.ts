@@ -12,7 +12,7 @@ import { fellowPlaces, mayHandleKeys } from "../admin/scope";
 import { can, keysFor, TRACKS, type Who } from "../permissions";
 import { isShared, type CodeUse } from "./code-use";
 import { KEY_ENVIRONMENTS, type KeyEnvironment, type KeyHolder } from "./key-owner";
-import { isBrought, ownedAccountOf, recordNewHolder, withoutBrought } from "./backend-keys";
+import { isBrought, ownedAccountOf, recordBackendIn, recordNewHolder, withoutBrought } from "./backend-keys";
 import { isChanging } from "./model-claim";
 import { MODELS, mayUse, type ModelName } from "./models";
 import { PLATFORM_KEY, platformKeyOf } from "./platform-key";
@@ -116,7 +116,7 @@ export async function sharedRefusal(db: Db, { routerId, userId, team }: Pick<z.i
 }
 
 /** Gives a key to a person or a team, moves it to another one, or with neither takes it off whoever has it. */
-export async function linkKey(db: Db, { actorId, routerId, kind, userId, team: asked = null, own, notice }: { actorId: string; routerId: string; kind: KeyKind; userId: string | null; team?: z.infer<typeof teamKeySchema> | null; /** For a key they made themselves: its name, and whether they still may. */ own?: { name: string; refusal: (tx: Tx) => Promise<Refusal | null> }; /** Asked in the same step as the move, because what the next owner may use can change until then. */ notice?: (tx: Tx) => Promise<Notice | null> }): Promise<LinkResult> {
+export async function linkKey(db: Db, { actorId, routerId, kind, userId, team: asked = null, own, notice }: { actorId: string; routerId: string; kind: KeyKind; userId: string | null; team?: z.infer<typeof teamKeySchema> | null; /** For a key they made themselves: its name, and whether they still may. */ own?: { name: string; refusal: (tx: Tx) => Promise<Refusal | null>; /** The account it's for from the start. */ backend?: string }; /** Asked in the same step as the move, because what the next owner may use can change until then. */ notice?: (tx: Tx) => Promise<Notice | null> }): Promise<LinkResult> {
   return db.$transaction(async (tx): Promise<LinkResult> => {
     // Two people can press the button at once. The second waits here, and then sees what the first did.
     await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext('router_keys'))::text`;
@@ -155,7 +155,8 @@ export async function linkKey(db: Db, { actorId, routerId, kind, userId, team: a
     if (before && taken) await tx.routerKey.update({ where: { id }, data: { ...owner, pausedByDrop: false, pausedByCohortId: null } });
     else if (before) await tx.routerKey.delete({ where: { id } });
     else id = (await tx.routerKey.create({ data: { routerId, kind, ...owner }, select: { id: true } })).id;
-    await recordNewHolder(tx, routerId);
+    if (own?.backend) await recordBackendIn(tx, routerId, own.backend);
+    else await recordNewHolder(tx, routerId);
     const entry = (action: string, user: string | null, of: { id: string; name: string } | null, where: KeyEnvironment | null) =>
       of ? [{ actorId, action, targetType: "team", targetId: of.id, metadata: { keyId: id, routerId, team: of.name, environment: where } }] : user ? [{ actorId, action, targetType: "user", targetId: user, metadata: { keyId: id, routerId } }] : [];
     await writeAudits(tx, [...(before ? entry("router_key.taken_off", before.userId, before.team, before.environment) : []), ...entry("router_key.given", userId, team, environment)]);

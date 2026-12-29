@@ -38,6 +38,8 @@ const noKey = (text: string) => !text.startsWith("sk-");
 const LOOKS_LIKE_KEY = "That looks like a key. Leave it out of here.";
 
 export const shortSchema = z.string().regex(/^[a-z][a-z0-9-]{1,19}$/, "Use 2 to 20 small letters, digits and -, starting with a letter.").refine(noKey, LOOKS_LIKE_KEY);
+/** For one that isn't there yet. /partner/models/new is the page to connect one. */
+export const newShortSchema = shortSchema.refine((short) => short !== "new", "Pick another short name. This one is taken.");
 export const backendNameSchema = z.string().trim().min(1, "Give it a name.").max(40, "A name has at most 40 characters.").regex(/^[^\p{Cc}]*$/u, "Leave out line breaks.").refine(noKey, LOOKS_LIKE_KEY);
 /** The provider's own name for a model. */
 export const providerModelSchema = z.string().regex(/^[A-Za-z0-9@][A-Za-z0-9._:/@+-]{0,149}$/, "Type the provider's name for the model, without spaces.").refine(noKey, LOOKS_LIKE_KEY);
@@ -66,9 +68,9 @@ export function readTokens(typed: string): number | null | undefined {
 }
 export const inTokens = (value: number) => `${value.toLocaleString("en-US")} ${value === 1 ? "token" : "tokens"}`;
 
-/** Fewer than this many fellows with a key, and a number would say what one of them does. */
+/** With fewer fellows who used it, a number would say what one of them does. */
 export const ENOUGH_FELLOWS = 5;
-/** How much was used, for its owner: whole millions, and nothing while only a few fellows have a key. */
+/** How much was used, for its owner: whole millions, and nothing while only a few fellows used it. */
 export function usedInWords(used: number, fellows: number): string {
   if (fellows < ENOUGH_FELLOWS) return "Not enough use yet to show";
   return used < 1_000_000 ? "Under 1 million tokens" : `About ${Math.round(used / 1_000_000).toLocaleString("en-US")} million tokens`;

@@ -626,8 +626,7 @@ export const APIS = [
   ...[["/api/partner/backends", "PUT"], ["/api/partner/backends", "DELETE"], ["/api/partner/backends/key", "POST"]].map(([route, method]) => ({ route, method, path: route, expect: { "signed-out": status(401), fellow: status(403), partner: status(422), staff: status(403) } })),
   { route: "/api/me/keys/partner", method: "POST", path: "/api/me/keys/partner", expect: { "signed-out": status(401), fellow: status(422), partner: status(422), staff: status(422) } },
   { route: "/api/admin/partner-backends", method: "PUT", path: "/api/admin/partner-backends", expect: { "signed-out": status(401), fellow: status(403), partner: status(403), staff: status(422) } },
-  // Without a key for a partner's backend there's nothing to stop, and the router isn't asked.
-  { route: "/api/admin/partner-backends/lost", method: "POST", path: "/api/admin/partner-backends/lost", expect: { "signed-out": status(401), fellow: status(403), partner: status(403), staff: status(200) } },
+  { route: "/api/admin/partner-backends/lost", method: "POST", path: "/api/admin/partner-backends/lost", expect: { "signed-out": status(401), fellow: status(403), partner: status(403), staff: skip("turns off keys, and what it says goes by the keys in the database. Its tests are in practice-partner-keys.test.mjs") } },
   {
     // The gate sends no body, so no limit changes. Staff can't set an owner's limit either.
     route: "/api/partner/limit",
