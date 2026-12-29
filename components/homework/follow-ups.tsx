@@ -121,7 +121,7 @@ export function FollowUps({ title, itemId, userId, first, post, changed, ready, 
                 <Button type="button" variant="outline" size="sm" onClick={() => saveText(chatFile({ title, lines, now: new Date() }))}>
                   <Download aria-hidden="true" /> Download this chat
                 </Button>
-                {kept.lines.length > 0 && <ClearChat note="The messages you sent still count." onClear={kept.clear} disabled={sending} />}
+                {kept.lines.length > 0 && <ClearChat note="The messages you sent still count." onClear={() => { kept.clear(); setText(""); }} disabled={sending} />}
               </div>
             </div>
           )}

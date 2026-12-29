@@ -1052,6 +1052,23 @@ export const FollowUpsNotSent: Story = {
   },
 };
 
+/** On a shared computer, clearing the chat also takes the answer that wasn't sent. */
+export const FollowUpsClearedWithAnAnswer: Story = {
+  tags: ["!design-system"],
+  args: { ...FollowUpQuestions.args, itemId: "unsent" },
+  beforeEach: FollowUpsNotSent.beforeEach,
+  play: async (context) => {
+    await FollowUpsNotSent.play!(context);
+    const canvas = within(context.canvasElement);
+    const page = within(document.body);
+    await userEvent.click(canvas.getByRole("button", { name: "Clear this chat" }));
+    await userEvent.click(await page.findByRole("button", { name: "Clear it" }));
+    await waitFor(() => expect(canvas.queryByText("It looks at each one once.")).toBeNull());
+    await expect(canvas.queryByText("You wrote this, and it wasn't sent:")).toBeNull();
+    await waitFor(() => expect(page.queryByRole("dialog")).toBeNull());
+  },
+};
+
 /** With AI out, both are written and come at once. */
 export const FollowUpsWritten: Story = {
   args: { ...FollowUpQuestions.args, itemId: "written", followUps: { ...NOT_ASKED, out: "off", common: [] } },
