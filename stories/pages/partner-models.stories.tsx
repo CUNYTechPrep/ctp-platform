@@ -248,7 +248,7 @@ export const AFellowsKeys: Story = {
 };
 /** They read who may see their prompts before they make one. */
 export const AFellowMakesOne: Story = {
-  render: () => <NewPartnerKey backend={offered} />,
+  render: () => <NewPartnerKey backend={offered} address="https://router.example/v1" />,
   play: async ({ canvasElement }) => {
     const fetcher = spyOn(window, "fetch").mockImplementation(answer({ key: "sk-made-up-1", name: "Project", expires: "2027-05-16T04:00:00.000Z" }, 201));
     const canvas = within(canvasElement);
@@ -257,6 +257,8 @@ export const AFellowMakesOne: Story = {
     await userEvent.click(canvas.getByRole("checkbox", { name: "acme/claude-opus-5-6" }));
     await userEvent.click(canvas.getByRole("button", { name: "Make the key" }));
     await expect(await canvas.findByRole("textbox", { name: "The key" })).toHaveValue("sk-made-up-1");
+    await expect(canvas.getByText("https://router.example/v1")).toBeVisible();
+    await expect(canvas.getByText("acme/claude-haiku-5-5")).toBeVisible();
     await expect(bodyOf(fetcher.mock.calls[0])).toEqual({ backend: "acme", name: "Project", models: ["acme/claude-haiku-5-5"] });
     await userEvent.click(canvas.getByRole("button", { name: "I've saved it" }));
   },
@@ -264,7 +266,7 @@ export const AFellowMakesOne: Story = {
 /** Enter in the search only searches. */
 export const EnterInTheSearch: Story = {
   tags: ["!design-system"],
-  render: () => <NewPartnerKey backend={{ ...offered, models: Array.from({ length: 9 }, (_, at) => `acme/model-${at + 1}`) }} />,
+  render: () => <NewPartnerKey backend={{ ...offered, models: Array.from({ length: 9 }, (_, at) => `acme/model-${at + 1}`) }} address="https://router.example/v1" />,
   play: async ({ canvasElement }) => {
     const fetcher = spyOn(window, "fetch").mockImplementation(answer({ key: "sk-made-up-1" }, 201));
     const canvas = within(canvasElement);
@@ -277,7 +279,7 @@ export const EnterInTheSearch: Story = {
 };
 /** For the team's hosted project. What people type into it can be read too. */
 export const AKeyForATeam: Story = {
-  render: () => <NewPartnerKey backend={offered} team={offered.teams[0]} />,
+  render: () => <NewPartnerKey backend={offered} team={offered.teams[0]} address="https://router.example/v1" />,
   play: async ({ canvasElement }) => {
     const fetcher = spyOn(window, "fetch").mockImplementation(answer({ key: "sk-made-up-1", name: "Host", expires: "2027-05-15T04:00:00.000Z" }, 201));
     const canvas = within(canvasElement);
@@ -297,7 +299,7 @@ export const AKeyForATeam: Story = {
 /** The answer got cut off, and the key can be there. */
 export const AFellowsKeyIsUnclear: Story = {
   tags: ["!design-system"],
-  render: () => <NewPartnerKey backend={offered} />,
+  render: () => <NewPartnerKey backend={offered} address="https://router.example/v1" />,
   play: async ({ canvasElement }) => {
     spyOn(window, "fetch").mockImplementation(async () => new Response('{"key":"sk-ma', { status: 201 }));
     const canvas = within(canvasElement);

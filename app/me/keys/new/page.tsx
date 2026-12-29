@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 
 import { readBrought } from "@/lib/ai/brought-backends";
 import { loadFellowBackends } from "@/lib/ai/brought-keys";
+import { routerAddress } from "@/lib/ai/classroom-router";
 import { getCodeUse } from "@/lib/ai/classroom-router-usage";
 import { keyMaker, routerWith } from "@/lib/ai/create-router-key";
 import { canMix } from "@/lib/ai/model-grants";
@@ -36,9 +37,10 @@ export default async function NewKeyPage({ searchParams }: { searchParams: Promi
   });
   // The page with the keys says why there can't be another one.
   if (!data) redirect("/me/keys");
+  const address = routerAddress(await readRuntimeEnv());
   return (
     <DashboardFrame {...frame}>
-      {"backend" in data ? <NewPartnerKey backend={data.backend} team={data.site} /> : <NewKey {...data} lastDay={data.team ? null : lastDayOfNew(now)} />}
+      {"backend" in data ? <NewPartnerKey backend={data.backend} team={data.site} address={address} /> : <NewKey {...data} lastDay={data.team ? null : lastDayOfNew(now)} address={address} />}
     </DashboardFrame>
   );
 }
