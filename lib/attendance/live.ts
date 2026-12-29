@@ -97,8 +97,8 @@ const isFree = ({ cameraFree, mark }: Pick<ClassPerson, "cameraFree" | "mark">) 
 export function presenceInWords(presence: Presence | null, person: Pick<ClassPerson, "cameraFree" | "mark">): { text: string; flag: boolean } {
   if (!presence) return { text: "Not in the meeting", flag: false };
   if (!presence.in) return { text: `Left at ${clock(presence.since)}`, flag: false };
-  if (presence.camera) return { text: "In the meeting, camera on", flag: false };
-  return isFree(person) ? { text: "In the meeting, camera off is fine", flag: false } : { text: `In the meeting, camera off since ${clock(presence.since)}`, flag: true };
+  if (presence.camera) return { text: "In, camera on", flag: false };
+  return isFree(person) ? { text: "In, camera off is fine", flag: false } : { text: `In, camera off since ${clock(presence.since)}`, flag: true };
 }
 
 const WORDS = { came: "came in", back: "came back", left: "left", "camera-on": "turned their camera on", "camera-off": "turned their camera off" } as const;

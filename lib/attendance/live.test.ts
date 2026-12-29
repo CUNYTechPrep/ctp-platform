@@ -17,8 +17,8 @@ describe("the live part of a class", () => {
   it("says who came, left and turned their camera off, and how everyone is now", () => {
     const live = play([{ kind: "connected" }, { ...came("1", "Ana Lima"), before: true }, came("2", "bo  chen (he/him)", false), { kind: "camera", seat: "1", on: false }, { kind: "left", seat: "2" }, came("3", "Bo Chen")]);
     expect(said(live)).toEqual(["Bo Chen came in with their camera off", "Ana Lima turned their camera off", "Bo Chen left", "Bo Chen came back"]);
-    expect(how(live, "ana")).toEqual({ text: "In the meeting, camera off since 3:03 PM", flag: true });
-    expect(how(live, "bo")).toEqual({ text: "In the meeting, camera on", flag: false });
+    expect(how(live, "ana")).toEqual({ text: "In, camera off since 3:03 PM", flag: true });
+    expect(how(live, "bo")).toEqual({ text: "In, camera on", flag: false });
     expect(how(live, "dee").text).toBe("Not in the meeting");
     expect(how(play([came("2", "Bo Chen"), { kind: "left", seat: "2" }]), "bo").text).toBe("Left at 3:01 PM");
   });
@@ -29,13 +29,13 @@ describe("the live part of a class", () => {
     // The one with the camera goes, and the other stays.
     const phone = play([came("1", "Ana Lima"), came("2", "Ana Lima", false), { kind: "left", seat: "1" }]);
     expect(said(phone)).toEqual(["Ana Lima came in", "Ana Lima turned their camera off"]);
-    expect(how(phone, "ana").text).toBe("In the meeting, camera off since 3:02 PM");
+    expect(how(phone, "ana").text).toBe("In, camera off since 3:02 PM");
   });
 
   it("doesn't flag a camera that can be off", () => {
     const live = play([came("1", "Dee Moss", false), { kind: "camera", seat: "1", on: true }, { kind: "camera", seat: "1", on: false }]);
     expect(said(live)).toEqual(["Dee Moss came in"]);
-    expect(how(live, "dee")).toEqual({ text: "In the meeting, camera off is fine", flag: false });
+    expect(how(live, "dee")).toEqual({ text: "In, camera off is fine", flag: false });
     // Also when it was excused for this class alone, and not while it's unexcused.
     for (const [cameraExcused, flag] of [[true, false], [false, true], [null, true]] as const) expect(presenceInWords(presenceOf(play([came("1", "Ana Lima", false)]), people, "ana"), { cameraFree: false, mark: { ...NO_MARK, cameraOff: true, cameraExcused } }).flag).toBe(flag);
   });
@@ -56,7 +56,7 @@ describe("the live part of a class", () => {
     const ended = play([{ kind: "connected" }, came("1", "Ana Lima"), { kind: "ended" }]);
     expect(ended).toMatchObject({ state: "ended", at: "2027-02-12T20:02:00.000Z" });
     const again = play([{ kind: "connected" }, { ...came("5", "Bo Chen"), before: true }], ended);
-    expect([how(again, "ana").text, how(again, "bo").text]).toEqual(["Not in the meeting", "In the meeting, camera on"]);
+    expect([how(again, "ana").text, how(again, "bo").text]).toEqual(["Not in the meeting", "In, camera on"]);
     expect(said(again)).toEqual(["Ana Lima came in"]);
     // Something about a connection that isn't there is nothing.
     expect(play([{ kind: "left", seat: "x" }, { kind: "camera", seat: "x", on: true }])).toEqual(NOT_LIVE);

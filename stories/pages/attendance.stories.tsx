@@ -175,7 +175,7 @@ export const WhileAMeetingRuns: Story = {
     await expect(canvas.getByText("2 of 4 in, 0 cameras off.")).toBeVisible();
     tell({ kind: "camera", seat: "2", on: false, at: AT });
     await expect(await feed.findByText("Bo Chen turned their camera off")).toBeVisible();
-    await expect(canvas.getByText("In the meeting, camera off since 3:12 PM")).toBeVisible();
+    await expect(canvas.getByText("In, camera off since 3:12 PM")).toBeVisible();
     await expect(canvas.getByText("2 of 4 in, 1 camera off.")).toBeVisible();
     await userEvent.click(canvas.getByRole("combobox", { name: 'Who is "iPhone"?' }));
     await userEvent.click(await within(document.body).findByRole("option", { name: "Dee Moss" }));
