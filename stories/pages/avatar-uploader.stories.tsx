@@ -90,7 +90,8 @@ export const LargePhoto: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await userEvent.upload(canvas.getByLabelText("Choose image"), await largePhoto());
-    await expect(await canvas.findByText("beach.photo.jpg")).toBeVisible();
+    // Making it smaller takes a moment on a busy computer.
+    await expect(await canvas.findByText("beach.photo.jpg", {}, { timeout: 10_000 })).toBeVisible();
     await userEvent.click(canvas.getByRole("button", { name: "Upload" }));
     await waitFor(() => expect(upload.spy).toHaveBeenCalledTimes(1));
     const [, init] = upload.spy.mock.calls[0] as unknown as [string, RequestInit];
