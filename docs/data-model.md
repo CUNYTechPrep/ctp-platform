@@ -77,6 +77,8 @@ erDiagram
   users ||--o{ excuse_requests : "asks"
   submissions ||--o| share_flags : "picked for class"
   submissions ||--o{ evidence_feedback : "answered with"
+  users ||--o{ promotion_notes : "gets"
+  semesters ||--o{ promotion_notes : "is about"
 
   users {
     text id PK
@@ -115,7 +117,7 @@ erDiagram
 | `router_keys` | The classroom router's keys and whose they are: our UUID, the router's id and the kind (`CODE` for Claude Code, `MODELS` for the other models), never the key. A person (`userId`) or a team (`teamId`) owns it, never both, and each can have more than one. `environment` says which site of a team's project it's for ([teams.md](teams.md#a-teams-key)). `name` is what its owner calls it, like "Laptop", and null for a key that staff made. A paused, expired or turned off key keeps its row. Not in an analytics view. |
 | `backend_owners` | Who owns which of the router's accounts, when that isn't CTP: someone on staff or an EPL partner (`kind`). Only counts while they have the role and an active account, and while the router says that it isn't CTP's: read it with `lib/ai/owner-rows.ts` and `ownerOf()`. Not in an analytics view. |
 | `backend_keys` | From when to when a router key used an account of its own, and which person (`userId`) or team (`teamId`) had it. Not in an analytics view. |
-| `backend_shares` | How much of an account's monthly limit was used, as its owner sees it: in steps of 10%, one row a day, written once. Null when fewer than five fellows used it. |
+| `backend_shares` | From when an account's owner saw its use in steps of 10%. Nothing reads or writes it anymore, and a later migration removes it. |
 | `platform_key` | The router's id of the platform's own key, as staff picked it. One row at most. |
 | `model_grants` | Which of the router's models a person or a team may use, as the whole list. Without a row it's the list everyone starts with. See [ai.md](ai.md#which-models-someone-may-use) |
 | `model_changes` | Someone is changing which models a person or a team may use, so a second change waits. A row lasts a minute at most |
@@ -134,7 +136,8 @@ erDiagram
 | `team_members` | One stay of a person on a team. `leftAt` is empty while they're on it, and coming back is a new row. Not in an analytics view. |
 | `team_roles` | Who has a role on a team in one sprint, picked by the team, and when they earned its badge. See [teams.md](teams.md#team-badges). Not in an analytics view. |
 | `github_repos`, `github_milestones`, `github_issues`, `github_reviews`, `github_builds`, `github_alerts` | What GitHub's events say about a team's repo. No text of an issue or a review, nothing about what an alert found, and people only as GitHub's numbers. See [github-app.md](github-app.md). Not in an analytics view. |
-| `evidence_feedback` | What a TA, an instructor or the staff said about one part of a weekly entry: accepted or not, and a note. See [homework.md](homework.md#the-advancement-page). Not in an analytics view. |
+| `evidence_feedback` | What a TA, an instructor or the staff said about one part of a weekly entry: accepted or not, which level it shows, and a note. See [homework.md](homework.md#the-advancement-page). Not in an analytics view. |
+| `promotion_notes` | What whoever decides about a fellow's level wrote to them after a sprint. Protected, and deleted with the account. Not in an analytics view. |
 | `team_badges` | Something a team finished together in one week, by its id in `lib/team-badges/sets.ts`. See [teams.md](teams.md#team-badges). Not in an analytics view. |
 | `team_partners` | Which EPL partners see which teams ([teams.md](teams.md#epl-partners-who-see-a-team)). Both sides have to be of one cohort. Not in an analytics view. |
 | `partner_cohorts` | Which EPL partners work with which cohorts. It decides whose names a partner sees, so only the Cohorts page writes it. See [cohorts.md](cohorts.md). |

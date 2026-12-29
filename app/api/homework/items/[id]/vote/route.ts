@@ -18,6 +18,6 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     if (!body.success) return wrongBody(body.error.issues.find(({ path }) => path[0] === "vote"));
     const { openedBy, expected, vote } = body.data;
     if (openedBy !== userId) return otherPerson();
-    return pageAnswer(await saveVote(db, { place, userId, itemId }, vote, expected, new Date()));
+    return pageAnswer(await saveVote(db, { place, userId, itemId }, vote, expected, () => new Date()));
   });
 }

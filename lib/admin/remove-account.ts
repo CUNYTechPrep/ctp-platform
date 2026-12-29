@@ -94,6 +94,7 @@ async function close(tx: Tx, { actorId, userId, off, now, note }: { actorId: str
   await tx.badge.deleteMany({ where: { userId } });
   // Votes for a project were for putting teams together. Their pitch is homework, and that stays.
   await tx.projectVote.deleteMany({ where: { userId } });
+  await tx.promotionNote.deleteMany({ where: { userId } });
   await tx.routerKey.updateMany({ where: { userId }, data: { name: null } });
   const had = await endOwners(tx, actorId, { userId: { in: [userId] } });
   await endPartnerCohorts(tx, actorId, [userId]);

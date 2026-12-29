@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useId, useState, type FormEvent } from "react";
 
+import { TOTAL } from "@/components/ctp/partner-notice";
 import { useAskBeforeLeaving } from "@/components/ctp/use-ask-before-leaving";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -58,7 +59,7 @@ export function NewPartnerKey({ backend: { short, name: backend, partner, teams,
     <section aria-labelledby={`${id}-title`} className="grid max-w-xl gap-6">
       <div className="grid gap-2">
         <h2 id={`${id}-title`} className="font-heading text-xl font-semibold break-words">New key for {backend}{team && `, for ${team.name}`}</h2>
-        <p className="text-sm">{team ? `It's for the hosted project of ${team.name}, never for your own computer.` : `It's only for your work on ${LIST.format(teams.map(({ name }) => name))}.`} {partner} owns this backend, not CTP. They see {team ? "your team's name and that it has" : "your name and that you have"} a key. This platform doesn&apos;t show them {team ? "what your project sends, but they may be able to read it" : "what you write, but they may be able to read your prompts"} and the answers through their AI provider.{team && " That's also what people type into your project, so tell them."}</p>
+        <p className="text-sm">{team ? `It's for the hosted project of ${team.name}, never for your own computer.` : `It's only for your work on ${LIST.format(teams.map(({ name }) => name))}.`} {partner} owns this backend, not CTP. They see {team ? "your team's name and that it has" : "your name and that you have"} a key. {TOTAL} This platform doesn&apos;t show them {team ? "what your project sends, but they may be able to read it" : "what you write, but they may be able to read your prompts"} and the answers through their AI provider.{team && " That's also what people type into your project, so tell them."}</p>
         <p className="text-sm text-muted-foreground">You see the key once, right after you make it. {team ? "Have the settings of your project open, so you can put it there." : "Have a place ready for it, like the settings of the tool you make it for."}</p>
       </div>
       <form onSubmit={(event) => void make(event)} className="grid gap-6" noValidate>

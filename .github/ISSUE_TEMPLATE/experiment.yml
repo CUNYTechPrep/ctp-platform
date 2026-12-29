@@ -39,11 +39,10 @@ body:
     validations:
       required: true
   - type: input
-    id: stakeholder
+    id: approval
     attributes:
-      label: Staff stakeholder who approved it
-    validations:
-      required: true
+      label: Has the platform owner approved it?
+      description: The approval itself is on the PR. If you've talked about it already, say so here.
   - type: checkboxes
     id: rules
     attributes:

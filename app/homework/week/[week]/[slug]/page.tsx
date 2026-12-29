@@ -29,6 +29,7 @@ import { firstOf, withHomeworkReader, type Search } from "@/lib/homework/page-ac
 import { loadKey } from "@/lib/homework/question-keys";
 import { loadSolution } from "@/lib/homework/solutions";
 import { formatClassTime, weekParam } from "@/lib/homework/weeks";
+import { datesInWords, untilOf } from "@/lib/pitches/rules";
 import { loadPitchPage } from "@/lib/pitches/service";
 import { cn } from "@/lib/utils";
 
@@ -57,7 +58,7 @@ export default async function HomeworkProblemPage({ params, searchParams }: { pa
     const waiting = problem.kind === "ENTRY" && canWork ? await loadWaiting(db, { place, userId, now: new Date() }) : null;
     const solution = canWork ? null : await loadSolution(db, viewer, problem.versionId);
     const staffKey = canWork || !problem.questions ? null : await loadKey(db, viewer, problem.versionId);
-    const pitchPage = problem.kind === "PITCH" ? { ...(await loadPitchPage(db, { ...who, looking: !canWork }, who.now)), mayOpenList: !canWork && canReviewSection(viewer, { ...place, id: place.sectionId }) } : null;
+    const pitchPage = problem.kind === "PITCH" ? { first: await loadPitchPage(db, { ...who, looking: !canWork }, who.now), mayOpenList: !canWork && canReviewSection(viewer, { ...place, id: place.sectionId }) } : null;
     return { problem, pitchPage, staffKey, helpers, waiting, entryWork, interview, followUps, hints, solution, userId, sectionName: place.sectionName, inSection, canWork };
   }, firstOf((await searchParams).section));
 
@@ -82,7 +83,7 @@ export default async function HomeworkProblemPage({ params, searchParams }: { pa
           The voting list and the dates of this section
         </Link>
       )}
-      <PitchAndVote key={`${userId} ${problem.itemId}`} itemId={problem.itemId} userId={userId} first={pitchPage} excuse={problem.excuse} looking={!canWork} />
+      <PitchAndVote key={`${userId} ${problem.itemId}`} itemId={problem.itemId} userId={userId} first={pitchPage.first} excuse={problem.excuse} looking={!canWork} />
     </div>
   ) : missed ? (
     <Alert>
@@ -130,7 +131,7 @@ export default async function HomeworkProblemPage({ params, searchParams }: { pa
       </Link>
       <PageHeader
         title={problem.title}
-        description={problem.quiz ? (due ? `Closed ${formatClassTime(due)}.` : problem.quizOver ? "This quiz isn't open in your section." : "It's open until your instructor closes it.") : problem.optional ? "This one is optional for you." : due ? `Due ${formatClassTime(due)}.` : "No due date yet."}
+        description={pitchPage ? datesInWords(untilOf(pitchPage.first), now) : problem.quiz ? (due ? `Closed ${formatClassTime(due)}.` : problem.quizOver ? "This quiz isn't open in your section." : "It's open until your instructor closes it.") : problem.optional ? "This one is optional for you." : due ? `Due ${formatClassTime(due)}.` : "No due date yet."}
         actions={
           canWork ? (
             <>

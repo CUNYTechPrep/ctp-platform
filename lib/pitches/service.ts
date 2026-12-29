@@ -2,6 +2,7 @@
 // in. Nothing in here tells one fellow how another one voted, not even how many did.
 
 import type { Db, Tx } from "../auth/store";
+import { stillHere } from "../cohorts/dropped";
 import type { HomeworkPlace } from "../homework/access";
 import { nextUpdate } from "../homework/drafts";
 import { settleExcuse } from "../homework/excuses";
@@ -43,17 +44,25 @@ const MISSING: Refused = { status: 404, message: "There's no homework here." };
 const STALE: Refused = { status: 409, message: "You changed this in another tab or on another device. Copy what you wrote here, and reload the page to see the newest." };
 const closed = (what: "Pitches" | "Votes"): Refused => ({ status: 409, message: `${what} are closed in your section now, so this wasn't saved.` });
 
+/** A clock is read once it's their turn, so nobody saves something after it closed because they waited. */
+export type When = Date | (() => Date);
+
 /** Two saves of the same fellow, a change to the list and a new date all wait for each other. */
-async function change(db: Db, who: Who, now: Date, save: (tx: Tx, about: { pitches: Date | null; votes: Date | null; versionId: string }) => Promise<Refused | null>): Promise<SaveResult> {
+async function change(db: Db, who: Who, when: When, save: (tx: Tx, about: { pitches: Date | null; votes: Date | null; versionId: string; now: Date }) => Promise<Refused | null>): Promise<SaveResult> {
   const { place, userId, itemId } = who;
+  let now = new Date();
   const refused = await db.$transaction(async (tx) => {
     await lockSection(tx, place.sectionId);
     await lockFellow(tx, userId);
+    now = typeof when === "function" ? when() : when;
+    // They can have left the section, or their account can be gone, since the request came in.
+    const here = await tx.sectionMember.count({ where: { AND: [{ sectionId: place.sectionId, userId, role: "FELLOW", user: { status: "ACTIVE" } }, stillHere(place.cohortId)] } });
+    if (here === 0) return MISSING;
     const out = await loadOut(tx as unknown as Db, place, now, { id: itemId });
     const item = await tx.homeworkItem.findFirst({ where: { AND: [openTo(place, userId, out), { id: itemId, kind: "PITCH" }] }, select: { id: true, week: true, submissions: { where: { userId }, select: { versionId: true } } } });
     const versionId = item?.submissions[0]?.versionId ?? out.get(itemId)?.newest.id;
     if (!item || !versionId) return MISSING;
-    return save(tx, { ...(await loadDates(tx, place.sectionId, item)).dates, versionId });
+    return save(tx, { ...(await loadDates(tx, place.sectionId, item)).dates, versionId, now });
   });
   if (refused?.status === 404) return { ok: false, ...refused };
   const page = await loadPitchPage(db, who, now);
@@ -73,9 +82,9 @@ async function turnIn(tx: Tx, { userId, itemId }: Who, versionId: string, now: D
 const same = (a: object, b: object) => JSON.stringify(a) === JSON.stringify(b);
 
 /** `expected` is the save this one builds on, or null for a new pitch. */
-export async function savePitch(db: Db, who: Who, input: PitchInput, expected: string | null, now: Date): Promise<SaveResult> {
+export async function savePitch(db: Db, who: Who, input: PitchInput, expected: string | null, when: When): Promise<SaveResult> {
   const { userId, itemId } = who;
-  return change(db, who, now, async (tx, { pitches, versionId }) => {
+  return change(db, who, when, async (tx, { pitches, versionId, now }) => {
     if (!isOpen(pitches, now)) return closed("Pitches");
     const saved = await tx.projectPitch.findFirst({ where: { itemId, userId, live: true }, select: PITCH });
     if ((saved?.updatedAt.toISOString() ?? null) !== expected) {
@@ -93,9 +102,9 @@ export async function savePitch(db: Db, who: Who, input: PitchInput, expected: s
 }
 
 /** Its words go, and votes for it stay as they are. Without a vote of their own the homework isn't turned in anymore. */
-export async function withdrawPitch(db: Db, who: Who, expected: string, now: Date): Promise<SaveResult> {
+export async function withdrawPitch(db: Db, who: Who, expected: string, when: When): Promise<SaveResult> {
   const { userId, itemId } = who;
-  return change(db, who, now, async (tx, { pitches }) => {
+  return change(db, who, when, async (tx, { pitches, now }) => {
     const saved = await tx.projectPitch.findFirst({ where: { itemId, userId, live: true }, select: { id: true, updatedAt: true } });
     if (!saved) return null;
     if (!isOpen(pitches, now)) return closed("Pitches");
@@ -108,10 +117,10 @@ export async function withdrawPitch(db: Db, who: Who, expected: string, now: Dat
   });
 }
 
-export async function saveVote(db: Db, who: Who, input: VoteInput, expected: string | null, now: Date): Promise<SaveResult> {
+export async function saveVote(db: Db, who: Who, input: VoteInput, expected: string | null, when: When): Promise<SaveResult> {
   const { place, userId, itemId } = who;
   const where = { itemId_userId: { itemId, userId } };
-  return change(db, who, now, async (tx, { votes, versionId }) => {
+  return change(db, who, when, async (tx, { votes, versionId, now }) => {
     if (!isOpen(votes, now)) return closed("Votes");
     const { pitches, lines } = await onTheList(tx, place, itemId);
     const hasPitch = (await tx.projectPitch.count({ where: { itemId, userId, live: true } })) > 0;

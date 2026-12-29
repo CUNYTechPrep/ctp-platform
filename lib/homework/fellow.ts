@@ -5,6 +5,7 @@ import type { Prisma } from "../../generated/prisma/client";
 import type { ExcuseStatus, SubmissionStatus } from "../../generated/prisma/enums";
 import type { Db } from "../auth/store";
 import { notDroppedFrom, stillHere } from "../cohorts/dropped";
+import { datesOf, type Dates } from "../pitches/rules";
 import { canViewProfile } from "../profiles/visibility";
 import { RUNNER_LANGUAGES, type RunnerLanguage, type RunnerTests } from "../runner/protocol";
 import type { HomeworkPlace } from "./access";
@@ -25,7 +26,7 @@ import { toWork, workSelect } from "./work";
 
 /** "past-due" is not turned in and not excused. Excused work is never "turned-in-late". */
 export type Progress = "not-started" | "started" | "turned-in" | "turned-in-late" | "excuse-asked" | "excused" | "past-due";
-export type WeekItem = { slug: string; title: string; kind: HomeworkKindName; quiz: boolean; progress: Progress; /** Flagged to share in class. */ shared: boolean; /** An Interview Prep Task. */ interviewPrep: boolean; /** They may do it, and it counts for nothing (required.ts). Never for staff, who have no homework. */ optional: boolean; /** When it isn't due with the rest of its week. */ ownDue?: Date };
+export type WeekItem = { slug: string; title: string; kind: HomeworkKindName; quiz: boolean; progress: Progress; /** Flagged to share in class. */ shared: boolean; /** An Interview Prep Task. */ interviewPrep: boolean; /** They may do it, and it counts for nothing (required.ts). Never for staff, who have no homework. */ optional: boolean; /** Only project pitches have these two. */ closes?: Dates };
 /** The Part 1 they still have to turn in. Nothing of Part 2 is in here, not even its name. */
 export type Waiting = { week: number; slug: string; title: string; /** Part 2 is optional for them. */ optional: boolean };
 export type HomeworkWeek = { week: number; due: Date | null; current: boolean; items: WeekItem[]; /** One for each item that isn't open to them yet. */ waiting: Waiting[] };
@@ -125,7 +126,7 @@ export async function loadWeeks(db: Db, place: HomeworkPlace, userId: string, no
       continue;
     }
     const submission = item.submissions[0];
-    week.items.push({ slug: item.slug, title: titleOf(item), interviewPrep: item.interviewPrep, optional, kind: item.kind, quiz: item.quiz, progress: progressOf({ submission, excuse: item.excuses[0], due, now }), shared: Boolean(submission?.shareFlag), ...(item.projectDates[0] && { ownDue: item.projectDates[0].votesDueAt }) });
+    week.items.push({ slug: item.slug, title: titleOf(item), interviewPrep: item.interviewPrep, optional, kind: item.kind, quiz: item.quiz, progress: progressOf({ submission, excuse: item.excuses[0], due, now }), shared: Boolean(submission?.shareFlag), ...(item.kind === "PITCH" && { closes: datesOf(item.projectDates[0], dueAt(classes, item.week)) }) });
   }
   return [...weeks.values()];
 }

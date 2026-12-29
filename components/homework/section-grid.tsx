@@ -68,6 +68,7 @@ export function SectionGrid({ grid }: { grid: Grid }) {
               <th scope="row" className="sticky left-0 z-10 bg-background px-2 py-3 text-left align-middle font-medium">
                 {row.name}
                 {row.left && <span className="block text-xs font-normal text-muted-foreground">Not in this section anymore</span>}
+                {row.noOneTwice && <span className="block text-xs font-normal text-muted-foreground">No one helped, twice in a row</span>}
                 {!row.signedIn && <span className="block text-xs font-normal text-muted-foreground">Hasn&apos;t signed in yet</span>}
               </th>
               {row.cells.map((cell, index) => {

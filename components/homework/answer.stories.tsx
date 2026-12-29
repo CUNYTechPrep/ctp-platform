@@ -415,6 +415,7 @@ export const WeeklyEntryPastedTurns: Story = {
 
 const WHO = "entry-example";
 const work: EntryWorkFor = {
+  level: 2,
   week: 3,
   items: [
     { itemId: "sample-umbrellas", week: 3, href: "/homework/week/3/lost-umbrellas", title: "Lost umbrellas", kind: "CODE", state: "turned-in", submissionId: "s1" },

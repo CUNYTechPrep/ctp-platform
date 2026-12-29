@@ -10,7 +10,7 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { MAX, pitchSchema, THINGS, type PitchInput, type PitchPage } from "@/lib/pitches/rules";
 
-import { Field, focusOn } from "./field";
+import { Field, focusOn, NotSaved } from "./field";
 
 const ORDER = ["title", "problem", "audience", ...Array.from({ length: THINGS }, (_, index) => `canDo.${index}`), "lookingFor"];
 export const UNSAVED = "What you changed here isn't saved. Leave anyway?";
@@ -23,9 +23,15 @@ export function PitchForm({ own, start, closed, onSave }: { own: PitchPage["own"
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const change = (some: Partial<PitchInput>) => setPitch((before) => ({ ...before, ...some }));
+  /** What was wrong with a box isn't true anymore once they change it. */
+  function change(some: Partial<PitchInput>, field = Object.keys(some)[0]!) {
+    setPitch((before) => ({ ...before, ...some }));
+    setErrors((before) => Object.fromEntries(Object.entries(before).filter(([name]) => name !== field)));
+    setProblem(null);
+  }
   const dirty = JSON.stringify(pitch) !== JSON.stringify(saved);
   useAskBeforeLeaving(() => dirty, UNSAVED);
+  const button = own ? "Save my changes" : "Turn in my pitch";
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -53,20 +59,20 @@ export function PitchForm({ own, start, closed, onSave }: { own: PitchPage["own"
   return (
     <form noValidate onSubmit={submit} className="grid gap-5" aria-label="Your pitch">
       {!own && start && <p className="text-sm">The box for the problem starts with what you wrote for {start.title}. Change it as much as you like.</p>}
-      <Field id={`${id}-title`} label="Title" error={errors.title}>
+      <Field id={`${id}-title`} label="Title" required error={errors.title}>
         {(wiring) => <Input {...wiring} {...box} maxLength={MAX.title} value={pitch.title} onChange={({ target }) => change({ title: target.value })} />}
       </Field>
-      <Field id={`${id}-problem`} label="The problem" error={errors.problem}>
+      <Field id={`${id}-problem`} label="The problem" required error={errors.problem}>
         {(wiring) => <Textarea {...wiring} {...box} rows={5} maxLength={MAX.problem} value={pitch.problem} onChange={({ target }) => change({ problem: target.value })} />}
       </Field>
-      <Field id={`${id}-audience`} label="Who it's for" error={errors.audience}>
+      <Field id={`${id}-audience`} label="Who it's for" required error={errors.audience}>
         {(wiring) => <Input {...wiring} {...box} maxLength={MAX.audience} value={pitch.audience} onChange={({ target }) => change({ audience: target.value })} />}
       </Field>
       <fieldset className="grid gap-3">
         <legend className="mb-1 text-sm font-medium">Three things they can do with it</legend>
         {pitch.canDo.map((thing, index) => (
-          <Field key={index} id={`${id}-canDo.${index}`} label={`Thing ${index + 1}`} error={errors[`canDo.${index}`]}>
-            {(wiring) => <Input {...wiring} {...box} maxLength={MAX.canDo} value={thing} onChange={({ target }) => change({ canDo: pitch.canDo.map((other, at) => (at === index ? target.value : other)) })} />}
+          <Field key={index} id={`${id}-canDo.${index}`} label={`Thing ${index + 1}`} required error={errors[`canDo.${index}`]}>
+            {(wiring) => <Input {...wiring} {...box} maxLength={MAX.canDo} value={thing} onChange={({ target }) => change({ canDo: pitch.canDo.map((other, at) => (at === index ? target.value : other)) }, `canDo.${index}`)} />}
           </Field>
         ))}
       </fieldset>
@@ -75,17 +81,18 @@ export function PitchForm({ own, start, closed, onSave }: { own: PitchPage["own"
         <Label htmlFor={`${id}-solo`}>I want to build this alone</Label>
       </div>
       {!pitch.solo && (
-        <Field id={`${id}-lookingFor`} label="Who you're looking for" hint="Like someone who enjoys design, or two people for the back end." error={errors.lookingFor}>
+        <Field id={`${id}-lookingFor`} label="Who you're looking for" hint="Like someone who enjoys design, or two people for the back end." required error={errors.lookingFor}>
           {(wiring) => <Input {...wiring} {...box} maxLength={MAX.lookingFor} value={pitch.lookingFor} onChange={({ target }) => change({ lookingFor: target.value })} />}
         </Field>
       )}
       <div className="grid gap-2">
         {!closed && (
           <Button type="submit" className="w-fit" disabled={busy || (own !== null && !dirty)}>
-            {busy ? "Saving…" : own ? "Save my changes" : "Turn in my pitch"}
+            {busy ? "Saving…" : button}
           </Button>
         )}
-        {own && dirty && !closed && <p className="text-sm text-muted-foreground">Your changes aren&apos;t saved yet.</p>}
+        {/* After a try that went wrong, what's below says how it stands. */}
+        {dirty && !closed && !busy && !problem && <NotSaved button={button} />}
         {problem && (
           <p role="alert" className="text-sm text-destructive">
             {problem}

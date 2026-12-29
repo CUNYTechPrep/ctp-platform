@@ -435,6 +435,10 @@ item with all four there, and who helped them. Their TAs, instructors
 and the staff of their track decide whether each part counts as evidence. A fellow and whoever
 reviews them see the entries from other weeks under each one.
 
+**What each level asks for** is in `lib/badges/ladder.ts`, once, for the advancement pages, the entry and `/docs/levels`. Only web development has this ladder
+(`usesLadder`). A fellow and whoever moves their level see that level next to the next one. A TA sees all four at once, folded, because a level is only for them to see once the
+fellow shows it.
+
 ### The entry page
 
 While a fellow can still change their entry, its page has two sides (`components/homework/answer.tsx`):
@@ -460,7 +464,7 @@ While a fellow can still change their entry, its page has two sides (`components
 | Kudos | Only the ones where the writer picked them from the list | Also a full name or a GitHub login, marked as not seen by the fellow | `lib/badges/advocacy.ts` |
 | Kudos they gave | One each sprint, with a check mark | The same | `lib/badges/evidence.ts` |
 | Self-advocacy | What they turned in | The same | `lib/badges/advocacy.ts` |
-| Feedback on each part | A check mark on what's accepted, and the notes | The same, and they give it. TAs of the fellow's section give it in `/homework/review/[id]` | `lib/badges/feedback.ts` |
+| Feedback on each part | A check mark on what's accepted, and the notes | The same with the level each part shows, and they give it. TAs of the fellow's section give it in `/homework/review/[id]` | `lib/badges/feedback.ts` |
 
 **Ready to review** on the Badges page (`?ready=1`) lists who can be looked at for the next level (`lib/badges/ready.ts`): below FE4, everything that's due
 is in or excused, at most two late in the last two sprints, and a sprint is over since `badges.levelAt` with an entry turned in. A level given from the
@@ -477,6 +481,14 @@ in `lib/team-badges/sets.ts` doesn't have this list.
 - Staff only see kudos from writers they look after too.
 - **Feedback is for the words that were read** (`evidence_feedback.words`). When the fellow changes that part, it isn't accepted anymore. The page says which words it
   showed, so nobody accepts others. Who gave it is in the audit log, without the note.
+- **Accepting says which level it shows** (`evidence_feedback.level`). What was accepted before that has none. The page asks for it, and until then it doesn't
+  count. The fellow never gets the level (`forTheFellow()`)
+- **What it adds up to** is in `lib/badges/toward.ts`: the next level needs all four parts, and earlier sprints count. After moving up, a sprint without an accepted
+  claim at their level makes the next move wait until there's one again. Parts without feedback are counted apart (`unreadParts()`), and the page and the note don't say that something is missing while there are any. `?ready=2` lists who is ready and has all of that. Nothing here moves anyone
+- **The note after a sprint** (`promotion_notes`, `lib/badges/promotion-notes.ts`) starts from the check marks, the levels and the notes, in `draftNote()`. It's for the last sprint whose demo has happened (`demosDone()`), which can be a week before that sprint is over for a level. No AI is
+  involved. The first version is only on the screen of whoever writes it. What they send is saved, and the fellow reads it on this page. The audit log has who sent it, without the words
+- **Worth a check-in** (`lib/badges/check-in.ts`) is for whoever teaches the fellow, on `/teaching/badges`. It's worked out when the page opens and saved nowhere. Staff
+  don't get it, and it's in nothing the fellow can open. A TA sees "No one helped, twice in a row" in the grid of their own section
 - **One kudos each sprint** (the sprints of the track in `lib/team-badges/sets.ts`): anyone they named in an entry that's turned in. Nobody approves it. A track without sprints
   there doesn't show it.
 - No score, no order by who's best and no summary by a model.
@@ -692,12 +704,15 @@ startsFrom: your-idea
 ```
 
 `startsFrom` is optional: the folder, without its number, of a `WRITING` item in the same track. What a fellow wrote there is in the box for the problem when they start a pitch.
+Once it's out, an import can't change it.
 There's no code, no hints and no interviewer. A track has one `PITCH` item a semester, because a section has one voting list.
 
 ### How it works
 
 - **Two dates for each section** (`project_dates`), from an instructor on `/teaching/projects`. Pitches close at the first. The item is due at the second, everywhere
-  (`dueOf`). Without a row, both are the start of the next class. The server checks them with every save, and nothing can be saved late
+  (`dueOf`). Without a row, both are the start of the next class. The server checks them with every save, by the time when it's that save's turn, and nothing can be saved late.
+  The homework list and the top of the page say both (`datesInWords()`).
+  In **Weeks** and for the next level, a vote counts as missing from the second date on, and not from the class
 - **Turned in** with a pitch or a vote. The submission has no text, so **Who turned in what** treats it like any other item. Withdrawing a pitch without having voted takes that back
 - **A pitch is the first choice of whoever wrote it.** What's `first` in their vote comes after it, so it's their backup, and it moves up by itself when they withdraw (`ranked()`)
 - **The voting list** (`project_choices`) is the instructor's, one for each section, and empty until they fill it or copy another section's.

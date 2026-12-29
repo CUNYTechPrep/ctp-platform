@@ -10,22 +10,27 @@ import type { Db, Tx } from "../auth/store";
 import { canAnswerFor, type HomeworkViewer } from "../homework/access";
 import { toClaims, DIMENSIONS, type Claims, type Dimension } from "../homework/entry";
 import type { TrackName } from "../permissions";
+import { LEVELS, levelLabel } from "./badges";
 import type { EntryFeedback, FeedbackChange } from "./evidence";
 
 /** Stands for the words, the link and the turns of one part. */
 export const wordsOf = (claims: Claims, part: Dimension) => createHash("sha256").update(JSON.stringify(claims[part], ["text", "link", "turns", "picked", "from", "who", "gap"])).digest("hex");
 
-type Row = { part: string; accepted: boolean; note: string; words: string; at: Date };
+type Row = { part: string; accepted: boolean; level: number | null; note: string; words: string; at: Date };
 
 export function feedbackOn(claims: Claims, rows: readonly Row[]): EntryFeedback {
   const on = (part: Dimension) => {
     const words = wordsOf(claims, part);
     const row = rows.find((one) => one.part === part);
     const changed = row !== undefined && row.words !== words;
-    return { words, feedback: row ? { accepted: row.accepted && !changed, note: row.note, at: row.at.toISOString(), changed } : null };
+    return { words, feedback: row ? { accepted: row.accepted && !changed, level: row.accepted && !changed ? (LEVELS.find((level) => level === row.level) ?? null) : null, note: row.note, at: row.at.toISOString(), changed } : null };
   };
   return Object.fromEntries(DIMENSIONS.map(({ id }) => [id, on(id)])) as EntryFeedback;
 }
+
+/** For the fellow who wrote it. Which level each part shows is for whoever decides, and the fellow hears that from them. */
+export const forTheFellow = (feedback: EntryFeedback) =>
+  Object.fromEntries(Object.entries(feedback).map(([part, one]) => [part, one.feedback ? { ...one, feedback: { ...one.feedback, level: null } } : one])) as EntryFeedback;
 
 export type FeedbackResult = { ok: true } | { ok: false; status: 404 | 409; message: string };
 
@@ -75,19 +80,22 @@ export async function giveFeedbackAsReviewer(db: Db, viewer: HomeworkViewer, cha
 
 type EntryToAnswer = { userId: string; claims: unknown; item: { week: number; track: TrackName } };
 
-async function save(tx: Tx, actorId: string, entry: EntryToAnswer, { submissionId, part, accepted, note = "", seen }: FeedbackChange, now: Date): Promise<FeedbackResult> {
+async function save(tx: Tx, actorId: string, entry: EntryToAnswer, { submissionId, part, accepted, level = null, note = "", seen }: FeedbackChange, now: Date): Promise<FeedbackResult> {
   const claims = toClaims(entry.claims);
   const words = wordsOf(claims, part);
   const before = await tx.evidenceFeedback.findUnique({ where: { submissionId_part: { submissionId, part } } });
   if (words !== seen.words || (before?.at.toISOString() ?? null) !== seen.at) return CHANGED;
   if (accepted && claims[part].text.trim() === "") return { ok: false, status: 409, message: "There's nothing written in this part." };
+  const was = before?.accepted === true && before.words === words;
+  // Only a note on something that was accepted before there were levels goes without one.
+  if (accepted && level === null && !(was && before.level === null)) return { ok: false, status: 409, message: "Pick the level it shows." };
+  const shows = accepted ? level : null;
 
   const where = { submissionId_part: { submissionId, part } };
-  if (accepted || note) await tx.evidenceFeedback.upsert({ where, update: { accepted, note, words, at: now }, create: { submissionId, part, accepted, note, words, at: now } });
+  if (accepted || note) await tx.evidenceFeedback.upsert({ where, update: { accepted, level: shows, note, words, at: now }, create: { submissionId, part, accepted, level: shows, note, words, at: now } });
   else if (before) await tx.evidenceFeedback.delete({ where });
   else return { ok: true };
 
-  const was = before?.accepted === true && before.words === words;
-  await writeAudit(tx, { actorId, action: accepted === was ? "evidence.note_changed" : accepted ? "evidence.accepted" : "evidence.taken_back", targetType: "user", targetId: entry.userId, metadata: { part, week: entry.item.week, track: entry.item.track } });
+  await writeAudit(tx, { actorId, action: accepted === was && shows === (was ? before.level : null) ? "evidence.note_changed" : accepted ? "evidence.accepted" : "evidence.taken_back", targetType: "user", targetId: entry.userId, metadata: { part, week: entry.item.week, track: entry.item.track, ...(shows ? { level: levelLabel(shows) } : {}) } });
   return { ok: true };
 }

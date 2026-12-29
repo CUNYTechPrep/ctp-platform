@@ -1,8 +1,11 @@
 // What a TA or an instructor reads: a section's grid, and one fellow's work.
 
+import { loadManager, managesTeams } from "../admin/managers";
 import type { Db } from "../auth/store";
 import type { EntryFeedback } from "../badges/evidence";
+import { noOneTwice } from "../badges/check-in";
 import { feedbackOn } from "../badges/feedback";
+import { usesLadder } from "../badges/ladder";
 import { stillHere } from "../cohorts/dropped";
 import type { RunnerLanguage } from "../runner/protocol";
 import type { PitchInput } from "../pitches/rules";
@@ -24,7 +27,7 @@ import { toWork, workSelect } from "./work";
 
 export type GridColumn = { itemId: string; slug: string; week: number; quiz: boolean; title: string; /** An Interview Prep Task: required on a team without a project, and optional for everyone else. */ interviewPrep: boolean; /** The heading in the backup sheet. */ sheetHeading: string; due: Date | null; /** Project votes aren't due with the rest of their week. */ ownDate?: boolean };
 export type GridCell = { /** "waiting" until their Part 1 is in, which is never late. Null when it isn't for them. */ progress: Progress | "waiting" | null; /** They don't have to do it, so it isn't in any count (required.ts). */ optional: boolean; submissionId: string | null; submittedAt: Date | null; /** For a set of questions that's turned in. */ score: Score | null; /** A weekly entry that is turned in, with “No one this week” for who helped. Not a mistake, but a reason to check in. */ noOneHelped: boolean; /** Picked to share in class. */ flagged: boolean };
-export type GridRow = { memberId: string; name: string; signedIn: boolean; /** Not a fellow here anymore. The row has what they did for this section only. */ left: boolean; cells: GridCell[]; /** Turned in or excused, of what they have to do. */ settled: number; /** How many they have by now. */ open: number; pastDue: number };
+export type GridRow = { memberId: string; name: string; signedIn: boolean; /** Not a fellow here anymore. The row has what they did for this section only. */ left: boolean; cells: GridCell[]; /** Turned in or excused, of what they have to do. */ settled: number; /** How many they have by now. */ open: number; pastDue: number; /** They wrote twice running that no one helped. Only for whoever answers for this section. */ noOneTwice: boolean };
 export type SectionGrid = { section: ReviewSection; weeks: number[]; columns: GridColumn[]; rows: GridRow[]; /** Oldest first. Without the ones for work that's in by now, and none for whoever can't answer them. */ excuses: ExcuseToRead[] };
 
 /**
@@ -89,7 +92,8 @@ export async function loadSectionGrid(db: Db, section: ReviewSection, week: numb
       return { progress: closed === undefined ? progressOf({ submission, excuse, due, now }) : closed, optional, submissionId: submission?.id ?? null, submittedAt: submission?.submittedAt ?? null, score: (submission && scores.get(submission.id)) ?? null, noOneHelped: submission?.status === "SUBMITTED" && toClaims(submission.claims).kudos.noOne, flagged: Boolean(submission?.shareFlag) };
     });
     const counted = cells.flatMap(({ progress, optional }) => (optional || progress === null || progress === "waiting" ? [] : [progress]));
-    return { memberId: id, name: nameOf(member), signedIn: userId !== null, left: member.left, cells, open: counted.length, settled: counted.filter(isSettled).length, pastDue: counted.filter((progress) => progress === "past-due").length };
+    const entries = cells.flatMap(({ submissionId, submittedAt, noOneHelped }, index) => (shown[index]!.kind === "ENTRY" && submissionId && submittedAt ? [{ week: shown[index]!.week, noOne: noOneHelped }] : []));
+    return { memberId: id, noOneTwice: section.mayAnswer && noOneTwice(entries), name: nameOf(member), signedIn: userId !== null, left: member.left, cells, open: counted.length, settled: counted.filter(isSettled).length, pastDue: counted.filter((progress) => progress === "past-due").length };
   });
   // A request that got a no stays with the answered ones, where the TA can change it, and is all there is of them.
   const withWork = rows.filter(({ left, cells }) => !left || cells.some(({ progress }) => progress !== null));
@@ -146,6 +150,8 @@ export type ReviewedWork = {
   share: { note: string | null; /** They don't have this homework anymore, so they don't see the flag. */ left: boolean } | null;
   /** For whoever may answer about it, on a weekly entry that's turned in. */
   feedback: EntryFeedback | null;
+  /** Whether its track has the ladder. */
+  ladder: boolean;
   /** Only for the fellow who got them, because asking for a hint costs nobody anything. And for staff once the account is closed. */
   hints: { tier: number; text: string }[];
 };
@@ -184,6 +190,8 @@ export async function loadReviewedWork(db: Db, viewer: HomeworkViewer, submissio
   const { optional, due } = await whatCountsFor(db, item, submission.userId, { ...item, due: section ? dueOf({ ...item, closings: item.closings.filter(({ sectionId }) => sectionId === section.id), projectDates: item.projectDates.filter(({ sectionId }) => sectionId === section.id) }, section.classSessions) : null });
   const own = viewer.userId === submission.userId;
   const mayAnswer = canAnswerFor(viewer, about(item.sectionId));
+  // The same check as on that page (loadPicks), which ends with the semester.
+  const manager = item.kind === "PITCH" && !own && section ? await loadManager(db, viewer.userId, now) : null;
   return {
     own,
     versionId: submission.versionId,
@@ -201,7 +209,7 @@ export async function loadReviewedWork(db: Db, viewer: HomeworkViewer, submissio
     sectionSlug: section?.slug ?? null,
     current: item.semesterId === viewer.places[0]?.semesterId,
     pitch: item.kind === "PITCH" ? await db.projectPitch.findFirst({ where: { itemId: submission.itemId, userId: submission.userId, live: true }, select: { title: true, problem: true, audience: true, canDo: true, solo: true, lookingFor: true } }) : null,
-    picksHref: item.kind === "PITCH" && !own && section && canPublish(viewer, item) ? `/teaching/projects/picks/${section.id}` : null,
+    picksHref: section && manager && managesTeams(manager, section) && canPublish(viewer, item) ? `/teaching/projects/picks/${section.id}` : null,
     drawn: item.diagrams !== "NONE",
     body: work.body,
     claims: work.claims,
@@ -213,6 +221,7 @@ export async function loadReviewedWork(db: Db, viewer: HomeworkViewer, submissio
       .flatMap((language) => (work.drafts[language] === undefined ? [] : [{ language, code: work.drafts[language] }]))
       .sort((a, b) => Number(b.language === work.language) - Number(a.language === work.language)),
     feedback: mayAnswer && submission.status === "SUBMITTED" && item.kind === "ENTRY" ? feedbackOn(work.claims, submission.feedback) : null,
+    ladder: usesLadder(item.track),
     share: !mayAnswer || submission.status !== "SUBMITTED" || !canBeShared(item.kind) ? null : { note: submission.shareFlag?.note ?? null, left: !hasItem(item.sectionId, sections) },
     hints: own || closed ? submission.hints : [],
   };

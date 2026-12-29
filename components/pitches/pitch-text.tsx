@@ -3,7 +3,7 @@ import type { PitchInput, PitchToRead } from "@/lib/pitches/rules";
 /** What a pitch says, for whoever reads it. Its title is above it. */
 export function PitchText({ problem, audience, canDo, solo, lookingFor }: PitchInput) {
   return (
-    <dl className="grid gap-3 text-sm [&_dd]:whitespace-pre-line [&_dd]:break-words [&_dt]:font-medium">
+    <dl className="grid gap-3 text-sm [&_dd]:whitespace-pre-line [&_dd]:wrap-anywhere [&_dt]:font-medium">
       <div>
         <dt>The problem</dt>
         <dd>{problem}</dd>
@@ -37,7 +37,7 @@ export function PitchList({ pitches, note }: { pitches: PitchToRead[]; /** Goes 
       {pitches.map((pitch) => (
         <li key={pitch.id} className="grid min-w-0 gap-3 rounded-lg border border-border bg-card p-4">
           <div>
-            <h4 className="break-words font-medium">{pitch.title}</h4>
+            <h4 className="wrap-anywhere font-medium">{pitch.title}</h4>
             <p className="text-sm text-muted-foreground">Pitched by {pitch.by}</p>
             {note?.(pitch.id) && <p className="text-sm font-medium">{note(pitch.id)}</p>}
           </div>

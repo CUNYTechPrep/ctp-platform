@@ -11,7 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@/components/ui/textarea";
 import { asksForProject, CREDIT, creditNeedsProject, CREDITS, MAX, PREP, voteProblem, WORK, WORKS, type Credit, type Picked, type PitchPage, type VoteInput, type Work } from "@/lib/pitches/rules";
 
-import { Field, FieldError, focusOn } from "./field";
+import { Field, FieldError, focusOn, NotSaved } from "./field";
 import { UNSAVED } from "./pitch-form";
 
 export type Option = { key: Picked; name: string };
@@ -27,12 +27,25 @@ export function VoteForm({ vote, options, hasPitch, closed, onSave }: { vote: Pi
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const change = (some: Partial<Draft>) => setDraft((before) => ({ ...before, ...some }));
+  /** What picking a first choice did to the second one. */
+  const [moved, setMoved] = useState<string | null>(null);
+  /** What was wrong with an answer isn't true anymore once they change it. */
+  function change(some: Partial<Draft>) {
+    setDraft((before) => ({ ...before, ...some }));
+    setErrors((before) => Object.fromEntries(Object.entries(before).filter(([name]) => !(name in some))));
+    setProblem(null);
+  }
   const dirty = JSON.stringify(draft) !== JSON.stringify(saved);
   useAskBeforeLeaving(() => dirty, UNSAVED);
+  const button = vote ? "Save my changes" : "Turn in my vote";
 
   const onTheList = (key: Picked | null) => (options.some((option) => option.key === key) ? key : null);
   const [first, second] = [onTheList(draft.first), hasPitch ? null : onTheList(draft.second)];
+  function choose(name: "first" | "second", next: Picked) {
+    const swaps = name === "first" && next === second;
+    setMoved(!swaps ? null : first ? "Your two choices switched places." : "That was your second choice, so pick another second one.");
+    change(swaps ? { first: next, second: first } : { [name]: next });
+  }
   /** Without a first choice they're asked already, so the page doesn't grow under them. */
   const asks = asksForProject(first, hasPitch);
   const needsSecond = !hasPitch && options.length > 1;
@@ -50,6 +63,7 @@ export function VoteForm({ vote, options, hasPitch, closed, onSave }: { vote: Pi
   async function submit(event: FormEvent) {
     event.preventDefault();
     setProblem(null);
+    setMoved(null);
     const { reason, teammates, work, credit } = draft;
     const picked = first ? voteProblem({ first, second, reason: reason.trim(), work }, options.map(({ key }) => key), hasPitch) : { field: "first", message: "Pick one." };
     const found = { ...(picked && { [picked.field]: picked.message }), ...(asks && work.length === 0 && { work: "Pick at least one." }), ...(credit === null && { credit: "Pick one." }) };
@@ -67,15 +81,16 @@ export function VoteForm({ vote, options, hasPitch, closed, onSave }: { vote: Pi
   }
   const off = busy || closed;
   const picker = (name: "first" | "second", label: string, value: Picked | null, others: Option[]) => (
-    <Field id={`${id}-${name}`} label={label} error={errors[name]}>
+    <Field id={`${id}-${name}`} label={label} required error={errors[name]}>
       {(wiring) => (
-        <Select value={value ?? ""} onValueChange={(next) => change({ [name]: next as Picked })} disabled={off}>
-          <SelectTrigger {...wiring} className="w-full">
+        <Select value={value ?? ""} onValueChange={(next) => choose(name, next as Picked)} disabled={off}>
+          <SelectTrigger {...wiring} className="h-auto min-h-9 gap-2 whitespace-normal text-left wrap-anywhere [&>span]:line-clamp-none [&>svg]:shrink-0">
             <SelectValue placeholder="Pick one" />
           </SelectTrigger>
-          <SelectContent>
+          {/* As wide as its box, so a long title wraps and the list stays on a phone's screen. */}
+          <SelectContent className="max-w-(--radix-select-trigger-width)">
             {others.map(({ key, name: words }) => (
-              <SelectItem key={key} value={key}>
+              <SelectItem key={key} value={key} className="wrap-anywhere">
                 {words}
               </SelectItem>
             ))}
@@ -91,7 +106,12 @@ export function VoteForm({ vote, options, hasPitch, closed, onSave }: { vote: Pi
       {unasked && !closed && <p className="rounded-lg border border-border bg-muted px-4 py-3 text-sm">You have a pitch now, so say what you want to work on too.</p>}
       {picker("first", hasPitch ? "Your backup, in case your pitch isn't picked" : "Your first choice", first, options)}
       {needsSecond && picker("second", "Your second choice", second, options.filter(({ key }) => key !== first))}
-      <Field id={`${id}-reason`} label={hasPitch ? "Why this one? (optional)" : "Why your first choice?"} hint="One sentence is enough." error={errors.reason}>
+      {needsSecond && (
+        <p role="status" className={moved ? "text-sm" : "sr-only"}>
+          {moved}
+        </p>
+      )}
+      <Field id={`${id}-reason`} label={hasPitch ? "Why this one? (optional)" : "Why your first choice?"} hint="One sentence is enough." required={!hasPitch} error={errors.reason}>
         {(wiring) => <Textarea {...wiring} rows={2} readOnly={off} maxLength={MAX.reason} value={draft.reason} onChange={({ target }) => change({ reason: target.value })} />}
       </Field>
       {asks && (
@@ -103,7 +123,7 @@ export function VoteForm({ vote, options, hasPitch, closed, onSave }: { vote: Pi
             <legend className="mb-1 text-sm font-medium">What you want to work on</legend>
             {WORKS.map((work, index) => (
               <div key={work} className="flex items-center gap-2">
-                <Checkbox id={index === 0 ? `${id}-work` : `${id}-${work}`} disabled={off} checked={draft.work.includes(work)} onCheckedChange={(on) => change({ work: WORKS.filter((one) => (one === work ? on === true : draft.work.includes(one))) })} />
+                <Checkbox id={index === 0 ? `${id}-work` : `${id}-${work}`} aria-invalid={errors.work ? true : undefined} aria-describedby={errors.work && `${id}-work-error`} disabled={off} checked={draft.work.includes(work)} onCheckedChange={(on) => change({ work: WORKS.filter((one) => (one === work ? on === true : draft.work.includes(one))) })} />
                 <Label htmlFor={index === 0 ? `${id}-work` : `${id}-${work}`}>{WORK[work]}</Label>
               </div>
             ))}
@@ -111,7 +131,7 @@ export function VoteForm({ vote, options, hasPitch, closed, onSave }: { vote: Pi
           </fieldset>
         </>
       )}
-      <fieldset className="grid gap-2" aria-describedby={errors.credit && `${id}-credit-error`}>
+      <fieldset role="radiogroup" aria-required className="grid gap-2" aria-invalid={errors.credit ? true : undefined} aria-describedby={errors.credit && `${id}-credit-error`}>
         <legend className="mb-1 text-sm font-medium">Do you need this project for class credit?</legend>
         {CREDITS.map((credit, index) => (
           <label key={credit} className="flex w-fit items-center gap-2 text-sm font-medium">
@@ -125,10 +145,11 @@ export function VoteForm({ vote, options, hasPitch, closed, onSave }: { vote: Pi
       <div className="grid gap-2">
         {!closed && (
           <Button type="submit" className="w-fit" disabled={busy || (vote !== null && !dirty && !gone && !unasked)}>
-            {busy ? "Saving…" : vote ? "Save my changes" : "Turn in my vote"}
+            {busy ? "Saving…" : button}
           </Button>
         )}
-        {vote && dirty && !closed && <p className="text-sm text-muted-foreground">Your changes aren&apos;t saved yet.</p>}
+        {/* After a try that went wrong, what's below says how it stands. */}
+        {dirty && !closed && !busy && !problem && <NotSaved button={button} />}
         {problem && (
           <p role="alert" className="text-sm text-destructive">
             {problem}
