@@ -160,7 +160,7 @@ export async function openSessions(client, viewers, users, secret, userAgent) {
       const user = users.get(viewer.email);
       const token = randomBytes(32).toString("base64url");
       await client.query(
-        'insert into sessions (id, token, "userId", "expiresAt", "userAgent", "updatedAt") values ($1, $2, $3, $4, $5, now())',
+        'insert into sessions (id, token, "userId", "expiresAt", "userAgent", "needsCode", "updatedAt") values ($1, $2, $3, $4, $5, false, now())',
         [randomUUID(), token, user.id, new Date(Date.now() + SESSION_LIFETIME_MS), userAgent],
       );
       sessions.set(viewer.id, { token, cookieName: SESSION_COOKIE, cookieValue: signedSessionCookie(token, secret) });

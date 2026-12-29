@@ -156,6 +156,7 @@ model User {
   teamRoles               TeamRole[]
   partnerCohorts          PartnerCohort[]
   backendKeys             BackendKey[]
+  authenticator           Authenticator?
 
   @@map("users")
 }
@@ -196,6 +197,8 @@ model Session {
   token     String   @unique
   userId    String
   expiresAt DateTime
+  /// Signed in with an email link, and the code from their app is still to come. It opens nothing until then (lib/auth/session.ts).
+  needsCode Boolean  @default(true)
   ipAddress String?
   userAgent String?
   createdAt DateTime @default(now())
@@ -229,6 +232,42 @@ model Account {
   @@unique([providerId, accountId])
   @@index([userId])
   @@map("accounts")
+}
+
+/// The app that shows someone's codes for signing in by email (lib/auth/authenticator.ts).
+/// @protected
+model Authenticator {
+  userId      String    @id
+  /// Encrypted with a key made from BETTER_AUTH_SECRET.
+  secret      String
+  /// The session that was shown the secret. Until it's confirmed, no other session can use it.
+  shownTo     String
+  /// Null until the first code was right.
+  confirmedAt DateTime?
+  /// The 30 seconds of the last code that was used, so none works twice.
+  lastStep    Int       @default(0)
+  /// Wrong codes since the last right one.
+  misses      Int       @default(0)
+  waitUntil   DateTime?
+  createdAt   DateTime  @default(now())
+
+  user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  backupCodes BackupCode[]
+
+  @@map("authenticators")
+}
+
+/// A code for when the app isn't there. Each works once, and only its hash is kept.
+/// @protected
+model BackupCode {
+  userId String
+  hash   String
+  usedAt DateTime?
+
+  authenticator Authenticator @relation(fields: [userId], references: [userId], onDelete: Cascade)
+
+  @@id([userId, hash])
+  @@map("backup_codes")
 }
 
 /// @protected

@@ -31,7 +31,7 @@ const staysTa = createFetchStub(() => jsonResponse({ ok: true, leaves: { ...leav
 const lastAdmin = createFetchStub(() => jsonResponse({ error: "conflict", message: LAST_ADMIN }, 409));
 
 const createdAt = new Date("2027-01-25");
-const row = (id: string, name: string, roles: PeopleList["rows"][number]["roles"], status: PeopleList["rows"][number]["status"] = "ACTIVE", keys = 0) => ({ id, name, email: `${id}@example.com`, roles, ...(roles.includes("STAFF") ? EVERY_STAFF_ACCESS : { staffRoles: [], extraPermissions: [] }), teaching: { INSTRUCTOR: [], TA: [] } as Teaching, adminsOnly: roles.includes("STAFF"), status, createdAt, publicId: id, keys, cohorts: ["C12"], privatePage: roles.includes("FELLOW") ? "AI help" : null });
+const row = (id: string, name: string, roles: PeopleList["rows"][number]["roles"], status: PeopleList["rows"][number]["status"] = "ACTIVE", keys = 0) => ({ id, name, email: `${id}@example.com`, roles, ...(roles.includes("STAFF") ? EVERY_STAFF_ACCESS : { staffRoles: [], extraPermissions: [] }), teaching: { INSTRUCTOR: [], TA: [] } as Teaching, adminsOnly: roles.includes("STAFF"), authenticator: roles.includes("EPL_PARTNER") || id === "daniel", status, createdAt, publicId: id, keys, cohorts: ["C12"], privatePage: roles.includes("FELLOW") ? "AI help" : null });
 const rows = [row("carlos", "Carlos Benitez", ["STAFF"]), row("priya", "Priya Nair", ["ALUMNI", "MENTOR"]), row("daniel", "Daniel Park", ["MENTOR"]), row("maya", "Maya Okafor", ["FELLOW"], "ACTIVE", 2), row("ines", "Ines Duarte", ["STAFF"], "ACTIVE", 1), row("tomas", "Tomas Reyes", ["EPL_PARTNER"], "SUSPENDED")];
 
 const meta = {
@@ -131,6 +131,23 @@ export const ChangedMeanwhile: Story = {
     await userEvent.click(dialog.getByRole("checkbox", { name: "Mentor" }));
     await userEvent.click(dialog.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(within(document.body).getByText("Nothing was changed")).toBeVisible());
+    await waitFor(() => expect(within(document.body).queryByRole("dialog")).toBeNull());
+  },
+};
+
+/** Only for whoever has an app connected, and only an Admin has the button. */
+export const ResetsAnAuthenticatorApp: Story = {
+  play: async ({ canvasElement }) => {
+    const buttons = within(canvasElement).getAllByRole("button", { name: /^Reset app/ });
+    await expect(buttons.map((button) => button.textContent)).toEqual(["Reset app for signing in, of Daniel Park", "Reset app for signing in, of Tomas Reyes"]);
+    await userEvent.click(buttons[0]!);
+    const dialog = within(await within(document.body).findByRole("dialog"));
+    await waitFor(() => expect(dialog.getByText("They're signed out everywhere.")).toBeVisible());
+    await expect(dialog.getByRole("button", { name: "Reset it" })).toBeDisabled();
+    await userEvent.type(dialog.getByRole("textbox", { name: "Why?" }), "Lost phone");
+    await userEvent.click(dialog.getByRole("button", { name: "Reset it" }));
+    await waitFor(() => expect(sent()).toEqual([{ userId: "daniel", note: "Lost phone" }]));
+    await expect(post.spy.mock.calls[0]![0]).toBe("/api/admin/people/authenticator");
     await waitFor(() => expect(within(document.body).queryByRole("dialog")).toBeNull());
   },
 };

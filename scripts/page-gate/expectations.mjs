@@ -75,6 +75,10 @@ export const PAGES = {
       { name: "finish signing in, without a token", path: "/sign-in/confirm", expect: { "signed-out": redirect("/sign-in"), fellow: redirect("/sign-in"), partner: redirect("/sign-in"), staff: redirect("/sign-in") } },
     ],
   },
+  "/sign-in/code": {
+    // Only someone who just used an email link gets the page itself. lib/auth/email-codes-db.test.ts and the stories have that.
+    variants: [{ name: "type your code, without a link", path: "/sign-in/code", expect: { ...everyone(redirect("/me")), "signed-out": redirect("/sign-in") } }],
+  },
   "/me": {
     variants: [{ name: "my dashboard", path: "/me", matrix: ALL_COMBOS, expect: SIGNED_IN_ONLY }],
   },
@@ -426,6 +430,8 @@ export const APIS = [
   },
   // The gate sends no form, so this ends on the sign-in page, or on the dashboard for someone who's signed in.
   { route: "/api/sign-in-link", method: "POST", path: "/api/sign-in-link", expect: everyone(status(303)) },
+  // Nobody the gate signs in as is waiting for a code.
+  { route: "/api/sign-in/code", method: "POST", path: "/api/sign-in/code", expect: everyone(status(401)) },
   {
     route: "/api/dev/outbox",
     method: "GET",
@@ -527,6 +533,13 @@ export const APIS = [
     route: "/api/admin/people/remove",
     method: "POST",
     path: "/api/admin/people/remove",
+    expect: { "signed-out": status(401), fellow: status(403), partner: status(403), staff: status(422) },
+  },
+  {
+    // The gate sends no body, so nobody's app is reset.
+    route: "/api/admin/people/authenticator",
+    method: "POST",
+    path: "/api/admin/people/authenticator",
     expect: { "signed-out": status(401), fellow: status(403), partner: status(403), staff: status(422) },
   },
   {

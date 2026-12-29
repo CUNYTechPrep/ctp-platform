@@ -1,7 +1,7 @@
 # Auth and sign-in
 
 Sign-in uses [Better Auth](https://www.better-auth.com) 1.7.x with two methods:
-GitHub OAuth and magic links by email. Only people staff have invited can sign
+GitHub OAuth, and magic links by email with a code from an authenticator app. Only people staff have invited can sign
 in. The invitation gives them a role, and their roles decide the method. This page covers the policy, how it is
 enforced, setup for each service, and the threat notes.
 
@@ -37,6 +37,28 @@ enforced, setup for each service, and the threat notes.
 
 The rules are pure functions in `lib/auth/policy.ts`, tested in `lib/auth/policy.test.ts`.
 
+## The code after an email link
+
+Whoever signs in by email also types a code from an authenticator app (TOTP), every time. GitHub sign-ins have their own second step at GitHub. Why it's ours and not
+Better Auth's plugin: [the record](adr/2026-12-29-codes-for-email-sign-ins.md).
+
+- **A link alone opens nothing.** The session it makes has `needsCode`. `loadSession()` and Better Auth's `/get-session` answer as if nobody is signed in, and Better Auth's other paths
+  answer 403 `code_needed`, apart from the ways in and signing out. It ends after 15 minutes. Links from the sign-in page and from an invitation go the same way
+- **`needsCode` is true unless something says otherwise.** Only a GitHub sign-in and the made-up people say so. Never read a session row yourself: ask `loadSession()`
+- **`/sign-in/code`** shows a QR code the first time, and a box for the code every time (`lib/auth/authenticator.ts`). A right code opens the session for the usual week, and that's
+  when `core.user.signed_in` is recorded. Accepting an invitation still happens at the link
+- **The secret belongs to one session until it's confirmed.** Another session gets a new one, so nobody who saw an earlier QR code can make someone's codes
+- **Codes** are 6 digits, for 30 seconds, and the ones just before and after count too. None works twice, and none from before the last one used
+- **Ten backup codes,** shown once, and each works once. There's no button for new ones: a reset gives them
+- **Wrong codes:** after five in a row there's a wait of 15 minutes, then 30, and twice as long each time up to a day. A right code or a reset ends it. It's counted per person in the
+  database, one try after the other
+- **What we keep** (`authenticators`, `backup_codes`): the secret, encrypted for that person with a key made from `BETTER_AUTH_SECRET`, and an HMAC of each backup code. A new
+  `BETTER_AUTH_SECRET` makes them unreadable, so then every app has to be reset
+- **An Admin can reset it** on the People page, with a note (`POST /api/admin/people/authenticator`). That ends the person's sessions, app and backup codes, and writes
+  `user.authenticator_reset`. Nobody resets their own. After it, whoever can open their email can connect an app, so be sure who's asking
+- **There's no "remember this device".** A session lasts a week from the last visit, as before
+- **To try it locally,** ask for a link with `DEV_OUTBOX=1`. Signing in as a made-up person asks for no code
+
 ## Removing an account
 
 **Remove** on `/admin/people` (`POST /api/admin/people/remove`, `lib/admin/remove-account.ts`). Who can remove whom: [permissions.md](permissions.md).
@@ -52,7 +74,7 @@ Why it works like this: [the record](adr/2026-12-26-staff-close-accounts.md).
 
 | Goes | Stays |
 | --- | --- |
-| Sessions, unused sign-in links, the tokens from GitHub | The `users` row, and the `accounts` row that ties it to their GitHub account |
+| Sessions, unused sign-in links, the authenticator app and backup codes, the tokens from GitHub | The `users` row, and the `accounts` row that ties it to their GitHub account |
 | Profile, picture, badges, the names on their router keys | Submissions, drafts, hints, excuses, flags |
 | Cohort, section and organization memberships | Token use: `chat_messages`, `drawing_asks`, `log_reads`, `voice_uses`, `hints`, and the tries of their last day (`ai_tries`) |
 | Staff roles and permissions, and open invitations to them or from them (revoked) | `router_keys`, `audit_logs` (also what they called a key when they made it), `events` |
@@ -78,8 +100,9 @@ profile, picture and badges are gone, and their old keys stay off, so they need 
 | New user (GitHub or magic link) | `user.validateUserInfo` (`create-user`) | Refused before any user row is written. |
 | GitHub account link to an existing user | `user.validateUserInfo` (`link-account`) | Refused before the GitHub account is linked. |
 | GitHub sign-in to a linked account | `user.validateUserInfo` (`sign-in`) | Refused with the fresh GitHub profile. |
+| The code `POST /api/sign-in/code` | `enterCode` (`lib/auth/authenticator.ts`) | A wrong, used or late code, too many tries, a session that ended, someone who was suspended meanwhile. |
 | Better Auth's other paths under `/api/auth` (sessions, linked accounts, tokens…) | `hooks.before`, and `hooks.after` for `/get-session` | Suspended users get a 403, and `/get-session` answers `null`. The paths that stay open are in `OPEN_WHEN_SUSPENDED`. |
-| Any session creation | `databaseHooks.session.create.before` | Last check: suspended and closed users, method not allowed for the role, uninvited GitHub logins. |
+| Any session creation | `databaseHooks.session.create.before` | Last check: suspended and closed users, method not allowed for the role, uninvited GitHub logins. After an email link, the session waits for a code. |
 | Successful sign-in | `databaseHooks.session.create.after` | Applies the grant: sets the role, accepts the invitation, memberships, audit rows. |
 | Client writes to `githubLogin` | `databaseHooks.user.update.before` | Refused unless the write comes from the GitHub callback. |
 
@@ -373,7 +396,7 @@ other roles.
   key, so a count that can't be saved is tried again for about three seconds. After
   that the page says to wait a few seconds (`sign_in_busy`, 429). Better Auth's built-in limiter is off, because it stores counts
   per isolate.
-- **Invitation links** sign in whoever has them, as the invited person, for as long as
+- **Invitation links** bring whoever has them to the code, as the invited person. The first one to use it connects their app. They work for as long as
   the invitation is open (14 days unless staff choose otherwise, at most 90). The email
   asks people not to forward it, the page names the address it signs in, and revoking
   the invitation ends the link. Routes never return a link to staff.

@@ -82,6 +82,8 @@ async function close(tx: Tx, { actorId, userId, off, now, note }: { actorId: str
   const theirGitHub = forGitHubAccount({ githubLogin, githubIds: await gitHubIdsOf(tx, userId) });
   await tx.user.update({ where: { id: userId }, data: { status: "CLOSED", image: null } });
   await tx.session.deleteMany({ where: { userId } });
+  // The secret of their authenticator app, and with it their backup codes.
+  await tx.authenticator.deleteMany({ where: { userId } });
   // The row stays, so the same GitHub account still leads to this closed one, whatever its email or login is by then.
   await tx.account.updateMany({ where: { userId }, data: { accessToken: null, refreshToken: null, idToken: null, password: null } });
   // Sign-in links that were sent and not used. Their value is JSON with the address in it (lib/auth/verification.ts).

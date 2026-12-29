@@ -52,7 +52,7 @@ export const canCombine = (roles: readonly Role[]) => methodsFor(roles).length >
 export function signInWords(roles: readonly Role[], githubLogin: string | null): string | null {
   const methods = methodsFor(roles);
   const github = methods.includes("github") ? `GitHub${githubLogin ? ` as ${githubLogin}` : ""}` : null;
-  const link = methods.includes("magic-link") ? "a link we email you" : null;
+  const link = methods.includes("magic-link") ? "a link we email you and a code from your app" : null;
   const ways = [github, link].filter((way) => way !== null);
   return ways.length > 0 ? `You sign in with ${ways.join(" or ")}.` : null;
 }

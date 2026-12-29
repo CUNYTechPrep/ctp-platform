@@ -228,6 +228,7 @@ describe("a closed account", () => {
     await db.cohortMembership.create({ data: { userId: ana, cohortId, role: "FELLOW" } });
     await db.badge.create({ data: { userId: ana, kind: "TPM", shown: true } });
     await giveKeys("ana", "a1");
+    await db.authenticator.create({ data: { userId: ana, secret: "made-up", shownTo: "made-up", confirmedAt: new Date(), backupCodes: { create: { hash: "made-up" } } } });
     await db.session.create({ data: { userId: ana, token: randomUUID(), expiresAt: new Date(Date.now() + 86_400_000) } });
     await db.account.create({ data: { userId: ana, providerId: "github", accountId: RUN, accessToken: "made-up" } });
     // Two addresses that only differ in a letter that LIKE reads as "any".
@@ -260,8 +261,8 @@ describe("a closed account", () => {
     const userId = ids.ana!;
     const user = await db.user.findUniqueOrThrow({ where: { id: userId } });
     expect(user).toMatchObject({ name: `ana ${RUN}`, status: "CLOSED", image: null });
-    const left = await Promise.all([db.profile, db.badge, db.session, db.cohortMembership, db.sectionMember, db.organizationMembership].map((table) => (table as typeof db.session).count({ where: { userId } })));
-    expect(left).toEqual([0, 0, 0, 0, 0, 0]);
+    const left = await Promise.all([db.profile, db.badge, db.session, db.authenticator, db.backupCode, db.cohortMembership, db.sectionMember, db.organizationMembership].map((table) => (table as typeof db.session).count({ where: { userId } })));
+    expect(left).toEqual([0, 0, 0, 0, 0, 0, 0, 0]);
     expect(pictures.keys()).toEqual([]);
     expect(await db.account.findMany({ where: { userId }, select: { accessToken: true } })).toEqual([{ accessToken: null }]);
     const links = await db.verification.findMany({ where: { value: { contains: RUN } } });

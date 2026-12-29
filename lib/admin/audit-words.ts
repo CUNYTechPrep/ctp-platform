@@ -256,6 +256,8 @@ const WORDS: Record<string, Words> = {
   "user.staff_access_changed": { say: did("changed the staff roles of"), details: ({ fields }) => beforeAfter(access(fields, "from"), access(fields, "to")), nobody: "The script that restores an Admin" },
   "user.teaching_changed": { say: ({ row, target }) => (row.actorId === row.targetId && row.actorId ? [" got what they teach by signing in"] : [" changed what ", target, " teaches"]), details: ({ fields }) => beforeAfter(teaches(fields, "from"), teaches(fields, "to")) },
   "user.placed": { say: ({ target }) => [" gave ", target, " a place"], details: (about) => [...places(about), ...detail("As", roles(about.fields, "role"))] },
+  "user.authenticator_connected": { say: () => [" connected an authenticator app"] },
+  "user.authenticator_reset": { say: did("reset the authenticator app of") },
   "user.closed": {
     say: did("removed the account of"),
     details: ({ fields, names }) => [

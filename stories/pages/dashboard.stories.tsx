@@ -256,11 +256,11 @@ export const SeveralRoles: Story = {
 export const Partner: Story = {
   render: () => (
     <On page="/me" pages={only("/me")}>
-      <Overview name="tomas.reyes@example.com" email="tomas.reyes@example.com" avatarSrc={null} roles={["EPL_PARTNER"]} signIn="You sign in with a link we email you." cards={roleCards(["EPL_PARTNER"], viewer())} />
+      <Overview name="tomas.reyes@example.com" email="tomas.reyes@example.com" avatarSrc={null} roles={["EPL_PARTNER"]} signIn="You sign in with a link we email you and a code from your app." cards={roleCards(["EPL_PARTNER"], viewer())} />
     </On>
   ),
   play: async ({ canvasElement }) => {
-    await expect(within(canvasElement).getByText("You sign in with a link we email you.")).toBeVisible();
+    await expect(within(canvasElement).getByText("You sign in with a link we email you and a code from your app.")).toBeVisible();
     await expect(canvasElement).not.toHaveTextContent(/homework/i);
   },
 };

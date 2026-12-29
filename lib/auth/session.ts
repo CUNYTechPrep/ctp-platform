@@ -5,6 +5,8 @@
 // Defence in depth: proxy.ts redirects requests without a session cookie, and
 // these helpers check the session and the role in the page itself.
 
+import { createHmac, timingSafeEqual } from "node:crypto";
+
 import { cache } from "react";
 import { headers } from "next/headers";
 import { forbidden, redirect } from "next/navigation";
@@ -12,7 +14,9 @@ import { forbidden, redirect } from "next/navigation";
 import { can, isOnStaff, STAFF_ACCESS, storedAccess, type Permission, type StaffRole } from "@/lib/permissions";
 import { isRole, rolesOf, type Role } from "@/lib/roles";
 import { isHiddenByDrop } from "@/lib/cohorts/dropped";
-import { signInHref } from "@/lib/auth/redirect";
+import type { Waiting } from "@/lib/auth/authenticator";
+import { methodsFor } from "@/lib/auth/policy";
+import { codeHref, signInHref } from "@/lib/auth/redirect";
 import { withAuth } from "@/lib/auth/runtime";
 import type { AuthInstance } from "@/lib/auth/create-auth";
 import type { Db } from "@/lib/auth/store";
@@ -50,8 +54,8 @@ function hasSessionCookie(cookieHeader: string | null): boolean {
 // the proxy, which can forward set-cookie.
 
 /**
- * The session for these request headers, or null. Suspended users, and accounts
- * without a role, are treated as signed out. The user's profile is created here if it is
+ * The session for these request headers, or null. Suspended users, accounts
+ * without a role, and whoever still has to type a code after an email link are treated as signed out. The user's profile is created here if it is
  * missing (see ensureProfile), so every signed-in request has one.
  */
 export async function loadSession(auth: AuthInstance, db: Db, requestHeaders: Headers): Promise<CurrentSession | null> {
@@ -59,6 +63,8 @@ export async function loadSession(auth: AuthInstance, db: Db, requestHeaders: He
   const result = await auth.api.getSession({ headers: requestHeaders });
   if (!result) return null;
   const user = result.user as typeof result.user & { role?: unknown; extraRoles?: unknown; githubLogin?: unknown; status?: unknown };
+  // Better Auth answers null for this one already (create-auth.ts).
+  if (result.session.needsCode !== false) return null;
   if (user.status !== "ACTIVE" || typeof user.role !== "string" || !isRole(user.role)) return null;
   const roles = rolesOf({ role: user.role, extraRoles: Array.isArray(user.extraRoles) ? user.extraRoles.filter((role): role is Role => typeof role === "string" && isRole(role)) : [] });
   const [dropped, [access, owns]] = await Promise.all([roles.includes("FELLOW") && isHiddenByDrop(db, user.id), isOnStaff({ roles }) ? Promise.all([db.staffAccess.findUnique({ where: { userId: user.id }, ...STAFF_ACCESS }), db.backendOwner.count({ where: { userId: user.id, kind: "STAFF" } })]) : ([null, 0] as const)]);
@@ -76,6 +82,43 @@ export async function loadSession(auth: AuthInstance, db: Db, requestHeaders: He
   };
   const profile = await ensureProfile(db, sessionUser);
   return { id: result.session.id, user: sessionUser, profile };
+}
+
+/** The token in the session cookie, when we signed it. */
+function tokenFrom(cookieHeader: string | null, secret: string): string | null {
+  for (const part of cookieHeader?.split(";") ?? []) {
+    const [name = "", ...rest] = part.trim().split("=");
+    if (!SESSION_COOKIES.includes(name)) continue;
+    let value: string;
+    try {
+      value = decodeURIComponent(rest.join("="));
+    } catch {
+      continue;
+    }
+    const split = value.lastIndexOf(".");
+    if (split < 1) continue;
+    const token = value.slice(0, split);
+    const [given, ours] = [Buffer.from(value.slice(split + 1), "base64"), createHmac("sha256", secret).update(token).digest()];
+    if (given.length === ours.length && timingSafeEqual(given, ours)) return token;
+  }
+  return null;
+}
+
+/** Who used an email link and still has to type a code. For the page and the route that take the code, and nothing else. */
+export async function loadWaiting(db: Db, secret: string, requestHeaders: Headers, now = new Date()): Promise<Waiting | null> {
+  const token = tokenFrom(requestHeaders.get("cookie"), secret);
+  if (!token) return null;
+  const session = await db.session.findUnique({ where: { token }, select: { id: true, needsCode: true, expiresAt: true, user: { select: { id: true, email: true, status: true, role: true, extraRoles: true } } } });
+  if (!session?.needsCode || session.expiresAt <= now || session.user.status !== "ACTIVE") return null;
+  if (!session.user.role || !methodsFor(rolesOf({ role: session.user.role, extraRoles: session.user.extraRoles })).includes("magic-link")) return null;
+  return { sessionId: session.id, userId: session.user.id, email: session.user.email };
+}
+
+/** For the sign-in pages: goes on to the page that takes the code, for someone who still has to type one. */
+export async function goOnToCode(next: string): Promise<void> {
+  const requestHeaders = await headers();
+  if (!hasSessionCookie(requestHeaders.get("cookie"))) return;
+  if (await withAuth((_auth, db, { config }) => loadWaiting(db, config.secret, requestHeaders))) redirect(codeHref(next));
 }
 
 /** The signed-in user, or null. Memoised per request with cache(). */

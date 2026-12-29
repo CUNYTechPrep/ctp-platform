@@ -70,7 +70,7 @@ async function sessionOf(db: Db, env: RuntimeEnv, email: string, { ends, userAge
   const user = await db.user.findUnique({ where: { email }, select: { id: true, status: true } });
   if (user?.status !== "ACTIVE") return null;
   const token = randomBytes(32).toString("base64url");
-  await db.session.create({ data: { id: randomUUID(), token, userId: user.id, expiresAt: ends, userAgent } });
+  await db.session.create({ data: { id: randomUUID(), token, userId: user.id, expiresAt: ends, userAgent, needsCode: false } });
   const signature = createHmac("sha256", stringVar(env, "BETTER_AUTH_SECRET") ?? "").update(token).digest("base64");
   return encodeURIComponent(`${token}.${signature}`);
 }

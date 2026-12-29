@@ -112,6 +112,7 @@ export function invitationMessage(input: InvitationMail): MailMessage {
       url: link,
       notes: [
         `The link signs you in as ${to}, so please don't forward it.`,
+        "Have your phone with you: you also connect an authenticator app, and type a code from it each time you sign in by email.",
         `It works until you first sign in, or until ${ends}.`,
         "If it ends before you use it, ask CTP staff for a new invitation.",
         `Once you have signed in, you can get a new link any time at ${signInUrl}`,

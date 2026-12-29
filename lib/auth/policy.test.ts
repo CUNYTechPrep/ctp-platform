@@ -22,9 +22,9 @@ const NO_INVITE: InvitationGrant | null = null;
 
 it("says on the dashboard how someone signs in", () => {
   expect(signInWords(["FELLOW"], "maya")).toBe("You sign in with GitHub as maya.");
-  expect(signInWords(["MENTOR"], null)).toBe("You sign in with GitHub or a link we email you.");
+  expect(signInWords(["MENTOR"], null)).toBe("You sign in with GitHub or a link we email you and a code from your app.");
   expect(signInWords(["MENTOR", "STAFF"], null)).toBe("You sign in with GitHub.");
-  expect(signInWords(["EPL_PARTNER"], null)).toBe("You sign in with a link we email you.");
+  expect(signInWords(["EPL_PARTNER"], null)).toBe("You sign in with a link we email you and a code from your app.");
   expect(signInWords([], null)).toBeNull();
 });
 
