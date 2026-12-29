@@ -17,7 +17,8 @@ export async function loadEntryWork(db: Db, viewer: HomeworkViewer, userId: stri
   const feed = await loadHomeworkFeed(db, viewer, userId, now);
   const logs = await loadAgentLogs(db, feed, userId, now);
   if (!feed || !logs) return null;
-  const items = [...feed.todo, ...feed.items].filter(({ kind }) => kind !== "ENTRY");
+  // What's optional is here once they started it.
+  const items = [...feed.todo, ...(feed.optional ?? []).filter(({ state }) => state === "started"), ...feed.items].filter(({ kind }) => kind !== "ENTRY");
   const turnedIn = await db.submission.findMany({ where: { userId, status: "SUBMITTED", itemId: { in: items.map(({ itemId }) => itemId) } }, select: { id: true, itemId: true } });
   const ids = new Map(turnedIn.map(({ id, itemId }) => [itemId, id]));
   return {

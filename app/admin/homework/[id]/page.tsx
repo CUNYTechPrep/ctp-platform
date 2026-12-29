@@ -38,7 +38,7 @@ export default async function AdminHomeworkPreviewPage({ params }: { params: Pro
       </Link>
       <PageHeader
         title={version.title}
-        description={`Week ${version.week}, version ${version.number}. In the sheet: ${version.sheetHeading}.${version.interviewPrep ? " Only fellows on interview prep get it." : ""}${version.opensAfter ? ` Each fellow gets it once they turn in “${version.opensAfter}”.` : ""}`}
+        description={`Week ${version.week}, version ${version.number}. In the sheet: ${version.sheetHeading}.${version.interviewPrep ? " Everyone in the track sees it, and it's only required on a team without a project." : ""}${version.opensAfter ? ` Each fellow gets it once they turn in “${version.opensAfter}”.` : ""}`}
         actions={quiz ? undefined : version.published || version.replaced ? <Badge variant="outline">{version.published ? "Out" : "A newer version is out"}</Badge> : <PublishButton versionId={version.versionId} title={version.title} sections={version.sections.filter(({ out }) => !out)} />}
       />
       {quiz && <QuizControl itemId={quiz.itemId} versionId={version.versionId} title={version.title} sections={quiz.sections} canOpen={!version.replaced} />}

@@ -3,6 +3,7 @@ import { Braces, CircleHelp, Flag, GitBranch, Lightbulb, ListChecks, Lock, Megap
 import { AppLink } from "@/components/ctp/app-link";
 import { RouteList, RouteStop } from "@/components/ctp/route-list";
 import { ProgressBadge } from "@/components/homework/progress-badge";
+import { Badge } from "@/components/ui/badge";
 import type { HomeworkWeek, Progress } from "@/lib/homework/fellow";
 import type { HomeworkKindName } from "@/lib/homework/problem-files";
 import { formatClassTime } from "@/lib/homework/weeks";
@@ -13,17 +14,19 @@ export const KIND: Record<HomeworkKindName, { label: string; icon: typeof Braces
   WRITING: { label: "Exercise", icon: PenLine },
   TICK: { label: "To do", icon: ListChecks },
   ENTRY: { label: "Self-advocacy", icon: Megaphone },
-  REPO: { label: "Small task", icon: GitBranch },
+  REPO: { label: "Interview Prep Task", icon: GitBranch },
   QUESTIONS: { label: "Questions", icon: CircleHelp },
   PITCH: { label: "Project", icon: Lightbulb },
 };
 
 const SETTLED: Progress[] = ["turned-in", "turned-in-late", "excused"];
 
-/** "Due Friday, February 5 at 3:00 PM. 1 of 3 turned in or excused." */
-export function weekSummary({ due, items }: HomeworkWeek, showProgress: boolean): string {
+/** "Due Friday, February 5 at 3:00 PM. 1 of 3 turned in or excused." What's optional isn't counted. */
+export function weekSummary({ due, items, waiting }: HomeworkWeek, showProgress: boolean): string {
+  const required = items.filter(({ optional }) => !optional);
+  if (required.length === 0 && items.length > 0 && waiting.every(({ optional }) => optional)) return "Everything here is optional.";
   const when = due ? `Due ${formatClassTime(due)}.` : "No due date yet.";
-  return showProgress && items.length > 0 ? `${when} ${items.filter(({ progress }) => SETTLED.includes(progress)).length} of ${items.length} turned in or excused.` : when;
+  return showProgress && required.length > 0 ? `${when} ${required.filter(({ progress }) => SETTLED.includes(progress)).length} of ${required.length} turned in or excused.` : when;
 }
 
 /** The things to do in one week, each a link to its page. A stop fills in once it's turned in or excused. */
@@ -38,7 +41,8 @@ export function WeekItems({ week, showProgress = true, inSection = "" }: { week:
             <div className="min-w-0 flex-1 basis-56">
               <p className="text-sm text-muted-foreground">
                 {item.quiz ? "Quiz" : label}
-                {item.interviewPrep && ", interview prep"}
+                {item.interviewPrep && item.kind !== "REPO" && ", Interview Prep Task"}
+                {item.interviewPrep && !showProgress && ". Optional, except on a team without a project"}
               </p>
               <AppLink href={`/homework/week/${week.week}/${item.slug}${inSection}`} className="font-medium after:absolute after:inset-0 hover:underline hover:underline-offset-4">
                 {item.title}
@@ -50,7 +54,8 @@ export function WeekItems({ week, showProgress = true, inSection = "" }: { week:
                 </p>
               )}
             </div>
-            {showProgress && <ProgressBadge progress={item.progress} />}
+            {showProgress && item.optional && <Badge variant="outline">Optional</Badge>}
+            {showProgress && !(item.optional && item.progress === "not-started") && <ProgressBadge progress={item.progress} />}
           </RouteStop>
         );
       })}
@@ -67,6 +72,7 @@ export function WeekItems({ week, showProgress = true, inSection = "" }: { week:
               .
             </p>
           </div>
+          {showProgress && first.optional && <Badge variant="outline">Optional</Badge>}
         </RouteStop>
       ))}
     </RouteList>

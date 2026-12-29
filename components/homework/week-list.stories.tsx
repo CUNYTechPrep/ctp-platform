@@ -1,7 +1,8 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, within } from "storybook/test";
 
-import { WeekItems } from "@/components/homework/week-list";
+import { weekSummary, WeekItems } from "@/components/homework/week-list";
+import type { HomeworkWeek } from "@/lib/homework/fellow";
 
 const meta = {
   title: "Homework/WeekItems",
@@ -12,10 +13,10 @@ const meta = {
       due: new Date("2027-02-05T20:00:00Z"),
       current: true,
       items: [
-        { slug: "longest-name", title: "The longest name on the list", kind: "CODE", quiz: false, progress: "turned-in", shared: true, interviewPrep: false },
-        { slug: "thirsty-plants", title: "Which plants are thirsty?", kind: "CODE", quiz: false, progress: "turned-in-late", shared: false, interviewPrep: false },
-        { slug: "library-hold", title: "Holding a library book", kind: "WRITING", quiz: false, progress: "started", shared: false, interviewPrep: false },
-        { slug: "watch-the-talk", title: "Watch the talk", kind: "TICK", quiz: false, progress: "not-started", shared: false, interviewPrep: false },
+        { slug: "longest-name", title: "The longest name on the list", kind: "CODE", quiz: false, progress: "turned-in", shared: true, interviewPrep: false, optional: false },
+        { slug: "thirsty-plants", title: "Which plants are thirsty?", kind: "CODE", quiz: false, progress: "turned-in-late", shared: false, interviewPrep: false, optional: false },
+        { slug: "library-hold", title: "Holding a library book", kind: "WRITING", quiz: false, progress: "started", shared: false, interviewPrep: false, optional: false },
+        { slug: "watch-the-talk", title: "Watch the talk", kind: "TICK", quiz: false, progress: "not-started", shared: false, interviewPrep: false, optional: false },
       ],
       waiting: [],
     },
@@ -41,21 +42,42 @@ export const Default: Story = {
 /** What a TA or an instructor sees: the same list, without anyone's progress. */
 export const Looking: Story = { args: { showProgress: false } };
 
-/** Someone on interview prep who hasn't turned in Part 1. Nothing here says what Part 2 is. */
+const twoParts: HomeworkWeek = {
+  week: 2,
+  due: new Date("2027-02-12T20:00:00Z"),
+  current: true,
+  items: [{ slug: "sort-the-shelf", title: "Sort the shelf", kind: "REPO", quiz: false, progress: "not-started", shared: false, interviewPrep: true, optional: false }],
+  waiting: [{ week: 1, slug: "tidy-notes", title: "Notes that go missing", optional: false }],
+};
+
+/** Someone on a team without a project who hasn't turned in Part 1. Nothing here says what Part 2 is. */
 export const PartTwoNotOpen: Story = {
   args: {
-    week: {
-      week: 2,
-      due: new Date("2027-02-12T20:00:00Z"),
-      current: true,
-      items: [{ slug: "sort-the-shelf", title: "Sort the shelf", kind: "REPO", quiz: false, progress: "not-started", shared: false, interviewPrep: true }],
-      waiting: [{ week: 1, slug: "tidy-notes", title: "Notes that go missing" }],
-    },
+    week: twoParts,
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByText("Small task, interview prep")).toBeVisible();
+    await expect(canvas.getByText("Interview Prep Task")).toBeVisible();
     await expect(canvas.getByText("Not open yet")).toBeVisible();
     await expect(canvas.getByRole("link", { name: "Notes that go missing" })).toHaveAttribute("href", "/homework/week/1/tidy-notes");
+  },
+};
+
+const optionalWeek: HomeworkWeek = {
+  ...twoParts,
+  items: twoParts.items.map((item) => ({ ...item, optional: true })),
+  waiting: twoParts.waiting.map((first) => ({ ...first, optional: true })),
+};
+
+/** The same week for someone with a project: they may do it, and nothing about it is due. */
+export const OptionalTask: Story = {
+  args: { week: optionalWeek },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText("Interview Prep Task")).toBeVisible();
+    await expect(canvas.getAllByText("Optional")).toHaveLength(2);
+    await expect(canvas.queryByText("Not started")).toBeNull();
+    await expect(weekSummary(optionalWeek, true)).toBe("Everything here is optional.");
+    await expect(weekSummary({ ...optionalWeek, items: [...optionalWeek.items, ...meta.args.week.items] }, true)).toMatch(/2 of 4 turned in or excused/);
   },
 };

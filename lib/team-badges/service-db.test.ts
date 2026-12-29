@@ -140,6 +140,30 @@ it("gives a team without a project its homework badges, and no roles", async () 
   expect(await pickRole(db, { actorId: ids.Ana!, teamId: owls!, sprint: 1, role: "TPM", member: null, seen: null }, now)).toMatchObject({ ok: false, status: 404 });
 });
 
+it("counts an Interview Prep Task only for a team without a project", async () => {
+  const task = await db.homeworkItem.create({ data: { cohortId: cohortId!, semesterId: `${COHORT}:spring`, track: "WEB_DEV", week: 1, position: 90, slug: "task", kind: "REPO", interviewPrep: true, sheetHeading: "task", versions: { create: { number: 1, title: "task", prompt: "Say it", contentHash: "task", publishedAt: day("2093-03-01") } } }, include: { versions: true } });
+  try {
+    await turnIn("Ana", 1);
+    await turnIn("Bo", 1);
+    await db.team.update({ where: { id: owls! }, data: { noProject: true } });
+    await board();
+    expect(await badges(owls!)).toEqual([]);
+    // With a project, not doing it takes nothing away.
+    await db.team.update({ where: { id: owls! }, data: { noProject: false } });
+    await board();
+    expect(await badges(owls!)).toEqual(["HOMEWORK 1"]);
+    await db.teamBadge.deleteMany({ where: { teamId: owls! } });
+    // And doing it gives nothing for homework that's missing.
+    await db.submission.deleteMany({ where: { userId: ids.Bo!, itemId: { not: task.id } } });
+    await db.submission.create({ data: { userId: ids.Bo!, itemId: task.id, versionId: task.versions[0]!.id, status: "SUBMITTED", submittedAt: day("2093-03-12") } });
+    await board();
+    expect(await badges(owls!)).toEqual([]);
+  } finally {
+    await db.submission.deleteMany({ where: { itemId: task.id } });
+    await db.homeworkItem.delete({ where: { id: task.id } });
+  }
+});
+
 it("tells teammates only who is done with this week", async () => {
   await db.excuseRequest.create({ data: { itemId: items[1]!.id, userId: ids.Bo!, reason: "A private reason", status: "APPROVED" } });
   expect(await doneBy("Ana")).toEqual({ Ana: false, Bo: true });

@@ -9,8 +9,10 @@ import { canReadSubmission, loadHomeworkViewer, placeToRead, reviewSections, typ
 import { openTo, progressOf, type Progress } from "./fellow";
 import { loadOut } from "./out";
 import type { HomeworkKindName } from "./problem-files";
+import { whatCounts } from "./required";
 import { hasItem } from "./share-state";
 import { dueOf } from "./weeks";
+import { withoutProject } from "./without-project";
 
 export type FeedState = Progress | "not-excused";
 export type FeedItem = {
@@ -28,7 +30,7 @@ export type FeedItem = {
   /** On an answer that was picked to share in class: the note the fellow has with it. */
   shared: { note: string } | null;
 };
-export type HomeworkFeed = { /** Whether it's the reader's own. */ own: boolean; /** Assigned and not turned in, the first one due first. */ todo: FeedItem[]; /** Turned in or asked about, newest first. */ items: FeedItem[]; /** They were dropped, so nothing is left to do and nothing can change. */ dropped?: boolean };
+export type HomeworkFeed = { /** Whether it's the reader's own. */ own: boolean; /** Assigned and not turned in, the first one due first. */ todo: FeedItem[]; /** Turned in or asked about, newest first. */ items: FeedItem[]; /** An Interview Prep Task they may do and didn't turn in. It isn't something they still have to do. */ optional?: FeedItem[]; /** They were dropped, so nothing is left to do and nothing can change. */ dropped?: boolean };
 
 const EXCUSE = { ASKED: "excuse-asked", APPROVED: "excused", DECLINED: "not-excused" } as const;
 
@@ -75,6 +77,7 @@ export async function loadHomeworkFeed(db: Db, viewer: HomeworkViewer, fellowId:
         week: true,
         kind: true,
         quiz: true,
+        interviewPrep: true,
         closings: { select: { sectionId: true, closedAt: true } },
         projectDates: { select: { sectionId: true, votesDueAt: true } },
         sectionId: true,
@@ -87,25 +90,26 @@ export async function loadHomeworkFeed(db: Db, viewer: HomeworkViewer, fellowId:
   // Whoever looks after this fellow sees that there's nothing yet. For anyone else there's no feed.
   if (rows.length === 0 && !mayRead(null)) return null;
 
-  const [classes, open, sections] = await Promise.all([
+  const [classes, open, sections, without] = await Promise.all([
     db.classSession.findMany({ where: { section: { semesterId } }, select: { sectionId: true, week: true, startsAt: true } }),
     db.homeworkItem.findMany({ where: { AND: [openTo(place, fellowId, out), { id: { in: rows.map(({ id }) => id) } }] }, select: { id: true } }),
     own ? [] : reviewSections(db, viewer),
+    withoutProject(db, place, [fellowId]),
   ]);
   const opens = new Set(place.dropped ? [] : open.map(({ id }) => id));
 
-  const todo: FeedItem[] = [];
+  const [todo, optional]: FeedItem[][] = [[], []];
   // From the last one, so of two at the same moment the later homework is first.
   const items = [...rows].reverse().flatMap((item): FeedItem[] => {
     const submission = item.submissions[0];
     const excuse = item.excuses[0];
     // Homework for one section goes by that section's dates, and stays in its grid after they move.
     const itsSection = item.sectionId ?? sectionId;
-    const dueIn = () => dueOf({ ...item, closings: item.closings.filter((closing) => closing.sectionId === itsSection), projectDates: item.projectDates.filter((dates) => dates.sectionId === itsSection) }, classes.filter((date) => date.sectionId === itsSection));
+    const counts = () => whatCounts({ ...item, due: dueOf({ ...item, closings: item.closings.filter((closing) => closing.sectionId === itsSection), projectDates: item.projectDates.filter((dates) => dates.sectionId === itsSection) }, classes.filter((date) => date.sectionId === itsSection)) }, without.get(fellowId) ?? null);
     const about = { itemId: item.id, week: item.week, title: submission?.version.title ?? out.get(item.id)?.newest.title ?? "Homework", kind: item.kind };
     const page = own && opens.has(item.id) ? `/homework/week/${item.week}/${item.slug}` : null;
     if (submission?.status === "SUBMITTED" && submission.submittedAt) {
-      const due = dueIn();
+      const { due } = counts();
       const late = progressOf({ submission, excuse, due, now }) === "turned-in-late";
       // Someone who doesn't have this homework anymore doesn't see the flag on it either.
       const shared = !place.dropped && submission.shareFlag && hasItem(item.sectionId, [{ id: sectionId }]) ? { note: submission.shareFlag.note } : null;
@@ -116,16 +120,16 @@ export async function loadHomeworkFeed(db: Db, viewer: HomeworkViewer, fellowId:
     if (!own && !section) return [];
     const href = section ? `/homework/review?section=${encodeURIComponent(section.slug)}&week=${item.week}` : page;
     if (!excuse) {
-      const due = dueIn();
+      const { due, ...is } = counts();
       const state = progressOf({ submission, excuse, due, now });
       // A quiz they missed isn't something to do anymore.
       if (item.quiz && due) return [];
-      todo.unshift({ ...about, state, startedLate: state === "past-due" && submission !== undefined, at: due, href, shared: null });
+      (is.optional ? optional : todo).unshift({ ...about, state, startedLate: state === "past-due" && submission !== undefined, at: due, href, shared: null });
       return [];
     }
     return [{ ...about, state: EXCUSE[excuse.status], at: excuse.decidedAt ?? excuse.askedAt, href, shared: null }];
   });
   const time = ({ at }: FeedItem, none: number) => at?.getTime() ?? none;
   // Both sorts keep the order from above for two at the same moment.
-  return { ...(place.dropped ? { dropped: true } : {}), own, todo: todo.sort((a, b) => time(a, Number.MAX_SAFE_INTEGER) - time(b, Number.MAX_SAFE_INTEGER)), items: items.sort((a, b) => time(b, 0) - time(a, 0)) };
+  return { ...(place.dropped ? { dropped: true } : {}), ...(optional.length > 0 ? { optional } : {}), own, todo: todo.sort((a, b) => time(a, Number.MAX_SAFE_INTEGER) - time(b, Number.MAX_SAFE_INTEGER)), items: items.sort((a, b) => time(b, 0) - time(a, 0)) };
 }

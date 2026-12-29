@@ -70,7 +70,7 @@ export default async function HomeworkSubmissionPage({ params, searchParams }: {
           <ArrowLeft className="size-4" aria-hidden="true" /> {back.text}
         </Link>
       )}
-      <PageHeader title={work.fellow} description={`${work.title}. ${when}${work.due ? ` ${work.quiz ? "The quiz closed" : "It was due"} ${formatClassTime(work.due)}.` : ""}`} actions={<ProgressBadge progress={work.progress} />} />
+      <PageHeader title={work.fellow} description={`${work.title}. ${when}${work.optional ? " It's optional for them." : ""}${work.due ? ` ${work.quiz ? "The quiz closed" : "It was due"} ${formatClassTime(work.due)}.` : ""}`} actions={<ProgressBadge progress={work.progress} />} />
       <div className="grid gap-8 lg:grid-cols-[2fr_3fr]">
         <div className="grid min-w-0 content-start gap-6">
           <ProblemText>{work.prompt}</ProblemText>

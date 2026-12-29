@@ -618,7 +618,7 @@ export const WeeklyEntryClosed: Story = {
   },
 };
 
-/** A small task: the work is in a repo, and only its link is turned in. */
+/** An Interview Prep Task: the work is in a repo, and only its link is turned in. */
 export const PullLink: Story = {
   args: { hints: null, repo: true },
   play: async ({ canvasElement }) => {
@@ -630,6 +630,16 @@ export const PullLink: Story = {
     await userEvent.type(link, "https://github.com/example/notes/pull/1");
     await expect(link).toHaveAccessibleDescription(/Check that your TA can open it/);
     await waitFor(() => expect(send).toHaveBeenLastCalledWith(expect.objectContaining({ body: "https://github.com/example/notes/pull/1" })), { timeout: 4000 });
+  },
+};
+
+/** For someone with a project: no due date, and nothing to be excused from. */
+export const OptionalTask: Story = {
+  args: { hints: null, repo: true, turnIn: { turnedIn: null, due: null, pastDue: false, tick: false, excuse: null, optional: true } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText(/This one is optional/)).toBeVisible();
+    await expect(canvas.queryByRole("button", { name: "Ask to be excused" })).toBeNull();
   },
 };
 

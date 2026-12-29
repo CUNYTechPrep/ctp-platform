@@ -54,7 +54,7 @@ export type ParsedProblem = {
   opensAfter: string | null;
   /** For a PITCH item, the slug of the writing that a new pitch starts with. */
   startsFrom: string | null;
-  /** Only fellows on interview prep get it. */
+  /** Everyone sees it, and it's only required on a team without a project (required.ts). */
   interviewPrep: boolean;
   /** What fellows can draw their answer with. */
   diagrams: DiagramPiecesName;
@@ -129,7 +129,7 @@ const settingsSchema = z
     opensAfter: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, "Write the name of Part 1's folder without its number, like tidy-notes.").optional(),
     /** For project pitches: the name of the folder, without its number, where they wrote about their idea. */
     startsFrom: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, "Write the name of the folder without its number, like your-idea.").optional(),
-    /** Only fellows on interview prep get it. */
+    /** Everyone sees it, and it's only required on a team without a project. */
     interviewPrep: yesNo.default(false),
     /** A set of questions for in class. */
     quiz: yesNo.default(false),
@@ -306,7 +306,7 @@ function parseJson<T>(name: string, text: string, schema: z.ZodType<T>, errors: 
 /** Default column heading: "W1 Problem 1: The longest name on the list". */
 function defaultSheetHeading(kind: HomeworkKindName, week: number, position: number, title: string, quiz: boolean): string {
   if (kind === "ENTRY") return `W${week} Self-advocacy`;
-  if (kind === "REPO") return `W${week} Small task: ${title}`;
+  if (kind === "REPO") return `W${week} Interview Prep Task: ${title}`;
   if (kind === "QUESTIONS") return `W${week} ${quiz ? "Quiz" : "Questions"}: ${title}`;
   if (kind === "PITCH") return `W${week} Project pitch or vote`;
   return `W${week} ${kind === "CODE" ? `Problem ${position}` : "Exercise"}: ${title}`;

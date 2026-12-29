@@ -18,6 +18,8 @@ export type TurnInView = {
   tick: boolean;
   /** Their request to be excused, if they made one. */
   excuse: Excuse | null;
+  /** They don't have to do it, so there's nothing to be excused from. */
+  optional?: boolean;
   /** It has no due date. An instructor closes it. */
   quiz?: boolean;
 };
@@ -29,7 +31,7 @@ export function TurnInBox({ view, onTurnIn, onAskExcuse }: { view: TurnInView; o
   const [confirming, setConfirming] = useState(false);
   const [sending, setSending] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  const { turnedIn, due, pastDue, tick, excuse, quiz = false } = view;
+  const { turnedIn, due, pastDue, tick, excuse, quiz = false, optional = false } = view;
 
   const excused = excuse?.status === "APPROVED";
 
@@ -56,7 +58,7 @@ export function TurnInBox({ view, onTurnIn, onAskExcuse }: { view: TurnInView; o
         <Button className="w-fit" disabled={sending} onClick={pastDue && !tick ? () => setConfirming(true) : send}>
           {sending ? "Turning in…" : tick ? "I did this" : "Turn in"}
         </Button>
-        <p className="text-sm text-muted-foreground">{pastDue ? (excused ? "It won't be marked late, because you're excused." : "It's past due, so it'll be marked late.") : tick || !due ? "" : `You can keep changing it until ${due}.`}</p>
+        <p className="text-sm text-muted-foreground">{pastDue ? (excused ? "It won't be marked late, because you're excused." : "It's past due, so it'll be marked late.") : optional ? "This one is optional. It has no due date, and it's never late." : tick || !due ? "" : `You can keep changing it until ${due}.`}</p>
         {problem && (
           <p role="alert" className="text-sm text-destructive">
             {problem}
@@ -79,7 +81,7 @@ export function TurnInBox({ view, onTurnIn, onAskExcuse }: { view: TurnInView; o
           </DialogContent>
         </Dialog>
       </div>
-      <ExcuseBox excuse={excuse} onAsk={onAskExcuse} />
+      {(!optional || excuse?.status === "ASKED") && <ExcuseBox excuse={excuse} onAsk={onAskExcuse} />}
     </div>
   );
 }

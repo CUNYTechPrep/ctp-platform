@@ -38,6 +38,11 @@ describe("a semester", () => {
     expect(semesterInWords([])).toBe("Nothing is turned in or due yet.");
   });
 
+  it("leaves out what's optional", () => {
+    const [one] = toWeekCounts([{ ...week(1, ["turned-in"], "turned-in"), items: [...week(1, ["turned-in"], "turned-in").items, { slug: "o", title: "O", kind: "REPO", quiz: false, progress: "not-started", shared: false, interviewPrep: true, optional: true }] }], [], now);
+    expect(cellInWords(one!.homework!)).toBe("1 of 1");
+  });
+
   it("pauses at a late week, and doesn't start again from zero", () => {
     expect(soFar(weeks, "homework")).toBe("2 weeks on time");
     expect(soFar(weeks, "entry")).toBe("3 weeks in a row");
