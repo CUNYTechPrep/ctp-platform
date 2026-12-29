@@ -54,3 +54,24 @@ export function SolutionBox({ solution, language }: { solution: Solution | null;
     </details>
   );
 }
+
+/** The solution of one question, closed at first like the one above. */
+export function SolutionCode({ code, summary }: { code: Partial<Record<"typescript" | "python", string>>; summary: string }) {
+  return (
+    <details className="min-w-0 rounded-lg border border-border bg-card p-4">
+      <summary className="cursor-pointer font-semibold">{summary}</summary>
+      <div className="mt-3 grid min-w-0 gap-3">
+        <p className="text-sm text-muted-foreground">For TAs and instructors. Fellows never see this.</p>
+        {LANGUAGES.flatMap(([id, name]) =>
+          code[id] === undefined
+            ? []
+            : [
+                <pre key={id} className="overflow-x-auto rounded-lg border border-border bg-muted p-4 text-sm" tabIndex={0} role="region" aria-label={`${summary} in ${name}`}>
+                  <code className="font-mono">{code[id]}</code>
+                </pre>,
+              ],
+        )}
+      </div>
+    </details>
+  );
+}

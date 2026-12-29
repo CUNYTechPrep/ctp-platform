@@ -5,16 +5,16 @@ import { SectionGrid } from "@/components/homework/section-grid";
 import type { GridCell, SectionGrid as Grid } from "@/lib/homework/review";
 
 const due = new Date("2027-02-05T20:00:00Z");
-const cell = (progress: GridCell["progress"], id: string | null = null): GridCell => ({ progress, submissionId: id, submittedAt: null, noOneHelped: false, flagged: false });
+const cell = (progress: GridCell["progress"], id: string | null = null): GridCell => ({ progress, submissionId: id, submittedAt: null, score: null, noOneHelped: false, flagged: false });
 
 const grid: Grid = {
   section: { id: "s", name: "Friday 3:00 PM", slug: "friday", cohortId: "c", semesterId: "c", track: "WEB_DEV", mayAnswer: true },
   weeks: [1],
   columns: [
-    { itemId: "a", slug: "item-a", week: 1, title: "The longest name on the list", interviewPrep: false, sheetHeading: "W1 Problem 1: longest name", due },
-    { itemId: "b", slug: "item-b", week: 1, title: "Which plants are thirsty?", interviewPrep: false, sheetHeading: "W1 Problem 2: thirsty plants", due },
-    { itemId: "c", slug: "item-c", week: 1, title: "Holding a library book", interviewPrep: false, sheetHeading: "W1 Exercise: library holds", due },
-    { itemId: "d", slug: "item-d", week: 1, title: "Self-advocacy, week 1", interviewPrep: false, sheetHeading: "W1 Self-advocacy", due },
+    { itemId: "a", slug: "item-a", week: 1, quiz: false, title: "The longest name on the list", interviewPrep: false, sheetHeading: "W1 Problem 1: longest name", due },
+    { itemId: "b", slug: "item-b", week: 1, quiz: false, title: "Which plants are thirsty?", interviewPrep: false, sheetHeading: "W1 Problem 2: thirsty plants", due },
+    { itemId: "c", slug: "item-c", week: 1, quiz: false, title: "Holding a library book", interviewPrep: false, sheetHeading: "W1 Exercise: library holds", due },
+    { itemId: "d", slug: "item-d", week: 1, quiz: false, title: "Self-advocacy, week 1", interviewPrep: false, sheetHeading: "W1 Self-advocacy", due },
   ],
   rows: [
     { memberId: "1", name: "Maya Okafor", signedIn: true, left: false, settled: 3, open: 4, pastDue: 0, cells: [{ ...cell("turned-in", "1a"), flagged: true }, cell("turned-in-late", "1b"), cell("started", "1c"), { ...cell("turned-in", "1d"), noOneHelped: true }] },
@@ -74,8 +74,8 @@ export const TwoParts: StoryObj<typeof meta> = {
       ...grid,
       weeks: [1, 2],
       columns: [
-        { itemId: "p1", slug: "item-p1", week: 1, title: "Notes that go missing", interviewPrep: true, sheetHeading: "W1 Small task: Notes that go missing", due },
-        { itemId: "p2", slug: "item-p2", week: 2, title: "Two notebooks", interviewPrep: true, sheetHeading: "W2 Small task: Two notebooks", due },
+        { itemId: "p1", slug: "item-p1", week: 1, quiz: false, title: "Notes that go missing", interviewPrep: true, sheetHeading: "W1 Small task: Notes that go missing", due },
+        { itemId: "p2", slug: "item-p2", week: 2, title: "Two notebooks", quiz: false, interviewPrep: true, sheetHeading: "W2 Small task: Two notebooks", due },
       ],
       rows: [
         { memberId: "0", name: "Ana Reyes", signedIn: true, left: false, settled: 0, open: 0, pastDue: 0, cells: [cell(null), cell(null)] },

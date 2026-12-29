@@ -113,10 +113,16 @@ export function suggestedAt(suggestion: string, turns: PickedTurn[]): number[] {
     return who && said ? [{ who, said: words(said) }] : [];
   });
   const found: number[] = [];
+  /** Where the part before this one ends in its turn. */
+  let end = 0;
   for (const { who, said } of parts) {
-    const at = turns.findIndex((turn, index) => index > (found.at(-1) ?? -1) && (turn.who === "Session" || (turn.who === "You") === (who === "You")) && words(turn.text).includes(said));
+    const last = found.at(-1) ?? -1;
+    // Text that doesn't say who said what can have more than one part in it. A turn of someone has one.
+    const from = (turn: PickedTurn, index: number) => (index > last ? 0 : index === last && turn.who === "Session" ? end : Infinity);
+    const at = turns.findIndex((turn, index) => (turn.who === "Session" || (turn.who === "You") === (who === "You")) && words(turn.text).includes(said, from(turn, index)));
     if (at < 0) return [];
-    found.push(at);
+    end = words(turns[at]!.text).indexOf(said, from(turns[at]!, at)) + said.length;
+    if (at !== last) found.push(at);
   }
   return found;
 }

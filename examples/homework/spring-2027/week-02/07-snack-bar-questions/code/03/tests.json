@@ -1,0 +1,9 @@
+{
+  "function": { "typescript": "orderTotal", "python": "order_total" },
+  "params": ["prices"],
+  "tests": [
+    { "name": "two snacks", "input": { "prices": [2, 3] }, "expected": 5 },
+    { "name": "one snack", "input": { "prices": [4] }, "expected": 4 },
+    { "name": "an empty order", "input": { "prices": [] }, "expected": 0 }
+  ]
+}

@@ -8,16 +8,17 @@ import { lockCohort, LONG_WRITE } from "./long-write";
 import type { TrackName } from "../permissions";
 import { loadOutPerSection } from "./out";
 import type { ParsedProblem } from "./problem-files";
+import { saveKey } from "./question-keys";
 import { saveSolution } from "./solutions";
 import { writeAudit } from "../admin/write-audit";
 
-export type ImportedProblem = { versionId: string; slug: string; week: number; title: string; version: number; /** "solution" is a problem that stayed the same, with another solution. */ change: "new" | "changed" | "solution" | "unchanged" };
+export type ImportedProblem = { versionId: string; slug: string; week: number; title: string; version: number; /** "solution" is a problem that stayed the same, with another solution or other right answers. */ change: "new" | "changed" | "solution" | "unchanged" };
 export type ImportResult = { ok: true; problems: ImportedProblem[] } | { ok: false; errors: string[] };
 
-/** The same problem always gives the same hash, whatever order its files arrived in. Its solution isn't in it: fellows never see that. */
-export function contentHash({ semesterSlug, sectionSlug, opensAfter, interviewPrep, track, solution: _solution, ...problem }: ParsedProblem): string {
+/** The same problem always gives the same hash, whatever order its files arrived in. Its solution and the key of its questions aren't in it: they can be corrected without a new version. */
+export function contentHash({ semesterSlug, sectionSlug, opensAfter, interviewPrep, track, solution: _solution, quiz, questionSet, ...problem }: ParsedProblem): string {
   // These came later and most problems have none of them, so those keep the hash they were saved with.
-  const parts = [...(opensAfter || interviewPrep ? [{ opensAfter, interviewPrep }] : []), ...(track === "WEB_DEV" ? [] : [{ track }])];
+  const parts = [...(opensAfter || interviewPrep ? [{ opensAfter, interviewPrep }] : []), ...(track === "WEB_DEV" ? [] : [{ track }]), ...(questionSet ? [{ quiz, questions: questionSet.questions }] : [])];
   return createHash("sha256").update(JSON.stringify([semesterSlug, sectionSlug, problem, ...parts])).digest("hex");
 }
 
@@ -70,13 +71,14 @@ export async function importProblems(db: Db, problems: ParsedProblem[], now = ne
         });
         // Out in one section is enough: from then on it has to stay the same homework for everyone.
         const published = existing !== null && (existing.versions.some(({ publishedAt }) => publishedAt !== null) || (await loadOutPerSection(tx, existing.id, now)).some(({ out }) => out !== null));
-        if (existing && published && (existing.week !== problem.week || existing.position !== problem.position || existing.kind !== problem.kind || existing.diagrams !== problem.diagrams || existing.sectionId !== sectionId || existing.track !== track || existing.interviewPrep !== problem.interviewPrep || (existing.opensAfter?.slug ?? null) !== problem.opensAfter)) {
-          throw new ImportRefused(`${problem.slug} is already out in week ${existing.week}, position ${existing.position}. An import can change its text, but not its place, kind, section, track, what it's drawn with, what it opens after or who gets it.`);
+        if (existing && published && (existing.week !== problem.week || existing.position !== problem.position || existing.kind !== problem.kind || existing.diagrams !== problem.diagrams || existing.sectionId !== sectionId || existing.track !== track || existing.quiz !== problem.quiz || existing.interviewPrep !== problem.interviewPrep || (existing.opensAfter?.slug ?? null) !== problem.opensAfter)) {
+          throw new ImportRefused(`${problem.slug} is already out in week ${existing.week}, position ${existing.position}. An import can change its text, but not its place, kind, section, track, what it's drawn with, what it opens after, whether it's a quiz or who gets it.`);
         }
         const latest = existing?.versions[0];
         if (latest?.contentHash === hash) {
           // The newest version gets the solution as it is now, also when it was imported before there were any.
-          const changed = await saveSolution(tx, latest.id, problem.solution);
+          const solved = await saveSolution(tx, latest.id, problem.solution);
+          const changed = (await saveKey(tx, latest.id, problem.questionSet?.key ?? null)) || solved;
           if (changed) await writeAudit(tx, { action: "homework.solution_imported", targetType: "homework_item", targetId: existing!.id, metadata: { version: latest.number } });
           out.push({ versionId: latest.id, slug: problem.slug, week: problem.week, title: problem.title, version: latest.number, change: changed ? "solution" : "unchanged" });
           continue;
@@ -84,7 +86,7 @@ export async function importProblems(db: Db, problems: ParsedProblem[], now = ne
 
         const settings = { diagrams: problem.diagrams, hintsOn: problem.hintsOn, interviewerOn: problem.interview !== null };
         // What fellows see now changes when an instructor publishes, and not before.
-        const place = { week: problem.week, position: problem.position, kind: problem.kind, sectionId, track, sheetHeading: problem.sheetHeading, interviewPrep: problem.interviewPrep, ...(published ? {} : settings) };
+        const place = { week: problem.week, position: problem.position, kind: problem.kind, sectionId, track, sheetHeading: problem.sheetHeading, interviewPrep: problem.interviewPrep, quiz: problem.quiz, ...(published ? {} : settings) };
         const item = existing
           ? await tx.homeworkItem.update({ where: { id: existing.id }, data: place })
           : await tx.homeworkItem.create({ data: { cohortId: semester.cohortId, semesterId: semester.id, slug: problem.slug, ...place } });
@@ -100,6 +102,7 @@ export async function importProblems(db: Db, problems: ParsedProblem[], now = ne
             prompt: problem.prompt,
             appMap: problem.appMap ?? undefined,
             testParams: problem.testParams,
+            questions: problem.questionSet?.questions,
             contentHash: hash,
             starters: problem.starters
               ? {
@@ -115,6 +118,7 @@ export async function importProblems(db: Db, problems: ParsedProblem[], now = ne
           },
         });
         await saveSolution(tx, version.id, problem.solution);
+        await saveKey(tx, version.id, problem.questionSet?.key ?? null);
         await writeAudit(tx, { action: "homework.imported", targetType: "homework_item", targetId: item.id, metadata: { version: number } });
         out.push({ versionId: version.id, slug: problem.slug, week: problem.week, title: problem.title, version: number, change: existing ? "changed" : "new" });
       }

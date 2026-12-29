@@ -10,10 +10,11 @@ import { writeAudit } from "../admin/write-audit";
  * "newer-draft" means that nothing is out yet and a later import may have changed
  * who gets it or what it opens after, so this isn't what the instructor looked at.
  * "opens-after" means that Part 1 isn't out there, so nobody could open this one yet.
+ * "pick-sections" and "quiz-closed" are for a quiz: it opens section by section, and only once in each.
  * "drawn-differently" means that fellows may already have answers this one can't show.
  */
-export async function publishVersion(db: Db, versionId: string, actorId: string | null, { sectionIds, now = new Date() }: { /** All of them when it's left out. */ sectionIds?: string[]; now?: Date } = {}): Promise<"published" | "already" | "newer" | "newer-draft" | "drawn-differently" | "opens-after" | "missing"> {
-  const version = await db.homeworkVersion.findUnique({ where: { id: versionId }, select: { itemId: true, number: true, diagrams: true, hintsOn: true, interviewerOn: true, item: { select: { cohortId: true } } } });
+export async function publishVersion(db: Db, versionId: string, actorId: string | null, { sectionIds, now = new Date() }: { /** All of them when it's left out. */ sectionIds?: string[]; now?: Date } = {}): Promise<"published" | "already" | "newer" | "newer-draft" | "drawn-differently" | "opens-after" | "pick-sections" | "quiz-closed" | "missing"> {
+  const version = await db.homeworkVersion.findUnique({ where: { id: versionId }, select: { itemId: true, number: true, diagrams: true, hintsOn: true, interviewerOn: true, item: { select: { cohortId: true, quiz: true } } } });
   if (!version) return "missing";
   const { itemId, number } = version;
   return db.$transaction(async (tx) => {
@@ -25,7 +26,11 @@ export async function publishVersion(db: Db, versionId: string, actorId: string 
     ]);
     const sections = sectionIds ? everywhere.filter(({ sectionId }) => sectionIds.includes(sectionId)) : everywhere;
     if (sectionIds && (sections.length === 0 || sections.length !== new Set(sectionIds).size)) return "missing";
-    const forAll = sections.length === everywhere.length;
+    // A quiz opens in the sections someone picked, and never in one that's added later.
+    const { quiz } = version.item;
+    if (quiz && !sectionIds) return "pick-sections";
+    if (quiz && (await tx.quizClosing.count({ where: { itemId, sectionId: { in: sections.map(({ sectionId }) => sectionId) } } })) > 0) return "quiz-closed";
+    const forAll = !quiz && sections.length === everywhere.length;
     /** Every version that's out anywhere. */
     const out = versions.filter(({ id, publishedAt }) => publishedAt !== null || everywhere.some((section) => section.out?.versionIds.includes(id)));
     if (forAll ? versions.some(({ id, publishedAt }) => id === versionId && publishedAt !== null) : sections.every((section) => section.out?.versionIds.includes(versionId))) return "already";

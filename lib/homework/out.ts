@@ -21,7 +21,9 @@ export type DateSet = { week: number | null; itemId: string | null; goesOutAt: D
 export type Plan = { at: Date | null; held: boolean; by: "class" | "week" | "item" };
 
 /** When an item goes out by itself in a section. One set for the item counts more than one for its week. */
-export function planOf({ id, week }: { id?: string; week: number }, set: DateSet[], classes: ClassDate[]): Plan {
+export function planOf({ id, week, quiz = false }: { id?: string; week: number; quiz?: boolean }, set: DateSet[], classes: ClassDate[]): Plan {
+  // Only an instructor opens a quiz, by publishing it in a section. Nothing they set for its week counts.
+  if (quiz) return { at: null, held: true, by: "item" };
   const own = set.find(({ itemId }) => itemId !== null && itemId === id);
   const picked = own ?? set.find((one) => one.week === week);
   if (picked) return { at: picked.goesOutAt, held: picked.goesOutAt === null, by: own ? "item" : "week" };
@@ -47,7 +49,7 @@ export type OutItem = { itemId: string; newest: OutVersion; /** Every version th
 const DATE_SET = { week: true, itemId: true, goesOutAt: true } as const;
 export const itemsOf = ({ semesterId, track, sectionId }: Pick<HomeworkPlace, "semesterId" | "track" | "sectionId">) => ({ semesterId, track, OR: [{ sectionId: null }, { sectionId }] }) satisfies Prisma.HomeworkItemWhereInput;
 
-export type SectionItem = { itemId: string; week: number; plan: Plan; versions: (OutVersion & { createdAt: Date })[]; out: OutItem | null };
+export type SectionItem = { itemId: string; week: number; quiz: boolean; plan: Plan; versions: (OutVersion & { createdAt: Date })[]; out: OutItem | null };
 
 /** Every item a section has, with what's out of it and when the rest goes out. Drafts are in here, so it's for instructors and this folder only. */
 export async function loadSectionItems(db: Pick<Db, "homeworkItem" | "homeworkDate" | "classSession">, place: { semesterId: string; track: TrackName; sectionId: string }, now: Date, only: Prisma.HomeworkItemWhereInput = {}): Promise<SectionItem[]> {
@@ -56,17 +58,17 @@ export async function loadSectionItems(db: Pick<Db, "homeworkItem" | "homeworkDa
     db.homeworkItem.findMany({
       where: { AND: [itemsOf(place), only] },
       orderBy: [{ week: "asc" }, { position: "asc" }],
-      select: { id: true, week: true, versions: { orderBy: { number: "desc" }, select: { id: true, number: true, title: true, hintsOn: true, interviewerOn: true, diagrams: true, createdAt: true, publishedAt: true, publications: { where: { sectionId }, select: { publishedAt: true } } } } },
+      select: { id: true, week: true, quiz: true, versions: { orderBy: { number: "desc" }, select: { id: true, number: true, title: true, hintsOn: true, interviewerOn: true, diagrams: true, createdAt: true, publishedAt: true, publications: { where: { sectionId }, select: { publishedAt: true } } } } },
     }),
     db.homeworkDate.findMany({ where: { sectionId }, select: DATE_SET }),
     db.classSession.findMany({ where: { sectionId }, select: { week: true, startsAt: true } }),
   ]);
-  return items.map(({ id, week, versions }) => {
-    const plan = planOf({ id, week }, set, classes);
+  return items.map(({ id, week, quiz, versions }) => {
+    const plan = planOf({ id, week, quiz }, set, classes);
     const { ids, byItself, since } = versionsOut(versions.map(({ publishedAt, publications, ...version }) => ({ ...version, published: [...(publishedAt ? [publishedAt] : []), ...publications.map((row) => row.publishedAt)] })), plan, now);
     const texts = versions.map(({ publishedAt: _all, publications: _here, ...version }) => version);
     const newest = texts.find((version) => version.id === ids[0]);
-    return { itemId: id, week, plan, versions: texts, out: newest && since ? { itemId: id, newest, versionIds: ids, byItself, since, plan } : null };
+    return { itemId: id, week, quiz, plan, versions: texts, out: newest && since ? { itemId: id, newest, versionIds: ids, byItself, since, plan } : null };
   });
 }
 

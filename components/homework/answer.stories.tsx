@@ -343,6 +343,7 @@ const before: Claims = {
 };
 const OLD_LINK = `https://gist.github.com/maya/${"a1b2c3d4".repeat(4)}`;
 const SAMIRA = "5b0c6f0e-3d1a-4c57-9a52-0f6a2d7e8b11";
+const OTHER_SAMIRA = "8d2f4c1a-6b7e-4f30-8a19-2c5d7e9f0b43";
 const helpers = [{ name: "Priya Shah", section: "Friday" }, { name: "Sam Ortiz", section: "Friday" }, { name: "Samira Rivera", section: "Tuesday", to: SAMIRA }, { name: "Theo Park", section: "Tuesday" }];
 const entry = { claims: NO_CLAIMS, helpers, before: [{ submissionId: "e1", week: 2, claims: before }] };
 
@@ -559,6 +560,29 @@ export const WeeklyEntryNoOneHelped: Story = {
     await userEvent.click(help.getByRole("option", { name: /Theo Park/ }));
     await expect(help.getByLabelText("What they helped you with")).toHaveValue("reading the logs");
     await userEvent.click(who);
+  },
+};
+
+/** A name they type doesn't go to anyone, also when it's exactly a fellow's. Two with the same words are told apart by who was picked. */
+export const WeeklyEntryTypedOrPicked: Story = {
+  tags: ["!design-system"],
+  args: { hints: null, entry: { claims: { ...before, kudos: NO_CLAIMS.kudos }, helpers: [...helpers, { name: "Samira Rivera", section: "Friday", to: OTHER_SAMIRA }], before: [] } },
+  play: async ({ canvasElement }) => {
+    const help = within(within(canvasElement).getByRole("group", { name: "Who helped you this week, and how?" }));
+    const who = help.getByRole("combobox", { name: "Who helped you" });
+    const saved = (kudo: object) => waitFor(() => expect(send).toHaveBeenLastCalledWith(expect.objectContaining({ claims: expect.objectContaining({ kudos: { noOne: false, people: [{ helpedWith: "", now: "", ...kudo }] } }) })), { timeout: 3_000 });
+    await userEvent.type(who, "Samira Rivera");
+    await userEvent.keyboard("{Escape}");
+    await expect(help.queryByText(/can read this/)).toBeNull();
+    await saved({ who: "Samira Rivera" });
+    await userEvent.clear(who);
+    await userEvent.click(help.getByRole("option", { name: /Samira Rivera ?Friday/ }));
+    await expect(help.getByText("Samira Rivera can read this on their own page once you turn it in.")).toBeVisible();
+    await saved({ who: "Samira Rivera", to: OTHER_SAMIRA });
+    // Changing the name takes it back.
+    await userEvent.type(who, "a");
+    await expect(help.queryByText(/can read this/)).toBeNull();
+    await saved({ who: "Samira Riveraa" });
   },
 };
 
@@ -888,5 +912,30 @@ export const LookingWithTheInterviewer: Story = {
     for (const name of [/^I'm stuck/, /^I'm done/, /^Turn in/]) await expect(canvas.queryByRole("button", { name })).toBeNull();
     await userEvent.type(canvas.getByLabelText("Your message"), "What if the list is empty?");
     await expect(canvas.getByRole("button", { name: "Send" })).toBeEnabled();
+  },
+};
+
+const quizQuestions = { questions: [{ type: "choice" as const, prompt: "Can two people have the same id?", options: ["Yes", "No"], several: false }], replies: {}, results: null, testsFolded: false };
+
+/** Each answer saves by itself, and the page says how many there are. */
+export const AQuiz: Story = {
+  args: { questions: quizQuestions, turnIn: { turnedIn: null, due: null, pastDue: false, tick: false, excuse: null, quiz: true } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText("0 of 1 answered.")).toBeVisible();
+    await userEvent.click(canvas.getByLabelText("No"));
+    await expect(canvas.getByText("All of them have an answer.")).toBeVisible();
+    await waitFor(() => expect(send).toHaveBeenCalledWith(expect.objectContaining({ replies: { "1": { picked: [1] } } })), { timeout: 5_000 });
+  },
+};
+
+/** The right answers wait for a click, because a TA may be sharing their screen. */
+export const AQuizForATa: Story = {
+  args: { mode: "look", questions: { ...quizQuestions, staffKey: [{ right: [1], solution: null, why: "An id is for one person." }] } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.queryByText("Right answer")).toBeNull();
+    await userEvent.click(canvas.getByRole("button", { name: "Show the right answers" }));
+    await expect(canvas.getByText("Right answer")).toBeVisible();
   },
 };

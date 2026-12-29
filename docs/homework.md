@@ -32,9 +32,9 @@ One folder for each problem: `<semester>/week-01/01-longest-name/`. The first pa
 | `staff/solution.md` | How it can be solved and what to look for, in markdown. For any kind, and it may be left out | yes, to the same table |
 
 Settings in `problem.md`: `title`, `week`, `position`, `kind` (`CODE`, `WRITING`,
-`TICK`, `ENTRY` or `REPO`). The rest are optional: `hints` (`true` unless you write `false`),
+`TICK`, `ENTRY`, `REPO` or `QUESTIONS`). The rest are optional: `hints` (`true` unless you write `false`),
 `interviewer` (`false` unless you write `true`), `diagrams` (`false`, `tables` for tables only, or `true` for every piece), `sheet`, the column heading in the backup sheet, `section`,
-when only one section has it, and `interviewPrep` and `opensAfter`, for [small tasks](#small-tasks-in-two-parts).
+when only one section has it, and `interviewPrep` and `opensAfter`, for [small tasks](#small-tasks-in-two-parts). [Question sets](#question-sets) also have `quiz`.
 
 A hint is 70 words at most, asks a question, has no code block and uses nothing
 from its `neverSay` list (`lib/homework/hint-rules.ts`). "hash map" on the list
@@ -505,6 +505,79 @@ Only this version of the app and later ones keep Part 2 closed. Going back to a 
 before it would show a published Part 2 to the whole section, so roll forward instead.
 
 Answers and hidden tests stay in the private repo. The import refuses files it doesn't know.
+
+## Question sets
+
+A set of questions, like interview questions or a quiz in class (`kind: QUESTIONS`). Each question is multiple choice, yes or no, or code. One set can mix them.
+
+### The files of a question set
+
+```
+<semester>/week-02/06-park-quiz/
+  problem.md            settings, and the text above the questions
+  questions.md          every question, in order
+  code/03/tests.json    only for a question with code, here question 3
+  code/03/starter.ts    and starter.py: one language or both
+  staff/code/03/solution.ts   and solution.py: one for each starter
+```
+
+`problem.md` has `kind: QUESTIONS`, and `quiz: true` when it's done in class. Leave `quiz` out for homework.
+
+`questions.md` looks like this:
+
+```markdown
+## Question 1
+
+What does a map look things up by?
+
+- [ ] The order they were added
+- [x] A key
+
+**Why:** A key goes straight to its value.
+
+## Question 2
+
+Can two people have the same id?
+
+**Answer:** no
+
+## Question 3
+
+Write a function that adds up the prices of an order.
+```
+
+- Number them 1, 2, 3, with nothing left out. 60 questions at most
+- **Multiple choice:** 2 to 8 options, with `[x]` on the right one. With more than one `[x]`, fellows are told to pick all of them. An option can go on in indented lines
+- **Yes or no:** `**Answer:** yes` or `**Answer:** no`
+- **Code:** only the text here. `tests.json` is the same as for a code problem, with at least three tests. Each language needs a starter, a solution and the name of its function in `tests.json`
+- `**Why:**` is optional, on any question, and comes last
+
+`pnpm homework:import <folder>` checks all of it and runs the solutions. `examples/homework/spring-2027/week-02` has a made-up quiz and a made-up mixed set. Real questions and answers stay in the private repo.
+
+### Opening and closing a quiz
+
+An instructor opens a quiz on its page under `/admin/homework`, one section at a time, and closes it there. No date and no class opens it. Until then fellows don't see it, not even its name.
+
+- While it's open, fellows can turn it in and keep changing it
+- Closing turns in what's saved. After that nothing can change, and it can't open again in that section
+- A fellow with nothing saved sees that it's closed, and no questions
+
+### Right answers and scores
+
+`lib/homework/question-keys.ts` is the one reader of the right answers. They're in a table of their own, not in the version that fellows load.
+
+| Who | What | When |
+| --- | --- | --- |
+| Fellow | How many they got right | It's turned in, and closed or past due |
+| Fellow | Which ones, the right answers and why | It's closed or past due in every section that has it |
+| TA, instructor | Everything, with the solutions of code | Always |
+
+- A several-answers question is right only with all of them and nothing else
+- Code isn't in the score, because the platform never runs it. Press **Run tests** next to someone's answer
+- Fellows never get the solution of a question with code, or why it works
+- The section grid shows the score. It's worked out each time and never saved, so a corrected answer counts at once
+- Changing only the right answers makes no new version
+- Nothing about a question set goes to an AI model: it has no hints, no interviewer, and can't be flagged to share
 
 ## Who sees what
 

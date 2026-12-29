@@ -497,8 +497,12 @@ async function seedHomework(): Promise<number> {
   if (Object.keys(broken).length > 0) throw new Error(`The solutions in ${folder} don't pass their tests:\n${JSON.stringify(broken, null, 2)}`);
   const result = await importProblems(db as unknown as Db, parsed.problems);
   if (!result.ok) throw new Error(result.errors.join("\n"));
+  const friday = await db.section.findFirstOrThrow({ where: { slug: "friday", semester: { slug: HOMEWORK_SEMESTER_SLUG } }, select: { id: true } });
+  const quizzes = new Set(parsed.problems.filter(({ quiz }) => quiz).map(({ slug }) => slug));
   for (const { versionId, slug } of result.problems) {
-    const published = await publishVersion(db as unknown as Db, versionId, null);
+    // A quiz is open in one section, so there's one to try and one to open. Whoever closed it by hand keeps it closed.
+    const published = await publishVersion(db as unknown as Db, versionId, null, quizzes.has(slug) ? { sectionIds: [friday.id] } : {});
+    if (published === "quiz-closed") continue;
     if (published === "opens-after") throw new Error(`${slug} opens after a problem that isn't published yet and isn't in ${folder}. Put that one in the folder too.`);
     if (published !== "published" && published !== "already") throw new Error(`${slug} couldn't be published: ${published}.`);
   }
