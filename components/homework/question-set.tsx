@@ -152,10 +152,9 @@ export function QuestionSet({ questions, replies, answerKey, readOnly, testsFold
 export function QuestionStatus({ questions, replies, results, closed }: Pick<QuestionsOnPage, "questions" | "replies" | "results"> & { closed: boolean }) {
   if (results)
     return (
-      <div role="status" className="grid gap-1 rounded-lg border border-border bg-card p-4">
-        <p className="font-semibold">{scoreInWords(results.score)}</p>
-        {!results.key && <p className="text-sm text-muted-foreground">You&apos;ll see the right answers here once every section is done with this.</p>}
-      </div>
+      <p role="status" className="rounded-lg border border-border bg-card p-4 font-semibold">
+        {results === "waiting" ? "You'll see how you did once every section is done with this." : scoreInWords(results.score)}
+      </p>
     );
   if (closed) return null;
   const answered = answeredCount(questions, replies);

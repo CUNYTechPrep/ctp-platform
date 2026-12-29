@@ -68,12 +68,14 @@ export const HowFarTheyAre: Story = {
   render: () => (
     <div className="grid gap-4">
       <QuestionStatus questions={questions} replies={replies} results={null} closed={false} />
-      <QuestionStatus questions={questions} replies={replies} results={{ score: { right: 1, of: 3, code: 1, codeAnswered: 0 }, key: null }} closed />
+      <QuestionStatus questions={questions} replies={replies} results={{ score: { right: 1, of: 3, code: 1, codeAnswered: 0 }, key: [] }} closed />
+      <QuestionStatus questions={questions} replies={replies} results="waiting" closed />
     </div>
   ),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByText("2 of 4 answered.")).toBeVisible();
     await expect(canvas.getByText("1 of 3 right. The question with code isn't counted.")).toBeVisible();
+    await expect(canvas.getByText("You'll see how you did once every section is done with this.")).toBeVisible();
   },
 };

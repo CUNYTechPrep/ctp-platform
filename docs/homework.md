@@ -545,6 +545,7 @@ Write a function that adds up the prices of an order.
 - **Yes or no:** `**Answer:** yes` or `**Answer:** no`
 - **Code:** only the text here. `tests.json` is the same as for a code problem, with at least three tests. Each language needs a starter, a solution and the name of its function in `tests.json`
 - `**Why:**` is optional, on any question, and comes last
+- The import stops at a line that looks like a heading, an option, an answer or a why and isn't written like one, such as `Why:` without bold, and at a code block that doesn't close. Fellows would read it otherwise. It says which question, and never what the line says
 
 `pnpm homework:import <folder>` checks all of it and runs the solutions. `examples/homework/spring-2027/week-02` has a made-up quiz and a made-up mixed set. Real questions and answers stay in the private repo.
 
@@ -562,8 +563,7 @@ An instructor opens a quiz on its page under `/admin/homework`, one section at a
 
 | Who | What | When |
 | --- | --- | --- |
-| Fellow | How many they got right | It's turned in, and closed or past due |
-| Fellow | Which ones, the right answers and why | It's closed or past due in every section that has it |
+| Fellow | How many they got right, which ones, the right answers and why | It's turned in, and closed or past due in every section that has it |
 | TA, instructor | Everything, with the solutions of code | Always |
 
 - A several-answers question is right only with all of them and nothing else
