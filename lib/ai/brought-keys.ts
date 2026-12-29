@@ -10,7 +10,7 @@ import { isPartner } from "../cohorts/partners";
 import { goingOn, isoDay } from "../going-on";
 import { logError } from "../observability/log";
 import { recordBackendOf } from "./backend-keys";
-import { BROUGHT, isBroughtModel, shortSchema } from "./brought";
+import { BROUGHT, fromSomewhere, isBroughtModel, shortSchema } from "./brought";
 import { FOR_FELLOW, troubleOf } from "./brought-trouble";
 import { readBrought, type Brought, type BroughtBackend } from "./brought-backends";
 import type { CodeUse } from "./code-use";
@@ -210,9 +210,11 @@ export async function stopLostKeys(db: Db, { reader, stopper, mostMs = MOST_MS }
   if ((await db.backendKey.count({ where: { backend: { startsWith: BROUGHT }, removedAt: null } })) === 0) return { stopped: 0, left: 0 };
   const all = await readBrought(reader, null, fetcher);
   if (all.state !== "ok") return null;
+  const lost = fromSomewhere(await lostKeys(db, all.backends, now));
   let [stopped, left] = [0, 0];
+  // Only the stopping counts, so a long list to look through still gets to it.
   const until = Date.now() + mostMs;
-  for (const { routerId } of await lostKeys(db, all.backends, now)) {
+  for (const { routerId } of lost) {
     if (Date.now() >= until) {
       left++;
       continue;

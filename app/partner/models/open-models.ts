@@ -9,6 +9,6 @@ import { readRuntimeEnv } from "@/lib/env";
 export async function openModels(path: string): Promise<PartnerModelsPage> {
   const { user } = await requireRole(path, "EPL_PARTNER");
   const env = await readRuntimeEnv();
-  const brought = await readBrought(routerWith(env, "CLASSROOM_ROUTER_BROUGHT_TOKEN"), user.id);
-  return withViewer((_session, db) => loadPartnerModels(db, user.id, brought, (routerId) => readKeyUse(env, routerId)));
+  // 30 days would miss the first day of a month with 31.
+  return withViewer((_session, db) => loadPartnerModels(db, user.id, () => readBrought(routerWith(env, "CLASSROOM_ROUTER_BROUGHT_TOKEN"), user.id), (routerId) => readKeyUse(env, routerId, fetch, 90)));
 }
