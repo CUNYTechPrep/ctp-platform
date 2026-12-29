@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { authClient } from "@/lib/auth/client";
 import { timeOverHref } from "@/lib/auth/redirect";
 
-import { BackupCodes, CodeBox, ConnectSteps, keptAfterWrong, StepHeader, tooShort, type Connect, type Problem } from "./connect-app";
+import { BackupCodes, CodeBox, ConnectSteps, keptAfterWrong, StepHeader, tooShort, useWaitForBackupCodes, type Connect, type Problem } from "./connect-app";
 
 const LOST = "We couldn't tell if that worked. Check your connection, then try again.";
 const APP = "An authenticator app is a free app on your phone that shows a 6-digit code. It keeps others out, even if they get into your email. You connect it once. After that, you type its code each time you sign in by email.";
@@ -32,6 +32,7 @@ export function CodeView({ next, email, time, connect, locked: lockedBefore }: C
   const [problem, setProblem] = useState<Problem | null>(null);
   const [locked, setLocked] = useState(lockedBefore ?? null);
   const [done, setDone] = useState<{ backupCodes?: string[]; left?: number } | null>(null);
+  useWaitForBackupCodes(busy && connect !== null);
   const backButton = useRef<HTMLButtonElement>(null);
   const [endsAt] = useState(() => Date.now() + time.msLeft);
 
@@ -115,7 +116,7 @@ export function CodeView({ next, email, time, connect, locked: lockedBefore }: C
               <Button type="submit" size="lg" disabled={busy || code.trim() === ""}>
                 {busy ? "Checking..." : connect ? "Connect and sign in" : "Sign in"}
               </Button>
-              <Button type="button" size="lg" variant="ghost" onClick={() => void signOut()}>
+              <Button type="button" size="lg" variant="ghost" disabled={busy} onClick={() => void signOut()}>
                 Start again with a new link
               </Button>
             </>

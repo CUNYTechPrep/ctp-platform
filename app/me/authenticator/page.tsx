@@ -4,7 +4,7 @@ import { encode } from "uqr";
 
 import { codeStep } from "@/lib/auth/authenticator";
 import { canUseBoth } from "@/lib/auth/policy";
-import { DASHBOARD } from "@/lib/auth/redirect";
+import { DASHBOARD, signInHref } from "@/lib/auth/redirect";
 import { withAuth } from "@/lib/auth/runtime";
 import { requireUser } from "@/lib/auth/session";
 
@@ -19,5 +19,6 @@ export default async function AuthenticatorPage() {
   const { id: sessionId, user } = await requireUser("/me/authenticator");
   if (!canUseBoth(user.roles)) redirect(DASHBOARD);
   const step = await withAuth((_auth, db, { config }) => codeStep(db, config.secret, { sessionId, userId: user.id, email: user.email }));
+  if (step.kind === "ended") redirect(signInHref("/me/authenticator"));
   return <AuthenticatorView email={user.email} connect={step.kind === "connect" ? { squares: encode(step.address, { border: 4 }).data, setUpLink: step.address, setUpKey: step.key, startedBefore: step.startedBefore } : null} />;
 }

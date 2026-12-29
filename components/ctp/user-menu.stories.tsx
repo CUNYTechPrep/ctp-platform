@@ -102,6 +102,15 @@ export const SigningOutUnsaved: Story = {
       await userEvent.click(screen.getByRole("menuitem", { name: "Sign out" }));
       await waitFor(() => expect(authClient.signOut).toHaveBeenCalledTimes(1));
       await expect(await screen.findByRole("alert")).toBeVisible();
+      // While it's on its way the menu can't be closed, so nothing on the page changes after they said yes.
+      let answer: (said: { error: { message: string } }) => void = () => {};
+      authClient.signOut.mockImplementationOnce(() => new Promise((done) => (answer = done)));
+      await userEvent.click(screen.getByRole("menuitem", { name: "Sign out" }));
+      await expect(await screen.findByRole("menuitem", { name: "Signing out…" })).toBeVisible();
+      await userEvent.keyboard("{Escape}");
+      await expect(screen.getByRole("menuitem", { name: "Signing out…" })).toBeVisible();
+      answer({ error: { message: "No" } });
+      await expect(await screen.findByRole("menuitem", { name: "Sign out" })).toBeVisible();
     } finally {
       ask.mockRestore();
     }

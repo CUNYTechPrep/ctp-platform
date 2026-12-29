@@ -32,6 +32,7 @@ export default async function CodePage({ searchParams }: { searchParams: Promise
   });
   if ("ended" in found) redirect(found.ended ? timeOverHref(next) : signInHref(next));
   const { email, time, step } = found;
+  if (step.kind === "ended") redirect(signInHref(next));
   const connect = step.kind === "connect" ? { squares: encode(step.address, { border: 4 }).data, setUpLink: step.address, setUpKey: step.key, startedBefore: step.startedBefore } : null;
   return <CodeView next={next} email={email} time={time} connect={connect} locked={step.kind === "code" ? step.locked : undefined} />;
 }
