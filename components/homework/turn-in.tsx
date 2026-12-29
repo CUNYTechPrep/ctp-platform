@@ -18,6 +18,8 @@ export type TurnInView = {
   tick: boolean;
   /** Their request to be excused, if they made one. */
   excuse: Excuse | null;
+  /** It has no due date. An instructor closes it. */
+  quiz?: boolean;
 };
 
 /** Says what is wrong, or null when it's turned in. */
@@ -27,7 +29,7 @@ export function TurnInBox({ view, onTurnIn, onAskExcuse }: { view: TurnInView; o
   const [confirming, setConfirming] = useState(false);
   const [sending, setSending] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  const { turnedIn, due, pastDue, tick, excuse } = view;
+  const { turnedIn, due, pastDue, tick, excuse, quiz = false } = view;
 
   const excused = excuse?.status === "APPROVED";
 
@@ -43,7 +45,7 @@ export function TurnInBox({ view, onTurnIn, onAskExcuse }: { view: TurnInView; o
       <p role="status" className="flex items-start gap-2">
         <CircleCheck className="mt-0.5 size-5 shrink-0 text-success" aria-hidden="true" />
         <span>
-          Turned in {turnedIn}. {pastDue ? "It can't change anymore." : tick ? "" : due ? `You can keep changing it until ${due}, and your changes count.` : "You can keep changing it, and your changes count."}
+          Turned in {turnedIn}. {pastDue ? "It can't change anymore." : quiz ? "You can keep changing it until your instructor closes the quiz." : tick ? "" : due ? `You can keep changing it until ${due}, and your changes count.` : "You can keep changing it, and your changes count."}
         </span>
       </p>
     );
