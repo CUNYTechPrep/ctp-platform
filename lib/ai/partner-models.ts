@@ -1,10 +1,9 @@
 // What an EPL partner sees of the backends they brought. Never a key of a fellow, and never what one fellow uses. Server only.
 
 import type { Db } from "../auth/store";
-import { BROUGHT, ENOUGH_FELLOWS, inWholeMillions, usedInWords } from "./brought";
+import { BROUGHT, ENOUGH_FELLOWS, usedInWords } from "./brought";
 import type { Brought, BroughtBackend } from "./brought-backends";
 import { partnersOfTeam, projectsOf } from "./brought-keys";
-import { troubleOf, troublesOf, type NamedTrouble } from "./brought-trouble";
 import { dayInNewYork } from "./key-dates";
 import type { KeyUse30 } from "./router-usage";
 
@@ -69,23 +68,4 @@ export async function loadPartnerModels(db: Db, ownerId: string, readMine: () =>
       };
     }),
   };
-}
-
-/**
- * What stops their backends, for the partner. Partners see totals only from five fellows, so that's when they hear about their own
- * limit too. A refused key, one that's off and CTP's limit they always see. Admins and fellows get troubleOf() as it is.
- */
-export async function loadOwnerTroubles(db: Db, ownerId: string, readMine: () => Promise<Brought>, readUse: ReadUse, now = new Date()): Promise<NamedTrouble[]> {
-  const theirs = async () => { const brought = await readMine(); return brought.state === "ok" ? brought.backends.filter(({ owner }) => owner === ownerId) : null; };
-  const withoutOwn = (backend: BroughtBackend) => ({ ...backend, ownerLimit: null });
-  const inMillions = (backend: BroughtBackend) => ({ ...backend, ownerLimit: backend.ownerLimit === null ? null : inWholeMillions(backend.ownerLimit) });
-  const mine = await theirs();
-  if (!mine) return [];
-  const atOwn = mine.filter((backend) => troubleOf(withoutOwn(backend)) === null && troubleOf(inMillions(backend)) !== null).map(({ id }) => id);
-  const rows = atOwn.length === 0 ? [] : await db.backendKey.findMany({ where: { backend: { in: atOwn, startsWith: BROUGHT }, OR: [{ removedAt: null }, { removedAt: { gte: monthStart(now) } }] }, select: { routerId: true, userId: true, fellow: true, backend: true } });
-  const enough = new Set<string>();
-  for (const id of atOwn) if ((await fellowsWhoUsed(rows.filter((row) => row.backend === id), readUse, now)) >= ENOUGH_FELLOWS) enough.add(id);
-  // The total is from after the count, so it's never of fewer fellows than that.
-  const after = enough.size > 0 ? await theirs() : null;
-  return troublesOf(after ? after.map((backend) => (enough.has(backend.id) ? inMillions(backend) : withoutOwn(backend))) : mine.map(withoutOwn));
 }

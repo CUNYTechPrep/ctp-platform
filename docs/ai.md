@@ -411,8 +411,7 @@ that doesn't have it, those pages say that it isn't connected yet, and there's n
 - The audit log has every change as `partner_backend.…`, asked first and then what came of it. A ticket and a key are never in it
 - **When one stops working** its owner sees it on all their pages, Admins on `/admin/tokens` and `/admin/tokens/partners`, and the fellows beside their keys. Nobody gets an
   email. It's about three things (`lib/ai/brought-trouble.ts`): the provider refuses the key, the limit for the month is reached, or CTP turned it off. The router only
-  notices a refused key when someone uses it, and doesn't say when the provider has no credit left. Partners see totals only from five fellows, so `loadOwnerTroubles()` tells them
-  about their own limit only then, and that limit is in whole millions
+  notices a refused key when someone uses it, and doesn't say when the provider has no credit left
 - **Not there yet:** staff who bring a backend
 
 ### Setting the tokens of a request

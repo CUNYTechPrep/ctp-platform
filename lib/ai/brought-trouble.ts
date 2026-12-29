@@ -9,7 +9,7 @@ export type NamedTrouble = Trouble & { short: string; name: string };
 
 type Known = { status: string; /** What the provider said last. Null when nothing asked it yet. */ lastCheck: { at: string | null; works: boolean | null } | null; used: number; limit: number | null; ownerLimit: number | null };
 
-/** The first thing to fix, or null, for Admins and fellows. The partner gets loadOwnerTroubles(). One that never worked yet, like without models, says so itself. */
+/** The first thing to fix, or null. One that never worked yet, like without models, says so itself. */
 export function troubleOf({ status, lastCheck, used, limit, ownerLimit }: Known): Trouble | null {
   if (status === "off") return { kind: "off", since: null };
   if (status !== "ready") return null;
