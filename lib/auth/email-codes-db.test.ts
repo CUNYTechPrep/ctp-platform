@@ -375,6 +375,34 @@ describe("someone who uses GitHub too", () => {
     await nothing();
   });
 
+  it("makes no app for an account that was removed, or a sign-in that ended", async () => {
+    const userId = await person("removed", Role.EPL_PARTNER);
+    const waiting = await waitingOf((await byLink(email("removed"))).cookie);
+    await db.user.update({ where: { id: userId }, data: { status: "CLOSED" } });
+    expect(await codeStep(db, SECRET, waiting)).toEqual({ kind: "ended" });
+    await db.user.update({ where: { id: userId }, data: { status: "ACTIVE" } });
+    await db.session.delete({ where: { id: waiting.sessionId } });
+    expect(await codeStep(db, SECRET, waiting)).toEqual({ kind: "ended" });
+    expect(await db.authenticator.count({ where: { userId } })).toBe(0);
+  });
+
+  it("shows the backup codes also when the sign-in can't be counted", async () => {
+    const userId = await person("uncounted", Role.EPL_PARTNER);
+    const waiting = await waitingOf((await byLink(email("uncounted"))).cookie);
+    await codeStep(db, SECRET, waiting);
+    const broken = new Proxy(db, {
+      get(of, key) {
+        if (key === "user") return { findUnique: () => Promise.reject(new Error("No connection")) };
+        const value: unknown = Reflect.get(of, key);
+        return typeof value === "function" ? value.bind(of) : value;
+      },
+    });
+    const now = new Date();
+    // However they typed it.
+    const typed = (await code(userId, now)).replace(/^(...)/, "$1-");
+    expect(await enterCode(broken, SECRET, waiting, typed, now)).toMatchObject({ ok: true, backupCodes: expect.arrayContaining([expect.any(String)]) });
+  });
+
   it("keeps a backup code when the session ended", async () => {
     const { userId, backupCodes } = await connected("kept");
     const waiting = await waitingOf((await byLink(email("kept"))).cookie);
@@ -388,6 +416,10 @@ describe("a reset", () => {
   it("ends their app, backup codes and sessions, and says who did it and why", async () => {
     const { userId } = await connected("lost");
     expect(await resetAuthenticator(db, { actorId: userId, userId })).toMatchObject({ ok: false, status: 409 });
+    // Someone took this away from them after the page let them in.
+    const notAnymore = await person("not-admin", Role.STAFF);
+    expect(await resetAuthenticator(db, { actorId: notAnymore, userId })).toMatchObject({ ok: false, status: 403 });
+    expect(await db.authenticator.count({ where: { userId } })).toBe(1);
     expect(await resetAuthenticator(db, { actorId: staff, userId, note: "Lost phone, called them" })).toEqual({ ok: true });
     expect(await db.authenticator.count({ where: { userId } })).toBe(0);
     expect(await db.backupCode.count({ where: { userId } })).toBe(0);
