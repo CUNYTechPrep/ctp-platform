@@ -94,8 +94,8 @@ export const PAGES = {
       { name: "a sprint of the team", path: "/me/team/plan?by=sprint", matrix: ALL_COMBOS, expect: FELLOW_ONLY_PART },
     ],
   },
-  // The notes moved to the plan.
-  "/me/team/standup": { variants: [{ name: "the standup notes", path: "/me/team/standup", expect: { ...FELLOW_ONLY_PART, fellow: redirect("/me/team/plan") } }] },
+  // The notes moved to the plan. The address only sends everyone on, and the plan decides who may open it.
+  "/me/team/standup": { variants: [{ name: "the standup notes", path: "/me/team/standup", expect: { ...everyone(redirect("/me/team/plan")), "signed-out": redirect("/sign-in") } }] },
   "/me/teams/work/[team]": {
     variants: [
       { name: "the plan of a team I look after", path: "/me/teams/work/seed-night-owls", matrix: ["desktop-light", "mobile-dark"], expect: { ...FELLOW_ONLY_PART, fellow: status(404), staff: page() } },
