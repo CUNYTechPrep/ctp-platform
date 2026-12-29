@@ -15,7 +15,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { formatClassTime } from "@/lib/homework/weeks";
-import { MAX, type ListChange, type ListLine, type PickedBy, type ProjectsPage } from "@/lib/pitches/rules";
+import { MAX, PREP, type ListChange, type ListLine, type PickedBy, type ProjectsPage } from "@/lib/pitches/rules";
 
 type Named = { slug: string; name: string };
 /** Sends one change. Says what's wrong, or null when it's saved. */
@@ -174,7 +174,7 @@ function DatesPart({ dates, mayChange, send }: { dates: ProjectsPage["dates"]; m
   );
 }
 
-function ListPart({ page: { lines, mayChange, copyFrom, section }, send }: { page: ProjectsPage; send: Send }) {
+function ListPart({ page: { lines, prep, mayChange, copyFrom, section }, send }: { page: ProjectsPage; send: Send }) {
   const [adding, setAdding] = useState(false);
   const [notCopied, setNotCopied] = useState<string | null>(null);
   return (
@@ -184,7 +184,7 @@ function ListPart({ page: { lines, mayChange, copyFrom, section }, send }: { pag
       </h2>
       <p>{mayChange ? "Everything fellows can vote for besides their pitches. Only this section has this list." : "What fellows can vote for besides the pitches."}</p>
       {lines.length === 0 ? (
-        <p className="text-sm text-muted-foreground">The list is empty.</p>
+        <p className="text-sm text-muted-foreground">{mayChange ? "You haven't added anything yet." : "Nothing is added yet."}</p>
       ) : (
         <ol className="divide-y divide-border rounded-lg border border-border bg-card">
           {lines.map((line, index) => (
@@ -192,6 +192,7 @@ function ListPart({ page: { lines, mayChange, copyFrom, section }, send }: { pag
           ))}
         </ol>
       )}
+      <PrepRow prep={prep} mayChange={mayChange} send={send} />
       {mayChange && copyFrom.length > 0 && (
         <div className="grid gap-2">
           <h3 className="font-medium">Start with another section&apos;s list</h3>
@@ -229,7 +230,7 @@ function ListPart({ page: { lines, mayChange, copyFrom, section }, send }: { pag
   );
 }
 
-function LineForm({ label, save, title, about, onSave, onCancel }: { label: string; save: string; title: string; about: string; onSave: (words: { title: string; about: string }) => Promise<string | null>; onCancel: () => void }) {
+function LineForm({ label, save, title, fixedTitle = false, about, onSave, onCancel }: { label: string; save: string; title: string; /** Only the description can change. */ fixedTitle?: boolean; about: string; onSave: (words: { title: string; about: string }) => Promise<string | null>; onCancel: () => void }) {
   const id = useId();
   const [words, setWords] = useState({ title, about });
   const [busy, setBusy] = useState(false);
@@ -249,11 +250,13 @@ function LineForm({ label, save, title, about, onSave, onCancel }: { label: stri
   }
   return (
     <form noValidate onSubmit={submit} aria-label={label} className="grid w-full gap-4 rounded-lg border border-border bg-card p-4">
-      <Field id={`${id}-title`} label="Title" error={missing ? "Give it a title." : undefined}>
-        {(wiring) => <Input {...wiring} autoFocus maxLength={MAX.title} value={words.title} readOnly={busy} onChange={({ target }) => setWords({ ...words, title: target.value })} />}
-      </Field>
+      {!fixedTitle && (
+        <Field id={`${id}-title`} label="Title" error={missing ? "Give it a title." : undefined}>
+          {(wiring) => <Input {...wiring} autoFocus maxLength={MAX.title} value={words.title} readOnly={busy} onChange={({ target }) => setWords({ ...words, title: target.value })} />}
+        </Field>
+      )}
       <Field id={`${id}-about`} label="Short description (optional)">
-        {(wiring) => <Textarea {...wiring} rows={2} maxLength={MAX.about} value={words.about} readOnly={busy} onChange={({ target }) => setWords({ ...words, about: target.value })} />}
+        {(wiring) => <Textarea {...wiring} autoFocus={fixedTitle} rows={2} maxLength={MAX.about} value={words.about} readOnly={busy} onChange={({ target }) => setWords({ ...words, about: target.value })} />}
       </Field>
       <Wrong>{problem}</Wrong>
       <div className="flex flex-wrap gap-2">
@@ -270,6 +273,44 @@ function LineForm({ label, save, title, about, onSave, onCancel }: { label: stri
 
 const RANKS = { 1: "First choice", 2: "Second choice" } as const;
 const names = (all: PickedBy[]) => all.map(({ name, away }) => (away ? `${name} (not in this section now)` : name)).join(", ");
+
+/** Nothing for a TA. */
+function WhoPicked({ pickedBy }: { pickedBy: PickedBy[] | null }) {
+  if (!pickedBy) return null;
+  return (
+    <div className="text-sm text-muted-foreground">
+      {pickedBy.length === 0 ? (
+        <p>Nobody picked this.</p>
+      ) : (
+        ([1, 2] as const).map((rank) => {
+          const all = pickedBy.filter((one) => one.rank === rank);
+          return all.length > 0 && <p key={rank} className="break-words">{`${RANKS[rank]} of ${all.length}: ${names(all)}`}</p>;
+        })
+      )}
+    </div>
+  );
+}
+
+/** Every section has this one, so only what it says can change. */
+function PrepRow({ prep: { about, saved, pickedBy }, mayChange, send }: { prep: ProjectsPage["prep"]; mayChange: boolean; send: Send }) {
+  const [editing, setEditing] = useState(false);
+  return (
+    <div className="grid min-w-0 gap-3 rounded-lg border border-border bg-card p-4">
+      <div className="min-w-0">
+        <p className="break-words font-medium">{PREP.title}</p>
+        {!editing && <p className="whitespace-pre-line break-words text-sm">{about}</p>}
+        <p className="text-sm text-muted-foreground">Every section&apos;s list has this one.</p>
+      </div>
+      {editing && <LineForm label={`Edit ${PREP.title}`} save="Save" title={PREP.title} fixedTitle about={about} onCancel={() => setEditing(false)} onSave={(words) => send({ do: "prep", about: words.about, expected: saved }, `${PREP.title} is saved.`)} />}
+      <WhoPicked pickedBy={pickedBy} />
+      {mayChange && !editing && (
+        <Button variant="ghost" size="sm" className="-ml-3 w-fit" onClick={() => setEditing(true)}>
+          Edit<span className="sr-only"> the description of {PREP.title}</span>
+        </Button>
+      )}
+    </div>
+  );
+}
 
 function LineRow({ line, isFirst, isLast, mayChange, send }: { line: ListLine; isFirst: boolean; isLast: boolean; mayChange: boolean; send: Send }) {
   const [editing, setEditing] = useState(false);
@@ -295,18 +336,7 @@ function LineRow({ line, isFirst, isLast, mayChange, send }: { line: ListLine; i
           {about && <p className="whitespace-pre-line break-words text-sm">{about}</p>}
         </div>
       )}
-      {pickedBy && (
-        <div className="text-sm text-muted-foreground">
-          {pickedBy.length === 0 ? (
-            <p>Nobody picked this.</p>
-          ) : (
-            ([1, 2] as const).map((rank) => {
-              const all = pickedBy.filter((one) => one.rank === rank);
-              return all.length > 0 && <p key={rank} className="break-words">{`${RANKS[rank]} of ${all.length}: ${names(all)}`}</p>;
-            })
-          )}
-        </div>
-      )}
+      <WhoPicked pickedBy={pickedBy} />
       {mayChange && !editing && (
         <div className="-ml-3 flex flex-wrap gap-1">
           <Button {...small} onClick={() => setEditing(true)}>

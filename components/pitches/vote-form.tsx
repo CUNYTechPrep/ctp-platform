@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { CREDIT, CREDITS, MAX, voteProblem, WORK, WORKS, type Credit, type Picked, type PitchPage, type VoteInput, type Work } from "@/lib/pitches/rules";
+import { asksForProject, CREDIT, creditNeedsProject, CREDITS, MAX, PREP, voteProblem, WORK, WORKS, type Credit, type Picked, type PitchPage, type VoteInput, type Work } from "@/lib/pitches/rules";
 
 import { Field, FieldError, focusOn } from "./field";
 import { UNSAVED } from "./pitch-form";
@@ -33,9 +33,14 @@ export function VoteForm({ vote, options, hasPitch, closed, onSave }: { vote: Pi
 
   const onTheList = (key: Picked | null) => (options.some((option) => option.key === key) ? key : null);
   const [first, second] = [onTheList(draft.first), hasPitch ? null : onTheList(draft.second)];
+  /** Without a first choice they're asked already, so the page doesn't grow under them. */
+  const asks = asksForProject(first, hasPitch);
   const needsSecond = !hasPitch && options.length > 1;
   // From a vote they saved, and not from a pick they just made.
   const gone = vote !== null && (onTheList(vote.first) === null || (needsSecond && vote.second !== null && onTheList(vote.second) === null));
+
+  // They pitched after they voted for interview prep, so nobody asked them yet.
+  const unasked = vote !== null && asksForProject(vote.first, hasPitch) && vote.work.length === 0;
 
   function refuse(found: Record<string, string>) {
     setErrors(found);
@@ -46,12 +51,12 @@ export function VoteForm({ vote, options, hasPitch, closed, onSave }: { vote: Pi
     event.preventDefault();
     setProblem(null);
     const { reason, teammates, work, credit } = draft;
-    const picked = first ? voteProblem({ first, second, reason: reason.trim() }, options.map(({ key }) => key), hasPitch) : { field: "first", message: "Pick one." };
-    const found = { ...(picked && { [picked.field]: picked.message }), ...(work.length === 0 && { work: "Pick at least one." }), ...(credit === null && { credit: "Pick one." }) };
+    const picked = first ? voteProblem({ first, second, reason: reason.trim(), work }, options.map(({ key }) => key), hasPitch) : { field: "first", message: "Pick one." };
+    const found = { ...(picked && { [picked.field]: picked.message }), ...(asks && work.length === 0 && { work: "Pick at least one." }), ...(credit === null && { credit: "Pick one." }) };
     if (!first || credit === null || Object.keys(found).length > 0) return refuse(found);
     setErrors({});
     setBusy(true);
-    const sent = { first, second, reason: reason.trim(), teammates: teammates.trim(), work, credit };
+    const sent = { first, second, reason: reason.trim(), teammates: asks ? teammates.trim() : "", work: asks ? work : [], credit };
     const wrong = await onSave(sent);
     setBusy(false);
     if (wrong?.field) return refuse({ [wrong.field]: wrong.message });
@@ -83,24 +88,29 @@ export function VoteForm({ vote, options, hasPitch, closed, onSave }: { vote: Pi
   return (
     <form noValidate onSubmit={submit} className="grid gap-5" aria-label="Your vote">
       {gone && !closed && <p className="rounded-lg border border-border bg-muted px-4 py-3 text-sm">Something you picked isn&apos;t on the list anymore. Pick another one and save. Your homework still counts as turned in.</p>}
+      {unasked && !closed && <p className="rounded-lg border border-border bg-muted px-4 py-3 text-sm">You have a pitch now, so say what you want to work on too.</p>}
       {picker("first", hasPitch ? "Your backup, in case your pitch isn't picked" : "Your first choice", first, options)}
       {needsSecond && picker("second", "Your second choice", second, options.filter(({ key }) => key !== first))}
       <Field id={`${id}-reason`} label={hasPitch ? "Why this one? (optional)" : "Why your first choice?"} hint="One sentence is enough." error={errors.reason}>
         {(wiring) => <Textarea {...wiring} rows={2} readOnly={off} maxLength={MAX.reason} value={draft.reason} onChange={({ target }) => change({ reason: target.value })} />}
       </Field>
-      <Field id={`${id}-teammates`} label="Who you'd like on your team (optional)">
-        {(wiring) => <Input {...wiring} readOnly={off} maxLength={MAX.teammates} value={draft.teammates} onChange={({ target }) => change({ teammates: target.value })} />}
-      </Field>
-      <fieldset className="grid gap-2" aria-describedby={errors.work && `${id}-work-error`}>
-        <legend className="mb-1 text-sm font-medium">What you want to work on</legend>
-        {WORKS.map((work, index) => (
-          <div key={work} className="flex items-center gap-2">
-            <Checkbox id={index === 0 ? `${id}-work` : `${id}-${work}`} disabled={off} checked={draft.work.includes(work)} onCheckedChange={(on) => change({ work: WORKS.filter((one) => (one === work ? on === true : draft.work.includes(one))) })} />
-            <Label htmlFor={index === 0 ? `${id}-work` : `${id}-${work}`}>{WORK[work]}</Label>
-          </div>
-        ))}
-        <FieldError id={`${id}-work`} error={errors.work} />
-      </fieldset>
+      {asks && (
+        <>
+          <Field id={`${id}-teammates`} label="Who you'd like on your team (optional)">
+            {(wiring) => <Input {...wiring} readOnly={off} maxLength={MAX.teammates} value={draft.teammates} onChange={({ target }) => change({ teammates: target.value })} />}
+          </Field>
+          <fieldset className="grid gap-2" aria-describedby={errors.work && `${id}-work-error`}>
+            <legend className="mb-1 text-sm font-medium">What you want to work on</legend>
+            {WORKS.map((work, index) => (
+              <div key={work} className="flex items-center gap-2">
+                <Checkbox id={index === 0 ? `${id}-work` : `${id}-${work}`} disabled={off} checked={draft.work.includes(work)} onCheckedChange={(on) => change({ work: WORKS.filter((one) => (one === work ? on === true : draft.work.includes(one))) })} />
+                <Label htmlFor={index === 0 ? `${id}-work` : `${id}-${work}`}>{WORK[work]}</Label>
+              </div>
+            ))}
+            <FieldError id={`${id}-work`} error={errors.work} />
+          </fieldset>
+        </>
+      )}
       <fieldset className="grid gap-2" aria-describedby={errors.credit && `${id}-credit-error`}>
         <legend className="mb-1 text-sm font-medium">Do you need this project for class credit?</legend>
         {CREDITS.map((credit, index) => (
@@ -109,11 +119,12 @@ export function VoteForm({ vote, options, hasPitch, closed, onSave }: { vote: Pi
             {CREDIT[credit]}
           </label>
         ))}
+        {creditNeedsProject([first, second], draft.credit) && <p className="text-sm">Class credit needs a project, and you picked {PREP.title.toLowerCase()}. Ask your instructor about it.</p>}
         <FieldError id={`${id}-credit`} error={errors.credit} />
       </fieldset>
       <div className="grid gap-2">
         {!closed && (
-          <Button type="submit" className="w-fit" disabled={busy || (vote !== null && !dirty && !gone)}>
+          <Button type="submit" className="w-fit" disabled={busy || (vote !== null && !dirty && !gone && !unasked)}>
             {busy ? "Saving…" : vote ? "Save my changes" : "Turn in my vote"}
           </Button>
         )}

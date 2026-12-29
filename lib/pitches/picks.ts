@@ -8,7 +8,7 @@ import { can, fellowsOf } from "../permissions";
 import { NO_NAME } from "../profiles/name";
 import { TERM_SLUGS } from "../semesters";
 import { loadDates, pitchItemOf } from "./on-the-list";
-import { creditOrder, fromColumns, isOpen, ranked, type Off, type PersonsPicks, type Picked, type PicksPage, type PickToRead } from "./rules";
+import { creditNeedsProject, creditOrder, fromColumns, isOpen, PREP, ranked, type Off, type PersonsPicks, type Picked, type PicksPage, type PickToRead } from "./rules";
 
 const PITCHED = { id: true, live: true, title: true, userId: true, user: { select: { name: true } } } as const;
 const LISTED = { id: true, title: true, hiddenAt: true, sectionId: true } as const;
@@ -26,7 +26,7 @@ export async function loadPicks(db: Db, userId: string, sectionId: string, now: 
   const members = await db.sectionMember.findMany({ where: { AND: [{ sectionId, role: "FELLOW", user: { status: "ACTIVE" } }, stillHere(cohortId)] }, select: { userId: true, user: { select: { name: true } } } });
   const here = members.flatMap(({ userId, user }) => (userId && user ? [{ userId, name: user.name.trim() || NO_NAME }] : []));
   const ids = here.map((person) => person.userId);
-  const votes = item ? await db.projectVote.findMany({ where: { itemId: item.id, userId: { in: ids } }, select: { userId: true, reason: true, teammates: true, work: true, credit: true, firstPitchId: true, firstChoiceId: true, secondPitchId: true, secondChoiceId: true } }) : [];
+  const votes = item ? await db.projectVote.findMany({ where: { itemId: item.id, userId: { in: ids } }, select: { userId: true, reason: true, teammates: true, work: true, credit: true, firstPitchId: true, firstChoiceId: true, secondPitchId: true, secondChoiceId: true, firstPrep: true, secondPrep: true } }) : [];
   const voted = votes.flatMap(({ firstPitchId, secondPitchId }) => [firstPitchId, secondPitchId]).filter((id) => id !== null);
   // Also what they picked that's off the list by now.
   const pitches = item ? await db.projectPitch.findMany({ where: { itemId: item.id, OR: [{ live: true, userId: { in: ids } }, { id: { in: voted } }] }, orderBy: [{ title: "asc" }, { id: "asc" }], select: PITCHED }) : [];
@@ -46,17 +46,19 @@ export async function loadPicks(db: Db, userId: string, sectionId: string, now: 
       const key: Picked = `choice:${line.id}`;
       return [key, { key, title: line.title, by: null, off: offOf(line.sectionId !== sectionId ? "away" : line.hiddenAt !== null && "hidden") }];
     }),
+    [PREP.key, { key: PREP.key, title: PREP.title, by: null, off: null }],
   ]);
 
   const people = here.map(({ userId, name }): PersonsPicks => {
     const vote = votes.find((one) => one.userId === userId);
     const own = pitches.find((pitch) => pitch.live && pitch.userId === userId);
-    const picks = ranked(own ? `pitch:${own.id}` : null, vote ? { first: fromColumns(vote.firstPitchId, vote.firstChoiceId), second: fromColumns(vote.secondPitchId, vote.secondChoiceId) } : null);
+    const picks = ranked(own ? `pitch:${own.id}` : null, vote ? { first: fromColumns(vote.firstPitchId, vote.firstChoiceId, vote.firstPrep), second: fromColumns(vote.secondPitchId, vote.secondChoiceId, vote.secondPrep) } : null);
     return {
       userId,
       name,
       picks: picks.map((key) => (key && all.get(key)) ?? null),
       pitched: own !== undefined,
+      creditNeedsProject: creditNeedsProject(picks, vote?.credit ?? null),
       vote: vote ? { reason: vote.reason, teammates: vote.teammates, work: vote.work, credit: vote.credit } : null,
       teams: onTeams.filter((on) => on.userId === userId).map(({ team }) => team.name),
     };

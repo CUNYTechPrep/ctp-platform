@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { creditOrder, datesOf, fromColumns, isOpen, MAX, pitchSchema, ranked, startWith, toColumns, voteProblem, voteSchema, type Picked } from "./rules";
+import { asksForProject, creditNeedsProject, creditOrder, datesOf, fromColumns, isOpen, MAX, pitchSchema, ranked, startWith, toColumns, voteProblem, voteSchema, type Picked } from "./rules";
 
 const pitch = { title: " Lost umbrellas ", problem: "They get lost.", audience: "Commuters", canDo: ["Report one", "Find one", "Give one away"], solo: false, lookingFor: "Two people" };
 const problems = (input: object) => (pitchSchema.safeParse(input).error?.issues ?? []).map(({ path, message }) => `${path.join(".")}: ${message}`);
@@ -26,7 +26,7 @@ describe("a pitch", () => {
 
 describe("a vote", () => {
   const list: Picked[] = ["pitch:a", "choice:b", "choice:c"];
-  const vote = { first: "pitch:a", second: "choice:b", reason: "Because." } as const;
+  const vote = { first: "pitch:a", second: "choice:b", reason: "Because.", work: ["AI"] } as const;
 
   it("needs two different picks from the list and a reason", () => {
     expect(voteProblem(vote, list, false)).toBeNull();
@@ -40,14 +40,32 @@ describe("a vote", () => {
   });
 
   it("is one backup, without a reason if they like, for someone who pitched", () => {
-    expect(voteProblem({ first: "choice:b", second: null, reason: "" }, list, true)).toBeNull();
+    expect(voteProblem({ ...vote, first: "choice:b", second: null, reason: "" }, list, true)).toBeNull();
     expect(voteProblem(vote, list, true)?.field).toBe("second");
+  });
+
+  it("asks what they want to work on, unless interview prep is what they want most", () => {
+    const withPrep: Picked[] = [...list, "prep"];
+    expect(voteProblem({ ...vote, work: [] }, withPrep, false)?.field).toBe("work");
+    expect(voteProblem({ ...vote, second: "prep", work: [] }, withPrep, false)?.field).toBe("work");
+    expect(voteProblem({ ...vote, first: "prep", work: [] }, withPrep, false)).toBeNull();
+    expect(voteProblem({ ...vote, first: "prep", second: "prep" }, withPrep, false)?.field).toBe("second");
+    // Their own pitch is what they want most then.
+    expect(voteProblem({ ...vote, first: "prep", second: null, work: [] }, withPrep, true)?.field).toBe("work");
+    expect([asksForProject("prep", false), asksForProject("prep", true), asksForProject("choice:b", false), asksForProject(null, false)]).toEqual([false, true, true, true]);
+  });
+
+  it("flags interview prep next to class credit, as a first or a second choice", () => {
+    expect(creditNeedsProject(["prep", "choice:b"], "YES")).toBe(true);
+    expect(creditNeedsProject(["choice:b", "prep"], "YES")).toBe(true);
+    expect(creditNeedsProject(["choice:b", null], "YES")).toBe(false);
+    for (const credit of ["NO", "NOT_SURE", null] as const) expect(creditNeedsProject(["prep", null], credit)).toBe(false);
   });
 
   it("takes only picks that look like one, and puts the kinds of work in order", () => {
     const rest = { reason: "", teammates: "", credit: "YES" };
     expect(voteSchema.parse({ ...rest, first: "choice:b", second: null, work: ["AI", "FRONT_END", "AI"] }).work).toEqual(["FRONT_END", "AI"]);
-    for (const wrong of [{ first: "b" }, { first: "team:b" }, { work: [] }, { credit: "MAYBE" }]) expect(voteSchema.safeParse({ ...rest, first: "choice:b", second: null, work: ["AI"], ...wrong }).success).toBe(false);
+    for (const wrong of [{ first: "b" }, { first: "team:b" }, { first: "prep:b" }, { credit: "MAYBE" }]) expect(voteSchema.safeParse({ ...rest, first: "choice:b", second: null, work: ["AI"], ...wrong }).success).toBe(false);
   });
 
   it("comes after their own pitch, and moves up without it", () => {
@@ -59,9 +77,9 @@ describe("a vote", () => {
   });
 
   it("goes into its columns and back", () => {
-    for (const pick of ["pitch:a", "choice:b", null] as const) {
-      const { pitchId, choiceId } = toColumns(pick);
-      expect(fromColumns(pitchId, choiceId)).toBe(pick);
+    for (const pick of ["pitch:a", "choice:b", "prep", null] as const) {
+      const { pitchId, choiceId, prep } = toColumns(pick);
+      expect(fromColumns(pitchId, choiceId, prep)).toBe(pick);
     }
   });
 });

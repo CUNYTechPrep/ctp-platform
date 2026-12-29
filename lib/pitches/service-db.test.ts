@@ -17,7 +17,7 @@ import { publishVersion } from "../homework/publish";
 import { loadReviewedWork, loadSectionGrid } from "../homework/review";
 import { changeList, loadProjects } from "./list";
 import { loadPicks } from "./picks";
-import type { ListChange, Picked, PitchInput, VoteInput } from "./rules";
+import { PREP, type ListChange, type Picked, type PitchInput, type VoteInput } from "./rules";
 import { loadPitchPage, savePitch, saveVote, withdrawPitch } from "./service";
 
 const url = process.env.DATABASE_URL;
@@ -93,6 +93,7 @@ beforeEach(async () => {
   await db.submission.deleteMany({ where: { userId: everyone() } });
   await db.projectChoice.deleteMany({ where: { sectionId: { in: Object.values(sections) } } });
   await db.projectDates.deleteMany({ where: { sectionId: { in: Object.values(sections) } } });
+  await db.section.updateMany({ where: { cohortId: COHORT }, data: { prepAbout: null } });
   await db.projectDates.create({ data: { itemId: items["project-pitches"]!, sectionId: sections.friday!, pitchesDueAt: at(4), votesDueAt: at(6) } });
   await db.projectChoice.createMany({ data: ["Alpha", "Beta", "Gamma"].map((title, index) => ({ sectionId: sections.friday!, title, position: index + 1 })) });
   for (const name of FELLOWS) {
@@ -271,7 +272,7 @@ describe("who sees what", () => {
     expect(await loadPicks(db, ids.Teacher!, "nothing", now)).toBeNull();
     const all = await picks();
     expect(all.people.find(({ userId }) => userId === ids.Bo)).toMatchObject({ vote: { reason: "A secret reason", teammates: "A secret friend" } });
-    expect(all.totals).toMatchObject([{ title: "Ana's idea", first: 2, second: 0 }, { title: "Alpha", first: 0, second: 1 }, { title: "Beta", first: 0 }, { title: "Gamma", first: 0 }]);
+    expect(all.totals).toMatchObject([{ title: "Ana's idea", first: 2, second: 0 }, { title: "Alpha", first: 0, second: 1 }, { title: "Beta", first: 0 }, { title: "Gamma", first: 0 }, { title: PREP.title, first: 0, second: 0 }]);
   });
 
   it("gives a TA the list and the pitches of their own section, without who picked what", async () => {
@@ -364,6 +365,53 @@ describe("the voting list", () => {
   it("needs two dates in order", async () => {
     for (const [pitches, votes] of [["2095-02-06T17:00", "2095-02-05T17:00"], ["", "2095-02-05T17:00"], ["soon", "later"]]) expect(await change({ do: "dates", pitches: pitches!, votes: votes! })).toMatchObject({ ok: false, status: 422 });
     expect(await change({ do: "dates", pitches: "2095-02-05T17:00", votes: "2095-02-05T17:00" })).toMatchObject({ ok: true, page: { dates: { set: true, clocks: { votes: "2095-02-05T17:00" } } } });
+  });
+});
+
+describe("interview prep, no project", () => {
+  it("is on every list, and an instructor changes only what it says", async () => {
+    expect(await page("Tim")).toMatchObject({ lines: [], prepAbout: PREP.about });
+    const edit = (about: string, expected: string | null, by = "Teacher") => change({ do: "prep", about, expected }, { by });
+    expect(await edit("Mock interviews on Mondays.", null, "Ta")).toMatchObject({ ok: false, status: 404 });
+    expect(await edit("Mock interviews on Mondays.", null)).toMatchObject({ ok: true, page: { prep: { about: "Mock interviews on Mondays." } } });
+    expect(await edit("From an older tab", null)).toMatchObject({ ok: false, status: 409 });
+    expect([(await page("Ana")).prepAbout, (await page("Tim")).prepAbout]).toEqual(["Mock interviews on Mondays.", PREP.about]);
+    expect(await edit("", "Mock interviews on Mondays.")).toMatchObject({ ok: true, page: { prep: { about: PREP.about, saved: null } } });
+    for (const what of [{ do: "remove", id: "prep" }, { do: "hide", id: "prep", hidden: true }, { do: "add", title: PREP.title, about: "" }] as const) expect(await change(what)).toMatchObject({ ok: false, status: 409 });
+    expect(JSON.stringify(await log())).not.toContain("Mondays");
+  });
+
+  it("doesn't keep teammates or kinds of work when it's their first choice", async () => {
+    expect(await vote("Bo", "prep", await line("Alpha"))).toMatchObject({ ok: true, page: { vote: { first: "prep", teammates: "", work: [], reason: "A secret reason" } } });
+    expect(await vote("Cy", await line("Alpha"), "prep", { work: [] })).toMatchObject({ ok: false, status: 422, field: "work" });
+    expect(await vote("Cy", await line("Alpha"), "prep")).toMatchObject({ ok: true, page: { vote: { second: "prep", teammates: "A secret friend", work: ["AI"] } } });
+    expect(await vote("Dee", "prep", "prep")).toMatchObject({ ok: false, status: 422, field: "second" });
+    // With nothing else on the list, one choice is enough.
+    expect(await vote("Tim", "prep", null)).toMatchObject({ ok: true });
+    expect((await projects("Teacher"))!.prep.pickedBy).toEqual([{ name: `Bo ${RUN}`, rank: 1, away: false }, { name: `Cy ${RUN}`, rank: 2, away: false }]);
+    expect((await projects("Ta"))!.prep.pickedBy).toBeNull();
+  });
+
+  it("is a backup for someone who pitched, and their first choice once they withdraw", async () => {
+    await pitch("Ana");
+    expect(await vote("Ana", "prep", null)).toMatchObject({ ok: true, page: { vote: { work: ["AI"] } } });
+    expect(await withdraw("Ana")).toMatchObject({ ok: true, page: { vote: { first: "prep", teammates: "", work: [] } } });
+    expect(await picksOf("Ana")).toEqual([[PREP.title, null], null]);
+  });
+
+  it("tells whoever makes the teams when someone who picked it needs class credit", async () => {
+    await vote("Ana", "prep", await line("Alpha"), { credit: "YES" });
+    await vote("Bo", await line("Alpha"), "prep", { credit: "YES" });
+    await vote("Cy", "prep", await line("Alpha"), { credit: "NO" });
+    await vote("Dee", await line("Alpha"), await line("Beta"), { credit: "YES" });
+    const { people } = await picks();
+    expect(people.filter((person) => person.creditNeedsProject).map(({ userId }) => userId)).toEqual([ids.Ana, ids.Bo]);
+  });
+
+  it("stays picked when they change sections, because every section has it", async () => {
+    await vote("Ana", "prep", await line("Alpha"));
+    await db.sectionMember.updateMany({ where: { userId: ids.Ana! }, data: { sectionId: sections.tuesday! } });
+    expect(await picksOf("Ana", "tuesday")).toEqual([[PREP.title, null], ["Alpha", "away"]]);
   });
 });
 

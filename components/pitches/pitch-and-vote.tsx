@@ -10,7 +10,7 @@ import { ExcuseBox } from "@/components/homework/excuse-box";
 import { Button } from "@/components/ui/button";
 import type { Excuse } from "@/lib/homework/excuse-state";
 import { formatClassTime } from "@/lib/homework/weeks";
-import { CREDIT, WORK, type Picked, type PitchInput, type PitchPage, type VoteInput } from "@/lib/pitches/rules";
+import { CREDIT, PREP, WORK, type Picked, type PitchInput, type PitchPage, type VoteInput } from "@/lib/pitches/rules";
 
 import { PitchForm } from "./pitch-form";
 import { PitchList, PitchText } from "./pitch-text";
@@ -37,9 +37,9 @@ export function PitchAndVote({ itemId, userId, first, excuse, looking = false }:
   const [said, setSaid] = useState<string | null>(null);
   const [notWithdrawn, setNotWithdrawn] = useState<string | null>(null);
   const [writing, setWriting] = useState(first.own !== null || first.start !== null);
-  const { pitches, votes, own, vote, others, lines, start } = page;
+  const { pitches, votes, own, vote, others, lines, prepAbout, start } = page;
   const api = `/api/homework/items/${encodeURIComponent(itemId)}`;
-  const options: Option[] = [...others.map(({ id, title, by }) => ({ key: `pitch:${id}` as const, name: `${title}, by ${by}` })), ...lines.map(({ id, title }) => ({ key: `choice:${id}` as const, name: title }))];
+  const options: Option[] = [...others.map(({ id, title, by }) => ({ key: `pitch:${id}` as const, name: `${title}, by ${by}` })), ...lines.map(({ id, title }) => ({ key: `choice:${id}` as const, name: title })), { key: PREP.key, name: PREP.title }];
   const nameOf = (key: Picked | null) => options.find((option) => option.key === key)?.name ?? "Something that isn't on the list anymore";
 
   /** Null when it's saved. */
@@ -155,19 +155,17 @@ export function PitchAndVote({ itemId, userId, first, excuse, looking = false }:
           <h3 className="font-medium">{looking ? "Pitches" : "Pitches from your section"}</h3>
           {others.length === 0 ? <p className="text-sm text-muted-foreground">{own ? "Nobody else pitched yet." : "Nobody pitched yet."}</p> : <PitchList pitches={others} note={(id) => (others.find((pitch) => pitch.id === id)?.changed ? "Changed since you voted for it" : null)} />}
         </div>
-        {lines.length > 0 && (
-          <div className="grid gap-3">
-            <h3 className="font-medium">From {looking ? "the" : "your"} instructor</h3>
-            <ul className="divide-y divide-border rounded-lg border border-border bg-card">
-              {lines.map(({ id, title, about }) => (
-                <li key={id} className="min-w-0 p-4">
-                  <p className="break-words font-medium">{title}</p>
-                  {about && <p className="whitespace-pre-line break-words text-sm">{about}</p>}
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
+        <div className="grid gap-3">
+          <h3 className="font-medium">Other choices</h3>
+          <ul className="divide-y divide-border rounded-lg border border-border bg-card">
+            {[...lines, { ...PREP, id: PREP.key, about: prepAbout }].map(({ id, title, about }) => (
+              <li key={id} className="min-w-0 p-4">
+                <p className="break-words font-medium">{title}</p>
+                {about && <p className="whitespace-pre-line break-words text-sm">{about}</p>}
+              </li>
+            ))}
+          </ul>
+        </div>
       </section>
 
       {!looking && (vote || votes.open || votedWhenOpened) && (
@@ -176,9 +174,9 @@ export function PitchAndVote({ itemId, userId, first, excuse, looking = false }:
             Your vote
           </h2>
           <WhoSeesIt>Only you, your instructors and your track&apos;s staff see your vote. Other fellows and your TA don&apos;t.</WhoSeesIt>
-          {(votes.open || votedWhenOpened) && (options.length > 0 || vote) ? (
+          {votes.open || votedWhenOpened ? (
             <VoteForm vote={vote} options={options} hasPitch={own !== null} closed={!votes.open} onSave={saveVote} />
-          ) : vote ? (
+          ) : vote && (
             <dl className="grid gap-3 text-sm [&_dd]:break-words [&_dt]:font-medium">
               <div>
                 <dt>{own ? "Your backup" : "Your first choice"}</dt>
@@ -202,17 +200,17 @@ export function PitchAndVote({ itemId, userId, first, excuse, looking = false }:
                   <dd>{vote.teammates}</dd>
                 </div>
               )}
-              <div>
-                <dt>What you want to work on</dt>
-                <dd>{vote.work.map((work) => WORK[work]).join(", ")}</dd>
-              </div>
+              {vote.work.length > 0 && (
+                <div>
+                  <dt>What you want to work on</dt>
+                  <dd>{vote.work.map((work) => WORK[work]).join(", ")}</dd>
+                </div>
+              )}
               <div>
                 <dt>Class credit</dt>
                 <dd>{CREDIT[vote.credit]}</dd>
               </div>
             </dl>
-          ) : (
-            <p>There&apos;s nothing to vote for yet. Come back when someone has pitched, or when your instructor has filled the list.</p>
           )}
         </section>
       )}

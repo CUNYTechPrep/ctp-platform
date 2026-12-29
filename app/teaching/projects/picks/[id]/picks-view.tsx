@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, TriangleAlert } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useId, useState } from "react";
@@ -12,7 +12,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatClassTime } from "@/lib/homework/weeks";
-import { CREDIT, WORK, type Off, type PersonsPicks, type PicksPage, type PickToRead } from "@/lib/pitches/rules";
+import { CREDIT, PREP, WORK, type Off, type PersonsPicks, type PicksPage, type PickToRead } from "@/lib/pitches/rules";
 
 const WHY: Record<Off, string> = { withdrawn: "withdrawn", hidden: "hidden", away: "not in this section now" };
 const LINK = "font-medium text-link underline underline-offset-4";
@@ -30,6 +30,14 @@ function PickName({ pick }: { pick: PickToRead }) {
 /** What everyone in a section picked, and a way to put them on a team. */
 export function PicksView({ page }: { page: PicksPage }) {
   const { section, item, votesUntil, votesOpen, people, totals, teams, teamsHref, listHref } = page;
+  // Whoever wants it most. A second choice is with the others, because they want a project first.
+  const wantsPrep = ({ picks }: PersonsPicks) => picks[0]?.key === PREP.key;
+  const groups = [
+    { id: "people", title: `Everyone else in ${section.name}`, people: people.filter((person) => !wantsPrep(person)) },
+    { id: "prep", title: PREP.title, people: people.filter(wantsPrep) },
+  ];
+  if (groups[1]!.people.length === 0) groups[0]!.title = `Everyone in ${section.name}`;
+  const flagged = people.filter((person) => person.creditNeedsProject).map(({ name }) => name);
   const none = people.filter(({ pitched, vote }) => !pitched && !vote).length;
   return (
     <div>
@@ -43,34 +51,30 @@ export function PicksView({ page }: { page: PicksPage }) {
           <h2 id="totals" className="font-heading text-xl font-semibold">
             How many picked what
           </h2>
-          {totals.length === 0 ? (
-            <p className="text-sm text-muted-foreground">There&apos;s nothing to vote for yet.</p>
-          ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead scope="col">Choice</TableHead>
-                  <TableHead scope="col" className="text-right">First</TableHead>
-                  <TableHead scope="col" className="text-right">Second</TableHead>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead scope="col">Choice</TableHead>
+                <TableHead scope="col" className="text-right">First</TableHead>
+                <TableHead scope="col" className="text-right">Second</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {totals.map((pick) => (
+                <TableRow key={pick.key}>
+                  <TableCell>
+                    <PickName pick={pick} />
+                  </TableCell>
+                  <TableCell className="text-right tabular-nums">{pick.first}</TableCell>
+                  <TableCell className="text-right tabular-nums">{pick.second}</TableCell>
                 </TableRow>
-              </TableHeader>
-              <TableBody>
-                {totals.map((pick) => (
-                  <TableRow key={pick.key}>
-                    <TableCell>
-                      <PickName pick={pick} />
-                    </TableCell>
-                    <TableCell className="text-right tabular-nums">{pick.first}</TableCell>
-                    <TableCell className="text-right tabular-nums">{pick.second}</TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          )}
+              ))}
+            </TableBody>
+          </Table>
         </section>
-        <section aria-labelledby="people" className="grid gap-3">
-          <h2 id="people" className="font-heading text-xl font-semibold">
-            Everyone in {section.name}
+        <section aria-labelledby="teams" className="grid gap-3">
+          <h2 id="teams" className="font-heading text-xl font-semibold">
+            Putting teams together
           </h2>
           <p>Whoever needs class credit comes first. Nothing here puts anyone on a team by itself, and a fellow sees a team as soon as you add them.</p>
           <p>
@@ -79,22 +83,38 @@ export function PicksView({ page }: { page: PicksPage }) {
             </Link>
           </p>
           {none > 0 && <p className="text-sm text-muted-foreground">{none === 1 ? "One fellow has" : `${none} fellows have`} no pitch and no vote yet.</p>}
-          {people.length === 0 ? (
-            <p className="text-sm text-muted-foreground">Nobody is in this section yet.</p>
-          ) : (
-            <ul className="grid gap-4">
-              {people.map((person) => (
-                <PersonCard key={person.userId} person={person} teams={teams} />
-              ))}
-            </ul>
+          {flagged.length > 0 && (
+            <p className="flex items-start gap-2 rounded-lg border border-border bg-muted px-4 py-3 text-sm">
+              <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+              <span>
+                Talk to {flagged.join(", ")}. They need class credit, which needs a project, and they picked interview prep.
+              </span>
+            </p>
           )}
+          {people.length === 0 && <p className="text-sm text-muted-foreground">Nobody is in this section yet.</p>}
         </section>
+        {groups.map(
+          (group) =>
+            group.people.length > 0 && (
+              <section key={group.id} aria-labelledby={group.id} className="grid gap-3">
+                <h2 id={group.id} className="font-heading text-xl font-semibold">
+                  {group.title}
+                </h2>
+                {group.id === "prep" && <p>Interview prep is their first choice.</p>}
+                <ul className="grid gap-4">
+                  {group.people.map((person) => (
+                    <PersonCard key={person.userId} person={person} teams={teams} />
+                  ))}
+                </ul>
+              </section>
+            ),
+        )}
       </div>
     </div>
   );
 }
 
-function PersonCard({ person: { userId, name, picks, pitched, vote, teams: on }, teams }: { person: PersonsPicks; teams: PicksPage["teams"] }) {
+function PersonCard({ person: { userId, name, picks, pitched, vote, creditNeedsProject, teams: on }, teams }: { person: PersonsPicks; teams: PicksPage["teams"] }) {
   const [first, second] = picks;
   return (
     <li className="grid min-w-0 gap-4 rounded-lg border border-border bg-card p-4 md:grid-cols-[3fr_2fr]">
@@ -106,7 +126,14 @@ function PersonCard({ person: { userId, name, picks, pitched, vote, teams: on },
           <dl className="grid gap-2 text-sm [&_dd]:break-words [&_dt]:font-medium">
             <div>
               <dt>Needs class credit</dt>
-              <dd>{vote ? CREDIT[vote.credit] : "Didn't say"}</dd>
+              <dd>
+                {vote ? CREDIT[vote.credit] : "Didn't say"}
+                {creditNeedsProject && (
+                  <span className="mt-1 flex items-start gap-1.5 font-medium">
+                    <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" /> Credit needs a project, and they picked interview prep
+                  </span>
+                )}
+              </dd>
             </div>
             <div>
               <dt>First choice{pitched && ", their own pitch"}</dt>
@@ -122,7 +149,7 @@ function PersonCard({ person: { userId, name, picks, pitched, vote, teams: on },
                 <dd>{vote.reason}</dd>
               </div>
             )}
-            {vote && (
+            {vote && vote.work.length > 0 && (
               <div>
                 <dt>Wants to work on</dt>
                 <dd>{vote.work.map((work) => WORK[work]).join(", ")}</dd>

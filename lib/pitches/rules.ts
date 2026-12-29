@@ -14,13 +14,16 @@ export type Credit = keyof typeof CREDIT;
 export const WORKS = Object.keys(WORK) as Work[];
 export const CREDITS = Object.keys(CREDIT) as Credit[];
 
-/** One thing to pick: a pitch, or a line of the section's list. */
-export type Picked = `pitch:${string}` | `choice:${string}`;
-const pick = z.string().regex(/^(pitch|choice):[a-z0-9-]{1,40}$/, "Pick something from the list.").transform((value) => value as Picked);
+/** Every section can vote for it, so it isn't a line of a list. An instructor changes only what it says about it. */
+export const PREP = { key: "prep", title: "Interview prep, no project", about: "Practice problems and mock interviews instead of a project." } as const;
+
+/** One thing to pick: a pitch, a line of the section's list, or interview prep. */
+export type Picked = `pitch:${string}` | `choice:${string}` | typeof PREP.key;
+const pick = z.string().regex(/^((pitch|choice):[a-z0-9-]{1,40}|prep)$/, "Pick something from the list.").transform((value) => value as Picked);
 
 /** The columns a pick is saved in. */
-export const toColumns = (value: Picked | null) => ({ pitchId: value?.startsWith("pitch:") ? value.slice(6) : null, choiceId: value?.startsWith("choice:") ? value.slice(7) : null });
-export const fromColumns = (pitchId: string | null, choiceId: string | null): Picked | null => (pitchId ? `pitch:${pitchId}` : choiceId ? `choice:${choiceId}` : null);
+export const toColumns = (value: Picked | null) => ({ pitchId: value?.startsWith("pitch:") ? value.slice(6) : null, choiceId: value?.startsWith("choice:") ? value.slice(7) : null, prep: value === PREP.key });
+export const fromColumns = (pitchId: string | null, choiceId: string | null, prep: boolean): Picked | null => (prep ? PREP.key : pitchId ? `pitch:${pitchId}` : choiceId ? `choice:${choiceId}` : null);
 
 const text = (most: number, needed: string) => z.string().trim().min(1, needed).max(most, `Keep it under ${most} characters.`);
 const maybe = (most: number) => z.string().trim().max(most, `Keep it under ${most} characters.`);
@@ -45,7 +48,7 @@ export const voteSchema = z.strictObject({
   second: pick.nullable(),
   reason: maybe(MAX.reason),
   teammates: maybe(MAX.teammates),
-  work: z.array(z.enum(["FRONT_END", "BACK_END", "AI"])).min(1, "Pick at least one.").transform((all) => WORKS.filter((one) => all.includes(one))),
+  work: z.array(z.enum(["FRONT_END", "BACK_END", "AI"])).transform((all) => WORKS.filter((one) => all.includes(one))),
   credit: z.enum(["YES", "NO", "NOT_SURE"], { message: "Pick one." }),
 });
 export type VoteInput = z.output<typeof voteSchema>;
@@ -53,15 +56,21 @@ export type VoteInput = z.output<typeof voteSchema>;
 /** What someone wants, the best one first. Their own pitch comes before anything they voted for. */
 export const ranked = (own: Picked | null, vote: { first: Picked | null; second: Picked | null } | null): (Picked | null)[] => (own ? [own, vote?.first ?? null] : [vote?.first ?? null, vote?.second ?? null]);
 
-export type Field = "first" | "second" | "reason";
+/** Whether to ask about teammates and what to work on. Not when interview prep is what they want most. */
+export const asksForProject = (first: Picked | null, hasPitch: boolean) => hasPitch || first !== PREP.key;
+/** Interview prep and class credit don't go together, because credit needs a project. */
+export const creditNeedsProject = (picks: readonly (Picked | null)[], credit: Credit | null) => credit === "YES" && picks.includes(PREP.key);
+
+export type Field = "first" | "second" | "reason" | "work";
 /** What's wrong with a vote for someone who can pick from `list`, which doesn't have their own pitch. Null when it's fine. */
-export function voteProblem({ first, second, reason }: { first: Picked; second: Picked | null; reason: string }, list: readonly Picked[], hasPitch: boolean): { field: Field; message: string } | null {
+export function voteProblem({ first, second, reason, work }: { first: Picked; second: Picked | null; reason: string; work: readonly Work[] }, list: readonly Picked[], hasPitch: boolean): { field: Field; message: string } | null {
+  const noWork = asksForProject(first, hasPitch) && work.length === 0 ? ({ field: "work", message: "Pick at least one." } as const) : null;
   if (!list.includes(first)) return { field: "first", message: "That one isn't on the list anymore. Pick another." };
-  if (hasPitch) return second === null ? null : { field: "second", message: "Your pitch is your first choice, so there's only one more to pick." };
+  if (hasPitch) return second === null ? noWork : { field: "second", message: "Your pitch is your first choice, so there's only one more to pick." };
   if (second === null && list.length > 1) return { field: "second", message: "Pick a second choice too." };
   if (second === first) return { field: "second", message: "Pick two different ones." };
   if (second !== null && !list.includes(second)) return { field: "second", message: "That one isn't on the list anymore. Pick another." };
-  return reason === "" ? { field: "reason", message: "Say why, in a sentence." } : null;
+  return reason === "" ? { field: "reason", message: "Say why, in a sentence." } : noWork;
 }
 
 /** Until when. Null is without an end, because the next class has no date yet. */
@@ -96,6 +105,8 @@ export type PitchPage = {
   /** The others' pitches. */
   others: (PitchToRead & { /** Its writer changed it after this fellow last saved a vote for it. */ changed: boolean })[];
   lines: Line[];
+  /** What the list says about interview prep. */
+  prepAbout: string;
   /** For a new pitch, from an earlier exercise. */
   start: { title: string; body: string } | null;
 };
@@ -113,6 +124,8 @@ export type ProjectsPage = {
   item: { title: string; week: number; slug: string; out: boolean } | null;
   dates: { pitches: string | null; votes: string | null; /** False while both are the next class. */ set: boolean; /** For the boxes, on New York's clock. */ clocks: { pitches: string; votes: string } };
   lines: ListLine[];
+  /** Interview prep, which is on every list. `saved` is the instructor's own words, or null for the usual ones. */
+  prep: { about: string; saved: string | null; pickedBy: PickedBy[] | null };
   pitches: PitchToRead[];
   /** Other sections with a list, for an instructor while this one is empty. */
   copyFrom: { id: string; name: string; count: number }[];
@@ -124,6 +137,7 @@ const clock = z.string().max(20);
 export const listChangeSchema = z.discriminatedUnion("do", [
   z.strictObject({ do: z.literal("add"), ...words }),
   z.strictObject({ do: z.literal("edit"), id: lineId, ...words, /** The save it builds on. */ expected: z.iso.datetime() }),
+  z.strictObject({ do: z.literal("prep"), about: words.about, /** The words it builds on. */ expected: z.string().max(MAX.about).nullable() }),
   z.strictObject({ do: z.literal("hide"), id: lineId, hidden: z.boolean() }),
   z.strictObject({ do: z.literal("move"), id: lineId, by: z.union([z.literal(-1), z.literal(1)]) }),
   z.strictObject({ do: z.literal("remove"), id: lineId }),
@@ -141,6 +155,8 @@ export type PersonsPicks = {
   /** Null where they picked nothing, or where nothing is left of it. */
   picks: (PickToRead | null)[];
   pitched: boolean;
+  /** They need class credit and picked interview prep, and credit needs a project. */
+  creditNeedsProject: boolean;
   vote: { reason: string; teammates: string; work: Work[]; credit: Credit } | null;
   /** The teams of this track they're on now. */
   teams: string[];

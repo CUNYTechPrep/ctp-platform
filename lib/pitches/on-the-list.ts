@@ -1,5 +1,5 @@
 // What's on a section's voting list now: the instructor's lines, and the pitches of the fellows who are in the section.
-// Nothing stores that. So a pitch goes along when its writer moves, and comes back when a drop is undone.
+// Interview prep is on every list. Nothing stores what's on it. So a pitch goes along when its writer moves, and comes back when a drop is undone.
 
 import type { Prisma } from "../../generated/prisma/client";
 import type { Db, Tx } from "../auth/store";
@@ -8,7 +8,7 @@ import type { HomeworkPlace } from "../homework/access";
 import { itemsOf, loadOut, type OutItem } from "../homework/out";
 import { dueAt } from "../homework/weeks";
 import { NO_NAME } from "../profiles/name";
-import { datesOf, type Dates, type Line, type Picked, type PitchToRead } from "./rules";
+import { datesOf, PREP, type Dates, type Line, type Picked, type PitchToRead } from "./rules";
 
 export type Reads = Db | Tx;
 export type SectionPlace = Pick<HomeworkPlace, "sectionId" | "cohortId" | "semesterId" | "track">;
@@ -23,13 +23,14 @@ export const pitchesHere = ({ sectionId, cohortId }: Pick<SectionPlace, "section
   ({ status: "ACTIVE", sectionMemberships: { some: { sectionId, role: "FELLOW" } }, ...notDroppedFrom(cohortId) }) satisfies Prisma.UserWhereInput;
 
 /** The pitches and the lines someone in this section can pick from, the pitches by their title. */
-export async function onTheList(db: Reads, place: SectionPlace, itemId: string): Promise<{ pitches: (PitchToRead & { userId: string; updatedAt: Date })[]; lines: Line[] }> {
+export async function onTheList(db: Reads, place: SectionPlace, itemId: string): Promise<{ pitches: (PitchToRead & { userId: string; updatedAt: Date })[]; lines: Line[]; prepAbout: string }> {
   const rows = await (db as Db).projectPitch.findMany({ where: { itemId, live: true, user: pitchesHere(place) }, orderBy: [{ title: "asc" }, { id: "asc" }], select: { ...PITCH, userId: true, user: { select: { name: true } } } });
   const lines = await (db as Db).projectChoice.findMany({ where: { sectionId: place.sectionId, hiddenAt: null }, orderBy: [{ position: "asc" }, { id: "asc" }], select: { id: true, title: true, about: true } });
-  return { pitches: rows.map(({ user, ...pitch }) => ({ ...pitch, by: user.name.trim() || NO_NAME })), lines };
+  const { prepAbout } = await (db as Db).section.findUniqueOrThrow({ where: { id: place.sectionId }, select: { prepAbout: true } });
+  return { prepAbout: prepAbout ?? PREP.about, pitches: rows.map(({ user, ...pitch }) => ({ ...pitch, by: user.name.trim() || NO_NAME })), lines };
 }
 
-export const picksOf = ({ pitches, lines }: { pitches: { id: string }[]; lines: { id: string }[] }): Picked[] => [...pitches.map(({ id }) => `pitch:${id}` as const), ...lines.map(({ id }) => `choice:${id}` as const)];
+export const picksOf = ({ pitches, lines }: { pitches: { id: string }[]; lines: { id: string }[] }): Picked[] => [...pitches.map(({ id }) => `pitch:${id}` as const), ...lines.map(({ id }) => `choice:${id}` as const), PREP.key];
 
 /** The project homework of a section, also before it's out. A track has one in a semester. */
 export async function pitchItemOf(db: Reads, place: SectionPlace, now: Date): Promise<{ id: string; week: number; slug: string; title: string; out: OutItem | null } | null> {

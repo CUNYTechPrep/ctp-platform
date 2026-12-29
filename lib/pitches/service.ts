@@ -9,16 +9,16 @@ import { openTo } from "../homework/fellow";
 import { lockFellow } from "../homework/hints";
 import { loadOut } from "../homework/out";
 import { loadDates, lockSection, onTheList, picksOf, PITCH, type Reads } from "./on-the-list";
-import { fromColumns, isOpen, startWith, toColumns, voteProblem, type Field, type PitchInput, type PitchPage, type VoteInput } from "./rules";
+import { asksForProject, fromColumns, isOpen, startWith, toColumns, voteProblem, type Field, type PitchInput, type PitchPage, type VoteInput } from "./rules";
 
-const VOTE = { firstPitchId: true, firstChoiceId: true, secondPitchId: true, secondChoiceId: true, reason: true, teammates: true, work: true, credit: true, updatedAt: true } as const;
+const VOTE = { firstPitchId: true, firstChoiceId: true, secondPitchId: true, secondChoiceId: true, firstPrep: true, secondPrep: true, reason: true, teammates: true, work: true, credit: true, updatedAt: true } as const;
 
 /** What's on the page of someone in this section. `looking` is for a TA or an instructor, who has nothing of their own there. */
 export async function loadPitchPage(db: Reads, { place, userId, itemId, looking = false }: { place: HomeworkPlace; userId: string; itemId: string; looking?: boolean }, now: Date): Promise<PitchPage> {
   const reads = db as Db;
   const item = await reads.homeworkItem.findUniqueOrThrow({ where: { id: itemId }, select: { id: true, week: true, startsFromId: true } });
   const { dates } = await loadDates(db, place.sectionId, item);
-  const { pitches, lines } = await onTheList(db, place, itemId);
+  const { pitches, lines, prepAbout } = await onTheList(db, place, itemId);
   const own = looking ? null : await reads.projectPitch.findFirst({ where: { itemId, userId, live: true }, select: PITCH });
   const vote = looking ? null : await reads.projectVote.findUnique({ where: { itemId_userId: { itemId, userId } }, select: VOTE });
   const start = looking || own || !item.startsFromId ? null : await reads.submission.findUnique({ where: { itemId_userId: { itemId: item.startsFromId, userId } }, select: { body: true, version: { select: { title: true } } } });
@@ -26,9 +26,10 @@ export async function loadPitchPage(db: Reads, { place, userId, itemId, looking 
     pitches: { until: dates.pitches?.toISOString() ?? null, open: isOpen(dates.pitches, now) },
     votes: { until: dates.votes?.toISOString() ?? null, open: isOpen(dates.votes, now) },
     own: own && { ...own, updatedAt: own.updatedAt.toISOString() },
-    vote: vote && { first: fromColumns(vote.firstPitchId, vote.firstChoiceId), second: fromColumns(vote.secondPitchId, vote.secondChoiceId), reason: vote.reason, teammates: vote.teammates, work: vote.work, credit: vote.credit, updatedAt: vote.updatedAt.toISOString() },
+    vote: vote && { first: fromColumns(vote.firstPitchId, vote.firstChoiceId, vote.firstPrep), second: fromColumns(vote.secondPitchId, vote.secondChoiceId, vote.secondPrep), reason: vote.reason, teammates: vote.teammates, work: vote.work, credit: vote.credit, updatedAt: vote.updatedAt.toISOString() },
     others: pitches.filter((pitch) => looking || pitch.userId !== userId).map(({ userId: _writer, updatedAt, ...pitch }) => ({ ...pitch, changed: vote !== null && [vote.firstPitchId, vote.secondPitchId].includes(pitch.id) && updatedAt > vote.updatedAt })),
     lines,
+    prepAbout,
     start: start && start.body.trim() !== "" ? { title: start.version.title, body: startWith(start.body) } : null,
   };
 }
@@ -100,6 +101,8 @@ export async function withdrawPitch(db: Db, who: Who, expected: string, now: Dat
     if (!isOpen(pitches, now)) return closed("Pitches");
     if (saved.updatedAt.toISOString() !== expected) return STALE;
     await tx.projectPitch.update({ where: { id: saved.id }, data: { live: null, title: "", problem: "", audience: "", canDo: [], solo: false, lookingFor: "" }, select: { id: true } });
+    // When their backup is interview prep, that's their first choice now.
+    await tx.projectVote.updateMany({ where: { itemId, userId, firstPrep: true }, data: { teammates: "", work: [] } });
     if ((await tx.projectVote.count({ where: { itemId, userId } })) === 0) await tx.submission.updateMany({ where: { itemId, userId }, data: { status: "DRAFT", submittedAt: null } });
     return null;
   });
@@ -115,8 +118,10 @@ export async function saveVote(db: Db, who: Who, input: VoteInput, expected: str
     const problem = voteProblem(input, picksOf({ pitches: pitches.filter((pitch) => pitch.userId !== userId), lines }), hasPitch);
     if (problem) return { status: 422, ...problem };
     const [first, second] = [toColumns(input.first), toColumns(input.second)];
-    const { reason, teammates, work, credit } = input;
-    const data = { firstPitchId: first.pitchId, firstChoiceId: first.choiceId, secondPitchId: second.pitchId, secondChoiceId: second.choiceId, reason, teammates, work, credit };
+    const { reason, credit } = input;
+    // Someone who wants interview prep most isn't asked about these, so they aren't kept either.
+    const { teammates, work } = asksForProject(input.first, hasPitch) ? input : { teammates: "", work: [] };
+    const data = { firstPitchId: first.pitchId, firstChoiceId: first.choiceId, secondPitchId: second.pitchId, secondChoiceId: second.choiceId, firstPrep: first.prep, secondPrep: second.prep, reason, teammates, work, credit };
     const saved = await tx.projectVote.findUnique({ where, select: VOTE });
     if ((saved?.updatedAt.toISOString() ?? null) !== expected) {
       const { updatedAt: _at, ...before } = saved ?? { updatedAt: null };
