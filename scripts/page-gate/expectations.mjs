@@ -84,6 +84,7 @@ export const PAGES = {
   "/me/agent-logs": { variants: [{ name: "my agent logs", path: "/me/agent-logs", matrix: ["desktop-dark", "mobile-light"], expect: FELLOW_ONLY_PART }] },
   "/me/advancement": { variants: [{ name: "my advancement", path: "/me/advancement", matrix: ALL_COMBOS, expect: FELLOW_ONLY_PART }] },
   "/me/team": { variants: [{ name: "my team", path: "/me/team", matrix: ALL_COMBOS, expect: FELLOW_ONLY_PART }] },
+  "/me/team/roles": { variants: [{ name: "who has which role", path: "/me/team/roles", matrix: ALL_COMBOS, expect: FELLOW_ONLY_PART }] },
   // Also for staff, and for TAs and instructors (lib/team-badges/service-db.test.ts).
   "/me/teams": { variants: [{ name: "every team's badges", path: "/me/teams", matrix: ALL_COMBOS, expect: { ...FELLOW_ONLY_PART, staff: page() } }] },
   "/me/teams/recap": { variants: [{ name: "the recap of a sprint", path: "/me/teams/recap", matrix: ["desktop-light", "mobile-dark"], expect: { ...FELLOW_ONLY_PART, staff: page() } }] },
@@ -463,6 +464,12 @@ export const APIS = [
     method: "POST",
     path: "/api/admin/invitations/import",
     expect: { "signed-out": status(401), fellow: status(403), partner: status(403), staff: status(422) },
+  },
+  {
+    route: "/api/me/team-roles",
+    method: "PUT",
+    path: "/api/me/team-roles",
+    expect: { "signed-out": status(401), fellow: status(422), partner: status(422), staff: status(422) },
   },
   {
     route: "/api/me/badges",

@@ -242,6 +242,7 @@ const semester = ({ fields }: About) => detail("Semester", wordFrom(TERM_LABELS,
 const teamIn = (fields: Fields) => textIn(fields, "team") ?? "without a name";
 const teamAs = (fields: Fields, name: string) => ["name", "section", "project", "projectUrl", "repoUrl", "repoLabels"].flatMap((each) => textIn(fieldsOf(fields[name]), each) ?? []).join(", ") || null;
 const teamDetails = (about: About) => [...detail("As", teamAs(about.fields, "to")), ...detail("Track", track(about.fields, "track")), ...semester(about), ...places(about)];
+const teamRole = ({ fields }: About) => [...detail("Role", badgeWord(textIn(fields, "role"))), ...detail("Sprint", numberIn(fields, "sprint")?.toString())];
 const WORDS: Record<string, Words> = {
   "user.role_changed": {
     // They signed in and got the role an invitation or the settings had for them.
@@ -311,6 +312,8 @@ const WORDS: Record<string, Words> = {
   "team.changed": { say: ({ fields }) => [" changed the team ", teamIn(fields)], details: ({ fields }) => beforeAfter(teamAs(fields, "from"), teamAs(fields, "to")) },
   "team.member_added": { say: ({ target, fields }) => [" put ", target, " on the team ", teamIn(fields)], details: (about) => [...semester(about), ...places(about)] },
   "team.member_left": { say: ({ target, fields }) => [" took ", target, " off the team ", teamIn(fields)], details: (about) => [...semester(about), ...places(about)] },
+  "team.role_picked": { say: ({ target, fields }) => [" picked ", target, " for a role on the team ", teamIn(fields)], details: teamRole },
+  "team.role_cleared": { say: ({ target, fields }) => [" took a role on the team ", teamIn(fields), " from ", target], details: teamRole },
   "team.partner_added": { say: ({ target, fields }) => [" linked ", target, " to the team ", teamIn(fields)], details: (about) => [...semester(about), ...places(about)] },
   "team.partner_removed": { say: ({ target, fields }) => [" ended the link of ", target, " to the team ", teamIn(fields)], details: (about) => [...semester(about), ...places(about)] },
   "router_key.environment_set": { say: ({ target }) => [" changed what a key of ", target, " is for"], details: ({ fields }) => [...beforeAfter(environment(fields, "from"), environment(fields, "to")), ...detail("Key's id", keyId(fields))] },
