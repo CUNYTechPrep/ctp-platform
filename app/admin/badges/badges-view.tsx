@@ -2,12 +2,12 @@ import Link from "next/link";
 
 import { EmptyState } from "@/components/ctp/empty-state";
 import { FellowBadges } from "@/components/ctp/fellow-badges";
+import { ListTable, ListTableBody, ListTableCell, ListTableHead, ListTableHeader, ListTableRow, ListTableRowHead, opensRow } from "@/components/ctp/list-table";
 import { PageHeader } from "@/components/ctp/page-header";
 import { FilterLinks } from "@/components/homework/filter-links";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { badgesForStaff, levelLabel, ROLE_BADGES, roleBadgeLabel } from "@/lib/badges/badges";
 import { badgesHref, fellowHref, NO_FILTERS, type BadgeFilters, type BadgesPath } from "@/lib/badges/filters";
 import { MOST_LATE } from "@/lib/badges/ready";
@@ -87,42 +87,43 @@ export function BadgesView({ list, filters, pageCount, path = "/admin/badges" }:
         />
       ) : (
         <div className="overflow-x-auto rounded-lg border border-border">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Name</TableHead>
-                <TableHead>Badges</TableHead>
-                <TableHead>Weekly entries</TableHead>
-                <TableHead>
+          <ListTable>
+            <ListTableHeader>
+              <ListTableRow>
+                <ListTableHead>Name</ListTableHead>
+                <ListTableHead>Badges</ListTableHead>
+                <ListTableHead>About</ListTableHead>
+                <ListTableHead>Weekly entries</ListTableHead>
+                <ListTableHead>
                   <span className="sr-only">Change</span>
-                </TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
+                </ListTableHead>
+              </ListTableRow>
+            </ListTableHeader>
+            <ListTableBody>
               {list.rows.map((person) => {
                 const name = person.name.trim() || person.githubLogin || NO_NAME;
                 const about = [person.roles.includes("FELLOW") ? null : rolesInWords(person.roles), person.githubLogin, ...person.tracks.map((track) => TRACK_LABELS[track]), ...person.cohorts].filter(Boolean);
                 return (
-                  <TableRow key={person.id}>
-                    <TableCell>
+                  <ListTableRow key={person.id}>
+                    <ListTableRowHead place="first">
                       {person.mine ? (
-                        <Link href={fellowHref(person.id, filters, "week", path)} className="font-medium text-link underline underline-offset-4">
+                        <Link href={fellowHref(person.id, filters, "week", path)} className={`text-link underline underline-offset-4 ${opensRow}`}>
                           {name}
                         </Link>
                       ) : (
-                        <p className="font-medium">{name}</p>
+                        name
                       )}
-                      <p className="text-muted-foreground">{about.join(" · ")}</p>
-                    </TableCell>
-                    <TableCell>
+                    </ListTableRowHead>
+                    <ListTableCell place="first">
                       <FellowBadges badges={badgesForStaff(person.badges)} size="small" />
                       {person.toGive.map(({ teamId, team, sprint, role: met }) => <p key={`${teamId} ${sprint} ${met}`}>Met {roleBadgeLabel(met)} in Sprint {sprint}, {team}</p>)}
-                    </TableCell>
-                    <TableCell>
+                    </ListTableCell>
+                    <ListTableCell place="line" className="text-muted-foreground">{about.join(" · ")}</ListTableCell>
+                    <ListTableCell place="line">
                       {person.entries && (
                         <>
-                          <p>{entriesInWords(person.entries)}</p>
-                          <p className="text-muted-foreground">
+                          <p className="max-sm:inline">{entriesInWords(person.entries)}</p>
+                          <p className="text-muted-foreground max-sm:inline max-sm:before:content-['_·_']">
                             {person.entries.section}
                             {person.entries.last !== null && ` · Last one: week ${person.entries.last}`}
                           </p>
@@ -134,15 +135,15 @@ export function BadgesView({ list, filters, pageCount, path = "/admin/badges" }:
                           )}
                         </>
                       )}
-                    </TableCell>
-                    <TableCell className="text-right">
+                    </ListTableCell>
+                    <ListTableCell place="end" className="text-right">
                       {person.mine && <ChangeBadges userId={person.id} name={name} badges={person.badges} isFellow={person.roles.includes("FELLOW")} />}
-                    </TableCell>
-                  </TableRow>
+                    </ListTableCell>
+                  </ListTableRow>
                 );
               })}
-            </TableBody>
-          </Table>
+            </ListTableBody>
+          </ListTable>
         </div>
       )}
       {pageCount > 1 ? (

@@ -59,6 +59,20 @@ export const Everyone: Story = {
   },
 };
 
+/** Each fellow is a block, and still a row of the table for a screen reader. */
+export const OnAPhone: Story = {
+  globals: { viewport: { value: "mobile1" } },
+  play: async ({ canvasElement }) => {
+    const row = within(canvasElement).getByRole("row", { name: /^Maya Okafor/ });
+    await expect(getComputedStyle(row).display).toBe("block");
+    await expect(within(row).getByRole("rowheader", { name: "Maya Okafor" })).toBeVisible();
+    row.scrollIntoView({ block: "center" });
+    const box = row.getBoundingClientRect();
+    await expect(document.elementFromPoint(box.left + 6, box.top + 6)).toBe(within(row).getByRole("link", { name: "Maya Okafor" }));
+    await expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(document.documentElement.clientWidth);
+  },
+};
+
 /** The filters go along to a fellow's page and into a search. */
 export const OneClassMissingAnEntry: Story = {
   args: { list: { total: 1, page: 1, sections, sprints: true, rows: [rows[0]!] }, filters: { ...NO_FILTERS, section: "friday", missing: true } },
