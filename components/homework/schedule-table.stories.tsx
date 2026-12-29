@@ -77,6 +77,18 @@ export const Default: Story = {
   },
 };
 
+/** The sections are under each other, with their names. */
+export const OnAPhone: Story = {
+  globals: { viewport: { value: "mobile1" } },
+  tags: ["!design-system"],
+  play: async ({ canvasElement }) => {
+    const row = within(canvasElement).getByRole("row", { name: /^Library hold/ });
+    await expect(within(row).getAllByRole("cell")).toHaveLength(2);
+    await expect(within(row).getByText("Tuesday 6:30 PM")).toBeVisible();
+    await expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(document.documentElement.clientWidth);
+  },
+};
+
 /** A week in both sections at once, and an answer that says no first. */
 export const AnotherTime: Story = {
   tags: ["!design-system"],

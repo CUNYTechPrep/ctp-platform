@@ -4,12 +4,12 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { EmptyState } from "@/components/ctp/empty-state";
+import { ListTable, ListTableBody, ListTableCell, ListTableHead, ListTableHeader, ListTableRow, ListTableRowHead, opensRow } from "@/components/ctp/list-table";
 import { PageHeader } from "@/components/ctp/page-header";
 import { ResyncButton } from "@/components/homework/resync-button";
 import { ScheduleTable } from "@/components/homework/schedule-table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { withHomeworkReader } from "@/lib/homework/page-access";
 import { readRepoSettings } from "@/lib/homework/repo/github";
 import type { ManagedItem } from "@/lib/homework/publishing";
@@ -83,42 +83,42 @@ function ScheduleSection({ schedule, now, alone }: { schedule: Schedule; now: Da
 function ItemsTable({ items, title }: { items: ManagedItem[]; title: string }) {
   return (
         <div className="overflow-x-auto rounded-lg border border-border" role="region" aria-label={`Homework items, ${title}`} tabIndex={0}>
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead scope="col">Week</TableHead>
-                <TableHead scope="col">Item</TableHead>
-                <TableHead scope="col">Newest version</TableHead>
-                <TableHead scope="col">Turned in</TableHead>
-                <TableHead scope="col">Hints given</TableHead>
-                <TableHead scope="col">Interviewer</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
+          <ListTable>
+            <ListTableHeader>
+              <ListTableRow>
+                <ListTableHead>Week</ListTableHead>
+                <ListTableHead>Item</ListTableHead>
+                <ListTableHead>Newest version</ListTableHead>
+                <ListTableHead>Turned in</ListTableHead>
+                <ListTableHead>Hints given</ListTableHead>
+                <ListTableHead>Interviewer</ListTableHead>
+              </ListTableRow>
+            </ListTableHeader>
+            <ListTableBody>
               {items.map((item) => (
-                <TableRow key={item.itemId}>
-                  <TableCell className="tabular-nums">{item.week}</TableCell>
-                  <TableCell>
-                    <Link href={`/admin/homework/${item.newest.versionId}`} className="font-medium text-link hover:underline hover:underline-offset-4">
+                <ListTableRow key={item.itemId}>
+                  <ListTableCell place="line" label="Week" className="tabular-nums">{item.week}</ListTableCell>
+                  <ListTableRowHead place="block">
+                    <Link href={`/admin/homework/${item.newest.versionId}`} className={`text-link hover:underline hover:underline-offset-4 ${opensRow}`}>
                       {item.title}
                     </Link>
-                    <span className="block text-sm text-muted-foreground">
+                    <span className="block text-sm font-normal text-muted-foreground">
                       {item.sheetHeading}
                       {item.section && `, only ${item.section}`}
                       {item.interviewPrep && ", only interview prep"}
                       {item.opensAfter && `. Opens after “${item.opensAfter}” is turned in`}
                     </span>
-                  </TableCell>
-                  <TableCell>
+                  </ListTableRowHead>
+                  <ListTableCell place="block">
                     <Badge variant={item.newest.published || item.newest.outIn.length > 0 ? "outline" : "default"}>{item.newest.published ? "Out" : item.newest.outIn.length > 0 ? `Out in ${item.newest.outIn.join(", ")}` : "Draft"}</Badge>
-                    <span className="block text-sm text-muted-foreground">
+                    <span className="block text-sm text-muted-foreground max-sm:ml-2 max-sm:inline">
                       Version {item.newest.number}
                       {item.live !== null && `, fellows see ${item.live}`}
                     </span>
-                  </TableCell>
-                  <TableCell className="tabular-nums">{item.turnedIn}</TableCell>
-                  <TableCell className="tabular-nums">{item.hintsGiven}</TableCell>
-                  <TableCell className="tabular-nums">
+                  </ListTableCell>
+                  <ListTableCell place="line" label="Turned in" className="tabular-nums">{item.turnedIn}</ListTableCell>
+                  <ListTableCell place="more" label="Hints given" className="tabular-nums">{item.hintsGiven}</ListTableCell>
+                  <ListTableCell place="more" label="Interviewer" className="tabular-nums">
                     {item.chat ? `${item.chat.messages} ${item.chat.messages === 1 ? "message" : "messages"}` : "No messages"}
                     {item.chat && item.chat.notCovered > 0 && <span className="block text-sm text-muted-foreground">{item.chat.notCovered} not in the facts</span>}
                     {item.chat?.tokens && (
@@ -126,11 +126,11 @@ function ItemsTable({ items, title }: { items: ManagedItem[]; title: string }) {
                         Tokens a reply: {number(item.chat.tokens.averageIn)} in, {number(item.chat.tokens.averageOut)} out. Most: {number(item.chat.tokens.mostIn)} in, {number(item.chat.tokens.mostOut)} out.
                       </span>
                     )}
-                  </TableCell>
-                </TableRow>
+                  </ListTableCell>
+                </ListTableRow>
               ))}
-            </TableBody>
-          </Table>
+            </ListTableBody>
+          </ListTable>
         </div>
   );
 }
