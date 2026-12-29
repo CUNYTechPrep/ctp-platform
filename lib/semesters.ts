@@ -14,6 +14,11 @@ export const TERM_SLUGS: Record<TermName, string> = { FALL: "fall", SPRING: "spr
 /** A semester with its cohort, like "C12, Fall". */
 export const SEMESTER_NAME = { term: true, cohort: { select: { name: true } } } satisfies Prisma.SemesterSelect;
 export const semesterName = ({ term, cohort }: { term: TermName; cohort: { name: string } }) => `${cohort.name}, ${TERM_LABELS[term]}`;
+/**
+ * Prisma reads a semester and its cohort a moment after the row they belong to. So in a list, one that was just deleted is null, whatever
+ * its type says, and the list leaves that row out.
+ */
+export const isStillThere = (semester: { cohort: object | null } | null): boolean => Boolean(semester?.cohort);
 /** For a spring track that nobody set yet. We never fill in the one from fall. */
 export const NOT_DECIDED = "Not decided yet";
 export const termFrom = (value: unknown): TermName | null => TERMS.find((term) => TERM_SLUGS[term] === value) ?? null;

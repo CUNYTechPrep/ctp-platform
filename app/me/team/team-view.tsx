@@ -10,6 +10,7 @@ import type { TeamProgress } from "@/lib/team-badges/service";
 import { HOMEWORK, TEAM_BADGES } from "@/lib/team-badges/sets";
 
 import { DashboardFrame, type DashboardFrameProps } from "../dashboard-frame";
+import { MilestoneCard, WhoDoesWhat } from "./milestone-card";
 
 /** Who's done with this week's homework. It has only that: never what's open, or that something was late or excused. */
 function ThisWeek({ team: { id, name, week, people, badges }, of }: { team: TeamProgress; of: string }) {
@@ -54,7 +55,7 @@ export function TeamView({ frame, teams }: { frame: DashboardFrameProps; teams: 
       actions={<></>}
       who={
         <>
-          Only the people on your team can open this page. They see whether you&apos;re done with this week&apos;s homework, and never your work.{" "}
+          Only the people on your team can open this page. They see what&apos;s yours on GitHub and whether you&apos;re done with this week&apos;s homework, and never your homework itself.{" "}
           <Link href="/docs/your-team#what-teammates-see-of-your-homework" className="text-link underline underline-offset-4">What teammates see</Link>
         </>
       }
@@ -65,9 +66,11 @@ export function TeamView({ frame, teams }: { frame: DashboardFrameProps; teams: 
         const parts = (
           <>
             <ProjectLinks team={team.name} projectUrl={team.projectUrl} repoUrl={team.repoUrl} />
+            <MilestoneCard team={team} of={of} />
+            <WhoDoesWhat team={team} of={of} />
             <ThisWeek team={team} of={of} />
             <AdvancementCard id={`badges-${team.id}`} title={`Team badges${of}`} who="Everyone who can open All teams">
-              {team.badges.length === 0 ? <p className="text-muted-foreground">None yet. The first one comes when everyone is done with a week&apos;s homework.</p> : <AllBadges set={TEAM_BADGES[team.track]!} team={team.name} badges={team.badges} streak={team.streak} />}
+              {team.badges.length === 0 ? <p className="text-muted-foreground">None yet. The first one comes when the team finishes a week&apos;s milestone, or everyone is done with a week&apos;s homework.</p> : <AllBadges set={TEAM_BADGES[team.track]!} team={team.name} badges={team.badges} streak={team.streak} />}
             </AdvancementCard>
           </>
         );

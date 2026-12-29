@@ -12,7 +12,7 @@ with a milestone per class week. GitHub shows a milestone's progress for the
 whole repo, not per team, and its burn up chart doesn't show what was due.
 
 It has to work by Week 2. The platform won't store GitHub activity until about
-Week 10.
+Week 10. (Changed since: it does [before spring](2026-12-28-read-only-github-app.md).)
 
 ## Decision
 

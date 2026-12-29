@@ -24,7 +24,7 @@ whether they were done with their homework. Every badge belonged to one person, 
 - A team without a badge for a week tells the other teams that someone on it wasn't done. It doesn't say who. On a team of two, the other person can tell.
 - `badges.levelAt` is new. A level from before it isn't under Moved up.
 - Opening a page can write. It only adds badges, and twice is the same as once.
-- Milestone badges wait until the platform reads issues from GitHub.
+- Milestone badges come from [the GitHub app](2026-12-28-read-only-github-app.md).
 
 ## Alternatives considered
 

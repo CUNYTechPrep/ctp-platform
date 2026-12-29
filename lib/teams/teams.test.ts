@@ -14,3 +14,10 @@ it("doesn't need the parts an older page doesn't send", () => {
   expect(takes({})).toBe(true);
   expect(takes({ partners: ["a"] })).toBe(true);
 });
+
+it("takes labels the way GitHub compares them, in any case and once", () => {
+  const labels = teamSchema.shape.repoLabels;
+  expect(labels.parse(["Module: Admin", " module: admin ", "module: partners"])).toEqual(["module: admin", "module: partners"]);
+  expect(labels.parse(undefined)).toBeUndefined();
+  for (const wrong of [[""], ["x".repeat(51)], Array.from({ length: 11 }, (_, at) => `l${at}`)]) expect(labels.safeParse(wrong).success).toBe(false);
+});
