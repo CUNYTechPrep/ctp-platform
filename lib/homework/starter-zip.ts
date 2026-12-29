@@ -33,10 +33,10 @@ function hasOtherName(extra: Buffer): boolean {
 
 /** Every file in it by its path, unpacked. Throws a Refused. */
 function unpack(zip: Buffer): Map<string, Buffer> {
-  // The end of the list of files, with nothing after it but its own comment. The same four bytes can be in that comment.
+  // The end of the list of files, with nothing after it but its own comment. Programs differ in which one they use when there are two.
   let end = zip.length - 22;
   while (end >= 0 && !(zip.readUInt32LE(end) === 0x06054b50 && end + 22 + zip.readUInt16LE(end + 20) === zip.length)) end--;
-  if (end < 0) throw new Refused(NOT_A_ZIP);
+  if (end < 0 || zip.lastIndexOf(Buffer.from([0x50, 0x4b, 5, 6])) !== end) throw new Refused(NOT_A_ZIP);
   const count = zip.readUInt16LE(end + 10);
   if (count === 0 || count > MAX_ENTRIES) throw new Refused(count === 0 ? NOT_A_ZIP : `${STARTER_ZIP} has more than ${MAX_ENTRIES.toLocaleString("en-US")} files.`);
   const files = new Map<string, Buffer>();

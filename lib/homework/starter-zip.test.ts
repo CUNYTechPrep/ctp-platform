@@ -75,7 +75,9 @@ describe("the starter code of a small task", () => {
   });
 
   it("takes a comment at the end of the zip, and refuses a file that's damaged", () => {
-    expect(starterZipProblems(zipOf(REPO, { comment: "Week 1 PK\x05\x06 notes" }))).toEqual([]);
+    expect(starterZipProblems(zipOf(REPO, { comment: "Week 1 notes" }))).toEqual([]);
+    // Another end in the comment.
+    expect(starterZipProblems(zipOf(REPO, { comment: "Week 1 PK\x05\x06 notes" }))).toEqual(["starter.zip can't be read as a zip file."]);
     expect(starterZipProblems(zipOf(REPO, { sum: 0 }))).toEqual(["starter.zip can't be read as a zip file."]);
     expect(starterZipProblems(new Uint8Array([...zipOf(REPO), 0]))).toEqual(["starter.zip can't be read as a zip file."]);
   });
