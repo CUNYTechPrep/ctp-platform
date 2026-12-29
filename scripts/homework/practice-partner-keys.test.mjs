@@ -68,7 +68,7 @@ async function connect({ ownerId = pat, offer = ["sample-small"], ...more } = {}
   return short;
 }
 const chat = async (key, model) => (await fetch(`${settings.CLASSROOM_ROUTER_URL}/chat/completions`, { method: "POST", headers: { authorization: `Bearer ${key}` }, body: JSON.stringify({ model, messages: [{ role: "user", content: "Hello" }] }) })).status;
-const theirs = async (ownerId = pat, readUse = (routerId) => readKeyUse(settings, routerId)) => loadPartnerModels(db, ownerId, await readBrought(owners(), ownerId), readUse);
+const theirs = async (ownerId = pat, readUse = (routerId) => readKeyUse(settings, routerId)) => loadPartnerModels(db, ownerId, () => readBrought(owners(), ownerId), readUse);
 
 it("goes from a partner's key to a fellow's, which stops when they leave the team", async () => {
   const short = await connect({ offer: ["sample-small", "sample-large"] });
@@ -116,6 +116,13 @@ it("tells a partner how much was used once five fellows used it this month, and 
     expect(await used(last(() => today))).toBe("Under 1 million tokens");
     expect(await used(last((id) => (id === `key-${others[0]}` ? before : today)))).toBe("Not enough use yet to show");
     expect(await used(async () => null)).toBe("Not enough use yet to show");
+    // The total is from after the count.
+    const said = [];
+    const mine = await readBrought(owners(), pat);
+    const readMine = async () => (said.push("total"), { ...mine, backends: mine.backends.map((one) => ({ ...one, used: said.includes("count") ? 7_000_000 : 1 })) });
+    const page = await loadPartnerModels(db, pat, readMine, async () => (said.push("count"), { requests: 1, tokens: 2, lastDay: today }));
+    expect(page.backends.find((one) => one.short === short).used).toBe("About 7 million tokens");
+    expect(said.at(-1)).toBe("total");
   } finally {
     await db.backendKey.deleteMany({ where: { userId: { in: others } } });
     await db.user.deleteMany({ where: { id: { in: others } } });
