@@ -213,7 +213,7 @@ export async function createRouterKey(db: Db, router: Router | null, { actorId, 
   return { ok: true, key: made.key, linked, recorded, expires: made.expires };
 }
 
-export const NO_MIX = { ok: false, status: 409, message: "The classroom router can't make one key for Claude Code and other models yet. Make two." } as const;
+export const NO_MIX = { ok: false, status: 409, message: "The classroom router can't make one key for coding and other models yet. Make two." } as const;
 
 type ForWho = { userId: string; team?: undefined } | { userId: null; team: z.infer<typeof teamKeySchema> };
 

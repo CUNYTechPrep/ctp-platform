@@ -90,7 +90,7 @@ const detail = (label: string, value: string | null | undefined): AuditDetail[] 
 const roleWord = (role: string) => (isRole(role) ? ROLE_LABELS[role] : null);
 const SECTION_ROLES: Record<string, string> = { FELLOW: "Fellow", TA: "TA", INSTRUCTOR: "Instructor" };
 const EXCUSES: Record<string, string> = { ASKED: "Asked", APPROVED: "Excused", DECLINED: "Not excused" };
-const KEY_KINDS: Record<string, string> = { CODE: "Claude Code", MODELS: "Models" };
+const KEY_KINDS: Record<string, string> = { CODE: "Coding", MODELS: "Models" };
 const SOURCES: Record<string, string> = { csv: "A CSV file", invitation: "Their invitation", bootstrap: "The list of first staff in the settings", cohort: "The end of a cohort" };
 const METHODS: Record<string, string> = { github: "GitHub", "magic-link": "A link in an email" };
 const wordFrom = (words: Record<string, string>, value: string | null) => (value !== null && Object.hasOwn(words, value) ? words[value]! : null);
@@ -394,7 +394,7 @@ const WORDS: Record<string, Words> = {
   "router_voices.change_refused": { say: () => [" couldn't change the voices of apps, because the router refused"], details: voices },
   "router_limits.change_refused": { say: () => [` couldn't change ${LIMITS}, because the router refused`], details: limits },
 };
-// What a key for Claude Code was called before there were other kinds.
+// What a key for coding was called before there were other kinds.
 WORDS["code_key.given"] = WORDS["router_key.given"]!;
 WORDS["code_key.taken_off"] = WORDS["router_key.taken_off"]!;
 
