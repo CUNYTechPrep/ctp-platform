@@ -4,7 +4,7 @@
 // (.github/workflows/runner-browsers.yml), and anyone can open it on their own computer.
 
 import { createRunner, type RunInput, type Runner } from "./client";
-import { MAX_OUTPUT_LINES, RUN_LIMIT_MS, RUNNER_LANGUAGES, RUNNER_LANGUAGE_LABELS, type RunEnd, type RunnerLanguage, type TestResult } from "./protocol";
+import { MAX_OUTPUT_LINES, RUN_LIMIT_MS, RUNNER_LANGUAGES, RUNNER_LANGUAGE_LABELS, START_LIMIT_MS, type RunEnd, type RunnerLanguage, type TestResult } from "./protocol";
 import { SAMPLE_FINISHED, SAMPLE_STARTER, SAMPLE_TESTS } from "./sample";
 
 export type CheckResult = { name: string; ok: boolean; detail: string };
@@ -66,13 +66,14 @@ const DEEP_RECURSION = {
   typescript: `const depth = (n: number): number => (n === 0 ? 0 : 1 + depth(n - 1));\nconsole.log(depth(500));\n`,
   python: `def depth(n):\n    return 0 if n == 0 else 1 + depth(n - 1)\n\n\nprint(depth(500))\n`,
 };
-/** Each of these is over at once, and then loops forever. */
+/** Each of these is over at once, and would then loop forever. The runner cancels the tasks, so they never start. */
 const LEFT_RUNNING = {
   "an async task": `import asyncio\n\nasync def later():\n    while True:\n        pass\n\nasyncio.ensure_future(later())\n`,
   // It waits in a loop, because time.sleep() would let the next run in.
   "a task that prints": `import asyncio, time\n\nasync def later():\n    while True:\n        end = time.monotonic() + 0.4\n        while time.monotonic() < end:\n            pass\n        print("from the last run")\n\nasyncio.ensure_future(later())\n`,
-  "a browser timer": `import js\nfrom pyodide.ffi import create_once_callable\n\ndef later():\n    while True:\n        pass\n\njs.setTimeout(create_once_callable(later), 50)\n`,
 };
+/** The runner can't cancel this one, so the next run needs a new Python. */
+const STILL_RUNNING = `import js\nfrom pyodide.ffi import create_once_callable\n\ndef later():\n    while True:\n        pass\n\njs.setTimeout(create_once_callable(later), 50)\n`;
 const HELLO = { typescript: `console.log("hello");\n`, python: `print("hello")\n` };
 
 /** Each line printed is "<what it tried>: blocked" or "<what it tried>: GOT ...". */
@@ -241,18 +242,17 @@ export async function runChecks({ memory, onResult }: CheckOptions = {}): Promis
         });
       }
 
-      if (language === "python") {
-        for (const [what, code] of Object.entries(LEFT_RUNNING)) {
-          await check(`${label}: the next run works after ${what} was left running`, async () => {
-            const first = await run(code);
-            // Long enough for it to have started.
-            await new Promise((resolve) => setTimeout(resolve, 300));
-            const done = await run(HELLO.python);
-            time(`${label}, next run after ${what}`, done.ms);
-            return { ok: first.end.status === "finished" && done.output === "hello\n" && done.end.status === "finished" && done.ms < 30_000, detail: `${endText(first.end)}, then ${endText(done.end)} in ${Math.round(done.ms)} ms` };
-          });
-        }
-      }
+      const checkAfter = (what: string, code: string, within: number) =>
+        check(`${label}: the next run works after ${what} was left running`, async () => {
+          const first = await run(code);
+          // Long enough for it to have started.
+          await new Promise((resolve) => setTimeout(resolve, 300));
+          const done = await run(HELLO[language]);
+          time(`${label}, next run after ${what}`, done.ms);
+          return { ok: first.end.status === "finished" && done.output === "hello\n" && done.end.status === "finished" && done.ms < within, detail: `${endText(first.end)}, then ${endText(done.end)} in ${Math.round(done.ms)} ms` };
+        });
+      // Less than it takes to notice that Python is busy, so the same one is still there.
+      if (language === "python") for (const [what, code] of Object.entries(LEFT_RUNNING)) await checkAfter(what, code, START_LIMIT_MS);
 
       await check(`${label}: a typo shows its line`, async () => {
         const { end } = await run(TYPO[language]);
@@ -306,6 +306,9 @@ export async function runChecks({ memory, onResult }: CheckOptions = {}): Promis
         const done = await run(HELLO[language]);
         return { ok: done.output === "hello\n", detail: `${endText(done.end)} after ${((performance.now() - from) / 1000).toFixed(1)} s` };
       });
+
+      // The last one, because Safari keeps this Python busy for a while after it's stopped.
+      if (language === "python") await checkAfter("a browser timer", STILL_RUNNING, 30_000);
     }
   } finally {
     runner.dispose();
