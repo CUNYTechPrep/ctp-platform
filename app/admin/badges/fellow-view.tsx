@@ -10,6 +10,7 @@ import { AdvancementCard, More } from "@/components/advancement/card";
 import { KudosGiven } from "@/components/advancement/evidence";
 import { KudosList } from "@/components/advancement/kudos-list";
 import { WeekTable } from "@/components/advancement/week-table";
+import { StandupsBySprint } from "@/components/standup/standup-to-read";
 import { FellowBadges } from "@/components/ctp/fellow-badges";
 import { PageHeader } from "@/components/ctp/page-header";
 import { WhoSeesIt } from "@/components/ctp/who-sees-it";
@@ -177,6 +178,12 @@ export function FellowView({ fellow, filters, by, path = "/admin/badges" }: { fe
               )}
             </span>
           </p>
+        </AdvancementCard>
+      )}
+
+      {fellow.standups.length > 0 && (
+        <AdvancementCard id="standups" title="Standup notes" who={`${name}, their team, their TAs and instructors, and staff`}>
+          <StandupsBySprint sprints={fellow.standups} name={name} />
         </AdvancementCard>
       )}
 

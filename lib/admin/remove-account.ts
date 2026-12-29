@@ -89,6 +89,7 @@ async function close(tx: Tx, { actorId, userId, off, now, note }: { actorId: str
   await tx.profile.deleteMany({ where: { userId } });
   await tx.badge.deleteMany({ where: { userId } });
   await tx.promotionNote.deleteMany({ where: { userId } });
+  await tx.standupNote.deleteMany({ where: { userId } });
   await tx.routerKey.updateMany({ where: { userId }, data: { name: null } });
   await endOwners(tx, actorId, { userId: { in: [userId] } });
   await endPartnerCohorts(tx, actorId, [userId]);

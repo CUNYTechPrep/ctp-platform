@@ -5,6 +5,8 @@ import type { Db } from "../auth/store";
 import { notDroppedFrom } from "../cohorts/dropped";
 import { canReadSection, type HomeworkViewer } from "../homework/access";
 import { can, fellowsOf, isOnStaff } from "../permissions";
+import type { Standup } from "../standup/notes";
+import { standupsOf } from "../standup/service";
 import type { Role } from "../roles";
 import { boardPlaces, type BoardPlace } from "./access";
 import { sprintOf, sprintWeeks } from "./board";
@@ -21,8 +23,8 @@ export async function workPlaces(db: Db, viewer: HomeworkViewer, who: Parameters
   return places.filter((place) => canReadSection(viewer, place) || can(who, fellowsOf(place.track)));
 }
 
-export type WorkRow = { name: string; roles: string[]; /** Null when nothing says which GitHub account is theirs. */ work: PersonsWork | null; /** Whether they're done with that week's homework. Null without any, or for someone who may not read it. */ homework: boolean | null };
-export type WorkTeam = { id: string; name: string; project: string; /** Null without the app on its repo. */ plan: { done: number; all: number; finished: boolean } | null; people: WorkRow[] };
+export type WorkRow = { name: string; roles: string[]; /** Null when nothing says which GitHub account is theirs. */ work: PersonsWork | null; /** Whether they're done with that week's homework. Null without any, or for someone who may not read it. */ homework: boolean | null; /** What they said at the team's standup. */ standup: Standup };
+export type WorkTeam = { id: string; name: string; project: string; /** Null without the app on its repo. */ plan: { done: number; all: number; finished: boolean } | null; /** The week of the standup below: this week's, or the one before while its class is still ahead. Null before the first. */ standup: number | null; people: WorkRow[] };
 export type TeamWork = { place: BoardPlace; sections: { id: string; name: string }[]; section: string | null; /** The weeks to look at, the one that's on now first. */ weeks: number[]; week: number | null; /** The week whose homework is due by this week's class. Null without one, or for someone who may not read the section's homework. */ homework: number | null; teams: WorkTeam[] };
 
 /** Whoever calls it has the place from workPlaces(). */
@@ -38,6 +40,7 @@ export async function loadTeamWork(db: Db, place: BoardPlace, { viewer, section:
   const week = weeks.find((one) => one === askedWeek) ?? current;
   const homework = canReadSection(viewer, place) ? (classes.filter((one) => week !== null && one.week < week).at(-1)?.week ?? null) : null;
   const classTime = classes.find((one) => one.week === week)?.startsAt;
+  const stoodUp = classes.filter((one) => week !== null && one.week <= week && one.startsAt <= now).at(-1)?.week ?? null;
   const teams = await db.team.findMany({
     where: { semesterId, track, OR: [{ sectionId: section }, { sectionId: null }] },
     orderBy: { name: "asc" },
@@ -45,10 +48,11 @@ export async function loadTeamWork(db: Db, place: BoardPlace, { viewer, section:
   });
   const ids = [...new Set(teams.flatMap(({ members }) => members.map(({ userId }) => userId)))];
   const cohortId = teams[0]?.cohortId;
-  const [repos, done, here] = await Promise.all([
+  const [repos, done, here, standup] = await Promise.all([
     loadRepoWork(db, teams, countsFrom(teams[0]?.semester, classes)),
     homework !== null ? doneWeeks(db, { semesterId, track, userIds: ids }, now) : new Map<string, never[]>(),
     cohortId ? db.user.findMany({ where: { AND: [{ id: { in: ids } }, notDroppedFrom(cohortId)] }, select: { id: true } }) : [],
+    standupsOf(db, teams.map(({ id }) => id), stoodUp ?? 0),
   ]);
   const sprint = week === null ? 0 : sprintOf(sprints, week);
   const sprintFrom = sprintWeeks(sprints, Math.max(1, sprint))[0]!;
@@ -67,6 +71,7 @@ export async function loadTeamWork(db: Db, place: BoardPlace, { viewer, section:
         name,
         project,
         plan: repo ? { done: plan?.features.filter((feature) => feature.done).length ?? 0, all: plan?.features.length ?? 0, finished: isFinished(plan) } : null,
+        standup: stoodUp,
         people: members
           .filter(({ userId }) => here.some((one) => one.id === userId))
           .map(({ userId, user }) => ({
@@ -74,6 +79,7 @@ export async function loadTeamWork(db: Db, place: BoardPlace, { viewer, section:
             roles: roles.filter((role) => picks.some((pick) => pick.userId === userId && pick.sprint === sprint && pick.role === role.id)).map((role) => role.name),
             work: repo && week !== null && user.accounts.length > 0 ? workOf(repo, user.accounts.map(({ accountId }) => accountId), { classes, week, sprintFrom, ...(classTime && classTime <= now && { until: classTime }) }) : null,
             homework: done.get(userId)?.find((one) => one.week === homework)?.done ?? null,
+            standup: standup(id, userId),
           })),
       };
     }),
