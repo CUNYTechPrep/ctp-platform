@@ -79,16 +79,16 @@ function whyNoMore(rows: Awaited<ReturnType<typeof rowsOf>>, use: CodeUse, now: 
 }
 
 type Place = { teamId: string; environment: KeyEnvironment };
-/** The same for a team's project. Only the backend and where it's hosted count, so whoever makes them, there aren't more. */
+/** The same for a team's project. Only the backend and where it's hosted count, so whoever makes them, there aren't more. A paused key counts for both places. */
 async function whyNoMoreForTeam(db: Reads, { teamId, environment }: Place, backend: string, use: CodeUse, now: Date): Promise<string | null> {
   const rows = await db.backendKey.findMany({ where: { teamId, backend }, select: { routerId: true, addedAt: true, removedAt: true } });
   if (rows.length === 0) return null;
   if (use.state !== "ok") return NO_ANSWER;
-  const here = new Set((await db.routerKey.findMany({ where: { routerId: { in: rows.map(({ routerId }) => routerId) }, environment }, select: { routerId: true } })).map(({ routerId }) => routerId));
   const known = new Map([...use.keys, ...use.models].map((key) => [key.id, key]));
+  // Staff pause a key when something is wrong, and a new one would go around that, also one for the other place: it gets the same models.
+  if (rows.some(({ routerId }) => known.get(routerId)?.state === "paused")) return "A key of the team is paused, so there can't be a new one. Ask staff about it.";
+  const here = new Set((await db.routerKey.findMany({ where: { routerId: { in: rows.map(({ routerId }) => routerId) }, environment }, select: { routerId: true } })).map(({ routerId }) => routerId));
   const mine = rows.filter(({ routerId }) => here.has(routerId));
-  // Staff pause a key when something is wrong, and a new one would go around that.
-  if (mine.some(({ routerId }) => known.get(routerId)?.state === "paused")) return "A key of the team is paused, so there can't be a new one. Ask staff about it.";
   const there = mine.filter(({ routerId, removedAt }) => { const key = known.get(routerId); return removedAt === null && (!key || works(key, now)); });
   return there.length >= MOST_FOR_TEAM || mine.filter(({ addedAt }) => addedAt >= monthStart(now)).length >= TEAM_A_MONTH ? TEAM_FULL : null;
 }
