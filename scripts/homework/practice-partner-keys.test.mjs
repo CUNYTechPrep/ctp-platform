@@ -314,6 +314,8 @@ it("never gives someone a key that was for a partner's backend, also after it wa
   expect(await give(ben)).toMatchObject({ ok: false, status: 409 });
   expect(await give(null)).toMatchObject({ ok: true });
   expect(await give(ben)).toMatchObject({ ok: false, status: 409 });
+  // A new key that's nobody's looks like one that's still being made, and that would hold up the next one.
+  await db.auditLog.deleteMany({ where: { actorId: ana } });
 });
 
 it("deletes every key of a partner whose account closes, also one that's off", async () => {
