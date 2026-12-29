@@ -101,4 +101,7 @@ A deployed site never has sample data. Without its settings a card says it's not
 | `WORKER_NAME` | In `wrangler.jsonc`. Staging reads its own numbers, and production reads its own |
 
 Both are set for each Worker, like `pnpm exec wrangler secret put CLOUDFLARE_ANALYTICS_TOKEN --env staging`.
+
 The token can read every log and count in the account, so it's only on the server.
+
+Each copy of the Worker keeps Cloudflare's answer for a minute (`lib/platform/keep.ts`), so the numbers can be that old. After no answer it tries again after ten seconds.
