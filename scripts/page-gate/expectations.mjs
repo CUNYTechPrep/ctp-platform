@@ -227,6 +227,21 @@ export const PAGES = {
       { name: "someone who isn't a fellow", path: "/admin/badges/{user:tomas.reyes@example.com}", expect: { ...STAFF_ONLY, staff: status(404) } },
     ],
   },
+  "/teaching/attendance": {
+    variants: [
+      { name: "the classes of a section", path: "/teaching/attendance", matrix: ["desktop-light", "mobile-dark"], expect: REVIEWERS_ONLY },
+      { name: "a section that isn't there", path: "/teaching/attendance?section=gate", expect: { ...REVIEWERS_ONLY, staff: status(404) } },
+    ],
+  },
+  "/teaching/attendance/[id]": {
+    variants: [
+      { name: "a class that's confirmed", path: "/teaching/attendance/{class:friday 1}", matrix: ALL_COMBOS, expect: REVIEWERS_ONLY },
+      { name: "a class to confirm", path: "/teaching/attendance/{class:friday 2}", matrix: ALL_COMBOS, expect: REVIEWERS_ONLY },
+      { name: "a class to come", path: "/teaching/attendance/{class:friday 5}", expect: REVIEWERS_ONLY },
+      { name: "no such class", path: "/teaching/attendance/gate-nothing", expect: { ...REVIEWERS_ONLY, staff: status(404) } },
+    ],
+  },
+  "/teaching/attendance/[id]/wheel": { variants: [{ name: "who's next", path: "/teaching/attendance/{class:friday 2}/wheel", matrix: ALL_COMBOS, expect: REVIEWERS_ONLY }] },
   "/teaching/badges": {
     variants: [
       { name: "badges of my fellows", path: "/teaching/badges", matrix: ["desktop-light", "mobile-dark"], expect: STAFF_ONLY },
@@ -753,6 +768,18 @@ export const APIS = [
     method: "POST",
     path: "/api/homework/excuses/gate-nothing",
     expect: { "signed-out": status(401), fellow: status(404), partner: status(404), staff: status(422) },
+  },
+  {
+    route: "/api/teaching/attendance/[id]",
+    method: "POST",
+    path: "/api/teaching/attendance/gate-nothing",
+    expect: { "signed-out": status(401), fellow: status(404), partner: status(404), staff: status(422) },
+  },
+  {
+    route: "/api/me/attendance/[id]",
+    method: "POST",
+    path: "/api/me/attendance/gate-nothing",
+    expect: { "signed-out": status(401), fellow: status(422), partner: status(404), staff: status(404) },
   },
   {
     route: "/api/homework/submissions/[id]/share",
