@@ -49,7 +49,7 @@ export const Empty: Story = {
 };
 
 export const TwoDiagrams: Story = {
-  parameters: { about: "One drawing. Press Add another diagram and pick Tables or System for the next one, up to five. Each has its own tab." },
+  parameters: { about: "One drawing. Press Add another diagram and pick Database or System for the next one, up to five. Each has its own tab." },
   args: { initial: [answer] },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -60,7 +60,7 @@ export const TwoDiagrams: Story = {
     await userEvent.keyboard("{Tab}");
     canvas.getByRole("tab", { name: /^Diagram 2/ }).focus();
     await userEvent.keyboard("{ArrowLeft}");
-    await expect(canvas.getByRole("tab", { name: `Diagram 1: ${answer.title} (Tables)` })).toHaveAttribute("aria-selected", "true");
+    await expect(canvas.getByRole("tab", { name: `Diagram 1: ${answer.title} (Database)` })).toHaveAttribute("aria-selected", "true");
     await userEvent.keyboard("{ArrowRight}");
     await expect(onChange.mock.lastCall![0].map(({ diagram }) => diagram.type)).toEqual(["tables", "system"]);
     await userEvent.click(canvas.getByRole("button", { name: "Remove diagram 2" }));
@@ -217,7 +217,7 @@ export const KeepsTheChats: Story = {
     await waitFor(() => expect(keptTexts()).toEqual([["a pets table"], ["a vets table", "a visits table"]]));
 
     // Without the first drawing, the other one is the first, and its chat goes along.
-    await userEvent.click(canvas.getByRole("tab", { name: `Diagram 1: ${answer.title} (Tables)` }));
+    await userEvent.click(canvas.getByRole("tab", { name: `Diagram 1: ${answer.title} (Database)` }));
     await userEvent.click(canvas.getByRole("button", { name: "Remove diagram 1" }));
     await waitFor(() => expect(keptTexts()).toEqual([["a vets table", "a visits table"]]));
     await expect(canvas.getByText("a vets table")).toBeVisible();
@@ -256,7 +256,7 @@ export const ToRead: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByText("pets to people: belongs to")).toBeInTheDocument();
-    await expect(canvas.getByText("Tables")).toBeVisible();
+    await expect(canvas.getByText("Database")).toBeVisible();
     await waitFor(() => expect(canvasElement.querySelectorAll(".react-flow__edge-path")).toHaveLength(1));
   },
 };

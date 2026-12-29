@@ -8,7 +8,7 @@ import { PIECE_KINDS } from "./table-changes";
 export const DIAGRAM_TYPES = ["tables", "system", "sequence"] as const;
 export type DiagramType = (typeof DIAGRAM_TYPES)[number];
 
-export const DIAGRAM_TYPE_LABELS: Record<DiagramType, string> = { tables: "Tables", system: "System", sequence: "Sequence" };
+export const DIAGRAM_TYPE_LABELS: Record<DiagramType, string> = { tables: "Database", system: "System", sequence: "Sequence" };
 
 /** The pieces for each type, in the order of the buttons. A drawing of a system can have tables too, and whoever takes part in a sequence only has a name. */
 const KINDS: Record<DiagramType, DiagramKind[]> = { tables: ["table"], system: [...PIECE_KINDS, "table"], sequence: ["box"] };
