@@ -1,0 +1,93 @@
+// The made-up router's part for the AI keys that EPL partners connect themselves (stand-in-router.mjs). It asks no provider: each
+// address gets a made-up list of models. Of a key it keeps the last four characters, like the real one shows. Never deployed.
+
+import { randomBytes } from "node:crypto";
+
+const HOUR = 3_600_000;
+const KNOWN = { "https://api.anthropic.com": "anthropic", "https://api.openai.com/v1": "openai", "https://openrouter.ai/api/v1": "openai" };
+const MODELS = {
+  anthropic: ["claude-haiku-5-5", "claude-sonnet-5-6", "claude-opus-5-6"],
+  openai: ["sample-small", "sample-large", "sample-reasoning", "sample-embedding"],
+  // Long enough to search in.
+  "https://openrouter.ai/api/v1": Array.from({ length: 60 }, (_, at) => `sample-maker-${1 + (at % 6)}/model-${at + 1}`),
+};
+/** The platform's own pages on this computer. */
+const FROM = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
+const SHORT = /^[a-z][a-z0-9-]{1,19}$/;
+
+let kept = [];
+const tickets = new Map();
+const statusOf = (one) => (one.deleted ? "deleted" : one.off ? "off" : !one.approved ? "needs_approval" : one.offers.length === 0 ? "no_models" : "ready");
+
+export const broughtNow = () => kept;
+export const startBrought = (saved) => void (kept = Array.isArray(saved) ? saved : []);
+/** Whether a key can use this model now. */
+export const offersModel = (scope) => kept.some((one) => statusOf(one) === "ready" && one.offers.some(({ name }) => `${one.short}/${name}` === scope));
+export function countBrought(scope, tokens) {
+  const one = kept.find(({ short }) => scope.startsWith(`${short}/`));
+  if (one) one.used += tokens;
+}
+
+const show = (one, keys) => ({
+  id: `brought:${one.short}`, short: one.short, name: one.name, owner: one.owner, owner_kind: one.owner_kind, status: statusOf(one), format: one.format, address: one.deleted ? null : one.address, host: new URL(one.address).hostname, last4: one.last4, added: one.added, last_check: { at: one.added, works: true },
+  offers: one.offers.map((offer) => { const scope = `${one.short}/${offer.name}`; return { context: null, output: null, limit: null, ...offer, scope, used: 0, keys_total: 0, keys: keys.filter((key) => key.scopes.includes(scope)).map(({ id }) => id) }; }),
+  can_offer: one.found, unit: "tokens", period: "month", limit: one.limit, owner_limit: one.owner_limit, key_limit: one.key_limit, owner_key_limit: one.owner_key_limit, used: one.used, warnings: [], created: one.added, deleted: one.deleted ?? null, master: 1,
+});
+
+/** Answers everything on /admin/brought, and the owner's browser at /brought-key. False for any other request. */
+export function answerBrought(request, response, { path, searchParams, body, keys }) {
+  const answer = (status, value) => (response.writeHead(status).end(JSON.stringify(value)), true);
+  const refuse = (status, message, code) => answer(status, { error: { message, ...(code ? { code } : {}) } });
+  if (path === "/brought-key") {
+    const from = request.headers.origin;
+    if (!FROM.test(from ?? "")) return refuse(403, "This only works from the platform's own pages.");
+    response.setHeader("vary", "origin");
+    response.setHeader("access-control-allow-origin", from);
+    response.setHeader("access-control-allow-methods", "POST");
+    response.setHeader("access-control-allow-headers", "authorization, content-type");
+    if (request.method === "OPTIONS") return response.writeHead(204).end(), true;
+    if (request.method !== "POST") return refuse(405, "use POST");
+    const id = request.headers.authorization?.replace("Bearer ", "");
+    const ticket = tickets.get(id);
+    if (!ticket || ticket.until < Date.now()) return refuse(401, "This ticket was used, has expired, or had too many tries. Get a new one.");
+    const { format, address, key, test_model: test } = JSON.parse(body);
+    if (!MODELS[format] || !/^https:\/\/[^?#]+$/.test(address ?? "") || typeof key !== "string") return refuse(400, "Send format, address and key.");
+    if (KNOWN[address] && KNOWN[address] !== format) return refuse(400, `For this address, use the format ${KNOWN[address]}`);
+    // The way to see what a refused key looks like.
+    if (/wrong/i.test(key)) return refuse(422, "The provider doesn't take this key.", "key_refused");
+    tickets.delete(id);
+    let one = kept.find(({ short }) => short === ticket.short);
+    const isNew = !one;
+    if (isNew) kept.push((one = { short: ticket.short, name: ticket.name, owner: ticket.owner, owner_kind: ticket.owner_kind, offers: [], limit: null, owner_limit: null, key_limit: 5_000_000, owner_key_limit: null, used: 0 }));
+    const same = one.address === address;
+    Object.assign(one, { format, address, last4: key.slice(-4), added: new Date().toISOString(), approved: Boolean(KNOWN[address]) || (same && one.approved), found: [...new Set([...(test ? [test] : []), ...(MODELS[address] ?? MODELS[format])])] });
+    return answer(isNew ? 201 : 200, { id: `brought:${one.short}`, status: statusOf(one), host: new URL(address).hostname, last4: one.last4, can_offer: one.found });
+  }
+  const [, name, what] = /^\/admin\/brought(?:\/([a-z0-9-]+)(?:\/(state|approve))?)?$/.exec(path) ?? [];
+  if (!path.startsWith("/admin/brought")) return false;
+  const owner = searchParams.get("owner");
+  if (request.method === "GET" && !name) return answer(200, { backends: kept.filter((one) => owner === null || one.owner === owner).map((one) => show(one, keys)), ready: true, most: { owner: 5, all: 50 } });
+  if (request.method === "POST" && name === "tickets") {
+    const asked = JSON.parse(body);
+    const there = kept.find(({ short }) => short === asked.short);
+    if (!SHORT.test(asked.short ?? "") || !asked.owner) return refuse(400, "short must be 2 to 20 small letters, digits and -");
+    if (asked.action === "create" && there) return refuse(409, "This short name is taken, or was used before. Pick another one.");
+    if (asked.action === "replace" && (!there || there.deleted || there.owner !== asked.owner)) return refuse(404, "There's no such backend.");
+    const ticket = `bt_${randomBytes(32).toString("hex")}`;
+    tickets.set(ticket, { ...asked, until: Date.now() + HOUR / 6 });
+    return answer(201, { ticket, expires: new Date(Date.now() + HOUR / 6).toISOString(), upload: "/brought-key", id: `brought:${asked.short}` });
+  }
+  const one = kept.find(({ short, deleted }) => short === name && !deleted);
+  const asked = request.method === "DELETE" ? { owner } : JSON.parse(body || "{}");
+  if (!one || (asked.owner && asked.owner !== one.owner)) return refuse(one ? 403 : 404, "There's no such backend.");
+  if (request.method === "DELETE") {
+    Object.assign(one, { deleted: new Date().toISOString(), offers: [], found: [] });
+    return answer(200, { id: `brought:${name}`, deleted: true, key_deleted: true });
+  }
+  if (what === "state") one.off = asked.state === "off";
+  else if (what === "approve") {
+    if (asked.host !== new URL(one.address).hostname) return refuse(409, "This backend's address is another one now.");
+    one.approved = true;
+  } else for (const part of ["name", "offers", "limit", "owner_limit", "key_limit", "owner_key_limit"]) if (asked[part] !== undefined) one[part] = asked[part];
+  return answer(200, { id: `brought:${name}`, status: statusOf(one) });
+}
