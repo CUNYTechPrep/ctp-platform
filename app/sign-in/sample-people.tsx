@@ -3,7 +3,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 
 export type SamplePerson = { email: string; name: string; about: string };
 
-/** Only shown on your own computer, in your own Codespace, or on staging to a fellow. A plain form, so it works before the page's code has loaded. */
+/** Only shown on your own computer, in your own Codespace, or on staging to whoever signed in there with GitHub. A plain form, so it works before the page's code has loaded. */
 export function SamplePeople({ people, next, action = "/api/dev/sign-in", title = "Try it as a made-up person", about = "You see this because you're running the platform yourself. It's never on the real one." }: { people: readonly SamplePerson[]; /** Where they go after it. Staging always starts on the dashboard. */ next?: string; action?: string; title?: string; about?: string }) {
   return (
     <Card>
