@@ -18,6 +18,14 @@ import { answerVoices } from "./stand-in-voices.mjs";
 
 /** A made-up reply for each shape the platform asks for, by the shape's name. */
 const REPLIES = {
+  // A draft from the last thing they said.
+  brainstorm: ({ messages }) => {
+    const last = [...messages.at(-1).content.matchAll(/^The fellow: (.*)$/gm)].at(-1)?.[1] ?? "Something new";
+    return {
+      say: "This is a made-up answer. There's a draft for the smallest version. Who would try it first?",
+      drafts: [{ title: last.slice(0, 80), done: "Someone who isn't on the team tries it and it works.", week: null, label: "type: feature", blockedBy: ["I1"], sameAs: "" }],
+    };
+  },
   hint: () => ({ hint: "This is a made-up hint. Read the first line you wrote out loud. What is it for?" }),
   // Picks a label it may use. "danger" in a message is flagged the way real trouble is.
   interview_reply: ({ schema, messages }) => {

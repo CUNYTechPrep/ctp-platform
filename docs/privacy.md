@@ -33,6 +33,9 @@ This is for fellows, and for TAs and instructors who try the chats themselves.
   Whoever owns the account behind it may be able to read the prompts and the answers through their AI provider. When that isn't CTP, the
   platform says so next to the key ([ai.md](ai.md#the-model-backends),
   [your token use](../content/docs/token-use.mdx#when-someone-else-owns-the-backend))
+- **Brainstorm works the same way.** What a fellow says there about their team's project stays on their page and is gone with it. No teammate, TA, instructor or staff sees it, and we save none of it.
+  Each message travels to whoever runs the model, with the team's project, its North Star and the titles of issues, and never with a name. We keep how many tokens a team's answers used, and not who asked.
+  On a team of one, that's still one person's. The page shows where to get help when a message sounds like trouble, and then nothing goes to the AI ([brainstorm.md](brainstorm.md))
 - **Voice isn't there yet.** What we'll keep is numbers: how long it was and what it cost, never the audio or the words
   ([ai.md](ai.md#what-it-used)). Before it goes live, this page says where the sound and the words travel
 
@@ -51,7 +54,7 @@ up to 30 days.
   [your team](../content/docs/your-team.mdx#standup-notes))
 - **What a team writes for a sprint,** its plan and its retro, is for the same people as the standup notes, with the name of who wrote it. The pages ask to leave out why someone's
   away, and names in the retro. **A team's North Star,** one sentence about who their project helps, has the same readers, only on the sprint page, and we keep when it changed and not who changed it ([your team](../content/docs/your-team.mdx#your-teams-plan))
-- **What their team plans, for the other teams of a shared project:** the names of its features, when they're due and whether they're done. Never who does one, and nothing of a private repo, unless those teams
+- **What their team plans, for the other teams of a shared project:** the names of its features, when they're due and whether they're done. Where a team has Brainstorm, the AI there gets those teams' issue titles too. Never who does one, and nothing of a private repo, unless those teams
   share it. When another team's feature waits for something in a private repo, that team reads that something is in the way, and not what. The page that connects teams tells staff first ([teams.md](teams.md#shared-projects), [your team](../content/docs/your-team.mdx#the-timeline-of-a-shared-project))
 - **What they did on GitHub in a week** is next to their own entry, and only they see that list. It has the pull requests they opened, reviewed or commented on in their team's repo.
   Of a comment we keep which pull request it's on, whose account wrote it and when, and never what it says. Nobody counts them

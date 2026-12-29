@@ -585,46 +585,49 @@ model SharedProject {
 /// Fellows who build one project together (docs/teams.md). Change it with lib/teams/service.ts.
 /// @protected write
 model Team {
-  id         String   @id @default(cuid())
-  cohortId   String
-  semesterId String
+  id          String    @id @default(cuid())
+  cohortId    String
+  semesterId  String
   /// Whose staff look after it. It doesn't change.
-  track      Track
-  name       String
-  sectionId  String?
+  track       Track
+  name        String
+  sectionId   String?
   /// What they build, in a few words.
-  project    String   @default("")
-  projectUrl String?
+  project     String    @default("")
+  projectUrl  String?
   /// Its code: https://github.com/owner/name
-  repoUrl    String?
+  repoUrl     String?
   /// When several teams share the repo: an issue is theirs with one of these labels. Without any, all of them are.
-  repoLabels String[]
+  repoLabels  String[]
   /// The project it builds with other teams of its semester.
-  sharedId   String?
+  sharedId    String?
   /// It plans its sprints, picks roles and writes standup notes on the platform. A partner's team mostly doesn't.
-  plansHere  Boolean  @default(true)
+  plansHere   Boolean   @default(true)
+  /// Its fellows can open Brainstorm, which asks the AI. Its staff turn it on.
+  brainstorms Boolean   @default(false)
   /// One sentence of the team: who their project helps, and what gets better.
-  northStar  String   @default("")
+  northStar   String    @default("")
   /// When someone last changed it.
   northStarAt DateTime?
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
 
-  cohort      Cohort         @relation(fields: [cohortId], references: [id], onDelete: Cascade)
-  semester    Semester       @relation(fields: [semesterId, cohortId], references: [id, cohortId], onDelete: Cascade)
-  section     Section?       @relation(fields: [sectionId], references: [id], onDelete: SetNull)
+  cohort         Cohort          @relation(fields: [cohortId], references: [id], onDelete: Cascade)
+  semester       Semester        @relation(fields: [semesterId, cohortId], references: [id, cohortId], onDelete: Cascade)
+  section        Section?        @relation(fields: [sectionId], references: [id], onDelete: SetNull)
   /// Not SetNull, which would empty the semester too.
-  shared      SharedProject? @relation(fields: [sharedId, semesterId], references: [id, semesterId], onDelete: NoAction)
-  members     TeamMember[]
-  partners    TeamPartner[]
-  keys        RouterKey[]
-  modelGrant  ModelGrant?
+  shared         SharedProject?  @relation(fields: [sharedId, semesterId], references: [id, semesterId], onDelete: NoAction)
+  members        TeamMember[]
+  partners       TeamPartner[]
+  keys           RouterKey[]
+  modelGrant     ModelGrant?
   /// When its keys used a backend of their own.
-  backendKeys BackendKey[]
-  badges      TeamBadge[]
-  roles       TeamRole[]
-  standups    StandupNote[]
-  sprints     TeamSprint[]
+  backendKeys    BackendKey[]
+  badges         TeamBadge[]
+  roles          TeamRole[]
+  standups       StandupNote[]
+  brainstormAsks BrainstormAsk[]
+  sprints        TeamSprint[]
 
   @@unique([semesterId, name])
   @@unique([id, cohortId])
@@ -1821,6 +1824,25 @@ model DrawingAsk {
   @@index([userId, createdAt])
   @@index([itemId])
   @@map("drawing_asks")
+}
+
+/// One question to the AI in a team's Brainstorm. What was said is never saved, and neither is who asked. This is only for the team's
+/// daily limit and what it cost.
+/// @protected
+model BrainstormAsk {
+  id           String   @id @default(cuid())
+  teamId       String
+  tokensIn     Int      @default(0)
+  tokensOut    Int      @default(0)
+  /// The parts of tokensIn that Claude read from its cache and put there. Null when the answer didn't say.
+  tokensCached Int?
+  tokensStored Int?
+  createdAt    DateTime @default(now())
+
+  team Team @relation(fields: [teamId], references: [id], onDelete: Cascade)
+
+  @@index([teamId, createdAt])
+  @@map("brainstorm_asks")
 }
 
 enum VoiceKind {

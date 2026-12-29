@@ -10,7 +10,7 @@ import type { UsageColumn } from "@/lib/ai/usage-table";
 
 export const number = (value: number) => Math.round(value).toLocaleString("en-US");
 /** In the order they're stacked (components/ctp/stacked-days.tsx). */
-export const KINDS: Part[] = (["FEEDBACK", "INTERVIEWER", "HINTS", "DRAWING", "LOG", "TRYING"] as const satisfies readonly TokenFeature[]).map((id) => ({ id, name: TOKEN_FEATURES[id] }));
+export const KINDS: Part[] = (["FEEDBACK", "INTERVIEWER", "HINTS", "DRAWING", "LOG", "TRYING", "BRAINSTORM"] as const satisfies readonly TokenFeature[]).map((id) => ({ id, name: TOKEN_FEATURES[id] }));
 /** Null is not reported, which isn't the same as nothing. */
 const reported = (value: number | null) => (value === null ? "Not reported" : number(value));
 export const cachedShare = ({ tokensCached, cachedOf }: Used) => (tokensCached === null || cachedOf === 0 ? null : `${Math.round((tokensCached / cachedOf) * 100)}%`);
@@ -103,7 +103,7 @@ export function UsedTable({ label, first, rows, bars = true, people = true, sort
               <TableCell className="text-right whitespace-nowrap tabular-nums">{reported(used.tokensStored)}</TableCell>
               <TableCell className="text-right tabular-nums">{number(used.tokensOut)}</TableCell>
               <TableCell className="text-right tabular-nums">{number(used.requests)}</TableCell>
-              {people && <TableCell className="text-right tabular-nums">{number(used.people)}</TableCell>}
+              {people && <TableCell className="text-right tabular-nums">{used.people === 0 && used.requests > 0 ? "Not counted" : number(used.people)}</TableCell>}
             </TableRow>
           ))}
         </TableBody>

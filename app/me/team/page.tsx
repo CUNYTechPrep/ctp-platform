@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 
+import { canBrainstorm } from "@/lib/brainstorm/service";
 import { loadOwnTeams } from "@/lib/team-badges/service";
 
 import { openPage } from "../open-page";
@@ -10,6 +11,6 @@ export const metadata: Metadata = { title: "Your team | Your dashboard | CTP Eng
 export const dynamic = "force-dynamic";
 
 export default async function OwnTeamPage() {
-  const { data, frame } = await openPage("/me/team", (db, { seenBy, now }) => loadOwnTeams(db, seenBy, now));
-  return <TeamView frame={frame} teams={data} />;
+  const { data, frame } = await openPage("/me/team", async (db, { seenBy, userId, reader, now }) => ({ teams: await loadOwnTeams(db, seenBy, now), brainstorm: await canBrainstorm(db, { userId, roles: reader.roles }, now) }));
+  return <TeamView frame={frame} {...data} />;
 }

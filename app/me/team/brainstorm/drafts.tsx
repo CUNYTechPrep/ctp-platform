@@ -1,0 +1,99 @@
+"use client";
+
+import { AlertTriangle, Check } from "lucide-react";
+import { useState } from "react";
+
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { toast } from "@/components/ui/sonner";
+import { adviceOn, formUrl, issueText } from "@/lib/brainstorm/draft";
+import { MAX_DRAFTS, type Brainstorm, type DraftIssue, type Issue } from "@/lib/brainstorm/shapes";
+
+import { DraftForm } from "./draft-form";
+
+/** A draft on this page. `used` is on GitHub's form or copied, so it isn't lost with the page. */
+export type OnPage = DraftIssue & { id: number; used: boolean };
+
+const LINK = "text-link underline underline-offset-4";
+/** In a new tab, because this page would be gone. */
+const IssueLink = ({ issue: { url, number, title, team } }: { issue: Issue }) => (
+  <><a href={url} target="_blank" rel="noreferrer" className={LINK}>#{number} {title}<span className="sr-only">, in a new tab</span></a>{team && ` (${team})`}</>
+);
+
+function Details({ draft, page }: { draft: OnPage; page: Brainstorm }) {
+  const { title, done, week, labels, blockedBy, used } = draft;
+  return (
+    <div className="grid min-w-0 gap-3">
+      {done && <div><p className="text-sm font-medium">Done when</p><p className="break-words whitespace-pre-wrap">{done}</p></div>}
+      <p className="text-sm text-muted-foreground">{[week === null ? "No week yet" : `Week ${week}`, ...labels].join(" · ")}</p>
+      {blockedBy.length > 0 && <p className="text-sm break-words">Blocked by {blockedBy.map((issue, at) => <span key={issue.key}>{at > 0 && ", "}<IssueLink issue={issue} /></span>)}</p>}
+      {!used && (
+        <ul aria-label={`Look at this first: ${title}`} className="grid gap-1 text-sm">
+          {adviceOn(draft, page).map(({ ok, text, issue }) => (
+            <li key={text} className="flex items-start gap-2">
+              {ok ? <Check aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-success" /> : <AlertTriangle aria-hidden="true" className="mt-0.5 size-4 shrink-0" />}
+              <span className="min-w-0 break-words">{!ok && <span className="sr-only">Look at this: </span>}{text}{issue && <> <IssueLink issue={issue} /></>}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+/** The drafts of this session. They're only here until someone opens them on GitHub or copies them. */
+export function Drafts({ page, drafts, onChange, onTyped }: { page: Brainstorm; drafts: OnPage[]; onChange: (drafts: OnPage[]) => void; onTyped: (typed: boolean) => void }) {
+  const [form, setForm] = useState<number | "new" | null>(null);
+  const change = (id: number, more: Partial<OnPage>) => onChange(drafts.map((one) => (one.id === id ? { ...one, ...more } : one)));
+  const close = () => {
+    setForm(null);
+    onTyped(false);
+  };
+  async function copy(draft: OnPage) {
+    try {
+      await navigator.clipboard.writeText(issueText(draft));
+      change(draft.id, { used: true });
+      toast.success("Copied");
+    } catch {
+      toast.error("Your browser didn't copy it", { description: "Select the text and copy it yourself." });
+    }
+  }
+  return (
+    <div className="grid min-w-0 gap-4">
+      {drafts.length === 0 && form === null && <p className="text-muted-foreground">None yet. Ask the AI for one, or write it yourself.</p>}
+      {drafts.length > 0 && (
+        <ul className="grid min-w-0 gap-3">
+          {drafts.map((draft) => {
+            const about = <span className="sr-only">: {draft.title}</span>;
+            if (form === draft.id) return <li key={draft.id}><DraftForm page={page} draft={draft} onTyped={onTyped} onCancel={close} onDone={(changed) => { change(draft.id, { ...changed, used: false }); close(); }} /></li>;
+            return (
+              <li key={draft.id} className="grid min-w-0 gap-2 rounded-lg border border-border p-3">
+                <div className="flex flex-wrap items-start gap-2">
+                  <h3 className="min-w-0 flex-1 font-semibold break-words">{draft.title}</h3>
+                  {draft.used && <Badge variant="secondary">Opened or copied</Badge>}
+                </div>
+                <Details draft={draft} page={page} />
+                <div className="flex flex-wrap gap-2">
+                  {page.repoUrl && (
+                    <Button asChild size="sm" variant={draft.used ? "outline" : "default"}>
+                      <a href={formUrl(page.repoUrl, draft)} target="_blank" rel="noreferrer" onClick={() => change(draft.id, { used: true })}>{draft.used ? "Open on GitHub again" : "Open on GitHub"}{about}<span className="sr-only">, in a new tab</span></a>
+                    </Button>
+                  )}
+                  <Button size="sm" variant="outline" onClick={() => void copy(draft)}>Copy{about}</Button>
+                  <Button size="sm" variant="outline" disabled={form !== null} onClick={() => setForm(draft.id)}>Change{about}</Button>
+                  <Button size="sm" variant="ghost" onClick={() => onChange(drafts.filter(({ id }) => id !== draft.id))}>Remove{about}</Button>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {form === "new" ? (
+        <DraftForm page={page} onTyped={onTyped} onCancel={close} onDone={(draft) => { onChange([...drafts, { ...draft, id: Math.max(0, ...drafts.map(({ id }) => id)) + 1, used: false }]); close(); }} />
+      ) : (
+        <Button size="sm" variant="outline" className="w-fit" disabled={form !== null || drafts.length >= MAX_DRAFTS} onClick={() => setForm("new")}>Write a draft</Button>
+      )}
+      {drafts.length > 0 && <p className="text-sm text-muted-foreground">GitHub&apos;s form opens filled in, and nothing is sent until you press the button there.{!page.repoUrl && " Your team has no repo on the platform yet, so copy it instead."}</p>}
+    </div>
+  );
+}

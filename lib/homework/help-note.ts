@@ -5,3 +5,10 @@ export const HELP_NOTE = [
   "This chat doesn't tell anyone, so tell someone you trust too.",
   "The homework can wait.",
 ].join(" ");
+
+/** The same in Brainstorm. */
+export const BRAINSTORM_HELP_NOTE = [
+  "That sounds really hard, and it matters a lot more than this project.",
+  "You can call or text 988 at any hour to talk with someone. If you're in danger right now, call 911.",
+  "We didn't save what you wrote or send it to the AI, so tell someone you trust too.",
+].join(" ");

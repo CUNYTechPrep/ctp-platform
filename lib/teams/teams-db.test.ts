@@ -373,6 +373,24 @@ describe("an EPL partner", () => {
     expect((await db.auditLog.findMany({ where: { action: "team.changed", targetId: teamId }, orderBy: { createdAt: "asc" } })).map(({ metadata }) => (metadata as { to: { plans: string } }).to.plans)).toEqual(["doesn't plan on the platform", "doesn't plan on the platform"]);
   });
 
+  it("has Brainstorm only when its staff turn it on, and never with a partner or while it plans somewhere else", async () => {
+    const has = async () => (await db.team.findUniqueOrThrow({ where: { id: teamId } })).brainstorms;
+    expect(await has()).toBe(false);
+    await team({ id: teamId, brainstorms: true });
+    expect(await has()).toBe(true);
+    // A change that doesn't mention it leaves it.
+    await team({ id: teamId, project: "Another map" });
+    expect(await has()).toBe(true);
+    await team({ id: teamId, partners: [ids.tomas!] });
+    expect(await has()).toBe(false);
+    await team({ id: teamId, brainstorms: true });
+    expect(await has()).toBe(false);
+    await team({ id: teamId, partners: [], brainstorms: true });
+    await team({ id: teamId, plansHere: false });
+    expect(await has()).toBe(false);
+    expect((await db.auditLog.findMany({ where: { action: "team.changed", targetId: teamId }, orderBy: { createdAt: "asc" }, take: 1 })).map(({ metadata }) => metadata)).toMatchObject([{ from: { brainstorm: null }, to: { brainstorm: "has Brainstorm" } }]);
+  });
+
   it("stays linked when a change says nothing about partners, and goes when it's taken off", async () => {
     await follow("tomas");
     await team({ id: teamId, project: "Another map" });

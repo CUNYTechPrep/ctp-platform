@@ -15,7 +15,7 @@ type Story = StoryObj<typeof meta>;
 const person = (id: string, name: string) => ({ id, name, email: `${id}@example.com` });
 const on = (id: string, name: string, is: TeamPerson["is"] = null): TeamPerson => ({ ...person(id, name), since: new Date("2027-02-05T17:00:00Z"), is });
 const owls: TeamRow = {
-  plansHere: false,
+  plansHere: false, brainstorms: false,
   id: "owls", name: "Night Owls", track: "WEB_DEV", section: { id: "friday", name: "Friday 3:00 PM" }, project: "A map of quiet places to study at night", projectUrl: "https://night-owls.example.com", repoUrl: "https://github.com/example-night-owls/study-map", repoLabels: [],
   members: [on("ana", "Ana Lima"), on("maya", "Maya Okafor"), on("omar", "Omar Haddad", "dropped")],
   partners: [{ id: "tomas", name: "Tomas Reyes" }],
@@ -23,7 +23,7 @@ const owls: TeamRow = {
   keys: [{ routerId: "a1b2c3d4", environment: "STAGING", stopped: null, partner: false }, { routerId: "e5f6a7b8", environment: "PRODUCTION", stopped: null, partner: true }],
   may: ["generate", "summarize"],
 };
-const trains: TeamRow = { plansHere: true, id: "trains", name: "Slow Trains", track: "DATA_SCIENCE", section: null, project: "", projectUrl: null, repoUrl: null, repoLabels: [], members: [], partners: [], before: [], keys: null };
+const trains: TeamRow = { plansHere: true, brainstorms: false, id: "trains", name: "Slow Trains", track: "DATA_SCIENCE", section: null, project: "", projectUrl: null, repoUrl: null, repoLabels: [], members: [], partners: [], before: [], keys: null };
 const page: TeamsPage = { cohort: { id: "c12", slug: "c12", name: "C12" }, term: "SPRING", running: "SPRING", teams: [owls, trains], sections: [{ id: "friday", name: "Friday 3:00 PM" }], mine: ["WEB_DEV"], people: { WEB_DEV: [person("ana", "Ana Lima"), person("ben", "Ben Cole"), person("maya", "Maya Okafor")] }, partners: [person("tomas", "Tomas Reyes"), person("ivy", "Ivy Chen")], shared: [], connects: ["WEB_DEV"] };
 const actor: Who = { roles: ["STAFF"], staffRoles: ["WEB_DEV"], extraPermissions: [] };
 const sent = () => (post.spy.mock.calls as unknown as [string, RequestInit][]).map(([url, init]) => [url, JSON.parse(String(init.body)) as unknown]);
@@ -90,6 +90,27 @@ export const APartnersTeam: Story = {
   },
 };
 
+/** It's off until someone turns it on. A partner's team can't have it, and the box says so. */
+export const GivesBrainstorm: Story = {
+  render: () => <TeamsView page={{ ...page, teams: [{ ...owls, partners: [], plansHere: true }] }} actor={actor} />,
+  play: async ({ canvasElement }) => {
+    await userEvent.click(within(canvasElement).getByRole("button", { name: "Edit Night Owls" }));
+    const dialog = within(await within(document.body).findByRole("dialog"));
+    const box = dialog.getByRole("checkbox", { name: "It has Brainstorm" });
+    await expect(box).not.toBeChecked();
+    await userEvent.click(box);
+    await userEvent.click(dialog.getByRole("checkbox", { name: "Tomas Reyes" }));
+    await expect(box).toBeDisabled();
+    await expect(box).not.toBeChecked();
+    await expect(box).toHaveAccessibleDescription("A team with an EPL partner can't have it.");
+    await userEvent.click(dialog.getByRole("checkbox", { name: "Tomas Reyes" }));
+    await userEvent.click(dialog.getByRole("checkbox", { name: "It plans on the platform" }));
+    await expect(box).toBeChecked();
+    await userEvent.click(dialog.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(sent()).toEqual([[expect.any(String), expect.objectContaining({ partners: [], brainstorms: true })]]));
+  },
+};
+
 export const AddATeam: Story = {
   render: () => <TeamsView page={{ ...page, teams: [], mine: ["WEB_DEV", "DATA_SCIENCE"] }} actor={actor} />,
   play: async ({ canvasElement }) => {
@@ -112,7 +133,7 @@ export const AddATeam: Story = {
     await userEvent.click(form.getByRole("combobox", { name: "Track" }));
     await userEvent.click(await screen.findByRole("option", { name: "Data science" }));
     await userEvent.click(await form.findByRole("button", { name: "Save" }));
-    await waitFor(() => expect(sent()).toEqual([["/api/admin/teams", { id: null, cohortId: "c12", term: "SPRING", track: "DATA_SCIENCE", name: "Foxes", sectionId: null, project: "", projectUrl: "", repoUrl: "https://github.com/example-foxes/den", repoLabels: [], partners: [], plansHere: true }]]));
+    await waitFor(() => expect(sent()).toEqual([["/api/admin/teams", { id: null, cohortId: "c12", term: "SPRING", track: "DATA_SCIENCE", name: "Foxes", sectionId: null, project: "", projectUrl: "", repoUrl: "https://github.com/example-foxes/den", repoLabels: [], partners: [], plansHere: true, brainstorms: false }]]));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   },
 };

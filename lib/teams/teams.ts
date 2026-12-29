@@ -29,6 +29,8 @@ export const teamSchema = z.strictObject({
   projectUrl: z.union([z.literal(""), z.url({ protocol: /^https$/, message: "That has to be an address that starts with https://." }).max(300, "That address is too long.")]),
   /** It plans its sprints here. Left out, it stays as it is. */
   plansHere: z.boolean().optional(),
+  /** Its fellows can open Brainstorm. Only for a team that plans here and has no partner. Left out, it stays as it is. */
+  brainstorms: z.boolean().optional(),
   /** Left out, it stays as it is. */
   repoUrl: z.union([z.literal(""), z.string().trim().regex(REPO, "That has to be the address of one repo, like https://github.com/owner/name.")]).optional(),
   /** For a repo that several teams share. Left out, they stay as they are. */

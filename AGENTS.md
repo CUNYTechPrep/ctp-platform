@@ -61,6 +61,7 @@ pnpm db:seed        seed local data (idempotent)
 pnpm homework:import examples/homework   check a folder of homework problems
 pnpm homework:repo  a practice homework repo on this computer, to try Resync with
 pnpm staff:restore-admin <github-login>   make someone on staff an Admin when nobody can
+pnpm brainstorm:score   score how well a method finds issues that are alike, on made-up ones
 pnpm db:check       fail if the database and schema.prisma differ
 pnpm build:staging  build for the staging Worker (CI deploys it; see docs/deploys.md)
 pnpm run deploy     deploy the top-level config by hand (not `pnpm deploy`, pnpm's own command). Staging and production deploy through CI

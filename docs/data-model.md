@@ -139,6 +139,7 @@ erDiagram
 | `evidence_feedback` | What a TA, an instructor or the staff said about one part of a weekly entry: accepted or not, which level it shows, and a note. See [homework.md](homework.md#the-advancement-page). Not in an analytics view. |
 | `promotion_notes` | What whoever decides about a fellow's level wrote to them after a sprint. Protected, and deleted with the account. Not in an analytics view. |
 | `team_badges` | Something a team finished together in one week, by its id in `lib/team-badges/sets.ts`. See [teams.md](teams.md#team-badges). Not in an analytics view. |
+| `brainstorm_asks` | That a team got an answer in Brainstorm, and its tokens. What was said isn't saved, and neither is who asked ([brainstorm.md](brainstorm.md)). Not in an analytics view. |
 | `shared_projects` | A project that several teams of one semester build together ([teams.md](teams.md#shared-projects)): its name and a line about it. A team is in one at most (`teams.sharedId`). Not in an analytics view. |
 | `team_partners` | Which EPL partners see which teams ([teams.md](teams.md#epl-partners-who-see-a-team)). Both sides have to be of one cohort. Not in an analytics view. |
 | `partner_cohorts` | Which EPL partners work with which cohorts. It decides whose names a partner sees, so only the Cohorts page writes it. See [cohorts.md](cohorts.md). |

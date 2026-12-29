@@ -462,7 +462,21 @@ async function seedTeams(cohortId: string, /** Follows the second team. */ partn
   await seedTeamRoles(cohortId);
   await seedGitHub();
   await seedOtherRepos();
+  await seedBrainstorm();
   return teams.length;
+}
+
+/** The flag for Brainstorm, on, and what two teams used in it. */
+async function seedBrainstorm(): Promise<void> {
+  // Only the first time, so what someone switched off stays off.
+  if ((await db.featureFlag.count({ where: { key: "brainstorm" } })) === 0) {
+    await db.featureFlag.create({ data: { key: "brainstorm", description: FLAGS.brainstorm, enabled: true, rolloutPercent: 100, roles: [] } });
+    await db.team.updateMany({ where: { id: { in: ["seed-night-owls", "seed-badge-makers"] } }, data: { brainstorms: true } });
+  }
+  if ((await db.brainstormAsk.count({ where: { teamId: { in: ["seed-night-owls", "seed-badge-makers"] } } })) > 0) return;
+  const hours = (ago: number) => new Date(Date.now() - ago * 60 * 60 * 1000);
+  const ask = (teamId: string, ago: number, tokensIn: number, tokensOut: number) => ({ teamId, createdAt: hours(ago), tokensIn, tokensOut, tokensCached: 600, tokensStored: 0 });
+  await db.brainstormAsk.createMany({ data: [ask("seed-night-owls", 240, 1_900, 260), ask("seed-night-owls", 239, 2_300, 310), ask("seed-badge-makers", 190, 2_100, 240), ask("seed-night-owls", 50, 2_600, 330)] });
 }
 
 /** Two projects that two teams each build together: one in a repo they share, and one in two repos. A team that staff put somewhere stays there. */

@@ -17,8 +17,8 @@ import { PARTNER_SEES, PUBLIC_SEES, teamSchema } from "@/lib/teams/teams";
 import { sendTeamChange } from "../../send";
 
 const NO_SECTION = "none";
-type Values = { name: string; track: TrackName | ""; sectionId: string; project: string; projectUrl: string; repoUrl: string; repoLabels: string; plansHere: boolean; partners: string[] };
-const valuesOf = (team: TeamRow | null, mine: TrackName[]): Values => ({ plansHere: team?.plansHere ?? true, name: team?.name ?? "", track: team?.track ?? (mine.length === 1 ? mine[0]! : ""), sectionId: team?.section?.id ?? NO_SECTION, project: team?.project ?? "", projectUrl: team?.projectUrl ?? "", repoUrl: team?.repoUrl ?? "", repoLabels: team?.repoLabels.join(", ") ?? "", partners: team?.partners.map(({ id }) => id) ?? [] });
+type Values = { name: string; track: TrackName | ""; sectionId: string; project: string; projectUrl: string; repoUrl: string; repoLabels: string; plansHere: boolean; brainstorms: boolean; partners: string[] };
+const valuesOf = (team: TeamRow | null, mine: TrackName[]): Values => ({ plansHere: team?.plansHere ?? true, brainstorms: team?.brainstorms ?? false, name: team?.name ?? "", track: team?.track ?? (mine.length === 1 ? mine[0]! : ""), sectionId: team?.section?.id ?? NO_SECTION, project: team?.project ?? "", projectUrl: team?.projectUrl ?? "", repoUrl: team?.repoUrl ?? "", repoLabels: team?.repoLabels.join(", ") ?? "", partners: team?.partners.map(({ id }) => id) ?? [] });
 
 /** Adds a team, or with one changes it. */
 export function TeamDialog({ page: { cohort, term, sections, mine, partners }, team }: { page: TeamsPage; team: TeamRow | null }) {
@@ -33,9 +33,12 @@ export function TeamDialog({ page: { cohort, term, sections, mine, partners }, t
   /** A partner has its own ways, so the first one turns planning here off. Whoever saves sees it, and can turn it on again. */
   const pick = (partner: string, on: boolean) => set({ partners: on ? [...values.partners, partner] : values.partners.filter((one) => one !== partner), ...(on && values.partners.length === 0 && { plansHere: false }) });
 
+  /** Why it can't have Brainstorm, or null. */
+  const noBrainstorm = values.partners.length > 0 ? "A team with an EPL partner can't have it." : !values.plansHere ? "Only a team that plans on the platform can have it." : null;
+
   async function save(event: FormEvent) {
     event.preventDefault();
-    const parsed = teamSchema.safeParse({ ...values, projectUrl: values.projectUrl.trim(), repoUrl: values.repoUrl.trim().replace(/(\.git)?\/?$/, ""), repoLabels: values.repoLabels.split(",").map((label) => label.trim()).filter(Boolean), sectionId: values.sectionId === NO_SECTION ? null : values.sectionId, id: team?.id ?? null, cohortId: cohort.id, term });
+    const parsed = teamSchema.safeParse({ ...values, brainstorms: values.brainstorms && noBrainstorm === null, projectUrl: values.projectUrl.trim(), repoUrl: values.repoUrl.trim().replace(/(\.git)?\/?$/, ""), repoLabels: values.repoLabels.split(",").map((label) => label.trim()).filter(Boolean), sectionId: values.sectionId === NO_SECTION ? null : values.sectionId, id: team?.id ?? null, cohortId: cohort.id, term });
     if (!parsed.success) return setProblems(Object.fromEntries(parsed.error.issues.map(({ path, message }) => [String(path[0]), message]).reverse()));
     setProblems({});
     setBusy(true);
@@ -121,6 +124,13 @@ export function TeamDialog({ page: { cohort, term, sections, mine, partners }, t
             <p id={`${id}-plans-hint`} role="status" className="text-sm text-muted-foreground">
               {values.plansHere ? "It has a sprint page here, with roles, standup notes and a North Star." : `${values.partners.length > 0 ? "A partner's team has its own ways, so this is off. Turn it on if this one plans here." : "It has no sprint page, roles or standup notes here."} What it wrote before is kept, and nobody is asked for it.`}
             </p>
+          </div>
+          <div className="grid gap-2">
+            <div className="flex items-center gap-2">
+              <Checkbox id={`${id}-brainstorm`} aria-describedby={`${id}-brainstorm-hint`} checked={values.brainstorms && noBrainstorm === null} onCheckedChange={(on) => set({ brainstorms: on === true })} disabled={busy || noBrainstorm !== null} />
+              <Label htmlFor={`${id}-brainstorm`} className="font-normal">It has Brainstorm</Label>
+            </div>
+            <p id={`${id}-brainstorm-hint`} className="text-sm text-muted-foreground">{noBrainstorm ?? "Its fellows can work out new features with the AI, up to 30 answers a day for the team. CTP pays for it."}</p>
           </div>
           <DialogFooter className="gap-2">
             <Button type="button" variant="ghost" onClick={() => setOpen(false)} disabled={busy}>Cancel</Button>
