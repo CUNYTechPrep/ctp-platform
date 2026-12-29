@@ -1,18 +1,38 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+import { useAskBeforeLeaving } from "@/components/ctp/use-ask-before-leaving";
 import { StandupToRead } from "@/components/standup/standup-to-read";
-import { WriteStandup } from "@/components/standup/write-standup";
+import { sameText, textOf, WriteStandup, type StandupDraft } from "@/components/standup/write-standup";
 import { Button } from "@/components/ui/button";
+import type { StandupChange } from "@/lib/standup/notes";
 import type { StandupPerson, TeamStandup } from "@/lib/standup/service";
 
-function Person({ team, week, person, writes, standIn }: { team: TeamStandup; week: number; person: StandupPerson; writes: boolean; standIn: boolean }) {
-  const { member, name, you, note, own } = person;
-  const [asked, setAsked] = useState(false);
-  // Your own box is open when nothing is there yet, or when you want to say it differently.
-  const open = team.locked ? false : you ? own !== null || note === null || asked : writes;
-  const saved = you ? own : note;
+/** Your own version, or what the team wrote about someone else. */
+const savedOf = ({ you, own, note }: StandupPerson) => (you ? own : note);
+/** What someone typed, unless the note on the page says the same by now. */
+function stillTyped(draft: StandupDraft | undefined, person: StandupPerson): StandupDraft | null {
+  const saved = savedOf(person);
+  const newer = draft !== undefined && draft.seen !== (saved?.at ?? null);
+  return !draft || (newer && (draft.saved || sameText(draft.text, textOf(saved)))) ? null : draft;
+}
+
+/** Saves one note. Says what's wrong, or null when it's saved. */
+async function send(change: StandupChange): Promise<string | null> {
+  const response = await fetch("/api/me/standup", { method: "PUT", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify(change) }).catch(() => null);
+  if (response?.ok) return null;
+  if (!response) return "We couldn't tell if that was saved. Check your connection, then save again.";
+  return ((await response.json().catch(() => null)) as { message?: string } | null)?.message ?? "Try again in a moment.";
+}
+
+type PersonProps = { person: StandupPerson; locked: boolean; writes: boolean; draft: StandupDraft | null; saving: boolean; onChange: (draft: StandupDraft | null) => void; onOpen: () => void; opened: boolean };
+
+function Person({ person, locked, writes, draft, saving, onChange, onOpen, opened }: PersonProps) {
+  const { name, you, note, own } = person;
+  // Your own box is open when nothing is there yet, or when you want to say it differently. What's typed never goes away by itself.
+  const open = draft !== null || (!locked && (you ? own !== null || note === null || opened : writes));
   return (
     <li className="grid gap-3 py-5 first:pt-0 last:pb-0">
       <h3 className="font-heading text-lg font-semibold break-words">
@@ -21,9 +41,9 @@ function Person({ team, week, person, writes, standIn }: { team: TeamStandup; we
       </h3>
       {/* What's in the boxes isn't repeated above them. */}
       {(!open || (you ? note : own)) && <StandupToRead standup={{ note: open && !you ? null : note, own: open && you ? null : own }} name={name} />}
-      {open && <WriteStandup key={saved?.at ?? "new"} teamId={team.id} week={week} member={member} about={you ? "you" : name} saved={saved} standIn={standIn} />}
-      {you && !open && !team.locked && (
-        <Button type="button" variant="outline" size="sm" className="w-fit" onClick={() => setAsked(true)}>
+      {open && <WriteStandup about={you ? "you" : name} saved={savedOf(person)} draft={draft} disabled={saving} onChange={onChange} />}
+      {you && !open && !locked && (
+        <Button type="button" variant="outline" size="sm" className="w-fit" onClick={onOpen}>
           Write your own version
         </Button>
       )}
@@ -32,16 +52,58 @@ function Person({ team, week, person, writes, standIn }: { team: TeamStandup; we
   );
 }
 
-/** Everyone on the team, with boxes for whoever writes the notes. */
+/** Everyone on the team, with boxes for whoever writes the notes, and one button that saves all of them. */
 export function TeamNotes({ team, week }: { team: TeamStandup; week: number }) {
+  const router = useRouter();
   const [standIn, setStandIn] = useState(false);
-  const { tpm, people } = team;
+  const [opened, setOpened] = useState(false);
+  /** Only for the notes that someone changed, by member. */
+  const [drafts, setDrafts] = useState<Record<string, StandupDraft>>({});
+  const [saving, setSaving] = useState(false);
+  const [said, setSaid] = useState("");
+  const { tpm, people, locked } = team;
   const writes = tpm === null || tpm.you || standIn;
   const others = people.some(({ you }) => !you);
+
+  const changed = people.flatMap((person) => {
+    const [draft, saved] = [stillTyped(drafts[person.member], person), savedOf(person)];
+    return draft && !draft.saved && !sameText(draft.text, textOf(saved)) ? [{ member: person.member, draft, newer: draft.seen !== (saved?.at ?? null) }] : [];
+  });
+  const ready = changed.filter(({ newer }) => !newer);
+  useAskBeforeLeaving(() => saving || changed.length > 0, "Your notes aren't saved yet, and leaving loses them. Leave anyway?");
+
+  const put = (member: string, draft: StandupDraft | null) =>
+    setDrafts((now) => {
+      const { [member]: _, ...rest } = now;
+      return draft ? { ...rest, [member]: draft } : rest;
+    });
+
+  async function save() {
+    setSaving(true);
+    setSaid("");
+    let done = 0;
+    // One after the other, because each waits for the team's lock.
+    for (const { member, draft } of ready) {
+      const problem = await send({ teamId: team.id, week, member, ...draft.text, seen: draft.seen, standIn });
+      if (problem === null) done++;
+      put(member, problem === null ? { ...draft, problem: undefined, saved: true } : { ...draft, problem });
+    }
+    if (done > 0) setSaid(done === 1 ? "The note is saved." : `${done} notes are saved.`);
+    setSaving(false);
+    router.refresh();
+  }
+
   return (
-    <>
-      {team.locked && <p>This sprint is closed, so its notes can&apos;t change. CTP staff can open it again.</p>}
-      {others && !team.locked && (
+    <form
+      aria-label={`Standup notes of ${team.name}`}
+      className="grid gap-4"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void save();
+      }}
+    >
+      {locked && <p>This sprint is closed, so its notes can&apos;t change. CTP staff can open it again.</p>}
+      {others && !locked && (
         <div className="grid gap-2">
           <p>
             {tpm === null ? "Nobody is TPM this sprint, so anyone on the team can write these." : tpm.you ? "You're the TPM this sprint, so you write these." : standIn ? `You're writing for ${tpm.name}. Your name is next to what you write.` : `${tpm.name} is the TPM this sprint and writes these.`}{" "}
@@ -56,9 +118,19 @@ export function TeamNotes({ team, week }: { team: TeamStandup; week: number }) {
       )}
       <ul className="divide-y divide-border">
         {people.map((person) => (
-          <Person key={person.member} team={team} week={week} person={person} writes={writes} standIn={standIn} />
+          <Person key={person.member} person={person} locked={locked} writes={writes} draft={stillTyped(drafts[person.member], person)} saving={saving} opened={opened} onOpen={() => setOpened(true)} onChange={(draft) => put(person.member, draft)} />
         ))}
       </ul>
-    </>
+      {(!locked || changed.length > 0) && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <Button type="submit" disabled={ready.length === 0 || saving}>
+            {saving ? "Saving…" : writes && others ? "Save all notes" : "Save your note"}
+          </Button>
+          <p role="status" className="text-sm text-muted-foreground">
+            {changed.length > 0 && !saving ? `${changed.length === 1 ? "1 note isn't" : `${changed.length} notes aren't`} saved yet.` : said}
+          </p>
+        </div>
+      )}
+    </form>
   );
 }

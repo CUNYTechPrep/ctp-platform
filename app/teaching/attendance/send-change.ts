@@ -11,5 +11,5 @@ export async function sendChange(classId: string, change: ClassChange): Promise<
   if (response?.status === 404) return { ok: false, message: "This class isn't here anymore, or it isn't yours to mark." };
   if (response && response.status < 500) return { ok: false, message: (response.status === 409 && body?.message) || "That wasn't saved. Try again in a moment.", ...(body?.sheet ? { sheet: body.sheet } : {}) };
   // It can have been saved, and only the answer got lost.
-  return { ok: false, message: "We couldn't tell if that was saved. Reload the page before you go on." };
+  return { ok: false, message: "We couldn't tell if that was saved. Try it again." };
 }

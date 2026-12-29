@@ -1,7 +1,5 @@
 "use client";
 
-import { ArrowLeft } from "lucide-react";
-import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -84,9 +82,8 @@ export function WheelView({ classId, week, people: all, pick = pickOne }: { clas
 
   return (
     <div className="grid justify-items-center gap-6 text-center">
-      <Link href={`/teaching/attendance/${classId}`} className="flex items-center gap-1 justify-self-start text-sm font-medium text-link hover:underline hover:underline-offset-4">
-        <ArrowLeft className="size-4" aria-hidden="true" /> Week {week}
-      </Link>
+      {/* No link back: that page has reasons on it, and this one is on a shared screen. */}
+      <p className="justify-self-start text-sm text-muted-foreground">Week {week}. Close this tab to go back to the class.</p>
       <h1 className="font-heading text-3xl font-semibold sm:text-4xl">Who&apos;s next?</h1>
       <p role="status" className="min-h-14 font-heading text-5xl font-semibold">
         {picked?.name}

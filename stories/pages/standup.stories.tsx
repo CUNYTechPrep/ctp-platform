@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, userEvent, waitFor, within } from "storybook/test";
+import { useState } from "react";
+import { expect, spyOn, userEvent, waitFor, within } from "storybook/test";
 
 import { createFetchStub, jsonResponse } from "../../.storybook/mocks/fetch-stub";
 import { routerMock } from "../../.storybook/mocks/next-navigation";
@@ -10,7 +11,7 @@ import type { TeamStandup } from "../../lib/standup/service";
 import type { OwnPlan } from "../../lib/team-plan/service";
 
 const put = createFetchStub(() => jsonResponse({ ok: true }));
-const sent = () => JSON.parse(String((put.spy.mock.calls as unknown as [string, RequestInit][])[0]![1].body));
+const sent = (at = 0) => JSON.parse(String((put.spy.mock.calls as unknown as [string, RequestInit][])[at]![1].body));
 const pages: DashboardPages = [{ url: "/me", title: "Overview" }, { url: "/me/team", title: "Your team" }, { url: "/me/teams", title: "All teams" }];
 const AT = "2027-03-05T20:10:00.000Z";
 const note = { did: "Drew the tables.", next: "Search.", inTheWay: "Waits for a list of buildings.", at: AT, by: "Ana Lima" };
@@ -58,12 +59,12 @@ export const OnTheTeam: Story = {
     const canvas = within(canvasElement);
     await expect(canvas.getByText(/Ana Lima is the TPM this sprint and writes these/)).toBeVisible();
     await expect(canvas.getByText("Not filled in")).toBeVisible();
-    await expect(canvas.queryByRole("form")).toBeNull();
+    await expect(canvas.queryByRole("group", { name: /^Standup note about/ })).toBeNull();
     await userEvent.click(canvas.getByRole("button", { name: "Write your own version" }));
-    const own = within(canvas.getByRole("form", { name: "Standup note about you" }));
-    await expect(own.getByRole("button", { name: /^Save/ })).toBeDisabled();
+    const own = within(canvas.getByRole("group", { name: "Standup note about you" }));
+    await expect(canvas.getByRole("button", { name: "Save your note" })).toBeDisabled();
     await userEvent.type(own.getByRole("textbox", { name: "Did about you" }), "Drew the tables, and wrote down why.");
-    await userEvent.click(own.getByRole("button", { name: /^Save/ }));
+    await userEvent.click(canvas.getByRole("button", { name: "Save your note" }));
     await waitFor(() => expect(put.spy).toHaveBeenCalledOnce());
     await expect(sent()).toEqual({ teamId: "owls", week: 6, member: "maya", did: "Drew the tables, and wrote down why.", next: "", inTheWay: "", seen: null, standIn: false });
     await waitFor(() => expect(routerMock.refresh).toHaveBeenCalled());
@@ -78,9 +79,9 @@ export const StandsIn: Story = {
     const canvas = within(canvasElement);
     await userEvent.click(canvas.getByRole("button", { name: "The TPM isn't here, I'll write them" }));
     await expect(canvas.getByText(/You're writing for Ana Lima/)).toBeVisible();
-    const ben = within(canvas.getByRole("form", { name: "Standup note about Ben Cole" }));
+    const ben = within(canvas.getByRole("group", { name: "Standup note about Ben Cole" }));
     await userEvent.type(ben.getByRole("textbox", { name: "Next about Ben Cole" }), "Subway directions");
-    await userEvent.click(ben.getByRole("button", { name: /^Save/ }));
+    await userEvent.click(canvas.getByRole("button", { name: "Save all notes" }));
     await waitFor(() => expect(put.spy).toHaveBeenCalledOnce());
     await expect(sent()).toMatchObject({ member: "ben", next: "Subway directions", standIn: true });
   },
@@ -91,9 +92,62 @@ export const Tpm: Story = {
   args: { teams: [withNotes({ ...owls, tpm: { name: "Maya Okafor", you: true }, people: owls.people.map((person) => (person.you ? { ...person, note: null } : person)) })] },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getAllByRole("form")).toHaveLength(3);
+    await expect(canvas.getAllByRole("group", { name: /^Standup note about/ })).toHaveLength(3);
     // What Ana wrote about themselves stays above the boxes.
     await expect(canvas.getByText("Ana Lima wrote this")).toBeVisible();
+  },
+};
+
+const asTpm: TeamStandup = { ...owls, tpm: { name: "Maya Okafor", you: true }, people: owls.people.map((person) => (person.you ? { ...person, note: null } : person)) };
+/** One button for everyone's notes. What doesn't save stays in its boxes and says why. */
+export const SavingAllOfThem: Story = {
+  args: { teams: [withNotes(asTpm)] },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.type(canvas.getByRole("textbox", { name: "Did about Ana Lima" }), "The map");
+    await userEvent.type(canvas.getByRole("textbox", { name: "Next about Ben Cole" }), "Search");
+    await expect(canvas.getByRole("status")).toHaveTextContent("2 notes aren't saved yet.");
+    const ask = spyOn(window, "confirm").mockReturnValue(false);
+    await userEvent.click(canvas.getByRole("link", { name: "Milestones" }));
+    await expect(ask).toHaveBeenCalledOnce();
+    ask.mockRestore();
+    put.spy.mockImplementationOnce(async () => jsonResponse({ ok: true })).mockImplementationOnce(async () => jsonResponse({ message: "They aren't on the team anymore. The page shows who is now." }, 409));
+    await userEvent.click(canvas.getByRole("button", { name: "Save all notes" }));
+    await expect(await canvas.findByRole("alert")).toHaveTextContent("Not saved. They aren't on the team anymore.");
+    await expect([sent(0).member, sent(1).member]).toEqual(["ana", "ben"]);
+    await expect(canvas.getByRole("textbox", { name: "Next about Ben Cole" })).toHaveValue("Search");
+    await expect(canvas.getByRole("textbox", { name: "Did about Ana Lima" })).toHaveValue("The map");
+    await expect(canvas.getByRole("status")).toHaveTextContent("1 note isn't saved yet.");
+  },
+};
+
+/** A teammate saved the same note in between. Both are there until someone picks. */
+export const ChangedWhileTyping: Story = {
+  render: function Changed(args) {
+    const [newer, setNewer] = useState(false);
+    const people = asTpm.people.map((person) => (newer && person.member === "ben" ? { ...person, note: { ...note, did: "The filters.", at: "2027-03-05T20:20:00.000Z" } } : person));
+    return (
+      <>
+        <button type="button" onClick={() => setNewer(true)}>
+          Ana saves
+        </button>
+        <OwnPlanView {...args} teams={[withNotes({ ...asTpm, people })]} />
+      </>
+    );
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const box = canvas.getByRole("textbox", { name: "Did about Ben Cole" });
+    await userEvent.type(box, "Search works");
+    await userEvent.click(canvas.getByRole("button", { name: "Ana saves" }));
+    await expect(await canvas.findByRole("alert")).toHaveTextContent("Ana Lima changed this note while you were typing.");
+    await expect(canvas.getByText("The filters.")).toBeVisible();
+    await expect(box).toHaveValue("Search works");
+    await expect(canvas.getByRole("button", { name: "Save all notes" })).toBeDisabled();
+    await userEvent.click(canvas.getByRole("button", { name: "Keep what I typed about Ben Cole" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Save all notes" }));
+    await waitFor(() => expect(put.spy).toHaveBeenCalledOnce());
+    await expect(sent()).toMatchObject({ member: "ben", did: "Search works", seen: "2027-03-05T20:20:00.000Z" });
   },
 };
 
@@ -110,8 +164,8 @@ export const Closed: Story = {
     await expect(canvas.getByText(/This sprint is closed, so its notes can't change/)).toBeVisible();
     await expect(canvas.getByText("Waits for a list of buildings.")).toBeVisible();
     await expect(canvas.getByText("Not filled in")).toBeVisible();
-    await expect(canvas.queryByRole("form")).toBeNull();
-    await expect(canvas.queryByRole("button", { name: /Write your own version|TPM isn't here/ })).toBeNull();
+    await expect(canvas.queryByRole("group", { name: /^Standup note about/ })).toBeNull();
+    await expect(canvas.queryByRole("button", { name: /Write your own version|TPM isn't here|^Save/ })).toBeNull();
   },
 };
 

@@ -1,49 +1,28 @@
 "use client";
 
-import { useRouter } from "next/navigation";
-import { useId, useState } from "react";
-import { toast } from "sonner";
+import { useId } from "react";
 
+import { StandupToRead } from "@/components/standup/standup-to-read";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { BOXES, isEmptyStandup, MAX_STANDUP, NO_STANDUP, type StandupChange, type StandupNote, type StandupText } from "@/lib/standup/notes";
+import { BOXES, MAX_STANDUP, NO_STANDUP, type StandupNote, type StandupText } from "@/lib/standup/notes";
 
-/** The three boxes about one person. Emptying all of them takes the note away. */
-export function WriteStandup({ teamId, week, member, about, saved, standIn }: { teamId: string; week: number; member: string; /** For whoever can't see whose boxes these are: a name, or "you". */ about: string; saved: StandupNote | null; standIn: boolean }) {
-  const router = useRouter();
+/** What someone typed about one person, and when the note was written that it started from. */
+export type StandupDraft = { text: StandupText; seen: string | null; problem?: string; /** It's saved, and the page doesn't have it yet. */ saved?: true };
+
+export const textOf = (note: StandupNote | null): StandupText => (note ? { did: note.did, next: note.next, inTheWay: note.inTheWay } : NO_STANDUP);
+export const sameText = (a: StandupText, b: StandupText) => BOXES.every(({ id }) => a[id].trim() === b[id].trim());
+
+type WriteStandupProps = { /** For whoever can't see whose boxes these are: a name, or "you". */ about: string; saved: StandupNote | null; draft: StandupDraft | null; disabled: boolean; onChange: (draft: StandupDraft | null) => void };
+
+/** The three boxes about one person. Emptying all of them takes the note away. The page saves everyone's together. */
+export function WriteStandup({ about, saved, draft, disabled, onChange }: WriteStandupProps) {
   const id = useId();
-  const [text, setText] = useState<StandupText>(() => (saved ? { did: saved.did, next: saved.next, inTheWay: saved.inTheWay } : NO_STANDUP));
-  const [saving, setSaving] = useState(false);
-  const same = BOXES.every((box) => text[box.id].trim() === (saved?.[box.id] ?? ""));
-
-  async function save() {
-    setSaving(true);
-    const change: StandupChange = { teamId, week, member, ...text, seen: saved?.at ?? null, standIn };
-    try {
-      const response = await fetch("/api/me/standup", { method: "PUT", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify(change) });
-      if (response.ok) toast.success(isEmptyStandup(text) ? "The note is gone" : "Saved");
-      else {
-        const body = (await response.json().catch(() => null)) as { message?: string } | null;
-        toast.error("Nothing was saved", { description: body?.message ?? "Try again in a moment." });
-      }
-      router.refresh();
-    } catch {
-      toast.error("We couldn't tell if that was saved", { description: "Check your connection, then reload the page." });
-    } finally {
-      setSaving(false);
-    }
-  }
-
+  const text = draft?.text ?? textOf(saved);
+  const newer = draft !== null && draft.seen !== (saved?.at ?? null);
   return (
-    <form
-      aria-label={`Standup note about ${about}`}
-      className="grid gap-3"
-      onSubmit={(event) => {
-        event.preventDefault();
-        void save();
-      }}
-    >
+    <div role="group" aria-label={`Standup note about ${about}`} className="grid gap-3">
       <div className="grid gap-3 md:grid-cols-3">
         {BOXES.map((box) => (
           <div key={box.id} className="grid content-start gap-1.5">
@@ -51,17 +30,34 @@ export function WriteStandup({ teamId, week, member, about, saved, standIn }: { 
               {box.name}
               <span className="sr-only"> about {about}</span>
             </Label>
-            <Textarea id={`${id}-${box.id}`} rows={2} maxLength={MAX_STANDUP} value={text[box.id]} onChange={(event) => setText({ ...text, [box.id]: event.target.value })} />
+            <Textarea id={`${id}-${box.id}`} rows={2} maxLength={MAX_STANDUP} value={text[box.id]} readOnly={disabled} onChange={(event) => onChange({ seen: saved?.at ?? null, ...draft, problem: undefined, saved: undefined, text: { ...text, [box.id]: event.target.value } })} />
           </div>
         ))}
       </div>
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <Button type="submit" size="sm" disabled={same || saving}>
-          Save
-          <span className="sr-only"> the note about {about}</span>
-        </Button>
-        {saved?.by && <p className="text-sm text-muted-foreground">{saved.by} wrote this</p>}
-      </div>
-    </form>
+      {draft?.problem && !newer && (
+        <p role="alert" className="text-sm font-medium text-destructive">
+          Not saved. {draft.problem}
+        </p>
+      )}
+      {newer ? (
+        <div className="grid gap-2 rounded-md border border-border bg-muted p-3">
+          <p role="alert" className="text-sm font-medium">
+            {saved ? `${saved.by ?? "Someone"} changed this note while you were typing. It says now:` : "Someone took this note away while you were typing."}
+          </p>
+          {saved && <StandupToRead standup={{ note: saved, own: null }} name={about} />}
+          <div className="flex flex-wrap gap-2">
+            <Button type="button" size="sm" variant="outline" disabled={disabled} onClick={() => onChange({ text, seen: saved?.at ?? null })}>
+              Keep what I typed<span className="sr-only"> about {about}</span>
+            </Button>
+            <Button type="button" size="sm" variant="ghost" disabled={disabled} onClick={() => onChange(null)}>
+              {saved ? "Use the new one" : "Drop what I typed"}
+              <span className="sr-only"> about {about}</span>
+            </Button>
+          </div>
+        </div>
+      ) : (
+        saved?.by && <p className="text-sm text-muted-foreground">{saved.by} wrote this</p>
+      )}
+    </div>
   );
 }

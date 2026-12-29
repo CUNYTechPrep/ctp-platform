@@ -1,10 +1,12 @@
 "use client";
 
-import { ArrowLeft, Check, Clock, Hand, MoreHorizontal, VideoOff, X } from "lucide-react";
+import { ArrowLeft, Check, Clock, ExternalLink, Hand, MoreHorizontal, VideoOff, X } from "lucide-react";
 import Link from "next/link";
-import { useId, useRef, useState, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 
 import { PageHeader } from "@/components/ctp/page-header";
+import { useAskBeforeLeaving } from "@/components/ctp/use-ask-before-leaving";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -19,8 +21,35 @@ import { cn } from "@/lib/utils";
 import { sendChange, type Sent } from "../send-change";
 import { LiveFeed, PresenceLine, useLive } from "./live-class";
 
-/** `undo` is what takes it back, and `said` is what happened. */
-type Tap = (change: ClassChange, undo?: { said: string; change: ClassChange }) => void;
+/** `said` is what happened, and `change` takes it back. */
+type Note = { said: string; change?: ClassChange };
+type Tap = (change: ClassChange, note?: Note) => void;
+/** A tap that didn't save, until it does or someone leaves it. */
+type Failure = { key: string; change: ClassChange; note?: Note; message: string };
+/** These two aren't marks, so the class can be confirmed without them. */
+const isMark = ({ change }: Failure) => change.do !== "confirm" && change.do !== "open-again";
+/** The page only shows these once the server did them. */
+const isSlow = (change: ClassChange) => change.do === "confirm" || change.do === "open-again" || change.do === "answer";
+
+type Retry = { failures: Failure[]; tap: Tap; leave: (key: string) => void };
+const of = (retry: Retry, is: (failure: Failure) => boolean): Retry => ({ ...retry, failures: retry.failures.filter(is) });
+
+/** What didn't save, where it was tapped. */
+function NotSaved({ retry: { failures, tap, leave }, about }: { retry: Retry; about?: string }) {
+  return failures.map(({ key, change, note, message }) => (
+    <div key={key} className="flex flex-wrap items-center gap-2 text-sm">
+      <p role="alert" className="font-medium text-destructive">
+        Not saved. {message}
+      </p>
+      <Button type="button" size="sm" variant="outline" onClick={() => tap(change, note)}>
+        Try again{about && <span className="sr-only"> for {about}</span>}
+      </Button>
+      <Button type="button" size="sm" variant="ghost" onClick={() => leave(key)}>
+        Leave it as it is{about && <span className="sr-only"> for {about}</span>}
+      </Button>
+    </div>
+  ));
+}
 
 function Pick({ on, disabled, onClick, children, about }: { on: boolean; disabled?: boolean; onClick: () => void; children: ReactNode; about: string }) {
   return (
@@ -101,7 +130,7 @@ function UntilWhen({ label, about, on, until, week, lastWeek, none, onPick }: { 
   );
 }
 
-function More({ person: { userId, name, cameraFree, cameraUntil, quiet, quietUntil }, sheet: { week, lastWeek }, tap }: { person: ClassPerson; sheet: ClassSheet; tap: Tap }) {
+function More({ person: { userId, name, cameraFree, cameraUntil, quiet, quietUntil }, sheet: { week, lastWeek }, tap, retry }: { person: ClassPerson; sheet: ClassSheet; tap: Tap; retry: Retry }) {
   return (
     <Dialog>
       <DialogTrigger asChild>
@@ -116,6 +145,7 @@ function More({ person: { userId, name, cameraFree, cameraUntil, quiet, quietUnt
         </DialogHeader>
         <UntilWhen label="Camera can be off" about="A camera that's off counts as excused in these classes." on={cameraFree} until={cameraUntil} week={week} lastWeek={lastWeek} none="No" onPick={(value) => tap({ do: "exception", userId, kind: "CAMERA", ...value })} />
         <UntilWhen label="Excused from speaking" about="They aren't on the list to call on, or on the wheel." on={quiet} until={quietUntil} week={week} lastWeek={lastWeek} none="No" onPick={(value) => tap({ do: "exception", userId, kind: "SPEAKING", ...value })} />
+        <NotSaved retry={of(retry, ({ change }) => change.do === "exception")} about={name} />
       </DialogContent>
     </Dialog>
   );
@@ -130,10 +160,10 @@ function Asked({ person: { userId, name, mark }, inPerson, tap }: { person: Pick
       <p className="text-sm font-medium">{name} asked to be excused:</p>
       <p className="break-words whitespace-pre-wrap">{reason}</p>
       <div className="flex flex-wrap gap-2">
-        <Button type="button" size="sm" onClick={() => tap({ do: "answer", userId, approve: true, askedAt: at })}>
+        <Button type="button" size="sm" onClick={() => tap({ do: "answer", userId, approve: true, askedAt: at }, { said: `You excused ${name}.` })}>
           Excuse<span className="sr-only"> {name}</span>
         </Button>
-        <Button type="button" size="sm" variant="outline" onClick={() => tap({ do: "answer", userId, approve: false, askedAt: at })}>
+        <Button type="button" size="sm" variant="outline" onClick={() => tap({ do: "answer", userId, approve: false, askedAt: at }, { said: `You didn't excuse ${name}. They can ask again.` })}>
           Don&apos;t excuse<span className="sr-only"> {name}</span>
         </Button>
       </div>
@@ -141,9 +171,18 @@ function Asked({ person: { userId, name, mark }, inPerson, tap }: { person: Pick
   );
 }
 
-function Person({ person, sheet, tap, presence }: { person: ClassPerson; sheet: ClassSheet; tap: Tap; presence?: ReactNode }) {
+/** What picking "Excused" or "Unexcused" says, and how to get back what was there, with its reason. */
+function excuseNote({ name, userId, mark: { excused, reason, ask } }: ClassPerson, next: boolean | null, locked: boolean): Note {
+  const said = next === null ? `The excuse of ${name} is gone.` : `${name} is ${next ? "excused" : "unexcused"}.`;
+  // Excusing someone who asked answers them too, and that isn't taken back with this.
+  return excused === next || (locked && excused === null) || (next && ask) ? { said } : { said, change: { do: "excuse", userId, excused, ...(excused && { reason }) } };
+}
+
+function Person({ person, sheet, tap, retry: all, presence }: { person: ClassPerson; sheet: ClassSheet; tap: Tap; retry: Retry; presence?: ReactNode }) {
   const { userId, name, mark, quiet } = person;
   const locked = sheet.confirmed !== null;
+  const retry = of(all, ({ change }) => "userId" in change && change.userId === userId);
+  const excuse = (excused: boolean | null) => tap({ do: "excuse", userId, excused }, excuseNote(person, excused, locked));
   const here = isInClass(mark);
   const ahead = isExcusedAhead(mark);
   const about = [ahead && "Excused ahead", quiet && "Excused from speaking"].filter(Boolean);
@@ -163,7 +202,7 @@ function Person({ person, sheet, tap, presence }: { person: ClassPerson; sheet: 
               </Pick>
             ))
           ) : (
-            <Pick on={ahead} about={name} onClick={() => tap({ do: "excuse", userId, excused: ahead ? null : true })}>
+            <Pick on={ahead} about={name} onClick={() => excuse(ahead ? null : true)}>
               Excused ahead
             </Pick>
           )}
@@ -173,17 +212,18 @@ function Person({ person, sheet, tap, presence }: { person: ClassPerson; sheet: 
             </Pick>
           )}
           {here && (
-            <Pick on={mark.tookPart} about={name} onClick={() => tap({ do: "took-part", userId, tookPart: !mark.tookPart })}>
+            <Pick on={mark.tookPart} about={name} onClick={() => tap({ do: "took-part", userId, tookPart: !mark.tookPart }, { said: mark.tookPart ? `${name} hasn't taken part.` : `${name} took part.`, change: { do: "took-part", userId, tookPart: mark.tookPart } })}>
               <Hand aria-hidden="true" /> Took part
             </Pick>
           )}
-          <More person={person} sheet={sheet} tap={tap} />
+          <More person={person} sheet={sheet} tap={tap} retry={retry} />
         </div>
       </div>
-      {mark.state === "ABSENT" && <Excused what="Absence" name={name} picked={mark.excused} onPick={(excused) => tap({ do: "excuse", userId, excused })} />}
-      {here && !sheet.inPerson && mark.cameraOff && <Excused what="Camera off" name={name} picked={mark.cameraExcused} onPick={(excused) => tap({ do: "camera-excuse", userId, excused })} />}
+      <NotSaved retry={retry} about={name} />
+      {mark.state === "ABSENT" && <Excused what="Absence" name={name} picked={mark.excused} onPick={excuse} />}
+      {here && !sheet.inPerson && mark.cameraOff && <Excused what="Camera off" name={name} picked={mark.cameraExcused} onPick={(excused) => tap({ do: "camera-excuse", userId, excused }, { said: `The camera of ${name} is ${excused ? "excused" : "unexcused"}.` })} />}
       {sheet.open && ahead && !locked && (
-        <Button type="button" size="sm" variant="ghost" className="w-fit" onClick={() => tap({ do: "excuse", userId, excused: null })}>
+        <Button type="button" size="sm" variant="ghost" className="w-fit" onClick={() => excuse(null)}>
           Take the excuse away<span className="sr-only"> from {name}</span>
         </Button>
       )}
@@ -221,7 +261,11 @@ function ToCallOn({ sheet, tap, wheel }: { sheet: ClassSheet; tap: Tap; wheel: b
           </ol>
           {wheel && (
             <Button asChild variant="secondary" className="w-fit">
-              <Link href={`/teaching/attendance/${sheet.id}/wheel`}>Spin the wheel</Link>
+              {/* A tab of its own, so sharing it shows nothing of this page. */}
+              <Link href={`/teaching/attendance/${sheet.id}/wheel`} target="_blank">
+                Spin the wheel <ExternalLink aria-hidden="true" />
+                <span className="sr-only">(opens in a new tab)</span>
+              </Link>
             </Button>
           )}
         </>
@@ -245,32 +289,69 @@ type ClassViewProps = {
 /** One class: a tap for each fellow, saved right away. It counts once it's confirmed. */
 export function ClassView({ sheet: first, meeting, save = (change) => sendChange(first.id, change), madeUp = false }: ClassViewProps) {
   const [sheet, setSheet] = useState(first);
-  const [problem, setProblem] = useState<string | null>(null);
-  const [undo, setUndo] = useState<{ said: string; change: ClassChange } | null>(null);
+  const [failures, setFailures] = useState<Failure[]>([]);
+  const [note, setNote] = useState<Note | null>(null);
+  /** How many taps are on their way. Null before the first one. */
+  const [waiting, setWaiting] = useState<number | null>(null);
+  const router = useRouter();
   // The newest answer from the server, and the number of the tap it's from. An older answer never takes a newer tap off the page.
   const saved = useRef({ number: 0, sheet: first });
   const taps = useRef(0);
   const queue = useRef<Promise<void>>(Promise.resolve());
 
+  const leave = (key: string) => setFailures((now) => now.filter((one) => one.key !== key));
   const tap: Tap = (change, back) => {
     const number = ++taps.current;
-    setProblem(null);
-    setUndo(back ?? null);
+    const key = `${change.do} ${"userId" in change ? change.userId : ""}${"kind" in change ? change.kind : ""}`;
+    leave(key);
+    setWaiting((now) => (now ?? 0) + 1);
+    setNote(isSlow(change) ? null : (back ?? null));
     setSheet((now) => withChange(now, change));
     // In order, so the last tap wins on the server too.
     queue.current = queue.current.then(async () => {
       const result = await save(change);
-      if (result.ok) saved.current = { number, sheet: result.sheet };
-      else {
-        if (result.sheet) saved.current = { number, sheet: result.sheet };
-        setProblem(result.message);
-        if (number === taps.current) setUndo(null);
-      }
+      setWaiting((now) => now! - 1);
+      if (result.sheet) saved.current = { number, sheet: result.sheet };
+      if (!result.ok) setFailures((now) => [...now.filter((one) => one.key !== key), { key, change, note: back, message: result.message }]);
+      if (number === taps.current && (!result.ok || isSlow(change))) setNote(result.ok ? (back ?? null) : null);
       if (number === taps.current) setSheet(saved.current.sheet);
     });
   };
 
+  useAskBeforeLeaving(() => Boolean(waiting) || failures.some(isMark), "Your last marks aren't saved yet. Leave anyway?");
+
+  // Someone who comes back to the page, from the wheel for example, sees the marks as they are then.
+  const asked = useRef(-1);
+  useEffect(() => {
+    if (madeUp) return;
+    const load = () => {
+      if (document.visibilityState !== "visible") return;
+      void queue.current.then(() => {
+        asked.current = taps.current;
+        router.refresh();
+      });
+    };
+    load();
+    document.addEventListener("visibilitychange", load);
+    window.addEventListener("pageshow", load);
+    return () => {
+      document.removeEventListener("visibilitychange", load);
+      window.removeEventListener("pageshow", load);
+    };
+  }, [madeUp, router]);
+  useEffect(() => {
+    // A tap since then brings the class as it is by itself.
+    if (asked.current !== taps.current) return;
+    saved.current = { number: taps.current, sheet: first };
+    setSheet(first);
+  }, [first]);
+
   const { people, inPerson, confirmed } = sheet;
+  const retry: Retry = { failures, tap, leave };
+  const ids = new Set(people.map(({ userId }) => userId));
+  // The rows have their own. This is what's about the whole class, or about someone who isn't in a row.
+  const others = of(retry, (failure) => isMark(failure) && !("userId" in failure.change && ids.has(failure.change.userId)));
+  const notSaved = failures.filter(isMark).length;
   const following = useLive(meeting ?? null, people);
   // In a room there's no meeting to follow.
   const live = sheet.open && !inPerson ? following : null;
@@ -278,7 +359,7 @@ export function ClassView({ sheet: first, meeting, save = (change) => sendChange
   const unmarked = people.filter(({ mark }) => mark.state === null && !isExcusedAhead(mark));
   const counts = [`${count(people, ({ mark }) => mark.state === "HERE")} here`, `${count(people, ({ mark }) => mark.state === "LATE")} late`, `${count(people, ({ mark }) => mark.state === "ABSENT" || isExcusedAhead(mark))} absent`, `${unmarked.length} not marked`];
   return (
-    <div>
+    <div className="[&_button]:scroll-mb-20">
       <Link href={madeUp ? "/teaching/attendance" : `/teaching/attendance?section=${sheet.section.slug}`} className="mb-3 flex w-fit items-center gap-1 text-sm font-medium text-link hover:underline hover:underline-offset-4">
         <ArrowLeft className="size-4" aria-hidden="true" /> Attendance
       </Link>
@@ -286,7 +367,7 @@ export function ClassView({ sheet: first, meeting, save = (change) => sendChange
       <div className="mb-4 grid gap-3">
         <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
           <div className="flex items-center gap-2">
-            <Switch id="in-person" checked={inPerson} disabled={confirmed !== null} onCheckedChange={(next) => tap({ do: "in-person", inPerson: next })} />
+            <Switch id="in-person" checked={inPerson} disabled={confirmed !== null} onCheckedChange={(next) => tap({ do: "in-person", inPerson: next }, { said: next ? "This class is in person." : "This class is remote." })} />
             <Label htmlFor="in-person">In person, so no cameras</Label>
           </div>
           {sheet.open && !confirmed && unmarked.length > 0 && (
@@ -296,19 +377,7 @@ export function ClassView({ sheet: first, meeting, save = (change) => sendChange
           )}
         </div>
         {sheet.open && <p>{counts.join(", ")}.</p>}
-        <div className="flex min-h-8 flex-wrap items-center gap-3">
-          <p role="status">{undo?.said}</p>
-          {undo && (
-            <Button type="button" size="sm" variant="outline" onClick={() => tap(undo.change)}>
-              Undo
-            </Button>
-          )}
-        </div>
-        {problem && (
-          <p role="alert" className="text-destructive">
-            {problem}
-          </p>
-        )}
+        <NotSaved retry={others} />
       </div>
       <div className={cn("grid items-start gap-6", sheet.open && "lg:grid-cols-[minmax(0,1fr)_20rem]", live && "lg:grid-rows-[auto_1fr]")}>
         {/* On a phone the live part comes before the list, and on a laptop it's next to it. */}
@@ -323,7 +392,7 @@ export function ClassView({ sheet: first, meeting, save = (change) => sendChange
           ) : (
             <ul aria-label="Fellows" className="divide-y divide-border rounded-lg border border-border bg-card">
               {people.map((person) => (
-                <Person key={person.userId} person={person} sheet={sheet} tap={tap} presence={live && <PresenceLine live={live.live} people={people} person={person} />} />
+                <Person key={person.userId} person={person} sheet={sheet} tap={tap} retry={retry} presence={live && <PresenceLine live={live.live} people={people} person={person} />} />
               ))}
             </ul>
           )}
@@ -345,9 +414,10 @@ export function ClassView({ sheet: first, meeting, save = (change) => sendChange
                 Confirmed{confirmed.by && ` by ${confirmed.by}`}, {formatClassTime(new Date(confirmed.at))}.
               </p>
               <p className="text-sm text-muted-foreground">Fellows see their own mark. You can still change Excused and Unexcused.</p>
-              <Button type="button" variant="outline" onClick={() => tap({ do: "open-again" })}>
+              <Button type="button" variant="outline" onClick={() => tap({ do: "open-again" }, { said: "You can change the marks again." })}>
                 Change the marks
               </Button>
+              <NotSaved retry={of(retry, ({ change }) => change.do === "open-again")} />
             </div>
           ) : (
             sheet.open &&
@@ -356,14 +426,26 @@ export function ClassView({ sheet: first, meeting, save = (change) => sendChange
                 <p>Until you confirm it, this class counts for nothing and holds nobody back.</p>
                 {open && <p className="text-sm">Still open: {open}</p>}
                 {!sheet.started && <p className="text-sm">You can confirm it once it has started. Reload the page then.</p>}
-                <Button type="button" disabled={open !== null || !sheet.started} onClick={() => tap({ do: "confirm" })}>
+                {notSaved > 0 && <p className="text-sm">{notSaved === 1 ? "A mark isn't saved" : `${notSaved} marks aren't saved`}. Try again above first.</p>}
+                <Button type="button" disabled={open !== null || !sheet.started || notSaved > 0} onClick={() => tap({ do: "confirm" }, { said: "This class is confirmed." })}>
                   Confirm this class
                 </Button>
+                <NotSaved retry={of(retry, ({ change }) => change.do === "confirm")} />
               </div>
             )
           )}
         </div>
         {sheet.open && <ToCallOn sheet={sheet} tap={tap} wheel={!madeUp} />}
+      </div>
+      {/* Always in sight, next to whatever was tapped. */}
+      <div className="sticky bottom-0 z-10 mt-4 flex min-h-13 flex-wrap items-center gap-x-3 gap-y-1 border-t border-border bg-background py-2">
+        <p role="status">{note?.said}</p>
+        {note?.change && (
+          <Button type="button" size="sm" variant="outline" onClick={() => tap(note.change!, { said: "That's undone." })}>
+            Undo
+          </Button>
+        )}
+        <p className="ml-auto text-sm text-muted-foreground">{waiting ? "Saving…" : notSaved > 0 ? `${notSaved} not saved` : waiting === 0 && "Saved"}</p>
       </div>
     </div>
   );
