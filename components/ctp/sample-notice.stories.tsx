@@ -3,7 +3,7 @@ import { expect, within } from "storybook/test";
 
 import { SampleNotice } from "./sample-notice";
 
-const meta = { title: "CTP/SampleNotice", component: SampleNotice, tags: ["!design-system"], args: { name: "Carlos Benitez" } } satisfies Meta<typeof SampleNotice>;
+const meta = { title: "CTP/SampleNotice", component: SampleNotice, args: { name: "Carlos Benitez" } } satisfies Meta<typeof SampleNotice>;
 export default meta;
 type Story = StoryObj<typeof meta>;
 
