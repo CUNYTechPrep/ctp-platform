@@ -17,11 +17,13 @@ import { countEntries } from "./standing";
 import { toWeekClasses, type WeekClass } from "../attendance/marks";
 import { loadOwnClasses } from "../attendance/service";
 import { TEAM_BADGES } from "../team-badges/sets";
+import { showsNext, towardNext } from "./toward";
+import { sprintsOver } from "./ready";
 import { toWeekCounts, type WeekCount } from "./weeks";
 
 export const BADGES_PAGE_SIZE = 50;
 
-const BADGE_SELECT = { kind: true, level: true } as const;
+const BADGE_SELECT = { kind: true, level: true, levelAt: true } as const;
 
 export type ChangeResult = { ok: true } | { ok: false; status: 404 | 409; message: string };
 
@@ -100,8 +102,8 @@ const holders = (manager: Manager, taught: boolean) =>
     AND: taught ? [{ cohortMemberships: { some: { role: "FELLOW", droppedAt: null, OR: manager.teaches.map(({ cohortId, semesterId, track }) => ({ cohortId, tracks: { some: { semesterId, track } } })) } } }] : [],
   }) satisfies Prisma.UserWhereInput;
 
-function filtered({ filters: { q, section, missing, ready } = {}, manager, taught = false }: Asking, standings: Standings, now: Date): Prisma.UserWhereInput {
-  const inSection = [...standings.of].filter(([, one]) => (!section || one.section.id === section) && (!missing || countEntries(one.weeks, now).missing > 0) && (!ready || one.ready)).map(([id]) => id);
+function filtered({ filters: { q, section, missing, ready, shown } = {}, manager, taught = false }: Asking, standings: Standings, now: Date): Prisma.UserWhereInput {
+  const inSection = [...standings.of].filter(([, one]) => (!section || one.section.id === section) && (!missing || countEntries(one.weeks, now).missing > 0) && (!ready || one.ready) && (!shown || (one.toward !== null && showsNext(one.toward)))).map(([id]) => id);
   return {
     AND: [
       holders(manager, taught),
@@ -132,6 +134,8 @@ function toHolder({ badges, cohortMemberships, role, extraRoles, profile, ...per
     mine: managesFellow(manager, places, now),
     /** Null for someone without a section this semester, or whose entries aren't theirs to read. */
     entries: standing ? { ...countEntries(standing.weeks, now), section: standing.section.name, last: standing.last } : null,
+    /** What's accepted for the next level, when the list was asked for that. */
+    toward: standing?.toward ?? null,
   };
 }
 export type BadgeHolder = ReturnType<typeof toHolder>;
@@ -173,5 +177,8 @@ export async function loadBadgeHolder(db: Db, userId: string, asking: Asking): P
   };
   const here = semesters.filter(({ semesterId }) => semesterId === place?.semesterId);
   const weeks = toWeekCounts(homework, here.flatMap(({ thanks }) => thanks), now);
-  return { ...person, weeks, classes: toWeekClasses(classes, now), gave: place ? kudosBySprint(place.track, weeks, here.flatMap(({ entries }) => entries), now) : [], semesters, previous: neighbour(at - 1), next: neighbour(at + 1) };
+  const entries = here.flatMap((semester) => semester.entries);
+  const levelAt = row.badges.find(({ kind }) => kind === "LEVEL")?.levelAt ?? null;
+  const toward = place && TEAM_BADGES[place.track] ? towardNext({ level: person.badges.level, levelAt, entries, weeks, over: sprintsOver(place.track, classes, now) }) : null;
+  return { ...person, toward, weeks, classes: toWeekClasses(classes, now), gave: place ? kudosBySprint(place.track, weeks, entries, now) : [], semesters, previous: neighbour(at - 1), next: neighbour(at + 1) };
 }

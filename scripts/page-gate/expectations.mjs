@@ -218,6 +218,7 @@ export const PAGES = {
       { name: "a fellow nobody has heard of", path: "/admin/badges?q=gate-nobody", expect: STAFF_ONLY },
       { name: "who misses an entry", path: "/admin/badges?missing=1", expect: STAFF_ONLY },
       { name: "who's ready to review", path: "/admin/badges?ready=1", matrix: ["desktop-light", "mobile-dark"], expect: STAFF_ONLY },
+      { name: "who's ready with the evidence", path: "/admin/badges?ready=2", expect: STAFF_ONLY },
     ],
   },
   "/admin/badges/[userId]": {

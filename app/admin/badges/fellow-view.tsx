@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { Eye, Lock } from "lucide-react";
 import Link from "next/link";
 
+import { TowardNextLevel } from "@/components/advancement/toward-next";
 import { GiveFeedback } from "@/components/advancement/give-feedback";
 import { AdvancementCard, More } from "@/components/advancement/card";
 import { KudosGiven } from "@/components/advancement/evidence";
@@ -136,6 +137,7 @@ export function FellowView({ fellow, filters, by, path = "/admin/badges" }: { fe
             </div>
           </div>
         </div>
+        {isFellow && fellow.toward && <TowardNextLevel toward={fellow.toward} name={name} />}
       </AdvancementCard>
 
       {fellow.entries && (
@@ -171,7 +173,7 @@ export function FellowView({ fellow, filters, by, path = "/admin/badges" }: { fe
             <FilterLinks label="Entries" options={[{ href: fellowHref(fellow.id, filters, "part", path), text: "By part", current: by === "part" }, { href: fellowHref(fellow.id, filters, "week", path), text: "By week", current: by === "week" }]} />
           )}
         </div>
-        {written.length > 0 && <p className="text-muted-foreground">Accept what counts as evidence. {name} sees a check mark there, and your notes.</p>}
+        {written.length > 0 && <p className="text-muted-foreground">Pick the level a part shows to accept it as evidence. {name} sees a check mark there and your notes, and not the level.</p>}
         {written.length === 0 && fellow.entries && <p className="text-muted-foreground">What they turn in as self-advocacy goes here.</p>}
         {written.map(({ semesterId, name: semester, track, entries }) => (
           <section key={`${semesterId} ${track}`} aria-label={`Self-advocacy, ${semester}`} className="grid gap-4">
