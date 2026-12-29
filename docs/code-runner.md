@@ -46,7 +46,8 @@ page (components/homework)
    start, the page asks the frame every 3 seconds if it is still there, and gives
    the run to a new frame if it isn't.
 
-A run is over when the code has finished and no timer it set is still waiting.
+A run is over when the code has finished and no timer it set is still waiting. In Python it's over when the code has finished, and the
+tasks it left are cancelled.
 
 ## What the code can't reach
 
@@ -54,13 +55,14 @@ A run is over when the code has finished and no timer it set is still waiting.
 | --- | --- |
 | Cookies, storage, the page | The frame is sandboxed without `allow-same-origin`, so it has an origin of its own |
 | Platform addresses, other sites | The frame's Content-Security-Policy only allows `/_next/static/runner/`, and workers inherit it |
-| Looping after its run is over (Python) | The next run gets a new Python after 2 seconds |
+| Looping after its run is over (Python) | The asyncio tasks it left are cancelled when the run is over. If something else still loops, the next run gets a new Python after 2 seconds |
 | Looping or printing forever | The frame's clock, and the output limit in `lib/runner/output.ts` |
 | Filling the memory | The frame's clock. If the browser ends the frame first, the page puts up a new one |
 
 Safari runs the frame in the same process as the page. When code fills the memory
 before the clock runs out, Safari sometimes closes the page and opens it again.
 A fellow's saved draft is still there. The browser checks report it when it happens.
+It also keeps some Python that loops busy for a while after it's stopped, and a new frame can take half a minute to open then.
 
 This protects the platform from the code. It does not stop a person from faking a
 result on their own computer, so passing tests are never saved or graded.

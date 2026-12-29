@@ -25,6 +25,7 @@ const FILES = import.meta.glob<StoryFile>([
   "!/components/homework/latest-work.stories.tsx",
   "!/components/homework/publish-button.stories.tsx",
   "!/components/homework/quiz-control.stories.tsx",
+  "!/components/homework/resync-button.stories.tsx",
   "!/components/homework/schedule-table.stories.tsx",
   "!/components/homework/share-flag.stories.tsx",
 ]);

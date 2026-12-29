@@ -59,6 +59,7 @@ pnpm check:runner   check the code runner in Chrome, Firefox and Safari (after p
 pnpm db:migrate     create and apply a migration (local Postgres)
 pnpm db:seed        seed local data (idempotent)
 pnpm homework:import examples/homework   check a folder of homework problems
+pnpm homework:repo  a practice homework repo on this computer, to try Resync with
 pnpm staff:restore-admin <github-login>   make someone on staff an Admin when nobody can
 pnpm db:check       fail if the database and schema.prisma differ
 pnpm build:staging  build for the staging Worker (CI deploys it; see docs/deploys.md)
@@ -90,7 +91,7 @@ Local setup without `pnpm local`: Postgres 16 with `DATABASE_URL` in `.env` (Nod
 - **Product events go through `lib/events`.** Name them `<module>.<object>.<action>`, add them to `lib/events/catalog.ts`, never put personal data in properties. See `docs/events.md`.
 - **Workers AI and Vectorize exist only on staging and production.** Reach them through `lib/ai/runtime.ts` and handle `AiUnavailableError` locally. See `docs/ai.md`.
 - **A feature's own numbers go on `/platform`.** Add a file in `dashboards/`, with counts only and nobody's name. See `docs/platform-dashboard.md`.
-- **Experiments and flags go through `lib/experiments`.** New experiments are registry entries reviewed in a PR. See `docs/experiments.md`.
+- **Experiments and flags go through `lib/experiments`.** Fellows run A/B tests of a flag at `/platform/flags`. Other experiments are registry entries reviewed in a PR. See `docs/experiments.md`.
 - **Homework code runs in the browser, in the locked frame.** Use `components/homework/code-runner.tsx`, never `eval` or a server. Real homework problems, hints, solutions and tests never go in this repo. See `docs/code-runner.md`.
 - **Haiku answers through `lib/ai/classroom-router.ts`, and only checked replies are shown.** It can be missing, so always have something written to show instead. Never add a name, an email or a login from an account. See `docs/ai.md`.
 - **We made people promises about their data, and `docs/privacy.md` has all of them.** Read it before you save, show, log, export or send anything about a person. For example, homework chats stay in the fellow's browser: never save what they say, on the server or anywhere else. If the task would break a promise, stop and tell the person. That page and the help pages change first, in the same PR.

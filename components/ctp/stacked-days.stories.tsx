@@ -31,6 +31,18 @@ export const Default: Story = {
   },
 };
 
+/** A mark says that something changed on a day. Its words are in the table too. */
+export const WithAMark: Story = {
+  args: { markName: "Moved to a bigger room", days: visits.map((each) => (each.day === "2027-03-04" ? { ...each, mark: "Room 12 → Room 40" } : each)) },
+  parameters: { about: "A small diamond under the day." },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByText("Show each day as a table"));
+    await expect(canvas.getByRole("cell", { name: "Room 12 → Room 40" })).toBeVisible();
+    await expect(canvas.getByRole("columnheader", { name: "Moved to a bigger room" })).toBeVisible();
+  },
+};
+
 /** A part keeps its color when another one has nothing. */
 export const OnePartMissing: Story = {
   args: { days: visits.map(({ day, values }) => ({ day, values: { fellows: values.fellows, guests: values.guests } })) },

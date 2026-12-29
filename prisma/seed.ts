@@ -35,6 +35,7 @@ import {
   generateFakePeople,
 } from "../lib/dev-data/fake-people";
 import { SEED_EVENT_PREFIX, generateFakeEvents } from "../lib/dev-data/fake-events";
+import { experimentOf } from "../lib/experiments/flag-tests";
 import { PRACTICE_EXPERIMENT, generatePracticeExperiment } from "../lib/dev-data/fake-experiment";
 import { fakeSections, fakeSpringStart } from "../lib/dev-data/fake-sections";
 import { decideSeed } from "../lib/dev-data/seed-guard";
@@ -329,6 +330,15 @@ async function seedFakePeople(cohortIds: Record<string, string>): Promise<number
   return people.length;
 }
 
+/** One made-up flag, so /platform/flags has something to show. No feature asks for it. One that's already there stays as someone set it. */
+async function seedFlag(): Promise<void> {
+  await db.featureFlag.upsert({
+    where: { key: "practice_new_welcome" },
+    update: {},
+    create: { key: "practice_new_welcome", description: "Made up, to try rollouts with. Nothing on the platform uses it.", enabled: true, rolloutPercent: 25, roles: [Role.FELLOW] },
+  });
+}
+
 /**
  * Replaces the seed's sample events (ids starting with SEED_EVENT_PREFIX) with
  * a fresh set covering the last eight weeks. Real events are never touched.
@@ -379,7 +389,26 @@ async function seedSampleEvents(): Promise<number> {
   }
   await db.experimentAssignment.deleteMany({ where: { experimentKey: PRACTICE_EXPERIMENT } });
   await db.experimentAssignment.createMany({ data: practice.assignments });
+  await seedFlagTest(practice.assignments);
   return all.length;
+}
+
+/** The same people and the same outcomes as an A/B test of a made-up flag, so /platform/experiments has numbers. One that someone stopped stays stopped. */
+async function seedFlagTest(practice: { unitId: string; variant: string; assignedAt: Date; firstExposedAt: Date }[]): Promise<void> {
+  const flagKey = "practice_short_profile";
+  const id = "practice";
+  const DAY = 24 * 60 * 60 * 1000;
+  await db.featureFlag.upsert({ where: { key: flagKey }, update: {}, create: { key: flagKey, description: "Made up, with an A/B test. Nothing on the platform uses it.", enabled: true, roles: [Role.FELLOW] } });
+  const open = await db.flagTest.count({ where: { flagKey, stoppedAt: null, id: { not: id } } });
+  await db.flagTest.upsert({
+    where: { id },
+    update: {},
+    create: { id, flagKey, versions: [{ key: "off", weight: 50 }, { key: "on", weight: 50 }], metric: "core.profile.updated", expects: "More fellows finish their profile when it asks for less at once.", startedAt: new Date(Date.now() - 42 * DAY), endsAt: new Date(Date.now() + 14 * DAY), stoppedAt: open > 0 ? new Date() : null },
+  });
+  await db.experimentAssignment.deleteMany({ where: { experimentKey: experimentOf(id) } });
+  await db.experimentAssignment.createMany({
+    data: practice.map(({ unitId, variant, assignedAt, firstExposedAt }) => ({ experimentKey: experimentOf(id), unitType: "PERSON" as const, unitId, variant: variant === "prompt" ? "on" : "off", assignedAt, firstExposedAt })),
+  });
 }
 
 /**
@@ -847,6 +876,7 @@ async function main(): Promise<void> {
   const routerKeys = await seedRouterKeys();
   const backendKeys = await seedBackends(users.epl.id, users.staff.id);
   const sampleEvents = await seedSampleEvents();
+  await seedFlag();
   const homework = await seedHomework();
   await seedClosedAccount(users.staff.id);
   const teams = await seedTeams(cohort.id, users.epl.id);
