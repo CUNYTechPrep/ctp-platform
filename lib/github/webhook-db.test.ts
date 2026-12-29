@@ -140,6 +140,8 @@ it("doesn't hold a feature that moved to a later week against anyone", async () 
   const on = () => issue(2, { week: 6, count: 1, updated: "09T12:00:00Z", action: "milestoned" });
   await on();
   await off();
+  // The team sees that the week after has something planned.
+  expect((await team()).milestone).toMatchObject({ week: 5, ahead: [{ week: 6, url: `https://github.com/${NAME.toLowerCase()}/milestone/6`, features: 1 }] });
   expect(await db.gitHubIssue.findFirst({ where: { repoId: String(REPO.id), number: 2 }, select: { milestone: true } })).toEqual({ milestone: 6 });
   expect(await badges()).toEqual([5]);
   await db.teamBadge.deleteMany({ where: { teamId } });
