@@ -9,7 +9,7 @@ import { signInOnStaging } from "../auth/local-sign-in";
 import { createMemoryStore } from "../auth/rate-limit";
 import { createNodeClient } from "../db-node";
 import type { RuntimeEnv } from "../env";
-import { asSample, forThisRequest, fromSample, isSample, KEPT_AS, SAMPLE_HOURS, samplesEnv, samplesOn, samplesUrl, testRouterSettings } from "./samples";
+import { asSample, forThisRequest, fromSample, isSample, KEPT_AS, SAMPLE_HOURS, samplesEnv, samplesOn, samplesUrl, testRouterInWords, testRouterSettings } from "./samples";
 
 const NEON = "postgresql://user:made-up@ep-made-up-pooler.us-east-2.aws.neon.tech/ctp?sslmode=require";
 const STAGING: RuntimeEnv = { WORKER_NAME: "ctp-platform-staging", SAMPLE_PEOPLE: "1", BETTER_AUTH_URL: "https://ctp-platform-staging.example.workers.dev", BETTER_AUTH_SECRET: "only-for-this-test-only-for-this-test", DATABASE_URL: NEON };
@@ -58,6 +58,14 @@ describe("the settings of a made-up person", () => {
     expect(await samplesEnv({ ...STAGING, ...router, CLASSROOM_ROUTER_SOMETHING_NEW: "x" })).toMatchObject(router);
     expect(testRouterSettings({ ...STAGING, ...router, CLASSROOM_ROUTER_SOMETHING_NEW: "x" })).toEqual(router);
     expect(testRouterSettings({ ...STAGING, CLASSROOM_ROUTER_KEY: "made-up" })).toEqual({});
+  });
+  it("say which part works, because each needs its own", () => {
+    const words = (more: RuntimeEnv) => testRouterInWords({ ...STAGING, ...more });
+    const [ai, keys] = [{ CLASSROOM_ROUTER_URL: `${TEST}/v1`, CLASSROOM_ROUTER_KEY: "made-up", CLASSROOM_ROUTER_MODEL: "sample" }, { CLASSROOM_ROUTER_USAGE_URL: `${TEST}/admin/keys`, CLASSROOM_ROUTER_USAGE_TOKEN: "made-up" }];
+    expect(words({ ...ai, ...keys })).toBe("AI answers with sample text. Keys only work with a test router.");
+    expect(words(ai)).toBe("AI answers with sample text. Keys aren't set up here yet.");
+    expect(words({ ...keys, CLASSROOM_ROUTER_URL: `${TEST}/v1` })).toBe("AI isn't set up here yet. Keys only work with a test router.");
+    expect(words({ ...ai, ...keys, CLASSROOM_ROUTER_URL: "https://router.example/v1" })).toBe("AI isn't set up here yet. Keys aren't set up here yet.");
   });
   it.each([
     ["another Worker", "https://some-router.example.workers.dev/v1"],

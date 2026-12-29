@@ -62,6 +62,14 @@ export function testRouterSettings(env: RuntimeEnv): RuntimeEnv {
   return Object.fromEntries(ROUTER_SETTINGS.flatMap((name) => (text(env[name]) ? [[name, text(env[name])]] : [])));
 }
 
+/** What works for a made-up person now, for the page to pick one. Each part needs settings of its own. */
+export function testRouterInWords(env: RuntimeEnv): string {
+  const settings = testRouterSettings(env);
+  const has = (...names: string[]) => names.every((name) => name in settings);
+  const ai = has("CLASSROOM_ROUTER_URL", "CLASSROOM_ROUTER_KEY", "CLASSROOM_ROUTER_MODEL") ? "AI answers with sample text." : "AI isn't set up here yet.";
+  return `${ai} ${has("CLASSROOM_ROUTER_USAGE_URL", "CLASSROOM_ROUTER_USAGE_TOKEN") ? "Keys only work with a test router." : "Keys aren't set up here yet."}`;
+}
+
 /** Only what's named here. So there's no email, Slack, GitHub or file storage, also when staging gets a new one, and no router but the test one. */
 export async function samplesEnv(env: RuntimeEnv): Promise<RuntimeEnv> {
   const [database, secret] = [text(env.DATABASE_URL), text(env.BETTER_AUTH_SECRET)];
