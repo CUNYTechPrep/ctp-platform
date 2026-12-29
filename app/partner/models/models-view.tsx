@@ -5,9 +5,11 @@ import { EmptyState } from "@/components/ctp/empty-state";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import type { FinishedMonth } from "@/lib/ai/account-usage";
 import { FORMATS, inTokens, STATUS_WORDS } from "@/lib/ai/brought";
 import type { PartnerBackend, PartnerModelsPage } from "@/lib/ai/partner-models";
 
+import { MonthList } from "../months/month-list";
 import { dayInWords, MODELS, PartnerMenu, Section } from "../partner-frame";
 import { DeleteBackend } from "./delete-backend";
 import { Names } from "./goes-along";
@@ -48,7 +50,7 @@ export function ModelsView({ page }: { page: PartnerModelsPage }) {
               <CardContent className="grid gap-2 text-sm">
                 <div><Badge variant={status === "ready" ? "secondary" : "outline"}>{STATUS_WORDS[status].name}</Badge></div>
                 <p>{STATUS_WORDS[status].about}</p>
-                <p className="text-muted-foreground">{count(models.length, "model")}. This month: {used}.</p>
+                <p className="text-muted-foreground">{count(models.length, "model")}. This month: {inTokens(used)}.</p>
               </CardContent>
             </Card>
           </li>
@@ -76,7 +78,7 @@ const Fact = ({ label, children }: { label: string; children: ReactNode }) => (
 );
 
 /** One backend: its key, its models, the limits, and who has a key for it. */
-export function BackendView({ backend, ready }: { backend: PartnerBackend; ready: boolean }) {
+export function BackendView({ backend, ready, months = [] }: { backend: PartnerBackend; ready: boolean; /** Before this one. Null without an answer. */ months?: FinishedMonth[] | null }) {
   const { short, name, status, format, address, host, extras, last4, canOffer, models, limit, ownerLimit, keyLimit, ownerKeyLimit, over, used, fellows, teams } = backend;
   const there = status !== "deleting";
   return (
@@ -90,9 +92,12 @@ export function BackendView({ backend, ready }: { backend: PartnerBackend; ready
           <Fact label="Key">Ends in {last4}</Fact>
           {extras.headers.length > 0 && <Fact label="Extra headers"><Names of={extras.headers} /></Fact>}
           {extras.query.length > 0 && <Fact label="Extra values in the address"><Names of={extras.query} /></Fact>}
-          <Fact label="Used this month">{used}</Fact>
+          <Fact label="Used this month">{inTokens(used)}</Fact>
           <Fact label="Short name">{short}</Fact>
         </dl>
+      </Section>
+      <Section id="months" title="Past usage" body="What everyone used together in each month.">
+        <MonthList months={months} />
       </Section>
       {there && (
         <>

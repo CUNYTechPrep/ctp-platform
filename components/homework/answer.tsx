@@ -315,6 +315,7 @@ export function Answer({ title, itemId, versionId, userId, updatedAt, mode, code
             ) : entry ? (
               <EntryBox
                 claims={claims}
+                level={entry.work?.level}
                 helpers={entry.helpers}
                 readOnly={mode === "closed"}
                 onChange={saveClaims}

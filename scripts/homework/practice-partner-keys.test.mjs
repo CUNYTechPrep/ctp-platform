@@ -15,7 +15,6 @@ import { loadOwnKeys } from "../../lib/ai/own-keys";
 import { loadStaffBackends } from "../../lib/ai/partner-backends-staff";
 import { loadPartnerModels } from "../../lib/ai/partner-models";
 import { linkKey } from "../../lib/ai/router-keys";
-import { readKeyUse } from "../../lib/ai/router-usage";
 import { setKeyState } from "../../lib/ai/stop-router-key";
 import { createNodeClient } from "../../lib/db-node";
 import { practiceSettings } from "../local/practice.mjs";
@@ -69,12 +68,12 @@ async function connect({ ownerId = pat, offer = ["sample-small"], ...more } = {}
   return short;
 }
 const chat = async (key, model) => (await fetch(`${settings.CLASSROOM_ROUTER_URL}/chat/completions`, { method: "POST", headers: { authorization: `Bearer ${key}` }, body: JSON.stringify({ model, messages: [{ role: "user", content: "Hello" }] }) })).status;
-const theirs = async (ownerId = pat, readUse = (routerId) => readKeyUse(settings, routerId)) => loadPartnerModels(db, ownerId, () => readBrought(owners(), ownerId), readUse);
+const theirs = async (ownerId = pat) => loadPartnerModels(db, ownerId, () => readBrought(owners(), ownerId));
 
 it("goes from a partner's key to a fellow's, which stops when they leave the team", async () => {
   const short = await connect({ offer: ["sample-small", "sample-large"] });
   const page = (await theirs()).backends.find((one) => one.short === short);
-  expect(page).toMatchObject({ status: "ready", last4: "last", canOffer: ["sample-small", "sample-large", "sample-reasoning", "sample-embedding"], models: [{ model: "sample-small" }, { model: "sample-large" }], fellows: [], used: "Not enough use yet to show" });
+  expect(page).toMatchObject({ status: "ready", last4: "last", canOffer: ["sample-small", "sample-large", "sample-reasoning", "sample-embedding"], models: [{ model: "sample-small" }, { model: "sample-large" }], fellows: [], used: 0 });
 
   const [offered] = (await loadFellowBackends(db, ana, { readAll, readUse, canMake: true })).filter((one) => one.short === short);
   expect(offered).toMatchObject({ partner: "pat", teams: [{ id: teamId, name: "Owls", whyNot: null }], models: [`${short}/sample-small`, `${short}/sample-large`], whyNot: null });
@@ -99,35 +98,16 @@ it("goes from a partner's key to a fellow's, which stops when they leave the tea
   expect(await loadFellowBackends(db, ana, { readAll, readUse, canMake: true })).toEqual([]);
 });
 
-it("tells a partner how much was used once five fellows used it this month, and not when five have a key", async () => {
+it("tells a partner how much was used, from the first token on, and never by whom", async () => {
   const short = await connect();
   const made = await make(ana, short, [`${short}/sample-small`]);
+  const mine = async () => (await theirs()).backends.find((one) => one.short === short);
+  expect((await mine()).used).toBe(0);
   expect(await chat(made.key, `${short}/sample-small`)).toBe(200);
-  const { routerId } = await db.backendKey.findFirstOrThrow({ where: { userId: ana, removedAt: null }, select: { routerId: true } });
-  const others = [1, 2, 3, 4].map((at) => `other${at}-${RUN}`);
-  await db.user.createMany({ data: others.map((id) => ({ id, name: "Other", email: `${id}@example.test`, role: "FELLOW", status: "ACTIVE" })) });
-  try {
-    await db.backendKey.createMany({ data: others.map((userId) => ({ routerId: `key-${userId}`, backend: `brought:${short}`, userId, fellow: true })) });
-    const used = async (readUse) => (await theirs(pat, readUse)).backends.find((one) => one.short === short).used;
-    // The practice router knows what Ana's key did, and nothing about the others.
-    expect((await readKeyUse(settings, routerId)).requests).toBe(1);
-    expect(await used()).toBe("Not enough use yet to show");
-    const [today, before] = [new Date().toISOString().slice(0, 10), new Date(Date.now() - 32 * 86_400_000).toISOString().slice(0, 10)];
-    const last = (days) => async (id) => ({ requests: 1, tokens: 2, lastDay: days(id) });
-    expect(await used(last(() => today))).toBe("Under 1 million tokens");
-    expect(await used(last((id) => (id === `key-${others[0]}` ? before : today)))).toBe("Not enough use yet to show");
-    expect(await used(async () => null)).toBe("Not enough use yet to show");
-    // The total is from after the count.
-    const said = [];
-    const mine = await readBrought(owners(), pat);
-    const readMine = async () => (said.push("total"), { ...mine, backends: mine.backends.map((one) => ({ ...one, used: said.includes("count") ? 7_000_000 : 1 })) });
-    const page = await loadPartnerModels(db, pat, readMine, async () => (said.push("count"), { requests: 1, tokens: 2, lastDay: today }));
-    expect(page.backends.find((one) => one.short === short).used).toBe("About 7 million tokens");
-    expect(said.at(-1)).toBe("total");
-  } finally {
-    await db.backendKey.deleteMany({ where: { userId: { in: others } } });
-    await db.user.deleteMany({ where: { id: { in: others } } });
-  }
+  const { used, fellows } = await mine();
+  expect(used).toBe((await readBrought(owners(), pat)).backends.find((one) => one.short === short).used);
+  expect(used).toBeGreaterThan(0);
+  expect(fellows).toEqual([{ name: "ana", since: expect.any(String) }]);
 });
 
 it("gives a team keys for its site, which stay when someone leaves and stop when the partner does", async () => {

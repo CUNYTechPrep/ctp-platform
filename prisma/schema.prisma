@@ -145,6 +145,9 @@ model User {
   aiTries                 AiTries?
   excuseRequests          ExcuseRequest[]          @relation("asksToBeExcused")
   excusesAnswered         ExcuseRequest[]          @relation("answersExcuses")
+  attendance              AttendanceMark[]
+  attendanceExceptions    AttendanceException[]
+  classesConfirmed        ClassSession[]
   shareFlags              ShareFlag[]
   chatMessages            ChatMessage[]
   badges                  Badge[]
@@ -449,12 +452,12 @@ model PlatformKey {
   @@map("platform_key")
 }
 
-/// How much of an account's monthly limit was used, as its owner sees it. One row a day, written once.
+/// From when an owner saw rounded steps, and nothing reads it. A later migration removes it (docs/migrations.md).
 /// @protected
 model BackendShare {
   backend String
   day     DateTime @db.Date
-  /// 0, 10, 20 and so on, up to 100. Null when too few fellows used it.
+  /// 0, 10, 20 and so on, up to 100. Null when there was nothing to show.
   percent Int?
 
   @@id([backend, day])
@@ -623,13 +626,13 @@ model TeamBadge {
 /// Who has a role on a team in one sprint. The people on the team pick it themselves.
 /// @protected write
 model TeamRole {
-  teamId String
-  sprint Int
+  teamId   String
+  sprint   Int
   /// Its id in lib/team-badges/sets.ts. Not an enum, so a track can have roles of its own without a migration.
-  role   String
-  userId String
+  role     String
+  userId   String
   /// When the team picked them. Only a pick from before the sprint's last class can earn the badge.
-  pickedAt DateTime @default(now())
+  pickedAt DateTime  @default(now())
   /// When they earned the badge for it. It's given once, so one that staff took away doesn't come back by itself.
   earnedAt DateTime?
 
@@ -1143,6 +1146,7 @@ model Section {
   homeworkDates HomeworkDate[]
   publications  HomeworkPublication[]
   quizClosings  QuizClosing[]
+  exceptions    AttendanceException[]
 
   @@unique([semesterId, slug])
   @@index([cohortId])
@@ -1183,16 +1187,24 @@ model SectionMember {
 /// When a section meets. The homework of week N is due when week N + 1 starts.
 /// @protected write
 model ClassSession {
-  id        String   @id @default(cuid())
-  sectionId String
-  week      Int
-  startsAt  DateTime
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  id            String    @id @default(cuid())
+  sectionId     String
+  week          Int
+  startsAt      DateTime
+  /// Cameras are only marked in a remote class.
+  inPerson      Boolean   @default(false)
+  /// When a TA or an instructor said that the marks are right. Until then they count for nothing.
+  confirmedAt   DateTime?
+  confirmedById String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
 
-  section Section @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+  section     Section          @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+  confirmedBy User?            @relation(fields: [confirmedById], references: [id], onDelete: SetNull)
+  marks       AttendanceMark[]
 
   @@unique([sectionId, week])
+  @@index([confirmedById])
   @@map("class_sessions")
 }
 
@@ -1513,9 +1525,9 @@ model Submission {
   createdAt   DateTime         @default(now())
   updatedAt   DateTime         @updatedAt
 
-  item          HomeworkItem    @relation(fields: [itemId], references: [id], onDelete: Restrict)
-  version       HomeworkVersion @relation(fields: [versionId], references: [id], onDelete: Restrict)
-  user          User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  item          HomeworkItem       @relation(fields: [itemId], references: [id], onDelete: Restrict)
+  version       HomeworkVersion    @relation(fields: [versionId], references: [id], onDelete: Restrict)
+  user          User               @relation(fields: [userId], references: [id], onDelete: Cascade)
   codeDrafts    CodeDraft[]
   designAnswers DesignAnswer[]
   hints         Hint[]
@@ -1536,6 +1548,8 @@ model EvidenceFeedback {
   part         String
   /// It counts as evidence for the next level.
   accepted     Boolean
+  /// Which level of the ladder it shows, 1 to 4, from whoever accepted it. Null when it isn't accepted, or was before there was a level to pick.
+  level        Int?
   note         String   @default("")
   /// Which words it's about, as a hash. When the fellow changes them, it isn't accepted anymore. Who said it is in the audit log.
   words        String
@@ -1693,6 +1707,67 @@ model AiTries {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@map("ai_tries")
+}
+
+enum AttendanceState {
+  HERE
+  LATE
+  ABSENT
+}
+
+/// One fellow in one class (lib/attendance). Their TA, their instructors and they themselves read it. The reasons can be
+/// private: they never go to a log, a level's page or an analytics view.
+/// @protected
+model AttendanceMark {
+  classSessionId String
+  userId         String
+  /// Null until someone marks it. With an excuse that's an absence they said ahead.
+  state          AttendanceState?
+  /// For an absence. A TA or an instructor picks it, so null isn't picked yet.
+  excused        Boolean?
+  reason         String           @default("")
+  cameraOff      Boolean          @default(false)
+  /// The same as `excused`, for a camera that was off.
+  cameraExcused  Boolean?
+  tookPart       Boolean          @default(false)
+  /// The fellow asked afterwards to be excused, and what came of it.
+  ask            ExcuseStatus?
+  askReason      String           @default("")
+  askedAt        DateTime?
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+
+  classSession ClassSession @relation(fields: [classSessionId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([classSessionId, userId])
+  @@index([userId])
+  @@map("attendance_marks")
+}
+
+enum AttendanceExceptionKind {
+  CAMERA
+  SPEAKING
+}
+
+/// A fellow whose camera can be off, or who isn't called on, for some classes of a section. No reason is kept.
+/// @protected
+model AttendanceException {
+  sectionId String
+  userId    String
+  kind      AttendanceExceptionKind
+  fromWeek  Int
+  /// The last week it's for. Null is the rest of the semester.
+  untilWeek Int?
+  createdAt DateTime                @default(now())
+  updatedAt DateTime                @updatedAt
+
+  section Section @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([sectionId, userId, kind])
+  @@index([userId])
+  @@map("attendance_exceptions")
 }
 
 /// A fellow asked to be excused from one piece of homework. The reason can be

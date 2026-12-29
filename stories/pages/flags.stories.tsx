@@ -148,6 +148,7 @@ export const Slowly: Story = {
     await expect(await dialog.findByRole("button", { name: "Saving…" })).toBeDisabled();
     await expect(dialog.getByRole("button", { name: "Cancel" })).toBeDisabled();
     await userEvent.keyboard("{Escape}");
+    // It can still be fading in.
     await waitFor(() => expect(screen.getByRole("dialog")).toBeVisible());
     answer(Response.json({ ok: true }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());

@@ -5,7 +5,9 @@ import { KudosGiven } from "@/components/advancement/evidence";
 import { KudosList } from "@/components/advancement/kudos-list";
 import { LevelLadder } from "@/components/advancement/level-ladder";
 import { NewestClaims } from "@/components/advancement/newest-claims";
+import { RubricRows } from "@/components/advancement/rubric";
 import { WeekTable } from "@/components/advancement/week-table";
+import { OwnClasses } from "@/components/attendance/own-classes";
 import { Button } from "@/components/ui/button";
 import { ladderSteps, type BadgeToSee } from "@/lib/badges/badges";
 import type { OwnAdvancement } from "@/lib/badges/own";
@@ -14,7 +16,7 @@ import { DashboardFrame, type DashboardFrameProps } from "../dashboard-frame";
 import { OwnBadges } from "./own-badges";
 
 /** Where a fellow stands, for themselves: the same counts and words that whoever decides about their level has. */
-export function AdvancementView({ frame, badges, own: { section, level, weeks, gave, semesters, entry } }: { frame: DashboardFrameProps; badges: BadgeToSee[]; own: OwnAdvancement }) {
+export function AdvancementView({ frame, badges, userId, now: at, own: { section, level, ladder, weeks, classes, gave, semesters, entry } }: { frame: DashboardFrameProps; badges: BadgeToSee[]; userId: string; now: Date; own: OwnAdvancement }) {
   const now = weeks.find(({ current }) => current);
   // Someone who was never a fellow can have a role badge, and no level.
   const isOnLadder = badges.some(({ kind }) => kind === "LEVEL");
@@ -47,6 +49,7 @@ export function AdvancementView({ frame, badges, own: { section, level, weeks, g
           <>
             <LevelLadder steps={ladderSteps(level)} />
             <p>Your instructor or the CTP staff of your track read your entries after each sprint&apos;s demo and decide.</p>
+            {ladder && <RubricRows level={level} />}
           </>
         )}
         {badges.length > 0 && <OwnBadges badges={badges} />}
@@ -54,6 +57,11 @@ export function AdvancementView({ frame, badges, own: { section, level, weeks, g
       {section && (
         <AdvancementCard id="weeks" title="Week by week" who="You, your TAs and instructors, and staff">
           <WeekTable weeks={weeks} />
+        </AdvancementCard>
+      )}
+      {classes.length > 0 && (
+        <AdvancementCard id="attendance" title="Class attendance" who="You, your own TA and your instructors. Staff see it without the reasons">
+          <OwnClasses classes={classes} userId={userId} now={at} />
         </AdvancementCard>
       )}
       {(section || kudos.length > 0) && (

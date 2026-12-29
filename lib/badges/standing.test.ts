@@ -46,7 +46,7 @@ describe("whose name someone wrote", () => {
 
 describe("the address", () => {
   it("keeps the filters from the list to a fellow and back", () => {
-    const filters = { q: "ana & co", section: "s1", missing: true, ready: false };
+    const filters = { q: "ana & co", section: "s1", missing: true, ready: false, shown: false };
     const read = (href: string) => readFilters(Object.fromEntries(new URL(href, "https://ctp.example").searchParams));
     expect(read(badgesHref(filters, 3))).toEqual({ ...filters, page: 3 });
     expect(read(fellowHref("u1", filters, "week", "/teaching/badges"))).toEqual({ ...filters, page: 1 });
@@ -54,8 +54,9 @@ describe("the address", () => {
     expect(fellowHref("u/1", NO_FILTERS, "week", "/admin/badges")).toBe("/admin/badges/u%2F1");
     expect(readOrder({ by: "part" })).toBe("part");
     expect(readOrder({ by: "gate" })).toBe("week");
-    expect(readFilters({ page: "-2", missing: "yes", q: ["a", "b"] })).toEqual({ q: "a", section: "", missing: false, ready: false, page: 1 });
+    expect(readFilters({ page: "-2", missing: "yes", q: ["a", "b"] })).toEqual({ q: "a", section: "", missing: false, ready: false, shown: false, page: 1 });
     expect(read(badgesHref({ ...NO_FILTERS, ready: true }))).toMatchObject({ ready: true, missing: false });
+    expect(read(badgesHref({ ...NO_FILTERS, ready: true, shown: true }))).toMatchObject({ ready: true, shown: true });
     expect(readFilters({ missing: "1", ready: "1" })).toMatchObject({ ready: true, missing: false });
   });
 });

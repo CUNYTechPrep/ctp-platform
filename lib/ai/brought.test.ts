@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { addressProblem, asksAgain, fromSomewhere, isBroughtModel, nameForModel, newShortSchema, offersSchema, plainAddress, providerModelSchema, readTokens, shortSchema, usedInWords } from "./brought";
+import { addressProblem, asksAgain, fromSomewhere, isBroughtModel, nameForModel, newShortSchema, offersSchema, plainAddress, providerModelSchema, readTokens, shortSchema } from "./brought";
 
 describe("a partner's models", () => {
   it("get a short name each, and never the same one twice", () => {
@@ -37,10 +37,6 @@ describe("a partner's models", () => {
 
 it("reads tokens the way people type them", () => {
   expect(["", " ", "1,200,000", "0", "1.5", "-1", "a lot", "999999999999"].map(readTokens)).toEqual([null, null, 1_200_000, 0, undefined, undefined, undefined, undefined]);
-});
-
-it("says how much was used in whole millions, and only when enough fellows have a key", () => {
-  expect([usedInWords(9_000_000, 4), usedInWords(9_400_000, 5), usedInWords(900_000, 5)]).toEqual(["Not enough use yet to show", "About 9 million tokens", "Under 1 million tokens"]);
 });
 
 it("starts somewhere else in a list, and has all of it", () => {

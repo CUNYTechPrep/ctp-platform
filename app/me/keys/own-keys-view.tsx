@@ -34,7 +34,7 @@ function KeyRow({ item, team }: { item: OwnKey; team: string | null }) {
         <p className="text-sm text-muted-foreground">{useInWords(item)}{!stopped && lastDay && lastDay !== "No last day" && ` It works until ${lastDay}.`}</p>
         {owner && works(item) && (
           <p className="max-w-prose text-sm">
-            {OWNER_IN_WORDS[owner]} owns the model backend it uses. This platform doesn&apos;t show them what you write, {MAY_READ}{" "}
+            {OWNER_IN_WORDS[owner]} owns the model backend it uses. {owner === "PARTNER" && "They see how much everyone on it uses together. "}This platform doesn&apos;t show them what you write, {MAY_READ}{" "}
             <Link href="/docs/token-use#when-someone-else-owns-the-backend" className="text-link underline underline-offset-4">What they can see<span className="sr-only"> of {name}</span></Link>
           </p>
         )}
