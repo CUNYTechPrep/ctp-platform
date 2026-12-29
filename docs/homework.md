@@ -404,7 +404,8 @@ While a fellow can still change their entry, its page has two sides (`components
   and someone who was dropped gets none.
 - Staff only see kudos from writers they look after too.
 - No score, no order by who's best and no summary by a model.
-- Pull requests, reviews and issues aren't there, because the platform doesn't collect them. Don't put a number there before it does.
+- Pull requests, reviews and issues aren't there. The platform only has them for a repo that staff put on a team, once it has CTP's app ([github-app.md](github-app.md#how-it-works) says
+  what's kept), and that's for the team's page. Don't put a number from them here.
 - The ladder (`components/advancement/level-ladder.tsx`) draws the steps it's given, so another program can have its own.
 
 The entry also asks who helped them this week, and how. They finish a sentence for each
