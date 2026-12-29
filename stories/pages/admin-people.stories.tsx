@@ -337,6 +337,7 @@ const batch: BatchChoices = {
   tracks: ["WEB_DEV", "DATA_SCIENCE"],
   term: "FALL",
   teams: [{ id: "owls", name: "Night Owls", semester: "C12, Fall" }],
+  teaching: ["WEB_DEV"],
 };
 const choices: FilterChoices = {
   role: [{ value: "FELLOW", label: "Fellow" }, { value: "STAFF", label: "Staff" }],
@@ -399,6 +400,28 @@ export const PutsSeveralOnABackend: Story = {
     ]));
     await waitFor(() => expect(within(document.body).queryByRole("dialog")).toBeNull());
     await expect(canvas.getByText("Nobody picked")).toBeInTheDocument();
+  },
+};
+
+export const MakesSeveralATa: Story = {
+  args: { batch, choices },
+  beforeEach: batchPost.install,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("checkbox", { name: "Pick Maya Okafor" }));
+    await userEvent.click(canvas.getByRole("checkbox", { name: "Pick Priya Nair" }));
+    const dialog = await press(canvasElement, "Teaching");
+    // Only the track whose staff they manage.
+    await expect(within(dialog.getByRole("combobox", { name: "Teaching" })).getAllByRole("option").map(({ textContent }) => textContent)).toEqual(["Pick one", "Web dev instructor", "Web dev TA"]);
+    await userEvent.selectOptions(dialog.getByRole("combobox", { name: "Teaching" }), "Web dev TA");
+    await userEvent.click(dialog.getByRole("button", { name: "Look at 2 people" }));
+    await expect(await dialog.findByText("1 person would change: web dev TA.")).toBeInTheDocument();
+    await userEvent.click(dialog.getByRole("button", { name: "Change 1 person" }));
+    await waitFor(() => expect(batchSent()).toEqual([
+      ["/api/admin/people/batch?check=1", { what: "teaching", people: { ids: ["maya", "priya"] }, role: "TA", track: "WEB_DEV", add: true }],
+      ["/api/admin/people/batch", { what: "teaching", people: { ids: ["maya"] }, role: "TA", track: "WEB_DEV", add: true }],
+    ]));
+    await waitFor(() => expect(within(document.body).queryByRole("dialog")).toBeNull());
   },
 };
 

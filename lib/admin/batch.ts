@@ -5,11 +5,16 @@
 import type { Db, Tx } from "../auth/store";
 import { setTrack } from "../cohorts/service";
 import { goingOn } from "../going-on";
-import { can, fellowsOf, TRACK_LABELS, type TrackName, type Who } from "../permissions";
+import { can, fellowsOf, staffOf, TRACK_LABELS, type TrackName, type Who } from "../permissions";
+import { rolesOf } from "../roles";
 import { NOT_DECIDED, trackIn, type TermName } from "../semesters";
+import { sameTeaching, storedTeaching, TEACHING, tidyTeaching, type TeachingRole } from "../teaching";
 import { setTeamMember } from "../teams/service";
-import { MOST_ON_A_TEAM, reasonOnly, type BatchPlan, type BatchResult } from "./batch-words";
+import { MOST_ON_A_TEAM, MOST_TEACHING, reasonOnly, type BatchPlan, type BatchResult } from "./batch-words";
 import { loadManager, managesTeams } from "./managers";
+import { signsOut } from "./role-change";
+import { changeTeaching } from "./teaching";
+import { teachingInWords, withTeaching } from "./teaching-change";
 
 type Asked = { actorId: string; userIds: readonly string[]; check: boolean; now?: Date };
 type Result = { ok: true } | { ok: false; message: string };
@@ -82,6 +87,25 @@ export async function putOnTeam(db: Db, { actorId, userIds, check, teamId, now =
     const result: Result = teams.some((one) => one.teamId === teamId) ? { ok: false, message: "They're on it already." } : await (check ? tryOut(db, change) : change(db));
     const isOn = teams.some((one) => one.teamId === teamId);
     plans.push({ id: person.id, name: nameOf(person), now: result.ok || isOn ? teams.map((one) => one.team.name).join(", ") || "No team" : null, skip: result.ok ? null : reasonOnly(result.message) });
+  }
+  return { ok: true, people: plans };
+}
+
+/** Makes people an instructor or a TA of one track, or takes that away. What else they teach stays. */
+export async function setTeaching(db: Db, { actorId, who, userIds, check, role, track, add }: Asked & { who: Who; role: TeachingRole; track: TrackName; add: boolean }): Promise<BatchResult> {
+  if (userIds.length > MOST_TEACHING) return { ok: false, status: 422, message: `That's more people than teach a track. Pick up to ${MOST_TEACHING}.` };
+  if (!can(who, staffOf(track))) return NOT_YOURS(`Only the people who manage ${TRACK_LABELS[track].toLowerCase()} staff can do this.`);
+  const rows = await db.user.findMany({ where: people(userIds), orderBy: BY_NAME, select: { ...PERSON, role: true, extraRoles: true, teachingTracks: TEACHING } });
+  const plans: BatchPlan[] = [];
+  for (const { teachingTracks, role: first, extraRoles, ...person } of rows) {
+    const roles = rolesOf({ role: first, extraRoles });
+    const from = storedTeaching(roles, teachingTracks);
+    const to = tidyTeaching({ ...from, [role]: add ? [...from[role], track] : from[role].filter((each) => each !== track) });
+    const same = sameTeaching(from, to);
+    const change = (on: Db): Promise<Result> => changeTeaching(on, { actorId, userId: person.id, from, to });
+    const result: Result = same ? { ok: false, message: add ? "They have it already." : "They don't have it." } : await (check ? tryOut(db, change) : change(db));
+    const now = `${teachingInWords(from) || "Nothing"}${!same && signsOut(roles, withTeaching(roles, to)) ? ". They'll be signed out" : ""}`;
+    plans.push({ id: person.id, name: nameOf(person), now: result.ok ? now : null, skip: result.ok ? null : reasonOnly(result.message) });
   }
   return { ok: true, people: plans };
 }

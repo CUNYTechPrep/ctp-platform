@@ -9,7 +9,7 @@ import { MOST_PEOPLE } from "./batch-words";
 
 const { putInTrack, idsOf, as } = vi.hoisted(() => ({ putInTrack: vi.fn(async () => ({ ok: true, people: [] })), idsOf: vi.fn(), as: { roles: [] as string[] } }));
 vi.mock("@/lib/admin/staff-request", () => ({ withPermission: (_: Request, __: unknown, answer: (context: object) => unknown) => answer({ db: { backendOwner: { count: async () => 0 } }, actorId: "me", who: { roles: ["STAFF"], staffRoles: as.roles, extraPermissions: [] } }) }));
-vi.mock("@/lib/admin/batch", () => ({ putInTrack, putOnTeam: vi.fn() }));
+vi.mock("@/lib/admin/batch", () => ({ putInTrack, putOnTeam: vi.fn(), setTeaching: vi.fn() }));
 vi.mock("@/lib/admin/people", () => ({ idsOf }));
 vi.mock("@/lib/admin/people-search", () => ({ peopleWhere: async () => ({}) }));
 

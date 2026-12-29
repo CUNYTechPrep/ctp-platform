@@ -1,4 +1,4 @@
-import { putInTrack, putOnTeam } from "@/lib/admin/batch";
+import { putInTrack, putOnTeam, setTeaching } from "@/lib/admin/batch";
 import { batchSchema, MOST_PEOPLE, type BatchResult } from "@/lib/admin/batch-words";
 import { idsOf } from "@/lib/admin/people";
 import { filtersFor, readPeopleFilters } from "@/lib/admin/people-filters";
@@ -17,7 +17,7 @@ export const dynamic = "force-dynamic";
 
 const CODES = { 403: "forbidden", 404: "not_found", 409: "conflict", 422: "validation", 502: "unavailable", 503: "unavailable" } as const;
 
-// POST /api/admin/people/batch: puts several people on a model backend, in a track or on a team, or changes which models they may use. Everyone on staff can
+// POST /api/admin/people/batch: puts several people on a model backend, in a track or on a team, or changes which models they may use or what they teach. Everyone on staff can
 // ask, and each change checks for each person who may do it, like the routes for one person. With ?check=1 it only
 // says who would change and who wouldn't. Only a check takes filters: saving takes the people that it showed.
 export async function POST(request: Request) {
@@ -43,7 +43,9 @@ export async function POST(request: Request) {
         ? await putInTrack(db, { ...asked, who, term: batch.term, track: batch.track, note: batch.note })
         : batch.what === "team"
           ? await putOnTeam(db, { ...asked, teamId: batch.teamId })
-          : batch.what === "models"
+          : batch.what === "teaching"
+            ? await setTeaching(db, { ...asked, who, role: batch.role, track: batch.track, add: batch.add })
+            : batch.what === "models"
             ? await changeModels(db, routerWith(await readRuntimeEnv(), "CLASSROOM_ROUTER_SCOPES_TOKEN"), { userIds }, { actorId, who, give: batch.give, take: batch.take, note: batch.note, check }, async () => readCodeUse(await readRuntimeEnv()))
             : await giveBackend(db, await backendsRouter(), { ...asked, who, backend: batch.backend, note: batch.note }, async () => readCodeUse(await readRuntimeEnv()));
     if ((batch.what === "backend" || batch.what === "models") && !check) forgetRouter();

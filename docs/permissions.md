@@ -71,7 +71,7 @@ every profile. The rest comes from their **staff roles**, which add up:
 | Router keys | Their own, on `/me/keys`. Sees that a team has a key, and if it's on | Their own, on `/me/keys` |
 | Admin pages, the list of accounts, private profiles | no | no |
 
-- **Who makes someone one:** whoever has `web_dev.staff` or `data_science.staff`, for that track (`lib/admin/teaching.ts`). `people.others` isn't enough. Nobody gives it to themselves
+- **Who makes someone one:** whoever has `web_dev.staff` or `data_science.staff`, for that track (`lib/admin/teaching.ts`). `people.others` isn't enough. For several people at once it's the same function for each of them (`setTeaching` in `lib/admin/batch.ts`). Nobody gives it to themselves
 - **The sections file gives no role.** A place without the role opens nothing, and the script and the track page say who still needs it
 - **A fellow** in the same semester and track has no place that counts as a TA or an instructor, so they never see classmates' work
 - **What an instructor may change** is asked in `lib/admin/managers.ts`: `managesFellow()` and `managesTeams()`. Every route that changes something asks it

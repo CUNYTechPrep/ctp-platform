@@ -6,7 +6,7 @@ import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createNodeClient } from "../db-node";
-import { batchSchema } from "./batch-words";
+import { batchSchema, MOST_TEACHING } from "./batch-words";
 import { giveBackend } from "../ai/batch-backend";
 import type { Backends } from "../ai/backends";
 import type { CodeUse } from "../ai/code-use";
@@ -14,9 +14,9 @@ import { readBackends } from "../ai/router-backends";
 import type { Db } from "../auth/store";
 import { inSemester, twoSemesters, withTracks } from "../dev-data/test-cohort";
 import { isoDay } from "../going-on";
-import type { Permission, StaffRole, Who } from "../permissions";
+import type { Permission, StaffRole, TrackName, Who } from "../permissions";
 import type { Role } from "../roles";
-import { putInTrack, putOnTeam } from "./batch";
+import { putInTrack, putOnTeam, setTeaching } from "./batch";
 import { batchChoices } from "./batch-choices";
 import { idsOf, listPeople } from "./people";
 import { filtersFor, NONE, peopleHref, readPeopleFilters, type PeopleFilters } from "./people-filters";
@@ -313,6 +313,40 @@ describe("a track or a team for several people", () => {
   });
 });
 
+describe("what several people teach", () => {
+  const managers = staff(["WEB_DEV"], ["web_dev.staff"]);
+  const teach = (people: string[], check: boolean, { who = managers, add = true, track = "WEB_DEV" }: { who?: Who; add?: boolean; track?: TrackName } = {}) => setTeaching(db, { actorId: ids.web!, who, userIds: people.map((name) => ids[name]!), role: "TA", track, add, check });
+  const tas = async () => names((await db.teachingTracks.findMany({ where: { userId: { in: Object.values(ids) }, ta: { has: "WEB_DEV" } }, select: { userId: true } })).map(({ userId }) => userId));
+  beforeAll(async () => {
+    await db.staffAccess.update({ where: { userId: ids.web! }, data: { extraPermissions: ["web_dev.staff"] } });
+  });
+
+  it("looks first, then makes each one a TA the way the page for one person does", async () => {
+    const people = ["ana", "ben", "web"];
+    const looked = await teach(people, true);
+    expect(skips(looked)).toEqual({ ana: null, ben: null, web: expect.stringMatching(/someone else/i) });
+    expect(looked.people!.find(({ id }) => id === ids.ana)!.now).toBe("Nothing");
+    expect([await tas(), await log()]).toEqual([[], []]);
+    expect(skips(await teach(people, false))).toEqual(skips(looked));
+    expect(await tas()).toEqual(["ana", "ben"]);
+    expect((await log()).filter(({ action }) => action === "user.teaching_changed").map(({ targetId, metadata }) => [names([targetId!])[0], metadata]).sort()).toEqual(["ana", "ben"].map((name) => [name, { from: [], to: ["TA.WEB_DEV"] }]));
+
+    expect(skips(await teach(["ana", "ben", "cam"], false, { add: false }))).toEqual({ ana: null, ben: null, cam: "They don't have it." });
+    expect(await tas()).toEqual([]);
+  });
+
+  it("refuses the track of someone else, and too many", async () => {
+    for (const check of [true, false]) {
+      expect(await teach(["ana"], check, { track: "DATA_SCIENCE" })).toMatchObject({ ok: false, status: 403 });
+      // What the page thinks they may do isn't enough: the change itself looks again.
+      expect(skips(await teach(["ana"], check, { track: "DATA_SCIENCE", who: ADMIN }))).toEqual({ ana: "Only the people who manage data science staff can do this." });
+      expect(await teach(["ana"], check, { who: staff(["PROGRAM"]) })).toMatchObject({ ok: false, status: 403 });
+    }
+    expect(await setTeaching(db, { actorId: ids.web!, who: managers, userIds: Array.from({ length: MOST_TEACHING + 1 }, (_, index) => `p${index}`), role: "TA", track: "WEB_DEV", add: true, check: true })).toMatchObject({ ok: false, status: 422 });
+    expect(await tas()).toEqual([]);
+  });
+});
+
 describe("what they can pick", () => {
   it("shows an Admin why a backend can't be picked, and the staff of a track only what's theirs", async () => {
     const all = await batchChoices(db, { who: ADMIN, userId: ids.admin!, backends: await backendsNow() });
@@ -322,6 +356,7 @@ describe("what they can pick", () => {
     const data = await batchChoices(db, { who: staff(["DATA_SCIENCE"]), userId: ids.data!, backends: await backendsNow() });
     expect(data.backends).toEqual([{ id: ZED, name: "Zed's", why: null }]);
     expect(data.tracks).toEqual(["DATA_SCIENCE"]);
+    expect([all.teaching, data.teaching]).toEqual([["WEB_DEV", "DATA_SCIENCE"], []]);
     expect(data.teams).toContainEqual({ id: teamId, name: "Owls", semester: `${COHORT}, Fall` });
     expect((await batchChoices(db, { who: staff(["PROGRAM"]), userId: ids.bills!, backends: null })).backends).toBeNull();
   });
