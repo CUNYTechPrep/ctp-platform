@@ -8,6 +8,7 @@ import { designAnswersSchema } from "./design-answers";
 import { newSaveName, type DraftPatch } from "./draft-saver";
 import { claimsSchema, safeClaims } from "./entry";
 import { setBeforeSessions } from "./kept-sessions";
+import { repliesSchema } from "./questions";
 import { isEarlierTry } from "./save-id";
 
 /** What wasn't saved, and where its saving had got to, so the next page can go on from there. */
@@ -34,6 +35,7 @@ const keptSchema = z
         body: z.string().optional(),
         claims: claimsSchema.optional(),
         answers: designAnswersSchema.optional(),
+        replies: repliesSchema.optional(),
       })
       .strict(),
     expectedUpdatedAt: z.iso.datetime().nullable(),
@@ -63,9 +65,10 @@ export const buildsOn = ({ expectedUpdatedAt, name, tries }: KeptWork, saved: { 
 export const wasSaved = ({ name, tries, sent }: KeptWork, saveId: string | null): boolean => sent && saveId === `${name}.${tries}`;
 
 /** The part this kind of homework takes, or null when there is none. An instructor can change how a problem is answered. */
-export function partFor({ language, code, body, claims, answers }: DraftPatch, kind: "code" | "drawing" | "entry" | "text"): DraftPatch | null {
+export function partFor({ language, code, body, claims, answers, replies }: DraftPatch, kind: "code" | "drawing" | "entry" | "questions" | "text"): DraftPatch | null {
   if (kind === "code") return code || language ? { ...(language && { language }), ...(code && { code }) } : null;
   if (kind === "drawing") return answers ? { answers } : null;
+  if (kind === "questions") return replies ? { replies } : null;
   if (kind === "entry") return claims ? { claims } : null;
   return body === undefined ? null : { body };
 }

@@ -6,17 +6,22 @@ import type { Db } from "../auth/store";
 import { canReadSection, type HomeworkViewer } from "./access";
 import type { Solution } from "./problem-files";
 
-/** Null when it isn't theirs to see. Then the page says nothing about one, also not that it's there. */
-export async function loadSolution(db: Db, viewer: HomeworkViewer, versionId: string): Promise<{ solution: Solution | null } | null> {
+/** Whether someone may see how a version is solved: its solution here, and the right answers in question-keys.ts. */
+export async function maySeeSolutions(db: Db, viewer: HomeworkViewer, versionId: string): Promise<boolean> {
   const version = await db.homeworkVersion.findUnique({ where: { id: versionId }, select: { item: { select: { semesterId: true, cohortId: true, track: true } } } });
-  if (!version || !canReadSection(viewer, version.item)) return null;
+  if (!version || !canReadSection(viewer, version.item)) return false;
   const { semesterId, cohortId } = version.item;
   // Asked here and not taken from the viewer, who has only the places that count for the pages.
   const [place, membership] = await Promise.all([
     db.sectionMember.findFirst({ where: { userId: viewer.userId, role: "FELLOW", section: { semesterId } }, select: { id: true } }),
     db.cohortMembership.findFirst({ where: { userId: viewer.userId, role: "FELLOW", cohortId, droppedAt: null }, select: { id: true } }),
   ]);
-  if (place || membership) return null;
+  return !place && !membership;
+}
+
+/** Null when it isn't theirs to see. Then the page says nothing about one, also not that it's there. */
+export async function loadSolution(db: Db, viewer: HomeworkViewer, versionId: string): Promise<{ solution: Solution | null } | null> {
+  if (!(await maySeeSolutions(db, viewer, versionId))) return null;
   return { solution: await db.homeworkSolution.findUnique({ where: { versionId }, select: { typescript: true, python: true, notes: true } }) };
 }
 

@@ -8,6 +8,7 @@ import type { AskToDraw } from "@/components/homework/describe-drawing";
 import { DesignAnswerEditor, DesignAnswerView } from "@/components/homework/design-answers";
 import { EntryBox, EntryList } from "@/components/homework/entry-box";
 import type { Helper } from "@/components/homework/kudos-box";
+import { QuestionSet, QuestionStatus, type QuestionsOnPage } from "@/components/homework/question-set";
 import { HintPanel } from "@/components/homework/hint-panel";
 import { EntryWork } from "@/components/homework/entry-work";
 import { PickPreview, PickTurns, toPicked, type ChatToPick } from "@/components/homework/pick-turns";
@@ -18,6 +19,7 @@ import { useDraft, type DraftOwner } from "@/components/homework/use-draft";
 import { useChatDrawing, useDesk, type ChatDrawing, type Desk } from "@/components/homework/use-chat-drawing";
 import { useInterview, type Post } from "@/components/homework/use-interview";
 import { useReady } from "@/components/homework/use-ready";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -51,6 +53,8 @@ export type AnswerProps = DraftOwner & {
   repo?: boolean;
   /** The weekly self-advocacy entry. Null for everything else. */
   entry: { claims: Claims; before: Entry[]; helpers: Helper[]; /** What they can pick from, next to it. */ work?: EntryWorkFor | null } | null;
+  /** Set for a set of questions. */
+  questions?: QuestionsOnPage | null;
   /** The chat with the interviewer, which also gives the hints. Null when this problem has a hint button instead. */
   interview: Interview | null;
   /** Null when this problem has no hint button. */
@@ -118,7 +122,7 @@ function RepoLink({ initial, readOnly, onChange }: { initial: string; readOnly: 
 }
 
 /** Where a fellow answers: the code box, the drawings or a box to write in, the hints, and Turn in. It saves as they go. */
-export function Answer({ title, itemId, versionId, userId, updatedAt, mode, code, drawing, body, maxLength, repo = false, entry, interview, hints: firstHints, toClaude, turnIn, beside, restored, send, makeRunner, post = postJson }: AnswerProps) {
+export function Answer({ title, itemId, versionId, userId, updatedAt, mode, code, drawing, body, maxLength, repo = false, entry, questions = null, interview, hints: firstHints, toClaude, turnIn, beside, restored, send, makeRunner, post = postJson }: AnswerProps) {
   const draft = useDraft({ itemId, versionId, userId, updatedAt, enabled: mode === "work" && !turnIn.tick, send, restored });
   const ready = useReady();
   const [given, setHints] = useState(firstHints);
@@ -132,6 +136,8 @@ export function Answer({ title, itemId, versionId, userId, updatedAt, mode, code
   /** What's on the page now, for the interviewer to hear what changed. */
   const now = useRef<WorkOnPage>({ body, language: code?.language ?? null, drafts: code?.drafts ?? {}, answers: drawing?.answers ?? [] });
   const [claims, setClaims] = useState(entry?.claims ?? NO_CLAIMS);
+  const [replies, setReplies] = useState(questions?.replies ?? {});
+  const [showsKey, setShowsKey] = useState(false);
   /** The chat they're picking turns from now, and which ones. */
   const [chat, setChat] = useState<ChatToPick | null>(null);
   const [chosen, setChosen] = useState<Set<number>>(new Set());
@@ -244,10 +250,31 @@ export function Answer({ title, itemId, versionId, userId, updatedAt, mode, code
 
   const work = (
     <div className="grid min-w-0 content-start gap-6">
+      {questions?.staffKey && mode === "look" && (
+        <Button type="button" variant="outline" size="sm" className="w-fit" aria-pressed={showsKey} onClick={() => setShowsKey(!showsKey)}>
+          {showsKey ? "Hide the right answers" : "Show the right answers"}
+        </Button>
+      )}
+      {questions && <QuestionStatus questions={questions.questions} replies={mode === "closed" ? questions.replies : replies} results={questions.results} closed={mode === "closed"} />}
       {!turnIn.tick && (
         <div className="grid min-w-0 gap-4">
           <div className="grid min-w-0 gap-4" inert={turningIn || !ready}>
-            {code ? (
+            {questions ? (
+              <QuestionSet
+                // Closing it shows how they did, with the page still open.
+                key={mode === "closed" ? "closed" : "open"}
+                questions={questions.questions}
+                replies={mode === "closed" ? questions.replies : replies}
+                answerKey={questions.results?.key ?? (showsKey ? (questions.staffKey ?? null) : null)}
+                readOnly={mode === "closed"}
+                testsFolded={questions.testsFolded}
+                makeRunner={makeRunner}
+                onChange={(changed) => {
+                  setReplies((before) => ({ ...before, ...changed }));
+                  change({ replies: changed });
+                }}
+              />
+            ) : code ? (
               <CodeRunner
                 initialDrafts={code.drafts}
                 initialLanguage={code.language}

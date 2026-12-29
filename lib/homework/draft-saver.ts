@@ -4,10 +4,11 @@
 
 import type { DesignAnswer } from "./design-answers";
 import type { Claims } from "./entry";
+import type { Replies } from "./questions";
 import type { Unsaved } from "./kept-work";
 import type { RunnerLanguage } from "../runner/protocol";
 
-export type DraftPatch = { language?: RunnerLanguage; code?: Partial<Record<RunnerLanguage, string>>; body?: string; claims?: Claims; answers?: DesignAnswer[] };
+export type DraftPatch = { language?: RunnerLanguage; code?: Partial<Record<RunnerLanguage, string>>; body?: string; claims?: Claims; answers?: DesignAnswer[]; /** Only the questions that changed. */ replies?: Replies };
 export type SaveState = "idle" | "saving" | "saved" | "retrying" | "stale" | "closed" | "gone" | "signed-out" | "refused";
 /** What the server said: a new date, or the status it refused with and why. Null when it couldn't be reached. */
 export type SaveAnswer = { updatedAt: string } | { status: number; message?: string } | null;
@@ -18,7 +19,7 @@ export type Send = (body: DraftPatch & Row) => Promise<SaveAnswer>;
 export const SAVE_AFTER_MS = 1_000;
 export const RETRY_AFTER_MS = 5_000;
 
-const merge = (a: DraftPatch, b: DraftPatch): DraftPatch => ({ ...a, ...b, ...(a.code || b.code ? { code: { ...a.code, ...b.code } } : {}) });
+const merge = (a: DraftPatch, b: DraftPatch): DraftPatch => ({ ...a, ...b, ...(a.code || b.code ? { code: { ...a.code, ...b.code } } : {}), ...(a.replies || b.replies ? { replies: { ...a.replies, ...b.replies } } : {}) });
 const isEmpty = (patch: DraftPatch) => Object.keys(patch).length === 0;
 const OVER: Record<number, SaveState> = { 401: "signed-out", 403: "closed", 404: "gone", 409: "stale" };
 
