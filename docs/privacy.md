@@ -93,7 +93,7 @@ This one is for everyone with an account.
 - **Of fellows whose key uses their AI account:** the names of the ones in their own cohorts, and since when. They
   always see the total that everyone on it used, this month and in the months before, also when only one or two people use it. Then it can show
   roughly what each of them used, and fellows read that before they make a key for a partner's project. The platform never shows them an email, a split by person,
-  or what someone wrote ([the record](adr/2026-12-29-partners-see-the-whole-total.md))
+  or what someone wrote ([the record](adr/2026-12-29-partners-see-whole-total.md))
 - **What we don't show, they may still be able to read.** Whoever owns the account may be able to read the prompts and the answers
   through their AI provider. That depends on the provider and on the account's settings, and we can't see those. An earlier owner may still have the earlier
   prompts. The same goes for a backend of someone on staff. The dashboard, the team's card and Keys say that they may be able to
