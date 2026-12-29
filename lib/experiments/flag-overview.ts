@@ -22,12 +22,12 @@ export type FlagOverview = { flags: FlagSeen[]; /** Everyone with an open accoun
 const rollout = z.object({ enabled: z.boolean(), percent: z.number(), roles: z.array(z.enum(ROLES)) });
 /** What flag-changes.ts writes. */
 const moved = z.object({ from: rollout, to: rollout.optional() });
+/** For each flag, so a busy one doesn't push out what happened to the others. */
 const MOVES = 200;
 
 export async function loadFlags(db: Db, env: RuntimeEnv, days: DashboardDays, now: Date, fetcher: typeof fetch = fetch): Promise<FlagOverview> {
   const rows = await db.featureFlag.findMany({ orderBy: { key: "asc" }, select: { key: true, description: true, enabled: true, rolloutPercent: true, roles: true, setWhileLocked: true, updatedAt: true, version: true, tests: { where: { stoppedAt: null }, take: 1, select: { id: true, versions: true, endsAt: true } } } });
   const people = await db.user.findMany({ where: { status: "ACTIVE" }, select: { id: true, role: true, extraRoles: true } });
-  const log = await db.auditLog.findMany({ where: { targetType: "feature_flag", action: { in: ["flag.rolled_out", "flag.turned_off"] } }, orderBy: { createdAt: "desc" }, take: MOVES, select: { targetId: true, metadata: true, createdAt: true } });
   const allDays = daysUntil(days, now);
   const answer = rows.length === 0 ? { state: "ok" as const, uses: [] } : await readFlagCounts(env, days, fetcher);
   const made = answer.state === "off" && mayMakeUp(env);
@@ -36,6 +36,7 @@ export async function loadFlags(db: Db, env: RuntimeEnv, days: DashboardDays, no
       const { key, description, rolloutPercent, roles, updatedAt, version, tests: [test] } = row;
       const enabled = row.enabled && settingCounts(row);
       const versions = versionsSchema.safeParse(test?.versions);
+      const log = await db.auditLog.findMany({ where: { targetType: "feature_flag", targetId: key, action: { in: ["flag.rolled_out", "flag.turned_off"] } }, orderBy: { createdAt: "desc" }, take: MOVES, select: { metadata: true, createdAt: true } });
       const has = await Promise.all(people.map((person) => flagAppliesTo(row, { personId: person.id, roles: rolesOf(person) })));
       return {
         key,
@@ -48,9 +49,9 @@ export async function loadFlags(db: Db, env: RuntimeEnv, days: DashboardDays, no
         test: test && versions.success ? { ...test, versions: versions.data } : null,
         reaches: has.filter(Boolean).length,
         uses: made ? sampleFlagUses(allDays, key, enabled ? rolloutPercent : 0) : answer.state === "ok" ? answer.uses.filter((use) => use.key === key) : [],
-        moves: log.flatMap(({ targetId, metadata, createdAt }) => {
-          const said = targetId === key ? moved.safeParse(metadata) : null;
-          return said?.success ? [{ at: createdAt, from: said.data.from, to: said.data.to ?? { ...said.data.from, enabled: false } }] : [];
+        moves: log.flatMap(({ metadata, createdAt }) => {
+          const said = moved.safeParse(metadata);
+          return said.success ? [{ at: createdAt, from: said.data.from, to: said.data.to ?? { ...said.data.from, enabled: false } }] : [];
         }),
       };
     }),

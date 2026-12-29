@@ -151,9 +151,11 @@ A flag in protected code ([protected-code.md](protected-code.md)) could turn off
 4. **A locked flag starts off.** What it was set to before doesn't count, until someone with `flags.manage` turns it on
 
 The page shows it as **Locked**, and the server refuses a change from anyone without the permission. The test reads all of the platform's
-code, and follows what protected files import. So that it finds every flag, these fail in any file:
+code, and follows what protected files import, also with `import.meta.glob`. That loads each file in `dashboards/`, so a flag that one of
+those asks for has to be locked too. So that it finds every flag, these fail in any file:
 
 - a flag asked for without its name written out, or the function passed on to other code
+- a glob with a `base` or with options that aren't written out, or one that starts with something like `@/` or `**/`. Start it with `/` or `./`
 - reading the table of flags instead of `isFlagEnabled`
 - `import()` or `require()` without the address written out
 
