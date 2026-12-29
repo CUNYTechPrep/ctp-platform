@@ -81,14 +81,14 @@ export async function stopFailover(db: Db, router: Router, { actorId, backend }:
 
 /** Before someone leaves staff or their account closes: CTP doesn't go on paying for their backends. False when the router didn't confirm it. */
 export async function stopFailoversOf(db: Db, router: Router | null, { actorId, userId }: { actorId: string; userId: string }, fetcher: typeof fetch): Promise<boolean> {
-  if (!router) return true;
   const owns = await db.backendOwner.findMany({ where: { userId, kind: "STAFF" }, orderBy: { backend: "asc" }, select: { backend: true } });
   return stopFailovers(db, router, { actorId, backends: owns.map(({ backend }) => backend) }, fetcher);
 }
 
 /** And once more for the ones they had, after that's saved: an Admin can have turned it on in between. */
 export async function stopFailovers(db: Db, router: Router | null, { actorId, backends }: { actorId: string; backends: readonly string[] }, fetcher: typeof fetch): Promise<boolean> {
-  if (!router) return true;
+  // Without a router nobody can say that one they own is off.
+  if (!router) return backends.length === 0;
   let all = true;
   for (const backend of backends) if (!(await stopFailover(db, router, { actorId, backend }, fetcher))) all = false;
   return all;
