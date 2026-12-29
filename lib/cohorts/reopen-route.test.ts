@@ -18,7 +18,7 @@ const send = (route: (request: Request) => Promise<Response>, body: object) => r
 beforeEach(() => void calls.splice(0));
 
 it("looks at the partners' keys once the others work again", async () => {
-  expect((await send(cohorts, { id: "c1", name: "Cohort 12", fallStartsOn: null, fallEndsOn: null, springStartsOn: "2027-01-25", springEndsOn: "2027-05-15" })).status).toBe(200);
+  expect((await send(cohorts, { id: "c1", name: "Cohort 12", fallStartsOn: "", fallEndsOn: "", springStartsOn: "2027-01-25", springEndsOn: "2027-05-15" })).status).toBe(200);
   expect(calls).toEqual(["resume", "end"]);
 });
 
