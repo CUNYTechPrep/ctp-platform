@@ -80,6 +80,9 @@ export function scopesOf(entry: Written, { fellows, keys, teams, taught, invitat
       }
       case "badge":
         return target;
+      case "evidence":
+        // The track of the entry, wherever the fellow is now.
+        return isTrack(fields.track) ? [trackScope(fields.track)] : [];
       case "cohort": {
         // Someone who was just taken out isn't in it anymore, so the entry says what they were in.
         const said = ["track", "fall", "spring", "from", "to"].filter((name) => name in fields).map((name) => fields[name]);

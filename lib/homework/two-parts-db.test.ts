@@ -80,10 +80,11 @@ beforeAll(async () => {
   }
   const parsed = parseProblems(readProblemFolders(fileURLToPath(new URL("../../examples/homework", import.meta.url))).map(({ folder, files }) => ({ folder: folder.replace("spring-2027", COHORT), files })));
   if (!parsed.ok) throw new Error(JSON.stringify(parsed.errors));
-  all = parsed.problems;
+  // A quiz opens on its own (questions-db.test.ts).
+  all = parsed.problems.filter(({ quiz }) => !quiz);
   const interviewed = all.find(({ interview, kind }) => interview && kind === "CODE")!;
   const hinted = all.find(({ interview, hintsOn, kind }) => !interview && hintsOn && kind === "CODE") ?? { ...interviewed, interview: null };
-  all.push(partTwo("secret-chat", interviewed.slug, 6), { ...partTwo("secret-hints", hinted.slug, 7), interview: null }, partTwo("secret-entry", "self-advocacy-2", 8));
+  all.push(partTwo("secret-chat", interviewed.slug, 16), { ...partTwo("secret-hints", hinted.slug, 17), interview: null }, partTwo("secret-entry", "self-advocacy-2", 18));
   // Part 2 is first in the list, so the import can't count on the order.
   const result = await importProblems(db, [...all].reverse());
   if (!result.ok) throw new Error(result.errors.join("\n"));

@@ -6,11 +6,12 @@ import type { Db } from "../auth/store";
 import type { HomeworkPlace } from "./access";
 import { designAnswersSchema, usesAllowedKinds } from "./design-answers";
 import { claimsSchema, safeClaims } from "./entry";
-import { canStillChange, openTo } from "./fellow";
+import { canStillChange, isQuizOver, openTo } from "./fellow";
 import { toDatabase } from "./languages";
 import { loadOut } from "./out";
 import { isEarlierTry, SAVE_ID } from "./save-id";
-import { dueAt } from "./weeks";
+import { fitsQuestions, mergeReplies, repliesSchema, toQuestions, toReplies } from "./questions";
+import { dueOf } from "./weeks";
 
 export const MAX_ANSWER_CHARS = 50_000;
 const text = z.string().max(MAX_ANSWER_CHARS, "That's longer than the 50,000 characters that fit.");
@@ -32,6 +33,8 @@ export const draftSchema = z
     claims: claimsSchema.optional(),
     /** All of the drawings, in order. */
     answers: designAnswersSchema.optional(),
+    /** For a set of questions, only the ones that changed. */
+    replies: repliesSchema.optional(),
   })
   .strict();
 
@@ -48,9 +51,11 @@ export async function saveDraft(db: Db, { place, userId, itemId, input, now }: {
     where: { AND: [openTo(place, userId, out), { id: itemId }] },
     select: {
       week: true,
+      quiz: true,
+      closings: { where: { sectionId: place.sectionId }, select: { closedAt: true } },
       kind: true,
       diagrams: true,
-      submissions: { where: { userId }, select: { id: true, status: true, updatedAt: true, saveId: true } },
+      submissions: { where: { userId }, select: { id: true, status: true, updatedAt: true, saveId: true, replies: true, version: { select: { questions: true } } } },
     },
   });
   if (!item) return { ok: false, reason: "missing" };
@@ -59,18 +64,28 @@ export async function saveDraft(db: Db, { place, userId, itemId, input, now }: {
   const version = out.get(itemId)?.versionIds.find((id) => id === input.versionId);
   if (!existing && !version) return { ok: false, reason: "missing" };
   if ((existing?.updatedAt.toISOString() ?? null) !== input.expectedUpdatedAt && !isEarlierTry(existing?.saveId, input.saveId)) return { ok: false, reason: "stale" };
+  // An answer that arrives in the very moment it's closed can still count.
+  if (isQuizOver(item, out.has(itemId))) return { ok: false, reason: "closed" };
   if (existing?.status === "SUBMITTED") {
     const classes = await db.classSession.findMany({ where: { sectionId: place.sectionId }, select: { week: true, startsAt: true } });
-    if (!canStillChange(existing.status, dueAt(classes, item.week), now)) return { ok: false, reason: "closed" };
+    if (!canStillChange(existing.status, dueOf(item, classes), now)) return { ok: false, reason: "closed" };
   }
 
   const answers = item.diagrams === "NONE" ? undefined : input.answers;
   // Words for a drawn exercise or an entry come from a page that is out of date. Saying "saved" would lose them.
-  if ((item.diagrams !== "NONE" || item.kind === "ENTRY") && input.body !== undefined) return { ok: false, reason: "wrong-kind" };
+  if ((item.diagrams !== "NONE" || item.kind === "ENTRY" || item.kind === "QUESTIONS") && input.body !== undefined) return { ok: false, reason: "wrong-kind" };
   if (answers && !usesAllowedKinds(answers, item.diagrams)) return { ok: false, reason: "wrong-kind" };
 
+  let replies: ReturnType<typeof toReplies> | undefined;
+  if (input.replies) {
+    const questions = toQuestions((existing?.version ?? (await db.homeworkVersion.findUnique({ where: { id: version! }, select: { questions: true } })))?.questions);
+    if (item.kind !== "QUESTIONS" || !fitsQuestions(input.replies, questions)) return { ok: false, reason: "wrong-kind" };
+    // Nobody else changed the row in between, because its date is checked again below.
+    replies = mergeReplies(toReplies(existing?.replies), input.replies);
+  }
+
   const isCode = item.kind === "CODE";
-  const values = { language: isCode && input.language ? toDatabase(input.language) : undefined, body: isCode ? undefined : input.body, claims: item.kind === "ENTRY" && input.claims ? safeClaims(input.claims) : undefined, saveId: input.saveId ?? null };
+  const values = { replies, language: isCode && input.language ? toDatabase(input.language) : undefined, body: isCode ? undefined : input.body, claims: item.kind === "ENTRY" && input.claims ? safeClaims(input.claims) : undefined, saveId: input.saveId ?? null };
   const drafts = isCode ? (["typescript", "python"] as const).flatMap((language) => (input.code?.[language] === undefined ? [] : [{ language: toDatabase(language), code: input.code[language] }])) : [];
 
   const updated = nextUpdate(existing?.updatedAt, now);

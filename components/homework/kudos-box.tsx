@@ -47,20 +47,18 @@ export function KudosBox({ kudos: { noOne, people }, helpers, readOnly, onChange
   const save = (next: Kudo[]) => onChange({ noOne: false, people: next });
   const patch = (at: number, values: Partial<Kudo>) => save(lines.map((line, index) => (index === at ? { ...line, ...values } : line)));
   // It's only an answer on its own, so it isn't in the list once there's a second person.
-  const options = [...(lines.length === 1 ? [{ value: NO_ONE, last: true }] : []), ...helpers.map(({ name, section }) => ({ value: name, hint: section }))];
+  const options = [...(lines.length === 1 ? [{ value: NO_ONE, last: true }] : []), ...helpers.map(({ name, section, to }) => ({ value: name, id: to, hint: section }))];
 
-  function changeWho(at: number, who: string) {
+  /** `to` only comes with a pick from the list. Typing the same name isn't one, because the page says that nobody else reads it then. */
+  function changeWho(at: number, who: string, to?: string) {
     if (lines.length === 1 && isNoOne(who)) {
       if (!noOne) setBefore(lines[0]!);
       onChange({ noOne: true, people: [] });
     } else if (noOne) {
-      const name = nameOver(who);
-      const to = helpers.find((helper) => helper.name === name)?.to;
-      save([{ who: name, helpedWith: before.helpedWith, now: before.now, ...(to && { to }) }]);
+      save([{ who: nameOver(who), helpedWith: before.helpedWith, now: before.now, ...(to && { to }) }]);
     }
     else {
       const line = lines[at]!;
-      const to = helpers.find(({ name }) => name === who)?.to;
       save(lines.map((one, index) => (index === at ? { who, helpedWith: line.helpedWith, now: line.now, ...(to && { to }) } : one)));
     }
   }
@@ -78,7 +76,7 @@ export function KudosBox({ kudos: { noOne, people }, helpers, readOnly, onChange
       {lines.map(({ who, helpedWith, now, to }, index) => (
         <div key={index} role="group" aria-label={`Person ${index + 1}`} className="grid gap-3 not-first-of-type:border-t not-first-of-type:border-border not-first-of-type:pt-4">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-3">
-            <Combobox label="Who helped you" className="w-full sm:w-56" placeholder="Pick or type a name" value={who} options={options} noMatch="No fellow has that name. You can still use it." maxLength={MAX_WHO_CHARS} readOnly={readOnly} autoFocus={added && index === lines.length - 1} onChange={(value) => changeWho(index, value)} onLeave={leaveWho} />
+            <Combobox label="Who helped you" className="w-full sm:w-56" placeholder="Pick or type a name" value={who} options={options} noMatch="No fellow has that name. You can still use it." maxLength={MAX_WHO_CHARS} readOnly={readOnly} autoFocus={added && index === lines.length - 1} onChange={(value) => changeWho(index, value)} onPick={({ value, id }) => changeWho(index, value, id)} onLeave={leaveWho} />
             {!noOne && (
               <>
                 <span>helped me with</span>

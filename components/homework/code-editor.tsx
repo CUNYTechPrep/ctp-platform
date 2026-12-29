@@ -49,13 +49,15 @@ export type CodeEditorProps = {
   language: RunnerLanguage;
   onLanguageChange?: (language: RunnerLanguage) => void;
   onChange?: (code: string, language: RunnerLanguage) => void;
+  /** Both, unless the question is in one of them. */
+  languages?: readonly RunnerLanguage[];
   readOnly?: boolean;
   label?: string;
   className?: string;
 };
 
 /** The code box: CodeMirror on CTP tokens, with TypeScript and Python side by side above it. */
-export function CodeEditor({ initialDrafts, language, onLanguageChange, onChange, readOnly = false, label = "Your code", className }: CodeEditorProps) {
+export function CodeEditor({ initialDrafts, language, onLanguageChange, onChange, languages = RUNNER_LANGUAGES, readOnly = false, label = "Your code", className }: CodeEditorProps) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
   // Each language keeps its whole editor state, so undo and the cursor come back too.
@@ -87,7 +89,7 @@ export function CodeEditor({ initialDrafts, language, onLanguageChange, onChange
           languageExtensions[forLanguage],
           theme,
           canType.of(EditorState.readOnly.of(readOnly)),
-          EditorView.contentAttributes.of({ "aria-labelledby": labelId, "aria-describedby": helpId }),
+          EditorView.contentAttributes.of({ tabindex: "0", "aria-labelledby": labelId, "aria-describedby": helpId }),
           EditorView.updateListener.of((update) => {
             if (update.docChanged) changed.current?.(update.state.doc.toString(), forLanguage);
           }),
@@ -123,8 +125,9 @@ export function CodeEditor({ initialDrafts, language, onLanguageChange, onChange
         <span id={labelId} className="text-sm font-semibold">
           {label}
         </span>
-        <div role="group" aria-label="Language" className="inline-flex rounded-md bg-muted p-1">
-          {RUNNER_LANGUAGES.map((each) => (
+        {languages.length === 1 && <span className="text-sm text-muted-foreground">{RUNNER_LANGUAGE_LABELS[languages[0]!]}</span>}
+        <div role="group" aria-label="Language" className={cn("inline-flex rounded-md bg-muted p-1", languages.length === 1 && "hidden")}>
+          {languages.map((each) => (
             <button
               key={each}
               type="button"
@@ -143,7 +146,7 @@ export function CodeEditor({ initialDrafts, language, onLanguageChange, onChange
       </div>
       <div ref={host} className="overflow-hidden rounded-lg border [&_.cm-editor]:min-h-48 [&_.cm-scroller]:max-h-[32rem]" />
       <p id={helpId} className="text-xs text-muted-foreground">
-        {readOnly ? "This code can be read and run, but not changed." : "Either language is fine. Tab indents, so press Esc and then Tab to leave the code box."}
+        {readOnly ? "This code can be read and run, but not changed." : `${languages.length > 1 ? "Either language is fine. " : ""}Tab indents, so press Esc and then Tab to leave the code box.`}
       </p>
     </div>
   );
