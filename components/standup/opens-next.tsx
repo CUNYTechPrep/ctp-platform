@@ -11,7 +11,7 @@ import type { NextStandup } from "@/lib/standup/service";
 const LONGEST = 2 ** 31 - 1;
 
 /** When the next week opens, so nobody writes in the last one by mistake. It opens by itself then, unless there are words on the page that aren't saved. */
-export function OpensNext({ opens: { week, at, wait }, shown, stay }: { opens: NextStandup; /** The week on the page. */ shown: number | null; /** The address that keeps this week open. Null when the page has more than one team, because their weeks can differ. */ stay: string | null }) {
+export function OpensNext({ opens: { week, at, wait }, shown, stay }: { opens: NextStandup; /** The week on the page. */ shown: number | null; /** The address that keeps the weeks on this page open. Null when there are none. */ stay: string | null }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   useEffect(() => {
