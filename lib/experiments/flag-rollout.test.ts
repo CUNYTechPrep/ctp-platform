@@ -3,10 +3,21 @@ import { afterEach, expect, it, vi } from "vitest";
 import { readCounts, readFlagCounts } from "../observability/read-counts";
 import { sampleFlagUses } from "../observability/sample";
 import { countFlag } from "../observability/usage";
-import { flagChangeSchema, isForAll, newFlagSchema, rolloutInWords, type Rollout } from "./flag-rollout";
+import { FLAGS } from "./flag-list";
+import { LOCKED_FLAGS } from "./locked-flags";
+import { FLAG_KEY, flagChangeSchema, isForAll, rolloutInWords, type Rollout } from "./flag-rollout";
 
 const log = vi.spyOn(console, "error").mockImplementation(() => {});
 afterEach(() => log.mockClear());
+
+it("lists each flag with a name it can have and what it turns on, also the locked ones", () => {
+  for (const [key, turnsOn] of Object.entries(FLAGS)) {
+    expect(key).toMatch(FLAG_KEY);
+    expect(turnsOn.trim().length, key).toBeGreaterThan(9);
+    expect(turnsOn.length, key).toBeLessThanOrEqual(200);
+  }
+  expect(Object.keys(FLAGS)).toEqual(expect.arrayContaining([...LOCKED_FLAGS]));
+});
 
 it("says who gets a flag", () => {
   const words = (more: Partial<Rollout>) => rolloutInWords({ enabled: true, percent: 100, roles: [], ...more });
@@ -19,7 +30,8 @@ it("takes a share from 1 to 100 and roles we know, and only the key to turn one 
   expect(flagChangeSchema.parse({ key: "a_flag", percent: 10, roles: ["TA", "FELLOW", "TA"], seen })).toEqual({ key: "a_flag", percent: 10, roles: ["FELLOW", "TA"], seen });
   expect(flagChangeSchema.parse({ key: "a_flag", off: true })).toEqual({ key: "a_flag", off: true });
   for (const wrong of [{ percent: 0 }, { percent: 101 }, { percent: 1.5 }, { roles: ["ADMIN"] }, { seen: "" }, { off: false }, { key: "A flag" }]) expect(flagChangeSchema.safeParse({ key: "a_flag", percent: 10, roles: [], seen, ...wrong }).success, JSON.stringify(wrong)).toBe(false);
-  expect(newFlagSchema.safeParse({ key: "a_flag", description: " " }).success).toBe(false);
+  expect(flagChangeSchema.safeParse({ key: "a_flag", percent: 10, roles: [], seen: null }).success).toBe(true);
+  expect(flagChangeSchema.safeParse({ key: "a_flag", percent: 10, roles: [] }).success).toBe(false);
 });
 
 it("counts a check as on or off, and nothing else", () => {
