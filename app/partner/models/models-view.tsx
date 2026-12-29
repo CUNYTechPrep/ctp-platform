@@ -12,6 +12,7 @@ import type { PartnerBackend, PartnerModelsPage } from "@/lib/ai/partner-models"
 import { MonthList } from "../months/month-list";
 import { dayInWords, MODELS, PartnerMenu, Section } from "../partner-frame";
 import { DeleteBackend } from "./delete-backend";
+import { Names } from "./goes-along";
 import { KeyForm } from "./key-form";
 import { LimitsForm } from "./limits-form";
 import { ModelPicker } from "./model-picker";
@@ -78,7 +79,7 @@ const Fact = ({ label, children }: { label: string; children: ReactNode }) => (
 
 /** One backend: its key, its models, the limits, and who has a key for it. */
 export function BackendView({ backend, ready, months = [] }: { backend: PartnerBackend; ready: boolean; /** Before this one. Null without an answer. */ months?: FinishedMonth[] | null }) {
-  const { short, name, status, format, address, host, last4, canOffer, models, limit, ownerLimit, keyLimit, ownerKeyLimit, over, used, fellows, teams } = backend;
+  const { short, name, status, format, address, host, extras, last4, canOffer, models, limit, ownerLimit, keyLimit, ownerKeyLimit, over, used, fellows, teams } = backend;
   const there = status !== "deleting";
   return (
     <Frame title={name} about={STATUS_WORDS[status].about}>
@@ -89,6 +90,8 @@ export function BackendView({ backend, ready, months = [] }: { backend: PartnerB
           <Fact label="Address">{address ?? host}</Fact>
           <Fact label="Format">{FORMATS[format]}</Fact>
           <Fact label="Key">Ends in {last4}</Fact>
+          {extras.headers.length > 0 && <Fact label="Extra headers"><Names of={extras.headers} /></Fact>}
+          {extras.query.length > 0 && <Fact label="Extra values in the address"><Names of={extras.query} /></Fact>}
           <Fact label="Used this month">{inTokens(used)}</Fact>
           <Fact label="Short name">{short}</Fact>
         </dl>
@@ -114,7 +117,7 @@ export function BackendView({ backend, ready, months = [] }: { backend: PartnerB
           </Section>
           {ready && status !== "off" && (
             <Section id="replace" title="Put in another key" body="The one you have works until the new one is checked. Put in the same key again to get the newest list of models.">
-              <KeyForm replace={{ short, format, address: address ?? "" }} />
+              <KeyForm key={`${address} ${extras.headers.join()} ${extras.query.join()}`} replace={{ short, format, address: address ?? "", extras, waits: status === "needs_approval" }} />
             </Section>
           )}
         </>
