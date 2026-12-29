@@ -217,6 +217,7 @@ export const PAGES = {
       { name: "badges", path: "/admin/badges", matrix: ["desktop-dark", "mobile-light"], expect: STAFF_ONLY },
       { name: "a fellow nobody has heard of", path: "/admin/badges?q=gate-nobody", expect: STAFF_ONLY },
       { name: "who misses an entry", path: "/admin/badges?missing=1", expect: STAFF_ONLY },
+      { name: "who's ready to review", path: "/admin/badges?ready=1", matrix: ["desktop-light", "mobile-dark"], expect: STAFF_ONLY },
     ],
   },
   "/admin/badges/[userId]": {
@@ -229,6 +230,7 @@ export const PAGES = {
   "/teaching/badges": {
     variants: [
       { name: "badges of my fellows", path: "/teaching/badges", matrix: ["desktop-light", "mobile-dark"], expect: STAFF_ONLY },
+      { name: "who's ready to review", path: "/teaching/badges?ready=1", expect: STAFF_ONLY },
       { name: "a page that isn't there", path: "/teaching/badges?page=9000", expect: { ...STAFF_ONLY, staff: redirect("/teaching/badges") } },
     ],
   },
