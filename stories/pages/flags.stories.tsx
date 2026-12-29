@@ -73,9 +73,9 @@ export const TurnOnForEveryone: Story = {
     await userEvent.click(within(canvasElement).getByRole("button", { name: "Turn on showcase_new_layout" }));
     const dialog = within(await screen.findByRole("dialog"));
     await userEvent.click(dialog.getByRole("button", { name: "100%" }));
-    await expect(dialog.getByText("Everyone")).toBeVisible();
+    await waitFor(() => expect(dialog.getByText("Everyone")).toBeVisible());
     await userEvent.click(dialog.getByRole("button", { name: "Turn on" }));
-    await expect(await dialog.findByText("Turn showcase_new_layout on for everyone?")).toBeVisible();
+    await waitFor(() => expect(dialog.getByText("Turn showcase_new_layout on for everyone?")).toBeVisible());
     await expect(request).not.toHaveBeenCalled();
     await userEvent.click(dialog.getByRole("button", { name: "Turn on for everyone" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
