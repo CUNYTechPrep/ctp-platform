@@ -120,6 +120,7 @@ function readTurn(entry: unknown): Turn | null {
 const FELLOW_MARK = /^[❯>] /;
 const AGENT_MARK = /^[●⏺] /;
 /** What a command printed, or a line on what it did. */
+const TOOL_OUTPUT = /^\s*⎿/;
 const TOOL_LINE = /^\s*⎿|\(ctrl\+\w to expand\)\s*$/;
 /** It breaks lines at 80, also in the middle of a long key. Those go back together, or half a key wouldn't look like one. */
 const BROKEN = /^(?=.{74})(?:.*\s)?\S{16,}$/;
@@ -132,15 +133,16 @@ function exportedTurns(raw: string): Turn[] {
   for (const line of lines) {
     const block = blocks.at(-1);
     if (/^\S/.test(line)) blocks.push({ theirs: FELLOW_MARK.test(line) ? true : AGENT_MARK.test(line) ? false : null, lines: [line.slice(2)] });
-    else if (block && broken && line.trim()) block.lines.push(block.lines.pop() + line.trimStart());
+    else if (block && broken && line.trim() && !TOOL_OUTPUT.test(line)) block.lines.push(block.lines.pop() + line.trimStart());
     else block?.lines.push(line.replace(/^ {2}/, ""));
     broken = BROKEN.test(line);
   }
   return blocks.flatMap(({ theirs, lines: all }) => {
     if (theirs === null) return [];
-    // A tool's part goes from the start of its paragraph to the end of the turn. In a tool's own turn that's everything.
-    const tool = all.findIndex((line) => TOOL_LINE.test(line));
-    const said = tool < 0 ? all : all.slice(0, all.lastIndexOf("", tool) + 1);
+    // In an agent's turn, a tool's part goes from the start of its paragraph to the end. In a tool's own turn that's everything.
+    // Under what the fellow typed, it's only from the line with the mark, like for a file they named with @.
+    const tool = all.findIndex((line, at) => (theirs ? at > 0 && TOOL_OUTPUT.test(line) : TOOL_LINE.test(line)));
+    const said = tool < 0 ? all : all.slice(0, theirs ? tool : all.lastIndexOf("", tool) + 1);
     const text = said.join("\n").trim();
     return text ? [{ theirs, text }] : [];
   });
@@ -176,8 +178,9 @@ const turnText = ({ theirs, text }: Turn) => `${theirs ? "You" : "Agent"}: ${cut
 
 /** What would be sent. `shortened` says that the start is left out. */
 export function prepareLog(raw: string): { text: string; shortened: boolean } {
-  const entries = entriesOf(raw).flatMap((entry) => readTurn(entry) ?? []);
-  const turns = entries.length > 0 ? entries : exportedTurns(raw);
+  // The export first, because someone can talk about JSON in it, or a tool can print some.
+  const exported = exportedTurns(raw);
+  const turns = exported.length > 0 ? exported : entriesOf(raw).flatMap((entry) => readTurn(entry) ?? []);
   // Secrets first, so a cut can't leave half of one behind.
   const said = turns.length > 0 ? turns.map(turnText).join("\n\n") : LOOKS_LIKE_JSON.test(raw) ? "" : raw.trim();
   // A session file where nothing was said, or a kind we can't read, gives nothing. It could be all tool output.

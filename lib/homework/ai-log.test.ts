@@ -229,6 +229,26 @@ describe("a session's exported file", () => {
     expect(prepareLog(file).text).toBe("You: key is [hidden] and more\n\nAgent: You used [hidden] there.");
   });
 
+  it("leaves out what a tool printed, however long the line before it is", () => {
+    for (const length of [50, 57, 58, 90]) {
+      const action = `● Read(/workspace/${"a".repeat(length)}.txt)`;
+      const lines = action.length > 80 ? [action.slice(0, 80), `  ${action.slice(80)}`] : [action];
+      expect(prepareLog(["❯ Update the page.", "", ...lines, "  ⎿  private notes", "", "● Done."].join("\n")).text).toBe("You: Update the page.\n\nAgent: Done.");
+    }
+  });
+
+  it("keeps what they typed about a tool, and not what's under it", () => {
+    const after = ["", "● It expands the output."];
+    expect(prepareLog(["❯ Explain (ctrl+o to expand)", ...after].join("\n")).text).toBe("You: Explain (ctrl+o to expand)\n\nAgent: It expands the output.");
+    expect(prepareLog(["❯ Look at @notes.txt", "  ⎿  private notes", ...after].join("\n")).text).toBe("You: Look at @notes.txt\n\nAgent: It expands the output.");
+  });
+
+  it("isn't mixed up by JSON that someone wrote or a tool printed", () => {
+    const json = JSON.stringify({ role: "user", content: "EXAMPLE" });
+    expect(prepareLog(["❯ What does a message look like?", "", "● Like this:", "", `  ${json}`].join("\n")).text).toBe(`You: What does a message look like?\n\nAgent: Like this:\n\n${json}`);
+    expect(prepareLog(["❯ Go on.", "", "● Bash(cat log)", "  ⎿  one", `     ${json}`, "", "● Done."].join("\n")).text).toBe("You: Go on.\n\nAgent: Done.");
+  });
+
   it("reads what opencode export writes, without what it added itself", () => {
     const say = (role: string, ...parts: object[]) => ({ info: { id: "msg_1", role }, parts });
     const file = JSON.stringify({ info: { id: "ses_1", title: "Waiting list" }, messages: [
