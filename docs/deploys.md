@@ -22,8 +22,8 @@ and the page-error gate) on every push and PR. After it passes on
 `main`, **deploy-staging** runs `pnpm db:deploy`, `pnpm db:seed` (refuses a
 database that real people were in first, see
 [data-teams.md](data-teams.md#the-seed-refuses-real-people)),
-`pnpm db:samples` (a second database next to it, for fellows who are a made-up person
-there: [auth.md](auth.md#on-staging-for-fellows)), `pnpm build:staging`, then `vinext-cloudflare deploy --skip-build`.
+`pnpm db:samples` (a second database next to it, for whoever is a made-up person
+there: [auth.md](auth.md#on-staging)), `pnpm build:staging`, then `vinext-cloudflare deploy --skip-build`.
 
 `.github/workflows/deploy-production.yml` runs only by hand from `main`. It
 checks that CI passed on that commit, runs `pnpm db:deploy` against production
@@ -32,6 +32,15 @@ for production and deploys.
 
 Each job skips with a notice until its secrets exist, so merging this before
 the setup below leaves CI green.
+
+## Who gets into staging
+
+Only who's invited there, by the same rules as production ([auth.md](auth.md#policy)). Staging has its own database, so an invitation on one doesn't count on the other.
+
+- **The first Admin** is in staging's own `BOOTSTRAP_STAFF_GITHUB_LOGINS`. They sign in with GitHub once, and then the list lets nobody in ([auth.md](auth.md#bootstrap-staff)). The made-up staff in that database don't count.
+- **Everyone else:** staff add their GitHub account on staging's own `/admin/invitations`. It sends nothing by itself, so tell them, or email it from that page.
+- **To take someone out**, revoke an invitation they haven't used yet, or remove their account on staging's People page.
+- Once they're in with GitHub, they can also [be a made-up person](auth.md#on-staging).
 
 ## Trying a change
 
