@@ -34,7 +34,7 @@ export const FOR_STAFF: Record<TroubleKind, string> = {
 };
 /** For a fellow on the project. They can't change any of it. */
 export const FOR_FELLOW: Record<TroubleKind, string> = {
-  key: "Its models don't work right now, because the partner's AI provider doesn't take the partner's key. The partner sees that too.",
+  key: "Its models don't work right now. The partner sees that too.",
   limit: "Its models don't work until next month, because everything for this month is used.",
   off: "CTP turned it off, so its models don't work right now. Ask staff about it.",
 };
