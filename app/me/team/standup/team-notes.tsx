@@ -106,7 +106,7 @@ export function TeamNotes({ team, week }: { team: TeamStandup; week: number }) {
       {others && !locked && (
         <div className="grid gap-2">
           <p>
-            {tpm === null ? "Nobody is TPM this sprint, so anyone on the team can write these." : tpm.you ? "You're the TPM this sprint, so you write these." : standIn ? `You're writing for ${tpm.name}. Your name is next to what you write.` : `${tpm.name} is the TPM this sprint and writes these.`}{" "}
+            {tpm === null ? "Nobody was picked as TPM for this class, so anyone on the team can write these." : tpm.you ? "You're the TPM this sprint, so you write these." : standIn ? `You're writing for ${tpm.name}. Your name is next to what you write.` : `${tpm.name} is the TPM this sprint and writes these.`}{" "}
             Keep it about the work, and leave out why someone isn&apos;t there.
           </p>
           {!writes && (

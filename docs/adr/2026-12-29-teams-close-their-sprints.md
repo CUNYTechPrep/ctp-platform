@@ -1,6 +1,6 @@
 # Teams plan, look back on and close their sprints on the platform
 
-- **Status:** Proposed
+- **Status:** Proposed. The page changed: [three stages](2026-12-29-a-sprint-has-three-stages.md)
 - **Date:** 2026-12-29
 
 ## Context

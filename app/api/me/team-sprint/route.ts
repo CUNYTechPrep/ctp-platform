@@ -2,8 +2,8 @@ import { errorResponse, jsonResponse, readJson, sameOriginOrResponse } from "@/l
 import { withAuth } from "@/lib/auth/runtime";
 import { loadSession } from "@/lib/auth/session";
 import type { Db } from "@/lib/auth/store";
-import { closeSprintSchema, MAX_SPRINT_TEXT, sprintTextSchema } from "@/lib/team-plan/sprint";
-import { closeSprint, saveSprintText, type SprintResult } from "@/lib/team-plan/sprints";
+import { MAX_SPRINT_TEXT, sprintStepSchema, sprintTextSchema } from "@/lib/team-plan/sprint";
+import { closeSprint, saveSprintText, startSprint, type SprintResult } from "@/lib/team-plan/sprints";
 
 export const dynamic = "force-dynamic";
 
@@ -29,10 +29,12 @@ export async function PUT(request: Request) {
   });
 }
 
-// POST /api/me/team-sprint: closes a sprint of their team.
+// POST /api/me/team-sprint: starts or finishes a sprint of their team.
 export async function POST(request: Request) {
   return answer(request, async (db, actorId, body) => {
-    const parsed = closeSprintSchema.safeParse(body);
-    return parsed.success ? closeSprint(db, { ...parsed.data, actorId }) : null;
+    const parsed = sprintStepSchema.safeParse(body);
+    if (!parsed.success) return null;
+    const { step, ...asked } = parsed.data;
+    return (step === "start" ? startSprint : closeSprint)(db, { ...asked, actorId });
   });
 }

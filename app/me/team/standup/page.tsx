@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 
-/** The notes are on the team's plan now, next to what happened that week. */
+/** The notes are on the team's plan now, with the sprint they're from. */
 export default async function StandupPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const { week } = await searchParams;
-  redirect(`/me/team/plan?by=weeks${typeof week === "string" && /^\d{1,2}$/.test(week) ? `&week=${week}` : ""}`);
+  redirect(`/me/team/plan${typeof week === "string" && /^\d{1,2}$/.test(week) ? `?week=${week}` : ""}`);
 }

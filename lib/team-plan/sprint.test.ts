@@ -1,0 +1,87 @@
+import { describe, expect, it } from "vitest";
+
+import type { RepoWork } from "../team-badges/milestones";
+import { sortPlan, standupWords, waitingOn } from "./rules";
+import { askAtStandup, burndownOf, burndownWords, featuresOf, sprintDates, sprintWork, stageOf } from "./sprint";
+
+const day = (number: number) => new Date(Date.UTC(2027, 1, 1 + number, 20));
+/** Class every seven days, Week 1 on day 0. */
+const classes = [1, 2, 3, 4].map((week) => ({ week, startsAt: day((week - 1) * 7) }));
+const feature = (number: number, week: number | null, { opened = null, closed = null }: { opened?: Date | null; closed?: Date | null } = {}) => ({ number, title: `Feature ${number}`, url: `#${number}`, done: closed !== null, week, opened, closed });
+const repo = (features: RepoWork["features"], pulls: RepoWork["pulls"] = []): RepoWork => ({ url: "https://github.com/a/b", features, pulls, issues: [], reviews: [], plans: new Map([1, 2, 3, 4].flatMap((week) => {
+  const its = features.filter((one) => one.week === week);
+  return its.length > 0 ? [[week, { url: `m${week}`, features: its.map((one) => ({ ...one, assigneeIds: one.number === 9 ? [] : ["5"] })), unseen: false }]] : [];
+})) });
+const PULL = { title: "Search", url: "#", draft: false, reviewed: true, approved: false, closed: null, merged: false, closing: [] as number[] };
+
+describe("the stage of a sprint", () => {
+  const [none, first] = [{ startedAt: null, closedAt: null }, day(7)];
+  it("starts by itself at its first class, or when the team says so, and only someone finishes it", () => {
+    expect(stageOf(none, first, day(6))).toBe("plan");
+    expect(stageOf(none, first, day(7))).toBe("progress");
+    expect(stageOf({ ...none, startedAt: day(1) }, first, day(6))).toBe("progress");
+    expect(stageOf(none, first, day(90))).toBe("progress");
+    expect(stageOf({ ...none, closedAt: day(8) }, first, day(9))).toBe("finished");
+    expect(stageOf(none, null, day(90))).toBe("plan");
+  });
+});
+
+describe("the work of a sprint", () => {
+  it("puts each feature in its week once, with the pull requests that close it", () => {
+    const work = sprintWork(repo([feature(1, 1), feature(2, 2, { closed: day(6) }), feature(3, 2), feature(9, 3), feature(5, null), feature(6, 4)], [{ ...PULL, number: 20, closing: [3] }, { ...PULL, number: 21, reviewed: false }, { ...PULL, number: 22, draft: true, closing: [6] }, { ...PULL, number: 23, closing: [2], closed: day(6) }]), [2, 3], classes, day(8));
+    expect(featuresOf(work)).toMatchObject([{ number: 2, done: true, late: false, pulls: [] }, { number: 3, done: false, late: true, nobody: false, pulls: [{ number: 20, waits: "Reviewed, and not approved yet" }] }, { number: 9, late: false, nobody: true, pulls: [] }]);
+    expect(work.also.map(({ number, note }) => [number, note])).toEqual([[1, "Still open from Week 1"], [5, "Has no week yet"], [21, "Pull request. No review yet"], [22, "Pull request. Draft"]]);
+    // It never says whose anything is.
+    expect(JSON.stringify(work)).not.toMatch(/assignee|reviewer|author/i);
+  });
+  it("doesn't call a week that's still ahead open from before", () => {
+    expect(sprintWork(repo([feature(1, 2)]), [3, 4], classes, day(1)).also).toEqual([]);
+  });
+});
+
+describe("the burndown", () => {
+  const dates = sprintDates([2, 3], classes)!;
+  it("goes from the class before the sprint to its last class", () => {
+    expect(dates).toEqual({ from: day(0), until: day(14) });
+    expect(sprintDates([1], classes)).toEqual({ from: day(-7), until: day(0) });
+    expect(sprintDates([8], classes)).toBeNull();
+  });
+  it("steps down when a feature is done, up when one comes in, and stops now", () => {
+    const data = burndownOf([feature(1, 2, { closed: day(3) }), feature(2, 2), feature(3, 3, { opened: day(5) }), feature(4, 3, { closed: day(-2) })], dates, day(7))!;
+    expect(data).toMatchObject({ total: 3, to: day(7), left: 2, behind: 0.5 });
+    expect(data.steps).toEqual([{ at: day(0), left: 2 }, { at: day(3), left: 1 }, { at: day(5), left: 2 }]);
+    expect(data.days.map(({ left }) => left)).toEqual([2, 2, 2, 1, 1, 2, 2, 2]);
+  });
+  it("says it in words", () => {
+    const words = (left: number, now: number) => burndownWords(burndownOf([1, 2, 3, 4].map((number) => feature(number, 2, number > left ? { closed: day(1) } : {})), dates, day(now))!);
+    expect([words(3, 7), words(1, 7), words(2, 7), words(0, 7), words(1, 20)]).toEqual(["3 features left, about 1 behind the line.", "1 feature left, about 1 ahead of the line.", "2 features left, right on the line.", "Every feature is done.", "1 feature wasn't done by the last class."]);
+  });
+  it("isn't there before the sprint, or without a feature", () => {
+    expect([burndownOf([feature(1, 2)], dates, day(-1)), burndownOf([], dates, day(3)), burndownOf([feature(1, 2)], null, day(3))]).toEqual([null, null, null]);
+  });
+});
+
+describe("the question for standup", () => {
+  const none = { total: 3, left: 3, late: [], noWeek: [], dueNow: [], dueNext: [], pullRequests: [] };
+  it("is about the whole plan, and stops with the classes", () => {
+    expect(askAtStandup(repo([feature(2, 2)]), classes, day(10))).toContain("#2");
+    expect(askAtStandup(repo([feature(2, 2)]), classes, day(40))).toBeNull();
+  });
+  it("sorts every open feature once by when it's due", () => {
+    const at = (number: number, week: number | null, open = true) => ({ number, week, open });
+    const sorted = sortPlan([at(6, null), at(5, 9), at(4, 6), at(3, 5), at(2, 4), at(1, 4, false)], 5);
+    expect(Object.fromEntries(Object.entries(sorted).map(([name, of]) => [name, Array.isArray(of) ? of.map(({ number }) => number) : of]))).toEqual({ total: 6, done: [1], late: [2], dueNow: [3], dueNext: [4], later: [5], noWeek: [6], left: 5 });
+  });
+  it("says only what's known about a pull request", () => {
+    expect(waitingOn({ number: 1, draft: false, reviewed: false, approved: false })).toEqual(["no review yet"]);
+    expect(waitingOn({ number: 1, draft: true, reviewed: false, approved: false })).toEqual(["draft"]);
+    expect(waitingOn({ number: 1, draft: false, reviewed: true, approved: false })).toEqual([]);
+  });
+  it("asks about whatever matters most", () => {
+    const ask = (more: object) => standupWords({ ...none, ...more }, { isToday: false, weekday: "Friday" }).question;
+    expect(ask({ late: [{ number: 4 }], noWeek: [{ number: 5 }] })).toContain("#4");
+    expect(ask({ noWeek: [{ number: 5 }], dueNow: [{ number: 6 }] })).toBe("Which week is #5 due?");
+    expect(ask({ dueNow: [{ number: 6 }] })).toBe("Can you show #6 working in the app on Friday?");
+    expect(ask({ total: 0 })).toContain("What are you building");
+  });
+});

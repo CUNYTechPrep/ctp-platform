@@ -8,6 +8,7 @@ import { onTeam, type Place } from "./access";
 import { sprintWeeks } from "./board";
 import type { RolePick } from "./role-pick";
 import { classesOf } from "./classes";
+import { SPRINT_CLOSED } from "../team-plan/sprint";
 import { TEAM_BADGES, type TeamBadgeSet } from "./sets";
 
 const NO_NAME = "Someone without a name";
@@ -25,7 +26,7 @@ export async function sprintsNow(db: Db, place: Place & { sectionId: string | nu
   const all = Array.from({ length: sprints.count }, (_, at) => at + 1).map((sprint) => {
     const weeks = sprintWeeks(sprints, sprint);
     const last = classes.find((one) => one.week === weeks.at(-1))?.startsAt;
-    return { sprint, weeks, /** When it ends. Null without that class. */ lastClass: last ?? null, over: last !== undefined && last <= now };
+    return { sprint, weeks, /** Null without a class in its weeks. */ firstClass: classes.find((one) => weeks.includes(one.week))?.startsAt ?? null, /** When it ends. Null without that class. */ lastClass: last ?? null, over: last !== undefined && last <= now };
   });
   // Each one starts right after the last class of the week before it, and the first one too.
   const next = all.findIndex(({ over }) => !over);
@@ -50,7 +51,7 @@ export async function loadTeamRoles(db: Db, userId: string, now: Date): Promise<
         cohort: semesterName(semester),
         roles: TEAM_BADGES[track]!.roles,
         people: members.map((one) => ({ member: one.id, name: one.user.name.trim() || NO_NAME, you: one.userId === userId })),
-        sprints: sprints.map(({ lastClass: _ends, ...one }) => ({ ...one, holders: Object.fromEntries(roles.filter(({ sprint }) => sprint === one.sprint).map((row) => [row.role, holderOf(row)])) })),
+        sprints: sprints.map(({ firstClass: _starts, lastClass: _ends, ...one }) => ({ ...one, holders: Object.fromEntries(roles.filter(({ sprint }) => sprint === one.sprint).map((row) => [row.role, holderOf(row)])) })),
       };
     }),
   );
@@ -72,6 +73,8 @@ export async function pickRole(db: Db, { actorId, teamId, sprint, role, member, 
     await tx.$queryRaw`SELECT "id" FROM "teams" WHERE "id" = ${teamId} FOR UPDATE`;
     // They could have left while this waited.
     if ((await tx.teamMember.count({ where: { teamId, userId: actorId, ...here(team.cohortId) } })) === 0) return no(404, "You aren't on that team now.");
+    // Finishing it takes the same lock.
+    if ((await tx.teamSprint.findUnique({ where: { teamId_sprint: { teamId, sprint } }, select: { closedAt: true } }))?.closedAt) return no(409, SPRINT_CLOSED);
     const where = { teamId_sprint_role: { teamId, sprint, role } };
     const before = await tx.teamRole.findUnique({ where, select: { userId: true } });
     const members = await tx.teamMember.findMany({ where: { teamId, ...here(team.cohortId) }, select: { id: true, userId: true } });
