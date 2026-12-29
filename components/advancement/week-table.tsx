@@ -64,7 +64,7 @@ function What({ name, about }: { name: string; about: string }) {
 }
 
 /** A semester at a glance: a column for each week, and what it adds up to. It only has counts. */
-export function WeekTable({ weeks, classes = [] }: { weeks: WeekCount[]; /** Without any, attendance isn't in it. */ classes?: WeekClass[] }) {
+export function WeekTable({ weeks, classes = [], own = false }: { weeks: WeekCount[]; /** It's the reader's own. */ own?: boolean; /** Without any, attendance isn't in it. */ classes?: WeekClass[] }) {
   if (weeks.length === 0) return <p className="text-muted-foreground">No homework is out yet this semester.</p>;
   const kudos = weeks.reduce((sum, week) => sum + week.kudos, 0);
   const note = pauseNote(weeks);
@@ -131,7 +131,7 @@ export function WeekTable({ weeks, classes = [] }: { weeks: WeekCount[]; /** Wit
         </table>
       </div>
       {note && <p>{note}</p>}
-      <p className="text-sm text-muted-foreground">Pull requests, reviews and issues aren&apos;t here, because the platform doesn&apos;t collect them from GitHub yet.</p>
+      <p className="text-sm text-muted-foreground">Pull requests, reviews and issues don&apos;t count here. {own ? "Link the ones that matter in your entry." : "Fellows link the ones that matter in their entry."}</p>
     </div>
   );
 }

@@ -21,6 +21,7 @@ import { TEAM_BADGES } from "../team-badges/sets";
 import type { EntryFeedback } from "./evidence";
 import { badgesFrom } from "./badges";
 import { feedbackOn, forTheFellow } from "./feedback";
+import { checkIns } from "./check-in";
 import { isReady, sprintsOver } from "./ready";
 import { names, plain, type EntryWeek } from "./standing";
 import { towardNext, type TowardNext } from "./toward";
@@ -29,7 +30,7 @@ import { countWeeks } from "./weeks";
 const placesOf = (now: Date) => ({ ...fellowPlaces(now), select: { ...fellowPlaces(now).select, cohortId: true } });
 
 export type SectionChoice = { id: string; name: string };
-export type Standings = { sections: SectionChoice[]; /** Whether any of these sections has sprints, so someone can be ready for the next level. */ sprints: boolean; /** By account. Someone who isn't in a section, or was dropped, isn't in it. */ of: Map<string, { section: SectionChoice; place: HomeworkPlace; weeks: EntryWeek[]; last: number | null; /** Ready to be looked at for the next level. False when nobody asked for it. */ ready: boolean; /** What their accepted evidence shows for the next level. Null when nobody asked for it, and on a track without the ladder. */ toward: TowardNext | null }> };
+export type Standings = { sections: SectionChoice[]; /** Whether any of these sections has sprints, so someone can be ready for the next level. */ sprints: boolean; /** By account. Someone who isn't in a section, or was dropped, isn't in it. */ of: Map<string, { section: SectionChoice; place: HomeworkPlace; weeks: EntryWeek[]; last: number | null; /** Ready to be looked at for the next level. False when nobody asked for it. */ ready: boolean; /** What their accepted evidence shows for the next level. Null when nobody asked for it, and on a track without the ladder. */ toward: TowardNext | null; /** Why it's worth asking how it's going. Empty for a reader who doesn't teach them, and when nobody asked. */ checkIns: string[] }> };
 
 /** Where the fellows someone manages are with their entries this semester. `review` reads the rest of their homework too, to say who's ready for the next level. */
 export async function loadStandings(db: Db, manager: Manager, now: Date, review = false): Promise<Standings> {
@@ -47,6 +48,7 @@ export async function loadStandings(db: Db, manager: Manager, now: Date, review 
   const found = await Promise.all(
     sections.map(async ({ id, name, slug, semesterId, track, cohortId, classSessions }) => {
       const place = { semesterId, track, sectionId: id };
+      const teaches = manager.teaches.some((taught) => taught.semesterId === semesterId && taught.track === track);
       const wanted = review ? {} : { kind: "ENTRY" as const };
       const [out, members] = await Promise.all([
         loadOut(db, place, now, wanted),
@@ -62,11 +64,12 @@ export async function loadStandings(db: Db, manager: Manager, now: Date, review 
       });
       // Also what something opens after, or an entry that waits for other homework never opens here.
       const about = { itemId: { in: items.flatMap(({ id, opensAfterId }) => (opensAfterId ? [id, opensAfterId] : [id])) }, ...theirs };
-      const [submissions, excuses, outcomes, answered] = await Promise.all([
+      const [submissions, excuses, outcomes, answered, alone] = await Promise.all([
         db.submission.findMany({ where: about, select: { itemId: true, userId: true, status: true, submittedAt: true } }),
         db.excuseRequest.findMany({ where: about, select: { itemId: true, userId: true, status: true } }),
         review ? loadOutcomes(db, mine.map(({ userId }) => userId!), place) : new Map<string, ClassOutcome[]>(),
         review ? db.submission.findMany({ where: { ...about, status: "SUBMITTED", item: { kind: "ENTRY" }, feedback: { some: { accepted: true } } }, select: { userId: true, claims: true, item: { select: { week: true } }, feedback: true } }) : [],
+        review && teaches ? db.submission.findMany({ where: { ...about, status: "SUBMITTED", item: { kind: "ENTRY" }, claims: { path: ["kudos", "noOne"], equals: true } }, select: { userId: true, item: { select: { week: true } } } }) : [],
       ]);
       const over = review ? sprintsOver(track, classSessions, now) : [];
       const key = ({ itemId, userId }: { itemId: string; userId: string | null }) => `${userId} ${itemId}`;
@@ -87,8 +90,9 @@ export async function loadStandings(db: Db, manager: Manager, now: Date, review 
         const ready = review && all.every(({ open }) => open) && isReady({ level: badge?.level ?? 1, levelAt: badge?.levelAt ?? null, over, outcomes: outcomes.get(userId!), weeks: counts });
         const entries = answered.filter((one) => one.userId === userId).map(({ claims, item, feedback }) => ({ week: item.week, feedback: feedbackOn(toClaims(claims), feedback) }));
         const toward = review && TEAM_BADGES[track] ? towardNext({ level: badgesFrom(user!.badges).level, levelAt: badge?.levelAt ?? null, entries, weeks: counts, over }) : null;
+        const inBy = weeks.filter(({ progress }) => progress === "turned-in" || progress === "turned-in-late").map(({ week }) => ({ week, noOne: alone.some((one) => one.userId === userId && one.item.week === week) }));
         const last = weeks.filter(({ progress }) => progress === "turned-in" || progress === "turned-in-late").at(-1)?.week ?? null;
-        return [userId!, { section: { id, name }, place: { sectionId: id, sectionName: name, sectionSlug: slug, cohortId, semesterId, track }, weeks, last, ready, toward }] as const;
+        return [userId!, { section: { id, name }, place: { sectionId: id, sectionName: name, sectionSlug: slug, cohortId, semesterId, track }, weeks, last, ready, toward, checkIns: teaches ? checkIns({ toward, over, entries: inBy }) : [] }] as const;
       });
     }),
   );

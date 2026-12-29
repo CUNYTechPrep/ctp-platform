@@ -247,6 +247,7 @@ export const PAGES = {
     variants: [
       { name: "badges of my fellows", path: "/teaching/badges", matrix: ["desktop-light", "mobile-dark"], expect: STAFF_ONLY },
       { name: "who's ready to review", path: "/teaching/badges?ready=1", expect: STAFF_ONLY },
+      { name: "who's worth a check-in", path: "/teaching/badges?check=1", matrix: ["desktop-light", "mobile-dark"], expect: STAFF_ONLY },
       { name: "a page that isn't there", path: "/teaching/badges?page=9000", expect: { ...STAFF_ONLY, staff: redirect("/teaching/badges") } },
     ],
   },
@@ -625,6 +626,12 @@ export const APIS = [
     route: "/api/admin/badges",
     method: "POST",
     path: "/api/admin/badges",
+    expect: { "signed-out": status(401), fellow: status(403), partner: status(403), staff: status(422) },
+  },
+  {
+    route: "/api/admin/promotion-notes",
+    method: "POST",
+    path: "/api/admin/promotion-notes",
     expect: { "signed-out": status(401), fellow: status(403), partner: status(403), staff: status(422) },
   },
   {

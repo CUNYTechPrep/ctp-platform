@@ -9,10 +9,12 @@ import { loadOwnSemesters, type EntrySemester } from "./advocacy";
 import { badgesFrom, LEVELS, type Level } from "./badges";
 import { kudosBySprint, type SprintKudos } from "./evidence";
 import { usesLadder } from "./ladder";
+import type { PromotionNote } from "./promotion-note";
+import { loadNotes } from "./promotion-notes";
 import { waitingFor, type Waiting } from "./waiting";
 import { toWeekCounts, type WeekCount } from "./weeks";
 
-export type OwnAdvancement = { /** Null for someone who isn't in a section now. */ section: string | null; level: Level; /** Whether their track has the ladder. */ ladder: boolean; weeks: WeekCount[]; /** Their section's classes, also the ones to come. */ classes: OwnClass[]; /** Whether they gave one kudos each sprint. */ gave: SprintKudos[]; semesters: EntrySemester[]; /** The entry to write now, if there is one. */ entry: string | null };
+export type OwnAdvancement = { /** Null for someone who isn't in a section now. */ section: string | null; level: Level; /** Whether their track has the ladder. */ ladder: boolean; weeks: WeekCount[]; /** Their section's classes, also the ones to come. */ classes: OwnClass[]; /** Whether they gave one kudos each sprint. */ gave: SprintKudos[]; semesters: EntrySemester[]; /** The entry to write now, if there is one. */ entry: string | null; /** What their instructor wrote after each sprint. */ notes: PromotionNote[] };
 
 export async function loadOwnAdvancement(db: Db, { viewer, userId, now }: { viewer: HomeworkViewer; userId: string; now: Date }): Promise<OwnAdvancement> {
   const place = fellowPlace(viewer);
@@ -34,6 +36,7 @@ export async function loadOwnAdvancement(db: Db, { viewer, userId, now }: { view
     gave: place ? kudosBySprint(place.track, weeks, here.flatMap(({ entries }) => entries), now) : [],
     semesters,
     entry: open[0] ?? null,
+    notes: await loadNotes(db, userId, [...new Set(semesters.map(({ semesterId }) => semesterId))]),
   };
 }
 
