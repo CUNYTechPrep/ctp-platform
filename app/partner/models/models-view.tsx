@@ -10,6 +10,7 @@ import type { PartnerBackend, PartnerModelsPage } from "@/lib/ai/partner-models"
 
 import { dayInWords, MODELS, PartnerMenu, Section } from "../partner-frame";
 import { DeleteBackend } from "./delete-backend";
+import { Names } from "./goes-along";
 import { KeyForm } from "./key-form";
 import { LimitsForm } from "./limits-form";
 import { ModelPicker } from "./model-picker";
@@ -87,8 +88,8 @@ export function BackendView({ backend, ready }: { backend: PartnerBackend; ready
           <Fact label="Address">{address ?? host}</Fact>
           <Fact label="Format">{FORMATS[format]}</Fact>
           <Fact label="Key">Ends in {last4}</Fact>
-          {extras.headers.length > 0 && <Fact label="Extra headers">{extras.headers.join(", ")}</Fact>}
-          {extras.query.length > 0 && <Fact label="Extra values in the address">{extras.query.join(", ")}</Fact>}
+          {extras.headers.length > 0 && <Fact label="Extra headers"><Names of={extras.headers} /></Fact>}
+          {extras.query.length > 0 && <Fact label="Extra values in the address"><Names of={extras.query} /></Fact>}
           <Fact label="Used this month">{used}</Fact>
           <Fact label="Short name">{short}</Fact>
         </dl>

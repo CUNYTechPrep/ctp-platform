@@ -7,7 +7,7 @@ import { auditNoteSchema } from "../admin/audit-note";
 import type { Db } from "../auth/store";
 import { isPartner } from "../cohorts/partners";
 import { logError } from "../observability/log";
-import { backendNameSchema, BROUGHT, isBroughtModel, newShortSchema, offersSchema, shortSchema, STATUSES, tokensSchema, type BroughtStatus, type Extras, type Format } from "./brought";
+import { addressProblem, backendNameSchema, BROUGHT, isBroughtModel, newShortSchema, offersSchema, shortSchema, STATUSES, tokensSchema, type BroughtStatus, type Extras, type Format } from "./brought";
 import type { Router } from "./create-router-key";
 import { ask, makeChange, nextToKeys, type Change, type Refused, type SaveResult } from "./router-change";
 
@@ -49,6 +49,7 @@ export type BroughtBackend = {
   ownerKind: "partner" | "staff";
   status: BroughtStatus;
   format: Format;
+  /** Null when it's deleted, and for one that nobody should see or approve. */
   address: string | null;
   host: string;
   /** What goes along with each request, by name. */
@@ -74,10 +75,11 @@ export type Brought = { state: "off" } | { state: "unavailable" } | { state: "ok
 
 const toBrought = (answer: unknown): Extract<Brought, { state: "ok" }> => {
   const { backends, ready } = listSchema.parse(answer);
+  const shown = (address: string | null) => (address !== null && addressProblem(address) === null ? address : null);
   return {
     state: "ok",
     ready,
-    backends: backends.map(({ owner_kind: ownerKind, can_offer: canOffer, owner_limit: ownerLimit, key_limit: keyLimit, owner_key_limit: ownerKeyLimit, warnings, offers, headers, query, setup, ...rest }) => ({ ...rest, extras: { headers: headers ?? [], query: query ?? [] }, setup: headers && query && setup ? setup : null, ownerKind, canOffer, ownerLimit, keyLimit, ownerKeyLimit, over: warnings.length > 0, offers: offers.map(({ context = null, output = null, limit = null, ...offer }) => ({ ...offer, context, output, limit })) })),
+    backends: backends.map(({ owner_kind: ownerKind, can_offer: canOffer, owner_limit: ownerLimit, key_limit: keyLimit, owner_key_limit: ownerKeyLimit, warnings, offers, headers, query, setup, address, ...rest }) => ({ ...rest, address: shown(address), extras: { headers: headers ?? [], query: query ?? [] }, setup: headers && query && setup && shown(address) ? setup : null, ownerKind, canOffer, ownerLimit, keyLimit, ownerKeyLimit, over: warnings.length > 0, offers: offers.map(({ context = null, output = null, limit = null, ...offer }) => ({ ...offer, context, output, limit })) })),
   };
 };
 

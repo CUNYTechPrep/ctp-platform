@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { asksAgain, fromSomewhere, isBroughtModel, nameForModel, newShortSchema, offersSchema, providerModelSchema, readTokens, shortSchema, usedInWords } from "./brought";
+import { addressProblem, asksAgain, fromSomewhere, isBroughtModel, nameForModel, newShortSchema, offersSchema, plainAddress, providerModelSchema, readTokens, shortSchema, usedInWords } from "./brought";
 
 describe("a partner's models", () => {
   it("get a short name each, and never the same one twice", () => {
@@ -49,13 +49,30 @@ it("starts somewhere else in a list, and has all of it", () => {
   expect(fromSomewhere([1, 2, 3]).sort()).toEqual([1, 2, 3]);
 });
 
+describe("an address", () => {
+  it("is taken as it is, or says what's wrong", () => {
+    for (const address of ["https://llm.example.com", " https://llm.example.com/v1/ "]) expect(addressProblem(address)).toBeNull();
+    for (const address of ["", "llm.example.com", "http://llm.example.com", "https://llm example.com", "https://%zz"]) expect(addressProblem(address)).toContain("start with https://");
+    for (const address of ["https://name:word@llm.example.com", "https://name@llm.example.com/v1", "https://:word@llm.example.com"]) expect(addressProblem(address)).toContain("user name or a password");
+    for (const address of ["https://llm.example.com/v1?a=1", "https://llm.example.com/#a"]) expect(addressProblem(address)).toContain("after a ?");
+  });
+  it("is the same one with a / behind it", () => {
+    expect(plainAddress("https://llm.example.com/v1//", "openai")).toBe("https://llm.example.com/v1");
+    expect(plainAddress("https://llm.example.com/v1/", "anthropic")).toBe("https://llm.example.com");
+  });
+});
+
 describe("whether CTP has to approve it again", () => {
-  const before = { address: "https://llm.example.com/v1", extras: { headers: ["x-team"], query: ["api-version"] }, waits: false };
+  const before = { format: "openai" as "openai" | "anthropic", address: "https://llm.example.com/v1", extras: { headers: ["x-team"], query: ["api-version"] }, waits: false };
   const next = { known: false, address: before.address, extras: { headers: ["X-Team "], query: ["api-version"] } };
   it.each<[string, Partial<typeof before>, Partial<typeof next>, ReturnType<typeof asksAgain>]>([
     ["with the same names, only the router can tell", {}, {}, "values"],
     ["without extras there's nothing to compare", { extras: { headers: [], query: [] } }, { extras: { headers: [], query: [] } }, null],
     ["another path on the same host", {}, { address: "https://llm.example.com/v2" }, "yes"],
+    ["the same address with a / behind it", {}, { address: " https://LLM.example.com/v1/ " }, "values"],
+    ["another path in the other format", { format: "anthropic" }, { address: "https://llm.example.com/v2" }, "yes"],
+    ["the /v1 that the router adds itself", { format: "anthropic", address: "https://llm.example.com" }, { address: "https://llm.example.com/v1/" }, "values"],
+    ["a /v1 less where nobody adds it", {}, { address: "https://llm.example.com" }, "yes"],
     ["one more header", {}, { extras: { headers: ["x-team", "x-route"], query: ["api-version"] } }, "yes"],
     ["one value less in the address", {}, { extras: { headers: ["x-team"], query: [] } }, "yes"],
     ["a value in the address with other capitals", {}, { extras: { headers: ["x-team"], query: ["API-version"] } }, "yes"],

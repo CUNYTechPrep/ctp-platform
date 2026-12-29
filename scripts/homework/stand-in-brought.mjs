@@ -18,6 +18,15 @@ function extrasOf({ headers = {}, query = {} }) {
   const pairs = [Object.entries(headers).map(([name, value]) => [name.toLowerCase(), value]), Object.entries(query)].map((list) => list.map((pair) => JSON.stringify(pair)).sort());
   return { headers: Object.keys(headers).map((name) => name.toLowerCase()).sort(), query: Object.keys(query).sort(), all: createHash("sha256").update(JSON.stringify(pairs)).digest("hex") };
 }
+/** Like the real one: { address }, the way it's kept, or { problem }. */
+function readAddress(text, format) {
+  const url = typeof text === "string" && URL.canParse(text.trim()) ? new URL(text.trim()) : null;
+  if (url?.protocol !== "https:") return { problem: "The address must start with https://" };
+  if (url.username || url.password) return { problem: "The address can't have a user name or a password in it" };
+  if (url.search || url.hash) return { problem: "The address can't have a ? or a # in it. Send what comes after a ? in query" };
+  const path = url.pathname.replace(/\/+$/, "");
+  return { address: url.origin + (format === "anthropic" ? path.replace(/\/v1$/, "") : path) };
+}
 const SHORT = /^[a-z][a-z0-9-]{1,19}$/;
 
 let kept = [];
@@ -56,8 +65,10 @@ export function answerBrought(request, response, { path, searchParams, body, key
     const ticket = tickets.get(id);
     if (!ticket || ticket.until < Date.now()) return refuse(401, "This ticket was used, has expired, or had too many tries. Get a new one.");
     const sent = JSON.parse(body);
-    const { format, address, key, test_model: test } = sent;
-    if (!MODELS[format] || !/^https:\/\/[^?#]+$/.test(address ?? "") || !URL.canParse(address) || typeof key !== "string") return refuse(400, "Send format, address and key.");
+    const { format, key, test_model: test } = sent;
+    if (!["anthropic", "openai"].includes(format) || typeof key !== "string") return refuse(400, "Send format, address and key.");
+    const { address, problem } = readAddress(sent.address, format);
+    if (problem) return refuse(400, problem);
     if (KNOWN[address] && KNOWN[address] !== format) return refuse(400, `For this address, use the format ${KNOWN[address]}`);
     const extras = extrasOf(sent);
     if (key.length < 16) return refuse(400, "key must be 16 to 1,000 letters, digits and signs, without spaces");

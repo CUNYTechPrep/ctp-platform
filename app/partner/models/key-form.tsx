@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { asksAgain, backendNameSchema, FORMATS, KEY_HEADERS, KEY_MIN, newShortSchema, PROVIDERS, type Extras, type Format } from "@/lib/ai/brought";
+import { addressProblem, asksAgain, backendNameSchema, FORMATS, KEY_HEADERS, KEY_MIN, newShortSchema, PROVIDERS, type Extras, type Format } from "@/lib/ai/brought";
 
 import { send } from "./send";
 
@@ -66,7 +66,8 @@ export function KeyForm({ replace }: { /** Puts it in place of the one of this b
       const wrong = [backendNameSchema.safeParse(name), newShortSchema.safeParse(short.trim())].find(({ success }) => !success);
       if (wrong?.error) return wrong.error.issues[0]!.message;
     }
-    if (!/^https:\/\/\S+$/.test(using.address) || !URL.canParse(using.address)) return "The address has to start with https://.";
+    const wrongAddress = addressProblem(using.address);
+    if (wrongAddress) return wrongAddress;
     if (!key.trim()) return "Paste the key.";
     if (key.trim().length < KEY_MIN) return `A key has at least ${KEY_MIN} characters. Paste all of it.`;
     if ([address, name, short, testModel, ...names(headers), ...names(query)].some((text) => text.toLowerCase().includes(key.trim().toLowerCase()))) return "The key is in one of the other boxes too. It only goes in the box for the key.";

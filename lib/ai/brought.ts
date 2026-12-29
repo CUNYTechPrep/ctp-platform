@@ -26,17 +26,31 @@ export const KEY_MIN = 16;
 /** The names of what goes along with each request, so of extra headers and of values in the address. Their values never leave the router. */
 export type Extras = { headers: string[]; query: string[] };
 const listed = (names: readonly string[]) => [...names].sort().join();
-const plain = (address: string) => address.trim().replace(/\/+$/, "");
+const urlOf = (address: string) => (URL.canParse(address.trim()) ? new URL(address.trim()) : null);
+/** What's wrong with an address, before it's sent. The router looks at more than this. */
+export function addressProblem(address: string): string | null {
+  const url = urlOf(address);
+  if (!url || url.protocol !== "https:" || /\s/.test(address.trim())) return "The address has to start with https://.";
+  if (url.username || url.password) return "Leave a user name or a password out of the address.";
+  return url.search || url.hash ? "Leave out what comes after a ? or a #. Extra values have their own boxes." : null;
+}
+/** The way the router keeps it: without / at the end, and in Anthropic's format without /v1, which it adds itself. So two with the same one are the same address. */
+export function plainAddress(address: string, format: Format): string {
+  const url = urlOf(address);
+  if (!url) return address.trim();
+  const path = url.pathname.replace(/\/+$/, "");
+  return url.origin + (format === "anthropic" ? path.replace(/\/v1$/, "") : path);
+}
 /**
  * What another key means for the approval. The router asks CTP again when the address changes, or anything that goes along with it, and until
  * then fellows can't use it. "values" when only the router can tell, because nothing but the values could be different. Null when it stays as it is.
  */
-export function asksAgain(before: { address: string; extras: Extras; waits: boolean }, next: { known: boolean; address: string; extras: Extras }): "yes" | "values" | null {
+export function asksAgain(before: { format: Format; address: string; extras: Extras; waits: boolean }, next: { known: boolean; address: string; extras: Extras }): "yes" | "values" | null {
   // It waits already, or it's a provider that needs no approval.
   if (before.waits || next.known) return null;
   const headers = next.extras.headers.map((name) => name.trim().toLowerCase());
   const query = next.extras.query.map((name) => name.trim());
-  if (plain(before.address) !== plain(next.address) || listed(headers) !== listed(before.extras.headers) || listed(query) !== listed(before.extras.query)) return "yes";
+  if (plainAddress(before.address, before.format) !== plainAddress(next.address, before.format) || listed(headers) !== listed(before.extras.headers) || listed(query) !== listed(before.extras.query)) return "yes";
   return headers.length + query.length > 0 ? "values" : null;
 }
 

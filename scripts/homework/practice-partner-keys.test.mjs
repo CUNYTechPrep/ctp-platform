@@ -185,6 +185,21 @@ it("waits for an Admin when the address is one we don't know", async () => {
   expect(await askTicket(db, owners(), { ownerId: pat, asked: { action: "replace", short: other } })).toMatchObject({ ok: true });
 });
 
+it("only takes and approves an ordinary address", async () => {
+  const short = await connect({ address: "https://llm.example.com/v1" });
+  const ticket = await askTicket(db, owners(), { ownerId: pat, asked: { action: "replace", short } });
+  for (const address of ["https://name:word@llm.example.com/v1", "https://name@llm.example.com/v1", "https://llm.example.com/v1?a=1", "http://llm.example.com/v1"]) expect((await upload(ticket, { address })).status).toBe(400);
+  // Also when a router has one all the same.
+  const odd = async (...asked) => {
+    const response = await fetch(...asked);
+    return new Response((await response.text()).replaceAll("https://llm.example.com/v1", "https://name:word@llm.example.com/v1"), response);
+  };
+  const shown = (await readBrought(admins().router, null, odd)).backends.find((one) => one.short === short);
+  expect(shown).toMatchObject({ address: null, host: "llm.example.com", setup: null });
+  const { setup } = (await readAll()).backends.find((one) => one.short === short);
+  expect(await changeByStaff(db, admins(), { actorId: staff, asked: { do: "approve", short, host: "llm.example.com", setup } }, odd)).toMatchObject({ ok: false, status: 409 });
+});
+
 it("asks for an approval again after another address or another extra value, and not after another key", async () => {
   const address = "https://llm.example.com/v1";
   const extras = { headers: { "X-Team": "made-up-value-1" }, query: { "api-version": "1" } };
@@ -206,6 +221,10 @@ it("asks for an approval again after another address or another extra value, and
     expect(await approve(first)).toMatchObject({ ok: false, status: 409 });
     expect(await approve(await now())).toEqual({ ok: true });
   }
+  // The router keeps an address without the / behind it, so that's no other one.
+  const last = await now();
+  expect(await again({ query: {}, address: `${address}/` })).toBe(200);
+  expect(await now()).toMatchObject({ status: "ready", address, setup: last.setup });
   expect(await again({ key: "short" })).toBe(400);
   expect(await again({ headers: { "made-up-provider-key-new6": "1" }, key: "made-up-provider-key-new6" })).toBe(400);
 });

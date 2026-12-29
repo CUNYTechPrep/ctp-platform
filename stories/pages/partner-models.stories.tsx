@@ -153,7 +153,15 @@ export const AnotherKeyAsksAgain: Story = {
     await userEvent.click(save);
     await expect(part.getByRole("alert")).toHaveTextContent("at least 16 characters");
     await userEvent.type(part.getByLabelText("API key"), "-made-up-key-x7Qa");
-    await userEvent.type(part.getByRole("textbox", { name: "Address" }), "/other");
+    const address = part.getByRole("textbox", { name: "Address" });
+    await userEvent.type(address, "/");
+    await expect(part.getByRole("status")).toHaveTextContent("Type the same extra values as before.");
+    await userEvent.clear(address);
+    await userEvent.type(address, "https://name:word@llm.example.com/v1");
+    await userEvent.click(save);
+    await expect(part.getByRole("alert")).toHaveTextContent("Leave a user name or a password out");
+    await userEvent.clear(address);
+    await userEvent.type(address, "https://llm.example.com/v1/other");
     await expect(part.getByRole("status")).toHaveTextContent("Fellows can't use these models from when you save until then.");
     await userEvent.click(save);
     await expect(part.getByRole("alert")).toHaveTextContent("Fill in both boxes");
@@ -188,7 +196,7 @@ const staff: StaffBackend = { short: "acme", name: "Example partner", ownerKind:
 
 /** What Admins see. The one that waits comes first. */
 export const ForAdmins: Story = {
-  render: () => <PartnerBackendsView page={{ state: "ok", ready: true, lost: 1, backends: [staff, { ...staff, short: "lab", name: "Lab", status: "needs_approval", address: "https://llm.example.com/v1", host: "llm.example.com", extras: { headers: ["x-team"], query: ["api-version"] }, setup: "b2", keys: 0, models: [] }] }} />,
+  render: () => <PartnerBackendsView page={{ state: "ok", ready: true, lost: 1, backends: [staff, { ...staff, short: "lab", name: "Lab", status: "needs_approval", address: "https://llm.example.com/v1", host: "llm.example.com", extras: { headers: ["none", "x-team"], query: [] }, setup: "b2", keys: 0, models: [] }] }} />,
   play: async ({ canvasElement }) => {
     const fetcher = spyOn(window, "fetch").mockImplementation(answer({ ok: true }));
     const canvas = within(canvasElement);
@@ -198,7 +206,9 @@ export const ForAdmins: Story = {
     const dialog = within(document.body).getByRole("dialog");
     await waitFor(() => expect(dialog).toBeVisible());
     // Everything that decides where the prompts go, by name.
-    for (const text of ["https://llm.example.com/v1", "Extra headers: x-team", "Extra values in the address: api-version"]) await expect(dialog).toHaveTextContent(text);
+    for (const text of ["https://llm.example.com/v1", "No extra values in the address."]) await expect(dialog).toHaveTextContent(text);
+    // Each name apart, so a header that's called "none" doesn't read like there are none.
+    await expect(within(dialog).getAllByRole("listitem").map((name) => name.textContent)).toEqual(["none", "x-team"]);
     await userEvent.click(within(dialog).getByRole("button", { name: "Approve" }));
     await waitFor(() => expect(fetcher).toHaveBeenCalled());
     await expect(bodyOf(fetcher.mock.calls[0])).toEqual({ do: "approve", short: "lab", host: "llm.example.com", setup: "b2" });
@@ -214,6 +224,16 @@ export const NothingToApproveYet: Story = {
     await expect(canvas.getByText(/can't take new keys right now/)).toBeVisible();
     await expect(canvas.queryByRole("button", { name: "Approve Example partner" })).toBeNull();
     await expect(canvas.queryByText(/Extra headers/)).toBeNull();
+  },
+};
+/** An address that nobody should approve isn't shown either. */
+export const AnAddressToChange: Story = {
+  tags: ["!design-system"],
+  render: () => <PartnerBackendsView page={{ state: "ok", ready: true, lost: 0, backends: [{ ...staff, status: "needs_approval", address: null, host: "llm.example.com", setup: null }] }} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText(/^This address can't be approved/)).toBeVisible();
+    await expect(canvas.queryByRole("button", { name: "Approve Example partner" })).toBeNull();
   },
 };
 /** One that CTP turned off, a new one that waits for limits, and one that wasn't deleted all the way. */

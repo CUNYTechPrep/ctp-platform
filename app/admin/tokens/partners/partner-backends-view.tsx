@@ -1,7 +1,8 @@
+import { GoesAlong } from "@/app/partner/models/goes-along";
 import { EmptyState } from "@/components/ctp/empty-state";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { FORMATS, inTokens, STATUS_WORDS, type BroughtStatus, type Extras } from "@/lib/ai/brought";
+import { FORMATS, inTokens, STATUS_WORDS, type BroughtStatus } from "@/lib/ai/brought";
 import type { StaffBackend, StaffBackendsPage } from "@/lib/ai/partner-backends-staff";
 
 import { AskChange, SetLimits, StopLost } from "./change-backend";
@@ -10,14 +11,6 @@ const count = (value: number, one: string) => `${value} ${value === 1 ? one : `$
 const most = (value: number | null) => (value === null ? "none" : inTokens(value));
 /** The same states in words for staff. */
 const ABOUT: Record<BroughtStatus, string> = { ...STATUS_WORDS, ready: "Fellows on the partner's teams can make a key for it.", no_models: "The partner hasn't picked any models yet.", needs_approval: "Look at the address and what goes along with it. The fellows' prompts go there once you approve it, and nobody can use it until then.", off: "CTP turned it off, so nobody can use it.", deleting: "Nobody can use it anymore, but its key isn't deleted from the router yet.", deleted: "Its key is deleted." };
-
-/** Only the names. A header or a value in the address can send a request on to somewhere else, so staff look at them too. */
-const GoesAlong = ({ extras: { headers, query } }: { extras: Extras }) => (
-  <>
-    <p className="break-all">Extra headers: {headers.length > 0 ? headers.join(", ") : "none"}</p>
-    <p className="break-all">Extra values in the address: {query.length > 0 ? query.join(", ") : "none"}</p>
-  </>
-);
 
 function Backend({ backend }: { backend: StaffBackend }) {
   const { short, name, owner, ownerLeft, waits, status, format, address, host, extras, setup, last4, models, limit, ownerLimit, keyLimit, ownerKeyLimit, used, keys, over } = backend;
@@ -33,7 +26,8 @@ function Backend({ backend }: { backend: StaffBackend }) {
           <p>{ABOUT[status]}</p>
           <p className="break-all">Address: {address ?? host}</p>
           {setup !== null && (status === "needs_approval" || extras.headers.length + extras.query.length > 0) && <GoesAlong extras={extras} />}
-          {status === "needs_approval" && setup === null && <p className="font-medium">The classroom router doesn&apos;t say what goes along with each request, so you can&apos;t approve it yet. It needs an update first.</p>}
+          {status === "needs_approval" && setup === null && address === null && <p className="font-medium">This address can&apos;t be approved. Ask the partner to put in the key again, with an ordinary address.</p>}
+          {status === "needs_approval" && setup === null && address !== null && <p className="font-medium">The classroom router doesn&apos;t say what goes along with each request, so you can&apos;t approve it yet. It needs an update first.</p>}
           {ownerLeft && <p className="font-medium">The owner isn&apos;t an EPL partner here anymore. You can delete it, with its key.</p>}
           {waits && <p className="font-medium">CTP set limits for another backend of this partner. Set the limits here too, so the partner can pick models.</p>}
         </div>
