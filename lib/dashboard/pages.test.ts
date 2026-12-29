@@ -27,6 +27,11 @@ describe("the pages of a dashboard", () => {
     expect(titles(viewer(place("TA")), [], true)).toEqual(["Overview", "Keys"]);
   });
 
+  it("have the team of whoever is on one, and all teams for whoever may see them", () => {
+    expect(titles(viewer(place("FELLOW")), [], false, { own: true, all: true })).toEqual(["Overview", "Your team", "All teams", "Homework", "AI help", "Agent logs"]);
+    expect(titles(viewer(place("TA")), [], false, { own: false, all: true })).toEqual(["Overview", "All teams"]);
+  });
+
   it("leave what they turned in for a fellow who was dropped", () => {
     expect(titles(viewer(place("FELLOW", true)), [])).toEqual(["Overview", "Homework"]);
   });

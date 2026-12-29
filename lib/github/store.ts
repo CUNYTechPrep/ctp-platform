@@ -1,0 +1,89 @@
+// Keeps what GitHub's events say about the repos of teams. Anyone can install the app, so a repo that staff didn't put on a team
+// is left out, and what was kept about it goes. Server only.
+
+import type { Db } from "../auth/store";
+import type { Change, GitHubEvent, Milestone, Repo } from "./events";
+
+const ADDRESS = "https://github.com/";
+/** owner/name in lowercase, from the address on a team. */
+export const repoOf = (repoUrl: string): string => repoUrl.trim().slice(ADDRESS.length).replace(/\.git$/i, "").toLowerCase();
+
+/** The ones that staff put on a team. */
+async function onATeam(db: Db, repos: readonly Repo[]): Promise<Repo[]> {
+  if (repos.length === 0) return [];
+  const addresses = repos.flatMap(({ full_name: name }) => [`${ADDRESS}${name}`, `${ADDRESS}${name}.git`]);
+  const teams = await db.team.findMany({ where: { OR: addresses.map((repoUrl) => ({ repoUrl: { equals: repoUrl, mode: "insensitive" as const } })) }, select: { repoUrl: true } });
+  // An underscore can stand for any letter in a search like that, so it's compared once more.
+  const names = new Set(teams.map(({ repoUrl }) => repoOf(repoUrl!)));
+  return repos.filter(({ full_name: name }) => names.has(name));
+}
+
+/** GitHub can send two at once, so nothing here goes wrong when a row is there already. */
+async function keepRepo(db: Db, { id, full_name: fullName }: Repo, installationId: string) {
+  // Another repo had that name before.
+  await db.gitHubRepo.deleteMany({ where: { fullName, id: { not: id } } });
+  const { count } = await db.gitHubRepo.updateMany({ where: { id }, data: { fullName, installationId } });
+  if (count === 0) await db.gitHubRepo.createMany({ data: [{ id, fullName, installationId }], skipDuplicates: true });
+}
+
+async function keepMilestone(db: Db, repoId: string, { number, ...data }: Milestone) {
+  const { count } = await db.gitHubMilestone.createMany({ data: [{ repoId, number, ...data }], skipDuplicates: true });
+  if (count === 0) await db.gitHubMilestone.updateMany({ where: { repoId, number, changedAt: { lte: data.changedAt } }, data });
+}
+
+/** Something just left a milestone. GitHub's count can still have it, so a count that's the same as before is one too many. */
+async function leaveMilestone(db: Db, repoId: string, milestone: Milestone) {
+  const before = await db.gitHubMilestone.findUnique({ where: { repoId_number: { repoId, number: milestone.number } }, select: { issues: true } });
+  await keepMilestone(db, repoId, before?.issues === milestone.issues ? { ...milestone, issues: Math.max(0, milestone.issues - 1) } : milestone);
+}
+
+async function keepChange(db: Db, repoId: string, change: Change) {
+  switch (change.is) {
+    case "issue": {
+      const { issue: { number, ...data }, milestone, leaves } = change;
+      if (milestone) await keepMilestone(db, repoId, milestone);
+      if (leaves) await leaveMilestone(db, repoId, leaves);
+      const { count } = await db.gitHubIssue.createMany({ data: [{ repoId, number, ...data }], skipDuplicates: true });
+      if (count > 0) return;
+      // A new milestone is two events in the same second, the old one off and the new one on, and they can come the other way around.
+      const newer = leaves && data.milestone === null ? { OR: [{ changedAt: { lt: data.changedAt } }, { changedAt: data.changedAt, milestone: leaves.number }] } : { changedAt: { lte: data.changedAt } };
+      await db.gitHubIssue.updateMany({ where: { repoId, number, ...newer }, data });
+      return;
+    }
+    case "issue gone":
+      if (change.leaves) await leaveMilestone(db, repoId, change.leaves);
+      await db.gitHubIssue.deleteMany({ where: { repoId, number: change.number } });
+      return;
+    case "milestone":
+      return keepMilestone(db, repoId, change.milestone);
+    case "milestone gone":
+      await db.gitHubIssue.updateMany({ where: { repoId, milestone: change.number }, data: { milestone: null } });
+      await db.gitHubMilestone.deleteMany({ where: { repoId, number: change.number } });
+      return;
+    case "review": {
+      const { id, pull, reviewerId, submittedAt } = change;
+      await db.gitHubReview.createMany({ data: [{ id, repoId, pull, reviewerId, submittedAt }], skipDuplicates: true });
+      return;
+    }
+    case "review gone":
+      await db.gitHubReview.deleteMany({ where: { id: change.id, repoId } });
+  }
+}
+
+/** Whoever calls it has checked that the event is from GitHub. The same event twice changes nothing. */
+export async function keepEvent(db: Db, event: GitHubEvent): Promise<void> {
+  const { installationId } = event;
+  if (event.of === "app") {
+    const { added, removed } = event;
+    await db.gitHubRepo.deleteMany({ where: { installationId, ...(removed !== "all" && { id: { in: removed.map(({ id }) => id) } }) } });
+    for (const repo of await onATeam(db, added)) await keepRepo(db, repo, installationId);
+    return;
+  }
+  const { repo, change } = event;
+  if ((await onATeam(db, [repo])).length === 0) {
+    await db.gitHubRepo.deleteMany({ where: { id: repo.id } });
+    return;
+  }
+  await keepRepo(db, repo, installationId);
+  await keepChange(db, repo.id, change);
+}

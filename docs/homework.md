@@ -633,6 +633,7 @@ Once a fellow turns in a question set that isn't a quiz, the interviewer asks tw
 | Instructor | | yes | yes | in every section | yes |
 
 The staff of a track (`web_dev.fellows`, `data_science.fellows`) read the weekly entries of its fellows on their advancement page, and see there how much homework came in on time. They open no other homework.
+Teammates see whether each of them is done with this week's homework, and nothing else ([teams.md](teams.md#team-badges)).
 
 **Answer** is excuses with their reasons, and flags to share in class. A TA who stands in for another reads everything else.
 TAs and instructors need the account role too, in the section's track ([permissions.md](permissions.md#instructors-and-tas)).
