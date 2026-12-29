@@ -133,8 +133,33 @@ export const PickingModels: Story = {
     await userEvent.type(limit, "3,000,000");
     await userEvent.click(picked.getByRole("button", { name: "Remove claude-haiku-5-5" }));
     await userEvent.click(region.getByRole("button", { name: "Save" }));
+    // Fellows use that one, so it asks first.
+    const dialog = await screen.findByRole("dialog", { name: "Take this model away?" });
+    await waitFor(() => expect(dialog).toBeVisible());
+    await expect(within(dialog).getByRole("list", { name: "Models you take away" })).toHaveTextContent(/^acme\/claude-haiku-5-5$/);
+    await userEvent.click(within(dialog).getByRole("button", { name: "Go back" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await expect(fetcher).not.toHaveBeenCalled();
+    await expect(region.getByRole("button", { name: "Save" })).toHaveFocus();
+    await userEvent.click(region.getByRole("button", { name: "Save" }));
+    await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Take away and save" }));
     await waitFor(() => expect(fetcher).toHaveBeenCalled());
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     await expect(bodyOf(fetcher.mock.calls[0])).toEqual({ short: "acme", offers: [{ model: "claude-opus-5-6", name: "claude-opus-5-6", limit: null }, { model: "sample-maker/not-listed", name: "not-listed", limit: 3_000_000 }] });
+  },
+};
+
+/** Nothing is taken away, so it saves without a question. */
+export const OfferingOneMore: Story = {
+  tags: ["!design-system"],
+  render: () => <BackendView backend={backend} ready />,
+  play: async ({ canvasElement }) => {
+    const fetcher = spyOn(window, "fetch").mockImplementation(answer({ ok: true }));
+    const region = within(within(canvasElement).getByRole("region", { name: "Models" }));
+    await userEvent.click(region.getByRole("checkbox", { name: "claude-opus-5-6" }));
+    await userEvent.click(region.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(1));
+    await expect(screen.queryByRole("dialog")).toBeNull();
   },
 };
 
