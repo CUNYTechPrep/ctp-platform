@@ -73,8 +73,8 @@ const LEFT_RUNNING = {
   "a task that prints": `import asyncio, time\n\nasync def later():\n    while True:\n        end = time.monotonic() + 0.4\n        while time.monotonic() < end:\n            pass\n        print("from the last run")\n\nasyncio.ensure_future(later())\n`,
   "a browser timer": `import js\nfrom pyodide.ffi import create_once_callable\n\ndef later():\n    while True:\n        pass\n\njs.setTimeout(create_once_callable(later), 50)\n`,
 };
-/** The runner can't drop this one, so the next run needs a new Python. */
-const STILL_RUNNING = `import asyncio\n\ndef later():\n    while True:\n        pass\n\nasyncio.get_event_loop().call_soon(later)\n`;
+/** This one starts before the runner can drop it, so the next run needs a new Python. */
+const STILL_RUNNING = `import js\nfrom pyodide.ffi import create_once_callable\n\ndef later(_):\n    while True:\n        pass\n\njs.Promise.resolve().then(create_once_callable(later))\n`;
 const HELLO = { typescript: `console.log("hello");\n`, python: `print("hello")\n` };
 
 /** Each line printed is "<what it tried>: blocked" or "<what it tried>: GOT ...". */
@@ -309,7 +309,7 @@ export async function runChecks({ memory, onResult }: CheckOptions = {}): Promis
       });
 
       // The last one, because Safari keeps this Python busy for a while after it's stopped.
-      if (language === "python") await checkAfter("a callback", STILL_RUNNING, 30_000);
+      if (language === "python") await checkAfter("a promise", STILL_RUNNING, 30_000);
     }
   } finally {
     runner.dispose();
