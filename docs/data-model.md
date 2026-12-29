@@ -42,6 +42,8 @@ erDiagram
   users ||--o{ team_members : "is on"
   teams ||--o{ team_badges : "earned"
   teams ||--o{ team_roles : "splits up"
+  teams ||--o{ standup_notes : "writes down"
+  users ||--o{ standup_notes : "is about"
   teams ||--o{ team_partners : "is seen by"
   partner_cohorts ||--o{ team_partners : "has"
   teams |o--o{ router_keys : "owns"
@@ -134,6 +136,7 @@ erDiagram
 | `teams` | Fellows of one track, in one semester of a cohort, who build a project together, with their section, project and its links. See [teams.md](teams.md). Not in an analytics view. |
 | `team_members` | One stay of a person on a team. `leftAt` is empty while they're on it, and coming back is a new row. Not in an analytics view. |
 | `team_roles` | Who has a role on a team in one sprint, picked by the team, and when they earned its badge. See [teams.md](teams.md#team-badges). Not in an analytics view. |
+| `standup_notes` | What someone said at their team's standup in class, by week. `own` is the fellow's own version. Protected, and deleted with the account. Not in an analytics view. See [teams.md](teams.md#team-badges) |
 | `github_repos`, `github_milestones`, `github_issues`, `github_reviews`, `github_builds`, `github_alerts` | What GitHub's events say about a team's repo. No text of an issue or a review, nothing about what an alert found, and people only as GitHub's numbers. See [github-app.md](github-app.md). Not in an analytics view. |
 | `evidence_feedback` | What a TA, an instructor or the staff said about one part of a weekly entry: accepted or not, which level it shows, and a note. See [homework.md](homework.md#the-advancement-page). Not in an analytics view. |
 | `promotion_notes` | What whoever decides about a fellow's level wrote to them after a sprint. Protected, and deleted with the account. Not in an analytics view. |

@@ -3,6 +3,7 @@
 import type { Db } from "../auth/store";
 import type { EntryFeedback } from "../badges/evidence";
 import { noOneTwice } from "../badges/check-in";
+import { checkPulls, type PullChecks } from "../github/pull-checks";
 import { feedbackOn } from "../badges/feedback";
 import { usesLadder } from "../badges/ladder";
 import { stillHere } from "../cohorts/dropped";
@@ -137,6 +138,8 @@ export type ReviewedWork = {
   share: { note: string | null; /** They don't have this homework anymore, so they don't see the flag. */ left: boolean } | null;
   /** For whoever may answer about it, on a weekly entry that's turned in. */
   feedback: EntryFeedback | null;
+  /** What we know about the pull requests they linked, for the same people. */
+  checks: PullChecks;
   /** Whether its track has the ladder. */
   ladder: boolean;
   /** Only for the fellow who got them, because asking for a hint costs nobody anything. And for staff once the account is closed. */
@@ -176,6 +179,7 @@ export async function loadReviewedWork(db: Db, viewer: HomeworkViewer, submissio
   const due = section ? dueOf({ ...item, closings: item.closings.filter(({ sectionId }) => sectionId === section.id) }, section.classSessions) : null;
   const own = viewer.userId === submission.userId;
   const mayAnswer = canAnswerFor(viewer, about(item.sectionId));
+  const answers = mayAnswer && submission.status === "SUBMITTED" && item.kind === "ENTRY";
   return {
     own,
     versionId: submission.versionId,
@@ -201,7 +205,8 @@ export async function loadReviewedWork(db: Db, viewer: HomeworkViewer, submissio
     code: (["typescript", "python"] as const)
       .flatMap((language) => (work.drafts[language] === undefined ? [] : [{ language, code: work.drafts[language] }]))
       .sort((a, b) => Number(b.language === work.language) - Number(a.language === work.language)),
-    feedback: mayAnswer && submission.status === "SUBMITTED" && item.kind === "ENTRY" ? feedbackOn(work.claims, submission.feedback) : null,
+    feedback: answers ? feedbackOn(work.claims, submission.feedback) : null,
+    checks: answers ? (await checkPulls(db, submission.userId, [work.claims]))[0]! : {},
     ladder: usesLadder(item.track),
     share: !mayAnswer || submission.status !== "SUBMITTED" || !canBeShared(item.kind) ? null : { note: submission.shareFlag?.note ?? null, left: !hasItem(item.sectionId, sections) },
     hints: own || closed ? submission.hints : [],

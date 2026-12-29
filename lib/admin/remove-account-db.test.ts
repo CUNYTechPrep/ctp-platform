@@ -227,6 +227,8 @@ describe("a closed account", () => {
     const friday = await db.section.findFirstOrThrow({ where: { cohortId } });
     await db.cohortMembership.create({ data: { userId: ana, cohortId, role: "FELLOW" } });
     await db.badge.create({ data: { userId: ana, kind: "TPM", shown: true } });
+    const team = await db.team.create({ data: { ...inSemester(cohortId), track: "WEB_DEV", name: `Owls ${RUN}` } });
+    for (const [about, own] of [[ana, false], [ana, true], [ids.ben!, false]] as const) await db.standupNote.create({ data: { teamId: team.id, userId: about, week: 1, own, did: "The map", writtenById: ana, writtenAt: NOW } });
     await giveKeys("ana", "a1");
     await db.authenticator.create({ data: { userId: ana, secret: "made-up", shownTo: "made-up", confirmedAt: new Date(), backupCodes: { create: { hash: "made-up" } } } });
     await db.session.create({ data: { userId: ana, token: randomUUID(), expiresAt: new Date(Date.now() + 86_400_000) } });
@@ -268,6 +270,10 @@ describe("a closed account", () => {
     const links = await db.verification.findMany({ where: { value: { contains: RUN } } });
     expect(links.map(({ value }) => (JSON.parse(value) as { email: string }).email)).toEqual([mail("ana").replace("-", "_")]);
     await db.verification.deleteMany({ where: { id: { in: links.map(({ id }) => id) } } });
+  });
+
+  it("has no standup notes, and isn't named under the ones they wrote for a teammate", async () => {
+    expect(await db.standupNote.findMany({ where: { team: { cohortId } }, select: { userId: true, did: true, writtenById: true } })).toEqual([{ userId: ids.ben, did: "The map", writtenById: null }]);
   });
 
   it("ends the invitations for them and the ones they sent, and no others", async () => {

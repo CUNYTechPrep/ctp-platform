@@ -158,6 +158,8 @@ model User {
   teams                   TeamMember[]
   ownsBackends            BackendOwner[]
   teamRoles               TeamRole[]
+  standups                StandupNote[]            @relation("StandupAbout")
+  standupsWritten         StandupNote[]            @relation("StandupWriter")
   partnerCohorts          PartnerCohort[]
   backendKeys             BackendKey[]
   authenticator           Authenticator?
@@ -623,6 +625,7 @@ model Team {
   backendKeys BackendKey[]
   badges      TeamBadge[]
   roles       TeamRole[]
+  standups    StandupNote[]
 
   @@unique([semesterId, name])
   @@unique([id, cohortId])
@@ -685,6 +688,30 @@ model TeamRole {
   @@map("team_roles")
 }
 
+/// What someone said at their team's standup in class: what they did, what's next and what's in the way. Someone on the team writes it.
+/// With `own` it's the fellow's own version, and both stay.
+/// @protected
+model StandupNote {
+  teamId      String
+  userId      String
+  week        Int
+  own         Boolean
+  did         String   @default("")
+  next        String   @default("")
+  inTheWay    String   @default("")
+  writtenById String?
+  writtenAt   DateTime
+
+  team      Team  @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  user      User  @relation("StandupAbout", fields: [userId], references: [id], onDelete: Cascade)
+  writtenBy User? @relation("StandupWriter", fields: [writtenById], references: [id], onDelete: SetNull)
+
+  @@id([teamId, userId, week, own])
+  @@index([userId])
+  @@index([writtenById])
+  @@map("standup_notes")
+}
+
 /// A team's repo that has CTP's GitHub app (docs/github-app.md), as GitHub's events tell it. It goes, with everything below, when
 /// the app or the team's link to it does.
 /// @protected
@@ -744,6 +771,8 @@ model GitHubIssue {
   authorId    String?
   /// The number of the pull request that this one takes back.
   reverts     Int?
+  /// Whether a pull request says that it closes an issue. Null for an issue, and for one from before we looked.
+  closes      Boolean?
   /// By GitHub's clock, because events can come in another order.
   changedAt   DateTime
 

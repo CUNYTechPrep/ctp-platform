@@ -18,7 +18,7 @@ one permission to write, and never share a secret between them.
 | --- | --- |
 | `github_repos` | GitHub's number for the repo, its name, and the installation |
 | `github_milestones` | The week in the title, and how many issues GitHub says it has |
-| `github_issues` | Issues and pull requests: title, labels, milestone, who's assigned, when it was closed. For a pull request also who opened it, and which one it reverts |
+| `github_issues` | Issues and pull requests: title, labels, milestone, who's assigned, when it was closed. For a pull request also who opened it, which one it reverts, and whether it says that it closes an issue |
 | `github_reviews` | Who reviewed which pull request, when, and whether they approved it |
 | `github_builds` | Finished runs of workflows on the main branch: passed or not, and when |
 | `github_alerts` | That code scanning or Dependabot has an alert, and when it opened and closed. Never what or where it is |
@@ -34,6 +34,17 @@ everything about it is deleted at once. When staff take the repo off its team, t
 - **A week that's still ahead** waits until it's the next class
 - **Moving a feature to a later week** isn't a miss, and nothing on the platform says that it moved
 - **Teams that share a repo,** like the platform teams, have their own labels on the team's form. Without labels, every feature in the repo counts
+
+## A pull request in a weekly entry
+
+When a fellow links a pull request, whoever may accept that part reads one line about it: whether it's their own or they reviewed it, whether it's merged, and whether
+it says that it closes an issue (`lib/github/pull-checks.ts`). It's something to look at. It blocks nothing, and the buttons are the same either way.
+
+- **Their review** comes from `github_reviews`. One that was dismissed, or is from before the app came, isn't there. So for someone else's the line says that we don't have
+  a review of theirs, and never that they didn't review it
+- **"We can't check this pull request"** is for a repo without the app, and for one from before the app came. It doesn't mean that something is wrong
+- **Closes an issue** is read from words like "Closes #12" in the text of the pull request. We keep yes or no, and not the text. One that's only linked by hand on
+  GitHub isn't in the text, so the line says that the text doesn't name one
 
 ## Role badges
 

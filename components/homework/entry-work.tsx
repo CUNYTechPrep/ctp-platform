@@ -9,9 +9,11 @@ import type { ChatToPick } from "@/components/homework/pick-turns";
 import { ProgressBadge } from "@/components/homework/progress-badge";
 import { useKeptLogs } from "@/components/homework/use-kept-logs";
 import { KIND } from "@/components/homework/week-list";
+import { StandupToRead } from "@/components/standup/standup-to-read";
 import { Button } from "@/components/ui/button";
 import { pickedOf, sessionTurns, turnsOf, turnsToPick } from "@/lib/homework/agent-logs";
 import { DIMENSIONS, workLink, type Claims, type Dimension } from "@/lib/homework/entry";
+import type { EntryActivity } from "@/lib/homework/entry-activity";
 import type { EntryWorkFor, WorkItem } from "@/lib/homework/entry-work";
 
 /** Agents takes turns from a chat, and the other three take a link. */
@@ -35,30 +37,28 @@ const In = ({ children }: { children: ReactNode }) => (
   </p>
 );
 
-function Homework({ item, claims, onUse }: { item: WorkItem; claims: Claims; onUse: (dimension: Dimension, link: string) => void }) {
+/** Something they can put in their entry by its link. Without a link it shows how it's going instead. */
+function Piece({ kind, title, href, link, state, claims, onUse }: { kind: string; title: string; /** Its page here, or on GitHub. */ href?: string | null; link: string | null; state?: ReactNode; claims: Claims; onUse: (dimension: Dimension, link: string) => void }) {
   const [open, setOpen] = useState(false);
-  const link = item.submissionId && item.kind !== "TICK" ? workLink(item.submissionId) : null;
   const usedIn = LINKED.filter(({ id }) => link !== null && claims[id].link.trim() === link);
   return (
     <li className="grid min-w-0 gap-2 py-3">
       <div className="flex min-w-0 flex-wrap items-start justify-between gap-2">
         <div className="min-w-0 flex-1 basis-40">
-          <p className="text-sm text-muted-foreground">{KIND[item.kind].label}</p>
-          <p className="font-medium break-words">{item.href ? <AppLink href={item.href} className="text-link underline underline-offset-4">{item.title}</AppLink> : item.title}</p>
+          <p className="text-sm text-muted-foreground">{kind}</p>
+          <p className="font-medium break-words">{href?.startsWith("https://") ? <a href={href} target="_blank" rel="noopener noreferrer" className="text-link underline underline-offset-4">{title}</a> : href ? <AppLink href={href} className="text-link underline underline-offset-4">{title}</AppLink> : title}</p>
         </div>
         {link ? (
-          <Button type="button" size="sm" variant="outline" aria-expanded={open} aria-label={`Use ${item.title}`} onClick={() => setOpen(!open)}>
+          <Button type="button" size="sm" variant="outline" aria-expanded={open} aria-label={`Use ${title}`} onClick={() => setOpen(!open)}>
             Use
           </Button>
-        ) : item.state !== "not-excused" ? (
-          <ProgressBadge progress={item.state} />
         ) : (
-          <span className="text-sm text-muted-foreground">Not excused</span>
+          state
         )}
       </div>
       {usedIn.length > 0 && <In>In {usedIn.map(({ name }) => name).join(" and ")}</In>}
       {open && link && (
-        <div role="group" aria-label={`Put ${item.title} in`} className="flex flex-wrap items-center gap-2 text-sm">
+        <div role="group" aria-label={`Put ${title} in`} className="flex flex-wrap items-center gap-2 text-sm">
           <span>Put its link in:</span>
           {LINKED.map(({ id, name }) => (
             <Button
@@ -79,6 +79,26 @@ function Homework({ item, claims, onUse }: { item: WorkItem; claims: Claims; onU
         </div>
       )}
     </li>
+  );
+}
+
+function OnGitHub({ activity: { gitHub, without }, claims, onUse }: { activity: EntryActivity; claims: Claims; onUse: (dimension: Dimension, link: string) => void }) {
+  return (
+    <Box title="On GitHub">
+      {gitHub && (gitHub.length > 0 ? (
+        <ul className="divide-y divide-border">
+          {gitHub.map(({ link, number, title, what }) => (
+            <Piece key={`${what} ${link}`} kind={what} title={`#${number} ${title}`} href={link} link={link} claims={claims} onUse={onUse} />
+          ))}
+        </ul>
+      ) : (
+        <p className="text-muted-foreground">No pull request or review of yours from this week.</p>
+      ))}
+      <p className={gitHub ? "text-sm text-muted-foreground" : undefined}>
+        {without.length > 0 && `We can't see the repo of ${new Intl.ListFormat("en").format(without)}, because it doesn't have CTP's GitHub app. `}
+        For {gitHub ? "anything else" : "a pull request, a review or an issue"}, paste its link in your entry.
+      </p>
+    </Box>
   );
 }
 
@@ -104,7 +124,7 @@ const DAY = new Intl.DateTimeFormat("en-US", { month: "long", day: "numeric", ho
 const fromYou = (count: number) => (count === 1 ? "1 message from you" : `${count} messages from you`);
 
 /** Everything they could use this week: homework from the server, and chats only this browser has. */
-export function EntryWork({ work: { week, items, homework }, claims, userId, cameBack, onUse, onPick }: { work: EntryWorkFor; claims: Claims; userId: string; /** They were picking turns a moment ago, so the keyboard goes on from here. */ cameBack: boolean; onUse: (dimension: Dimension, link: string) => void; onPick: (chat: ChatToPick) => void }) {
+export function EntryWork({ work: { week, items, homework, activity }, claims, userId, cameBack, onUse, onPick }: { work: EntryWorkFor; claims: Claims; userId: string; /** They were picking turns a moment ago, so the keyboard goes on from here. */ cameBack: boolean; onUse: (dimension: Dimension, link: string) => void; onPick: (chat: ChatToPick) => void }) {
   const title = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     if (cameBack) title.current?.focus({ preventScroll: true });
@@ -131,7 +151,18 @@ export function EntryWork({ work: { week, items, homework }, claims, userId, cam
   const older = items.filter((item) => item.week !== week && item.submissionId !== null);
   const list = "divide-y divide-border";
   const row = (chat: Chat) => <ChatRow key={chat.id} chat={chat} claims={claims} onPick={onPick} />;
-  const piece = (item: WorkItem) => <Homework key={item.itemId} item={item} claims={claims} onUse={onUse} />;
+  const piece = ({ itemId, kind, href, title: name, state, submissionId }: WorkItem) => (
+    <Piece
+      key={itemId}
+      kind={KIND[kind].label}
+      title={name}
+      href={href}
+      link={submissionId && kind !== "TICK" ? workLink(submissionId) : null}
+      state={state === "not-excused" ? <span className="text-sm text-muted-foreground">Not excused</span> : <ProgressBadge progress={state} />}
+      claims={claims}
+      onUse={onUse}
+    />
+  );
   return (
     <div className="grid min-w-0 gap-4">
       <div>
@@ -156,9 +187,18 @@ export function EntryWork({ work: { week, items, homework }, claims, userId, cam
         )}
         <AddSession userId={userId} onPick={(text) => onPick({ from: "session", title: "Coding session", turns: turnsToPick("session", sessionTurns(text)) })} />
       </Box>
-      <Box title="On GitHub">
-        <p>For a pull request, a review or an issue, paste its link in your entry. The platform doesn&apos;t collect them.</p>
-      </Box>
+      {(activity.standups.length > 0 || activity.roles.length > 0) && (
+        <Box title="Your team">
+          {activity.roles.length > 0 && <p>{activity.sprint === 0 ? "Your role" : `Your role in Sprint ${activity.sprint}`}: {new Intl.ListFormat("en").format(activity.roles)}.</p>}
+          {activity.standups.map((standup) => (
+            <section key={`${standup.week} ${standup.team}`} aria-label={`Standup, Week ${standup.week}, ${standup.team}`} className="grid gap-1">
+              <h4 className="font-medium">Standup, Week {standup.week}</h4>
+              <StandupToRead standup={standup} name="you" />
+            </section>
+          ))}
+        </Box>
+      )}
+      <OnGitHub activity={activity} claims={claims} onUse={onUse} />
       {older.length + earlier.length > 0 && (
         <details>
           <summary className="w-fit cursor-pointer font-medium text-link underline underline-offset-4">Other weeks</summary>

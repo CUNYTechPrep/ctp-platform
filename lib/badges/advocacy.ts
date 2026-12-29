@@ -9,6 +9,7 @@ import { fellowPlaces } from "../admin/scope";
 import type { Db } from "../auth/store";
 import { notDroppedFrom, stillHere } from "../cohorts/dropped";
 import { loadOutcomes, type ClassOutcome } from "../attendance/service";
+import { checkPulls, type PullChecks } from "../github/pull-checks";
 import { goingOn } from "../going-on";
 import type { HomeworkPlace } from "../homework/access";
 import { kudoSentence, namedKudos, toClaims, type Claims, type Kudo } from "../homework/entry";
@@ -99,7 +100,7 @@ export async function loadStandings(db: Db, manager: Manager, now: Date, review 
   return { sections: sections.map(({ id, name }) => ({ id, name })), sprints: sections.some(({ track }) => TEAM_BADGES[track]), of: new Map(found.flat().reverse()) };
 }
 
-export type FellowEntry = { submissionId: string; week: number; claims: Claims; /** What whoever decides about their level said about each part. */ feedback: EntryFeedback };
+export type FellowEntry = { submissionId: string; week: number; claims: Claims; /** What whoever decides about their level said about each part. */ feedback: EntryFeedback; /** What we know about the pull requests they linked. Only for whoever decides about their level. */ checks?: PullChecks };
 /** Something another fellow wrote about them, as the whole sentence. */
 export type Thanks = { submissionId: string; from: string; week: number; text: string; /** Whether the fellow it's about reads it too: only when the writer picked them from the list. */ seen: boolean };
 export type EntrySemester = { semesterId: string; name: string; track: string; /** The newest first. */ entries: FellowEntry[]; thanks: Thanks[] };
@@ -123,10 +124,15 @@ async function turnedIn(db: Db, userId: string, { semesterId, track }: { semeste
   });
 }
 
+async function withChecks(db: Db, userId: string, entries: FellowEntry[]): Promise<FellowEntry[]> {
+  const checks = await checkPulls(db, userId, entries.map(({ claims }) => claims));
+  return entries.map((entry, at) => ({ ...entry, checks: checks[at] }));
+}
+
 /** What a fellow turned in during the cohort that's going on, the newest semester first. Whoever calls it has checked managesFellow(). */
 export async function loadEntrySemesters(db: Db, manager: Manager, person: Person, now: Date): Promise<EntrySemester[]> {
   const theirs = (await semestersOf(db, person.id, now)).filter((place) => managesTeams(manager, place));
-  return Promise.all(theirs.map(async ({ semesterId, name, track }) => ({ semesterId, name, track: TRACK_LABELS[track], entries: await turnedIn(db, person.id, { semesterId, track }), thanks: await loadThanks(db, manager, person, { semesterId, track }, now) })));
+  return Promise.all(theirs.map(async ({ semesterId, name, track }) => ({ semesterId, name, track: TRACK_LABELS[track], entries: await withChecks(db, person.id, await turnedIn(db, person.id, { semesterId, track })), thanks: await loadThanks(db, manager, person, { semesterId, track }, now) })));
 }
 
 /** The same for the fellow themselves. Kudos are only the ones they were picked for, from either track. None while they're dropped. */
