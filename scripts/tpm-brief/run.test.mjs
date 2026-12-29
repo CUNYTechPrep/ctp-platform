@@ -47,10 +47,10 @@ const github = () => ({ GITHUB_TOKEN: "made-up", GITHUB_REPOSITORY: "owner/repo"
 const router = () => ({ CLASSROOM_ROUTER_URL: `${base}/v1`, CLASSROOM_ROUTER_KEY: "made-up-key", CLASSROOM_ROUTER_MODEL: "haiku" });
 
 describe("tpm-brief.mjs", () => {
-  it("prints all five briefs in plain words with nothing set up", async () => {
+  it("prints every brief in plain words with nothing set up", async () => {
     const { code, stdout } = await run(["--sample", "--today", "2027-03-09"]);
     expect(code).toBe(0);
-    expect(stdout.match(/Ask at standup/g).length).toBe(5);
+    expect(stdout.match(/Ask at standup/g).length).toBe(4);
     expect(stdout).toContain("Haiku isn't set up");
     expect(stdout).toContain("Nothing was posted.");
   });
@@ -58,8 +58,8 @@ describe("tpm-brief.mjs", () => {
   it("reads GitHub, uses Haiku's words, and still posts nothing by default", async () => {
     const { code, stdout } = await run(["--today", "2027-03-09"], { ...github(), ...router(), TPM_BRIEF_SLACK_WEBHOOK: `${base}/slack` });
     expect(code).toBe(0);
-    expect(asked).toBe(5);
-    expect(stdout.match(/The plan is on pace\./g).length).toBe(5);
+    expect(asked).toBe(4);
+    expect(stdout.match(/The plan is on pace\./g).length).toBe(4);
     expect(posts).toEqual([]);
   });
 
@@ -86,7 +86,7 @@ describe("tpm-brief.mjs", () => {
     const env = { ...github(), TPM_BRIEF_SLACK_WEBHOOK: `${base}/slack`, TPM_BRIEF_THREADS: '{"events":"1801234567.123456"}' };
     const { code, stdout } = await run(["--post"], env, onClassDay);
     expect(code).toBe(0);
-    expect(posts.length).toBe(5);
+    expect(posts.length).toBe(4);
     expect(posts.filter((post) => post.thread_ts).map((post) => post.text.split(":")[0])).toEqual(["*Events and Notifications"]);
     expect(stdout.includes("/slack")).toBe(false);
   });
@@ -95,7 +95,7 @@ describe("tpm-brief.mjs", () => {
     refuse = true;
     const { code, stderr } = await run(["--post"], { ...github(), TPM_BRIEF_SLACK_WEBHOOK: `${base}/slack` }, onClassDay);
     expect(code).toBe(1);
-    expect(stderr.match(/Slack answered 403/g).length).toBe(5);
+    expect(stderr.match(/Slack answered 403/g).length).toBe(4);
   });
 
   it("won't post without a webhook", async () => {

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import "./globals.css";
+import { KeepSignedIn } from "@/components/ctp/keep-signed-in";
 import { NameNotice } from "@/components/ctp/name-notice";
 import { SampleNotice } from "@/components/ctp/sample-notice";
 import { SiteFooter } from "@/components/ctp/site-footer";
@@ -60,6 +61,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
               <SiteFooter showDevHelp={showDevHelp} />
             </div>
           </div>
+          {session && session.renews !== null && <KeepSignedIn renews={session.renews} />}
           <Toaster />
         </ThemeProvider>
       </body>

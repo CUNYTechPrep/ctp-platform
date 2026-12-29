@@ -20,6 +20,42 @@ export const PROVIDERS = [
 ] as const satisfies readonly { id: string; name: string; format: Format; address: string }[];
 export const KEY_HEADERS = ["authorization", "x-api-key", "api-key"] as const;
 
+/** What the router takes. Shorter ones could be found inside an ordinary word. */
+export const KEY_MIN = 16;
+
+/** The names of what goes along with each request, so of extra headers and of values in the address. Their values never leave the router. */
+export type Extras = { headers: string[]; query: string[] };
+const listed = (names: readonly string[]) => [...names].sort().join();
+const urlOf = (address: string) => (URL.canParse(address.trim()) ? new URL(address.trim()) : null);
+/** What's wrong with an address, before it's sent. The router looks at more than this. */
+export function addressProblem(address: string): string | null {
+  const url = urlOf(address);
+  if (!url || url.protocol !== "https:" || /\s/.test(address.trim())) return "The address has to start with https://.";
+  if (url.username || url.password) return "Leave a user name or a password out of the address.";
+  return url.search || url.hash ? "Leave out what comes after a ? or a #. Extra values have their own boxes." : null;
+}
+/** The way the router keeps it: without / at the end, and in Anthropic's format without /v1, which it adds itself. So two with the same one are the same address. */
+export function plainAddress(address: string, format: Format): string {
+  const url = urlOf(address);
+  if (!url) return address.trim();
+  const path = url.pathname.replace(/\/+$/, "");
+  return url.origin + (format === "anthropic" ? path.replace(/\/v1$/, "") : path);
+}
+/**
+ * What another key means for the approval. The router asks CTP again when the address changes, or anything that goes along with it, and until
+ * then fellows can't use it. "values" when only the router can tell, because nothing but the values could be different. Null when it stays as it is.
+ */
+export function asksAgain(before: { format: Format; address: string; extras: Extras; waits: boolean }, next: { address: string; extras: Extras }): "yes" | "values" | null {
+  const address = plainAddress(next.address, before.format);
+  // It waits already, or it's a provider that needs no approval, however they picked it.
+  if (before.waits || PROVIDERS.some((one) => one.format === before.format && one.address === address)) return null;
+  const headers = next.extras.headers.map((name) => name.trim().toLowerCase());
+  const query = next.extras.query.map((name) => name.trim());
+  // The router keeps the old one plain already. A /v1 that's still there is part of it.
+  if (plainAddress(before.address, "openai") !== address || listed(headers) !== listed(before.extras.headers) || listed(query) !== listed(before.extras.query)) return "yes";
+  return headers.length + query.length > 0 ? "values" : null;
+}
+
 export const STATUSES = ["ready", "no_models", "needs_approval", "off", "deleting", "deleted"] as const;
 export type BroughtStatus = (typeof STATUSES)[number];
 export const STATUS_WORDS: Record<BroughtStatus, { name: string; about: string }> = {
@@ -70,11 +106,3 @@ export const inTokens = (value: number) => `${value.toLocaleString("en-US")} ${v
 
 /** The same ones, from another place each time. When there's no time for all of them, one that keeps failing doesn't hold up the ones after it. */
 export const fromSomewhere = <T>(all: readonly T[], start = Math.floor(Math.random() * all.length)): T[] => [...all.slice(start), ...all.slice(0, start)];
-
-/** With fewer fellows who used it, a number would say what one of them does. */
-export const ENOUGH_FELLOWS = 5;
-/** How much was used, for its owner: whole millions, and nothing while only a few fellows used it. */
-export function usedInWords(used: number, fellows: number): string {
-  if (fellows < ENOUGH_FELLOWS) return "Not enough use yet to show";
-  return used < 1_000_000 ? "Under 1 million tokens" : `About ${Math.round(used / 1_000_000).toLocaleString("en-US")} million tokens`;
-}

@@ -49,7 +49,7 @@ const row = (id: string, more: object = {}) => ({ id: key(id), name: `label-${id
 const use: CodeUse = { state: "ok", keys: [row("ana"), row("ben"), row("ta"), row("loose"), row("ended", { expires: "2027-03-10T04:00:00Z" }), row("off", { state: "off" })], models: [row("ana2"), row("cy")] };
 
 type Use = [day: string, id: string, usd: number];
-/** Five fellows in both months. Fay and Gus were removed in March, and Di in February. */
+/** Fay and Gus were removed in March, and Di in February. */
 const MARCH: Use[] = [["2027-03-01", "ana", 9.13], ["2027-03-02", "ana2", 1.01], ["2027-03-02", "ben", 2.22], ["2027-03-05", "ended", 3.33], ["2027-03-06", "gus", 4.44], ["2027-03-07", "fay", 5.55], ["2027-03-08", "ta", 0.77]];
 const FEBRUARY: Use[] = [["2027-02-10", "ana", 40.4], ["2027-02-10", "ben", 1], ["2027-02-11", "ended", 1], ["2027-02-12", "off", 1], ["2027-02-20", "fay", 0.2]];
 const asked: URL[] = [];
@@ -77,7 +77,6 @@ const loadMine = async (who = "pat", picked?: string, fetcher?: typeof fetch, at
   if (page.state !== "ok") throw new Error(page.state);
   return page;
 };
-const forgetShares = () => db.backendShare.deleteMany({ where: { backend: { in: [MINE, THEIRS] } } });
 
 beforeAll(async () => {
   for (const [name, role] of [["pat", "EPL_PARTNER"], ["quinn", "EPL_PARTNER"], ["new", "EPL_PARTNER"], ["late", "EPL_PARTNER"], ["staff", "STAFF"], ["ta", "ALUMNI"], ["ana", "FELLOW"], ["ben", "FELLOW"], ["cy", "FELLOW"], ["di", "FELLOW"], ["ed", "FELLOW"], ["fay", "FELLOW"], ["gus", "FELLOW"], ["gone", "FELLOW"]] as const) people[name] = (await db.user.create({ data: { name: `${name} ${RUN}`, email: `${name}-${RUN}@ctp-test.example`, role, status: name === "gone" ? "CLOSED" : "ACTIVE" } })).id;
@@ -107,10 +106,8 @@ beforeAll(async () => {
 beforeEach(async () => {
   asked.length = 0;
   vi.spyOn(console, "error").mockImplementation(() => {});
-  await forgetShares();
 });
 afterAll(async () => {
-  await forgetShares();
   await db.backendKey.deleteMany({ where: { backend: { in: [MINE, THEIRS] } } });
   await db.cohort.deleteMany({ where: { id: { in: Object.values(cohorts) } } });
   await db.user.deleteMany({ where: { id: { in: Object.values(people) } } });
@@ -152,58 +149,45 @@ describe("who gets in", () => {
 });
 
 describe("how much is used", () => {
-  const share = async (fetcher?: typeof fetch, at?: Date) => (await loadMine("pat", undefined, fetcher, at)).account.share;
+  const used = async (fetcher?: typeof fetch, at?: Date) => (await loadMine("pat", undefined, fetcher, at)).account.used;
 
-  it("is the share of the limit in steps of 10%, for the days that are over", async () => {
-    // 26.45 of 40, and with today's it would be 100%.
-    expect(await share(served({ march: [...MARCH, ["2027-03-19", "ana", 500]] }))).toEqual({ state: "ok", percent: 60 });
+  it("is the real total of everyone on the account, with today", async () => {
+    expect(await used(served({ march: [...MARCH, ["2027-03-19", "ana", 500]] }))).toEqual({ state: "ok", usd: expect.closeTo(526.45, 5), tokensIn: expect.closeTo(526.45 * 1_234_567, 0), tokensOut: 8 * 123_456 });
     const month = asked.find(({ searchParams }) => searchParams.get("from") === "2027-03-01")!;
-    expect(Object.fromEntries(month.searchParams)).toMatchObject({ backend: MINE, by: "day,key", from: "2027-03-01", to: "2027-03-18" });
+    expect(Object.fromEntries(month.searchParams)).toEqual({ backend: MINE, by: "backend", from: "2027-03-01", to: "2027-03-19" });
   });
 
-  it.each([[0.5, 0], [3.99, 0], [4, 10], [39.9, 90], [40, 100], [4000, 100]])("rounds down: $%d of $40 is %d%%", async (spent, percent) => {
-    const each: Use[] = ["ana", "ben", "ended", "gus", "fay"].map((id) => ["2027-03-05", id, spent / 5]);
-    expect(await share(served({ march: each }))).toEqual({ state: "ok", percent });
+  it("is there from the first fellow on, on the first day too, and is nothing before that", async () => {
+    expect(await used(served({ march: [["2027-03-05", "ana", 0.02]] }))).toMatchObject({ state: "ok", usd: 0.02 });
+    expect(await used(undefined, new Date("2027-04-01T12:00:00Z"))).toEqual({ state: "ok", usd: 0, tokensIn: 0, tokensOut: 0 });
+    expect(await used(served({ usage: false }))).toEqual({ state: "unavailable" });
+    // Without tokens in the report it's not zero, because there's a cost.
+    expect(await used(served({ counted: false }))).toMatchObject({ state: "ok", tokensIn: null, tokensOut: null });
   });
 
-  it("stays the same all day, and moves the next day", async () => {
-    expect(await share()).toEqual({ state: "ok", percent: 60 });
-    const later: Use[] = [...MARCH, ["2027-03-19", "ana", 9]];
-    expect(await share(served({ march: later }), new Date("2027-03-19T23:59:00Z"))).toEqual({ state: "ok", percent: 60 });
-    expect(await share(served({ march: later }), new Date("2027-03-20T00:01:00Z"))).toEqual({ state: "ok", percent: 80 });
+  it("takes no report about another account", async () => {
+    const about = (backend: string) => async (address: Parameters<typeof fetch>[0]) => {
+      const answer = await served()(address);
+      if (new URL(String(address)).pathname === "/admin/backends") return answer;
+      return Response.json({ ...((await answer.json()) as object), rows: [{ backend, est_usd: 1 }] });
+    };
+    expect(await used(about(MINE))).toMatchObject({ state: "ok" });
+    expect(await used(about(THEIRS))).toEqual({ state: "unavailable" });
   });
 
-  it("needs five fellows who used it that month, and two keys, a TA or a key without a day don't make another one", async () => {
-    const without = (id: string) => served({ march: MARCH.filter(([, one]) => one !== id) });
-    for (const id of ["fay", "gus", "ben"]) {
-      await forgetShares();
-      expect(await share(without(id))).toEqual({ state: "few" });
-    }
-    await forgetShares();
-    // Free requests aren't use, and Fay was off the account by then.
-    expect(await share(served({ march: MARCH.map(([day, id, usd]) => (id === "ben" ? [day, id, 0] : [day, id, usd])) }))).toEqual({ state: "few" });
-    await forgetShares();
-    expect(await share(served({ march: MARCH.map(([day, id, usd]) => (id === "fay" ? ["2027-03-09", id, usd] : [day, id, usd])) }))).toEqual({ state: "few" });
+  it("never asks the router who used it", async () => {
+    await loadMine();
+    expect(asked.length).toBeGreaterThan(0);
+    for (const { searchParams } of asked) expect(searchParams.get("by")).toBe("backend");
   });
 
-  it("starts over with the month, and says so without a limit or an answer", async () => {
-    expect(await share(undefined, new Date("2027-04-01T12:00:00Z"))).toEqual({ state: "few" });
-    expect((await loadMine("quinn")).account.share).toEqual({ state: "no-limit" });
-    expect(await share(served({ usage: false }))).toEqual({ state: "unavailable" });
-    // That wasn't kept for the day.
-    expect(await share()).toEqual({ state: "ok", percent: 60 });
-  });
-
-  it("is in rounded tokens for a month that's over, with the same five fellows", async () => {
-    expect((await loadMine()).account.months).toEqual([{ month: "2027-02", state: "ok", tokensIn: 54_000_000, tokensOut: 1_000_000 }]);
-    // Fay's key alone is missing in April's look at March.
+  it("is in tokens for a month that's over, also when one fellow used it", async () => {
+    const february = { month: "2027-02", state: "ok", tokensIn: expect.closeTo(43.6 * 1_234_567, 0), tokensOut: 5 * 123_456 };
+    expect((await loadMine()).account.months).toEqual([february]);
     const april = new Date("2027-04-03T12:00:00Z");
-    expect((await loadMine("pat", undefined, served({ march: MARCH.filter(([, id]) => id !== "fay") }), april)).account.months).toEqual([{ month: "2027-03", state: "few" }, { month: "2027-02", state: "ok", tokensIn: 54_000_000, tokensOut: 1_000_000 }]);
+    expect((await loadMine("pat", undefined, served({ march: [["2027-03-05", "ana", 1]] }), april)).account.months).toEqual([{ month: "2027-03", state: "ok", tokensIn: 1_234_567, tokensOut: 123_456 }, february]);
     // An older month can have only what it cost.
     expect((await loadMine("pat", undefined, served({ counted: false }))).account.months).toEqual([{ month: "2027-02", state: "no-tokens" }]);
-    // From 100 million on there are two digits.
-    const busy = served({ march: MARCH.map(([day, id, usd]) => [day, id, usd * 100]) });
-    expect((await loadMine("pat", undefined, busy, april)).account.months![0]).toMatchObject({ month: "2027-03", tokensIn: 3_300_000_000, tokensOut: 1_000_000 });
     expect((await loadMine("pat", undefined, served({ usage: false }))).account.months).toBeNull();
   });
 });
@@ -244,12 +228,13 @@ describe("what they see", () => {
     // Di was removed on the 20th of February. Fay and Gus were still there after that.
     const march = await as("2027-02-25");
     expect(events(march)).toEqual(["2027-03-09 CTP removed ed", "2027-03-08 CTP removed gus", "2027-03-07 CTP removed fay"]);
-    expect(march.months).toEqual([]);
+    expect(march).toMatchObject({ months: [], newThisMonth: false });
     expect(asked.some(({ searchParams }) => searchParams.get("from")! < "2027-03-01")).toBe(false);
 
     // By the 10th they were all gone, and Ed's key had ended.
     const late = await as("2027-03-10");
     expect(events(late)).toEqual([]);
+    expect(late.newThisMonth).toBe(true);
     for (const name of ["di", "ed", "fay", "gus"]) expect(JSON.stringify(late)).not.toContain(`${name} ${RUN}`);
     expect(late.fellows).toEqual((await loadMine()).account.fellows);
 
@@ -259,15 +244,15 @@ describe("what they see", () => {
     expect((await as("2027-03-02", april)).months).toEqual([]);
   });
 
-  it("never has an exact amount of this month, what one fellow spends or could spend, a time, an email, a key, an id, or another account", async () => {
+  it("never has what one fellow spends or could spend, a time, an email, a key, an id, or another account", async () => {
     const page = await loadMine();
     const text = JSON.stringify(page);
     const amounts = [...MARCH, ...FEBRUARY].map(([, , usd]) => usd).filter((usd) => !Number.isInteger(usd));
     // The account's own sums, a key's amounts, and what all keys add up to.
-    for (const secret of ["31.25", "26.45", "43.6", "13.57", "24.68", "777.77", "737.77", ...amounts, "03-27", "T12", "ctp-test.example", "label-", ...[...MINE_KEYS, key("old"), key("cy"), key("fay")].map((id) => `"${id}"`), ...Object.values(people), THEIRS, "Another partner", `ta ${RUN}`, `gone ${RUN}`, `cy ${RUN}`]) expect(text).not.toContain(String(secret));
+    for (const secret of ["13.57", "24.68", "777.77", "737.77", ...amounts, "03-27", "T12", "ctp-test.example", "label-", ...[...MINE_KEYS, key("old"), key("cy"), key("fay")].map((id) => `"${id}"`), ...Object.values(people), THEIRS, "Another partner", `ta ${RUN}`, `gone ${RUN}`, `cy ${RUN}`]) expect(text).not.toContain(String(secret));
     // Only these fields, so a new one has to be thought about here.
-    expect(Object.keys(page.account).sort()).toEqual(["changes", "cohorts", "ctpLimit", "fellows", "holds", "id", "months", "name", "others", "ownLimit", "picked", "share", "teams", "tooLow"]);
-    expect(Object.keys(page.account.share).sort()).toEqual(["percent", "state"]);
+    expect(Object.keys(page.account).sort()).toEqual(["changes", "cohorts", "ctpLimit", "fellows", "holds", "id", "months", "name", "newThisMonth", "others", "ownLimit", "picked", "teams", "tooLow", "used"]);
+    expect(Object.keys(page.account.used).sort()).toEqual(["state", "tokensIn", "tokensOut", "usd"]);
     for (const month of page.account.months!) expect(Object.keys(month).sort()).toEqual(["month", "state", "tokensIn", "tokensOut"]);
     for (const fellow of page.account.fellows) expect(Object.keys(fellow).sort()).toEqual(["name", "since"]);
     for (const change of page.account.changes) expect(Object.keys(change).sort()).toEqual(["day", "kind", "text"]);
@@ -281,7 +266,7 @@ describe("each page", () => {
       const page = await loadPartnerPage(db, { userId: people.pat!, part }, { router, usage: router, use: readUse, now, fetcher: served() });
       return page.state === "ok" ? Object.keys(page.account).filter((field) => field !== "id" && field !== "name").sort() : page.state;
     };
-    expect(await fields("account")).toEqual(["ctpLimit", "holds", "ownLimit", "share", "tooLow"]);
+    expect(await fields("account")).toEqual(["ctpLimit", "holds", "newThisMonth", "ownLimit", "tooLow", "used"]);
     expect(await fields("months")).toEqual(["months"]);
     expect(readUse).not.toHaveBeenCalled();
     expect(await fields("fellows")).toEqual(["cohorts", "fellows", "others", "teams"]);
@@ -338,7 +323,7 @@ describe("the changes to the limits and the owners", () => {
 describe("which fellows they see", () => {
   const names = async () => {
     const { account } = await loadMine();
-    return { fellows: account.fellows.map(({ name }) => name.replace(` ${RUN}`, "")), history: [...new Set(account.changes.map(({ text }) => text.replace(` ${RUN}`, "").replace(/^CTP (added|removed) /, "")))].sort(), others: account.others, cohorts: account.cohorts, share: account.share };
+    return { fellows: account.fellows.map(({ name }) => name.replace(` ${RUN}`, "")), history: [...new Set(account.changes.map(({ text }) => text.replace(` ${RUN}`, "").replace(/^CTP (added|removed) /, "")))].sort(), others: account.others, cohorts: account.cohorts, used: account.used };
   };
   const GONE = "someone whose account is gone";
   const move = (who: string, cohortId: string) => db.cohortMembership.updateMany({ where: { userId: people[who]! }, data: { cohortId } });
@@ -356,7 +341,7 @@ describe("which fellows they see", () => {
   it("are none once the cohort is over, or CTP takes the partner off it. The totals stay", async () => {
     const before = await names();
     await db.cohort.update({ where: { id: cohorts.here! }, data: { endsOn: day("2027-03-10") } });
-    expect(await names()).toEqual({ fellows: [], history: [GONE], others: 4, cohorts: [], share: before.share });
+    expect(await names()).toEqual({ fellows: [], history: [GONE], others: 4, cohorts: [], used: before.used });
     await db.cohort.update({ where: { id: cohorts.here! }, data: { endsOn: null } });
     await db.partnerCohort.delete({ where: { userId_cohortId: { userId: people.pat!, cohortId: cohorts.here! } } });
     expect(await names()).toMatchObject({ fellows: [], history: [GONE], cohorts: [] });
@@ -367,7 +352,7 @@ describe("which fellows they see", () => {
 
 describe("a team's key", () => {
   const give = (name: string, slug: string) => db.team.create({ data: { ...inSemester(cohorts[slug]!), track: "WEB_DEV", name: `${name} ${RUN}` }, select: { id: true } });
-  it("shows the team's name when it's of their cohort, and counts for no fellow", async () => {
+  it("shows the team's name when it's of their cohort, and isn't a fellow", async () => {
     const [owls, foxes] = [await give("Owls", "here"), await give("Foxes", "there")];
     const { id } = (await db.routerKey.findUnique({ where: { routerId: key("ben") }, select: { id: true } }))!;
     const to = (teamId: string) => db.routerKey.update({ where: { id }, data: { userId: null, teamId, environment: "PRODUCTION", kind: "MODELS" } });
@@ -378,8 +363,6 @@ describe("a team's key", () => {
       expect(account.teams).toEqual([{ name: `Owls ${RUN}`, cohort: `here ${RUN}, Spring`, since: "2027-03-04" }]);
       expect(account.fellows.map(({ name }) => name)).toEqual([`ana ${RUN}`]);
       expect(account.changes).toContainEqual({ day: "2027-03-04", kind: "fellows", text: `CTP added the team Owls ${RUN}` });
-      // Four fellows are left, and a team isn't the fifth.
-      expect(account.share).toEqual({ state: "few" });
       await to(foxes.id);
       await db.backendKey.update({ where: { id: row.id }, data: { teamId: foxes.id } });
       const other = (await loadMine()).account;

@@ -147,8 +147,8 @@ model User {
   excusesAnswered         ExcuseRequest[]          @relation("answersExcuses")
   attendance              AttendanceMark[]
   attendanceExceptions    AttendanceException[]
+  promotionNotes          PromotionNote[]
   classesConfirmed        ClassSession[]
-  classTextsSaved         ClassText[]
   shareFlags              ShareFlag[]
   chatMessages            ChatMessage[]
   badges                  Badge[]
@@ -453,12 +453,12 @@ model PlatformKey {
   @@map("platform_key")
 }
 
-/// How much of an account's monthly limit was used, as its owner sees it. One row a day, written once.
+/// From when an owner saw rounded steps, and nothing reads it. A later migration removes it (docs/migrations.md).
 /// @protected
 model BackendShare {
   backend String
   day     DateTime @db.Date
-  /// 0, 10, 20 and so on, up to 100. Null when too few fellows used it.
+  /// 0, 10, 20 and so on, up to 100. Null when there was nothing to show.
   percent Int?
 
   @@id([backend, day])
@@ -523,12 +523,12 @@ model Semester {
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
 
-  cohort        Cohort          @relation(fields: [cohortId], references: [id], onDelete: Cascade)
-  tracks        SemesterTrack[]
-  sections      Section[]
-  homeworkItems HomeworkItem[]
-  teams         Team[]
-  classTexts    ClassText[]
+  cohort         Cohort          @relation(fields: [cohortId], references: [id], onDelete: Cascade)
+  tracks         SemesterTrack[]
+  sections       Section[]
+  homeworkItems  HomeworkItem[]
+  promotionNotes PromotionNote[]
+  teams          Team[]
 
   @@unique([cohortId, term])
   /// So a section, a team or homework can't have the semester of another cohort.
@@ -1149,7 +1149,6 @@ model Section {
   publications  HomeworkPublication[]
   quizClosings  QuizClosing[]
   exceptions    AttendanceException[]
-  classTexts    ClassTextSection[]
 
   @@unique([semesterId, slug])
   @@index([cohortId])
@@ -1551,6 +1550,8 @@ model EvidenceFeedback {
   part         String
   /// It counts as evidence for the next level.
   accepted     Boolean
+  /// Which level of the ladder it shows, 1 to 4, from whoever accepted it. Null when it isn't accepted, or was before there was a level to pick.
+  level        Int?
   note         String   @default("")
   /// Which words it's about, as a hash. When the fellow changes them, it isn't accepted anymore. Who said it is in the audit log.
   words        String
@@ -1771,6 +1772,25 @@ model AttendanceException {
   @@map("attendance_exceptions")
 }
 
+/// What whoever decides about a fellow's level wrote to them after a sprint: what moved, and what's needed next. Only what was sent is here.
+/// Who sent it is in the audit log.
+/// @protected
+model PromotionNote {
+  userId     String
+  semesterId String
+  sprint     Int
+  track      Track
+  text       String
+  sentAt     DateTime
+
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  semester Semester @relation(fields: [semesterId], references: [id], onDelete: Cascade)
+
+  @@id([userId, semesterId, sprint])
+  @@index([semesterId])
+  @@map("promotion_notes")
+}
+
 /// A fellow asked to be excused from one piece of homework. The reason can be
 /// private: only they, their TA and an instructor read it, and it never goes to
 /// Claude, a log, the CSV or an analytics view.
@@ -1853,67 +1873,4 @@ model ChatMessage {
   @@unique([itemId, userId, looking, position])
   @@index([userId, createdAt])
   @@map("chat_messages")
-}
-
-// ---------------------------------------------------------------------------
-// Class docs
-// ---------------------------------------------------------------------------
-
-enum ClassTextKind {
-  /// One week of the syllabus.
-  WEEK
-  HOMEWORK_GUIDE
-  LADDER
-  INTERVIEW_PREP
-}
-
-/// What the instructors of a track write for a semester: a week of the syllabus, or one of the other pages (lib/class-docs). Dates and
-/// homework aren't in it. A draft is only for the instructors of the track, so it's read through lib/class-docs/service.ts.
-/// @protected
-model ClassText {
-  id         String        @id @default(cuid())
-  semesterId String
-  track      Track
-  kind       ClassTextKind
-  /// 0 for a page that isn't a week. The database checks it.
-  week       Int           @default(0)
-  title      String        @default("")
-  /// Markdown.
-  body       String        @default("")
-  /// Whoever speaks in class. A section can have another one.
-  speaker    String        @default("")
-  /// Without it, it's a draft.
-  published  Boolean       @default(false)
-  /// Goes up with each save, so nobody saves over words they haven't seen.
-  version    Int           @default(1)
-  savedById  String?
-  createdAt  DateTime      @default(now())
-  updatedAt  DateTime      @updatedAt
-
-  semester Semester           @relation(fields: [semesterId], references: [id], onDelete: Cascade)
-  savedBy  User?              @relation(fields: [savedById], references: [id], onDelete: SetNull)
-  sections ClassTextSection[]
-
-  @@unique([semesterId, track, kind, week])
-  @@index([savedById])
-  @@map("class_texts")
-}
-
-/// What's different for one section in a week of the syllabus.
-/// @protected
-model ClassTextSection {
-  textId    String
-  sectionId String
-  /// In place of the speaker of the week.
-  speaker   String   @default("")
-  note      String   @default("")
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  text    ClassText @relation(fields: [textId], references: [id], onDelete: Cascade)
-  section Section   @relation(fields: [sectionId], references: [id], onDelete: Cascade)
-
-  @@id([textId, sectionId])
-  @@index([sectionId])
-  @@map("class_text_sections")
 }

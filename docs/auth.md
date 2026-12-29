@@ -306,10 +306,10 @@ It can't be on for a deployed Worker. `localSignInOn` in
 
 The page-error gate checks the 404 in every build.
 
-### On staging, for fellows
+### On staging
 
-So fellows can build and test what staff see, a fellow who's signed in to staging can be one of the same made-up people for 8 hours, an Admin and an instructor
-included. The link is on their dashboard, and `/staging/people` has the list.
+To build and test what someone else sees, whoever signed in to staging with GitHub can be one of the same made-up people for 8 hours, an Admin and an instructor
+included ([ADR](adr/2026-12-29-made-up-people-for-everyone.md)). The link is on their dashboard, and `/staging/people` has the list.
 
 - **Nobody real is in there.** Staging's own database has the names and emails of whoever signed in to try it. So the whole request of a made-up person goes to a second
   database, `<name>_samples`, with only the seed's people. The switch is in `readRuntimeEnv()` and `withDb()`, so no page has to think of it
@@ -317,9 +317,10 @@ included. The link is on their dashboard, and `/staging/people` has the list.
   until someone adds it, so think about who it reaches first
 - **AI and router keys go to the test router**, the Worker `ctp-sample-router`, which answers with sample text and has keys of its own. A made-up person gets staging's
   `CLASSROOM_ROUTER_` settings only when every address in them is that Worker, on staging's own account. With any other address they get none, and the pages say it isn't set up
-- **Only fellows.** The route checks their own session each time they pick someone. Their own session stays as it was, and **Be yourself again** or signing out brings it back
+- **Only who signed in with GitHub**, staff included (`mayBeSample`). EPL partners use an email link, so they can't, and neither can a dropped fellow. The route checks their own session each time they pick someone. Their own session stays as it was, and **Be yourself again** or signing out brings it back
+- **Each pick is in staging's own audit log** (`user.sample_picked`), with who it was and which made-up person they picked. Without that entry they don't get the cookie. The made-up people's copy has a log of its own, with only the made-up names
 - **Never on production.** `samplesOn` needs the name of the staging Worker, its address, and `SAMPLE_PEOPLE`, which is in `wrangler.jsonc` for staging alone. A test checks that
-- Fellows share this copy, so one can see what another typed. The deploy to staging migrates it and seeds it again (`pnpm db:samples`)
+- Everyone shares this copy, so one can see what another typed. The deploy to staging migrates it and seeds it again (`pnpm db:samples`)
 - Never read settings from `cloudflare:workers` or `process.env` yourself, and don't keep an answer in memory for the next request without saying whose settings it came from
 
 ## Where signing in ends
@@ -403,7 +404,10 @@ other roles.
   sent with a request for a link is dropped, because anyone can ask for a link to any address.
 - **Session cookies.** Better Auth sessions live in the database
   (`storeSessionInDatabase` default). They are `HttpOnly`, `SameSite=Lax`, and
-  `Secure` on HTTPS. Better Auth's default lifetime applies.
+  `Secure` on HTTPS.
+- **How long a sign-in lasts:** a week after someone's last visit, and a month after signing in at most (`lib/auth/session-length.ts`).
+  A page can't set a cookie, so `loadSession()` never moves the end. Once a day, also in a tab that stays open,
+  the layout has the browser ask `/api/auth/get-session` (`components/ctp/keep-signed-in.tsx`), which moves it in the database and in the cookie. A made-up person's session on staging has a fixed end.
 - **Secrets.** `BETTER_AUTH_SECRET` signs cookies and tokens; `DEV_OUTBOX` is
   the only switch that shows tokens; provider and mail errors never include
   response bodies or keys.
