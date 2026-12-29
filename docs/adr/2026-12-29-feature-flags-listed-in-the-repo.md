@@ -14,7 +14,7 @@ once for each site. A typo made a flag that did nothing. Nobody could see in the
 - **The code can only ask for a name in the list.** The type check fails for any other one.
 - **`/platform/flags` changes flags and doesn't add them:** on, off, who gets it, and A/B tests. The server refuses a name that isn't in the list.
 - **The setting stays in the database,** for each site. The first change makes the row, so a deploy has no step for it.
-- **A row without a line in the list is off,** and isn't deleted. An open test of it can still be stopped.
+- **A row without a line in the list is off,** and isn't deleted. An open test of it can still be stopped. A locked flag goes by what staff set, in the list or not.
 - **The list has no owner of its own,** so an ordinary flag doesn't wait for Ryan. Protected code still goes by the locked ones only, and that list needs Ryan. A test fails when a locked flag isn't in the list.
 
 ## Consequences

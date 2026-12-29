@@ -131,6 +131,7 @@ if (await isFlagEnabled(db, "showcase_new_layout", { personId: user?.id, roles: 
   raise it), `roles` (empty means every role).
 - A flag that nobody changed yet is off and has no row. The first change on `/platform/flags` makes it, so a deploy needs no extra step.
 - A row for a name that isn't in the list counts as off, and stays. The page doesn't show it. An open test of one can still be stopped on `/platform/experiments`.
+  A locked one is different: it goes by what staff set, and stays on the page, so they can turn it off.
 - Logged-out visitors get a flag only at 100% with no role filter.
 - `/platform/flags` shows every flag: who gets it, how many people that is now, how often it was checked, and the days its rollout changed.
   Everyone who can open the dashboard sees that.

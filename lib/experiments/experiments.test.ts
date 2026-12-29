@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { inPercent, pickWeighted, unitInterval } from "./bucket";
 import { decideVariant } from "./assign";
-import { flagAppliesTo } from "./flags";
+import { flagAppliesTo, settingCounts } from "./flags";
 import { EXPERIMENTS, HOLDOUT, problemsWith, type ExperimentDefinition } from "./registry";
 import { EVENT_CATALOG } from "../events/catalog";
 
@@ -166,6 +166,20 @@ describe("the experiment registry", () => {
         "holdoutPercent must be between 0 and 100",
       ]),
     );
+  });
+});
+
+describe("settingCounts", () => {
+  it("goes by who set a locked flag, in the list or not, and by the list for any other one", () => {
+    const counts = (key: string, setWhileLocked: boolean, locked: string[]) => settingCounts({ key, setWhileLocked }, locked);
+    for (const key of ["practice_new_welcome", "not_in_the_list"]) {
+      expect(counts(key, true, [key])).toBe(true);
+      expect(counts(key, false, [key])).toBe(false);
+    }
+    for (const setWhileLocked of [true, false]) {
+      expect(counts("practice_new_welcome", setWhileLocked, [])).toBe(true);
+      expect(counts("not_in_the_list", setWhileLocked, [])).toBe(false);
+    }
   });
 });
 

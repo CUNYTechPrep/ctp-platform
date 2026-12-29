@@ -1,6 +1,8 @@
 // Every feature flag on the platform, by the name the code asks for, with what it turns on. A new flag is a line here, in the PR that uses
 // it: `isFlagEnabled` takes no other name, and /platform/flags shows it once that's deployed, off for everyone. docs/experiments.md
 //
+// A locked flag also works and shows without a line here, so staff can always turn it off.
+//
 // Start the name with the feature, like events_waitlist. Protected code uses it? Then it goes in locked-flags.ts too.
 
 export const FLAGS = {

@@ -2,10 +2,10 @@
 
 import { writeAudit } from "../admin/write-audit";
 import type { Db, Tx } from "../auth/store";
-import { FLAGS, isListed, type FlagKey } from "./flag-list";
+import { isListed } from "./flag-list";
 import type { FlagChange, Rollout } from "./flag-rollout";
 import { OFF, ON, versionsSchema, type StartTest, type StopTest } from "./flag-tests";
-import { settingCounts, type FlagRow } from "./flags";
+import { settingCounts, whatItTurnsOn, type FlagRow } from "./flags";
 import { LOCKED_FLAGS } from "./locked-flags";
 
 export type FlagResult = { ok: true } | { ok: false; status: 403 | 404 | 409; message: string };
@@ -16,6 +16,8 @@ const STATE = { key: true, setWhileLocked: true, enabled: true, rolloutPercent: 
 export type FlagChanger = { actorId: string; all: boolean };
 const NEWER: FlagResult = { ok: false, status: 409, message: "Someone changed this flag since you opened the page. It shows the latest now, so look again." };
 const NOT_LISTED: FlagResult = { ok: false, status: 404, message: "That flag isn't in the code. A new one comes in with a PR." };
+/** A locked one can always be changed, also when it isn't in the list. */
+const isKnown = (key: string, list: readonly string[]) => list.includes(key) || isListed(key);
 const locked = (key: string, { all }: FlagChanger, list: readonly string[]): FlagResult | null =>
   !all && list.includes(key) ? { ok: false, status: 403, message: "This flag is locked, because protected code uses it. Ask CTP's staff to change it." } : null;
 /** Saved with each setting, so that one from before a flag was locked never counts. */
@@ -25,16 +27,16 @@ const whileLocked = (key: string, { all }: FlagChanger, list: readonly string[])
  * What `where` needs to change the flag that the page showed. The first change of a flag makes its row, still off. Null when someone
  * was faster.
  */
-async function asSeen(tx: Tx, key: FlagKey, seen: string | null): Promise<{ key: string; updatedAt?: Date } | null> {
+async function asSeen(tx: Tx, key: string, seen: string | null): Promise<{ key: string; updatedAt?: Date } | null> {
   if (seen !== null) return { key, updatedAt: new Date(seen) };
   // It waits for someone who's making the same row.
-  const { count } = await tx.featureFlag.createMany({ data: { key, description: FLAGS[key], enabled: false, rolloutPercent: 0 }, skipDuplicates: true });
+  const { count } = await tx.featureFlag.createMany({ data: { key, description: whatItTurnsOn(key), enabled: false, rolloutPercent: 0 }, skipDuplicates: true });
   return count === 0 ? null : { key };
 }
 
 export async function changeFlag(db: Db, by: FlagChanger, change: FlagChange, list = LOCKED_FLAGS): Promise<FlagResult> {
   const { key } = change;
-  if (!isListed(key)) return NOT_LISTED;
+  if (!isKnown(key, list)) return NOT_LISTED;
   const refused = locked(key, by, list);
   if (refused) return refused;
   const { actorId } = by;
@@ -66,7 +68,7 @@ export async function changeFlag(db: Db, by: FlagChanger, change: FlagChange, li
 
 /** Splits the people a flag reaches between versions, and turns the flag on for them. */
 export async function startTest(db: Db, by: FlagChanger, { key, versions, metric, expects, days, percent, roles, seen }: StartTest, list = LOCKED_FLAGS): Promise<FlagResult> {
-  if (!isListed(key)) return NOT_LISTED;
+  if (!isKnown(key, list)) return NOT_LISTED;
   const refused = locked(key, by, list);
   if (refused) return refused;
   const { actorId } = by;

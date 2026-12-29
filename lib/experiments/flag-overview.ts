@@ -10,10 +10,10 @@ import { sampleFlagUses } from "../observability/sample";
 import type { DashboardDays } from "../platform/days";
 import { daysUntil, mayMakeUp } from "../platform/read";
 import { ROLES, rolesOf } from "../roles";
-import { FLAGS, isPractice, type FlagKey } from "./flag-list";
+import { FLAGS, isPractice } from "./flag-list";
 import type { Rollout } from "./flag-rollout";
 import { versionsSchema, type FlagTest } from "./flag-tests";
-import { flagAppliesTo, settingCounts } from "./flags";
+import { flagAppliesTo, settingCounts, whatItTurnsOn } from "./flags";
 import { LOCKED_FLAGS } from "./locked-flags";
 
 export type FlagMove = { at: Date; from: Rollout; to: Rollout };
@@ -28,7 +28,7 @@ const MOVES = 200;
 
 export async function loadFlags(db: Db, env: RuntimeEnv, days: DashboardDays, now: Date, fetcher: typeof fetch = fetch): Promise<FlagOverview> {
   const set = await db.featureFlag.findMany({ select: { key: true, enabled: true, rolloutPercent: true, roles: true, setWhileLocked: true, updatedAt: true, version: true, tests: { where: { stoppedAt: null }, take: 1, select: { id: true, versions: true, endsAt: true } } } });
-  const rows = (Object.keys(FLAGS) as FlagKey[]).sort().flatMap((key) => {
+  const rows = [...new Set([...Object.keys(FLAGS), ...LOCKED_FLAGS])].sort().flatMap((key) => {
     const row = set.find((one) => one.key === key);
     if (!row && isPractice(key)) return [];
     return [row ?? { key, enabled: false, rolloutPercent: 0, roles: [], setWhileLocked: false, updatedAt: null, version: null, tests: [] }];
@@ -46,7 +46,7 @@ export async function loadFlags(db: Db, env: RuntimeEnv, days: DashboardDays, no
       const has = await Promise.all(people.map((person) => flagAppliesTo(row, { personId: person.id, roles: rolesOf(person) })));
       return {
         key,
-        description: FLAGS[key as FlagKey],
+        description: whatItTurnsOn(key),
         locked: LOCKED_FLAGS.includes(key),
         waits: row.enabled && !enabled,
         rollout: { enabled, percent: rolloutPercent, roles },

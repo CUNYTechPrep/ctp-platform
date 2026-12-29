@@ -4,19 +4,17 @@ import { readCounts, readFlagCounts } from "../observability/read-counts";
 import { sampleFlagUses } from "../observability/sample";
 import { countFlag } from "../observability/usage";
 import { FLAGS } from "./flag-list";
-import { LOCKED_FLAGS } from "./locked-flags";
 import { FLAG_KEY, flagChangeSchema, isForAll, rolloutInWords, type Rollout } from "./flag-rollout";
 
 const log = vi.spyOn(console, "error").mockImplementation(() => {});
 afterEach(() => log.mockClear());
 
-it("lists each flag with a name it can have and what it turns on, also the locked ones", () => {
+it("lists each flag with a name it can have and what it turns on", () => {
   for (const [key, turnsOn] of Object.entries(FLAGS)) {
     expect(key).toMatch(FLAG_KEY);
     expect(turnsOn.trim().length, key).toBeGreaterThan(9);
     expect(turnsOn.length, key).toBeLessThanOrEqual(200);
   }
-  expect(Object.keys(FLAGS)).toEqual(expect.arrayContaining([...LOCKED_FLAGS]));
 });
 
 it("says who gets a flag", () => {

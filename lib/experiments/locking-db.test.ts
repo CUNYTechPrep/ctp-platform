@@ -11,11 +11,11 @@ import { TEST_METRICS } from "./flag-tests";
 import { flagVersion, isFlagEnabled } from "./flags";
 import { LOCKED_FLAGS } from "./locked-flags";
 
-const { KEY, NEW } = vi.hoisted(() => {
+const { KEY, NEW, LOST } = vi.hoisted(() => {
   const run = Math.random().toString(36).slice(2, 10);
-  return { KEY: `test_lock_${run}` as FlagKey, NEW: `test_lock_new_${run}` as FlagKey };
+  return { KEY: `test_lock_${run}` as FlagKey, NEW: `test_lock_new_${run}` as FlagKey, /** Locked, and not in the list. */ LOST: `test_lock_lost_${run}` as FlagKey };
 });
-vi.mock("./locked-flags", () => ({ LOCKED_FLAGS: [KEY, NEW] }));
+vi.mock("./locked-flags", () => ({ LOCKED_FLAGS: [KEY, NEW, LOST] }));
 vi.mock("./flag-list", async (original) => ({ ...(await original<typeof import("./flag-list")>()), FLAGS: { [KEY]: "A test", [NEW]: "A test" }, isListed: (key: string) => [KEY, NEW].includes(key as FlagKey) }));
 
 const url = process.env.DATABASE_URL;
@@ -28,8 +28,8 @@ beforeAll(async () => {
   actorId = (await db.user.create({ data: { name: "Lock Tester", role: "STAFF", email: `${KEY}@ctp-test.example`, emailVerified: true } })).id;
 });
 afterAll(async () => {
-  await db.auditLog.deleteMany({ where: { targetType: "feature_flag", targetId: { in: [KEY, NEW] } } });
-  await db.featureFlag.deleteMany({ where: { key: { in: [KEY, NEW] } } });
+  await db.auditLog.deleteMany({ where: { targetType: "feature_flag", targetId: { in: [KEY, NEW, LOST] } } });
+  await db.featureFlag.deleteMany({ where: { key: { in: [KEY, NEW, LOST] } } });
   await db.experimentAssignment.deleteMany({ where: { unitId: actorId } });
   await db.user.deleteMany({ where: { id: actorId } });
   await db.$disconnect();
@@ -83,4 +83,25 @@ it("is off with a test that was open when it got locked, until staff stop the te
   expect(await flagVersion(db, KEY, who)).toBe("off");
   expect(await rollOut(true, LOCKED_FLAGS)).toEqual({ ok: true });
   expect(await flagVersion(db, KEY, who)).toBe("two");
+});
+
+it("goes by what staff set for one that isn't in the list, and they can still turn it off", async () => {
+  const who = { personId: actorId, roles: ["STAFF" as const] };
+  const lost = async () => (await loadFlags(db, {}, 7, new Date())).flags.find(({ key }) => key === LOST)!;
+  expect(await lost()).toMatchObject({ locked: true, updatedAt: null, rollout: { enabled: false } });
+  const on = { key: LOST, percent: 100, roles: [], seen: null };
+  const off = { key: LOST, off: true as const };
+  for (const change of [on, off]) expect(await changeFlag(db, { actorId, all: false }, change)).toMatchObject({ ok: false, status: 403 });
+  expect(await changeFlag(db, { actorId, all: true }, on)).toEqual({ ok: true });
+  expect(await flagVersion(db, LOST, who)).toBe("on");
+  expect(await lost()).toMatchObject({ waits: false, rollout: { enabled: true, percent: 100 } });
+  expect(await changeFlag(db, { actorId, all: true }, off)).toEqual({ ok: true });
+  expect(await flagVersion(db, LOST, who)).toBe("off");
+
+  const test = { key: LOST, versions: [{ key: "off", weight: 1 }, { key: "one", weight: 99 }], metric: TEST_METRICS[0]!, expects: "It changes something", days: 14 as const, percent: 100, roles: [], seen: (await lost()).updatedAt!.toISOString() };
+  expect(await startTest(db, { actorId, all: false }, test)).toMatchObject({ ok: false, status: 403 });
+  expect(await startTest(db, { actorId, all: true }, test)).toEqual({ ok: true });
+  expect((await lost()).test).not.toBeNull();
+  // Not locked and not in the list, so there's nothing to change.
+  expect(await changeFlag(db, { actorId, all: true }, off, NOT_YET)).toMatchObject({ ok: false, status: 404 });
 });

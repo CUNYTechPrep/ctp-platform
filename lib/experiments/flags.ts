@@ -14,7 +14,7 @@ import type { Role } from "../roles";
 import { assignWith, decideVariant, logExposure, type AssignmentStore, type ExposureStore } from "./assign";
 import { inPercent } from "./bucket";
 import { OFF, ON, asExperiment, versionsSchema, type FlagTest } from "./flag-tests";
-import { isListed, type FlagKey } from "./flag-list";
+import { FLAGS, isListed, type FlagKey } from "./flag-list";
 import { LOCKED_FLAGS } from "./locked-flags";
 
 export type FlagRow = { key: string; enabled: boolean; rolloutPercent: number; roles: Role[]; setWhileLocked: boolean };
@@ -31,8 +31,11 @@ export type FlagStore = AssignmentStore & ExposureStore & {
   };
 };
 
-/** A flag in the list goes by its setting. A locked one only does once staff made that setting, after it was locked. */
-export const settingCounts = (flag: Pick<FlagRow, "key" | "setWhileLocked">, list = LOCKED_FLAGS) => isListed(flag.key) && (!list.includes(flag.key) || flag.setWhileLocked);
+/** A locked flag goes by its setting once staff made that setting, after it was locked. Any other one does while it's in flag-list.ts. */
+export const settingCounts = (flag: Pick<FlagRow, "key" | "setWhileLocked">, list = LOCKED_FLAGS) => (list.includes(flag.key) ? flag.setWhileLocked : isListed(flag.key));
+
+/** A locked flag can be missing from the list. It still shows and changes, so staff can turn it off. */
+export const whatItTurnsOn = (key: string): string => (isListed(key) ? FLAGS[key] : "It's locked, and it isn't in lib/experiments/flag-list.ts.");
 
 /** Pure decision for one flag and one person. Logged-out visitors only get flags at 100% with no role filter. */
 export async function flagAppliesTo(flag: FlagRow | null, who: Who): Promise<boolean> {
