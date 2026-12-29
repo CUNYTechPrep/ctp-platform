@@ -6,7 +6,7 @@ import type { Prisma } from "../../generated/prisma/client";
 import { writeAudit } from "../admin/write-audit";
 import type { Db, Tx } from "../auth/store";
 import { notDroppedFrom, stillHere } from "../cohorts/dropped";
-import { canReviewSection, type HomeworkPlace, type HomeworkViewer, type ReviewSection } from "../homework/access";
+import { canReviewSection, reviewSections, type HomeworkPlace, type HomeworkViewer, type ReviewSection } from "../homework/access";
 import { NO_NAME } from "../profiles/name";
 import { EARLY, isFlag, isInClass, NO_MARK, onePerWeek, openInWords, outcomeOf, type ClassChange, type ClassPerson, type ClassSheet, type Mark, type OwnClass } from "./marks";
 
@@ -102,15 +102,13 @@ export async function listClasses(db: Db, section: Pick<ReviewSection, "id" | "c
 
 /** How many fellows wait for an answer in the sections someone answers in. */
 export async function askedIn(db: Db, viewer: HomeworkViewer): Promise<number> {
-  const mine = viewer.places.filter(({ role }) => role !== "FELLOW");
-  if (mine.length === 0) return 0;
-  const sections = await db.section.findMany({ where: { OR: mine.map(({ semesterId, track }) => ({ semesterId, track })) }, select: { id: true, semesterId: true, track: true, cohortId: true } });
-  const answers = sections.filter((section) => canReviewSection(viewer, section));
+  // The same sections that the attendance page lists.
+  const answers = (await reviewSections(db, viewer)).filter(({ mayAnswer }) => mayAnswer);
   const counts = await Promise.all(answers.map((section) => db.attendanceMark.count({ where: waitsIn(section, viewer) })));
   return counts.reduce((sum, count) => sum + count, 0);
 }
 
-export type ChangeResult = { ok: true; sheet: ClassSheet } | { ok: false; status: 404 | 409; message: string };
+export type ChangeResult = { ok: true; sheet: ClassSheet } | { ok: false; status: 404 | 409; message: string; /** The class as it is now, when it's still theirs to mark. */ sheet?: ClassSheet };
 const no = (message: string, status: 404 | 409 = 409) => ({ ok: false, status, message }) as const;
 const CONFIRMED = "This class is confirmed. Press Change the marks first.";
 
@@ -123,8 +121,8 @@ export async function changeClass(db: Db, viewer: HomeworkViewer, id: string, ch
     const row = await classFor(tx, viewer, id);
     return row ? save(tx, viewer, row, change, now) : no("There's no such class.", 404);
   });
-  if (wrong) return wrong;
   const sheet = await loadClass(db, viewer, id, now);
+  if (wrong) return sheet ? { ...wrong, sheet } : wrong;
   return sheet ? { ok: true, sheet } : no("There's no such class.", 404);
 }
 
@@ -214,7 +212,8 @@ async function save(tx: Tx, viewer: HomeworkViewer, row: ClassRow, change: Class
       return null;
     }
     case "camera-excuse":
-      if (!mark.cameraOff) return no("Their camera isn't marked as off.");
+      // Like someone who was marked absent since: then a request is about the absence, and not about the camera.
+      if (row.inPerson || !isInClass(mark) || !mark.cameraOff) return no("Their camera isn't marked as off in this class. Look again first.");
       await put(userId, { cameraExcused: change.excused, ...settled(mark, change.excused) });
       if (confirmed) await audit(change.excused ? "attendance.excused" : "attendance.unexcused", { userId }, { about: "camera" });
       return null;
@@ -250,7 +249,7 @@ async function save(tx: Tx, viewer: HomeworkViewer, row: ClassRow, change: Class
 const settled = ({ ask }: Mark, excused: boolean | null) => (ask === null || excused === null ? {} : excused ? ({ ask: "APPROVED", askReason: "" } as const) : ask.status === "ASKED" ? ({ ask: "DECLINED" } as const) : {});
 
 /** The classes of a fellow's section, and the ones they were marked in before they moved here. */
-export async function loadOwnClasses(db: Db, userId: string, place: HomeworkPlace): Promise<OwnClass[]> {
+export async function loadOwnClasses(db: Pick<Db | Tx, "classSession">, userId: string, place: HomeworkPlace): Promise<OwnClass[]> {
   const rows = await db.classSession.findMany({
     where: { section: { semesterId: place.semesterId, track: place.track }, OR: [{ sectionId: place.sectionId }, { confirmedAt: { not: null }, marks: { some: { userId } } }] },
     orderBy: [{ week: "asc" }, { startsAt: "asc" }],
@@ -285,7 +284,8 @@ export async function askAboutClass(db: Db, { userId, place }: { userId: string;
       if (mark.ask?.status === "ASKED") await tx.attendanceMark.update({ where, data: { ask: null, askReason: "", askedAt: null }, select: { userId: true } });
       return "taken-back";
     }
-    if (!isFlag(outcomeOf(mark, row.inPerson))) return "settled";
+    // The same class that their page has for the week. After a move, one of the section they were in can count for nothing.
+    if (!(await loadOwnClasses(tx, userId, place)).some((one) => one.id === id && isFlag(one.outcome))) return "settled";
     await tx.attendanceMark.update({ where, data: { ask: "ASKED", askReason: reason, askedAt: now }, select: { userId: true } });
     return "asked";
   });

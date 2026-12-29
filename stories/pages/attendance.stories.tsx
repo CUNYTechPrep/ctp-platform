@@ -141,6 +141,27 @@ export const NotSaved: Story = {
   },
 };
 
+/** Someone else confirmed it since, so the page shows that, with the button to change the marks. */
+export const ConfirmedBySomeoneElse: Story = {
+  play: async ({ canvasElement }) => {
+    save.spy.mockImplementation(async () => jsonResponse({ error: "conflict", message: "This class is confirmed. Press Change the marks first.", sheet: { ...sheet, confirmed: { at: "2027-02-12T22:00:00.000Z", by: "Priya Nair" } } }, 409));
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Here for Ana Lima" }));
+    await expect(await canvas.findByRole("alert")).toHaveTextContent("This class is confirmed.");
+    await expect(canvas.getByRole("button", { name: "Change the marks" })).toBeVisible();
+  },
+};
+
+/** Without an answer it can have been saved, so the page doesn't say that it wasn't. */
+export const NoAnswer: Story = {
+  play: async ({ canvasElement }) => {
+    save.spy.mockImplementation(async () => jsonResponse({}, 503));
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Here for Ana Lima" }));
+    await expect(await canvas.findByRole("alert")).toHaveTextContent("We couldn't tell if that was saved.");
+  },
+};
+
 export const AllClasses: Story = {
   render: () => {
     const one = (week: number, more = {}) => ({ id: `class-${week}`, week, startsAt: new Date(Date.UTC(2027, 0, 29 + (week - 1) * 7, 20)), inPerson: false, confirmed: false, marked: false, asked: 0, excusedAhead: 0, ...more });

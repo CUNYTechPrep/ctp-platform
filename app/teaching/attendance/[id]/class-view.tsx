@@ -247,8 +247,9 @@ export function ClassView({ sheet: first }: { sheet: ClassSheet }) {
       const result = await sendChange(first.id, change);
       if (result.ok) saved.current = { number, sheet: result.sheet };
       else {
+        if (result.sheet) saved.current = { number, sheet: result.sheet };
         setProblem(result.message);
-        setUndo(null);
+        if (number === taps.current) setUndo(null);
       }
       if (number === taps.current) setSheet(saved.current.sheet);
     });
@@ -330,7 +331,7 @@ export function ClassView({ sheet: first }: { sheet: ClassSheet }) {
               <div className="grid justify-items-start gap-2 rounded-lg border border-border bg-card p-4">
                 <p>Until you confirm it, this class counts for nothing and holds nobody back.</p>
                 {open && <p className="text-sm">Still open: {open}</p>}
-                {!sheet.started && <p className="text-sm">You can confirm it once it has started.</p>}
+                {!sheet.started && <p className="text-sm">You can confirm it once it has started. Reload the page then.</p>}
                 <Button type="button" disabled={open !== null || !sheet.started} onClick={() => tap({ do: "confirm" })}>
                   Confirm this class
                 </Button>
