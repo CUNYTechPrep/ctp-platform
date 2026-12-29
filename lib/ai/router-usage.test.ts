@@ -66,6 +66,9 @@ describe("one key", () => {
     const fetcher = vi.fn<typeof fetch>(async () => Response.json({ rows: [row({ day: "2027-03-01" }), row({ day: "2027-03-09" }), row({ day: "2027-03-04" })] }));
     expect(await readKeyUse(env, "aaaaaaaa", fetcher)).toEqual({ requests: 6, tokens: 330, lastDay: "2027-03-09" });
     expect(String(fetcher.mock.calls[0]![0])).toContain("key=aaaaaaaa");
+    expect(String(fetcher.mock.calls[0]![0])).toContain("days=30");
+    await readKeyUse(env, "aaaaaaaa", fetcher, 90);
+    expect(String(fetcher.mock.calls[1]![0])).toContain("days=90");
     expect(await readKeyUse(env, "aaaaaaaa", async () => Response.json({ rows: [] }))).toEqual({ requests: 0, tokens: 0, lastDay: null });
     vi.spyOn(console, "error").mockImplementation(() => {});
     expect(await readKeyUse(env, "aaaaaaaa", async () => new Response("", { status: 500 }))).toBeNull();

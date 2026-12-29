@@ -6,11 +6,12 @@ import { z } from "zod";
 
 import type { Db, Tx } from "../auth/store";
 import { SEMESTER_NAME, semesterName } from "../semesters";
-import { ownersToTell } from "./backend-keys";
+import { ownersToTell, withoutBrought } from "./backend-keys";
 import { limitsOf, type CodeUse, type ModelKey } from "./code-use";
 import { answersTo, createRouterKey, notNow, ofOwner, SHARING_UNKNOWN, sharesWithFor, type KeyOwner, type OwnKeyRules, type Router } from "./create-router-key";
 import { lastDay, nextMiddleOfMay, stopped, works } from "./key-dates";
 import type { Backends, ToldOwner } from "./backends";
+import { isBroughtModel } from "./brought";
 import { KEY_NAME_MAX, MOST_KEYS, type KeyEnvironment } from "./key-owner";
 import { canCheck, LIMIT_ORDER, partsOf, type KeyPart, type LimitName, type RouterLimit, type RouterLimits } from "./limit-names";
 import { modelsOf, modelsRefusal } from "./model-grants";
@@ -163,7 +164,8 @@ export async function createOwnKey(db: Db, { maker, stopper, limiter = null, rea
     if (!amounts.every((each) => partsOf(models).includes(each))) return no(422, "One of these limits isn't for what this key does.");
   }
   const owner: KeyOwner = team ? { teamId: team.id } : { userId };
-  const [rows, use] = await Promise.all([db.routerKey.findMany({ where: owner, select: { routerId: true, kind: true, createdAt: true } }), readUse()]);
+  const [all, use] = await Promise.all([db.routerKey.findMany({ where: owner, select: { routerId: true, kind: true, createdAt: true } }), readUse()]);
+  const rows = await withoutBrought(db, all);
   const why = whyNoMore(rows, use, now, limits !== undefined) ?? (limits && !may.amounts ? whyNoMoreLimits(rows, use, now) : null);
   if (why) return no(use.state === "ok" ? 409 : 503, why);
   const lower = limits && !may.amounts ? await lowerLimits(rows, use, models, () => readRouterLimits(limiter, fetcher)) : {};
@@ -171,7 +173,7 @@ export async function createOwnKey(db: Db, { maker, stopper, limiter = null, rea
   const start = { ...limits, ...lower };
   const sharesWith = limits ? null : await sharesWithFor(db, owner, use);
   if (sharesWith === "unknown") return SHARING_UNKNOWN;
-  const seen = rows.map(({ routerId }) => routerId);
+  const seen = all.map(({ routerId }) => routerId);
   const first = (tx: Tx) => oneMore(tx, { actorId: userId, owner, models, seen, now });
   const own: OwnKeyRules = {
     name,
@@ -218,7 +220,7 @@ export type OwnKey = {
   name: string;
   kind: KeyKind;
   /** What it works for. Null when the router didn't say. */
-  models: ModelName[] | null;
+  models: string[] | null;
   environment: KeyEnvironment | null;
   /** Like "is paused". Null while it works, or when the router didn't say. */
   stopped: string | null;
@@ -242,25 +244,28 @@ const theirs = (userId: string) => ({ where: onTeam(userId), orderBy: [{ cohort:
 const whyNot = (rows: readonly (Row & { createdAt: Date })[], use: CodeUse, now: Date, amounts: boolean) => (whyNoMore(rows, use, now) === null ? null : (whyNoMore(rows, use, now, true) ?? (amounts ? null : whyNoMoreLimits(rows, use, now))));
 
 /** Everything on their page about keys. `readKeyUse` is asked for each key that isn't off. */
-export async function loadOwnKeys(db: Db, userId: string, { readUse, readBackends, readKeyUse, canMake, canTurnOff }: { readUse: () => Promise<CodeUse>; readBackends: () => Promise<Backends>; readKeyUse: (routerId: string) => Promise<KeyUse30 | null>; /** The platform can make keys. */ canMake: boolean; /** It can turn them off, which it can also do without making any. */ canTurnOff: boolean }, now = new Date()): Promise<{ own: OwnKeys; teams: OwnKeys[] }> {
-  const [mine, teams, refusal, use, staff] = await Promise.all([db.routerKey.findMany({ where: { userId }, ...KEYS }), db.team.findMany(theirs(userId)), mayMake(db, userId, null), readUse(), staffLimits(db, userId)]);
+export async function loadOwnKeys(db: Db, userId: string, { readUse, readBackends, readKeyUse, canMake, canTurnOff }: { readUse: () => Promise<CodeUse>; readBackends: () => Promise<Backends>; readKeyUse: (routerId: string) => Promise<KeyUse30 | null>; /** The platform can make keys. */ canMake: boolean; /** It can turn them off, which it can also do without making any. */ canTurnOff: boolean }, now = new Date()): Promise<{ own: OwnKeys; /** Their keys for the backends of partners. */ partners: OwnKey[]; teams: OwnKeys[] }> {
+  const [every, teams, refusal, use, staff] = await Promise.all([db.routerKey.findMany({ where: { userId }, ...KEYS }), db.team.findMany(theirs(userId)), mayMake(db, userId, null), readUse(), staffLimits(db, userId)]);
   const known = new Map(use.state === "ok" ? [...use.keys, ...use.models].map((key) => [key.id, key]) : []);
-  const all = [...mine, ...teams.flatMap(({ keys }) => keys)];
+  const mine = await withoutBrought(db, every);
+  const onPartners = every.filter((key) => !mine.includes(key));
+  const all = [...every, ...teams.flatMap(({ keys }) => keys)];
   const owners = await ownersToTell(db, userId, all.map(({ routerId }) => routerId), readBackends);
   const used = new Map(await Promise.all(all.filter(({ routerId }) => known.get(routerId)?.state !== "off").map(async ({ routerId }) => [routerId, await readKeyUse(routerId)] as const)));
+  const toKey = (partner: boolean) => ({ id, routerId, name, kind, environment }: (typeof mine)[number]): OwnKey => {
+    const key = known.get(routerId);
+    return { id, name: nameOf(name, kind), kind, models: key?.can?.filter((model) => (partner ? isBroughtModel(model) : isModel(model))) ?? null, environment, stopped: key ? stopped(key, now) : null, canTurnOff: canTurnOff && (key ? works(key, now) : use.state === "ok"), lastDay: key ? lastDay(key.expires) : null, use: used.get(routerId) ?? null, owner: partner ? "PARTNER" : (owners.get(routerId)?.owner ?? null) };
+  };
   const toKeys = (rows: typeof mine, team: OwnKeys["team"], may: ModelName[]): OwnKeys => ({
     team,
     may,
-    keys: rows.map(({ id, routerId, name, kind, environment }): OwnKey => {
-      const key = known.get(routerId);
-      return { id, name: nameOf(name, kind), kind, models: key?.can?.filter(isModel) ?? null, environment, stopped: key ? stopped(key, now) : null, canTurnOff: canTurnOff && (key ? works(key, now) : use.state === "ok"), lastDay: key ? lastDay(key.expires) : null, use: used.get(routerId) ?? null, owner: owners.get(routerId)?.owner ?? null };
-    }),
+    keys: rows.map(toKey(false)),
     limits: limitsFor(rows.flatMap(({ routerId, name, kind }) => { const key = known.get(routerId); return key && works(key, now) ? [{ ...key, name: nameOf(name, kind) }] : []; })),
     whyNot: refusal ? (team ? "Only fellows who are in a cohort now can make one for the team. Ask staff." : refusal.message) : !canMake ? NOT_SET_UP : may.length === 0 ? NOTHING : team === null && staff.own ? whyNot(rows, use, now, staff.amounts) : whyNoMore(rows, use, now),
     ...(team === null && staff.own ? { ownLimits: true as const } : {}),
   });
   const [may, ...theirsMay] = await Promise.all([modelsOf(db, { userId }), ...teams.map(({ id }) => modelsOf(db, { teamId: id }))]);
-  return { own: toKeys(mine, null, may), teams: teams.map(({ keys, semester, ...team }, index) => toKeys(keys, { ...team, cohort: semesterName(semester) }, theirsMay[index]!)) };
+  return { own: toKeys(mine, null, may), partners: onPartners.map(toKey(true)), teams: teams.map(({ keys, semester, ...team }, index) => toKeys(keys, { ...team, cohort: semesterName(semester) }, theirsMay[index]!)) };
 }
 
 /** Keys that share their limits are one line, with every part that any of them works for. */
@@ -289,7 +294,8 @@ export type NewKeyPage = {
 /** What the page for a new key needs. Null when they can't make one, or aren't on that team. */
 export async function loadNewKey(db: Db, userId: string, teamId: string | null, { readUse, readLimits, readMix = async () => false, canMake }: { readUse: () => Promise<CodeUse>; readMix?: () => Promise<boolean>; readLimits: () => Promise<RouterLimits>; canMake: boolean }, now = new Date()): Promise<NewKeyPage | null> {
   if (!canMake || (await mayMake(db, userId, teamId))) return null;
-  const [team, rows, may] = await Promise.all([teamId === null ? null : db.team.findUnique({ where: { id: teamId }, select: { id: true, name: true } }), db.routerKey.findMany({ where: teamId === null ? { userId } : { teamId }, select: { routerId: true, createdAt: true } }), teamId === null ? staffLimits(db, userId) : { own: false, amounts: false }]);
+  const [team, all, may] = await Promise.all([teamId === null ? null : db.team.findUnique({ where: { id: teamId }, select: { id: true, name: true } }), db.routerKey.findMany({ where: teamId === null ? { userId } : { teamId }, select: { routerId: true, createdAt: true } }), teamId === null ? staffLimits(db, userId) : { own: false, amounts: false }]);
+  const rows = await withoutBrought(db, all);
   const use: CodeUse = rows.length > 0 ? await readUse() : { state: "unavailable" };
   const canShare = whyNoMore(rows, use, now) === null;
   const canOwn = may.own && whyNoMore(rows, use, now, true) === null && (may.amounts || whyNoMoreLimits(rows, use, now) === null);

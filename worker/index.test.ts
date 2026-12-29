@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { KEPT_AS } from "@/lib/staging/samples";
+
 const inside = vi.hoisted(() => ({ fetch: vi.fn() }));
 vi.mock("vinext/server/fetch-handler", () => ({ default: { fetch: inside.fetch } }));
 vi.stubGlobal("__APP_ROUTES__", { pages: ["/people/[id]"], handlers: [] });
@@ -76,5 +78,26 @@ describe("an answer that's sent in parts", () => {
     inside.fetch.mockResolvedValue(new Response(new ReadableStream({ cancel })));
     await (await ask({ VINEXT_QUIET: "1" })).body!.cancel();
     expect(cancel).toHaveBeenCalled();
+  });
+});
+
+describe("a made-up person on staging", () => {
+  const STAGING = { VINEXT_QUIET: "1", WORKER_NAME: "ctp-platform-staging", SAMPLE_PEOPLE: "1", BETTER_AUTH_URL: "https://ctp-platform-staging.example.workers.dev" };
+  const whose = () => (globalThis as { [KEPT_AS]?: { getStore(): boolean | undefined } })[KEPT_AS]?.getStore();
+  const seen = async (env: object) => {
+    // Both while it's made, and later, when the rest of the page is read.
+    inside.fetch.mockImplementation(async (request: Request) => new Response(new ReadableStream({ start() {}, pull(to) { to.enqueue(new TextEncoder().encode(`${whose()} ${request.headers.get("cookie")}`)); to.close(); } }, { highWaterMark: 0 }), { headers: { "x-whose": String(whose()) } }));
+    const request = new Request("https://ctp-platform-staging.example.workers.dev/admin", { headers: { cookie: "__Secure-better-auth.session_token=mine; __Secure-ctp-sample.session_token=theirs" } });
+    const response = await (worker.fetch as unknown as (...args: unknown[]) => Promise<Response>)(request, env, {});
+    return [response.headers.get("x-whose"), await response.text()];
+  };
+
+  it("is one until the whole page is sent, and nobody is outside a request", async () => {
+    expect(await seen(STAGING)).toEqual(["true", "true __Secure-better-auth.session_token=theirs"]);
+    expect(whose()).toBeUndefined();
+  });
+
+  it("is nobody on production", async () => {
+    expect((await seen({ ...STAGING, WORKER_NAME: "ctp-platform" }))[1]).toContain("false __Secure-better-auth.session_token=mine");
   });
 });

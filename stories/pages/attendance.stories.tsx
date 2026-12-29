@@ -19,6 +19,7 @@ const sheet: ClassSheet = {
   open: true,
   started: true,
   people: [person("Ana Lima"), person("Bo Chen", {}, { lastPart: 1 }), person("Cy Patel", { excused: true, reason: "A family thing" }), person("Dee Moss", {}, { quiet: true })],
+  moved: [],
   notHereYet: ["example-newcomer"],
   lastWeek: 13,
 };
@@ -96,6 +97,17 @@ export const Confirmed: Story = {
     await expect(canvas.getByText(asked.reason)).toBeVisible();
     await userEvent.click(canvas.getByRole("button", { name: "Excuse Bo Chen" }));
     await waitFor(() => expect(sent()).toEqual([{ do: "answer", userId: "bo", approve: true, askedAt: asked.at }]));
+  },
+};
+
+/** Someone asked about this class and is in another section by now. Whoever teaches this one still answers. */
+export const AskedByAFellowWhoMoved: Story = {
+  args: { sheet: { ...sheet, confirmed: { at: "2027-02-12T22:00:00.000Z", by: "Priya Nair" }, people: [person("Ana Lima", { state: "HERE" })], moved: [person("Bo Chen", { state: "ABSENT", excused: false, ask: asked })] } },
+  play: async ({ canvasElement }) => {
+    const moved = within(within(canvasElement).getByRole("region", { name: "In another section now" }));
+    await expect(moved.getByText(asked.reason)).toBeVisible();
+    await userEvent.click(moved.getByRole("button", { name: "Don't excuse Bo Chen" }));
+    await waitFor(() => expect(sent()).toEqual([{ do: "answer", userId: "bo", approve: false, askedAt: asked.at }]));
   },
 };
 

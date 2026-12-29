@@ -6,7 +6,7 @@ import { z } from "zod";
 import { EVENT_CATALOG, type EventName } from "../events/catalog";
 import { ROLES } from "../roles";
 import type { ExperimentDefinition } from "./registry";
-import { FLAG_KEY } from "./flag-rollout";
+import { FLAG_KEY, seenSchema } from "./flag-rollout";
 
 export const ON = "on";
 /** Without the feature. */
@@ -38,7 +38,7 @@ export const startTestSchema = z
     /** Who's in it, like a rollout. */
     percent: z.number().int().min(1).max(100),
     roles: z.array(z.enum(ROLES)).max(ROLES.length).transform((roles) => ROLES.filter((role) => roles.includes(role))),
-    seen: z.iso.datetime(),
+    seen: seenSchema,
   })
   .strict();
 export type StartTest = z.infer<typeof startTestSchema>;

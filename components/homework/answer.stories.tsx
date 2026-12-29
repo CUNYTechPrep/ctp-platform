@@ -417,9 +417,9 @@ const WHO = "entry-example";
 const work: EntryWorkFor = {
   week: 3,
   items: [
-    { itemId: "sample-umbrellas", week: 3, title: "Lost umbrellas", kind: "CODE", state: "turned-in", submissionId: "s1" },
-    { itemId: "sample-vet", week: 3, title: "The vet's cards", kind: "WRITING", state: "started", submissionId: null },
-    { itemId: "sample-plants", week: 2, title: "Thirsty plants", kind: "CODE", state: "turned-in-late", submissionId: "s2" },
+    { itemId: "sample-umbrellas", week: 3, href: "/homework/week/3/lost-umbrellas", title: "Lost umbrellas", kind: "CODE", state: "turned-in", submissionId: "s1" },
+    { itemId: "sample-vet", week: 3, href: "/homework/week/3/vets-cards", title: "The vet's cards", kind: "WRITING", state: "started", submissionId: null },
+    { itemId: "sample-plants", week: 2, href: "/homework/week/2/thirsty-plants", title: "Thirsty plants", kind: "CODE", state: "turned-in-late", submissionId: "s2" },
   ],
   homework: [
     { itemId: "sample-umbrellas", week: 3, title: "Lost umbrellas", href: "/homework/week/3/lost-umbrellas", type: "tables" },
@@ -446,6 +446,8 @@ export const WeeklyEntryFromTheirWork: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByText(/Only you see this list/)).toBeVisible();
+    // Each one opens its own page, also when it isn't turned in yet.
+    await expect(canvas.getByRole("link", { name: "The vet's cards" })).toHaveAttribute("href", "/homework/week/3/vets-cards");
     // Homework they turned in goes in a part they choose.
     await expect(canvas.queryByRole("button", { name: "Use The vet's cards" })).toBeNull();
     await userEvent.click(canvas.getByRole("button", { name: "Use Lost umbrellas" }));
@@ -812,7 +814,7 @@ export const RemovingADrawingWhileItAnswers: Story = {
     const answer = post.getMockImplementation()!;
     // It waits until the first diagram is gone.
     post.mockImplementation(async (path, body) => {
-      if ((body as { text?: string }).text === "Is this enough?") await waitFor(() => expect(within(document.body).queryByRole("tab", { name: "Diagram 1: Books (Tables)" })).toBeNull());
+      if ((body as { text?: string }).text === "Is this enough?") await waitFor(() => expect(within(document.body).queryByRole("tab", { name: "Diagram 1: Books (Database)" })).toBeNull());
       return answer(path, body);
     });
     return after;
@@ -873,7 +875,7 @@ export const TwoDrawings: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const drawing = (number: number) => canvas.getByRole("group", { name: new RegExp(`^Diagram ${number}`), hidden: true });
-    const second = canvas.getByRole("tab", { name: "Diagram 2: Loans (Tables)" });
+    const second = canvas.getByRole("tab", { name: "Diagram 2: Loans (Database)" });
     await expect(canvas.getByText("Drawing on Diagram 1: Books")).toBeVisible();
     await expect(drawing(2)).not.toBeVisible();
     await userEvent.click(second);
@@ -885,7 +887,7 @@ export const TwoDrawings: Story = {
     await expect(post).toHaveBeenCalledWith("/api/homework/items/oneChat/chat", expect.objectContaining({ openDiagram: 2 }));
 
     // Undo is about the drawing the change went in, whichever is open.
-    await userEvent.click(canvas.getByRole("tab", { name: "Diagram 1: Books (Tables)" }));
+    await userEvent.click(canvas.getByRole("tab", { name: "Diagram 1: Books (Database)" }));
     await expect(canvas.getByText("On Diagram 2: Loans")).toBeVisible();
     await userEvent.click(canvas.getByRole("button", { name: "Undo" }));
     await waitFor(() => expect(within(drawing(2)).queryByText("books")).toBeNull());
@@ -902,12 +904,12 @@ export const NamingAnotherDrawing: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await userEvent.type(canvas.getByLabelText("Your message"), "a books table with title, in the loans one{Enter}");
-    await waitFor(() => expect(canvas.getByRole("tab", { name: "Diagram 2: Loans (Tables)" })).toHaveAttribute("aria-selected", "true"));
+    await waitFor(() => expect(canvas.getByRole("tab", { name: "Diagram 2: Loans (Database)" })).toHaveAttribute("aria-selected", "true"));
     await userEvent.click(await canvas.findByRole("button", { name: "Use this" }));
     await waitFor(() => expect(within(canvas.getByRole("group", { name: /^Diagram 2/ })).getByText("books")).toBeInTheDocument());
 
     // Without the first one, the change is still about the same drawing.
-    await userEvent.click(canvas.getByRole("tab", { name: "Diagram 1: Books (Tables)" }));
+    await userEvent.click(canvas.getByRole("tab", { name: "Diagram 1: Books (Database)" }));
     await userEvent.click(canvas.getByRole("button", { name: "Remove diagram 1" }));
     await expect(await canvas.findByRole("heading", { name: "Your diagram" })).toBeVisible();
     await userEvent.click(canvas.getByRole("button", { name: "Undo" }));

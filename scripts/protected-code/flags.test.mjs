@@ -2,6 +2,8 @@ import { globSync, readFileSync } from "node:fs";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
 
+import { FLAGS as LISTED } from "../../lib/experiments/flag-list";
+import { LOCKED_FLAGS } from "../../lib/experiments/locked-flags";
 import { FLAG_FILES, flagProblems, LOADS_BY_ADDRESS } from "./flags.mjs";
 import { readOwners } from "./owners.mjs";
 import { codeOfMdx } from "./program.mjs";
@@ -23,6 +25,12 @@ it("locks every flag that protected code goes by, and finds each one", { timeout
 it("has names that a flag can have, once each", () => {
   for (const key of LOCKED) expect(key).toMatch(/^[a-z][a-z0-9_]{2,59}$/);
   expect(new Set(LOCKED).size).toBe(LOCKED.length);
+});
+
+it("are all in the list of flags, and the code can't change which ones they are", () => {
+  expect(LOCKED_FLAGS).toEqual(LOCKED);
+  expect(Object.keys(LISTED)).toEqual(expect.arrayContaining(LOCKED));
+  expect(Object.isFrozen(LOCKED_FLAGS)).toBe(true);
 });
 
 it("needs Ryan for the list, and for what goes by it", () => {
