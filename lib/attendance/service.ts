@@ -207,6 +207,8 @@ async function save(tx: Tx, viewer: HomeworkViewer, row: ClassRow, change: Class
       if (confirmed && (mark.state !== "ABSENT" || change.excused === null)) return no(CONFIRMED);
       // Before the class it's only there or not. "Unexcused" is for someone who wasn't here.
       if (mark.state !== "ABSENT" && change.excused === false) return no("Mark them absent first.");
+      // From a page that still has them absent. A request can be about their camera now, and this would answer it.
+      if (isInClass(mark) && change.excused) return no("They're marked as in class now. Look again first.");
       await put(userId, { excused: change.excused, reason: change.excused ? (change.reason ?? mark.reason) : "", ...settled(mark, change.excused) });
       if (confirmed) await audit(change.excused ? "attendance.excused" : "attendance.unexcused", { userId }, { about: "class" });
       return null;
