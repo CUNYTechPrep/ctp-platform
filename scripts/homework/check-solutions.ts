@@ -72,6 +72,7 @@ export async function checkSolutions(folders: { disk: ProblemFolder; problem: Pa
   mkdirSync(packageCacheDir, { recursive: true });
   const pyodide = await loadPyodide({ packageCacheDir });
   const known = new Set(Object.keys(pyodide.lockfile.packages));
+  const home = JSON.stringify(pyodide.runPython("import os; os.getcwd()"));
   const harnessFile = new URL("../../lib/runner/frame/harness.py", import.meta.url);
   const harness = (pyodide.runPython(readFileSync(harnessFile, "utf8")) as (emit: () => void) => PythonHarness)(() => {});
 
@@ -91,8 +92,8 @@ export async function checkSolutions(folders: { disk: ProblemFolder; problem: Pa
         continue;
       }
     }
-    // Only this problem's datasets are there, so a solution can't work because of another one's.
-    pyodide.runPython("import shutil; shutil.rmtree('data', ignore_errors=True)");
+    // Only this problem's datasets are there, so a solution can't work because of another one's. One can also have moved to another folder.
+    pyodide.runPython(`import os, shutil; os.chdir(${home}); shutil.rmtree('data', ignore_errors=True)`);
     if (data.length > 0) pyodide.FS.mkdirTree("data");
     for (const { name, content } of data) pyodide.FS.writeFile(`data/${name}`, content);
     for (const unit of units) {

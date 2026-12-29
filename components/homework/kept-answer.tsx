@@ -21,6 +21,11 @@ type Found = { is: "put-back"; copy: Copy } | { is: "choose" | "too-late"; copie
 
 const kindOf = ({ code, drawing, entry, questions }: AnswerProps) => (questions ? "questions" : code ? "code" : drawing ? "drawing" : entry ? "entry" : "text");
 
+/** A newer version of the problem can have one language less. Their code in it is kept, and the box stays in one it has. */
+function inItsLanguages({ language, ...patch }: DraftPatch, code: AnswerProps["code"]): DraftPatch {
+  return language && (code?.languages ?? RUNNER_LANGUAGES).includes(language) ? { language, ...patch } : patch;
+}
+
 function look(props: KeptAnswerProps): Found | null {
   if (props.mode === "look" || props.turnIn.tick) return null;
   try {
@@ -31,7 +36,7 @@ function look(props: KeptAnswerProps): Found | null {
         dropCopy(localStorage, copy);
         return [];
       }
-      const patch = partFor(copy.work.patch, kindOf(props));
+      const patch = partFor(inItsLanguages(copy.work.patch, props.code), kindOf(props));
       return patch ? [{ ...copy, work: { ...copy.work, patch } }] : [];
     });
     const [copy] = copies;

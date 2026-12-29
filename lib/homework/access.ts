@@ -139,11 +139,11 @@ export const canAnswerFor = (viewer: HomeworkViewer, work: WorkOf): boolean => !
 export const canPublish = (viewer: HomeworkViewer, item: Of): boolean => teachesIn(viewer, item);
 
 /** Where someone talks with the interviewer about a problem: a fellow in their section, and a TA or an instructor in one they can read that has it. */
-export async function placeToTalk(db: Db, viewer: HomeworkViewer, itemId: string): Promise<{ place: HomeworkPlace; looking: boolean } | null> {
+export async function placeToTalk(db: Db, viewer: HomeworkViewer, itemId: string, slug: string | null = null): Promise<{ place: HomeworkPlace; looking: boolean } | null> {
   const own = fellowPlace(viewer);
   if (own) return { place: own, looking: false };
   const [sections, item] = await Promise.all([reviewSections(db, viewer), db.homeworkItem.findUnique({ where: { id: itemId }, select: { semesterId: true, track: true, sectionId: true } })]);
-  const section = item && sections.find(({ id, semesterId, track }) => semesterId === item.semesterId && track === item.track && (item.sectionId === null || item.sectionId === id));
+  const section = item && sections.find(({ id, slug: its, semesterId, track }) => (slug === null || its === slug) && semesterId === item.semesterId && track === item.track && (item.sectionId === null || item.sectionId === id));
   return section ? { place: placeOf(section), looking: true } : null;
 }
 export const placeOf = ({ id, name, slug, cohortId, semesterId, track }: ReviewSection): HomeworkPlace => ({ sectionId: id, sectionName: name, sectionSlug: slug, cohortId, semesterId, track });
