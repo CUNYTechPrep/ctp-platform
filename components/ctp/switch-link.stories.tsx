@@ -68,3 +68,40 @@ export const ReadOut: Story = {
     await waitFor(() => expect(status).toHaveTextContent("Week 3 is shown."));
   },
 };
+
+/** With two groups, the links that are open now have the same address. It says the one that was used, with the name of its group. */
+export const TwoGroups: Story = {
+  render: function Work() {
+    const [{ section, week }, show] = useState({ section: "friday", week: 1 });
+    const pick = "rounded-full border border-border px-3 py-1";
+    return (
+      <div id="main" className="grid content-start gap-4" onClick={(event) => event.preventDefault()}>
+        <nav aria-label="Section" className="flex gap-2">
+          {["friday", "tuesday"].map((one) => (
+            <SwitchLink key={one} href={`?section=${one}&week=${week}`} aria-current={one === section ? "page" : undefined} className={pick} onClick={() => show({ section: one, week })}>
+              {one === "friday" ? "Friday 3:00 PM" : "Tuesday 6:00 PM"}
+            </SwitchLink>
+          ))}
+        </nav>
+        <nav aria-label="Week" className="flex gap-2">
+          {[1, 2].map((one) => (
+            <SwitchLink key={one} href={`?section=${section}&week=${one}`} aria-current={one === week ? "page" : undefined} className={pick} onClick={() => show({ section, week: one })}>
+              {one}
+            </SwitchLink>
+          ))}
+        </nav>
+        <SwitchStatus />
+      </div>
+    );
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const status = canvas.getByRole("status");
+    await userEvent.click(canvas.getByRole("link", { name: "2" }));
+    await waitFor(() => expect(status).toHaveTextContent("Week: 2 is shown."));
+    await userEvent.click(canvas.getByRole("link", { name: "Tuesday 6:00 PM" }));
+    await waitFor(() => expect(status).toHaveTextContent("Section: Tuesday 6:00 PM is shown."));
+    await userEvent.click(canvas.getByRole("link", { name: "1" }));
+    await waitFor(() => expect(status).toHaveTextContent("Week: 1 is shown."));
+  },
+};

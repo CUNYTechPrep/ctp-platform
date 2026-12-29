@@ -87,7 +87,7 @@ Asks someone who signed in by email to add their name. The layout shows it on ev
 
 ## Link that switches what's shown
 
-`SwitchLink` is for a link that opens the same page with another section, week, sprint or filter. The page stays where it is, and it keeps its height when there's less to show. `FilterLinks` and `Choice` use it. After a switch, a screen reader hears what's shown now, like "Week 2 is shown.", and the keyboard focus stays on the link. For that, give the link that's open now `aria-current="page"`. A link to another page, or to the next page of a long list, is an ordinary `Link` and starts at the top.
+`SwitchLink` is for a link that opens the same page with another section, week, sprint or filter. The page stays where it is, and it keeps its height when there's less to show. `FilterLinks` and `Choice` use it. After a switch, a screen reader hears what's shown now, like "Section: Friday is shown.", and the keyboard focus stays on the link. For that, give the link that's open now `aria-current="page"`, and put each group in a `nav` with a label. A link to another page, or to the next page of a long list, is an ordinary `Link` and starts at the top.
 
 <Stories of="switch-link" />
 
