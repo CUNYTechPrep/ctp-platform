@@ -35,7 +35,7 @@ While one is off, there's no button, and the page and the route answer 404.
 - **What people type is text to read,** for the model too, and so are issue titles. It has no tools, and it can name issues only by the short names we gave it. An unknown one is dropped
 - **No names go along.** The model is asked not to write about people
 - **30 answers a day for a team** (`ASKS_A_DAY`), and each person's 150 tries with all AI help together
-- **A shared project** adds the issue titles of its other teams, when their repo is public or the same one. It stops when the sharing does
+- **[Connected teams](teams.md#connected-teams)** add their issue titles, when their repo is public or the same one. It stops when the sharing does
 
 Staff see what it used at `/admin/tokens/homework`: in all totals, and by team and week.
 

@@ -43,8 +43,8 @@ everything about it is deleted at once. That also happens when staff take the re
 
 ## What waits for what
 
-On GitHub, an issue has **Relationships → Mark as blocked by**. The timelines draw an arrow for it (`lib/team-plan/load-timeline.ts`): `/me/team/timeline` for the teams of a
-[shared project](teams.md#shared-projects), and `/me/teams/timeline` for a track's TAs, instructors and staff.
+On GitHub, an issue has **Relationships → Mark as blocked by**. The timelines draw an arrow for it (`lib/team-plan/load-timeline.ts`): `/me/team/timeline` for
+[connected teams](teams.md#connected-teams), and `/me/teams/timeline` for a track's TAs, instructors and staff.
 
 - **It's kept** when both repos have the app and a team. GitHub's docs don't say which repo gets the event for two repos, so the platform reads it from either side
 - **An arrow is there** as long as both features are open. An issue that isn't a planned feature is in the sentences below the chart, and not in it
@@ -53,7 +53,8 @@ On GitHub, an issue has **Relationships → Mark as blocked by**. The timelines 
 ## A pull request in a weekly entry
 
 Next to their own entry, a fellow sees the pull requests they opened, reviewed or commented on that week, each one once, with whether it's a draft, open, merged or closed
-(`lib/homework/entry-activity.ts`). **Use** puts its link in a part. Only they see the list. Nobody counts or ranks what's in it, and a comment earns no badge.
+(`lib/homework/entry-activity.ts`). **Use** puts its link in a part. Reviews in the repo of a team that's
+[connected](teams.md#pull-requests-of-connected-teams) with theirs are in it too, for as long as the teams are connected. Comments there aren't. Only they see the list. Nobody counts or ranks what's in it, and a comment earns no badge.
 
 When a fellow links a pull request, whoever may accept that part reads one line about it: whether it's their own, whether it's merged, and whether it says that it
 closes an issue (`lib/github/pull-checks.ts`). For someone else's it says whether they reviewed it, and for a private repo that the reader may not be able to open it. It's something to look at. It blocks nothing, and the buttons are the same either way.

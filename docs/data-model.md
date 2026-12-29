@@ -43,7 +43,7 @@ erDiagram
   teams ||--o{ standup_notes : "writes down"
   users ||--o{ standup_notes : "is about"
   teams ||--o{ team_sprints : "plans"
-  shared_projects |o--o{ teams : "is built by"
+  shared_projects |o--o{ teams : "connects"
   teams ||--o{ team_partners : "is seen by"
   partner_cohorts ||--o{ team_partners : "has"
   teams |o--o{ router_keys : "owns"
@@ -140,7 +140,7 @@ erDiagram
 | `promotion_notes` | What whoever decides about a fellow's level wrote to them after a sprint. Protected, and deleted with the account. Not in an analytics view. |
 | `team_badges` | Something a team finished together in one week, by its id in `lib/team-badges/sets.ts`. See [teams.md](teams.md#team-badges). Not in an analytics view. |
 | `brainstorm_asks` | That a team got an answer in Brainstorm, and its tokens. What was said isn't saved, and neither is who asked ([brainstorm.md](brainstorm.md)). Not in an analytics view. |
-| `shared_projects` | A project that several teams of one semester build together ([teams.md](teams.md#shared-projects)): its name and a line about it. A team is in one at most (`teams.sharedId`). Not in an analytics view. |
+| `shared_projects` | Teams of one semester that staff connected, because they build one project or review each other's ([teams.md](teams.md#connected-teams)): a name and a line about it. A team is in one at most (`teams.sharedId`). Not in an analytics view. |
 | `team_partners` | Which EPL partners see which teams ([teams.md](teams.md#epl-partners-who-see-a-team)). Both sides have to be of one cohort. Not in an analytics view. |
 | `partner_cohorts` | Which EPL partners work with which cohorts. It decides whose names a partner sees, so only the Cohorts page writes it. See [cohorts.md](cohorts.md). |
 | `sections`, `section_members`, `class_sessions` | A class group of a semester and a track, who is in it and as what (fellow, TA, instructor), which fellows are on interview prep, and when it meets. See [homework.md](homework.md). |

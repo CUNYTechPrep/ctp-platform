@@ -6,7 +6,8 @@ fellows see their own on their dashboard. Why it works like this: [the record](a
 | Part | Where |
 | --- | --- |
 | Reading and changing teams | `lib/teams/service.ts` |
-| Projects that several teams build | `lib/teams/shared-projects.ts`, and what the browser may send in `lib/teams/shared.ts` |
+| Which teams are connected | `lib/teams/shared-projects.ts`, and what the browser may send in `lib/teams/shared.ts` |
+| What connected teams see of each other's pull requests | `lib/teams/linked-work.ts` |
 | What the browser may send | `lib/teams/teams.ts` |
 | Tables | `teams`, `shared_projects`, `team_members`, `team_partners`, `team_badges`, `router_keys.teamId`, `router_keys.environment` |
 
@@ -19,16 +20,30 @@ fellows see their own on their dashboard. Why it works like this: [the record](a
 - **History:** leaving sets `leftAt`, and coming back is a new row
 - **Dropped:** they stay in the list with a label for staff, and leave their teammates' dashboards. Undoing the drop brings them back
 
-## Shared projects
+## Connected teams
 
-Several teams of one semester can build one project. Staff connect them under **Shared projects** on the cohort's Teams page. The record: [teams can share a project](adr/2026-12-29-teams-share-a-project.md).
+Staff connect teams of one semester under **Connected teams** on the cohort's Teams page. There's one way to do it, for teams that build one project and for teams with projects of their own that
+review each other's. The code and the tables call it a shared project. The records: [teams can share a project](adr/2026-12-29-teams-share-a-project.md) and [connected teams review each other](adr/2026-12-29-linked-teams-review-each-other.md).
 
-- **One at most:** a team is in one shared project (`teams.sharedId`). Its teams can be of any section, and don't need to share a repo
+- **One at most:** a team is connected in one place (`teams.sharedId`). The teams can be of any section, and don't need to share a repo
 - **Who connects them:** the staff of the track. For teams of two tracks it takes someone who is staff of both. Instructors see it on the team's card
-- **What it turns on:** a team's page has the project's name and line, the names of the other teams, and a timeline of their features (`/me/team/timeline`): titles, when they're due, and whether they're done. A private repo's features stay with its team, unless the teams share the repo. Nothing else of a team is shared, and the timeline never says who does something. Read it with `sharedWith()`, and check there what a new page may show
-- **EPL partners:** all its teams have the same partners, or none has one. That's checked when teams are connected and when a team's partners change. If it stops being true some other way, nothing is shared, and the staff's page says so
-- **Stopping** works at once and deletes nothing. The project stays in the list without teams
+- **What it turns on:** a team's page has the name and line that staff gave, the other teams with their projects, their repos and [their open pull requests](#pull-requests-of-connected-teams), and a timeline of their features (`/me/team/timeline`): titles, when they're due, and whether they're done. A private repo's features stay with its team, unless the teams share the repo. Nothing else of a team is shared, and nothing there says who does something. Read it with `sharedWith()`, and check there what a new page may show
+- **EPL partners:** all the teams have the same partners, or none has one. That's checked when teams are connected and when a team's partners change. If it stops being true some other way, nothing is shared, and the staff's page says so
+- **Stopping** works at once and deletes nothing. The name stays in the list without teams
 - The audit log has `team.shared_created` and `team.shared_changed`
+
+### Pull requests of connected teams
+
+`loadLinkedTeams()` loads all connected teams of a page at once, from what the [GitHub app](github-app.md) told us.
+
+- **What's there:** each open pull request's title, a link, whether it's a draft and whether it has a review. Never who opened or reviewed it
+- **The order:** the ones without a review, then the ones with one, then drafts, with the oldest first. Ten at most, and a link to all on GitHub
+- **A private repo** stays with its team, unless the teams share it. The page says that it's private, and leaves the link out too
+- **Without the app** there's only the link to the repo. That's also so for teams with an EPL partner, because we keep nothing about a partner's repo
+- **In a repo that teams share,** a pull request is the team's whose label it has. Without labels on the team, all of them are there
+- **A review there counts like one in the own team** in the weekly entry: it's in the fellow's own list next to it, with **Use** (`linkedRepos()`, [github-app.md](github-app.md#a-pull-request-in-a-weekly-entry)).
+  It's not in role badges, team badges, the board or the number of reviews on a team's page
+- **After the sharing stops,** the pull requests and those reviews leave both lists at once, also for earlier weeks. A link that's in an entry already stays, with the line that they reviewed it
 
 ## Team badges
 
