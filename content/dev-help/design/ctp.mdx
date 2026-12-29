@@ -66,6 +66,17 @@ One button for everything that can change about a row, like a person or a key. U
 
 <Stories of="change-menu" />
 
+## List table
+
+For a table where each row is a person, or something else that opens. On a phone every row is a block, and a tap anywhere on it opens the row.
+
+- Give each cell its `place` on a phone: `first` for the name and how it stands, `line` and `more` for gray details, `end` for the button.
+- Put `opensRow` on the link of the row. Other links in the row get `relative z-10`.
+- A number needs a `label`, because the names of the columns can't be seen on a phone.
+- Put the columns in the order that the block reads.
+
+<Stories of="list-table" />
+
 ## Who sees it
 
 One line at the top of a page about somebody, that says who can open it. It has a lock on a private page, and an eye on one that other people see.
