@@ -278,6 +278,15 @@ function ToCallOn({ sheet, tap, wheel }: { sheet: ClassSheet; tap: Tap; wheel: b
 
 const count = (people: ClassPerson[], is: (person: ClassPerson) => boolean) => people.filter(is).length;
 
+let opened = false;
+/** Whether the browser just loaded this very page, so the server made it a moment ago. After a click inside the platform it can be an older copy. */
+function isFresh() {
+  const first = !opened;
+  opened = true;
+  const [loaded] = performance.getEntriesByType("navigation");
+  return first && loaded?.name.split("#")[0] === location.href.split("#")[0];
+}
+
 type ClassViewProps = {
   sheet: ClassSheet;
   /** Where the live part comes from. Without one there's no live part. */
@@ -364,8 +373,8 @@ export function ClassView({ sheet: first, meeting, save = (change) => sendChange
         router.refresh();
       });
     };
-    load();
-    // A page that just opened is shown too, and that one asked already.
+    if (!isFresh()) load();
+    // A page that just opened is shown too, and it has the newest marks already.
     const back = (event: PageTransitionEvent) => event.persisted && load();
     document.addEventListener("visibilitychange", load);
     window.addEventListener("pageshow", back);
