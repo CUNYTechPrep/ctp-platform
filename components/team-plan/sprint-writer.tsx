@@ -139,7 +139,7 @@ export function CloseSprint({ before }: { before: string[] }) {
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Close Sprint {sprint}?</DialogTitle>
-            <DialogDescription>Its plan and retro can&apos;t change after that. Only CTP staff can open it again.</DialogDescription>
+            <DialogDescription>Its plan, retro and standup notes can&apos;t change after that. Only CTP staff can open it again.</DialogDescription>
           </DialogHeader>
           {before.length > 0 && <ul className="list-disc pl-5">{before.map((one) => <li key={one}>{one}</li>)}</ul>}
           <DialogFooter className="gap-2">
@@ -165,7 +165,7 @@ export function ReopenSprint({ teamId, sprint }: { teamId: string; sprint: numbe
   return (
     <div className="grid gap-1.5">
       <Button type="button" variant="outline" size="sm" className="w-fit" disabled={busy} onClick={() => void reopen()}>Open Sprint {sprint} again</Button>
-      <p className="text-sm text-muted-foreground">Then the team can change its retro and close it again. The audit log keeps who did this.</p>
+      <p className="text-sm text-muted-foreground">Then the team can change its retro and standup notes, and close it again. The audit log keeps who did this.</p>
     </div>
   );
 }

@@ -20,7 +20,7 @@ const owls: TeamSprintPage = {
   work: { url: URL, features: [feature(4, "Search by name", 5, { done: true }), feature(5, "Sign-in errors", 5), feature(6, "Subway directions", 6, { nobody: true })], carried: [feature(3, "Quiet hours filter", 4)], noWeek: [feature(8, "Photos of a room", 0)], unseen: false },
   closed: null, open: { plan: true, retro: false }, before: [],
 };
-const ending: TeamSprintPage = { ...owls, open: { plan: false, retro: true }, is: "over", work: { ...owls.work!, carried: [], noWeek: [] }, before: beforeClosing({ left: 2, retro: false, next: { sprint: 3, goal: false, tpm: false } }) };
+const ending: TeamSprintPage = { ...owls, open: { plan: false, retro: true }, is: "over", work: { ...owls.work!, carried: [], noWeek: [] }, before: beforeClosing({ left: 2, unwritten: [6], retro: false, next: { sprint: 3, goal: false, tpm: false } }) };
 const closed: TeamSprintPage = { ...ending, retro: { text: { wentWell: "Pairing on search.", change: "Reviews waited too long.", tryNext: "Ask for a review in standup." }, at: AT, by: "Ana Lima" }, closed: { at: new Date(AT), by: "Ana Lima", features: { all: 3, done: 1, left: [5, 6] } }, open: { plan: false, retro: false } };
 const post = createFetchStub(() => jsonResponse({ ok: true }));
 const late = createFetchStub(() => jsonResponse({ error: "conflict", message: "Someone else changed this since you opened the page. It shows the latest now." }, 409));

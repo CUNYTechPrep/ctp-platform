@@ -1,5 +1,5 @@
 // A sprint of a team: what it plans, what it says looking back, and closing it. The TPM leads, and it's about the team and never about a person.
-// Closing only stops changes to what's written here. A sprint that nobody closed ends all the same. Pure, for the page and the routes.
+// Closing only stops changes to what's written here and to the sprint's standup notes. A sprint that nobody closed ends all the same. Pure, for the page and the routes.
 
 import { z } from "zod";
 
@@ -7,6 +7,7 @@ import type { RepoWork } from "../team-badges/milestones";
 import type { PlanFeature } from "./plan";
 
 export const MAX_SPRINT_TEXT = 500;
+export const SPRINT_CLOSED = "This sprint is closed. CTP staff can open it again.";
 export const SPRINT_PARTS = {
   plan: [
     { id: "goal", name: "Goal", hint: "What works at the end that doesn't work now?" },
@@ -53,11 +54,12 @@ export function sprintWork({ url, plans, features }: RepoWork, weeks: readonly n
   };
 }
 
-/** What to look at before a sprint is closed. None of it has to be done first. */
-export function beforeClosing({ left, retro, next }: { left: number; retro: boolean; next: { sprint: number; goal: boolean; tpm: boolean } | null }): string[] {
+/** What to look at before a sprint is closed. None of it has to be done first. `unwritten` has the weeks where someone has no standup note. */
+export function beforeClosing({ left, retro, unwritten, next }: { left: number; retro: boolean; unwritten: number[]; next: { sprint: number; goal: boolean; tpm: boolean } | null }): string[] {
   return [
     ...(left > 0 ? [`${left === 1 ? "1 feature isn't" : `${left} features aren't`} done. Move ${left === 1 ? "it" : "each"} to a later week on GitHub, or close it there.`] : []),
     ...(retro ? [] : ["The retro is empty, and you can't write it once the sprint is closed."]),
+    ...unwritten.map((week) => `Someone has no standup note for Week ${week}, and nobody can write one once the sprint is closed.`),
     ...(next && !next.tpm ? [`Nobody is TPM of Sprint ${next.sprint} yet.`] : []),
     ...(next && !next.goal ? [`Sprint ${next.sprint} has no goal yet.`] : []),
   ];

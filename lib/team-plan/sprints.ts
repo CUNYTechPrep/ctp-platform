@@ -9,12 +9,13 @@ import { notDroppedFrom } from "../cohorts/dropped";
 import { can, fellowsOf, type Who } from "../permissions";
 import { NO_NAME } from "../profiles/name";
 import { SEMESTER_NAME, semesterName } from "../semesters";
+import { openWeeks } from "../standup/service";
 import { onTeam, type Place } from "../team-badges/access";
 import { classesOf } from "../team-badges/classes";
 import { countsFrom, loadRepoWork } from "../team-badges/milestones";
 import { sprintsNow } from "../team-badges/roles";
 import { TEAM_BADGES } from "../team-badges/sets";
-import { beforeClosing, sprintWork, type SprintTextChange, type SprintWork, type Written } from "./sprint";
+import { beforeClosing, SPRINT_CLOSED, sprintWork, type SprintTextChange, type SprintWork, type Written } from "./sprint";
 
 type When = Awaited<ReturnType<typeof sprintsNow>>[number];
 export type SprintClosed = { at: Date; by: string | null; /** Null without the GitHub app. */ features: { all: number; done: number; left: number[] } | null };
@@ -73,6 +74,9 @@ async function toPage(db: Db, team: Team, asked: number | null, userId: string |
   const row = rowOf(one.sprint);
   const repo = (await loadRepoWork(db, [team], countsFrom(team.semester, classes))).get(team.id);
   const work = repo ? sprintWork(repo, one.weeks) : null;
+  const open = openNow(all, one, isClosed(one.sprint), now);
+  const stoodUp = open.retro ? openWeeks(classes, now).filter((week) => one.weeks.includes(week)).reverse() : [];
+  const notes = stoodUp.length > 0 ? await db.standupNote.findMany({ where: { teamId: team.id, week: { in: stoodUp } }, select: { userId: true, week: true } }) : [];
   const { roles, standupBy } = TEAM_BADGES[team.track]!;
   // Someone who left the team doesn't have the role anymore.
   const holder = (sprint: number, role: string) => team.roles.find((pick) => pick.sprint === sprint && pick.role === role && members.some((member) => member.userId === pick.userId));
@@ -94,8 +98,8 @@ async function toPage(db: Db, team: Team, asked: number | null, userId: string |
     // What's carried over is for a plan that can still change.
     work: work && one.is === "over" ? { ...work, carried: [], noWeek: [] } : work,
     closed: row?.closedAt ? { at: row.closedAt, by: nameOf(row.closedBy), features: row.featuresAll === null ? null : { all: row.featuresAll, done: row.featuresDone ?? 0, left: row.featuresLeft } } : null,
-    open: openNow(all, one, isClosed(one.sprint), now),
-    before: beforeClosing({ left: work?.features.filter(({ done }) => !done).length ?? 0, retro: Boolean(row?.retroAt), next: after ? { sprint: after.sprint, goal: Boolean(rowOf(after.sprint)?.goal), tpm: holder(after.sprint, standupBy) !== undefined } : null }),
+    open,
+    before: beforeClosing({ left: work?.features.filter(({ done }) => !done).length ?? 0, retro: Boolean(row?.retroAt), unwritten: stoodUp.filter((week) => members.some(({ userId }) => !notes.some((note) => note.week === week && note.userId === userId))), next: after ? { sprint: after.sprint, goal: Boolean(rowOf(after.sprint)?.goal), tpm: holder(after.sprint, standupBy) !== undefined } : null }),
   };
 }
 
@@ -114,7 +118,7 @@ export async function loadSprintToRead(db: Db, places: readonly Place[], who: Wh
 
 export type SprintResult = { ok: true } | { ok: false; status: 403 | 404 | 409; message: string };
 const no = (status: 403 | 404 | 409, message: string) => ({ ok: false, status, message }) as const;
-const CLOSED = no(409, "This sprint is closed. CTP staff can open it again.");
+const CLOSED = no(409, SPRINT_CLOSED);
 
 type Asked = { actorId: string; teamId: string; sprint: number; standIn: boolean };
 /** Checks that someone may write for this sprint now, and does it while nobody else can. */
@@ -157,7 +161,7 @@ export function saveSprintText(db: Db, change: SprintTextChange & { actorId: str
 
 const audited = ({ id, name, cohortId, track, semester }: Pick<Team, "id" | "name" | "track" | "cohortId" | "semester">, sprint: number) => ({ teamId: id, team: name, cohortId, term: semester.term, track, sprint });
 
-/** Closes a sprint, and keeps how much of it was done. What's written about it can't change after that. */
+/** Closes a sprint, and keeps how much of it was done. What's written about it can't change after that, and neither can its standup notes (saveStandup). */
 export function closeSprint(db: Db, asked: Asked, now = new Date()): Promise<SprintResult> {
   const { teamId, sprint, actorId } = asked;
   return asTeam(db, asked, now, async (tx, { team, open, work }) => {

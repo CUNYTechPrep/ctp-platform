@@ -11,7 +11,7 @@ function Person({ team, week, person, writes, standIn }: { team: TeamStandup; we
   const { member, name, you, note, own } = person;
   const [asked, setAsked] = useState(false);
   // Your own box is open when nothing is there yet, or when you want to say it differently.
-  const open = you ? own !== null || note === null || asked : writes;
+  const open = team.locked ? false : you ? own !== null || note === null || asked : writes;
   const saved = you ? own : note;
   return (
     <li className="grid gap-3 py-5 first:pt-0 last:pb-0">
@@ -22,7 +22,7 @@ function Person({ team, week, person, writes, standIn }: { team: TeamStandup; we
       {/* What's in the boxes isn't repeated above them. */}
       {(!open || (you ? note : own)) && <StandupToRead standup={{ note: open && !you ? null : note, own: open && you ? null : own }} name={name} />}
       {open && <WriteStandup key={saved?.at ?? "new"} teamId={team.id} week={week} member={member} about={you ? "you" : name} saved={saved} standIn={standIn} />}
-      {you && !open && (
+      {you && !open && !team.locked && (
         <Button type="button" variant="outline" size="sm" className="w-fit" onClick={() => setAsked(true)}>
           Write your own version
         </Button>
@@ -40,7 +40,8 @@ export function TeamNotes({ team, week }: { team: TeamStandup; week: number }) {
   const others = people.some(({ you }) => !you);
   return (
     <>
-      {others && (
+      {team.locked && <p>This sprint is closed, so its notes can&apos;t change. CTP staff can open it again.</p>}
+      {others && !team.locked && (
         <div className="grid gap-2">
           <p>
             {tpm === null ? "Nobody is TPM this sprint, so anyone on the team can write these." : tpm.you ? "You're the TPM this sprint, so you write these." : standIn ? `You're writing for ${tpm.name}. Your name is next to what you write.` : `${tpm.name} is the TPM this sprint and writes these.`}{" "}
