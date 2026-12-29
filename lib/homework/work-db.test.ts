@@ -754,6 +754,13 @@ describe("asking to be excused", () => {
     expect(await request()).toMatchObject({ status: "APPROVED", reason: REASON });
   });
 
+  it("can't be taken back once it's declined, and the answer stays", async () => {
+    await ask("cy", "library-hold");
+    expect(await answer("ta", false)).toBe("answered");
+    expect(await takeBackExcuse(db, { userId: people.cy!.id, itemId: await itemId("library-hold") })).toBe("declined");
+    expect(await request()).toMatchObject({ status: "DECLINED", reason: REASON });
+  });
+
   it("never counts excused work as late, also when they turn it in anyway", async () => {
     const lateFor = async (slug: string, approve: boolean) => {
       await db.excuseRequest.deleteMany({ where: { item: { cohortId } } });
