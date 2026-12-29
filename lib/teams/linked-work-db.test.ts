@@ -144,7 +144,7 @@ it("puts a review for a connected team next to the reviewer's own entry, also in
   expect(await gitHub("owls")).toMatchObject({ created: [{ title: "owls: Our own" }], reviewed: [], commented: [] });
   await connect(["owls", "larks"]);
   const link = `${address("larks")}/pull/2`;
-  expect(await gitHub("owls")).toEqual({ created: [expect.objectContaining({ title: "owls: Our own" })], reviewed: [{ link, title: "larks: Has a review", state: "open", isPrivate: true }], commented: [] });
+  expect(await gitHub("owls")).toEqual({ created: [expect.objectContaining({ title: "owls: Our own" })], reviewed: [{ link, number: 2, title: "larks: Has a review", state: "open", isPrivate: true }], commented: [] });
   // The other team doesn't get to see who reviewed what.
   expect((await gitHub("larks"))!.reviewed).toEqual([]);
   // It isn't in the counts of their own team's page.

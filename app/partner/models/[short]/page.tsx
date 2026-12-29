@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
 import { BackendView, NotNow } from "../models-view";
-import { openModels } from "../open-models";
+import { openModels, openMonths } from "../open-models";
 
 export const metadata: Metadata = { title: "Your models | CTP Engineering Platform" };
 
@@ -15,5 +15,5 @@ export default async function BackendPage({ params }: { params: Promise<{ short:
   if (page.state !== "ok") return <NotNow state={page.state} />;
   const backend = page.backends.find((one) => one.short === short);
   if (!backend) notFound();
-  return <BackendView backend={backend} ready={page.ready} />;
+  return <BackendView backend={backend} ready={page.ready} months={await openMonths(backend.short)} />;
 }

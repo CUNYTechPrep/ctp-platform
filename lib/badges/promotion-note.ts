@@ -6,9 +6,8 @@ import { z } from "zod";
 import { DIMENSIONS, type Dimension } from "../homework/entry";
 import { weeksInWords } from "../team-badges/board";
 import { levelLabel } from "./badges";
-import type { EntryFeedback } from "./evidence";
 import type { SprintOver } from "./ready";
-import type { TowardNext } from "./toward";
+import { unreadParts, type ToRead, type TowardNext } from "./toward";
 
 export const MAX_PROMOTION_NOTE = 2000;
 
@@ -29,19 +28,22 @@ export type PromotionNoteChange = z.infer<typeof promotionNoteSchema>;
 
 const list = (parts: readonly Dimension[]) => new Intl.ListFormat("en").format(parts.map((part) => DIMENSIONS.find(({ id }) => id === part)!.name));
 
-export function draftNote({ toward, levelAt, last, entries }: { toward: TowardNext; levelAt: Date | null; last: SprintOver; entries: readonly { week: number; feedback: EntryFeedback }[] }): string {
-  const { level, next, parts, waits } = toward;
+/** `last` is the sprint whose demo came last. It never says that something is missing while a part waits for feedback, because that part may show it. */
+export function draftNote({ toward, levelAt, last, entries }: { toward: TowardNext; levelAt: Date | null; last: SprintOver; entries: readonly ToRead[] }): string {
+  const { level, next, parts, waits, noLevel } = toward;
+  // One that was accepted without a level may show it too.
+  const allRead = unreadParts(entries).length === 0 && noLevel.length === 0;
   const moved = levelAt !== null && levelAt >= last.demo;
   const [has, needs] = [parts.filter(({ week }) => week !== null), parts.filter(({ week }) => week === null)].map((some) => some.map(({ id }) => id)) as [Dimension[], Dimension[]];
   const newest = [...entries].filter(({ week }) => week <= last.weeks.at(-1)!).sort((a, b) => b.week - a.week);
-  const notes = needs.flatMap((part) => {
+  const notes = (allRead ? needs : []).flatMap((part) => {
     const note = newest.map(({ feedback }) => feedback[part].feedback?.note).find(Boolean);
     return note ? [`${list([part])}: ${note}`] : [];
   });
   return [
     moved ? `You moved up to ${levelLabel(level)} after ${weeksInWords(last.weeks)}.` : `You're at ${levelLabel(level)} after ${weeksInWords(last.weeks)}.`,
-    ...(next === null ? [] : [has.length > 0 && `Already there for ${levelLabel(next)}: ${list(has)}.`, needs.length > 0 && `Still needed for ${levelLabel(next)}: ${list(needs)}.`]),
-    waits && next && `Show ${levelLabel(level)} again in your next entry first. Then ${levelLabel(next)} is open again.`,
+    ...(next === null ? [] : [has.length > 0 && `Already there for ${levelLabel(next)}: ${list(has)}.`, allRead && needs.length > 0 && `Still needed for ${levelLabel(next)}: ${list(needs)}.`]),
+    allRead && waits && next && `Show ${levelLabel(level)} again in your next entry first. Then ${levelLabel(next)} is open again.`,
     notes.length > 0 && next !== null && notes.join("\n"),
   ]
     .filter(Boolean)

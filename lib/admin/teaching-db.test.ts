@@ -236,7 +236,7 @@ it("leaves an instructor their sections and their own keys when they leave staff
   });
   const readUse = async (): Promise<CodeUse> => ({ state: "ok", listed: [`${RUN}-both`], keys: [{ id: `${RUN}-both`, name: "Laptop", used: 0, limit: 5, can }], models: [] });
   const admin = { url: "https://router.example/admin/keys", token: "made-up-token" };
-  const takeOff = (seen: string | null) => takeOffStaff(db, { router: admin, scopes: admin, readUse, now: new Date() }, { actorId: ids.admin!, userId: ids.both!, from: ["STAFF", "INSTRUCTOR"], to: ["INSTRUCTOR"], seen }, router);
+  const takeOff = (seen: string | null) => takeOffStaff(db, { router: admin, scopes: admin, backends: null, readUse, now: new Date() }, { actorId: ids.admin!, userId: ids.both!, from: ["STAFF", "INSTRUCTOR"], to: ["INSTRUCTOR"], seen }, router);
   const asked = await takeOff(null);
   if (!asked.ok || asked.saved) throw new Error("nothing was asked");
   expect(asked.leaves).toMatchObject({ sections: [], keys: 0, stays: { sections: [expect.stringContaining("Friday")], keys: 1 } });
@@ -257,7 +257,7 @@ it("waits for the first key of an instructor who leaves staff", async () => {
   await db.sectionMember.create({ data: { sectionId, githubLogin: login("keyless"), userId: ids.keyless!, role: "INSTRUCTOR" } });
   // Without a key there's nothing to ask the router.
   const never = vi.fn<typeof fetch>(async () => new Response("{}", { status: 500 }));
-  const takeOff = (seen: string | null) => takeOffStaff(db, { router: null, scopes: null, readUse: async () => ({ state: "unavailable" }), now: new Date() }, { actorId: ids.admin!, userId: ids.keyless!, from: ["STAFF", "INSTRUCTOR"], to: ["INSTRUCTOR"], seen }, never);
+  const takeOff = (seen: string | null) => takeOffStaff(db, { router: null, scopes: null, backends: null, readUse: async () => ({ state: "unavailable" }), now: new Date() }, { actorId: ids.admin!, userId: ids.keyless!, from: ["STAFF", "INSTRUCTOR"], to: ["INSTRUCTOR"], seen }, never);
   const asked = await takeOff(null);
   if (!asked.ok || asked.saved) throw new Error("nothing was asked");
   // Someone else on staff pressed Create key a moment ago, and the router didn't answer yet.

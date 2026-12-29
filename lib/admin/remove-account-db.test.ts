@@ -62,7 +62,7 @@ const giveKeys = async (name: string, ...keys: string[]) => {
   for (const key of keys) await db.routerKey.create({ data: { routerId: `${RUN}-${key}`, kind: "CODE", userId: ids[name]! } });
 };
 const remove = (name: string, { fetcher = works(), actor = "staff", pictures = memoryAvatarStore() as AvatarStore | null, using = router as typeof router | null } = {}) =>
-  removeAccount(db, { router: using, pictures, now: new Date() }, { actorId: ids[actor]!, userId: ids[name]! }, fetcher);
+  removeAccount(db, { router: using, backends: null, pictures, now: new Date() }, { actorId: ids[actor]!, userId: ids[name]! }, fetcher);
 const statusOf = async (name: string) => (await db.user.findUniqueOrThrow({ where: { id: ids[name]! } })).status;
 const viewer = async (name: string) => loadHomeworkViewer(db, { id: ids[name]!, githubLogin: login(name) }, NOW);
 
@@ -181,7 +181,7 @@ describe("who can remove whom", () => {
     await db.user.update({ where: { id: ids["was-staff"]! }, data: { status: "SUSPENDED" } });
     for (const actor of ["a-ta", "was-staff"]) expect(await remove("target", { actor })).toMatchObject({ ok: false, status: 403 });
     expect(await remove("staff")).toMatchObject({ ok: false, status: 409, message: expect.stringContaining("your own account") });
-    expect(await removeAccount(db, { router, pictures: null, now: NOW }, { actorId: ids.staff!, userId: "nobody" })).toMatchObject({ ok: false, status: 404 });
+    expect(await removeAccount(db, { router, backends: null, pictures: null, now: NOW }, { actorId: ids.staff!, userId: "nobody" })).toMatchObject({ ok: false, status: 404 });
     expect([await statusOf("target"), await statusOf("staff")]).toEqual(["ACTIVE", "ACTIVE"]);
   });
 
@@ -230,6 +230,7 @@ describe("a closed account", () => {
     const team = await db.team.create({ data: { ...inSemester(cohortId), track: "WEB_DEV", name: `Owls ${RUN}` } });
     for (const [about, own] of [[ana, false], [ana, true], [ids.ben!, false]] as const) await db.standupNote.create({ data: { teamId: team.id, userId: about, week: 1, own, did: "The map", writtenById: ana, writtenAt: NOW } });
     await db.teamNote.create({ data: { teamId: team.id, week: 1, authorId: ana, followedUpById: ana, worry: 2, text: "Good start", writtenAt: NOW } });
+    await db.teamSprint.create({ data: { teamId: team.id, sprint: 1, goal: "The map", plannedById: ana, plannedAt: NOW, wentWell: "Reviews", retroById: ana, retroAt: NOW, closedById: ana, closedAt: NOW } });
     await giveKeys("ana", "a1");
     await db.session.create({ data: { userId: ana, token: randomUUID(), expiresAt: new Date(Date.now() + 86_400_000) } });
     await db.account.create({ data: { userId: ana, providerId: "github", accountId: RUN, accessToken: "made-up" } });
@@ -276,6 +277,7 @@ describe("a closed account", () => {
     expect(await db.teamNote.findMany({ where: { team: { cohortId } }, select: { text: true, authorId: true, followedUpById: true } })).toEqual([{ text: "Good start", authorId: null, followedUpById: null }]);
   });
   it("has no standup notes, and isn't named under the ones they wrote for a teammate", async () => {
+    expect(await db.teamSprint.findMany({ where: { team: { cohortId } }, select: { goal: true, wentWell: true, plannedById: true, retroById: true, closedById: true } })).toEqual([{ goal: "The map", wentWell: "Reviews", plannedById: null, retroById: null, closedById: null }]);
     expect(await db.standupNote.findMany({ where: { team: { cohortId } }, select: { userId: true, did: true, writtenById: true } })).toEqual([{ userId: ids.ben, did: "The map", writtenById: null }]);
   });
 

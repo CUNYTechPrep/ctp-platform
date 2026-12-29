@@ -6,7 +6,7 @@ import { StandupToRead } from "@/components/standup/standup-to-read";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { BOXES, MAX_STANDUP, NO_STANDUP, type StandupNote, type StandupText } from "@/lib/standup/notes";
+import { BOXES, isEmptyStandup, MAX_STANDUP, NO_STANDUP, wroteInWords, type StandupNote, type StandupText } from "@/lib/standup/notes";
 
 /** What someone typed about one person, and when the note was written that it started from. */
 export type StandupDraft = { text: StandupText; seen: string | null; problem?: string; /** It's saved, and the page doesn't have it yet. */ saved?: true };
@@ -20,6 +20,7 @@ type WriteStandupProps = { /** For whoever can't see whose boxes these are: a na
 export function WriteStandup({ about, saved, draft, disabled, onChange }: WriteStandupProps) {
   const id = useId();
   const text = draft?.text ?? textOf(saved);
+  const goes = saved !== null && draft !== null && !draft.saved && isEmptyStandup(text);
   const newer = draft !== null && draft.seen !== (saved?.at ?? null);
   return (
     <div role="group" aria-label={`Standup note about ${about}`} className="grid gap-3">
@@ -42,9 +43,9 @@ export function WriteStandup({ about, saved, draft, disabled, onChange }: WriteS
       {newer ? (
         <div className="grid gap-2 rounded-md border border-border bg-muted p-3">
           <p role="alert" className="text-sm font-medium">
-            {saved ? `${saved.by ?? "Someone"} changed this note while you were typing. It says now:` : "Someone took this note away while you were typing."}
+            {about === "you" ? `You changed this in another tab or on another device.${saved ? " It says now:" : ""}` : saved ? `${saved.by ?? "Someone"} changed this note while you were typing. It says now:` : "Someone took this note away while you were typing."}
           </p>
-          {saved && <StandupToRead standup={{ note: saved, own: null }} name={about} />}
+          {saved && <StandupToRead standup={{ note: saved, own: null }} name={about === "you" ? null : about} />}
           <div className="flex flex-wrap gap-2">
             <Button type="button" size="sm" variant="outline" disabled={disabled} onClick={() => onChange({ text, seen: saved?.at ?? null })}>
               Keep what I typed<span className="sr-only"> about {about}</span>
@@ -55,8 +56,10 @@ export function WriteStandup({ about, saved, draft, disabled, onChange }: WriteS
             </Button>
           </div>
         </div>
+      ) : goes ? (
+        <p className="text-sm">Saving empty boxes takes the note away. You can undo that right after.</p>
       ) : (
-        saved?.by && <p className="text-sm text-muted-foreground">{saved.by} wrote this</p>
+        saved?.by && <p className="text-sm text-muted-foreground">{wroteInWords(saved.by, saved.at)}</p>
       )}
     </div>
   );
