@@ -5,6 +5,7 @@ import type { Db } from "../auth/store";
 import { isGoingOn } from "../going-on";
 import { PLACE_TRACKS, trackGroups, tracksOf } from "../semesters";
 import { managesFellow, managesTeams, type Manager } from "../admin/managers";
+import { TRACK_LABELS } from "../permissions";
 import { hasRole, rolesOf } from "../roles";
 import { badgesFrom, isOnLadder, levelLabel, LEVELS, ROLE_BADGES, type BadgeChange } from "./badges";
 import { writeAudit } from "../admin/write-audit";
@@ -23,7 +24,6 @@ import { showsNext, towardNext } from "./toward";
 import { checkIns } from "./check-in";
 import { draftNote, type NoteToWrite, type PromotionNote } from "./promotion-note";
 import { loadNotes } from "./promotion-notes";
-import { sprintsOver } from "./ready";
 import { toWeekCounts, type WeekCount } from "./weeks";
 
 export const BADGES_PAGE_SIZE = 50;
@@ -168,7 +168,9 @@ export async function loadBadgeHolder(db: Db, userId: string, asking: Asking): P
   const standings = await loadStandings(db, manager, now, asking.filters?.ready);
   const person = toHolder(row, manager, standings, now);
   if (!person.mine) return null;
-  const place = standings.of.get(userId)?.place;
+  const standing = standings.of.get(userId);
+  const place = standing?.place;
+  const over = standing?.over ?? [];
   const [semesters, homework, list, classes, notes, standups] = await Promise.all([
     loadEntrySemesters(db, manager, person, now),
     place ? loadWeeks(db, place, userId, now) : [],
@@ -186,14 +188,14 @@ export async function loadBadgeHolder(db: Db, userId: string, asking: Asking): P
   };
   const here = semesters.filter(({ semesterId }) => semesterId === place?.semesterId);
   const weeks = toWeekCounts(homework, here.flatMap(({ thanks }) => thanks), now);
-  const entries = here.flatMap((semester) => semester.entries);
+  // What counts for a level is from the track they're on now, as in the list.
+  const entries = here.filter(({ track }) => place && track === TRACK_LABELS[place.track]).flatMap((semester) => semester.entries);
   const levelAt = row.badges.find(({ kind }) => kind === "LEVEL")?.levelAt ?? null;
-  const over = place ? sprintsOver(place.track, classes, now) : [];
   const toward = place && TEAM_BADGES[place.track] ? towardNext({ level: person.badges.level, levelAt, entries, weeks, over }) : null;
   const last = over.at(-1);
   const sprints = place && TEAM_BADGES[place.track]?.sprints;
   const write = place && sprints && toward && last ? { semesterId: place.semesterId, sprint: sprintOf(sprints, last.weeks[0]!), weeks: last.weeks, draft: draftNote({ toward, levelAt, last, entries }) } : null;
   const teaches = manager.teaches.some((taught) => taught.semesterId === place?.semesterId && taught.track === place?.track);
   const checks = teaches ? checkIns({ toward, over, entries: entries.map(({ week, claims }) => ({ week, noOne: claims.kudos.noOne })) }) : [];
-  return { ...person, toward, checkIns: checks, notes, write, standups, weeks, classes: toWeekClasses(classes, now), gave: place ? kudosBySprint(place.track, weeks, entries, now) : [], semesters, previous: neighbour(at - 1), next: neighbour(at + 1) };
+  return { ...person, toward, checkIns: checks, notes, write, standups, weeks, classes: toWeekClasses(classes, now), gave: place ? kudosBySprint(place.track, weeks, here.flatMap((semester) => semester.entries), now) : [], semesters, previous: neighbour(at - 1), next: neighbour(at + 1) };
 }
