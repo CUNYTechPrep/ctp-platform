@@ -11,6 +11,9 @@ import { fileURLToPath } from "node:url";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { staffCanSignIn } from "../auth/store";
+import { createNodeClient } from "../db-node";
+
 const DATABASE_URL = process.env.DATABASE_URL;
 if (!DATABASE_URL) throw new Error("DATABASE_URL is required for the seed tests (see .env)");
 
@@ -66,6 +69,18 @@ describe("the seed on staging", () => {
     expectOk(checked, false);
     expect(checked.said).toContain("made-up people");
   }, 2 * MINUTE);
+
+  it("leaves the first Admin a way in, and invites no GitHub account by itself", async () => {
+    const db = createNodeClient(url.href);
+    try {
+      // The list for the first Admin ends with the first person on staff who has a GitHub account (lib/auth/store.ts).
+      expect(await db.user.count({ where: { role: "STAFF" } })).toBeGreaterThan(0);
+      expect(await staffCanSignIn(db)).toBe(false);
+      expect(await db.invitation.count({ where: { OR: [{ githubLogin: { not: null } }, { githubId: { not: null } }] } })).toBe(0);
+    } finally {
+      await db.$disconnect();
+    }
+  }, MINUTE);
 
   it("runs again after somebody signed in, and leaves their place and work alone", async () => {
     await signIn("a-tester", "1 second");

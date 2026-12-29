@@ -65,7 +65,7 @@ them on `/partner/teams`.
 
 - **What they see:** the team's name, its semester, its project with its links, and the names of who's on it now, with the picture and a link to the profile only when `visibleProfilesWhere()` lets them open it. `teamsOfPartner()` picks those fields, and nothing else leaves the server
 - **What they don't:** homework, AI use, emails, private profiles, keys, or who was on it before. Someone with a private profile is only a name
-- **What stays the same:** who owns a backend, who owns a key, and the rounded spending on `/partner`
+- **What stays the same:** who owns a backend, who owns a key, and the total on `/partner`
 - **When it holds:** every request checks the role, the open account, the place in the cohort, and that the cohort isn't over
 - **When it ends:** with the place in the cohort, which ends with the role or the account. The database deletes the link then, so it doesn't come back with the place
 - Fellows see the partner's name with their team, and what the partner sees
@@ -86,7 +86,7 @@ for one of its project's sites, `STAGING` or `PRODUCTION` (`router_keys.environm
 - **Who changes it:** the staff of the team's track, also after the semester. A team can only add one and turn one off. The audit log has `router_key.given`, `router_key.taken_off` and `router_key.environment_set`, about the team
 - **What the team sees** on the dashboard, for as long as they're on it: which site it's for, what it used of each limit this month, the last day, and whether it's stopped. Keys that are off are only on `/me/keys`.
   `teamsOf()` never returns the key, its id, its name in the router or a teammate's own keys
-- **On a partner's account:** the partner sees the team's name, and only when the team is of one of their cohorts. Staff can't put another team's key on it. A team isn't one of the
-  five fellows it takes to show how much is used. The team's card says that a partner owns the backend, for the team and for staff
+- **On a partner's account:** the partner sees the team's name, and only when the team is of one of their cohorts. Staff can't put another team's key on it. What the team uses is
+  in the total that the partner sees, and not on its own. The team's card says that a partner owns the backend, for the team and for staff
 
 Weekly roles and matching people into teams aren't here. The public page has no pictures of the project and no badges yet.

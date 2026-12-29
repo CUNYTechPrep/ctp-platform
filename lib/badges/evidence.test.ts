@@ -2,16 +2,18 @@ import { expect, it } from "vitest";
 
 import { NO_CLAIMS } from "../homework/entry";
 import { feedbackSchema, kudosBySprint } from "./evidence";
-import { feedbackOn, wordsOf } from "./feedback";
+import { feedbackOn, forTheFellow, wordsOf } from "./feedback";
 import type { CellState, WeekCount } from "./weeks";
 
 const claims = { ...NO_CLAIMS, execution: { text: "I shipped it.", link: "https://example.com/pulls/1" } };
 
 it("accepts only the words that were read", () => {
-  const row = { part: "execution", accepted: true, note: "Strong", words: wordsOf(claims, "execution"), at: new Date("2027-02-20T15:00:00Z") };
-  expect(feedbackOn(claims, [row]).execution.feedback).toEqual({ accepted: true, note: "Strong", at: "2027-02-20T15:00:00.000Z", changed: false });
+  const row = { part: "execution", accepted: true, level: 3, note: "Strong", words: wordsOf(claims, "execution"), at: new Date("2027-02-20T15:00:00Z") };
+  expect(feedbackOn(claims, [row]).execution.feedback).toEqual({ accepted: true, level: 3, note: "Strong", at: "2027-02-20T15:00:00.000Z", changed: false });
   expect(feedbackOn(claims, [row]).agents.feedback).toBeNull();
-  for (const execution of [{ ...claims.execution, text: "I didn't." }, { ...claims.execution, link: "https://example.com/pulls/2" }]) expect(feedbackOn({ ...claims, execution }, [row]).execution.feedback).toMatchObject({ accepted: false, changed: true });
+  // The fellow sees that it's accepted, and not as what.
+  expect(forTheFellow(feedbackOn(claims, [row])).execution.feedback).toMatchObject({ accepted: true, level: null, note: "Strong" });
+  for (const execution of [{ ...claims.execution, text: "I didn't." }, { ...claims.execution, link: "https://example.com/pulls/2" }]) expect(feedbackOn({ ...claims, execution }, [row]).execution.feedback).toMatchObject({ accepted: false, level: null, changed: true });
 });
 
 it("counts picked turns as words", () => {
@@ -22,6 +24,7 @@ it("counts picked turns as words", () => {
 it("takes only parts of an entry", () => {
   const change = { submissionId: "a", part: "ownership", accepted: true, seen: { words: "w", at: null } };
   expect(feedbackSchema.safeParse(change).success).toBe(true);
+  expect(feedbackSchema.safeParse({ ...change, level: 5 }).success).toBe(false);
   expect(feedbackSchema.safeParse({ ...change, part: "kudos" }).success).toBe(false);
 });
 
