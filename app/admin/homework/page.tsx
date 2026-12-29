@@ -5,11 +5,13 @@ import { notFound } from "next/navigation";
 
 import { EmptyState } from "@/components/ctp/empty-state";
 import { PageHeader } from "@/components/ctp/page-header";
+import { ResyncButton } from "@/components/homework/resync-button";
 import { ScheduleTable } from "@/components/homework/schedule-table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { withHomeworkReader } from "@/lib/homework/page-access";
+import { readRepoSettings } from "@/lib/homework/repo/github";
 import type { ManagedItem } from "@/lib/homework/publishing";
 import { loadSchedules, semestersToPlan, type Schedule } from "@/lib/homework/schedule";
 
@@ -22,10 +24,12 @@ const number = (value: number) => value.toLocaleString("en-US");
 // Instructors only. Being platform staff is not enough.
 export default async function AdminHomeworkPage() {
   const now = new Date();
-  const schedules = await withHomeworkReader("/admin/homework", async ({ viewer }, db) => {
+  const canResync = (await readRepoSettings()) !== null;
+  const { schedules, repos } = await withHomeworkReader("/admin/homework", async ({ viewer }, db) => {
     const semesters = await semestersToPlan(db, viewer, now);
     if (semesters.length === 0) notFound();
-    return loadSchedules(db, semesters, now);
+    // One repo for each semester, also for someone who teaches both tracks.
+    return { schedules: await loadSchedules(db, semesters, now), repos: semesters.filter(({ semesterId }, index) => semesters.findIndex((other) => other.semesterId === semesterId) === index) };
   });
 
   return (
@@ -40,6 +44,11 @@ export default async function AdminHomeworkPage() {
         }
       />
       <div className="grid gap-12">
+        {canResync && (
+          <div className="grid gap-3">
+            {repos.map(({ semesterId, title }) => <ResyncButton key={semesterId} semesterId={semesterId} semester={repos.length === 1 ? null : title.split(",")[0]!} />)}
+          </div>
+        )}
         {schedules.map((schedule) => <ScheduleSection key={`${schedule.semesterId} ${schedule.track}`} schedule={schedule} now={now} alone={schedules.length === 1} />)}
       </div>
     </div>

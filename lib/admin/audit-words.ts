@@ -113,6 +113,8 @@ const places = ({ fields, names }: About) => [
 const several = (label: string, names: ReadonlyMap<string, string>, ids: string[]) => detail(label, ids.length > 0 ? list(ids.map((id) => names.get(id) ?? "one that's gone")) : null);
 const invitation = (about: About) => [...detail("Role", roles(about.fields, "role")), ...places(about)];
 const version = ({ fields }: About) => detail("Version", numberIn(fields, "version")?.toString());
+/** The commit of the homework repo, when an instructor resynced. */
+const imported = (about: About) => [...version(about), ...detail("From commit", /^[0-9a-f]{7}$/.exec(textIn(about.fields, "commit") ?? "")?.[0])];
 const homework = ({ fields, names }: About) => detail("Homework", nameOf(names.items, textIn(fields, "itemId"), "One that's gone"));
 const goesOut = (about: About) => {
   const when = textIn(about.fields, "when");
@@ -280,8 +282,8 @@ const WORDS: Record<string, Words> = {
   "flag.added": { say: did("added the feature flag") },
   "flag.rolled_out": { say: did("changed who gets the feature flag"), details: ({ fields }) => beforeAfter(flagState(fields.from), flagState(fields.to)) },
   "flag.turned_off": { say: did("turned off the feature flag"), details: ({ fields }) => detail("Before", flagState(fields.from)) },
-  "homework.solution_imported": { say: did("changed the solution or the right answers for"), details: version, nobody: "The homework import" },
-  "homework.imported": { say: did("saved a draft of"), details: version, nobody: "The homework import" },
+  "homework.solution_imported": { say: did("changed the solution or the right answers for"), details: imported, nobody: "The homework import" },
+  "homework.imported": { say: did("saved a draft of"), details: imported, nobody: "The homework import" },
   "homework.published": { say: did("published"), details: (about) => [...version(about), ...several("Only in", about.names.sections, textsIn(about.fields, "sections"))], nobody: "The platform or someone whose account is gone" },
   "homework.quiz_closed": { say: did("closed the quiz"), details: (about) => [...several("In", about.names.sections, textsIn(about.fields, "sections")), ...detail("Turned in by closing it", numberIn(about.fields, "turnedInByClosing")?.toString())] },
   "homework.date_set": { say: ({ target }) => [" set when homework goes out in ", target], details: goesOut },

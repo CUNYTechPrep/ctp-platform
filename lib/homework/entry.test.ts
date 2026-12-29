@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 
-import { claimsSchema, isEmptyEntry, kudoSentence, isWorkLink, MAX_TURNS_CHARS, namedKudos, NO_CLAIMS, safeClaims, safeLink, toClaims, unfinishedEntry, unfinishedLink, workLink, type Claim, type Claims, type Kudos } from "./entry";
+import { claimsSchema, isEmptyEntry, kudoSentence, isWorkLink, MAX_TURNS_CHARS, namedKudos, NO_CLAIMS, safeClaims, safeLink, toClaims, unfinishedEntry, workLink, type Claim, type Claims, type Kudos } from "./entry";
+import { unfinishedPull } from "./pull-link";
 
 const LINK = "https://example.com/1";
 const claim: Claim = { text: "I fixed it.", link: LINK };
@@ -101,6 +102,6 @@ it("links homework they turned in here, and only that page", () => {
   expect(safeLink(workLink("abc-1"))).toBe("/homework/review/abc-1");
   for (const text of ["/admin", "//evil.example/homework/review/a", "/homework/review/a/../../admin", "/homework/review/a?x=1"]) expect(isWorkLink(text) || safeLink(text) !== null).toBe(false);
   expect(unfinishedEntry({ ...full, execution: { text: "I did it.", link: workLink("abc") } })).toBeNull();
-  // A repo is turned in as its own address.
-  expect(unfinishedLink(workLink("abc"))).not.toBeNull();
+  // A part of a small task is turned in as the link to its pull request.
+  expect(unfinishedPull(workLink("abc"))).not.toBeNull();
 });

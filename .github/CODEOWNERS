@@ -168,6 +168,8 @@
 # What goes into a log, and what's counted
 /lib/observability/               @shiftyp
 #   open: logError rowId routeName methodName routeTypeName slackCode
+/lib/problems.ts                  @shiftyp
+#   open: *
 
 # What the platform dashboard reads and shows. A team's own file in /dashboards/ has no owner
 /lib/platform/                    @shiftyp
