@@ -67,7 +67,7 @@ export type ExistingUser = { role: Role | null; extraRoles: readonly Role[]; sta
 export type InvitationGrant = { id: string; role: Role };
 
 /** Why a sign-in is refused. These codes are also the `error` values the sign-in page understands. */
-export type RefusalReason = "account_suspended" | "account_closed" | "sign_in_method_not_allowed" | "sign_in_not_invited" | "app_needed_first" | "github_not_added";
+export type RefusalReason = "account_suspended" | "account_closed" | "sign_in_method_not_allowed" | "sign_in_not_invited" | "app_needed_first" | "github_not_added" | "github_already_added";
 
 /** Where the role of a successful sign-in came from. */
 export type RoleSource = "existing" | "invitation" | "bootstrap";
@@ -194,6 +194,7 @@ export const REFUSAL_MESSAGES: Record<RefusalReason, string> = {
     "You need an invitation to sign in. Use the email address or GitHub account that CTP staff invited, or ask them to invite you.",
   app_needed_first: "Email links don't work for you yet. Sign in with GitHub, then choose \"Set up an authenticator app\" on your dashboard.",
   github_not_added: "You sign in with an email link and a code from your app. To use GitHub too, ask CTP staff to reset your authenticator app first.",
+  github_already_added: "Your account uses another GitHub account. Sign in with that one, or ask CTP staff.",
 };
 
 /**

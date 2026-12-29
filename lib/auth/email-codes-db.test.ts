@@ -301,6 +301,14 @@ describe("someone who uses GitHub too", () => {
     expect(await linking(email("late"), "link-account")).toBeUndefined();
   });
 
+  it("gets no second GitHub account", async () => {
+    const userId = await person("one-github", Role.MENTOR);
+    expect(await linking(email("one-github"), "link-account")).toBeUndefined();
+    await github(userId);
+    expect(await linking(email("one-github"), "link-account")).toMatchObject({ error: "github_already_added" });
+    expect(await linking(email("one-github"), "sign-in")).toBeUndefined();
+  });
+
   it("saves nothing when the session ended just as the right code came in", async () => {
     const userId = await person("ended", Role.MENTOR);
     const nothing = async () => {

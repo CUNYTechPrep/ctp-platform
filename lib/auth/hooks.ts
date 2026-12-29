@@ -226,8 +226,11 @@ export async function validateUserInfoHook(
       : null;
   const existing = found ?? (githubLogin ? await findClosedByLogin(deps.db, githubLogin) : null);
   const { decision } = await evaluateSignIn(deps, { method, existing, email, emailVerified, githubLogin, githubIds });
-  // Another GitHub account with the same email address would open theirs without a code.
-  if (decision.ok && source.action === "link-account" && existing && (await hasApp(deps.db, existing.id))) return { error: "github_not_added", errorDescription: REFUSAL_MESSAGES.github_not_added };
+  if (decision.ok && source.action === "link-account" && existing) {
+    // Someone has one GitHub account here, or an app for the codes.
+    const reason = (await gitHubIdsOf(deps.db, existing.id)).length > 0 ? "github_already_added" : (await hasApp(deps.db, existing.id)) ? "github_not_added" : null;
+    if (reason) return { error: reason, errorDescription: REFUSAL_MESSAGES[reason] };
+  }
   if (decision.ok) return undefined;
   return { error: decision.reason, errorDescription: REFUSAL_MESSAGES[decision.reason] };
 }
