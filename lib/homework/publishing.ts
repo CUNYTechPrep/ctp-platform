@@ -6,7 +6,7 @@ import { loadQuizSections, type QuizSection } from "./quiz";
 import type { Db } from "../auth/store";
 import { canPublish, newestPlaces, type HomeworkViewer } from "./access";
 import type { Diagram } from "./diagram";
-import { toProblemCode, versionSelect, type Problem } from "./fellow";
+import { loadStart, toProblemCode, versionSelect, type Problem } from "./fellow";
 import type { TrackName } from "../permissions";
 import { loadOutPerSection, loadSectionItems, sectionsOf, type SectionItem } from "./out";
 import type { HomeworkKindName } from "./problem-files";
@@ -125,7 +125,7 @@ export async function loadManagedItems(db: Db, publishes: Publishes[], plans?: S
   });
 }
 
-export type VersionPreview = Pick<ManagedItem, "interviewPrep" | "opensAfter"> & Pick<Problem, "title" | "prompt" | "appMap" | "code" | "packages" | "dataFiles" | "kind" | "week" | "diagrams"> & {
+export type VersionPreview = Pick<ManagedItem, "interviewPrep" | "opensAfter"> & Pick<Problem, "title" | "prompt" | "appMap" | "code" | "packages" | "dataFiles" | "starterRepo" | "startsFrom" | "slug" | "kind" | "week" | "diagrams"> & {
   itemId: string;
   versionId: string;
   number: number;
@@ -146,7 +146,7 @@ export type VersionPreview = Pick<ManagedItem, "interviewPrep" | "opensAfter"> &
 export async function loadVersionPreview(db: Db, viewer: HomeworkViewer, versionId: string, now = new Date()): Promise<VersionPreview | null> {
   const version = await db.homeworkVersion.findUnique({
     where: { id: versionId },
-    select: { ...versionSelect, number: true, publishedAt: true, diagrams: true, item: { select: { id: true, sectionId: true, semesterId: true, track: true, week: true, kind: true, quiz: true, sheetHeading: true, interviewPrep: true, opensAfter: openerSelect } } },
+    select: { ...versionSelect, number: true, publishedAt: true, diagrams: true, item: { select: { id: true, sectionId: true, semesterId: true, track: true, week: true, kind: true, quiz: true, sheetHeading: true, interviewPrep: true, slug: true, opensAfterId: true, opensAfter: openerSelect } } },
   });
   if (!version || !canPublish(viewer, version.item)) return null;
   const names = await db.section.findMany({ where: { id: { in: (await sectionsOf(db, version.item)).map(({ id }) => id) } }, orderBy: { slug: "asc" }, select: { id: true, name: true } });
@@ -171,6 +171,9 @@ export async function loadVersionPreview(db: Db, viewer: HomeworkViewer, version
     appMap: version.appMap as Diagram | null,
     packages: version.packages,
     dataFiles: version.dataFiles,
+    slug: version.item.slug,
+    starterRepo: version.starterRepo,
+    startsFrom: version.item.kind === "REPO" ? await loadStart(db, version.item.opensAfterId) : null,
     code: toProblemCode(version, "typescript"),
     questions: version.item.kind === "QUESTIONS" ? toQuestions(version.questions) : null,
     quiz: version.item.quiz ? { itemId: version.item.id, sections: await loadQuizSections(db, version.item.id, new Date()) } : null,

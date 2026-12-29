@@ -34,6 +34,7 @@ For a new semester, copy what you want to keep into a new repo and change `homew
 | --- | --- | --- |
 | `problem.md` | What fellows read, with its settings between two `---` lines | yes |
 | `starter.ts`, `starter.py` | The code they start from | yes, for code problems |
+| `starter.zip` | The repo a small task starts from ([below](#starter-code)) | no, and only for the first part of a `REPO` item |
 | `tests.json` | At least three test cases, the same for both languages | yes, for code problems |
 | `data/plants.csv` | A [dataset](#data-science). `.csv`, `.tsv`, `.json` or `.txt` | yes, and fellows can download it |
 | `map.json` | The app map: boxes and arrows, one marked `youAreHere` | yes, needed for code problems |
@@ -573,6 +574,20 @@ Until then the server sends nothing of Part 2, not even its title. The week says
 something opens there, and links to Part 1. Every page and route for fellows asks with
 `openTo` (`lib/homework/fellow.ts`), so a new one should too. Being excused from Part 1 doesn't open
 Part 2. On `/homework/review` it says “Opens after Part 1”, and it never counts as past due.
+
+### Starter code
+
+The first part of a small task can have a `starter.zip`: a folder that's a git repo already. Fellows download it on the problem's page, push it to a repo of
+their own, and turn in a pull request. Later parts link to the part that has it.
+
+- **It stays byte for byte the same,** its `.git` folder too. `pnpm homework:import` prints its SHA-256, and a download has the same one
+- **Making one:** `git init -b main` in an empty folder, commit with a made-up name, add more branches if the task needs them, open `main` again, and zip the folder with its `.git`. The name
+  on the commits is what fellows see
+- **1 MB at most.** It's a row in Postgres, with the version. A changed zip makes a new version, and a fellow who has started keeps the one they started with
+- **The import looks through all of it,** every branch and the git history too (`lib/homework/starter-zip.ts`), and refuses names that look like staff files (`staff/`, `solution.ts`, `hints.md`,
+  `hidden-tests/`), lines from `staff/solution.md`, `.env`, `node_modules`, hooks, links and settings of your own, such as a remote. It can't look into packed history, so don't run `git gc` first
+- **It can't know an answer by any other name.** Whoever makes the zip still has to look
+- `lib/homework/starter-repo.ts` is its one reader. Whoever has the problem on their page can download it, and it has no public address
 
 Two things only a person can do:
 

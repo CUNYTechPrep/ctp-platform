@@ -158,6 +158,10 @@ export type Problem = {
   code: { starters: Record<RunnerLanguage, string>; /** The ones it's in. The others have no text. */ languages: RunnerLanguage[]; tests: RunnerTests; language: RunnerLanguage } | null;
   packages: string[];
   dataFiles: DataFileToRead[];
+  /** The code a small task starts from. The download is app/api/homework/items/[id]/starter. */
+  starterRepo: { bytes: number } | null;
+  /** The earlier part with the code that this one goes on with. */
+  startsFrom: { week: number; slug: string; title: string } | null;
   work: ProblemWork | null;
   excuse: Excuse | null;
   quiz: boolean;
@@ -185,6 +189,7 @@ export const versionSelect = {
   testParams: true,
   packages: true,
   dataFiles: { orderBy: { name: "asc" }, select: { name: true, bytes: true } },
+  starterRepo: { select: { bytes: true } },
   questions: true,
   starters: { select: { language: true, functionName: true, code: true } },
   testCases: { orderBy: { position: "asc" }, select: { name: true, note: true, input: true, expected: true } },
@@ -243,6 +248,21 @@ export async function loadHelpers(db: Db, { cohortId, semesterId }: Pick<Homewor
     .sort((a, b) => a.name.localeCompare(b.name) || a.section.localeCompare(b.section));
 }
 
+/** The first part of a small task, when that's the one with the starter code. Everyone who has a later part turned in the ones before it. */
+export async function loadStart(db: Pick<Db, "homeworkItem">, opensAfterId: string | null): Promise<Problem["startsFrom"]> {
+  const seen = new Set<string>();
+  for (let id = opensAfterId; id !== null && !seen.has(id); ) {
+    seen.add(id);
+    const first: { week: number; slug: string; opensAfterId: string | null; versions: { title: string }[] } | null = await db.homeworkItem.findUnique({
+      where: { id },
+      select: { week: true, slug: true, opensAfterId: true, versions: { where: { starterRepo: { isNot: null } }, orderBy: { number: "asc" }, take: 1, select: { title: true } } },
+    });
+    if (first?.versions[0]) return { week: first.week, slug: first.slug, title: first.versions[0].title };
+    id = first?.opensAfterId ?? null;
+  }
+  return null;
+}
+
 /** One problem, in the version this fellow started with, or the newest published one. Null when there is nothing they may see. `everything` is for staff. */
 export async function loadProblem(db: Db, place: HomeworkPlace, userId: string, week: number, slug: string, everything = false, now = new Date()): Promise<Problem | null> {
   const out = await loadOut(db, place, now, { week });
@@ -254,6 +274,7 @@ export async function loadProblem(db: Db, place: HomeworkPlace, userId: string, 
       slug: true,
       kind: true,
       quiz: true,
+      opensAfterId: true,
       closings: { where: { sectionId: place.sectionId }, select: { closedAt: true } },
       diagrams: true,
       submissions: { where: workOf(userId, everything), select: { versionId: true, status: true, submittedAt: true, updatedAt: true, saveId: true, ...workSelect, shareFlag: { select: { note: true } } } },
@@ -295,6 +316,8 @@ export async function loadProblem(db: Db, place: HomeworkPlace, userId: string, 
     due,
     packages: version.packages,
     dataFiles: version.dataFiles,
+    starterRepo: version.starterRepo,
+    startsFrom: item.kind === "REPO" ? await loadStart(db, item.opensAfterId) : null,
     code: toProblemCode(version, language ? toRunner(language) : "typescript"),
     excuse: item.excuses[0] ?? null,
     shared: submission?.shareFlag ? { note: submission.shareFlag.note } : null,

@@ -3,7 +3,7 @@
 // in afterAll.
 
 import "dotenv/config";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
@@ -23,6 +23,8 @@ import { loadManagedItems, loadVersionPreview } from "./publishing";
 import { readLog } from "./read-log";
 import { loadReviewedWork, loadSectionGrid } from "./review";
 import { saveSections, sectionsSchema } from "./sections";
+import { loadStarterRepo } from "./starter-repo";
+import { starterZipProblems } from "./starter-zip";
 import { turnIn } from "./turn-in";
 import { inSemester, twoSemesters, teaches } from "../dev-data/test-cohort";
 
@@ -79,7 +81,7 @@ beforeAll(async () => {
     const place = fellowPlace(await loadHomeworkViewer(db, user));
     if (place) people[name] = { id: user.id, place };
   }
-  const parsed = parseProblems(readProblemFolders(fileURLToPath(new URL("../../examples/homework", import.meta.url))).map(({ folder, files }) => ({ folder: folder.replace("spring-2027", COHORT), files })));
+  const parsed = parseProblems(readProblemFolders(fileURLToPath(new URL("../../examples/homework", import.meta.url))).map((one) => ({ ...one, folder: one.folder.replace("spring-2027", COHORT) })));
   if (!parsed.ok) throw new Error(JSON.stringify(parsed.errors));
   // A quiz opens on its own (questions-db.test.ts).
   all = parsed.problems.filter(({ quiz }) => !quiz);
@@ -238,6 +240,43 @@ describe("who it's for", () => {
     expect(await submit("dee", "tidy-notes", draft.ok ? draft.updatedAt.toISOString() : null)).toMatchObject({ ok: true });
     await change(false);
     expect(await cell()).toBe("turned-in");
+  });
+});
+
+describe("the starter code", () => {
+  const sha256 = (bytes: Uint8Array | undefined | null) => bytes && createHash("sha256").update(bytes).digest("hex");
+  const zip = () => named("tidy-notes").starterZip!;
+  const download = async (name: string, more: { versionId?: string; slug?: string } = {}) => loadStarterRepo(db, await viewerOf(name), { itemId: await itemId(more.slug ?? "tidy-notes"), versionId: more.versionId, now: NOW });
+
+  it("comes out as the same bytes that went in, for whoever has the task", async () => {
+    for (const name of ["ana", "ta", "teacher"]) {
+      const found = await download(name);
+      expect([found?.slug, sha256(found?.content)], name).toEqual(["tidy-notes", sha256(zip())]);
+    }
+    expect(starterZipProblems((await download("ana"))!.content)).toEqual([]);
+    // Not on interview prep.
+    expect(await download("dee")).toBeNull();
+    expect(await download("teacher", { versionId: await versionId("tidy-notes") })).not.toBeNull();
+    expect(await download("ana", { versionId: await versionId("tidy-notes") })).toBeNull();
+    expect(await problem("ana", "tidy-notes", 1)).toMatchObject({ starterRepo: { bytes: zip().length }, startsFrom: null });
+  });
+
+  it("is only with the first part, and the next one says where it is", async () => {
+    expect(await problem("cy", "two-notebooks")).toMatchObject({ starterRepo: null, startsFrom: { week: 1, slug: "tidy-notes", title: "Notes that go missing" } });
+    expect(await download("cy", { slug: "two-notebooks" })).toBeNull();
+    // Other homework that waits for Part 1 has nothing to do with its code.
+    expect(await problem("cy", "secret-hints")).toMatchObject({ starterRepo: null, startsFrom: null });
+    expect(await loadVersionPreview(db, await viewerOf("teacher"), await versionId("two-notebooks"))).toMatchObject({ slug: "two-notebooks", startsFrom: { slug: "tidy-notes" } });
+  });
+
+  it("is replaced by another import, as a draft", async () => {
+    expect(await importProblems(db, [named("tidy-notes")])).toMatchObject({ problems: [{ change: "unchanged" }] });
+    const other = new Uint8Array([...zip(), 0]);
+    expect(await importProblems(db, [{ ...named("tidy-notes"), starterZip: other }])).toMatchObject({ problems: [{ change: "changed" }] });
+    const draft = await versionId("tidy-notes");
+    expect(sha256((await download("teacher", { versionId: draft }))?.content)).toBe(sha256(other));
+    expect(sha256((await download("ana"))?.content)).toBe(sha256(zip()));
+    await db.homeworkVersion.delete({ where: { id: draft } });
   });
 });
 
