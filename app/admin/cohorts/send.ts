@@ -1,4 +1,4 @@
-import { toast } from "sonner";
+import { toast } from "@/components/ui/sonner";
 
 export type Sent = { ok: true; slug?: string } | { ok: false; /** The page shows something old, so it should load again. */ stale: boolean };
 

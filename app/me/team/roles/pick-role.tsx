@@ -2,9 +2,9 @@
 
 import { useRouter } from "next/navigation";
 import { useId, useState } from "react";
-import { toast } from "sonner";
 
 import { Label } from "@/components/ui/label";
+import { toast } from "@/components/ui/sonner";
 import type { RolePick } from "@/lib/team-badges/role-pick";
 import type { RoleHolder, RoleMember } from "@/lib/team-badges/roles";
 

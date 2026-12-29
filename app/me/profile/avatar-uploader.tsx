@@ -2,11 +2,11 @@
 
 import { useEffect, useId, useState } from "react";
 import { useRouter } from "next/navigation";
-import { toast } from "sonner";
 
 import { UserAvatar } from "@/components/ctp/user-avatar";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { toast } from "@/components/ui/sonner";
 import { AVATAR_MAX_BYTES } from "@/lib/avatars/validate";
 
 const ACCEPT = "image/png,image/jpeg,image/webp";

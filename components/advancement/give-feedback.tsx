@@ -2,11 +2,11 @@
 
 import { useRouter } from "next/navigation";
 import { useId, useState } from "react";
-import { toast } from "sonner";
 
 import { FeedbackToRead } from "@/components/advancement/evidence";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
+import { toast } from "@/components/ui/sonner";
 import { Textarea } from "@/components/ui/textarea";
 import { MAX_AUDIT_NOTE } from "@/lib/admin/audit-note";
 import type { PartFeedback } from "@/lib/badges/evidence";
