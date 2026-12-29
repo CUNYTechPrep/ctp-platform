@@ -16,7 +16,7 @@ export function LimitsForm({ short, all, each }: { short: string; all: number | 
   const [typed, setTyped] = useState(start);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const limits = limitsFrom(typed);
+  const limits = limitsFrom(typed, true);
   const same = limits !== null && limits.all === all && limits.key === each;
 
   async function save(event: FormEvent) {
@@ -33,7 +33,7 @@ export function LimitsForm({ short, all, each }: { short: string; all: number | 
 
   return (
     <form onSubmit={(event) => void save(event)} noValidate className="grid max-w-2xl gap-4">
-      <TokenLimits typed={typed} onType={setTyped} busy={busy} />
+      <TokenLimits typed={typed} onType={setTyped} busy={busy} own />
       {error && <p role="alert" className="text-sm font-medium">{error}</p>}
       <div><Button type="submit" disabled={busy || !limits || same}>{busy ? "Saving..." : "Save limits"}</Button></div>
     </form>

@@ -6,14 +6,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
 
-import { FOR_FELLOW, troublesOf } from "../../lib/ai/brought-trouble";
+import { FOR_FELLOW } from "../../lib/ai/brought-trouble";
 import { askTicket, changeByOwner, changeByStaff, deleteBrought, deleteBroughtOf, readBrought } from "../../lib/ai/brought-backends";
 import { createPartnerKey, loadFellowBackends, lostKeys, stopLostKeys } from "../../lib/ai/brought-keys";
 import { readCodeUse } from "../../lib/ai/classroom-router-usage";
 import { routerWith } from "../../lib/ai/create-router-key";
 import { loadOwnKeys } from "../../lib/ai/own-keys";
 import { loadStaffBackends } from "../../lib/ai/partner-backends-staff";
-import { loadPartnerModels } from "../../lib/ai/partner-models";
+import { loadOwnerTroubles, loadPartnerModels } from "../../lib/ai/partner-models";
 import { linkKey } from "../../lib/ai/router-keys";
 import { readKeyUse } from "../../lib/ai/router-usage";
 import { setKeyState } from "../../lib/ai/stop-router-key";
@@ -124,6 +124,15 @@ it("tells a partner how much was used once five fellows used it this month, and 
     const page = await loadPartnerModels(db, pat, readMine, async () => (said.push("count"), { requests: 1, tokens: 2, lastDay: today }));
     expect(page.backends.find((one) => one.short === short).used).toBe("About 7 million tokens");
     expect(said.at(-1)).toBe("total");
+
+    // The same for the alert about a limit of their own.
+    const alerts = async (change, readUse) => (await loadOwnerTroubles(db, pat, async () => ({ ...mine, backends: mine.backends.map((one) => ({ ...one, used: 5_000_000, limit: null, ownerLimit: 5_000_000, ...change })) }), readUse)).filter((one) => one.short === short).map(({ kind }) => kind);
+    const [four, five] = [last((id) => (id === `key-${others[0]}` ? before : today)), last(() => today)];
+    expect([await alerts({}, four), await alerts({}, five), await alerts({ used: 4_999_999 }, five)]).toEqual([[], ["limit"], []]);
+    // One that isn't in whole millions counts as the next million.
+    expect([await alerts({ ownerLimit: 4_500_000, used: 4_600_000 }, five), await alerts({ ownerLimit: 4_500_000 }, five)]).toEqual([[], ["limit"]]);
+    // The others they always see.
+    for (const [change, kind] of [[{ limit: 5_000_000 }, "limit"], [{ lastCheck: { at: null, works: false } }, "key"], [{ status: "off" }, "off"]]) expect(await alerts(change, four)).toEqual([kind]);
   } finally {
     await db.backendKey.deleteMany({ where: { userId: { in: others } } });
     await db.user.deleteMany({ where: { id: { in: others } } });
@@ -344,10 +353,10 @@ it("warns the partner, staff and the fellow when a backend stops working, and no
   const seen = async () => {
     const all = await readAll();
     const canMake = { readAll: async () => all, readUse, canMake: true };
-    const own = (await readBrought(owners(), pat)).backends;
+    const own = await loadOwnerTroubles(db, pat, () => readBrought(owners(), pat), async () => null);
     const fellow = (await loadFellowBackends(db, ana, canMake)).find((one) => one.short === short);
     const pick = (troubles) => troubles.filter((one) => one.short === short).map(({ kind }) => kind);
-    return { owner: pick(troublesOf(own)), staff: pick((await loadStaffBackends(db, all)).troubles), fellow: fellow.trouble, whyNot: fellow.whyNot };
+    return { owner: pick(own), staff: pick((await loadStaffBackends(db, all)).troubles), fellow: fellow.trouble, whyNot: fellow.whyNot };
   };
   const { key } = await make(ana, short, [model]);
   expect(await seen()).toMatchObject({ owner: [], staff: [], fellow: null });

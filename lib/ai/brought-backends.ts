@@ -7,7 +7,7 @@ import { auditNoteSchema } from "../admin/audit-note";
 import type { Db } from "../auth/store";
 import { isPartner } from "../cohorts/partners";
 import { logError } from "../observability/log";
-import { backendNameSchema, BROUGHT, isBroughtModel, newShortSchema, offersSchema, shortSchema, STATUSES, tokensSchema, type BroughtStatus, type Format } from "./brought";
+import { backendNameSchema, BROUGHT, isBroughtModel, newShortSchema, offersSchema, ownLimitSchema, shortSchema, STATUSES, tokensSchema, type BroughtStatus, type Format } from "./brought";
 import type { Router } from "./create-router-key";
 import { ask, makeChange, nextToKeys, type Change, type Refused, type SaveResult } from "./router-change";
 
@@ -171,7 +171,7 @@ export async function askTicket(db: Db, router: Router | null, { ownerId, asked 
 }
 
 export const ownerChangeSchema = z
-  .strictObject({ short: shortSchema, offers: offersSchema.optional(), limits: z.strictObject({ all: tokensSchema, key: tokensSchema }).optional() })
+  .strictObject({ short: shortSchema, offers: offersSchema.optional(), limits: z.strictObject({ all: ownLimitSchema, key: tokensSchema }).optional() })
   .refine(({ offers, limits }) => offers !== undefined || limits !== undefined, "There's nothing to save.");
 
 type Settings = Pick<Change, "body"> & { metadata: Change["audit"] extends infer Audit ? (Audit extends { metadata: infer Metadata } ? Metadata : never) : never };

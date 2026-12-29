@@ -46,6 +46,12 @@ export const providerModelSchema = z.string().regex(/^[A-Za-z0-9@][A-Za-z0-9._:/
 const modelNameSchema = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._:-]{0,39}$/).refine(noKey, LOOKS_LIKE_KEY);
 /** Whole tokens a month. Null for no limit. */
 export const tokensSchema = z.number().int().nonnegative().max(MOST_TOKENS).nullable();
+const MILLION = 1_000_000;
+export const isWholeMillions = (value: number | null) => value === null || value % MILLION === 0;
+/** One that isn't whole counts as the next million. */
+export const inWholeMillions = (value: number) => Math.ceil(value / MILLION) * MILLION;
+/** The limit a partner sets for everyone together. They see what's used in whole millions, so it's in those too. */
+export const ownLimitSchema = tokensSchema.refine(isWholeMillions, "Your limit for everyone together is in whole millions of tokens, like 5,000,000.");
 
 export const offerSchema = z.strictObject({ name: modelNameSchema, model: providerModelSchema, limit: tokensSchema });
 export type Offer = z.infer<typeof offerSchema>;

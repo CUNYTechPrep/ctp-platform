@@ -153,6 +153,12 @@ export const OneBackend: Story = {
     await userEvent.click(limits.getByRole("button", { name: "Save limits" }));
     await expect(await limits.findByRole("alert")).toHaveTextContent("nothing changed");
     await expect(bodyOf(fetcher.mock.calls[0])).toEqual({ short: "acme", limits: { all: 50_000_000, key: 2_000_000 } });
+    const everyone = limits.getByRole("textbox", { name: "Everyone together" });
+    await expect(everyone).toHaveAccessibleDescription("In whole millions. When it's reached, models stop until next month.");
+    await userEvent.clear(everyone);
+    await userEvent.type(everyone, "2,500,000");
+    await expect(everyone).toHaveAccessibleDescription("Type whole millions of tokens, like 5,000,000.");
+    await expect(limits.getByRole("button", { name: "Save limits" })).toBeDisabled();
     await userEvent.click(canvas.getByRole("button", { name: "Delete Example partner" }));
     const dialog = within(document.body).getByRole("dialog");
     await waitFor(() => expect(dialog).toBeVisible());
