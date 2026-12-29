@@ -37,9 +37,11 @@ everything about it is deleted at once. When staff take the repo off its team, t
 
 ## A pull request in a weekly entry
 
-When a fellow links a pull request, whoever may accept that part reads one line about it: whether it's their own, whether it's merged, and whether it says that it
-closes an issue (`lib/github/pull-checks.ts`). It's something to look at. It blocks nothing, and the buttons are the same either way.
+When a fellow links a pull request, whoever may accept that part reads one line about it: whether it's their own or they reviewed it, whether it's merged, and whether
+it says that it closes an issue (`lib/github/pull-checks.ts`). It's something to look at. It blocks nothing, and the buttons are the same either way.
 
+- **Their review** comes from `github_reviews`. One that was dismissed, or is from before the app came, isn't there. So for someone else's the line says that we don't have
+  a review of theirs, and never that they didn't review it
 - **"We can't check this pull request"** is for a repo without the app, and for one from before the app came. It doesn't mean that something is wrong
 - **Closes an issue** is read from words like "Closes #12" in the text of the pull request. We keep yes or no, and not the text. One that's only linked by hand on
   GitHub isn't in the text, so the line says that the text doesn't name one
