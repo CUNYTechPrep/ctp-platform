@@ -465,12 +465,22 @@ async function seedTeamBadges(cohortId: string): Promise<void> {
   await db.teamBadge.createMany({ data: teams.flatMap(({ id: teamId, name }) => Object.entries(EARNED[name]!).flatMap(([badge, weeks]) => weeks.map((week) => ({ teamId, badge, week })))), skipDuplicates: true });
 }
 
+/** The first standup of one team. The second person also wrote their own version, and the last one isn't filled in. */
+async function seedStandups(teamId: string, people: string[]): Promise<void> {
+  const note = { teamId, week: 1, own: false, writtenById: people[0], writtenAt: new Date() };
+  const said = [{ did: "Set up the repo and the first page.", next: "The map with real spots." }, { did: "Drew the tables.", next: "Search.", inTheWay: "Waits for a list of buildings." }, { did: "Read the design system.", next: "The page of one spot." }];
+  const notes = people.slice(0, Math.max(1, people.length - 1)).flatMap((userId, at) => (said[at] ? [{ ...note, userId, own: at === 0, ...said[at] }] : []));
+  const own = people.length > 2 ? [{ ...note, userId: people[1]!, own: true, writtenById: people[1], did: "Drew the tables, and wrote down why spots have no photos.", next: "Search by name." }] : [];
+  await db.standupNote.createMany({ data: [...notes, ...own], skipDuplicates: true });
+}
+
 /** Who has which role in the first two sprints of one team. The rest is still to pick. */
 async function seedTeamRoles(cohortId: string): Promise<void> {
   const team = await db.team.findFirst({ where: { cohortId, name: "Night Owls", semester: { term: "SPRING" } }, select: { id: true, members: { where: { leftAt: null }, orderBy: { user: { name: "asc" } }, select: { userId: true } } } });
   if (!team || team.members.length === 0) return;
   const roles = ["TPM", "DEVOPS", "SECURITY", "PLATFORM"].flatMap((role, at) => (at === 3 ? [1] : [1, 2]).map((sprint) => ({ teamId: team.id, sprint, role, userId: team.members[(at + sprint + 1) % team.members.length]!.userId })));
   await db.teamRole.createMany({ data: roles, skipDuplicates: true });
+  await seedStandups(team.id, team.members.map(({ userId }) => userId));
 }
 
 /**

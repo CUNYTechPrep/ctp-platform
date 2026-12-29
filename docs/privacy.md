@@ -46,6 +46,10 @@ up to 30 days.
   entries that were turned in, with the chat turns the fellow picked for them. Another fellow never sees any of it, also not as a developer, apart from the kudos and whether they're done, below ([homework.md](homework.md#who-sees-what))
 - **Whether they're done with this week's homework** is for the people on their team too: Complete or Not yet, and not that it was late or excused
   ([teams.md](teams.md#team-badges), [your team](../content/docs/your-team.mdx))
+- **Notes of the standup in class** are for the people on their team, and for the TAs, instructors and staff of their track: what they did, what's next and what's in the way.
+  They're on the fellow's advancement page too, and the fellow can write their own version. We keep both. Once an account is removed, its notes are gone, and nobody's name is under the ones it wrote for a teammate ([teams.md](teams.md#team-badges),
+  [your team](../content/docs/your-team.mdx#standup-notes))
+- **What they did on GitHub in a week** is next to their own entry, and only they see that list. It has the pull requests they opened and reviewed in their team's repo
 - **What's theirs on GitHub** is for the people on their team, and for the TAs, instructors and staff of their track: the issues they're assigned to in the team's repo, and how many pull requests they
   reviewed this sprint. Whoever may accept a part of their entry also sees whether they opened or reviewed the pull request they linked there. For the Platform badge we also keep who opened a pull request, whether a review approved it, which pull request it reverts, and whether it says that it closes an issue. We keep titles and never the text, a private repo's too,
   and it's deleted when the app leaves the repo ([github-app.md](github-app.md))

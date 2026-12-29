@@ -43,6 +43,7 @@ const maya: FellowToRead = {
   ],
   checkIns: [],
   notes: [],
+  standups: [{ semesterId: "spring", sprint: 1, weeks: [3, 4], notes: [{ week: 3, team: "Night Owls", open: true, note: { did: "Drew the tables.", next: "Search.", inTheWay: "", at: "2027-03-05T20:10:00.000Z", by: "Ana Lima" }, own: null }] }],
   unread: [],
   write: { semesterId: "spring", sprint: 1, weeks: [3, 4], draft: "You're at FE1 after Weeks 3 and 4.\n\nStill needed for FE2: Agents, Ownership, and Collaboration." },
   toward: { level: 1, next: 2, parts: [{ id: "agents", week: null }, { id: "execution", week: 1 }, { id: "ownership", week: null }, { id: "collaboration", week: null }], without: [], waits: false, noLevel: [] },
@@ -185,6 +186,9 @@ export const AcceptsEvidence: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByText("Accepted as evidence")).toBeVisible();
+    await expect(canvas.getByText("Ana Lima wrote this on March 5")).toBeVisible();
+    // Only the fellow writes their own version.
+    await expect(canvas.queryByRole("link", { name: /your own version/ })).toBeNull();
     // Something to look at, and it blocks nothing: the levels are there either way.
     await expect(canvas.getByText("Their own pull request. Merged. It says it closes an issue.")).toBeVisible();
     await expect(canvas.getByText(/^We can't check this pull request/)).toBeVisible();

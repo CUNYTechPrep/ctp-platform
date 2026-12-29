@@ -198,6 +198,7 @@ const advancement: OwnAdvancement = {
     },
   ],
   entry: "/homework/week/3/self-advocacy",
+  standups: [{ semesterId: "spring", sprint: 2, weeks: [5, 6], notes: [{ week: 6, team: "Night Owls", open: true, note: { did: "Drew the tables.", next: "Search.", inTheWay: "", at: "2027-03-05T20:10:00.000Z", by: "Ana Lima" }, own: { did: "Drew the tables, and wrote down why.", next: "Search.", inTheWay: "", at: "2027-03-05T21:10:00.000Z", by: null } }, { week: 5, team: "Night Owls", open: true, note: { did: "Drew the tables.", next: "Search.", inTheWay: "", at: "2027-03-05T20:10:00.000Z", by: "Ana Lima" }, own: null }] }, { semesterId: "spring", sprint: 0, weeks: [], notes: [{ week: 2, team: "Night Owls", open: true, note: null, own: { did: "Drew the tables, and wrote down why.", next: "Search.", inTheWay: "", at: "2027-03-05T21:10:00.000Z", by: null } }] }],
   notes: [{ semesterId: "spring", sprint: 2, weeks: [5, 6], text: "You moved up to FE2.\n\nStill needed for FE3: Ownership.", sentAt: "2027-03-06T15:00:00.000Z" }, { semesterId: "spring", sprint: 1, weeks: [3, 4], text: "Keep going.", sentAt: "2027-02-20T15:00:00.000Z" }],
 };
 
@@ -216,6 +217,13 @@ export const Advancement: Story = {
     await expect(canvas.getByText(/reading a failing test/)).toBeVisible();
     await expect(canvas.getByRole("article", { name: "After Sprint 2" })).toHaveTextContent("Still needed for FE3: Ownership.");
     await expect(canvas.getByText("Read the one before")).toBeVisible();
+    const standups = within(canvas.getByRole("region", { name: "Sprint 2" }));
+    await expect(standups.getByText("You wrote this on March 5")).toBeVisible();
+    await expect(standups.getAllByText("Ana Lima wrote this on March 5")).toHaveLength(2);
+    // Each week opens its own notes.
+    await expect(standups.getByRole("link", { name: "Change your version for Week 6" })).toHaveAttribute("href", "/me/team/standup?week=6");
+    await expect(standups.getByRole("link", { name: "Write your own version for Week 5" })).toHaveAttribute("href", "/me/team/standup?week=5");
+    await expect(canvas.getByText("Show the sprint before")).toBeVisible();
     await expect(canvas.getByText("Unexcused absence")).toBeVisible();
     await expect(canvas.getByText("Not marked yet")).toBeVisible();
     await expect(canvas.getAllByRole("button", { name: /^Ask to be excused/ })).toHaveLength(1);
@@ -234,7 +242,7 @@ export const Advancement: Story = {
 
 /** The first day: a level, and nothing counted yet. */
 export const AdvancementNothingYet: Story = {
-  render: () => <AdvancementView userId="maya" now={new Date("2027-02-13T00:00:00Z")} frame={frame} badges={badges.slice(0, 1)} own={{ ...advancement, level: 1, weeks: [], classes: [], notes: [], gave: [], semesters: [], entry: null }} />,
+  render: () => <AdvancementView userId="maya" now={new Date("2027-02-13T00:00:00Z")} frame={frame} badges={badges.slice(0, 1)} own={{ ...advancement, level: 1, weeks: [], classes: [], notes: [], standups: [], gave: [], semesters: [], entry: null }} />,
   play: async ({ canvasElement }) => {
     await expect(within(canvasElement).getByText("No homework is out yet this semester.")).toBeVisible();
   },
@@ -243,7 +251,7 @@ export const AdvancementNothingYet: Story = {
 /** Someone who was never a fellow can have a role badge. They aren't on the ladder, so there's no level. */
 export const AdvancementWithoutLevel: Story = {
   tags: ["!design-system"],
-  render: () => <AdvancementView userId="maya" now={new Date("2027-02-13T00:00:00Z")} frame={frame} badges={badges.slice(1)} own={{ ...advancement, section: null, level: 1, weeks: [], classes: [], notes: [], semesters: [], entry: null }} />,
+  render: () => <AdvancementView userId="maya" now={new Date("2027-02-13T00:00:00Z")} frame={frame} badges={badges.slice(1)} own={{ ...advancement, section: null, level: 1, weeks: [], classes: [], notes: [], standups: [], semesters: [], entry: null }} />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.queryByRole("list", { name: "Levels" })).toBeNull();
