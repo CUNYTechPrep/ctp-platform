@@ -21,7 +21,7 @@ const features = [feature(3, "Quiet hours filter", 4), feature(4, "Search by nam
 const repoOf = (of: RepoWork["features"]): RepoWork => {
   const pull = (number: number, title: string, more = {}) => ({ number, title, url: `${URL}/pull/${number}`, draft: false, reviewed: false, approved: false, closed: null as Date | null, merged: false, closing: [] as number[], ...more });
   const plans: RepoWork["plans"] = new Map([4, 5, 6].filter((week) => of.some((one) => one.week === week)).map((week) => [week, { url: `${URL}/milestone/${week}`, features: of.filter((one) => one.week === week).map((one) => ({ ...one, assigneeIds: one.number === 9 ? [] : ["7"] })), unseen: false }]));
-  return { url: URL, plans, features: of, issues: [], reviews: [], pulls: [pull(21, "Sign-in errors in plain words", { closing: [5] }), pull(22, "Colors", { draft: true })] };
+  return { url: URL, repoId: "1", isPrivate: false, plans, features: of, issues: [], reviews: [], pulls: [pull(21, "Sign-in errors in plain words", { closing: [5] }), pull(22, "Colors", { draft: true })] };
 };
 const repo = repoOf(features);
 const people = [["ana", "Ana Lima"], ["ben", "Ben Cole"], ["maya", "Maya Okafor"]].map(([member, name]) => ({ member: member!, name: name!, you: member === "ana" }));
