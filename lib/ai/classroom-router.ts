@@ -77,7 +77,7 @@ type Completion = { choices?: { message?: { content?: unknown }; finish_reason?:
 export function makeAsk(settings: Settings, { fetcher = fetch, wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms)) }: { fetcher?: typeof fetch; wait?: (ms: number) => Promise<void> } = {}): AskRouter {
   const post = async (body: string): Promise<Response | null> => {
     try {
-      return await fetcher(settings.url, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${settings.key}` }, body, signal: AbortSignal.timeout(TIMEOUT_MS) });
+      return await fetcher(settings.url, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${settings.key}` }, body, redirect: "manual", signal: AbortSignal.timeout(TIMEOUT_MS) });
     } catch {
       return null;
     }

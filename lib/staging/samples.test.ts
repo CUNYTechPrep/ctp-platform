@@ -9,7 +9,7 @@ import { signInOnStaging } from "../auth/local-sign-in";
 import { createMemoryStore } from "../auth/rate-limit";
 import { createNodeClient } from "../db-node";
 import type { RuntimeEnv } from "../env";
-import { asSample, forThisRequest, fromSample, isSample, KEPT_AS, SAMPLE_HOURS, samplesEnv, samplesOn, samplesUrl } from "./samples";
+import { asSample, forThisRequest, fromSample, isSample, KEPT_AS, mayBeSample, SAMPLE_HOURS, samplesEnv, samplesOn, samplesUrl, testRouterInWords, testRouterSettings } from "./samples";
 
 const NEON = "postgresql://user:made-up@ep-made-up-pooler.us-east-2.aws.neon.tech/ctp?sslmode=require";
 const STAGING: RuntimeEnv = { WORKER_NAME: "ctp-platform-staging", SAMPLE_PEOPLE: "1", BETTER_AUTH_URL: "https://ctp-platform-staging.example.workers.dev", BETTER_AUTH_SECRET: "only-for-this-test-only-for-this-test", DATABASE_URL: NEON };
@@ -31,6 +31,18 @@ describe("being a made-up person", () => {
     expect(await forThisRequest(env)).toBe(env);
   });
 
+  it.each<[string, Parameters<typeof mayBeSample>[0], boolean]>([
+    ["a fellow", { roles: ["FELLOW"], githubLogin: "made-up", dropped: false }, true],
+    ["staff", { roles: ["STAFF"], githubLogin: "made-up", dropped: false }, true],
+    ["a TA who used GitHub", { roles: ["TA"], githubLogin: "made-up", dropped: false }, true],
+    ["a mentor who only used an email link", { roles: ["MENTOR"], githubLogin: null, dropped: false }, false],
+    ["an EPL partner", { roles: ["EPL_PARTNER"], githubLogin: null, dropped: false }, false],
+    ["an EPL partner with a login from before", { roles: ["EPL_PARTNER"], githubLogin: "made-up", dropped: false }, false],
+    ["a dropped fellow", { roles: ["FELLOW"], githubLogin: "made-up", dropped: true }, false],
+  ])("goes by how they signed in: %s", (_who, user, may) => {
+    expect(mayBeSample(user)).toBe(may);
+  });
+
   it("is in the settings of staging alone", () => {
     const { env, vars } = JSON.parse(readFileSync("wrangler.jsonc", "utf8").replace(/^\s*\/\/.*$/gm, "")) as { vars?: object; env: Record<string, { vars: Record<string, string> }> };
     expect(Object.entries(env).filter(([, one]) => "SAMPLE_PEOPLE" in one.vars || one.vars.WORKER_NAME === STAGING.WORKER_NAME).map(([name]) => name)).toEqual(["staging"]);
@@ -50,6 +62,34 @@ describe("the settings of a made-up person", () => {
     expect([isSample(theirs), isSample(STAGING), samplesOn(theirs)]).toEqual([true, false, false]);
     await (theirs.AUTH_KV as typeof kv).put("a", "b");
     expect(kv.put).toHaveBeenCalledWith("samples:a", "b", undefined);
+  });
+
+  const TEST = "https://ctp-sample-router.example.workers.dev";
+  const router = { CLASSROOM_ROUTER_URL: `${TEST}/v1`, CLASSROOM_ROUTER_USAGE_URL: `${TEST}/admin/keys`, CLASSROOM_ROUTER_KEY: "made-up", CLASSROOM_ROUTER_SCOPES_TOKEN: "made-up-2" };
+  it("have the test router, once staging's settings are for that one", async () => {
+    expect(await samplesEnv({ ...STAGING, ...router, CLASSROOM_ROUTER_SOMETHING_NEW: "x" })).toMatchObject(router);
+    expect(testRouterSettings({ ...STAGING, ...router, CLASSROOM_ROUTER_SOMETHING_NEW: "x" })).toEqual(router);
+    expect(testRouterSettings({ ...STAGING, CLASSROOM_ROUTER_KEY: "made-up" })).toEqual({});
+  });
+  it("say which part works, because each needs its own", () => {
+    const words = (more: RuntimeEnv) => testRouterInWords({ ...STAGING, ...more });
+    const [ai, keys] = [{ CLASSROOM_ROUTER_URL: `${TEST}/v1`, CLASSROOM_ROUTER_KEY: "made-up", CLASSROOM_ROUTER_MODEL: "sample" }, { CLASSROOM_ROUTER_USAGE_URL: `${TEST}/admin/keys`, CLASSROOM_ROUTER_USAGE_TOKEN: "made-up" }];
+    expect(words({ ...ai, ...keys })).toBe("AI answers with sample text. Keys only work with a test router.");
+    expect(words(ai)).toBe("AI answers with sample text. Keys aren't set up here yet.");
+    expect(words({ ...keys, CLASSROOM_ROUTER_URL: `${TEST}/v1` })).toBe("AI isn't set up here yet. Keys only work with a test router.");
+    expect(words({ ...ai, ...keys, CLASSROOM_ROUTER_URL: "https://router.example/v1" })).toBe("AI isn't set up here yet. Keys aren't set up here yet.");
+  });
+  it.each([
+    ["another Worker", "https://some-router.example.workers.dev/v1"],
+    ["another account", "https://ctp-sample-router.other.workers.dev/v1"],
+    ["a name that starts the same", "https://ctp-sample-router-2.example.workers.dev/v1"],
+    ["no https", "http://ctp-sample-router.example.workers.dev/v1"],
+    ["another port", "https://ctp-sample-router.example.workers.dev:8443/v1"],
+    ["a name before an @", "https://ctp-sample-router.example.workers.dev@router.example.com/v1"],
+    ["something else", "not an address"],
+  ])("have no router at all when one address is %s", (_what, address) => {
+    for (const name of ["CLASSROOM_ROUTER_URL", "CLASSROOM_ROUTER_USAGE_URL"]) expect(testRouterSettings({ ...STAGING, ...router, [name]: address })).toEqual({});
+    expect(testRouterSettings({ ...STAGING, ...router, BETTER_AUTH_URL: "https://ctp-platform-staging.example.com" })).toEqual({});
   });
 
   it("never fall back to staging's own database", async () => {

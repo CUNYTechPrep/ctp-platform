@@ -1,4 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { useState } from "react";
+import { toast } from "sonner";
 import { expect, userEvent, waitFor, within } from "storybook/test";
 
 import { createFetchStub, jsonResponse } from "../../.storybook/mocks/fetch-stub";
@@ -10,7 +12,8 @@ import { NO_FEEDBACK } from "../../lib/badges/evidence";
 import type { FellowToRead } from "../../lib/badges/service";
 import type { Claims } from "../../lib/homework/entry";
 
-const post = createFetchStub(() => jsonResponse({ ok: true }));
+const SENT_AT = "2027-02-27T15:00:00.000Z";
+const post = createFetchStub(() => jsonResponse({ ok: true, sentAt: SENT_AT }));
 
 const first: Claims = {
   agents: { text: "I had the agent explain its plan first, and caught that it would have deleted a test.", link: "", turns: "Me: Tell me which files, and why.\nAgent: I'll remove the slow test.\nMe: Keep it. Make it faster instead." },
@@ -49,7 +52,8 @@ const maya: FellowToRead = {
   ],
   checkIns: [],
   notes: [],
-  standups: [{ semesterId: "spring", sprint: 1, weeks: [3, 4], notes: [{ week: 3, team: "Night Owls", note: { did: "Drew the tables.", next: "Search.", inTheWay: "", at: "2027-03-05T20:10:00.000Z", by: "Ana Lima" }, own: null }] }],
+  standups: [{ semesterId: "spring", sprint: 1, weeks: [3, 4], notes: [{ week: 3, team: "Night Owls", open: true, note: { did: "Drew the tables.", next: "Search.", inTheWay: "", at: "2027-03-05T20:10:00.000Z", by: "Ana Lima" }, own: null }] }],
+  unread: [],
   write: { semesterId: "spring", sprint: 1, weeks: [3, 4], draft: "You're at FE1 after Weeks 3 and 4.\n\nStill needed for FE2: Agents, Ownership, and Collaboration.", level: "FE1", levelAt: null },
   toward: { level: 1, next: 2, parts: [{ id: "agents", week: null }, { id: "execution", week: 1 }, { id: "ownership", week: null }, { id: "collaboration", week: null }], without: [], waits: false, noLevel: [] },
   classes: [{ week: 1, outcome: "here", over: true }, { week: 2, outcome: "excused", over: true }, { week: 3, outcome: "unexcused", over: true }, { week: 4, outcome: null, over: true }],
@@ -83,7 +87,11 @@ const meta = {
       </>
     ),
   ],
-  beforeEach: post.install,
+  beforeEach: () => {
+    // A toast stays for the next story, and its Undo too.
+    toast.dismiss();
+    return post.install();
+  },
 } satisfies Meta<typeof FellowView>;
 
 export default meta;
@@ -148,14 +156,16 @@ export const MovesUpALevel: Story = {
   },
 };
 
-const sent = () => JSON.parse(String((post.spy.mock.calls as unknown as [string, RequestInit][])[0]![1].body)) as unknown;
+const sent = (at = 0) => JSON.parse(String((post.spy.mock.calls as unknown as [string, RequestInit][])[at]![1].body)) as unknown;
 
 /** One press on a level accepts a part, and says which words were on the page. */
 export const AcceptsEvidence: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByText("Accepted as evidence")).toBeVisible();
-    await expect(canvas.getByText("Ana Lima wrote this")).toBeVisible();
+    await expect(canvas.getByText("Ana Lima wrote this on March 5")).toBeVisible();
+    // Only the fellow writes their own version.
+    await expect(canvas.queryByRole("link", { name: /your own version/ })).toBeNull();
     // Something to look at, and it blocks nothing: the levels are there either way.
     await expect(canvas.getByText("Their own pull request. Merged. It says it closes an issue. Its repo is private, so you may not be able to open it.")).toBeVisible();
     await expect(canvas.getByText(/^We can't check this pull request/)).toBeVisible();
@@ -164,6 +174,16 @@ export const AcceptsEvidence: Story = {
     await waitFor(() => expect(post.spy).toHaveBeenCalledOnce());
     await expect(sent()).toEqual({ submissionId: "e3", part: "execution", accepted: true, level: 2, note: "", seen: { words: "w3", at: null } });
     await waitFor(() => expect(routerMock.refresh).toHaveBeenCalled());
+  },
+};
+
+/** A review they gave is theirs, also when someone else opened the pull request. Without one, it only says what we have. */
+export const LinksAReview: Story = {
+  args: { fellow: { ...maya, semesters: maya.semesters.map((one) => ({ ...one, entries: one.entries.map((entry) => ({ ...entry, checks: { collaboration: { theirs: false, reviewed: entry.week === 3, state: "merged" as const, isPrivate: false, closes: true } } })) })) } },
+  play: async ({ canvasElement }) => {
+    const group = (week: number) => within(within(canvasElement).getByRole("group", { name: `Feedback on Collaboration, Week ${week}` }));
+    await expect(group(3).getByText("They reviewed this pull request, and someone else opened it. Merged. It says it closes an issue.")).toBeVisible();
+    await expect(group(1).getByText(/^Someone else opened this pull request, and we don't have a review of theirs on it\./)).toBeVisible();
   },
 };
 
@@ -180,6 +200,17 @@ export const NeedsALevel: Story = {
   },
 };
 
+/** Until someone read them, nobody knows what the last weeks show, so the page doesn't ask to see the level again. */
+export const NotReadYet: Story = {
+  args: { fellow: { ...maya, badges: { level: 2, roles: [] }, toward: { level: 2, next: 3, parts: maya.toward!.parts, without: [[3, 4]], waits: true, noLevel: [] }, unread: [{ id: "agents", week: 3, changed: false }, { id: "execution", week: 3, changed: false }, { id: "agents", week: 4, changed: false }] } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText("3 parts from Weeks 3 and 4 have no feedback yet.")).toBeVisible();
+    await expect(canvas.getByText("Nothing accepted at FE2 or higher in Weeks 3 and 4.")).toBeVisible();
+    await expect(canvas.queryByText(/waits until they show/)).toBeNull();
+  },
+};
+
 /** The first version comes from what's accepted. The fellow has nothing until it's sent. */
 export const WritesTheNote: Story = {
   play: async ({ canvasElement }) => {
@@ -193,6 +224,10 @@ export const WritesTheNote: Story = {
     await waitFor(() => expect(post.spy).toHaveBeenCalledOnce());
     await expect(sent()).toEqual({ userId: "maya", semesterId: "spring", sprint: 1, text: "Your review was the strongest part.", seen: null });
     await waitFor(() => expect(routerMock.refresh).toHaveBeenCalled());
+    // The page doesn't have it yet, and the box doesn't go back to the first version.
+    await expect(box).toHaveValue("Your review was the strongest part.");
+    await expect(canvas.getByText(/has this on their page/)).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "Send the change" })).toBeDisabled();
   },
 };
 
@@ -206,6 +241,67 @@ export const NoteIsSent: Story = {
     await userEvent.click(canvas.getByRole("button", { name: "Take it back" }));
     await waitFor(() => expect(post.spy).toHaveBeenCalledOnce());
     await expect(sent()).toMatchObject({ text: "", seen: "2027-02-20T15:00:00.000Z" });
+    // The words stay, and Undo sends the same ones again.
+    const box = canvas.getByRole("textbox", { name: "After Sprint 1, Weeks 3 and 4" });
+    await waitFor(() => expect(canvas.getByRole("button", { name: "Send to their page" })).toBeEnabled());
+    await expect(box).toHaveValue("Break the next one into issues.");
+    await userEvent.click(await within(document.body).findByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(post.spy).toHaveBeenCalledTimes(2));
+    await expect(sent(1)).toMatchObject({ text: "Break the next one into issues.", seen: null });
+    await waitFor(() => expect(canvas.getByRole("button", { name: "Send the change" })).toBeDisabled());
+  },
+  beforeEach: () => {
+    post.spy.mockImplementationOnce(async () => jsonResponse({ ok: true, sentAt: null }));
+  },
+};
+
+/** Going back to the first version doesn't lose what they typed. */
+export const StartsOver: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const box = canvas.getByRole("textbox", { name: "After Sprint 1, Weeks 3 and 4" });
+    await userEvent.clear(box);
+    await userEvent.type(box, "My own words.");
+    await userEvent.click(canvas.getByRole("button", { name: "Start over" }));
+    await expect(box).toHaveValue(maya.write!.draft);
+    await userEvent.click(await within(document.body).findByRole("button", { name: "Undo" }));
+    await expect(box).toHaveValue("My own words.");
+  },
+};
+
+/** Someone else sends one while they write. They see it, and pick, before theirs can go out. */
+export const TwoWriteTheNote: Story = {
+  args: NoteIsSent.args,
+  render: function Render(args) {
+    const [theirs, setTheirs] = useState(false);
+    const notes = args.fellow.notes.map((note) => (theirs ? { ...note, text: "Show your tests next time.", sentAt: "2027-02-21T15:00:00.000Z" } : note));
+    return (
+      <>
+        <button type="button" onClick={() => setTheirs(true)}>
+          Someone else sends one
+        </button>
+        <FellowView {...args} fellow={{ ...args.fellow, notes }} />
+      </>
+    );
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const box = canvas.getByRole("textbox", { name: "After Sprint 1, Weeks 3 and 4" });
+    await userEvent.type(box, " And link the test.");
+    await userEvent.click(canvas.getByRole("button", { name: "Someone else sends one" }));
+    const alert = within(await canvas.findByRole("alert"));
+    await expect(alert.getByText("Show your tests next time.")).toBeVisible();
+    await expect(box).toHaveValue("Break the next one into issues. And link the test.");
+    await expect(canvas.getByRole("button", { name: "Send the change" })).toBeDisabled();
+    // Theirs, and with Undo back to where it was.
+    await userEvent.click(alert.getByRole("button", { name: "Use theirs" }));
+    await expect(box).toHaveValue("Show your tests next time.");
+    await userEvent.click(await within(document.body).findByRole("button", { name: "Undo" }));
+    await userEvent.click(within(await canvas.findByRole("alert")).getByRole("button", { name: "Keep mine" }));
+    await expect(canvas.queryByRole("alert")).toBeNull();
+    await userEvent.click(canvas.getByRole("button", { name: "Send the change" }));
+    await waitFor(() => expect(post.spy).toHaveBeenCalledOnce());
+    await expect(sent()).toMatchObject({ text: "Break the next one into issues. And link the test.", seen: "2027-02-21T15:00:00.000Z" });
   },
 };
 
