@@ -375,8 +375,9 @@ export const PAGES = {
   },
   "/homework/review": {
     variants: [
-      { name: "the first section, every week", path: "/homework/review", matrix: ALL_COMBOS, expect: REVIEWERS_ONLY },
+      { name: "the first section, this week", path: "/homework/review", matrix: ALL_COMBOS, expect: REVIEWERS_ONLY },
       { name: "one section, one week", path: "/homework/review?section=tuesday&week=1", expect: REVIEWERS_ONLY },
+      { name: "every week together", path: "/homework/review?week=all", expect: REVIEWERS_ONLY },
     ],
   },
   "/homework/review/[id]": {
