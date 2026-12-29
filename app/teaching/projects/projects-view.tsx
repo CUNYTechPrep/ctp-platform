@@ -1,0 +1,347 @@
+"use client";
+
+import Link from "next/link";
+import { useId, useState, type FormEvent } from "react";
+
+import { AskFirst } from "@/components/ctp/ask-first";
+import { PageHeader } from "@/components/ctp/page-header";
+import { useAskBeforeLeaving } from "@/components/ctp/use-ask-before-leaving";
+import { FilterLinks } from "@/components/homework/filter-links";
+import { Field } from "@/components/pitches/field";
+import { UNSAVED } from "@/components/pitches/pitch-form";
+import { PitchList } from "@/components/pitches/pitch-text";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { formatClassTime } from "@/lib/homework/weeks";
+import { MAX, type ListChange, type ListLine, type PickedBy, type ProjectsPage } from "@/lib/pitches/rules";
+
+type Named = { slug: string; name: string };
+/** Sends one change. Says what's wrong, or null when it's saved. */
+type Send = (change: ListChange, done: string) => Promise<string | null>;
+
+const LINK = "font-medium text-link underline underline-offset-4";
+
+async function post(sectionId: string, change: ListChange): Promise<{ page?: ProjectsPage; message: string | null }> {
+  const response = await fetch(`/api/teaching/projects/${encodeURIComponent(sectionId)}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(change) }).catch(() => null);
+  if (!response) return { message: "The platform can't be reached right now, so we can't tell if that was saved. Reload the page before you go on." };
+  const body = (await response.json().catch(() => null)) as { page?: ProjectsPage; message?: string } | null;
+  return { page: body?.page, message: response.ok && body?.page ? null : (body?.message ?? "That wasn't saved. Try again in a moment.") };
+}
+
+/** A section's voting list, pitches and dates. A TA reads them, and an instructor changes them. */
+export function ProjectsView({ sections, first }: { sections: Named[]; first: ProjectsPage }) {
+  const [page, setPage] = useState(first);
+  const [said, setSaid] = useState<string | null>(null);
+  const { section, mayChange, item, pitches, picksHref } = page;
+  const send: Send = async (change, done) => {
+    setSaid(null);
+    const answer = await post(section.id, change);
+    if (answer.page) setPage(answer.page);
+    if (!answer.message) setSaid(done);
+    return answer.message;
+  };
+  return (
+    <div className="max-w-3xl">
+      <PageHeader title="Project pitches" description={`${section.name}. What its fellows can vote for, and until when.`} />
+      {sections.length > 1 && (
+        <div className="mb-6">
+          <FilterLinks label="Section" options={sections.map(({ slug, name }) => ({ href: `/teaching/projects?section=${slug}`, text: name, current: slug === section.slug }))} />
+        </div>
+      )}
+      <div className="grid gap-10">
+        <div className="grid gap-3">
+          {item ? (
+            <p>
+              It&apos;s for the homework{" "}
+              <Link href={`/homework/week/${item.week}/${item.slug}?section=${section.slug}`} className={LINK}>
+                {item.title}
+              </Link>{" "}
+              in week {item.week}.{!item.out && " Fellows can't see it yet."}
+            </p>
+          ) : (
+            <p>There&apos;s no homework to pitch and vote yet. You can fill the list already, and set the dates once the homework is imported.</p>
+          )}
+          <p className="flex flex-wrap gap-x-6 gap-y-2">
+            {picksHref && (
+              <Link href={picksHref} className={LINK}>
+                What everyone picked
+              </Link>
+            )}
+            <Link href={`/homework/review?section=${section.slug}${item ? `&week=${item.week}` : ""}`} className={LINK}>
+              Who turned in what
+            </Link>
+          </p>
+          {!mayChange && <p className="text-sm text-muted-foreground">The instructors of your track change the list and the dates, and only they and the track&apos;s staff see the votes.</p>}
+          <p role="status" className={said ? "font-medium" : "sr-only"}>
+            {said}
+          </p>
+        </div>
+        {item && <DatesPart key={`${page.dates.clocks.pitches} ${page.dates.clocks.votes}`} dates={page.dates} mayChange={mayChange} send={send} />}
+        <ListPart page={page} send={send} />
+        <section aria-labelledby="pitches" className="grid gap-4">
+          <h2 id="pitches" className="font-heading text-xl font-semibold">
+            Pitches
+          </h2>
+          <p>They&apos;re on the list by themselves. A pitch counts as its fellow&apos;s first choice.</p>
+          {pitches.length === 0 ? (
+            <p className="text-sm text-muted-foreground">Nobody pitched yet.</p>
+          ) : (
+            <>
+              <h3 className="sr-only">Everyone&apos;s pitches</h3>
+              <PitchList pitches={pitches} />
+            </>
+          )}
+        </section>
+      </div>
+    </div>
+  );
+}
+
+const Wrong = ({ children }: { children: string | null }) =>
+  children && (
+    <p role="alert" className="text-sm text-destructive">
+      {children}
+    </p>
+  );
+
+function DatesPart({ dates, mayChange, send }: { dates: ProjectsPage["dates"]; mayChange: boolean; send: Send }) {
+  const id = useId();
+  const [open, setOpen] = useState(false);
+  const [clocks, setClocks] = useState(dates.clocks);
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  useAskBeforeLeaving(() => open && JSON.stringify(clocks) !== JSON.stringify(dates.clocks), UNSAVED);
+  const inWords = (at: string | null) => (at ? formatClassTime(new Date(at)) : "when the next class starts, which has no date yet");
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (!clocks.pitches || !clocks.votes) return setProblem("Pick a day and a time for both.");
+    setBusy(true);
+    const wrong = await send({ do: "dates", ...clocks }, "The dates are saved.");
+    setBusy(false);
+    setProblem(wrong);
+    if (!wrong) setOpen(false);
+  }
+  return (
+    <section aria-labelledby="dates" className="grid gap-4">
+      <h2 id="dates" className="font-heading text-xl font-semibold">
+        Dates
+      </h2>
+      <ul className="grid list-disc gap-1 pl-5">
+        <li>Pitches close {inWords(dates.pitches)}.</li>
+        <li>Votes close {inWords(dates.votes)}. The homework is due then.</li>
+      </ul>
+      {!dates.set && <p className="text-sm text-muted-foreground">{mayChange ? "You haven't set these yet" : "Nobody set these yet"}, so both are when the next class starts.</p>}
+      {mayChange && !open && (
+        <Button variant="outline" className="w-fit" onClick={() => setOpen(true)}>
+          Change the dates
+        </Button>
+      )}
+      {open && (
+        <form noValidate onSubmit={submit} aria-label="The dates" className="grid gap-4 rounded-lg border border-border bg-card p-4">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field id={`${id}-pitches`} label="Pitches close">
+              {(wiring) => <Input {...wiring} type="datetime-local" value={clocks.pitches} disabled={busy} onChange={({ target }) => setClocks({ ...clocks, pitches: target.value })} />}
+            </Field>
+            <Field id={`${id}-votes`} label="Votes close">
+              {(wiring) => <Input {...wiring} type="datetime-local" value={clocks.votes} disabled={busy} onChange={({ target }) => setClocks({ ...clocks, votes: target.value })} />}
+            </Field>
+          </div>
+          <p className="text-sm text-muted-foreground">In New York time. After these, nobody can pitch or vote anymore. A later date opens it again.</p>
+          <Wrong>{problem}</Wrong>
+          <div className="flex flex-wrap gap-2">
+            <Button type="submit" disabled={busy}>
+              {busy ? "Saving…" : "Save the dates"}
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              disabled={busy}
+              onClick={() => {
+                setClocks(dates.clocks);
+                setProblem(null);
+                setOpen(false);
+              }}
+            >
+              Cancel
+            </Button>
+          </div>
+        </form>
+      )}
+    </section>
+  );
+}
+
+function ListPart({ page: { lines, mayChange, copyFrom, section }, send }: { page: ProjectsPage; send: Send }) {
+  const [adding, setAdding] = useState(false);
+  const [notCopied, setNotCopied] = useState<string | null>(null);
+  return (
+    <section aria-labelledby="list" className="grid gap-4">
+      <h2 id="list" className="font-heading text-xl font-semibold">
+        Voting list
+      </h2>
+      <p>{mayChange ? "Everything fellows can vote for besides their pitches. Only this section has this list." : "What fellows can vote for besides the pitches."}</p>
+      {lines.length === 0 ? (
+        <p className="text-sm text-muted-foreground">The list is empty.</p>
+      ) : (
+        <ol className="divide-y divide-border rounded-lg border border-border bg-card">
+          {lines.map((line, index) => (
+            <LineRow key={line.id} line={line} isFirst={index === 0} isLast={index === lines.length - 1} mayChange={mayChange} send={send} />
+          ))}
+        </ol>
+      )}
+      {mayChange && copyFrom.length > 0 && (
+        <div className="grid gap-2">
+          <h3 className="font-medium">Start with another section&apos;s list</h3>
+          <div className="flex flex-wrap gap-2">
+            {copyFrom.map(({ id, name, count }) => (
+              <AskFirst
+                key={id}
+                name={name}
+                title={`Copy the list of ${name}?`}
+                body={<p>{count === 1 ? "Its one choice is" : `Its ${count} choices are`} added to {section.name}. The two lists are separate after that.</p>}
+                doIt="Copy it"
+                doing="Copying…"
+                keep="Not now"
+                quiet
+                trigger={<Button variant="outline">Copy a list: {name}</Button>}
+                onYes={async () => {
+                  setNotCopied(await send({ do: "copy", from: id }, "The list is copied."));
+                  return true;
+                }}
+              />
+            ))}
+          </div>
+          <Wrong>{notCopied}</Wrong>
+        </div>
+      )}
+      {mayChange &&
+        (adding ? (
+          <LineForm label="A new choice" save="Add to the list" title="" about="" onCancel={() => setAdding(false)} onSave={(words) => send({ do: "add", ...words }, `${words.title} is on the list.`)} />
+        ) : (
+          <Button className="w-fit" onClick={() => setAdding(true)}>
+            Add a choice
+          </Button>
+        ))}
+    </section>
+  );
+}
+
+function LineForm({ label, save, title, about, onSave, onCancel }: { label: string; save: string; title: string; about: string; onSave: (words: { title: string; about: string }) => Promise<string | null>; onCancel: () => void }) {
+  const id = useId();
+  const [words, setWords] = useState({ title, about });
+  const [busy, setBusy] = useState(false);
+  const [missing, setMissing] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  useAskBeforeLeaving(() => words.title !== title || words.about !== about, UNSAVED);
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    const sent = { title: words.title.trim(), about: words.about.trim() };
+    setMissing(sent.title === "");
+    if (sent.title === "") return document.getElementById(`${id}-title`)?.focus();
+    setBusy(true);
+    const wrong = await onSave(sent);
+    setBusy(false);
+    setProblem(wrong);
+    if (!wrong) onCancel();
+  }
+  return (
+    <form noValidate onSubmit={submit} aria-label={label} className="grid w-full gap-4 rounded-lg border border-border bg-card p-4">
+      <Field id={`${id}-title`} label="Title" error={missing ? "Give it a title." : undefined}>
+        {(wiring) => <Input {...wiring} autoFocus maxLength={MAX.title} value={words.title} readOnly={busy} onChange={({ target }) => setWords({ ...words, title: target.value })} />}
+      </Field>
+      <Field id={`${id}-about`} label="Short description (optional)">
+        {(wiring) => <Textarea {...wiring} rows={2} maxLength={MAX.about} value={words.about} readOnly={busy} onChange={({ target }) => setWords({ ...words, about: target.value })} />}
+      </Field>
+      <Wrong>{problem}</Wrong>
+      <div className="flex flex-wrap gap-2">
+        <Button type="submit" disabled={busy}>
+          {busy ? "Saving…" : save}
+        </Button>
+        <Button type="button" variant="ghost" disabled={busy} onClick={onCancel}>
+          Cancel
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+const RANKS = { 1: "First choice", 2: "Second choice" } as const;
+const names = (all: PickedBy[]) => all.map(({ name, away }) => (away ? `${name} (not in this section now)` : name)).join(", ");
+
+function LineRow({ line, isFirst, isLast, mayChange, send }: { line: ListLine; isFirst: boolean; isLast: boolean; mayChange: boolean; send: Send }) {
+  const [editing, setEditing] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const { id, title, about, hidden, updatedAt, pickedBy } = line;
+  async function change(what: ListChange, done: string) {
+    setBusy(true);
+    setProblem(await send(what, done));
+    setBusy(false);
+  }
+  const small = { variant: "ghost", size: "sm", disabled: busy } as const;
+  const forWhom = <span className="sr-only"> {title}</span>;
+  return (
+    <li className="grid min-w-0 gap-3 p-4">
+      {editing ? (
+        <LineForm label={`Edit ${title}`} save="Save" title={title} about={about} onCancel={() => setEditing(false)} onSave={(words) => send({ do: "edit", id, expected: updatedAt, ...words }, `${words.title} is saved.`)} />
+      ) : (
+        <div className="min-w-0">
+          <p className="break-words font-medium">
+            {title} {hidden && <Badge variant="outline">Hidden</Badge>}
+          </p>
+          {about && <p className="whitespace-pre-line break-words text-sm">{about}</p>}
+        </div>
+      )}
+      {pickedBy && (
+        <div className="text-sm text-muted-foreground">
+          {pickedBy.length === 0 ? (
+            <p>Nobody picked this.</p>
+          ) : (
+            ([1, 2] as const).map((rank) => {
+              const all = pickedBy.filter((one) => one.rank === rank);
+              return all.length > 0 && <p key={rank} className="break-words">{`${RANKS[rank]} of ${all.length}: ${names(all)}`}</p>;
+            })
+          )}
+        </div>
+      )}
+      {mayChange && !editing && (
+        <div className="-ml-3 flex flex-wrap gap-1">
+          <Button {...small} onClick={() => setEditing(true)}>
+            Edit{forWhom}
+          </Button>
+          {!isFirst && (
+            <Button {...small} onClick={() => void change({ do: "move", id, by: -1 }, `${title} moved up.`)}>
+              Move up{forWhom}
+            </Button>
+          )}
+          {!isLast && (
+            <Button {...small} onClick={() => void change({ do: "move", id, by: 1 }, `${title} moved down.`)}>
+              Move down{forWhom}
+            </Button>
+          )}
+          <Button {...small} onClick={() => void change({ do: "hide", id, hidden: !hidden }, hidden ? `${title} is on the list again.` : `${title} is hidden.`)}>
+            {hidden ? "Show" : "Hide"}
+            {forWhom}
+          </Button>
+          {pickedBy?.length === 0 && (
+            <AskFirst
+              name={title}
+              title={`Delete ${title}?`}
+              body={<p>Nobody picked it, so nothing else changes.</p>}
+              doIt="Delete"
+              doing="Deleting…"
+              onYes={async () => {
+                await change({ do: "remove", id }, `${title} is deleted.`);
+                return true;
+              }}
+            />
+          )}
+        </div>
+      )}
+      <Wrong>{problem}</Wrong>
+    </li>
+  );
+}

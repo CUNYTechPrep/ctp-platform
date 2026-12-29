@@ -149,6 +149,10 @@
 #   checks: canReviewSection canReadSection canReadSubmission canAnswerFor canPublish placeToRead reviewSections fellowPlace placeToTalk inProgram
 /lib/attendance/                  @shiftyp
 /app/api/me/attendance/           @shiftyp
+/lib/pitches/                     @shiftyp
+/components/pitches/              @shiftyp
+/app/teaching/projects/           @shiftyp
+/app/api/teaching/projects/       @shiftyp
 /app/homework/                    @shiftyp
 /app/api/homework/                @shiftyp
 /components/homework/             @shiftyp
