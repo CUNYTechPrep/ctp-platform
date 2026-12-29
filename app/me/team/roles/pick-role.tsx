@@ -1,15 +1,17 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
 import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "@/components/ui/sonner";
 import type { RolePick } from "@/lib/team-badges/role-pick";
 import type { RoleHolder, RoleMember } from "@/lib/team-badges/roles";
 
 const LEFT = "left";
-const selectClass = "h-9 w-full rounded-md border border-input bg-background px-3 text-sm shadow-xs outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50";
+/** A list can't have an empty value. */
+const NOBODY = "nobody";
 
 /** Who has one role in one sprint. It saves as soon as someone is picked. */
 export function PickRole({ teamId, sprint, role, holder, people }: { teamId: string; sprint: number; role: { id: string; name: string }; holder: RoleHolder | null; people: RoleMember[] }) {
@@ -17,6 +19,15 @@ export function PickRole({ teamId, sprint, role, holder, people }: { teamId: str
   const id = useId();
   const has = holder ? (holder.member ?? LEFT) : "";
   const [picked, setPicked] = useState<string | null>(null);
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLButtonElement>(null);
+  const saved = useRef(false);
+  // It's off while it saves, and that takes the focus away.
+  useEffect(() => {
+    if (picked !== null || !saved.current) return;
+    saved.current = false;
+    if (document.activeElement === document.body) box.current?.focus();
+  }, [picked]);
 
   async function save(next: string) {
     setPicked(next);
@@ -32,6 +43,7 @@ export function PickRole({ teamId, sprint, role, holder, people }: { teamId: str
     } catch {
       toast.error("We couldn't tell if that was saved", { description: "Check your connection, then reload the page." });
     } finally {
+      saved.current = true;
       setPicked(null);
     }
   }
@@ -42,20 +54,34 @@ export function PickRole({ teamId, sprint, role, holder, people }: { teamId: str
         {role.name}
         <span className="sr-only"> in Sprint {sprint}</span>
       </Label>
-      <select id={id} className={selectClass} value={picked ?? has} disabled={picked !== null} onChange={(event) => void save(event.target.value)}>
-        <option value="">Nobody yet</option>
-        {holder && holder.member === null && (
-          <option value={LEFT} disabled>
-            {holder.name} (not on the team now)
-          </option>
-        )}
-        {people.map(({ member, name, you }) => (
-          <option key={member} value={member}>
-            {name}
-            {you && " (you)"}
-          </option>
-        ))}
-      </select>
+      <Select open={open} onOpenChange={setOpen} value={(picked ?? has) || NOBODY} disabled={picked !== null} onValueChange={(next) => void save(next === NOBODY ? "" : next)}>
+        <SelectTrigger
+          ref={box}
+          id={id}
+          onKeyDown={(event) => {
+            // In a closed list a letter would pick a name, and save it. So it opens the list.
+            if (event.key.length !== 1 || event.key === " " || event.ctrlKey || event.metaKey || event.altKey) return;
+            event.preventDefault();
+            setOpen(true);
+          }}
+        >
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent aria-label={`${role.name} in Sprint ${sprint}`}>
+          <SelectItem value={NOBODY}>Nobody yet</SelectItem>
+          {holder && holder.member === null && (
+            <SelectItem value={LEFT} disabled>
+              {holder.name} (not on the team now)
+            </SelectItem>
+          )}
+          {people.map(({ member, name, you }) => (
+            <SelectItem key={member} value={member}>
+              {name}
+              {you && " (you)"}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
     </div>
   );
 }

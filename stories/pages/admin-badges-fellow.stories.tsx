@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, userEvent, waitFor, within } from "storybook/test";
+import { expect, fn, spyOn, userEvent, waitFor, within } from "storybook/test";
 
 import { createFetchStub, jsonResponse } from "../../.storybook/mocks/fetch-stub";
 import { routerMock } from "../../.storybook/mocks/next-navigation";
@@ -134,6 +134,38 @@ export const MovesUpALevel: Story = {
 };
 
 const sent = () => JSON.parse(String((post.spy.mock.calls as unknown as [string, RequestInit][])[0]![1].body)) as unknown;
+
+/** A link asks before it takes notes away that aren't saved, once for all of them. */
+export const LeavingWithNotes: Story = {
+  play: async ({ canvasElement }) => {
+    const ask = spyOn(window, "confirm").mockReturnValue(false);
+    const canvas = within(canvasElement);
+    const part = (name: string) => within(canvas.getByRole("group", { name: `Feedback on ${name}, Week 3` }));
+    const away = canvas.getByRole("link", { name: "Next: Omar Reyes" });
+    const left = fn();
+    away.addEventListener("click", (event) => (event.preventDefault(), left()));
+    await userEvent.click(part("Execution").getByRole("button", { name: "Write a note" }));
+    await userEvent.click(away);
+    await expect(ask).not.toHaveBeenCalled();
+    await userEvent.type(part("Execution").getByRole("textbox"), "Clear");
+    await userEvent.click(part("Ownership").getByRole("button", { name: "Change the note" }));
+    await userEvent.type(part("Ownership").getByRole("textbox"), " Well done.");
+    await userEvent.click(away);
+    await expect(ask).toHaveBeenCalledTimes(1);
+    await expect(left).toHaveBeenCalledTimes(1);
+    ask.mockReturnValue(true);
+    await userEvent.click(away);
+    await expect(ask).toHaveBeenCalledTimes(2);
+    await expect(left).toHaveBeenCalledTimes(2);
+    // Not once they're saved or given up.
+    await userEvent.click(part("Execution").getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(part("Execution").queryByRole("textbox")).toBeNull());
+    await userEvent.click(part("Ownership").getByRole("button", { name: "Cancel" }));
+    await userEvent.click(away);
+    await expect(ask).toHaveBeenCalledTimes(2);
+    ask.mockRestore();
+  },
+};
 
 /** One press accepts a part, and says which words were on the page. */
 export const AcceptsEvidence: Story = {
