@@ -202,6 +202,8 @@ describe("a staff member's backend that's full", () => {
   });
 
   it("doesn't take it as off without an address to ask", async () => {
+    // The one before this left, in the test above.
+    await db.backendOwner.updateMany({ where: { backend: OWN }, data: { userId: people.quinn! } });
     const to = madeUp();
     expect(await set(to)).toEqual({ ok: true });
     const asked = { actorId: people.admin!, backends: [OWN] };
