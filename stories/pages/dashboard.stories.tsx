@@ -226,6 +226,8 @@ export const Advancement: Story = {
     await expect(canvas.getAllByRole("button", { name: /^Ask to be excused/ })).toHaveLength(1);
     await expect(canvas.getAllByText("Accepted as evidence")[0]).toBeVisible();
     await expect(canvas.getByText("2 claims, 1 accepted")).toBeVisible();
+    await expect(canvas.getByText(/It can be for the level you're at or a lower one, so ask your TA or instructor which one\.$/)).toBeVisible();
+    await expect(canvas.getByText("Pull requests, reviews and issues don't count here. Link the ones that matter in your entry.")).toBeVisible();
     await expect(canvas.getAllByText("Link a review you gave.")[0]).toBeVisible();
     await expect(canvas.getByText("Weeks 3 and 4. Given")).toBeVisible();
     await userEvent.click(canvas.getByText("Read all 2 weeks"));
