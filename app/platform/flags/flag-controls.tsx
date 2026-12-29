@@ -51,15 +51,19 @@ export function FlagControls({ flag: { key, rollout, updatedAt, test } }: { flag
   const [problem, setProblem] = useState<string | null>(null);
   const said = useRef<HTMLParagraphElement>(null);
   const isOff = since !== null;
-  // The button they pressed is gone then.
+  const pressed = useRef(false);
+  // The button they pressed is gone then. When someone else turns it off, the focus stays where it is.
   useEffect(() => {
-    if (isOff) said.current?.focus();
+    if (!isOff || !pressed.current) return;
+    pressed.current = false;
+    said.current?.focus();
   }, [isOff]);
   async function turnOff() {
     if (busy) return;
     setBusy(true);
     const wrong = await send("PUT", { key, off: true });
     setProblem(wrong);
+    pressed.current = wrong === null;
     if (wrong === null) setOff({ at: new Date(), seen: updatedAt?.toISOString() });
     setBusy(false);
     router.refresh();
