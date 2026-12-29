@@ -538,6 +538,8 @@ describe("the weekly entry", () => {
     const work = async (who: string, about = who) => loadEntryWork(db, await viewerOf(who), people[about]!.id, 1, BEFORE_DUE);
     const mine = (await work("cy"))!;
     expect(mine.items.length).toBeGreaterThan(0);
+    // They aren't on a team, so there's nothing to look at on GitHub.
+    expect(mine.activity).toEqual({ standups: [], roles: [], gitHub: null, without: [] });
     expect(mine.items.map(({ kind }) => kind)).not.toContain("ENTRY");
     const rows = await db.submission.findMany({ where: { userId: people.cy!.id }, select: { id: true, itemId: true, status: true } });
     for (const { itemId: id, submissionId } of mine.items) expect(submissionId).toBe(rows.find((row) => row.itemId === id && row.status === "SUBMITTED")?.id ?? null);
