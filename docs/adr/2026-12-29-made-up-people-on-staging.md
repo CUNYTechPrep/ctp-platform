@@ -1,6 +1,6 @@
 # Fellows can be made-up people on staging, with a database of their own
 
-- **Status:** Accepted
+- **Status:** Superseded by [Whoever signs in to staging with GitHub can be a made-up person](2026-12-29-made-up-people-for-everyone.md)
 - **Date:** 2026-12-29
 
 ## Context
@@ -11,7 +11,8 @@ staging, where they're fellows. Staging's database also has the names, emails an
 ## Decision
 
 On staging, a signed-in fellow can be one of the seed's people. The Worker's entry decides for each request whether it's a made-up person's. If it is,
-`readRuntimeEnv()` and `withDb()` give it other settings: a second database with only made-up people, and no way to reach email, Slack, the router, AI or files.
+`readRuntimeEnv()` and `withDb()` give it other settings: a second database with only made-up people, and no way to reach email, Slack or files. AI and router keys go to the test router, which gives sample answers,
+and to no other one.
 
 ## Consequences
 
@@ -22,7 +23,9 @@ On staging, a signed-in fellow can be one of the seed's people. The Worker's ent
 
 ### Negative
 
-- Fellows can't try pages that need AI or the router as a made-up person.
+- They share the test router with everyone else on staging, so a made-up Admin can pause a key that a real person made there, or the one that hints
+  use on staging. Everything there is for testing, so an Admin resumes it or makes another one.
+  A key that's turned off for good can't be resumed, so someone has to make a new one and put it in staging's settings.
 - They share one copy, and see what the others changed there.
 - One more database to migrate on each deploy to staging.
 

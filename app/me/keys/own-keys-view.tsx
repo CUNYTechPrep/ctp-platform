@@ -34,7 +34,7 @@ function KeyRow({ item, team }: { item: OwnKey; team: string | null }) {
         <p className="text-sm text-muted-foreground">{useInWords(item)}{!stopped && lastDay && lastDay !== "No last day" && ` It works until ${lastDay}.`}</p>
         {owner && works(item) && (
           <p className="max-w-prose text-sm">
-            {OWNER_IN_WORDS[owner]} owns the model backend it uses. This platform doesn&apos;t show them what you write, {MAY_READ}{" "}
+            {OWNER_IN_WORDS[owner]} owns the model backend it uses. {owner === "PARTNER" && "They see how much everyone on it uses together. "}This platform doesn&apos;t show them what you write, {MAY_READ}{" "}
             <Link href="/docs/token-use#when-someone-else-owns-the-backend" className="text-link underline underline-offset-4">What they can see<span className="sr-only"> of {name}</span></Link>
           </p>
         )}
@@ -106,18 +106,22 @@ function PartnerKeys({ keys, backends }: { keys: OwnKey[]; backends: FellowBacke
     <section aria-labelledby="partner-keys" className="grid min-w-0 gap-4">
       <div>
         <h2 id="partner-keys" className="font-heading text-xl font-semibold">Keys for a partner&apos;s project</h2>
-        <p className="max-w-prose text-sm text-muted-foreground">Only for your work on that project. Each one is turned off when you leave the team. Use your own keys for everything else.</p>
+        <p className="max-w-prose text-sm text-muted-foreground">Only for your work on that project. Your own is turned off when you leave the team. A key for the team is for its hosted project, and is in the team&apos;s list. Use your other keys for everything else.</p>
       </div>
       {backends.length > 0 && (
         <ul aria-label="Partners' backends" className="divide-y divide-border rounded-lg border border-border">
-          {backends.map(({ short, name, partner, teams, models, whyNot }) => (
+          {backends.map(({ short, name, partner, teams, models, trouble, whyNot }) => (
             <li key={short} className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2 p-4">
               <div className="grid min-w-0 gap-1">
                 <p className="font-medium break-words">{name}</p>
-                <p className="text-sm text-muted-foreground">From {partner}, for {new Intl.ListFormat("en").format(teams)}. {models.length} {models.length === 1 ? "model" : "models"} to pick from.</p>
+                <p className="text-sm text-muted-foreground">From {partner}, for {new Intl.ListFormat("en").format(teams.map(({ name }) => name))}. {models.length} {models.length === 1 ? "model" : "models"} to pick from.</p>
+                {trouble && <p className="max-w-prose text-sm font-medium">{trouble}</p>}
                 {whyNot && <p className="text-sm">{whyNot}</p>}
               </div>
-              {!whyNot && <Button asChild size="sm"><Link href={`/me/keys/new?partner=${encodeURIComponent(short)}`}>New key<span className="sr-only"> for {name}</span></Link></Button>}
+              <div className="flex flex-wrap gap-2">
+                {!whyNot && <Button asChild size="sm"><Link href={`/me/keys/new?partner=${encodeURIComponent(short)}`}>New key<span className="sr-only"> for {name}</span></Link></Button>}
+                {teams.map((team) => !team.whyNot && <Button key={team.id} asChild size="sm" variant="outline"><Link href={`/me/keys/new?partner=${encodeURIComponent(short)}&team=${encodeURIComponent(team.id)}`}>New key for {team.name}<span className="sr-only"> on {name}</span></Link></Button>)}
+              </div>
             </li>
           ))}
         </ul>
