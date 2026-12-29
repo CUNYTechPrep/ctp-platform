@@ -8,7 +8,7 @@ import type { Db } from "../auth/store";
 import { isOffCohort } from "../cohorts/partners";
 import { can, type Who } from "../permissions";
 import { rolesOf } from "../roles";
-import { notRecorded, recordBackendsOf } from "./backend-keys";
+import { notRecorded, recordBackendsOf, withoutBrought } from "./backend-keys";
 import { backendName, mayChangeBackend, maySeeBackend, ownerOf } from "./backends";
 import type { CodeUse } from "./code-use";
 import type { Router } from "./create-router-key";
@@ -27,11 +27,14 @@ const NO_ANSWER = { ok: false, status: 503, message: "The classroom router didn'
 
 async function planFor(db: Db, there: Ok, use: Extract<CodeUse, { state: "ok" }>, { actorId, who, userIds, backend, now = new Date() }: Give): Promise<Planned[]> {
   const actor = { id: actorId, admin: can(who, "router.accounts") };
-  const [rows, platform, people] = await Promise.all([
+  const [rows, platform, found] = await Promise.all([
     readOwners(db),
     platformKeyOf(db),
     db.user.findMany({ where: { id: { in: [...userIds] }, status: { not: "CLOSED" } }, orderBy: [{ name: "asc" }, { id: "asc" }], select: { id: true, name: true, email: true, role: true, extraRoles: true, cohortMemberships: fellowPlaces(now), routerKeys: { select: { routerId: true } } } }),
   ]);
+  // A key for a backend that a partner brought stays there.
+  const stay = new Set((await withoutBrought(db, found.flatMap(({ routerKeys }) => routerKeys))).map(({ routerId }) => routerId));
+  const people = found.map((person) => ({ ...person, routerKeys: person.routerKeys.filter(({ routerId }) => stay.has(routerId)) }));
   const known = new Map([...use.keys, ...use.models].map((key) => [key.id, key]));
   const partners = backend !== null && rows.some((row) => row.backend === backend && row.kind === "PARTNER");
   const isLinked = (id: string) => known.has(id) && known.get(id)!.state !== "off";

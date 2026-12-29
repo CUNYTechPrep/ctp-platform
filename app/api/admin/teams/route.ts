@@ -1,4 +1,5 @@
 import { withManager } from "@/lib/admin/staff-request";
+import { endPartnerKeys } from "@/lib/ai/end-partner-keys";
 import { readJson } from "@/lib/api/respond";
 import { cohortAnswer, wrong } from "@/lib/cohorts/answers";
 import { saveTeam } from "@/lib/teams/service";
@@ -10,6 +11,10 @@ export const dynamic = "force-dynamic";
 export async function POST(request: Request) {
   return withManager(request, async ({ db, actorId }) => {
     const parsed = teamSchema.safeParse(await readJson(request));
-    return parsed.success ? cohortAnswer(await saveTeam(db, { actorId, ...parsed.data })) : wrong(parsed.error);
+    if (!parsed.success) return wrong(parsed.error);
+    const result = await saveTeam(db, { actorId, ...parsed.data });
+    // A partner can be off the team now.
+    if (result.ok && parsed.data.partners) await endPartnerKeys(db, actorId);
+    return cohortAnswer(result);
   });
 }

@@ -58,6 +58,19 @@ From the backend's own limit on, CTP pays, up to that amount. Then it stops unti
 
 **An EPL partner** works with cohorts, which you pick on [Cohorts](/admin/cohorts). They see the limits, the names of the fellows of those cohorts who use the backend, and the days you added or removed them, from the day it's theirs. When at least five fellows used it in a month, they also see about how much of the monthly limit is used, and after the month the total in whole dollars. They don't see what each fellow spends. Of their limit and CTP's, the lower one holds.
 
+## Keys that partners connect themselves
+
+An EPL partner can connect an AI key of their own on their page, and pick the models that fellows on their teams can use. [Partners' keys](/admin/tokens/partners), under AI, has all of them. Only Admins see it. If it says **Not connected yet**, the classroom router can't take them yet.
+
+- **Needs approval:** the address isn't Anthropic's, OpenAI's or OpenRouter's. The fellows' prompts go there, so press **Approve** only when you know whose it is.
+- **Set limits:** CTP's limits, in tokens a month. The partner has limits of their own, and the lower one holds.
+- **Turn off** stops it for everyone, and the partner can't turn it on again, delete it or connect another key. **Take away** stops one model, and the partner can offer it again.
+- **Delete** is there when the backend is off, when the partner isn't an EPL partner anymore, or when deleting it didn't finish.
+- **Limits** for one backend of a partner hold up their new ones. Each new one gets no models until you set its limits. If you remove their account, their keys are deleted from the router too.
+- **Keys to turn off:** a fellow left the partner's team, and the router didn't confirm that their key stopped. Press **Turn it off** to try again.
+
+You never see the key itself, and you can't put one in for them.
+
 ## When it needs an owner
 
 If the owner's account is closed, or they aren't on staff or an EPL partner anymore, the backend says **Needs an owner**. The keys it has go on using it, and it gets no new ones. Give it an owner, or press **Turn it off** to stop everything on it. If the person comes back later, make them the owner again.

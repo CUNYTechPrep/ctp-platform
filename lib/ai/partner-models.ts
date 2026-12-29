@@ -1,0 +1,57 @@
+// What an EPL partner sees of the backends they brought. Never a key of a fellow, and never what one fellow uses. Server only.
+
+import type { Db } from "../auth/store";
+import { BROUGHT, ENOUGH_FELLOWS, usedInWords } from "./brought";
+import type { Brought, BroughtBackend } from "./brought-backends";
+import { projectsOf } from "./brought-keys";
+import { dayInNewYork } from "./key-dates";
+import type { KeyUse30 } from "./router-usage";
+
+export type PartnerModel = { name: string; model: string; limit: number | null };
+export type PartnerBackend = Pick<BroughtBackend, "short" | "name" | "status" | "format" | "address" | "host" | "last4" | "canOffer" | "limit" | "ownerLimit" | "keyLimit" | "ownerKeyLimit" | "over"> & { models: PartnerModel[]; used: string; /** Who has a key for it now, by name. */ fellows: { name: string; since: string }[] };
+export type PartnerModelsPage = { state: "off" } | { state: "unavailable" } | { state: "ok"; ready: boolean; backends: PartnerBackend[] };
+
+const monthStart = (now: Date) => new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+
+type KeyRow = { routerId: string; userId: string | null; fellow: boolean };
+const AT_ONCE = 10;
+/** How many fellows used one of these keys this month, in UTC like the router. It stops at enough. A key that the router says nothing about counts for nobody. */
+async function fellowsWhoUsed(rows: readonly KeyRow[], readUse: ReadUse, now: Date): Promise<number> {
+  const keys = rows.filter(({ userId, fellow }) => userId !== null && fellow);
+  const used = new Set<string>();
+  // Too few have a key, so there's nothing to ask.
+  if (new Set(keys.map(({ userId }) => userId)).size < ENOUGH_FELLOWS) return 0;
+  const month = now.toISOString().slice(0, 7);
+  for (let at = 0; at < keys.length && used.size < ENOUGH_FELLOWS; at += AT_ONCE) {
+    await Promise.all(keys.slice(at, at + AT_ONCE).map(async ({ routerId, userId }) => {
+      if ((await readUse(routerId))?.lastDay?.startsWith(month)) used.add(userId!);
+    }));
+  }
+  return used.size;
+}
+
+/** What one key did, from readKeyUse(). */
+export type ReadUse = (routerId: string) => Promise<KeyUse30 | null>;
+/** `brought` is only this owner's, from readBrought(). */
+export async function loadPartnerModels(db: Db, ownerId: string, brought: Brought, readUse: ReadUse, now = new Date()): Promise<PartnerModelsPage> {
+  if (brought.state !== "ok") return { state: brought.state };
+  const mine = brought.backends.filter(({ owner, status }) => owner === ownerId && status !== "deleted");
+  const rows = mine.length === 0 ? [] : await db.backendKey.findMany({ where: { backend: { in: mine.map(({ id }) => id), startsWith: BROUGHT }, userId: { not: null }, OR: [{ removedAt: null }, { removedAt: { gte: monthStart(now) } }] }, orderBy: { addedAt: "asc" }, select: { routerId: true, fellow: true, backend: true, userId: true, addedAt: true, removedAt: true, user: { select: { name: true, status: true } } } });
+  const theirs = new Set<string>();
+  for (const userId of new Set(rows.filter(({ removedAt }) => removedAt === null).map((row) => row.userId!))) if ((await projectsOf(db, userId, now)).some(({ partnerId }) => partnerId === ownerId)) theirs.add(userId);
+  return {
+    state: "ok",
+    ready: brought.ready,
+    backends: await Promise.all(mine.map(async (backend) => {
+      const { short, name, status, format, address, host, last4, canOffer, limit, ownerLimit, keyLimit, ownerKeyLimit, over, offers, used, id } = backend;
+      const own = rows.filter((row) => row.backend === id);
+      const fellows = own.filter(({ userId, removedAt }) => removedAt === null && theirs.has(userId!));
+      return {
+        short, name, status, format, address, host, last4, canOffer, limit, ownerLimit, keyLimit, ownerKeyLimit, over,
+        models: offers.map(({ name, model, limit }) => ({ name, model, limit })),
+        used: usedInWords(used, await fellowsWhoUsed(own, readUse, now)),
+        fellows: fellows.map(({ user, addedAt }) => ({ name: user?.name.trim() || "Someone without a name", since: dayInNewYork(addedAt) })),
+      };
+    })),
+  };
+}
