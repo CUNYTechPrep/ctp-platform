@@ -172,6 +172,14 @@ jobs:
           SEED_STAGING: "1"
         run: pnpm db:seed
 
+      - name: Get the made-up people's own database ready
+        if: steps.ready.outputs.go == 'true'
+        # Fellows change things in it as made-up Admins, and that must never hold up a deploy.
+        continue-on-error: true
+        env:
+          SAMPLES_DATABASE: staging
+        run: pnpm db:samples
+
       - name: Build for staging
         if: steps.ready.outputs.go == 'true'
         run: pnpm build:staging
