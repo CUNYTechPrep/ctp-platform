@@ -4,9 +4,10 @@ import { redirect } from "next/navigation";
 import { encode } from "uqr";
 
 import { codeStep } from "@/lib/auth/authenticator";
-import { AFTER_SIGN_IN, safeNextPath, signInHref } from "@/lib/auth/redirect";
+import { AFTER_SIGN_IN, safeNextPath, signInHref, timeOverHref } from "@/lib/auth/redirect";
 import { withAuth } from "@/lib/auth/runtime";
-import { getSession, loadWaiting } from "@/lib/auth/session";
+import { getSession, loadWaiting, signInEnded } from "@/lib/auth/session";
+import { untilWords } from "@/lib/auth/typed-code";
 
 import { CodeView } from "./code-view";
 
@@ -24,10 +25,13 @@ export default async function CodePage({ searchParams }: { searchParams: Promise
   if (await getSession()) redirect(next);
   const requestHeaders = await headers();
   const found = await withAuth(async (_auth, db, { config }) => {
-    const waiting = await loadWaiting(db, config.secret, requestHeaders);
-    return waiting && { email: waiting.email, step: await codeStep(db, config.secret, waiting) };
+    const now = new Date();
+    const waiting = await loadWaiting(db, config.secret, requestHeaders, now);
+    if (!waiting) return { ended: await signInEnded(db, config.secret, requestHeaders, now) };
+    return { email: waiting.email, time: { until: untilWords(waiting.endsAt), msLeft: waiting.endsAt.getTime() - now.getTime() }, step: await codeStep(db, config.secret, waiting, now) };
   });
-  if (!found) redirect(signInHref(next));
-  const { email, step } = found;
-  return <CodeView next={next} email={email} connect={step.kind === "connect" ? { squares: encode(step.address, { border: 4 }).data, setUpLink: step.address, setUpKey: step.key } : null} />;
+  if ("ended" in found) redirect(found.ended ? timeOverHref(next) : signInHref(next));
+  const { email, time, step } = found;
+  const connect = step.kind === "connect" ? { squares: encode(step.address, { border: 4 }).data, setUpLink: step.address, setUpKey: step.key, startedBefore: step.startedBefore } : null;
+  return <CodeView next={next} email={email} time={time} connect={connect} locked={step.kind === "code" ? step.locked : undefined} />;
 }

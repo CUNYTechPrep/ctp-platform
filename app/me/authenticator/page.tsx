@@ -19,5 +19,5 @@ export default async function AuthenticatorPage() {
   const { id: sessionId, user } = await requireUser("/me/authenticator");
   if (!canUseBoth(user.roles)) redirect(DASHBOARD);
   const step = await withAuth((_auth, db, { config }) => codeStep(db, config.secret, { sessionId, userId: user.id, email: user.email }));
-  return <AuthenticatorView email={user.email} connect={step.kind === "connect" ? { squares: encode(step.address, { border: 4 }).data, setUpLink: step.address, setUpKey: step.key } : null} />;
+  return <AuthenticatorView email={user.email} connect={step.kind === "connect" ? { squares: encode(step.address, { border: 4 }).data, setUpLink: step.address, setUpKey: step.key, startedBefore: step.startedBefore } : null} />;
 }

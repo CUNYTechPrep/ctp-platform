@@ -6,7 +6,7 @@ import { createFetchStub, jsonResponse } from "../../.storybook/mocks/fetch-stub
 import { AuthenticatorView } from "../../app/me/authenticator/authenticator-view";
 
 const setUpLink = "otpauth://totp/CUNY%20Tech%20Prep:pat%40example.com?secret=MZXW6YTBOIMZXW6YTBOIMZXW6YTBOI23&issuer=CUNY%20Tech%20Prep&algorithm=SHA1&digits=6&period=30";
-const connect = { squares: encode(setUpLink, { border: 4 }).data, setUpLink, setUpKey: "MZXW6YTBOIMZXW6YTBOIMZXW6YTBOI23" };
+const connect = { squares: encode(setUpLink, { border: 4 }).data, setUpLink, setUpKey: "MZXW6YTBOIMZXW6YTBOIMZXW6YTBOI23", startedBefore: false };
 const connected = createFetchStub(() => jsonResponse({ ok: true, backupCodes: ["abcde-23456", "fghjk-34567"] }));
 const wrong = createFetchStub(() => jsonResponse({ error: "validation", message: "That code isn't right. Wait for the next one in your app, then type it." }, 422));
 
@@ -27,7 +27,7 @@ export const SetUp: Story = {
     const canvas = within(canvasElement);
     await expect(canvas.getByRole("button", { name: "Connect" })).toBeDisabled();
     await userEvent.type(canvas.getByRole("textbox", { name: "Code from the app" }), "123456{Enter}");
-    await expect(await canvas.findByRole("heading", { name: "Save your backup codes" })).toBeVisible();
+    await expect(await canvas.findByRole("heading", { name: "Save your backup codes" })).toHaveFocus();
     const [url, init] = connected.spy.mock.calls.at(-1) as unknown as [string, RequestInit];
     await expect([url, init.body]).toEqual(["/api/me/authenticator", JSON.stringify({ code: "123456" })]);
   },
@@ -41,7 +41,10 @@ export const WrongCode: Story = {
     const canvas = within(canvasElement);
     await userEvent.type(canvas.getByRole("textbox", { name: "Code from the app" }), "111111{Enter}");
     await expect(await canvas.findByText(/That code isn't right/)).toBeVisible();
-    await expect(canvas.getByRole("textbox", { name: "Code from the app" })).toHaveValue("");
+    const box = canvas.getByRole("textbox", { name: "Code from the app" });
+    await expect(box).toHaveValue("");
+    await expect(box).toHaveFocus();
+    await expect(box).toHaveAccessibleDescription(/That code isn't right/);
   },
 };
 
