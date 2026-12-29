@@ -10,7 +10,7 @@ import { postToSlack } from "@/lib/slack/post";
 await postToSlack("events", { text: "The new cohort has 40 fellows now.", path: "/admin/cohorts" });
 ```
 
-- **The first part is your team:** `admin`, `showcase`, `partners`, `events` or `matching`. It goes to that team's channel. You never see a channel's id or the token.
+- **The first part is your team:** `admin`, `showcase`, `events` or `matching`. It goes to that team's channel. You never see a channel's id or the token.
 - **`text` is plain text,** 2,000 characters at most. Bold, tags and emoji codes show up as you typed them.
 - **`path` is optional,** and it's a page of the platform from the list in `lib/page-link.ts`, with nothing after it. A new page of yours goes in that list once it exists. It becomes a link under the text.
 - **Everyone in the channel reads it.** So no names, no email addresses, and nothing a fellow wrote or turned in. Say how many, or link to the page, which asks who's there.

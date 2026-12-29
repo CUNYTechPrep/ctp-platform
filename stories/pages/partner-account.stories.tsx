@@ -15,7 +15,7 @@ type Story = StoryObj<typeof meta>;
 
 const base = { id: "anthropic:abc", name: "Example partner" };
 const accounts = [base];
-const account = { ...base, share: { state: "ok" as const, percent: 40 }, ctpLimit: 60, ownLimit: 40, holds: 40, tooLow: false };
+const account = { ...base, used: { state: "ok" as const, usd: 31.25, tokensIn: 12_345_678, tokensOut: 910_111 }, ctpLimit: 60, ownLimit: 40, holds: 40, tooLow: false };
 const page = { state: "ok" as const, account, accounts };
 const people = { ...base, others: 1, cohorts: ["C12"], fellows: [{ name: "Ana Ruiz", since: "2027-03-02" }, { name: "Ben Cole", since: null }], teams: [{ name: "Night Owls", cohort: "C12, Spring", since: "2027-03-10" }] };
 const changes: AccountChange[] = [{ day: "2027-03-11", kind: "fellows", text: "CTP removed Cy Park" }, { day: "2027-03-09", kind: "limits", text: "You set the owner's limit to $40.00 a month" }, { day: "2027-03-03", kind: "fellows", text: "CTP added Cy Park" }, { day: "2027-03-01", kind: "owners", text: "CTP made you the owner" }];
@@ -26,7 +26,7 @@ export const Owner: Story = {
   render: () => <PartnerView page={page} />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByText("Used this month").parentElement).toHaveTextContent("Used this month40%Of the monthly limit, up to yesterday");
+    await expect(canvas.getByText("Used this month").parentElement).toHaveTextContent("Used this month$31.2512,345,678 tokens in, 910,111 out");
     await expect(canvas.getByText("This one holds").parentElement).toHaveTextContent("Your limit$40.00");
     // There's one account, so nothing to pick, and no address says which.
     await expect(canvas.queryByRole("link", { name: "Example partner" })).toBeNull();
@@ -54,15 +54,14 @@ export const NobodyUsesIt: Story = {
 };
 
 export const PastUsage: Story = {
-  render: () => <PartnerMonthsView page={{ ...page, account: { ...base, months: [{ month: "2027-04", state: "ok", tokensIn: 1_200_000_000, tokensOut: 12_000_000 }, { month: "2027-03", state: "ok", tokensIn: 4_000_000, tokensOut: 0 }, { month: "2027-02", state: "no-tokens" }, { month: "2027-01", state: "few" }] } }} />,
+  render: () => <PartnerMonthsView page={{ ...page, account: { ...base, months: [{ month: "2027-04", state: "ok", tokensIn: 1_234_567_890, tokensOut: 12_000_001 }, { month: "2027-03", state: "ok", tokensIn: 41, tokensOut: 1 }, { month: "2027-02", state: "no-tokens" }] } }} />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByRole("heading", { level: 1 })).toHaveTextContent("Past usage");
-    await expect(canvas.getByText("April 2027").parentElement).toHaveTextContent("About 1,200 million in, 12 million out");
-    await expect(canvas.getByText("March 2027").parentElement).toHaveTextContent("About 4 million in, under 1 million out");
+    await expect(canvas.getByText("April 2027").parentElement).toHaveTextContent("1,234,567,890 tokens in, 12,000,001 out");
+    await expect(canvas.getByText("March 2027").parentElement).toHaveTextContent("41 tokens in, 1 out");
     await expect(canvas.getByText("February 2027").parentElement).toHaveTextContent("Tokens aren't available for this month");
     await expect(canvasElement).not.toHaveTextContent("$");
-    await expect(canvas.getByText("January 2027").parentElement).toHaveTextContent("Not enough use to show");
   },
 };
 export const NoMonths: Story = {
@@ -118,7 +117,7 @@ export const LowerLimit: Story = {
 };
 
 export const NotSaved: Story = {
-  render: () => <PartnerView page={{ ...page, account: { ...account, share: { state: "unavailable" } } }} />,
+  render: () => <PartnerView page={{ ...page, account: { ...account, used: { state: "unavailable" } } }} />,
   play: async ({ canvasElement }) => {
     const send = spyOn(window, "fetch").mockImplementation(answer({ message: "We can't reach the account right now, so nothing changed. Try again in a minute." }, 503));
     const canvas = within(canvasElement);
@@ -133,23 +132,20 @@ export const NotSaved: Story = {
   },
 };
 
-/** Fewer than five fellows used it, so there are no numbers. */
-export const TooFew: Story = {
-  render: () => <PartnerView page={{ ...page, account: { ...account, share: { state: "few" } } }} />,
+/** One fellow used it a little. The partner sees the total then too. */
+export const LittleUse: Story = {
+  render: () => <PartnerView page={{ ...page, account: { ...account, used: { state: "ok", usd: 0.02, tokensIn: 1234, tokensOut: 56 } } }} />,
   play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
-    await expect(canvas.getByText("There isn't enough use yet to show")).toBeVisible();
-    await expect(canvas.queryByText(/%$/)).toBeNull();
+    await expect(within(canvasElement).getByText("Used this month").parentElement).toHaveTextContent("Used this month$0.021,234 tokens in, 56 out");
   },
 };
 
 /** Two accounts to pick from, and one that's used up. */
 export const TwoAccounts: Story = {
-  render: () => <PartnerView page={{ ...page, account: { ...account, share: { state: "ok", percent: 100 }, tooLow: true }, accounts: [...accounts, { id: "anthropic:second", name: "Example second account" }] }} />,
+  render: () => <PartnerView page={{ ...page, account: { ...account, used: { state: "ok", usd: 40, tokensIn: 16_000_000, tokensOut: 1_000_000 }, tooLow: true }, accounts: [...accounts, { id: "anthropic:second", name: "Example second account" }] }} />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByRole("link", { name: "Example second account" })).toHaveAttribute("href", "/partner?account=anthropic%3Asecond");
-    await expect(canvas.getByText("All of it")).toBeVisible();
     await expect(canvas.getByText(/Spending stops at \$40.00 a month. Contact CTP/)).toBeVisible();
     // The menu keeps the one that's picked.
     await expect(canvas.getAllByRole("link", { name: "Changes" })[0]).toHaveAttribute("href", "/partner/changes?account=anthropic%3Aabc");
@@ -188,6 +184,7 @@ export const FellowIsTold: Story = {
   play: async ({ canvasElement }) => {
     await expect(within(canvasElement).getByText(/They can see your name and that you've used it since Mar 2, 2027/)).toBeVisible();
     await expect(within(canvasElement).getAllByText(/they may be able to read your prompts and the answers through their AI provider/)).toHaveLength(3);
+    await expect(within(canvasElement).getAllByText(/They see how much everyone on the account uses together\. When only one or two people use it, that total can show roughly what each of them used\./)).toHaveLength(3);
     await expect(canvasElement).not.toHaveTextContent("anything you write");
   },
 };

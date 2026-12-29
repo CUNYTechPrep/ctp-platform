@@ -22,9 +22,7 @@ export const SAMPLE_ISSUES = [
   feature(104, "showcase", "Public read API that returns only chosen fields", 5),
   feature(105, "showcase", "Team project page", 8),
   feature(106, "recruiters", "Search and filter", 6),
-  feature(107, "partners", "Lab partner invite and sign-in", 6),
-  feature(108, "github", "Fellows link their GitHub account", 7),
-  feature(109, "partners", "Lab partner team view", null),
+  feature(109, "admin", "Ask-CTP helper", null),
   feature(110, "events", "Events table with attendance on the profile", 5, "2027-03-06T21:05:00Z"),
   feature(111, "events", "Event list and check-in page", 8),
   feature(112, "notifications", "Notification settings page", 6),
@@ -35,7 +33,6 @@ export const SAMPLE_ISSUES = [
 export const SAMPLE_EVENTS = [
   change(111, "milestoned", 8, "2027-03-08T18:00:00Z"),
   change(111, "demilestoned", 6, "2027-03-08T18:00:00Z"),
-  change(108, "milestoned", 7, "2027-02-12T01:30:00Z"),
 ];
 
 const names = (labels) => ({ nodes: labels.map((name) => ({ name })) });

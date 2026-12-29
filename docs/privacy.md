@@ -63,6 +63,10 @@ up to 30 days.
 - **Feedback on a weekly entry** is for the fellow, the TAs of their section, the instructors and the staff of their track. It doesn't say who wrote it. The audit log does, without the note.
   Which level a part shows is for everyone here but the fellow
   ([homework.md](homework.md#the-advancement-page))
+- **The note after a sprint** is for the fellow once it's sent, and for their instructors and the staff of their track. Before that it's only on the screen of whoever writes it
+  ([homework.md](homework.md#the-advancement-page), [your advancement](../content/docs/advancement.mdx#the-note-after-each-sprint))
+- **A reason to check in with a fellow,** like two entries in a row without anyone who helped, is only for their instructors. Their own TA sees that one too. We save it
+  nowhere, and nobody is sorted by it ([homework.md](homework.md#the-advancement-page))
 - **Why someone asked to be excused** is for them, their own TA and their instructors. It never goes to Claude, a log, an export or an
   analytics view, and it's deleted when the work is turned in ([homework.md](homework.md#the-pages),
   [being excused](../content/docs/being-excused.mdx))
@@ -96,9 +100,10 @@ This one is for everyone with an account.
 
 ## What EPL partners see
 
-- **Of fellows whose key uses their AI account:** the names of the ones in their own cohorts, and since when. How much is used only
-  comes as a rounded total, and only when at least five fellows used it that month. The platform never shows them an email, what one person
-  spent, or what someone wrote
+- **Of fellows whose key uses their AI account:** the names of the ones in their own cohorts, and since when. They
+  always see the total that everyone on it used, this month and in the months before, also when only one or two people use it. Then it can show
+  roughly what each of them used, and fellows read that before they make a key for a partner's project. The platform never shows them an email, a split by person,
+  or what someone wrote ([the record](adr/2026-12-29-partners-see-the-whole-total.md))
 - **What we don't show, they may still be able to read.** Whoever owns the account may be able to read the prompts and the answers
   through their AI provider. That depends on the provider and on the account's settings, and we can't see those. An earlier owner may still have the earlier
   prompts. The same goes for a backend of someone on staff. The dashboard, the team's card and Keys say that they may be able to
