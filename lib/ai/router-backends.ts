@@ -91,16 +91,17 @@ export async function readBackends(router: Router | null, fetcher: typeof fetch 
   }
 }
 
-let kept: { at: number; backends: Backends } | null = null;
+let kept: { at: number; from: string | undefined; backends: Backends } | null = null;
 /** After any change that all keys together count for. */
 export function forgetBackends(): void {
   kept = null;
 }
-/** The same answer for a minute, so a slow router doesn't slow every page. */
+/** The same answer for a minute, from the same router, so a slow router doesn't slow every page. */
 export async function getBackends(): Promise<Backends> {
-  if (kept && Date.now() - kept.at < KEEP_MS) return kept.backends;
-  const backends = await readBackends(await backendsRouter());
-  kept = { at: Date.now(), backends };
+  const router = await backendsRouter();
+  if (kept && kept.from === router?.url && Date.now() - kept.at < KEEP_MS) return kept.backends;
+  const backends = await readBackends(router);
+  kept = { at: Date.now(), from: router?.url, backends };
   return backends;
 }
 

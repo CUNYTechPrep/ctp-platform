@@ -23,7 +23,7 @@ const rows: ComponentProps<typeof BadgesView>["list"]["rows"] = [
 const meta = {
   title: "Pages/Admin badges",
   component: BadgesView,
-  args: { list: { total: rows.length, page: 1, sections, rows }, filters: NO_FILTERS, pageCount: 1 },
+  args: { list: { total: rows.length, page: 1, sections, sprints: true, rows }, filters: NO_FILTERS, pageCount: 1 },
   parameters: { pathname: "/admin/badges" },
   decorators: [
     (Story) => (
@@ -59,7 +59,7 @@ export const Everyone: Story = {
 
 /** The filters go along to a fellow's page and into a search. */
 export const OneClassMissingAnEntry: Story = {
-  args: { list: { total: 1, page: 1, sections, rows: [rows[0]!] }, filters: { q: "", section: "friday", missing: true } },
+  args: { list: { total: 1, page: 1, sections, sprints: true, rows: [rows[0]!] }, filters: { ...NO_FILTERS, section: "friday", missing: true } },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByRole("link", { name: "Maya Okafor" })).toHaveAttribute("href", "/admin/badges/maya?section=friday&missing=1");
@@ -68,9 +68,32 @@ export const OneClassMissingAnEntry: Story = {
   },
 };
 
-export const NobodyMissesOne: Story = { args: { list: { total: 0, page: 1, sections, rows: [] }, filters: { q: "", section: "", missing: true } } };
+export const NobodyMissesOne: Story = { args: { list: { total: 0, page: 1, sections, sprints: true, rows: [] }, filters: { ...NO_FILTERS, missing: true } } };
 
-export const NobodyFound: Story = { args: { list: { total: 0, page: 1, sections, rows: [] }, filters: { ...NO_FILTERS, q: "zed" } } };
+/** Who can be looked at for the next level. The page says what it can't check. */
+export const ReadyToReview: Story = {
+  args: { list: { total: 1, page: 1, sections, sprints: true, rows: [{ ...rows[0]!, entries: { ...entries, missing: 0, of: 5 } }] }, filters: { ...NO_FILTERS, section: "friday", ready: true } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole("link", { name: "Ready to review" })).toHaveAttribute("aria-current");
+    await expect(canvas.getByText("Attendance and cameras aren't in the platform, so check those yourself.")).toBeVisible();
+    await expect(canvas.getByRole("link", { name: "Maya Okafor" })).toHaveAttribute("href", "/admin/badges/maya?section=friday&ready=1");
+    await expect(canvas.getByRole("link", { name: "Missing an entry" })).toHaveAttribute("href", "/admin/badges?section=friday&missing=1");
+    await expect(canvasElement.querySelector('input[name="ready"]')).toHaveValue("1");
+  },
+};
+
+export const NobodyToReview: Story = { args: { list: { total: 0, page: 1, sections, sprints: true, rows: [] }, filters: { ...NO_FILTERS, ready: true } } };
+
+/** A track without sprints has no list for it. */
+export const WithoutSprints: Story = {
+  args: { list: { total: rows.length, page: 1, sections, sprints: false, rows } },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).queryByRole("link", { name: "Ready to review" })).toBeNull();
+  },
+};
+
+export const NobodyFound: Story = { args: { list: { total: 0, page: 1, sections, sprints: true, rows: [] }, filters: { ...NO_FILTERS, q: "zed" } } };
 
 /** Picking a badge asks first, and names the fellow and the badge. */
 export const GivesALevel: Story = {
@@ -126,7 +149,7 @@ export const ChangedMeanwhile: Story = {
 
 /** Web dev staff see a data science fellow's badges and can't change them. */
 export const AnotherTrack: Story = {
-  args: { list: { total: 2, page: 1, sections, rows: [rows[0]!, { ...rows[1]!, tracks: ["DATA_SCIENCE"], mine: false, entries: null }] } },
+  args: { list: { total: 2, page: 1, sections, sprints: true, rows: [rows[0]!, { ...rows[1]!, tracks: ["DATA_SCIENCE"], mine: false, entries: null }] } },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByRole("button", { name: "Change the badges of Maya Okafor" })).toBeVisible();
@@ -138,7 +161,7 @@ export const AnotherTrack: Story = {
 
 /** An instructor has the same page about the fellows they teach, outside Admin. */
 export const ForAnInstructor: Story = {
-  args: { path: "/teaching/badges", list: { total: 1, page: 1, sections: [sections[0]!], rows: [rows[0]!] } },
+  args: { path: "/teaching/badges", list: { total: 1, page: 1, sections: [sections[0]!], sprints: true, rows: [rows[0]!] } },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByRole("link", { name: "Back to your dashboard" })).toHaveAttribute("href", "/me");

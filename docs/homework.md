@@ -407,7 +407,8 @@ claim, they say what they did and what's next, and they can leave that out, so
 turning in only stops for a missing sentence or a broken link. The platform counts
 nothing and promotes nobody. It has no hints and no interviewer, so it's one
 `problem.md` a week with `hints: false`. It's turned in like everything else, as one
-item with all four there, and who helped them. Nobody grades it. A fellow and whoever
+item with all four there, and who helped them. Their TAs, instructors
+and the staff of their track decide whether each part counts as evidence. A fellow and whoever
 reviews them see the entries from other weeks under each one.
 
 ### The entry page
@@ -436,6 +437,11 @@ While a fellow can still change their entry, its page has two sides (`components
 | Kudos they gave | One each sprint, with a check mark | The same | `lib/badges/evidence.ts` |
 | Self-advocacy | What they turned in | The same | `lib/badges/advocacy.ts` |
 | Feedback on each part | A check mark on what's accepted, and the notes | The same, and they give it. TAs of the fellow's section give it in `/homework/review/[id]` | `lib/badges/feedback.ts` |
+
+**Ready to review** on the Badges page (`?ready=1`) lists who can be looked at for the next level (`lib/badges/ready.ts`): below FE4, everything that's due
+is in or excused, at most two late in the last two sprints, and a sprint is over since `badges.levelAt` with an entry turned in. A level given from the
+last class of a sprint on is for that sprint. It never looks at what an entry says. Attendance and cameras aren't in the platform. A track without sprints
+in `lib/team-badges/sets.ts` doesn't have this list.
 
 - **Counts only.** Staff who don't teach never get a title, an answer, a draft or a reason. Homework someone asked to be excused from counts as
   missing once it's due, until someone says yes, so the page doesn't tell that they asked. Results of homework aren't there.

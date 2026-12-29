@@ -7,6 +7,7 @@ import { readRuntimeEnv, stringVar, type RuntimeEnv } from "../env";
 import type { CodeUse } from "./code-use";
 import { partsOf, readsPrompts, type KeyPart } from "./limit-names";
 import { logError } from "../observability/log";
+import { isSample } from "../staging/samples";
 
 const TIMEOUT_MS = 3_000;
 const KEEP_MS = 60_000;
@@ -67,7 +68,7 @@ export async function readCodeUse(env: RuntimeEnv, fetcher: typeof fetch = fetch
   }
 }
 
-let kept: { at: number; use: CodeUse } | null = null;
+let kept: { at: number; from: string | undefined; use: CodeUse } | null = null;
 
 /** After a change, so the next page asks again. Other servers can still have the old answer for a minute. */
 export function forgetCodeUse(): void {
@@ -76,10 +77,13 @@ export function forgetCodeUse(): void {
 
 /** The same answer for a minute, also when there was none, so a slow router doesn't slow every page. */
 export async function getCodeUse(): Promise<CodeUse> {
-  if (kept && Date.now() - kept.at < KEEP_MS) return kept.use;
-  const now = await readCodeUse(await readRuntimeEnv());
+  const env = await readRuntimeEnv();
+  // A made-up person on staging has settings of their own, in the same Worker.
+  const from = isSample(env) ? "made-up" : stringVar(env, "CLASSROOM_ROUTER_USAGE_URL");
+  if (kept && kept.from === from && Date.now() - kept.at < KEEP_MS) return kept.use;
+  const now = await readCodeUse(env);
   // Pages can show some of the keys to some people, so they don't get the ids of all.
   const use: CodeUse = now.state === "ok" ? { ...now, listed: undefined } : now;
-  kept = { at: Date.now(), use };
+  kept = { at: Date.now(), from, use };
   return use;
 }

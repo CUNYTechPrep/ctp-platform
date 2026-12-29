@@ -10,6 +10,7 @@ import { byDay, list, most, number, speeds, time } from "./feature";
 import { FEATURES } from "./features";
 import { GENERAL } from "./general";
 import { daysUntil, openSources } from "./read";
+import { forgetAnswers } from "./keep";
 import { load, loadCards } from "./run";
 
 const NOW = new Date("2027-03-16T12:00:00Z");
@@ -17,7 +18,10 @@ const TOKEN = "made-up-token";
 const DEPLOYED = { WORKER_NAME: "ctp-platform-staging", CLOUDFLARE_ANALYTICS_ACCOUNT_ID: "0".repeat(32), CLOUDFLARE_ANALYTICS_TOKEN: TOKEN };
 const db = { $queryRaw: async () => [{ day: "2027-03-15", name: "core.profile.updated", count: 3 }] } as unknown as Db;
 const log = vi.spyOn(console, "error").mockImplementation(() => {});
-afterEach(() => log.mockClear());
+afterEach(() => {
+  log.mockClear();
+  forgetAnswers();
+});
 
 const answers = (body: unknown, status = 200) => vi.fn<typeof fetch>(async () => Response.json(body, { status }));
 const problemsAnswer = (aggregates: unknown[]) => ({ success: true, errors: [], messages: [], result: { calculations: [{ calculation: "count", aggregates, series: [] }] } });
