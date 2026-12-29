@@ -1,8 +1,8 @@
 import { TriangleAlert } from "lucide-react";
 import Link from "next/link";
 
+import { ListTable, ListTableBody, ListTableCell, ListTableHead, ListTableHeader, ListTableRow, ListTableRowHead, opensRow } from "@/components/ctp/list-table";
 import { ChangeDate } from "@/components/homework/change-date";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import type { Cell, Schedule } from "@/lib/homework/schedule";
 import { formatClassTime } from "@/lib/homework/weeks";
 
@@ -15,6 +15,12 @@ export function whenInWords({ state, at, by }: Pick<Cell, "state" | "at" | "by">
   const picked = by === "class" ? null : by === "week" && !aboutWeek ? null : "Not the start of class";
   return { text: state === "out" ? (aboutWeek ? time! : `Out since ${time}`) : aboutWeek ? time! : `Goes out ${time}`, note: state === "out" ? null : picked };
 }
+
+/** On a phone the sections are under each other, each with its button beside it. */
+const CELL = "align-top whitespace-normal max-sm:mt-2 max-sm:flex max-sm:items-start max-sm:justify-between max-sm:gap-3";
+const BUTTON = "relative z-10 shrink-0 sm:mt-1 sm:block";
+/** The section, where the name of its column can't be seen. */
+const Section = ({ name }: { name: string }) => <span aria-hidden="true" className="block text-sm font-normal text-muted-foreground sm:hidden">{name}</span>;
 
 /** Weeks down, sections across: when each piece of homework goes out. For one track in one semester. */
 export function ScheduleTable({ schedule: { sections, weeks, title }, now }: { schedule: Pick<Schedule, "sections" | "weeks" | "title">; now: Date }) {
@@ -34,57 +40,64 @@ export function ScheduleTable({ schedule: { sections, weeks, title }, now }: { s
       />
     );
   };
+  const nameOf = (sectionId: string) => sections.find(({ id }) => id === sectionId)!.name;
   return (
     <div className="overflow-x-auto rounded-lg border border-border" role="region" aria-label={`When homework goes out, ${title}`} tabIndex={0}>
-      <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead scope="col" className="min-w-56">Homework</TableHead>
-            {sections.map(({ id, name }) => <TableHead key={id} scope="col" className="min-w-56">{name}</TableHead>)}
-          </TableRow>
-        </TableHeader>
+      <ListTable>
+        <ListTableHeader>
+          <ListTableRow>
+            <ListTableHead className="min-w-56">Homework</ListTableHead>
+            {sections.map(({ id, name }) => <ListTableHead key={id} className="min-w-56">{name}</ListTableHead>)}
+          </ListTableRow>
+        </ListTableHeader>
         {weeks.map(({ week, cells, items }) => (
-          <TableBody key={week} className="border-b border-border last:border-0">
-            <TableRow className="bg-muted/50 hover:bg-muted/50">
-              <th scope="row" className="p-3 text-left align-top font-semibold">Week {week}</th>
+          <ListTableBody key={week} className="border-b border-border last:border-0">
+            <ListTableRow className="bg-muted/50 hover:bg-muted/50">
+              <ListTableRowHead place="block" className="p-3 align-top font-semibold">Week {week}</ListTableRowHead>
               {cells.map((cell) => {
                 const { text, note } = whenInWords(cell, true);
                 return (
-                  <TableCell key={cell.sectionId} className="align-top whitespace-normal">
-                    <span className="font-medium">{text}</span>
-                    {note && !cell.fixed && <span className="block text-sm text-muted-foreground">{note}</span>}
-                    {!cell.fixed && <span className="mt-1 block">{change(`Week ${week}`, { week }, cell, cells)}</span>}
-                  </TableCell>
+                  <ListTableCell key={cell.sectionId} place="block" className={CELL}>
+                    <div className="min-w-0">
+                      <Section name={nameOf(cell.sectionId)} />
+                      <span className="font-medium">{text}</span>
+                      {note && !cell.fixed && <span className="block text-sm text-muted-foreground">{note}</span>}
+                    </div>
+                    {!cell.fixed && <span className={BUTTON}>{change(`Week ${week}`, { week }, cell, cells)}</span>}
+                  </ListTableCell>
                 );
               })}
-            </TableRow>
+            </ListTableRow>
             {items.map((item) => (
-              <TableRow key={item.itemId}>
-                <th scope="row" className="p-3 pl-6 text-left align-top font-normal whitespace-normal">
-                  <Link href={`/admin/homework/${item.versionId}`} className="text-link hover:underline hover:underline-offset-4">{item.title}</Link>
+              <ListTableRow key={item.itemId}>
+                <ListTableRowHead place="block" className="p-3 pl-6 align-top font-normal">
+                  <Link href={`/admin/homework/${item.versionId}`} className={`text-link hover:underline hover:underline-offset-4 ${opensRow}`}>{item.title}</Link>
                   {item.warnings.map((warning) => (
                     <span key={warning} className="mt-1 flex items-start gap-1.5 text-sm">
                       <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
                       {warning}
                     </span>
                   ))}
-                </th>
+                </ListTableRowHead>
                 {item.cells.map((cell, index) => {
-                  if (!cell) return <TableCell key={sections[index]!.id} className="align-top text-muted-foreground">Not for this section</TableCell>;
+                  if (!cell) return <ListTableCell key={sections[index]!.id} place="block" className="align-top text-muted-foreground max-sm:mt-2"><Section name={sections[index]!.name} />Not for this section</ListTableCell>;
                   const { text, note } = item.quiz && cell.state !== "out" ? { text: "Opens when an instructor opens it", note: null } : whenInWords(cell, false);
                   return (
-                    <TableCell key={cell.sectionId} className="align-top whitespace-normal">
-                      {text}
-                      {note && <span className="block text-sm text-muted-foreground">{note}</span>}
-                      {!cell.fixed && <span className="mt-1 block">{change(item.title, { itemId: item.itemId }, cell, item.cells)}</span>}
-                    </TableCell>
+                    <ListTableCell key={cell.sectionId} place="block" className={CELL}>
+                      <div className="min-w-0">
+                        <Section name={nameOf(cell.sectionId)} />
+                        {text}
+                        {note && <span className="block text-sm text-muted-foreground">{note}</span>}
+                      </div>
+                      {!cell.fixed && <span className={BUTTON}>{change(item.title, { itemId: item.itemId }, cell, item.cells)}</span>}
+                    </ListTableCell>
                   );
                 })}
-              </TableRow>
+              </ListTableRow>
             ))}
-          </TableBody>
+          </ListTableBody>
         ))}
-      </Table>
+      </ListTable>
     </div>
   );
 }

@@ -7,6 +7,7 @@ import type { Fit } from "../ai/backends";
 import { changesSomething, grantFields, PICK_MODELS } from "../ai/models";
 import { TRACKS, type TrackName } from "../permissions";
 import { TERMS, type TermName } from "../semesters";
+import { TEACHING_ROLES } from "../teaching";
 import { auditNoteSchema } from "./audit-note";
 import { FILTERS } from "./people-filters";
 
@@ -14,6 +15,8 @@ import { FILTERS } from "./people-filters";
 export const MOST_PEOPLE = 300;
 /** A team is a few people, so more than this is a mistake. */
 export const MOST_ON_A_TEAM = 20;
+/** Each one is a change of its own, and no track has more instructors and TAs than this. */
+export const MOST_TEACHING = 50;
 
 const id = z.string().min(1).max(64);
 const filters = z.strictObject({ q: z.string().max(80), ...z.strictObject(FILTERS).partial().shape });
@@ -23,6 +26,7 @@ export const batchSchema = z.discriminatedUnion("what", [
   z.strictObject({ what: z.literal("backend"), people, /** Null for the usual ones. */ backend: z.string().regex(/^anthropic:[a-z0-9]{1,20}$/).nullable(), note: auditNoteSchema }),
   z.strictObject({ what: z.literal("track"), people, term: z.enum(TERMS), track: z.enum(TRACKS), note: auditNoteSchema }),
   z.strictObject({ what: z.literal("team"), people, teamId: id }),
+  z.strictObject({ what: z.literal("teaching"), people, role: z.enum(TEACHING_ROLES), track: z.enum(TRACKS), /** Or it's taken away. */ add: z.boolean() }),
   z.strictObject({ what: z.literal("models"), people, ...grantFields, note: auditNoteSchema }).refine(changesSomething, PICK_MODELS),
 ]);
 /** The same change of models, for teams. */
@@ -47,5 +51,7 @@ export type BatchChoices = {
   tracks: TrackName[];
   term: TermName;
   teams: { id: string; name: string; semester: string }[];
+  /** Whose instructors and TAs they manage. */
+  teaching: TrackName[];
 };
-export const canBatch = ({ backends, models, tracks, teams }: BatchChoices) => backends !== null || models || tracks.length > 0 || teams.length > 0;
+export const canBatch = ({ backends, models, tracks, teams, teaching }: BatchChoices) => backends !== null || models || tracks.length > 0 || teams.length > 0 || teaching.length > 0;

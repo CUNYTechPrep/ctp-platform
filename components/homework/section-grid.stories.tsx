@@ -5,11 +5,12 @@ import { SectionGrid } from "@/components/homework/section-grid";
 import type { GridCell, SectionGrid as Grid } from "@/lib/homework/review";
 
 const due = new Date("2027-02-05T20:00:00Z");
-const cell = (progress: GridCell["progress"], id: string | null = null): GridCell => ({ progress, submissionId: id, submittedAt: null, score: null, noOneHelped: false, flagged: false });
+const cell = (progress: GridCell["progress"], id: string | null = null): GridCell => ({ progress, submissionId: id, submittedAt: null, score: null, noOneHelped: false, flagged: false, feedback: null });
 
 const grid: Grid = {
   section: { id: "s", name: "Friday 3:00 PM", slug: "friday", cohortId: "c", semesterId: "c", track: "WEB_DEV", mayAnswer: true },
   weeks: [1],
+  week: 1,
   columns: [
     { itemId: "a", slug: "item-a", week: 1, quiz: false, title: "The longest name on the list", interviewPrep: false, sheetHeading: "W1 Problem 1: longest name", due },
     { itemId: "b", slug: "item-b", week: 1, quiz: false, title: "Which plants are thirsty?", interviewPrep: false, sheetHeading: "W1 Problem 2: thirsty plants", due },
@@ -17,7 +18,7 @@ const grid: Grid = {
     { itemId: "d", slug: "item-d", week: 1, quiz: false, title: "Self-advocacy, week 1", interviewPrep: false, sheetHeading: "W1 Self-advocacy", due },
   ],
   rows: [
-    { memberId: "1", noOneTwice: true, name: "Maya Okafor", signedIn: true, left: false, settled: 3, open: 4, pastDue: 0, cells: [{ ...cell("turned-in", "1a"), flagged: true }, cell("turned-in-late", "1b"), cell("started", "1c"), { ...cell("turned-in", "1d"), noOneHelped: true }] },
+    { memberId: "1", noOneTwice: true, name: "Maya Okafor", signedIn: true, left: false, settled: 3, open: 4, pastDue: 0, cells: [{ ...cell("turned-in", "1a"), flagged: true }, cell("turned-in-late", "1b"), cell("started", "1c"), { ...cell("turned-in", "1d"), noOneHelped: true, feedback: { is: "none" } }] },
     { memberId: "2", noOneTwice: false, name: "example-new-fellow", signedIn: false, left: false, settled: 0, open: 4, pastDue: 0, cells: [cell("not-started"), cell("not-started"), cell("not-started"), cell("not-started")] },
     { memberId: "3", noOneTwice: false, name: "Theo Brandt", signedIn: true, left: false, settled: 1, open: 4, pastDue: 1, cells: [cell("excused"), cell("excuse-asked"), cell("past-due"), cell("not-started")] },
   ],
@@ -51,8 +52,35 @@ export const Default: StoryObj<typeof meta> = {
     await expect(canvas.getByText("3 of 4")).toBeVisible();
     // Quiet, next to the badge, and never late or wrong.
     await expect(canvas.getByText("No one helped")).toBeVisible();
-    await expect(canvas.getByText("No one helped").closest("td")).toHaveTextContent(/^Turned in\s*No one helped$/);
-    await expect(canvas.getByText("1 past due")).toBeVisible();
+    await expect(canvas.getByText("No one helped").closest("td")).toHaveTextContent(/^Turned in\s*No feedback yet\s*No one helped$/);
+    // The total is beside the name, before the homework.
+    const theo = canvas.getByRole("row", { name: /^Theo Brandt/ });
+    await expect(within(theo).getAllByRole("cell")[0]).toHaveTextContent(/^1 of 4/);
+    // Under the name on a phone and under the total otherwise, and never both.
+    await expect(canvas.getAllByText("1 past due").filter((line) => line.checkVisibility())).toHaveLength(1);
+    // Only what needs someone is filled. Every state still has its word and an icon.
+    const filled = (text: string) => getComputedStyle(within(theo).getByText(text)).backgroundColor !== "rgba(0, 0, 0, 0)";
+    await expect([filled("Excused"), filled("Not started"), filled("Asked to be excused"), filled("Past due")]).toEqual([false, false, true, true]);
+    for (const word of ["Excused", "Not started", "Asked to be excused", "Past due"]) await expect(within(theo).getByText(word).querySelector("svg")).not.toBeNull();
+  },
+};
+
+/** How far the feedback on a weekly entry is, for whoever may give it. */
+export const Feedback: StoryObj<typeof meta> = {
+  args: {
+    grid: {
+      ...grid,
+      columns: grid.columns.slice(3),
+      rows: [
+        { ...grid.rows[0]!, noOneTwice: false, settled: 1, open: 1, cells: [{ ...cell("turned-in", "1d"), feedback: { is: "given", accepted: 3, of: 4 } }] },
+        { ...grid.rows[2]!, settled: 1, open: 1, pastDue: 0, cells: [{ ...cell("turned-in-late", "3d"), feedback: { is: "changed" } }] },
+      ],
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText("3 of 4 accepted").closest("td")).toHaveTextContent(/^Turned in/);
+    await expect(canvas.getByText("Changed, look again").closest("td")).toHaveTextContent(/^Turned in late/);
   },
 };
 
@@ -73,6 +101,7 @@ export const TwoParts: StoryObj<typeof meta> = {
     grid: {
       ...grid,
       weeks: [1, 2],
+      week: null,
       columns: [
         { itemId: "p1", slug: "item-p1", week: 1, quiz: false, title: "Notes that go missing", interviewPrep: true, sheetHeading: "W1 Small task: Notes that go missing", due },
         { itemId: "p2", slug: "item-p2", week: 2, title: "Two notebooks", quiz: false, interviewPrep: true, sheetHeading: "W2 Small task: Two notebooks", due },
@@ -86,10 +115,10 @@ export const TwoParts: StoryObj<typeof meta> = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getAllByRole("columnheader").slice(0, 4).map((heading) => heading.textContent)).toEqual(["Fellow", expect.stringMatching(/^Week 1/), expect.stringMatching(/^Week 2/), "Turned in or excused"]);
+    await expect(canvas.getAllByRole("columnheader").slice(0, 4).map((heading) => heading.textContent)).toEqual(["Fellow", "Done, turned in or excused", expect.stringMatching(/^Week 1/), expect.stringMatching(/^Week 2/)]);
     await expect(canvas.getAllByText("Not on interview prep")).toHaveLength(2);
     await expect(canvas.getByText("Opens after Part 1")).toBeVisible();
     await expect(canvas.getByText("0 of 1")).toBeVisible();
-    await expect(canvas.getByText("1 past due")).toBeVisible();
+    await expect(canvas.getAllByText("1 past due").filter((line) => line.checkVisibility())).toHaveLength(1);
   },
 };

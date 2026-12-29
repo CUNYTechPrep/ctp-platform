@@ -10,6 +10,7 @@ import { CohortsView } from "../../app/admin/cohorts/cohorts-view";
 import type { Closing, ClosingKey } from "../../lib/cohorts/close";
 import type { CohortMember, CohortPage, CohortRow } from "../../lib/cohorts/service";
 import type { StaffRole, Who } from "../../lib/permissions";
+import { changesOf, pickChange } from "../pick-change";
 
 const post = createFetchStub(() => jsonResponse({ ok: true, slug: "c13" }));
 const meta = { title: "Pages/Cohorts", parameters: { pathname: "/admin/cohorts" }, beforeEach: post.install } satisfies Meta;
@@ -210,7 +211,8 @@ export const Drop: Story = {
     const canvas = within(canvasElement);
     await expect(canvas.getByRole("heading", { level: 2, name: "Dropped (1)" })).toBeVisible();
     await expect(canvas.getByText("Dropped Feb 19, 2027 by Carlos Benitez")).toBeVisible();
-    await userEvent.click(canvas.getByRole("button", { name: "Drop Maya Okafor" }));
+    await expect(await changesOf(canvasElement, "Maya Okafor")).toEqual(["Drop", "Remove"]);
+    await pickChange(canvasElement, "Maya Okafor", "Drop");
     const ask = await dialog();
     await expect(ask.getByText("Their router keys are paused.")).toBeVisible();
     await expect(ask.getByRole("button", { name: "Drop" })).toBeDisabled();
@@ -304,7 +306,7 @@ export const OpenAgain: Story = {
 export const DropWithKeysThatStay: Story = {
   render: () => <CohortView cohort={{ ...cohort, members: [member("ida", "Ida Berg", { keys: 1, keepsKeys: true })] }} term="SPRING" actor={staff("COHORT_MANAGER")} />,
   play: async ({ canvasElement }) => {
-    await userEvent.click(within(canvasElement).getByRole("button", { name: "Drop Ida Berg" }));
+    await pickChange(canvasElement, "Ida Berg", "Drop");
     const ask = await dialog();
     await expect(ask.getByText(/Their router key keeps working, because/)).toBeVisible();
     await expect(ask.queryByText(/paused/)).toBeNull();

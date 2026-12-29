@@ -3,8 +3,9 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+import { useMenuWindow } from "@/components/ctp/menu-window";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { signInNote } from "@/lib/admin/role-change";
 import { NEEDS_SOMEONE_ELSE } from "@/lib/admin/staff-access";
 import { teachingChanges, teachingProblem, withTeaching } from "@/lib/admin/teaching-change";
@@ -19,7 +20,7 @@ import { TeachingFields } from "./teaching-fields";
 export function TeachingButton({ person, actor, isSelf }: { person: { id: string; name: string; email: string; roles: readonly Role[]; teaching: Teaching }; actor: Who; isSelf: boolean }) {
   const { id, name, email, roles, teaching: from } = person;
   const router = useRouter();
-  const [open, setOpen] = useState(false);
+  const { open, setOpen, onCloseAutoFocus } = useMenuWindow();
   const [to, setTo] = useState<Teaching>(from);
   const [busy, setBusy] = useState(false);
   const problem = teachingProblem({ actor, from, to, isSelf });
@@ -44,12 +45,7 @@ export function TeachingButton({ person, actor, isSelf }: { person: { id: string
         setOpen(next);
       }}
     >
-      <DialogTrigger asChild>
-        <Button variant="outline" size="sm">
-          Teaching<span className="sr-only"> of {name}</span>
-        </Button>
-      </DialogTrigger>
-      <DialogContent className="max-h-[90dvh] overflow-y-auto">
+      <DialogContent className="max-h-[90dvh] overflow-y-auto" onCloseAutoFocus={onCloseAutoFocus}>
         <DialogHeader>
           <DialogTitle>What {name} teaches</DialogTitle>
           <DialogDescription>This opens nothing until they have a place in a section of the track. It ends with the semester.</DialogDescription>

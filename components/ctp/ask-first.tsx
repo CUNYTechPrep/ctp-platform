@@ -3,9 +3,10 @@
 import { useState, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { saysWhy } from "@/lib/admin/audit-note";
 
+import { useMenuWindow, WindowTrigger } from "@/components/ctp/menu-window";
 import { WhyBox } from "./why-box";
 
 type Props = {
@@ -29,7 +30,7 @@ type Props = {
 
 /** Asks first. It says what happens, and closes when it did. */
 export function AskFirst({ name, title, body, doIt, doing, keep = "Keep", quiet = false, why, trigger, onYes }: Props) {
-  const [open, setOpen] = useState(false);
+  const { open, setOpen, onCloseAutoFocus } = useMenuWindow();
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("");
   return (
@@ -41,8 +42,8 @@ export function AskFirst({ name, title, body, doIt, doing, keep = "Keep", quiet 
         setOpen(next);
       }}
     >
-      <DialogTrigger asChild>{trigger ?? <Button variant="ghost" size="sm">{doIt}<span className="sr-only"> {name}</span></Button>}</DialogTrigger>
-      <DialogContent className="max-h-[calc(100dvh-2rem)] grid-cols-1 overflow-y-auto">
+      <WindowTrigger>{trigger ?? <Button variant="ghost" size="sm">{doIt}<span className="sr-only"> {name}</span></Button>}</WindowTrigger>
+      <DialogContent className="max-h-[calc(100dvh-2rem)] grid-cols-1 overflow-y-auto" onCloseAutoFocus={onCloseAutoFocus}>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription asChild>

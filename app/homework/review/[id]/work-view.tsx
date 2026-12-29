@@ -1,0 +1,119 @@
+import { ArrowLeft } from "lucide-react";
+import Link from "next/link";
+
+import { More } from "@/components/advancement/card";
+import { GiveFeedback } from "@/components/advancement/give-feedback";
+import { eachPart, PartAtEveryLevel } from "@/components/advancement/rubric";
+import { FoldOnPhone } from "@/components/ctp/fold-on-phone";
+import { PageHeader } from "@/components/ctp/page-header";
+import { PreviousNext } from "@/components/ctp/previous-next";
+import { AppMap } from "@/components/homework/app-map";
+import { DesignAnswerView } from "@/components/homework/design-answers";
+import { ClaimLink, ClaimList, EntryList } from "@/components/homework/entry-box";
+import { InlineCode } from "@/components/homework/inline-code";
+import { ProblemText } from "@/components/homework/problem-text";
+import { ProgressBadge } from "@/components/homework/progress-badge";
+import { QuestionSet } from "@/components/homework/question-set";
+import { ReadCode } from "@/components/homework/read-code";
+import { ShareFlag } from "@/components/homework/share-flag";
+import { SolutionBox } from "@/components/homework/solution-box";
+import { DIMENSIONS } from "@/lib/homework/entry";
+import type { Solution } from "@/lib/homework/problem-files";
+import { scoreInWords, scoreOf } from "@/lib/homework/questions";
+import type { ReviewedWork } from "@/lib/homework/review";
+import { formatClassTime } from "@/lib/homework/weeks";
+
+type Props = {
+  submissionId: string;
+  work: ReviewedWork;
+  /** Null when there's none, and for whoever may not see it. */
+  solution: Solution | null;
+  back: { href: string; text: string } | null;
+  /** Goes on the end of the links to other fellows, so the way back stays the same. */
+  keep?: string;
+};
+
+function TheirWork({ submissionId, work }: Pick<Props, "submissionId" | "work">) {
+  const { kind, questions, feedback } = work;
+  if (questions) return <QuestionSet questions={questions.questions} replies={questions.replies} answerKey={questions.key} readOnly />;
+  if (kind === "CODE") return <ReadCode drafts={work.code} />;
+  if (work.drawn) return <DesignAnswerView answers={work.answers} />;
+  if (kind === "TICK") return <p>Nothing to read. They tick this one off.</p>;
+  if (kind === "REPO") return <ClaimLink link={work.body} />;
+  if (kind !== "ENTRY") return <p className="whitespace-pre-wrap rounded-lg border border-border bg-card p-4">{work.body || "Nothing written yet."}</p>;
+  const give = feedback && Object.fromEntries(DIMENSIONS.map(({ id: part, name }) => [part, <GiveFeedback key={part} fromHomework submissionId={submissionId} check={work.checks[part]} part={part} about={name} empty={work.claims[part].text.trim() === ""} state={feedback[part]} />]));
+  return (
+    <div className="rounded-lg border border-border bg-card p-4">
+      <ClaimList claims={work.claims} by={work.own ? "you" : work.fellow} asks={feedback && work.ladder ? eachPart((part) => <PartAtEveryLevel part={part} />) : undefined} feedback={give ?? undefined} />
+    </div>
+  );
+}
+
+/** One fellow's work, for whoever may read it. An entry is one column with the work first. Other homework has the problem beside the work, and folded above it on a phone. */
+export function WorkView({ submissionId, work, solution, back, keep = "" }: Props) {
+  const when = work.submittedAt ? `Turned in ${formatClassTime(work.submittedAt)}.` : "Not turned in yet. This is their draft so far.";
+  const due = work.due ? ` ${work.quiz ? "The quiz closed" : "It was due"} ${formatClassTime(work.due)}.` : "";
+  const isEntry = work.kind === "ENTRY";
+  const to = (neighbor: ReviewedWork["next"]) => neighbor && { href: `/homework/review/${encodeURIComponent(neighbor.submissionId)}${keep}`, name: neighbor.name };
+  const others = (label: string) => <PreviousNext label={label} previous={to(work.previous)} next={to(work.next)} />;
+
+  const asked = (
+    <div className="grid min-w-0 content-start gap-6">
+      <ProblemText>{work.prompt}</ProblemText>
+      {work.appMap && <AppMap map={work.appMap} />}
+      {solution && <SolutionBox solution={solution} language={work.code[0]?.language} />}
+    </div>
+  );
+  const theirs = (
+    <div className="grid min-w-0 content-start gap-6">
+      <section aria-labelledby="work" className="grid gap-3">
+        <h2 id="work" className="font-heading text-xl font-semibold">
+          Their work
+        </h2>
+        {work.questions?.key && <p className="font-medium">{scoreInWords(scoreOf(work.questions.questions, work.questions.replies, work.questions.key))}</p>}
+        <TheirWork submissionId={submissionId} work={work} />
+      </section>
+      {isEntry && <More text="What was asked">{asked}</More>}
+      {work.share && <ShareFlag submissionId={submissionId} fellow={work.fellow} note={work.share.note} left={work.share.left} />}
+      <EntryList title="Entries from other weeks" entries={work.entries} by={work.own ? "you" : work.fellow} />
+      {work.hints.length > 0 && (
+        <section aria-labelledby="hints" className="grid gap-3">
+          <h2 id="hints" className="font-heading text-xl font-semibold">
+            {work.own ? "Hints you got" : "Hints they got"}
+          </h2>
+          <ol className="grid list-decimal gap-2 pl-6">
+            {work.hints.map(({ tier, text }) => (
+              <li key={tier}>
+                <InlineCode>{text}</InlineCode>
+              </li>
+            ))}
+          </ol>
+        </section>
+      )}
+    </div>
+  );
+
+  return (
+    // By submission, so a note that's half written stays with its own fellow and never shows on the next one.
+    <div key={submissionId}>
+      {back && (
+        <Link href={back.href} className="mb-3 flex w-fit items-center gap-1 text-sm font-medium text-link hover:underline hover:underline-offset-4">
+          <ArrowLeft className="size-4" aria-hidden="true" /> {back.text}
+        </Link>
+      )}
+      <PageHeader title={work.fellow} description={`${work.title}. ${when}${due}`} actions={<ProgressBadge progress={work.progress} />} />
+      <div className={isEntry ? "grid max-w-3xl gap-6" : "grid gap-6"}>
+        {others("Other fellows")}
+        {isEntry ? (
+          theirs
+        ) : (
+          <div className="grid gap-6 lg:grid-cols-[2fr_3fr] lg:gap-8">
+            <FoldOnPhone text="The problem">{asked}</FoldOnPhone>
+            {theirs}
+          </div>
+        )}
+        {others("Other fellows, after the work")}
+      </div>
+    </div>
+  );
+}

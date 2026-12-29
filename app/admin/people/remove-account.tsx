@@ -3,10 +3,11 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+import { useMenuWindow } from "@/components/ctp/menu-window";
 import { WhyBox } from "@/components/ctp/why-box";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { toast } from "@/components/ui/sonner";
 import { saysWhy } from "@/lib/admin/audit-note";
 import type { Role } from "@/lib/roles";
@@ -16,7 +17,7 @@ export type PersonToRemove = { id: string; name: string; email: string; roles: R
 /** Closes someone's account, once staff have read what goes and what stays. The server checks all of it again. */
 export function RemoveAccount({ person: { id, name, email, roles, keys } }: { person: PersonToRemove }) {
   const router = useRouter();
-  const [open, setOpen] = useState(false);
+  const { open, setOpen, onCloseAutoFocus } = useMenuWindow();
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [why, setWhy] = useState("");
@@ -49,12 +50,7 @@ export function RemoveAccount({ person: { id, name, email, roles, keys } }: { pe
         setOpen(next);
       }}
     >
-      <DialogTrigger asChild>
-        <Button variant="ghost" size="sm" className="text-destructive">
-          Remove<span className="sr-only"> the account of {name}</span>
-        </Button>
-      </DialogTrigger>
-      <DialogContent className="max-h-[calc(100dvh-2rem)] grid-cols-1 overflow-y-auto">
+      <DialogContent className="max-h-[calc(100dvh-2rem)] grid-cols-1 overflow-y-auto" onCloseAutoFocus={onCloseAutoFocus}>
         <DialogHeader>
           <DialogTitle>Remove the account of {name}?</DialogTitle>
           <DialogDescription className="break-words">{email}. There&apos;s no button to undo this.</DialogDescription>
