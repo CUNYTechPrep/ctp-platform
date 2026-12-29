@@ -506,11 +506,13 @@ export function ClassView({ sheet: first, meeting, save = (change) => sendChange
       });
     };
     load();
+    // A page that just opened is shown too, and that one asked already.
+    const back = (event: PageTransitionEvent) => event.persisted && load();
     document.addEventListener("visibilitychange", load);
-    window.addEventListener("pageshow", load);
+    window.addEventListener("pageshow", back);
     return () => {
       document.removeEventListener("visibilitychange", load);
-      window.removeEventListener("pageshow", load);
+      window.removeEventListener("pageshow", back);
     };
   }, [madeUp, router]);
   // Two people can mark one class, so each sees what the other did. Not while something here isn't saved, or while someone types a reason.
