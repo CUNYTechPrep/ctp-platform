@@ -8,12 +8,13 @@ import { loadWeeks } from "../homework/fellow";
 import { loadOwnSemesters, type EntrySemester } from "./advocacy";
 import { badgesFrom, LEVELS, type Level } from "./badges";
 import { kudosBySprint, type SprintKudos } from "./evidence";
+import { usesLadder } from "./ladder";
 import type { PromotionNote } from "./promotion-note";
 import { loadNotes } from "./promotion-notes";
 import { waitingFor, type Waiting } from "./waiting";
 import { toWeekCounts, type WeekCount } from "./weeks";
 
-export type OwnAdvancement = { /** Null for someone who isn't in a section now. */ section: string | null; level: Level; weeks: WeekCount[]; /** Their section's classes, also the ones to come. */ classes: OwnClass[]; /** Whether they gave one kudos each sprint. */ gave: SprintKudos[]; semesters: EntrySemester[]; /** The entry to write now, if there is one. */ entry: string | null; /** What their instructor wrote after each sprint. */ notes: PromotionNote[] };
+export type OwnAdvancement = { /** Null for someone who isn't in a section now. */ section: string | null; level: Level; /** Whether their track has the ladder. */ ladder: boolean; weeks: WeekCount[]; /** Their section's classes, also the ones to come. */ classes: OwnClass[]; /** Whether they gave one kudos each sprint. */ gave: SprintKudos[]; semesters: EntrySemester[]; /** The entry to write now, if there is one. */ entry: string | null; /** What their instructor wrote after each sprint. */ notes: PromotionNote[] };
 
 export async function loadOwnAdvancement(db: Db, { viewer, userId, now }: { viewer: HomeworkViewer; userId: string; now: Date }): Promise<OwnAdvancement> {
   const place = fellowPlace(viewer);
@@ -29,6 +30,7 @@ export async function loadOwnAdvancement(db: Db, { viewer, userId, now }: { view
   return {
     section: place?.sectionName ?? null,
     level: badgesFrom(person.badges).level,
+    ladder: usesLadder(place?.track),
     weeks,
     classes,
     gave: place ? kudosBySprint(place.track, weeks, here.flatMap(({ entries }) => entries), now) : [],
