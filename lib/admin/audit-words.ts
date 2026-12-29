@@ -18,6 +18,7 @@ import { isRole, ROLE_LABELS } from "../roles";
 import { TEACHING_ROLES } from "../teaching";
 import { DIMENSIONS } from "../homework/entry";
 import { TERM_LABELS, TERM_SLUGS, TERMS } from "../semesters";
+import { inTokens, providerModelSchema, shortSchema } from "../ai/brought";
 import { modelsInWords } from "../ai/models";
 
 export type AuditPerson = { /** For a link to everything about them. */ id: string; name: string };
@@ -41,7 +42,7 @@ export const AUDIT_KINDS = {
   keys: { label: "Router keys", starts: ["router_key.", "code_key."] },
   limits: { label: "Router limits", starts: ["router_limits."] },
   voices: { label: "Voices", starts: ["router_voices."] },
-  backends: { label: "Model backends", starts: ["router_backend."] },
+  backends: { label: "Model backends", starts: ["router_backend.", "partner_backend."] },
   flags: { label: "Feature flags", starts: ["flag."] },
   other: { label: "Everything else", starts: [] },
 } as const satisfies Record<string, { label: string; starts: readonly string[] }>;
@@ -220,6 +221,19 @@ const ownerAs = ({ fields, names }: About, kind: string, users: string) => {
   return people.length > 0 ? list(people) : wordFrom(OWNERS, textIn(fields, kind));
 };
 const newOwner = (about: About) => [...beforeAfter(ownerAs(about, "from", "fromUsers"), ownerAs(about, "to", "toUsers")), ...detail("Keys that went back to the usual backends", (numberIn(about.fields, "keys") ?? 0) > 0 ? String(numberIn(about.fields, "keys")) : null)];
+/** The provider's names of models. One that looks like something else isn't shown. */
+const providerModels = (names: string[]) => { const known = names.filter((name) => providerModelSchema.safeParse(name).success); return known.length > 0 ? list(known) : null; };
+const tokensIn = (fields: Fields, name: string) => (fields[name] === null ? "None" : numberIn(fields, name) === null ? null : inTokens(numberIn(fields, name)!));
+const partnerSettings = ({ fields }: About) => [
+  ...detail("Models", Array.isArray(fields.models) && fields.models.length === 0 ? "None" : providerModels(textsIn(fields, "models"))),
+  ...detail("Taken away", providerModels(textIn(fields, "removed") ? [textIn(fields, "removed")!] : [])),
+  ...detail("The partner's limit for everyone a month", tokensIn(fields, "ownerLimit")),
+  ...detail("The partner's limit for each key a month", tokensIn(fields, "ownerKeyLimit")),
+  ...detail("CTP's limit for everyone a month", tokensIn(fields, "limit")),
+  ...detail("CTP's limit for each key a month", tokensIn(fields, "keyLimit")),
+];
+const partnerHost = ({ fields }: About) => detail("Address", /^[a-z0-9.-]{4,200}$/.exec(textIn(fields, "host") ?? "")?.[0]);
+const onOrOff = ({ fields }: About) => (fields.on === true ? "on" : "off");
 const ownerLimit = ({ fields }: About) => detail("Limit a month", dollarsOrNone(fields, "limit"));
 
 const track = (fields: Fields, name: string) => (fields[name] === null ? "None" : wordFrom(TRACK_LABELS, textIn(fields, name)));
@@ -348,6 +362,21 @@ const WORDS: Record<string, Words> = {
   "router_key.limits_change_asked": { say: did("asked the router to change the limits of"), details: keyLimits },
   "router_key.limits_changed": { say: did("changed the limits of"), details: keyLimits },
   "router_key.limits_change_refused": { say: ({ target }) => [" couldn't change the limits of ", target, ", because the router refused"], details: keyLimits },
+  "partner_backend.key_asked": { say: did("asked the router to take an AI key for") },
+  "partner_backend.key_opened": { say: did("could put in an AI key for") },
+  "partner_backend.key_refused": { say: ({ target }) => [" couldn't put in an AI key for ", target, ", because the router refused"] },
+  "partner_backend.change_asked": { say: did("asked the router to change"), details: partnerSettings },
+  "partner_backend.changed": { say: did("changed"), details: partnerSettings },
+  "partner_backend.change_refused": { say: ({ target }) => [" couldn't change ", target, ", because the router refused"], details: partnerSettings },
+  "partner_backend.approve_asked": { say: did("asked the router to approve the address of"), details: partnerHost },
+  "partner_backend.approved": { say: did("approved the address of"), details: partnerHost },
+  "partner_backend.approve_refused": { say: ({ target }) => [" couldn't approve the address of ", target, ", because the router refused"], details: partnerHost },
+  "partner_backend.state_asked": { say: (about) => [` asked the router to turn ${onOrOff(about)} `, about.target] },
+  "partner_backend.state_changed": { say: (about) => [` turned ${onOrOff(about)} `, about.target] },
+  "partner_backend.state_refused": { say: (about) => [` couldn't turn ${onOrOff(about)} `, about.target, ", because the router refused"] },
+  "partner_backend.delete_asked": { say: did("asked the router to delete") },
+  "partner_backend.deleted": { say: ({ target }) => [" deleted ", target, " and its AI key"] },
+  "partner_backend.delete_refused": { say: ({ target }) => [" couldn't delete ", target, ", because the router refused"] },
   "router_backend.change_asked": { say: did("asked the router to change"), details: accountSettings },
   "router_backend.changed": { say: did("changed"), details: accountSettings },
   "router_backend.change_refused": { say: ({ target }) => [" couldn't change ", target, ", because the router refused"], details: accountSettings },
@@ -413,6 +442,8 @@ function targetOf({ targetType, targetId }: AuditRow, fields: Fields, names: Aud
       return textIn(fields, "team") ? `the team ${textIn(fields, "team")}` : "a team";
     case "router_key":
       return notAKey(targetId) ? `the key ${targetId}` : "a key";
+    case "partner_backend":
+      return shortSchema.safeParse(targetId).success ? `the partner's backend ${targetId}` : "a partner's backend";
     case "router_backend":
       return account(targetId) ? backendName({ id: targetId }) : "a model backend";
     default:
