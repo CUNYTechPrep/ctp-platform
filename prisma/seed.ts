@@ -470,7 +470,7 @@ async function seedTeams(cohortId: string, /** Follows the second team. */ partn
 async function seedBrainstorm(): Promise<void> {
   // Only the first time, so what someone switched off stays off.
   if ((await db.featureFlag.count({ where: { key: "brainstorm" } })) === 0) {
-    await db.featureFlag.create({ data: { key: "brainstorm", description: FLAGS.brainstorm, enabled: true, rolloutPercent: 100, roles: [] } });
+    await db.featureFlag.create({ data: { key: "brainstorm", description: FLAGS.brainstorm, enabled: true, rolloutPercent: 100, roles: [], setWhileLocked: true } });
     await db.team.updateMany({ where: { id: { in: ["seed-night-owls", "seed-badge-makers"] } }, data: { brainstorms: true } });
   }
   if ((await db.brainstormAsk.count({ where: { teamId: { in: ["seed-night-owls", "seed-badge-makers"] } } })) > 0) return;

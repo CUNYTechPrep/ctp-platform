@@ -9,6 +9,7 @@ import type { FlagKey } from "./flag-list";
 import { loadFlags } from "./flag-overview";
 import { experimentOf } from "./flag-tests";
 import { flagVersion, isFlagEnabled } from "./flags";
+import { LOCKED_FLAGS } from "./locked-flags";
 import { loadExperiments } from "./results";
 
 const { RUN, KEY, PRACTICE } = vi.hoisted(() => {
@@ -51,7 +52,8 @@ it("starts off, and reaches nobody", async () => {
 });
 
 it("shows a made-up one only where the seed made it", async () => {
-  expect((await loadFlags(db, {}, 7, new Date())).flags.map(({ key }) => key)).toEqual([KEY]);
+  const locked = (key: string) => LOCKED_FLAGS.includes(key);
+  expect((await loadFlags(db, {}, 7, new Date())).flags.map(({ key }) => key).filter((key) => !locked(key))).toEqual([KEY]);
 });
 
 it("takes the first change from one person, when two make it at once", async () => {

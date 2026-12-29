@@ -2,5 +2,5 @@
 // change through staff with `flags.manage`. Adding one here is part of the PR that puts it into protected code: a test fails without
 // it (scripts/protected-code/flags.test.mjs), and approving that PR locks the flag. docs/experiments.md
 
-export const LOCKED_FLAGS: readonly string[] = [];
+export const LOCKED_FLAGS: readonly string[] = ["brainstorm"];
 Object.freeze(LOCKED_FLAGS);
