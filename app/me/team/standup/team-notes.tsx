@@ -20,8 +20,8 @@ function Person({ team, week, person, writes, standIn }: { team: TeamStandup; we
         {you && <span className="font-sans text-base font-normal text-muted-foreground"> (you)</span>}
       </h3>
       {/* What's in the boxes isn't repeated above them. */}
-      {(!open || (you ? note : own)) && <StandupToRead standup={{ note: open && !you ? null : note, own: open && you ? null : own }} name={name} />}
-      {open && <WriteStandup key={saved?.at ?? "new"} teamId={team.id} week={week} member={member} about={you ? "you" : name} saved={saved} standIn={standIn} />}
+      {(!open || (you ? note : own)) && <StandupToRead standup={{ note: open && !you ? null : note, own: open && you ? null : own }} name={you ? null : name} />}
+      {open && <WriteStandup teamId={team.id} week={week} member={member} about={you ? "you" : name} saved={saved} standIn={standIn} />}
       {you && !open && (
         <Button type="button" variant="outline" size="sm" className="w-fit" onClick={() => setAsked(true)}>
           Write your own version
