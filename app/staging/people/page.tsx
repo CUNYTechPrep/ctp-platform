@@ -21,7 +21,7 @@ export default async function StagingPeoplePage() {
   if (!isSample(env) && !mayBeSample(user)) forbidden();
   return (
     <>
-      <PageHeader title="Be a made-up person" description="See the platform as an instructor, a TA, an Admin or a partner, to build and test what they see." />
+      <PageHeader title="Be a made-up person" description="See the platform as a fellow, a TA, an instructor, an Admin or a partner, to build and test what they see." />
       <div className="max-w-2xl">
         <SamplePeople people={SAMPLE_PEOPLE} action={SAMPLE_SIGN_IN} title="Who do you want to be?" about="It's a copy of the platform with made-up people only, for up to 8 hours. Everyone on staging uses the same copy, so don't put anything private in it. No email goes out, and AI and keys aren't connected." />
       </div>
