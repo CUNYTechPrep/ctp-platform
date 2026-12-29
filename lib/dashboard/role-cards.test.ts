@@ -23,11 +23,12 @@ describe("the cards on a dashboard", () => {
     expect(roleCards(["TA"], viewer(["FELLOW", "Friday"], ["TA", "Tuesday", "before"]))[0]!.links).toEqual([{ href: "/docs", text: "Help pages" }]);
   });
 
-  it("links an instructor of the semester that's running to badges and teams, and nobody else", () => {
+  it("links an instructor of the semester that's running to badges and teams, and whoever teaches to attendance", () => {
     const hrefs = (...input: Parameters<typeof roleCards>) => roleCards(...input).flatMap(({ links }) => links.map(({ href }) => href)).filter((href) => href.startsWith("/teaching"));
-    expect(hrefs(["INSTRUCTOR"], viewer(["INSTRUCTOR", "Friday"]), [], true)).toEqual(["/teaching/badges", "/teaching/teams"]);
-    expect(hrefs(["INSTRUCTOR"], viewer(["INSTRUCTOR", "Friday"]))).toEqual([]);
-    expect(hrefs(["TA"], viewer(["TA", "Friday"]), [], true)).toEqual([]);
+    expect(hrefs(["INSTRUCTOR"], viewer(["INSTRUCTOR", "Friday"]), [], true)).toEqual(["/teaching/attendance", "/teaching/badges", "/teaching/teams"]);
+    expect(hrefs(["INSTRUCTOR"], viewer(["INSTRUCTOR", "Friday"]))).toEqual(["/teaching/attendance"]);
+    expect(hrefs(["TA"], viewer(["TA", "Friday"]), [], true)).toEqual(["/teaching/attendance"]);
+    expect(hrefs(["FELLOW"], viewer(["FELLOW", "Friday"]), [], true)).toEqual([]);
   });
 
   it("links whoever teaches to what's flagged in their sections", () => {
