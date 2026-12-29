@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useId, useState, type FormEvent } from "react";
 
+import { useAskBeforeLeaving } from "@/components/ctp/use-ask-before-leaving";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -11,7 +12,7 @@ import { shortModel } from "@/lib/ai/brought";
 import type { FellowBackend } from "@/lib/ai/brought-keys";
 import { KEY_NAME_MAX } from "@/lib/ai/key-owner";
 
-import { ShownKey, useAskBeforeLeaving, type Made } from "./new-key";
+import { ShownKey, type Made } from "./new-key";
 
 const LIST = new Intl.ListFormat("en");
 const SEARCH_FROM = 9;

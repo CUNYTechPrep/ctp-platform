@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 
 import { AmountBox, amountProblem } from "@/app/admin/tokens/amount-box";
+import { useAskBeforeLeaving } from "@/components/ctp/use-ask-before-leaving";
 import { WhyBox } from "@/components/ctp/why-box";
 import { firstPicks, ModelPicks } from "@/components/ctp/model-picks";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -19,7 +20,6 @@ import { ENVIRONMENT_LABELS, KEY_NAME_MAX, type KeyEnvironment } from "@/lib/ai/
 import { LIMIT_NAMES, limitAmount, partsOf, PERIODS, type RouterLimit } from "@/lib/ai/limit-names";
 import type { NewKeyPage } from "@/lib/ai/own-keys";
 import { copyText } from "@/lib/copy-text";
-import { askBeforeLeaving } from "@/lib/homework/ask-before-leaving";
 
 const MAKING = "Your key is being made, and you only see it here. Leave anyway?";
 const LEAVING = "You won't see this key again. Leave without saving it?";
@@ -30,25 +30,6 @@ const LIMITS = {
   OWN: { name: "Its own", about: "What it uses doesn't count for your other keys." },
 };
 const usual = ({ value, unit, period }: RouterLimit) => (value === null ? "no limit" : value === 0 ? "turned off" : `${limitAmount(value, unit)} ${PERIODS[period]}`);
-
-/** Asks before they leave this page, for as long as `losing` says so. The question for closing the tab is the browser's own. */
-export function useAskBeforeLeaving(losing: () => boolean, question: string) {
-  const now = useRef(losing);
-  useEffect(() => {
-    now.current = losing;
-  });
-  useEffect(() => {
-    const onLeave = (event: BeforeUnloadEvent) => {
-      if (now.current()) event.preventDefault();
-    };
-    const stopAsking = askBeforeLeaving(() => now.current(), undefined, question);
-    window.addEventListener("beforeunload", onLeave);
-    return () => {
-      stopAsking();
-      window.removeEventListener("beforeunload", onLeave);
-    };
-  }, [question]);
-}
 
 export type Made = { value: string; name: string; expires: string | null };
 
