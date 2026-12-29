@@ -138,11 +138,37 @@ export const PartOfItWasSaved: Story = {
     const said = await dialog.findByRole("alert");
     await expect(said).toHaveTextContent("Saved: the role, what they teach.");
     await expect(said).toHaveTextContent("Not saved: what they can do as staff.");
+    // The role that the last save gave them counts too.
+    await expect(screen.getByText(/alan@example\.org is .*Staff.*TA.* now/)).toBeVisible();
     await waitFor(() => expect(screen.getByText("Nothing was changed")).toBeVisible());
     await expect(dialog.queryByRole("button", { name: "Add Staff" })).toBeNull();
     await userEvent.click(dialog.getAllByRole("button", { name: "Close" })[0]!);
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     await expect(canvas.getByLabelText("Email")).toHaveValue("");
+  },
+};
+
+/** The answer about what they can do never came, so nothing says that it wasn't saved. */
+export const CouldNotTell: Story = {
+  ...PartOfItWasSaved,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const screen = within(document.body);
+    await userEvent.type(canvas.getByLabelText("Email"), "alan@example.org");
+    await pick(canvasElement, "Staff");
+    await userEvent.click(canvas.getByRole("checkbox", { name: "Data science staff" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Create invitation" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    hasAccount.spy.mockImplementation(async (url) => {
+      if (String(url).endsWith("staff-access")) throw new TypeError("Failed to fetch");
+      return jsonResponse({ ok: true });
+    });
+    await userEvent.type(dialog.getByRole("textbox"), "They run the data track now.");
+    await userEvent.click(dialog.getByRole("button", { name: "Add Staff" }));
+    const said = await dialog.findByRole("alert");
+    await expect(said).toHaveTextContent("We couldn't tell if this was saved: what they can do as staff.");
+    await expect(said).not.toHaveTextContent("Not saved");
+    await expect(dialog.getByRole("heading", { name: "Check what was saved" })).toBeVisible();
   },
 };
 
