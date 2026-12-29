@@ -77,7 +77,7 @@ export function forgetCodeUse(): void {
 /** The same answer for a minute, also when there was none, so a slow router doesn't slow every page. */
 export async function getCodeUse(): Promise<CodeUse> {
   const env = await readRuntimeEnv();
-  const from = stringVar(env, "CLASSROOM_ROUTER_URL");
+  const from = stringVar(env, "CLASSROOM_ROUTER_USAGE_URL");
   if (kept && kept.from === from && Date.now() - kept.at < KEEP_MS) return kept.use;
   const now = await readCodeUse(env);
   // Pages can show some of the keys to some people, so they don't get the ids of all.

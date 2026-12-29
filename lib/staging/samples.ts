@@ -2,7 +2,7 @@
 //
 // Staging's own database also has the names and emails of whoever signed in there. So a made-up person never works with that
 // one. Their whole request gets other settings: a second database with made-up people only, and nothing that reaches
-// anyone or anything outside. worker/index.ts decides it for each request, and readRuntimeEnv() and withDb() go by it.
+// anyone or anything outside, apart from the test router with its sample answers. worker/index.ts decides it for each request, and readRuntimeEnv() and withDb() go by it.
 //
 // It can't be on for production: the name of the Worker and the switch are both in wrangler.jsonc, for staging alone.
 
@@ -48,7 +48,21 @@ async function secretFor(secret: string): Promise<string> {
   return [...new Uint8Array(await crypto.subtle.sign("HMAC", key, bytes.encode("ctp-sample-people")))].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
-/** Only what's named here. So there's no email, Slack, router, AI, GitHub or file storage, also when staging gets a new one. */
+/** The name of the test router's Worker. It has sample answers and keys of its own. */
+const TEST_ROUTER = "ctp-sample-router";
+const ROUTER_ADDRESSES = ["CLASSROOM_ROUTER_URL", "CLASSROOM_ROUTER_USAGE_URL"];
+const ROUTER_SETTINGS = [...ROUTER_ADDRESSES, "CLASSROOM_ROUTER_KEY", "CLASSROOM_ROUTER_MODEL", ...["USAGE", "CREATE", "PAUSE", "LIMITS", "BACKENDS", "VOICES", "SCOPES", "BROUGHT"].map((name) => `CLASSROOM_ROUTER_${name}_TOKEN`)];
+
+/** Staging's settings for the router, when every address in them is the test router on staging's own account. Otherwise none, so no other router gets a request. */
+export function testRouterSettings(env: RuntimeEnv): RuntimeEnv {
+  const account = hostOf(text(env.BETTER_AUTH_URL)).split(".").slice(1).join(".");
+  const addresses = ROUTER_ADDRESSES.map((name) => text(env[name])).filter(Boolean);
+  const isTest = (address: string) => URL.canParse(address) && new URL(address).origin === `https://${TEST_ROUTER}.${account}`;
+  if (!/^[a-z0-9-]+\.workers\.dev$/.test(account) || addresses.length === 0 || !addresses.every(isTest)) return {};
+  return Object.fromEntries(ROUTER_SETTINGS.flatMap((name) => (text(env[name]) ? [[name, text(env[name])]] : [])));
+}
+
+/** Only what's named here. So there's no email, Slack, GitHub or file storage, also when staging gets a new one, and no router but the test one. */
 export async function samplesEnv(env: RuntimeEnv): Promise<RuntimeEnv> {
   const [database, secret] = [text(env.DATABASE_URL), text(env.BETTER_AUTH_SECRET)];
   if (!database || !secret) throw new Error("Staging has no database or secret");
@@ -59,6 +73,7 @@ export async function samplesEnv(env: RuntimeEnv): Promise<RuntimeEnv> {
     BETTER_AUTH_URL: env.BETTER_AUTH_URL,
     BETTER_AUTH_SECRET: await secretFor(secret),
     DATABASE_URL: samplesUrl(database),
+    ...testRouterSettings(env),
     ...(kv ? { AUTH_KV: { get: (key: string) => kv.get(`samples:${key}`), put: (key: string, value: string, options?: object) => kv.put(`samples:${key}`, value, options) } } : {}),
   };
 }

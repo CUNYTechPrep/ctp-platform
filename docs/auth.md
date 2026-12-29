@@ -313,8 +313,10 @@ included. The link is on their dashboard, and `/staging/people` has the list.
 
 - **Nobody real is in there.** Staging's own database has the names and emails of whoever signed in to try it. So the whole request of a made-up person goes to a second
   database, `<name>_samples`, with only the seed's people. The switch is in `readRuntimeEnv()` and `withDb()`, so no page has to think of it
-- **Nothing goes out.** Their settings are a short list in `samplesEnv` (`lib/staging/samples.ts`): no email, Slack, router, AI, GitHub or file storage. A new setting isn't in it
+- **Nothing goes out.** Their settings are a short list in `samplesEnv` (`lib/staging/samples.ts`): no email, Slack, GitHub or file storage. A new setting isn't in it
   until someone adds it, so think about who it reaches first
+- **AI and router keys go to the test router**, the Worker `ctp-sample-router`, which answers with sample text and has keys of its own. A made-up person gets staging's
+  `CLASSROOM_ROUTER_` settings only when every address in them is that Worker, on staging's own account. With any other address they get none, and the pages say it isn't set up
 - **Only fellows.** The route checks their own session each time they pick someone. Their own session stays as it was, and **Be yourself again** or signing out brings it back
 - **Never on production.** `samplesOn` needs the name of the staging Worker, its address, and `SAMPLE_PEOPLE`, which is in `wrangler.jsonc` for staging alone. A test checks that
 - Fellows share this copy, so one can see what another typed. The deploy to staging migrates it and seeds it again (`pnpm db:samples`)
