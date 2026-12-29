@@ -18,7 +18,7 @@ type Story = StoryObj<typeof meta>;
 
 const canOffer = ["claude-haiku-5-5", "claude-sonnet-5-6", "claude-opus-5-6", ...Array.from({ length: 30 }, (_, at) => `sample-maker/model-${at + 1}`)];
 const backend: PartnerBackend = {
-  short: "acme", name: "Example partner", status: "ready", format: "anthropic", address: "https://api.anthropic.com", host: "api.anthropic.com", last4: "x7Qa", canOffer,
+  short: "acme", name: "Example partner", status: "ready", format: "anthropic", address: "https://api.anthropic.com", host: "api.anthropic.com", extras: { headers: [], query: [] }, last4: "x7Qa", canOffer,
   models: [{ name: "claude-haiku-5-5", model: "claude-haiku-5-5", limit: 20_000_000 }],
   limit: 100_000_000, ownerLimit: 50_000_000, keyLimit: 5_000_000, ownerKeyLimit: null, over: false, used: 9_412_345, fellows: [{ name: "Ana Ruiz", since: "2027-03-02" }], teams: [{ name: "Night Owls", since: "2027-03-04" }],
 };
@@ -142,6 +142,41 @@ export const PickingModels: Story = {
   },
 };
 
+/** Before they save, they read that fellows can lose it for a while. */
+export const AnotherKeyAsksAgain: Story = {
+  render: () => <BackendView backend={{ ...backend, format: "openai", address: "https://llm.example.com/v1", host: "llm.example.com", extras: { headers: ["x-team"], query: [] } }} ready />,
+  play: async ({ canvasElement }) => {
+    const upload = "https://router.example/brought-key";
+    const fetcher = spyOn(window, "fetch").mockImplementation(async (url) => (String(url) === upload ? Response.json({ error: { message: "ROUTER_HOSTS is missing" } }, { status: 503 }) : Response.json({ ticket: "t", upload }, { status: 201 })));
+    const part = within(within(canvasElement).getByRole("region", { name: "Put in another key" }));
+    const save = part.getByRole("button", { name: "Check and use this key" });
+    // The names are there already, and only the values are missing.
+    await expect(part.getByRole("textbox", { name: "Name of header 1" })).toHaveValue("x-team");
+    await expect(part.getByRole("status")).toHaveTextContent("Type the same extra values as before.");
+    await userEvent.type(part.getByLabelText("API key"), "too-short");
+    await userEvent.click(save);
+    await expect(part.getByRole("alert")).toHaveTextContent("at least 16 characters");
+    await userEvent.type(part.getByLabelText("API key"), "-made-up-key-x7Qa");
+    const address = part.getByRole("textbox", { name: "Address" });
+    await userEvent.type(address, "/");
+    await expect(part.getByRole("status")).toHaveTextContent("Type the same extra values as before.");
+    await userEvent.clear(address);
+    await userEvent.type(address, "https://name:word@llm.example.com/v1");
+    await userEvent.click(save);
+    await expect(part.getByRole("alert")).toHaveTextContent("Leave a user name or a password out");
+    await userEvent.clear(address);
+    await userEvent.type(address, "https://llm.example.com/v1/other");
+    await expect(part.getByRole("status")).toHaveTextContent("Fellows can't use these models from when you save until then.");
+    await userEvent.click(save);
+    await expect(part.getByRole("alert")).toHaveTextContent("Fill in both boxes");
+    await userEvent.type(part.getByLabelText("Value of header 1"), "made-up-team");
+    await expect(fetcher).not.toHaveBeenCalled();
+    await userEvent.click(save);
+    // The name of a setting means nothing to a partner.
+    await waitFor(() => expect(part.getByRole("alert")).toHaveTextContent("can't take keys right now, so nothing changed"));
+  },
+};
+
 /** Who has a key, without what they use, and the limits. */
 export const OneBackend: Story = {
   render: () => <BackendView backend={{ ...backend, over: true }} ready />,
@@ -162,11 +197,11 @@ export const OneBackend: Story = {
   },
 };
 
-const staff: StaffBackend = { short: "acme", name: "Example partner", ownerKind: "partner", owner: "Pat Example", ownerLeft: false, waits: false, status: "ready", format: "anthropic", address: "https://api.anthropic.com", host: "api.anthropic.com", last4: "x7Qa", limit: null, ownerLimit: 50_000_000, keyLimit: 5_000_000, ownerKeyLimit: null, used: 9_400_000, over: false, keys: 3, models: [{ name: "claude-haiku-5-5", model: "claude-haiku-5-5", limit: null, keys: 3 }] };
+const staff: StaffBackend = { short: "acme", name: "Example partner", ownerKind: "partner", owner: "Pat Example", ownerLeft: false, waits: false, status: "ready", format: "anthropic", address: "https://api.anthropic.com", host: "api.anthropic.com", extras: { headers: [], query: [] }, setup: "a1", last4: "x7Qa", limit: null, ownerLimit: 50_000_000, keyLimit: 5_000_000, ownerKeyLimit: null, used: 9_400_000, over: false, keys: 3, models: [{ name: "claude-haiku-5-5", model: "claude-haiku-5-5", limit: null, keys: 3 }] };
 
 /** What Admins see. The one that waits comes first. */
 export const ForAdmins: Story = {
-  render: () => <PartnerBackendsView page={{ state: "ok", lost: 1, troubles: [], backends: [staff, { ...staff, short: "lab", name: "Lab", status: "needs_approval", address: "https://llm.example.com/v1", host: "llm.example.com", keys: 0, models: [] }] }} />,
+  render: () => <PartnerBackendsView page={{ state: "ok", ready: true, lost: 1, troubles: [], backends: [staff, { ...staff, short: "lab", name: "Lab", status: "needs_approval", address: "https://llm.example.com/v1", host: "llm.example.com", extras: { headers: ["none", "x-team"], query: [] }, setup: "b2", keys: 0, models: [] }] }} />,
   play: async ({ canvasElement }) => {
     const fetcher = spyOn(window, "fetch").mockImplementation(answer({ ok: true }));
     const canvas = within(canvasElement);
@@ -175,15 +210,41 @@ export const ForAdmins: Story = {
     await userEvent.click(canvas.getByRole("button", { name: "Approve Lab" }));
     const dialog = within(document.body).getByRole("dialog");
     await waitFor(() => expect(dialog).toBeVisible());
+    // Everything that decides where the prompts go, by name.
+    for (const text of ["https://llm.example.com/v1", "No extra values in the address."]) await expect(dialog).toHaveTextContent(text);
+    // Each name apart, so a header that's called "none" doesn't read like there are none.
+    await expect(within(dialog).getAllByRole("listitem").map((name) => name.textContent)).toEqual(["none", "x-team"]);
     await userEvent.click(within(dialog).getByRole("button", { name: "Approve" }));
     await waitFor(() => expect(fetcher).toHaveBeenCalled());
-    await expect(bodyOf(fetcher.mock.calls[0])).toEqual({ do: "approve", short: "lab", host: "llm.example.com" });
+    await expect(bodyOf(fetcher.mock.calls[0])).toEqual({ do: "approve", short: "lab", host: "llm.example.com", setup: "b2" });
+  },
+};
+/** A router that says nothing about what goes along, so there's nothing to look at yet. */
+export const NothingToApproveYet: Story = {
+  tags: ["!design-system"],
+  render: () => <PartnerBackendsView page={{ state: "ok", ready: false, lost: 0, troubles: [], backends: [{ ...staff, status: "needs_approval", address: "https://llm.example.com/v1", host: "llm.example.com", setup: null }] }} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText(/you can't approve it yet/)).toBeVisible();
+    await expect(canvas.getByText(/can't take new keys right now/)).toBeVisible();
+    await expect(canvas.queryByRole("button", { name: "Approve Example partner" })).toBeNull();
+    await expect(canvas.queryByText(/Extra headers/)).toBeNull();
+  },
+};
+/** An address that nobody should approve isn't shown either. */
+export const AnAddressToChange: Story = {
+  tags: ["!design-system"],
+  render: () => <PartnerBackendsView page={{ state: "ok", ready: true, lost: 0, troubles: [], backends: [{ ...staff, status: "needs_approval", address: null, host: "llm.example.com", setup: null }] }} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText(/^This address can't be approved/)).toBeVisible();
+    await expect(canvas.queryByRole("button", { name: "Approve Example partner" })).toBeNull();
   },
 };
 /** One that CTP turned off, a new one that waits for limits, and one that wasn't deleted all the way. */
 export const OffAndWaiting: Story = {
   tags: ["!design-system"],
-  render: () => <PartnerBackendsView page={{ state: "ok", lost: 0, troubles: [], backends: [{ ...staff, status: "off" }, { ...staff, short: "lab", name: "Lab", status: "no_models", waits: true, limit: null, keyLimit: null, keys: 0, models: [] }, { ...staff, short: "old", name: "Old", status: "deleting", keys: 0, models: [] }] }} />,
+  render: () => <PartnerBackendsView page={{ state: "ok", ready: true, lost: 0, troubles: [], backends: [{ ...staff, status: "off" }, { ...staff, short: "lab", name: "Lab", status: "no_models", waits: true, limit: null, keyLimit: null, keys: 0, models: [] }, { ...staff, short: "old", name: "Old", status: "deleting", keys: 0, models: [] }] }} />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByRole("button", { name: "Delete Example partner" })).toBeEnabled();
@@ -201,7 +262,7 @@ export const OffAndWaiting: Story = {
 /** Their owner left, so an Admin can delete it. */
 export const OwnerLeft: Story = {
   tags: ["!design-system"],
-  render: () => <PartnerBackendsView page={{ state: "ok", lost: 0, troubles: [], backends: [{ ...staff, ownerLeft: true }] }} />,
+  render: () => <PartnerBackendsView page={{ state: "ok", ready: true, lost: 0, troubles: [], backends: [{ ...staff, ownerLeft: true }] }} />,
   play: async ({ canvasElement }) => {
     await userEvent.click(within(canvasElement).getByRole("button", { name: "Delete Example partner" }));
     const dialog = within(document.body).getByRole("dialog");
