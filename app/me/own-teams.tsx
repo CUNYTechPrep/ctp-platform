@@ -14,7 +14,7 @@ function TeamKeys({ team, keys }: { team: string; keys: OwnTeamKey[] }) {
   return (
     <div className="grid gap-3 border-t border-border pt-3">
       <h4 className="font-medium">Your project&apos;s router keys</h4>
-      {keys.map(({ environment, name: called, shares, stopped, lastDay, parts, owner }, index) => {
+      {keys.map(({ environment, name: called, shares, stopped, lastDay, parts, owner, brought }, index) => {
         const label = ENVIRONMENT_LABELS[environment];
         // While staff swap an old key for a new one, there can be two for one environment.
         const same = keys.filter((key) => key.environment === environment);
@@ -25,7 +25,7 @@ function TeamKeys({ team, keys }: { team: string; keys: OwnTeamKey[] }) {
               <span className="font-medium">{name}</span>
               {stopped ? ` ${stopped}` : lastDay && (lastDay === "No last day" ? "" : <span className="text-muted-foreground">, works until {lastDay}</span>)}
             </p>
-            {shares ? <p className="text-muted-foreground">It shares the limits above.</p> : parts ? <KeyUse parts={parts} whose={`the ${called ? name : name.toLowerCase()} key of ${team}`} left /> : <p className="text-muted-foreground">What it used isn&apos;t available right now.</p>}
+            {brought ? <p className="text-muted-foreground">It has limits of its own, in tokens a month.</p> : shares ? <p className="text-muted-foreground">It shares the limits above.</p> : parts ? <KeyUse parts={parts} whose={`the ${called ? name : name.toLowerCase()} key of ${team}`} left /> : <p className="text-muted-foreground">What it used isn&apos;t available right now.</p>}
             {owner && (
               <p>
                 {OWNER_IN_WORDS[owner]} owns the model backend this key uses. {owner === "PARTNER" && "Until the cohort is over, they can see your team's name and since when you use it. "}

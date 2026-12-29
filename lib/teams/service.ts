@@ -9,7 +9,7 @@ import { NOT_STAFF_NOW } from "../admin/roles";
 import { OTHER_TEAM, OTHER_TRACK } from "../admin/scope";
 import { writeAudit, writeAudits } from "../admin/write-audit";
 import { limitsOf, type CodeUse } from "../ai/code-use";
-import { keysOnPartners, ownersToTell } from "../ai/backend-keys";
+import { keysOnPartners, ownersToTell, withoutBrought } from "../ai/backend-keys";
 import type { Backends, ToldOwner } from "../ai/backends";
 import { lastDay, stopped } from "../ai/key-dates";
 import type { KeyEnvironment } from "../ai/key-owner";
@@ -135,7 +135,7 @@ export async function teamRefusal(db: Reads, who: Who, teamId: string): Promise<
 
 export type OwnTeam = { id: string; name: string; cohort: string; section: string | null; project: string; projectUrl: string | null; repoUrl: string | null; /** Everyone else on it, by name. */ others: PersonToShow[]; /** The EPL partners who see it. */ partners: string[]; /** Its router keys, by what the project uses them for. */ keys: OwnTeamKey[] };
 /** What everyone on a team sees of one of its keys. Never the key, its id or its name. */
-export type OwnTeamKey = { environment: KeyEnvironment; /** What the team calls it. */ name: string | null; /** It spends the limits of an earlier key in this list, so they're there. */ shares: boolean; /** Like "is paused". Null while it works. */ stopped: string | null; /** Null when the router didn't say. */ lastDay: string | null; /** What it used of each part, by the router. Null when that isn't available. */ parts: KeyPart[] | null; /** Whoever owns the model backend it uses, when that isn't CTP or whoever looks. */ owner: ToldOwner | null };
+export type OwnTeamKey = { environment: KeyEnvironment; /** What the team calls it. */ name: string | null; /** It spends the limits of an earlier key in this list, so they're there. */ shares: boolean; /** Like "is paused". Null while it works. */ stopped: string | null; /** Null when the router didn't say. */ lastDay: string | null; /** What it used of each part, by the router. Null when that isn't available. */ parts: KeyPart[] | null; /** Whoever owns the model backend it uses, when that isn't CTP or whoever looks. */ owner: ToldOwner | null; /** It's for a backend that a partner brought, with limits of its own in tokens. */ brought?: true };
 
 type SignedIn = NonNullable<Viewer>;
 
@@ -159,13 +159,14 @@ export async function teamsOf(db: Db, viewer: SignedIn, readCodeUse: () => Promi
   const use = rows.some(({ team }) => team.keys.length > 0) ? await readCodeUse() : null;
   const known = new Map(use?.state === "ok" ? [...use.keys, ...use.models].map((key) => [key.id, key]) : []);
   const owners = await ownersToTell(db, userId, rows.flatMap(({ team }) => team.keys.map(({ routerId }) => routerId)), readBackends);
+  const ours = new Set((await withoutBrought(db, rows.flatMap(({ team }) => team.keys))).map(({ routerId }) => routerId));
   return rows.map(({ team: { semester, section, members, partners, cohortId, keys, ...team } }) => ({
     ...team,
     // The ones that are off are on their page about keys.
     keys: withEnvironment(keys, new Set()).filter(({ routerId }) => known.get(routerId)?.state !== "off").map(({ routerId, environment }, index, all): OwnTeamKey => {
       const key = known.get(routerId);
       const shares = key !== undefined && all.slice(0, index).some((other) => { const before = known.get(other.routerId); return before && limitsOf(before) === limitsOf(key); });
-      return { environment, name: keys.find((one) => one.routerId === routerId)?.name ?? null, shares, stopped: key ? stopped(key, now) : null, lastDay: key ? lastDay(key.expires) : null, parts: key?.parts ?? null, owner: owners.get(routerId)?.owner ?? null };
+      return { environment, name: keys.find((one) => one.routerId === routerId)?.name ?? null, shares, stopped: key ? stopped(key, now) : null, lastDay: key ? lastDay(key.expires) : null, parts: key?.parts ?? null, ...(ours.has(routerId) ? { owner: owners.get(routerId)?.owner ?? null } : { owner: "PARTNER", brought: true }) };
     }),
     cohort: semesterName(semester),
     section: section?.name ?? null,
