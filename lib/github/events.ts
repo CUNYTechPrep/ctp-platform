@@ -24,7 +24,7 @@ const issue = z.object({
   merged_at: time.nullish(),
   merge_commit_sha: z.string().nullish(),
   user: z.object({ id: gitHubId }).nullish(),
-  /** Only read for the number of the pull request that this one takes back, and for whether it closes an issue. Its words go nowhere. */
+  /** Only read for the number of the pull request that this one takes back, and for which issues it closes. Its words go nowhere. */
   body: z.string().nullish(),
   /** On an issue event about a pull request. */
   pull_request: z.unknown().optional(),
@@ -50,7 +50,7 @@ const EVENTS = {
 
 export type Repo = z.infer<typeof repo>;
 export type Milestone = { number: number; week: number | null; issues: number; changedAt: Date };
-export type Issue = { number: number; pull: boolean; title: string; labels: string[]; milestone: number | null; assigneeIds: string[]; openedAt?: Date; closedAt: Date | null; draft?: boolean; notPlanned: boolean; mergeSha?: string; authorId?: string; reverts?: number | null; closes?: boolean; changedAt: Date };
+export type Issue = { number: number; pull: boolean; title: string; labels: string[]; milestone: number | null; assigneeIds: string[]; openedAt?: Date; closedAt: Date | null; draft?: boolean; notPlanned: boolean; mergeSha?: string; authorId?: string; reverts?: number | null; closes?: boolean; closing?: number[]; changedAt: Date };
 export type Build = { id: string; attempt: number; workflow: string; sha: string; passed: boolean; scan: boolean; endedAt: Date };
 
 export type Alert = { kind: "code" | "dependabot"; number: number; openedAt: Date; closedAt: Date | null; changedAt: Date };
@@ -88,8 +88,12 @@ function revertOf(body: string | null | undefined, repoName: string): number | n
   return pull && (!repo || repo.toLowerCase() === repoName) ? Number(pull) : null;
 }
 
-/** Whether a pull request has one of the words that make GitHub close an issue when it merges, like "Closes #12". One that's linked by hand on GitHub isn't in the text. */
-const closesOne = (body: string | null | undefined): boolean => /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):?\s+(?:[\w.-]+\/[\w.-]+)?(?:#|https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/issues\/)\d{1,9}\b/i.test((body ?? "").replace(/<!--[\s\S]*?-->/g, ""));
+/** Whether a pull request has one of the words that make GitHub close an issue when it merges, like "Closes #12", and which ones of its own repo. One that's linked by hand on GitHub isn't in the text. */
+function closedBy(body: string | null | undefined, repoName: string): { closes: boolean; closing: number[] } {
+  const words = /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):?\s+(?:([\w.-]+\/[\w.-]+)?#|https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/issues\/)(\d{1,9})\b/gi;
+  const all = [...(body ?? "").replace(/<!--[\s\S]*?-->/g, "").matchAll(words)].map(([, short, long, number]) => ({ repo: (short ?? long)?.toLowerCase() ?? repoName, number: Number(number) }));
+  return { closes: all.length > 0, closing: [...new Set(all.filter(({ repo }) => repo === repoName).map(({ number }) => number))].slice(0, 20) };
+}
 
 function issueChange(action: string, from: z.infer<typeof issue>, pull: boolean, repoName: string, top: z.infer<typeof milestone> | null | undefined): Change {
   if (action === "deleted" || action === "transferred") return { is: "issue gone", number: from.number, leaves: from.milestone && milestoneOf(from.milestone) };
@@ -108,7 +112,7 @@ function issueChange(action: string, from: z.infer<typeof issue>, pull: boolean,
       notPlanned: from.closed_at !== null && ["not_planned", "duplicate"].includes(from.state_reason ?? ""),
       ...(from.merged_at && from.merge_commit_sha && { mergeSha: from.merge_commit_sha }),
       ...(pull && from.user && { authorId: from.user.id }),
-      ...(pull && { reverts: revertOf(from.body, repoName), closes: closesOne(from.body) }),
+      ...(pull && { reverts: revertOf(from.body, repoName), ...closedBy(from.body, repoName) }),
       changedAt: from.updated_at,
     },
     milestone: from.milestone && milestoneOf(from.milestone),
