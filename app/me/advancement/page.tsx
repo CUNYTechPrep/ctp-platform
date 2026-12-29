@@ -10,6 +10,6 @@ export const metadata: Metadata = { title: "Advancement | Your dashboard | CTP E
 export const dynamic = "force-dynamic";
 
 export default async function OwnAdvancementPage() {
-  const { data, frame } = await openPage("/me/advancement", async (db, { viewer, userId, now, badges }) => ({ badges, own: await loadOwnAdvancement(db, { viewer, userId, now }) }));
+  const { data, frame } = await openPage("/me/advancement", async (db, { viewer, userId, now, badges }) => ({ badges, userId, now, own: await loadOwnAdvancement(db, { viewer, userId, now }) }));
   return <AdvancementView frame={frame} {...data} />;
 }
