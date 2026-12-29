@@ -172,7 +172,9 @@ export async function createPartnerKey(db: Db, { maker, stopper, readAll, readUs
         name,
         last: still,
         // Without this we wouldn't know that it has to stop when they leave the team, so then nobody gets the key.
-        finish: async (routerId) => recordBackendOf(db, routerId, backend.id).then(() => null, () => no(503, "We couldn't write down what the key is for, so you didn't get one. Try again in a minute.")),
+        backend: backend.id,
+        // It asks once more whether they still may.
+        finish: async () => null,
       },
     },
     fetcher,
@@ -200,14 +202,21 @@ export async function lostKeys(db: Db, backends: readonly Pick<BroughtBackend, "
   });
 }
 
+/** Someone waits for the page meanwhile. The staff page has a button for what's left. */
+const MOST_MS = 8_000;
 /** Turns those off for good. How many are left, or null when the router didn't answer. */
-export async function stopLostKeys(db: Db, { reader, stopper }: { /** With the token of staff. */ reader: Router | null; stopper: Router | null }, actorId: string, fetcher: typeof fetch = fetch, now = new Date()): Promise<{ stopped: number; left: number } | null> {
+export async function stopLostKeys(db: Db, { reader, stopper, mostMs = MOST_MS }: { /** With the token of staff. */ reader: Router | null; stopper: Router | null; /** After this it starts no other one. */ mostMs?: number }, actorId: string, fetcher: typeof fetch = fetch, now = new Date()): Promise<{ stopped: number; left: number } | null> {
   // Most of the time there are none, and then the router isn't asked.
   if ((await db.backendKey.count({ where: { backend: { startsWith: BROUGHT }, removedAt: null } })) === 0) return { stopped: 0, left: 0 };
   const all = await readBrought(reader, null, fetcher);
   if (all.state !== "ok") return null;
   let [stopped, left] = [0, 0];
+  const until = Date.now() + mostMs;
   for (const { routerId } of await lostKeys(db, all.backends, now)) {
+    if (Date.now() >= until) {
+      left++;
+      continue;
+    }
     const result = await setKeyState(db, stopper, { actorId, routerId, state: "off" }, fetcher);
     if (result.ok) stopped++;
     // The router doesn't have it anymore, so there's nothing left to stop.

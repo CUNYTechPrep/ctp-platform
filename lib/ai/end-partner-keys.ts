@@ -13,7 +13,8 @@ export async function endPartnerKeys(db: Db, actorId: string): Promise<void> {
     const env = await readRuntimeEnv();
     const done = await stopLostKeys(db, { reader: routerWith(env, "CLASSROOM_ROUTER_BACKENDS_TOKEN"), stopper: routerWith(env, "CLASSROOM_ROUTER_PAUSE_TOKEN") }, actorId);
     if (!done) logError("router.partner_keys.not_stopped");
-    else if (done.stopped > 0) forgetRouter();
+    // One that's left can be off too, when the answer got lost.
+    else if (done.stopped + done.left > 0) forgetRouter();
   } catch {
     // Some of them can be off by then.
     forgetRouter();

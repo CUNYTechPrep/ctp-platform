@@ -403,7 +403,7 @@ that doesn't have it, those pages say that it isn't connected yet, and there's n
   While one is paused, there's no new one for that backend, also not for the other place
 - **Limits are in tokens a month,** because we don't know the partner's prices. The partner and CTP each have their own, for everyone together and for each
   key on each model. The lower one holds
-- **A partner sees** the names of the fellows and teams with a key and since when. How much was used is in whole millions, and only when at least five fellows had a key
+- **A partner sees** the names of the fellows and teams with a key and since when. How much was used is in whole millions, and only when at least five fellows used it
   that month. Never what one fellow uses. Fellows read before they make a key that the partner may be able to read their prompts
 - **Admins** (`router.accounts`) have `/admin/tokens/partners`: approve an address, turn a backend on or off, set CTP's limits, and take a model away. They can't put in
   a key. They can delete a backend only when it's off, its owner isn't an EPL partner anymore, or its deletion didn't finish.

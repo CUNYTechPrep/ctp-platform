@@ -257,6 +257,18 @@ export const AKeyForATeam: Story = {
     await userEvent.click(canvas.getByRole("button", { name: "I've saved it" }));
   },
 };
+/** The answer got cut off, and the key can be there. */
+export const AFellowsKeyIsUnclear: Story = {
+  tags: ["!design-system"],
+  render: () => <NewPartnerKey backend={offered} />,
+  play: async ({ canvasElement }) => {
+    spyOn(window, "fetch").mockImplementation(async () => new Response('{"key":"sk-ma', { status: 201 }));
+    const canvas = within(canvasElement);
+    await userEvent.type(canvas.getByRole("textbox", { name: "Name" }), "Project");
+    await userEvent.click(canvas.getByRole("button", { name: "Make the key" }));
+    await expect(await canvas.findByRole("alert")).toHaveTextContent("We couldn't tell if the key was made.");
+  },
+};
 /** On top of every page of the partner. */
 export const StoppedWorking: Story = {
   render: () => <BackendTrouble troubles={[{ short: "acme", name: "Example partner", kind: "key", since: "2027-03-02" }, { short: "lab", name: "Lab", kind: "limit", since: null }]} words={FOR_OWNER} hrefOf={(short) => `/partner/models/${short}`} />,

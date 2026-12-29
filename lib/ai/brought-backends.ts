@@ -7,7 +7,7 @@ import { auditNoteSchema } from "../admin/audit-note";
 import type { Db } from "../auth/store";
 import { isPartner } from "../cohorts/partners";
 import { logError } from "../observability/log";
-import { backendNameSchema, BROUGHT, isBroughtModel, offersSchema, shortSchema, STATUSES, tokensSchema, type BroughtStatus, type Format } from "./brought";
+import { backendNameSchema, BROUGHT, isBroughtModel, newShortSchema, offersSchema, shortSchema, STATUSES, tokensSchema, type BroughtStatus, type Format } from "./brought";
 import type { Router } from "./create-router-key";
 import { ask, makeChange, nextToKeys, type Change, type Refused, type SaveResult } from "./router-change";
 
@@ -114,25 +114,30 @@ export async function waitForLimits(db: Db, backends: readonly Pick<BroughtBacke
   const rows = await db.auditLog.findMany({ where: { action: { in: ["partner_backend.change_asked", "partner_backend.changed", "partner_backend.change_refused"] }, targetType: "partner_backend", targetId: { in: backends.map(({ short }) => short) } }, orderBy: { createdAt: "asc" }, select: { id: true, action: true, targetId: true, metadata: true } });
   /** What an Admin set last for each. Only their change has `keyLimit`. */
   const set = new Map<string, boolean>();
-  /** Limits that were asked for, without a second entry that says what came of it. They can be there, so they count for the others. */
-  const unsure = new Map<string, string>();
+  /** What was asked for and has no second entry that says what came of it, by that request. It can be there, so limits in it count for the others. */
+  const unsure = new Map<string, Map<string, boolean>>();
   for (const { id, action, targetId, metadata } of rows) {
     const limits = z.object({ limit: z.number().nullable(), keyLimit: z.number().nullable(), asked: z.string().optional() }).safeParse(metadata).data;
     if (!limits) continue;
     const some = limits.limit !== null || limits.keyLimit !== null;
-    if (action === "partner_backend.change_asked") {
-      if (some) unsure.set(targetId, id);
-      continue;
+    const open = unsure.get(targetId) ?? new Map<string, boolean>();
+    unsure.set(targetId, open);
+    if (action === "partner_backend.change_asked") open.set(id, some);
+    // A refusal only says something about its own request.
+    else if (action === "partner_backend.change_refused") open.delete(limits.asked ?? "");
+    else {
+      set.set(targetId, some);
+      // What was saved replaced everything that was asked for before it.
+      const before = [...open.keys()];
+      const last = before.indexOf(limits.asked ?? "");
+      for (const one of last < 0 ? before : before.slice(0, last + 1)) open.delete(one);
     }
-    const changed = action === "partner_backend.changed";
-    // What was saved since then holds. A refusal only says something about its own.
-    if (changed || unsure.get(targetId) === limits.asked) unsure.delete(targetId);
-    if (changed) set.set(targetId, some);
   }
-  return new Set(fresh.filter(({ short, owner }) => !set.has(short) && backends.some((one) => one.owner === owner && (set.get(one.short) || unsure.has(one.short)))).map(({ short }) => short));
+  const canHave = (short: string) => set.get(short) || [...(unsure.get(short)?.values() ?? [])].some(Boolean);
+  return new Set(fresh.filter(({ short, owner }) => !set.has(short) && backends.some((one) => one.owner === owner && canHave(one.short))).map(({ short }) => short));
 }
 
-export const ticketSchema = z.discriminatedUnion("action", [z.strictObject({ action: z.literal("create"), short: shortSchema, name: backendNameSchema }), z.strictObject({ action: z.literal("replace"), short: shortSchema })]);
+export const ticketSchema = z.discriminatedUnion("action", [z.strictObject({ action: z.literal("create"), short: newShortSchema, name: backendNameSchema }), z.strictObject({ action: z.literal("replace"), short: shortSchema })]);
 const ticketAnswer = z.object({ ticket: z.string().regex(/^bt_[0-9a-f]{64}$/), upload: z.literal("/brought-key") });
 export type TicketResult = { ok: true; ticket: string; /** Where the browser sends the key: the router itself. */ upload: string } | Refused;
 

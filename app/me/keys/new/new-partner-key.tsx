@@ -15,6 +15,7 @@ import { Choice, ShownKey, SITES, useAskBeforeLeaving, type Made } from "./new-k
 
 const LIST = new Intl.ListFormat("en");
 const SEARCH_FROM = 9;
+const UNCLEAR = "We couldn't tell if the key was made. If it's in the list of keys, turn it off there and make a new one.";
 
 /** A key for the backend of a partner whose project they work on: their own, or the one that their team's hosted project uses. */
 export function NewPartnerKey({ backend: { short, name: backend, partner, teams, models: offered, lastDay: ownLastDay }, team = null }: { backend: FellowBackend; /** Null for a key of their own. */ team?: Pick<FellowBackend["teams"][number], "id" | "name" | "lastDay"> | null }) {
@@ -42,9 +43,10 @@ export function NewPartnerKey({ backend: { short, name: backend, partner, teams,
       const response = await fetch("/api/me/keys/partner", { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify({ backend: short, name: name.trim(), models, ...(team ? { team: { id: team.id, environment } } : {}) }) });
       const body = (await response.json().catch(() => null)) as { key?: string; name?: string; expires?: string | null; message?: string } | null;
       if (response.ok && body?.key) setMade({ value: body.key, name: body.name ?? name.trim(), expires: body.expires ?? null });
-      else setError(body?.message ?? "Try again in a moment.");
+      // An answer that we can't read can be about a key that's there.
+      else setError(body?.message ?? UNCLEAR);
     } catch {
-      setError("We couldn't tell if the key was made. If it's in the list of keys, turn it off there and make a new one.");
+      setError(UNCLEAR);
     } finally {
       setBusy(false);
     }

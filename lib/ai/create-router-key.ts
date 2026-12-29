@@ -83,6 +83,8 @@ export type OwnKeyRules = {
   name: string;
   /** Whether they still may, when the key is there. */
   last: (tx: Tx) => Promise<Refusal | null>;
+  /** The account it's for, when it never uses another one. It's written down in the same step as whose key it is. */
+  backend?: string;
   /** What the key needs before they get it, by the router's id. When that doesn't work, the key is turned off again. */
   finish?: (routerId: string) => Promise<Refused | null>;
 };
@@ -182,7 +184,7 @@ export async function createRouterKey(db: Db, router: Router | null, { actorId, 
   // Without the limits of their other keys it would double what they can use.
   const wrong = sharesWith !== null && !made.shared;
   try {
-    linked = !wrong && (await linkKey(db, { actorId, routerId: made.id, kind, userId, team: asked, ...(own ? { own: { name: own.name, refusal: own.last } } : {}) })).ok;
+    linked = !wrong && (await linkKey(db, { actorId, routerId: made.id, kind, userId, team: asked, ...(own ? { own: { name: own.name, refusal: own.last, backend: own.backend } } : {}) })).ok;
     // Staff closed the account while the router made the key. Nobody should have this one.
     if (!linked && userId !== null && stopper && (await db.user.findUnique({ where: { id: userId }, select: { status: true } }))?.status === "CLOSED" && (await setKeyState(db, stopper, { actorId, routerId: made.id, state: "off" }, fetcher)).ok) {
       return { ok: false, status: 409, message: "Their account was removed just now, so the new key was turned off again." };
