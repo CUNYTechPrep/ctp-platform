@@ -111,8 +111,10 @@ export async function withdrawPitch(db: Db, who: Who, expected: string, when: Wh
     if (saved.updatedAt.toISOString() !== expected) return STALE;
     await tx.projectPitch.update({ where: { id: saved.id }, data: { live: null, title: "", problem: "", audience: "", canDo: [], solo: false, lookingFor: "" }, select: { id: true } });
     // When their backup is interview prep, that's their first choice now.
-    await tx.projectVote.updateMany({ where: { itemId, userId, firstPrep: true }, data: { teammates: "", work: [] } });
-    if ((await tx.projectVote.count({ where: { itemId, userId } })) === 0) await tx.submission.updateMany({ where: { itemId, userId }, data: { status: "DRAFT", submittedAt: null } });
+    // They didn't save it, so `updatedAt` stays, and an open form can still be saved.
+    const vote = await tx.projectVote.findUnique({ where: { itemId_userId: { itemId, userId } }, select: { firstPrep: true, updatedAt: true } });
+    if (vote?.firstPrep) await tx.projectVote.update({ where: { itemId_userId: { itemId, userId } }, data: { teammates: "", work: [], updatedAt: vote.updatedAt }, select: { itemId: true } });
+    if (!vote) await tx.submission.updateMany({ where: { itemId, userId }, data: { status: "DRAFT", submittedAt: null } });
     return null;
   });
 }

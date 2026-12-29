@@ -14,7 +14,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { formatClassTime } from "@/lib/homework/weeks";
 import { CREDIT, PREP, WORK, type Off, type PersonsPicks, type PicksPage, type PickToRead } from "@/lib/pitches/rules";
 
-const WHY: Record<Off, string> = { withdrawn: "withdrawn", hidden: "hidden", away: "not in this section now" };
+const WHY: Record<Off, string> = { withdrawn: "withdrawn", hidden: "hidden", away: "not in this section now", gone: "their account is gone" };
 const LINK = "font-medium text-link underline underline-offset-4";
 
 function PickName({ pick }: { pick: PickToRead }) {

@@ -163,7 +163,7 @@ export const listChangeSchema = z.discriminatedUnion("do", [
 export type ListChange = z.output<typeof listChangeSchema>;
 
 /** Why something they picked isn't on the list now. */
-export type Off = "withdrawn" | "hidden" | "away";
+export type Off = "withdrawn" | "hidden" | "away" | "gone";
 export type PickToRead = { key: Picked; title: string; /** Who pitched it. */ by: string | null; off: Off | null };
 export type PersonsPicks = {
   userId: string;

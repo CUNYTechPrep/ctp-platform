@@ -48,16 +48,22 @@ const Elsewhere = ({ what }: { what: "pitch" | "vote" }) => <p role="status" cla
 const keep = <Part extends { updatedAt: string } | null>(mine: Part, server: Part): Part => (mine?.updatedAt === server?.updatedAt ? server : mine);
 const isNewer = (server: { updatedAt: string } | null, mine: { updatedAt: string } | null) => (server?.updatedAt ?? "") > (mine?.updatedAt ?? "");
 
+/** What the page shows, what the server had last, and which part another tab saved since. The forms keep to what they started from. */
+type Shown = PitchPage & { has: { pitch: boolean; vote: boolean }; elsewhere: "pitch" | "vote" | null };
+const hasOf = ({ own, vote }: PitchPage) => ({ pitch: own !== null, vote: vote !== null });
+
 /** The whole of a PITCH item: pitch, read what others pitched, and vote. */
 export function PitchAndVote({ itemId, userId, first, excuse, looking = false }: { itemId: string; userId: string; first: PitchPage; excuse: Excuse | null; /** A TA or an instructor, who has nothing of their own here. */ looking?: boolean }) {
   const router = useRouter();
-  const [page, setPage] = useState<PitchPage & { /** The part that another tab saved since. */ elsewhere?: "pitch" | "vote" | null }>(first);
+  const [page, setPage] = useState<Shown>(() => ({ ...first, has: hasOf(first), elsewhere: null }));
+  /** Whether they could still write when they opened it. A newer `first` doesn't take the form away, with what they typed. */
+  const [opened] = useState({ pitches: first.pitches.open, votes: first.votes.open });
   /** A new form after a withdrawal. A save keeps the one they're in. */
   const [round, setRound] = useState(0);
   const [said, setSaid] = useState<{ about: "pitch" | "vote"; text: string } | null>(null);
   const [notWithdrawn, setNotWithdrawn] = useState<string | null>(null);
   const [writing, setWriting] = useState(first.own !== null || first.start !== null);
-  const { pitches, votes, own, vote, others, lines, prepAbout, start, elsewhere } = page;
+  const { pitches, votes, own, vote, others, lines, prepAbout, start, has, elsewhere } = page;
   const api = `/api/homework/items/${encodeURIComponent(itemId)}`;
   const options: Option[] = [...others.map(({ id, title, by }) => ({ key: `pitch:${id}` as const, name: `${title}, by ${by}` })), ...lines.map(({ id, title }) => ({ key: `choice:${id}` as const, name: title })), { key: PREP.key, name: PREP.title }];
   const nameOf = (key: Picked | null) => options.find((option) => option.key === key)?.name ?? "Something that isn't on the list anymore";
@@ -70,14 +76,14 @@ export function PitchAndVote({ itemId, userId, first, excuse, looking = false }:
     const { page: next } = answer;
     if (answer.ok && next) {
       // By what the page knows when the answer comes, because the other form can be saved meanwhile.
-      if (what === "pitch") setPage((now) => ({ ...next, vote: keep(now.vote, next.vote), elsewhere: isNewer(next.vote, now.vote) ? "vote" : null }));
-      else setPage((now) => ({ ...next, own: keep(now.own, next.own), start: now.start, elsewhere: isNewer(next.own, now.own) ? "pitch" : null }));
+      if (what === "pitch") setPage((now) => ({ ...next, vote: keep(now.vote, next.vote), has: hasOf(next), elsewhere: isNewer(next.vote, now.vote) ? "vote" : null }));
+      else setPage((now) => ({ ...next, own: keep(now.own, next.own), start: now.start, has: hasOf(next), elsewhere: isNewer(next.own, now.own) ? "pitch" : null }));
       setSaid({ about: what, text: done });
       router.refresh();
       return null;
     }
     // Their own pitch and vote stay as this page knows them. Otherwise the next save would go over what another tab saved.
-    if (next) setPage((now) => ({ ...next, own: now.own, vote: now.vote, start: now.start }));
+    if (next) setPage((now) => ({ ...next, own: now.own, vote: now.vote, start: now.start, has: hasOf(next), elsewhere: now.elsewhere }));
     return { message: answer.message ?? TRY_AGAIN, field: answer.field };
   }
   const savePitch = async (pitch: PitchInput) => (await send("pitch", { expected: own?.updatedAt ?? null, pitch }, "Your pitch is saved."))?.message ?? null;
@@ -94,8 +100,7 @@ export function PitchAndVote({ itemId, userId, first, excuse, looking = false }:
     return !answer ? "The platform can't be reached right now. Try again in a moment." : answer.ok ? null : (answer.message ?? TRY_AGAIN);
   }
 
-  const turnedIn = own !== null || vote !== null;
-  const [pitchedWhenOpened, votedWhenOpened] = [first.pitches.open, first.votes.open];
+  const turnedIn = has.pitch || has.vote;
   return (
     <div className="grid gap-10">
       <section aria-labelledby="dates" className="grid gap-3">
@@ -111,20 +116,20 @@ export function PitchAndVote({ itemId, userId, first, excuse, looking = false }:
           <p className="flex items-start gap-2">
             <CircleCheck className="mt-0.5 size-5 shrink-0 text-success" aria-hidden="true" />
             <span>
-              {own && vote ? "You pitched and voted" : own ? "You pitched a project" : "You voted"}, so this is turned in.
-              {own && !vote && votes.open && " You can still vote for a backup, and say if you need class credit."}
+              {has.pitch && has.vote ? "You pitched and voted" : has.pitch ? "You pitched a project" : "You voted"}, so this is turned in.
+              {has.pitch && !has.vote && votes.open && " You can still vote for a backup, and say if you need class credit."}
             </span>
           </p>
         )}
         {!looking && !turnedIn && !votes.open && <p>Pitches and votes are closed, and you have neither.{!excuse && " Talk to your TA or instructor."}</p>}
       </section>
 
-      {!looking && (own || pitches.open || pitchedWhenOpened) && (
+      {!looking && (own || pitches.open || opened.pitches) && (
         <section aria-labelledby="pitch" className="grid gap-4">
           <h2 id="pitch" className="font-heading text-xl font-semibold">
             Your pitch
           </h2>
-          {pitches.open || pitchedWhenOpened ? (
+          {pitches.open || opened.pitches ? (
             <>
               <p>Have an idea you want to build? Pitch it, and it&apos;s your first choice.</p>
               <WhoSeesIt open>The fellows in your section read your pitch with your name, and so do your TA, your instructors and your track&apos;s staff.</WhoSeesIt>
@@ -190,13 +195,13 @@ export function PitchAndVote({ itemId, userId, first, excuse, looking = false }:
         </div>
       </section>
 
-      {!looking && (vote || votes.open || votedWhenOpened) && (
+      {!looking && (vote || votes.open || opened.votes) && (
         <section aria-labelledby="vote" className="grid gap-4">
           <h2 id="vote" className="font-heading text-xl font-semibold">
             Your vote
           </h2>
           <WhoSeesIt>Only you, your instructors and your track&apos;s staff see your vote. Other fellows and your TA don&apos;t.</WhoSeesIt>
-          {votes.open || votedWhenOpened ? (
+          {votes.open || opened.votes ? (
             <>
               <VoteForm vote={vote} options={options} hasPitch={own !== null} closed={!votes.open} onSave={saveVote} />
               <Said>{said?.about === "vote" ? said.text : null}</Said>

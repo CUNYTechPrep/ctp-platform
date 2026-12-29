@@ -304,6 +304,23 @@ export const OnePartFromAnotherTab: Story = {
   },
 };
 
+/** The first answer got lost, so they don't know that their pitch arrived. By the next try pitches are closed, and the page says that it's in. */
+export const ItWasSavedAfterAll: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    api.spy.mockImplementation(async () => jsonResponse({ error: "conflict", message: "Votes are closed in your section now, so this wasn't saved.", page: { ...page, own, pitches: { until: PITCHES, open: false }, votes: { until: VOTES, open: false } } }, 409));
+    await pick(canvas, "Your first choice", "Platform team");
+    await pick(canvas, "Your second choice", "Garden map");
+    await userEvent.type(canvas.getByRole("textbox", { name: "Why your first choice?" }), "I like it.");
+    await userEvent.click(canvas.getByRole("checkbox", { name: "AI features" }));
+    await userEvent.click(canvas.getByRole("radio", { name: "No" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Turn in my vote" }));
+    await expect(await canvas.findByRole("alert")).toHaveTextContent("Votes are closed");
+    await expect(canvas.getByText(/You pitched a project, so this is turned in/)).toBeVisible();
+    await expect(canvas.queryByText(/you have neither/)).toBeNull();
+  },
+};
+
 export const OnlyVotesOpen: Story = {
   args: { first: { ...page, pitches: { until: PITCHES, open: false }, own } },
   play: async ({ canvasElement }) => {
