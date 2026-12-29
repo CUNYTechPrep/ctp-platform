@@ -13,7 +13,7 @@ export const USE_ORDER = Object.keys(USE_NAMES) as Use[];
 
 export type Unit = "usd" | "credits";
 /** Only an account at Anthropic has these. */
-export type Account = { /** Someone else than CTP owns it. The router calls all of these a partner's: only keys that were given it use it. */ partner: boolean; /** The router's ids of the keys that staff gave it. */ keys: string[]; failover: string | null; failoverMax: number | null; failoverReady: boolean };
+export type Account = { /** Someone else than CTP owns it. The router calls all of these a partner's: only keys that were given it use it. */ partner: boolean; /** The router's ids of the keys that staff gave it. */ keys: string[]; failover: string | null; failoverMax: number | null; failoverReady: boolean; /** For one that isn't CTP's: an Admin lets it go on with one of CTP's, who pays from there. Null when the router can't do that yet. */ failoverAllowed: boolean | null; /** What it used past its own limit this month. */ failoverUsed: number | null };
 export type Backend = {
   id: string;
   name: string | null;

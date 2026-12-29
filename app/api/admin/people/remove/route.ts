@@ -21,9 +21,9 @@ export async function POST(request: Request) {
     if (!parsed.success) return errorResponse(422, "validation", "Pick whose account to remove.");
     if (!saysWhy(parsed.data.note)) return errorResponse(422, "validation", NOTE_NEEDED);
     const [env, pictures] = await Promise.all([readRuntimeEnv(), avatarStoreFromEnv()]);
-    const result = await removeAccount(db, { router: routerWith(env, "CLASSROOM_ROUTER_PAUSE_TOKEN"), pictures, now: new Date() }, { actorId, ...parsed.data });
-    // An EPL partner's own AI keys go too, and then the fellows' keys for them.
-    if (result.ok) {
+    const result = await removeAccount(db, { router: routerWith(env, "CLASSROOM_ROUTER_PAUSE_TOKEN"), backends: routerWith(env, "CLASSROOM_ROUTER_BACKENDS_TOKEN"), pictures, now: new Date() }, { actorId, ...parsed.data });
+    // An EPL partner's own AI keys go too, and then the fellows' keys for them. Also when the account closed, and only the last look at its backends failed.
+    if (result.ok || result.left) {
       await deleteBroughtOf(db, routerWith(env, "CLASSROOM_ROUTER_BROUGHT_TOKEN"), { actorId, ownerId: parsed.data.userId });
       await endPartnerKeys(db, actorId);
     }
