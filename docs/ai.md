@@ -401,15 +401,22 @@ that doesn't have it, those pages say that it isn't connected yet, and there's n
   no part in their own limits or models. What a partner offers counts as given to those fellows
 - **It stops** when they leave the team, when the partner isn't linked to it anymore, or when the backend is deleted (`lib/ai/end-partner-keys.ts`). When the router
   doesn't confirm that, `/admin/tokens/partners` has a button to try again. A drop or a finished cohort pauses it like any other key
+- **A team's key** is for its hosted project, staging or production, and works like the team's other keys: any fellow on the team can make one or turn it off, and it
+  stays when someone leaves. It stops when the partner isn't linked to the team anymore. For each of the two there can be two that work, so a team can change to a new one,
+  and four new ones a month. Unlike CTP's, it has a last day: the end of the semester, or the middle of May. The router takes no key without one for these.
+  While one is paused, there's no new one for that backend, also not for the other place
 - **Limits are in tokens a month,** because we don't know the partner's prices. The partner and CTP each have their own, for everyone together and for each
   key on each model. The lower one holds
-- **A partner sees** the names of the fellows with a key and since when. How much was used is in whole millions, and only when at least five fellows used it
+- **A partner sees** the names of the fellows and teams with a key and since when. How much was used is in whole millions, and only when at least five fellows used it
   that month. Never what one fellow uses. Fellows read before they make a key that the partner may be able to read their prompts
 - **Admins** (`router.accounts`) have `/admin/tokens/partners`: approve an address, turn a backend on or off, set CTP's limits, and take a model away. They can't put in
   a key. They can delete a backend only when it's off, its owner isn't an EPL partner anymore, or its deletion didn't finish.
   While one is off, its owner can't delete it or put in any key. After CTP set limits for one of theirs, a new one gets no models until an Admin set its limits too. Removing the partner's account deletes theirs
 - The audit log has every change as `partner_backend.…`, asked first and then what came of it. A ticket and a key are never in it
-- **Not there yet:** a team's own key for a partner's backend, and staff who bring a backend
+- **When one stops working** its owner sees it on all their pages, Admins on `/admin/tokens` and `/admin/tokens/partners`, and the fellows beside their keys. Nobody gets an
+  email. It's about three things (`lib/ai/brought-trouble.ts`): the provider refuses the key, the limit for the month is reached, or CTP turned it off. The router only
+  notices a refused key when someone uses it, and doesn't say when the provider has no credit left
+- **Not there yet:** staff who bring a backend
 
 ### Setting the tokens of a request
 
@@ -444,7 +451,7 @@ To see what happens when the AI has trouble, put `CLASSROOM_ROUTER_MODEL=busy` i
 When you add something the platform asks the router for, teach it to the practice router too: `scripts/homework/stand-in-router.mjs`.
 
 It also takes partners' AI keys, with made-up lists of models. It asks no provider and only keeps the last four characters, but type a made-up key there. One with "wrong" in it is
-refused, so you can see that too.
+refused, so you can see that too. One with "expired" in it is taken, and refused the first time someone uses it.
 
 ### Switching between the practice router and another one
 

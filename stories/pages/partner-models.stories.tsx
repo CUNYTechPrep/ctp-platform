@@ -1,11 +1,13 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, screen, spyOn, userEvent, waitFor, within } from "storybook/test";
 
+import { BackendTrouble } from "@/components/ctp/backend-trouble";
 import { PartnerBackendsView } from "@/app/admin/tokens/partners/partner-backends-view";
 import { NewPartnerKey } from "@/app/me/keys/new/new-partner-key";
 import { OwnKeysView } from "@/app/me/keys/own-keys-view";
 import { BackendView, ModelsView, NewBackendView } from "@/app/partner/models/models-view";
 import type { FellowBackend } from "@/lib/ai/brought-keys";
+import { FOR_FELLOW, FOR_OWNER } from "@/lib/ai/brought-trouble";
 import type { OwnKey } from "@/lib/ai/own-keys";
 import type { StaffBackend } from "@/lib/ai/partner-backends-staff";
 import type { PartnerBackend } from "@/lib/ai/partner-models";
@@ -18,7 +20,7 @@ const canOffer = ["claude-haiku-5-5", "claude-sonnet-5-6", "claude-opus-5-6", ..
 const backend: PartnerBackend = {
   short: "acme", name: "Example partner", status: "ready", format: "anthropic", address: "https://api.anthropic.com", host: "api.anthropic.com", extras: { headers: [], query: [] }, last4: "x7Qa", canOffer,
   models: [{ name: "claude-haiku-5-5", model: "claude-haiku-5-5", limit: 20_000_000 }],
-  limit: 100_000_000, ownerLimit: 50_000_000, keyLimit: 5_000_000, ownerKeyLimit: null, over: false, used: "About 9 million tokens", fellows: [{ name: "Ana Ruiz", since: "2027-03-02" }],
+  limit: 100_000_000, ownerLimit: 50_000_000, keyLimit: 5_000_000, ownerKeyLimit: null, over: false, used: "About 9 million tokens", fellows: [{ name: "Ana Ruiz", since: "2027-03-02" }], teams: [{ name: "Night Owls", since: "2027-03-04" }],
 };
 const ok = (backends: PartnerBackend[], ready = true) => ({ state: "ok" as const, ready, backends });
 const answer = (body: unknown, status = 200) => async () => Response.json(body, { status });
@@ -180,6 +182,7 @@ export const OneBackend: Story = {
     const fetcher = spyOn(window, "fetch").mockImplementation(answer({ error: "unavailable", message: "The classroom router isn't answering, so nothing changed. Try again in a minute." }, 503));
     const canvas = within(canvasElement);
     await expect(canvas.getByRole("list", { name: "Fellows with a key" })).toHaveTextContent("Ana Ruiz, since Mar 2, 2027");
+    await expect(canvas.getByRole("list", { name: "Teams with a key" })).toHaveTextContent("Night Owls (team), since Mar 4, 2027");
     const limits = within(canvas.getByRole("region", { name: "Limits" }));
     await userEvent.type(limits.getByRole("textbox", { name: "Each key, on each model" }), "2,000,000");
     await userEvent.click(limits.getByRole("button", { name: "Save limits" }));
@@ -196,7 +199,7 @@ const staff: StaffBackend = { short: "acme", name: "Example partner", ownerKind:
 
 /** What Admins see. The one that waits comes first. */
 export const ForAdmins: Story = {
-  render: () => <PartnerBackendsView page={{ state: "ok", ready: true, lost: 1, backends: [staff, { ...staff, short: "lab", name: "Lab", status: "needs_approval", address: "https://llm.example.com/v1", host: "llm.example.com", extras: { headers: ["none", "x-team"], query: [] }, setup: "b2", keys: 0, models: [] }] }} />,
+  render: () => <PartnerBackendsView page={{ state: "ok", ready: true, lost: 1, troubles: [], backends: [staff, { ...staff, short: "lab", name: "Lab", status: "needs_approval", address: "https://llm.example.com/v1", host: "llm.example.com", extras: { headers: ["none", "x-team"], query: [] }, setup: "b2", keys: 0, models: [] }] }} />,
   play: async ({ canvasElement }) => {
     const fetcher = spyOn(window, "fetch").mockImplementation(answer({ ok: true }));
     const canvas = within(canvasElement);
@@ -217,7 +220,7 @@ export const ForAdmins: Story = {
 /** A router that says nothing about what goes along, so there's nothing to look at yet. */
 export const NothingToApproveYet: Story = {
   tags: ["!design-system"],
-  render: () => <PartnerBackendsView page={{ state: "ok", ready: false, lost: 0, backends: [{ ...staff, status: "needs_approval", address: "https://llm.example.com/v1", host: "llm.example.com", setup: null }] }} />,
+  render: () => <PartnerBackendsView page={{ state: "ok", ready: false, lost: 0, troubles: [], backends: [{ ...staff, status: "needs_approval", address: "https://llm.example.com/v1", host: "llm.example.com", setup: null }] }} />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByText(/you can't approve it yet/)).toBeVisible();
@@ -229,7 +232,7 @@ export const NothingToApproveYet: Story = {
 /** An address that nobody should approve isn't shown either. */
 export const AnAddressToChange: Story = {
   tags: ["!design-system"],
-  render: () => <PartnerBackendsView page={{ state: "ok", ready: true, lost: 0, backends: [{ ...staff, status: "needs_approval", address: null, host: "llm.example.com", setup: null }] }} />,
+  render: () => <PartnerBackendsView page={{ state: "ok", ready: true, lost: 0, troubles: [], backends: [{ ...staff, status: "needs_approval", address: null, host: "llm.example.com", setup: null }] }} />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByText(/^This address can't be approved/)).toBeVisible();
@@ -239,7 +242,7 @@ export const AnAddressToChange: Story = {
 /** One that CTP turned off, a new one that waits for limits, and one that wasn't deleted all the way. */
 export const OffAndWaiting: Story = {
   tags: ["!design-system"],
-  render: () => <PartnerBackendsView page={{ state: "ok", ready: true, lost: 0, backends: [{ ...staff, status: "off" }, { ...staff, short: "lab", name: "Lab", status: "no_models", waits: true, limit: null, keyLimit: null, keys: 0, models: [] }, { ...staff, short: "old", name: "Old", status: "deleting", keys: 0, models: [] }] }} />,
+  render: () => <PartnerBackendsView page={{ state: "ok", ready: true, lost: 0, troubles: [], backends: [{ ...staff, status: "off" }, { ...staff, short: "lab", name: "Lab", status: "no_models", waits: true, limit: null, keyLimit: null, keys: 0, models: [] }, { ...staff, short: "old", name: "Old", status: "deleting", keys: 0, models: [] }] }} />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByRole("button", { name: "Delete Example partner" })).toBeEnabled();
@@ -257,7 +260,7 @@ export const OffAndWaiting: Story = {
 /** Their owner left, so an Admin can delete it. */
 export const OwnerLeft: Story = {
   tags: ["!design-system"],
-  render: () => <PartnerBackendsView page={{ state: "ok", ready: true, lost: 0, backends: [{ ...staff, ownerLeft: true }] }} />,
+  render: () => <PartnerBackendsView page={{ state: "ok", ready: true, lost: 0, troubles: [], backends: [{ ...staff, ownerLeft: true }] }} />,
   play: async ({ canvasElement }) => {
     await userEvent.click(within(canvasElement).getByRole("button", { name: "Delete Example partner" }));
     const dialog = within(document.body).getByRole("dialog");
@@ -267,7 +270,7 @@ export const OwnerLeft: Story = {
   },
 };
 
-const offered: FellowBackend = { short: "acme", name: "Example partner", partner: "Pat Example", teams: ["Night Owls"], models: ["acme/claude-haiku-5-5", "acme/claude-opus-5-6"], lastDay: "May 15, 2027", whyNot: null };
+const offered: FellowBackend = { short: "acme", name: "Example partner", partner: "Pat Example", teams: [{ id: "owls", name: "Night Owls", lastDay: "May 14, 2027", whyNot: null }], models: ["acme/claude-haiku-5-5", "acme/claude-opus-5-6"], lastDay: "May 15, 2027", trouble: null, whyNot: null };
 const key: OwnKey = { id: "a", name: "Night Owls project", kind: "MODELS", models: ["acme/claude-haiku-5-5"], environment: null, stopped: null, canTurnOff: true, lastDay: "May 15, 2027", use: null, owner: "PARTNER" };
 
 /** A fellow's page about keys, with the ones for a partner's project apart. */
@@ -276,6 +279,7 @@ export const AFellowsKeys: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByRole("link", { name: "New key for Example partner" })).toHaveAttribute("href", "/me/keys/new?partner=acme");
+    await expect(canvas.getByRole("link", { name: "New key for Night Owls on Example partner" })).toHaveAttribute("href", "/me/keys/new?partner=acme&team=owls");
     await expect(canvas.queryByRole("link", { name: "New key for Lab" })).toBeNull();
     await expect(canvas.getByRole("list", { name: "Your keys for a partner's project" })).toHaveTextContent("acme/claude-haiku-5-5");
   },
@@ -295,6 +299,25 @@ export const AFellowMakesOne: Story = {
     await userEvent.click(canvas.getByRole("button", { name: "I've saved it" }));
   },
 };
+/** For the team's hosted project. What people type into it can be read too. */
+export const AKeyForATeam: Story = {
+  render: () => <NewPartnerKey backend={offered} team={offered.teams[0]} />,
+  play: async ({ canvasElement }) => {
+    const fetcher = spyOn(window, "fetch").mockImplementation(answer({ key: "sk-made-up-1", name: "Host", expires: "2027-05-15T04:00:00.000Z" }, 201));
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText(/what people type into your project/)).toBeVisible();
+    await expect(canvas.getByText(/It works until May 14, 2027/)).toBeVisible();
+    await userEvent.type(canvas.getByRole("textbox", { name: "Name" }), "Host");
+    await userEvent.click(canvas.getByRole("button", { name: "Make the key" }));
+    await expect(await canvas.findByRole("alert")).toHaveTextContent("Pick what the team uses it for.");
+    await userEvent.click(canvas.getByRole("combobox", { name: "What the team uses it for" }));
+    await userEvent.click(await within(document.body).findByRole("option", { name: "Production" }));
+    await userEvent.click(await canvas.findByRole("button", { name: "Make the key" }));
+    await expect(await canvas.findByRole("textbox", { name: "The key" })).toHaveValue("sk-made-up-1");
+    await expect(bodyOf(fetcher.mock.calls[0])).toEqual({ backend: "acme", name: "Host", models: offered.models, team: { id: "owls", environment: "PRODUCTION" } });
+    await userEvent.click(canvas.getByRole("button", { name: "I've saved it" }));
+  },
+};
 /** The answer got cut off, and the key can be there. */
 export const AFellowsKeyIsUnclear: Story = {
   tags: ["!design-system"],
@@ -306,4 +329,21 @@ export const AFellowsKeyIsUnclear: Story = {
     await userEvent.click(canvas.getByRole("button", { name: "Make the key" }));
     await expect(await canvas.findByRole("alert")).toHaveTextContent("We couldn't tell if the key was made.");
   },
+};
+/** On top of every page of the partner. */
+export const StoppedWorking: Story = {
+  render: () => <BackendTrouble troubles={[{ short: "acme", name: "Example partner", kind: "key", since: "2027-03-02" }, { short: "lab", name: "Lab", kind: "limit", since: null }]} words={FOR_OWNER} hrefOf={(short) => `/partner/models/${short}`} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const [first, second] = within(canvas.getByRole("region", { name: "Needs attention" })).getAllByRole("listitem");
+    await expect(first).toHaveTextContent("Example partner doesn't work right now");
+    await expect(first).toHaveTextContent("Put in a new key. Since Mar 2, 2027.");
+    await expect(second).toHaveTextContent("at its limit for this month");
+    await expect(canvas.getByRole("link", { name: "Example partner" })).toHaveAttribute("href", "/partner/models/acme");
+  },
+};
+/** They have a key, and can't fix it themselves. */
+export const StoppedForAFellow: Story = {
+  render: () => <OwnKeysView own={{ team: null, may: [], keys: [], limits: [], whyNot: null }} teams={[]} backends={[{ ...offered, trouble: FOR_FELLOW.key }]} />,
+  play: async ({ canvasElement }) => void (await expect(within(canvasElement).getByRole("list", { name: "Partners' backends" })).toHaveTextContent("The partner sees that too.")),
 };

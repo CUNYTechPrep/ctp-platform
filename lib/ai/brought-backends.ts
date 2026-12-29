@@ -36,6 +36,8 @@ const backendSchema = z.object({
   key_limit: amount.nullable(),
   owner_key_limit: amount.nullable(),
   used: amount,
+  // Only a refusal of the key itself counts as not working. A router that doesn't say is fine too.
+  last_check: z.object({ at: z.string().datetime().nullable(), works: z.boolean().nullable() }).nullable().catch(null),
   warnings: z.array(z.unknown()).catch([]),
 });
 const listSchema = z.object({ backends: z.array(backendSchema), ready: z.boolean() });
@@ -67,6 +69,8 @@ export type BroughtBackend = {
   keyLimit: number | null;
   ownerKeyLimit: number | null;
   used: number;
+  /** What the provider said about the key last: it refused it, or took it. */
+  lastCheck: { at: string | null; works: boolean | null } | null;
   /** All keys together could use more than there is. Every request still stops at the limit. */
   over: boolean;
 };
@@ -79,7 +83,7 @@ const toBrought = (answer: unknown): Extract<Brought, { state: "ok" }> => {
   return {
     state: "ok",
     ready,
-    backends: backends.map(({ owner_kind: ownerKind, can_offer: canOffer, owner_limit: ownerLimit, key_limit: keyLimit, owner_key_limit: ownerKeyLimit, warnings, offers, headers, query, setup, address, ...rest }) => ({ ...rest, address: shown(address), extras: { headers: headers ?? [], query: query ?? [] }, setup: headers && query && setup && shown(address) ? setup : null, ownerKind, canOffer, ownerLimit, keyLimit, ownerKeyLimit, over: warnings.length > 0, offers: offers.map(({ context = null, output = null, limit = null, ...offer }) => ({ ...offer, context, output, limit })) })),
+    backends: backends.map(({ owner_kind: ownerKind, can_offer: canOffer, owner_limit: ownerLimit, key_limit: keyLimit, owner_key_limit: ownerKeyLimit, last_check: lastCheck, warnings, offers, headers, query, setup, address, ...rest }) => ({ ...rest, address: shown(address), extras: { headers: headers ?? [], query: query ?? [] }, setup: headers && query && setup && shown(address) ? setup : null, ownerKind, canOffer, ownerLimit, keyLimit, ownerKeyLimit, lastCheck, over: warnings.length > 0, offers: offers.map(({ context = null, output = null, limit = null, ...offer }) => ({ ...offer, context, output, limit })) })),
   };
 };
 
