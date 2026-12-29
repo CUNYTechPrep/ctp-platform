@@ -35,7 +35,7 @@ function Person({ team, week, person, writes, standIn }: { team: TeamStandup; we
 /** Everyone on the team, with boxes for whoever writes the notes. */
 export function TeamNotes({ team, week }: { team: TeamStandup; week: number }) {
   const [standIn, setStandIn] = useState(false);
-  const { tpm, people } = team;
+  const { tpm, people, sprint } = team;
   const writes = tpm === null || tpm.you || standIn;
   const others = people.some(({ you }) => !you);
   return (
@@ -43,7 +43,7 @@ export function TeamNotes({ team, week }: { team: TeamStandup; week: number }) {
       {others && (
         <div className="grid gap-2">
           <p>
-            {tpm === null ? "Nobody is TPM this sprint, so anyone on the team can write these." : tpm.you ? "You're the TPM this sprint, so you write these." : standIn ? `You're writing for ${tpm.name}. Your name is next to what you write.` : `${tpm.name} is the TPM this sprint and writes these.`}{" "}
+            {tpm === null ? `Nobody is TPM ${sprint === 0 ? "before Sprint 1" : `in Sprint ${sprint}`}, so anyone on the team can write these.` : tpm.you ? `You're the TPM in Sprint ${sprint}, so you write these.` : standIn ? `You're writing for ${tpm.name}. Your name is next to what you write.` : `${tpm.name} is the TPM in Sprint ${sprint} and writes these.`}{" "}
             Keep it about the work, and leave out why someone isn&apos;t there.
           </p>
           {!writes && (
