@@ -14,7 +14,7 @@ import { getBackends } from "./router-backends";
 import type { CodeUse } from "./code-use";
 import { modelsRefusal } from "./model-grants";
 import { isMix, keyModelsSchema, kindOf, type ModelName } from "./models";
-import { linkKey, NO_TEAM, ONLY_MODELS, refusalFor, routerIdSchema, teamKeySchema, type Refusal } from "./router-keys";
+import { linkKey, NO_PROJECT, NO_TEAM, ONLY_MODELS, refusalFor, routerIdSchema, teamKeySchema, type Refusal } from "./router-keys";
 import { writeAudit } from "../admin/write-audit";
 import { logError, rowId } from "../observability/log";
 
@@ -133,8 +133,9 @@ export async function createRouterKey(db: Db, router: Router | null, { actorId, 
   if (!router) return { ok: false, status: 503, message: "Creating keys isn't set up yet." };
   const expires = lastDay === null ? null : stopsAfter(lastDay, new Date());
   if (lastDay !== null && !expires) return { ok: false, status: 422, message: "Pick a last day from today on, and not more than five years away." };
-  const team = asked && (await db.team.findUnique({ where: { id: asked.id }, select: { id: true, name: true } }));
+  const team = asked && (await db.team.findUnique({ where: { id: asked.id }, select: { id: true, name: true, noProject: true } }));
   if (asked && !team) return NO_TEAM;
+  if (team?.noProject) return NO_PROJECT;
   const kind = kindOf(models);
   if (team && kind !== "MODELS") return ONLY_MODELS;
   if (isMix(models) && !mixes) return NO_MIX;

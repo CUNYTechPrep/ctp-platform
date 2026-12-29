@@ -23,6 +23,8 @@ export type KeyHolder = {
   mine: boolean;
   /** The models they may use, for whoever handles their keys. */
   may?: readonly ModelName[];
+  /** A team without a project. It keeps the keys it has, and can't get another one. */
+  noProject?: true;
   /** The router's ids. */
   keys: string[];
   /** Only for a team: where it uses each of its keys, by the router's id. */
@@ -30,6 +32,9 @@ export type KeyHolder = {
   /** What they call the keys they made themselves, by the router's id. */
   names?: Readonly<Record<string, string>>;
 };
+
+/** Why such a team can't get a key. The pages and the routes say the same. */
+export const TEAM_WITHOUT_PROJECT = "This team has no project, so it can't get a new key.";
 
 export const isTeam = ({ as }: Pick<KeyHolder, "as">) => as === "Team";
 /** Their name in a list that has people and teams. */

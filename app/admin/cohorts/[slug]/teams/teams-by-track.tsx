@@ -2,7 +2,7 @@ import Link from "next/link";
 
 import { ProjectLinks } from "@/components/ctp/project-links";
 import { Badge } from "@/components/ui/badge";
-import { ENVIRONMENT_LABELS } from "@/lib/ai/key-owner";
+import { ENVIRONMENT_LABELS, TEAM_WITHOUT_PROJECT } from "@/lib/ai/key-owner";
 import { modelsInWords } from "@/lib/ai/models";
 import { TRACK_LABELS, TRACKS } from "@/lib/permissions";
 import type { TeamRow, TeamsPage } from "@/lib/teams/service";
@@ -75,8 +75,9 @@ function Team({ page, team }: { page: TeamsPage; team: TeamRow }) {
       {mine && <AddToTeam team={team} people={free} />}
       {may && (
         <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-          <p>{may.length > 0 ? `It can make a key for ${modelsInWords(may)}.` : "It can't make a key for any model."}</p>
-          <TeamModels team={team} teams={page.teams.filter((one) => one.may)} />
+          <p>{noProject ? TEAM_WITHOUT_PROJECT : may.length > 0 ? `It can make a key for ${modelsInWords(may)}.` : "It can't make a key for any model."}</p>
+          {/* A key it has from before can still lose a model. */}
+          {(!noProject || (keys?.length ?? 0) > 0) && <TeamModels team={team} teams={page.teams.filter((one) => one.may && (!one.noProject || (one.keys?.length ?? 0) > 0))} />}
         </div>
       )}
       {keys && keys.length > 0 && (

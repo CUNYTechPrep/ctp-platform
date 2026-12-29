@@ -99,15 +99,18 @@ export const AddATeam: Story = {
 
 /** A team for fellows who do interview prep instead. Nothing about a project is asked, and the name can wait. */
 export const WithoutAProject: Story = {
-  render: () => <TeamsView page={{ ...page, teams: [owls, { ...trains, id: "un", name: "Unassigned", track: "WEB_DEV", noProject: true, keys: [] }] }} actor={actor} />,
+  render: () => <TeamsView page={{ ...page, teams: [owls, { ...trains, id: "un", name: "Unassigned", track: "WEB_DEV", noProject: true, keys: [], may: ["generate"] }] }} actor={actor} />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(within(canvas.getByRole("article", { name: "Unassigned" })).getByText("No section. No project, for interview prep")).toBeVisible();
+    await expect(canvas.getByText("This team has no project, so it can't get a new key.")).toBeVisible();
+    await expect(canvas.queryByRole("button", { name: "Change models of Unassigned" })).toBeNull();
     await userEvent.click(canvas.getByRole("button", { name: "Edit Night Owls" }));
     const form = within(await within(document.body).findByRole("dialog"));
     const box = form.getByRole("checkbox", { name: "It has no project" });
+    await expect(box).not.toHaveAccessibleDescription(/CTP keys/);
     await userEvent.click(box);
-    await expect(box).toHaveAccessibleDescription(/Saving this takes its project, its links and its EPL partners off\.$/);
+    await expect(box).toHaveAccessibleDescription(/Saving this takes its project, its links and its EPL partners off\. It keeps the CTP keys it has, and can't get new ones\.$/);
     await expect(form.queryByRole("textbox", { name: /project/ })).toBeNull();
     await userEvent.clear(form.getByRole("textbox", { name: "Name" }));
     await userEvent.click(form.getByRole("button", { name: "Save" }));

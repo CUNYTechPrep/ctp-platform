@@ -101,6 +101,7 @@ export function TeamDialog({ page: { cohort, term, sections, mine, partners }, t
               <p id={`${id}-noProject-note`} className="text-sm text-muted-foreground">
                 For fellows who do interview prep instead. It has {NO_PROJECT_HAS}. Without a name it&apos;s called {UNASSIGNED}.
                 {team && !team.noProject && values.noProject && " Saving this takes its project, its links and its EPL partners off."}
+                {team && values.noProject && (team.keys?.length ?? 0) > 0 && " It keeps the CTP keys it has, and can't get new ones."}
               </p>
             </div>
           </div>
