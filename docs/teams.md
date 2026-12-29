@@ -31,6 +31,7 @@ What fellows read: [Your team](../content/docs/your-team.mdx). The record: [team
 | What a team planned, and who does what | `lib/team-badges/milestones.ts` |
 | Giving badges, the board, who moved up | `lib/team-badges/service.ts`, `lib/team-badges/board.ts` |
 | Who has which role each sprint | `lib/team-badges/roles.ts`, `/me/team/roles` |
+| What helps with a role | `lib/team-badges/role-helpers.ts`, the same pages |
 | What a role badge takes | `lib/team-badges/role-checks.ts`, `/me/team/roles/tpm` ([github-app.md](github-app.md#role-badges)) |
 | Who does what, for a track's teachers and staff | `lib/team-badges/work.ts`, `/me/teams/work` |
 | The team's plan by milestone and by week | `lib/team-plan`, `/me/team/plan`, `/me/teams/work/<team>` |

@@ -7,11 +7,11 @@ import { loadRolePage } from "@/lib/team-badges/role-badges";
 import { openPage } from "../../../open-page";
 import { RoleBadgeView } from "./role-badge-view";
 
-export const metadata: Metadata = { title: "Role badge | Your dashboard | CTP Engineering Platform" };
+export const metadata: Metadata = { title: "Team role | Your dashboard | CTP Engineering Platform" };
 
 export const dynamic = "force-dynamic";
 
-/** What a role badge takes, and how it's going for the one who has the role. */
+/** What helps with a role, what its badge takes, and how that's going for the one who has it. */
 export default async function RoleBadgePage({ params }: { params: Promise<{ role: string }> }) {
   const { role: slug } = await params;
   const role = ROLE_BADGES.find((one) => one.toLowerCase() === slug) ?? notFound();

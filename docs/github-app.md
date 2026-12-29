@@ -73,6 +73,17 @@ badge when the sprint is over and all of it held.
 - **We can't see whether Dependabot is on.** That needs a permission to read a repo's settings. Its open alerts do count
 - A workflow counts as code scanning when its name or file has `codeql` in it
 
+## What helps with a role
+
+`lib/team-badges/role-helpers.ts` reads the same builds, alerts and pull requests for the pages under `/me/team/roles`. Everyone on the team can open them, so they
+never say who did something. How the badge is going stays with the one who has the role.
+
+- **DevOps:** main now, each time a workflow went red until its next green run, and the latest builds
+- **Security:** the last scan of main, and how many alerts are open since when. Never what one is about. Teams that share a repo don't get these numbers, because the
+  repo isn't only theirs. They get the open pull requests with the label `shared code`
+- **Platform:** open pull requests with that label and what each waits on, and the ones that merged in the sprint
+- **TPM:** a link to the team's plan
+
 ## Try it on your computer
 
 `pnpm db:seed` makes up a repo for the Night Owls. Nothing asks GitHub. To see it, sign in as Maya and open `/me/team`.
