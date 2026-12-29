@@ -7,7 +7,7 @@ import { partnersOfTeam, projectsOf } from "./brought-keys";
 import { dayInNewYork } from "./key-dates";
 
 export type PartnerModel = { name: string; model: string; limit: number | null };
-export type PartnerBackend = Pick<BroughtBackend, "short" | "name" | "status" | "format" | "address" | "host" | "last4" | "canOffer" | "limit" | "ownerLimit" | "keyLimit" | "ownerKeyLimit" | "over"> & { models: PartnerModel[]; /** Tokens this month, of everyone together. */ used: number; /** Who has a key for it now, by name. */ fellows: { name: string; since: string }[]; /** The teams whose hosted project has one. */ teams: { name: string; since: string }[] };
+export type PartnerBackend = Pick<BroughtBackend, "short" | "name" | "status" | "format" | "address" | "host" | "extras" | "last4" | "canOffer" | "limit" | "ownerLimit" | "keyLimit" | "ownerKeyLimit" | "over"> & { models: PartnerModel[]; /** Tokens this month, of everyone together. */ used: number; /** Who has a key for it now, by name. */ fellows: { name: string; since: string }[]; /** The teams whose hosted project has one. */ teams: { name: string; since: string }[] };
 export type PartnerModelsPage = { state: "off" } | { state: "unavailable" } | { state: "ok"; ready: boolean; backends: PartnerBackend[] };
 
 /** `readMine` is readBrought() for only this owner. */
@@ -27,14 +27,14 @@ export async function loadPartnerModels(db: Db, ownerId: string, readMine: () =>
     state: "ok",
     ready: brought.ready,
     backends: mine.map((backend) => {
-      const { short, name, status, format, address, host, last4, canOffer, limit, ownerLimit, keyLimit, ownerKeyLimit, over, offers, used, id } = backend;
+      const { short, name, status, format, address, host, extras, last4, canOffer, limit, ownerLimit, keyLimit, ownerKeyLimit, over, offers, used, id } = backend;
       const own = rows.filter((row) => row.backend === id);
       const fellows = own.filter(({ userId }) => userId !== null && theirs.has(userId));
       // One line for each team, from its first key. It can have some for staging and for production.
       const teams = new Map<string, string>();
       for (const { teamId, addedAt } of own) if (teamId && linked.has(teamId) && !teams.has(teamId)) teams.set(teamId, dayInNewYork(addedAt));
       return {
-        short, name, status, format, address, host, last4, canOffer, limit, ownerLimit, keyLimit, ownerKeyLimit, over, used,
+        short, name, status, format, address, host, extras, last4, canOffer, limit, ownerLimit, keyLimit, ownerKeyLimit, over, used,
         models: offers.map(({ name, model, limit }) => ({ name, model, limit })),
         fellows: fellows.map(({ user, addedAt }) => ({ name: user?.name.trim() || "Someone without a name", since: dayInNewYork(addedAt) })),
         teams: [...teams].map(([id, since]) => ({ name: linked.get(id)!, since })),

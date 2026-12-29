@@ -199,8 +199,9 @@ it("waits for an Admin when the address is one we don't know", async () => {
   const change = (asked) => changeByStaff(db, admins(), { actorId: staff, asked: { short, ...asked } });
   expect(await status()).toBe("needs_approval");
   expect(await make(ana, short, [`${short}/sample-small`])).toMatchObject({ ok: false, status: 404 });
-  expect(await change({ do: "approve", host: "other.example.com" })).toMatchObject({ ok: false, status: 409 });
-  expect(await change({ do: "approve", host: "llm.example.com" })).toEqual({ ok: true });
+  const { setup } = (await readAll()).backends.find((one) => one.short === short);
+  for (const seen of [{ host: "other.example.com", setup }, { host: "llm.example.com", setup: "another" }]) expect(await change({ do: "approve", ...seen })).toMatchObject({ ok: false, status: 409 });
+  expect(await change({ do: "approve", host: "llm.example.com", setup })).toEqual({ ok: true });
   expect(await status()).toBe("ready");
   const { key } = await make(ana, short, [`${short}/sample-small`]);
   expect(await change({ do: "state", on: false, note: "Too much use" })).toEqual({ ok: true });
@@ -211,6 +212,58 @@ it("waits for an Admin when the address is one we don't know", async () => {
   for (const asked of [{ action: "create", short: `n${RUN}`, name: "Again" }, { action: "replace", short }, { action: "replace", short: other }]) expect(await askTicket(db, owners(), { ownerId: pat, asked })).toMatchObject({ ok: false, status: 409 });
   expect(await change({ do: "delete", note: "Agreed with them" })).toEqual({ ok: true });
   expect(await askTicket(db, owners(), { ownerId: pat, asked: { action: "replace", short: other } })).toMatchObject({ ok: true });
+});
+
+it("only takes and approves an ordinary address", async () => {
+  const short = await connect({ address: "https://llm.example.com/v1" });
+  const ticket = await askTicket(db, owners(), { ownerId: pat, asked: { action: "replace", short } });
+  for (const address of ["https://name:word@llm.example.com/v1", "https://name@llm.example.com/v1", "https://llm.example.com/v1?a=1", "http://llm.example.com/v1"]) expect((await upload(ticket, { address })).status).toBe(400);
+  // Also when a router has one all the same.
+  const odd = async (...asked) => {
+    const response = await fetch(...asked);
+    return new Response((await response.text()).replaceAll("https://llm.example.com/v1", "https://name:word@llm.example.com/v1"), response);
+  };
+  const shown = (await readBrought(admins().router, null, odd)).backends.find((one) => one.short === short);
+  expect(shown).toMatchObject({ address: null, host: "llm.example.com", setup: null });
+  const { setup } = (await readAll()).backends.find((one) => one.short === short);
+  expect(await changeByStaff(db, admins(), { actorId: staff, asked: { do: "approve", short, host: "llm.example.com", setup } }, odd)).toMatchObject({ ok: false, status: 409 });
+});
+
+it("asks for an approval again after another address or another extra value, and not after another key", async () => {
+  const address = "https://llm.example.com/v1";
+  const extras = { headers: { "X-Team": "made-up-value-1" }, query: { "api-version": "1" } };
+  const short = await connect({ address, ...extras });
+  const now = async () => (await readAll()).backends.find((one) => one.short === short);
+  const approve = async ({ host, setup }) => changeByStaff(db, admins(), { actorId: staff, asked: { do: "approve", short, host, setup } });
+  const again = async (more) => (await upload(await askTicket(db, owners(), { ownerId: pat, asked: { action: "replace", short } }), { address, ...extras, ...more })).status;
+  const first = await now();
+  expect(first).toMatchObject({ status: "needs_approval", extras: { headers: ["x-team"], query: ["api-version"] } });
+  expect(JSON.stringify(first)).not.toContain("made-up-value-1");
+  expect(await approve(first)).toEqual({ ok: true });
+  expect(await again({ key: "made-up-provider-key-new5" })).toBe(200);
+  expect(await now()).toMatchObject({ status: "ready", last4: "new5", setup: first.setup });
+  for (const more of [{ address: "https://llm.example.com/v2" }, { headers: { "X-Team": "made-up-value-2" } }, { query: {} }]) {
+    expect(await again(more)).toBe(200);
+    expect(await now()).toMatchObject({ status: "needs_approval" });
+    expect((await loadFellowBackends(db, ana, { readAll, readUse, canMake: true })).map((one) => one.short)).not.toContain(short);
+    // What they saw before isn't it anymore.
+    expect(await approve(first)).toMatchObject({ ok: false, status: 409 });
+    expect(await approve(await now())).toEqual({ ok: true });
+  }
+  // The router keeps an address without the / behind it, so that's no other one.
+  const last = await now();
+  expect(await again({ query: {}, address: `${address}/` })).toBe(200);
+  expect(await now()).toMatchObject({ status: "ready", address, setup: last.setup });
+  expect(await again({ key: "short" })).toBe(400);
+  expect(await again({ headers: { "made-up-provider-key-new6": "1" }, key: "made-up-provider-key-new6" })).toBe(400);
+});
+
+it("opens no page for a key while the router can't take one", async () => {
+  const asked = { ownerId: pat, asked: { action: "create", short: `r${RUN}`, name: "Later" } };
+  const none = { ok: false, status: 503, message: expect.stringContaining("can't take keys from partners yet") };
+  expect(await askTicket(db, owners(), asked, async () => Response.json({ backends: [], ready: false }))).toMatchObject(none);
+  // It was ready a moment ago.
+  expect(await askTicket(db, owners(), asked, async (_url, init) => (init.method === "POST" ? Response.json({ error: { message: "ROUTER_HOSTS" } }, { status: 503 }) : Response.json({ backends: [], ready: true })))).toMatchObject(none);
 });
 
 it("lets an Admin take a model away and set limits, and delete it only once its owner left", async () => {
