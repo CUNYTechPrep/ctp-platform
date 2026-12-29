@@ -1,0 +1,145 @@
+// Planning, looking back on and closing a sprint, against the local Postgres (DATABASE_URL): who may do it and when, and what closing leaves alone.
+
+import "dotenv/config";
+import { randomInt, randomUUID } from "node:crypto";
+import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
+
+import { createNodeClient } from "../db-node";
+import { twoSemesters, withTracks } from "../dev-data/test-cohort";
+import { loadTeamRoles } from "../team-badges/roles";
+import type { SprintPart } from "./sprint";
+import { closeSprint, loadOwnSprints, loadSprintToRead, reopenSprint, saveSprintText } from "./sprints";
+
+const url = process.env.DATABASE_URL;
+if (!url) throw new Error("DATABASE_URL is required for this test (see .env)");
+const db = createNodeClient(url);
+const RUN = randomUUID().slice(0, 8);
+const COHORT = `sprints-${RUN}`;
+const SEMESTER = `${COHORT}:spring`;
+const REPO = `made-up-sprints-${RUN}`;
+const ids: Record<string, string> = {};
+let [cohortId, sectionId, teamId] = ["", "", ""];
+/** Classes on Fridays at 20:00, from Week 2 on March 5. Sprint 1 is Weeks 3 and 4, and Sprint 2 is Weeks 5 and 6. */
+const at = (day: number, hour = 20) => new Date(Date.UTC(2094, 2, day, hour));
+const [PLANNING, LAST_CLASS] = [at(8), at(19)];
+const STAFF = { roles: ["STAFF" as const], staffRoles: ["WEB_DEV" as const], extraPermissions: [] };
+const OTHER_STAFF = { ...STAFF, staffRoles: ["DATA_SCIENCE" as const] };
+const PLACE = [{ semesterId: SEMESTER, track: "WEB_DEV" as const }];
+
+beforeAll(async () => {
+  cohortId = (await db.cohort.create({ data: { name: COHORT, ...twoSemesters(COHORT, { FALL: "2093-09-01", SPRING: "2094-01-25" }) } })).id;
+  for (const name of ["Ana", "Bo", "Out", "Staff"]) {
+    ids[name] = (await db.user.create({ data: { name, email: `${name}-${RUN}@ctp-test.example`, emailVerified: true, role: name === "Staff" ? "STAFF" : "FELLOW", accounts: { create: { providerId: "github", accountId: `${name}-${randomInt(1e9)}` } } } })).id;
+    if (name !== "Staff") await db.cohortMembership.create({ data: { userId: ids[name]!, cohortId, role: "FELLOW", ...withTracks(COHORT, { SPRING: "WEB_DEV" }) } });
+  }
+  sectionId = (await db.section.create({ data: { cohortId, semesterId: SEMESTER, track: "WEB_DEV", name: "Friday", slug: "friday", classSessions: { create: [2, 3, 4, 5, 6].map((week) => ({ week, startsAt: at(5 + (week - 2) * 7) })) } } })).id;
+});
+beforeEach(async () => {
+  await db.team.deleteMany({ where: { cohortId } });
+  await db.gitHubRepo.deleteMany({ where: { id: REPO } });
+  teamId = (await db.team.create({ data: { cohortId, semesterId: SEMESTER, track: "WEB_DEV", name: "Owls", sectionId, repoUrl: `https://github.com/${REPO}/map`, roles: { create: { sprint: 1, role: "TPM", userId: ids.Ana! } }, members: { create: ["Ana", "Bo"].map((name) => ({ userId: ids[name]!, joinedAt: at(1) })) } } })).id;
+});
+afterAll(async () => {
+  await db.gitHubRepo.deleteMany({ where: { id: REPO } });
+  await db.auditLog.deleteMany({ where: { actorId: { in: Object.values(ids) } } });
+  await db.cohort.deleteMany({ where: { name: COHORT } });
+  await db.user.deleteMany({ where: { id: { in: Object.values(ids) } } });
+  await db.$disconnect();
+});
+
+const page = async (who: string, now = PLANNING, sprint: number | null = null) => (await loadOwnSprints(db, ids[who]!, sprint, now))[0];
+const save = (who: string, part: SprintPart, first: string, { sprint = 1, seen = null as string | null, standIn = false, now = PLANNING } = {}) =>
+  saveSprintText(db, { actorId: ids[who]!, teamId, sprint, seen, standIn, ...(part === "plan" ? { part, text: { goal: first, away: "", waitsOn: "" } } : { part, text: { wentWell: first, change: "", tryNext: first } }) }, now);
+const close = (who: string, { sprint = 1, standIn = false, now = LAST_CLASS } = {}) => closeSprint(db, { actorId: ids[who]!, teamId, sprint, standIn }, now);
+/** Two features for the sprint, one from before and one without a week. */
+async function withRepo() {
+  await db.gitHubRepo.create({ data: { id: REPO, installationId: "1", fullName: `${REPO}/map`, milestones: { create: [2, 3, 4].map((week) => ({ number: week, week, issues: 1, changedAt: at(1) })) } } });
+  const issue = (number: number, milestone: number | null, assigneeIds: string[] = [], closedAt: Date | null = null) => ({ repoId: REPO, pull: false, changedAt: at(1), number, title: `Feature ${number}`, labels: ["type: feature"], milestone, assigneeIds, closedAt });
+  await db.gitHubIssue.createMany({ data: [issue(1, 2), issue(2, 3, ["7"], at(10)), issue(3, 4), issue(4, null)] });
+}
+
+it("lets the TPM write, and someone else once they say the TPM isn't there", async () => {
+  expect(await save("Ana", "plan", "Search works")).toEqual({ ok: true });
+  expect(await page("Bo")).toMatchObject({ sprint: 1, weeks: [3, 4], is: "now", tpm: { name: "Ana", you: false }, plan: { text: { goal: "Search works" }, by: "Ana" }, open: { plan: true, retro: false } });
+  const seen = PLANNING.toISOString();
+  expect(await save("Bo", "plan", "Mine", { seen })).toMatchObject({ ok: false, status: 409, message: expect.stringContaining("TPM") });
+  expect(await save("Bo", "plan", "Search and map", { seen, standIn: true, now: at(9) })).toEqual({ ok: true });
+  expect((await page("Ana"))!.plan).toMatchObject({ text: { goal: "Search and map" }, by: "Bo" });
+  // Nobody was picked for the next one, so anyone can.
+  expect(await save("Bo", "plan", "Photos", { sprint: 2 })).toEqual({ ok: true });
+});
+
+it("doesn't save over what someone else wrote meanwhile, and takes an empty one away", async () => {
+  await save("Ana", "plan", "Search");
+  expect(await save("Ana", "plan", "Older page")).toMatchObject({ ok: false, status: 409, message: expect.stringContaining("Someone else changed this") });
+  const both = await Promise.all(["One", "Two"].map((goal, i) => save("Ana", "plan", goal, { seen: PLANNING.toISOString(), now: at(9, i) })));
+  expect(both.filter(({ ok }) => ok)).toHaveLength(1);
+  expect(await save("Ana", "plan", "", { seen: (await page("Ana"))!.plan!.at })).toEqual({ ok: true });
+  expect((await page("Ana"))!.plan).toBeNull();
+});
+
+it("opens each part at its time", async () => {
+  expect(await save("Ana", "plan", "Too early", { sprint: 3 })).toMatchObject({ ok: false, status: 409 });
+  expect(await save("Ana", "plan", "No such", { sprint: 9 })).toMatchObject({ ok: false, status: 404 });
+  expect(await save("Ana", "retro", "Early", { now: at(19, 18) })).toMatchObject({ ok: false, status: 409 });
+  expect(await close("Ana", { now: at(19, 18) })).toMatchObject({ ok: false, status: 409 });
+  expect(await save("Ana", "retro", "Small pull requests", { now: at(19, 19) })).toEqual({ ok: true });
+  // The plan stays as it was once the sprint is over, and nobody has to close it for that.
+  expect(await save("Ana", "plan", "After", { now: LAST_CLASS })).toMatchObject({ ok: false, status: 409 });
+  expect(await page("Ana", at(22))).toMatchObject({ sprint: 2, is: "now", tryNow: "Small pull requests", sprints: [{ sprint: 3 }, { sprint: 2 }, { sprint: 1, closed: false }] });
+  // On the day of the last class it's still about that sprint, and the retro can come later too.
+  expect(await page("Ana", at(19, 23))).toMatchObject({ sprint: 1, is: "over", open: { plan: false, retro: true } });
+  expect(await save("Bo", "retro", "Later", { seen: at(19, 19).toISOString(), standIn: true, now: at(25) })).toEqual({ ok: true });
+});
+
+it("shows what GitHub says, and keeps only counts and numbers when it's closed", async () => {
+  await withRepo();
+  const before = (await page("Ana"))!.work!;
+  expect(before.features).toMatchObject([{ number: 2, week: 3, done: true, nobody: false }, { number: 3, week: 4, done: false, nobody: true }]);
+  expect([before.carried.map(({ number }) => number), before.noWeek.map(({ number }) => number)]).toEqual([[1], [4]]);
+  expect(JSON.stringify(before)).not.toContain("assignee");
+  expect((await page("Ana", LAST_CLASS))!.before).toEqual(["1 feature isn't done. Move it to a later week on GitHub, or close it there.", "The retro is empty, and you can't write it once the sprint is closed.", "Nobody is TPM of Sprint 2 yet.", "Sprint 2 has no goal yet."]);
+  expect(await close("Bo")).toMatchObject({ ok: false, status: 409 });
+  expect(await close("Ana")).toEqual({ ok: true });
+  // What's done later doesn't change it.
+  await db.gitHubIssue.updateMany({ where: { repoId: REPO }, data: { closedAt: at(20) } });
+  expect(await page("Bo", at(22), 1)).toMatchObject({ closed: { by: "Ana", features: { all: 2, done: 1, left: [3] } }, open: { plan: false, retro: false } });
+  expect(JSON.stringify(await db.teamSprint.findMany({ where: { teamId } }))).not.toContain("Feature");
+});
+
+it("stops changes once it's closed, and only the staff of the track open it again", async () => {
+  await save("Ana", "retro", "Pairing", { now: LAST_CLASS });
+  expect((await Promise.all([close("Ana"), close("Ana")])).filter(({ ok }) => ok)).toHaveLength(1);
+  const seen = LAST_CLASS.toISOString();
+  expect(await save("Ana", "retro", "Changed", { seen, now: at(20) })).toMatchObject({ ok: false, status: 409, message: expect.stringContaining("closed") });
+  for (const who of [OTHER_STAFF, { ...STAFF, roles: ["FELLOW" as const], staffRoles: [] }]) expect(await reopenSprint(db, { actorId: ids.Staff!, who, teamId, sprint: 1 })).toMatchObject({ ok: false, status: 403 });
+  expect(await loadSprintToRead(db, PLACE, STAFF, teamId, 1, at(20))).toMatchObject({ reopens: true, retro: { text: { wentWell: "Pairing" } }, closed: { features: null } });
+  expect(await reopenSprint(db, { actorId: ids.Staff!, who: STAFF, teamId, sprint: 1 })).toEqual({ ok: true });
+  expect(await reopenSprint(db, { actorId: ids.Staff!, who: STAFF, teamId, sprint: 1 })).toMatchObject({ ok: false, status: 409 });
+  expect(await save("Ana", "retro", "Changed", { seen, now: at(20) })).toEqual({ ok: true });
+  const log = await db.auditLog.findMany({ where: { targetId: teamId, action: { startsWith: "team.sprint" } }, orderBy: { createdAt: "asc" } });
+  expect(log.map(({ action, actorId }) => [action, actorId])).toEqual([["team.sprint_closed", ids.Ana], ["team.sprint_reopened", ids.Staff]]);
+  expect(JSON.stringify(log)).not.toContain("Pairing");
+});
+
+it("isn't for anyone who isn't on the team, or who left", async () => {
+  expect(await page("Out")).toBeUndefined();
+  expect(await save("Out", "plan", "Hi", { standIn: true })).toMatchObject({ ok: false, status: 404 });
+  expect(await close("Out", { standIn: true })).toMatchObject({ ok: false, status: 404 });
+  expect(await loadSprintToRead(db, [], STAFF, teamId, 1, PLANNING)).toBeNull();
+  expect(await loadSprintToRead(db, [{ semesterId: SEMESTER, track: "DATA_SCIENCE" }], STAFF, teamId, 1, PLANNING)).toBeNull();
+  // Without its TPM, the others go on.
+  await db.teamMember.updateMany({ where: { teamId, userId: ids.Ana! }, data: { leftAt: at(8) } });
+  expect(await save("Ana", "plan", "Gone")).toMatchObject({ ok: false, status: 404 });
+  expect((await page("Bo"))!.tpm).toBeNull();
+  expect(await save("Bo", "plan", "Search")).toEqual({ ok: true });
+});
+
+it("changes nothing about roles, badges or levels", async () => {
+  const count = () => Promise.all([db.teamBadge.count({ where: { teamId } }), db.teamRole.findMany({ where: { teamId } }), db.badge.findMany({ where: { userId: { in: Object.values(ids) } } })]);
+  const [before, roles] = [await count(), await loadTeamRoles(db, ids.Ana!, at(22))];
+  await close("Ana");
+  expect(await count()).toEqual(before);
+  expect(await loadTeamRoles(db, ids.Ana!, at(22))).toEqual(roles);
+  expect(JSON.stringify(roles)).not.toContain("lastClass");
+});

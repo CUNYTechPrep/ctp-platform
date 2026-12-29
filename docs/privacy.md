@@ -49,6 +49,8 @@ up to 30 days.
 - **Notes of the standup in class** are for the people on their team, and for the TAs, instructors and staff of their track: what they did, what's next and what's in the way.
   They're on the fellow's advancement page too, and the fellow can write their own version. We keep both ([teams.md](teams.md#team-badges),
   [your team](../content/docs/your-team.mdx#standup-notes))
+- **What a team writes for a sprint,** its plan and its retro, is for the same people as the standup notes, with the name of who wrote it. The pages ask to leave out why someone's
+  away, and names in the retro ([your team](../content/docs/your-team.mdx#plan-look-back-and-close))
 - **What they did on GitHub in a week** is next to their own entry, and only they see that list. It has the pull requests they opened, reviewed or commented on in their team's repo.
   Of a comment we keep which pull request it's on, whose account wrote it and when, and never what it says. Nobody counts them
 - **What's theirs on GitHub** is for the people on their team, and for the TAs, instructors and staff of their track: the issues they're assigned to in the team's repo, and how many pull requests they

@@ -4,8 +4,10 @@ import type { ReactNode } from "react";
 import { AdvancementCard } from "@/components/advancement/card";
 import { StandupToRead } from "@/components/standup/standup-to-read";
 import { AskAtStandup, Milestones, PlanNow, WeekOfWork } from "@/components/team-plan/plan-parts";
+import { SprintOfTeam } from "@/components/team-plan/sprint-parts";
 import { Button } from "@/components/ui/button";
 import type { OwnPlan, PlanToRead, TeamPlan } from "@/lib/team-plan/service";
+import type { SprintToRead, TeamSprintPage } from "@/lib/team-plan/sprints";
 
 import { DashboardFrame, type DashboardFrameProps } from "../../dashboard-frame";
 import { Choice } from "../../teams/choice";
@@ -78,17 +80,20 @@ function OneTeam({ team, tab, of, standup }: { team: TeamPlan; tab: PlanTab; of:
   );
 }
 
-function Tabs({ base, tab, teams }: { base: string; tab: PlanTab; teams: TeamPlan[] }) {
-  // Two teams can be in two sections, with classes on days of their own.
-  const weeks = [...new Set(teams.flatMap((team) => team.weeks))].sort((a, b) => b - a);
-  const week = teams.find((team) => team.week !== null)?.week ?? null;
+/** The three parts of the plan, and what can be picked in the one that's open. */
+function Tabs({ base, tab, pick }: { base: string; tab: PlanTab | "sprint"; pick?: { label: "Week" | "Sprint"; of: number[]; here: number | null } }) {
   return (
     <div className="grid gap-4">
-      <Choice label="Show" of={[{ href: base, text: "Milestones", here: tab === "milestones" }, { href: `${base}?by=weeks`, text: "Weeks and standup", here: tab === "weeks" }]} />
-      {tab === "weeks" && weeks.length > 1 && <Choice label="Week" of={weeks.map((one) => ({ href: `${base}?by=weeks&week=${one}`, text: `Week ${one}`, here: one === week }))} />}
+      <Choice label="Show" of={[{ href: base, text: "Milestones", here: tab === "milestones" }, { href: `${base}?by=weeks`, text: "Weeks and standup", here: tab === "weeks" }, { href: `${base}?by=sprint`, text: "Sprint", here: tab === "sprint" }]} />
+      {pick && pick.of.length > 1 && <Choice label={pick.label} of={pick.of.map((one) => ({ href: `${base}?by=${tab}&${pick.label.toLowerCase()}=${one}`, text: `${pick.label} ${one}`, here: one === pick.here }))} />}
     </div>
   );
 }
+
+// Two teams can be in two sections, with classes on days of their own.
+const newestFirst = (all: number[]) => [...new Set(all)].sort((a, b) => b - a);
+const weeksOf = (teams: TeamPlan[], tab: PlanTab) => (tab === "weeks" ? { label: "Week" as const, of: newestFirst(teams.flatMap(({ weeks }) => weeks)), here: teams.find(({ week }) => week !== null)?.week ?? null } : undefined);
+const sprintsOf = (teams: TeamSprintPage[]) => ({ label: "Sprint" as const, of: newestFirst(teams.flatMap(({ sprints }) => sprints.map(({ sprint }) => sprint))), here: teams[0]?.sprint ?? null });
 
 /** What the TPM goes by, for everyone on the team: the plan by milestone, and each week with its standup. */
 export function OwnPlanView({ frame, tab, teams }: { frame: DashboardFrameProps; tab: PlanTab; teams: OwnPlan[] }) {
@@ -100,7 +105,7 @@ export function OwnPlanView({ frame, tab, teams }: { frame: DashboardFrameProps;
       actions={<Button asChild variant="outline"><Link href="/me/team">Back to your team</Link></Button>}
       who="Your team, and the TAs, instructors and staff of your track. The plan never says who did what."
     >
-      <Tabs base="/me/team/plan" tab={tab} teams={teams} />
+      <Tabs base="/me/team/plan" tab={tab} pick={weeksOf(teams, tab)} />
       {teams.map((team) => {
         const of = teams.length > 1 ? ` of ${team.name}` : "";
         return (
@@ -123,10 +128,47 @@ export function PlanToReadView({ frame, tab, team }: { frame: DashboardFrameProp
       actions={<Button asChild variant="outline"><Link href="/me/teams/work">Who&apos;s doing what</Link></Button>}
       who="The team sees the same page, and so do the TAs, instructors and staff of its track."
     >
-      <Tabs base={`/me/teams/work/${team.id}`} tab={tab} teams={[team]} />
+      <Tabs base={`/me/teams/work/${team.id}`} tab={tab} pick={weeksOf([team], tab)} />
       <div className="grid gap-8">
         <OneTeam team={team} tab={tab} of="" standup={<StandupsToRead team={team} />} />
       </div>
+    </DashboardFrame>
+  );
+}
+
+/** Planning a sprint, looking back on it and closing it, for the people on the team. */
+export function OwnSprintView({ frame, teams }: { frame: DashboardFrameProps; teams: TeamSprintPage[] }) {
+  return (
+    <DashboardFrame
+      {...frame}
+      title="Team plan"
+      description="Plan the sprint with your team, look back at the end, and close it. The TPM leads."
+      actions={<Button asChild variant="outline"><Link href="/me/team">Back to your team</Link></Button>}
+      who={`${NOTES}. It's about the team, and nobody gets a score from it.`}
+    >
+      <Tabs base="/me/team/plan" tab="sprint" pick={sprintsOf(teams)} />
+      {teams.map((team) => (
+        <div key={team.id} className="grid gap-4">
+          {teams.length > 1 && <p className="font-heading text-xl font-semibold">{team.name}</p>}
+          <SprintOfTeam team={team} />
+        </div>
+      ))}
+    </DashboardFrame>
+  );
+}
+
+/** One team's sprint, for a TA, an instructor or staff. */
+export function SprintToReadView({ frame, team }: { frame: DashboardFrameProps; team: SprintToRead }) {
+  return (
+    <DashboardFrame
+      {...frame}
+      title={`Sprints of ${team.name}`}
+      description={team.cohort}
+      actions={<Button asChild variant="outline"><Link href="/me/teams/work">Who&apos;s doing what</Link></Button>}
+      who="The team writes this, and the TAs, instructors and staff of its track read it."
+    >
+      <Tabs base={`/me/teams/work/${team.id}`} tab="sprint" pick={sprintsOf([team])} />
+      <SprintOfTeam team={team} reads={{ reopens: team.reopens }} />
     </DashboardFrame>
   );
 }

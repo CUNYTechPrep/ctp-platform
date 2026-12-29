@@ -160,6 +160,9 @@ model User {
   teamRoles               TeamRole[]
   standups                StandupNote[]            @relation("StandupAbout")
   standupsWritten         StandupNote[]            @relation("StandupWriter")
+  sprintsPlanned          TeamSprint[]             @relation("SprintPlanner")
+  sprintsLookedBack       TeamSprint[]             @relation("SprintRetroWriter")
+  sprintsClosed           TeamSprint[]             @relation("SprintCloser")
   partnerCohorts          PartnerCohort[]
   backendKeys             BackendKey[]
 
@@ -587,6 +590,7 @@ model Team {
   badges      TeamBadge[]
   roles       TeamRole[]
   standups    StandupNote[]
+  sprints     TeamSprint[]
 
   @@unique([semesterId, name])
   @@unique([id, cohortId])
@@ -674,6 +678,42 @@ model StandupNote {
   @@index([userId])
   @@index([writtenById])
   @@map("standup_notes")
+}
+
+/// What a team wrote down for one sprint: its plan, its retro, and how much was done when it closed the sprint. The features themselves stay on
+/// GitHub. Nothing else on the platform goes by whether a sprint is closed. Everything in it is about the team, and not about a person.
+/// @protected
+model TeamSprint {
+  teamId      String
+  sprint      Int
+  goal        String    @default("")
+  away        String    @default("")
+  waitsOn     String    @default("")
+  plannedById String?
+  plannedAt   DateTime?
+  wentWell    String    @default("")
+  change      String    @default("")
+  tryNext     String    @default("")
+  retroById   String?
+  retroAt     DateTime?
+  closedById  String?
+  closedAt    DateTime?
+  /// How many features were planned for its weeks when it was closed, and how many of those were done. Null without the GitHub app.
+  featuresAll  Int?
+  featuresDone Int?
+  /// The numbers on GitHub of the ones that were left, and not their titles.
+  featuresLeft Int[]
+
+  team      Team  @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  plannedBy User? @relation("SprintPlanner", fields: [plannedById], references: [id], onDelete: SetNull)
+  retroBy   User? @relation("SprintRetroWriter", fields: [retroById], references: [id], onDelete: SetNull)
+  closedBy  User? @relation("SprintCloser", fields: [closedById], references: [id], onDelete: SetNull)
+
+  @@id([teamId, sprint])
+  @@index([plannedById])
+  @@index([retroById])
+  @@index([closedById])
+  @@map("team_sprints")
 }
 
 /// A team's repo that has CTP's GitHub app (docs/github-app.md), as GitHub's events tell it. It goes, with everything below, when

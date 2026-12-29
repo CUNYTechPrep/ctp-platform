@@ -37,7 +37,8 @@ What fellows read: [Your team](../content/docs/your-team.mdx). The record: [team
 | Who does what, for a track's teachers and staff | `lib/team-badges/work.ts`, `/me/teams/work` |
 | The team's plan by milestone and by week | `lib/team-plan`, `/me/team/plan`, `/me/teams/work/<team>` |
 | The notes of the standup in class | `lib/standup/service.ts`, `/me/team/plan?by=weeks` |
-| Tables | `team_badges`, `team_roles`, `standup_notes` |
+| Planning, looking back on and closing a sprint | `lib/team-plan/sprint.ts`, `lib/team-plan/sprints.ts`, `/me/team/plan?by=sprint` |
+| Tables | `team_badges`, `team_roles`, `standup_notes`, `team_sprints` |
 
 - **A track without a set has no team badges and none of these pages.** Another track can have badges, pictures and sprints of its own: add its
   set, and a function that says when a team earns each one
@@ -54,6 +55,11 @@ What fellows read: [Your team](../content/docs/your-team.mdx). The record: [team
   that the TPM isn't there, and the page has the name of who wrote. A fellow can write their own version, and then both stay. The team reads them, and so do the TAs,
   instructors and staff of the track (`/me/teams/work`). A fellow has theirs on the advancement page, and so has whoever decides about their level. No score is made from
   them, and a missing one is only "Not filled in". It doesn't use attendance, so nothing there says why someone was away
+- **Sprints** (`lib/team-plan/sprints.ts`): the TPM writes the plan and the retro and closes it, or someone on the team who says that the TPM isn't there. The plan is
+  open for the sprint that's on and the next one. The retro and closing open an hour before the sprint's last class, and stay open. The features stay on GitHub. Closing keeps how
+  many were done and the numbers of the ones that were left, never their titles, and locks what's written. The staff of the track can open it again
+  (`POST /api/admin/teams/reopen-sprint`). **Nothing else may go by whether a sprint is closed:** homework, levels, role badges and team badges go by the classes.
+  The readers are the same as for the standup notes. The record: [closing a sprint](adr/2026-12-29-teams-close-their-sprints.md)
 - **Moved up** needs all three: the level went up after the sprint's last class (`badges.levelAt`), its switch is on, and members can open the profile. Nobody who was dropped from the cohort is on it. The page never says that someone is missing
 
 ## The public page of a project
