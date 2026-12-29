@@ -81,8 +81,9 @@ export function scopesOf(entry: Written, { fellows, keys, teams, taught, invitat
       }
       case "badge":
         return target;
+      case "class_docs":
       case "evidence":
-        // The track of the entry, wherever the fellow is now.
+        // The track in the entry itself. For evidence that's where the entry was, wherever the fellow is now.
         return isTrack(fields.track) ? [trackScope(fields.track)] : [];
       case "cohort": {
         // Someone who was just taken out isn't in it anymore, so the entry says what they were in.

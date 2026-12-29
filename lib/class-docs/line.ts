@@ -1,0 +1,60 @@
+// Where a class is in its semester: one stop for each week, from the dates of its classes. Pure.
+
+import { sprintOf, sprintWeeks } from "../team-badges/board";
+import { TEAM_BADGES } from "../team-badges/sets";
+import type { TrackName } from "../permissions";
+import { currentWeek, type ClassDate } from "../homework/weeks";
+
+const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
+
+export type Stop = {
+  week: number;
+  /** Null when that week has no class date. */
+  at: Date | null;
+  is: "past" | "here" | "coming";
+  /** How many weeks without a class come right after it, like a break. */
+  weeksOff: number;
+};
+export type ClassLine = {
+  stops: Stop[];
+  /** "none" has no dates at all. "over" is from a week after the last class on. */
+  phase: "none" | "before" | "running" | "over";
+  /** The week that the syllabus opens on. Null without any week. */
+  opensOn: number | null;
+};
+
+/**
+ * This week is the one whose class came last, the same as on the homework pages, also over a break. `early` is how long
+ * before a class it counts already. `others` are weeks that have something to read, and maybe no class.
+ */
+export function lineOf(classes: readonly ClassDate[], others: readonly number[], now: Date, early = 0): ClassLine {
+  const at = new Date(now.getTime() + early);
+  const dated = [...classes].sort((a, b) => a.week - b.week);
+  const dateOf = new Map(dated.map(({ week, startsAt }) => [week, startsAt]));
+  const weeks = [...new Set([...dateOf.keys(), ...others])].sort((a, b) => a - b);
+  const [first, last] = [dated[0], dated.at(-1)];
+  const phase = !first || !last ? "none" : at < first.startsAt ? "before" : now.getTime() >= last.startsAt.getTime() + WEEK_MS ? "over" : "running";
+  const here = phase === "running" ? currentWeek(dated, at) : null;
+  const stateOf = (week: number): Stop["is"] => (phase === "over" ? "past" : here === null || week > here ? "coming" : week === here ? "here" : "past");
+  const stops = weeks.map((week): Stop => {
+    const mine = dateOf.get(week);
+    const next = dated.find((one) => one.week > week);
+    return { week, at: mine ?? null, is: stateOf(week), weeksOff: mine && next ? Math.max(0, Math.round((next.startsAt.getTime() - mine.getTime()) / WEEK_MS) - 1) : 0 };
+  });
+  return { stops, phase, opensOn: here ?? (phase === "over" ? last!.week : (first?.week ?? weeks[0] ?? null)) };
+}
+
+/** "Sprint 2, week 1 of 2". Null for a week that's in no sprint, and on a track without sprints. */
+export function sprintWords(track: TrackName, week: number): string | null {
+  const sprints = TEAM_BADGES[track]?.sprints;
+  if (!sprints || week > sprints.last) return null;
+  const sprint = sprintOf(sprints, week);
+  if (sprint === 0) return null;
+  const its = sprintWeeks(sprints, sprint);
+  return `Sprint ${sprint}, week ${its.indexOf(week) + 1} of ${its.length}`;
+}
+
+const DAY = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", month: "short", day: "numeric" });
+/** "Feb 5", in New York. */
+export const shortDay = (date: Date) => DAY.format(date);
+export const weeksOffWords = (weeks: number) => `${weeks} ${weeks === 1 ? "week" : "weeks"} off`;

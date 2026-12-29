@@ -38,6 +38,7 @@ export const AUDIT_KINDS = {
   homework: { label: "Homework", starts: ["homework."] },
   answers: { label: "Excuses and answers to share", starts: ["excuse.", "share_flag."] },
   attendance: { label: "Attendance", starts: ["attendance."] },
+  class_docs: { label: "Class docs", starts: ["class_docs."] },
   sections: { label: "Sections", starts: ["section."] },
   keys: { label: "Router keys", starts: ["router_key.", "code_key."] },
   limits: { label: "Router limits", starts: ["router_limits."] },
@@ -128,6 +129,8 @@ const goesOut = (about: About) => {
 const section = ({ fields, names }: About) => detail("Section", nameOf(names.sections, textIn(fields, "sectionId"), "One that's gone"));
 const weekOf = ({ fields }: About) => detail("Week", numberIn(fields, "week")?.toString());
 const missed = (about: About) => [...section(about), ...weekOf(about), ...detail("They asked for it", about.fields.asked === true ? "Yes" : null)];
+const CLASS_TEXTS: Record<string, string> = { HOMEWORK_GUIDE: "the homework guide", LADDER: "the page about the fellow ladder", INTERVIEW_PREP: "the page about interview prep" };
+const classText = ({ fields }: About) => (textIn(fields, "kind") === "WEEK" ? `Week ${numberIn(fields, "week") ?? "?"} of the syllabus` : (wordFrom(CLASS_TEXTS, textIn(fields, "kind")) ?? "a page of the class docs"));
 const prep = ({ fields }: About) => detail("Interview prep", fields.interviewPrep === true ? "Yes" : fields.interviewPrep === false ? "No" : null);
 const sectionRole = (fields: Fields, name: string) => wordFrom(SECTION_ROLES, textIn(fields, name));
 
@@ -261,6 +264,7 @@ const did = (words: string): Words["say"] => ({ target }) => [` ${words} `, targ
 const semester = ({ fields }: About) => detail("Semester", wordFrom(TERM_LABELS, textIn(fields, "term")));
 const teamIn = (fields: Fields) => textIn(fields, "team") ?? "without a name";
 const teamAs = (fields: Fields, name: string) => ["name", "section", "project", "projectUrl", "repoUrl", "repoLabels"].flatMap((each) => textIn(fieldsOf(fields[name]), each) ?? []).join(", ") || null;
+const ofTrack = (about: About) => [...detail("Track", track(about.fields, "track")), ...semester(about), ...version(about)];
 const teamDetails = (about: About) => [...detail("As", teamAs(about.fields, "to")), ...detail("Track", track(about.fields, "track")), ...semester(about), ...places(about)];
 const teamRole = ({ fields }: About) => [...detail("Role", badgeWord(textIn(fields, "role"))), ...detail("Sprint", numberIn(fields, "sprint")?.toString())];
 const WORDS: Record<string, Words> = {
@@ -320,6 +324,9 @@ const WORDS: Record<string, Words> = {
   "attendance.opened_again": { say: did("opened the attendance again of"), details: weekOf },
   "attendance.excused": { say: ({ target, fields }) => [" excused ", target, fields.about === "camera" ? " from having the camera on" : " from a class"], details: missed },
   "attendance.unexcused": { say: ({ target, fields }) => [" didn't excuse ", target, fields.about === "camera" ? " from having the camera on" : " from a class"], details: missed },
+  "class_docs.saved": { say: (about) => [" saved ", classText(about)], details: ofTrack },
+  "class_docs.published": { say: (about) => [" showed the class ", classText(about)], details: ofTrack },
+  "class_docs.hidden": { say: (about) => [" turned ", classText(about), " back into a draft"], details: ofTrack },
   "share_flag.added": { say: ({ target }) => [" flagged an answer of ", target, " to share in class"], details: homework },
   "share_flag.note_changed": { say: ({ target }) => [" changed the note for ", target, " on an answer to share"], details: homework },
   "share_flag.removed": { say: ({ target }) => [" took the flag off an answer of ", target], details: homework },
