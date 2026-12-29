@@ -73,11 +73,12 @@ export const OnSomeoneElsesBackend: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const [laptop, desktop] = within(canvas.getByRole("list", { name: "Your keys" })).getAllByRole("listitem");
-    const MAY = "owns the model backend it uses. This platform doesn't show them what you write, but they may be able to read your prompts and the answers through their AI provider.";
-    await expect(laptop).toHaveTextContent(`An EPL partner ${MAY}`);
+    const OWNS = "owns the model backend it uses.";
+    const MAY = "This platform doesn't show them what you write, but they may be able to read your prompts and the answers through their AI provider.";
+    await expect(laptop).toHaveTextContent(`An EPL partner ${OWNS} They see how much everyone on it uses together. ${MAY}`);
     await expect(desktop).not.toHaveTextContent("owns the model backend");
-    await expect(canvas.getByRole("list", { name: "Keys of Night Owls" })).toHaveTextContent(`Someone on staff ${MAY}`);
-    await expect(canvas.getByRole("list", { name: "Keys of Night Owls" })).toHaveTextContent(`Someone other than CTP ${MAY}`);
+    await expect(canvas.getByRole("list", { name: "Keys of Night Owls" })).toHaveTextContent(`Someone on staff ${OWNS} ${MAY}`);
+    await expect(canvas.getByRole("list", { name: "Keys of Night Owls" })).toHaveTextContent(`Someone other than CTP ${OWNS} ${MAY}`);
     await expect(canvas.getAllByText(/may be able to read your prompts/)).toHaveLength(3);
     await expect(canvas.getByRole("link", { name: "What they can see of Laptop" })).toHaveAttribute("href", "/docs/token-use#when-someone-else-owns-the-backend");
   },

@@ -1,7 +1,7 @@
 // What an EPL partner sees of the account they own, and what a fellow is told about it.
 //
-// A partner gets the account's limits, a rounded share of its use (lib/ai/account-usage.ts) and the names of
-// the fellows and teams of their own cohorts who use it (lib/cohorts/partners.ts). Never an email, a key's id or name, an exact amount of this month, how much one person
+// A partner gets the account's limits, what everyone on it used together (lib/ai/account-usage.ts) and the names of
+// the fellows and teams of their own cohorts who use it (lib/cohorts/partners.ts). Never an email, a key's id or name, how much one person
 // spent or could spend, or who on staff did something. From the audit log they get only what lib/ai/account-changes.ts
 // picks. All the rest is left out here, before anything goes to a page.
 // Server only.
@@ -11,7 +11,7 @@ import { accountsThatSee, cohortsOfPartner, fellowsOfPartner, teamsInCohortsOf }
 import { NO_NAME } from "../profiles/name";
 import { rolesOf } from "../roles";
 import { SEMESTER_NAME, semesterName } from "../semesters";
-import { loadMonths, loadShare, type FinishedMonth, type Share } from "./account-usage";
+import { loadMonths, loadThisMonth, type FinishedMonth, type MonthSoFar } from "./account-usage";
 import { loadAccountChanges, type AccountChange, type ChangeAt, type ChangeKind } from "./account-changes";
 import { ownersToTell } from "./backend-keys";
 import { ownedBy } from "./backend-owners";
@@ -31,7 +31,7 @@ export type PartnerTeamKey = PartnerFellow & { /** Its cohort and semester. */ c
 /** What each of the pages about an account has. */
 export type PartnerParts = {
   account: {
-    share: Share;
+    used: MonthSoFar;
     ctpLimit: number | null;
     ownLimit: number | null;
     holds: number | null;
@@ -81,8 +81,8 @@ type Sources = { /** With the token for the accounts. */ router: Router | null; 
 type About = { backend: Backend; since: Date; partnerId: string; /** The picked kind of changes. */ kind: ChangeKind | null } & Omit<Sources, "router">;
 
 const PARTS: { [Part in PartnerPart]: (db: Db, about: About) => Promise<PartnerParts[Part]> } = {
-  account: async (db, { backend: { id, limit: ctpLimit, ownerLimit: ownLimit, holds, over }, usage, now, fetcher }) => ({ share: await loadShare(db, usage, { backend: id, limit: holds, now }, fetcher), ctpLimit, ownLimit, holds, tooLow: over > 0 }),
-  months: async (db, { backend, since, usage, now, fetcher }) => ({ months: await loadMonths(db, usage, { backend: backend.id, since, now }, fetcher) }),
+  account: async (_db, { backend: { id, limit: ctpLimit, ownerLimit: ownLimit, holds, over }, usage, now, fetcher }) => ({ used: await loadThisMonth(usage, { backend: id, now }, fetcher), ctpLimit, ownLimit, holds, tooLow: over > 0 }),
+  months: async (_db, { backend, since, usage, now, fetcher }) => ({ months: await loadMonths(usage, { backend: backend.id, since, now }, fetcher) }),
   fellows: loadFellows,
   changes: async (db, about) => {
     const { backend, partnerId: userId, since, kind } = about;
