@@ -23,17 +23,22 @@ export function WriteStandup({ teamId, week, member, about, saved, standIn, onTy
   // The version that the boxes started from. A save names it, so it never goes over one they haven't seen.
   const [base, setBase] = useState(saved);
   const [last, setLast] = useState(saved);
+  // Goes up when the boxes move on to another version.
+  const [turn, setTurn] = useState(0);
   const [saving, setSaving] = useState(false);
-  // What was just saved, until the page has it.
-  const [kept, setKept] = useState<StandupText | null>(null);
-  const there = kept ?? wordsOf(base);
+  // What was just saved, until the page has it. An answer that comes after the boxes moved on doesn't count.
+  const [kept, setKept] = useState<{ words: StandupText; turn: number } | null>(null);
+  const there = kept?.turn === turn ? kept.words : wordsOf(base);
   const same = sameWords(text, there);
+  function moveOn() {
+    setBase(saved);
+    setTurn(turn + 1);
+  }
   if (last?.at !== saved?.at) {
     setLast(saved);
     // It's what they just saved here, also when the page has it before the answer comes, or they typed nothing since the last one.
     if (same || sameWords(wordsOf(saved), there) || sameWords(wordsOf(saved), text)) {
-      setBase(saved);
-      setKept(null);
+      moveOn();
       if (same) setText(wordsOf(saved));
     }
   }
@@ -43,12 +48,12 @@ export function WriteStandup({ teamId, week, member, about, saved, standIn, onTy
   /** Taking a note away has an Undo, that puts the same words back. */
   async function save(words: StandupText, seen: string | null) {
     setSaving(true);
+    setText(words);
     const change: StandupChange = { teamId, week, member, did: words.did, next: words.next, inTheWay: words.inTheWay, seen, standIn };
     try {
       const response = await fetch("/api/me/standup", { method: "PUT", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify(change) });
       if (response.ok) {
-        setKept(words);
-        setText(words);
+        setKept({ words, turn });
         if (isEmptyStandup(words) && base) toast.success("The note is gone", { action: { label: "Undo", onClick: () => void save(wordsOf(base), null) } });
         else toast.success("Saved");
       } else {
@@ -115,10 +120,7 @@ export function WriteStandup({ teamId, week, member, about, saved, standIn, onTy
               variant="outline"
               size="sm"
               disabled={saving}
-              onClick={() => {
-                setBase(saved);
-                setKept(null);
-              }}
+              onClick={moveOn}
             >
               Keep what I typed
             </Button>
@@ -128,8 +130,7 @@ export function WriteStandup({ teamId, week, member, about, saved, standIn, onTy
               size="sm"
               disabled={saving}
               onClick={() => {
-                setBase(saved);
-                setKept(null);
+                moveOn();
                 setText(wordsOf(saved));
               }}
             >
