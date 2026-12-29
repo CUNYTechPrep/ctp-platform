@@ -262,7 +262,7 @@ were removed, each with a link to what's kept.
 **Several people at once** (`POST /api/admin/people/batch`, `lib/admin/batch.ts`, `lib/ai/batch-backend.ts`): tick people, or take everyone who
 matches, and put them on a model backend, in a track or on a team.
 
-- Up to 300 people, and 20 for a team.
+- Up to 300 people, 20 for a team and 50 for teaching.
 - With `?check=1` it only says who would change and who wouldn't, and why. Saving takes the people that were shown, never a filter.
 - Who may change what is the same as for one person, and it's checked for each one. Tracks and teams go through `setTrack()` and
   `setTeamMember()`. A look runs the same function and takes it back.
@@ -272,17 +272,20 @@ matches, and put them on a model backend, in a track or on a team.
   the look says that the person changes, and saving once more makes the record.
 - Someone who can't change a track or a team doesn't read there who's in it.
 - Each person's change has its own entries in the audit log. The note is optional, and goes with each of them.
+- **Teaching** makes them an instructor or a TA of one track, or takes that away. It runs `changeTeaching()` for each person.
 - Staff roles, permissions, removing accounts and dropping fellows stay one at a time.
 
-**Remove** closes an account, after a window that says what goes and what stays ([auth.md](auth.md#removing-an-account)).
+Everything that changes about one person is under **Change** in their row. The menu only has what the one who looks may do.
 
-**Change** opens the person's roles to tick (`POST /api/admin/people/roles`, rules in
+**Remove account** closes an account, after a window that says what goes and what stays ([auth.md](auth.md#removing-an-account)).
+
+**Roles** opens the person's roles to tick (`POST /api/admin/people/roles`, rules in
 `lib/admin/role-change.ts`, writes in `lib/admin/roles.ts`):
 
 - It asks once more before someone becomes staff, and before a change that signs them out.
 - Everyone keeps at least one role, and EPL Partner doesn't go together with Fellow or Staff.
 - Nobody can take the Staff role from themselves. Taking it from someone else first shows what they lose with it ([permissions.md](permissions.md#taking-someone-off-staff)).
-- Some accounts are for Admins only to change ([permissions.md](permissions.md)). Everyone else doesn't get the buttons.
+- Some accounts are for Admins only to change ([permissions.md](permissions.md)). Everyone else doesn't get these choices.
 - If the roles changed since the page was opened, it answers 409 and changes nothing.
 - It writes `user.roles_changed` with the old and new roles, and `user.placed` when someone joins a cohort or an
   organization. It counts from the next page they open. A suspended account stays suspended.

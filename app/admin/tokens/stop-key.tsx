@@ -3,9 +3,10 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+import { useMenuWindow } from "@/components/ctp/menu-window";
 import { WhyBox } from "@/components/ctp/why-box";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { toast } from "@/components/ui/sonner";
 import { saysWhy } from "@/lib/admin/audit-note";
 
@@ -18,7 +19,7 @@ const DONE: Record<State, string> = { active: "Resumed", paused: "Paused", off: 
 /** Pauses, resumes or turns off a key. It works on every key, so the dialog says who would notice. Whatever stops it is asked once more. */
 export function StopKey({ routerId, keyName, state, who }: { routerId: string; keyName: string; state?: "paused" | "off"; /** Their name when it's linked, or a team's site. */ who: string | null }) {
   const router = useRouter();
-  const [open, setOpen] = useState(false);
+  const { open, setOpen, onCloseAutoFocus } = useMenuWindow();
   const [busy, setBusy] = useState(false);
   /** What they picked, in the second step. */
   const [asking, setAsking] = useState<"paused" | "off" | null>(null);
@@ -44,13 +45,7 @@ export function StopKey({ routerId, keyName, state, who }: { routerId: string; k
   const uses = who ? `${who} uses it.` : "It isn't linked to anyone, so an app may be using it.";
   return (
     <Dialog open={open} onOpenChange={(next) => { if (busy) return; setAnswer(null); setAsking(null); setWhy(""); setOpen(next); }}>
-      <DialogTrigger asChild>
-        <Button variant="outline" size="sm">
-          {paused ? "Resume" : "Stop"}
-          <span className="sr-only"> key {keyName}</span>
-        </Button>
-      </DialogTrigger>
-      <DialogContent className="grid-cols-1">
+      <DialogContent className="grid-cols-1" onCloseAutoFocus={onCloseAutoFocus}>
         {asking ? (
           <>
             <DialogHeader>

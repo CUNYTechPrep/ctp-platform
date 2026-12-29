@@ -276,7 +276,7 @@ A person or a team can only get a key for models they may use. `lib/ai/models.ts
 
 ### Pausing a key, or turning it off
 
-**Stop** on `/admin/tokens/keys` works on every key the router has, also one that isn't linked to anyone.
+**Change**, **Stop** on `/admin/tokens/keys` works on every key the router has, also one that isn't linked to anyone.
 `lib/ai/stop-router-key.ts` sends a `POST` to `<CLASSROOM_ROUTER_USAGE_URL>/<id>/state` with the pause-only token.
 
 - `paused` can be resumed, but not for a fellow who was dropped from their cohort. A drop and finishing a cohort pause keys the same way ([cohorts.md](cohorts.md#router-keys-at-the-end)). `router_keys` remembers which of the two it was, until anything else changes the key. `off` is for good: only the router's admin token can turn the key on again
@@ -310,7 +310,7 @@ the list of keys in `CLASSROOM_ROUTER_USAGE_URL`, so that address has to end in 
 - With a router that has the accounts below, **Save limits** asks first what the limits would do (`?check=1`). An older
   router would save such a request, so it's never asked: `routerCanCheck` in `lib/ai/router-answer.ts` looks for the
   accounts or the limit `claude_month` before
-- **Limits** next to a key sets limits for that one, with a `PUT` to `<CLASSROOM_ROUTER_USAGE_URL>/<id>/limits`. The audit log gets
+- **Change**, **Limits** next to a key sets limits for that one, with a `PUT` to `<CLASSROOM_ROUTER_USAGE_URL>/<id>/limits`. The audit log gets
   `router_key.limits_change_asked`, and then `router_key.limits_changed` or `router_key.limits_change_refused`
 
 ### The voices of apps
@@ -419,7 +419,7 @@ token and route as the money limits, with `tokens` in place of `limits`.
 - The router refuses a longer prompt before it calls a model, with a 400, the code `context_length_exceeded` and
   "prompt is too long: 2345 tokens > 2000 maximum". A reply stops at its limit
 - For `code` and `summarize` the count is an estimate, and the message ends in `(estimated)`
-- **Prompt limit** next to a key sends a `PUT` to `<CLASSROOM_ROUTER_USAGE_URL>/<id>/prompt-limit`. It can only be higher than
+- **Change**, **Prompt limit** next to a key sends a `PUT` to `<CLASSROOM_ROUTER_USAGE_URL>/<id>/prompt-limit`. It can only be higher than
   the one for every key, and null takes it away. It's written down the same way, as `router_key.prompt_limit_change_asked`, and
   then `router_key.prompt_limit_changed` or `router_key.prompt_limit_change_refused`
 - The list of keys has `prompt_tokens` for each key: the limit now, and its own one or null. The dashboard shows a fellow the limit

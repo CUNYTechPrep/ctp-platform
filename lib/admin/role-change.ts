@@ -28,7 +28,7 @@ export const changesStaff = ({ from, to }: { from: readonly Role[]; to: readonly
 
 export const CANNOT_COMBINE = "EPL partners sign in only by email link, and fellows and staff only with GitHub. So one account can't have both.";
 
-export const BY_TRACK = "Instructor and TA go by track, so they're given on their own. Use the Teaching button.";
+export const BY_TRACK = "Instructor and TA go by track, so they're given on their own. Pick Teaching under Change.";
 
 /** Why this change can't be made, or null. */
 export function roleChangeProblem({ from, to, isSelf }: { from: readonly Role[]; to: readonly Role[]; isSelf: boolean }): string | null {

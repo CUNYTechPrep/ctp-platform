@@ -39,7 +39,7 @@ The rules are pure functions in `lib/auth/policy.ts`, tested in `lib/auth/policy
 
 ## Removing an account
 
-**Remove** on `/admin/people` (`POST /api/admin/people/remove`, `lib/admin/remove-account.ts`). Who can remove whom: [permissions.md](permissions.md).
+**Change**, **Remove account** on `/admin/people` (`POST /api/admin/people/remove`, `lib/admin/remove-account.ts`). Who can remove whom: [permissions.md](permissions.md).
 Why it works like this: [the record](adr/2026-12-26-staff-close-accounts.md).
 
 1. Every router key that's linked to them is turned off, one after the other. One that's off already counts. When the

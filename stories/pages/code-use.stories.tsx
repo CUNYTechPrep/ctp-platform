@@ -6,6 +6,8 @@ import type { CodeUse } from "@/lib/ai/code-use";
 import type { KeyPart, TokenLimit } from "@/lib/ai/limit-names";
 import type { KeyHolder } from "@/lib/ai/key-owner";
 
+import { changesOf, pickChange } from "../pick-change";
+
 const meta = { title: "Pages/CodeUse", parameters: { layout: "padded" } } satisfies Meta;
 export default meta;
 type Story = StoryObj<typeof meta>;
@@ -44,8 +46,8 @@ export const Staff: Story = {
     const models = within(canvas.getByRole("region", { name: "Keys for the models" }));
     await expect(models.getAllByRole("rowheader").map(({ textContent }) => textContent)).toEqual(["Not linked to anyone", "Ana Ruiz"]);
     await expect(models.getByRole("cell", { name: "models-6 is paused" })).toBeVisible();
-    await expect(canvas.queryByRole("button", { name: /^Stop key/ })).toBeNull();
-    await userEvent.click(canvas.getByRole("button", { name: "Choose who owns key code-4" }));
+    await expect(await changesOf(canvasElement, "key code-4")).toEqual(["Who has it"]);
+    await pickChange(canvasElement, "key code-4", "Who has it");
     const screen = within(document.body);
     await expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
     await userEvent.click(screen.getByRole("combobox", { name: "Person" }));
@@ -79,7 +81,7 @@ export const ForSomeoneElse: Story = {
     const post = spyOn(window, "fetch").mockImplementation(async () => answers.shift()!);
     const screen = within(document.body);
     try {
-      await userEvent.click(within(canvasElement).getByRole("button", { name: "Choose who owns key models-7" }));
+      await pickChange(canvasElement, "key models-7", "Who has it");
       const box = screen.getByRole("combobox", { name: "Person" });
       await userEvent.clear(box);
       await userEvent.type(box, "ben{Enter}");
@@ -106,17 +108,17 @@ export const TeamKey: Story = {
     try {
       await expect(canvas.getByRole("rowheader", { name: "Night Owls Team, C12, Spring" })).toBeVisible();
       await expect(canvas.getByRole("cell", { name: "models-6 is paused Staging" })).toBeVisible();
-      await userEvent.click(canvas.getByRole("button", { name: "Resume key models-6" }));
+      await pickChange(canvasElement, "key models-6", "Resume");
       await waitFor(() => expect(screen.getByText(/^The staging site of the team Night Owls uses it\./)).toBeVisible());
       await userEvent.keyboard("{Escape}");
       await closed();
-      await userEvent.click(canvas.getByRole("button", { name: "Change who owns key code-1" }));
+      await pickChange(canvasElement, "key code-1", "Who has it");
       await userEvent.click(screen.getByRole("combobox", { name: "Person" }));
       await expect(optionsIn(screen)).toEqual(["Nobody", "Ana Ruiz, example-anaFellow, has 2 keys"]);
       await userEvent.keyboard("{Escape}{Escape}");
       await closed();
       // From a person to a team: it says what that does, and what the team uses it for has to be picked.
-      await userEvent.click(canvas.getByRole("button", { name: "Change who owns key models-7" }));
+      await pickChange(canvasElement, "key models-7", "Who has it");
       const box = screen.getByRole("combobox", { name: "Person or team" });
       await userEvent.clear(box);
       await userEvent.type(box, "owls{Enter}");
@@ -218,7 +220,7 @@ async function createFor(canvasElement: HTMLElement, kind?: string, noLastDay = 
   return screen;
 }
 
-/** It works on every key, also one that an app may be using. A key that's off for good has no button. */
+/** It works on every key, also one that an app may be using. A key that's off for good can't be stopped again. */
 export const StaffStopsKey: Story = {
   render: () => <CodeUseView use={{ ...use, keys: [key("4", 2), { ...key("2", 6), state: "off" }] }} people={people} now={now} canStop />,
   play: async ({ canvasElement }) => {
@@ -229,8 +231,8 @@ export const StaffStopsKey: Story = {
     const closed = () => waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     try {
       await expect(canvas.getByRole("rowheader", { name: /Key code-2 is turned off/ })).toBeVisible();
-      await expect(canvas.queryByRole("button", { name: /key code-2$/ })).toHaveTextContent("Change");
-      await userEvent.click(canvas.getByRole("button", { name: "Stop key code-4" }));
+      await expect(await changesOf(canvasElement, "key code-2")).toEqual(["Who has it"]);
+      await pickChange(canvasElement, "key code-4", "Stop");
       await expect(await screen.findByRole("dialog")).toHaveTextContent("It isn't linked to anyone, so an app may be using it.");
       await expect(send).not.toHaveBeenCalled();
       await userEvent.click(screen.getByRole("button", { name: "Pause" }));
@@ -240,7 +242,7 @@ export const StaffStopsKey: Story = {
       await userEvent.click(screen.getByRole("button", { name: "Pause" }));
       await sent("4", "paused", "");
       await closed();
-      await userEvent.click(canvas.getByRole("button", { name: "Stop key code-4" }));
+      await pickChange(canvasElement, "key code-4", "Stop");
       await userEvent.click(await screen.findByRole("button", { name: "Turn off for good" }));
       await screen.findByRole("heading", { name: "Turn off key code-4 for good?" });
       await expect(screen.getByRole("button", { name: "Turn off for good" })).toBeDisabled();
@@ -248,7 +250,7 @@ export const StaffStopsKey: Story = {
       await userEvent.click(screen.getByRole("button", { name: "Turn off for good" }));
       await sent("4", "off", "It leaked");
       await closed();
-      await userEvent.click(canvas.getByRole("button", { name: "Resume key models-6" }));
+      await pickChange(canvasElement, "key models-6", "Resume");
       await expect(await screen.findByRole("dialog")).toHaveTextContent("Ana Ruiz uses it.");
       await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Resume" }));
       await sent("6", "active");
@@ -335,7 +337,7 @@ export const StaffKeyRefused: Story = {
 
 const everyKey: TokenLimit = { name: "prompt", value: 60_000, standard: 60_000, set: false, min: 1000, max: 400_000 };
 
-/** One key can send longer prompts than the others. A key for images alone, or one that's off, has no button. */
+/** One key can send longer prompts than the others. A key for images alone, or one that's off, can't. */
 export const RaisePromptLimit: Story = {
   render: () => (
     <CodeUseView
@@ -354,9 +356,12 @@ export const RaisePromptLimit: Story = {
     const screen = within(document.body);
     const send = spyOn(window, "fetch").mockImplementation(async () => new Response('{"ok":true}'));
     try {
-      await expect(canvas.getAllByRole("button", { name: /^Prompt limit/ }).map((button) => button.textContent)).toEqual(["Prompt limit of key code-1", "Prompt limit of key models-6"]);
+      const buttons = canvas.getAllByRole("button", { name: /^Change key/ }).map(({ textContent }) => textContent!.replace("Change ", ""));
+      const can: string[] = [];
+      for (const each of buttons) if ((await changesOf(canvasElement, each)).includes("Prompt limit")) can.push(each);
+      await expect(can).toEqual(["key code-1", "key models-6"]);
       await expect(canvas.getByRole("cell", { name: "models-6 Own limits Prompts up to 90,000 tokens" })).toBeVisible();
-      await userEvent.click(canvas.getByRole("button", { name: "Prompt limit of key code-1" }));
+      await pickChange(canvasElement, "key code-1", "Prompt limit");
       const box = screen.getByLabelText("Tokens in one prompt");
       await expect(box).toHaveValue("");
       await userEvent.type(box, "60000");
@@ -370,7 +375,7 @@ export const RaisePromptLimit: Story = {
       await expect(send).toHaveBeenLastCalledWith("/api/admin/router-keys/prompt-limit", expect.objectContaining({ method: "PUT", body: JSON.stringify({ routerId: "1", tokens: 120_000, note: "Long files" }) }));
       await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
       // An empty box takes the key's own limit away.
-      await userEvent.click(canvas.getByRole("button", { name: "Prompt limit of key models-6" }));
+      await pickChange(canvasElement, "key models-6", "Prompt limit");
       await expect(screen.getByLabelText("Tokens in one prompt")).toHaveValue("90000");
       await userEvent.clear(screen.getByLabelText("Tokens in one prompt"));
       await userEvent.type(screen.getByRole("textbox", { name: "Why?" }), "Project is done");
@@ -417,7 +422,7 @@ export const NoRoomToResume: Story = {
     const send = spyOn(window, "fetch").mockImplementation(answer(tooMuch, 409));
     const screen = within(document.body);
     try {
-      await userEvent.click(within(canvasElement).getByRole("button", { name: "Resume key models-6" }));
+      await pickChange(canvasElement, "key models-6", "Resume");
       await userEvent.click(await screen.findByRole("button", { name: "Resume" }));
       await expect(await screen.findByRole("alert")).toHaveTextContent("Raise the limit of that backend first, or set another limit lower.");
     } finally {
@@ -454,7 +459,7 @@ export const OwnLimits: Story = {
     const send = spyOn(window, "fetch").mockImplementation(answer({ ok: true }, 200));
     const screen = within(document.body);
     try {
-      await userEvent.click(within(canvasElement).getByRole("button", { name: "Limits of key code-4" }));
+      await pickChange(canvasElement, "key code-4", "Limits");
       const dialog = within(await screen.findByRole("dialog", { name: "Limits of key code-4" }));
       // Only what the key works for.
       await expect(dialog.getAllByRole("textbox")).toHaveLength(1);

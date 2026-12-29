@@ -79,7 +79,7 @@ every profile. The rest comes from their **staff roles**, which add up:
 
 ## Taking someone off staff
 
-Take away the tick at Staff, under **Change** on `/admin/people`. It first shows what they lose, and then takes all of it in one step:
+Take away the tick at Staff, under **Change**, **Roles** on `/admin/people`. It first shows what they lose, and then takes all of it in one step:
 staff roles and permissions, sections they look after, router keys (turned off for good), model backends they own, and open invitations they
 sent. `lib/admin/take-off-staff.ts` is the only code that takes the Staff role away. When the router doesn't confirm a key, they
 stay on staff, and running it again goes on from there. Someone who stays an instructor or a TA keeps those sections and

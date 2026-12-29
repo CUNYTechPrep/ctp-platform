@@ -3,9 +3,10 @@
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 
+import { useMenuWindow } from "@/components/ctp/menu-window";
 import { WhyBox } from "@/components/ctp/why-box";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { toast } from "@/components/ui/sonner";
@@ -16,7 +17,7 @@ import { tokenAmount, type PromptLimit, type TokenLimit } from "@/lib/ai/limit-n
 export function PromptLimitButton({ routerId, keyName, prompt, general, shared = false }: { /** It holds for the other keys of the same owner too. */ shared?: boolean; routerId: string; keyName: string; prompt: PromptLimit; /** The one for every key. */ general: TokenLimit }) {
   const router = useRouter();
   const start = prompt.own === null ? "" : String(prompt.own);
-  const [open, setOpen] = useState(false);
+  const { open, setOpen, onCloseAutoFocus } = useMenuWindow();
   const [typed, setTyped] = useState(start);
   const [busy, setBusy] = useState(false);
   const [why, setWhy] = useState("");
@@ -57,12 +58,7 @@ export function PromptLimitButton({ routerId, keyName, prompt, general, shared =
         setOpen(next);
       }}
     >
-      <DialogTrigger asChild>
-        <Button variant="outline" size="sm">
-          Prompt limit<span className="sr-only"> of key {keyName}</span>
-        </Button>
-      </DialogTrigger>
-      <DialogContent className="grid-cols-1">
+      <DialogContent className="grid-cols-1" onCloseAutoFocus={onCloseAutoFocus}>
         <DialogHeader>
           <DialogTitle>Prompt limit of key {keyName}</DialogTitle>
           <DialogDescription>

@@ -1,6 +1,7 @@
 import { TriangleAlert } from "lucide-react";
 import { Fragment } from "react";
 
+import { ChangeMenu } from "@/components/ctp/change-menu";
 import { claudeNote, KeyUse } from "@/components/ctp/key-limits";
 import { QuotaGraph } from "@/components/ctp/quota-graph";
 import { badgeVariants } from "@/components/ui/badge";
@@ -94,6 +95,22 @@ function Parts({ of: { name, parts }, columns }: { of: ModelKey; columns: number
   );
 }
 
+/** Everything that can change about a key. One that's off for good can only get another owner. */
+function ChangeKey({ of: key, who, kind, people, shared, canStop, prompt, limits, site }: { of: ModelKey; who: KeyHolder | null; kind: KeyKind; people: KeyHolder[]; shared: boolean; canStop: boolean; prompt: TokenLimit | null; limits: RouterLimit[] | null; /** Who uses it, when that isn't the name of the owner. */ site?: string }) {
+  const [on, about] = [key.state !== "off", { routerId: key.id, keyName: key.name }];
+  return (
+    <ChangeMenu
+      name={`key ${key.name}`}
+      items={[
+        { text: "Who has it", window: <ChooseWho {...about} kind={kind} can={key.can} who={who} people={people.filter(({ mine }) => mine)} /> },
+        on && prompt && key.prompt ? { text: "Prompt limit", window: <PromptLimitButton {...about} shared={shared} prompt={key.prompt} general={prompt} /> } : null,
+        on && limits && key.parts ? { text: "Limits", window: <KeyLimitsButton {...about} shared={shared} parts={key.parts} general={limits} /> } : null,
+        on && canStop && { text: key.state === "paused" ? "Resume" : "Stop", risky: key.state !== "paused", window: <StopKey {...about} state={key.state} who={site ?? who?.name ?? null} /> },
+      ]}
+    />
+  );
+}
+
 /** The keys for the other models. They have a limit for each part, and no total. */
 function ModelKeys({ keys, all, people, now, canStop, nobodys, prompt, limits }: { keys: ModelKey[]; /** Also the ones for coding. */ all: ModelKey[]; people: KeyHolder[]; now: Date; canStop: boolean; nobodys: boolean; prompt: TokenLimit | null; limits: RouterLimit[] | null }) {
   const rows = keys.map((key) => ({ key, who: holderOf(people, key.id) })).sort((a, b) => stoppedLast(a.key, b.key, now) || (a.who?.name ?? "").localeCompare(b.who?.name ?? "") || a.key.name.localeCompare(b.key.name));
@@ -133,11 +150,8 @@ function ModelKeys({ keys, all, people, now, canStop, nobodys, prompt, limits }:
                     <OwnLimits of={key} general={limits} />
                   </TableCell>
                   <TableCell className="whitespace-nowrap">{lastDay(key.expires)}</TableCell>
-                  <TableCell className="space-x-2 text-right whitespace-nowrap">
-                    {mine && <ChooseWho routerId={key.id} keyName={key.name} kind="MODELS" can={key.can} who={who} people={people.filter(({ mine }) => mine)}/>}
-                    {mine && prompt && key.prompt && key.state !== "off" && <PromptLimitButton shared={shared(key)} routerId={key.id} keyName={key.name} prompt={key.prompt} general={prompt} />}
-                      {mine && limits && key.parts && key.state !== "off" && <KeyLimitsButton shared={shared(key)} routerId={key.id} keyName={key.name} parts={key.parts} general={limits} />}
-                    {mine && canStop && <StopKey routerId={key.id} keyName={key.name} state={key.state} who={who && (environment ? `The ${ENVIRONMENT_LABELS[environment].toLowerCase()} site of the team ${who.name}` : who.name)} />}
+                  <TableCell className="text-right">
+                    {mine && <ChangeKey of={key} who={who} kind="MODELS" people={people} shared={shared(key)} canStop={canStop} prompt={prompt} limits={limits} site={environment && who ? `The ${ENVIRONMENT_LABELS[environment].toLowerCase()} site of the team ${who.name}` : undefined} />}
                   </TableCell>
                 </TableRow>
                 <Parts of={key} columns={4} />
@@ -198,11 +212,8 @@ function Keys({ keys, others: models, people, all, now, canStop, nobodys, prompt
                     <TableCell className="text-right tabular-nums"><strong className="font-medium">{dollars(key.used)}</strong> of {dollars(key.limit)}</TableCell>
                     <TableCell className="text-right tabular-nums">{dollars(Math.max(key.limit - key.used, 0))}</TableCell>
                     <TableCell className="text-right tabular-nums">{dollars(!on || quota.warning === "out" ? quota.used : quota.projected)}</TableCell>
-                    <TableCell className="space-x-2 text-right whitespace-nowrap">
-                      {(who?.mine ?? nobodys) && <ChooseWho routerId={key.id} keyName={key.name} kind="CODE" can={key.can} who={who} people={people.filter(({ mine }) => mine)} />}
-                      {(who?.mine ?? nobodys) && prompt && key.prompt && key.state !== "off" && <PromptLimitButton shared={isShared(key, [...keys, ...models])} routerId={key.id} keyName={key.name} prompt={key.prompt} general={prompt} />}
-                      {(who?.mine ?? nobodys) && limits && key.parts && key.state !== "off" && <KeyLimitsButton shared={isShared(key, [...keys, ...models])} routerId={key.id} keyName={key.name} parts={key.parts} general={limits} />}
-                      {(who?.mine ?? nobodys) && canStop && <StopKey routerId={key.id} keyName={key.name} state={key.state} who={who?.name ?? null} />}
+                    <TableCell className="text-right">
+                      {(who?.mine ?? nobodys) && <ChangeKey of={key} who={who} kind="CODE" people={people} shared={isShared(key, [...keys, ...models])} canStop={canStop} prompt={prompt} limits={limits} />}
                     </TableCell>
                   </TableRow>
                   {others.length > 0 && <Parts of={{ ...key, parts: others }} columns={6} />}

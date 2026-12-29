@@ -61,7 +61,7 @@ export function RemoveMember({ cohort, member }: { cohort: Cohort; member: Cohor
       doing="Removing..."
       name={member.name}
       title={`Take ${member.name} out of ${cohort.name}?`}
-      body={<p>This is for someone who was added by mistake. If they stop with CTP, press Drop instead. Their account, their role and their router keys stay as they are.</p>}
+      body={<p>This is for someone who was added by mistake. If they stop with CTP, pick Drop instead. Their account, their role and their router keys stay as they are.</p>}
       onYes={async () => {
         const sent = await sendCohortChange("/members", { cohortId: cohort.id, userId: member.id, as: "MEMBER", member: false }, `${member.name} isn't in ${cohort.name} anymore`);
         if (sent.ok) router.refresh();

@@ -3,10 +3,11 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 
+import { useMenuWindow } from "@/components/ctp/menu-window";
 import { WhyBox } from "@/components/ctp/why-box";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { saysWhy } from "@/lib/admin/audit-note";
 import { roleChangeProblem, sameRoles, signInNote, STAFF_NOTE } from "@/lib/admin/role-change";
@@ -25,8 +26,8 @@ export type PersonWithRoles = { id: string; name: string; email: string; roles: 
 export function ChangeRoles({ person, isSelf, gives = ROLES }: { person: PersonWithRoles; isSelf: boolean; /** The roles that the one who looks can give and take. */ gives?: readonly Role[] }) {
   const { id, name, email, roles: from } = person;
   const router = useRouter();
-  const [open, setOpen] = useState(false);
-  const [to, setTo] = useState<Role[]>([]);
+  const { open, setOpen, onCloseAutoFocus } = useMenuWindow();
+  const [to, setTo] = useState<Role[]>([...from]);
   const [asking, setAsking] = useState(false);
   const [leaving, setLeaving] = useState<Awaited<ReturnType<typeof askWhatGoes>>>(null);
   const [busy, setBusy] = useState(false);
@@ -72,12 +73,7 @@ export function ChangeRoles({ person, isSelf, gives = ROLES }: { person: PersonW
         setOpen(next);
       }}
     >
-      <DialogTrigger asChild>
-        <Button variant="outline" size="sm">
-          Change<span className="sr-only"> the roles of {name}</span>
-        </Button>
-      </DialogTrigger>
-      <DialogContent className="max-h-[calc(100dvh-2rem)] grid-cols-1 overflow-y-auto">
+      <DialogContent className="max-h-[calc(100dvh-2rem)] grid-cols-1 overflow-y-auto" onCloseAutoFocus={onCloseAutoFocus}>
         {leaving ? (
           <TakeOffStaff name={name} change={{ userId: id, from, to }} asked={leaving} note={note} onBack={() => setLeaving(null)} onDone={done} onBusy={setBusy} />
         ) : asking ? (

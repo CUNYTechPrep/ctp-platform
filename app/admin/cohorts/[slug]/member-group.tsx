@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useId, useState } from "react";
 
 import { AskFirst } from "@/components/ctp/ask-first";
+import { ChangeMenu } from "@/components/ctp/change-menu";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -118,10 +119,13 @@ export function MemberGroup({ cohort, term, track, title, members, moves, manage
               (member.dropped ? (
                 <UndoDrop cohort={cohort} member={member} />
               ) : (
-                <div className="flex gap-1">
-                  {!member.alum && <DropMember cohort={cohort} member={member} />}
-                  <RemoveMember cohort={cohort} member={member} />
-                </div>
+                <ChangeMenu
+                  name={member.name}
+                  items={[
+                    !member.alum && { text: "Drop", risky: true, window: <DropMember cohort={cohort} member={member} /> },
+                    { text: "Remove", risky: true, window: <RemoveMember cohort={cohort} member={member} /> },
+                  ]}
+                />
               ))}
           </li>
         ))}

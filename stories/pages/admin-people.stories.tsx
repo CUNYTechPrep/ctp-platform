@@ -9,6 +9,7 @@ import { LAST_ADMIN } from "../../lib/admin/staff-access";
 import type { StaffLeaves } from "../../lib/admin/take-off-staff";
 import { EVERY_STAFF_ACCESS } from "../../lib/permissions";
 import type { Teaching } from "../../lib/teaching";
+import { changesOf, pickChange } from "../pick-change";
 import type { BatchChoices, BatchPlan } from "../../lib/admin/batch-words";
 import type { FilterChoices } from "../../lib/admin/people-search";
 
@@ -60,14 +61,17 @@ const press = async (canvasElement: HTMLElement, button: string) => {
   await waitFor(() => expect(dialog).toBeVisible());
   return within(dialog);
 };
-const open = (canvasElement: HTMLElement, name: string) => press(canvasElement, `Change the roles of ${name}`);
-const openRemove = (canvasElement: HTMLElement, name: string) => press(canvasElement, `Remove the account of ${name}`);
+const open = (canvasElement: HTMLElement, name: string) => pickChange(canvasElement, name, "Roles");
+const openRemove = (canvasElement: HTMLElement, name: string) => pickChange(canvasElement, name, "Remove account");
 const sent = () => (post.spy.mock.calls as unknown as [string, RequestInit][]).map(([, init]) => JSON.parse(String(init.body)) as unknown);
 
 export const Everyone: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByRole("link", { name: "View profile of Maya Okafor" })).toHaveAttribute("href", "/people/maya");
+    await expect(canvas.getByRole("link", { name: "Maya Okafor" })).toHaveAttribute("href", "/people/maya");
+    // It only says how an account is when it isn't active.
+    await expect(canvas.queryByText("Active")).toBeNull();
+    await expect(canvas.getByText("Suspended")).toBeVisible();
     // Only a fellow has a private page.
     await expect(canvas.getAllByRole("link", { name: /^AI help/ }).map((link) => link.getAttribute("href"))).toEqual(["/people/maya/private"]);
   },
@@ -168,7 +172,7 @@ export const RemoveAsks: Story = {
 /** Someone else on staff can be removed. Yourself never, so there's always someone left. */
 export const RemoveStaff: Story = {
   play: async ({ canvasElement }) => {
-    await expect(within(canvasElement).queryByRole("button", { name: "Remove the account of Carlos Benitez" })).toBeNull();
+    await expect(await changesOf(canvasElement, "Carlos Benitez")).not.toContain("Remove account");
     const dialog = await openRemove(canvasElement, "Ines Duarte");
     await expect(dialog.getByText("Their router key is turned off first, for good.")).toBeVisible();
     await expect(dialog.getByText(/open invitations they sent stop working/)).toBeVisible();
@@ -256,7 +260,7 @@ export const ClosedAccounts: Story = {
     const canvas = within(canvasElement);
     await expect(canvas.getByRole("link", { name: "Closed" })).toHaveAttribute("aria-current", "page");
     await expect(canvas.getByRole("link", { name: "What's kept of Noor Haddad" })).toHaveAttribute("href", "/admin/people/closed/noor");
-    await expect(canvas.queryByRole("button", { name: /roles of|account of/ })).toBeNull();
+    await expect(canvas.queryByRole("button", { name: /^Change/ })).toBeNull();
   },
 };
 
@@ -265,7 +269,7 @@ export const StaffRoles: Story = {
   args: { list: { total: 1, page: 1, pageSize: 50, rows: [{ ...row("sam", "Sam Ortiz", ["STAFF"]), staffRoles: ["PROGRAM"], extraPermissions: [] }] } },
   play: async ({ canvasElement }) => {
     await expect(within(canvasElement).getByText("Program staff")).toBeVisible();
-    const dialog = await press(canvasElement, "Staff roles of Sam Ortiz");
+    const dialog = await pickChange(canvasElement, "Sam Ortiz", "Staff roles");
     await expect(dialog.getByRole("button", { name: "Continue" })).toBeDisabled();
     await userEvent.click(dialog.getByRole("checkbox", { name: "Web dev staff" }));
     await userEvent.click(dialog.getByText("Add single permissions"));
@@ -288,7 +292,7 @@ export const StaffRoles: Story = {
 export const MyStaffRoles: Story = {
   args: { actor: { roles: ["STAFF"], staffRoles: ["ADMIN", "WEB_DEV"], extraPermissions: [] }, list: { total: 1, page: 1, pageSize: 50, rows: [{ ...rows[0]!, staffRoles: ["ADMIN", "WEB_DEV"] }] } },
   play: async ({ canvasElement }) => {
-    const dialog = await press(canvasElement, "Staff roles of Carlos Benitez");
+    const dialog = await pickChange(canvasElement, "Carlos Benitez", "Staff roles");
     await expect(dialog.getByRole("checkbox", { name: "Data science staff" })).toBeDisabled();
     await expect(dialog.getByRole("checkbox", { name: "Web dev staff" })).toBeEnabled();
   },
@@ -299,11 +303,10 @@ export const ProgramStaff: Story = {
   args: { myId: "sam", list: { total: rows.length, page: 1, pageSize: 50, rows: rows.map((each) => ({ ...each, adminsOnly: each.adminsOnly || each.id === "priya" })) }, actor: { roles: ["STAFF"], staffRoles: ["PROGRAM"], extraPermissions: [] } },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByRole("button", { name: "Remove the account of Daniel Park" })).toBeVisible();
-    await expect(canvas.queryByRole("button", { name: "Remove the account of Maya Okafor" })).toBeNull();
+    await expect(await changesOf(canvasElement, "Daniel Park")).toEqual(["Roles", "Remove account"]);
+    await expect(await changesOf(canvasElement, "Maya Okafor")).toEqual(["Roles"]);
     // This mentor is a TA now, so an Admin has to do it.
-    await expect(canvas.queryByRole("button", { name: /of Priya Nair$/ })).toBeNull();
-    await expect(canvas.queryByRole("button", { name: /^Staff roles/ })).toBeNull();
+    await expect(canvas.queryByRole("button", { name: "Change Priya Nair" })).toBeNull();
     const dialog = await open(canvasElement, "Maya Okafor");
     await expect(dialog.getByRole("checkbox", { name: "Fellow" })).toBeDisabled();
     await expect(dialog.getByRole("checkbox", { name: "Staff" })).toBeDisabled();
@@ -316,7 +319,7 @@ export const Teaches: Story = {
   args: { myId: "sam", actor: { roles: ["STAFF"], staffRoles: ["WEB_DEV"], extraPermissions: ["web_dev.staff"] }, list: { total: 1, page: 1, pageSize: 50, rows: [{ ...row("daniel", "Daniel Park", ["MENTOR", "INSTRUCTOR"]), teaching: { INSTRUCTOR: ["DATA_SCIENCE"], TA: [] } }] } },
   play: async ({ canvasElement }) => {
     await expect(within(canvasElement).getByText("Data science instructor")).toBeVisible();
-    const dialog = await press(canvasElement, "Teaching of Daniel Park");
+    const dialog = await pickChange(canvasElement, "Daniel Park", "Teaching");
     await expect(dialog.getByRole("button", { name: "Save" })).toBeDisabled();
     await expect(within(dialog.getByRole("group", { name: "Instructor" })).getByRole("checkbox", { name: "Data science" })).toBeDisabled();
     await userEvent.click(within(dialog.getByRole("group", { name: "TA" })).getByRole("checkbox", { name: "Web dev" }));
