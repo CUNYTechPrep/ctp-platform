@@ -63,12 +63,14 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-/** What they build and who it's for, above every sprint. While a team plans without one, the box is there already. */
+/** What they build and who it's for, above every sprint. The plan says when there's none yet. */
 export const WritingTheNorthStar: Story = {
   args: { teams: [{ ...planning, northStar: { text: "", at: null } }] },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByRole("heading", { level: 2, name: "A map of quiet places to study at night" })).toBeVisible();
+    await expect(canvas.getByText(/^You don't have a North Star yet\./)).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Write your North Star" }));
     await expect(canvas.getByRole("button", { name: "Save the North Star" })).toBeDisabled();
     await userEvent.type(canvas.getByRole("textbox", { name: "Your North Star" }), "Nobody studies on the stairs.{Enter}");
     await waitFor(() => expect(sent()).toEqual([["/api/me/team-sprint", "PATCH", { teamId: "owls", text: "Nobody studies on the stairs.", seen: null }]]));

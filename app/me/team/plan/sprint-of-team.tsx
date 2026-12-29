@@ -202,9 +202,9 @@ export function SprintOfTeam({ team, own, reopens = false }: { team: TeamSprintP
   const github = work ? <Milestones work={work} /> : <NoApp team={team} />;
   const parts = (
     <>
-      <Stages team={team} finishes={own !== undefined && stage === "progress"} />
       {stage === "plan" && (
         <AdvancementCard id={`plan-${id}`} title={`Plan ${title}`}>
+          {own && <p>{team.northStar.text ? "Look at your North Star at the top again. Is it still true?" : "You don't have a North Star yet. Write it at the top of this page, or start without one."}</p>}
           {tryNow && <TryNow text={tryNow} />}
           {own ? <SprintPlan written={plan} start={canStart}>{planning}{github}</SprintPlan> : <><SprintRead part="plan" written={plan} /><Part title="Roles"><RolesInWords roles={roles} links={false} /></Part>{github}</>}
           <p className="text-sm text-muted-foreground">{canStart ? "Nobody has to press start: it" : "It"} starts by itself {starts ? `at class on ${shortClassTime(starts)}` : "at its first class"}.</p>
@@ -251,5 +251,5 @@ export function SprintOfTeam({ team, own, reopens = false }: { team: TeamSprintP
       )}
     </>
   );
-  return <section aria-label={name} className="grid gap-8">{own && stage !== "finished" ? <SprintDesk key={sprint} teamId={id} sprint={sprint} tpm={tpm}>{parts}</SprintDesk> : parts}</section>;
+  return <section aria-label={name} className="grid gap-8"><Stages team={team} finishes={own !== undefined && stage === "progress"} />{own && stage !== "finished" ? <SprintDesk key={sprint} teamId={id} sprint={sprint} tpm={tpm}>{parts}</SprintDesk> : parts}</section>;
 }

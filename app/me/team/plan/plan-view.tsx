@@ -11,8 +11,8 @@ import { SprintOfTeam } from "./sprint-of-team";
 const Sprints = ({ base, team: { sprints, sprint } }: { base: string; team: TeamSprintPage }) => <Choice label="Sprints" of={sprints.map((one) => ({ href: `${base}?sprint=${one}`, text: `Sprint ${one}`, here: one === sprint }))} />;
 
 /** What they build and their North Star, above every sprint. A project that nobody named yet goes by the team. */
-const Project = ({ team: { id, name, project, northStar, stage }, writes, names }: { team: TeamSprintPage; writes: boolean; /** They're on several teams, or read another's. */ names: boolean }) => (
-  <NorthStar teamId={id} title={project === "" ? name : names ? `${name}: ${project}` : project} star={northStar} writes={writes} planning={stage === "plan"} />
+const Project = ({ team: { id, name, project, northStar }, writes, names }: { team: TeamSprintPage; writes: boolean; /** They're on several teams, or read another's. */ names: boolean }) => (
+  <NorthStar teamId={id} title={project === "" ? name : names ? `${name}: ${project}` : project} star={northStar} writes={writes} />
 );
 
 /** One sprint at a time, for everyone on the team: the form before it, the work while it's on, and what's left of it after. */
