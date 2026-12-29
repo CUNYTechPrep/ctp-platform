@@ -29,6 +29,8 @@ export const teamSchema = z.strictObject({
   projectUrl: z.union([z.literal(""), z.url({ protocol: /^https$/, message: "That has to be an address that starts with https://." }).max(300, "That address is too long.")]),
   /** Left out, it stays as it is. */
   repoUrl: z.union([z.literal(""), z.string().trim().regex(REPO, "That has to be the address of one repo, like https://github.com/owner/name.")]).optional(),
+  /** For a repo that several teams share. Left out, they stay as they are. */
+  repoLabels: z.array(z.string().trim().toLowerCase().min(1).max(50, "GitHub's labels have at most 50 characters.")).max(10, "Add up to 10 labels.").transform((labels) => [...new Set(labels)]).optional(),
 });
 export type TeamInput = z.infer<typeof teamSchema>;
 

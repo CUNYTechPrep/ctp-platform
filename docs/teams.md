@@ -28,6 +28,7 @@ What fellows read: [Your team](../content/docs/your-team.mdx). The record: [team
 | Which badges a track has, and its sprints | `lib/team-badges/sets.ts` |
 | Who may open which page | `lib/team-badges/access.ts` |
 | Who is done with a week, and nothing more | `lib/team-badges/homework.ts` |
+| What a team planned, and who does what | `lib/team-badges/milestones.ts` |
 | Giving badges, the board, who moved up | `lib/team-badges/service.ts`, `lib/team-badges/board.ts` |
 | Who has which role each sprint | `lib/team-badges/roles.ts`, `/me/team/roles` |
 | Tables | `team_badges`, `team_roles` |
@@ -36,7 +37,8 @@ What fellows read: [Your team](../content/docs/your-team.mdx). The record: [team
   set, and a function that says when a team earns each one
 - **A badge is written down the first time someone looks** after the team earned it, and then it stays. Nothing runs on a schedule
 - **Homework:** everyone who was on the team until that week was due has everything turned in or is excused. Late counts. It takes at least two people with homework that week
-- **Milestone:** nothing gives this one yet. It needs the project's issues from GitHub
+- **Milestone:** everything the team planned for the week is done, for a repo that has the [GitHub app](github-app.md). A week with nothing planned has none
+- **Who's doing what is for the people on the team.** The titles can be from a private repo. The board has only the badge
 - **Teammates see done or not yet, for this week only.** `doneWeeks()` returns nothing else, so a page can't show more by mistake
 - **The board ranks teams, and shows three places.** Never people, and it doesn't say who's last
 - **Roles:** anyone on the team picks who has each role, on one page for the whole semester. One person for each role, and someone can have two. Once a sprint's last

@@ -71,6 +71,9 @@
 /lib/slack/                       @shiftyp
 #   spreads: *
 /app/api/slack/                   @shiftyp
+# What CTP's read-only GitHub app sends (docs/github-app.md)
+/lib/github/                      @shiftyp
+/app/api/github/                  @shiftyp
 # What both would have sent, on your own computer, and the pages they may link to
 /lib/dev-sent.*                   @shiftyp
 /lib/page-link.*                  @shiftyp
