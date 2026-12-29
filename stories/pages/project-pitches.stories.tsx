@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { page as browser } from "vitest/browser";
 import { expect, screen, spyOn, userEvent, waitFor, within } from "storybook/test";
 
 import { createFetchStub, jsonResponse } from "../../.storybook/mocks/fetch-stub";
@@ -99,6 +100,71 @@ export const Voting: Story = {
     await expect(canvas.getByText(/You voted, so this is turned in/)).toBeVisible();
     await expect(canvas.queryByRole("button", { name: "Ask to be excused" })).toBeNull();
     await expect(calls()).toEqual([{ url: "/api/homework/items/projects/vote", body: { openedBy: "maya", expected: null, vote: { first: "pitch:lunch", second: "choice:platform", reason: "It happens at my job.", teammates: "", work: ["FRONT_END"], credit: "NOT_SURE" } } }]);
+  },
+};
+
+/** Making the second choice the first switches the two. */
+export const SwitchingChoices: Story = {
+  args: { first: { ...page, vote } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await pick(canvas, "Your first choice", "Garden map");
+    await expect(canvas.getByRole("combobox", { name: "Your first choice" })).toHaveTextContent("Garden map");
+    await expect(canvas.getByRole("combobox", { name: "Your second choice" })).toHaveTextContent("Leftover lunch, by Ana Lima");
+    await expect(canvas.getByText("Your two choices switched places.")).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Save my changes" }));
+    await expect(await canvas.findByText("Your vote is saved.")).toBeVisible();
+    await expect(calls()[0]!.body.vote).toMatchObject({ first: "choice:garden", second: "pitch:lunch" });
+    await expect(canvas.queryByText("Your two choices switched places.")).toBeNull();
+  },
+};
+
+/** Without a first choice there's nothing to switch, so the second one is empty again. */
+export const SecondBecomesFirst: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await pick(canvas, "Your second choice", "Garden map");
+    await pick(canvas, "Your first choice", "Garden map");
+    await expect(canvas.getByRole("combobox", { name: "Your second choice" })).toHaveTextContent("Pick one");
+    await expect(canvas.getByText("That was your second choice, so pick another second one.")).toBeVisible();
+  },
+};
+
+const LONG = "A map of every community garden with room for volunteers, and what grows there";
+const NO_SPACES = "NeighborhoodgardenvolunteeringcalendarandmapforeveryoneinthewholecityofNewYorkok";
+/** The longest titles on a phone. They wrap, and nothing goes past the screen. */
+export const LongTitlesOnAPhone: Story = {
+  args: { first: { ...page, lines: [{ id: "garden", title: LONG, about: "" }, { id: "word", title: NO_SPACES, about: "" }], vote: { ...vote, first: "choice:garden", second: "choice:word" } } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const { innerWidth, innerHeight } = window;
+    await browser.viewport(375, 812);
+    try {
+      await waitFor(() => expect(window.innerWidth).toBe(375));
+      const onScreen = (element: Element) => {
+        const { left, right } = element.getBoundingClientRect();
+        return left >= 0 && right <= 375;
+      };
+      const fits = (element: Element) => onScreen(element) && element.scrollWidth <= element.clientWidth;
+      const first = canvas.getByRole("combobox", { name: "Your first choice" });
+      for (const box of [first, canvas.getByRole("combobox", { name: "Your second choice" })]) {
+        await expect(fits(box)).toBe(true);
+        // More than one line, and all of it shows.
+        await expect(box.offsetHeight).toBeGreaterThan(50);
+        const words = box.querySelector("span")!;
+        await expect(words.scrollHeight).toBeLessThanOrEqual(words.clientHeight + 1);
+      }
+      await userEvent.click(first);
+      const list = await screen.findByRole("listbox");
+      await waitFor(() => expect(list.offsetWidth).toBe(first.offsetWidth));
+      await expect(onScreen(list)).toBe(true);
+      for (const option of within(list).getAllByRole("option")) await expect(fits(option)).toBe(true);
+      await expect(within(list).getByRole("option", { name: NO_SPACES }).offsetHeight).toBeGreaterThan(40);
+      await userEvent.keyboard("{Escape}");
+      await waitFor(() => expect(screen.queryByRole("listbox")).toBeNull());
+    } finally {
+      await browser.viewport(innerWidth, innerHeight);
+    }
   },
 };
 

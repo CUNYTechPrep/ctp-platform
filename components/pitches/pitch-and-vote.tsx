@@ -147,7 +147,7 @@ export function PitchAndVote({ itemId, userId, first, excuse, looking = false }:
           ) : (
             own && (
               <div className="grid gap-3 rounded-lg border border-border bg-card p-4">
-                <h3 className="break-words font-medium">{own.title}</h3>
+                <h3 className="wrap-anywhere font-medium">{own.title}</h3>
                 <PitchText {...own} />
               </div>
             )
@@ -169,8 +169,8 @@ export function PitchAndVote({ itemId, userId, first, excuse, looking = false }:
           <ul className="divide-y divide-border rounded-lg border border-border bg-card">
             {[...lines, { ...PREP, id: PREP.key, about: prepAbout }].map(({ id, title, about }) => (
               <li key={id} className="min-w-0 p-4">
-                <p className="break-words font-medium">{title}</p>
-                {about && <p className="whitespace-pre-line break-words text-sm">{about}</p>}
+                <p className="wrap-anywhere font-medium">{title}</p>
+                {about && <p className="whitespace-pre-line wrap-anywhere text-sm">{about}</p>}
               </li>
             ))}
           </ul>
@@ -189,7 +189,7 @@ export function PitchAndVote({ itemId, userId, first, excuse, looking = false }:
               <Said>{said?.about === "vote" ? said.text : null}</Said>
             </>
           ) : vote && (
-            <dl className="grid gap-3 text-sm [&_dd]:break-words [&_dt]:font-medium">
+            <dl className="grid gap-3 text-sm [&_dd]:wrap-anywhere [&_dt]:font-medium">
               <div>
                 <dt>{own ? "Your backup" : "Your first choice"}</dt>
                 <dd>{nameOf(vote.first)}</dd>

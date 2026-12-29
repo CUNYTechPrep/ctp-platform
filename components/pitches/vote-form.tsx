@@ -27,6 +27,8 @@ export function VoteForm({ vote, options, hasPitch, closed, onSave }: { vote: Pi
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  /** What picking a first choice did to the second one. */
+  const [moved, setMoved] = useState<string | null>(null);
   const change = (some: Partial<Draft>) => setDraft((before) => ({ ...before, ...some }));
   const dirty = JSON.stringify(draft) !== JSON.stringify(saved);
   useAskBeforeLeaving(() => dirty, UNSAVED);
@@ -34,6 +36,11 @@ export function VoteForm({ vote, options, hasPitch, closed, onSave }: { vote: Pi
 
   const onTheList = (key: Picked | null) => (options.some((option) => option.key === key) ? key : null);
   const [first, second] = [onTheList(draft.first), hasPitch ? null : onTheList(draft.second)];
+  function choose(name: "first" | "second", next: Picked) {
+    const swaps = name === "first" && next === second;
+    setMoved(!swaps ? null : first ? "Your two choices switched places." : "That was your second choice, so pick another second one.");
+    change(swaps ? { first: next, second: first } : { [name]: next });
+  }
   /** Without a first choice they're asked already, so the page doesn't grow under them. */
   const asks = asksForProject(first, hasPitch);
   const needsSecond = !hasPitch && options.length > 1;
@@ -51,6 +58,7 @@ export function VoteForm({ vote, options, hasPitch, closed, onSave }: { vote: Pi
   async function submit(event: FormEvent) {
     event.preventDefault();
     setProblem(null);
+    setMoved(null);
     const { reason, teammates, work, credit } = draft;
     const picked = first ? voteProblem({ first, second, reason: reason.trim(), work }, options.map(({ key }) => key), hasPitch) : { field: "first", message: "Pick one." };
     const found = { ...(picked && { [picked.field]: picked.message }), ...(asks && work.length === 0 && { work: "Pick at least one." }), ...(credit === null && { credit: "Pick one." }) };
@@ -70,13 +78,14 @@ export function VoteForm({ vote, options, hasPitch, closed, onSave }: { vote: Pi
   const picker = (name: "first" | "second", label: string, value: Picked | null, others: Option[]) => (
     <Field id={`${id}-${name}`} label={label} error={errors[name]}>
       {(wiring) => (
-        <Select value={value ?? ""} onValueChange={(next) => change({ [name]: next as Picked })} disabled={off}>
-          <SelectTrigger {...wiring} className="w-full">
+        <Select value={value ?? ""} onValueChange={(next) => choose(name, next as Picked)} disabled={off}>
+          <SelectTrigger {...wiring} className="h-auto min-h-9 gap-2 whitespace-normal text-left wrap-anywhere [&>span]:line-clamp-none [&>svg]:shrink-0">
             <SelectValue placeholder="Pick one" />
           </SelectTrigger>
-          <SelectContent>
+          {/* As wide as its box, so a long title wraps and the list stays on a phone's screen. */}
+          <SelectContent className="max-w-(--radix-select-trigger-width)">
             {others.map(({ key, name: words }) => (
-              <SelectItem key={key} value={key}>
+              <SelectItem key={key} value={key} className="wrap-anywhere">
                 {words}
               </SelectItem>
             ))}
@@ -92,6 +101,11 @@ export function VoteForm({ vote, options, hasPitch, closed, onSave }: { vote: Pi
       {unasked && !closed && <p className="rounded-lg border border-border bg-muted px-4 py-3 text-sm">You have a pitch now, so say what you want to work on too.</p>}
       {picker("first", hasPitch ? "Your backup, in case your pitch isn't picked" : "Your first choice", first, options)}
       {needsSecond && picker("second", "Your second choice", second, options.filter(({ key }) => key !== first))}
+      {needsSecond && (
+        <p role="status" className={moved ? "text-sm" : "sr-only"}>
+          {moved}
+        </p>
+      )}
       <Field id={`${id}-reason`} label={hasPitch ? "Why this one? (optional)" : "Why your first choice?"} hint="One sentence is enough." error={errors.reason}>
         {(wiring) => <Textarea {...wiring} rows={2} readOnly={off} maxLength={MAX.reason} value={draft.reason} onChange={({ target }) => change({ reason: target.value })} />}
       </Field>
