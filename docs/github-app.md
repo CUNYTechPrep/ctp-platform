@@ -44,6 +44,8 @@ Next to their own entry, a fellow sees the pull requests they opened, reviewed o
 When a fellow links a pull request, whoever may accept that part reads one line about it: whether it's their own, whether it's merged, and whether it says that it
 closes an issue (`lib/github/pull-checks.ts`). For someone else's it says whether they reviewed it, and for a private repo that the reader may not be able to open it. It's something to look at. It blocks nothing, and the buttons are the same either way.
 
+- **Their review** comes from `github_reviews`. One that was dismissed, or is from before the app came, isn't there. So for someone else's the line says that we don't have
+  a review of theirs, and never that they didn't review it
 - **"We can't check this pull request"** is for a repo without the app, and for one from before the app came. It doesn't mean that something is wrong
 - **Closes an issue** is read from words like "Closes #12" in the text of the pull request. We keep yes or no, and not the text. One that's only linked by hand on
   GitHub isn't in the text, so the line says that the text doesn't name one

@@ -30,9 +30,10 @@ export async function listPossibleOwners(db: Reads): Promise<OwnerPerson[]> {
 }
 
 /** With one entry in the audit log for each. An `actorId` of null is a change nobody asked for by hand. */
-export async function endOwners(tx: Tx, actorId: string | null, where: { userId: { in: string[] }; kind?: OwnerKind }): Promise<void> {
-  const rows = await tx.backendOwner.findMany({ where, select: { id: true, backend: true, userId: true } });
-  if (rows.length === 0) return;
+export async function endOwners(tx: Tx, actorId: string | null, where: { userId: { in: string[] }; kind?: OwnerKind }): Promise<string[]> {
+  const rows = await tx.backendOwner.findMany({ where, select: { id: true, backend: true, userId: true, kind: true } });
+  if (rows.length === 0) return [];
   await tx.backendOwner.deleteMany({ where: { id: { in: rows.map(({ id }) => id) } } });
   await writeAudits(tx, rows.map(({ backend, userId }) => ({ actorId, action: "router_backend.owner_removed", targetType: "user", targetId: userId, metadata: { backend } })));
+  return rows.flatMap(({ backend, kind }) => (kind === "STAFF" ? [backend] : []));
 }

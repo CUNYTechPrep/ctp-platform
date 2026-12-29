@@ -138,26 +138,50 @@ it("puts a note on their page once it's sent, and only then", async () => {
   const own = () => loadNotes(db, ids.Ana!, [semesterId]);
   const send = (text: string, { by = "Teacher", to = "Ana", seen = null as string | null, of = sprint, at = now } = {}) => sendNote(db, { actorId: ids[by]!, userId: ids[to]!, semesterId, sprint: of, text, seen }, at);
   expect(await own()).toEqual([]);
-  // Not from a fellow, not to yourself, and not about a sprint that isn't over.
+  // Not from a fellow, not to yourself, and not about a sprint whose demo is still ahead.
   for (const by of ["Bo", "Ana"]) expect(await send("Hello", { by })).toMatchObject({ ok: false, status: 404 });
   expect(await send("Hello", { of: 2 })).toMatchObject({ ok: false, status: 409 });
   expect(await send("Hello", { of: 9 })).toMatchObject({ ok: false, status: 409 });
 
-  expect(await send("Break it into issues.")).toEqual({ ok: true });
+  expect(await send("Break it into issues.")).toEqual({ ok: true, sentAt: now.toISOString() });
   expect(await own()).toMatchObject([{ sprint: 1, weeks: [3, 4], text: "Break it into issues." }]);
   expect((await open("Ana"))!.notes).toHaveLength(1);
   expect(await loadNotes(db, ids.Ana!, [semesterId], () => false)).toEqual([]);
   // Someone who hasn't read it can't write over it.
   expect(await send("Something else")).toMatchObject({ ok: false, status: 409 });
   const seen = now.toISOString();
-  expect(await send("Break the next one into issues.", { seen, at: day(5, 2) })).toEqual({ ok: true });
-  expect(await send("", { seen: day(5, 2).toISOString() })).toEqual({ ok: true });
+  expect(await send("Break the next one into issues.", { seen, at: day(5, 2) })).toEqual({ ok: true, sentAt: day(5, 2).toISOString() });
+  expect(await send("", { seen: day(5, 2).toISOString() })).toEqual({ ok: true, sentAt: null });
   expect(await own()).toEqual([]);
 
   const log = await db.auditLog.findMany({ where: { targetId: ids.Ana!, action: { startsWith: "evidence.summary" } }, orderBy: { createdAt: "asc" }, select: { action: true, metadata: true, scopes: true } });
   expect(log.map(({ action }) => action)).toEqual(["evidence.summary_sent", "evidence.summary_changed", "evidence.summary_taken_back"]);
   expect(log[0]).toMatchObject({ metadata: { sprint: 1, track: "WEB_DEV" }, scopes: ["track:WEB_DEV"] });
   expect(JSON.stringify(log)).not.toContain("issues");
+});
+
+it("writes the note for the sprint whose demo came last", async () => {
+  const at = async (when: Date) => (await loadBadgeHolder(db, ids.Ana!, { manager: web, now: when, filters: { q: RUN } }))!;
+  expect((await at(day(4, -1))).write).toBeNull();
+  expect((await at(day(4, 1))).write).toMatchObject({ sprint: 1, weeks: [3, 4] });
+  // Weeks 5 and 6 are only over for a level with the class of Week 7.
+  const { write } = await at(day(6, 1));
+  expect(write).toMatchObject({ sprint: 2, weeks: [5, 6] });
+  expect(write!.draft).toMatch(/^You're at FE1 after Weeks 5 and 6\./);
+  const send = (when: Date) => sendNote(db, { actorId: ids.Teacher!, userId: ids.Ana!, semesterId: write!.semesterId, sprint: 2, text: "Good demo.", seen: null }, when);
+  expect(await send(day(6, -1))).toMatchObject({ ok: false, status: 409 });
+  expect(await send(day(6, 1))).toMatchObject({ ok: true });
+  await db.promotionNote.deleteMany({ where: { userId: ids.Ana! } });
+});
+
+it("says what nobody has read, and leaves what's needed out of the note until then", async () => {
+  expect((await open("Ana"))!.write!.draft).toContain("Still needed for FE2");
+  const entry = { userId: ids.Ana!, item: { kind: "ENTRY" as const, week: 4 } };
+  await db.submission.updateMany({ where: entry, data: { claims: { ...NO_CLAIMS, ownership: { text: "I flagged a slip early.", link: "" } } } });
+  const { unread, write } = (await open("Ana"))!;
+  expect(unread).toEqual([{ id: "ownership", week: 4, changed: false }]);
+  expect(write!.draft).toBe("You're at FE1 after Weeks 3 and 4.");
+  await db.submission.updateMany({ where: entry, data: { claims: NO_CLAIMS } });
 });
 
 it("asks only whoever teaches them to check in", async () => {

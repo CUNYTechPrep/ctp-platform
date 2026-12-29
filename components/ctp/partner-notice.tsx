@@ -7,6 +7,9 @@ import type { BackendNotices } from "@/lib/ai/partner-account";
 
 const DAY = new Intl.DateTimeFormat("en-US", { timeZone: "UTC", dateStyle: "medium" });
 
+/** What a partner sees of the use of their account. For whoever has a key on it. */
+export const TOTAL = "They see how much everyone on the account uses together. When only one or two people use it, that total can show roughly what each of them used.";
+
 type Props = { /** Like 2027-03-01. Null when nobody knows. */ since: string | null; /** The partner works with a cohort of theirs, so they see the name. */ named: boolean };
 
 function Notice({ children, more = "More about it" }: { children: ReactNode; more?: string }) {
@@ -26,14 +29,14 @@ export function PartnerNotice({ since, named, brief = false }: Props & { /** For
   if (brief)
     return (
       <Notice more="What they can see">
-        {OWNER_IN_WORDS.PARTNER} owns the model backend your key uses. They {named ? "can" : "can't"} see your name, and may be able to read what you send and the answers.
+        {OWNER_IN_WORDS.PARTNER} owns the model backend your key uses. They {named ? "can" : "can't"} see your name. They see how much everyone on it uses together, and may be able to read what you send and the answers.
       </Notice>
     );
   return (
     <Notice>
       {OWNER_IN_WORDS.PARTNER} owns the model backend your key uses.{" "}
-      {named ? `They can see your name and ${since ? `that you've used it since ${DAY.format(new Date(`${since}T00:00:00Z`))}` : "that you use it"}. They may also see how much everyone on the account uses together.` : "They can't see your name. They may see how much everyone on the account uses together."}{" "}
-      This platform doesn&apos;t show them your part of it or what you write, {MAY_READ}
+      {named ? `They can see your name and ${since ? `that you've used it since ${DAY.format(new Date(`${since}T00:00:00Z`))}` : "that you use it"}. ` : "They can't see your name. "}{TOTAL}{" "}
+      This platform doesn&apos;t show them what you write, {MAY_READ}
     </Notice>
   );
 }

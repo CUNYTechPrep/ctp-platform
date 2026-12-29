@@ -54,7 +54,7 @@ up to 30 days.
 - **What they did on GitHub in a week** is next to their own entry, and only they see that list. It has the pull requests they opened, reviewed or commented on in their team's repo.
   Of a comment we keep which pull request it's on, whose account wrote it and when, and never what it says. Nobody counts them
 - **What's theirs on GitHub** is for the people on their team, and for the TAs, instructors and staff of their track: the issues they're assigned to in the team's repo, and how many pull requests they
-  reviewed this sprint. For the Platform badge we also keep who opened a pull request, whether it's a draft, whether a review approved it, which pull request it reverts, and whether it says that it closes an issue. We keep titles and never the text, a private repo's too,
+  reviewed this sprint. Whoever may accept a part of their entry also sees whether they opened or reviewed the pull request they linked there. For the Platform badge we also keep who opened a pull request, whether it's a draft, whether a review approved it, which pull request it reverts, and whether it says that it closes an issue. We keep titles and never the text, a private repo's too,
   and it's deleted when the app leaves the repo ([github-app.md](github-app.md))
 - **Whether homework came in on time** is for them, the TAs and instructors of their track, and the staff of the track. Staff get counts for each
   week, and never the work, its title or why someone was excused ([homework.md](homework.md#the-advancement-page), [your advancement](../content/docs/advancement.mdx))
@@ -104,9 +104,10 @@ This one is for everyone with an account.
 
 ## What EPL partners see
 
-- **Of fellows whose key uses their AI account:** the names of the ones in their own cohorts, and since when. How much is used only
-  comes as a rounded total, and only when at least five fellows used it that month. The platform never shows them an email, what one person
-  spent, or what someone wrote
+- **Of fellows whose key uses their AI account:** the names of the ones in their own cohorts, and since when. They
+  always see the total that everyone on it used, this month and in the months before, also when only one or two people use it. Then it can show
+  roughly what each of them used, and fellows read that before they make a key for a partner's project. The platform never shows them an email, a split by person,
+  or what someone wrote ([the record](adr/2026-12-29-partners-see-the-whole-total.md))
 - **What we don't show, they may still be able to read.** Whoever owns the account may be able to read the prompts and the answers
   through their AI provider. That depends on the provider and on the account's settings, and we can't see those. An earlier owner may still have the earlier
   prompts. The same goes for a backend of someone on staff. The dashboard, the team's card and Keys say that they may be able to

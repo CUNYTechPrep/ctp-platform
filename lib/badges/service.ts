@@ -20,11 +20,11 @@ import { loadStandups, type SprintStandups } from "../standup/service";
 import { sprintOf } from "../team-badges/board";
 import { loadRoleResults, toDecide, type RoleResult } from "../team-badges/role-badges";
 import { TEAM_BADGES } from "../team-badges/sets";
-import { showsNext, towardNext } from "./toward";
+import { showsNext, towardNext, unreadParts, type Unread } from "./toward";
 import { checkIns } from "./check-in";
 import { draftNote, type NoteToWrite, type PromotionNote } from "./promotion-note";
 import { loadNotes } from "./promotion-notes";
-import { sprintsOver } from "./ready";
+import { demosDone, sprintsOver } from "./ready";
 import { toWeekCounts, type WeekCount } from "./weeks";
 
 export const BADGES_PAGE_SIZE = 50;
@@ -176,7 +176,7 @@ export async function listBadgeHolders(db: Db, { page: asked = 1, ...asking }: A
 }
 
 type Neighbour = { id: string; name: string } | null;
-export type FellowToRead = BadgeHolder & { /** This semester, as counts. Empty for someone without a section. */ weeks: WeekCount[]; /** How the classes went, without a reason. Empty on a track without the ladder. */ classes: WeekClass[]; /** Whether they gave one kudos each sprint. */ gave: SprintKudos[]; semesters: EntrySemester[]; /** What they said at their team's standups. */ standups: SprintStandups[]; /** The roles they had on their team in the sprints that are over. */ roleResults: RoleResult[]; /** What was sent to them after each sprint. */ notes: PromotionNote[]; /** The note to write now. Null until a sprint is over. */ write: NoteToWrite | null; /** The ones before and after them in the same list. */ previous: Neighbour; next: Neighbour };
+export type FellowToRead = BadgeHolder & { /** This semester, as counts. Empty for someone without a section. */ weeks: WeekCount[]; /** How the classes went, without a reason. Empty on a track without the ladder. */ classes: WeekClass[]; /** Whether they gave one kudos each sprint. */ gave: SprintKudos[]; semesters: EntrySemester[]; /** What they said at their team's standups. */ standups: SprintStandups[]; /** The roles they had on their team in the sprints that are over. */ roleResults: RoleResult[]; /** What was sent to them after each sprint. */ notes: PromotionNote[]; /** The note to write now, for the sprint whose demo came last. Null before the first one. */ write: NoteToWrite | null; /** What nobody has given feedback on yet, this semester. */ unread: Unread[]; /** The ones before and after them in the same list. */ previous: Neighbour; next: Neighbour };
 
 /** One fellow with their entries. Null for a closed account, and for anyone whose badges the reader can't change. */
 export async function loadBadgeHolder(db: Db, userId: string, asking: Asking): Promise<FellowToRead | null> {
@@ -187,15 +187,16 @@ export async function loadBadgeHolder(db: Db, userId: string, asking: Asking): P
   const person = toHolder(row, manager, standings, now);
   if (!person.mine) return null;
   const place = standings.of.get(userId)?.place;
-  const [semesters, homework, list, classes, notes, standups, roleResults] = await Promise.all([
+  const [semesters, homework, list, classes, notes, roleResults] = await Promise.all([
     loadEntrySemesters(db, manager, person, now),
     place ? loadWeeks(db, place, userId, now) : [],
     db.user.findMany({ where: { AND: [{ OR: [filtered(asking, standings, now), { id: userId }] }, { status: { not: "CLOSED" } }] }, orderBy: BY_NAME, select: HOLDER }),
     place && TEAM_BADGES[place.track] ? loadOwnClasses(db, userId, place) : [],
     place ? loadNotes(db, userId, [place.semesterId], (note) => managesTeams(manager, note)) : [],
-    place ? loadStandups(db, userId, [place.semesterId], (team) => managesTeams(manager, team)) : [],
     place ? loadRoleResults(db, { userId, team: { semesterId: place.semesterId } }, now) : [],
   ]);
+  // Also last semester's, like the entries above.
+  const standups = await loadStandups(db, userId, [...new Set([...(place ? [place.semesterId] : []), ...semesters.map(({ semesterId }) => semesterId)])], (team) => managesTeams(manager, team), now);
   // They stay in their place here once they're off the list, like after they moved up, so "Next" goes on.
   const others = list.filter((one) => one.id === userId || toHolder(one, manager, standings, now).mine);
   const at = others.findIndex(({ id }) => id === userId);
@@ -209,10 +210,11 @@ export async function loadBadgeHolder(db: Db, userId: string, asking: Asking): P
   const levelAt = row.badges.find(({ kind }) => kind === "LEVEL")?.levelAt ?? null;
   const over = place ? sprintsOver(place.track, classes, now) : [];
   const toward = place && TEAM_BADGES[place.track] ? towardNext({ level: person.badges.level, levelAt, entries, weeks, over }) : null;
-  const last = over.at(-1);
+  // The note goes with the demo, a week before the sprint is over for a level.
+  const last = place ? demosDone(place.track, classes, now).at(-1) : undefined;
   const sprints = place && TEAM_BADGES[place.track]?.sprints;
   const write = place && sprints && toward && last ? { semesterId: place.semesterId, sprint: sprintOf(sprints, last.weeks[0]!), weeks: last.weeks, draft: draftNote({ toward, levelAt, last, entries }), level: levelLabel(toward.level), levelAt: levelAt?.toISOString() ?? null } : null;
   const teaches = manager.teaches.some((taught) => taught.semesterId === place?.semesterId && taught.track === place?.track);
   const checks = teaches ? checkIns({ toward, over, entries: entries.map(({ week, claims }) => ({ week, noOne: claims.kudos.noOne })) }) : [];
-  return { ...person, toward, checkIns: checks, roleResults: roleResults.filter((one) => managesTeams(manager, one)), notes, write, standups, weeks, classes: toWeekClasses(classes, now), gave: place ? kudosBySprint(place.track, weeks, entries, now) : [], semesters, previous: neighbour(at - 1), next: neighbour(at + 1) };
+  return { ...person, toward, unread: unreadParts(entries), checkIns: checks, roleResults: roleResults.filter((one) => managesTeams(manager, one)), notes, write, standups, weeks, classes: toWeekClasses(classes, now), gave: place ? kudosBySprint(place.track, weeks, entries, now) : [], semesters, previous: neighbour(at - 1), next: neighbour(at + 1) };
 }

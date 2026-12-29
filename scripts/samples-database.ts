@@ -1,4 +1,4 @@
-// Gets the database ready that a fellow works with as a made-up person on staging (lib/staging/samples.ts, docs/auth.md). It's
+// Gets the database ready that people work with as a made-up person on staging (lib/staging/samples.ts, docs/auth.md). It's
 // next to staging's own, on the same server: made when it isn't there, then migrated and seeded. The deploy to staging runs it.
 //
 //   SAMPLES_DATABASE=staging pnpm db:samples

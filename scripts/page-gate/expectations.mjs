@@ -721,6 +721,12 @@ export const APIS = [
     expect: { "signed-out": status(401), fellow: status(403), partner: status(403), staff: status(422) },
   },
   {
+    route: "/api/admin/staff-failover",
+    method: "PUT",
+    path: "/api/admin/staff-failover",
+    expect: { "signed-out": status(401), fellow: status(403), partner: status(403), staff: status(422) },
+  },
+  {
     route: "/api/admin/backend-owners",
     method: "PUT",
     path: "/api/admin/backend-owners",

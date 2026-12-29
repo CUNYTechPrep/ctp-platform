@@ -6,7 +6,7 @@ import { notDroppedFrom } from "../cohorts/dropped";
 import { canReadSection, type HomeworkViewer } from "../homework/access";
 import { can, fellowsOf, isOnStaff } from "../permissions";
 import type { Standup } from "../standup/notes";
-import { standupsOf } from "../standup/service";
+import { standupIsOpen, standupsOf } from "../standup/service";
 import type { Role } from "../roles";
 import { boardPlaces, type BoardPlace } from "./access";
 import { sprintOf, sprintWeeks } from "./board";
@@ -24,7 +24,7 @@ export async function workPlaces(db: Db, viewer: HomeworkViewer, who: Parameters
 }
 
 export type WorkRow = { name: string; roles: string[]; /** Null when nothing says which GitHub account is theirs. */ work: PersonsWork | null; /** Whether they're done with that week's homework. Null without any, or for someone who may not read it. */ homework: boolean | null; /** What they said at the team's standup. */ standup: Standup };
-export type WorkTeam = { id: string; name: string; project: string; /** Null without the app on its repo. */ plan: { done: number; all: number; finished: boolean } | null; /** The week of the standup below: this week's, or the one before while its class is still ahead. Null before the first. */ standup: number | null; people: WorkRow[] };
+export type WorkTeam = { id: string; name: string; project: string; /** Null without the app on its repo. */ plan: { done: number; all: number; finished: boolean } | null; /** The week of the standup below: this week's, or the one before until an hour before its class. Null before the first. */ standup: number | null; people: WorkRow[] };
 export type TeamWork = { place: BoardPlace; sections: { id: string; name: string }[]; section: string | null; /** The weeks to look at, the one that's on now first. */ weeks: number[]; week: number | null; /** The week whose homework is due by this week's class. Null without one, or for someone who may not read the section's homework. */ homework: number | null; teams: WorkTeam[] };
 
 /** Whoever calls it has the place from workPlaces(). */
@@ -40,7 +40,7 @@ export async function loadTeamWork(db: Db, place: BoardPlace, { viewer, section:
   const week = weeks.find((one) => one === askedWeek) ?? current;
   const homework = canReadSection(viewer, place) ? (classes.filter((one) => week !== null && one.week < week).at(-1)?.week ?? null) : null;
   const classTime = classes.find((one) => one.week === week)?.startsAt;
-  const stoodUp = classes.filter((one) => week !== null && one.week <= week && one.startsAt <= now).at(-1)?.week ?? null;
+  const stoodUp = classes.filter((one) => week !== null && one.week <= week && standupIsOpen(one, now)).at(-1)?.week ?? null;
   const teams = await db.team.findMany({
     where: { semesterId, track, OR: [{ sectionId: section }, { sectionId: null }] },
     orderBy: { name: "asc" },
