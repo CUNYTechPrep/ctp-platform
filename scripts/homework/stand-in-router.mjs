@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 import { practiceSettings, PRACTICE_PORT } from "../local/practice.mjs";
 import { makeLog, newSecret, PRACTICE_KEY, refusal, sampleAnswer, sentKey } from "./practice-keys.mjs";
 import { makeBackends, usageReport } from "./stand-in-backends.mjs";
-import { answerBrought, broughtNow, countBrought, offersModel, startBrought } from "./stand-in-brought.mjs";
+import { answerBrought, broughtNow, countBrought, offersModel, refusesBrought, startBrought } from "./stand-in-brought.mjs";
 import { answerModels } from "./stand-in-models.mjs";
 import { answerVoices } from "./stand-in-voices.mjs";
 
@@ -311,6 +311,7 @@ async function answer(request, response) {
     if (partner && theirs?.scopes.includes(model) && !offersModel(model)) return refuse(response, { status: 403, message: `${model.slice(0, 60)} isn't offered right now.` });
     const no = chat && asked === "code" ? { status: 403, message: "code is only for Claude Code." } : refusal(theirs, asked, leftOf);
     if (no) return refuse(response, no);
+    if (partner && refusesBrought(model)) return refuse(response, { status: 502, message: "The provider doesn't take the key of this backend anymore." });
     const sample = sampleAnswer(code ? path : "chat", { model, stream: stream === true }, body);
     if (partner) {
       countBrought(model, sample.used.in + sample.used.out);

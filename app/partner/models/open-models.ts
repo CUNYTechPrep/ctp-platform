@@ -1,7 +1,8 @@
+import { loadMonths, type FinishedMonth } from "@/lib/ai/account-usage";
+import { BROUGHT } from "@/lib/ai/brought";
 import { readBrought } from "@/lib/ai/brought-backends";
 import { routerWith } from "@/lib/ai/create-router-key";
 import { loadPartnerModels, type PartnerModelsPage } from "@/lib/ai/partner-models";
-import { readKeyUse } from "@/lib/ai/router-usage";
 import { requireRole, withViewer } from "@/lib/auth/session";
 import { readRuntimeEnv } from "@/lib/env";
 
@@ -9,6 +10,11 @@ import { readRuntimeEnv } from "@/lib/env";
 export async function openModels(path: string): Promise<PartnerModelsPage> {
   const { user } = await requireRole(path, "EPL_PARTNER");
   const env = await readRuntimeEnv();
-  // 30 days would miss the first day of a month with 31.
-  return withViewer((_session, db) => loadPartnerModels(db, user.id, () => readBrought(routerWith(env, "CLASSROOM_ROUTER_BROUGHT_TOKEN"), user.id), (routerId) => readKeyUse(env, routerId, fetch, 90)));
+  return withViewer((_session, db) => loadPartnerModels(db, user.id, () => readBrought(routerWith(env, "CLASSROOM_ROUTER_BROUGHT_TOKEN"), user.id)));
+}
+
+/** What one of them used in the months before. Only for a short name from openModels(), so it's theirs. Without the ones with nothing: it may not have been there yet. */
+export async function openMonths(short: string): Promise<FinishedMonth[] | null> {
+  const months = await loadMonths(routerWith(await readRuntimeEnv(), "CLASSROOM_ROUTER_USAGE_TOKEN"), { backend: `${BROUGHT}${short}`, since: new Date(0), now: new Date() });
+  return months && months.filter((month) => month.state === "ok" && month.tokensIn + month.tokensOut > 0);
 }
