@@ -186,6 +186,27 @@ In seeded data, Maya Okafor is a fellow in the Friday section, Priya Nair and Jo
 TAs, and Carlos Benitez and Ines Duarte are the instructors. The class dates move with the day you
 seed, so Week 2 is always open.
 
+## Attendance
+
+Every section of every track has it, at `/teaching/attendance`. The rules are in `lib/attendance/marks.ts`, and reading and saving in `lib/attendance/service.ts`.
+
+- **Who:** the section's own TA and the instructors of its track (`canReviewSection`). Another section's TA gets a 404. Nobody marks themselves
+- **Marking** opens an hour before class. Excuses ahead can be set any time before
+- **Excused or Unexcused** is always someone's choice. `excused: null` means nobody chose yet, and a class with one of those can't be confirmed. For a
+  fellow who changed sections before anyone chose, it counts for nothing (`outcomeOf`)
+- **One class a week** counts for a fellow who changed sections (`onePerWeek`), the same on their own page and for the list of who's ready
+- **A request to be excused** can be answered while it counts against the fellow, also after they changed sections. Confirming the class closes the
+  ones that don't count anymore and deletes what was written, with the reason of an absence for someone who came after all
+- **Only a confirmed class counts** (`class_sessions.confirmedAt`). Until then it reads "Not marked yet" and holds nobody back. After that the marks are locked until **Change the marks**
+- **What holds a promotion back** is an unexcused absence or camera in the last sprint that's over (`lib/badges/ready.ts`). Late to class doesn't. `lib/badges/waiting.ts` tells the fellow, from the same rules
+- **In person** there are no cameras. The JSON file of the sections can say `"inPerson": true` for a class, and the page can change it
+- **A new file** that leaves out a class with marks keeps that class
+- **Speaking** is for calling on people, and is in nothing that a fellow or staff can open. The wheel gets first names only
+- **The audit log** has who confirmed a class, opened it again, and excused someone or not while it was confirmed, on every track. It has no reasons, and nothing about speaking
+- There's no Zoom part, and nothing goes to or comes from a spreadsheet
+
+Why: [the record](adr/2026-12-29-a-class-counts-once-its-confirmed.md).
+
 ## The pages
 
 | Page | What it is |
@@ -411,6 +432,10 @@ item with all four there, and who helped them. Their TAs, instructors
 and the staff of their track decide whether each part counts as evidence. A fellow and whoever
 reviews them see the entries from other weeks under each one.
 
+**What each level asks for** is in `lib/badges/ladder.ts`, once, for the advancement pages, the entry and `/docs/levels`. Only web development has this ladder
+(`usesLadder`). A fellow and whoever moves their level see that level next to the next one. A TA sees all four at once, folded, because a level is only for them to see once the
+fellow shows it.
+
 ### The entry page
 
 While a fellow can still change their entry, its page has two sides (`components/homework/answer.tsx`):
@@ -436,11 +461,12 @@ While a fellow can still change their entry, its page has two sides (`components
 | Kudos | Only the ones where the writer picked them from the list | Also a full name or a GitHub login, marked as not seen by the fellow | `lib/badges/advocacy.ts` |
 | Kudos they gave | One each sprint, with a check mark | The same | `lib/badges/evidence.ts` |
 | Self-advocacy | What they turned in | The same | `lib/badges/advocacy.ts` |
-| Feedback on each part | A check mark on what's accepted, and the notes | The same, and they give it. TAs of the fellow's section give it in `/homework/review/[id]` | `lib/badges/feedback.ts` |
+| Feedback on each part | A check mark on what's accepted, and the notes | The same with the level each part shows, and they give it. TAs of the fellow's section give it in `/homework/review/[id]` | `lib/badges/feedback.ts` |
 
 **Ready to review** on the Badges page (`?ready=1`) lists who can be looked at for the next level (`lib/badges/ready.ts`): below FE4, everything that's due
 is in or excused, at most two late in the last two sprints, and a sprint is over since `badges.levelAt` with an entry turned in. A level given from the
-last class of a sprint on is for that sprint. It never looks at what an entry says. Attendance and cameras aren't in the platform. A track without sprints
+last class of a sprint on is for that sprint. It never looks at what an entry says. In the last sprint that's over, a confirmed
+class can't have an unexcused absence or camera. A track without sprints
 in `lib/team-badges/sets.ts` doesn't have this list.
 
 - **Counts only.** Staff who don't teach never get a title, an answer, a draft or a reason. Homework someone asked to be excused from counts as
@@ -452,6 +478,10 @@ in `lib/team-badges/sets.ts` doesn't have this list.
 - Staff only see kudos from writers they look after too.
 - **Feedback is for the words that were read** (`evidence_feedback.words`). When the fellow changes that part, it isn't accepted anymore. The page says which words it
   showed, so nobody accepts others. Who gave it is in the audit log, without the note.
+- **Accepting says which level it shows** (`evidence_feedback.level`). What was accepted before that has none. The page asks for it, and until then it doesn't
+  count. The fellow never gets the level (`forTheFellow()`)
+- **What it adds up to** is in `lib/badges/toward.ts`: the next level needs all four parts, and earlier sprints count. After moving up, a sprint without an accepted
+  claim at their level makes the next move wait until there's one again. `?ready=2` lists who is ready and has all of that. Nothing here moves anyone
 - **One kudos each sprint** (the sprints of the track in `lib/team-badges/sets.ts`): anyone they named in an entry that's turned in. Nobody approves it. A track without sprints
   there doesn't show it.
 - No score, no order by who's best and no summary by a model.

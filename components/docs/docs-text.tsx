@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { ComponentProps } from "react";
 
 import { DrawingDemo, HintsDemo, InterviewerDemo, OneChatDemo } from "@/components/docs/demos";
+import { LadderTable } from "@/components/advancement/rubric";
 import { ExcuseExample, GridExample, StatusList } from "@/components/docs/examples";
 
 function TextLink({ href = "", ...rest }: ComponentProps<"a">) {
@@ -18,6 +19,7 @@ export const docsComponents = {
   ol: (props: ComponentProps<"ol">) => <ol className="my-3 grid list-decimal gap-1.5 pl-6 leading-7" {...props} />,
   code: (props: ComponentProps<"code">) => <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-sm" {...props} />,
   a: TextLink,
+  LadderTable,
   StatusList,
   GridExample,
   ExcuseExample,

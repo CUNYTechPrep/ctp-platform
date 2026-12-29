@@ -74,7 +74,7 @@ it("is saved with what staff do about a person", async () => {
   expect(await dropFellow(db, { router, readUse }, { ...ana, note: "Took a job" }, fetcher)).toMatchObject({ ok: true });
   expect(await undoDrop(db, router, ana, fetcher)).toMatchObject({ ok: true });
   expect(await setTrack(db, { actorId, cohortId: COHORT, term: "SPRING", userIds: [ids.ana!, ids.ben!], from: "WEB_DEV", to: null, note: "Wrong list" })).toEqual({ ok: true });
-  expect(await removeAccount(db, { router, pictures: null, now }, { actorId, userId: ids.ana!, note: "Asked us to" }, fetcher)).toMatchObject({ ok: true });
+  expect(await removeAccount(db, { router, backends: null, pictures: null, now }, { actorId, userId: ids.ana!, note: "Asked us to" }, fetcher)).toMatchObject({ ok: true });
   expect(await written(ids.ana!)).toEqual([["badge.given", "Led two reviews"], ["cohort.dropped", "Took a job"], ["cohort.drop_undone", null], ["cohort.track_changed", "Wrong list"], ["user.closed", "Asked us to"]]);
   // One note for all of them.
   expect(await written(ids.ben!)).toEqual([["cohort.track_changed", "Wrong list"]]);
@@ -87,8 +87,8 @@ it("is saved with a staff role, coming and going", async () => {
   expect(await changeRoles(db, { actorId, userId, from: ["MENTOR"], to: ["MENTOR", "STAFF"], source: "admin", note: "Runs demo night" })).toEqual({ ok: true });
   expect(await changeStaffAccess(db, { actorId, userId, from: none, to: { ...none, staffRoles: ["PROGRAM"] }, note: "Invites the judges" })).toEqual({ ok: true });
   const off = { actorId, userId, from: ["MENTOR", "STAFF"] satisfies Role[], to: ["MENTOR"] satisfies Role[] };
-  const look = await takeOffStaff(db, { router, scopes: router, readUse, now }, { ...off, seen: null }, fetcher);
-  expect(await takeOffStaff(db, { router, scopes: router, readUse, now }, { ...off, seen: look.ok ? look.seen : "", note: "Demo night is over" }, fetcher)).toMatchObject({ ok: true, saved: true });
+  const look = await takeOffStaff(db, { router, scopes: router, backends: null, readUse, now }, { ...off, seen: null }, fetcher);
+  expect(await takeOffStaff(db, { router, scopes: router, backends: null, readUse, now }, { ...off, seen: look.ok ? look.seen : "", note: "Demo night is over" }, fetcher)).toMatchObject({ ok: true, saved: true });
   const notes = await written(userId);
   expect(notes.filter(([, note]) => note)).toEqual([["user.roles_changed", "Runs demo night"], ["user.staff_access_changed", "Invites the judges"], ["user.roles_changed", "Demo night is over"]]);
 });

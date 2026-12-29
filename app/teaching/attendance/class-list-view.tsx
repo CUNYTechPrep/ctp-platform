@@ -1,0 +1,52 @@
+import { CalendarDays } from "lucide-react";
+import Link from "next/link";
+
+import { EmptyState } from "@/components/ctp/empty-state";
+import { PageHeader } from "@/components/ctp/page-header";
+import { FilterLinks } from "@/components/homework/filter-links";
+import { Badge } from "@/components/ui/badge";
+import type { ClassInList } from "@/lib/attendance/service";
+import { currentWeek, formatClassTime } from "@/lib/homework/weeks";
+
+type Named = { slug: string; name: string };
+
+const stateOf = ({ confirmed, marked, startsAt }: ClassInList, now: Date) => (confirmed ? "Confirmed" : startsAt > now ? "Coming up" : marked ? "Not confirmed yet" : "Not marked");
+
+/** Every class of one section, to mark it or to excuse someone ahead. */
+export function ClassListView({ sections, section, classes, now }: { sections: Named[]; section: Named; classes: ClassInList[]; now: Date }) {
+  const current = currentWeek(classes, now);
+  return (
+    <div className="max-w-3xl">
+      <PageHeader title="Attendance" description={`${section.name}. Mark who's there, and confirm the class so it counts.`} />
+      {sections.length > 1 && (
+        <div className="mb-6">
+          <FilterLinks label="Section" options={sections.map(({ slug, name }) => ({ href: `/teaching/attendance?section=${slug}`, text: name, current: slug === section.slug }))} />
+        </div>
+      )}
+      {classes.length === 0 ? (
+        <EmptyState icon={<CalendarDays aria-hidden="true" />} title="No classes yet" body="A section's classes come from the file an instructor imports." />
+      ) : (
+        <ul className="divide-y divide-border rounded-lg border border-border bg-card">
+          {classes.map((one) => (
+            <li key={one.id} className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 p-4">
+              <div>
+                <Link href={`/teaching/attendance/${one.id}`} className="font-medium text-link underline underline-offset-4">
+                  Week {one.week}
+                </Link>
+                {one.week === current && <Badge className="ml-2">{one.startsAt > now ? "Next" : "Now"}</Badge>}
+                <p className="text-sm text-muted-foreground">
+                  {formatClassTime(one.startsAt)}, {one.inPerson ? "in person" : "remote"}
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2 text-sm">
+                {one.asked > 0 && <Badge variant="outline">{one.asked} asked to be excused</Badge>}
+                {one.excusedAhead > 0 && <Badge variant="outline">{one.excusedAhead} excused ahead</Badge>}
+                <span>{stateOf(one, now)}</span>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}

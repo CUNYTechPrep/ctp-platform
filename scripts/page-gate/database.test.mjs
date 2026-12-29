@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { assertLocalDatabase, closeSessions, fillUsers, fillWork, openSessions } from "./database.mjs";
+import { assertLocalDatabase, closeSessions, fillClasses, fillUsers, fillWork, openSessions } from "./database.mjs";
 
 describe("assertLocalDatabase", () => {
   it("accepts loopback URLs, including ones that name the host in the query string", () => {
@@ -135,6 +135,15 @@ describe("fillUsers", () => {
 
   it("says what to run when the account isn't there", async () => {
     await expect(fillUsers(client, [{ path: "/x/{user:nobody@example.com}" }])).rejects.toThrow(/nobody@example\.com.*pnpm db:seed/);
+  });
+});
+
+describe("fillClasses", () => {
+  const client = { query: async (_sql, [slug, week]) => ({ rows: slug === "friday" && week === 1 ? [{ id: "c1" }] : [] }) };
+
+  it("puts the ids of classes into the paths, or says what to run", async () => {
+    expect(await fillClasses(client, [{ path: "/teaching/attendance/{class:friday 1}/wheel" }, { path: "/me" }])).toEqual([{ path: "/teaching/attendance/c1/wheel" }, { path: "/me" }]);
+    await expect(fillClasses(client, [{ path: "/x/{class:friday 9}" }])).rejects.toThrow(/friday 9.*pnpm db:seed/);
   });
 });
 

@@ -353,8 +353,12 @@ says that it isn't set up, and everything else works as before.
   platform's own key or everyone would use such an account, also as the one to go on with
 - **Who changes what:** Admins (`router.accounts`) change CTP's and the partners'. Only the owner changes one of someone on staff, also without that
   permission. An Admin sees it, can put keys on it, and can give it another owner. `mayChangeBackend()`, `mayAddKeys()` and `mayChangeOwner()` say so, and `changeBackends` and `setOwner` ask them on the server
-- **Changing the owner** (`PUT /api/admin/backend-owners`) sends the router the new state first: the old owner's limit goes, and one that isn't CTP's has no failover. With a
+- **Changing the owner** (`PUT /api/admin/backend-owners`) sends the router the new state first: the old owner's limit goes, and so does what it did when it was full. With a
   partner as the new owner, the keys of fellows and teams outside their cohorts go back to the usual accounts. The page shows all of it before it's saved. It's one row for each account, and it counts from that day
+- **A full backend of someone on staff** stops, unless an Admin lets it go on with one of CTP's (`PUT /api/admin/staff-failover`, `lib/ai/staff-failover.ts`). CTP pays
+  from there, so a maximum a month is needed. The router gets `owner`, `failover_allowed`, `failover` and `failover_max`. It can't tell staff from a partner, so the platform sends
+  that only for an owner of the kind `STAFF`. The owner sees it, and `changeBackends` refuses a failover for any backend that isn't CTP's. It's turned off with a new owner, and
+  before the owner leaves staff or their account closes. If the router doesn't confirm that, or isn't connected, they stay. A router that doesn't say `failover_allowed` can't do it, and the page says so
 - **`backend_owners`** counts only while the person has the role that goes with its `kind` and an active account. The row goes, with an audit entry, when
   someone loses the role and when their account closes (`lib/ai/owner-rows.ts`). Then the account needs an owner: it keeps its keys, gets no new ones, and
   an Admin can only turn it off or give it an owner. Several rows for one account are from before there was one owner, and stay until staff pick one
