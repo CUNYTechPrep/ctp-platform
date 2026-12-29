@@ -43,7 +43,13 @@ up to 30 days.
 ## Who sees a fellow's work
 
 - **Homework,** drafts included, is for the fellow and the TAs and instructors of their track. The staff of the track also read the weekly
-  entries that were turned in, with the chat turns the fellow picked for them. Another fellow never sees any of it, also not as a developer, apart from the kudos and whether they're done, below ([homework.md](homework.md#who-sees-what))
+  entries that were turned in, with the chat turns the fellow picked for them. Another fellow never sees any of it, also not as a developer, apart from a project pitch, the kudos and whether they're done, below ([homework.md](homework.md#who-sees-what))
+- **A project pitch** is for the fellows of the section its writer is in now, with the writer's name, and for the TAs and instructors of the track and the staff of the track who
+  put teams together. The page says so above the boxes. When a pitch is withdrawn we delete its words, and when its writer is dropped or changes sections, that section doesn't see it anymore
+  ([homework.md](homework.md#project-pitches-and-votes), [pitching and voting](../content/docs/project-pitches.mdx))
+- **What someone voted for,** why, who they'd like on their team, what they want to work on and whether they need the project for a class are for them, the instructors
+  of their track, and the staff of the track. TAs see that something was turned in, and not what. No other fellow, no partner and nobody else sees a vote or a count of them. None of it
+  goes to an AI model, a log, the audit log, an export or an analytics view ([homework.md](homework.md#project-pitches-and-votes), [pitching and voting](../content/docs/project-pitches.mdx))
 - **Whether they're done with this week's homework** is for the people on their team too: Complete or Not yet, and not that it was late or excused
   ([teams.md](teams.md#team-badges), [your team](../content/docs/your-team.mdx))
 - **What's theirs on GitHub** is for the people on their team, and for the TAs, instructors and staff of their track: the issues they're assigned to in the team's repo, and how many pull requests they
