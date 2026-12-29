@@ -60,7 +60,7 @@ export function AdvancementView({ frame, badges, userId, now: at, own: { section
       )}
       {section && (
         <AdvancementCard id="weeks" title="Week by week" who="You, your TAs and instructors, and staff">
-          <WeekTable weeks={weeks} />
+          <WeekTable weeks={weeks} own />
         </AdvancementCard>
       )}
       {classes.length > 0 && (
