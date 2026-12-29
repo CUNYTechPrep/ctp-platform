@@ -5,6 +5,7 @@ import { useId, useState } from "react";
 import { toast } from "sonner";
 
 import { FeedbackToRead } from "@/components/advancement/evidence";
+import { useAskBeforeLeaving } from "@/components/ctp/use-ask-before-leaving";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -19,6 +20,8 @@ export function GiveFeedback({ submissionId, part, about, empty, fromHomework = 
   const [note, setNote] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const accepted = feedback?.accepted ?? false;
+  const has = feedback?.note ?? "";
+  useAskBeforeLeaving(() => note !== null && note.trim() !== has, "Your note isn't saved, and leaving loses it. Leave anyway?");
 
   async function save(change: { accepted: boolean; note: string }, done: string) {
     setBusy(true);
@@ -42,7 +45,6 @@ export function GiveFeedback({ submissionId, part, about, empty, fromHomework = 
     }
   }
 
-  const has = feedback?.note ?? "";
   return (
     <div role="group" aria-label={`Feedback on ${about}`} className="grid gap-2">
       <FeedbackToRead feedback={feedback} by="They read" />
