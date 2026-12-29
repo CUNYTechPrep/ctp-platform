@@ -227,6 +227,10 @@ hint button's place when a problem has `interviewer: true`.
 - **Changes to their work** between two messages go to it as short lines (`work-changes.ts`), each before the message that came after them. So it doesn't apologize because something
   is there now that wasn't. The page works them out, because we keep no older work: the chat in the browser has what the work was at their last message (`seen`), and what changed before each one (`changed`).
   Eight lines at most each time. Moving a piece isn't a change, and for code or writing it's one line. Spaces count only in code. The server treats them like the fellow's own words
+- **Which tests pass** goes to it with a message or **I'm done** (`test-run.ts`): each test's name and how it went, and never what the code gave back.
+  The tests run in the fellow's browser, so we only have its word for it. It sends the results and no words, and the names come from the problem in our database.
+  They only count for the version and the code they ran on. After a change it hears that the tests haven't run yet. It asks about a failing test, and never says why it fails, what to change,
+  or that the code is right when they all pass. We don't save any of it. A TA or an instructor who tries the chat sends none
 - The chat starts with a line that says it's AI and can be wrong, that it isn't graded, and that the platform shares nothing they say there with staff or anyone else (`INTERVIEWER_NOTE`).
 - 30 messages for a problem and 60 a day. Past that, or with no Haiku, the page
   shows the facts, and the buttons give the written hints and questions. Every ask but the hint button's also counts toward [150 a day](ai.md#what-it-used) (`ai-tries.ts`). Past those it's the same as past 60 messages.

@@ -15,7 +15,7 @@ This is for fellows, and for TAs and instructors who try the chats themselves.
   download is made in the browser too ([homework.md](homework.md#the-pages), and what fellows read:
   [interview problems](../content/docs/interview-problems.mdx), [drawings](../content/docs/drawings.mdx))
 - **A chat does travel.** With each message, the browser sends the chat so far. It goes through our server and the classroom router to
-  Claude, together with their work on that problem. The page says that before they send anything. CTP owns the account it goes through, so
+  Claude, together with their work on that problem and which tests pass on it. The page says that before they send anything. CTP owns the account it goes through, so
   CTP may be able to read it at the provider, and the help page says so ([ai.md](ai.md#the-classroom-router),
   [who reads the chat](../content/docs/interview-problems.mdx#who-reads-the-chat))
 - **Hints are saved.** They're part of the homework, also the ones from the interviewer, so they show in every browser. The fellow sees

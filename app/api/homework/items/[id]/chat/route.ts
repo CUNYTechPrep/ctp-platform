@@ -7,6 +7,7 @@ import { HELP_NOTE } from "@/lib/homework/help-note";
 import { MAX_DIAGRAMS } from "@/lib/homework/design-limits";
 import { MAX_KEPT_CHARS, MAX_KEPT_LINES, MAX_MESSAGE_CHARS, MAX_NOT_PUT_IN, MAX_NOT_PUT_IN_CHARS } from "@/lib/homework/interview-state";
 import { talk } from "@/lib/homework/interviewer";
+import { MAX_TESTS, TEST_OUTCOMES } from "@/lib/homework/test-run";
 import { MAX_CHANGE_CHARS, MAX_CHANGES } from "@/lib/homework/work-changes";
 
 export const dynamic = "force-dynamic";
@@ -15,6 +16,7 @@ export const dynamic = "force-dynamic";
 const changed = z.array(z.string().max(MAX_CHANGE_CHARS)).max(MAX_CHANGES + 1).optional();
 const page = {
   changed,
+  testRun: z.object({ versionId: z.string().min(1).max(100), codeMark: z.string().max(40), outcomes: z.array(z.enum(TEST_OUTCOMES)).max(MAX_TESTS) }).strict().optional(),
   openedBy: z.string().min(1).max(100),
   toClaude: z.boolean(),
   /** What was said so far. Only their browser has it. */
