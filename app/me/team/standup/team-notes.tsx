@@ -9,9 +9,10 @@ import type { StandupPerson, TeamStandup } from "@/lib/standup/service";
 
 function Person({ team, week, person, writes, standIn }: { team: TeamStandup; week: number; person: StandupPerson; writes: boolean; standIn: boolean }) {
   const { member, name, you, note, own } = person;
+  /** They asked for the boxes, or typed in them. Then they stay, whatever comes in from the others. */
   const [asked, setAsked] = useState(false);
   // Your own box is open when nothing is there yet, or when you want to say it differently.
-  const open = you ? own !== null || note === null || asked : writes;
+  const open = asked || (you ? own !== null || note === null : writes);
   const saved = you ? own : note;
   return (
     <li className="grid gap-3 py-5 first:pt-0 last:pb-0">
@@ -21,7 +22,7 @@ function Person({ team, week, person, writes, standIn }: { team: TeamStandup; we
       </h3>
       {/* What's in the boxes isn't repeated above them. */}
       {(!open || (you ? note : own)) && <StandupToRead standup={{ note: open && !you ? null : note, own: open && you ? null : own }} name={you ? null : name} />}
-      {open && <WriteStandup teamId={team.id} week={week} member={member} about={you ? "you" : name} saved={saved} standIn={standIn} />}
+      {open && <WriteStandup teamId={team.id} week={week} member={member} about={you ? "you" : name} saved={saved} standIn={standIn} onType={() => setAsked(true)} />}
       {you && !open && (
         <Button type="button" variant="outline" size="sm" className="w-fit" onClick={() => setAsked(true)}>
           Write your own version
