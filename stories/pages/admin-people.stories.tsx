@@ -143,6 +143,8 @@ export const ResetsAnAuthenticatorApp: Story = {
     await userEvent.click(buttons[0]!);
     const dialog = within(await within(document.body).findByRole("dialog"));
     await waitFor(() => expect(dialog.getByText("They're signed out everywhere.")).toBeVisible());
+    // It scrolls when the screen is lower than it is.
+    await expect(getComputedStyle(within(document.body).getByRole("dialog")).overflowY).toBe("auto");
     await expect(dialog.getByRole("button", { name: "Reset it" })).toBeDisabled();
     await userEvent.type(dialog.getByRole("textbox", { name: "Why?" }), "Lost phone");
     await userEvent.click(dialog.getByRole("button", { name: "Reset it" }));
