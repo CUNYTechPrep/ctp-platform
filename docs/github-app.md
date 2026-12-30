@@ -30,10 +30,10 @@ Partner teams still earn homework badges, and staff decide about their role badg
 | `github_alerts` | That code scanning or Dependabot has an alert, and when it opened and closed. Never what or where it is |
 
 People are GitHub's numbers for their accounts. The platform shows a name only for someone who's on the team. When the app leaves a repo,
-everything about it is deleted at once. That also happens when staff take the repo off its team or give the team a partner. Badges stay.
+everything about it is deleted at once, with the numbers of its features that closed sprints kept. That also happens when staff take the repo off its team or give the team a partner. Badges stay.
 
 **A team with an EPL partner** has none of this. The app doesn't go on a partner's repo, and if it's on one anyway, the platform keeps nothing from it. That's so as
-soon as one team with that repo has a partner. When a team gets its partner later, what was kept goes with the next event.
+soon as one team with that repo has a partner. When a team gets its partner later, what was kept goes as soon as staff save it, closed sprints' numbers too.
 
 ## What counts
 
@@ -89,7 +89,7 @@ the team picked, the platform counts whether all of it held once the sprint is o
 - **Platform is for teams that share a repo.** Any review counts, also one that asks for changes. Their own pull requests don't. When the team has none, one of
   another team's is enough
 - **Reverted** means that a pull request from GitHub's **Revert** button merged. The platform reads the number on its first line and keeps nothing else of the text
-- **Once for each sprint.** `team_roles.earnedAt` is when someone gave the badge for it, and `declinedAt` when they said that this sprint doesn't. Nothing is written down by itself
+- **Once for each sprint.** `team_roles.earnedAt` is when someone gave the badge for it, and `declinedAt` when they said that this sprint doesn't, or took the badge away. Nothing is written down by itself
 - **We can't see whether Dependabot is on.** That needs a permission to read a repo's settings. Its open alerts do count
 - A workflow counts as code scanning when its name or file has `codeql` in it
 

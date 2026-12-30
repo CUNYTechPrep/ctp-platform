@@ -176,7 +176,7 @@ async function asTeam(db: Db, { actorId, teamId, sprint, standIn }: ByTeam, now:
   const classes = withWork ? await classesOf(db, team, team.sectionId) : [];
   const repo = withWork ? (await loadRepoWork(db, [team], countsFrom(team.semester, classes))).get(team.id) : undefined;
   return db.$transaction(async (tx: Tx): Promise<SprintResult> => {
-    // Removing their account takes their name off. So that comes first and they aren't on the team anymore, or it comes after this.
+    // Removing an account takes its lock before the team's, so this does too.
     await tx.$queryRaw`SELECT "id" FROM "users" WHERE "id" = ${actorId} FOR SHARE`;
     // Two people can write at once. The second one waits here, and then sees what the first did.
     await tx.$queryRaw`SELECT "id" FROM "teams" WHERE "id" = ${teamId} FOR UPDATE`;
