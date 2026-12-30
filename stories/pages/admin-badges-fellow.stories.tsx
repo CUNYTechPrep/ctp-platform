@@ -206,6 +206,29 @@ export const AcceptsEvidence: Story = {
     await waitFor(() => expect(post.spy).toHaveBeenCalledOnce());
     await expect(sent()).toEqual({ submissionId: "e3", part: "execution", accepted: true, level: 2, note: "", seen: { words: "w3", at: null } });
     await waitFor(() => expect(routerMock.refresh).toHaveBeenCalled());
+    // It can still be there on the next fellow's page, so it says who it's about.
+    await waitFor(() => expect(within(document.body).getByText("Maya Okafor, Execution, Week 3: accepted as FE2")).toBeVisible());
+  },
+};
+
+/** "Next" right after a press asks first, because it isn't saved yet. */
+export const LeavingWhileItSaves: Story = {
+  tags: ["!design-system"],
+  play: async ({ canvasElement }) => {
+    const ask = spyOn(window, "confirm").mockReturnValue(false);
+    let answer = () => {};
+    post.spy.mockImplementationOnce(() => new Promise((resolve) => (answer = () => resolve(jsonResponse({ ok: true })))));
+    const canvas = within(canvasElement);
+    const away = canvas.getByRole("link", { name: "Next: Omar Reyes" });
+    away.addEventListener("click", (event) => event.preventDefault());
+    await userEvent.click(within(canvas.getByRole("group", { name: "Feedback on Execution, Week 3" })).getByRole("button", { name: "FE2" }));
+    await userEvent.click(away);
+    await expect(ask).toHaveBeenCalledWith("Not everything on this page is saved yet. Leave anyway?");
+    answer();
+    await waitFor(() => expect(within(document.body).getByText("Maya Okafor, Execution, Week 3: accepted as FE2")).toBeVisible());
+    await userEvent.click(away);
+    await expect(ask).toHaveBeenCalledOnce();
+    ask.mockRestore();
   },
 };
 
@@ -307,6 +330,37 @@ export const StartsOver: Story = {
     await expect(box).toHaveValue(maya.write!.draft);
     await userEvent.click(await within(document.body).findByRole("button", { name: "Undo" }));
     await expect(box).toHaveValue("My own words.");
+  },
+};
+
+/** The level changes while they write. Undo after "Start over" still says so. */
+export const StartsOverAfterTheLevel: Story = {
+  tags: ["!design-system"],
+  render: function Render(args) {
+    const [moved, setMoved] = useState(false);
+    return (
+      <>
+        <button type="button" onClick={() => setMoved(true)}>
+          The level changes
+        </button>
+        <FellowView {...args} fellow={moved ? { ...args.fellow, write: { ...args.fellow.write!, level: "FE2" } } : args.fellow} />
+      </>
+    );
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const box = canvas.getByRole("textbox", { name: "After Sprint 1, Weeks 3 and 4" });
+    await userEvent.type(box, " Keep going.");
+    await userEvent.click(canvas.getByRole("button", { name: "The level changes" }));
+    await expect(await canvas.findByText(/is at FE2 now\. That changed after this note was started/)).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Start over" }));
+    await expect(canvas.queryByText(/is at FE2 now/)).toBeNull();
+    // Words that are new now know the new level, and the ones from before don't.
+    await userEvent.type(box, " New.");
+    await expect(canvas.queryByText(/is at FE2 now/)).toBeNull();
+    await userEvent.click(await within(document.body).findByRole("button", { name: "Undo" }));
+    await expect(box).toHaveValue(`${maya.write!.draft} Keep going.`);
+    await expect(canvas.getByText(/is at FE2 now\. That changed after this note was started/)).toBeVisible();
   },
 };
 

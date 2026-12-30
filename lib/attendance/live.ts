@@ -29,7 +29,7 @@ export type LiveSource = (on: (event: LiveEvent) => void) => () => void;
 type Named = Pick<ClassPerson, "userId" | "name">;
 /** Someone in the meeting who isn't a fellow of this class, like the TA. */
 export const NOT_A_FELLOW = "";
-type Seat = { seat: string; name: string; in: boolean; camera: boolean; /** In a breakout room. */ room: boolean; /** When they came or left, and when the camera changed. */ moved: string; turned: string };
+type Seat = { seat: string; name: string; in: boolean; camera: boolean; /** In a breakout room. */ room: boolean; /** When they came, and when they last came or left. */ came: string; moved: string; /** Until when the camera was on, if it was and isn't now. */ lit: string | null };
 /** One connection for as long as nothing about it changed. `to` is null while it goes on. */
 type Stretch = { seat: string; name: string; from: string; to: string | null; camera: boolean; room: boolean; /** They were there when the page came in, so maybe longer. */ before: boolean };
 export type FeedLine = { id: number; at: string; /** What the meeting calls them. */ name: string; what: "came" | "back" | "left" | "camera-on" | "camera-off" | "spoke"; /** They came in without a camera. */ dark: boolean };
@@ -50,13 +50,17 @@ export function fellowOf(live: Pick<Live, "picked">, people: readonly Named[], n
 }
 
 const latest = (times: string[]) => times.reduce((a, b) => (a > b ? a : b));
+const earliest = (times: string[]) => times.reduce((a, b) => (a < b ? a : b));
 export type Presence = { in: boolean; camera: boolean; room: boolean; /** When they left, or since when the camera is off. */ since: string };
 /** All the connections of one person together: they're in while one of them is, and the camera is on when any is. Null when they weren't there. */
 function together(seats: readonly Seat[]): Presence | null {
   if (seats.length === 0) return null;
   const there = seats.filter((seat) => seat.in);
   if (there.length === 0) return { in: false, camera: false, room: false, since: latest(seats.map(({ moved }) => moved)) };
-  return { in: true, camera: there.some(({ camera }) => camera), room: there.every(({ room }) => room), since: latest(seats.map(({ turned }) => turned)) };
+  // The camera is off since the last one went off, or since they came. Another connection without a camera changes nothing about that, whether it comes or goes.
+  const from = [...seats].sort((a, b) => (a.came < b.came ? 1 : -1)).reduce((start, one) => (one.came < start && (one.in || one.moved >= start) ? one.came : start), earliest(there.map(({ came }) => came)));
+  const since = latest([from, ...seats.flatMap(({ lit }) => lit ?? [])]);
+  return { in: true, camera: there.some(({ camera }) => camera), room: there.every(({ room }) => room), since };
 }
 export const presenceOf = (live: Live, people: readonly Named[], userId: string) => together(live.seats.filter(({ name }) => fellowOf(live, people, name) === userId));
 
@@ -83,8 +87,15 @@ function withSeat(live: Live, event: SeatEvent, people: readonly Named[]): Live 
     if (live.spoke.some((name) => who(name) === who(had!.name))) return live;
     return { ...live, spoke: [...live.spoke, had!.name], feed: line(had!.name, "spoke") };
   }
+  const went = (on: boolean) => (on ? null : had?.camera ? at : (had?.lit ?? null));
   const seat: Seat =
-    event.kind === "came" ? { seat: event.seat, name: event.name, in: true, camera: event.camera, room: false, moved: at, turned: at } : event.kind === "room" ? { ...had!, room: event.in } : event.kind === "left" ? { ...had!, in: false, camera: false, room: false, moved: at, turned: had!.camera ? at : had!.turned } : { ...had!, camera: event.on, turned: had!.camera === event.on ? had!.turned : at };
+    event.kind === "came"
+      ? { seat: event.seat, name: event.name, in: true, camera: event.camera, room: false, came: at, moved: at, lit: went(event.camera) }
+      : event.kind === "room"
+        ? { ...had!, room: event.in }
+        : event.kind === "left"
+          ? { ...had!, in: false, camera: false, room: false, moved: at, lit: went(false) }
+          : { ...had!, camera: event.on, lit: went(event.on) };
   const seats = had ? live.seats.map((one) => (one === had ? seat : one)) : [...live.seats, seat];
   const open = live.stretches.map((one) => (one.seat === event.seat && one.to === null ? { ...one, to: at } : one));
   const stretches = seat.in ? [...open, { seat: seat.seat, name: seat.name, from: at, to: null, camera: seat.camera, room: seat.room, before: event.kind === "came" && event.before === true }] : open;
@@ -153,7 +164,8 @@ export function meetingMarks(live: Live, sheet: Class): { now: Seen[]; later: Se
     const late = Date.parse(first.from) > start + rules.lateAfter * MINUTE && !first.before && !gaps.start;
     const inView = theirs.filter(({ room }) => !room);
     const seen = lengthOf(inView, start, at);
-    const share = seen >= ENOUGH.seen && gaps.watched === null ? Math.round((lengthOf(inView.filter(({ camera }) => camera), start, at) / seen) * 100) : null;
+    // Rounded down, so 74.7% is under 75%, and says 74%.
+    const share = seen >= ENOUGH.seen && gaps.watched === null ? Math.floor((lengthOf(inView.filter(({ camera }) => camera), start, at) * 100) / seen) : null;
     const said = { state: late ? ("LATE" as const) : ("HERE" as const), ...(share === null ? {} : { cameraShare: share, cameraOff: share < rules.cameraShare }), ...(live.spoke.some((name) => fellowOf(live, people, name) === userId) ? { tookPart: true as const } : {}) };
     const changes = fromMeeting(mark, said, { cameraFree, inPerson });
     if (Object.keys(changes).length === 0) continue;

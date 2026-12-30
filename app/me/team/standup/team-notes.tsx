@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { toast } from "@/components/ui/sonner";
 
 import { useAskBeforeLeaving } from "@/components/ctp/use-ask-before-leaving";
@@ -17,6 +17,8 @@ const savedOf = ({ you, own, note }: StandupPerson) => (you ? own : note);
 function stillTyped(draft: StandupDraft | undefined, person: StandupPerson): StandupDraft | null {
   const saved = savedOf(person);
   const newer = draft !== undefined && draft.seen !== (saved?.at ?? null);
+  // What's new on the page is what they saved here just before.
+  if (newer && draft.kept && sameText(draft.kept, textOf(saved))) return sameText(draft.text, draft.kept) ? null : { ...draft, seen: saved?.at ?? null, kept: undefined };
   return !draft || (newer && (draft.saved || sameText(draft.text, textOf(saved)))) ? null : draft;
 }
 
@@ -54,6 +56,9 @@ function Person({ person, locked, writes, draft, saving, onChange, onOpen, opene
   );
 }
 
+/** A note that was taken away, and when it was written. */
+type Gone = { member: string; text: StandupText; at: string };
+
 /** Everyone on the team, with boxes for whoever writes the notes, and one button that saves all of them. */
 export function TeamNotes({ team, week }: { team: TeamStandup; week: number }) {
   const router = useRouter();
@@ -72,6 +77,14 @@ export function TeamNotes({ team, week }: { team: TeamStandup; week: number }) {
     return draft && !draft.saved && !sameText(draft.text, textOf(saved)) ? [{ member: person.member, draft, newer: draft.seen !== (saved?.at ?? null) }] : [];
   });
   const ready = changed.filter(({ newer }) => !newer);
+  // One that's done with goes, so it isn't there again when a teammate changes the note later. Not one that Undo couldn't put back, while the page still has that note.
+  const over = people
+    .filter((person) => {
+      const draft = drafts[person.member];
+      return draft && stillTyped(draft, person) === null && (draft.gone === undefined || draft.gone !== savedOf(person)?.at);
+    })
+    .map(({ member }) => member);
+  if (over.length > 0) setDrafts(Object.fromEntries(Object.entries(drafts).filter(([member]) => !over.includes(member))));
   useAskBeforeLeaving(() => saving || changed.length > 0, "Your notes aren't saved yet, and leaving loses them. Leave anyway?");
 
   const put = (member: string, draft: StandupDraft | null) =>
@@ -80,12 +93,18 @@ export function TeamNotes({ team, week }: { team: TeamStandup; week: number }) {
       return draft ? { ...rest, [member]: draft } : rest;
     });
 
+  /** Undo is in a toast, so it can be pressed while something else is on its way. It waits then. */
+  const turn = useRef(Promise.resolve());
+  const inTurn = (work: () => Promise<void>) => {
+    turn.current = turn.current.then(work);
+  };
+
   async function save() {
     setSaving(true);
     setSaid("");
     let done = 0;
     let reach = true;
-    const gone: { member: string; text: StandupText }[] = [];
+    const gone: Gone[] = [];
     // One after the other, because each waits for the team's lock.
     for (const { member, draft } of ready) {
       const { problem, reached } = await send({ teamId: team.id, week, member, ...draft.text, seen: draft.seen, standIn });
@@ -93,26 +112,27 @@ export function TeamNotes({ team, week }: { team: TeamStandup; week: number }) {
       const before = people.find((person) => person.member === member);
       const old = before ? savedOf(before) : null;
       if (problem === null) done++;
-      if (problem === null && old && isEmptyStandup(draft.text)) gone.push({ member, text: textOf(old) });
+      if (problem === null && old && isEmptyStandup(draft.text)) gone.push({ member, text: textOf(old), at: old.at });
       put(member, problem === null ? { ...draft, problem: undefined, saved: true } : { ...draft, problem });
     }
     if (done > 0) setSaid(done === 1 ? "The note is saved." : `${done} notes are saved.`);
     setSaving(false);
-    if (gone.length > 0) toast.success(gone.length === 1 ? "The note is gone" : `${gone.length} notes are gone`, { action: { label: "Undo", onClick: () => void putBack(gone) } });
+    if (gone.length > 0) toast.success(gone.length === 1 ? "The note is gone" : `${gone.length} notes are gone`, { action: { label: "Undo", onClick: () => inTurn(() => putBack(gone)) } });
     if (reach) router.refresh();
   }
 
-  /** Puts back the words of notes that were taken away. What doesn't go back stays in its boxes, to save again. */
-  async function putBack(gone: { member: string; text: StandupText }[]) {
+  /** Puts back the words of notes that were taken away. What doesn't go back is in its boxes, to save again, unless they typed something else there since. */
+  async function putBack(gone: Gone[]) {
     setSaving(true);
     setSaid("");
     let failed = 0;
     let reach = true;
-    for (const { member, text } of gone) {
+    for (const { member, text, at } of gone) {
       const { problem, reached } = await send({ teamId: team.id, week, member, ...text, seen: null, standIn });
       reach &&= reached;
       if (problem !== null) failed++;
-      put(member, problem === null ? { text, seen: null, saved: true } : { text, seen: null, problem });
+      const back: StandupDraft = problem === null ? { text, seen: null, saved: true } : { text, seen: null, problem, gone: at };
+      setDrafts((now) => (now[member] && !now[member].saved ? now : { ...now, [member]: back }));
     }
     if (failed === 0) setSaid(gone.length === 1 ? "The note is back." : "The notes are back.");
     setSaving(false);
@@ -126,10 +146,11 @@ export function TeamNotes({ team, week }: { team: TeamStandup; week: number }) {
       data-unsaved={changed.length > 0 ? "" : undefined}
       onSubmit={(event) => {
         event.preventDefault();
-        void save();
+        inTurn(save);
       }}
     >
-      {locked && <p>This sprint is closed, so its notes can&apos;t change. CTP staff can open it again.</p>}
+      {locked && <p>This sprint is finished, so its notes can&apos;t change. CTP staff can open it again.</p>}
+      {locked && changed.length > 0 && <p role="alert" className="font-medium">What you typed isn&apos;t saved, and it can&apos;t be anymore. Copy it from here if you need it.</p>}
       {others && !locked && (
         <div className="grid gap-2">
           <p>
@@ -145,10 +166,15 @@ export function TeamNotes({ team, week }: { team: TeamStandup; week: number }) {
       )}
       <ul className="divide-y divide-border">
         {people.map((person) => (
-          <Person key={person.member} person={person} locked={locked} writes={writes} draft={stillTyped(drafts[person.member], person)} saving={saving} opened={opened} onOpen={() => setOpened(true)} onChange={(draft) => put(person.member, draft)} />
+          <Person key={person.member} person={person} locked={locked} writes={writes} draft={stillTyped(drafts[person.member], person)} saving={saving || locked} opened={opened} onOpen={() => setOpened(true)} onChange={(draft) => put(person.member, draft)} />
         ))}
       </ul>
-      {(!locked || changed.length > 0) && (
+      {locked && changed.length > 0 && (
+        <Button type="button" size="sm" variant="outline" className="w-fit" onClick={() => setDrafts({})}>
+          Drop what I typed
+        </Button>
+      )}
+      {!locked && (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <Button type="submit" disabled={ready.length === 0 || saving}>
             {saving ? "Saving…" : writes && others ? "Save all notes" : "Save your note"}
