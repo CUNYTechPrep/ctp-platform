@@ -115,7 +115,7 @@ function Entries({ entries, by, name, level }: { entries: EntrySemester["entries
 }
 
 /** A fellow's advancement page, for whoever decides about their level. It shows what they wrote and counts what came in, and scores nothing. */
-export function FellowView({ fellow, filters, by, profileId = null, parts = null, now }: { fellow: FellowToRead; filters: BadgeFilters; by: EntryOrder; /** Of a profile that the reader can open. */ profileId?: string | null; /** Their homework and AI help, each only for someone it's for. */ parts?: PrivateParts | null; now: Date }) {
+export function FellowView({ fellow, filters, by, profileId = null, parts = null, hidden = false, now }: { fellow: FellowToRead; filters: BadgeFilters; by: EntryOrder; /** Of a profile that the reader can open. */ profileId?: string | null; /** Their homework and AI help, each only for someone it's for. */ parts?: PrivateParts | null; /** Their instructor is looking, and their profile is private. */ hidden?: boolean; now: Date }) {
   const name = fellow.name.trim() || fellow.githubLogin || NO_NAME;
   const isFellow = fellow.roles.includes("FELLOW");
   const ladder = isFellow && fellow.tracks.some(usesLadder);
@@ -233,7 +233,7 @@ export function FellowView({ fellow, filters, by, profileId = null, parts = null
           {!parts?.homework && (
             <p className="flex items-start gap-1.5 text-sm text-muted-foreground">
               <Lock className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-              <span>Only TAs and instructors can open the homework itself.</span>
+              <span>{hidden ? <>Their profile is private, so their homework isn&apos;t on this page. It&apos;s in <Link href="/homework/review" className="text-link underline underline-offset-4">Who turned in what</Link>.</> : "Only TAs and instructors can open the homework itself."}</span>
             </p>
           )}
         </AdvancementCard>
