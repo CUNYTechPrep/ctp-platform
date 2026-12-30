@@ -287,6 +287,20 @@ it("gives nobody a mark once their account is being removed", async () => {
   await db.user.update({ where: { id: ids.Cy! }, data: { status: "ACTIVE" } });
 });
 
+it("confirms nothing for a TA whose account is being removed", async () => {
+  await markAll();
+  const { confirmed } = await db.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM users WHERE id = ${ids.Ta!} FOR UPDATE`;
+    const confirmed = change({ do: "confirm" });
+    await untilItWaits("ORDER BY id FOR SHARE");
+    await tx.user.update({ where: { id: ids.Ta! }, data: { status: "CLOSED" } });
+    return { confirmed };
+  });
+  expect(await confirmed).toMatchObject({ ok: false, status: 404 });
+  expect(await db.classSession.findUniqueOrThrow({ where: { id: classes["friday 3"]! }, select: { confirmedAt: true } })).toEqual({ confirmedAt: null });
+  await db.user.update({ where: { id: ids.Ta! }, data: { status: "ACTIVE" } });
+});
+
 it("keeps a class with marks when a new file leaves it out", async () => {
   await change({ do: "mark", userId: ids.Ana!, state: "HERE" });
   const file = (weeks: { week: number; inPerson?: boolean }[]) => ({ semester: `${COHORT}-spring`, sections: [{ name: "friday", slug: "friday", track: "web-dev" as const, classes: weeks.map((one) => ({ ...one, startsAt: day(one.week).toISOString() })), members: ["Ana", "Bo", "Cy", "Ta"].map((name) => ({ github: login(name), role: name === "Ta" ? ("TA" as const) : ("FELLOW" as const) })) }] });

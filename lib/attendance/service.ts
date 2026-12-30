@@ -129,10 +129,13 @@ export async function changeClass(db: Db, viewer: HomeworkViewer, id: string, ch
 async function save(tx: Tx, viewer: HomeworkViewer, row: ClassRow, change: ClassChange, now: Date) {
   const { section, week } = row;
   const confirmed = row.confirmedAt !== null;
-  // Removing an account locks the same row (lib/admin/remove-account.ts). So nobody gets a mark after their marks were deleted.
+  // Removing an account locks the same row (lib/admin/remove-account.ts). So nobody gets a mark after their marks were deleted, and nobody saves one with
+  // an account that's gone. Confirming can change every mark.
   const everyone = async () => (await fellowsIn(tx, section, viewer)).flatMap(({ userId }) => userId ?? []);
-  const about = change.do === "everyone-here" ? await everyone() : "userIds" in change ? change.userIds : "userId" in change ? [change.userId] : [];
-  if (about.length > 0) await tx.$queryRaw`SELECT id FROM users WHERE id = ANY(${about}) ORDER BY id FOR SHARE`;
+  const marked = async () => (await tx.attendanceMark.findMany({ where: { classSessionId: row.id }, select: { userId: true } })).map(({ userId }) => userId);
+  const about = change.do === "everyone-here" ? await everyone() : change.do === "confirm" ? await marked() : "userIds" in change ? change.userIds : "userId" in change ? [change.userId] : [];
+  const accounts = await tx.$queryRaw<{ id: string; status: string }[]>`SELECT id, status::text AS status FROM users WHERE id = ANY(${[...new Set([viewer.userId, ...about])]}) ORDER BY id FOR SHARE`;
+  if (!accounts.some(({ id, status }) => id === viewer.userId && status !== "CLOSED")) return no("There's no such class.", 404);
   const here = await everyone();
   const audit = (action: string, about: { userId: string } | null, more: Prisma.InputJsonObject = {}) =>
     writeAudit(tx, { actorId: viewer.userId, action, targetType: about ? "user" : "section", targetId: about?.userId ?? section.id, metadata: { sectionId: section.id, week, ...more } });
