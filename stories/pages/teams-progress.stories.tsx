@@ -102,7 +102,7 @@ export const YourTeam: Story = {
     await expect(canvas.getByText("3 of 4 done with Week 6 homework.")).toBeVisible();
     await expect(within(canvas.getByRole("list", { name: "Who's on Night Owls" })).getAllByRole("listitem").map(({ textContent }) => textContent)).toEqual(["ALAna LimaWeek 6 homework done", "BCBen ColeHas the role TPMSecurityWeek 6 homework not yet", "MOMaya Okafor (you)Week 6 homework done", "OHOmar HaddadHas the role PlatformWeek 6 homework done"]);
     await expect(canvas.getByText(/^Nobody is DevOps in Sprint 2 yet\./)).toBeVisible();
-    await expect(canvas.getByRole("link", { name: "Pick someone" })).toHaveAttribute("href", "/me/team/plan");
+    await expect(canvas.getByRole("link", { name: "Pick someone" })).toHaveAttribute("href", "/me/team/plan?sprint=2");
     await expect(canvas.getByText(/gets the Week 6 homework badge when everyone is done\. Someone might need a hand/)).toBeVisible();
     await expect(canvas.getByText("3 weeks in a row")).toBeVisible();
     // One picture for every week, with the week in words.

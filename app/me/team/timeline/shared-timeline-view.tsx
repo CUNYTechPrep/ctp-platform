@@ -17,7 +17,7 @@ export function SharedTimelineView({ frame, shared, span }: { frame: DashboardFr
       title={only ? `Timeline of ${only.name}` : "Timelines"}
       description={only?.about}
       back={{ href: "/me/team", text: "Your team" }}
-      who="The connected teams, and the TAs, instructors and staff of their tracks. It's about features, and never says who does one. What's in another team's private repo isn't here."
+      who="The connected teams, and the TAs, instructors and staff of their tracks. It's about features, and never says who does one. What's in another team's private repo isn't here, unless the teams share that repo."
     >
       <Choice label="Time" of={[{ href: PATH, text: "Now and next", here: span === "near" }, { href: `${PATH}?show=all`, text: "The whole semester", here: span === "all" }]} />
       {shared.map(({ team, name, about, timeline }, at) =>

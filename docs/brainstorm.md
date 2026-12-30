@@ -51,7 +51,7 @@ Staff see what it used at `/admin/tokens/homework`: in all totals, and by team a
 there goes by shared words. It's a baseline, and it's yours to beat.
 
 1. Read `examples/brainstorm/issues.json`. `same` and `waits` are the right answers, also between teams
-2. Write a method like `byWords` in `lib/brainstorm/score.ts`: it gets the issues, and gives back pairs
+2. Write a method like `byWords` in `lib/brainstorm/score.ts`: it gets the issues, and gives back pairs. Then add it to `METHODS` in `scripts/brainstorm/score.ts`
 3. Run `pnpm brainstorm:score`. It prints how many of its pairs are right (precision), how many right ones it found (recall), and the ones it missed
 
 Ideas:

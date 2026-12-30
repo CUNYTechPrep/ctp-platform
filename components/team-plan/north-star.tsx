@@ -45,7 +45,7 @@ function StarForm({ teamId, star, done }: { teamId: string; star: Star; done: ()
   return (
     <form aria-label="North Star" data-unsaved-sprint={changed ? "" : undefined} className="grid max-w-prose gap-2" onSubmit={(event) => void save(event)}>
       <Label htmlFor={id}>Your North Star</Label>
-      <Input id={id} autoFocus aria-describedby={`${id}-hint`} maxLength={MAX_NORTH_STAR} value={text} onChange={(event) => setText(event.target.value)} />
+      <Input id={id} autoFocus aria-describedby={`${id}-hint`} maxLength={MAX_NORTH_STAR} readOnly={busy} value={text} onChange={(event) => setText(event.target.value)} />
       <p id={`${id}-hint`} className="text-sm text-muted-foreground">One sentence: who does your project help, and what gets better for them? Up to {MAX_NORTH_STAR} characters.</p>
       {newer && <p role="alert" className="text-sm font-medium break-words">{star.text ? `Someone on your team changed it while you were typing. It says now: “${star.text}”` : "Someone on your team emptied it while you were typing."} Save to put yours in its place.</p>}
       <div className="flex flex-wrap gap-3">

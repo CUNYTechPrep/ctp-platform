@@ -46,7 +46,7 @@ export const pitchSchema = z
   .transform((pitch) => (pitch.solo ? { ...pitch, lookingFor: "" } : pitch));
 export type PitchInput = z.output<typeof pitchSchema>;
 
-/** The server checks the picks against the list (voteProblem). */
+/** `first` comes after their own pitch, when they have one. The server checks what's needed then (voteProblem). */
 export const voteSchema = z.strictObject({
   first: pick,
   second: pick.nullable(),
@@ -57,25 +57,26 @@ export const voteSchema = z.strictObject({
 });
 export type VoteInput = z.output<typeof voteSchema>;
 
-/** What someone wants, the best one first. Whoever pitched has no vote, so theirs is the only one. */
-export const ranked = (own: Picked | null, vote: { first: Picked | null; second: Picked | null } | null): (Picked | null)[] => (own ? [own, null] : [vote?.first ?? null, vote?.second ?? null]);
+/** What someone wants, the best one first. Their own pitch comes before anything they voted for. */
+export const ranked = (own: Picked | null, vote: { first: Picked | null; second: Picked | null } | null): (Picked | null)[] => (own ? [own, vote?.first ?? null] : [vote?.first ?? null, vote?.second ?? null]);
 
 /** Whether to ask about teammates and what to work on. Not when interview prep is what they want most. */
-export const asksForProject = (first: Picked | null) => first !== PREP.key;
+export const asksForProject = (first: Picked | null, hasPitch: boolean) => hasPitch || first !== PREP.key;
 /** Interview prep and class credit don't go together, because credit needs a project. */
 export const creditNeedsProject = (picks: readonly (Picked | null)[], credit: Credit | null) => credit === "YES" && picks.includes(PREP.key);
 
 /** Whether something in a saved vote isn't on the list anymore, so they have to pick again. */
-export function pickIsGone({ first, second }: { first: Picked | null; second: Picked | null }, list: readonly Picked[]): boolean {
+export function pickIsGone({ first, second }: { first: Picked | null; second: Picked | null }, list: readonly Picked[], hasPitch: boolean): boolean {
   const off = (key: Picked | null) => key === null || !list.includes(key);
-  return off(first) || (second !== null && list.length > 1 && off(second));
+  return off(first) || (!hasPitch && second !== null && list.length > 1 && off(second));
 }
 
 export type Field = "first" | "second" | "reason" | "work";
-/** What's wrong with a vote for someone who can pick from `list`. Null when it's fine. */
-export function voteProblem({ first, second, reason, work }: { first: Picked; second: Picked | null; reason: string; work: readonly Work[] }, list: readonly Picked[]): { field: Field; message: string } | null {
-  const noWork = asksForProject(first) && work.length === 0 ? ({ field: "work", message: "Pick at least one." } as const) : null;
+/** What's wrong with a vote for someone who can pick from `list`, which doesn't have their own pitch. Null when it's fine. */
+export function voteProblem({ first, second, reason, work }: { first: Picked; second: Picked | null; reason: string; work: readonly Work[] }, list: readonly Picked[], hasPitch: boolean): { field: Field; message: string } | null {
+  const noWork = asksForProject(first, hasPitch) && work.length === 0 ? ({ field: "work", message: "Pick at least one." } as const) : null;
   if (!list.includes(first)) return { field: "first", message: "That one isn't on the list anymore. Pick another." };
+  if (hasPitch) return second === null ? noWork : { field: "second", message: "Your pitch is your first choice, so there's only one more to pick." };
   if (second === null && list.length > 1) return { field: "second", message: "Pick a second choice too." };
   if (second === first) return { field: "second", message: "Pick two different ones." };
   if (second !== null && !list.includes(second)) return { field: "second", message: "That one isn't on the list anymore. Pick another." };
@@ -115,7 +116,7 @@ export function startWith(body: string): string {
 export type PitchToRead = PitchInput & { id: string; by: string };
 export type Line = { id: string; title: string; about: string };
 
-/** All that a fellow sees. Nothing in it says how others voted. Never both `own` and `vote`: each person does one of the two. */
+/** All that a fellow sees. Nothing in it says how others voted. */
 export type PitchPage = {
   /** ISO dates. `open` is as of when the server answered. */
   pitches: { until: string | null; open: boolean };
