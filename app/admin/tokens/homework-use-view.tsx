@@ -28,7 +28,7 @@ export function HomeworkUseView({ tokens: { all, days, features, items, brainsto
             <Tile label="Read from cache" value={cachedShare(all) ?? "Not reported"} more={all.tokensCached === null ? undefined : `${number(all.tokensCached)} of the ${number(all.cachedOf)} tokens in that came with a count`} />
             <Tile label="Requests" value={number(all.requests)} />
             <Tile label="Tokens a request" value={number(total(all) / all.requests)} />
-            <Tile label="People" value={all.people === 0 ? "Not counted" : number(all.people)} more={all.people > 0 ? `${number(byPeople({ all, features }) / all.people)} tokens each${brainstorms.length > 0 ? ", without Brainstorm" : ""}` : undefined} />
+            <Tile label="People" value={all.people === 0 ? "Not counted" : number(all.people)} more={all.people > 0 ? `${number(byPeople({ all, features }) / all.people)} tokens each${features.some(({ feature }) => feature === "BRAINSTORM") ? ", without Brainstorm" : ""}` : undefined} />
           </dl>
           <Section title="Each day" body="Tokens in and out together, by the day in New York.">
             <StackedDays parts={KINDS} days={days.map(({ day, features }) => ({ day, values: features }))} table={<DaysTable days={days} />} />

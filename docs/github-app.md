@@ -20,7 +20,7 @@ Partner teams still earn homework badges, and staff decide about their role badg
 
 | Table | Has |
 | --- | --- |
-| `github_repos` | GitHub's number for the repo, its name, whether it's private, and the installation. An old event that's sent again never makes a private repo count as public |
+| `github_repos` | GitHub's number for the repo, its name, whether it's private, GitHub's time for that, and the installation. The newest event decides, private wins a tie, and an event without a time can only make it private |
 | `github_milestones` | The week in the title, and how many issues GitHub says it has |
 | `github_issues` | Issues and pull requests: title, labels, milestone, who's assigned, when it was closed. For a pull request also who opened it and when, whether it's a draft, which one it reverts, and which issues of the same repo it says it closes |
 | `github_blocks` | That one issue waits for another ("Blocked by"), also across two repos that both have the app. Only their numbers |

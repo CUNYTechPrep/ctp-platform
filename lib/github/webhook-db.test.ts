@@ -290,6 +290,50 @@ it("doesn't open a private repo for an old event from when it was public, and do
   expect(await isPrivate()).toBe(false);
 });
 
+it("ends up private when a public event and the first private one come at once", async () => {
+  const issueOf = (isPrivate: boolean, number: number) => send("issues", { ...about({ ...REPO, private: isPrivate, updated_at: "2094-03-09T10:00:00Z" } as typeof REPO), action: "edited", issue: { number, title: "Search", milestone: null, closed_at: null, updated_at: "2094-03-09T10:00:00Z" } });
+  const where = { id: String(REPO.id) };
+  for (let again = 0; again < 5; again++) {
+    // The repo is new, and then it's known already.
+    await Promise.all([issueOf(false, 1), issueOf(true, 2)]);
+    expect(await db.gitHubRepo.findUnique({ where, select: { private: true } })).toEqual({ private: true });
+    await db.gitHubRepo.updateMany({ where, data: { private: false, privateAsOf: new Date("2094-03-08T10:00:00Z") } });
+    await Promise.all([issueOf(true, 2), issueOf(false, 1)]);
+    expect(await db.gitHubRepo.findUnique({ where, select: { private: true } })).toEqual({ private: true });
+    await db.gitHubRepo.deleteMany({ where });
+  }
+});
+
+it("stays private for an old public build, also when only a comment, a review or a build came since", async () => {
+  const repo = (isPrivate: boolean, hour?: number) => about({ ...REPO, default_branch: "main", private: isPrivate, ...(hour && { updated_at: `2094-03-09T${hour}:00:00Z` }) } as typeof REPO);
+  const build = (isPrivate: boolean, id: number, hour?: number) => send("workflow_run", { ...repo(isPrivate, hour), action: "completed", workflow_run: { id, workflow_id: 1, run_attempt: 1, name: "CI", path: ".github/workflows/ci.yml", event: "push", head_branch: "main", head_sha: "a1", conclusion: "success", updated_at: "2094-03-09T10:00:00Z" } });
+  const since = {
+    comment: () => send("issue_comment", { ...repo(true, 12), action: "created", issue: { number: 20, user: { id: ANA }, pull_request: {} }, comment: { id: REPO.id + 1, user: { id: BO, type: "User" }, created_at: "2094-03-09T12:00:00Z" } }),
+    review: () => send("pull_request_review", { ...repo(true, 12), action: "submitted", review: { id: REPO.id + 2, state: "approved", user: { id: BO }, submitted_at: "2094-03-09T12:00:00Z" }, pull_request: { number: 20, user: { id: ANA } } }),
+    build: () => build(true, 2, 12),
+    "build without a time": () => build(true, 3),
+  };
+  const where = { id: String(REPO.id) };
+  const isPrivate = async () => (await db.gitHubRepo.findUniqueOrThrow({ where, select: { private: true } })).private;
+  for (const [what, come] of Object.entries(since)) {
+    await build(false, 1, 10);
+    expect(await isPrivate(), what).toBe(false);
+    await come();
+    expect(await isPrivate(), what).toBe(true);
+    await build(false, 1, 10);
+    expect(await isPrivate(), what).toBe(true);
+    await db.gitHubRepo.deleteMany({ where });
+  }
+});
+
+it("doesn't count a repo as public before an event says so with a time", async () => {
+  await send("installation", { action: "created", installation: { id: APP }, repositories: [{ ...REPO, private: false }] });
+  const kept = () => db.gitHubRepo.findUnique({ where: { id: String(REPO.id) }, select: { private: true, privateAsOf: true } });
+  expect(await kept()).toEqual({ private: null, privateAsOf: null });
+  await send("installation", { action: "created", installation: { id: APP }, repositories: [{ ...REPO, private: true }] });
+  expect((await kept())!.private).toBe(true);
+});
+
 it("keeps that one issue waits for another, also in another team's repo, until that ends", async () => {
   const other = { id: REPO.id + 1, full_name: `Larks-${RUN}/meter` };
   const link = (action: string, by = other.id) => send("issue_dependencies", { ...about(), action, blocked_issue: { number: 1 }, blocking_issue: { number: 2 }, blocking_issue_repo: { id: by } });
