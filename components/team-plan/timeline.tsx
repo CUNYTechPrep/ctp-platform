@@ -22,7 +22,12 @@ type Placed = Bar<TimelineFeature & { clash: boolean; tight: boolean }> & { top:
 /** From the feature that's waited for, near its end, to the edge of the one that waits. `at` keeps arrows from lying on each other. */
 function arrowOf(by: Placed, blocked: Placed, at: number) {
   const down = blocked.top > by.top;
-  const inside = ({ left, width }: Placed, x: number) => Math.max(left + Math.min(1, width / 2), Math.min(x, left + width - Math.min(1, width / 2)));
+  // Only the end of a tight one is drawn as a box.
+  const box = ({ tight, left, width }: Placed) => (tight && width > 3 ? { left: left + width - 3, width: 3 } : { left, width });
+  const inside = (one: Placed, x: number) => {
+    const { left, width } = box(one);
+    return Math.max(left + Math.min(1, width / 2), Math.min(x, left + width - Math.min(1, width / 2)));
+  };
   const end = by.left + by.width - 1 - (at % 4) * 1.4;
   // Next to each other in one row, so it goes along under both.
   if (blocked.top === by.top) return { x1: inside(by, blocked.left > by.left ? end : by.left + 1), y1: by.top + HEIGHT, x2: inside(blocked, blocked.left > by.left ? blocked.left + 1 : blocked.left + blocked.width - 1), y2: blocked.top + HEIGHT, down: true, under: true };

@@ -65,6 +65,8 @@ describe("the plan of a sprint", () => {
   it("is about this sprint, and counts what's late from before", () => {
     expect(says([{ blocked: feature("Badges", day(29)), by: on("List", day(29)) }], "Owls")).toEqual([]);
     expect(says([{ blocked: feature("Badges", day(8)), by: on("List", new Date("2026-12-18T20:00:00Z"), "Larks", "late") }], "Larks")).toEqual(["Owls can't start Badges until you finish List. That's late: it was due Dec 18."]);
+    // The other section's class is earlier on the same day.
+    expect(says([{ blocked: feature("Badges", new Date(day(15).getTime() + 5 * 60 * 60 * 1000)), by: on("List", null) }], "Larks")).toHaveLength(1);
     // The other team can still do its part earlier.
     expect(says([{ blocked: feature("Badges", day(8)), by: on("List", day(22)) }], "Larks")).toHaveLength(1);
   });
