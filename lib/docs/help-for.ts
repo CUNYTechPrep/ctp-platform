@@ -19,7 +19,6 @@ export const HELP_FOR = {
   "confirming a class": "marking-attendance#marking-a-class",
   "publishing homework": "publishing-homework#when-it-goes-out",
   "opening a quiz": "publishing-homework#quizzes",
-  "drafting teams": "placing-teams#drafting-teams",
   "putting people on teams": "placing-teams#adding-one-person-at-a-time",
   "reviewing a promotion": "giving-badges#whos-ready-to-review",
   "what counts for a level": "giving-badges#saying-what-counts",
