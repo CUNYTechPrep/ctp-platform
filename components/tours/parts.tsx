@@ -2,7 +2,7 @@
 
 import { CircleCheck } from "lucide-react";
 import Link from "next/link";
-import { useId, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
 import type { Choice, StepId, TourPage } from "@/lib/tours/steps";
@@ -32,10 +32,17 @@ export const Wrong = ({ children }: { children: string | null }) =>
 /** One stop. Its check is there once everything in it is done. */
 export function Stop({ title, done, children }: { title: string; done: boolean; children: ReactNode }) {
   const id = useId();
+  const heading = useRef<HTMLHeadingElement>(null);
+  const before = useRef(done);
+  // The button that finished it is gone, so the keyboard goes to the title, which says that it's done.
+  useEffect(() => {
+    if (done && !before.current && document.activeElement === document.body) heading.current?.focus();
+    before.current = done;
+  }, [done]);
   return (
     <li>
       <section aria-labelledby={id} className="grid gap-4 border-t border-border pt-6">
-        <h2 id={id} className="flex items-center gap-2 font-heading text-xl font-semibold">
+        <h2 ref={heading} id={id} tabIndex={-1} className="flex scroll-mt-20 items-center gap-2 font-heading text-xl font-semibold">
           {title}
           {done && (
             <>
