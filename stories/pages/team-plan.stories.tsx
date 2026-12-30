@@ -169,6 +169,7 @@ export const Planning: Story = {
     await expect(canvas.getByText(/Is it still true\?/)).toBeVisible();
     await expect(canvas.getAllByRole("combobox")).toHaveLength(4);
     await expect(within(canvas.getByRole("list", { name: "Milestones" })).getByText("Week 5: 2 features, 3 points")).toBeVisible();
+    await expect(canvas.getByText(/^A small feature is 1 point/)).toBeVisible();
     await expect(canvas.getByText(/1 without a week/)).toBeVisible();
     await expect(canvas.queryByText(/On pace to finish/)).toBeNull();
     await userEvent.type(canvas.getByRole("textbox", { name: "Waiting on another team" }), "The buildings");

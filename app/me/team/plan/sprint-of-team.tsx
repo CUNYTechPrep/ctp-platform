@@ -9,7 +9,7 @@ import { LineStop, RouteLine } from "@/components/ctp/route-line";
 import { OpensNext } from "@/components/standup/opens-next";
 import { StandupToRead } from "@/components/standup/standup-to-read";
 import { TeamLabels } from "@/components/team-badges/team-labels";
-import { Burndown } from "@/components/team-plan/burndown";
+import { Burndown, SizeKey } from "@/components/team-plan/burndown";
 import { PickRole } from "@/components/team-plan/pick-role";
 import { Row, Rows } from "@/components/team-plan/plan-parts";
 import { PlanNudge, PlanWarnings, SplitLarge } from "@/components/team-plan/plan-warnings";
@@ -110,6 +110,7 @@ function Milestones({ work: { url, weeks, also } }: { work: SprintWork }) {
           </li>
         ))}
       </Rows>
+      <SizeKey />
       {before + without > 0 && <p>Also on GitHub: {[before > 0 && `${some(before, "feature")} still open from an earlier week`, without > 0 && `${without} without a week`].filter(Boolean).join(", and ")}. <AppLink href={`${url}/milestones`} className={LINK}>Give each one a week</AppLink></p>}
     </Part>
   );
