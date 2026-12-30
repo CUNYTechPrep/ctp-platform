@@ -165,8 +165,20 @@ describe("a team", () => {
     expect(await team({ id: teamId, repoUrl: "https://github.com/example-owls/map" })).toEqual({ ok: true });
     expect(await team({ id: teamId, project: "Another map" })).toEqual({ ok: true });
     expect(await repo()).toBe("https://github.com/example-owls/map");
+    // A closed sprint has numbers from the repo. They stay with the same one, in another way to write it, and go with the repo.
+    const where = { teamId_sprint: { teamId, sprint: 1 } };
+    const numbers = { featuresAll: 3, featuresDone: 2, featuresLeft: [7] };
+    const closed = () => db.teamSprint.findUnique({ where, select: { goal: true, featuresAll: true, featuresDone: true, featuresLeft: true } });
+    await db.teamSprint.create({ data: { teamId, sprint: 1, goal: "A map", closedAt: now, ...numbers } });
+    expect(await team({ id: teamId, repoUrl: "https://github.com/Example-Owls/map.git" })).toEqual({ ok: true });
+    expect(await closed()).toEqual({ goal: "A map", ...numbers });
+    const nothing = { goal: "A map", featuresAll: null, featuresDone: null, featuresLeft: [] };
+    expect(await team({ id: teamId, repoUrl: "https://github.com/example-owls/atlas" })).toEqual({ ok: true });
+    expect(await closed()).toEqual(nothing);
+    await db.teamSprint.update({ where, data: numbers });
     expect(await team({ id: teamId, repoUrl: "" })).toEqual({ ok: true });
     expect(await repo()).toBeNull();
+    expect(await closed()).toEqual(nothing);
   });
 
   it("remembers who was on it, also when they come back", async () => {
@@ -427,6 +439,16 @@ describe("an EPL partner", () => {
     await team({ id: teamId, noProject: true });
     expect(await has()).toBe(false);
     expect((await db.auditLog.findMany({ where: { action: "team.changed", targetId: teamId }, orderBy: { createdAt: "asc" }, take: 1 })).map(({ metadata }) => metadata)).toMatchObject([{ from: { brainstorm: null }, to: { brainstorm: "has Brainstorm" } }]);
+  });
+
+  it("ends what the platform kept from GitHub about the team's repo, as soon as staff save it", async () => {
+    const name = `made-up-${RUN}/map`;
+    const kept = () => db.gitHubRepo.count({ where: { fullName: name } });
+    await db.gitHubRepo.create({ data: { id: `teams-${RUN}`, installationId: "1", fullName: name } });
+    expect(await team({ id: teamId, repoUrl: `https://github.com/${name.toUpperCase()}` })).toEqual({ ok: true });
+    expect(await kept()).toBe(1);
+    expect(await follow("tomas")).toEqual({ ok: true });
+    expect(await kept()).toBe(0);
   });
 
   it("stays linked when a change says nothing about partners, and goes when it's taken off", async () => {

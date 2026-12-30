@@ -13,6 +13,7 @@ import { POST } from "@/app/api/github/webhook/route";
 import { createNodeClient } from "../db-node";
 import { twoSemesters, withTracks } from "../dev-data/test-cohort";
 import { loadOwnTeams } from "../team-badges/service";
+import { forgetRepos } from "./store";
 
 const url = process.env.DATABASE_URL;
 if (!url) throw new Error("DATABASE_URL is required for this test (see .env)");
@@ -92,8 +93,11 @@ it("keeps nothing of a repo that isn't on a team, and says nothing about it", as
   expect([answer.status, await answer.json()]).toEqual([200, { ok: true }]);
   await send("installation", { action: "created", installation: { id: APP }, repositories: [REPO, other] });
   expect((await db.gitHubRepo.findMany({ where: { installationId: String(APP) } })).map(({ fullName }) => fullName)).toEqual([NAME.toLowerCase()]);
-  // Staff take the repo off the team, and the next event clears it.
   await issue(1);
+  // An old event sent again, with the name from before the repo was renamed.
+  await send("installation", { action: "created", installation: { id: APP }, repositories: [{ ...REPO, full_name: `${NAME}-before` }] });
+  expect(await db.gitHubIssue.count({ where: { repoId: String(REPO.id) } })).toBe(1);
+  // Staff take the repo off the team, and the next event clears it.
   await db.team.update({ where: { id: teamId }, data: { repoUrl: null } });
   await issue(1);
   expect(await db.gitHubIssue.count({ where: { repoId: String(REPO.id) } })).toBe(0);
@@ -130,6 +134,26 @@ it("forgets a repo when the app leaves it, and the badges stay", async () => {
   await send("installation_repositories", { action: "removed", installation: { id: APP }, repositories_added: [], repositories_removed: [REPO] });
   expect(await db.gitHubRepo.count({ where: { id: String(REPO.id) } })).toBe(0);
   expect(await team()).toMatchObject({ milestone: null, badges: [{ badge: "MILESTONE", week: 5 }] });
+});
+
+it("forgets what a closed sprint said about the features, when the app leaves the repo or its team gets an EPL partner", async () => {
+  const where = { teamId_sprint: { teamId, sprint: 1 } };
+  const data = { closedAt: now, featuresAll: 3, featuresDone: 2, featuresLeft: [7], goal: "Finish the map" };
+  await db.teamSprint.create({ data: { teamId, sprint: 1, ...data } });
+  const said = () => db.teamSprint.findUniqueOrThrow({ where, select: { closedAt: true, goal: true, featuresAll: true, featuresDone: true, featuresLeft: true } });
+  const nothing = { closedAt: now, goal: "Finish the map", featuresAll: null, featuresDone: null, featuresLeft: [] };
+  await issue(1);
+  expect(await said()).toMatchObject(data);
+  await send("installation_repositories", { action: "removed", installation: { id: APP }, repositories_added: [], repositories_removed: [REPO] });
+  expect(await said()).toEqual(nothing);
+  await db.teamSprint.update({ where, data });
+  // While it's still theirs and nobody's partner has it, nothing goes.
+  await db.$transaction((tx) => forgetRepos(tx, [`https://github.com/${NAME}`]));
+  expect(await said()).toMatchObject(data);
+  ids.Tess ??= (await db.user.create({ data: { name: "Tess", email: `Tess-${RUN}@ctp-test.example`, emailVerified: true, role: "EPL_PARTNER", partnerCohorts: { create: { cohortId } } } })).id;
+  await db.teamPartner.create({ data: { teamId, userId: ids.Tess, cohortId } });
+  await db.$transaction((tx) => forgetRepos(tx, [`https://github.com/${NAME}`]));
+  expect(await said()).toEqual(nothing);
 });
 
 it("gives the badge when every planned feature is done", async () => {
