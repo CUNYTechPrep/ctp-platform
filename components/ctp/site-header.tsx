@@ -42,7 +42,7 @@ export function SiteHeader({ userMenu, menu = null, showDevHelp = false }: { use
                 <SheetTitle>Menu</SheetTitle>
                 <SheetDescription>All your pages</SheetDescription>
               </SheetHeader>
-              <nav aria-label="All pages" className="px-4 pb-4">
+              <nav aria-label="All pages" className="-mx-3 pt-4 pb-4">
                 <MenuLinks menu={menu} extra={top} wrap={(link) => <SheetClose asChild>{link}</SheetClose>} />
               </nav>
             </SheetContent>
