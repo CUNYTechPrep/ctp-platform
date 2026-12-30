@@ -51,7 +51,7 @@ function Piece({ kind, title, href, link, state, first, claims, onUse }: { kind:
       <div className="flex min-w-0 flex-wrap items-start justify-between gap-2">
         <div className="min-w-0 flex-1 basis-40">
           <div className="text-sm text-muted-foreground">{kind}</div>
-          <p className="font-medium break-words">{!href ? title : href.startsWith("/") ? <AppLink href={href} className={LINK}>{title}</AppLink> : <a href={href} target="_blank" rel="noopener noreferrer" className={LINK}>{title} <ExternalLink className="inline size-3.5" aria-hidden="true" /></a>}</p>
+          <p className="font-medium break-words">{!href ? title : href.startsWith("/") ? <AppLink href={href} className={LINK}>{title}</AppLink> : <a href={href} target="_blank" rel="noopener noreferrer" className={LINK}>{title} <ExternalLink className="inline size-3.5" aria-hidden="true" /><span className="sr-only">(opens in a new tab)</span></a>}</p>
         </div>
         {link ? (
           <Button type="button" size="sm" variant="outline" aria-expanded={open} aria-label={`Use ${title}`} onClick={() => setOpen(!open)}>

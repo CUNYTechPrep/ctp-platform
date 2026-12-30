@@ -5,7 +5,7 @@ import type { RoleBadgeKind } from "../badges/badges";
 import { waitingOn } from "../team-plan/rules";
 import type { Build, Pull, RoleRepo } from "./role-checks";
 
-export type HelperRepo = Omit<RoleRepo, "builds" | "pulls"> & { builds: (Build & { id: string })[]; pulls: (Pull & { title: string; draft: boolean })[] };
+export type HelperRepo = Omit<RoleRepo, "builds" | "pulls"> & { builds: (Build & { id: string; /** Of the workflow. `workflow` is only its number. */ name: string | null })[]; pulls: (Pull & { title: string; draft: boolean })[] };
 type Link = { number: number; title: string; url: string };
 export type OpenPull = Link & { waits: string; /** Null in a repo of the team's own. */ own: boolean | null };
 export type RedTime = { workflow: string; url: string; from: Date; /** Null while it's still red. */ fixed: Date | null; /** Came from a pull request of the team's. Null in a repo of the team's own. */ own: boolean | null };
@@ -17,18 +17,19 @@ export type RoleHelper =
 
 const byTime = (a: { endedAt: Date }, b: { endedAt: Date }) => a.endedAt.getTime() - b.endedAt.getTime();
 const LATEST = 5;
+const nameOf = ({ name }: { name: string | null }) => name ?? "A workflow without a name";
 
 /** Each time a workflow went red on main, until its next green run. */
 export function redTimes({ builds, shared, ownCommits, url }: Pick<HelperRepo, "builds" | "shared" | "ownCommits" | "url">, now: Date): RedTime[] {
   const times: RedTime[] = [];
   const red = new Map<string, RedTime>();
-  for (const { id, workflow, passed, sha, endedAt } of builds.filter((build) => build.endedAt <= now).sort(byTime)) {
+  for (const { id, workflow, name, passed, sha, endedAt } of builds.filter((build) => build.endedAt <= now).sort(byTime)) {
     const before = red.get(workflow);
     if (passed && before) {
       before.fixed = endedAt;
       red.delete(workflow);
     } else if (!passed && !before) {
-      const time: RedTime = { workflow, url: `${url}/actions/runs/${id}`, from: endedAt, fixed: null, own: shared ? ownCommits.has(sha) : null };
+      const time: RedTime = { workflow: nameOf({ name }), url: `${url}/actions/runs/${id}`, from: endedAt, fixed: null, own: shared ? ownCommits.has(sha) : null };
       times.push(time);
       red.set(workflow, time);
     }
@@ -70,6 +71,6 @@ export function roleHelper(role: RoleBadgeKind, repo: HelperRepo, from: Date, no
     role, url, since: from,
     main: builds.length === 0 ? "unknown" : red.some(({ fixed }) => fixed === null) ? "red" : "green",
     red: red.filter(({ from: at, fixed }) => at > from || fixed === null || fixed > from).sort((a, b) => b.from.getTime() - a.from.getTime()),
-    latest: builds.slice(0, LATEST).map(({ id, workflow, passed, endedAt }) => ({ workflow, passed, at: endedAt, url: `${url}/actions/runs/${id}` })),
+    latest: builds.slice(0, LATEST).map(({ id, name, passed, endedAt }) => ({ workflow: nameOf({ name }), passed, at: endedAt, url: `${url}/actions/runs/${id}` })),
   };
 }

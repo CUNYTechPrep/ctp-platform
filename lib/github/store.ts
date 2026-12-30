@@ -114,7 +114,9 @@ export async function keepEvent(db: Db, event: GitHubEvent): Promise<void> {
   if (event.of === "app") {
     const { added, removed } = event;
     await db.gitHubRepo.deleteMany({ where: { installationId, ...(removed !== "all" && { id: { in: removed.map(({ id }) => id) } }) } });
-    for (const repo of await onATeam(db, added)) await keepRepo(db, repo, installationId);
+    const kept = await onATeam(db, added);
+    await db.gitHubRepo.deleteMany({ where: { id: { in: added.filter((repo) => !kept.includes(repo)).map(({ id }) => id) } } });
+    for (const repo of kept) await keepRepo(db, repo, installationId);
     return;
   }
   const { repo, change } = event;

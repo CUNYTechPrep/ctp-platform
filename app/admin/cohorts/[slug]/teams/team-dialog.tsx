@@ -20,14 +20,18 @@ const NO_SECTION = "none";
 type Values = { name: string; track: TrackName | ""; sectionId: string; noProject: boolean; project: string; projectUrl: string; repoUrl: string; repoLabels: string; plansHere: boolean; partners: string[] };
 const valuesOf = (team: TeamRow | null, mine: TrackName[]): Values => ({ plansHere: team?.plansHere ?? true, name: team?.name ?? "", track: team?.track ?? (mine.length === 1 ? mine[0]! : ""), sectionId: team?.section?.id ?? NO_SECTION, noProject: team?.noProject ?? false, project: team?.project ?? "", projectUrl: team?.projectUrl ?? "", repoUrl: team?.repoUrl ?? "", repoLabels: team?.repoLabels.join(", ") ?? "", partners: team?.partners.map(({ id }) => id) ?? [] });
 
+const repoIn = (address: string) => address.trim().replace(/(\.git)?\/?$/i, "").toLowerCase();
+
 /** Adds a team, or with one changes it. */
-export function TeamDialog({ page: { cohort, term, sections, mine, partners }, team }: { page: TeamsPage; team: TeamRow | null }) {
+export function TeamDialog({ page: { cohort, term, sections, mine, partners, teams }, team }: { page: TeamsPage; team: TeamRow | null }) {
   const router = useRouter();
   const id = useId();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [values, setValues] = useState(() => valuesOf(team, mine));
   const [problems, setProblems] = useState<Partial<Record<string, string>>>({});
+  const repo = repoIn(values.repoUrl);
+  const isShared = repo !== "" && (values.repoLabels.trim() !== "" || teams.some((one) => one.id !== team?.id && one.repoUrl !== null && repoIn(one.repoUrl) === repo));
   const set = (change: Partial<Values>) => setValues((now) => ({ ...now, ...change }));
 
   /** A partner has its own ways, so the first one turns planning here off. Whoever saves sees it, and can turn it on again. */
@@ -130,6 +134,13 @@ export function TeamDialog({ page: { cohort, term, sections, mine, partners }, t
                   </div>
                 ))}
                 <p id={`${id}-sees`} className="text-sm text-muted-foreground">{partners.length === 0 ? "No EPL partner works with this cohort. Someone who manages cohorts adds them on the cohort's page." : `They see ${PARTNER_SEES}, until the cohort is over. No homework, AI use, emails or private profiles. It doesn't change who owns a key or a backend. The platform keeps nothing from GitHub about a partner's repo, so what it has from this team's repo is deleted.`}</p>
+                <div role="status">
+                  {isShared && values.partners.length > 0 && (
+                    <p className="rounded-lg bg-muted p-3 text-sm">
+                      Other teams share this repo. With an EPL partner on this team, the platform keeps nothing from GitHub about it, for every team that shares it. What&apos;s there now goes too, like their plans and what counts for role badges.
+                    </p>
+                  )}
+                </div>
                 {problems.partners && <p className="text-sm text-destructive">{problems.partners}</p>}
               </fieldset>
               <div className="grid gap-2">

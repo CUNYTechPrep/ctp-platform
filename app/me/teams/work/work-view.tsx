@@ -15,9 +15,9 @@ import { Choice } from "../choice";
 const PATH = "/me/teams/work";
 const address = (place: BoardPlace, section: string | null, week: number | null) => `${PATH}?${new URLSearchParams({ board: place.id, ...(section && { section }), ...(week !== null && { week: String(week) }) })}`;
 
-function planInWords(week: number, { plan, noProject }: WorkTeam): string {
+function planInWords(week: number, { plan, noProject, hasRepo }: WorkTeam): string {
   if (noProject) return "This team has no project, so there's only homework here.";
-  if (!plan) return "Its repo doesn't have CTP's GitHub app, so there's only homework here.";
+  if (!plan) return `${hasRepo ? "Its repo doesn't have CTP's GitHub app" : "It doesn't have a repo on the platform yet"}, so there's only homework here.`;
   if (plan.all === 0) return `Week ${week}: nothing planned.`;
   return plan.finished ? `Week ${week}: complete, ${plan.all} ${plan.all === 1 ? "feature" : "features"}.` : `Week ${week}: ${plan.done} of ${plan.all} ${plan.all === 1 ? "feature" : "features"} done.`;
 }
