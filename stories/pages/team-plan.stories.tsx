@@ -75,7 +75,7 @@ export const Planning: Story = {
     await expect(canvas.getAllByRole("combobox")).toHaveLength(4);
     await expect(within(canvas.getByRole("list", { name: "Milestones" })).getByText("Week 5: 2 features")).toBeVisible();
     await expect(canvas.getByText(/1 without a week/)).toBeVisible();
-    await expect(canvas.queryByText(/steady pace/)).toBeNull();
+    await expect(canvas.queryByText(/On pace to finish/)).toBeNull();
     await userEvent.type(canvas.getByRole("textbox", { name: "Waiting on another team" }), "The buildings");
     await userEvent.click(canvas.getByRole("button", { name: "Start the sprint" }));
     await waitFor(() => expect(sent()).toEqual([
