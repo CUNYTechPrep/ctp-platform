@@ -87,7 +87,7 @@ never say who did something. How the badge is going stays with the one who has t
 - **Security:** the last scan of main, and how many alerts are open since when. Never what one is about. Teams that share a repo don't get these numbers, because the
   repo isn't only theirs. They get the open pull requests with the label `shared code`
 - **Platform:** open pull requests with that label and what each waits on, and the ones that merged in the sprint
-- **TPM:** a link to the team's plan
+- **TPM:** links to the team's plan and its standup notes, also without the app
 
 ## Try it on your computer
 

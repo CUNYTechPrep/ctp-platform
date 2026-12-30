@@ -583,7 +583,7 @@ export const WeeklyEntryFromTheirWork: Story = {
     // Drafts and closed ones are there too, and each opens on GitHub.
     const opened = within(canvas.getByRole("region", { name: "You opened" }));
     for (const state of ["Merged", "Draft", "Closed, not merged"]) await expect(opened.getByText(state)).toBeVisible();
-    await expect(opened.getByRole("link", { name: "#25 Subway directions" })).toHaveAttribute("href", "https://github.com/example-night-owls/study-map/pull/25");
+    await expect(opened.getByRole("link", { name: "#25 Subway directions (opens in a new tab)" })).toHaveAttribute("href", "https://github.com/example-night-owls/study-map/pull/25");
     await expect(canvas.getByText(/can open a private repo/)).toBeVisible();
     await userEvent.click(canvas.getByRole("button", { name: "Use #22 Quiet hours" }));
     // A review fits Collaboration best, so that's first.

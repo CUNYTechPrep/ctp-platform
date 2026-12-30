@@ -82,7 +82,7 @@ export type RolePage = {
   name: string;
   /** They have the badge, from whichever sprint, or from staff. */
   has: boolean;
-  teams: { id: string; name: string; sprint: Pick<RoleSprint, "sprint" | "weeks" | "is">; /** Who has the role in it. */ holder: string | null; /** Whoever looks has it. */ yours: boolean; /** Why it can't be counted for this team now. */ not: string | null; /** Only for the one who has the role. */ progress: RoleProgress | null; /** What helps with the role, for the whole team. Null without the app on its repo. */ helper: RoleHelper | null; /** Their sprints before this one. */ before: { sprint: number; earned: boolean; /** Picked after its last class. */ late: boolean }[] }[];
+  teams: { id: string; name: string; sprint: Pick<RoleSprint, "sprint" | "weeks" | "is">; /** Who has the role in it. */ holder: string | null; /** Whoever looks has it. */ yours: boolean; /** Why it can't be counted for this team now. */ not: string | null; /** Only for the one who has the role. */ progress: RoleProgress | null; /** What helps with the role, for the whole team. Without the app on its repo, only the TPM's links. */ helper: RoleHelper | null; /** Their sprints before this one. */ before: { sprint: number; earned: boolean; /** Picked after its last class. */ late: boolean }[] }[];
 };
 
 /** One role badge, for someone on a team: the sprint that's on now, or else the last one. The team sees what helps with the role, and only they see how their own is going. */
@@ -109,9 +109,9 @@ export async function loadRolePage(db: Db, userId: string, role: RoleBadgeKind, 
         const yours = pick !== undefined;
         const repo = (await loadRoleRepos(db, [team], countsFrom(team.semester, classes))).get(id);
         const late = pick && isLate(pick) ? "Your team picked you after the sprint's last class, so this one can't earn the badge." : null;
-        const not = late ?? notCounted(role, team.repoLabels.length > 0) ?? (repo ? null : "The platform can't count this yet, because your repo doesn't have CTP's GitHub app.");
+        const not = late ?? notCounted(role, team.repoLabels.length > 0) ?? (repo ? null : `The platform can't count this yet, because your ${team.repoUrl ? "repo doesn't have CTP's GitHub app" : "team doesn't have a repo on the platform yet"}.`);
         const before = team.roles.filter((one) => one.sprint < sprint.sprint).map((one) => ({ sprint: one.sprint, earned: earned.some((each) => each.teamId === id && each.sprint === one.sprint), late: isLate(one) })).sort((a, b) => a.sprint - b.sprint);
-        return { id, name, sprint, holder: holders[role]?.name ?? null, yours, not, progress: yours && not === null && repo && dates && sprint.is !== "ahead" ? roleProgress(role, repo, dates, now, accounts.map(({ accountId }) => accountId)) : null, helper: repo ? roleHelper(role, repo, dates && dates.from < now ? dates.from : new Date(now.getTime() - TWO_WEEKS), now) : null, before };
+        return { id, name, sprint, holder: holders[role]?.name ?? null, yours, not, progress: yours && not === null && repo && dates && sprint.is !== "ahead" ? roleProgress(role, repo, dates, now, accounts.map(({ accountId }) => accountId)) : null, helper: role === "TPM" ? { role } : repo ? roleHelper(role, repo, dates && dates.from < now ? dates.from : new Date(now.getTime() - TWO_WEEKS), now) : null, before };
       }),
     ),
   };
