@@ -132,6 +132,24 @@ export const SavingAllOfThem: Story = {
   },
 };
 
+/** Offline or signed out, loading the page again would take the words away. So it stays as it is. */
+export const NothingSavedSignedOut: Story = {
+  args: { teams: [withNotes(asTpm)] },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    routerMock.refresh.mockClear();
+    await userEvent.type(canvas.getByRole("textbox", { name: "Did about Ana Lima" }), "The map");
+    for (const [answer, says] of [[async () => jsonResponse({ message: "Sign in first." }, 401), "Not saved. Sign in first."], [async () => Promise.reject(new TypeError("offline")), "We couldn't tell if that was saved."]] as const) {
+      put.spy.mockImplementation(answer);
+      await userEvent.click(canvas.getByRole("button", { name: "Save all notes" }));
+      await waitFor(() => expect(canvas.getByRole("alert")).toHaveTextContent(says));
+      await waitFor(() => expect(canvas.getByRole("button", { name: "Save all notes" })).toBeEnabled());
+      await expect(canvas.getByRole("textbox", { name: "Did about Ana Lima" })).toHaveValue("The map");
+    }
+    await expect(routerMock.refresh).not.toHaveBeenCalled();
+  },
+};
+
 /** Emptying the boxes takes a note away, and Undo puts its words back. */
 export const TakesOneAway: Story = {
   args: { teams: [withNotes({ ...asTpm, people: asTpm.people.map((person) => (person.member === "ben" ? { ...person, note: { ...note, next: "", inTheWay: "" } } : person)) })] },
