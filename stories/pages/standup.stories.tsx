@@ -278,6 +278,18 @@ export const OpensByItself: Story = {
   play: async () => waitFor(() => expect(routerMock.refresh).toHaveBeenCalled(), { timeout: 4000 }),
 };
 
+/** An address with the week in it would keep the old one open. */
+export const OpensItselfFromAnAddress: Story = {
+  tags: ["!design-system"],
+  args: { teams: [withNotes({ ...owls, opens: { ...opens, wait: 0 } })] },
+  beforeEach: () => {
+    const before = window.location.href;
+    window.history.replaceState(null, "", "/me/team/plan?week=1");
+    return () => window.history.replaceState(null, "", before);
+  },
+  play: async () => waitFor(() => expect(routerMock.replace).toHaveBeenCalledWith(`/me/team/plan?week=${opens.week}`), { timeout: 4000 }),
+};
+
 function GetsANote(args: ComponentProps<typeof OwnPlanView>) {
   const [mine, setMine] = useState<typeof note | null>(null);
   return (

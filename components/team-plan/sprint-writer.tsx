@@ -186,10 +186,12 @@ function PlanForm({ written, start, children }: PlanProps) {
 
   async function run(starts: boolean) {
     setBusy(true);
-    let went: Went = boxes.changed ? await boxes.save() : "done";
+    const saved: Went = boxes.changed ? await boxes.save() : "done";
+    let went: Went = saved;
     if (went === "done" && starts) went = await send("/api/me/team-sprint", "POST", { teamId, sprint, standIn, step: "start" }, `Sprint ${sprint} is on`);
     else if (went === "done") toast.success("The plan is saved");
-    showAgain(went);
+    // The plan can be saved without the start. The page has to know, or the next save looks like someone else's came first.
+    showAgain(went ?? (boxes.changed && saved === "done" ? "done" : null));
     setBusy(false);
   }
 
