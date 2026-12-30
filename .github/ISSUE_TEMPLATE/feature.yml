@@ -1,5 +1,5 @@
 name: Feature
-description: Something a user should be able to do, written by the team from the stakeholder's requirements.
+description: Something a user should be able to do, written by the team from the staff wishlist.
 labels: ["type: feature"]
 body:
   - type: dropdown
@@ -34,7 +34,7 @@ body:
       label: Notes
       description: Designs, API shape, other teams involved, schema changes, events to record.
   - type: input
-    id: stakeholder
+    id: wishlist
     attributes:
-      label: Staff stakeholder
-      description: The staff member who set the requirement. Your TPM knows who that is.
+      label: Wishlist item
+      description: What it comes from on the staff wishlist, if it does.

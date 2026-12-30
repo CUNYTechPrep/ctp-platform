@@ -1,7 +1,11 @@
+"use client";
+
 import { CircleAlert, CloudCheck, LoaderCircle } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import type { SaveState } from "@/lib/homework/draft-saver";
+import { cn } from "@/lib/utils";
 
 /** "loading" is before the page can save, so before anyone can type. */
 type Shown = SaveState | "loading";
@@ -23,15 +27,45 @@ const KEPT: Partial<Record<Shown, string>> = {
   "signed-out": "You're signed out, or signed in as someone else, so this isn't saving. Your work is kept in this browser. Sign in as yourself and open this page again to save it.",
 };
 
-/** Whether the work on the page is saved. `why` is the server's reason for refusing it, which knows more than we do here. */
-export function SaveNote({ state, why, kept = false }: { state: Shown; why?: string; kept?: boolean }) {
+/** Whether the work on the page is saved. While it isn't, this stays at the bottom of the screen, as long as the work is on it. `why` is the server's reason for refusing it, which knows more than we do here. */
+export function SaveNote({ state: now, why: reason, kept = false }: { state: Shown; why?: string; kept?: boolean }) {
+  // Another try after a problem doesn't end it, so the note doesn't come and go with each one.
+  const [last, setLast] = useState({ state: now, why: reason });
+  if (now !== "saving" && (now !== last.state || reason !== last.why)) setLast({ state: now, why: reason });
+  const { state, why } = now === "saving" && LOUD[last.state] ? last : { state: now, why: reason };
   const problem = (state === "refused" && why) || (kept && KEPT[state]) || LOUD[state];
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!problem || !box.current) return;
+    const page = document.documentElement;
+    // The browser then keeps the cursor above the note while they type. The code box reads it too. On a narrower screen the note is taller.
+    const makeRoom = () => {
+      if (box.current) page.style.scrollPaddingBottom = `${box.current.offsetHeight + 8}px`;
+    };
+    makeRoom();
+    const size = new ResizeObserver(makeRoom);
+    size.observe(box.current);
+    const uncover = () => {
+      // Not after a click on a button, which would move away from under the mouse.
+      const focused = document.querySelector(":focus-visible");
+      const [at, top] = [focused?.getBoundingClientRect(), box.current?.getBoundingClientRect().top ?? 0];
+      // Something as tall as the screen can't fit above it. There the next key moves the page to the cursor.
+      if (focused && at && at.bottom > top && at.height < top / 2) focused.scrollIntoView({ block: "nearest" });
+    };
+    uncover();
+    document.addEventListener("focusin", uncover);
+    return () => {
+      size.disconnect();
+      page.style.removeProperty("scroll-padding-bottom");
+      document.removeEventListener("focusin", uncover);
+    };
+  }, [problem]);
   return (
-    <div role="status" data-testid="save-note" className="text-sm">
+    <div ref={box} role="status" data-testid="save-note" className={cn("text-sm", problem && "sticky bottom-0 z-10 rounded-lg border border-destructive bg-card p-3 shadow-lg")}>
       {problem ? (
         <span className="flex flex-wrap items-center gap-2 text-destructive">
           <CircleAlert className="size-4 shrink-0" aria-hidden="true" />
-          {problem}
+          <span className="min-w-0 flex-1 basis-48">{problem}</span>
           {(state === "stale" || state === "signed-out") && (
             <Button size="sm" variant="outline" onClick={() => window.location.reload()}>
               Reload

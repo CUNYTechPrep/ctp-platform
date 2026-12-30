@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { useState } from "react";
+import { useState, type ComponentProps } from "react";
+import { toast } from "sonner";
 import { expect, spyOn, userEvent, waitFor, within } from "storybook/test";
 
 import { createFetchStub, jsonResponse } from "../../.storybook/mocks/fetch-stub";
@@ -49,7 +50,11 @@ const meta = {
       </>
     ),
   ],
-  beforeEach: put.install,
+  beforeEach: () => {
+    // A toast stays for the next story, and its Undo too.
+    toast.dismiss();
+    return put.install();
+  },
 } satisfies Meta<typeof OwnPlanView>;
 
 export default meta;
@@ -59,7 +64,7 @@ type Story = StoryObj<typeof meta>;
 export const OnTheTeam: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByText(/Ana Lima is the TPM this sprint and writes these/)).toBeVisible();
+    await expect(canvas.getByText(/Ana Lima is the TPM in Sprint 2 and writes these/)).toBeVisible();
     await expect(canvas.getByText("Not filled in")).toBeVisible();
     await expect(canvas.queryByRole("group", { name: /^Standup note about/ })).toBeNull();
     await userEvent.click(canvas.getByRole("button", { name: "Write your own version" }));
@@ -190,9 +195,46 @@ export const ChangedWhileTyping: Story = {
   },
 };
 
+const opens = { week: 7, at: "2027-03-12T19:00:00.000Z", wait: 86_400_000 };
+
+/** Before the next class, it says when that week opens, and which week this is. */
+export const BeforeClass: Story = {
+  args: { teams: [withNotes({ ...owls, opens })] },
+  play: async ({ canvasElement }) => expect(within(canvasElement).getByText("Week 7 opens Friday, March 12 at 2:00 PM. These are the notes from Week 6.")).toBeVisible(),
+};
+
+/** The new week opens by itself. */
+export const OpensByItself: Story = {
+  args: { teams: [withNotes({ ...owls, opens: { ...opens, wait: 0 } })] },
+  play: async () => waitFor(() => expect(routerMock.refresh).toHaveBeenCalled(), { timeout: 4000 }),
+};
+
+function GetsANote(args: ComponentProps<typeof OwnPlanView>) {
+  const [mine, setMine] = useState<typeof note | null>(null);
+  return (
+    <>
+      <button type="button" onClick={() => setMine(note)}>Load again</button>
+      <OwnPlanView {...args} teams={[withNotes({ ...owls, people: owls.people.map((person) => (person.you ? { ...person, note: mine } : person)) })]} />
+    </>
+  );
+}
+
+/** The team writes something about them while they type their own version. Their boxes stay open, with their words. */
+export const KeepsTheirOwnBoxes: Story = {
+  render: (args) => <GetsANote {...args} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.type(canvas.getByRole("textbox", { name: "Did about you" }), "Drew the tables, and wrote down why.");
+    await userEvent.click(canvas.getByRole("button", { name: "Load again" }));
+    await expect(await canvas.findByText("Both stay, and yours is first.")).toBeVisible();
+    await expect(canvas.getByText("Waits for a list of buildings.")).toBeVisible();
+    await expect(canvas.getByRole("textbox", { name: "Did about you" })).toHaveValue("Drew the tables, and wrote down why.");
+  },
+};
+
 export const NobodyIsTpm: Story = {
   args: { teams: [withNotes({ ...owls, tpm: null })] },
-  play: async ({ canvasElement }) => expect(within(canvasElement).getByText(/Nobody is TPM this sprint, so anyone on the team can write these/)).toBeVisible(),
+  play: async ({ canvasElement }) => expect(within(canvasElement).getByText(/Nobody is TPM in Sprint 2, so anyone on the team can write these/)).toBeVisible(),
 };
 
 /** The sprint is closed. Everyone reads, the TPM too. */

@@ -19,20 +19,20 @@ import { KeyLimitsButton } from "./key-limits-button";
 import { PromptLimitButton } from "./prompt-limit";
 import { StopKey } from "./stop-key";
 
-/** What every Claude Code key spent this month, the ones nearest to their budget first. */
-export function CodeUseView({ use, people, all = true, called = "the keys you manage", now, canCreate = false, canStop = false, nobodys = true, prompt = null, limits = null, checks = false, mixes = false, room = {} }: { /** One key can be for Claude Code and other models. */ mixes?: boolean; use: CodeUse; /** And teams. */ people: KeyHolder[]; /** Whether `use` has every key, and not only the ones the reader manages. */ all?: boolean; /** What the reader's keys are called when it isn't every key. */ called?: string; now: Date; /** The platform can make keys in the router. */ canCreate?: boolean; /** It can pause them too. */ canStop?: boolean; /** They may handle the keys that are nobody's. */ nobodys?: boolean; /** The prompt limit for every key, when the platform can change it for one. */ prompt?: TokenLimit | null; /** The limits for every key, when the platform can give one key its own. */ limits?: RouterLimit[] | null; /** The router can say if a new key fits. */ checks?: boolean; /** What a new key of each kind can still take, in words. */ room?: Partial<Record<KeyKind, string>> }) {
+/** What every coding key spent this month, the ones nearest to their budget first. */
+export function CodeUseView({ use, people, all = true, called = "the keys you manage", now, canCreate = false, canStop = false, nobodys = true, prompt = null, limits = null, checks = false, mixes = false, room = {} }: { /** One key can be for coding and other models. */ mixes?: boolean; use: CodeUse; /** And teams. */ people: KeyHolder[]; /** Whether `use` has every key, and not only the ones the reader manages. */ all?: boolean; /** What the reader's keys are called when it isn't every key. */ called?: string; now: Date; /** The platform can make keys in the router. */ canCreate?: boolean; /** It can pause them too. */ canStop?: boolean; /** They may handle the keys that are nobody's. */ nobodys?: boolean; /** The prompt limit for every key, when the platform can change it for one. */ prompt?: TokenLimit | null; /** The limits for every key, when the platform can give one key its own. */ limits?: RouterLimit[] | null; /** The router can say if a new key fits. */ checks?: boolean; /** What a new key of each kind can still take, in words. */ room?: Partial<Record<KeyKind, string>> }) {
   return (
     <section aria-labelledby="code-use" className="grid min-w-0 gap-4">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">
-          <h2 id="code-use" className="font-heading text-xl font-semibold">Claude Code this month</h2>
+          <h2 id="code-use" className="font-heading text-xl font-semibold">Coding this month</h2>
           <p className="text-muted-foreground">
             {use.state === "off"
               ? "These numbers aren't set up yet. They need the address and a token of the classroom router."
               : use.state === "unavailable"
                 ? "The classroom router didn't answer, so these numbers aren't available. Try again in a minute."
                 : use.keys.length === 0
-                  ? all ? "The classroom router has no keys for Claude Code yet." : `None of ${called} is for Claude Code.`
+                  ? all ? "The classroom router has no keys for coding yet." : `None of ${called} is for coding.`
                   : "In dollars, for each key. It can be a minute behind."}
           </p>
         </div>
@@ -79,7 +79,7 @@ function OwnLimits({ of: { parts, prompt }, general }: { of: ModelKey; /** The l
   );
 }
 
-/** A row of its own under a key, with what it used of each part. A key for Claude Code alone has that in its own row. */
+/** A row of its own under a key, with what it used of each part. A key for coding alone has that in its own row. */
 function Parts({ of: { name, parts }, columns }: { of: ModelKey; columns: number }) {
   return (
     <TableRow className="hover:bg-transparent">
@@ -95,7 +95,7 @@ function Parts({ of: { name, parts }, columns }: { of: ModelKey; columns: number
 }
 
 /** The keys for the other models. They have a limit for each part, and no total. */
-function ModelKeys({ keys, all, people, now, canStop, nobodys, prompt, limits }: { keys: ModelKey[]; /** Also the ones for Claude Code. */ all: ModelKey[]; people: KeyHolder[]; now: Date; canStop: boolean; nobodys: boolean; prompt: TokenLimit | null; limits: RouterLimit[] | null }) {
+function ModelKeys({ keys, all, people, now, canStop, nobodys, prompt, limits }: { keys: ModelKey[]; /** Also the ones for coding. */ all: ModelKey[]; people: KeyHolder[]; now: Date; canStop: boolean; nobodys: boolean; prompt: TokenLimit | null; limits: RouterLimit[] | null }) {
   const rows = keys.map((key) => ({ key, who: holderOf(people, key.id) })).sort((a, b) => stoppedLast(a.key, b.key, now) || (a.who?.name ?? "").localeCompare(b.who?.name ?? "") || a.key.name.localeCompare(b.key.name));
   const shared = (key: ModelKey) => isShared(key, all);
   const note = claudeNote(keys.flatMap(({ parts }) => parts ?? []));
@@ -103,7 +103,7 @@ function ModelKeys({ keys, all, people, now, canStop, nobodys, prompt, limits }:
     <div className="mt-4 grid min-w-0 gap-3">
       <div>
         <h3 id="model-keys" className="font-heading text-base font-semibold">Keys for the models</h3>
-        <p className="text-sm text-muted-foreground">They don&apos;t work for Claude Code, and each part has its own limit. Each key shows what it used so far{note ? ". " : "."}{note}</p>
+        <p className="text-sm text-muted-foreground">They don&apos;t work for coding, and each part has its own limit. Each key shows what it used so far{note ? ". " : "."}{note}</p>
       </div>
       <div className="overflow-x-auto rounded-lg border border-border" role="region" aria-label="Keys for the models" tabIndex={0}>
         <Table>
@@ -151,7 +151,7 @@ function ModelKeys({ keys, all, people, now, canStop, nobodys, prompt, limits }:
   );
 }
 
-function Keys({ keys, others: models, people, all, now, canStop, nobodys, prompt, limits }: { keys: CodeSpend[]; /** The ones that aren't for Claude Code. */ others: ModelKey[]; people: KeyHolder[]; all: boolean; now: Date; canStop: boolean; nobodys: boolean; prompt: TokenLimit | null; limits: RouterLimit[] | null }) {
+function Keys({ keys, others: models, people, all, now, canStop, nobodys, prompt, limits }: { keys: CodeSpend[]; /** The ones that aren't for coding. */ others: ModelKey[]; people: KeyHolder[]; all: boolean; now: Date; canStop: boolean; nobodys: boolean; prompt: TokenLimit | null; limits: RouterLimit[] | null }) {
   // What's left of a key that doesn't work can't be used, but what it used counts.
   const counted = perLimits(keys, now);
   const everyone = monthQuota({ used: counted.reduce((all, { used }) => all + used, 0), limit: counted.reduce((all, key) => all + (works(key, now) ? key.limit : key.used), 0) }, now);
@@ -161,7 +161,7 @@ function Keys({ keys, others: models, people, all, now, canStop, nobodys, prompt
       <div className="max-w-xl">
         <QuotaGraph name={all ? "Everyone together" : "These keys together"} quota={everyone} amount={dollars} moment={dayInUtc} again={`on ${dayInUtc(everyone.end)}`} />
       </div>
-      <div className="overflow-x-auto rounded-lg border border-border" role="region" aria-label="Claude Code keys" tabIndex={0}>
+      <div className="overflow-x-auto rounded-lg border border-border" role="region" aria-label="Coding keys" tabIndex={0}>
         <Table>
           <TableHeader>
             <TableRow>
@@ -177,7 +177,7 @@ function Keys({ keys, others: models, people, all, now, canStop, nobodys, prompt
             {rows.map(({ key, quota, who }) => {
               const on = works(key, now);
               const warning = on ? paceInWords(quota) : null;
-              // Claude Code is in the row itself.
+              // Coding is in the row itself.
               const others = key.parts?.filter(({ name }) => name !== "code") ?? [];
               return (
                 <Fragment key={key.id}>

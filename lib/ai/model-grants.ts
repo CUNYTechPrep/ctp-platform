@@ -40,7 +40,7 @@ export async function modelsRefusal(db: Reads, owner: KeyOwner, models: readonly
 
 const MINUTE = 60_000;
 let known: { at: number; url: string; mixes: boolean } | null = null;
-/** Whether a key can be for Claude Code and other models together. The router says which models it has since it can do that. */
+/** Whether a key can be for coding and other models together. The router says which models it has since it can do that. */
 export async function canMix(router: Router | null, fetcher: typeof fetch = fetch): Promise<boolean> {
   const address = nextToKeys(router, "models");
   if (!router || !address) return false;
@@ -136,7 +136,7 @@ type Progress = { done: number; unclear: boolean };
 const also = ({ done }: Progress) => (done > 0 ? " Their keys changed already, so save this again." : "");
 const no = (message: string) => ({ ok: false, message }) as const;
 
-/** A key that doesn't work for Claude Code anymore counts as one for the models from then on, so a team can have it. */
+/** A key that doesn't work for coding anymore counts as one for the models from then on, so a team can have it. */
 const notForCode = async (db: Db, routerIds: readonly string[]) => {
   if (routerIds.length > 0) await db.routerKey.updateMany({ where: { routerId: { in: [...routerIds] }, kind: "CODE" }, data: { kind: "MODELS" } });
 };
@@ -236,7 +236,7 @@ const AT_ONCE = 5;
 /** Gives models to people or teams, or takes them away. With `check` nothing changes. */
 export async function changeModels(db: Db, router: Router | null, owners: { userIds: readonly string[] } | { teamIds: readonly string[] }, change: Change, readUse: () => Promise<CodeUse>, fetcher: typeof fetch = fetch): Promise<BatchResult> {
   const now = change.now ?? new Date();
-  if ("teamIds" in owners && change.give.includes("code")) return { ok: false, status: 422, message: "Claude Code is for one person, so a team can't have it. Nothing changed." };
+  if ("teamIds" in owners && change.give.includes("code")) return { ok: false, status: 422, message: "Coding is for one person, so a team can't have it. Nothing changed." };
   const use: CodeUse = change.take.length > 0 ? await readUse() : { state: "off" };
   const plans = await plansFor(db, owners, use, router, change, now);
   const said = (list: Planned[]): BatchPlan[] => list.map(({ id, name, now: before, skip }) => ({ id, name, now: before, skip }));

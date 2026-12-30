@@ -16,6 +16,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { authClient } from "@/lib/auth/client";
+import { leaveWithoutAsking, maySignOut } from "@/lib/homework/ask-before-leaving";
 import type { Role } from "@/lib/roles";
 import { isOnStaff } from "@/lib/permissions";
 
@@ -36,15 +37,19 @@ export function UserMenu({
   publicId: string;
 }) {
   const displayName = name.trim() || email;
+  const [open, setOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const [signOutError, setSignOutError] = useState<string | null>(null);
 
   async function signOut() {
+    // Before, because nothing can be saved after.
+    if (!maySignOut()) return;
     setSigningOut(true);
     setSignOutError(null);
     try {
       const { error } = await authClient.signOut();
       if (!error) {
+        leaveWithoutAsking();
         window.location.assign("/");
         return;
       }
@@ -56,7 +61,8 @@ export function UserMenu({
   }
 
   return (
-    <DropdownMenu>
+    // It stays open while they sign out. With it closed they could go on typing, and that would go without a question.
+    <DropdownMenu open={open} onOpenChange={(next) => !signingOut && setOpen(next)}>
       <DropdownMenuTrigger asChild>
         <Button variant="ghost" className="h-10 gap-2 px-2">
           {/* The accessible name is "Account menu for <initials> <name>", so it contains the visible avatar

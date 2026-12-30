@@ -7,7 +7,7 @@ import { canPublish, type HomeworkViewer } from "../access";
 import { importProblems, type ImportedProblem } from "../import";
 import { loadSectionItems, sectionsOf } from "../out";
 import { parseProblems } from "../problem-files";
-import { findProblems } from "../repo-files";
+import { findProblems, readProblem } from "../repo-files";
 import { semestersToPlan } from "../schedule";
 import { NoAnswer, readHomeworkRepo, RepoProblem, type RepoSettings } from "./github";
 
@@ -31,8 +31,7 @@ export async function resync(db: Db, viewer: HomeworkViewer, semesterId: string,
     if (noAnswer) logError("homework.resync.no_answer", { status: error.status });
     return no(noAnswer ? 502 : 409, error.message);
   }
-  const decoder = new TextDecoder();
-  const folders = findProblems([...repo.files.keys()], semester.slug).map(({ folder, files }) => ({ folder, files: Object.fromEntries(files.map(({ name, path }) => [name, decoder.decode(repo.files.get(path))])) }));
+  const folders = findProblems([...repo.files.keys()], semester.slug).map((found) => readProblem(found, (path) => repo.files.get(path)!));
   if (folders.length === 0) return no(409, "There's no homework in the repo yet.");
   const parsed = parseProblems(folders);
   // Only the names. What's wrong can quote homework of the other track, and the check in the repo says it in full.

@@ -27,7 +27,7 @@ const sectionsFile = z
           slug,
           track: z.enum(["web-dev", "data-science"]).default("web-dev"),
           classes: z.array(z.object({ week: z.number().int().min(1).max(20), startsAt: z.iso.datetime({ offset: true, error: "Write the time with its offset, like 2027-01-29T15:00:00-05:00." }), /** Remote without it. A TA can change it on the page of the class. */ inPerson: z.boolean().optional() })).min(1),
-          members: z.array(z.object({ github: z.string().trim().toLowerCase().regex(/^[a-z0-9-]+$/), role: z.enum(["FELLOW", "TA", "INSTRUCTOR"]), /** Also gets the small tasks. */ interviewPrep: z.boolean().optional() })),
+          members: z.array(z.object({ github: z.string().trim().toLowerCase().regex(/^[a-z0-9-]+$/), role: z.enum(["FELLOW", "TA", "INSTRUCTOR"]), /** Read and kept, and nothing goes by it. Who has to do an Interview Prep Task goes by their team (required.ts). */ interviewPrep: z.boolean().optional() })),
         }),
       )
       .min(1),
