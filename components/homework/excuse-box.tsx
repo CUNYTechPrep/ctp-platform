@@ -24,11 +24,11 @@ const STANDS_CLOSED: Record<Excuse["status"], string> = {
   DECLINED: "Your request to be excused wasn't approved, and this one is closed. Talk to your TA or instructor.",
 };
 
-/** Late work doesn't count for a project pitch or vote, because nobody can send one after votes close. */
-const DECLINED_UNTIL_VOTES_CLOSE = "Your request to be excused wasn't approved. You can still turn this in until votes close.";
+/** Late work doesn't count for a project pitch or ranking, because nobody can send one after rankings close. */
+const DECLINED_UNTIL_VOTES_CLOSE = "Your request to be excused wasn't approved. You can still turn this in until rankings close.";
 
 /** The other choice beside turning it in: asking to be excused, with a reason. */
-export function ExcuseBox({ excuse, closed = false, untilVotesClose = false, onAsk }: { excuse: Excuse | null; /** Nothing can be turned in anymore, also not late. */ closed?: boolean; /** Project pitches and votes. */ untilVotesClose?: boolean; onAsk: AskExcuse }) {
+export function ExcuseBox({ excuse, closed = false, untilVotesClose = false, onAsk }: { excuse: Excuse | null; /** Nothing can be turned in anymore, also not late. */ closed?: boolean; /** Project pitches and rankings. */ untilVotesClose?: boolean; onAsk: AskExcuse }) {
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);

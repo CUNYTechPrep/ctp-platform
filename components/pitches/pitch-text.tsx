@@ -1,7 +1,7 @@
-import type { PitchInput, PitchToRead } from "@/lib/pitches/rules";
+import { CREDIT, type Credit, type PitchToRead, type PitchWords } from "@/lib/pitches/rules";
 
 /** What a pitch says, for whoever reads it. Its title is above it. */
-export function PitchText({ problem, audience, canDo, solo, lookingFor }: PitchInput) {
+export function PitchText({ problem, audience, canDo, solo, lookingFor }: PitchWords) {
   return (
     <dl className="grid gap-3 text-sm [&_dd]:whitespace-pre-line [&_dd]:wrap-anywhere [&_dt]:font-medium">
       <div>
@@ -31,7 +31,7 @@ export function PitchText({ problem, audience, canDo, solo, lookingFor }: PitchI
 }
 
 /** The pitches of a section, with who wrote them. The long part is folded, so there can be many. */
-export function PitchList({ pitches, note }: { pitches: PitchToRead[]; /** Goes next to a pitch, like that it changed. */ note?: (id: string) => string | null }) {
+export function PitchList({ pitches, note }: { pitches: (PitchToRead & { /** Only for whoever reads votes. */ credit?: Credit | null })[]; /** Goes next to a pitch, like that it changed. */ note?: (id: string) => string | null }) {
   return (
     <ul className="grid gap-4">
       {pitches.map((pitch) => (
@@ -39,6 +39,7 @@ export function PitchList({ pitches, note }: { pitches: PitchToRead[]; /** Goes 
           <div>
             <h4 className="wrap-anywhere font-medium">{pitch.title}</h4>
             <p className="text-sm text-muted-foreground">Pitched by {pitch.by}</p>
+            {pitch.credit !== undefined && <p className="text-sm">For class credit: {pitch.credit ? CREDIT[pitch.credit] : "didn't say"}</p>}
             {note?.(pitch.id) && <p className="text-sm font-medium">{note(pitch.id)}</p>}
           </div>
           <p className="line-clamp-2 text-sm wrap-anywhere">{pitch.problem}</p>

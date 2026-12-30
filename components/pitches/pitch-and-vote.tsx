@@ -11,13 +11,13 @@ import { Button } from "@/components/ui/button";
 import type { Excuse } from "@/lib/homework/excuse-state";
 import { dropOldWork } from "@/lib/homework/kept-work";
 import { dropOldForms, formKeeper, formKey, pitchBoxes, readForm } from "@/lib/pitches/kept-form";
-import { CREDIT, pickIsGone, PREP, WORK, type Picked, type PitchInput, type PitchPage, type VoteInput } from "@/lib/pitches/rules";
-
-import { standing, withdrawn } from "@/lib/pitches/standing";
+import { CREDIT, isTheirProject, pickIsGone, PREP, WORK, type Picked, type PitchInput, type PitchPage, type VoteInput } from "@/lib/pitches/rules";
+import { pitchSaved, standing, withdrawn, type Has } from "@/lib/pitches/standing";
 
 import { PitchForm } from "./pitch-form";
 import { PitchList, PitchText } from "./pitch-text";
-import { VoteForm, type Option, type VoteRefused } from "./vote-form";
+import type { Option } from "./rank-list";
+import { VoteForm, type VoteRefused } from "./vote-form";
 
 const NO_ANSWER = "The platform isn't answering, so this may not be saved. What you wrote is still here. Try again in a moment.";
 /** So bad wifi doesn't lock the form. */
@@ -47,25 +47,28 @@ const OwnPitch = ({ own }: { own: NonNullable<PitchPage["own"]> }) => (
       <summary className="w-fit cursor-pointer text-sm font-medium text-link">Read your pitch</summary>
       <div className="mt-3">
         <PitchText {...own} />
+        <p className="mt-3 text-sm">
+          <span className="font-medium">For class credit:</span> {own.credit ? CREDIT[own.credit] : "You didn't say"}
+        </p>
       </div>
     </details>
   </div>
 );
 
-const Elsewhere = ({ what }: { what: "pitch" | "vote" }) => <p role="status" className="text-sm">You changed your {what} in another tab or on another device. Reload the page to see the newest.</p>;
+const Elsewhere = ({ what }: { what: "pitch" | "vote" }) => <p role="status" className="text-sm">You changed your {what === "vote" ? "ranking" : "pitch"} in another tab or on another device. Reload the page to see the newest.</p>;
 
 /**
  * What this page knows of the part that a save wasn't about. A newer one from another tab isn't in its form, so it stays out of the
- * page: the next save would go over it otherwise. With the same date the server's is right, because a withdrawal can empty parts of a vote.
+ * page: the next save would go over it otherwise. With the same date the server's is right.
  */
 const keep = <Part extends { updatedAt: string } | null>(mine: Part, server: Part): Part => (mine?.updatedAt === server?.updatedAt ? server : mine);
 const isNewer = (server: { updatedAt: string } | null, mine: { updatedAt: string } | null) => (server?.updatedAt ?? "") > (mine?.updatedAt ?? "");
 
 /** What the page shows, what the server had last, and which part another tab saved since. The forms keep to what they started from. */
-type Shown = PitchPage & { has: { pitch: boolean; vote: boolean }; elsewhere: "pitch" | "vote" | null };
-const hasOf = ({ own, vote }: PitchPage) => ({ pitch: own !== null, vote: vote !== null });
+type Shown = PitchPage & { has: Has; elsewhere: "pitch" | "vote" | null };
+const hasOf = ({ own, vote }: PitchPage): Has => ({ pitch: own !== null, theirs: isTheirProject(own), vote: vote !== null });
 
-/** The whole of a PITCH item: pitch, read what others pitched, and vote. */
+/** The whole of a PITCH item: pitch, read what others pitched, and rank them. */
 export function PitchAndVote({ itemId, userId, first, excuse, looking = false }: { itemId: string; userId: string; first: PitchPage; excuse: Excuse | null; /** A TA or an instructor, who has nothing of their own here. */ looking?: boolean }) {
   const router = useRouter();
   const [page, setPage] = useState<Shown>(() => ({ ...first, has: hasOf(first), elsewhere: null }));
@@ -97,7 +100,8 @@ export function PitchAndVote({ itemId, userId, first, excuse, looking = false }:
     }
   }, [userId, itemId, votes.open]);
   const api = `/api/homework/items/${encodeURIComponent(itemId)}`;
-  const options: Option[] = [...others.map(({ id, title, by }) => ({ key: `pitch:${id}` as const, name: `${title}, by ${by}` })), ...lines.map(({ id, title }) => ({ key: `choice:${id}` as const, name: title })), { key: PREP.key, name: PREP.title }];
+  // Their own is a choice like the others. Nobody picks it for them.
+  const options: Option[] = [...(own ? [{ key: `pitch:${own.id}` as const, name: `${own.title}, your pitch` }] : []), ...others.map(({ id, title, by }) => ({ key: `pitch:${id}` as const, name: `${title}, by ${by}` })), ...lines.map(({ id, title }) => ({ key: `choice:${id}` as const, name: title })), { key: PREP.key, name: PREP.title }];
   const keys = options.map(({ key }) => key);
   const nameOf = (key: Picked | null) => options.find((option) => option.key === key)?.name ?? "Something that isn't on the list anymore";
 
@@ -113,7 +117,7 @@ export function PitchAndVote({ itemId, userId, first, excuse, looking = false }:
     const otherIsNewer = answered.current[other] !== before;
     // An answer that knows less than the page doesn't open a date again either.
     const datesNow = (now: Shown, server: PitchPage) => (otherIsNewer ? { pitches: now.pitches, votes: now.votes } : { pitches: server.pitches, votes: server.votes });
-    const hasNow = (now: Shown, server: PitchPage) => (otherIsNewer ? { ...hasOf(server), [other]: now.has[other] } : hasOf(server));
+    const hasNow = (now: Shown, server: PitchPage): Has => (!otherIsNewer ? hasOf(server) : other === "vote" ? { ...hasOf(server), vote: now.has.vote } : { ...hasOf(server), pitch: now.has.pitch, theirs: now.has.theirs });
     if (answer.ok && next) {
       // By what the page knows when the answer comes, because the other form can be saved meanwhile.
       if (what === "pitch") setPage((now) => ({ ...next, ...datesNow(now, next), vote: keep(now.vote, next.vote), has: hasNow(now, next), elsewhere: otherIsNewer ? now.elsewhere : isNewer(next.vote, now.vote) ? "vote" : null }));
@@ -126,10 +130,10 @@ export function PitchAndVote({ itemId, userId, first, excuse, looking = false }:
     if (next) setPage((now) => ({ ...next, ...datesNow(now, next), own: now.own, vote: now.vote, start: now.start, has: hasNow(now, next), elsewhere: now.elsewhere }));
     return { message: answer.message ?? TRY_AGAIN, field: answer.field };
   }
-  const savePitch = async (pitch: PitchInput) => (await send("pitch", { expected: own?.updatedAt ?? null, pitch }, "Your pitch is saved."))?.message ?? null;
-  const saveVote = (input: VoteInput) => send("vote", { expected: vote?.updatedAt ?? null, vote: input }, "Your vote is saved.");
+  const savePitch = async (pitch: PitchInput) => (await send("pitch", { expected: own?.updatedAt ?? null, pitch }, pitchSaved(isTheirProject(pitch), vote !== null)))?.message ?? null;
+  const saveVote = (input: VoteInput) => send("vote", { expected: vote?.updatedAt ?? null, vote: input }, "Your ranking is saved.");
   async function withdraw(): Promise<boolean> {
-    const wrong = await send("pitch", { expected: own?.updatedAt, pitch: null }, withdrawn(vote, keys));
+    const wrong = await send("pitch", { expected: own?.updatedAt, pitch: null }, withdrawn(vote !== null, vote !== null && own !== null && vote.picks.includes(`pitch:${own.id}`)));
     setNotWithdrawn(wrong?.message ?? null);
     if (!wrong) {
       const keeper = formKeeper(pitchKey);
@@ -146,24 +150,24 @@ export function PitchAndVote({ itemId, userId, first, excuse, looking = false }:
     return !answer ? "The platform can't be reached right now. Try again in a moment." : answer.ok ? null : (answer.message ?? TRY_AGAIN);
   }
 
-  const turnedIn = has.pitch || has.vote;
+  const turnedIn = has.theirs || has.vote;
   return (
     <div className="grid gap-10">
       <section aria-labelledby="dates" className="grid gap-3">
         <h2 id="dates" className="font-heading text-xl font-semibold">
-          Pitch, vote, or both
+          Rank your choices
         </h2>
         {!looking && (
           <p className="flex items-start gap-2 font-medium">
             {turnedIn && <CircleCheck className="mt-0.5 size-5 shrink-0 text-success" aria-hidden="true" />}
-            <span>{standing({ pitches, votes }, has, { gone: vote !== null && pickIsGone(vote, keys, own !== null), excused: excuse !== null })}</span>
+            <span>{standing({ pitches, votes }, has, { gone: vote !== null && pickIsGone(vote.picks, keys), excused: excuse !== null })}</span>
           </p>
         )}
-        <p>A first choice isn&apos;t promised. Your instructor puts the teams together.</p>
-        {!looking && votes.open && (
+        {!has.theirs && <p>A first choice isn&apos;t promised. Your instructor puts the teams together.</p>}
+        {!looking && votes.open && !has.theirs && (
           <p>
             <a href="#vote" className="font-medium text-link underline underline-offset-4">
-              Go to your vote
+              Go to your ranking
             </a>
           </p>
         )}
@@ -176,7 +180,7 @@ export function PitchAndVote({ itemId, userId, first, excuse, looking = false }:
           </h2>
           {pitches.open || opened.pitches ? (
             <>
-              <p>Have an idea you want to build? Pitch it, and it&apos;s your first choice.</p>
+              <p>Have an idea you want to build? Pitch it, and your section can rank it too. This part is up to you.</p>
               <WhoSeesIt open>The fellows in your section read your pitch with your name, and so do your TA, your instructors and your track&apos;s staff.</WhoSeesIt>
               {writing ? (
                 <div ref={pitchPart}>
@@ -199,7 +203,7 @@ export function PitchAndVote({ itemId, userId, first, excuse, looking = false }:
                   <AskFirst
                     name="for this homework"
                     title="Withdraw your pitch?"
-                    body={<p>We delete what you wrote, and it goes off your section&apos;s list. Whoever voted for it can pick something else.{!vote && " You haven't voted, so this homework won't be turned in anymore."}</p>}
+                    body={<p>We delete what you wrote, and it goes off your section&apos;s list. Whoever ranked it can pick something else.{has.theirs && !vote && " You have to rank your choices then, because this homework won't be turned in anymore."}</p>}
                     doIt="Withdraw my pitch"
                     doing="Withdrawing…"
                     keep="Keep my pitch"
@@ -222,12 +226,12 @@ export function PitchAndVote({ itemId, userId, first, excuse, looking = false }:
 
       <section aria-labelledby="list" className="grid gap-5">
         <h2 id="list" className="font-heading text-xl font-semibold">
-          What you can vote for
+          What you can rank
         </h2>
         {pitches.open && <p className="text-sm text-muted-foreground">More pitches can come in until pitches close.</p>}
         <div className="grid gap-3">
           <h3 className="font-medium">{looking ? "Pitches" : "Pitches from your section"}</h3>
-          {others.length === 0 ? <p className="text-sm text-muted-foreground">{own ? "Nobody else pitched yet." : "Nobody pitched yet."}</p> : <PitchList pitches={others} note={(id) => (others.find((pitch) => pitch.id === id)?.changed ? "Changed since you voted for it" : null)} />}
+          {others.length === 0 ? <p className="text-sm text-muted-foreground">{own ? "Nobody else pitched yet." : "Nobody pitched yet."}</p> : <PitchList pitches={others} note={(id) => (others.find((pitch) => pitch.id === id)?.changed ? "Changed since you ranked it" : null)} />}
         </div>
         <div className="grid gap-3">
           <h3 className="font-medium">Other choices</h3>
@@ -242,33 +246,33 @@ export function PitchAndVote({ itemId, userId, first, excuse, looking = false }:
         </div>
       </section>
 
-      {!looking && (vote || votes.open || opened.votes) && (
+      {!looking && !has.theirs && (vote || votes.open || opened.votes) && (
         <section aria-labelledby="vote" className="grid gap-4">
           <h2 id="vote" tabIndex={-1} className="scroll-mt-20 font-heading text-xl font-semibold">
-            Your vote
+            Your choices
           </h2>
-          <WhoSeesIt>Only you, your instructors and your track&apos;s staff see your vote. Other fellows and your TA don&apos;t.</WhoSeesIt>
+          <WhoSeesIt>Only you, your instructors and your track&apos;s staff see your ranking. Other fellows and your TA don&apos;t.</WhoSeesIt>
           {votes.open || opened.votes ? (
             <>
-              <VoteForm keptAs={formKey(userId, itemId, "vote")} keptUntil={votes.until} vote={vote} options={options} hasPitch={own !== null} closed={!votes.open} onSave={saveVote} />
+              <VoteForm keptAs={formKey(userId, itemId, "vote")} keptUntil={votes.until} vote={vote} options={options} pitchCredit={own?.credit ?? null} closed={!votes.open} onSave={saveVote} />
               <Said>{said?.about === "vote" ? said.text : null}</Said>
               {elsewhere === "vote" && <Elsewhere what="vote" />}
             </>
           ) : vote && (
             <dl className="grid gap-3 text-sm [&_dd]:wrap-anywhere [&_dt]:font-medium">
               <div>
-                <dt>{own ? "Your backup" : "Your first choice"}</dt>
-                <dd>{nameOf(vote.first)}</dd>
+                <dt>Your ranking</dt>
+                <dd>
+                  <ol className="list-decimal pl-5">
+                    {vote.picks.map((key, place) => (
+                      <li key={key ?? place}>{nameOf(key)}</li>
+                    ))}
+                  </ol>
+                </dd>
               </div>
-              {!own && vote.second && (
-                <div>
-                  <dt>Your second choice</dt>
-                  <dd>{nameOf(vote.second)}</dd>
-                </div>
-              )}
               {vote.reason && (
                 <div>
-                  <dt>Why</dt>
+                  <dt>Why your first choice</dt>
                   <dd>{vote.reason}</dd>
                 </div>
               )}
