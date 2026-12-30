@@ -4,7 +4,7 @@
 import type { Db } from "../auth/store";
 import { DIMENSIONS, type Claims, type Dimension } from "../homework/entry";
 
-/** "unknown" when the app isn't on that repo, or the pull request is from before it was. */
+/** "unknown" when the app isn't on that repo or wasn't yet, and without a GitHub account of theirs or who opened it. */
 export type PullCheck = { theirs: boolean; /** We have a review of theirs. False can also mean that GitHub never told us about it. */ reviewed: boolean; state: "open" | "merged" | "closed"; /** Null when GitHub hasn't told us about it since we started to look. */ closes: boolean | null } | "unknown";
 export type PullChecks = Partial<Record<Dimension, PullCheck>>;
 

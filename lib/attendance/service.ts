@@ -251,7 +251,7 @@ async function save(tx: Tx, viewer: HomeworkViewer, row: ClassRow, change: Class
 const settled = ({ ask }: Mark, excused: boolean | null) => (ask === null || excused === null ? {} : excused ? ({ ask: "APPROVED", askReason: "" } as const) : ask.status === "ASKED" ? ({ ask: "DECLINED" } as const) : {});
 
 /** The classes of a fellow's section, and the ones they were marked in before they moved here. */
-export async function loadOwnClasses(db: Pick<Db | Tx, "classSession">, userId: string, place: HomeworkPlace): Promise<OwnClass[]> {
+export async function loadOwnClasses(db: Pick<Db | Tx, "classSession">, userId: string, place: Pick<HomeworkPlace, "semesterId" | "track" | "sectionId">): Promise<OwnClass[]> {
   const rows = await db.classSession.findMany({
     where: { section: { semesterId: place.semesterId, track: place.track }, OR: [{ sectionId: place.sectionId }, { confirmedAt: { not: null }, marks: { some: { userId } } }] },
     orderBy: [{ week: "asc" }, { startsAt: "asc" }],
