@@ -1,13 +1,12 @@
 "use client";
 
-import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
-import { pickOne } from "@/lib/attendance/marks";
+import { firstNames, pickOne, yetToTakePart } from "@/lib/attendance/marks";
 import { cn } from "@/lib/utils";
 
-import { sendChange } from "../../send-change";
+import { readClass, sendChange } from "../../send-change";
 
 type Name = { userId: string; name: string };
 const SPIN_MS = 3500;
@@ -43,14 +42,19 @@ function Wheel({ people, turned, moving }: { people: Name[]; turned: number; mov
 }
 
 /** Picks who to call on, out of whoever's here and hasn't taken part. Each is as likely as the others. */
-export function WheelView({ classId, week, people: all, pick = pickOne }: { classId: string; week: number; people: Name[]; /** Stories pass their own. */ pick?: (count: number) => number }) {
+export function WheelView({ classId, week, people: first, pick = pickOne }: { classId: string; week: number; people: Name[]; /** Stories pass their own. */ pick?: (count: number) => number }) {
+  const [all, setAll] = useState(first);
+  /** Reads who's left. Offline or signed out, the wheel stays as it is. */
+  const load = useCallback(async () => {
+    const now = await readClass(classId);
+    if (now) setAll(firstNames(yetToTakePart(now.people)).sort((a, b) => a.name.localeCompare(b.name)));
+  }, [classId]);
   /** Who's out of it since this tab opened. */
   const [out, setOut] = useState<string[]>([]);
   /** Who was on it when it started to turn. It doesn't change under the pointer. */
   const [held, setHeld] = useState<Name[] | null>(null);
   const left = all.filter(({ userId }) => !out.includes(userId));
   const people = held ?? left;
-  const router = useRouter();
   const [turned, setTurned] = useState(0);
   const [spinning, setSpinning] = useState(false);
   const [picked, setPicked] = useState<Name | null>(null);
@@ -60,10 +64,10 @@ export function WheelView({ classId, week, people: all, pick = pickOne }: { clas
   useEffect(() => () => clearTimeout(timer.current), []);
   // The class is marked in another tab, so whoever took part or left there comes off here too.
   useEffect(() => {
-    const load = () => document.visibilityState === "visible" && router.refresh();
-    document.addEventListener("visibilitychange", load);
-    return () => document.removeEventListener("visibilitychange", load);
-  }, [router]);
+    const back = () => document.visibilityState === "visible" && void load();
+    document.addEventListener("visibilitychange", back);
+    return () => document.removeEventListener("visibilitychange", back);
+  }, [load]);
 
   function spin() {
     const people = left;
@@ -78,7 +82,7 @@ export function WheelView({ classId, week, people: all, pick = pickOne }: { clas
     setPicked(null);
     setHeld(people);
     // For the next time.
-    router.refresh();
+    void load();
     setTurned(turned + rest + (still ? 0 : 5 * 360));
     if (still) return setPicked(people[index]!);
     setSpinning(true);

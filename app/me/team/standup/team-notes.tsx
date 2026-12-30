@@ -20,12 +20,13 @@ function stillTyped(draft: StandupDraft | undefined, person: StandupPerson): Sta
   return !draft || (newer && (draft.saved || sameText(draft.text, textOf(saved)))) ? null : draft;
 }
 
-/** Saves one note. Says what's wrong, or null when it's saved. */
-async function send(change: StandupChange): Promise<string | null> {
+/** Saves one note. `problem` is what's wrong, or null when it's saved. `reached` is false offline, signed out or after an error of ours: loading the page again would take their words away then. */
+async function send(change: StandupChange): Promise<{ problem: string | null; reached: boolean }> {
   const response = await fetch("/api/me/standup", { method: "PUT", signal: AbortSignal.timeout(10_000), headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify(change) }).catch(() => null);
-  if (response?.ok) return null;
-  if (!response) return "We couldn't tell if that was saved. Check your connection, then save again.";
-  return `Not saved. ${((await response.json().catch(() => null)) as { message?: string } | null)?.message ?? "Try again in a moment."}`;
+  if (response?.ok) return { problem: null, reached: true };
+  if (!response) return { problem: "We couldn't tell if that was saved. Check your connection, then save again.", reached: false };
+  const problem = `Not saved. ${((await response.json().catch(() => null)) as { message?: string } | null)?.message ?? "Try again in a moment."}`;
+  return { problem, reached: response.status !== 401 && response.status < 500 };
 }
 
 type PersonProps = { person: StandupPerson; locked: boolean; writes: boolean; draft: StandupDraft | null; saving: boolean; onChange: (draft: StandupDraft | null) => void; onOpen: () => void; opened: boolean };
@@ -83,10 +84,12 @@ export function TeamNotes({ team, week }: { team: TeamStandup; week: number }) {
     setSaving(true);
     setSaid("");
     let done = 0;
+    let reach = true;
     const gone: { member: string; text: StandupText }[] = [];
     // One after the other, because each waits for the team's lock.
     for (const { member, draft } of ready) {
-      const problem = await send({ teamId: team.id, week, member, ...draft.text, seen: draft.seen, standIn });
+      const { problem, reached } = await send({ teamId: team.id, week, member, ...draft.text, seen: draft.seen, standIn });
+      reach &&= reached;
       const before = people.find((person) => person.member === member);
       const old = before ? savedOf(before) : null;
       if (problem === null) done++;
@@ -96,7 +99,7 @@ export function TeamNotes({ team, week }: { team: TeamStandup; week: number }) {
     if (done > 0) setSaid(done === 1 ? "The note is saved." : `${done} notes are saved.`);
     setSaving(false);
     if (gone.length > 0) toast.success(gone.length === 1 ? "The note is gone" : `${gone.length} notes are gone`, { action: { label: "Undo", onClick: () => void putBack(gone) } });
-    router.refresh();
+    if (reach) router.refresh();
   }
 
   /** Puts back the words of notes that were taken away. What doesn't go back stays in its boxes, to save again. */
@@ -104,14 +107,16 @@ export function TeamNotes({ team, week }: { team: TeamStandup; week: number }) {
     setSaving(true);
     setSaid("");
     let failed = 0;
+    let reach = true;
     for (const { member, text } of gone) {
-      const problem = await send({ teamId: team.id, week, member, ...text, seen: null, standIn });
+      const { problem, reached } = await send({ teamId: team.id, week, member, ...text, seen: null, standIn });
+      reach &&= reached;
       if (problem !== null) failed++;
       put(member, problem === null ? { text, seen: null, saved: true } : { text, seen: null, problem });
     }
     if (failed === 0) setSaid(gone.length === 1 ? "The note is back." : "The notes are back.");
     setSaving(false);
-    router.refresh();
+    if (reach) router.refresh();
   }
 
   return (
