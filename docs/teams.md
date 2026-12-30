@@ -105,7 +105,7 @@ for one of its project's sites, `STAGING` or `PRODUCTION` (`router_keys.environm
 - **What it used counts for the team** in every table and warning, also what it used before it was the team's. The router keeps use by key, so we can't split it. The audit log keeps who had it
 - **It stays on** when its cohort is finished, and when someone on the team is dropped or their account is removed. Its own last day still ends it
 - **Who changes it:** the staff of the team's track, also after the semester. A team can only add one and turn one off. The audit log has `router_key.given`, `router_key.taken_off` and `router_key.environment_set`, about the team
-- **What the team sees** on AI help, for as long as they're on it: which site it's for, what it used of each limit this month, the last day, and whether it's stopped. Keys that are off are only on `/me/keys`.
+- **What the team sees**, for as long as they're on it: `/me/keys` has which site it's for, the last day and whether it's stopped. AI help has what it used of each limit this month. Keys that are off are only on `/me/keys`.
   `teamsOf()` never returns the key, its id, its name in the router or a teammate's own keys
 - **On a partner's account:** the partner sees the team's name, and only when the team is of one of their cohorts. Staff can't put another team's key on it. What the team uses is
   in the total that the partner sees, and not on its own. The team's card says that a partner owns the backend, for the team and for staff

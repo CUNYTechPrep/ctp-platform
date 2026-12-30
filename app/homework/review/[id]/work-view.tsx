@@ -64,7 +64,7 @@ function TheirWork({ submissionId, work }: Pick<Props, "submissionId" | "work">)
   if (kind === "TICK") return <p>Nothing to read. They tick this one off.</p>;
   if (kind === "REPO") return <ClaimLink link={work.body} />;
   if (kind !== "ENTRY") return <p className="whitespace-pre-wrap rounded-lg border border-border bg-card p-4">{work.body || "Nothing written yet."}</p>;
-  const give = feedback && Object.fromEntries(DIMENSIONS.map(({ id: part, name }) => [part, <GiveFeedback key={part} fromHomework submissionId={submissionId} who={work.fellow} check={work.checks[part]} part={part} about={name} empty={work.claims[part].text.trim() === ""} state={feedback[part]} />]));
+  const give = feedback && Object.fromEntries(DIMENSIONS.map(({ id: part, name }) => [part, <GiveFeedback key={part} fromHomework submissionId={submissionId} who={work.fellow} check={work.checks[part]} part={part} about={`${name}, Week ${work.week}`} empty={work.claims[part].text.trim() === ""} state={feedback[part]} />]));
   return (
     <div className="rounded-lg border border-border bg-card p-4">
       <ClaimList claims={work.claims} by={work.own ? "you" : work.fellow} asks={feedback && work.ladder ? eachPart((part) => <PartAtEveryLevel part={part} />) : undefined} feedback={give ?? undefined} />
@@ -74,7 +74,7 @@ function TheirWork({ submissionId, work }: Pick<Props, "submissionId" | "work">)
 
 /** One fellow's work, for whoever may read it. An entry is one column with the work first. Other homework has the problem beside the work, and folded above it on a phone. */
 export function WorkView({ submissionId, work, solution, back, keep = "" }: Props) {
-  const onTime = work.due !== null && work.submittedAt !== null && work.submittedAt <= work.due;
+  const onTime = work.due !== null && work.submittedAt !== null && work.submittedAt < work.due;
   const when = work.submittedAt ? `Turned in ${shortClassTime(work.submittedAt)}${onTime ? ", on time" : ""}.` : "Not turned in yet. This is their draft so far.";
   // On time says enough. A quiz ends for everyone at once.
   const due = work.due && !onTime ? ` ${work.quiz ? "The quiz closed" : "It was due"} ${shortClassTime(work.due)}.` : "";

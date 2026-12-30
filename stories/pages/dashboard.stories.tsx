@@ -150,6 +150,22 @@ export const QuizAndPartTwo: Story = {
   },
 };
 
+/** An instructor opened a quiz of an earlier week. It's first too, and the rest of this week is in. */
+export const QuizOfAnotherWeek: Story = {
+  tags: ["!design-system"],
+  render: () => (
+    <On page="/me">
+      <Overview {...maya} weeks={[{ ...weeks[1]!, waiting: [], items: [item("coat-check", "Coat check", "turned-in")] }, { ...weeks[0]!, items: [{ ...item("first-quiz", "First quiz", "not-started"), kind: "QUESTIONS", quiz: true }] }]} />
+    </On>
+  ),
+  play: async ({ canvasElement }) => {
+    const due = within(within(canvasElement).getByRole("region", { name: "This week" }));
+    await expect(due.getByRole("link", { name: "First quiz" })).toHaveAttribute("href", `/homework/week/${weeks[0]!.week}/first-quiz`);
+    await expect(due.getByText(`Quiz from Week ${weeks[0]!.week}. Open until your instructor closes it.`)).toBeVisible();
+    await expect(due.getByText(/^Everything that's open/)).toBeVisible();
+  },
+};
+
 /** Only Part 2 is left, and it's locked. That isn't everything. */
 export const OnlyPartTwoIsLeft: Story = {
   tags: ["!design-system"],

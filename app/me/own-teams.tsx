@@ -6,7 +6,7 @@ import { PeopleList } from "@/components/ctp/people-list";
 import { ProjectLinks } from "@/components/ctp/project-links";
 import { MAY_READ, OWNER_IN_WORDS } from "@/lib/ai/backends";
 import { ENVIRONMENT_LABELS } from "@/lib/ai/key-owner";
-import { LIMIT_NAMES, limitAmount, warningOf } from "@/lib/ai/limit-names";
+import { LIMIT_NAMES, limitAmount, warningOf, type KeyPart } from "@/lib/ai/limit-names";
 import type { OwnTeam, OwnTeamKey } from "@/lib/teams/service";
 import { hasProject, PARTNER_SEES, projectPage, PUBLIC_SEES } from "@/lib/teams/teams";
 
@@ -44,12 +44,20 @@ function TeamKeys({ team, keys }: { team: string; keys: OwnTeamKey[] }) {
 
 /** A key of the project that someone should know about now: one that's close to a limit, or that stopped. */
 function KeysToWatch({ keys }: { keys: OwnTeamKey[] }) {
-  const close = keys.flatMap(({ environment, parts, stopped }) => (stopped ? [] : (parts ?? []).filter(warningOf).map((part) => ({ environment, part }))));
+  const working = keys.filter(({ stopped }) => !stopped);
+  const close = working.flatMap((key, index) => {
+    // While the team swaps a key, there can be two for one site.
+    const same = working.filter(({ environment }) => environment === key.environment);
+    const which = `${ENVIRONMENT_LABELS[key.environment].toLowerCase()} key${same.length > 1 ? ` ${key.name ?? same.indexOf(key) + 1}` : ""}`;
+    // Keys that share their limits say it once.
+    const said = (part: KeyPart) => key.shares && working.slice(0, index).some(({ parts }) => parts?.some((one) => one.name === part.name && one.used === part.used && one.limit === part.limit));
+    return (key.parts ?? []).filter((part) => warningOf(part) && !said(part)).map((part) => ({ id: `${index} ${part.name}`, which, part }));
+  });
   return (
     <>
-      {close.map(({ environment, part: { name, used, limit, unit } }) => (
-        <p key={`${environment} ${name}`} className="font-medium">
-          {LIMIT_NAMES[name]}, {ENVIRONMENT_LABELS[environment].toLowerCase()} key: {limitAmount(used, unit)} of {limitAmount(limit!, unit)} used
+      {close.map(({ id, which, part: { name, used, limit, unit } }) => (
+        <p key={id} className="font-medium">
+          {LIMIT_NAMES[name]}, {which}: {limitAmount(used, unit)} of {limitAmount(limit!, unit)} used
         </p>
       ))}
       {keys.map(({ environment, name, stopped }, index) => stopped && (

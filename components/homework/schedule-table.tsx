@@ -17,7 +17,8 @@ export function whenInWords({ state, at, by }: Times, ofWeek: Times | null, now:
   if (state === "none") return { text: "No date yet", note: null };
   if (state === "late") return { text: "Waits for you", note: null };
   const out = state === "out";
-  if (ofWeek && at && ofWeek.at?.getTime() === at.getTime()) return { text: out ? "Out" : "With its week", note: null };
+  // A date of its own stays when the week moves, so that one says so.
+  if (ofWeek && at && (out || by !== "item") && ofWeek.at?.getTime() === at.getTime()) return { text: out ? "Out" : "With its week", note: null };
   const time = at && shortClassTime(at, now);
   const picked = by === "class" ? null : by === "week" && ofWeek ? null : "Not the start of class";
   return { text: !ofWeek ? time! : out ? `Out since ${time}` : `Goes out ${time}`, note: out ? null : picked };
