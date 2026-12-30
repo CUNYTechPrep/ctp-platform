@@ -52,6 +52,7 @@ describe("CODEOWNERS", () => {
     expect(readOwners("/components/ui/ @one\n# --- Protected ---\n/lib/a/ @two\n").isShared("components/ui/button.tsx")).toBe(true);
   });
 
+  // It reads all of our code, which takes seconds.
   it("only names what's still there", () => {
     const paths = globSync("{app,components,lib,worker}/**/*.{ts,tsx}").filter((path) => !path.includes(".test."));
     const { program, checker } = load(ts, new Map(paths.map((path) => [path, read(path)])));
@@ -62,7 +63,7 @@ describe("CODEOWNERS", () => {
       return names.filter((name) => !there.has(name)).map((name) => `${rule.path} ${name}`);
     });
     expect(gone).toEqual([]);
-  });
+  }, 30_000);
   it("only names methods that are still there", () => {
     const gone = owners.rules.flatMap(({ path, methods }) => [...methods].filter((name) => !globSync(path.slice(1)).some((file) => new RegExp(`\\b${name}\\(\\w+: `).test(read(file)))));
     expect(gone).toEqual([]);

@@ -16,5 +16,5 @@ export async function openModels(path: string): Promise<PartnerModelsPage> {
 /** What one of them used in the months before. Only for a short name from openModels(), so it's theirs. Without the ones with nothing: it may not have been there yet. */
 export async function openMonths(short: string): Promise<FinishedMonth[] | null> {
   const months = await loadMonths(routerWith(await readRuntimeEnv(), "CLASSROOM_ROUTER_USAGE_TOKEN"), { backend: `${BROUGHT}${short}`, since: new Date(0), now: new Date() });
-  return months && months.filter((month) => month.state === "ok" && month.tokensIn + month.tokensOut > 0);
+  return months && months.filter((month) => month.state !== "ok" || month.tokensIn + month.tokensOut > 0);
 }

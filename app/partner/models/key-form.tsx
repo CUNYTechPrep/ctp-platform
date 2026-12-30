@@ -58,7 +58,7 @@ export function KeyForm({ replace }: { /** Puts it in place of the one of this b
   const using = known ?? { format, address: address.trim() };
   const had = (replace?.extras.headers.length ?? 0) + (replace?.extras.query.length ?? 0) > 0;
   const names = (list: Pair[]) => list.map((pair) => pair.name);
-  const approval = replace ? asksAgain(replace, { known: Boolean(known), address: using.address, extras: { headers: names(headers), query: names(query) } }) : null;
+  const approval = replace ? asksAgain(replace, { address: using.address, extras: { headers: names(headers), query: names(query) } }) : null;
   const providers = replace ? PROVIDERS.filter((one) => one.format === replace.format) : PROVIDERS;
 
   function problem(): string | null {

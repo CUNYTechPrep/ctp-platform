@@ -24,7 +24,7 @@ export function waitingFor({ track, weeks, classes, now }: { track: TrackName; w
   const over = sprintsOver(track, dates, now);
   const matters = weeksThatMatter(track, over.at(-1)?.weeks ?? null);
   const ladder = TEAM_BADGES[track] !== undefined;
-  const all = weeks.flatMap(({ week, due, items }) => items.map(({ title, slug, progress }) => ({ progress, due, week, item: { title, week, href: `/homework/week/${week}/${slug}`, asked: progress === "excuse-asked" } })));
+  const all = weeks.flatMap(({ week, due, items }) => items.filter(({ optional }) => !optional).map(({ title, slug, progress }) => ({ progress, due, week, item: { title, week, href: `/homework/week/${week}/${slug}`, asked: progress === "excuse-asked" } })));
   const recent = over.slice(-2).flatMap((sprint) => sprint.weeks);
   const late = all.filter(({ progress, week }) => (progress satisfies Progress) === "turned-in-late" && recent.includes(week));
   return {

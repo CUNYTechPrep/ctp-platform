@@ -90,7 +90,7 @@ code in the app that asks it for text, in OpenAI's chat format, for Claude too. 
 
 | Setting | What it is |
 | --- | --- |
-| `CLASSROOM_ROUTER_URL` | The address up to `/v1`, for example `https://router.example/v1`. Whoever makes a key sees it next to the new key |
+| `CLASSROOM_ROUTER_URL` | The address up to `/v1`, for example `https://router.example/v1`. Whoever makes a key for themselves sees it next to the new key |
 | `CLASSROOM_ROUTER_KEY` | The platform's own key there. A secret |
 | `CLASSROOM_ROUTER_MODEL` | What Haiku is called there |
 
@@ -395,7 +395,7 @@ that doesn't have it, those pages say that it isn't connected yet, and there's n
   because the fellows' prompts go there. Extra headers, values for the address and another header for the key are possible for those
 - **An approval is for one setup:** the address, with the extra headers and values that go along. The router lists their names and never their values, and gives each setup a
   code. `approve` sends the host and that code, and a 409 means that it changed since. After another address, or an extra that's new, gone or different, the backend
-  waits again and answers nobody. Another key alone changes nothing. The form says so before the partner saves (`asksAgain` in `lib/ai/brought.ts`)
+  waits again and answers nobody. Another key alone changes nothing, and a change to Anthropic, OpenAI or OpenRouter needs no approval. The form says so before the partner saves (`asksAgain` in `lib/ai/brought.ts`)
 - **A key** has at least 16 characters, and can't be in the address or in the name of an extra. While the router says `ready: false`, one of its own settings is missing, and there's no form
 - **The list of models** is what the endpoint itself says it has (`can_offer`). The router reads it when a key is put in, so putting in the same key again
   gets the newest. A list can be cut short, so a partner can also type a model's name. Up to 50 can be offered

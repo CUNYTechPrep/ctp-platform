@@ -23,6 +23,8 @@ export type OverviewProps = {
   roles: readonly Role[];
   /** How they sign in, in words. Null for an account that can't. */
   signIn: string | null;
+  /** For whoever signs in with GitHub and could use email links too: whether their authenticator app is connected. */
+  app?: "connected" | "none";
   own: OwnPages;
   /** A fellow's homework. Null for everyone else. */
   weeks?: HomeworkWeek[] | null;
@@ -55,7 +57,7 @@ function Pages({ id, title, links }: { id: string; title: string; links: PageLin
 }
 
 /** The first page of the dashboard, in the same order for everyone: what needs them, their pages, their team, and their account last. */
-export function Overview({ publicId, name, email, avatarSrc, roles, signIn, own: { notes, waiting, links }, weeks = null, teams = [], hasTeamPage = false, backendNotices }: OverviewProps) {
+export function Overview({ publicId, name, email, avatarSrc, roles, signIn, app, own: { notes, waiting, links }, weeks = null, teams = [], hasTeamPage = false, backendNotices }: OverviewProps) {
   const [now, before] = [teams.filter(({ past }) => !past), teams.filter(({ past }) => past)];
   // For a fellow, their team comes first: their only other page is one to look at.
   const pages = links.length > 0 && <Pages id="your-pages" title="Your pages" links={links} />;
@@ -90,6 +92,11 @@ export function Overview({ publicId, name, email, avatarSrc, roles, signIn, own:
           <Button asChild variant="outline">
             <Link href="/me/profile">Edit your profile</Link>
           </Button>
+          {app && (
+            <Button asChild variant="outline">
+              <Link href="/me/authenticator">{app === "connected" ? "Your authenticator app" : "Set up an authenticator app"}</Link>
+            </Button>
+          )}
         </div>
         <WhoSeesIt quiet>Only you can open this page.</WhoSeesIt>
       </section>

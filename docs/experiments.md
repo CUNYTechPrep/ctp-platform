@@ -56,8 +56,8 @@ Any fellow can test any flag that isn't locked. Nobody has to approve it.
    - `status`: `draft` until it is approved; `running` to start; `stopped` to end.
      `startsAt` and `endsAt` limit it to a window.
    - `salt`: change it if you restart the experiment and want a new shuffle.
-2. **Get it approved.** Open a PR. The module's staff stakeholder and the
-   Platform rotation review it (CODEOWNERS). Say in the PR how many units you
+2. **Get it approved.** Open a PR. The platform owner approves it
+   (CODEOWNERS), and the Platform rotation reviews it. Say in the PR how many units you
    expect, how long it runs, and how you will analyse it.
 3. **Use it in the module:**
 
@@ -95,7 +95,7 @@ Any fellow can test any flag that isn't locked. Nobody has to approve it.
 - Nothing that holds back something a fellow needs: deadlines, required
   notices, grades, placement or access.
 - No experiments based on protected characteristics, and nothing deceptive.
-- An experiment in the registry that fellows see needs the staff stakeholder's approval in the PR. An A/B test of a flag doesn't.
+- An experiment in the registry that fellows see needs the platform owner's approval in the PR. An A/B test of a flag doesn't.
 - Every one has an end date. Work out how many people you need before you start.
 
 ## Practice data

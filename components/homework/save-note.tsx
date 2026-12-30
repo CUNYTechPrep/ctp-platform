@@ -38,8 +38,13 @@ export function SaveNote({ state: now, why: reason, kept = false }: { state: Sho
   useEffect(() => {
     if (!problem || !box.current) return;
     const page = document.documentElement;
-    // The browser then keeps the cursor above the note while they type. The code box reads it too.
-    page.style.scrollPaddingBottom = `${box.current.offsetHeight + 8}px`;
+    // The browser then keeps the cursor above the note while they type. The code box reads it too. On a narrower screen the note is taller.
+    const makeRoom = () => {
+      if (box.current) page.style.scrollPaddingBottom = `${box.current.offsetHeight + 8}px`;
+    };
+    makeRoom();
+    const size = new ResizeObserver(makeRoom);
+    size.observe(box.current);
     const uncover = () => {
       // Not after a click on a button, which would move away from under the mouse.
       const focused = document.querySelector(":focus-visible");
@@ -50,6 +55,7 @@ export function SaveNote({ state: now, why: reason, kept = false }: { state: Sho
     uncover();
     document.addEventListener("focusin", uncover);
     return () => {
+      size.disconnect();
       page.style.removeProperty("scroll-padding-bottom");
       document.removeEventListener("focusin", uncover);
     };

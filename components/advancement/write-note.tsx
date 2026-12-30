@@ -2,10 +2,10 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
-import { toast } from "@/components/ui/sonner";
 
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
+import { toast } from "@/components/ui/sonner";
 import { Textarea } from "@/components/ui/textarea";
 import { MAX_PROMOTION_NOTE, type NoteToWrite, type PromotionNote } from "@/lib/badges/promotion-note";
 import { weeksInWords } from "@/lib/team-badges/board";
@@ -14,25 +14,27 @@ import { weeksInWords } from "@/lib/team-badges/board";
 type OnPage = { text: string | null; at: string | null };
 
 /** The note after the last sprint. It starts from what was accepted, and the fellow sees nothing until someone sends it. */
-export function WriteNote({ userId, name, write: { semesterId, sprint, weeks, draft, level, levelAt }, sent }: { userId: string; name: string; write: NoteToWrite; sent: PromotionNote | null }) {
+export function WriteNote({ userId, name, write, sent }: { userId: string; name: string; write: NoteToWrite; sent: PromotionNote | null }) {
+  const { semesterId, sprint, weeks, draft, level, levelAt } = write;
   const router = useRouter();
   const id = useId();
   // Null until someone types, so the first version goes along with what's accepted above.
   const [typed, setTyped] = useState<string | null>(null);
   // When the note was sent that was there when they started typing. With another one there now, they pick before anything is sent.
   const [base, setBase] = useState<string | null>(null);
-  // What this page just sent or took back, until the page has it too. `over` is what the page had then.
-  const [mine, setMine] = useState<(OnPage & { over: string | null }) | null>(null);
+  // What this page just sent or took back, until the page has it too. `over` and `page` are what the page had when it was sent.
+  const [mine, setMine] = useState<(OnPage & { over: string | null; page: NoteToWrite }) | null>(null);
   // The level then. The box can still name it after it changed.
   const [levelThen, setLevelThen] = useState(level);
   const [busy, setBusy] = useState(false);
   const at = sent?.sentAt ?? null;
   // Undo is in a toast, so it can be pressed after the page has changed.
-  const latest = useRef(at);
+  const latest = useRef({ over: at, page: write });
   useEffect(() => {
-    latest.current = at;
-  }, [at]);
-  const caughtUp = mine !== null && (at === mine.at || (at !== null && at !== mine.over && (mine.at === null || at > mine.at)));
+    latest.current = { over: at, page: write };
+  }, [at, write]);
+  // The page has a new `write` each time it's loaded again. Without a note there then, someone took it back.
+  const caughtUp = mine !== null && (at === mine.at || (at === null ? write !== mine.page : at !== mine.over));
   if (caughtUp) setMine(null);
   const current: OnPage = mine && !caughtUp ? mine : { text: sent?.text ?? null, at };
   const text = typed ?? current.text ?? draft;
@@ -59,6 +61,7 @@ export function WriteNote({ userId, name, write: { semesterId, sprint, weeks, dr
       },
     });
   }
+
   const moved = (typed !== null && levelThen !== level) || (current.at !== null && levelAt !== null && levelAt > current.at);
 
   /** The words stay in the box, and Undo puts the same note back. */
@@ -71,12 +74,14 @@ export function WriteNote({ userId, name, write: { semesterId, sprint, weeks, dr
 
   async function save(next: string, seen: string | null, done: string, undo?: () => void): Promise<boolean> {
     setBusy(true);
+    // Before it goes out, because someone else's can be on the page by the time there's an answer.
+    const before = latest.current;
     try {
       const response = await fetch("/api/admin/promotion-notes", { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify({ userId, semesterId, sprint, text: next, seen }) });
       if (response.ok) {
         const { sentAt } = (await response.json()) as { sentAt: string | null };
         toast.success(done, undo && { action: { label: "Undo", onClick: undo } });
-        setMine({ text: next || null, at: sentAt, over: latest.current });
+        setMine({ text: next || null, at: sentAt, ...before });
         // Words that were typed since stay.
         setBase(sentAt);
         setTyped((now) => (now?.trim() === next ? null : now));

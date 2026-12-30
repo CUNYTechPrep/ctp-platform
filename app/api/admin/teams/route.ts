@@ -14,7 +14,7 @@ export async function POST(request: Request) {
     if (!parsed.success) return wrong(parsed.error);
     const result = await saveTeam(db, { actorId, ...parsed.data });
     // A partner can be off the team now.
-    if (result.ok && parsed.data.partners) await endPartnerKeys(db, actorId);
+    if (result.ok && (parsed.data.partners || parsed.data.noProject)) await endPartnerKeys(db, actorId);
     return cohortAnswer(result);
   });
 }

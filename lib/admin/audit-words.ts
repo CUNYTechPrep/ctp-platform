@@ -39,6 +39,7 @@ export const AUDIT_KINDS = {
   homework: { label: "Homework", starts: ["homework."] },
   answers: { label: "Excuses and answers to share", starts: ["excuse.", "share_flag."] },
   attendance: { label: "Attendance", starts: ["attendance."] },
+  project: { label: "Project pitches", starts: ["project."] },
   sections: { label: "Sections", starts: ["section."] },
   keys: { label: "Router keys", starts: ["router_key.", "code_key."] },
   limits: { label: "Router limits", starts: ["router_limits."] },
@@ -257,6 +258,8 @@ const flagState = (value: unknown): string | null => {
   const fields = fieldsOf(value);
   return typeof fields.enabled === "boolean" ? rolloutInWords({ enabled: fields.enabled, percent: numberIn(fields, "percent") ?? 0, roles: textsIn(fields, "roles").filter(isRole) }) : null;
 };
+const LIST_CHANGES = { added: "Added a choice", edited: "Changed a choice", hidden: "Hid a choice", shown: "Showed a choice again", deleted: "Deleted a choice", copied: "Copied another section's list" };
+const classTime = (when: string | null) => (when && !Number.isNaN(Date.parse(when)) ? formatClassTime(new Date(when)) : null);
 const did = (words: string): Words["say"] => ({ target }) => [` ${words} `, target];
 
 const meetingRules = (value: unknown): string | null => {
@@ -266,7 +269,7 @@ const meetingRules = (value: unknown): string | null => {
 
 const semester = ({ fields }: About) => detail("Semester", wordFrom(TERM_LABELS, textIn(fields, "term")));
 const teamIn = (fields: Fields) => textIn(fields, "team") ?? "without a name";
-const teamAs = (fields: Fields, name: string) => ["name", "section", "project", "projectUrl", "repoUrl", "repoLabels", "plans"].flatMap((each) => textIn(fieldsOf(fields[name]), each) ?? []).join(", ") || null;
+const teamAs = (fields: Fields, name: string) => ["name", "section", "noProject", "project", "projectUrl", "repoUrl", "repoLabels", "plans"].flatMap((each) => textIn(fieldsOf(fields[name]), each) ?? []).join(", ") || null;
 const teamDetails = (about: About) => [...detail("As", teamAs(about.fields, "to")), ...detail("Track", track(about.fields, "track")), ...semester(about), ...places(about)];
 const sharedAs = (fields: Fields, name: string) => {
   const about = fieldsOf(fields[name]);
@@ -286,6 +289,8 @@ const WORDS: Record<string, Words> = {
   "user.staff_access_changed": { say: did("changed the staff roles of"), details: ({ fields }) => beforeAfter(access(fields, "from"), access(fields, "to")), nobody: "The script that restores an Admin" },
   "user.teaching_changed": { say: ({ row, target }) => (row.actorId === row.targetId && row.actorId ? [" got what they teach by signing in"] : [" changed what ", target, " teaches"]), details: ({ fields }) => beforeAfter(teaches(fields, "from"), teaches(fields, "to")) },
   "user.placed": { say: ({ target }) => [" gave ", target, " a place"], details: (about) => [...places(about), ...detail("As", roles(about.fields, "role"))] },
+  "user.authenticator_connected": { say: () => [" connected an authenticator app"] },
+  "user.authenticator_reset": { say: did("reset the authenticator app of") },
   "user.closed": {
     say: did("removed the account of"),
     details: ({ fields, names }) => [
@@ -338,6 +343,8 @@ const WORDS: Record<string, Words> = {
   "attendance.rules_changed": { say: did("changed what a meeting marks in"), details: ({ fields }) => beforeAfter(meetingRules(fields.from), meetingRules(fields.to)) },
   "attendance.excused": { say: ({ target, fields }) => [" excused ", target, fields.about === "camera" ? " from having the camera on" : " from a class"], details: missed },
   "attendance.unexcused": { say: ({ target, fields }) => [" didn't excuse ", target, fields.about === "camera" ? " from having the camera on" : " from a class"], details: missed },
+  "project.list_changed": { say: did("changed the voting list of"), details: ({ fields }) => [...detail("What", wordFrom(LIST_CHANGES, textIn(fields, "what"))), ...detail("Copied", numberIn(fields, "count")?.toString())] },
+  "project.dates_set": { say: ({ target }) => [" set until when to pitch and vote in ", target], details: ({ fields }) => [...detail("Pitches close", classTime(textIn(fields, "pitches"))), ...detail("Votes close", classTime(textIn(fields, "votes")))] },
   "share_flag.added": { say: ({ target }) => [" flagged an answer of ", target, " to share in class"], details: homework },
   "share_flag.note_changed": { say: ({ target }) => [" changed the note for ", target, " on an answer to share"], details: homework },
   "share_flag.removed": { say: ({ target }) => [" took the flag off an answer of ", target], details: homework },

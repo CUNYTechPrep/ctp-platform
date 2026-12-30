@@ -12,7 +12,13 @@ export function InviteView({ email, token }: { email: string; token: string }) {
       <EmptyState
         icon={<Mail aria-hidden="true" />}
         title="Your account is ready"
-        body={`This invitation is for ${email}. After this first time, you sign in with that email address.`}
+        className="wrap-anywhere"
+        body={
+          <>
+            This invitation is for {email}. After this first time, you sign in with that email address.
+            <span className="mt-3 block">You need your phone and about 5 minutes. You connect an authenticator app, a free app that shows a code.</span>
+          </>
+        }
         action={
           <form method="post" action="/api/invite">
             <input type="hidden" name="token" value={token} />

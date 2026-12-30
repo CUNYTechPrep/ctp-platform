@@ -13,7 +13,7 @@ import type { Backends } from "../ai/backends";
 import type { CodeUse } from "../ai/code-use";
 import { endOwners } from "../ai/owner-rows";
 import { keysSeenBy } from "../ai/keys-seen";
-import type { KeyEnvironment } from "../ai/key-owner";
+import { TEAM_WITHOUT_PROJECT, type KeyEnvironment } from "../ai/key-owner";
 import { createRouterKey } from "../ai/create-router-key";
 import { linkKey, linkKeySchema, listKeyHolders } from "../ai/router-keys";
 import { setKeyState } from "../ai/stop-router-key";
@@ -145,6 +145,21 @@ describe("a team", () => {
     expect(await log("team.")).toEqual([["team.created", [`cohort:${cohortId}`, "cohorts", "track:WEB_DEV"].sort()], ["team.changed", [`cohort:${cohortId}`, "cohorts", "track:WEB_DEV"].sort()]]);
   });
 
+  it("can be without a project, and then nothing about one stays", async () => {
+    const saved = () => db.team.findMany({ where: { cohortId }, orderBy: { createdAt: "asc" }, select: { name: true, noProject: true, project: true, projectUrl: true, repoUrl: true, repoLabels: true } });
+    const nothing = { noProject: true, project: "", projectUrl: null, repoUrl: null, repoLabels: [] };
+    await team({ id: teamId, projectUrl: "https://owls.example", repoUrl: "https://github.com/example-owls/map", repoLabels: ["map"] });
+    expect(await team({ id: teamId, name: "", noProject: true })).toEqual({ ok: true });
+    expect(await team({ name: "", noProject: true, project: "Still a map", repoUrl: "https://github.com/example-owls/map" })).toEqual({ ok: true });
+    expect(await saved()).toEqual([{ name: "Unassigned", ...nothing }, { name: "Unassigned 2", ...nothing }]);
+    expect(await publicProject(db, teamId, now)).toBeNull();
+    // A new name doesn't change what it is, and saving without a name keeps the one it would get.
+    expect(await team({ id: teamId, name: "Interview prep" })).toEqual({ ok: true });
+    expect((await saved())[0]).toEqual({ name: "Interview prep", ...nothing });
+    expect(await team({ id: teamId, name: "Owls", noProject: false })).toEqual({ ok: true });
+    expect((await saved())[0]).toMatchObject({ name: "Owls", noProject: false, project: "A map" });
+  });
+
   it("has a link to its code, which stays when a change doesn't mention it", async () => {
     const repo = async () => (await db.team.findUnique({ where: { id: teamId }, select: { repoUrl: true } }))!.repoUrl;
     expect(await team({ id: teamId, repoUrl: "https://github.com/example-owls/map" })).toEqual({ ok: true });
@@ -217,6 +232,26 @@ describe("a team's key", () => {
     expect(await give("code")).toMatchObject({ ok: false, status: 409 });
     expect(await give("own", "STAGING", "nothing")).toMatchObject({ ok: false, status: 404 });
     expect(await db.routerKey.count({ where: { teamId } })).toBe(0);
+  });
+
+  it("isn't a new one without a project, and the ones from before stay", async () => {
+    await give("hosted", "STAGING");
+    await own("own", "ana");
+    await db.team.update({ where: { id: teamId }, data: { noProject: true, project: "", projectUrl: null, repoUrl: null } });
+    try {
+      const refused = { ok: false, status: 409, message: TEAM_WITHOUT_PROJECT };
+      const maker = vi.fn<typeof fetch>();
+      expect(await give("own")).toEqual(refused);
+      expect(await give("brand-new")).toEqual(refused);
+      expect(await createRouterKey(db, router, { actorId: ids.web!, userId: null, team: { id: teamId, environment: "STAGING" }, models: ["generate"], lastDay: null }, maker)).toEqual(refused);
+      expect(maker).not.toHaveBeenCalled();
+      // The one it has can still go to its other site.
+      expect(await give("hosted", "PRODUCTION")).toEqual({ ok: true });
+      expect(await keysOfTeam()).toEqual([{ routerId: keyId("hosted"), environment: "PRODUCTION", partner: false }]);
+      expect((await holders(staff("WEB_DEV"))).find(({ id }) => id === teamId)).toMatchObject({ noProject: true, keys: [keyId("hosted")] });
+    } finally {
+      await db.team.update({ where: { id: teamId }, data: { noProject: false } });
+    }
   });
 
   it("can be made for the team, without its name in the router", async () => {

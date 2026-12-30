@@ -93,10 +93,22 @@ function revertOf(body: string | null | undefined, repoName: string): number | n
   return pull && (!repo || repo.toLowerCase() === repoName) ? Number(pull) : null;
 }
 
+/** Without the comments of a template. One that never ends is text, like on GitHub's own page. Someone else writes this, so it's read once and never again from the start. */
+function withoutComments(text: string): string {
+  let kept = "";
+  for (let at = 0; ; ) {
+    const start = text.indexOf("<!--", at);
+    const end = start < 0 ? -1 : text.indexOf("-->", start + 4);
+    if (end < 0) return kept + text.slice(at);
+    kept += text.slice(at, start);
+    at = end + 3;
+  }
+}
+
 /** Whether a pull request has one of the words that make GitHub close an issue when it merges, like "Closes #12", and which ones of its own repo. One that's linked by hand on GitHub isn't in the text. */
 function closedBy(body: string | null | undefined, repoName: string): { closes: boolean; closing: number[] } {
   const words = /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):?\s+(?:([\w.-]+\/[\w.-]+)?#|https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/issues\/)(\d{1,9})\b/gi;
-  const all = [...(body ?? "").replace(/<!--[\s\S]*?-->/g, "").matchAll(words)].map(([, short, long, number]) => ({ repo: (short ?? long)?.toLowerCase() ?? repoName, number: Number(number) }));
+  const all = [...withoutComments(body ?? "").matchAll(words)].map(([, short, long, number]) => ({ repo: (short ?? long)?.toLowerCase() ?? repoName, number: Number(number) }));
   return { closes: all.length > 0, closing: [...new Set(all.filter(({ repo }) => repo === repoName).map(({ number }) => number))].slice(0, 20) };
 }
 

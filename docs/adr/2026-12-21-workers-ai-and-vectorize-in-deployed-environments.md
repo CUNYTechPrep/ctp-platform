@@ -41,7 +41,6 @@ on their laptops without one.
 ### Follow-ups
 
 - Matching team: the questionnaire, embedding on save, and the assignment step.
-- Partners and GitHub team: AI weekly summaries with a text-generation model.
 
 ## Alternatives considered
 

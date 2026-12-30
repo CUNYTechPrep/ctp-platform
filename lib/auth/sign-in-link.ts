@@ -2,7 +2,7 @@
 // in. Mail systems open links to check them, and Better Auth's own address uses
 // up the link the first time that anything opens it.
 
-import { AFTER_SIGN_IN, safeNextPath } from "./redirect";
+import { AFTER_SIGN_IN, codeHref, safeNextPath } from "./redirect";
 
 export const SIGN_IN_LINK_PAGE = "/sign-in/confirm";
 /** Where the button sends its form. */
@@ -33,6 +33,8 @@ export function signInLinkUrl(verifyUrl: string): string {
 export function verifyRequest(request: Request, link: SignInLink): Request {
   const url = new URL("/api/auth/magic-link/verify", request.url);
   for (const name of FIELDS) url.searchParams.set(name, link[name]);
+  // The link alone opens nothing. Next they type a code, and that page goes on to where they were going.
+  url.searchParams.set("callbackURL", codeHref(link.callbackURL));
   const headers = new Headers(request.headers);
   for (const name of ["content-type", "content-length"]) headers.delete(name);
   return new Request(url, { headers });

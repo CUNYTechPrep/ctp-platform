@@ -6,7 +6,8 @@
 
 import { z } from "zod";
 
-import { isDataPath, isImportFile } from "./problem-files";
+import { isDataPath, isImportFile, type ProblemFolder } from "./problem-files";
+import { STARTER_ZIP } from "./starter-zip";
 
 export const SEMESTER_FILE = "homework.json";
 const SEMESTER = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -31,7 +32,14 @@ export function findProblems(paths: readonly string[], semester: string | null):
   return folders
     .map((top) => ({
       folder: `${semester === null ? "" : `${semester}/`}${top.slice(0, -1)}`,
-      files: paths.filter((path) => path.startsWith(top)).map((path) => ({ name: path.slice(top.length), path })).filter(({ name }) => isImportFile(name) || isDataPath(name)),
+      files: paths.filter((path) => path.startsWith(top)).map((path) => ({ name: path.slice(top.length), path })).filter(({ name }) => isImportFile(name) || isDataPath(name) || name === STARTER_ZIP),
     }))
     .sort((a, b) => a.folder.localeCompare(b.folder));
+}
+
+/** Reads what was found: everything as text, and starter.zip as the bytes it is. */
+export function readProblem({ folder, files }: FoundProblem, read: (path: string) => Uint8Array): ProblemFolder {
+  const decoder = new TextDecoder();
+  const zip = files.find(({ name }) => name === STARTER_ZIP);
+  return { folder, files: Object.fromEntries(files.flatMap(({ name, path }) => (name === STARTER_ZIP ? [] : [[name, decoder.decode(read(path))]]))), ...(zip && { starterZip: read(zip.path) }) };
 }
