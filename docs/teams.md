@@ -87,7 +87,7 @@ What fellows read: [Your team](../content/docs/your-team.mdx). The record: [team
   them, and a missing one is only "Not filled in". It doesn't use attendance, so nothing there says why someone was away
 - **Sprints** (`lib/team-plan/sprints.ts`): the page has one sprint, in one of three stages (`stageOf()`): plan, in progress and finished. The TPM writes the plan and the retro, starts it and finishes it, or someone on the team who says that the TPM isn't there. The plan is
   open until the sprint's last class, for later sprints too. Nobody started it? Its first class does. The retro and finishing open an hour before the sprint's last class, and stay open. The features stay on GitHub. Finishing keeps how
-  many were done and the numbers of the ones that were left, never their titles, and locks what's written, with its roles and the standup notes of its weeks. The staff of the track can open it again
+  many were done and the numbers of the ones that were left, never their titles, and locks what's written, with its roles and the standup notes on its page (`sprintOfNotes`: Weeks 1 and 2 go with Sprint 1, and a class after the last sprint with that one). The staff of the track can open it again
   (`POST /api/admin/teams/reopen-sprint`). **Nothing else may go by whether a sprint is started or finished:** homework, levels, role badges and team badges go by the classes.
   The readers are the same as for the standup notes. The records: [closing a sprint](adr/2026-12-29-teams-close-their-sprints.md) and [three stages](adr/2026-12-29-a-sprint-has-three-stages.md)
 - **The burndown** (`burndownOf()`) is worked out each time from when features came in and were done. It names nobody and counts toward nothing
@@ -152,7 +152,7 @@ for one of its project's sites, `STAGING` or `PRODUCTION` (`router_keys.environm
 - **What it used counts for the team** in every table and warning, also what it used before it was the team's. The router keeps use by key, so we can't split it. The audit log keeps who had it
 - **It stays on** when its cohort is finished, and when someone on the team is dropped or their account is removed. Its own last day still ends it
 - **Who changes it:** the staff of the team's track, also after the semester. A team can only add one and turn one off. The audit log has `router_key.given`, `router_key.taken_off` and `router_key.environment_set`, about the team
-- **What the team sees** on AI help, for as long as they're on it: which site it's for, what it used of each limit this month, the last day, and whether it's stopped. Keys that are off are only on `/me/keys`.
+- **What the team sees**, for as long as they're on it: `/me/keys` has which site it's for, the last day and whether it's stopped. AI help has what it used of each limit this month. Keys that are off are only on `/me/keys`.
   `teamsOf()` never returns the key, its id, its name in the router or a teammate's own keys
 - **On a partner's account:** the partner sees the team's name, and only when the team is of one of their cohorts. Staff can't put another team's key on it. What the team uses is
   in the total that the partner sees, and not on its own. The team's card says that a partner owns the backend, for the team and for staff

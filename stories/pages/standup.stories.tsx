@@ -167,6 +167,53 @@ export const TakesOneAway: Story = {
   },
 };
 
+/** Someone typed something new before they pressed Undo. Their words stay. */
+export const UndoAfterTyping: Story = {
+  args: TakesOneAway.args,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const box = canvas.getByRole("textbox", { name: "Did about Ben Cole" });
+    await userEvent.clear(box);
+    await userEvent.click(canvas.getByRole("button", { name: "Save all notes" }));
+    const undo = await within(document.body).findByRole("button", { name: "Undo" });
+    await userEvent.type(box, "Search");
+    await userEvent.click(undo);
+    await waitFor(() => expect(put.spy).toHaveBeenCalledTimes(2));
+    await expect(await canvas.findByText("1 note isn't saved yet.")).toBeVisible();
+    await expect(box).toHaveValue("Search");
+  },
+};
+
+/** Undo doesn't work, before the page knows that the note is gone. Its words are in the boxes then, with what went wrong. */
+export const UndoDoesNotWork: Story = {
+  args: TakesOneAway.args,
+  render: function Render(args) {
+    const [newer, setNewer] = useState(false);
+    const people = asTpm.people.map((person) => (person.member === "ben" ? { ...person, note: null } : person));
+    return (
+      <>
+        <button type="button" onClick={() => setNewer(true)}>
+          The page gets newer
+        </button>
+        <OwnPlanView {...args} teams={newer ? [withNotes({ ...asTpm, people })] : args.teams} />
+      </>
+    );
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.clear(canvas.getByRole("textbox", { name: "Did about Ben Cole" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Save all notes" }));
+    const undo = await within(document.body).findByRole("button", { name: "Undo" });
+    put.spy.mockImplementationOnce(async () => jsonResponse({ message: "Try again in a moment." }, 409));
+    await userEvent.click(undo);
+    await waitFor(() => expect(put.spy).toHaveBeenCalledTimes(2));
+    await userEvent.click(canvas.getByRole("button", { name: "The page gets newer" }));
+    await expect(await canvas.findByText("Not saved. Try again in a moment.")).toBeVisible();
+    await expect(canvas.getByRole("textbox", { name: "Did about Ben Cole" })).toHaveValue("Drew the tables.");
+    await expect(canvas.getByText("1 note isn't saved yet.")).toBeVisible();
+  },
+};
+
 /** The next week opens while someone types. The page stays on theirs, and says so. */
 export const TheNextWeekOpens: Story = {
   args: { teams: [withNotes({ ...asTpm, opens: { week: 7, at: "2027-03-12T19:00:00.000Z", wait: 1500 } })] },
@@ -264,7 +311,7 @@ export const Closed: Story = {
   args: { teams: [{ ...withNotes({ ...owls, locked: true, tpm: { name: "Maya Okafor", you: true } }), open: { plan: false, retro: false } }] },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByText(/This sprint is closed, so its notes can't change/)).toBeVisible();
+    await expect(canvas.getByText(/This sprint is finished, so its notes can't change/)).toBeVisible();
     await expect(canvas.getByText("Waits for a list of buildings.")).toBeVisible();
     await expect(canvas.getByText("Not filled in")).toBeVisible();
     await expect(canvas.queryByRole("group", { name: /^Standup note about/ })).toBeNull();
