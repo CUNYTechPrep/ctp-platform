@@ -43,14 +43,14 @@ function Facts({ week, team: { name, people, facts: { plan, roles, standupWeek, 
         {plan && <Fact name={`Milestone of Week ${week}`}>{plan.all === 0 ? "Nothing planned" : `${plan.done} of ${plan.all} ${plan.all === 1 ? "feature" : "features"} done`}</Fact>}
         {standupWeek !== null && (
           <Fact name={`In the way, standup of Week ${standupWeek}`}>
-            {stuck.length > 0 ? <ul className="grid gap-1">{stuck.map((one) => <li key={one.name}>{one.name}: {one.inTheWay}</li>)}</ul> : standups.length > 0 ? "Nothing written down" : "No standup notes yet"}
+            {stuck.length > 0 ? <ul className="grid gap-1">{stuck.map((one, at) => <li key={at}>{one.name}: {one.inTheWay}</li>)}</ul> : standups.length > 0 ? "Nothing written down" : "No standup notes yet"}
           </Fact>
         )}
       </dl>
       {standups.some(({ did, next }) => did || next) && (
         <More text="Standup notes" of={name}>
           <ul className="grid gap-2">
-            {standups.map(({ name: person, did, next }) => <li key={person} className="break-words"><span className="font-medium">{person}</span>{did && <span className="block">Did: {did}</span>}{next && <span className="block">Next: {next}</span>}</li>)}
+            {standups.map(({ name: person, did, next }, at) => <li key={at} className="break-words"><span className="font-medium">{person}</span>{did && <span className="block">Did: {did}</span>}{next && <span className="block">Next: {next}</span>}</li>)}
           </ul>
         </More>
       )}
@@ -73,7 +73,7 @@ function Team({ userId, week, team }: { userId: string; week: number; team: Team
       <div className="grid gap-6 lg:grid-cols-[3fr_2fr]">
         <div className="grid min-w-0 content-start gap-4">
           {others.map((note) => <NoteToRead key={note.id} note={note} />)}
-          <WriteNote key={`${id} ${week} ${mine?.at ?? ""}`} userId={userId} team={{ id, name }} week={week} mine={mine} others={others.length} />
+          <WriteNote key={`${id} ${week}`} userId={userId} team={{ id, name }} week={week} mine={mine} others={others.length} />
         </div>
         <Facts week={week} team={team} />
       </div>

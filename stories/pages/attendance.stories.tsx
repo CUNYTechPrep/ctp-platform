@@ -117,6 +117,18 @@ export const TakingAMarkAway: Story = {
   },
 };
 
+/** An excuse with a reason stays when it's tapped again, because the reason would go with it. */
+export const TappingAnExcuseWithAReason: Story = {
+  args: { sheet: { ...sheet, people: [person("Bo Chen", { state: "ABSENT", excused: true, reason: "Away for a family trip" })] } },
+  play: async ({ canvasElement }) => {
+    const excused = within(canvasElement).getByRole("button", { name: "Excused for Bo Chen" });
+    await userEvent.click(excused);
+    await expect(excused).toHaveAttribute("aria-pressed", "true");
+    await expect(within(canvasElement).getByRole("textbox")).toHaveValue("Away for a family trip");
+    await expect(sent()).toEqual([]);
+  },
+};
+
 /** The row stays for a moment, so a double tap doesn't mark whoever moves up. */
 export const ADoubleTapOnTookPart: Story = {
   args: { sheet: { ...sheet, people: [person("Ana Lima", { state: "HERE" }), person("Bo Chen", { state: "HERE" }), person("Cy Patel", { state: "HERE" })] } },

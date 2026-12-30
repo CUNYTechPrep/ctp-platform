@@ -75,11 +75,15 @@ export async function askWithTeam(db: Db, router: AskRouter | null, { userId, te
   });
   if (askId === null) return { ai: "out", left: 0 };
 
-  const { issues, weeks } = await around(db, team, now);
+  const giveBack = () => db.brainstormAsk.deleteMany({ where: { id: askId } });
+  const { issues, weeks } = await around(db, team, now).catch(async (error: unknown) => {
+    await giveBack();
+    throw error;
+  });
   const { answer, trouble, ...tokens } = await askBrainstorm(router, { project: team.project, northStar: team.northStar, messages, drafts, issues, weeks: weeks.map(({ week }) => week) });
   // Nothing came back, so the team keeps this one. It still counts as one of the person's tries.
-  if (tokens.tokensIn + tokens.tokensOut > 0) await db.brainstormAsk.update({ where: { id: askId }, data: tokens });
-  else await db.brainstormAsk.delete({ where: { id: askId } });
+  if (answer || tokens.tokensIn + tokens.tokensOut > 0) await db.brainstormAsk.update({ where: { id: askId }, data: tokens });
+  else await giveBack();
   if (trouble) return { ai: "help", help: BRAINSTORM_HELP_NOTE };
   const left = Math.max(0, ASKS_A_DAY - (await asksToday(db, teamId, now)));
   return answer ? { ai: "answered", ...answer, left } : { ai: "no answer", left };

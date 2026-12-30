@@ -24,8 +24,8 @@ async function sprintsOf(db: Db, team: Pick<TeamRow, "track" | "semesterId" | "s
   return (await sprintsNow(db, team, now)).flatMap(({ sprint, weeks, firstClass, lastClass }) => (firstClass && lastClass ? [{ sprint, from: classes.filter(({ week }) => week < weeks[0]!).at(-1)?.startsAt ?? new Date(firstClass.getTime() - WEEK), until: lastClass }] : []));
 }
 
-/** `mayRead` says whether the reader may see what's in that team's repo. The timeline's sprints are the first team's. */
-async function timelineOf(db: Db, teams: readonly TeamRow[], mayRead: (team: TeamRow, repo: RepoWork) => boolean, now: Date): Promise<Timeline> {
+/** `mayRead` says whether the reader may see what's in that team's repo. The timeline's sprints are the first team's, or the first one's of `section`. */
+async function timelineOf(db: Db, teams: readonly TeamRow[], mayRead: (team: TeamRow, repo: RepoWork) => boolean, now: Date, section: string | null = null): Promise<Timeline> {
   const places = new Map<string, Promise<{ classes: Classes; sprints: TimelineSprint[] }>>();
   const placeOf = (team: TeamRow) => {
     const key = `${team.track}.${team.sectionId}`;
@@ -78,7 +78,8 @@ async function timelineOf(db: Db, teams: readonly TeamRow[], mayRead: (team: Tea
     if (!open) return [{ blocked: blocked.feature, by: { is: "hidden", team: there[0]!.name } }];
     return [{ blocked: blocked.feature, by: { is: "other", title: issue?.title ?? `#${link.byNumber}`, url: `${repos.get(open.id)!.url}/issues/${link.byNumber}` } }];
   });
-  return { sprints: [...about.values()].find(({ sprints }) => sprints.length > 0)?.sprints ?? [], now, teams: rows, waits };
+  const inOrder = [...teams.filter(({ sectionId }) => section !== null && sectionId === section), ...teams];
+  return { sprints: inOrder.map(({ id }) => about.get(id)!.sprints).find(({ length }) => length > 0) ?? [], now, teams: rows, waits };
 }
 
 export type SharedTimeline = { /** The reader's team. */ team: string; name: string; about: string; timeline: Timeline };
@@ -108,9 +109,13 @@ export async function loadPlaceTimeline(db: Db, place: BoardPlace, asked: string
     db.team.findMany({ where: { semesterId, track, plansHere: true, noProject: false }, orderBy: { name: "asc" }, select: TEAM }),
   ]);
   const section = sections.find(({ id }) => id === asked)?.id ?? null;
-  const all = teams.length === 0 ? { sprints: [], now, teams: [], waits: [] } : await timelineOf(db, teams, () => true, now);
+  const all = teams.length === 0 ? { sprints: [], now, teams: [], waits: [] } : await timelineOf(db, teams, () => true, now, section);
   if (section === null) return { place, sections, section, timeline: all };
   const here = new Set(teams.filter((team) => team.sectionId === section || team.sectionId === null).map(({ id }) => id));
   const names = new Set(teams.filter(({ id }) => here.has(id)).map(({ name }) => name));
-  return { place, sections, section, timeline: { ...all, teams: all.teams.filter(({ id }) => here.has(id)), waits: all.waits.filter(({ blocked, by }) => names.has(blocked.team) || (by.is === "feature" && names.has(by.team))) } };
+  const shown = all.teams.filter(({ id }) => here.has(id));
+  // By the feature too, because two teams of one repo can both have it, and it says the name of only one.
+  const features = new Set(shown.flatMap((team) => team.features.map(({ id }) => id)));
+  const isHere = ({ id, team }: { id: string; team: string }) => features.has(id) || names.has(team);
+  return { place, sections, section, timeline: { ...all, teams: shown, waits: all.waits.filter(({ blocked, by }) => isHere(blocked) || (by.is === "feature" && isHere(by))) } };
 }
