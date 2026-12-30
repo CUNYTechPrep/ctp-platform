@@ -3,6 +3,7 @@ import { expect, fireEvent, spyOn, userEvent, waitFor, within } from "storybook/
 import { encode } from "uqr";
 
 import { CodeView } from "../../app/sign-in/code/code-view";
+import { authClient } from "../../.storybook/mocks/auth-client";
 import { createFetchStub, jsonResponse } from "../../.storybook/mocks/fetch-stub";
 import { routerMock } from "../../.storybook/mocks/next-navigation";
 
@@ -175,6 +176,17 @@ export const TooShort: Story = {
     await expect(box).toHaveFocus();
     await expect(box).toHaveValue("123 45");
     await expect(wrong.spy.mock.calls).toHaveLength(before);
+  },
+};
+
+/** The sign-in is still there then, and the sign-in page would send them back here. */
+export const CantStartAgain: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    authClient.signOut.mockResolvedValueOnce({ error: { message: "No" } });
+    await userEvent.click(canvas.getByRole("button", { name: "Start again with a new link" }));
+    await expect(await canvas.findByText("We couldn't end this sign-in. Check your connection, then try again.")).toBeVisible();
+    await expect(canvas.getByRole("textbox", { name: "Code" })).toBeEnabled();
   },
 };
 

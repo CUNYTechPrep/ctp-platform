@@ -68,6 +68,8 @@ export async function loadSectionGrid(db: Db, section: ReviewSection, week: numb
     // Part 1 is often in another week than the one that's shown.
     db.submission.findMany({ where: { itemId: { in: firstParts }, userId: { in: userIds }, status: "SUBMITTED" }, select: { itemId: true, userId: true } }),
   ]);
+  // Twice in a row is about all of their entries, also when only one week is shown.
+  const written = section.mayAnswer ? await db.submission.findMany({ where: { userId: { in: userIds }, status: "SUBMITTED", item: { ...itemsOf(place), kind: "ENTRY" } }, select: { userId: true, claims: true, item: { select: { week: true } } } }) : [];
   const cellOf = ({ userId, itemId }: { userId: string | null; itemId: string }) => `${userId} ${itemId}`;
   const scores = await loadScores(db, submissions.map(({ id }) => id));
   const byCell = new Map(submissions.map((submission) => [cellOf(submission), submission]));
@@ -87,8 +89,8 @@ export async function loadSectionGrid(db: Db, section: ReviewSection, week: numb
       const closed = submission?.status === "SUBMITTED" ? undefined : interviewPrep && !member.interviewPrep ? null : first && !firstsIn.has(cellOf({ userId, itemId: first })) ? "waiting" : undefined;
       return { progress: closed === undefined ? progressOf({ submission, excuse, due, now }) : closed, submissionId: submission?.id ?? null, submittedAt: submission?.submittedAt ?? null, score: (submission && scores.get(submission.id)) ?? null, noOneHelped: submission?.status === "SUBMITTED" && toClaims(submission.claims).kudos.noOne, flagged: Boolean(submission?.shareFlag) };
     });
-    const entries = cells.flatMap(({ submissionId, submittedAt, noOneHelped }, index) => (shown[index]!.kind === "ENTRY" && submissionId && submittedAt ? [{ week: shown[index]!.week, noOne: noOneHelped }] : []));
-    return { memberId: id, noOneTwice: section.mayAnswer && noOneTwice(entries), name: nameOf(member), signedIn: userId !== null, left: member.left, cells, open: cells.filter(({ progress }) => progress !== null && progress !== "waiting").length, settled: cells.filter(({ progress }) => progress !== null && progress !== "waiting" && isSettled(progress)).length, pastDue: cells.filter(({ progress }) => progress === "past-due").length };
+    const entries = member.left ? [] : written.filter((one) => one.userId === userId).map(({ item, claims }) => ({ week: item.week, noOne: toClaims(claims).kudos.noOne }));
+    return { memberId: id, noOneTwice: noOneTwice(entries), name: nameOf(member), signedIn: userId !== null, left: member.left, cells, open: cells.filter(({ progress }) => progress !== null && progress !== "waiting").length, settled: cells.filter(({ progress }) => progress !== null && progress !== "waiting" && isSettled(progress)).length, pastDue: cells.filter(({ progress }) => progress === "past-due").length };
   });
   // A request that got a no stays with the answered ones, where the TA can change it, and is all there is of them.
   const withWork = rows.filter(({ left, cells }) => !left || cells.some(({ progress }) => progress !== null));

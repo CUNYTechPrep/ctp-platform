@@ -11,8 +11,8 @@ often has fewer fellows than that, so its partner saw nothing about their own ac
 
 ## Decision
 
-- A partner always sees the real total of everyone on their account, this month and in up to three months before, as far back as the router has them. An older month can have only its cost. There's no smallest number
-  of fellows, and nothing is rounded.
+- A partner always sees the real total of everyone on their account, this month and in up to three months before, as far back as the router has them. The router can have only the
+  cost of an older month, and the page then lists that month without an amount. There's no smallest number of fellows, and nothing is rounded.
 - The total is never split by person, key or team. The platform asks the router only for the total.
 - Fellows are told: that the partner sees the total, and that with only one or two people on the account it can show roughly what each
   of them used. They read it before they make a key for a partner's project, on their dashboard, and in the help pages.

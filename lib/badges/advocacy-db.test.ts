@@ -18,7 +18,7 @@ import { publishVersion } from "../homework/publish";
 import { loadReviewedWork } from "../homework/review";
 import { saveSections, sectionsSchema } from "../homework/sections";
 import type { StaffRole, TrackName } from "../permissions";
-import { loadOwnSemesters } from "./advocacy";
+import { loadOwnSemesters, loadStandings } from "./advocacy";
 import { giveFeedback, giveFeedbackAsReviewer } from "./feedback";
 import { listBadgeHolders, loadBadgeHolder } from "./service";
 
@@ -219,6 +219,38 @@ describe("a fellow's page", () => {
     } finally {
       await db.evidenceFeedback.deleteMany({ where: { submissionId } });
       await db.auditLog.deleteMany({ where: { actorId: ids.Teacher! } });
+    }
+  });
+
+  it("counts the same toward the next level as the list, for someone who changed sections or tracks", async () => {
+    const reader = staff("WEB_DEV", "DATA_SCIENCE");
+    const both = async (at = now) => [(await loadStandings(db, reader, at, true)).of.get(ids.Cy!)!.toward!, (await loadBadgeHolder(db, ids.Cy!, { manager: reader, now: at }))!.toward!];
+    const { id: friday } = await db.section.findFirstOrThrow({ where: { cohort: { name: COHORT }, slug: "friday" } });
+    const { id: tuesday } = await db.section.findFirstOrThrow({ where: { cohort: { name: COHORT }, slug: "tuesday" } });
+    const [first, second] = await db.submission.findMany({ where: { userId: ids.Cy! }, orderBy: { item: { week: "asc" } }, select: { id: true, itemId: true } });
+    const { words } = (await open("Cy"))!.semesters[0]!.entries.find(({ week }) => week === 1)!.feedback.agents;
+    await db.evidenceFeedback.create({ data: { submissionId: first!.id, part: "agents", accepted: true, level: 2, words, at: now } });
+    const accepted = (toward: Awaited<ReturnType<typeof both>>) => toward.map(({ parts }) => parts.flatMap(({ id, week }) => (week === null ? [] : [`${id} ${week}`])));
+    try {
+      expect(accepted(await both())).toEqual([["agents 1"], ["agents 1"]]);
+      // Only the section they were in before has this entry.
+      await db.homeworkItem.update({ where: { id: first!.itemId }, data: { sectionId: friday } });
+      expect(accepted(await both())).toEqual([["agents 1"], ["agents 1"]]);
+      // It's from the track they were on before. Their page still has it to read.
+      await db.homeworkItem.update({ where: { id: first!.itemId }, data: { sectionId: null, track: "DATA_SCIENCE" } });
+      expect(accepted(await both())).toEqual([[], []]);
+      expect((await open("Cy", reader))!.semesters.map(({ entries }) => entries.length)).toEqual([1, 1]);
+
+      // The sprint ends with the classes of the section they're in now, and not with one they were marked in before.
+      await db.homeworkItem.update({ where: { id: second!.itemId }, data: { week: 3 } });
+      for (const [week, startsAt] of [[4, "2093-03-27T19:00:00Z"], [5, "2093-04-03T19:00:00Z"]] as const) await db.classSession.create({ data: { sectionId: tuesday, week, startsAt } });
+      await db.classSession.create({ data: { sectionId: friday, week: 5, startsAt: "2093-04-10T19:00:00Z", confirmedAt: now, marks: { create: { userId: ids.Cy!, state: "HERE" } } } });
+      expect((await both(new Date("2093-04-04T12:00:00Z"))).map(({ without }) => without)).toEqual([[[3, 4]], [[3, 4]]]);
+    } finally {
+      await db.evidenceFeedback.deleteMany({ where: { submissionId: first!.id } });
+      await db.homeworkItem.update({ where: { id: first!.itemId }, data: { sectionId: null, track: "WEB_DEV" } });
+      await db.homeworkItem.update({ where: { id: second!.itemId }, data: { week: 2 } });
+      await db.classSession.deleteMany({ where: { sectionId: { in: [friday, tuesday] }, week: { gt: 3 } } });
     }
   });
 

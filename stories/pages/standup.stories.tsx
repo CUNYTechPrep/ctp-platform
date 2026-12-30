@@ -126,6 +126,25 @@ export const TakesANoteAway: Story = {
   },
 };
 
+/** The Undo isn't saved, so what they typed since stays in the boxes. */
+export const AnUndoThatFails: Story = {
+  args: TakesANoteAway.args,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const form = within(canvas.getByRole("form", { name: "Standup note about Ben Cole" }));
+    for (const box of form.getAllByRole("textbox")) await userEvent.clear(box);
+    await userEvent.click(form.getByRole("button", { name: /^Save/ }));
+    const undo = await within(document.body).findByRole("button", { name: "Undo" });
+    const did = form.getByRole("textbox", { name: "Did about Ben Cole" });
+    await waitFor(() => expect(did).not.toHaveAttribute("readonly"));
+    await userEvent.type(did, "Something new.");
+    put.spy.mockImplementation(async () => jsonResponse({ error: "conflict", message: "Someone else wrote this meanwhile." }, 409));
+    await userEvent.click(undo);
+    await waitFor(() => expect(canvas.getByText("Nothing was saved")).toBeVisible());
+    await expect(did).toHaveValue("Something new.");
+  },
+};
+
 const opens = { week: 7, at: "2027-03-12T19:00:00.000Z", wait: 86_400_000 };
 
 /** Before the next class, it says when that week opens, and which week this is. */
@@ -265,6 +284,27 @@ export const TheirAnswerComesLast: Story = {
     await waitFor(() => expect(canvas.getByText("Saved")).toBeVisible());
     await expect(did).toHaveValue("Drew them again.");
     await expect(save).toBeDisabled();
+  },
+};
+
+/** An Undo was saved and Ana wrote a newer one, and only then its answer comes. */
+export const AnUndoComesLast: Story = {
+  render: (args) => <LoadsAgain {...args} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const form = within(canvas.getByRole("form", { name: "Standup note about Ben Cole" }));
+    for (const box of form.getAllByRole("textbox")) await userEvent.clear(box);
+    await userEvent.click(form.getByRole("button", { name: /^Save/ }));
+    const undo = await within(document.body).findByRole("button", { name: "Undo" });
+    let answer = () => {};
+    put.spy.mockImplementation(() => new Promise((resolve) => (answer = () => resolve(jsonResponse({ ok: true })))));
+    await userEvent.click(undo);
+    await userEvent.click(canvas.getByRole("button", { name: "Load again" }));
+    const did = form.getByRole("textbox", { name: "Did about Ben Cole" });
+    await waitFor(() => expect(did).toHaveValue("Drew the tables with Cy."));
+    answer();
+    await waitFor(() => expect(canvas.getByText("Saved")).toBeVisible());
+    await expect(did).toHaveValue("Drew the tables with Cy.");
   },
 };
 

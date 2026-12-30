@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState, useTransition } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -25,7 +25,14 @@ export function WriteStandup({ teamId, week, member, about, saved, standIn, onTy
   const [last, setLast] = useState(saved);
   // Goes up when the boxes move on to another version.
   const [turn, setTurn] = useState(0);
+  // Undo is in a toast, and an answer can take a while, so either can come after the boxes moved on.
+  const turnNow = useRef(turn);
+  useEffect(() => {
+    turnNow.current = turn;
+  }, [turn]);
   const [saving, setSaving] = useState(false);
+  // Until the page has what was saved, another save would name the version before it.
+  const [loading, startLoading] = useTransition();
   // What was just saved, until the page has it. An answer that comes after the boxes moved on doesn't count.
   const [kept, setKept] = useState<{ words: StandupText; turn: number } | null>(null);
   const there = kept?.turn === turn ? kept.words : wordsOf(base);
@@ -46,21 +53,24 @@ export function WriteStandup({ teamId, week, member, about, saved, standIn, onTy
   const goes = !same && isEmptyStandup(text);
 
   /** Taking a note away has an Undo, that puts the same words back. */
-  async function save(words: StandupText, seen: string | null) {
+  async function save(words: StandupText, seen: string | null, undo = false) {
     setSaving(true);
-    setText(words);
+    const started = turnNow.current;
     const change: StandupChange = { teamId, week, member, did: words.did, next: words.next, inTheWay: words.inTheWay, seen, standIn };
     try {
       const response = await fetch("/api/me/standup", { method: "PUT", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify(change) });
       if (response.ok) {
-        setKept({ words, turn });
-        if (isEmptyStandup(words) && base) toast.success("The note is gone", { action: { label: "Undo", onClick: () => void save(wordsOf(base), null) } });
+        setKept({ words, turn: started });
+        // Not before, because they can have typed something new since, and an Undo that isn't saved leaves that alone. So does one
+        // whose answer comes when the boxes already have a newer version.
+        if (undo && turnNow.current === started) setText(words);
+        if (isEmptyStandup(words) && base) toast.success("The note is gone", { action: { label: "Undo", onClick: () => void save(wordsOf(base), null, true) } });
         else toast.success("Saved");
       } else {
         const body = (await response.json().catch(() => null)) as { message?: string } | null;
         toast.error("Nothing was saved", { description: body?.message ?? "Try again in a moment." });
       }
-      router.refresh();
+      startLoading(() => router.refresh());
     } catch {
       toast.error("We couldn't tell if that was saved", { description: "Check your connection, then reload the page." });
     } finally {
@@ -140,7 +150,7 @@ export function WriteStandup({ teamId, week, member, about, saved, standIn, onTy
         </div>
       )}
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <Button type="submit" size="sm" disabled={same || saving || newer}>
+        <Button type="submit" size="sm" disabled={same || saving || loading || newer}>
           Save
           <span className="sr-only"> the note about {about}</span>
         </Button>
