@@ -61,7 +61,7 @@ Puts the whole board on GitHub with one press. The record: [Publish a board to G
 
 1. **See what goes to GitHub** asks GitHub how things are, and saves a list of every change (`board_publishes`)
 2. The list shows every word, who gets assigned, and what stays on the board with the reason
-3. **Publish** sends that list, one change a second. The browser only says which list it is. When the board changed meanwhile, or after 15 minutes, nothing is sent
+3. **Publish** sends that list, one change a second. It waits first and then looks at the issue, right before it changes it. A new card leaves the board as soon as its issue is made (`becomesIssue`), and what someone changed on it meanwhile stays as a change to that issue. The browser only says which list it is. When the board changed meanwhile, or after 15 minutes, nothing is sent
 4. Each change ends as done, not done with the reason, or not sure
 
 **Who, at the press and again before each change** (`stillMay`): signed in, on the team now, the team plans here and has Brainstorm, the sprint isn't finished, and no team with that repo has an EPL partner.

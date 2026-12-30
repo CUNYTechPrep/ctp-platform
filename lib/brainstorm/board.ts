@@ -127,6 +127,22 @@ function isOnBoard({ own, open, week }: BoardIssue, { weeks }: Facts): boolean {
   return own && open && (week === null || week <= weeks.at(-1)!.week);
 }
 
+/** A new card whose issue was just made. What someone changed on it meanwhile becomes a change to the issue, also its title, so it's never made twice. */
+export function becomesIssue(board: Board, card: string, issue: { key: string; body: string }): Board {
+  const draft = board.drafts.find((one) => draftKey(one) === card);
+  const now = (key: string) => (key === card ? issue.key : key);
+  const links = (keys: readonly string[]) => [...new Set(keys.map(now))];
+  const isNew = draft && draft.done && !issue.body.replaceAll("\r\n", "\n").includes(draft.done.replaceAll("\r\n", "\n"));
+  const changes = Object.fromEntries(Object.entries(board.changes).map(([key, one]) => [key, one.blockedBy ? { ...one, blockedBy: links(one.blockedBy) } : one]));
+  return {
+    ...board,
+    drafts: board.drafts.filter((one) => one !== draft).map((one) => ({ ...one, blockedBy: links(one.blockedBy) })),
+    // What's the same on GitHub goes with the next look (settle).
+    changes: draft ? { ...changes, [issue.key]: { title: draft.title, size: draft.size, ...(draft.place && { place: draft.place }), ...(isNew && { add: draft.done }), blockedBy: links(draft.blockedBy), rev: draft.rev } } : changes,
+    suggestions: board.suggestions.map((one) => (one.kind === "card" ? { ...one, blockedBy: links(one.blockedBy) } : one.kind === "link" ? { ...one, card: now(one.card), by: now(one.by) } : one.card === null ? one : { ...one, card: now(one.card) }) as Suggestion),
+  };
+}
+
 /** Lets go of what GitHub has by now: a new card whose issue is there, and each change that was made. What's left of a card becomes a change to its issue. */
 export function settle(board: Board, facts: Facts): Board {
   const made = new Map<string, string>();

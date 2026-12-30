@@ -171,7 +171,9 @@ async function changeBoard<T extends { board: Board }>(db: Db, { team, userId, s
     // The Backlog is here now, so it isn't kept with the other sprints anymore. That's no news for the AI there.
     for (const { row: other, board: left } of gave) await tx.sprintBoard.update({ where: { teamId_sprint: { teamId: team.id, sprint: other.sprint } }, data: { board: left as unknown as Prisma.InputJsonValue, version: { increment: 1 }, ...(other.reviewed === other.version && { reviewed: { increment: 1 } }) } });
     // Whoever writes also clears out what's too old, of any team.
-    await tx.sprintBoard.deleteMany({ where: { endsAt: { lt: new Date(now.getTime() - KEEP_DAYS * DAY_MS) } } });
+    const old = { endsAt: { lt: new Date(now.getTime() - KEEP_DAYS * DAY_MS) } };
+    await tx.sprintBoard.deleteMany({ where: old });
+    await tx.boardPublish.deleteMany({ where: old });
     const version = row.version + 1;
     await tx.sprintBoard.update({ where, data: { board: result.board as unknown as Prisma.InputJsonValue, version, updatedAt: now, // What someone else changed meanwhile is still new to it.
       ...(looked === row.version && { reviewed: version }) } });
