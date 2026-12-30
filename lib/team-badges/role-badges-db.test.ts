@@ -96,6 +96,11 @@ it("gives it once, with who decided", async () => {
   // One that's taken away doesn't come back on the list by itself.
   expect(await changeBadge(db, { actorId: ids.Staff!, userId: ids.Ana!, change: { kind: "DEVOPS", give: false } })).toEqual({ ok: true });
   expect((await results("Ana")).filter(toDecide).map(({ role }) => role)).not.toContain("DEVOPS");
+  // It doesn't say that it's given either, and staff can give it again.
+  const devOps = async () => (await results("Ana")).find(({ role }) => role === "DEVOPS");
+  expect(await devOps()).toMatchObject({ given: false, declined: true, has: false });
+  expect(await decide("Ana")).toEqual({ ok: true });
+  expect(await devOps()).toMatchObject({ given: true, declined: false, has: true });
 });
 
 it("takes a few words for one that wasn't met", async () => {
@@ -113,6 +118,12 @@ it("leaves the list when it isn't for this sprint, and can still be given", asyn
   expect(await waiting()).toContain("DEVOPS");
   expect(await listed("DEVOPS")).toEqual(["DEVOPS"]);
   expect(await listed("TPM")).toEqual([]);
+  // In another track by now, they're for the staff of that one.
+  const move = (track: "WEB_DEV" | "DATA_SCIENCE") => db.semesterTrack.updateMany({ where: { membership: { userId: ids.Ana! } }, data: { track } });
+  await move("DATA_SCIENCE");
+  const whileAway = await listed("DEVOPS");
+  await move("WEB_DEV");
+  expect(whileAway).toEqual([]);
   expect(await decide("Ana", { give: false })).toEqual({ ok: true });
   expect(await decide("Ana", { give: false })).toMatchObject({ status: 409 });
   expect(await waiting()).not.toContain("DEVOPS");
@@ -199,6 +210,8 @@ it("says whether the team's repo is missing, or only the app, and keeps the TPM'
   expect((await page("Ana", "DEVOPS", at(11))).teams[0]).toMatchObject({ not: expect.stringContaining("your repo doesn't have CTP's GitHub app"), helper: null });
   await db.team.update({ where: { id: teamId }, data: { repoUrl: null } });
   expect((await page("Ana", "DEVOPS", at(11))).teams[0]).toMatchObject({ not: expect.stringContaining("your team doesn't have a repo on the platform yet"), helper: null });
+  // Also for the one that's only for teams that share a repo.
+  expect((await page("Ana", "PLATFORM", at(11))).teams[0]!.not).toContain("your team doesn't have a repo");
   expect((await page("Bo", "TPM", at(11))).teams[0]!.helper).toEqual({ role: "TPM" });
 });
 

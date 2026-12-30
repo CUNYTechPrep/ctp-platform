@@ -17,7 +17,7 @@ export type RoleHelper =
 
 const byTime = (a: { endedAt: Date }, b: { endedAt: Date }) => a.endedAt.getTime() - b.endedAt.getTime();
 const LATEST = 5;
-const nameOf = ({ name }: { name: string | null }) => name ?? "A workflow without a name";
+const nameOf = ({ name }: { name: string | null }) => name ?? "A workflow";
 
 /** Each time a workflow went red on main, until its next green run. */
 export function redTimes({ builds, shared, ownCommits, url }: Pick<HelperRepo, "builds" | "shared" | "ownCommits" | "url">, now: Date): RedTime[] {
