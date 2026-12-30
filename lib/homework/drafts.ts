@@ -80,8 +80,8 @@ export async function saveDraft(db: Db, { place, userId, itemId, input, now }: {
 
   const answers = item.diagrams === "NONE" ? undefined : input.answers;
   // Words for a drawn exercise or an entry come from a page that is out of date. Saying "saved" would lose them.
-  // Pitches and rankings are saved in lib/pitches.
-  if (item.kind === "PITCH") return { ok: false, reason: "wrong-kind" };
+  // Pitches and rankings are saved in lib/pitches, and tours in lib/tours.
+  if (item.kind === "PITCH" || item.kind === "TOUR") return { ok: false, reason: "wrong-kind" };
   if ((item.diagrams !== "NONE" || item.kind === "ENTRY" || item.kind === "QUESTIONS") && input.body !== undefined) return { ok: false, reason: "wrong-kind" };
   if (answers && !usesAllowedKinds(answers, item.diagrams)) return { ok: false, reason: "wrong-kind" };
 

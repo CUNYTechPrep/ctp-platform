@@ -13,8 +13,9 @@ import { HINT_TIERS, hintProblems } from "./hint-rules";
 import { isQuestionFile, parseQuestions, type QuestionSet, type ReadTests } from "./question-files";
 import { closingProblems, factProblems } from "./reply-rules";
 import { STARTER_ZIP, starterZipProblems } from "./starter-zip";
+import { TOUR_FILES, type TourName } from "../tours/steps";
 
-export const HOMEWORK_KINDS = ["CODE", "WRITING", "TICK", "ENTRY", "REPO", "QUESTIONS", "PITCH"] as const;
+export const HOMEWORK_KINDS = ["CODE", "WRITING", "TICK", "ENTRY", "REPO", "QUESTIONS", "PITCH", "TOUR"] as const;
 export type HomeworkKindName = (typeof HOMEWORK_KINDS)[number];
 
 /** The files an import may send. A set of questions has more, in code/ (isQuestionFile). */
@@ -56,6 +57,8 @@ export type ParsedProblem = {
   opensAfter: string | null;
   /** For a PITCH item, the slug of the writing that a new pitch starts with. */
   startsFrom: string | null;
+  /** Which one, for a TOUR item. */
+  tour: TourName | null;
   /** Everyone sees it, and it's only required on a team without a project (required.ts). */
   interviewPrep: boolean;
   /** What fellows can draw their answer with. */
@@ -116,7 +119,8 @@ const settingsSchema = z
   .object({
     title: z.string().min(1).max(120),
     week: z.coerce.number().int().min(1).max(20),
-    position: z.coerce.number().int().min(1).max(20),
+    /** 0 goes before everything that has a number already. */
+    position: z.coerce.number().int().min(0).max(20),
     kind: z.enum(HOMEWORK_KINDS),
     /** What fellows draw their answer with: nothing, tables, every piece, or a sequence diagram. */
     diagrams: z.enum(["false", "tables", "true", "sequence"], { error: "Write false, tables, true or sequence." }).transform((value) => DIAGRAMS[value]).default("NONE"),
@@ -133,6 +137,8 @@ const settingsSchema = z
     opensAfter: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, "Write the name of Part 1's folder without its number, like tidy-notes.").optional(),
     /** For project pitches: the name of the folder, without its number, where they wrote about their idea. */
     startsFrom: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, "Write the name of the folder without its number, like your-idea.").optional(),
+    /** For a TOUR item. Its steps are in lib/tours. */
+    tour: z.enum(Object.keys(TOUR_FILES) as [keyof typeof TOUR_FILES], { error: "Write platform." }).optional(),
     /** Everyone sees it, and it's only required on a team without a project. */
     interviewPrep: yesNo.default(false),
     /** A set of questions for in class. */
@@ -313,6 +319,7 @@ function defaultSheetHeading(kind: HomeworkKindName, week: number, position: num
   if (kind === "REPO") return `W${week} Interview Prep Task: ${title}`;
   if (kind === "QUESTIONS") return `W${week} ${quiz ? "Quiz" : "Questions"}: ${title}`;
   if (kind === "PITCH") return `W${week} Project ranking`;
+  if (kind === "TOUR") return `W${week} Tour: ${title}`;
   return `W${week} ${kind === "CODE" ? `Problem ${position}` : "Exercise"}: ${title}`;
 }
 
@@ -345,6 +352,8 @@ export function parseProblem({ folder, files, starterZip = null }: { starterZip?
   if (position !== Number(positionText)) errors.push(`problem.md says position ${position}, but the folder starts with ${positionText}.`);
   if (settings.data.opensAfter === slug) errors.push("It can't open after itself.");
   if (settings.data.startsFrom && kind !== "PITCH") errors.push("Only a PITCH item can start from something else.");
+  if ((kind === "TOUR") !== (settings.data.tour !== undefined)) errors.push("A TOUR item needs tour: platform, and nothing else has it.");
+  if (kind === "TOUR" && settings.data.track !== "WEB_DEV") errors.push("A tour is for web-dev.");
   if (problemFile.body === "") errors.push("problem.md has no text for fellows to read.");
 
   if (quiz && kind !== "QUESTIONS") errors.push("Only a QUESTIONS item can be a quiz.");
@@ -446,6 +455,7 @@ export function parseProblem({ folder, files, starterZip = null }: { starterZip?
       track: settings.data.track,
       opensAfter: settings.data.opensAfter ?? null,
       startsFrom: settings.data.startsFrom ?? null,
+      tour: settings.data.tour ? TOUR_FILES[settings.data.tour] : null,
       interviewPrep: settings.data.interviewPrep,
       diagrams,
       hintsOn,
