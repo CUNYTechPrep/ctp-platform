@@ -4,10 +4,9 @@
 import { Prisma } from "../../generated/prisma/client";
 import type { Db, Tx } from "../auth/store";
 import type { Change, GitHubEvent, Milestone, Repo } from "./events";
+import { ADDRESS, repoOf } from "./repo-name";
 
-const ADDRESS = "https://github.com/";
-/** owner/name in lowercase, from the address on a team. */
-export const repoOf = (repoUrl: string): string => repoUrl.trim().slice(ADDRESS.length).replace(/\.git$/i, "").toLowerCase();
+export { repoOf };
 
 /** The teams that have one of these repos, of any semester, and whether an EPL partner follows them. */
 export async function teamsWith(db: Db | Tx, names: readonly string[]) {
