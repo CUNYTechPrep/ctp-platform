@@ -55,12 +55,15 @@ export function OwnWeeks({ weeks }: { weeks: HomeworkWeek[] }) {
       </>
     );
     const summary = weekSummary(week, true);
+    // It's said in the week too, and that's folded.
+    const shared = week.items.filter((item) => item.shared).map(({ title: name }) => name);
     if (isDone(week))
       return (
         <details key={week.week} className="group rounded-xl border border-border bg-card px-4 text-card-foreground open:border-transparent open:bg-transparent open:px-0">
           <summary className="cursor-pointer py-3 marker:text-muted-foreground">
             <h2 className="inline font-heading text-xl font-semibold">{title}</h2>
             <span className="mt-1 block text-muted-foreground">{summary}</span>
+            {shared.length > 0 && <span className="block text-sm">Picked to share in class: {shared.join(", ")}</span>}
           </summary>
           <WeekItems week={week} />
         </details>

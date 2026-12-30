@@ -135,6 +135,36 @@ export const Fellow: Story = {
   },
 };
 
+/** A quiz ends when the instructor closes it, so it's first. Part 2 is still locked, so not everything is in. */
+export const QuizAndPartTwo: Story = {
+  render: () => (
+    <On page="/me">
+      <Overview {...maya} weeks={[{ ...weeks[1]!, waiting: [{ week: 1, slug: "umbrellas-1", title: "Lost umbrellas, Part 1", optional: false }], items: [item("coat-check", "Coat check", "started"), { ...item("warm-up", "Warm-up", "not-started"), kind: "QUESTIONS", quiz: true }] }]} />
+    </On>
+  ),
+  play: async ({ canvasElement }) => {
+    const due = within(within(canvasElement).getByRole("region", { name: "This week" }));
+    await expect(due.getAllByRole("link").map((link) => link.textContent)).toEqual(["Warm-up", "Coat check", "Lost umbrellas, Part 1"]);
+    await expect(due.getByText("Quiz. Open until your instructor closes it.")).toBeVisible();
+    await expect(due.getByText("Part 2 opens once you turn in Part 1.")).toBeVisible();
+  },
+};
+
+/** Only Part 2 is left, and it's locked. That isn't everything. */
+export const OnlyPartTwoIsLeft: Story = {
+  tags: ["!design-system"],
+  render: () => (
+    <On page="/me">
+      <Overview {...maya} weeks={[{ ...weeks[1]!, waiting: [{ week: 1, slug: "umbrellas-1", title: "Lost umbrellas, Part 1", optional: false }], items: [item("coat-check", "Coat check", "turned-in")] }]} />
+    </On>
+  ),
+  play: async ({ canvasElement }) => {
+    const due = within(within(canvasElement).getByRole("region", { name: "This week" }));
+    await expect(due.queryByText(/^Everything that's open/)).toBeNull();
+    await expect(due.getByText("Part 2 opens once you turn in Part 1.")).toBeVisible();
+  },
+};
+
 /** Whoever owned the backend left, and it still isn't CTP's. A TA is told too. */
 export const BackendWithoutOwner: Story = {
   tags: ["!design-system"],

@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { createContext, useContext, useId, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useId, useState, type ReactNode } from "react";
 import { toast } from "@/components/ui/sonner";
 
 import { useAskBeforeLeaving } from "@/components/ctp/use-ask-before-leaving";
@@ -24,6 +24,15 @@ function stillTyped(part: SprintPart, typed: Typed | null, written: Written | nu
   if (!typed || (typed.saved && isNewer(typed, written))) return null;
   const saved = textOf(part, written);
   return SPRINT_PARTS[part].every(({ id }) => typed.text[id]!.trim() === saved[id]) ? null : typed;
+}
+
+/** Keeps the sprint on the page in the address. Once someone finishes it, the page would open the next one, and what's typed about this one would be gone. */
+export function KeepSprint({ sprint }: { sprint: number }) {
+  useEffect(() => {
+    const { pathname, search } = window.location;
+    if (pathname === "/me/team/plan" && !/[?&](sprint|week)=/.test(search)) window.history.replaceState(window.history.state, "", `${pathname}?sprint=${sprint}`);
+  }, [sprint]);
+  return null;
 }
 
 /** Says who runs the sprint, and lets someone else do it when the TPM isn't there. */
@@ -215,9 +224,11 @@ function Retro({ written, before }: { written: Written | null; before: string[] 
   const showAgain = useShowAgain();
   const boxes = useBoxes("retro", written);
   const [asking, setAsking] = useState(false);
+  /** The standup notes are a form of their own on this page, and it says when something in it isn't saved. */
+  const [notes, setNotes] = useState(false);
   const [busy, setBusy] = useState(false);
-  // Finishing locks both, so what's typed would be lost.
-  const first = boxes.changed ? "retro" : typed.plan && !typed.plan.saved ? "plan" : null;
+  // Finishing locks all of it, so what's typed would be lost.
+  const first = boxes.changed ? "retro" : typed.plan && !typed.plan.saved ? "plan" : notes ? "standup notes" : null;
 
   async function run(finishes: boolean) {
     setBusy(true);
@@ -240,14 +251,23 @@ function Retro({ written, before }: { written: Written | null; before: string[] 
       <p>Look back with your team first. It&apos;s about how you work together, so leave names out.</p>
       <Boxes part="retro" boxes={boxes} busy={busy} written={written} />
       <div className="flex flex-wrap gap-3">
-        <Button type="button" disabled={busy} onClick={() => setAsking(true)}>Finish the sprint</Button>
+        <Button
+          type="button"
+          disabled={busy}
+          onClick={(event) => {
+            setNotes(Boolean(event.currentTarget.closest("[data-sprint]")?.querySelector("[data-unsaved]")));
+            setAsking(true);
+          }}
+        >
+          Finish the sprint
+        </Button>
         <Button type="submit" variant="outline" disabled={!boxes.changed || boxes.newer || busy}>Save the retro</Button>
       </div>
       <Dialog open={asking} onOpenChange={(next) => !busy && setAsking(next)}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>{first ? `Save the ${first} first` : `Finish Sprint ${sprint}?`}</DialogTitle>
-            <DialogDescription>{first ? `What you typed in the ${first} isn't saved yet, and it can't change once the sprint is finished.` : "It locks the plan, the roles, the retro and the standup notes. Only CTP staff can open it again. It changes nothing about homework, levels or badges."}</DialogDescription>
+            <DialogDescription>{first ? `What you typed in the ${first} isn't saved yet, and nothing can change once the sprint is finished.` : "It locks the plan, the roles, the retro and the standup notes. Only CTP staff can open it again. It changes nothing about homework, levels or badges."}</DialogDescription>
           </DialogHeader>
           {!first && before.length > 0 && <><p>Look at these first. None of them stops you.</p><ul className="list-disc pl-5">{before.map((one) => <li key={one}>{one}</li>)}</ul></>}
           <DialogFooter className="gap-2">

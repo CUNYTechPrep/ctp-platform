@@ -180,11 +180,16 @@ it("locks the standup notes of a closed sprint, and only those", async () => {
   expect(await canWrite()).toContain(5);
   for (const week of [3, 4]) expect(await canWrite()).not.toContain(week);
   expect((await standup(4)).locked).toBe(true);
+  // The class before Sprint 1 is on its page, so it's locked with it.
+  expect((await standup(2)).locked).toBe(true);
+  expect(await canWrite()).not.toContain(2);
   const [seen, late] = [LAST_CLASS.toISOString(), at(26)];
   const refused = { ok: false, status: 409, message: "This sprint is finished and locked. CTP staff can open it again." };
   // The TPM, someone standing in and a fellow's own version. Taking one away and filling in an earlier week are changes too.
-  for (const change of [note("Ana", "Bo", "Changed", { seen, now: late }), note("Bo", "Ana", "Changed", { seen, now: late, standIn: true }), note("Bo", "Bo", "Mine", { now: late }), note("Ana", "Bo", "", { seen, now: late }), note("Ana", "Bo", "Late", { week: 3, now: late })]) expect(await change).toEqual(refused);
+  for (const change of [note("Ana", "Bo", "Changed", { seen, now: late }), note("Bo", "Ana", "Changed", { seen, now: late, standIn: true }), note("Bo", "Bo", "Mine", { now: late }), note("Ana", "Bo", "", { seen, now: late }), note("Ana", "Bo", "Late", { week: 3, now: late }), note("Ana", "Bo", "Late", { week: 2, now: late })]) expect(await change).toEqual(refused);
   expect((await standup(4)).people.map(({ name, note: saved, own }) => [name, saved?.did, own?.did])).toEqual([["Ana", undefined, "Search"], ["Bo", "Search", undefined]]);
+  // The page of the finished sprint still has them, so what someone typed can stay in its boxes.
+  expect(await loadOwnSprints(db, ids.Bo!, { sprint: 1, week: null }, late)).toMatchObject([{ stage: "finished", standup: { week: 4, locked: true } }]);
   // The next sprint goes on.
   expect((await standup(5)).locked).toBe(false);
   expect(await note("Bo", "Bo", "The map", { week: 5, now: late })).toEqual({ ok: true });

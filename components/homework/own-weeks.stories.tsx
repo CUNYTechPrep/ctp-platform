@@ -41,6 +41,16 @@ export const Default: Story = {
   },
 };
 
+/** Something they turned in is picked to share. The folded week says so. */
+export const PickedToShare: Story = {
+  args: { weeks: [{ ...weeks[0]!, items: [item("coat-check", "Coat check", "turned-in", { shared: true }), item("line-up", "Line up", "turned-in")] }] },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText("Picked to share in class: Coat check")).toBeVisible();
+    await expect(canvas.getByRole("link", { name: "Coat check" })).not.toBeVisible();
+  },
+};
+
 export const NothingPastDue: Story = {
   args: { weeks: weeks.slice(0, 1) },
   play: async ({ canvasElement }) => expect(within(canvasElement).queryByRole("region", { name: "Still open" })).toBeNull(),
