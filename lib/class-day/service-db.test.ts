@@ -64,6 +64,13 @@ it("has the quiz for an instructor only, until it's closed", async () => {
   expect(await texts("teacher", hours(0))).toEqual([["Mark attendance", "Show the syllabus"]]);
 });
 
+it("has no syllabus for a track that has none here", async () => {
+  const place = { ...inSemester(COHORT), track: "DATA_SCIENCE" as const };
+  ids.data = (await db.user.create({ data: { name: "data", email: `data-${RUN}@ctp-test.example`, role: "MENTOR", ...teaches("TA", "DATA_SCIENCE") } })).id;
+  await db.section.create({ data: { ...place, name: "data", slug: "data", classSessions: { create: { week: 3, startsAt: starts } }, members: { create: { githubLogin: `data-${RUN}`, role: "TA", userId: ids.data } } } });
+  expect(await texts("data", hours(0))).toEqual([["Mark attendance"]]);
+});
+
 it("goes on to the notes after class, and drops attendance once it's confirmed", async () => {
   expect(await open("ta", hours(4))).toMatchObject([{ over: true, links: [{ text: "Confirm attendance" }, { href: `/teaching/team-notes?section=${section}&week=3`, text: "Write team notes" }] }]);
   await db.classSession.update({ where: { id: classId }, data: { confirmedAt: hours(3) } });

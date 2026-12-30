@@ -24,7 +24,7 @@ export default async function TeamWorkPage({ searchParams }: { searchParams: Sea
   if (!data) redirect("/me/teams");
   return (
     <>
-      <TeamsTabs current="/me/teams/work" />
+      <TeamsTabs current="/me/teams/work" board={data.work.place.id} section={data.work.section} />
       <WorkView frame={frame} {...data} />
     </>
   );

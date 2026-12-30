@@ -58,7 +58,7 @@ export const PlansSomewhereElse: Story = {
   render: () => <TeamView frame={{ ...frame, current: "/me/team" }} teams={[{ ...owls, plansHere: false, people: owls.people.map((one) => ({ ...one, roles: [] })) }]} />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.queryByRole("list", { name: "Sprints" })).toBeNull();
+    await expect(canvas.queryByRole("navigation", { name: "Sprints" })).toBeNull();
     await expect(canvas.getByRole("list", { name: "Who's on Night Owls" })).toBeVisible();
     // It has none of the roles, so nothing says that they're open.
     await expect(canvas.queryByText(/TPM|Nobody is/)).toBeNull();
