@@ -88,7 +88,7 @@ const IN_PROGRAM: readonly Role[] = ["FELLOW", "STAFF"];
 export const inProgram = (roles: readonly Role[], viewer: Pick<HomeworkViewer, "places" | "droppedOut"> | null) => roles.some((role) => IN_PROGRAM.includes(role) && !(role === "FELLOW" && viewer?.droppedOut)) || (roles.length > 0 && viewer !== null && viewer.places.some((place) => place.role !== "FELLOW"));
 
 /** Whether the homework pages have something for someone: a section, or for a fellow without one, what to do about it. Being on staff isn't enough. */
-export const hasHomework = (roles: readonly Role[], viewer: Pick<HomeworkViewer, "places" | "droppedOut">) => inProgram(roles.filter((role) => role !== "STAFF"), viewer) || viewer.places.some(({ dropped }) => !dropped);
+export const hasHomework = (roles: readonly Role[], viewer: Pick<HomeworkViewer, "places" | "droppedOut">) => inProgram(roles.includes("FELLOW") ? ["FELLOW"] : [], viewer) || viewer.places.some(({ dropped }) => !dropped);
 
 type Of = { semesterId: string; track: TrackName };
 /** An instructor of this track in this semester. */
