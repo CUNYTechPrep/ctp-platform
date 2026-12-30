@@ -19,7 +19,7 @@ export const dynamic = "force-dynamic";
 // The view of one feature, from its file in dashboards/.
 export default async function FeaturePage({ params, searchParams }: { params: Promise<{ feature: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const { feature: slug } = await params;
-  const { user } = await openDashboard(`/platform/${slug}`);
+  await openDashboard(`/platform/${slug}`);
   const views = FEATURES.filter(({ view }) => view);
   const feature = views.find((each) => each.slug === slug);
   if (!feature?.view) notFound();
