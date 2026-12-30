@@ -28,8 +28,8 @@ const ROUTER: Extract<RouterUse, { state: "ok" }> = {
   sampled: 0,
   since: null,
   accounts: [
-    { id: "anthropic:main", name: "Main Anthropic account", owner: CTP, cost: 61.65, calls: 1_600, models: [{ name: "Claude Code", cost: 50, calls: 900 }, { name: "Text", cost: 11.646, calls: 690 }, { name: "Summaries", cost: 0.004, calls: 10 }] },
-    { id: "anthropic:example", name: "Example Robotics", owner: PARTNER, cost: 30.5, calls: 810, models: [{ name: "Claude Code", cost: 30.5, calls: 810 }] },
+    { id: "anthropic:main", name: "Main Anthropic account", owner: CTP, cost: 61.65, calls: 1_600, models: [{ name: "Coding", cost: 50, calls: 900 }, { name: "Text", cost: 11.646, calls: 690 }, { name: "Summaries", cost: 0.004, calls: 10 }] },
+    { id: "anthropic:example", name: "Example Robotics", owner: PARTNER, cost: 30.5, calls: 810, models: [{ name: "Coding", cost: 30.5, calls: 810 }] },
   ],
 };
 

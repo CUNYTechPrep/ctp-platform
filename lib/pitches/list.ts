@@ -1,7 +1,7 @@
 // A section's voting list and its two dates. An instructor of the track changes them, and its own TA reads them, with
 // the pitches. A TA never gets who picked what (docs/homework.md).
 
-import { loadManager, managesTeams } from "../admin/managers";
+import { loadManager, lockManager, managesTeams } from "../admin/managers";
 import { writeAudit } from "../admin/write-audit";
 import type { Db, Tx } from "../auth/store";
 import { canPublish, canReviewSection, placeOf, reviewSections, type HomeworkViewer, type ReviewSection } from "../homework/access";
@@ -60,8 +60,10 @@ async function whoPicked(db: Db, { id, cohortId }: ReviewSection, itemId: string
     const [first, second] = [firstPrep ? PREP.key : firstChoiceId, secondPrep ? PREP.key : secondChoiceId];
     const person = { name: user.name.trim() || NO_NAME, away: !here.has(userId) };
     // Their own pitch comes before it.
-    if (first) by.set(first, [...(by.get(first) ?? []), { ...person, rank: pitched.has(userId) ? 2 : 1 }]);
-    if (second && !pitched.has(userId)) by.set(second, [...(by.get(second) ?? []), { ...person, rank: 2 }]);
+    // Someone who moved since has interview prep on their new section's list, not on this one.
+    const counts = (key: string) => key !== PREP.key || here.has(userId);
+    if (first && counts(first)) by.set(first, [...(by.get(first) ?? []), { ...person, rank: pitched.has(userId) ? 2 : 1 }]);
+    if (second && counts(second) && !pitched.has(userId)) by.set(second, [...(by.get(second) ?? []), { ...person, rank: 2 }]);
   }
   for (const all of by.values()) all.sort((a, b) => a.rank - b.rank || a.name.localeCompare(b.name));
   return by;
@@ -73,11 +75,16 @@ const GONE: Refused = { status: 409, message: "That choice isn't on the list any
 
 export async function changeList(db: Db, viewer: HomeworkViewer, sectionId: string, change: ListChange, now: Date): Promise<ListResult> {
   const section = (await reviewSections(db, viewer)).find(({ id }) => id === sectionId);
-  if (!section || !canPublish(viewer, section)) return { ok: false, status: 404, message: "There's no such section, or its list isn't yours to change." };
+  const NOT_THEIRS: Refused = { status: 404, message: "There's no such section, or its list isn't yours to change." };
+  if (!section || !canPublish(viewer, section)) return { ok: false, ...NOT_THEIRS };
   const refused = await db.$transaction(async (tx) => {
+    // They can have stopped teaching it since the request came in. Whoever changes that waits for this lock.
+    const manager = await lockManager(tx, viewer.userId, [], now);
+    if (!manager?.teaches.some(({ semesterId, track }) => semesterId === section.semesterId && track === section.track)) return NOT_THEIRS;
     await lockSection(tx, sectionId);
     return apply(tx, viewer, section, change, now);
   });
+  if (refused === NOT_THEIRS) return { ok: false, ...refused };
   const page = (await loadProjects(db, viewer, section, now)) ?? undefined;
   if (refused) return { ok: false, ...refused, page };
   return page ? { ok: true, page } : { ok: false, status: 404, message: "This section isn't yours anymore." };
@@ -93,7 +100,11 @@ async function apply(tx: Tx, viewer: HomeworkViewer, section: ReviewSection, cha
     if (!pitchesDueAt || !votesDueAt) return { status: 422, message: "Pick a day and a time for both." };
     if (pitchesDueAt > votesDueAt) return { status: 422, message: "Votes can't close before pitches do." };
     const item = await pitchItemOf(tx, placeOf(section), now);
-    if (!item) return { status: 409, message: "This track has no project homework yet." };
+    const NONE: Refused = { status: 409, message: "This track has no project homework yet." };
+    if (!item) return NONE;
+    // An import can make it into other homework, and that has no dates of its own. The two wait for each other.
+    await tx.$executeRaw`SELECT 1 FROM "homework_items" WHERE "id" = ${item.id} FOR NO KEY UPDATE`;
+    if ((await tx.homeworkItem.count({ where: { id: item.id, kind: "PITCH" } })) === 0) return NONE;
     const where = { itemId_sectionId: { itemId: item.id, sectionId } };
     const before = await tx.projectDates.findUnique({ where, select: { pitchesDueAt: true, votesDueAt: true } });
     if (before?.pitchesDueAt.getTime() === pitchesDueAt.getTime() && before.votesDueAt.getTime() === votesDueAt.getTime()) return null;

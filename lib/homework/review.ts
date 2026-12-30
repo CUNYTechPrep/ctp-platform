@@ -4,6 +4,7 @@ import { loadManager, managesTeams } from "../admin/managers";
 import type { Db } from "../auth/store";
 import type { EntryFeedback } from "../badges/evidence";
 import { noOneTwice } from "../badges/check-in";
+import { checkPulls, type PullChecks } from "../github/pull-checks";
 import { feedbackOn } from "../badges/feedback";
 import { usesLadder } from "../badges/ladder";
 import { stillHere } from "../cohorts/dropped";
@@ -32,7 +33,8 @@ export type SectionGrid = { section: ReviewSection; weeks: number[]; columns: Gr
 
 /**
  * One row per fellow and one column per published item, in the order fellows
- * see them. `cells` lines up with `columns`. With `week`, only that week's items.
+ * see them. `cells` lines up with `columns`. With `week`, only that week's items,
+ * and every request that waits for an answer, from any week.
  */
 export async function loadSectionGrid(db: Db, section: ReviewSection, week: number | null, now: Date): Promise<SectionGrid> {
   const place = { semesterId: section.semesterId, track: section.track, sectionId: section.id };
@@ -50,7 +52,7 @@ export async function loadSectionGrid(db: Db, section: ReviewSection, week: numb
   const columns = shown.map((item) => ({ itemId: item.id, slug: item.slug, week: item.week, quiz: item.quiz, interviewPrep: item.interviewPrep, title: out.get(item.id)!.newest.title, sheetHeading: item.sheetHeading, ownDate: item.kind === "PITCH", due: dueOf(item, classes) }));
 
   // Homework for this section only stays here when its fellow moves. Their new section doesn't have it.
-  const ownItems = new Set(shown.filter(({ sectionId }) => sectionId !== null).map(({ id }) => id));
+  const ownItems = new Set(items.filter(({ sectionId }) => sectionId !== null).map(({ id }) => id));
   const hasLeft = { itemId: { in: [...ownItems] }, user: { status: { not: "CLOSED" as const }, sectionMemberships: { none: { sectionId: section.id } } } };
   const who = { userId: true, user: { select: { name: true, githubLogin: true } } } as const;
   const [leftWork, leftAsking] = await Promise.all([
@@ -66,7 +68,7 @@ export async function loadSectionGrid(db: Db, section: ReviewSection, week: numb
   const [submissions, excuses, firsts, without] = await Promise.all([
     db.submission.findMany({ where: inGrid, select: { id: true, itemId: true, userId: true, status: true, submittedAt: true, claims: true, shareFlag: { select: { id: true } } } }),
     // Everyone who can open the grid sees that someone asked. Why is for the section's own TA and the instructors.
-    db.excuseRequest.findMany({ where: inGrid, orderBy: { askedAt: "asc" }, select: { id: true, itemId: true, userId: true, status: true, reason: true, askedAt: true } }),
+    db.excuseRequest.findMany({ where: { userId: { in: userIds }, OR: [{ itemId: inGrid.itemId }, { itemId: { in: items.map(({ id }) => id) }, status: "ASKED" }] }, orderBy: { askedAt: "asc" }, select: { id: true, itemId: true, userId: true, status: true, reason: true, askedAt: true } }),
     // Part 1 is often in another week than the one that's shown.
     db.submission.findMany({ where: { itemId: { in: firstParts }, userId: { in: userIds }, status: "SUBMITTED" }, select: { itemId: true, userId: true } }),
     withoutProject(db, place, userIds),
@@ -100,8 +102,8 @@ export async function loadSectionGrid(db: Db, section: ReviewSection, week: numb
   const toRead = (section.mayAnswer ? excuses : [])
     .filter((excuse) => byCell.get(cellOf(excuse))?.status !== "SUBMITTED" && (ownItems.has(excuse.itemId) || members.some(({ userId }) => userId === excuse.userId)))
     .map(({ id, itemId, userId, status, reason, askedAt }) => {
-      const { week, title } = columns.find((column) => column.itemId === itemId)!;
-      return { id, status, reason, askedAt: askedAt.toISOString(), week, title, fellow: nameOf(everyone.find((member) => member.userId === userId)!) };
+      const { week } = items.find((item) => item.id === itemId)!;
+      return { id, status, reason, askedAt: askedAt.toISOString(), week, title: out.get(itemId)!.newest.title, fellow: nameOf(everyone.find((member) => member.userId === userId)!) };
     });
   withWork.sort((a, b) => a.name.localeCompare(b.name, "en"));
   return { section, weeks: [...new Set(items.map((item) => item.week))], columns, rows: withWork, excuses: toRead };
@@ -150,6 +152,8 @@ export type ReviewedWork = {
   share: { note: string | null; /** They don't have this homework anymore, so they don't see the flag. */ left: boolean } | null;
   /** For whoever may answer about it, on a weekly entry that's turned in. */
   feedback: EntryFeedback | null;
+  /** What we know about the pull requests they linked, for the same people. */
+  checks: PullChecks;
   /** Whether its track has the ladder. */
   ladder: boolean;
   /** Only for the fellow who got them, because asking for a hint costs nobody anything. And for staff once the account is closed. */
@@ -190,8 +194,9 @@ export async function loadReviewedWork(db: Db, viewer: HomeworkViewer, submissio
   const { optional, due } = await whatCountsFor(db, item, submission.userId, { ...item, due: section ? dueOf({ ...item, closings: item.closings.filter(({ sectionId }) => sectionId === section.id), projectDates: item.projectDates.filter(({ sectionId }) => sectionId === section.id) }, section.classSessions) : null });
   const own = viewer.userId === submission.userId;
   const mayAnswer = canAnswerFor(viewer, about(item.sectionId));
-  // The same check as on that page (loadPicks), which ends with the semester.
+  // The same check as on that page (loadPicks), for whoever teaches there now.
   const manager = item.kind === "PITCH" && !own && section ? await loadManager(db, viewer.userId, now) : null;
+  const answers = mayAnswer && submission.status === "SUBMITTED" && item.kind === "ENTRY";
   return {
     own,
     versionId: submission.versionId,
@@ -220,7 +225,8 @@ export async function loadReviewedWork(db: Db, viewer: HomeworkViewer, submissio
     code: (["typescript", "python"] as const)
       .flatMap((language) => (work.drafts[language] === undefined ? [] : [{ language, code: work.drafts[language] }]))
       .sort((a, b) => Number(b.language === work.language) - Number(a.language === work.language)),
-    feedback: mayAnswer && submission.status === "SUBMITTED" && item.kind === "ENTRY" ? feedbackOn(work.claims, submission.feedback) : null,
+    feedback: answers ? feedbackOn(work.claims, submission.feedback) : null,
+    checks: answers ? (await checkPulls(db, submission.userId, [work.claims]))[0]! : {},
     ladder: usesLadder(item.track),
     share: !mayAnswer || submission.status !== "SUBMITTED" || !canBeShared(item.kind) ? null : { note: submission.shareFlag?.note ?? null, left: !hasItem(item.sectionId, sections) },
     hints: own || closed ? submission.hints : [],

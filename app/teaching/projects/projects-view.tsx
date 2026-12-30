@@ -29,9 +29,11 @@ const WAIT_MS = 15_000;
 
 async function post(sectionId: string, change: ListChange): Promise<{ page?: ProjectsPage; message: string | null }> {
   const response = await fetch(`/api/teaching/projects/${encodeURIComponent(sectionId)}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(change), signal: AbortSignal.timeout(WAIT_MS) }).catch(() => null);
-  if (!response) return { message: "The platform can't be reached right now, so we can't tell if that was saved. Reload the page before you go on." };
-  const body = (await response.json().catch(() => null)) as { page?: ProjectsPage; message?: string } | null;
-  return { page: body?.page, message: response.ok && body?.page ? null : (body?.message ?? "That wasn't saved. Try again in a moment.") };
+  // The time can also run out halfway through the answer, and then it can be saved.
+  const body = response && ((await response.json().catch(() => null)) as { page?: ProjectsPage; message?: string } | null);
+  // Without words of ours something broke, and that can be after it was saved.
+  if (!response || (!body?.page && !body?.message)) return { message: "The platform can't be reached right now, so we can't tell if that was saved. Reload the page before you go on." };
+  return { page: body.page, message: response.ok ? null : (body.message ?? "That wasn't saved. Try again in a moment.") };
 }
 
 /** A section's voting list, pitches and dates. A TA reads them, and an instructor changes them. */

@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { useState } from "react";
 import { expect, fn, userEvent, waitFor, within } from "storybook/test";
 
 import { routerMock } from "../../.storybook/mocks/next-navigation";
@@ -55,6 +56,28 @@ export const OneSection: Story = {
     await userEvent.click(dialog.getByRole("button", { name: "Publish now" }));
     await waitFor(() => expect(request).toHaveBeenCalledWith("/api/admin/homework/versions/sample-2/publish", expect.objectContaining({ body: JSON.stringify({ sectionIds: ["tue"] }) })));
     await waitFor(() => expect(within(document.body).queryByRole("dialog")).toBeNull());
+  },
+};
+
+/** Friday first and then Tuesday, with the page still open. */
+export const OneAfterTheOther: Story = {
+  tags: ["!design-system"],
+  beforeEach: () => () => void routerMock.refresh.mockReset(),
+  render: function Page(args) {
+    const [sections, setSections] = useState(args.sections);
+    routerMock.refresh.mockImplementation(() => setSections(args.sections.slice(1)));
+    return <PublishButton {...args} sections={sections} />;
+  },
+  play: async ({ canvasElement }) => {
+    request.mockImplementation(async () => Response.json({ published: true, already: false }));
+    await userEvent.click(within(canvasElement).getByRole("button", { name: "Publish now" }));
+    const dialog = within(await within(document.body).findByRole("dialog"));
+    await userEvent.click(dialog.getByRole("checkbox", { name: "Tuesday 6:30 PM" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Publish now" }));
+    await waitFor(() => expect(within(document.body).queryByRole("dialog")).toBeNull());
+    request.mockClear();
+    await press(canvasElement);
+    await waitFor(() => expect(request).toHaveBeenCalledWith("/api/admin/homework/versions/sample-2/publish", expect.objectContaining({ body: JSON.stringify({ sectionIds: ["tue"] }) })));
   },
 };
 

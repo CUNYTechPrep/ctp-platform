@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, fn, userEvent, waitFor, within } from "storybook/test";
+import { expect, fn, spyOn, userEvent, waitFor, within } from "storybook/test";
 
+import { routerMock } from "../../.storybook/mocks/next-navigation";
 import { ShareFlag } from "@/components/homework/share-flag";
 
 const onSend = fn<(submissionId: string, note: string | null) => Promise<string | null>>();
@@ -84,5 +85,35 @@ export const NotSaved: Story = {
     await userEvent.click(canvas.getByRole("button", { name: "Flag to share in class" }));
     await waitFor(() => expect(canvas.getByRole("alert")).toHaveTextContent("wasn't saved"));
     await expect(canvas.getByLabelText("Note for Fellow")).toHaveValue("Your drawing");
+  },
+};
+
+/** A link asks before it takes a note away that isn't saved. */
+export const LeavingWithANote: Story = {
+  render: (args) => (
+    <div className="grid gap-4">
+      <a href="/homework/share" className="text-link underline" onClick={(event) => (event.preventDefault(), routerMock.push("/homework/share"))}>
+        Flagged to share
+      </a>
+      <ShareFlag {...args} />
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    const ask = spyOn(window, "confirm").mockReturnValue(false);
+    const canvas = within(canvasElement);
+    const away = canvas.getByRole("link", { name: "Flagged to share" });
+    await userEvent.click(away);
+    await expect(ask).not.toHaveBeenCalled();
+    await expect(routerMock.push).toHaveBeenCalledTimes(1);
+    await userEvent.type(canvas.getByLabelText("Note for Fellow"), "Your loop");
+    await userEvent.click(away);
+    await expect(ask).toHaveBeenCalledTimes(1);
+    await expect(routerMock.push).toHaveBeenCalledTimes(1);
+    await userEvent.click(canvas.getByRole("button", { name: "Flag to share in class" }));
+    await waitFor(() => expect(routerMock.refresh).toHaveBeenCalled());
+    await userEvent.click(away);
+    await expect(ask).toHaveBeenCalledTimes(1);
+    await expect(routerMock.push).toHaveBeenCalledTimes(2);
+    ask.mockRestore();
   },
 };

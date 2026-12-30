@@ -20,6 +20,7 @@ import { ChangeRoles } from "./change-roles";
 import { PeopleSearch } from "./people-search-form";
 import { PickOne, PickPeople } from "./pick-people";
 import { RemoveAccount } from "./remove-account";
+import { ResetAuthenticator } from "./reset-authenticator";
 import { StaffAccessButton } from "./staff-access";
 import { TeachingButton } from "./teaching";
 
@@ -95,6 +96,7 @@ export function PeopleView({ list, filters, choices = {}, batch = null, closed =
                         {gives.length > 0 && (!person.adminsOnly || can(actor, "staff.manage")) && <ChangeRoles gives={gives} person={{ id: person.id, name: person.name.trim() || person.email, email: person.email, roles: person.roles }} isSelf={person.id === myId} />}
                         {person.roles.includes("STAFF") && (managesStaff || person.id === myId) && <StaffAccessButton person={{ id: person.id, name: person.name.trim() || person.email, staffRoles: person.staffRoles, extraPermissions: person.extraPermissions }} actor={actor} isSelf={person.id === myId} />}
                         {person.roles.length > 0 && (managesTracks || (person.id === myId && teachingInWords(person.teaching) !== "")) && <TeachingButton person={{ id: person.id, name: person.name.trim() || person.email, email: person.email, roles: person.roles, teaching: person.teaching }} actor={actor} isSelf={person.id === myId} />}
+                        {person.authenticator && can(actor, "staff.manage") && person.id !== myId && <ResetAuthenticator person={{ id: person.id, name: person.name.trim() || person.email }} />}
                         {removeRefusal(actor, { roles: person.roles, guarded: person.adminsOnly }) === null && person.id !== myId && <RemoveAccount person={{ id: person.id, name: person.name.trim() || person.email, email: person.email, roles: person.roles, keys: person.keys }} />}
                       </div>
                     )}

@@ -11,7 +11,7 @@ often has fewer fellows than that, so its partner saw nothing about their own ac
 
 ## Decision
 
-- A partner always sees the real total of everyone on their account, this month and in the months before. There's no smallest number
+- A partner always sees the real total of everyone on their account, this month and in up to three months before, as far back as the router has them. An older month can have only its cost. There's no smallest number
   of fellows, and nothing is rounded.
 - The total is never split by person, key or team. The platform asks the router only for the total.
 - Fellows are told: that the partner sees the total, and that with only one or two people on the account it can show roughly what each
@@ -19,8 +19,8 @@ often has fewer fellows than that, so its partner saw nothing about their own ac
 - This is only about what partners see. The Data teams' `analytics` views and the results of A/B tests keep their own minimum of five
   people.
 
-This replaces what [Staff manage the router's accounts](2026-12-26-model-accounts-and-partner-owners.md) and
-[Partners bring their own AI key](2026-12-29-partners-bring-their-own-ai-key.md) say about it.
+This replaces what [Staff manage the router's accounts, and EPL partners own the ones they pay for](2026-12-26-model-accounts-and-partner-owners.md) and
+[Partners bring their own AI key, and it goes past the platform](2026-12-29-partners-bring-their-own-ai-key.md) say about it.
 
 ## Consequences
 
@@ -36,3 +36,7 @@ This replaces what [Staff manage the router's accounts](2026-12-26-model-account
 ### Follow-ups
 
 - `backend_shares` isn't used anymore. A later migration removes it.
+
+## Alternatives considered
+
+- **Keep the minimum of five fellows.** Most projects have fewer, so their partners would never see what they pay for.

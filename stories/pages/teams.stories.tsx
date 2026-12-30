@@ -59,7 +59,7 @@ export const ChangeModels: Story = {
     post.spy.mockImplementation(async (url) => jsonResponse({ ok: true, people: [{ id: "owls", name: "Night Owls", now: "Text", skip: null }, { id: "trains", name: "Slow Trains", now: "Nothing", skip: String(url).includes("check") ? null : "Another key is being made right now." }] }));
     await userEvent.click(canvas.getByRole("button", { name: "Change models of Night Owls" }));
     const dialog = within(await within(document.body).findByRole("dialog"));
-    await expect(dialog.queryByRole("combobox", { name: "Claude Code" })).toBeNull();
+    await expect(dialog.queryByRole("combobox", { name: "Coding" })).toBeNull();
     await expect(dialog.getByRole("button", { name: "Save" })).toBeDisabled();
     await userEvent.selectOptions(dialog.getByRole("combobox", { name: "Speech" }), "Give");
     await userEvent.click(dialog.getByRole("checkbox", { name: "Slow Trains" }));

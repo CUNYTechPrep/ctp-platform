@@ -69,6 +69,14 @@ export function isAnswered(question: Question, reply: Reply | undefined): boolea
 
 export const answeredCount = (questions: readonly Question[], replies: Replies) => questions.filter((question, index) => isAnswered(question, replies[String(index + 1)])).length;
 
+/** The numbers of the ones that surely have no answer. Code in the language they aren't in now still counts as one here, because it's saved too. */
+export const unanswered = (questions: readonly Question[], replies: Replies): number[] =>
+  questions.flatMap((question, index) => {
+    const reply = replies[String(index + 1)];
+    const answered = question.type === "choice" ? isAnswered(question, reply) : languagesOf(question).some((language) => isAnswered(question, reply && { ...reply, language }));
+    return answered ? [] : [index + 1];
+  });
+
 /** Null for code, which the platform never runs, and so can't mark. */
 export function isRight(question: Question, reply: Reply | undefined, key: KeyPart | undefined): boolean | null {
   if (question.type === "code" || !key?.right) return null;

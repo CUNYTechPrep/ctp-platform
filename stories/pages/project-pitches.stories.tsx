@@ -304,6 +304,48 @@ export const OnePartFromAnotherTab: Story = {
   },
 };
 
+/** They withdraw their pitch while their vote is still being saved. The answer about the vote comes last, and is from before the withdrawal. */
+export const AnOlderAnswerComesLast: Story = {
+  args: { first: { ...page, own, vote: { ...vote, second: null } } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    let answerVote = () => {};
+    api.spy.mockImplementation((url) => {
+      if (String(url).endsWith("/pitch")) return Promise.resolve(jsonResponse({ page: { ...page, own: null, vote: { ...vote, second: null } } }));
+      return new Promise((resolve) => (answerVote = () => resolve(jsonResponse({ page: { ...page, own, vote: { ...vote, second: null, reason: "I live there.", updatedAt: PITCHES } } }))));
+    });
+    const why = canvas.getByRole("textbox", { name: "Why this one? (optional)" });
+    await userEvent.clear(why);
+    await userEvent.type(why, "I live there.");
+    await userEvent.click(within(canvas.getByRole("form", { name: "Your vote" })).getByRole("button", { name: "Save my changes" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Withdraw my pitch" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "Withdraw your pitch?" }));
+    await userEvent.click(await dialog.findByRole("button", { name: "Withdraw my pitch" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    answerVote();
+    await expect(await canvas.findByText("Your vote is saved.")).toBeVisible();
+    await expect(canvas.getByText(/You voted, so this is turned in/)).toBeVisible();
+    await expect(canvas.queryByText(/in another tab/)).toBeNull();
+  },
+};
+
+/** The first answer got lost, so they don't know that their pitch arrived. By the next try pitches are closed, and the page says that it's in. */
+export const ItWasSavedAfterAll: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    api.spy.mockImplementation(async () => jsonResponse({ error: "conflict", message: "Votes are closed in your section now, so this wasn't saved.", page: { ...page, own, pitches: { until: PITCHES, open: false }, votes: { until: VOTES, open: false } } }, 409));
+    await pick(canvas, "Your first choice", "Platform team");
+    await pick(canvas, "Your second choice", "Garden map");
+    await userEvent.type(canvas.getByRole("textbox", { name: "Why your first choice?" }), "I like it.");
+    await userEvent.click(canvas.getByRole("checkbox", { name: "AI features" }));
+    await userEvent.click(canvas.getByRole("radio", { name: "No" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Turn in my vote" }));
+    await expect(await canvas.findByRole("alert")).toHaveTextContent("Votes are closed");
+    await expect(canvas.getByText(/You pitched a project, so this is turned in/)).toBeVisible();
+    await expect(canvas.queryByText(/you have neither/)).toBeNull();
+  },
+};
+
 export const OnlyVotesOpen: Story = {
   args: { first: { ...page, pitches: { until: PITCHES, open: false }, own } },
   play: async ({ canvasElement }) => {
@@ -547,6 +589,19 @@ export const ADateInThePast: StoryObj = {
     await userEvent.click(canvas.getByRole("button", { name: "Save the dates" }));
     await expect(await canvas.findByText("Votes closed Tuesday, January 6 at 5:00 PM. The homework was due then.")).toBeVisible();
     await expect(canvas.getByText("Pitches closed Monday, January 5 at 5:00 PM.")).toBeVisible();
+  },
+};
+
+/** Something broke on the way back, so nobody knows whether it was saved. */
+export const AnAnswerWithoutWords: StoryObj = {
+  render: () => <ProjectsView sections={sections} first={projects} />,
+  beforeEach: changed(projects),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    api.spy.mockImplementation(async () => new Response("Internal error", { status: 500 }));
+    await userEvent.click(canvas.getByRole("button", { name: "Show Garden map" }));
+    await expect(await canvas.findByText(/we can't tell if that was saved/)).toBeVisible();
+    await expect(canvas.queryByText(/That wasn't saved/)).toBeNull();
   },
 };
 
