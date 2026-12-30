@@ -397,7 +397,7 @@ export const PAGES = {
   },
   "/homework/week/[week]": {
     variants: [
-      { name: "a week, moved", path: "/homework/week/1", expect: { ...everyone(redirect("/homework")), "signed-out": redirect("/sign-in") } },
+      { name: "a week, moved", path: "/homework/week/1", expect: { ...everyone(redirect("/homework")), partner: redirect("/homework", 404), "signed-out": redirect("/sign-in") } },
       { name: "not a week", path: "/homework/week/first", expect: NOBODY_FINDS_IT },
     ],
   },
