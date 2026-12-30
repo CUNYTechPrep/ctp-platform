@@ -317,12 +317,12 @@ function AddUnassigned({ sectionId, place }: { sectionId: string; place: PicksPa
   );
 }
 
-/** Null when it's saved. */
-async function setMember(teamId: string, userId: string, member: boolean): Promise<string | null> {
+/** `wrong` is null when it's saved. Without an answer, or signed out, a newer page would only take away the draft on this one. */
+async function setMember(teamId: string, userId: string, member: boolean): Promise<{ wrong: string | null; newer: boolean }> {
   const response = await fetch("/api/admin/teams/members", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ teamId, userId, member }) }).catch(() => null);
-  if (response?.ok) return null;
+  if (response?.ok) return { wrong: null, newer: true };
   const body = (await response?.json().catch(() => null)) as { message?: string } | null | undefined;
-  return response ? (body?.message ?? "That wasn't saved. Try again in a moment.") : "The platform can't be reached right now. Reload the page before you go on.";
+  return { wrong: response ? (body?.message ?? "That wasn't saved. Try again in a moment.") : "The platform can't be reached right now. Try again in a moment.", newer: response?.status === 404 || response?.status === 409 };
 }
 
 function PutOnTeam({ userId, name, on, teams, onChanged }: { userId: string; name: string; on: string[]; teams: PicksPage["teams"]; /** They're on one now, or were taken off again. */ onChanged: (member: boolean) => void }) {
@@ -347,7 +347,7 @@ function PutOnTeam({ userId, name, on, teams, onChanged }: { userId: string; nam
     const team = open.find((one) => one.id === picked);
     if (!team) return setSaid((before) => ({ ok: false, text: "Pick a team first.", undo: before?.undo }));
     setBusy(true);
-    const wrong = await setMember(team.id, userId, true);
+    const { wrong, newer } = await setMember(team.id, userId, true);
     setBusy(false);
     // What went wrong takes nothing back, so Undo stays for the one before.
     setSaid((before) => (wrong ? { ok: false, text: wrong, undo: before?.undo } : { ok: true, text: `${name} is on ${team.name}, and can see it now.`, undo: { id: team.id, name: team.name } }));
@@ -355,16 +355,16 @@ function PutOnTeam({ userId, name, on, teams, onChanged }: { userId: string; nam
       setPicked("");
       onChanged(true);
     }
-    router.refresh();
+    if (newer) router.refresh();
   }
   async function undo(team: { id: string; name: string }) {
     setBusy(true);
-    const wrong = await setMember(team.id, userId, false);
+    const { wrong, newer } = await setMember(team.id, userId, false);
     setBusy(false);
     setSaid(wrong ? { ok: false, text: wrong, undo: team } : { ok: true, text: `${name} isn't on ${team.name} anymore.` });
     setUndone(!wrong);
     if (!wrong) onChanged(false);
-    router.refresh();
+    if (newer) router.refresh();
   }
   return (
     <div className="grid min-w-0 content-start gap-2">
