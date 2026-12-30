@@ -95,6 +95,8 @@ export const ThePhoneLocks: Story = {
     const [first, second] = sheet.people;
     await userEvent.click(canvas.getByRole("button", { name: `Here for ${first!.name}` }));
     await userEvent.click(canvas.getByRole("button", { name: `Late for ${second!.name}` }));
+    // The first one is on its way still, so another mark for the same fellow waits for its turn.
+    await userEvent.click(canvas.getByRole("button", { name: `Late for ${first!.name}` }));
     await waitFor(() => expect(sent()).toHaveLength(1));
     Object.defineProperty(document, "visibilityState", { configurable: true, value: "hidden" });
     document.dispatchEvent(new Event("visibilitychange"));

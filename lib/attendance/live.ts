@@ -153,7 +153,8 @@ export function meetingMarks(live: Live, sheet: Class): { now: Seen[]; later: Se
     const late = Date.parse(first.from) > start + rules.lateAfter * MINUTE && !first.before && !gaps.start;
     const inView = theirs.filter(({ room }) => !room);
     const seen = lengthOf(inView, start, at);
-    const share = seen >= ENOUGH.seen && gaps.watched === null ? Math.round((lengthOf(inView.filter(({ camera }) => camera), start, at) / seen) * 100) : null;
+    // Rounded down, so 74.7% is under 75%, and says 74%.
+    const share = seen >= ENOUGH.seen && gaps.watched === null ? Math.floor((lengthOf(inView.filter(({ camera }) => camera), start, at) * 100) / seen) : null;
     const said = { state: late ? ("LATE" as const) : ("HERE" as const), ...(share === null ? {} : { cameraShare: share, cameraOff: share < rules.cameraShare }), ...(live.spoke.some((name) => fellowOf(live, people, name) === userId) ? { tookPart: true as const } : {}) };
     const changes = fromMeeting(mark, said, { cameraFree, inPerson });
     if (Object.keys(changes).length === 0) continue;

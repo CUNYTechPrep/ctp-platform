@@ -98,7 +98,7 @@ describe("the marks from a meeting", () => {
     expect(of(at([...steps, [40, { kind: "tick" }]]), "ana")).toMatchObject({ cameraShare: 75, cameraOff: false });
     // Gone for a while, or in a breakout room: that time is nothing.
     expect(of(at([...steps, [20, { kind: "left", seat: "1" }], [60, { kind: "tick" }]]), "ana")).toMatchObject({ cameraShare: 50 });
-    expect(of(at([...steps, [20, { kind: "room", seat: "1", in: true }], [30, { kind: "camera", seat: "1", on: false }], [50, { kind: "room", seat: "1", in: false }], [50, { kind: "camera", seat: "1", on: true }], [60, { kind: "tick" }]]), "ana")).toMatchObject({ cameraShare: 67 });
+    expect(of(at([...steps, [20, { kind: "room", seat: "1", in: true }], [30, { kind: "camera", seat: "1", on: false }], [50, { kind: "room", seat: "1", in: false }], [50, { kind: "camera", seat: "1", on: true }], [60, { kind: "tick" }]]), "ana")).toMatchObject({ cameraShare: 66 });
     // A laptop and a phone at once: the time counts once, and one camera is enough.
     expect(of(at([...steps, [20, came("2", "Ana Lima", false)], [30, { kind: "left", seat: "2" }], [40, { kind: "tick" }]]), "ana")).toMatchObject({ cameraShare: 75 });
     // After it's over, nothing goes on.
@@ -127,7 +127,7 @@ describe("the marks from a meeting", () => {
     const live = at([on, [0, came("1", "Ana Lima")], [30, { kind: "tick" }]]);
     const after = withChange(sheet, { do: "meeting", people: all(live) });
     const next = at([[30, { kind: "camera", seat: "1", on: false }], [31, { kind: "tick" }]], live);
-    expect(meetingMarks(next, after)).toMatchObject({ now: [], later: [{ userId: "ana", cameraShare: 97 }] });
+    expect(meetingMarks(next, after)).toMatchObject({ now: [], later: [{ userId: "ana", cameraShare: 96 }] });
     expect(all(next, { ...after, inPerson: true })).toEqual([]);
     expect(all(next, { ...after, confirmed: { at: sheet.startsAt, by: null } })).toEqual([]);
   });

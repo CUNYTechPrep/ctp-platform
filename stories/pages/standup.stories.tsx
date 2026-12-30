@@ -163,6 +163,23 @@ export const TakesOneAway: Story = {
   },
 };
 
+/** Someone typed something new before they pressed Undo. Their words stay. */
+export const UndoAfterTyping: Story = {
+  args: TakesOneAway.args,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const box = canvas.getByRole("textbox", { name: "Did about Ben Cole" });
+    await userEvent.clear(box);
+    await userEvent.click(canvas.getByRole("button", { name: "Save all notes" }));
+    const undo = await within(document.body).findByRole("button", { name: "Undo" });
+    await userEvent.type(box, "Search");
+    await userEvent.click(undo);
+    await waitFor(() => expect(put.spy).toHaveBeenCalledTimes(2));
+    await expect(await canvas.findByText("1 note isn't saved yet.")).toBeVisible();
+    await expect(box).toHaveValue("Search");
+  },
+};
+
 /** The next week opens while someone types. The page stays on theirs, and says so. */
 export const TheNextWeekOpens: Story = {
   args: { teams: [withNotes({ ...asTpm, opens: { week: 7, at: "2027-03-12T19:00:00.000Z", wait: 1500 } })] },
