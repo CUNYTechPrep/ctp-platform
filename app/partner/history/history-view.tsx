@@ -9,10 +9,10 @@ import type { PartnerPage } from "@/lib/ai/partner-account";
 import { dayInWords, partnerHref, PickAccount, Section } from "../partner-frame";
 import { MonthList } from "./month-list";
 
-type Props = { page: Exclude<PartnerPage<"history">, { state: "not-theirs" }>; /** The keys they brought, with what everyone used of each in the months before. */ keys: { short: string; name: string; months: FinishedMonth[] | null }[] };
+type Props = { page: Exclude<PartnerPage<"history">, { state: "not-theirs" }>; /** The keys they brought, with what everyone used of each in the months before. */ keys: { short: string; name: string; months: FinishedMonth[] | null }[]; /** The router didn't answer, so they may have some. */ keysUnavailable?: boolean };
 
 /** What was used in the months that are over, and what was changed on the account. */
-export function PartnerHistoryView({ page, keys }: Props) {
+export function PartnerHistoryView({ page, keys, keysUnavailable = false }: Props) {
   const account = page.state === "ok" ? page.account : null;
   return (
     <div>
@@ -21,6 +21,7 @@ export function PartnerHistoryView({ page, keys }: Props) {
         {page.state === "ok" && <PickAccount part="history" accounts={page.accounts} picked={page.account.id} />}
         {account && <Section id="months" title={`Past months of ${account.name}`}><MonthList months={account.months} /></Section>}
         {keys.map(({ short, name, months }) => <Section key={short} id={`months-${short}`} title={`Past months of ${name}`}><MonthList months={months} /></Section>)}
+        {keysUnavailable && <Section id="own-keys" title="Your own AI keys"><p>We can&apos;t reach their past months right now. Try again in a minute.</p></Section>}
         {account && (
           <Section id="changes" title="Changes" body="What was changed on the account since it's yours, the newest first.">
             <FilterLinks label="Kind of change" options={[{ href: partnerHref("history", account.id), text: "All", current: account.picked === null }, ...Object.entries(CHANGE_KINDS).map(([kind, text]) => ({ href: partnerHref("history", account.id, kind), text, current: kind === account.picked }))]} />
@@ -39,7 +40,7 @@ export function PartnerHistoryView({ page, keys }: Props) {
           </Section>
         )}
         {page.state === "unavailable" && <EmptyState title="Not available right now" body="We can't reach your account right now. Try again in a minute." />}
-        {page.state === "none" && keys.length === 0 && <EmptyState title="Nothing yet" body="It starts once you have an AI account here, or connect a key on Your models." />}
+        {page.state === "none" && !keysUnavailable && keys.length === 0 && <EmptyState title="Nothing yet" body="It starts once you have an AI account here, or connect a key on Your models." />}
       </div>
     </div>
   );

@@ -4,6 +4,7 @@
 import { EARLY, OVER } from "../attendance/marks";
 import type { Db } from "../auth/store";
 import { docsPlaces } from "../class-docs/access";
+import { fileOf } from "../class-docs/files";
 import { SHOW } from "../class-docs/parts";
 import { canPublish, reviewSections, type HomeworkViewer } from "../homework/access";
 import { loadQuizSections } from "../homework/quiz";
@@ -27,7 +28,7 @@ export async function loadClassDay(db: Db, viewer: HomeworkViewer, who: Who, now
     const section = sections.find((one) => one.id === sectionId)!;
     const over = startsAt.getTime() + OVER <= at;
     const confirmed = confirmedAt !== null;
-    const place = docs.find((one) => one.sectionId === sectionId && one.mayShow);
+    const place = fileOf(section.track) && docs.find((one) => one.sectionId === sectionId && one.mayShow);
     const attendance = { href: `/teaching/attendance/${id}`, text: over ? "Confirm attendance" : confirmed ? "Attendance" : "Mark attendance" };
     const hasTeams = teams.some((team) => team.semesterId === section.semesterId && team.track === section.track && (team.sectionId === null || team.sectionId === sectionId));
     const links = over

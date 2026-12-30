@@ -7,6 +7,8 @@ import { Lines } from "@/components/team-plan/lines";
 import { Timeline } from "@/components/team-plan/timeline";
 import { StandupToRead } from "@/components/standup/standup-to-read";
 import { FollowUps } from "@/components/team-notes/follow-ups";
+import { NotesFold } from "@/components/team-notes/notes-fold";
+import { NotesSwitch } from "@/components/team-notes/notes-switch";
 import { NoteToRead, WorryLine } from "@/components/team-notes/notes-to-read";
 import { WriteNote } from "@/components/team-notes/write-note";
 import { Badge } from "@/components/ui/badge";
@@ -115,7 +117,7 @@ function Notes({ userId, week, open, team: { id, name, away, notes, before, foll
   const last = before.filter((note) => note.week === before[0]?.week);
   const counts = [notes.length > 0 ? `${notes.length} written` : "none yet", ...(open && followUps.length > 0 ? [`${followUps.length} to follow up`] : [])];
   return (
-    <More text={`Notes, Week ${week}: ${counts.join(", ")}`} of={name} open={open}>
+    <NotesFold userId={userId} team={{ id, name }} week={week} text={`Notes, Week ${week}: ${counts.join(", ")}`} open={open}>
       <WorryLine notes={before} team={name} />
       <FollowUps team={name} followUps={followUps} />
       {away && <p><span className="font-medium">Away in Week {week}:</span> {away.length > 0 ? list(away.map((one) => (one.excused ? `${one.name} (excused)` : one.name))) : "nobody"}</p>}
@@ -126,7 +128,7 @@ function Notes({ userId, week, open, team: { id, name, away, notes, before, foll
           {last.map((note) => <NoteToRead key={note.id} note={note} />)}
         </More>
       )}
-    </More>
+    </NotesFold>
   );
 }
 
@@ -167,7 +169,7 @@ export function WorkView({ userId, by: asked = "name", open = false, timelineOpe
         <div className="grid gap-3">
           {sections.length > 1 && <FilterLinks label="Section" options={sections.map((one) => ({ href: address({ section: one.id, week: null }), text: sectionInWords(one, sections), current: one.id === section.id }))} />}
           {weeks.length > 1 && <FilterLinks label="Week" options={weeks.map((one, at) => ({ href: address({ week: one }), text: at === 0 ? `${one}, now` : String(one), current: one === week }))} />}
-          {toNote.week !== null && noted.length > 0 && <FilterLinks label="Notes" options={[{ href: address({ open: false }), text: "Folded", current: !open }, { href: address({ open: true }), text: "Open", current: open }]} />}
+          {toNote.week !== null && noted.length > 0 && <NotesSwitch folded={address({ open: false })} opened={address({ open: true })} open={open} />}
           {open && teams.length > 1 && <FilterLinks label="Order" options={[{ href: address({ by: "name" }), text: "A to Z", current: by === "name" }, { href: address({ by: "worried" }), text: "Most worried first", current: by === "worried" }]} />}
         </div>
       )}
@@ -204,7 +206,7 @@ export function WorkView({ userId, by: asked = "name", open = false, timelineOpe
                     </div>
                   )}
                   {its && toNote.week !== null && <Notes userId={userId} week={toNote.week} open={open} team={its} />}
-                  {((team?.plansHere && !team.noProject) || its) && <p><Link href={`${PATH}/${encodeURIComponent(id)}`} className="text-link underline underline-offset-4">Everything about {name}</Link></p>}
+                  {((team?.plansHere && !team.noProject) || its) && <p><Link href={`${PATH}/${encodeURIComponent(id)}?${new URLSearchParams({ ...(week !== null && { from: String(week) }), ...(by === "worried" && { by }), ...(open && { notes: "open" }) })}`} className="text-link underline underline-offset-4">Everything about {name}</Link></p>}
                 </AdvancementCard>
               );
             });
