@@ -14,9 +14,10 @@ const SHOWN = 5;
 export function ThisWeek({ weeks, now = new Date() }: { weeks: HomeworkWeek[]; now?: Date }) {
   const week = weeks.find(({ current }) => current);
   const left = (week?.items ?? []).filter((item) => !item.optional && (item.pickAgain || !isSettled(item.progress)) && !missedIt(item));
-  // A quiz can end at any moment in class, so it's first. One of another week is open too, until an instructor closes it.
-  const quizzes = weeks.flatMap((one) => (one === week ? left : one.items.filter(({ optional, progress }) => !optional && (progress === "not-started" || progress === "started"))).filter(({ quiz }) => quiz).map((item) => ({ of: one.week, item })));
-  const open = [...quizzes, ...left.filter(({ quiz }) => !quiz).map((item) => ({ of: week!.week, item }))];
+  // A quiz of another week is open until an instructor closes it, and the votes for a project until their own date.
+  const others = weeks.filter((one) => one !== week).flatMap((one) => one.items.filter(({ optional, quiz, notOut, closes, pickAgain, progress }) => !optional && !notOut && (pickAgain || ((quiz || closes) && (progress === "not-started" || progress === "started")))).map((item) => ({ of: one.week, item })));
+  // A quiz can end at any moment in class, so it's first.
+  const open = [...others, ...left.map((item) => ({ of: week!.week, item }))].sort((a, b) => Number(b.item.quiz) - Number(a.item.quiz));
   const waiting = week?.waiting.filter(({ optional }) => !optional) ?? [];
   const before = stillOpen(weeks).filter((one) => one.week !== week?.week);
   const from = new Intl.ListFormat("en").format([...new Set(before.map((one) => `Week ${one.week}`))]);
@@ -39,7 +40,7 @@ export function ThisWeek({ weeks, now = new Date() }: { weeks: HomeworkWeek[]; n
                   {item.title}
                 </AppLink>
                 {item.quiz && <p className="text-sm text-muted-foreground">Quiz{of !== week?.week && ` from Week ${of}`}. Open until your instructor closes it.</p>}
-                {item.closes && <p className="text-sm text-muted-foreground">{datesInWords(item.closes, now)}</p>}
+                {item.closes && <p className="text-sm text-muted-foreground">{of !== week?.week && `From Week ${of}. `}{datesInWords(item.closes, now)}</p>}
                 {item.pickAgain && <p className="text-sm font-medium">Something you picked isn&apos;t on the list anymore. Pick again.</p>}
               </div>
               <ProgressBadge progress={item.progress} />
