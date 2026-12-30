@@ -55,7 +55,7 @@ const maya: FellowToRead = {
       name: "C12, Spring",
       track: "Web development",
       entries: [
-        { submissionId: "e3", week: 3, claims: third, checks: { execution: { theirs: true, state: "merged", reviewed: false, isPrivate: true, closes: true }, collaboration: "unknown" }, feedback: { ...NO_FEEDBACK, execution: { words: "w3", feedback: null }, ownership: { words: "w", feedback: { accepted: false, level: null, note: "Say what you'd do sooner next time.", at: "2027-02-20T15:00:00.000Z", changed: true } } } },
+        { submissionId: "e3", week: 3, claims: third, checks: { execution: { theirs: true, state: "merged", reviewed: false, commented: false, isPrivate: true, closes: true }, collaboration: "unknown" }, feedback: { ...NO_FEEDBACK, execution: { words: "w3", feedback: null }, ownership: { words: "w", feedback: { accepted: false, level: null, note: "Say what you'd do sooner next time.", at: "2027-02-20T15:00:00.000Z", changed: true } } } },
         { submissionId: "e1", week: 1, claims: first, feedback: { ...NO_FEEDBACK, execution: { words: "w1", feedback: { accepted: true, level: 2, note: "The empty list test is what makes this strong.", at: "2027-02-08T15:00:00.000Z", changed: false } } } },
       ],
       thanks: [{ submissionId: "o2", from: "Omar Reyes", week: 2, text: "Maya Okafor helped me with reading a failing test, and now I start from the first red line.", seen: false }],
@@ -202,11 +202,20 @@ export const AcceptsEvidence: Story = {
 
 /** A review they gave is theirs, also when someone else opened the pull request. Without one, it only says what we have. */
 export const LinksAReview: Story = {
-  args: { fellow: { ...maya, semesters: maya.semesters.map((one) => ({ ...one, entries: one.entries.map((entry) => ({ ...entry, checks: { collaboration: { theirs: false, reviewed: entry.week === 3, state: "merged" as const, isPrivate: false, closes: true } } })) })) } },
+  args: { fellow: { ...maya, semesters: maya.semesters.map((one) => ({ ...one, entries: one.entries.map((entry) => ({ ...entry, checks: { collaboration: { theirs: false, reviewed: entry.week === 3, commented: false, state: "merged" as const, isPrivate: false, closes: true } } })) })) } },
   play: async ({ canvasElement }) => {
     const group = (week: number) => within(within(canvasElement).getByRole("group", { name: `Feedback on Collaboration, Week ${week}` }));
     await expect(group(3).getByText("They reviewed this pull request, and someone else opened it. Merged. It says it closes an issue.")).toBeVisible();
     await expect(group(1).getByText(/^Someone else opened this pull request, and we don't have a review of theirs on it\./)).toBeVisible();
+  },
+};
+
+/** A comment on someone else's pull request isn't a review, and the line says that they commented. */
+export const LinksAComment: Story = {
+  args: { fellow: { ...maya, semesters: maya.semesters.map((one) => ({ ...one, entries: one.entries.map((entry) => ({ ...entry, checks: { collaboration: { theirs: false, reviewed: false, commented: true, state: "open" as const, isPrivate: false, closes: true } } })) })) } },
+  play: async ({ canvasElement }) => {
+    const group = within(within(canvasElement).getByRole("group", { name: "Feedback on Collaboration, Week 3" }));
+    await expect(group.getByText("They commented on this pull request, and someone else opened it. Not merged yet. It says it closes an issue.")).toBeVisible();
   },
 };
 
