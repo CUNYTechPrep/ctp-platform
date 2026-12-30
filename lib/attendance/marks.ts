@@ -224,7 +224,7 @@ export function withChange(sheet: ClassSheet, change: ClassChange): ClassSheet {
     case "camera":
       return each(({ userId, cameraFree }) => (userId === change.userId ? { cameraOff: change.off, cameraExcused: change.off && cameraFree ? true : null, cameraBy: "HAND" } : null));
     case "camera-excuse":
-      return each(({ userId }) => (userId === change.userId ? { cameraExcused: change.excused, cameraBy: "HAND" } : null));
+      return each(({ userId }) => (userId === change.userId ? { cameraExcused: change.excused } : null));
     case "took-part":
       return each(({ userId }) => (userId === change.userId ? { tookPart: change.tookPart, partBy: "HAND" } : null));
     case "everyone-here":
