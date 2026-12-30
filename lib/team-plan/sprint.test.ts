@@ -8,7 +8,7 @@ const day = (number: number) => new Date(Date.UTC(2027, 1, 1 + number, 20));
 /** Class every seven days, Week 1 on day 0. */
 const classes = [1, 2, 3, 4].map((week) => ({ week, startsAt: day((week - 1) * 7) }));
 const feature = (number: number, week: number | null, { opened = null, closed = null }: { opened?: Date | null; closed?: Date | null } = {}) => ({ number, title: `Feature ${number}`, url: `#${number}`, done: closed !== null, week, opened, closed });
-const repo = (features: RepoWork["features"], pulls: RepoWork["pulls"] = []): RepoWork => ({ url: "https://github.com/a/b", features, pulls, issues: [], reviews: [], plans: new Map([1, 2, 3, 4].flatMap((week) => {
+const repo = (features: RepoWork["features"], pulls: RepoWork["pulls"] = []): RepoWork => ({ url: "https://github.com/a/b", repoId: "1", isPrivate: false, features, pulls, issues: [], reviews: [], plans: new Map([1, 2, 3, 4].flatMap((week) => {
   const its = features.filter((one) => one.week === week);
   return its.length > 0 ? [[week, { url: `m${week}`, features: its.map((one) => ({ ...one, assigneeIds: one.number === 9 ? [] : ["5"] })), unseen: false }]] : [];
 })) });

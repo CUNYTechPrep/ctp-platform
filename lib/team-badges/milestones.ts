@@ -13,7 +13,7 @@ export type Plan = { url: string; features: Feature[]; /** The milestone has iss
 /** `opened` is null for one from before the platform kept it. */
 export type PlannedFeature = Omit<Feature, "assigneeIds"> & { week: number | null; opened: Date | null; closed: Date | null };
 export type TeamPull = { number: number; title: string; url: string; draft: boolean; reviewed: boolean; approved: boolean; closed: Date | null; merged: boolean; /** The issues it says it closes. */ closing: number[] };
-export type RepoWork = { url: string; plans: Map<number, Plan>; /** Everything planned, also without a week. */ features: PlannedFeature[]; /** The team's pull requests: with one of its labels in a repo that teams share, or else all of them. */ pulls: TeamPull[]; issues: { title: string; assigneeIds: string[]; week: number | null; closedAt: Date | null }[]; reviews: { reviewerId: string; pull: number; submittedAt: Date }[] };
+export type RepoWork = { url: string; /** GitHub's number for the repo. */ repoId: string; /** Also when no event has said it yet. */ isPrivate: boolean; plans: Map<number, Plan>; /** Everything planned, also without a week. */ features: PlannedFeature[]; /** The team's pull requests: with one of its labels in a repo that teams share, or else all of them. */ pulls: TeamPull[]; issues: { title: string; assigneeIds: string[]; week: number | null; closedAt: Date | null }[]; reviews: { reviewerId: string; pull: number; submittedAt: Date }[] };
 
 /** What the platform knows of the repo of each team. A team isn't in it when its repo doesn't have the app. `since` leaves out an earlier semester. */
 export async function loadRepoWork(db: Db, teams: readonly RepoTeam[], since: Date): Promise<Map<string, RepoWork>> {
@@ -43,7 +43,7 @@ export async function loadRepoWork(db: Db, teams: readonly RepoTeam[], since: Da
         const before = plans.get(week);
         plans.set(week, before ? { ...before, features: [...before.features, ...its], unseen: before.unseen || unseen } : { url: `${url}/milestone/${number}`, features: its, unseen });
       }
-      return [[id, { url, plans, features, pulls, issues, reviews: repo.reviews }] as const];
+      return [[id, { url, repoId: repo.id, isPrivate: repo.private !== false, plans, features, pulls, issues, reviews: repo.reviews }] as const];
     }),
   );
 }

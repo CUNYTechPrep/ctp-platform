@@ -461,6 +461,7 @@ async function seedTeams(cohortId: string, /** Follows the second team. */ partn
   await seedTeamBadges(cohortId);
   await seedTeamRoles(cohortId);
   await seedGitHub();
+  await seedOtherRepos();
   return teams.length;
 }
 
@@ -553,6 +554,37 @@ async function seedGitHub(): Promise<void> {
       reviews: { create: [[0, 21], [1, 22], [1, 23], [3, 21], [3, 22], [3, 24]].flatMap(([person, pull], index) => (ids[person!] ? [{ id: `made-up-${index}`, pull: pull!, reviewerId: ids[person!]!, submittedAt: ago(0.2) }] : [])) },
     },
   });
+}
+
+/**
+ * The repos of the teams that share a project with another: the platform's, which two teams have together, and the one of the Day Larks.
+ * Some features wait for one of another team ("Blocked by" on GitHub). A repo that's there already stays as it is.
+ */
+async function seedOtherRepos(): Promise<void> {
+  const larks = await db.team.findFirst({ where: { name: "Day Larks", cohort: { slug: COHORT_SLUG } }, select: { semesterId: true } });
+  if (!larks || (await db.gitHubRepo.count({ where: { id: { in: ["made-up-platform", "made-up-meter"] } } })) > 0) return;
+  const next = await db.classSession.findFirst({ where: { section: { semesterId: larks.semesterId, slug: "friday" }, startsAt: { gt: new Date() } }, orderBy: { startsAt: "asc" }, select: { week: true } });
+  const week = next?.week ?? 3;
+  const ago = (days: number) => new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+  /** Title, weeks from the next class, whether it's done, and its team's label in the shared repo. */
+  type Row = [string, number, boolean, string?];
+  const repos: { id: string; fullName: string; issues: Row[] }[] = [
+    { id: "made-up-meter", fullName: "example-day-larks/noise-meter", issues: [["Measure for ten seconds", 0, true], ["Send readings to the map", 1, false], ["Ask before using the microphone", 2, false], ["Readings by room", 4, false]] },
+    { id: "made-up-platform", fullName: "example-ctp/platform", issues: [["Badge pages", 0, true, "module: badges"], ["Badges for a finished week", 1, false, "module: badges"], ["Share a badge", 3, false, "module: badges"], ["Week list", 0, true, "module: homework"], ["Tell when a week is done", 1, false, "module: homework"], ["Homework calendar", 3, false, "module: homework"]] },
+  ];
+  for (const { id, fullName, issues } of repos) {
+    const ahead = [...new Set(issues.map(([, at]) => at))];
+    await db.gitHubRepo.create({
+      data: {
+        id, installationId: "made-up", fullName, private: false,
+        milestones: { create: ahead.map((at) => ({ number: at + 1, week: week + at, issues: issues.filter((one) => one[1] === at).length, changedAt: ago(1) })) },
+        issues: { create: issues.map(([title, at, done, label], index) => ({ number: index + 1, pull: false, title, labels: ["type: feature", ...(label ? [label] : [])], milestone: at + 1, assigneeIds: [], openedAt: ago(6), closedAt: done ? ago(0.5) : null, changedAt: ago(0.5) })) },
+      },
+    });
+  }
+  // The badge waits for the homework, and two features of the map wait for the meter.
+  const blocks = [["made-up-platform", 2, "made-up-platform", 5], ["made-up", 8, "made-up-meter", 2], ["made-up", 3, "made-up-meter", 2]] as const;
+  if ((await db.gitHubRepo.count({ where: { id: "made-up" } })) > 0) await db.gitHubBlock.createMany({ data: blocks.map(([repoId, number, byRepoId, byNumber]) => ({ repoId, number, byRepoId, byNumber })), skipDuplicates: true });
 }
 
 /** Two keys for the models that only `pnpm homework:router` knows, for the hosted project of the Night Owls. */

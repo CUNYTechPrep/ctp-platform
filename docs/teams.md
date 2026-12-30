@@ -29,7 +29,7 @@ Several teams of one semester can build one project. Staff connect them under **
 
 - **One at most:** a team is in one shared project (`teams.sharedId`). Its teams can be of any section, and don't need to share a repo
 - **Who connects them:** the staff of the track. For teams of two tracks it takes someone who is staff of both. Instructors see it on the team's card
-- **What it turns on:** a team's page has the project's name and line, and the names of the other teams. Nothing else of a team is shared. Read it with `sharedWith()`, and check there what a new page may show
+- **What it turns on:** a team's page has the project's name and line, the names of the other teams, and a timeline of their features (`/me/team/timeline`): titles, when they're due, and whether they're done. A private repo's features stay with its team, unless the teams share the repo. Nothing else of a team is shared, and the timeline never says who does something. Read it with `sharedWith()`, and check there what a new page may show
 - **EPL partners:** all its teams have the same partners, or none has one. That's checked when teams are connected and when a team's partners change. If it stops being true some other way, nothing is shared, and the staff's page says so
 - **Stopping** works at once and deletes nothing. The project stays in the list without teams
 - The audit log has `team.shared_created` and `team.shared_changed`

@@ -26,9 +26,9 @@ export const sharedProjectSchema = z
 export type SharedProjectInput = z.infer<typeof sharedProjectSchema>;
 
 /** What a team sees of the others. The form, the team's page and the help say the same. */
-export const SHARED_SEES = "the names of the other teams, and the project's name and line";
+export const SHARED_SEES = "the names of the other teams, the project's name and line, and a timeline with each team's features: what they're called, when they're due and whether they're done";
 /** What stays with each team. */
-export const SHARED_KEEPS = "Connecting them shows nothing else. The other teams don't get a team's people, plan, standup notes or keys. Web dev teams' badges are on All teams, connected or not.";
+export const SHARED_KEEPS = "What's in a private repo stays with its team, unless the teams share that repo. The other teams don't get a team's people, plan, standup notes or keys. Web dev teams' badges are on All teams, connected or not.";
 
 export type TeamToShare = { name: string; /** The ids of the EPL partners who see it. */ partners: readonly string[] };
 

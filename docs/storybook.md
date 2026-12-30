@@ -176,6 +176,7 @@ component with fixture data:
 | `app/class-docs` and its pages | `syllabus-view.tsx`, `show/show-view.tsx`, `[page]/class-page-view.tsx` | `pages/class-docs` |
 | `app/me/team`, `app/me/teams` | `team-view.tsx`, `board-view.tsx`, `recap/recap-view.tsx` | `pages/teams-progress` |
 | `app/me/team/plan`, `app/me/teams/work/[team]` | `plan-view.tsx`, `sprint-of-team.tsx` | `pages/team-plan`, `pages/standup`, `components/team-plan/pick-role` |
+| `app/me/team/timeline`, `app/me/teams/timeline` | `shared-timeline-view.tsx`, `teams-timeline-view.tsx` | `pages/timeline` |
 | `app/me/team/roles/[role]`, `app/me/teams/work` | `role-badge-view.tsx`, `work-view.tsx` | `pages/team-goals` |
 | `app/teaching/projects`, `app/homework/week/[week]/[slug]` for a pitch | `projects-view.tsx`, `picks/[id]/picks-view.tsx`, `components/pitches/pitch-and-vote.tsx` | `pages/project-pitches` |
 | `app/projects/[id]` | `app/projects/[id]/project-view.tsx` | `pages/project` |

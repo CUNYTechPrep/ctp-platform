@@ -188,7 +188,7 @@ export const ConnectTeams: Story = {
     const canvas = within(canvasElement);
     await userEvent.click(canvas.getByRole("button", { name: "Connect teams" }));
     const dialog = within(await within(document.body).findByRole("dialog", { name: "Connect teams" }));
-    await waitFor(() => expect(dialog.getByText(/^The names of the other teams, and the project's name and line/)).toBeVisible());
+    await waitFor(() => expect(dialog.getByText(/^The names of the other teams, the project's name and line, and a timeline/)).toBeVisible());
     await expect(dialog.getByRole("checkbox", { name: "Day Larks (in Quiet Campus already)" })).toBeDisabled();
     await userEvent.type(dialog.getByLabelText("Name of the project"), "CTP Platform");
     await userEvent.type(dialog.getByLabelText("What they build, in one line"), "One platform");

@@ -1,5 +1,5 @@
 // Keeps what GitHub's events say about the repos of teams. Anyone can install the app, so a repo that staff didn't put on a team
-// is left out, and what was kept about it goes. The same for a repo of a team with an EPL partner. Server only.
+// is left out, and what was kept about it goes. So is the repo of an EPL partner's project: the app isn't for those. Server only.
 
 import type { Db, Tx } from "../auth/store";
 import type { Change, GitHubEvent, Milestone, Repo } from "./events";
@@ -17,7 +17,7 @@ async function teamsWith(db: Db | Tx, names: readonly string[]) {
 }
 
 /** The ones that staff put on a team. Not one that a team with an EPL partner has, also when another team shares it. */
-async function onATeam(db: Db, repos: readonly Repo[]): Promise<Repo[]> {
+async function onATeam<T extends Pick<Repo, "full_name">>(db: Db | Tx, repos: readonly T[]): Promise<T[]> {
   const teams = await teamsWith(db, repos.map(({ full_name: name }) => name));
   return repos.filter(({ full_name: name }) => teams.some(({ repo }) => repo === name) && !teams.some(({ repo, partner }) => repo === name && partner));
 }
@@ -29,17 +29,24 @@ export async function forgetFeaturesOf(db: Db | Tx, teamIds: string[]): Promise<
 /** The same, for every team with one of these repos. */
 const forgetFeatures = async (db: Db | Tx, names: readonly string[]) => forgetFeaturesOf(db, (await teamsWith(db, names)).map(({ id }) => id));
 
-/** What was kept about a repo goes, for when staff link its team to an EPL partner. */
-export async function forgetRepo(tx: Tx, repoUrl: string): Promise<void> {
-  await tx.gitHubRepo.deleteMany({ where: { fullName: repoOf(repoUrl) } });
-  await forgetFeatures(tx, [repoOf(repoUrl)]);
+/** After staff changed a team: what was kept about a repo that isn't a team's anymore, or is a partner's now, goes at once. */
+export async function forgetRepos(tx: Tx, repoUrls: readonly (string | null | undefined)[]): Promise<void> {
+  const repos = [...new Set(repoUrls.flatMap((url) => (url ? [repoOf(url)] : [])))].map((name) => ({ full_name: name }));
+  const stay = await onATeam(tx, repos);
+  const gone = repos.filter((repo) => !stay.includes(repo)).map(({ full_name: name }) => name);
+  if (gone.length === 0) return;
+  await tx.gitHubRepo.deleteMany({ where: { fullName: { in: gone } } });
+  await forgetFeatures(tx, gone);
 }
 
 /** GitHub can send two at once, so nothing here goes wrong when a row is there already. */
-async function keepRepo(db: Db, { id, full_name: fullName, private: isPrivate }: Repo, installationId: string) {
+async function keepRepo(db: Db, { id, full_name: fullName, private: isPrivate, updated_at: changedAt }: Repo, installationId: string) {
   // Another repo had that name before.
   await db.gitHubRepo.deleteMany({ where: { fullName, id: { not: id } } });
-  const { count } = await db.gitHubRepo.updateMany({ where: { id }, data: { fullName, installationId, private: isPrivate } });
+  // An old event can be sent again, from when the repo was public. What came in since may be private, so only something newer opens it.
+  const since = changedAt && { some: { changedAt: { gte: changedAt } } };
+  const stays = isPrivate === false && (await db.gitHubRepo.count({ where: { id, private: true, ...(since && { OR: [{ issues: since }, { milestones: since }] }) } })) > 0;
+  const { count } = await db.gitHubRepo.updateMany({ where: { id }, data: { fullName, installationId, ...(!stays && { private: isPrivate }) } });
   if (count === 0) await db.gitHubRepo.createMany({ data: [{ id, fullName, installationId, private: isPrivate }], skipDuplicates: true });
 }
 
@@ -69,8 +76,17 @@ async function keepChange(db: Db, repoId: string, change: Change) {
     }
     case "issue gone":
       if (change.leaves) await leaveMilestone(db, repoId, change.leaves);
+      await db.gitHubBlock.deleteMany({ where: { OR: [{ repoId, number: change.number }, { byRepoId: repoId, byNumber: change.number }] } });
       await db.gitHubIssue.deleteMany({ where: { repoId, number: change.number } });
       return;
+    case "block": {
+      const { on, blocked, by } = change;
+      const row = { repoId: blocked.repoId, number: blocked.number, byRepoId: by.repoId, byNumber: by.number };
+      if (!on) await db.gitHubBlock.deleteMany({ where: row });
+      // Nothing about a repo that the platform doesn't know.
+      else if ((await db.gitHubRepo.count({ where: { id: { in: [blocked.repoId, by.repoId] } } })) === new Set([blocked.repoId, by.repoId]).size) await db.gitHubBlock.createMany({ data: [row], skipDuplicates: true });
+      return;
+    }
     case "milestone":
       return keepMilestone(db, repoId, change.milestone);
     case "milestone gone":

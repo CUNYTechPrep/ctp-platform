@@ -57,6 +57,8 @@ up to 30 days, and so are a [project pitch and a vote](../content/docs/project-p
   [your team](../content/docs/your-team.mdx#standup-notes))
 - **What a team writes for a sprint,** its plan and its retro, is for the same people as the standup notes, with the name of who wrote it. The pages ask to leave out why someone's
   away, and names in the retro. Once an account is removed, its name is gone from the plans, the retros and the sprints it closed. The words stay with the team ([your team](../content/docs/your-team.mdx#your-teams-plan))
+- **What their team plans, for the other teams of a shared project:** the names of its features, when they're due and whether they're done. Never who does one, and nothing of a private repo, unless those teams
+  share it. When another team's feature waits for something in a private repo, that team reads that something is in the way, and not what. The page that connects teams tells staff first ([teams.md](teams.md#shared-projects), [your team](../content/docs/your-team.mdx#the-timeline-of-a-shared-project))
 - **What they did on GitHub in a week** is next to their own entry, and only they see that list. It has the pull requests they opened, reviewed or commented on in their team's repo.
   Of a comment we keep which pull request it's on, whose account wrote it and when, and never what it says. Nobody counts them
 - **The repo of a team with an EPL partner:** we keep nothing about it from GitHub. When a team gets its partner later, what we had goes as soon as staff save it

@@ -809,6 +809,10 @@ model GitHubRepo {
   comments   GitHubComment[]
   builds     GitHubBuild[]
   alerts     GitHubAlert[]
+  /// Its issues that wait for another one.
+  waits      GitHubBlock[]     @relation("Waits")
+  /// Its issues that another one waits for.
+  blocks     GitHubBlock[]     @relation("Blocks")
 
   @@index([installationId])
   @@map("github_repos")
@@ -884,6 +888,23 @@ model GitHubReview {
 
   @@index([repoId, reviewerId])
   @@map("github_reviews")
+}
+
+/// "Blocked by" on GitHub: one issue waits for another, also one in another team's repo. Only between repos that both have the app and a team.
+/// @protected
+model GitHubBlock {
+  repoId   String
+  number   Int
+  /// The issue it waits for.
+  byRepoId String
+  byNumber Int
+
+  repo GitHubRepo @relation("Waits", fields: [repoId], references: [id], onDelete: Cascade)
+  by   GitHubRepo @relation("Blocks", fields: [byRepoId], references: [id], onDelete: Cascade)
+
+  @@id([repoId, number, byRepoId, byNumber])
+  @@index([byRepoId])
+  @@map("github_blocks")
 }
 
 /// That someone commented on another person's pull request, and nothing about what they said.

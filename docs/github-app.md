@@ -7,6 +7,10 @@ Milestone badges, role badges and **Who's doing what** come from it. It isn't re
 It isn't the app in [protected-code.md](protected-code.md). That one writes a commit status, and it's only on this repo. Never give this
 one permission to write, and never share a secret between them.
 
+**It's only for our own repos:** `CUNYTechPrep/ctp-platform`, and the repo of a team that builds its own project. It never goes on the repo of an EPL partner's
+project. If it gets there anyway, the platform keeps nothing of it (`onATeam` in `lib/github/store.ts`), also when a team without a partner has the same repo.
+Partner teams still earn homework badges, and staff decide about their role badges.
+
 ## How it works
 
 1. Something changes in a repo that has the app, and GitHub sends it to `POST /api/github/webhook`
@@ -16,16 +20,17 @@ one permission to write, and never share a secret between them.
 
 | Table | Has |
 | --- | --- |
-| `github_repos` | GitHub's number for the repo, its name, whether it's private, and the installation |
+| `github_repos` | GitHub's number for the repo, its name, whether it's private, and the installation. An old event that's sent again never makes a private repo count as public |
 | `github_milestones` | The week in the title, and how many issues GitHub says it has |
 | `github_issues` | Issues and pull requests: title, labels, milestone, who's assigned, when it was closed. For a pull request also who opened it and when, whether it's a draft, which one it reverts, and which issues of the same repo it says it closes |
+| `github_blocks` | That one issue waits for another ("Blocked by"), also across two repos that both have the app. Only their numbers |
 | `github_reviews` | Who reviewed which pull request, when, and whether they approved it |
 | `github_comments` | Who commented on another person's pull request, and when. Never what they said, and nothing for issues or bots |
 | `github_builds` | Finished runs of workflows on the main branch: the workflow's name, passed or not, and when |
 | `github_alerts` | That code scanning or Dependabot has an alert, and when it opened and closed. Never what or where it is |
 
 People are GitHub's numbers for their accounts. The platform shows a name only for someone who's on the team. When the app leaves a repo,
-everything about it is deleted at once, with the numbers of its features that closed sprints kept. When staff take the repo off its team, its features' numbers go at once and the rest with the next event. Badges stay.
+everything about it is deleted at once, with the numbers of its features that closed sprints kept. That also happens when staff take the repo off its team or give the team a partner. Badges stay.
 
 **A team with an EPL partner** has none of this. The app doesn't go on a partner's repo, and if it's on one anyway, the platform keeps nothing from it. That's so as
 soon as one team with that repo has a partner. When a team gets its partner later, what was kept goes as soon as staff save it, closed sprints' numbers too.
@@ -38,6 +43,15 @@ soon as one team with that repo has a partner. When a team gets its partner late
 - **A week that's still ahead** waits until it's the next class
 - **Moving a feature to a later week** isn't a miss, and nothing on the platform says that it moved
 - **Teams that share a repo,** like the platform teams, have their own labels on the team's form. Without labels, every feature in the repo counts
+
+## What waits for what
+
+On GitHub, an issue has **Relationships → Mark as blocked by**. The timelines draw an arrow for it (`lib/team-plan/load-timeline.ts`): `/me/team/timeline` for the teams of a
+[shared project](teams.md#shared-projects), and `/me/teams/timeline` for a track's TAs, instructors and staff.
+
+- **It's kept** when both repos have the app and a team. GitHub's docs don't say which repo gets the event for two repos, so the platform reads it from either side
+- **An arrow is there** as long as both features are open. An issue that isn't a planned feature is in the sentences below the chart, and not in it
+- **Another team's private repo** stays private: a fellow reads that something there is in the way, and not what
 
 ## A pull request in a weekly entry
 
@@ -91,7 +105,7 @@ never say who did something. How the badge is going stays with the one who has t
 
 ## Try it on your computer
 
-`pnpm db:seed` makes up a repo for the Night Owls. Nothing asks GitHub. To see it, sign in as Maya and open `/me/team`.
+`pnpm db:seed` makes up repos for the Night Owls, the Day Larks and the two platform teams. Nothing asks GitHub. To see it, sign in as Maya and open `/me/team`.
 `lib/github/webhook-db.test.ts` sends signed events to the route, and it's a good place to start when you add one.
 
 ## Register it
@@ -109,15 +123,16 @@ For Ryan, once. In the CUNYTechPrep organization: **Settings → Developer setti
 | SSL verification | On |
 | Repository permissions | **Issues**, **Pull requests**, **Actions**, **Code scanning alerts** and **Dependabot alerts**, each **Read-only**. GitHub adds Metadata: Read-only by itself. Everything else: No access |
 | Organization and account permissions | No access to any |
-| Subscribe to events | **Issues**, **Milestone**, **Pull request**, **Pull request review**, **Issue comment**, **Workflow run**, **Code scanning alert** and **Dependabot alert** |
+| Subscribe to events | **Issues**, **Issue dependencies**, **Milestone**, **Pull request**, **Pull request review**, **Issue comment**, **Workflow run**, **Code scanning alert** and **Dependabot alert** |
 | Why **Issue comment** | GitHub sends comments on pull requests as that event. It needs no other permission than **Issues: Read-only** |
+| Why **Issue dependencies** | It says that one issue waits for another. It needs no other permission than **Issues: Read-only** |
 | Where can this GitHub App be installed? | **Any account**, because teams have organizations of their own |
 
 Then:
 
 1. Put the secret on the Worker: `pnpm wrangler secret put GITHUB_APP_WEBHOOK_SECRET --env production`. Until then the route answers 404
 2. Leave **Private keys** empty. The platform doesn't use one
-3. Install it on `CUNYTechPrep/ctp-platform` only, not on all repos. Teams can do the same with theirs once this is live, but not a team with an EPL partner
+3. Install it with **Only select repositories**, and pick `CUNYTechPrep/ctp-platform`. Never pick **All repositories**. A team with a project of its own does the same with its one repo once this is live. Never install it on a partner's repo
 4. Put each team's repo on its form, and for the platform teams their labels too
 
 One app has one webhook address. To try it on staging, register a second one with its own secret.
