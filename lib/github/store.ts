@@ -9,7 +9,8 @@ const ADDRESS = "https://github.com/";
 /** owner/name in lowercase, from the address on a team. */
 export const repoOf = (repoUrl: string): string => repoUrl.trim().slice(ADDRESS.length).replace(/\.git$/i, "").toLowerCase();
 
-async function teamsWith(db: Db | Tx, names: readonly string[]) {
+/** The teams that have one of these repos, of any semester, and whether an EPL partner follows them. */
+export async function teamsWith(db: Db | Tx, names: readonly string[]) {
   if (names.length === 0) return [];
   const addresses = names.flatMap((name) => [`${ADDRESS}${name}`, `${ADDRESS}${name}.git`]);
   const teams = await db.team.findMany({ where: { OR: addresses.map((repoUrl) => ({ repoUrl: { equals: repoUrl, mode: "insensitive" as const } })) }, select: { id: true, repoUrl: true, partners: { take: 1, select: { userId: true } } } });
