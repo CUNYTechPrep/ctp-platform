@@ -73,7 +73,7 @@ export function WeekTable({ weeks: counted, classes = [], own = false }: { weeks
   const note = pauseNote(counted);
   return (
     <div className="grid min-w-0 gap-4">
-      <div role="region" aria-label="Table of weeks" tabIndex={0} className="min-w-0 overflow-x-auto">
+      <div role="region" aria-label="Table of weeks" tabIndex={0} className="relative min-w-0 overflow-x-auto">
         <table className="w-full text-sm">
           <TableHeader>
             <TableRow>
