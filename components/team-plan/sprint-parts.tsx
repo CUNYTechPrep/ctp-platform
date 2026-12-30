@@ -95,5 +95,5 @@ export function SprintOfTeam({ team, reads }: { team: TeamSprintPage; /** Someon
       </AdvancementCard>
     </>
   );
-  return <section aria-label={name} className="grid gap-8">{reads ? parts : <SprintDesk teamId={id} sprint={sprint} tpm={tpm}>{parts}</SprintDesk>}</section>;
+  return <section aria-label={name} className="grid gap-8">{reads ? parts : <SprintDesk teamId={id} sprint={sprint} tpm={tpm} written={{ plan, retro }}>{parts}</SprintDesk>}</section>;
 }

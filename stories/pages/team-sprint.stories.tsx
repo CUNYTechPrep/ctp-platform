@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, userEvent, waitFor, within } from "storybook/test";
+import { useState } from "react";
+import { expect, spyOn, userEvent, waitFor, within } from "storybook/test";
 
 import { OwnSprintView, SprintToReadView } from "../../app/me/team/plan/plan-view";
 import { createFetchStub, jsonResponse } from "../../.storybook/mocks/fetch-stub";
@@ -93,6 +94,74 @@ export const ChangedMeanwhile: Story = {
     await userEvent.type(canvas.getByRole("textbox", { name: "What went well" }), "Pairing");
     await userEvent.click(canvas.getByRole("button", { name: "Save the retro" }));
     await waitFor(() => expect(within(document.body).getByText(/Someone else changed this/)).toBeVisible());
+    await expect(canvas.getByRole("textbox", { name: "What went well" })).toHaveValue("Pairing");
+  },
+};
+
+const theirs = { text: { wentWell: "The new map.", change: "", tryNext: "" }, at: "2027-03-19T20:30:00.000Z", by: "Ben Cole" };
+/** The page gets something newer, like it does after a save or when someone comes back to it. */
+function Newer({ teams, next, frame }: { teams: TeamSprintPage[]; next: TeamSprintPage; frame: Parameters<typeof OwnSprintView>[0]["frame"] }) {
+  const [now, setNow] = useState(teams);
+  return (
+    <>
+      <button type="button" onClick={() => setNow([next])}>The page gets newer</button>
+      <OwnSprintView frame={frame} teams={now} />
+    </>
+  );
+}
+
+/** Typed words aren't lost: not when a teammate saves first, not by closing the sprint, and not by leaving without a question. */
+export const TypedAndNotSaved: Story = {
+  args: { teams: [ending] },
+  render: ({ frame, teams }) => <Newer frame={frame} teams={teams} next={{ ...ending, retro: theirs }} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.type(canvas.getByRole("textbox", { name: "What went well" }), "Pairing");
+    const ask = spyOn(window, "confirm").mockReturnValue(false);
+    await userEvent.click(canvas.getByRole("link", { name: "Sprint 3" }));
+    await expect(ask).toHaveBeenCalledOnce();
+    ask.mockRestore();
+    await userEvent.click(canvas.getByRole("button", { name: "Close Sprint 2" }));
+    const dialog = within(await within(document.body).findByRole("dialog"));
+    await waitFor(() => expect(dialog.getByRole("heading", { name: "Save the retro first" })).toBeVisible());
+    await expect(dialog.queryByRole("button", { name: "Close it" })).toBeNull();
+    await userEvent.click(dialog.getByRole("button", { name: "Go back" }));
+    await waitFor(() => expect(within(document.body).queryByRole("dialog")).toBeNull());
+    await userEvent.click(canvas.getByRole("button", { name: "The page gets newer" }));
+    await expect(canvas.getByRole("alert")).toHaveTextContent("Ben Cole saved this retro while you were typing.");
+    await expect(canvas.getByText("The new map.")).toBeVisible();
+    await expect(canvas.getByRole("textbox", { name: "What went well" })).toHaveValue("Pairing");
+    await expect(canvas.queryByRole("button", { name: "Save the retro" })).toBeNull();
+    await userEvent.click(canvas.getByRole("button", { name: "Keep what I typed" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Save the retro" }));
+    await waitFor(() => expect(sent()).toEqual([["/api/me/team-sprint", "PUT", expect.objectContaining({ part: "retro", seen: theirs.at, text: { wentWell: "Pairing", change: "", tryNext: "" } })]]));
+  },
+};
+
+/** The sprint was closed while someone typed. Their words stay on the page, to copy. */
+export const ClosedWhileTyping: Story = {
+  args: { teams: [ending] },
+  render: ({ frame, teams }) => <Newer frame={frame} teams={teams} next={closed} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.type(canvas.getByRole("textbox", { name: "What went well" }), "Pairing");
+    await userEvent.click(canvas.getByRole("button", { name: "The page gets newer" }));
+    await expect(canvas.getByText(/Copy it from here/)).toBeVisible();
+    await expect(canvas.getByRole("textbox", { name: "What went well" })).toHaveValue("Pairing");
+    await userEvent.click(canvas.getByRole("button", { name: "Drop what I typed" }));
+    await expect(canvas.queryByRole("textbox")).toBeNull();
+  },
+};
+
+/** What's typed about one sprint stays out of the next one's boxes. */
+export const AnotherSprint: Story = {
+  render: ({ frame, teams }) => <Newer frame={frame} teams={teams} next={{ ...owls, sprint: 3, weeks: [7, 8], is: "ahead", plan: null }} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.type(canvas.getByRole("textbox", { name: "Waiting on another team" }), "The buildings");
+    await userEvent.click(canvas.getByRole("button", { name: "The page gets newer" }));
+    await expect(canvas.getByRole("form", { name: "Plan of Sprint 3" })).toBeVisible();
+    for (const box of canvas.getAllByRole("textbox")) await expect(box).toHaveValue("");
   },
 };
 

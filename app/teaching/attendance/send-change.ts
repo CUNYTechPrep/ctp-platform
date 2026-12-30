@@ -1,6 +1,6 @@
 import type { ClassChange, ClassSheet } from "@/lib/attendance/marks";
 
-export type Sent = { ok: true; sheet: ClassSheet } | { ok: false; message: string; /** The class as it is now, when the server said no. */ sheet?: ClassSheet };
+export type Sent = { ok: true; sheet: ClassSheet } | { ok: false; message: string; /** It can have been saved, and only the answer got lost. */ lost?: true; /** The class as it is now, when the server said no. */ sheet?: ClassSheet };
 
 /** How long to wait for an answer. Everything that's tapped after it waits too. */
 const TIME = 10_000;
@@ -17,6 +17,12 @@ export async function sendChange(classId: string, change: ClassChange): Promise<
   if (response?.status === 401) return { ok: false, message: "You're signed out, so that wasn't saved. Sign in again." };
   if (response?.status === 404) return { ok: false, message: "This class isn't here anymore, or it isn't yours to mark." };
   if (response && response.status < 500) return { ok: false, message: response.status === 409 && body?.message ? `Not saved. ${body.message}` : "That wasn't saved. Try again in a moment.", ...(body?.sheet ? { sheet: body.sheet } : {}) };
-  // It can have been saved, and only the answer got lost.
-  return { ok: false, message: "We can't reach the platform, so that may not be saved. Keep this page open and try again." };
+  return { ok: false, lost: true, message: "We can't reach the platform, so that may not be saved. Keep this page open and try again." };
+}
+
+/** Reads a class as it is now, or null when that doesn't work. */
+export async function readClass(classId: string): Promise<ClassSheet | null> {
+  const response = await fetch(`/api/teaching/attendance/${encodeURIComponent(classId)}`, { cache: "no-store", signal: AbortSignal.timeout(TIME), headers: { accept: "application/json" } }).catch(() => null);
+  const body = response?.ok ? ((await response.json().catch(() => null)) as { sheet?: ClassSheet } | null) : null;
+  return body?.sheet ?? null;
 }
