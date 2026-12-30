@@ -3,7 +3,7 @@
 // in afterAll.
 
 import "dotenv/config";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
@@ -23,6 +23,8 @@ import { loadManagedItems, loadVersionPreview } from "./publishing";
 import { readLog } from "./read-log";
 import { loadReviewedWork, loadSectionGrid } from "./review";
 import { saveSections, sectionsSchema } from "./sections";
+import { loadStarterRepo } from "./starter-repo";
+import { starterZipProblems } from "./starter-zip";
 import { turnIn } from "./turn-in";
 import { inSemester, twoSemesters, teaches } from "../dev-data/test-cohort";
 
@@ -82,7 +84,7 @@ beforeAll(async () => {
   }
   // Everyone but Dee is on a team without a project.
   unassigned = (await db.team.create({ data: { ...inSemester(cohortId), track: "WEB_DEV", name: "Unassigned", noProject: true, members: { create: ["ana", "bo", "cy", "eli"].map((name) => ({ userId: people[name]!.id, joinedAt: new Date("2027-01-20T12:00:00Z") })) } } })).id;
-  const parsed = parseProblems(readProblemFolders(fileURLToPath(new URL("../../examples/homework", import.meta.url))).map(({ folder, files }) => ({ folder: folder.replace("spring-2027", COHORT), files })));
+  const parsed = parseProblems(readProblemFolders(fileURLToPath(new URL("../../examples/homework", import.meta.url))).map((one) => ({ ...one, folder: one.folder.replace("spring-2027", COHORT) })));
   if (!parsed.ok) throw new Error(JSON.stringify(parsed.errors));
   // A quiz opens on its own (questions-db.test.ts).
   all = parsed.problems.filter(({ quiz }) => !quiz);
@@ -276,6 +278,49 @@ describe("who it's for", () => {
     await weeks("ana");
     expect(asked).toHaveBeenCalledTimes(2);
     asked.mockRestore();
+  });
+});
+
+describe("the starter code", () => {
+  const sha256 = (bytes: Uint8Array | undefined | null) => bytes && createHash("sha256").update(bytes).digest("hex");
+  const zip = () => named("tidy-notes").starterZip!;
+  const download = async (name: string, more: { versionId?: string; slug?: string } = {}) => loadStarterRepo(db, await viewerOf(name), { itemId: await itemId(more.slug ?? "tidy-notes"), versionId: more.versionId, now: NOW });
+
+  it("comes out as the same bytes that went in, for whoever has the task", async () => {
+    // It's optional for Dee, who can do it too.
+    for (const name of ["ana", "dee", "ta", "teacher"]) {
+      const found = await download(name);
+      expect([found?.slug, sha256(found?.content)], name).toEqual(["tidy-notes", sha256(zip())]);
+    }
+    expect(starterZipProblems((await download("ana"))!.content)).toEqual([]);
+    expect(await download("teacher", { versionId: await versionId("tidy-notes") })).not.toBeNull();
+    expect(await download("ana", { versionId: await versionId("tidy-notes") })).toBeNull();
+    expect(await problem("ana", "tidy-notes", 1)).toMatchObject({ starterRepo: { bytes: zip().length }, startsFrom: null });
+  });
+
+  it("is only with the first part, and the next one says where it is", async () => {
+    expect(await problem("cy", "two-notebooks")).toMatchObject({ starterRepo: null, startsFrom: { week: 1, slug: "tidy-notes", title: "Notes that go missing" } });
+    expect(await download("cy", { slug: "two-notebooks" })).toBeNull();
+    // Other homework that waits for Part 1 has nothing to do with its code.
+    expect(await problem("cy", "secret-hints")).toMatchObject({ starterRepo: null, startsFrom: null });
+    expect(await loadVersionPreview(db, await viewerOf("teacher"), await versionId("two-notebooks"))).toMatchObject({ slug: "two-notebooks", startsFrom: { slug: "tidy-notes" } });
+  });
+
+  it("is replaced by another import, as a draft", async () => {
+    expect(await importProblems(db, [named("tidy-notes")])).toMatchObject({ problems: [{ change: "unchanged" }] });
+    const other = new Uint8Array([...zip(), 0]);
+    expect(await importProblems(db, [{ ...named("tidy-notes"), title: "A newer title", starterZip: other }])).toMatchObject({ problems: [{ change: "changed" }] });
+    const draft = await versionId("tidy-notes");
+    expect(sha256((await download("teacher", { versionId: draft }))?.content)).toBe(sha256(other));
+    expect(sha256((await download("ana"))?.content)).toBe(sha256(zip()));
+    // The next part names the version that's on the fellow's own page, and its preview names the draft.
+    expect((await problem("cy", "two-notebooks"))?.startsFrom).toMatchObject({ title: "Notes that go missing" });
+    expect((await loadVersionPreview(db, await viewerOf("teacher"), await versionId("two-notebooks")))?.startsFrom).toMatchObject({ title: "A newer title", versionId: draft });
+    // A draft that takes the zip out has nothing to go on with.
+    expect(await importProblems(db, [{ ...named("tidy-notes"), title: "Without code", starterZip: null }])).toMatchObject({ problems: [{ change: "changed" }] });
+    expect((await loadVersionPreview(db, await viewerOf("teacher"), await versionId("two-notebooks")))?.startsFrom).toBeNull();
+    await db.homeworkVersion.delete({ where: { id: await versionId("tidy-notes") } });
+    await db.homeworkVersion.delete({ where: { id: draft } });
   });
 });
 

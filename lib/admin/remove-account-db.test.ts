@@ -15,8 +15,8 @@ import { loadHomeworkTokens, loadPlatformTokens } from "../ai/token-use";
 import { screenMagicLinkEmail, screenSessionCreate, validateUserInfoHook, type HookDeps } from "../auth/hooks";
 import { memoryAvatarStore, type AvatarStore } from "../avatars/store";
 import { changeBadge, listBadgeHolders } from "../badges/service";
-import { loadHomeworkViewer, reviewSections } from "../homework/access";
-import { answerExcuse } from "../homework/excuses";
+import { fellowPlace, loadHomeworkViewer, reviewSections, type HomeworkPlace } from "../homework/access";
+import { answerExcuse, askToBeExcused } from "../homework/excuses";
 import { loadHomeworkFeed } from "../homework/feed";
 import { loadHelpers } from "../homework/fellow";
 import { loadReviewedWork, loadSectionGrid } from "../homework/review";
@@ -202,6 +202,7 @@ describe("a closed account", () => {
   const totals = async () => ({ platform: await loadPlatformTokens(db, ADMIN, 7, LATER), homework: await loadHomeworkTokens(db, [{ semesterId: inSemester(cohortId).semesterId, track: "WEB_DEV" }]) });
   let before: Awaited<ReturnType<typeof totals>>;
   let publicId = "";
+  let place: HomeworkPlace;
   const sectionsFile = () =>
     sectionsSchema.parse({
       cohort: COHORT,
@@ -249,11 +250,18 @@ describe("a closed account", () => {
     work.ben = await turnIn("ben", "code");
     for (const id of [work.code!, work["friday-only"]!, work.ben!]) await db.shareFlag.create({ data: { submissionId: id, note: "Say why.", flaggedById: ids.ta! } });
     await db.excuseRequest.create({ data: { userId: ana, itemId: items.excused!.id, reason: "A private reason", status: "ASKED", askedAt: NOW } });
+    await db.excuseRequest.create({ data: { userId: ids.ben!, itemId: items.excused!.id, reason: "Another reason", status: "DECLINED", askedAt: NOW } });
+    const { id: classSessionId } = await db.classSession.findFirstOrThrow({ where: { sectionId: friday.id, week: 1 } });
+    for (const userId of [ana, ids.ben!]) {
+      await db.attendanceMark.create({ data: { classSessionId, userId, state: "ABSENT", ask: "ASKED", askReason: "Another private reason", askedAt: NOW } });
+      await db.attendanceException.create({ data: { sectionId: friday.id, userId, kind: "CAMERA", fromWeek: 1 } });
+    }
     await db.hint.create({ data: { submissionId: work.code!, tier: 1, text: "", source: "HAIKU", workHash: "", tokensIn: 100, tokensOut: 10, createdAt: LATER } });
     await db.chatMessage.create({ data: { itemId: items.code!.id, userId: ana, position: 1, kind: "ANSWER", tokensIn: 40, tokensOut: 4, createdAt: LATER } });
     await db.drawingAsk.create({ data: { itemId: items.code!.id, userId: ana, tokensIn: 7, tokensOut: 3, createdAt: LATER } });
     await db.logRead.create({ data: { itemId: items["entry-1"]!.id, userId: ana, tokensIn: 5, tokensOut: 5, createdAt: LATER } });
     before = await totals();
+    place = fellowPlace(await viewer("ana"))!;
 
     vi.spyOn(console, "error").mockImplementation(() => {});
     expect(await remove("ana", { pictures, fetcher: works() })).toEqual({ ok: true, pictureLeft: false });
@@ -274,6 +282,18 @@ describe("a closed account", () => {
 
   it("has no standup notes, and isn't named under the ones they wrote for a teammate", async () => {
     expect(await db.standupNote.findMany({ where: { team: { cohortId } }, select: { userId: true, did: true, writtenById: true } })).toEqual([{ userId: ids.ben, did: "The map", writtenById: null }]);
+  });
+
+  it("has no attendance and no reason on an excuse, and a classmate keeps both", async () => {
+    const where = { userId: { in: [ids.ana!, ids.ben!] } };
+    expect(await db.attendanceMark.findMany({ where, select: { userId: true } })).toEqual([{ userId: ids.ben }]);
+    expect(await db.attendanceException.findMany({ where, select: { userId: true } })).toEqual([{ userId: ids.ben }]);
+    const excuses = await db.excuseRequest.findMany({ where, select: { userId: true, reason: true, status: true } });
+    expect(excuses).toHaveLength(2);
+    expect(excuses).toEqual(expect.arrayContaining([{ userId: ids.ana, reason: "", status: "ASKED" }, { userId: ids.ben, reason: "Another reason", status: "DECLINED" }]));
+    // A request that was on its way when the account was closed.
+    expect(await askToBeExcused(db, { place, userId: ids.ana!, itemId: items.excused!.id }, "One more reason", NOW)).toBe("missing");
+    expect(await db.excuseRequest.count({ where: { userId: ids.ana!, reason: { not: "" } } })).toBe(0);
   });
 
   it("ends the invitations for them and the ones they sent, and no others", async () => {
@@ -352,7 +372,7 @@ describe("a closed account", () => {
       const [section] = await reviewSections(db, who);
       const grid = await loadSectionGrid(db, section!, null, NOW);
       expect(grid.rows.map((row) => row.name)).toEqual([`ben ${RUN}`]);
-      expect(grid.excuses).toEqual([]);
+      expect(grid.excuses.map(({ reason }) => reason)).toEqual(["Another reason"]);
       expect((await loadFlagged(db, section!, null)).map(({ submissionId }) => submissionId)).toEqual([work.ben]);
       expect(await flagToShare(db, who, work.code!, "Again")).toBe("missing");
       const excuse = await db.excuseRequest.findFirstOrThrow({ where: { userId: ids.ana! } });

@@ -80,6 +80,9 @@ up to 30 days, and so are a [project pitch and a vote](../content/docs/project-p
   changes sections, it's the TA of the class they were in. The audit log has who was excused or not on every track, for the staff who can open that track's lines ([homework.md](homework.md#attendance), [class attendance](../content/docs/class-attendance.mdx))
 - **Whether someone spoke up in class, or is excused from speaking,** is only for their own TA and the instructors of their track, to know who to call on. It counts for nothing, no reason is asked for, and
   it's not in the audit log ([homework.md](homework.md#attendance))
+- **The class docs** are for the fellows, TAs, instructors and staff of the track. A draft is only for its instructors. The view for a screen in class has nothing about
+  any one fellow, not even how many turned something in. A note for a section is read by that whole section, so it isn't the place to write about someone.
+  Production shows none of its text until it's decided where the real file lives, only the dates and homework, because this repo is public ([class-docs.md](class-docs.md))
 - **A note on an answer that's picked for class** is for that fellow, their TA and their instructors ([homework.md](homework.md#the-pages))
 - **What they used of Claude's help** is for them, the staff of their track and Admins. It's numbers, and never what they wrote
   ([permissions.md](permissions.md), [your token use](../content/docs/token-use.mdx))
@@ -137,8 +140,8 @@ This protects everyone on the platform from the people who build it, us included
 
 ## What stays
 
-- **When staff remove an account,** its profile, picture, badges and authenticator app are deleted. The name, email, GitHub login, homework, hints and token
-  use stay, and only staff who may open removed accounts can open them. Requests to be excused, flags on answers, team history, product
+- **When staff remove an account,** its profile, picture, badges, attendance and authenticator app are deleted. The name, email, GitHub login, homework, hints and token
+  use stay, and only staff who may open removed accounts can open them. Requests to be excused from homework stay without the reason. Flags on answers, team history, product
   events and the audit log stay too, so other staff can still come across the name in an entry they may read
   ([auth.md](auth.md#removing-an-account), [when you leave](../content/docs/your-account.mdx#when-you-leave))
 - **The audit log** has who changed what. It never has homework, a chat, a key, the note on an answer or why someone asked to be excused

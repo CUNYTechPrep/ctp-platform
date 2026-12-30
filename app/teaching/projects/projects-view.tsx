@@ -241,9 +241,10 @@ function ListPart({ page: { lines, prep, mayChange, copyFrom, section, dates }, 
               />
             ))}
           </div>
-          <Wrong>{notCopied}</Wrong>
         </div>
       )}
+      {/* Outside of the box above, because nothing can be left to copy by then. */}
+      <Wrong>{notCopied}</Wrong>
       {mayChange &&
         (adding ? (
           <LineForm label="A new choice" save="Add to the list" title="" about="" another onCancel={() => setAdding(false)} onSave={(words) => send({ do: "add", ...words }, null)} />

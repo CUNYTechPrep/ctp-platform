@@ -18,11 +18,11 @@ export type ImportedProblem = { versionId: string; slug: string; week: number; t
 export type ImportResult = { ok: true; problems: ImportedProblem[] } | { ok: false; errors: string[] };
 
 /** The same problem always gives the same hash, whatever order its files arrived in. Its solution and the key of its questions aren't in it: they can be corrected without a new version. */
-export function contentHash({ semesterSlug, sectionSlug, opensAfter, startsFrom, interviewPrep, track, solution: _solution, quiz, questionSet, packages, data, ...given }: ParsedProblem): string {
+export function contentHash({ semesterSlug, sectionSlug, opensAfter, startsFrom, interviewPrep, track, solution: _solution, quiz, questionSet, packages, data, starterZip, ...given }: ParsedProblem): string {
   // An Interview Prep Task had another name in its heading. The new name alone isn't a new version.
   const problem = { ...given, sheetHeading: given.kind === "REPO" ? given.sheetHeading.replace(/^(W\d+) Interview Prep Task: /, "$1 Small task: ") : given.sheetHeading };
   // These came later and most problems have none of them, so those keep the hash they were saved with.
-  const parts = [...(opensAfter || interviewPrep ? [{ opensAfter, interviewPrep }] : []), ...(track === "WEB_DEV" ? [] : [{ track }]), ...(questionSet ? [{ quiz, questions: questionSet.questions }] : []), ...(packages.length > 0 ? [{ packages }] : []), ...(data.length > 0 ? [{ data }] : []), ...(startsFrom ? [{ startsFrom }] : [])];
+  const parts = [...(opensAfter || interviewPrep ? [{ opensAfter, interviewPrep }] : []), ...(track === "WEB_DEV" ? [] : [{ track }]), ...(questionSet ? [{ quiz, questions: questionSet.questions }] : []), ...(packages.length > 0 ? [{ packages }] : []), ...(data.length > 0 ? [{ data }] : []), ...(startsFrom ? [{ startsFrom }] : []), ...(starterZip ? [{ starterZip: createHash("sha256").update(starterZip).digest("hex") }] : [])];
   return createHash("sha256").update(JSON.stringify([semesterSlug, sectionSlug, problem, ...parts])).digest("hex");
 }
 
@@ -114,6 +114,7 @@ export async function importProblems(db: Db, problems: ParsedProblem[], now = ne
             testParams: problem.testParams,
             packages: problem.packages,
             dataFiles: { create: problem.data.map((file) => ({ ...file, bytes: new TextEncoder().encode(file.content).length })) },
+            starterRepo: problem.starterZip ? { create: { bytes: problem.starterZip.length, content: new Uint8Array(problem.starterZip) } } : undefined,
             questions: problem.questionSet?.questions,
             contentHash: hash,
             starters: problem.starters

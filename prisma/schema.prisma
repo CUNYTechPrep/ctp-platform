@@ -1386,6 +1386,7 @@ model HomeworkVersion {
   starters     StarterCode[]
   testCases    TestCase[]
   dataFiles    HomeworkDataFile[]
+  starterRepo  HomeworkStarterRepo?
   staffNotes   HomeworkStaffNotes?
   solution     HomeworkSolution?
   answerKey    HomeworkAnswerKey?
@@ -1500,6 +1501,18 @@ model TestCase {
 
   @@unique([versionId, position])
   @@map("test_cases")
+}
+
+/// The code an Interview Prep Task starts from: a zip with a git repo in it, byte for byte as it was imported.
+/// @protected
+model HomeworkStarterRepo {
+  versionId String @id
+  bytes     Int
+  content   Bytes
+
+  version HomeworkVersion @relation(fields: [versionId], references: [id], onDelete: Cascade)
+
+  @@map("homework_starter_repos")
 }
 
 /// How a problem can be solved, for its TAs and instructors. lib/homework/solutions.ts is the one reader.

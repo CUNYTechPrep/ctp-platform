@@ -69,6 +69,7 @@ erDiagram
   sections ||--o{ homework_publications : "has"
   homework_versions ||--o{ test_cases : "is checked by"
   homework_versions ||--o{ homework_data_files : "comes with"
+  homework_versions ||--o| homework_starter_repos : "starts from"
   homework_versions ||--o| homework_staff_notes : "staff only"
   homework_versions ||--o| homework_solutions : "solved by"
   homework_versions ||--o| homework_answer_keys : "answered by"
@@ -155,6 +156,7 @@ erDiagram
 | `project_choices`, `project_dates` | A section's own voting list (interview prep is on every one, without a row), and until when it can pitch and vote. |
 | `homework_items`, `homework_versions`, `starter_codes`, `test_cases` | One thing to do in a week of a semester, and what it says. Text changes make a new version. `opensAfterId` holds Part 2 back until a fellow's own Part 1 is turned in. |
 | `homework_data_files` | The datasets of a version, as text. Read through `lib/homework/data-files.ts`, for whoever sees the problem. See [homework.md](homework.md#data-science). |
+| `homework_starter_repos` | The zip with the repo that an Interview Prep Task starts from, byte for byte. Read through `lib/homework/starter-repo.ts`, for whoever sees the problem. See [homework.md](homework.md#starter-code). |
 | `homework_answer_keys` | The right answers to a set of questions. Only read through `lib/homework/question-keys.ts`, which says who sees them and when. |
 | `quiz_closings` | When a quiz was closed in a section. |
 | `homework_solutions` | How a version can be solved. Only TAs and instructors see it, through `lib/homework/solutions.ts`. |
