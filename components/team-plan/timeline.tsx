@@ -22,8 +22,10 @@ function arrowOf(by: Placed, blocked: Placed, at: number) {
   const down = blocked.top > by.top;
   const inside = ({ left, width }: Placed, x: number) => Math.max(left + Math.min(1, width / 2), Math.min(x, left + width - Math.min(1, width / 2)));
   const end = by.left + by.width - 1 - (at % 4) * 1.4;
+  // Next to each other in one row, so it goes along under both.
+  if (blocked.top === by.top) return { x1: inside(by, blocked.left > by.left ? end : by.left + 1), y1: by.top + HEIGHT, x2: inside(blocked, blocked.left > by.left ? blocked.left + 1 : blocked.left + blocked.width - 1), y2: blocked.top + HEIGHT, down: true, under: true };
   const x2 = inside(blocked, end);
-  return { x1: inside(by, x2), y1: down ? by.top + HEIGHT : by.top, x2, y2: down ? blocked.top : blocked.top + HEIGHT, down };
+  return { x1: inside(by, x2), y1: down ? by.top + HEIGHT : by.top, x2, y2: down ? blocked.top : blocked.top + HEIGHT, down, under: false };
 }
 
 /** Every team's features on one timeline, with an arrow where one waits for another. The sentences below it say the same, so this is only to look at. */
@@ -41,7 +43,7 @@ function Chart({ data: { sprints, now, teams, waits }, span }: { data: Data; spa
   const all = rows.flatMap(({ bars }) => bars);
   const arrows = waits.flatMap(({ blocked, by }, at) => {
     const [from, to] = [by.is === "feature" ? all.find(({ id }) => id === by.id) : undefined, all.find(({ id }) => id === blocked.id)];
-    return from && to && from.top !== to.top ? [{ key: `${from.id}-${to.id}`, ...arrowOf(from, to, at) }] : [];
+    return from && to ? [{ key: `${from.id}-${to.id}`, ...arrowOf(from, to, at) }] : [];
   });
   const across = (at: Date) => ((at.getTime() - shown.from.getTime()) / (shown.until.getTime() - shown.from.getTime())) * 100;
   const today = across(now);
@@ -80,11 +82,11 @@ function Chart({ data: { sprints, now, teams, waits }, span }: { data: Data; spa
               </div>
             ))}
             {arrows.map(({ key, x1, y1 }) => <span key={key} className="pointer-events-none absolute z-20 size-2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-foreground" style={{ left: `${x1}%`, top: y1 }} />)}
-            {arrows.map(({ key, x2, y2, down }) => (
+            {arrows.map(({ key, x2, y2, down: goesDown, under }) => { const down = goesDown && !under; return (
               <svg key={key} viewBox="0 0 10 7" className="pointer-events-none absolute z-20 h-[7px] w-[10px] -translate-x-1/2 fill-foreground" style={{ left: `${x2}%`, top: down ? y2 - 6 : y2 - 1 }}>
                 <path d={down ? "M0 0 H10 L5 7 Z" : "M0 7 H10 L5 0 Z"} />
               </svg>
-            ))}
+            ); })}
           </div>
         </div>
       </div>

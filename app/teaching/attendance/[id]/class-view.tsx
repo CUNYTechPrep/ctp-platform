@@ -116,12 +116,12 @@ function Marked({ mark: { state, cameraOff }, inPerson }: { mark: ClassPerson["m
   );
 }
 
-/** Neither is picked until someone picks it, and tapping the picked one takes it away. */
-function Excused({ what, name, picked, onPick }: { what: string; name: string; picked: boolean | null; onPick: (excused: boolean | null) => void }) {
+/** Neither is picked until someone picks it, and tapping the picked one takes it away. With a reason written down, "Excused" stays: the reason would go too. */
+function Excused({ what, name, picked, reason, onPick }: { what: string; name: string; picked: boolean | null; reason?: string; onPick: (excused: boolean | null) => void }) {
   return (
     <div role="group" aria-label={`${what} of ${name}`} className="flex flex-wrap items-center gap-2 text-sm">
       <span className={picked === null ? "font-medium" : "text-muted-foreground"}>{what}:</span>
-      <Pick on={picked === true} about={name} onClick={() => onPick(picked === true ? null : true)}>
+      <Pick on={picked === true} about={name} onClick={() => (picked && reason ? undefined : onPick(picked === true ? null : true))}>
         Excused
       </Pick>
       <Pick on={picked === false} about={name} onClick={() => onPick(picked === false ? null : false)}>
@@ -309,7 +309,7 @@ function Person({ person, sheet, tap, retry: all, presence }: { person: ClassPer
       </div>
       {fromMeeting && <p className="text-sm text-muted-foreground sm:pl-48">{fromMeeting}</p>}
       <NotSaved retry={retry} about={name} />
-      {!asked && mark.state === "ABSENT" && <Excused what="Absence" name={name} picked={mark.excused} onPick={answer(mark.excused, excuse)} />}
+      {!asked && mark.state === "ABSENT" && <Excused what="Absence" name={name} picked={mark.excused} reason={mark.reason} onPick={answer(mark.excused, excuse)} />}
       {!asked && here && !sheet.inPerson && mark.cameraOff && <Excused what="Camera off" name={name} picked={mark.cameraExcused} onPick={answer(mark.cameraExcused, excuseCamera)} />}
       {sheet.open && ahead && !locked && (
         <Button type="button" size="sm" variant="ghost" className="w-fit" onClick={() => excuse(null)}>
@@ -537,9 +537,9 @@ export function ClassView({ sheet: first, meeting, save = (change) => sendChange
         drop();
       }
       let result: Sent = held ? { ok: false, message: "Not confirmed. A mark before it isn't saved." } : await one.send();
-      if (!result.ok && result.lost && number === taps.current) {
+      if (!result.ok && result.lost) {
         // A newer tap brings the class by itself.
-        const now = await load();
+        const now = result.sheet ?? (number === taps.current ? await load() : null);
         if (now) result = hasIt(now, change) ? { ok: true, sheet: now } : { ...result, sheet: now };
       }
       const { sheet: now } = result;
