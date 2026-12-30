@@ -225,4 +225,8 @@ it("shows who does what to the track's teachers and staff, and homework only to 
   expect((await loadTeamWork(db, place!, { viewer: viewer("TA"), section: null, week: 3, now })).homework).toBe(2);
   // It was closed after Week 3's class.
   expect((await loadTeamWork(db, place!, { viewer: viewer("TA"), section: null, week: 3, now })).teams[0]!.people[0]!.work).toMatchObject({ closed: [], closedInSprint: 0 });
+  // Its picks stay, and a team without a project has no roles to show.
+  await db.team.updateMany({ where: { semesterId: SEMESTER, name: "Owls" }, data: { noProject: true, project: "", projectUrl: null, repoUrl: null } });
+  const without = await loadTeamWork(db, place!, { viewer: viewer(null), section: null, week: null, now });
+  expect(without.teams.find(({ name }) => name === "Owls")).toMatchObject({ noProject: true, people: [{ roles: [] }, { roles: [] }] });
 });

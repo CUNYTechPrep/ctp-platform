@@ -100,12 +100,12 @@ export async function loadSharedTimelines(db: Db, userId: string, now: Date): Pr
 }
 
 export type PlaceTimeline = { place: BoardPlace; sections: { id: string; name: string }[]; /** Null for all of them. */ section: string | null; timeline: Timeline };
-/** All teams of a track, or of one section. Whoever calls it has the place from workPlaces(), and those people read every team's plan already. */
+/** All teams with a project of a track, or of one section. Whoever calls it has the place from workPlaces(), and those people read every team's plan already. */
 export async function loadPlaceTimeline(db: Db, place: BoardPlace, asked: string | null, now: Date): Promise<PlaceTimeline> {
   const { semesterId, track } = place;
   const [sections, teams] = await Promise.all([
     db.section.findMany({ where: { semesterId, track }, orderBy: { slug: "asc" }, select: { id: true, name: true } }),
-    db.team.findMany({ where: { semesterId, track }, orderBy: { name: "asc" }, select: TEAM }),
+    db.team.findMany({ where: { semesterId, track, noProject: false }, orderBy: { name: "asc" }, select: TEAM }),
   ]);
   const section = sections.find(({ id }) => id === asked)?.id ?? null;
   const all = teams.length === 0 ? { sprints: [], now, teams: [], waits: [] } : await timelineOf(db, teams, () => true, now);

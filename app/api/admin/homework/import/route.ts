@@ -10,11 +10,11 @@ import { parseProblems } from "@/lib/homework/problem-files";
 
 export const dynamic = "force-dynamic";
 
-/** A whole semester with its datasets. */
-const MAX_BYTES = 8 * 1024 * 1024;
+/** A whole semester with its datasets and its starter code. */
+const MAX_BYTES = 16 * 1024 * 1024;
 
 const bodySchema = z.object({
-  problems: z.array(z.object({ folder: z.string().max(200), files: z.record(z.string(), z.string()) })).min(1).max(100),
+  problems: z.array(z.object({ folder: z.string().max(200), files: z.record(z.string(), z.string()), starterZip: z.base64().transform((text) => new Uint8Array(Buffer.from(text, "base64"))).optional() })).min(1).max(100),
 });
 
 // Hashed first, so the comparison takes the same time whatever was sent.
@@ -30,7 +30,7 @@ export async function POST(request: Request) {
   if (!timingSafeEqual(digest(given), digest(token))) return errorResponse(401, "unauthenticated", "The import token is missing or wrong.");
 
   const bytes = await readBodyLimited(request, MAX_BYTES);
-  if (!bytes) return errorResponse(413, "too_large", "Send at most 8 MB at a time.");
+  if (!bytes) return errorResponse(413, "too_large", "Send at most 16 MB at a time.");
   let json: unknown;
   try {
     json = JSON.parse(new TextDecoder().decode(bytes));

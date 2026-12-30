@@ -6,7 +6,6 @@
 export const TEAMS = [
   { id: "admin", name: "Admin", section: "tuesday", labels: ["module: admin"] },
   { id: "showcase", name: "Showcase and Recruiters", section: "tuesday", labels: ["module: showcase", "module: recruiters"] },
-  { id: "partners", name: "Partners and GitHub", section: "tuesday", labels: ["module: partners", "module: github"] },
   { id: "events", name: "Events and Notifications", section: "friday", labels: ["module: events", "module: notifications"] },
   { id: "matching", name: "Matching", section: "friday", labels: ["module: matching"] },
 ];

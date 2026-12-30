@@ -24,7 +24,7 @@ export function fakeSpringStart(now: Date): string {
 
 export type SectionPeople = { fellows: string[]; tuesdayTas: string[]; fridayTas: string[]; instructors: string[] };
 
-/** `fellows` are GitHub logins, first one to Friday, next to Tuesday, and so on. The first of each, and every third after, is on interview prep. */
+/** `fellows` are GitHub logins, first one to Friday, next to Tuesday, and so on. */
 export function fakeSections({ fellows, tuesdayTas, fridayTas, instructors }: SectionPeople, now: Date): SectionsInput {
   // Week 3's class is the next Friday or Tuesday, so week 2 has started and is due then.
   const classes = (weekday: number, time: [number, number]) => {
@@ -34,7 +34,7 @@ export function fakeSections({ fellows, tuesdayTas, fridayTas, instructors }: Se
     return Array.from({ length: 13 }, (_, index) => ({ week: index + 1, startsAt: at(next + (index - 2) * 7).toISOString() }));
   };
   const as = <R extends "TA" | "INSTRUCTOR">(role: R, logins: string[]) => logins.map((github) => ({ github, role }));
-  const half = (odd: number) => fellows.filter((_, index) => index % 2 === odd).map((github, index) => ({ github, role: "FELLOW" as const, interviewPrep: index % 3 === 0 }));
+  const half = (odd: number) => fellows.filter((_, index) => index % 2 === odd).map((github) => ({ github, role: "FELLOW" as const }));
   return {
     semester: HOMEWORK_SEMESTER_SLUG,
     sections: [

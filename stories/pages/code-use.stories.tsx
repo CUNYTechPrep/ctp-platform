@@ -134,6 +134,30 @@ export const TeamKey: Story = {
   },
 };
 
+/** A team without a project keeps its key and gets no new one, and the page says why. */
+export const TeamWithoutAProject: Story = {
+  render: () => <CodeUseView use={use} canCreate people={[person("ana", "Ana Ruiz", "Fellow", ["1", "7"]), { ...owls({ "6": "STAGING" }), noProject: true }]} now={now} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const screen = within(document.body);
+    const why = "This team has no project, so it can't get a new key.";
+    await userEvent.click(canvas.getByRole("button", { name: "Create key" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    await userEvent.type(dialog.getByRole("combobox", { name: "Person or team" }), "night{Enter}");
+    await expect(dialog.getByText(why)).toBeVisible();
+    await expect(dialog.queryByRole("combobox", { name: "What the team uses it for" })).toBeNull();
+    await expect(dialog.getByRole("button", { name: "Create key" })).toBeDisabled();
+    await userEvent.keyboard("{Escape}{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await userEvent.click(canvas.getByRole("button", { name: "Change who owns key models-7" }));
+    const box = screen.getByRole("combobox", { name: "Person or team" });
+    await userEvent.clear(box);
+    await userEvent.type(box, "owls{Enter}");
+    await expect(screen.getByText(why)).toBeVisible();
+    await expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+  },
+};
+
 /** A new key for a team is for the models, whatever was picked. */
 export const CreateForATeam: Story = {
   render: () => <CodeUseView use={use} canCreate people={[...people, owls()]} now={now} />,

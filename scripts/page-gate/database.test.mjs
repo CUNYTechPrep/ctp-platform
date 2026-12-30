@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { assertLocalDatabase, closeSessions, fillClasses, fillUsers, fillWork, openSessions } from "./database.mjs";
+import { assertLocalDatabase, closeSessions, fillClasses, fillSections, fillUsers, fillWork, openSessions } from "./database.mjs";
 
 describe("assertLocalDatabase", () => {
   it("accepts loopback URLs, including ones that name the host in the query string", () => {
@@ -144,6 +144,15 @@ describe("fillClasses", () => {
   it("puts the ids of classes into the paths, or says what to run", async () => {
     expect(await fillClasses(client, [{ path: "/teaching/attendance/{class:friday 1}/wheel" }, { path: "/me" }])).toEqual([{ path: "/teaching/attendance/c1/wheel" }, { path: "/me" }]);
     await expect(fillClasses(client, [{ path: "/x/{class:friday 9}" }])).rejects.toThrow(/friday 9.*pnpm db:seed/);
+  });
+});
+
+describe("fillSections", () => {
+  const client = { query: async (_sql, [slug]) => ({ rows: slug === "friday" ? [{ id: "s1" }] : [] }) };
+
+  it("puts the ids of sections into the paths, or says what to run", async () => {
+    expect(await fillSections(client, [{ path: "/teaching/projects/picks/{section:friday}" }, { path: "/me" }])).toEqual([{ path: "/teaching/projects/picks/s1" }, { path: "/me" }]);
+    await expect(fillSections(client, [{ path: "/x/{section:monday}" }])).rejects.toThrow(/monday.*pnpm db:seed/);
   });
 });
 

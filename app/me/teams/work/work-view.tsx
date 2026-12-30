@@ -15,7 +15,8 @@ import { Choice } from "../choice";
 const PATH = "/me/teams/work";
 const address = (place: BoardPlace, section: string | null, week: number | null) => `${PATH}?${new URLSearchParams({ board: place.id, ...(section && { section }), ...(week !== null && { week: String(week) }) })}`;
 
-function planInWords(week: number, plan: WorkTeam["plan"]): string {
+function planInWords(week: number, { plan, noProject }: WorkTeam): string {
+  if (noProject) return "This team has no project, so there's only homework here.";
   if (!plan) return "Its repo doesn't have CTP's GitHub app, so there's only homework here.";
   if (plan.all === 0) return `Week ${week}: nothing planned.`;
   return plan.finished ? `Week ${week}: complete, ${plan.all} ${plan.all === 1 ? "feature" : "features"}.` : `Week ${week}: ${plan.done} of ${plan.all} ${plan.all === 1 ? "feature" : "features"} done.`;
@@ -65,10 +66,12 @@ export function WorkView({ frame, places, work: { place, sections, section, week
           <AdvancementCard key={team.id} id={`team-${team.id}`} title={team.name}>
             <div>
               {team.project && <p className="break-words text-muted-foreground">{team.project}</p>}
-              <p className="font-medium">{planInWords(week, team.plan)}</p>
-              <p>
-                <Link href={`${PATH}/${team.id}`} className="text-link underline underline-offset-4">The plan of {team.name}</Link>, by milestone and by week.
-              </p>
+              <p className="font-medium">{planInWords(week, team)}</p>
+              {!team.noProject && (
+                <p>
+                  <Link href={`${PATH}/${team.id}`} className="text-link underline underline-offset-4">The plan of {team.name}</Link>, by milestone and by week.
+                </p>
+              )}
             </div>
             {team.people.length === 0 ? (
               <p className="text-muted-foreground">Nobody is on this team now.</p>

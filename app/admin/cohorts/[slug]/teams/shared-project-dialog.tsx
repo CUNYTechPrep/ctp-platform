@@ -28,7 +28,7 @@ export function SharedProjectDialog({ page: { cohort, term, teams, shared, conne
   const [problems, setProblems] = useState<Partial<Record<string, string>>>({});
   const set = (change: Partial<Values>) => setValues((now) => ({ ...now, ...change }));
   const elsewhere = (teamId: string) => shared.find((one) => one.id !== project?.id && one.teams.some((team) => team.id === teamId))?.name;
-  const offered = teams.filter(({ track }) => connects.includes(track));
+  const offered = teams.filter(({ track, noProject }) => !noProject && connects.includes(track));
   const picked = offered.filter((team) => values.teams.includes(team.id));
   const tracks = new Set(offered.map(({ track }) => track));
 
