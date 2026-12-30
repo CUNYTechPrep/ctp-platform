@@ -158,7 +158,7 @@ export const Backlog: Story = {
     await expect(canvas.queryByRole("button", { name: "Put it here No place yet" })).toBeNull();
     await userEvent.click(canvas.getByRole("button", { name: "Put it here Backlog" }));
     await waitFor(() => expect(within(canvas.getByRole("list", { name: "Changes to Place details" })).getByRole("listitem")).toHaveTextContent("Into the Backlog, without a week or a person"));
-    await expect(lane(canvas, "Maya Okafor (you)").getByText("2 points")).toBeVisible();
+    await expect(lane(canvas, "Maya Okafor (you)").getByText("2 points, and on 1 card with someone")).toBeVisible();
     await userEvent.click(canvas.getByRole("button", { name: "Show all 9" }));
     await expect(cardsIn(canvas, "Backlog")).toHaveLength(9);
     // Out of it: the place says who and which week.
