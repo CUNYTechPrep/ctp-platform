@@ -27,7 +27,7 @@ describe("currentWeek", () => {
   });
   it("is the later week when two classes are at the same time, in any order", () => {
     const same = [2, 1].map((week) => ({ week, startsAt: new Date("2027-02-05T15:00:00-05:00") }));
-    for (const classes of [same, same.toReversed()]) expect(currentWeek(classes, new Date("2027-02-06T12:00:00-05:00"))).toBe(2);
+    for (const classes of [same, [...same].reverse()]) expect(currentWeek(classes, new Date("2027-02-06T12:00:00-05:00"))).toBe(2);
   });
   it("is the first week before the first class, and null with no dates", () => {
     expect(currentWeek(friday, new Date("2027-01-01T00:00:00Z"))).toBe(1);
