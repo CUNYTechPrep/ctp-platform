@@ -120,6 +120,7 @@ export default async function HomeworkProblemPage({ params, searchParams }: { pa
         excuse: problem.excuse,
         quiz: problem.quiz,
         optional: problem.optional,
+        entry: problem.kind === "ENTRY",
       }}
       beside={besideAnswer ? text : undefined}
       code={code && { drafts: { ...code.starters, ...work?.drafts }, languages: code.languages, tests: code.tests, language: code.language, testsFolded: week >= TESTS_FOLDED_FROM_WEEK }}

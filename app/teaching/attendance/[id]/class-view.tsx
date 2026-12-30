@@ -4,6 +4,7 @@ import { Check, Clock, ExternalLink, Hand, MoreHorizontal, VideoOff, X } from "l
 import Link from "next/link";
 import { createContext, use, useCallback, useEffect, useId, useRef, useState, type ComponentProps, type ReactNode } from "react";
 
+import { HelpIcon } from "@/components/ctp/help-icon";
 import { PageHeader } from "@/components/ctp/page-header";
 import { useAskBeforeLeaving } from "@/components/ctp/use-ask-before-leaving";
 import { Button } from "@/components/ui/button";
@@ -17,7 +18,6 @@ import { EARLY, isExcusedAhead, isFlag, isInClass, laterInWords, MAX_REASON, mee
 import { formatClassTime } from "@/lib/homework/weeks";
 import { cn } from "@/lib/utils";
 
-import { HowItWorks } from "../how-it-works";
 import { readClass, sendChange, type Sent } from "../send-change";
 import { LiveFeed, PresenceLine, useLive } from "./live-class";
 
@@ -712,6 +712,7 @@ export function ClassView({ sheet: first, meeting, save = (change) => sendChange
                 {open && <p className="text-sm">Still open: {open}</p>}
                 {!sheet.started && <p className="text-sm">You can confirm it once it has started.</p>}
                 {notSaved > 0 && <p className="text-sm">{notSaved === 1 ? "A mark isn't saved" : `${notSaved} marks aren't saved`}. Try again above first.</p>}
+                <div className="flex flex-wrap items-center gap-1">
                 <SlowButton change={{ do: "confirm" }} busy="Confirming…" disabled={open !== null || !sheet.started || notSaved > 0} onClick={() => {
                     // With the last of what the meeting said.
                     const marks = followed && meetingMarks(followed, sheet);
@@ -720,7 +721,8 @@ export function ClassView({ sheet: first, meeting, save = (change) => sendChange
                   }}>
                   Confirm this class
                 </SlowButton>
-                <HowItWorks />
+                  <HelpIcon about="confirming a class" />
+                </div>
                 <NotSaved retry={of(retry, ({ change }) => change.do === "confirm")} />
               </div>
             )

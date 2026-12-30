@@ -3,6 +3,7 @@
 import { useId } from "react";
 
 import { selectClass } from "./people/select-class";
+import { HelpIcon } from "@/components/ctp/help-icon";
 import { Label } from "@/components/ui/label";
 import { LIMIT_NAMES } from "@/lib/ai/limit-names";
 import type { ModelName } from "@/lib/ai/models";
@@ -19,6 +20,9 @@ export function GiveModels({ models, changes, onChange, disabled }: { models: re
   const id = useId();
   return (
     <div className="grid gap-3 sm:grid-cols-2">
+      <p className="flex items-center gap-1 text-sm font-medium sm:col-span-2">
+        Models <HelpIcon about="the models someone may use" />
+      </p>
       {models.map((name) => (
         <div key={name} className="grid gap-1.5">
           <Label htmlFor={`${id}-${name}`}>{LIMIT_NAMES[name]}</Label>

@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+import { HelpIcon } from "@/components/ctp/help-icon";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -44,9 +45,12 @@ export function QuizControl({ itemId, versionId, title, sections, canOpen, post 
 
   return (
     <section aria-labelledby="quiz-sections" className="mb-8 grid max-w-3xl gap-3">
-      <h2 id="quiz-sections" className="font-heading text-xl font-semibold">
-        Open and close the quiz
-      </h2>
+      <div className="flex items-center gap-1">
+        <h2 id="quiz-sections" className="font-heading text-xl font-semibold">
+          Open and close the quiz
+        </h2>
+        <HelpIcon about="opening a quiz" />
+      </div>
       <p className="text-sm text-muted-foreground">Fellows can&apos;t see a quiz until you open it for their section, not even its name.</p>
       <ul className="grid gap-2">
         {sections.map((section) => (

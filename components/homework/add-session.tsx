@@ -1,9 +1,9 @@
 "use client";
 
 import { ChevronDown, EyeOff, Plus } from "lucide-react";
-import Link from "next/link";
 import { useEffect, useId, useRef, useState, type ChangeEvent } from "react";
 
+import { HelpIcon } from "@/components/ctp/help-icon";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -77,9 +77,7 @@ export function AddSession({ userId, onPick }: { userId: string; onPick: (text: 
           <Plus aria-hidden="true" /> Add a coding session
           <ChevronDown className={cn("transition-transform motion-reduce:transition-none", open && "rotate-180")} aria-hidden="true" />
         </Button>
-        <Link href="/docs/self-advocacy#getting-the-file-of-a-session" target="_blank" className="text-sm text-link underline underline-offset-4">
-          How to get it from Claude Code or OpenCode<span className="sr-only">, opens in a new tab</span>
-        </Link>
+        <HelpIcon about="adding a coding session" className="-ml-3" />
       </div>
       {/* Only hidden when it's closed, so a session they pasted is still there. */}
       <div id={`${id}-panel`} hidden={!open} className={cn("min-w-0 gap-4 rounded-lg border border-border bg-card p-4", open && "grid")}>
@@ -148,6 +146,9 @@ export function AddSession({ userId, onPick }: { userId: string; onPick: (text: 
               />
               <p id={`${id}-raw-note`} className="text-sm text-muted-foreground">
                 Paste it here. It stays in this browser.
+              </p>
+              <p className="text-sm">
+                To get its file: in Claude Code, type <code className="font-mono">/export session.txt</code>. For OpenCode, run <code className="font-mono">opencode session list</code> in the same folder, then <code className="font-mono">opencode export</code> with the session&apos;s ID and <code className="font-mono">&gt; session.json</code>.
               </p>
               <Button type="button" size="sm" className="w-fit" disabled={!raw.trim()} onClick={() => prepare(raw, raw)}>
                 Look it over

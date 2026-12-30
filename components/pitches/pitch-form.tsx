@@ -2,6 +2,7 @@
 
 import { useId, useState, type FormEvent } from "react";
 
+import { HelpIcon } from "@/components/ctp/help-icon";
 import { useAskBeforeLeaving } from "@/components/ctp/use-ask-before-leaving";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -92,9 +93,12 @@ export function PitchForm({ keptAs, keptUntil, own, start, hasVote, closed, onSa
       <div className="grid gap-2">
         {hasVote && !closed && <p className="text-sm">When you turn this in, we delete your vote.</p>}
         {!closed && (
-          <Button type="submit" className="w-fit" disabled={busy || (own !== null && !dirty)}>
-            {busy ? "Saving…" : button}
-          </Button>
+          <div className="flex flex-wrap items-center gap-1">
+            <Button type="submit" className="w-fit" disabled={busy || (own !== null && !dirty)}>
+              {busy ? "Saving…" : button}
+            </Button>
+            <HelpIcon about="writing a pitch" />
+          </div>
         )}
         {/* After a try that went wrong, what's below says how it stands. */}
         {dirty && !closed && !busy && !problem && <NotSaved button={button} />}

@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 
+import { HelpIcon } from "@/components/ctp/help-icon";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -50,6 +51,7 @@ export function OwnerLimitForm({ account, limit, ctpLimit }: { account: string; 
         <div className="flex gap-2">
           <Input id="owner-limit" inputMode="decimal" autoComplete="off" className="w-36" placeholder="No limit" value={typed} onChange={(event) => setTyped(event.target.value)} disabled={busy} aria-invalid={problem ? true : undefined} aria-describedby="owner-limit-about" />
           <Button type="submit" disabled={busy || problem !== null || same}>{busy ? "Saving..." : "Save"}</Button>
+          <HelpIcon about="your monthly limit" className="-ml-1" />
         </div>
         <p id="owner-limit-about" className={problem ? "text-sm text-destructive" : "text-sm text-muted-foreground"}>{problem ?? "Leave it empty for no limit of your own."}</p>
       </div>

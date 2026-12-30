@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
+import { HelpIcon } from "@/components/ctp/help-icon";
 import { PageHeader } from "@/components/ctp/page-header";
 import { Answer } from "@/components/homework/answer";
 import { AppMap } from "@/components/homework/app-map";
@@ -36,7 +37,7 @@ export default async function AdminHomeworkPreviewPage({ params }: { params: Pro
         back={{ href: "/admin/homework", text: "Publish homework" }}
         title={version.title}
         description={`Week ${version.week}, version ${version.number}. In the sheet: ${version.sheetHeading}.${version.interviewPrep ? " It's only required on a team without a project, and optional for everyone else who gets it." : ""}${version.opensAfter ? ` Each fellow gets it once they turn in “${version.opensAfter}”.` : ""}`}
-        actions={quiz ? undefined : version.published || version.replaced ? <Badge variant="outline">{version.published ? "Out" : "A newer version is out"}</Badge> : <PublishButton versionId={version.versionId} title={version.title} sections={version.sections.filter(({ out }) => !out)} />}
+        actions={quiz ? undefined : version.published || version.replaced ? <Badge variant="outline">{version.published ? "Out" : "A newer version is out"}</Badge> : <><PublishButton versionId={version.versionId} title={version.title} sections={version.sections.filter(({ out }) => !out)} /><HelpIcon about="publishing homework" /></>}
       />
       {quiz && <QuizControl itemId={quiz.itemId} versionId={version.versionId} title={version.title} sections={quiz.sections} canOpen={!version.replaced} />}
       <div className="grid gap-8 lg:grid-cols-[2fr_3fr]">

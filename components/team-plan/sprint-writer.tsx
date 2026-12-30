@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { createContext, useContext, useEffect, useId, useState, type ReactNode } from "react";
+import { HelpIcon } from "@/components/ctp/help-icon";
 import { toast } from "@/components/ui/sonner";
 
 import { useAskBeforeLeaving } from "@/components/ctp/use-ask-before-leaving";
@@ -207,6 +208,7 @@ function PlanForm({ written, start, children }: PlanProps) {
       <div className="flex flex-wrap gap-3">
         {start && <Button type="button" disabled={busy || boxes.newer} onClick={() => void run(true)}>Start the sprint</Button>}
         <Button type="submit" variant={start ? "outline" : "default"} disabled={!boxes.changed || boxes.newer || busy}>Save the plan</Button>
+        <HelpIcon about="starting a sprint" className="-ml-2" />
       </div>
     </form>
   );
@@ -261,6 +263,7 @@ function Retro({ written, before }: { written: Written | null; before: string[] 
           Finish the sprint
         </Button>
         <Button type="submit" variant="outline" disabled={!boxes.changed || boxes.newer || busy}>Save the retro</Button>
+        <HelpIcon about="finishing a sprint" className="-ml-2" />
       </div>
       <Dialog open={asking} onOpenChange={(next) => !busy && setAsking(next)}>
         <DialogContent>

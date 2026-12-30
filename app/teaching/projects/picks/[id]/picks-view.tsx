@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, type MouseEvent } from "react";
 import { flushSync } from "react-dom";
 
+import { HelpIcon } from "@/components/ctp/help-icon";
 import { PageHeader } from "@/components/ctp/page-header";
 import { WhoSeesIt } from "@/components/ctp/who-sees-it";
 import { Button } from "@/components/ui/button";
@@ -139,9 +140,12 @@ export function PicksView({ page }: { page: PicksPage }) {
           </Table>
         </section>
         <section aria-labelledby="teams" className="grid gap-3">
-          <h2 id="teams" className="font-heading text-xl font-semibold">
-            Putting teams together
-          </h2>
+          <div className="flex items-center gap-1">
+            <h2 id="teams" className="font-heading text-xl font-semibold">
+              Putting teams together
+            </h2>
+            <HelpIcon about="putting people on teams" />
+          </div>
           <p>Whoever needs class credit comes first. Nothing here puts anyone on a team by itself, and a fellow sees a team as soon as you add them.</p>
           <p>
             <Link href={teamsHref} className={LINK}>

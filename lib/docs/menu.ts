@@ -7,10 +7,10 @@ export type MenuGroup = { name: string | null; pages: MenuPage[] };
 
 /** What the menu needs from the page tree. `type` tells a page from a heading between pages. */
 export type MenuNode = { type: string; name?: unknown; url?: string };
-export type DocsPageInfo = MenuPage & { for: Audience };
+export type DocsPageInfo = MenuPage & { for: Audience | readonly Audience[] };
 
 export function menuFor(nodes: readonly MenuNode[], pages: readonly DocsPageInfo[], mine: ReadonlySet<Audience>): MenuGroup[] {
-  const theirs = new Map(pages.filter((page) => mine.has(page.for)).map((page) => [page.url, page]));
+  const theirs = new Map(pages.filter((page) => [page.for].flat().some((one) => mine.has(one))).map((page) => [page.url, page]));
   const groups: MenuGroup[] = [{ name: null, pages: [] }];
   for (const node of nodes) {
     if (node.type === "separator") groups.push({ name: String(node.name ?? ""), pages: [] });

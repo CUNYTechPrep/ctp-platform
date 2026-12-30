@@ -18,6 +18,8 @@ describe("the help menu", () => {
   });
   it("keeps search to the same pages, also for a heading inside one", () => {
     const menu = menuFor(nodes, pages, new Set<Audience>(["members"]));
+    // A page can be for two kinds of reader.
+    for (const mine of ["staff", "instructors", "reviewers"] as const) expect(menuFor([{ type: "page", url: "/docs/both" }], [{ url: "/docs/both", title: "Both", description: "", for: ["staff", "instructors"] }], new Set<Audience>([mine])).length).toBe(mine === "reviewers" ? 0 : 1);
     expect(onlyOpen([{ url: "/docs#start" }, { url: "/docs/invitations#csv" }, { url: "/docs/homework" }], menu)).toEqual([{ url: "/docs#start" }]);
   });
 });
@@ -26,7 +28,7 @@ describe("the help pages", () => {
   const folder = "content/docs";
   const files = readdirSync(folder).filter((file) => file.endsWith(".mdx"));
   const text = new Map(files.map((file) => [file.replace(/\.mdx$/, ""), readFileSync(`${folder}/${file}`, "utf8")]));
-  const forOf = (name: string) => /^for: (\w+)$/m.exec(text.get(name) ?? "")?.[1] as Audience | undefined;
+  const forOf = (name: string) => (/^for: \[?([\w, ]+)\]?$/m.exec(text.get(name) ?? "")?.[1]?.split(", ") ?? []) as Audience[];
   /** Everyone the first is for, the second is for too. */
   const covers: Record<Audience, Audience[]> = { members: ["members"], homework: ["members", "homework"], reviewers: ["members", "homework", "reviewers"], instructors: [...AUDIENCES].filter((one) => one !== "staff" && one !== "partners"), partners: ["members", "partners"], staff: ["members", "staff"] };
 
@@ -36,11 +38,10 @@ describe("the help pages", () => {
   });
   it.each([...text.keys()])("%s links only to pages in its readers' menu", (name) => {
     const mine = forOf(name);
-    expect(mine).toBeDefined();
+    expect(mine).not.toEqual([]);
     for (const [, target] of text.get(name)!.matchAll(/\]\(\/docs\/?([\w-]*)/g)) {
       const theirs = forOf(target || "index");
-      expect(theirs, `${name} links to ${target}`).toBeDefined();
-      expect(covers[mine!]).toContain(theirs);
+      for (const one of mine) expect(theirs.some((audience) => covers[one].includes(audience)), `${name} links to ${target}, for ${one}`).toBe(true);
     }
   });
 });

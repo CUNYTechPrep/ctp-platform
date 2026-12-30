@@ -2,6 +2,7 @@
 
 import { useId, useState, type FormEvent } from "react";
 
+import { HelpIcon } from "@/components/ctp/help-icon";
 import { useAskBeforeLeaving } from "@/components/ctp/use-ask-before-leaving";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -147,9 +148,12 @@ export function VoteForm({ keptAs, keptUntil, vote, options, closed, onSave }: {
       </fieldset>
       <div className="grid gap-2">
         {!closed && (
-          <Button type="submit" className="w-fit" disabled={busy || (vote !== null && !dirty && !gone && !onlyOne)}>
-            {busy ? "Saving…" : button}
-          </Button>
+          <div className="flex flex-wrap items-center gap-1">
+            <Button type="submit" className="w-fit" disabled={busy || (vote !== null && !dirty && !gone && !onlyOne)}>
+              {busy ? "Saving…" : button}
+            </Button>
+            <HelpIcon about="voting for a project" />
+          </div>
         )}
         {/* After a try that went wrong, what's below says how it stands. */}
         {dirty && !closed && !busy && !problem && <NotSaved button={button} />}

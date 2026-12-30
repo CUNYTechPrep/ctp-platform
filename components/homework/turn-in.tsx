@@ -3,6 +3,7 @@
 import { CircleCheck } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 
+import { HelpIcon } from "@/components/ctp/help-icon";
 import { ExcuseBox, type AskExcuse } from "@/components/homework/excuse-box";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -22,6 +23,8 @@ export type TurnInView = {
   optional?: boolean;
   /** It has no due date. An instructor closes it. */
   quiz?: boolean;
+  /** It's the entry of a week. */
+  entry?: boolean;
 };
 
 /** Says what is wrong, or null when it's turned in. */
@@ -31,7 +34,7 @@ export function TurnInBox({ view, blanks = [], onTurnIn, onAskExcuse }: { view: 
   const [confirming, setConfirming] = useState(false);
   const [sending, setSending] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  const { turnedIn, due, pastDue, tick, excuse, quiz = false, optional = false } = view;
+  const { turnedIn, due, pastDue, tick, excuse, quiz = false, optional = false, entry = false } = view;
 
   const id = useId();
   const pressed = useRef(false);
@@ -70,6 +73,7 @@ export function TurnInBox({ view, blanks = [], onTurnIn, onAskExcuse }: { view: 
           <Button className="w-fit" disabled={sending} aria-describedby={blanks.length > 0 ? id : undefined} onClick={pastDue && !tick ? () => setConfirming(true) : send}>
             {sending ? "Turning in…" : tick ? "I did this" : "Turn in"}
           </Button>
+          <HelpIcon about={entry ? "your weekly entry" : "turning in homework"} className="-ml-2" />
           {blanks.length > 0 && (
             <p id={id} className="min-w-0 text-sm">
               No answer yet: {blanks.join(", ")}
