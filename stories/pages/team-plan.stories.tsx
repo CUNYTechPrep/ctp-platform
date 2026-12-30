@@ -3,6 +3,7 @@ import { useState } from "react";
 import { expect, spyOn, userEvent, waitFor, within } from "storybook/test";
 
 import { createFetchStub, jsonResponse } from "../../.storybook/mocks/fetch-stub";
+import { routerMock } from "../../.storybook/mocks/next-navigation";
 import { OwnPlanView, PlanToReadView } from "../../app/me/team/plan/plan-view";
 import { Toaster } from "../../components/ui/sonner";
 import type { DashboardPages } from "../../lib/dashboard/pages";
@@ -48,6 +49,7 @@ const toRead = ({ people: _people, standup: _standup, ...team }: OwnSprint, reop
 
 const post = createFetchStub(() => jsonResponse({ ok: true }));
 const late = createFetchStub(() => jsonResponse({ error: "conflict", message: "Someone else changed this since you opened the page. It shows the latest now." }, 409));
+const signedOut = createFetchStub(() => jsonResponse({ error: "unauthorized", message: "Sign in first." }, 401));
 const sent = () => (post.spy.mock.calls as unknown as [string, RequestInit][]).map(([url, init]) => [url, init.method, JSON.parse(String(init.body)) as unknown]);
 const stages = (canvas: ReturnType<typeof within>) => within(canvas.getByRole("list", { name: "Stages of the sprint" })).getAllByRole("listitem");
 
@@ -155,10 +157,30 @@ export const ChangedMeanwhile: Story = {
   play: async ({ canvasElement }) => {
     late.spy.mockClear();
     const canvas = within(canvasElement);
+    const address = spyOn(window.history, "replaceState").mockImplementation(() => {});
     await userEvent.type(canvas.getByRole("textbox", { name: "What went well" }), "Pairing");
     await userEvent.click(canvas.getByRole("button", { name: "Save the retro" }));
     await waitFor(() => expect(within(document.body).getByText(/Someone else changed this/)).toBeVisible());
     await expect(canvas.getByRole("textbox", { name: "What went well" })).toHaveValue("Pairing");
+    // It stays on this sprint, also when a teammate finished it and the next one would open.
+    await expect(address).toHaveBeenLastCalledWith(window.history.state, "", "/me/team/plan?sprint=2");
+    address.mockRestore();
+  },
+};
+
+/** Signed out since the page opened. It stays as it is, so what's typed isn't lost. */
+export const NotSaved: Story = {
+  args: { teams: [ending] },
+  beforeEach: signedOut.install,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    routerMock.refresh.mockClear();
+    await userEvent.type(canvas.getByRole("textbox", { name: "What went well" }), "Pairing");
+    await userEvent.click(canvas.getByRole("button", { name: "Save the retro" }));
+    await waitFor(() => expect(within(document.body).getByText("Sign in first.")).toBeVisible());
+    await waitFor(() => expect(canvas.getByRole("button", { name: "Save the retro" })).toBeEnabled());
+    await expect(canvas.getByRole("textbox", { name: "What went well" })).toHaveValue("Pairing");
+    await expect(routerMock.refresh).not.toHaveBeenCalled();
   },
 };
 

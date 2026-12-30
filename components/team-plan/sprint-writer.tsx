@@ -63,8 +63,11 @@ function TooLate({ part, text, onDrop }: { part: SprintPart; text: Record<string
   );
 }
 
+/** `stale`: someone changed it meanwhile, or it can't change anymore. Null when it didn't get there, they're signed out, or it was refused for another reason. */
+type Went = "done" | "stale" | null;
+
 /** Sends something about the sprint, and says when it didn't work. */
-async function send(address: string, method: "PUT" | "POST", body: object, done?: string): Promise<"done" | "not done"> {
+async function send(address: string, method: "PUT" | "POST", body: object, done?: string): Promise<Went> {
   try {
     const response = await fetch(address, { method, signal: AbortSignal.timeout(10_000), headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify(body) });
     if (response.ok) {
@@ -73,11 +76,24 @@ async function send(address: string, method: "PUT" | "POST", body: object, done?
     }
     const answer = (await response.json().catch(() => null)) as { message?: string } | null;
     toast.error("Nothing was saved", { description: answer?.message ?? "Try again in a moment." });
-    return "not done";
+    return response.status === 409 ? "stale" : null;
   } catch {
     toast.error("We couldn't tell if that was saved", { description: "Check your connection, then try again." });
-    return "not done";
+    return null;
   }
+}
+
+/** Shows the sprint as it is now, without losing what's typed. */
+function useShowAgain() {
+  const router = useRouter();
+  const { sprint } = useContext(DeskContext);
+  return (went: Went) => {
+    // Without an answer or signed out, a new page would take what's typed along.
+    if (went === null) return;
+    // The sprint can be finished by now, and the page would open the next one. The address keeps this one open.
+    if (went === "stale") window.history.replaceState(window.history.state, "", `/me/team/plan?sprint=${sprint}`);
+    router.refresh();
+  };
 }
 
 const Said = ({ part, text }: { part: SprintPart; text: Record<string, string> }) => (
@@ -156,16 +172,16 @@ type PlanProps = { written: Written | null; start: boolean; /** Between the boxe
 
 function PlanForm({ written, start, children }: PlanProps) {
   const { teamId, sprint, standIn } = useContext(DeskContext);
-  const router = useRouter();
+  const showAgain = useShowAgain();
   const boxes = useBoxes("plan", written);
   const [busy, setBusy] = useState(false);
 
   async function run(starts: boolean) {
     setBusy(true);
-    const saved = !boxes.changed || (await boxes.save()) === "done";
-    if (saved && starts) await send("/api/me/team-sprint", "POST", { teamId, sprint, standIn, step: "start" }, `Sprint ${sprint} is on`);
-    else if (saved) toast.success("The plan is saved");
-    router.refresh();
+    let went: Went = boxes.changed ? await boxes.save() : "done";
+    if (went === "done" && starts) went = await send("/api/me/team-sprint", "POST", { teamId, sprint, standIn, step: "start" }, `Sprint ${sprint} is on`);
+    else if (went === "done") toast.success("The plan is saved");
+    showAgain(went);
     setBusy(false);
   }
 
@@ -196,7 +212,7 @@ export function SprintPlan({ written, start, children }: PlanProps) {
 
 function Retro({ written, before }: { written: Written | null; before: string[] }) {
   const { teamId, sprint, standIn, typed } = useContext(DeskContext);
-  const router = useRouter();
+  const showAgain = useShowAgain();
   const boxes = useBoxes("retro", written);
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -205,10 +221,10 @@ function Retro({ written, before }: { written: Written | null; before: string[] 
 
   async function run(finishes: boolean) {
     setBusy(true);
-    if (finishes) await send("/api/me/team-sprint", "POST", { teamId, sprint, standIn, step: "finish" }, `Sprint ${sprint} is finished`);
-    else if ((await boxes.save()) === "done") toast.success("The retro is saved");
+    const went = finishes ? await send("/api/me/team-sprint", "POST", { teamId, sprint, standIn, step: "finish" }, `Sprint ${sprint} is finished`) : await boxes.save();
+    if (went === "done" && !finishes) toast.success("The retro is saved");
     setAsking(false);
-    router.refresh();
+    showAgain(went);
     setBusy(false);
   }
 
