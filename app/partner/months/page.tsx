@@ -1,12 +1,13 @@
-import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 
-import { openAccount, type Search } from "../open-account";
-import { PartnerMonthsView } from "./months-view";
+import { requireRole } from "@/lib/auth/session";
 
-export const metadata: Metadata = { title: "Past usage | Your AI account | CTP Engineering Platform" };
+import { newAddress, type Search } from "../open-account";
 
 export const dynamic = "force-dynamic";
 
-export default async function PartnerMonthsPage({ searchParams }: { searchParams: Search }) {
-  return <PartnerMonthsView page={await openAccount("months", searchParams)} />;
+/** The months are under History now. */
+export default async function OldPartnerPage({ searchParams }: { searchParams: Search }) {
+  await requireRole("/partner/months", "EPL_PARTNER");
+  redirect(await newAddress("history", searchParams));
 }

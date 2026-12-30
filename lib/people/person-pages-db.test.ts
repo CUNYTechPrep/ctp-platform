@@ -35,13 +35,16 @@ const session = async () => {
   const profile = await db.profile.findUniqueOrThrow({ where: { userId: reader.id } });
   return { user: { ...reader, name: "", email: "reader@ctp-test.example", image: null, githubLogin: null }, profile };
 };
+const signedIn = async () => {
+  const found = await session();
+  if (!found) throw new Error("to sign-in");
+  return found;
+};
 vi.mock("@/lib/auth/session", () => ({
+  getSession: () => session(),
   withViewer: async (run: (session: unknown, db: Db) => unknown) => run(await session(), db),
-  requireUser: async () => {
-    const found = await session();
-    if (!found) throw new Error("to sign-in");
-    return found;
-  },
+  requireUser: signedIn,
+  requireRole: signedIn,
   viewerOf: ({ user }: { user: { id: string; roles: Role[] } }) => ({ userId: user.id, roles: user.roles }),
 }));
 vi.mock("@/lib/ai/classroom-router-usage", () => ({
@@ -81,7 +84,7 @@ const about = (who: Person) => ({ params: Promise.resolve({ id: addresses[who] }
 const text = (page: Promise<unknown>) => page.then((made) => JSON.stringify(made), (error: Error) => error.message);
 const profile = (who: Person | null, of: Person = "ana") => (as(who), text(ProfilePage(about(of))));
 const privatePage = (who: Person | null, of: Person = "ana") => (as(who), text(PrivatePage(about(of))));
-const dashboard = (who: Person | null, page: DashboardPage) => (as(who), text(DASHBOARD_PAGES[page]()));
+const dashboard = (who: Person | null, page: DashboardPage) => (as(who), text(DASHBOARD_PAGES[page]({ searchParams: Promise.resolve({}) })));
 const see = (visibility: ProfileVisibility) => db.profile.update({ where: { id: profileId }, data: { visibility } });
 
 const HOMEWORK = `homework-${RUN}`;
@@ -221,15 +224,19 @@ describe("the dashboard", () => {
     expect(routerAsked).toBe(1);
   });
 
-  it.each(["ta", "otherTa", "instructor", "staff", "staffInstructor", "partner", "noRole"] as const)("has none of a fellow's pages for %s, and no homework or key of one", async (who) => {
+  it.each(["ta", "otherTa", "instructor", "staff", "staffInstructor", "partner"] as const)("has none of a fellow's pages for %s, and no homework or key of one", async (who) => {
     const seen = await dashboard(who, "overview");
     expect(seen).toContain('"/me"');
     // The page about keys is for whoever can have one. A partner can't.
-    expect(seen.includes('"/me/keys"')).toBe(!["partner", "noRole"].includes(who));
+    expect(seen.includes('"/me/keys"')).toBe(who !== "partner");
     // The badges of all teams are for whoever teaches there and for staff.
-    expect(seen.includes('"/me/teams"')).toBe(!["partner", "noRole"].includes(who));
-    for (const hidden of [/"\/me\/(?!(?:keys|teams)")/, HOMEWORK, `key-${RUN}`]) expect(seen).not.toMatch(hidden);
+    expect(seen.includes('"/me/teams"')).toBe(who !== "partner");
+    for (const hidden of [/"\/me\/(?!(?:keys|teams|teams\/work|teams\/timeline)")/, HOMEWORK, `key-${RUN}`]) expect(seen).not.toMatch(hidden);
     for (const page of ["homework", "help", "logs", "badges"] as const) expect(await dashboard(who, page)).toBe("to /me");
+  });
+
+  it("sends someone who'd only have their account on it to the directory", async () => {
+    expect(await dashboard("noRole", "overview")).toBe("to /directory");
   });
 
   it("needs someone who's signed in", async () => {

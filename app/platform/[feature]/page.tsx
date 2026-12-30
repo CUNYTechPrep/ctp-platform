@@ -4,7 +4,6 @@ import { notFound } from "next/navigation";
 import { SampleBadge, WHY_NOT } from "@/components/ctp/dashboard-card";
 import { withViewer } from "@/lib/auth/session";
 import { readRuntimeEnv } from "@/lib/env";
-import { can } from "@/lib/permissions";
 import { openDashboard } from "@/lib/platform/access";
 import { toDashboardDays } from "@/lib/platform/days";
 import { FEATURES } from "@/lib/platform/features";
@@ -29,7 +28,7 @@ export default async function FeaturePage({ params, searchParams }: { params: Pr
   const env = await readRuntimeEnv();
   const result = await withViewer((_session, db) => loadView(openSources(db, env, days, new Date()), view));
   return (
-    <PlatformFrame views={views} slug={slug} title={feature.name} days={days} admin={can(user, "admin.open")}>
+    <PlatformFrame views={views} slug={slug} title={feature.name} days={days}>
       {result.state === "ok" ? (
         <>
           {result.sample && <p><SampleBadge /> Some of the numbers here are made up.</p>}

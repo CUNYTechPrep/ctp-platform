@@ -30,7 +30,7 @@ export default async function PlatformPage({ searchParams }: { searchParams: Pro
     ]);
   });
   return (
-    <PlatformFrame views={FEATURES.filter(({ view }) => view)} slug={null} title="Platform" description="What's failing, what's slow and what's being used." days={days} admin={can(user, "admin.open")}>
+    <PlatformFrame views={FEATURES.filter(({ view }) => view)} slug={null} title="Platform" description="What's failing, what's slow and what's being used." days={days}>
       <PlatformView groups={groups} worker={stringVar(env, "WORKER_NAME") ?? null} cloudflare={can(user, "platform.view")} />
     </PlatformFrame>
   );

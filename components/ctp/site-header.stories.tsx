@@ -1,9 +1,10 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { page } from "vitest/browser";
-import { expect, waitFor, within } from "storybook/test";
+import { expect, screen, userEvent, waitFor, within } from "storybook/test";
 
 import { SiteHeader } from "@/components/ctp/site-header";
 import { UserMenu } from "@/components/ctp/user-menu";
+import type { SiteMenu } from "@/lib/nav/links";
 
 const meta = {
   title: "CTP/SiteHeader",
@@ -14,6 +15,11 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
+const menu: SiteMenu = {
+  main: [{ url: "/me", title: "Dashboard" }, { url: "/homework", title: "Homework" }, { url: "/me/team", title: "Your team" }, { url: "/class-docs", title: "Class docs" }],
+  more: [{ url: "/directory", title: "Directory" }],
+  teams: [],
+};
 const maya = <UserMenu name="Maya Okafor" email="maya.okafor@example.com" image={null} roles={["FELLOW"]} publicId="5b0c6f0e-3d1a-4c57-9a52-0f6a2d7e8b11" />;
 
 export const SignedOut: Story = {
@@ -28,37 +34,27 @@ export const SignedOut: Story = {
     await expect(canvas.queryByRole("link", { name: "Design System" })).toBeNull();
     // Without a page to go to there's no menu.
     await expect(canvas.queryByRole("navigation")).toBeNull();
-    await expect(canvasElement.querySelector('button[aria-label="Open navigation menu"]')).toBeNull();
+    await expect(canvasElement.querySelector('button[aria-label="Open the menu"]')).toBeNull();
   },
 };
 
+/** The pages themselves are in the menu on the left. The top bar only has the help. */
 export const SignedIn: Story = {
-  render: () => (
-    <SiteHeader
-      hasHomework
-      hasClassDocs
-      isMember
-      userMenu={maya}
-    />
-  ),
+  args: { menu, userMenu: maya },
   play: async ({ canvasElement }) => {
-    // There's no home page: the name and the first link go to the dashboard.
-    await expect(within(canvasElement).queryByRole("link", { name: "Home" })).toBeNull();
-    await expect(within(canvasElement).getByRole("link", { name: "CUNY Tech Prep Platform" })).toHaveAttribute("href", "/me");
-    await expect(within(canvasElement).getByRole("link", { name: "Dashboard" })).toHaveAttribute("href", "/me");
-    await expect(within(canvasElement).getByRole("link", { name: "Homework" })).toHaveAttribute("href", "/homework");
-    await expect(within(canvasElement).getByRole("link", { name: "Class docs" })).toHaveAttribute("href", "/class-docs");
-    // The current section is marked for assistive tech.
-    await expect(within(canvasElement).getByRole("link", { name: "Directory" })).toHaveAttribute("aria-current", "page");
+    const canvas = within(canvasElement);
+    // There's no home page: the name goes to the dashboard.
+    await expect(canvas.getByRole("link", { name: "CUNY Tech Prep Platform" })).toHaveAttribute("href", "/me");
+    await expect(canvas.getByRole("link", { name: "Help" })).toHaveAttribute("href", "/docs");
     // A deployed platform doesn't have the development help.
-    await expect(within(canvasElement).queryByRole("link", { name: "Development help" })).toBeNull();
-    await expect(within(canvasElement).getByRole("link", { name: "Help" })).toHaveAttribute("href", "/docs");
+    await expect(canvas.queryByRole("link", { name: "Development help" })).toBeNull();
+    for (const name of ["Homework", "Directory"]) await expect(canvas.queryByRole("link", { name })).toBeNull();
   },
 };
 
 /** On your own computer the development help has a link of its own, and only that one is current there. */
 export const InTheDevelopmentHelp: Story = {
-  args: { hasHomework: true, hasClassDocs: true, showDevHelp: true, isMember: true },
+  args: { menu, showDevHelp: true },
   parameters: { pathname: "/dev-help/design/ctp" },
   play: async ({ canvasElement }) => {
     await expect(within(canvasElement).getByRole("link", { name: "Development help" })).toHaveAttribute("aria-current", "page");
@@ -68,7 +64,7 @@ export const InTheDevelopmentHelp: Story = {
 
 /** The whole name fits next to the buttons and the links, on the narrowest phone too. */
 export const OnAPhone: Story = {
-  args: { hasHomework: true, hasClassDocs: true, showDevHelp: true, isMember: true, userMenu: maya },
+  args: { menu, showDevHelp: true, userMenu: maya },
   tags: ["!design-system"],
   play: async ({ canvasElement }) => {
     const { innerWidth, innerHeight } = window;
@@ -88,32 +84,22 @@ export const OnAPhone: Story = {
   },
 };
 
-/** Staff who don't teach have no homework. The staff of a track still read its class docs. */
-export const TrackStaff: Story = {
-  args: { isMember: true, hasClassDocs: true },
+/** On a phone one button has the whole menu, and the help. */
+export const MenuOnAPhone: Story = {
+  args: { menu, showDevHelp: true, userMenu: maya },
+  tags: ["!design-system"],
   play: async ({ canvasElement }) => {
-    const links = [...canvasElement.querySelectorAll('nav[aria-label="Main"] a')].map(({ textContent }) => textContent);
-    await expect(links).toEqual(["Dashboard", "Class docs", "Directory", "Help"]);
-  },
-};
-
-/** A fellow who was dropped: signed in, without the directory. */
-export const WithoutTheDirectory: Story = {
-  args: { isMember: true, hasDirectory: false, userMenu: maya },
-  parameters: { pathname: "/me" },
-  play: async ({ canvasElement }) => {
-    const links = [...canvasElement.querySelectorAll("nav a")].map(({ textContent }) => textContent);
-    await expect(links).toContain("Dashboard");
-    await expect(links).not.toContain("Directory");
-  },
-};
-
-// The mobile menu button is lg:hidden, so at the test browser's width it is not in the
-// accessibility tree. Its Sheet is covered by the UI/Sheet story.
-export const MobileNavigationButton: Story = {
-  args: { isMember: true },
-  play: async ({ canvasElement }) => {
-    // The button is in the DOM; lg:hidden keeps it out of the accessibility tree at this width.
-    await expect(canvasElement.querySelector('button[aria-label="Open navigation menu"]')).not.toBeNull();
+    const { innerWidth, innerHeight } = window;
+    try {
+      await page.viewport(390, 800);
+      await waitFor(() => expect(window.innerWidth).toBe(390));
+      await userEvent.click(await within(canvasElement).findByRole("button", { name: "Open the menu" }));
+      const all = within(await screen.findByRole("navigation", { name: "All pages" }));
+      await waitFor(() => expect(all.getByRole("link", { name: "Directory" })).toBeVisible());
+      await expect(all.getAllByRole("link").map(({ textContent }) => textContent)).toEqual(["Dashboard", "Homework", "Your team", "Class docs", "Directory", "Help", "Development help"]);
+      await expect(all.getByRole("link", { name: "Directory" })).toHaveAttribute("aria-current", "page");
+    } finally {
+      await page.viewport(innerWidth, innerHeight);
+    }
   },
 };

@@ -23,7 +23,7 @@ export function BoardView({ frame, places, work = false, board: { place, set, sp
   return (
     <DashboardFrame
       {...frame}
-      title="Every team's badges"
+      title="Sprint recap"
       description={`What the teams of ${place.name} finished together.`}
       actions={
         <>

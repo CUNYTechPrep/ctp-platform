@@ -12,7 +12,6 @@ export function TaughtTeamsView({ pages }: { pages: TeamsPage[] }) {
       <PageHeader
         title="Teams"
         description="Who builds which project together, in what you teach now. Fellows see their own team on their dashboard."
-        back={{ href: "/me", text: "Your dashboard" }}
       />
       {pages.map((page) => (
         <section key={page.cohort.id} aria-labelledby={`cohort-${page.cohort.id}`} className="grid min-w-0 gap-6">

@@ -95,7 +95,7 @@ export function NotesView({ userId, by, page: { sections, section, weeks, week, 
   const missing = teams.filter(({ notes }) => notes.length === 0);
   return (
     <div className="grid max-w-5xl gap-6">
-      <PageHeader back={{ href: "/me", text: "Your dashboard" }} title="Team notes" description="How worried are you about each team this week, and why?" className="pb-0" />
+      <PageHeader title="Team notes" description="How worried are you about each team this week, and why?" className="pb-0" />
       <p className="max-w-prose text-muted-foreground">{STAFF_ONLY}</p>
       {section && (
         <div className="grid gap-3">

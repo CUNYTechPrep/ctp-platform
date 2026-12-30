@@ -3,7 +3,6 @@ import type { Metadata } from "next";
 import { withViewer } from "@/lib/auth/session";
 import { LOCKED_FLAGS } from "@/lib/experiments/locked-flags";
 import { loadExperiments, RESULT_DAYS } from "@/lib/experiments/results";
-import { can } from "@/lib/permissions";
 import { openDashboard } from "@/lib/platform/access";
 import { FEATURES } from "@/lib/platform/features";
 import { flagAccess } from "@/lib/platform/flag-access";
@@ -23,7 +22,7 @@ export default async function ExperimentsPage() {
     experiments.flatMap(({ key, flag, test }) => (flag && test && (access === "all" || (access === "unlocked" && !LOCKED_FLAGS.includes(flag))) ? [[key, { flag, test }]] : [])),
   );
   return (
-    <PlatformFrame views={FEATURES.filter(({ view }) => view)} slug={TESTS.slug} title="Experiments" description="Tests of two or more versions of a feature, and what came of them." days={null} admin={can(user, "admin.open")}>
+    <PlatformFrame views={FEATURES.filter(({ view }) => view)} slug={TESTS.slug} title="Experiments" description="Tests of two or more versions of a feature, and what came of them." days={null}>
       <ExperimentsView experiments={experiments} days={RESULT_DAYS} stoppable={stoppable} />
     </PlatformFrame>
   );

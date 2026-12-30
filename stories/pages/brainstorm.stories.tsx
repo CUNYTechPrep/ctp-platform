@@ -11,7 +11,7 @@ import type { DashboardPages } from "../../lib/dashboard/pages";
 const reply = (body: Reply) => async () => jsonResponse(body);
 const send = createFetchStub(() => jsonResponse({}));
 const calls = () => (send.spy.mock.calls as unknown as [string, RequestInit][]).map(([, { body }]) => JSON.parse(String(body)));
-const pages: DashboardPages = [{ url: "/me", title: "Overview" }, { url: "/me/team", title: "Your team" }, { url: "/me/teams", title: "All teams" }];
+const pages: DashboardPages = [{ url: "/me", title: "Dashboard" }, { url: "/me/team", title: "Your team" }, { url: "/me/teams", title: "Sprint recap" }];
 const issue = (number: number, title: string, team: string | null = null): Issue => ({ key: `r#${number}`, number, title, url: `https://github.com/example/map/issues/${number}`, team, open: true });
 const draft = (title: string, more: Partial<DraftIssue> = {}): DraftIssue => ({ title, done: "Someone types a campus and sees only its places.", week: 8, labels: ["type: feature"], blockedBy: [], ...more });
 const answered = (drafts: DraftIssue[] = [], say = "Start with one campus. Who would try it first?"): Reply => ({ ai: "answered", say, drafts, left: 11 });

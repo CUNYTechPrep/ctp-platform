@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
+import { TeamsTabs } from "@/app/teaching/teams-tabs";
 import { loadTeamWork, workPlaces } from "@/lib/team-badges/work";
 
 import { openPage } from "../../open-page";
@@ -21,5 +22,10 @@ export default async function TeamWorkPage({ searchParams }: { searchParams: Sea
     return place ? { places, work: await loadTeamWork(db, place, { viewer, section: typeof section === "string" ? section : null, week: typeof week === "string" && /^\d{1,2}$/.test(week) ? Number(week) : null, now }) } : null;
   });
   if (!data) redirect("/me/teams");
-  return <WorkView frame={frame} {...data} />;
+  return (
+    <>
+      <TeamsTabs current="/me/teams/work" />
+      <WorkView frame={frame} {...data} />
+    </>
+  );
 }

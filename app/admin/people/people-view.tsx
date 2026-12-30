@@ -12,7 +12,7 @@ import { canBatch, type BatchChoices } from "@/lib/admin/batch-words";
 import type { listPeople } from "@/lib/admin/people";
 import { isFiltered, peopleHref, type PeopleFilters } from "@/lib/admin/people-filters";
 import type { FilterChoices } from "@/lib/admin/people-search";
-import { canAny, removeRefusal, rolesToGive, TRACK_MANAGERS } from "@/lib/admin/scope";
+import { canAny, INVITE_PERMISSIONS, removeRefusal, rolesToGive, TRACK_MANAGERS, TRACK_PEOPLE } from "@/lib/admin/scope";
 import { accessInWords } from "@/lib/admin/staff-access";
 import { teachingInWords } from "@/lib/admin/teaching-change";
 import { can, type Permission, type Who } from "@/lib/permissions";
@@ -44,7 +44,12 @@ export function PeopleView({ list, filters, choices = {}, batch = null, closed =
       <PageHeader
         title="People"
         description={`${list.total} ${closed ? "closed " : ""}${list.total === 1 ? "account" : "accounts"}${q ? ` for “${q}”` : ""}${isFiltered(filters) ? " with these filters" : ""}, newest first.`}
-        back={{ href: "/admin", text: "Admin" }}
+        actions={
+          <>
+            {canAny(actor, INVITE_PERMISSIONS) && <Button asChild variant="outline"><Link href="/admin/invitations">Invite people</Link></Button>}
+            {canAny(actor, TRACK_PEOPLE) && <Button asChild variant="outline"><Link href="/admin/tracks/web-dev">Track staff</Link></Button>}
+          </>
+        }
       />
       <FilterLinks label="Accounts" options={[{ href: peopleHref({ q }), text: "Open", current: !closed }, { href: peopleHref({ q }, 1, true), text: "Closed", current: closed }]} />
       <PeopleSearch filters={filters} choices={choices} closed={closed} />

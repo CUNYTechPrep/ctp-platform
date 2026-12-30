@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
+import { TeamsTabs } from "@/app/teaching/teams-tabs";
 import { workPlaces } from "@/lib/team-badges/work";
 import { loadPlaceTimeline } from "@/lib/team-plan/load-timeline";
 
@@ -22,5 +23,10 @@ export default async function TeamsTimelinePage({ searchParams }: { searchParams
     return place ? { places, of: await loadPlaceTimeline(db, place, typeof section === "string" ? section : null, now) } : null;
   });
   if (!data) redirect("/me/teams");
-  return <TeamsTimelineView frame={frame} {...data} span={show === "all" ? "all" : "near"} />;
+  return (
+    <>
+      <TeamsTabs current="/me/teams/timeline" />
+      <TeamsTimelineView frame={frame} {...data} span={show === "all" ? "all" : "near"} />
+    </>
+  );
 }

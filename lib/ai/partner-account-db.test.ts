@@ -67,9 +67,9 @@ const served = ({ march = MARCH, partner = true, usage = true, counted = true }:
 /** All of the pages about the account as one. Each says the same about who gets in. */
 const load = async (who: string, picked?: string, fetcher: typeof fetch = served(), at = now) => {
   const open = <Part extends PartnerPart>(part: Part) => loadPartnerPage(db, { userId: people[who]!, account: picked, part }, { router, usage: router, use: async () => use, now: at, fetcher });
-  const [first, fellows, months, changes] = [await open("account"), await open("fellows"), await open("months"), await open("changes")];
-  if (first.state === "ok" && fellows.state === "ok" && months.state === "ok" && changes.state === "ok") return { ...first, account: { ...first.account, ...fellows.account, ...months.account, ...changes.account } };
-  expect([fellows, months, changes]).toEqual([first, first, first]);
+  const [first, history] = [await open("dashboard"), await open("history")];
+  if (first.state === "ok" && history.state === "ok") return { ...first, account: { ...first.account, ...history.account } };
+  expect(history).toEqual(first);
   return first as Exclude<typeof first, { state: "ok" }>;
 };
 const loadMine = async (who = "pat", picked?: string, fetcher?: typeof fetch, at?: Date) => {
@@ -263,18 +263,13 @@ describe("what they see", () => {
 });
 
 describe("each page", () => {
-  it("has only its own part, and asks about the keys only when it's about them", async () => {
-    const readUse = vi.fn(async () => use);
+  it("has only its own part", async () => {
     const fields = async (part: PartnerPart) => {
-      const page = await loadPartnerPage(db, { userId: people.pat!, part }, { router, usage: router, use: readUse, now, fetcher: served() });
+      const page = await loadPartnerPage(db, { userId: people.pat!, part }, { router, usage: router, use: async () => use, now, fetcher: served() });
       return page.state === "ok" ? Object.keys(page.account).filter((field) => field !== "id" && field !== "name").sort() : page.state;
     };
-    expect(await fields("account")).toEqual(["ctpLimit", "holds", "newThisMonth", "ownLimit", "tooLow", "used"]);
-    expect(await fields("months")).toEqual(["months"]);
-    expect(readUse).not.toHaveBeenCalled();
-    expect(await fields("fellows")).toEqual(["cohorts", "fellows", "others", "teams"]);
-    expect(await fields("changes")).toEqual(["changes", "picked"]);
-    expect(readUse).toHaveBeenCalledTimes(2);
+    expect(await fields("dashboard")).toEqual(["cohorts", "ctpLimit", "fellows", "holds", "newThisMonth", "others", "ownLimit", "teams", "tooLow", "used"]);
+    expect(await fields("history")).toEqual(["changes", "months", "picked"]);
   });
 });
 
@@ -286,7 +281,7 @@ describe("the changes to the limits and the owners", () => {
     await db.auditLog.update({ where: { id }, data: { createdAt: day(at) } });
   };
   const changes = async (kind?: ChangeKind, who = "pat") => {
-    const page = await loadPartnerPage(db, { userId: people[who]!, part: "changes", changes: kind }, { router, usage: router, use: async () => use, now, fetcher: served() });
+    const page = await loadPartnerPage(db, { userId: people[who]!, part: "history", changes: kind }, { router, usage: router, use: async () => use, now, fetcher: served() });
     if (page.state !== "ok") throw new Error(page.state);
     return page.account.changes.map(({ day, text }) => `${day} ${text}`.replaceAll(` ${RUN}`, ""));
   };

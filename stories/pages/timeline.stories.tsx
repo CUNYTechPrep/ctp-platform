@@ -7,7 +7,7 @@ import type { DashboardPages } from "../../lib/dashboard/pages";
 import type { PlaceTimeline, SharedTimeline } from "../../lib/team-plan/load-timeline";
 import type { Timeline, TimelineFeature } from "../../lib/team-plan/timeline";
 
-const pages: DashboardPages = [{ url: "/me", title: "Overview" }, { url: "/me/team", title: "Your team" }, { url: "/me/teams", title: "All teams" }];
+const pages: DashboardPages = [{ url: "/me", title: "Dashboard" }, { url: "/me/team", title: "Your team" }, { url: "/me/teams", title: "Sprint recap" }];
 const day = (number: number) => new Date(Date.UTC(2027, 1, 12 + number, 20));
 const sprints = [1, 2, 3, 4, 5].map((sprint) => ({ sprint, from: day((sprint - 1) * 14), until: day(sprint * 14) }));
 const now = day(18);

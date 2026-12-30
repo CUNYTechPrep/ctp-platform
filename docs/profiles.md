@@ -92,13 +92,13 @@ Everything private to the person who's signed in. There's no id in the address, 
 
 | Page | Has | For |
 | --- | --- | --- |
-| `/me` | What needs them first: this week's homework and what waits for them. Then their pages (`lib/dashboard/own-pages.ts`), their teams, a short note when an EPL partner or someone on staff owns the backend their key uses, and their account | Everyone |
+| `/me` | What needs them first: this week's homework and what waits for them. Then their teams, or for an EPL partner their account, keys and teams (`app/partner/partner-dashboard.tsx`), a short note when an EPL partner or someone on staff owns the backend their key uses, and their account. On a phone it has the pages of the menu too | Everyone, except a mentor or an alum who has nothing on it yet. They start on `/directory` |
 | `/me/homework` | What they turned in, to read. A fellow in a section goes on to `/homework`, which has it all | A fellow who isn't in a section now, also one who was dropped |
 | `/me/ai-help` | What they used of Claude's help and what's left, and the limits of their teams' keys | A fellow in a section |
 | `/me/agent-logs` | The chats and logs their browser keeps | A fellow in a section |
 | `/me/advancement` | Their level, their weeks as counts, kudos, their entries, and the switches for which badges the profile shows. Not only theirs: [who sees it](homework.md#the-advancement-page) | Whoever has a badge or is a fellow |
 
-- `lib/dashboard/pages.ts` decides who has which page. The menu and each page ask it, and a page they don't have sends them to `/me`.
+- `lib/dashboard/pages.ts` decides who has which page of these. [The menu](design-system.md) and each page ask it, and a page they don't have sends them to `/me`.
 - A page loads only what it shows, through `app/me/open-page.ts`. A team adds its page there.
 - Old links to a part, like `/me#badges`, go on to its page (`components/ctp/moved-parts.tsx`).
 

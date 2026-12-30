@@ -23,7 +23,7 @@ const meta = {
   args: { groups: GROUPS, worker: null, cloudflare: true },
   parameters: { layout: "padded" },
   render: (args) => (
-    <PlatformFrame views={[{ slug: "events", name: "Events" }]} slug={null} title="Platform" description="What's failing, what's slow and what's being used." days={7} admin={args.cloudflare}>
+    <PlatformFrame views={[{ slug: "events", name: "Events" }]} slug={null} title="Platform" description="What's failing, what's slow and what's being used." days={7}>
       <PlatformView {...args} />
     </PlatformFrame>
   ),

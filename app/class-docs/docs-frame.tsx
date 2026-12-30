@@ -2,7 +2,7 @@ import { BookOpen } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { EmptyState } from "@/components/ctp/empty-state";
-import { MenuFrame } from "@/components/ctp/menu-frame";
+import { PagesFrame } from "@/components/ctp/pages-frame";
 import { PageHeader } from "@/components/ctp/page-header";
 import { DocsSwitch } from "@/components/docs/docs-switch";
 import { FilterLinks } from "@/components/homework/filter-links";
@@ -42,9 +42,8 @@ export function DocsFrame({ sets, inSection, picks, current, title, description,
   return (
     <>
       <DocsSwitch sets={sets} current="class" />
-      <MenuFrame
+      <PagesFrame
         label="Class docs"
-        folded="All class docs"
         pages={[{ url: `${SYLLABUS}${inSection}`, title: "Syllabus" }, ...CLASS_PAGES.map(({ slug, title: name }) => ({ url: `${SYLLABUS}/${slug}${inSection}`, title: name }))]}
         current={`${current}${inSection}`}
         title={title}
@@ -53,7 +52,7 @@ export function DocsFrame({ sets, inSection, picks, current, title, description,
       >
         <Picked picks={picks} />
         {children}
-      </MenuFrame>
+      </PagesFrame>
     </>
   );
 }

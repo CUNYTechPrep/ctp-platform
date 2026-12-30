@@ -40,13 +40,17 @@ export default async function HomeworkReviewPage({ searchParams }: { searchParam
   return (
     <div>
       <PageHeader
-        back={{ href: "/me", text: "Your dashboard" }}
         title="Who turned in what"
         description={`${section.name}: ${fellows} ${fellows === 1 ? "fellow" : "fellows"}. Open a cell to read the work.`}
         actions={
-          <Button asChild variant="outline">
-            <Link href={`/homework/share?section=${section.slug}`}>Flagged to share ({flagged})</Link>
-          </Button>
+          <>
+            <Button asChild variant="outline">
+              <Link href={`/homework/share?section=${section.slug}`}>Flagged to share ({flagged})</Link>
+            </Button>
+            <Button asChild variant="outline">
+              <Link href={`/homework?section=${section.slug}`}>What fellows see</Link>
+            </Button>
+          </>
         }
       />
       <div className="mb-4 grid gap-3">

@@ -30,7 +30,7 @@ export type PartnerFellow = { name: string; /** Like 2027-03-01. Null when it wa
 export type PartnerTeamKey = PartnerFellow & { /** Its cohort and semester. */ cohort: string };
 /** What each of the pages about an account has. */
 export type PartnerParts = {
-  account: {
+  dashboard: {
     used: MonthSoFar;
     /** They became the owner during this month, so `used` also has what was used before that. */
     newThisMonth: boolean;
@@ -39,10 +39,6 @@ export type PartnerParts = {
     holds: number | null;
     /** All keys together could use more than the limit. How much more is for staff. */
     tooLow: boolean;
-  };
-  /** The months that are over. Null when they aren't available. */
-  months: { months: FinishedMonth[] | null };
-  fellows: {
     /** The cohorts they work with now. */
     cohorts: string[];
     /** Only the fellows of those cohorts. */
@@ -52,7 +48,9 @@ export type PartnerParts = {
     /** Everyone else: a TA, a fellow or a team of another cohort, and keys that aren't linked to anyone. */
     others: number;
   };
-  changes: {
+  history: {
+    /** The months that are over. Null when they aren't available. */
+    months: FinishedMonth[] | null;
     /** The newest first. */
     changes: AccountChange[];
     /** The kind of changes that's picked, or null for all. */
@@ -83,14 +81,16 @@ type Sources = { /** With the token for the accounts. */ router: Router | null; 
 type About = { backend: Backend; since: Date; partnerId: string; /** The picked kind of changes. */ kind: ChangeKind | null } & Omit<Sources, "router">;
 
 const PARTS: { [Part in PartnerPart]: (db: Db, about: About) => Promise<PartnerParts[Part]> } = {
-  account: async (_db, { backend: { id, limit: ctpLimit, ownerLimit: ownLimit, holds, over }, since, usage, now, fetcher }) => ({ used: await loadThisMonth(usage, { backend: id, now }, fetcher), newThisMonth: since.getTime() > Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1), ctpLimit, ownLimit, holds, tooLow: over > 0 }),
-  months: async (_db, { backend, since, usage, now, fetcher }) => ({ months: await loadMonths(usage, { backend: backend.id, since, now }, fetcher) }),
-  fellows: loadFellows,
-  changes: async (db, about) => {
-    const { backend, partnerId: userId, since, kind } = about;
-    const [history, settings] = await Promise.all([loadHistory(db, about), loadAccountChanges(db, backend.id, { userId, since })]);
+  dashboard: async (db, about) => {
+    const { backend: { id, limit: ctpLimit, ownerLimit: ownLimit, holds, over }, since, usage, now, fetcher } = about;
+    const [used, who] = await Promise.all([loadThisMonth(usage, { backend: id, now }, fetcher), loadFellows(db, about)]);
+    return { used, newThisMonth: since.getTime() > Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1), ctpLimit, ownLimit, holds, tooLow: over > 0, ...who };
+  },
+  history: async (db, about) => {
+    const { backend, partnerId: userId, since, kind, usage, now, fetcher } = about;
+    const [months, history, settings] = await Promise.all([loadMonths(usage, { backend: backend.id, since, now }, fetcher), loadHistory(db, about), loadAccountChanges(db, backend.id, { userId, since })]);
     const changes = [...history, ...settings].filter((change) => kind === null || change.kind === kind).sort((a, b) => b.at.getTime() - a.at.getTime()).slice(0, MOST_HISTORY).map(({ at, kind, text }) => ({ day: dayOf(at), kind, text }));
-    return { changes, picked: kind };
+    return { months, changes, picked: kind };
   },
 };
 
@@ -106,7 +106,7 @@ export async function loadPartnerPage<Part extends PartnerPart>(db: Db, { userId
   return { state: "ok", account: { id: backend.id, name: backendName(backend), ...shown }, accounts: mine.map((one) => ({ id: one.id, name: backendName(one) })) };
 }
 
-async function loadFellows(db: Db, { backend, partnerId, use, now }: About): Promise<PartnerParts["fellows"]> {
+async function loadFellows(db: Db, { backend, partnerId, use, now }: About): Promise<Pick<PartnerParts["dashboard"], "cohorts" | "fellows" | "teams" | "others">> {
   const { off, expired } = ends(await use(), now);
   const keys = (backend.account?.keys ?? []).filter((key) => !off.has(key) && !expired.has(key));
   const [cohorts, holders, open] = await Promise.all([

@@ -364,7 +364,7 @@ says that it isn't set up, and everything else works as before.
   an Admin can only turn it off or give it an owner. Several rows for one account are from before there was one owner, and stay until staff pick one
 - **`backend_keys`** has from when to when a key used an account, and which person or team had the key. The router says which key uses which account now.
   The dates are only here, so a change made in the router itself has none
-- **An owner's pages** are `/partner`, `/partner/fellows`, `/partner/months` and `/partner/changes`, and each loads only its part. `lib/ai/partner-account.ts` decides what goes there, and `lib/ai/account-changes.ts` which changes from the audit log do: the account's limits, the names of the
+- **An owner's pages** are their dashboard (`/me`) and `/partner/history`, and each loads only its part. `lib/ai/partner-account.ts` decides what goes there, and `lib/ai/account-changes.ts` which changes from the audit log do: the account's limits, the names of the
   fellows and teams of their cohorts who use it ([cohorts.md](cohorts.md)), and from `backend_keys` the days on which they were added and removed. That and the past usage start when
   they became the owner (`backend_owners.created_at`). Never an email, a key, what one fellow
   spends or could spend, or anything from the audit log. A test holds the exact list of fields. Someone else's account is a

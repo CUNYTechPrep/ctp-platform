@@ -120,7 +120,7 @@ export function WorkView({ submissionId, work, solution, back, keep = "" }: Prop
 
   return (
     // By submission, so a note that's half written stays with its own fellow and never shows on the next one.
-    <div key={submissionId}>
+    <div key={submissionId} data-folds-menu>
       <PageHeader back={back ?? undefined} title={work.fellow} description={`${work.title}. ${when}${work.optional ? " It's optional for them." : ""}${due}`} actions={<ProgressBadge progress={work.progress} />} />
       <div className={isEntry ? "grid max-w-3xl gap-6" : "grid gap-6"}>
         {others("Other fellows")}

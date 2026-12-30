@@ -80,7 +80,10 @@ export const PAGES = {
     variants: [{ name: "type your code, without a link", path: "/sign-in/code", expect: { ...everyone(redirect("/me")), "signed-out": redirect("/sign-in") } }],
   },
   "/me": {
-    variants: [{ name: "my dashboard", path: "/me", matrix: ALL_COMBOS, expect: SIGNED_IN_ONLY }],
+    variants: [
+      { name: "my dashboard", path: "/me", matrix: ALL_COMBOS, expect: SIGNED_IN_ONLY },
+      { name: "a partner's dashboard, with somebody else's account", path: "/me?account=anthropic:other", expect: { ...SIGNED_IN_ONLY, partner: status(404) } },
+    ],
   },
   // Only a fellow has these. Everyone else goes to the first page of their dashboard.
   // Homework is on /homework. The page here is for a fellow who was dropped (lib/dashboard/pages.test.ts).
@@ -343,38 +346,26 @@ export const PAGES = {
   },
   // Only on staging.
   "/staging/people": { variants: [{ name: "made-up people to be, off staging", path: "/staging/people", expect: { "signed-out": status(404), fellow: status(404), partner: status(404), staff: status(404) } }] },
-  "/partner/teams": {
-    variants: [{ name: "the teams a partner is linked to", path: "/partner/teams", matrix: ["desktop-light", "mobile-dark"], expect: PARTNERS_ONLY }],
-  },
   // The gate has no router, so these say that they aren't connected yet. The stories have the rest.
   "/partner/models": { variants: [{ name: "the models a partner offers", path: "/partner/models", matrix: ["desktop-light", "mobile-dark"], expect: PARTNERS_ONLY }] },
   "/partner/models/new": { variants: [{ name: "connecting an AI key", path: "/partner/models/new", matrix: ["desktop-dark", "mobile-light"], expect: PARTNERS_ONLY }] },
   "/partner/models/[short]": { variants: [{ name: "one of a partner's backends", path: "/partner/models/acme", expect: PARTNERS_ONLY }] },
+  // The dashboard and History have what was on these.
   "/partner": {
     variants: [
-      // The gate has no router, so it says the account can't be reached. The stories have the rest.
-      { name: "the account a partner owns", path: "/partner", matrix: ["desktop-light", "mobile-dark"], expect: PARTNERS_ONLY },
+      { name: "an old link to a partner's account", path: "/partner", expect: { ...PARTNERS_ONLY, partner: redirect("/me") } },
+      { name: "an old link to the changes", path: "/partner?changes=limits", expect: { ...PARTNERS_ONLY, partner: redirect("/partner/history") } },
+    ],
+  },
+  "/partner/teams": { variants: [{ name: "an old link to a partner's teams", path: "/partner/teams", expect: { ...PARTNERS_ONLY, partner: redirect("/me") } }] },
+  "/partner/fellows": { variants: [{ name: "an old link to who uses the account", path: "/partner/fellows", expect: { ...PARTNERS_ONLY, partner: redirect("/me") } }] },
+  "/partner/months": { variants: [{ name: "an old link to the past usage", path: "/partner/months", expect: { ...PARTNERS_ONLY, partner: redirect("/partner/history") } }] },
+  "/partner/changes": { variants: [{ name: "an old link to one kind of change", path: "/partner/changes?changes=limits", expect: { ...PARTNERS_ONLY, partner: redirect("/partner/history") } }] },
+  "/partner/history": {
+    variants: [
+      { name: "the months and the changes of an account", path: "/partner/history", matrix: ["desktop-light", "mobile-dark"], expect: PARTNERS_ONLY },
       // It looks the same as an account that doesn't exist.
-      { name: "somebody else's account", path: "/partner?account=anthropic:other", matrix: ["desktop-light"], expect: { ...PARTNERS_ONLY, partner: status(404) } },
-      { name: "an old link to the changes", path: "/partner?changes=limits", expect: { ...PARTNERS_ONLY, partner: redirect("/partner/changes") } },
-    ],
-  },
-  "/partner/fellows": {
-    variants: [
-      { name: "who uses a partner's account", path: "/partner/fellows", matrix: ["desktop-light", "mobile-dark"], expect: PARTNERS_ONLY },
-      { name: "somebody else's account", path: "/partner/fellows?account=anthropic:other", expect: { ...PARTNERS_ONLY, partner: status(404) } },
-    ],
-  },
-  "/partner/months": {
-    variants: [
-      { name: "the past usage of an account", path: "/partner/months", matrix: ["desktop-dark", "mobile-light"], expect: PARTNERS_ONLY },
-      { name: "somebody else's account", path: "/partner/months?account=anthropic:other", expect: { ...PARTNERS_ONLY, partner: status(404) } },
-    ],
-  },
-  "/partner/changes": {
-    variants: [
-      { name: "the changes to an account", path: "/partner/changes", matrix: ["desktop-light", "mobile-dark"], expect: PARTNERS_ONLY },
-      { name: "somebody else's account", path: "/partner/changes?account=anthropic:other", expect: { ...PARTNERS_ONLY, partner: status(404) } },
+      { name: "somebody else's account", path: "/partner/history?account=anthropic:other", expect: { ...PARTNERS_ONLY, partner: status(404) } },
     ],
   },
   "/admin/tokens/backends": {

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
+import { TeamsTabs } from "@/app/teaching/teams-tabs";
 import { reviewSections } from "@/lib/homework/access";
 import { firstOf, withHomeworkReader, type Search } from "@/lib/homework/page-access";
 import { loadProjects } from "@/lib/pitches/list";
@@ -20,5 +21,10 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
     if (!section) notFound();
     return { sections: sections.map(({ slug, name }) => ({ slug, name })), first: (await loadProjects(db, viewer, section, new Date())) ?? notFound() };
   });
-  return <ProjectsView key={data.first.section.id} {...data} />;
+  return (
+    <>
+      <TeamsTabs current="/teaching/projects" />
+      <ProjectsView key={data.first.section.id} {...data} />
+    </>
+  );
 }

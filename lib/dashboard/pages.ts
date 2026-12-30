@@ -6,13 +6,13 @@ import { badgesOnProfile, isOnLadder, type BadgeToSee } from "../badges/badges";
 import { fellowPlace, loadHomeworkViewer, placeToRead, type HomeworkViewer } from "../homework/access";
 import { isOnStaff } from "../permissions";
 import type { Role } from "../roles";
-import { boardPlaces, isOnTeam } from "../team-badges/access";
+import { boardPlaces, isOnTeam, type BoardPlace } from "../team-badges/access";
 
 const PAGES = [
-  { url: "/me", title: "Overview" },
+  { url: "/me", title: "Dashboard" },
   { url: "/me/advancement", title: "Advancement" },
   { url: "/me/team", title: "Your team" },
-  { url: "/me/teams", title: "All teams" },
+  { url: "/me/teams", title: "Sprint recap" },
   { url: "/me/homework", title: "Homework" },
   { url: "/me/ai-help", title: "AI help" },
   { url: "/me/keys", title: "Keys" },
@@ -20,7 +20,7 @@ const PAGES = [
 ] as const;
 export type DashboardPath = (typeof PAGES)[number]["url"];
 export type DashboardPages = readonly { url: DashboardPath; title: string }[];
-export type Dashboard = { viewer: HomeworkViewer; /** All of theirs, also the ones others don't see. */ badges: BadgeToSee[]; pages: DashboardPages };
+export type Dashboard = { viewer: HomeworkViewer; /** All of theirs, also the ones others don't see. */ badges: BadgeToSee[]; pages: DashboardPages; /** The teams they may see the badges of. */ boards: BoardPlace[] };
 
 const OLD_PARTS = { "ai-help": "/me/ai-help", "agent-logs": "/me/agent-logs", badges: "/me/advancement" } as const satisfies Record<string, DashboardPath>;
 
@@ -48,6 +48,6 @@ export async function loadDashboard(db: Db, user: { id: string; githubLogin: str
     hasOwnKeys(db, user.id),
   ]);
   const badges = badgesOnProfile(rows, { isOwner: true, onLadder: isOnLadder(user.roles, cohorts.map(({ role }) => role)) });
-  const [own, all] = await Promise.all([isOnTeam(db, user.id, now), boardPlaces(db, viewer, isOnStaff(user), now)]);
-  return { viewer, badges, pages: pagesFor(viewer, badges, keys, { own, all: all.length > 0 }) };
+  const [own, boards] = await Promise.all([isOnTeam(db, user.id, now), boardPlaces(db, viewer, isOnStaff(user), now)]);
+  return { viewer, badges, pages: pagesFor(viewer, badges, keys, { own, all: boards.length > 0 }), boards };
 }
