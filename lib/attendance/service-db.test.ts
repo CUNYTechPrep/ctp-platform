@@ -9,7 +9,7 @@ import { inSemester, teaches, twoSemesters, withTracks } from "../dev-data/test-
 import { fellowPlace, loadHomeworkViewer } from "../homework/access";
 import { saveSections } from "../homework/sections";
 import type { ClassChange } from "./marks";
-import { askAboutClass, askedIn, changeClass, listClasses, loadClass, loadOutcomes, loadOwnClasses } from "./service";
+import { askAboutClass, askedIn, changeClass, listClasses, loadClass, loadOutcomes, loadOwnClasses, loadRules, saveRules } from "./service";
 
 const url = process.env.DATABASE_URL;
 if (!url) throw new Error("DATABASE_URL is required for this test (see .env)");
@@ -271,6 +271,66 @@ it("goes on for a fellow who changes sections", async () => {
   } finally {
     await move("friday");
   }
+});
+
+it("saves what the meeting says, and never over what someone tapped", async () => {
+  const meeting = (people: Extract<ClassChange, { do: "meeting" }>["people"], more = {}) => change({ do: "meeting", people }, more);
+  await change({ do: "mark", userId: ids.Bo!, state: "ABSENT" });
+  const { Ana, Bo, Cy, Dee } = ids as Record<string, string>;
+  expect(await meeting([{ userId: Ana!, state: "LATE", cameraOff: true, cameraShare: 40, tookPart: true }, { userId: Bo!, state: "HERE", cameraShare: 90 }, { userId: Dee!, state: "HERE" }])).toMatchObject({ ok: true });
+  expect(await markOf("Ana")).toMatchObject({ state: "LATE", stateBy: "MEETING", cameraOff: true, cameraExcused: null, cameraShare: 40, tookPart: true });
+  expect(await markOf("Bo")).toMatchObject({ state: "ABSENT", stateBy: "HAND", cameraShare: null });
+  expect(await db.attendanceMark.count({ where: { userId: Dee! } })).toBe(0);
+  // An absence and a camera still need someone to pick.
+  await change({ do: "mark", userId: Cy!, state: "HERE" });
+  expect(await change({ do: "confirm" })).toMatchObject({ ok: false, message: "1 absence needs Excused or Unexcused and 1 camera needs Excused or Unexcused." });
+
+  // Picking one says nothing about the camera itself. Once it was on for long enough, the mark goes, and the pick with it.
+  await change({ do: "camera-excuse", userId: Ana!, excused: false });
+  await change({ do: "took-part", userId: Ana!, tookPart: false });
+  await meeting([{ userId: Ana!, state: "HERE", cameraOff: false, cameraShare: 80, tookPart: true }]);
+  expect(await markOf("Ana")).toMatchObject({ state: "LATE", cameraOff: false, cameraExcused: null, cameraShare: 80, tookPart: false });
+  // A name that was someone else's.
+  await change({ do: "forget-meeting", userId: Ana! });
+  expect(await markOf("Ana")).toMatchObject({ state: null, stateBy: null, cameraOff: false, cameraShare: null });
+  // A tap on the camera is theirs, and the share goes on.
+  await change({ do: "camera", userId: Ana!, off: true });
+  await meeting([{ userId: Ana!, state: "HERE", cameraOff: false, cameraShare: 85 }]);
+  expect(await markOf("Ana")).toMatchObject({ cameraOff: true, cameraExcused: null, cameraShare: 85 });
+
+  // Whoever's camera can be off: how often it was on isn't kept.
+  await meeting([{ userId: Ana!, state: "HERE", cameraShare: 30 }]);
+  await change({ do: "exception", userId: Ana!, kind: "CAMERA", off: false, untilWeek: null });
+  await meeting([{ userId: Ana!, cameraOff: true, cameraShare: 20 }]);
+  expect((await markOf("Ana")).cameraShare).toBeNull();
+
+  // Not before class, not by someone else, and not once it's confirmed.
+  expect(await meeting([{ userId: Ana!, state: "HERE" }], { week: 3, at: day(3, -0.5) })).toMatchObject({ ok: false, status: 409 });
+  expect(await meeting([{ userId: Ana!, state: "HERE" }], { by: "Other" })).toMatchObject({ ok: false, status: 404 });
+  await meeting([{ userId: Cy!, cameraOff: false, cameraShare: 88 }]);
+  await change({ do: "excuse", userId: Bo!, excused: true });
+  expect(await change({ do: "confirm" })).toMatchObject({ ok: true });
+  expect(await meeting([{ userId: Cy!, cameraOff: true, cameraShare: 1 }])).toMatchObject({ ok: true });
+  expect(await markOf("Cy")).toMatchObject({ cameraOff: false, cameraShare: 88 });
+  // The fellow reads their own once it's confirmed.
+  const own = async () => (await loadOwnClasses(db, Cy!, await placeOf("Cy"))).find(({ week }) => week === 3)!.cameraShare;
+  expect(await own()).toBe(88);
+  await change({ do: "open-again" });
+  expect(await own()).toBeNull();
+});
+
+it("lets an instructor say when someone is late and a camera counts as off", async () => {
+  const section = { id: sections.friday!, name: "friday", slug: "friday", ...(await placeOf("Ana")) };
+  const rules = async (name: string) => loadRules(db, await viewer(name), section);
+  const save = async (name: string, wanted: { lateAfter: number; cameraShare: number }) => saveRules(db, await viewer(name), section.id, wanted);
+  expect(await rules("Ta")).toEqual({ lateAfter: 10, cameraShare: 75, mayChange: false });
+  for (const name of ["Ta", "Other", "Data", "Ana"]) expect(await save(name, { lateAfter: 0, cameraShare: 0 }), name).toBe(false);
+  expect(await save("Teacher", { lateAfter: 5, cameraShare: 60 })).toBe(true);
+  expect(await save("Teacher", { lateAfter: 5, cameraShare: 60 })).toBe(true);
+  expect(await rules("Teacher")).toEqual({ lateAfter: 5, cameraShare: 60, mayChange: true });
+  expect((await loadClass(db, await viewer("Ta"), classes["friday 3"]!, now))!.rules).toEqual({ lateAfter: 5, cameraShare: 60 });
+  expect(await db.auditLog.findMany({ where: { targetId: section.id, action: "attendance.rules_changed" }, select: { metadata: true } })).toMatchObject([{ metadata: { from: { lateAfter: 10, cameraShare: 75 }, to: { lateAfter: 5, cameraShare: 60 } } }]);
+  await save("Teacher", { lateAfter: 10, cameraShare: 75 });
 });
 
 it("gives nobody a mark once their account is being removed", async () => {

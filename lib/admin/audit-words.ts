@@ -262,6 +262,11 @@ const LIST_CHANGES = { added: "Added a choice", edited: "Changed a choice", hidd
 const classTime = (when: string | null) => (when && !Number.isNaN(Date.parse(when)) ? formatClassTime(new Date(when)) : null);
 const did = (words: string): Words["say"] => ({ target }) => [` ${words} `, target];
 
+const meetingRules = (value: unknown): string | null => {
+  const [late, camera] = [numberIn(fieldsOf(value), "lateAfter"), numberIn(fieldsOf(value), "cameraShare")];
+  return late === null || camera === null ? null : `Late after ${late} minutes, camera on for at least ${camera}%`;
+};
+
 const semester = ({ fields }: About) => detail("Semester", wordFrom(TERM_LABELS, textIn(fields, "term")));
 const teamIn = (fields: Fields) => textIn(fields, "team") ?? "without a name";
 const teamAs = (fields: Fields, name: string) => ["name", "section", "noProject", "project", "projectUrl", "repoUrl", "repoLabels"].flatMap((each) => textIn(fieldsOf(fields[name]), each) ?? []).join(", ") || null;
@@ -329,6 +334,7 @@ const WORDS: Record<string, Words> = {
   "excuse.declined": { say: ({ target }) => [" didn't excuse ", target, " from homework"], details: (about) => [...homework(about), ...detail("Before", wordFrom(EXCUSES, textIn(about.fields, "from")))] },
   "attendance.confirmed": { say: did("confirmed the attendance of"), details: (about) => [...weekOf(about), ...detail("Class", about.fields.inPerson === true ? "In person" : about.fields.inPerson === false ? "Remote" : null)] },
   "attendance.opened_again": { say: did("opened the attendance again of"), details: weekOf },
+  "attendance.rules_changed": { say: did("changed what a meeting marks in"), details: ({ fields }) => beforeAfter(meetingRules(fields.from), meetingRules(fields.to)) },
   "attendance.excused": { say: ({ target, fields }) => [" excused ", target, fields.about === "camera" ? " from having the camera on" : " from a class"], details: missed },
   "attendance.unexcused": { say: ({ target, fields }) => [" didn't excuse ", target, fields.about === "camera" ? " from having the camera on" : " from a class"], details: missed },
   "project.list_changed": { say: did("changed the voting list of"), details: ({ fields }) => [...detail("What", wordFrom(LIST_CHANGES, textIn(fields, "what"))), ...detail("Copied", numberIn(fields, "count")?.toString())] },

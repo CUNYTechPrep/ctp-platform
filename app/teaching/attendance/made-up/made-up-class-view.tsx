@@ -21,19 +21,20 @@ function Class({ startsAt, meeting }: { startsAt: string; meeting: LiveSource })
 }
 
 /** The page of a class, with made-up people and a meeting that plays when someone starts it. */
-export function MadeUpClassView({ startsAt, meeting = madeUpMeeting }: { startsAt: string; /** Another one for the stories. */ meeting?: LiveSource }) {
+export function MadeUpClassView({ startsAt, meeting }: { startsAt: string; /** Another one for the stories. */ meeting?: LiveSource }) {
   const [run, setRun] = useState(0);
+  const [plays] = useState(() => meeting ?? madeUpMeeting(startsAt));
   return (
     <>
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-card p-4">
         <p className="max-w-prose">
-          <strong className="font-semibold">This class is made up.</strong> Its meeting plays for a minute and a half. Mark people like you would in class. Nothing is saved, and it&apos;s gone when you reload.
+          <strong className="font-semibold">This class is made up.</strong> Its meeting plays for a minute and a half, and each second is a minute of class. The marks come by themselves. Change what you want, and confirm it at the end. Nothing is saved, and it&apos;s gone when you reload.
         </p>
         <Button type="button" onClick={() => setRun(run + 1)}>
           {run === 0 ? "Start the meeting" : "Start over"}
         </Button>
       </div>
-      <Class key={Math.max(run, 1)} startsAt={startsAt} meeting={run === 0 ? QUIET : meeting} />
+      <Class key={Math.max(run, 1)} startsAt={startsAt} meeting={run === 0 ? QUIET : plays} />
     </>
   );
 }

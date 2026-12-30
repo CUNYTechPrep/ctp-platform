@@ -80,9 +80,12 @@ up to 30 days, and so are a [project pitch and a vote](../content/docs/project-p
   analytics view, and it's deleted when the work is turned in ([homework.md](homework.md#the-pages),
   [being excused](../content/docs/being-excused.mdx))
 - **Whether they were in class** is for them, their own TA and the instructors of their track, once the class is confirmed. The staff of the track see how it counts for
-  a level: here, late, excused or not, and whether the camera was on. Why someone was excused is only for the first three. It's never in the audit log, an export or an
+  a level: here, late, excused or not, and whether the camera was off. Why someone was excused is only for the first three. It's never in the audit log, an export or an
   analytics view, and what a fellow wrote to ask is deleted with a yes, or once the class is confirmed and it doesn't count against them. After someone
   changes sections, it's the TA of the class they were in. The audit log has who was excused or not on every track, for the staff who can open that track's lines ([homework.md](homework.md#attendance), [class attendance](../content/docs/class-attendance.mdx))
+- **What a meeting says about them** is kept as their mark: here or late, whether the camera counts as off, how much of the time it was on in percent, and whether they spoke. When they came, left or turned
+  the camera off is only on the screen of whoever teaches the class, and gone when they close it. The percentage is for the fellow, once the class is confirmed, their own TA and the
+  instructors of their track. For someone whose camera can be off there's none ([homework.md](homework.md#attendance), [class attendance](../content/docs/class-attendance.mdx))
 - **Whether someone spoke up in class, or is excused from speaking,** is only for their own TA and the instructors of their track, to know who to call on. It counts for nothing, no reason is asked for, and
   it's not in the audit log ([homework.md](homework.md#attendance))
 - **The class docs** are for the fellows, TAs, instructors and staff of the track. A draft is only for its instructors. The view for a screen in class has nothing about

@@ -918,6 +918,12 @@ export const APIS = [
     expect: { "signed-out": status(401), fellow: status(404), partner: status(404), staff: status(422) },
   },
   {
+    route: "/api/teaching/attendance/rules",
+    method: "POST",
+    path: "/api/teaching/attendance/rules",
+    expect: { "signed-out": status(401), fellow: status(404), partner: status(404), staff: status(422) },
+  },
+  {
     route: "/api/teaching/projects/[id]",
     method: "POST",
     path: "/api/teaching/projects/gate-nothing",

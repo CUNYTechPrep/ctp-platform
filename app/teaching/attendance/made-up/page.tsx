@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
 import { madeUpClassOn } from "@/lib/attendance/made-up-class";
+import { CLASS_MINUTES } from "@/lib/attendance/made-up-meeting";
 import { readRuntimeEnv } from "@/lib/env";
 import { reviewSections } from "@/lib/homework/access";
 import { withHomeworkReader } from "@/lib/homework/page-access";
@@ -18,5 +19,6 @@ export default async function MadeUpClassPage() {
   await withHomeworkReader("/teaching/attendance/made-up", async ({ viewer }, db) => {
     if (!(await reviewSections(db, viewer)).some(({ mayAnswer }) => mayAnswer)) notFound();
   });
-  return <MadeUpClassView startsAt={new Date().toISOString()} />;
+  // It ends about now, so the page takes the class as one that has started.
+  return <MadeUpClassView startsAt={new Date(Math.floor(Date.now() / 60_000 - CLASS_MINUTES) * 60_000).toISOString()} />;
 }
