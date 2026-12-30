@@ -260,7 +260,7 @@ export const FinishAndKeys: Story = {
     await userEvent.click(within(canvasElement).getByRole("button", { name: "Make its fellows alumni" }));
     const ask = await dialog();
     const lines = (name: string) => within(ask.getByRole("list", { name })).getAllByRole("listitem").map(({ textContent }) => textContent);
-    await expect(lines("These router keys are paused (4)")).toEqual(["Ana Lima Claude Code key code-1", "Ben Cole Models key models-2", "Maya Okafor Models key models-3", "Omar Haddad Models key models-5"]);
+    await expect(lines("These router keys are paused (4)")).toEqual(["Ana Lima Coding key code-1", "Ben Cole Models key models-2", "Maya Okafor Models key models-3", "Omar Haddad Models key models-5"]);
     await expect(lines("These keep working (1)")).toEqual(["The team Night Owls Models key models-4"]);
     await userEvent.click(ask.getByRole("checkbox", { name: "Ben Cole" }));
     await expect(lines("These router keys are paused (3)")).not.toContain("Ben Cole Models key models-2");

@@ -7,12 +7,12 @@ const VERIFY = "http://localhost:8787/api/auth/magic-link/verify?token=abcDEF&ca
 const read = (url: string) => readSignInLink((name) => new URL(url).searchParams.get(name));
 
 describe("the link in a sign-in email", () => {
-  it("opens our page, and the button asks Better Auth for the same thing", () => {
+  it("opens our page, and the button asks Better Auth for the same thing, by way of the code", () => {
     const link = signInLinkUrl(VERIFY);
     expect(new URL(link).pathname).toBe("/sign-in/confirm");
     const pressed = new Request("http://localhost:8787/api/sign-in-link", { method: "POST", body: new URLSearchParams({ a: "b" }), headers: { cookie: "x=1", "user-agent": "Test" } });
     const request = verifyRequest(pressed, read(link)!);
-    expect([request.method, request.url]).toEqual(["GET", VERIFY]);
+    expect([request.method, request.url]).toEqual(["GET", VERIFY.replace("callbackURL=%2Fdirectory", "callbackURL=%2Fsign-in%2Fcode%3Fnext%3D%252Fdirectory")]);
     expect(Object.fromEntries(request.headers)).toEqual({ cookie: "x=1", "user-agent": "Test" });
   });
 

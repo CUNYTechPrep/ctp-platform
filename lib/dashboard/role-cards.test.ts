@@ -19,15 +19,15 @@ describe("the cards on a dashboard", () => {
   it("fills the one of a TA or an instructor from their sections of the newest cohort", () => {
     expect(titles(["STAFF", "INSTRUCTOR"], viewer(["INSTRUCTOR", "Friday"]))).toEqual(["Staff", "Instructor"]);
     const [, ta] = roleCards(["ALUMNI", "TA"], viewer(["TA", "Friday"], ["TA", "Tuesday"], ["FELLOW", "Monday", "before"]));
-    expect(ta).toMatchObject({ title: "TA", about: "The fellows in Friday and Tuesday. You can read the work of the other sections too.", links: [{ href: "/homework/review" }, { href: "/teaching/attendance" }, { href: "/platform" }] });
+    expect(ta).toMatchObject({ title: "TA", about: "The fellows in Friday and Tuesday. You can read the work of the other sections too.", links: [{ href: "/homework/review" }, { href: "/teaching/attendance" }, { href: "/teaching/projects" }, { href: "/platform" }] });
     expect(roleCards(["TA"], viewer(["FELLOW", "Friday"], ["TA", "Tuesday", "before"]))[0]!.links).toEqual([{ href: "/docs", text: "Help pages" }]);
   });
 
-  it("links an instructor of the semester that's running to badges and teams, and whoever teaches to attendance", () => {
+  it("links an instructor of the semester that's running to badges and teams, and whoever teaches to attendance and project pitches", () => {
     const hrefs = (...input: Parameters<typeof roleCards>) => roleCards(...input).flatMap(({ links }) => links.map(({ href }) => href)).filter((href) => href.startsWith("/teaching"));
-    expect(hrefs(["INSTRUCTOR"], viewer(["INSTRUCTOR", "Friday"]), [], true)).toEqual(["/teaching/attendance", "/teaching/badges", "/teaching/teams"]);
-    expect(hrefs(["INSTRUCTOR"], viewer(["INSTRUCTOR", "Friday"]))).toEqual(["/teaching/attendance"]);
-    expect(hrefs(["TA"], viewer(["TA", "Friday"]), [], true)).toEqual(["/teaching/attendance"]);
+    expect(hrefs(["INSTRUCTOR"], viewer(["INSTRUCTOR", "Friday"]), [], true)).toEqual(["/teaching/attendance", "/teaching/projects", "/teaching/badges", "/teaching/teams"]);
+    expect(hrefs(["INSTRUCTOR"], viewer(["INSTRUCTOR", "Friday"]))).toEqual(["/teaching/attendance", "/teaching/projects"]);
+    expect(hrefs(["TA"], viewer(["TA", "Friday"]), [], true)).toEqual(["/teaching/attendance", "/teaching/projects"]);
     expect(hrefs(["FELLOW"], viewer(["FELLOW", "Friday"]), [], true)).toEqual([]);
   });
 

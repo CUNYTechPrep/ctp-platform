@@ -5,10 +5,10 @@
 import { limitAmount } from "./limit-names";
 
 /** What an account can be the one for. A key with an account of its own uses that one for all three. */
-export const USE_NAMES = { claude_code: "Claude Code", claude: "Fellows' app keys", batch: "Batches" } as const;
+export const USE_NAMES = { claude_code: "Coding", claude: "Fellows' app keys", batch: "Batches" } as const;
 export type Use = keyof typeof USE_NAMES;
 /** In the middle of a sentence. */
-export const useInText = (use: Use) => (use === "claude_code" ? USE_NAMES[use] : USE_NAMES[use].toLowerCase());
+export const useInText = (use: Use) => USE_NAMES[use].toLowerCase();
 export const USE_ORDER = Object.keys(USE_NAMES) as Use[];
 
 export type Unit = "usd" | "credits";

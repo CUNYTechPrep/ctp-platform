@@ -10,7 +10,8 @@ import { canStillChange, isQuizOver, openTo } from "./fellow";
 import { lockFellow } from "./hints";
 import { pullProblem } from "./pull-link";
 import { toQuestions } from "./questions";
-import { dueOf } from "./weeks";
+import { datesIn, dueOf } from "./weeks";
+import { whatCountsFor } from "./without-project";
 import { byLanguage, isUntouched, toWork, workSelect } from "./work";
 
 export type TurnInResult = { ok: true; updatedAt: Date; late: boolean } | { ok: false; reason: "not-theirs" | "missing" | "stale" | "closed" | "empty" | "past-due" } | { ok: false; reason: "unfinished"; message: string };
@@ -31,7 +32,8 @@ export async function turnIn(db: Db, { place, userId, itemId, expectedUpdatedAt,
       diagrams: true,
       week: true,
       quiz: true,
-      closings: { where: { sectionId: place.sectionId }, select: { closedAt: true } },
+      interviewPrep: true,
+      ...datesIn(place.sectionId),
       submissions: {
         where: { userId },
         select: { id: true, status: true, updatedAt: true, saveId: true, ...workSelect, version: { select: { questions: true, starters: { select: { language: true, code: true } } } } },
@@ -52,7 +54,7 @@ export async function turnIn(db: Db, { place, userId, itemId, expectedUpdatedAt,
   if (unfinished) return { ok: false, reason: "unfinished", message: unfinished };
 
   const classes = await db.classSession.findMany({ where: { sectionId: place.sectionId }, select: { week: true, startsAt: true } });
-  const due = dueOf(item, classes);
+  const { due } = await whatCountsFor(db, place, userId, { ...item, due: dueOf(item, classes) });
   const late = due !== null && now >= due;
   if (submission?.status === "SUBMITTED") return canStillChange("SUBMITTED", due, now) ? { ok: true, updatedAt: submission.updatedAt, late: false } : { ok: false, reason: "closed" };
 

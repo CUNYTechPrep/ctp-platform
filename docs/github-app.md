@@ -123,7 +123,9 @@ A team installs it before it plans its first week, because the app hears only wh
 changing a label on each is enough. If something seems missing, the app's **Advanced** page on GitHub lists what it sent, with a button to
 send it again.
 
-## Ideas for the Partners and GitHub team
+## What could come next
+
+Partner pages and this app are part of Core. No fellow team owns them.
 
 - Security for teams that share a repo, once we know which folders are whose
 - Whether Dependabot is on

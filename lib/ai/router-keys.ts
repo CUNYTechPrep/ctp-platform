@@ -11,14 +11,14 @@ import { hasRole, rolesOf } from "../roles";
 import { fellowPlaces, mayHandleKeys } from "../admin/scope";
 import { can, keysFor, TRACKS, type Who } from "../permissions";
 import { isShared, type CodeUse } from "./code-use";
-import { KEY_ENVIRONMENTS, type KeyEnvironment, type KeyHolder } from "./key-owner";
+import { KEY_ENVIRONMENTS, TEAM_WITHOUT_PROJECT, type KeyEnvironment, type KeyHolder } from "./key-owner";
 import { isBrought, ownedAccountOf, recordBackendIn, recordNewHolder, withoutBrought } from "./backend-keys";
 import { isChanging } from "./model-claim";
 import { MODELS, mayUse, type ModelName } from "./models";
 import { PLATFORM_KEY, platformKeyOf } from "./platform-key";
 import { writeAudits } from "../admin/write-audit";
 
-/** CODE is for Claude Code and nothing else. MODELS is for the router's other models. */
+/** CODE is for coding with an agent and nothing else. MODELS is for the router's other models. */
 export const KEY_KINDS = ["CODE", "MODELS"] as const;
 export type KeyKind = (typeof KEY_KINDS)[number];
 
@@ -79,10 +79,10 @@ async function listTeams(db: Db, who: Who | null): Promise<KeyHolder[]> {
   const rows = await db.team.findMany({
     where: { OR: [{ keys: { some: {} } }, { track: { in: mine } }] },
     orderBy: [{ cohort: { startsOn: { sort: "desc", nulls: "last" } } }, { cohort: { createdAt: "desc" } }, { semester: { term: "desc" } }, { name: "asc" }, { id: "asc" }],
-    select: { id: true, name: true, track: true, semester: { select: SEMESTER_NAME }, modelGrant: { select: { models: true } }, keys: { orderBy: { createdAt: "asc" }, select: { routerId: true, environment: true, name: true } } },
+    select: { id: true, name: true, track: true, noProject: true, semester: { select: SEMESTER_NAME }, modelGrant: { select: { models: true } }, keys: { orderBy: { createdAt: "asc" }, select: { routerId: true, environment: true, name: true } } },
   });
-  return rows.flatMap(({ id, name, track, semester, modelGrant, keys }): KeyHolder[] =>
-    isStillThere(semester) ? [{ id, name, handle: semesterName(semester), as: "Team", mine: mine.includes(track), ...(mine.includes(track) ? { may: mayUse({ saved: modelGrant?.models ?? null, team: true }) } : {}), keys: keys.map(({ routerId }) => routerId), environments: Object.fromEntries(keys.flatMap(({ routerId, environment }) => (environment ? [[routerId, environment]] : []))), ...named(keys) }] : [],
+  return rows.flatMap(({ id, name, track, noProject, semester, modelGrant, keys }): KeyHolder[] =>
+    isStillThere(semester) ? [{ id, name, handle: semesterName(semester), as: "Team", mine: mine.includes(track), ...(noProject ? { noProject } : {}), ...(mine.includes(track) ? { may: mayUse({ saved: modelGrant?.models ?? null, team: true }) } : {}), keys: keys.map(({ routerId }) => routerId), environments: Object.fromEntries(keys.flatMap(({ routerId, environment }) => (environment ? [[routerId, environment]] : []))), ...named(keys) }] : [],
   );
 }
 
@@ -96,9 +96,11 @@ export async function refusalFor(db: Pick<Db, "user">, userId: string, now = new
   return { ok: false, status: 409, message: "Only fellows, TAs, instructors and staff can have a key." };
 }
 
-export const ONLY_MODELS = { ok: false, status: 409, message: "Only a key for the models can be a team's. A key for Claude Code is for one person." } as const;
+export const ONLY_MODELS = { ok: false, status: 409, message: "Only a key for the models can be a team's. A key for coding is for one person." } as const;
 const MODELS_CHANGING = { ok: false, status: 409, message: "Someone is changing which models they may use right now. Try again in a minute." } as const;
 export const NO_TEAM = { ok: false, status: 404, message: "There's no such team." } as const;
+/** The keys it has stay, and still work. */
+export const NO_PROJECT = { ok: false, status: 409, message: TEAM_WITHOUT_PROJECT } as const;
 
 const SHARING_NOT_SAID = "The classroom router didn't say if this key shares its limits with others, so it stays where it is. Try again in a minute.";
 /** Why a key can't leave whoever has it: it shares its limits with their other keys, and would go on spending those. `readUse` has to ask the router now. */
@@ -123,7 +125,7 @@ export async function linkKey(db: Db, { actorId, routerId, kind, userId, team: a
     const before = await tx.routerKey.findUnique({ where: { routerId }, select: { id: true, userId: true, kind: true, environment: true, team: { select: { id: true, name: true } } } });
     const not = own ? await own.refusal(tx) : null;
     if (not) return not;
-    const team = asked && (await tx.team.findUnique({ where: { id: asked.id }, select: { id: true, name: true } }));
+    const team = asked && (await tx.team.findUnique({ where: { id: asked.id }, select: { id: true, name: true, noProject: true } }));
     if (asked && !team) return NO_TEAM;
     if (team && (before?.kind ?? kind) !== "MODELS") return ONLY_MODELS;
     const environment = asked?.environment ?? null;
@@ -134,6 +136,7 @@ export async function linkKey(db: Db, { actorId, routerId, kind, userId, team: a
       }
       return { ok: true };
     }
+    if (team?.noProject) return NO_PROJECT;
     const taken = userId !== null || team !== null;
     // A model is being taken off this key, or off the keys it would join. A new key is one that nobody had, and that change sees it.
     if (before && (await isChanging(tx, [before.team ? { teamId: before.team.id } : { userId: before.userId! }, ...(team ? [{ teamId: team.id }] : userId ? [{ userId }] : [])]))) return MODELS_CHANGING;

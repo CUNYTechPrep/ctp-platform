@@ -86,13 +86,21 @@ async function close(tx: Tx, { actorId, userId, off, now, note }: { actorId: str
   const theirGitHub = forGitHubAccount({ githubLogin, githubIds: await gitHubIdsOf(tx, userId) });
   await tx.user.update({ where: { id: userId }, data: { status: "CLOSED", image: null } });
   await tx.session.deleteMany({ where: { userId } });
+  // The secret of their authenticator app, and with it their backup codes.
+  await tx.authenticator.deleteMany({ where: { userId } });
   // The row stays, so the same GitHub account still leads to this closed one, whatever its email or login is by then.
   await tx.account.updateMany({ where: { userId }, data: { accessToken: null, refreshToken: null, idToken: null, password: null } });
   // Sign-in links that were sent and not used. Their value is JSON with the address in it (lib/auth/verification.ts).
   await tx.$executeRaw`DELETE FROM verifications WHERE strpos(lower(value), ${`"email":${JSON.stringify(email)}`}) > 0`;
   await tx.profile.deleteMany({ where: { userId } });
   await tx.badge.deleteMany({ where: { userId } });
+  // Votes for a project were for putting teams together. Their pitch is homework, and that stays.
+  await tx.projectVote.deleteMany({ where: { userId } });
   await tx.promotionNote.deleteMany({ where: { userId } });
+  await tx.attendanceMark.deleteMany({ where: { userId } });
+  await tx.attendanceException.deleteMany({ where: { userId } });
+  // That they asked, and what came of it, stays with their homework. Why they asked doesn't.
+  await tx.excuseRequest.updateMany({ where: { userId }, data: { reason: "" } });
   await tx.standupNote.deleteMany({ where: { userId } });
   // What they wrote down about a teammate stays, without who wrote it.
   await tx.standupNote.updateMany({ where: { writtenById: userId }, data: { writtenById: null } });

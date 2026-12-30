@@ -11,7 +11,7 @@ export const MODELS = LIMIT_ORDER.filter((name): name is ModelName => name !== "
 export const isModel = (name: string): name is ModelName => (MODELS as string[]).includes(name);
 
 export const MODEL_ABOUT: Record<ModelName, string> = {
-  code: "For writing code on your own computer.",
+  code: "For an agent that writes code on your own computer, like OpenCode. It doesn't work in Claude Code yet.",
   generate: "Writes answers, stories or data from a prompt.",
   vision: "Answers questions about a picture.",
   summarize: "Makes a long text short.",
@@ -25,7 +25,7 @@ export const MODEL_ABOUT: Record<ModelName, string> = {
 
 /** What everyone who can have a key may use until staff change it. The rest is given to whoever needs it. */
 const STANDARD: readonly ModelName[] = ["code", "generate", "summarize"];
-/** A team's key is for its project's site, and Claude Code is for one person. */
+/** A team's key is for its project's site, and a coding key is for one person. */
 export const TEAM_MODELS = MODELS.filter((name) => name !== "code");
 
 type Holder = { /** What staff saved. Null when they never changed it. */ saved: readonly string[] | null; team: boolean; /** Staff hand these out, so they start with all of them. */ staff?: boolean };
@@ -36,12 +36,12 @@ export function mayUse({ saved, team, staff = false }: Holder): ModelName[] {
 
 /** What a new key is for: at least one, and each of them once. */
 export const keyModelsSchema = z.array(z.enum(MODELS as [ModelName, ...ModelName[]])).min(1).max(MODELS.length).transform((list) => MODELS.filter((name) => list.includes(name)));
-/** Claude Code has a budget and a table of its own, so a key that works for it counts as one of those. */
+/** Coding has a budget and a table of its own, so a key that works for it counts as one of those. */
 export const kindOf = (models: readonly string[]) => (models.includes("code") ? "CODE" : "MODELS");
 export const isMix = (models: readonly string[]) => models.includes("code") && models.length > 1;
 
 const LIST = new Intl.ListFormat("en");
-/** "Claude Code, Text, and Speech". One of a partner's backend has the name it has there, like acme/haiku. */
+/** "Coding, Text, and Speech". One of a partner's backend has the name it has there, like acme/haiku. */
 export const modelsInWords = (models: readonly string[]) => LIST.format([...MODELS.filter((name) => models.includes(name)).map((name) => LIMIT_NAMES[name]), ...models.filter(isBroughtModel)]);
 /** What a key works for beyond what its owner may use. */
 export const beyond = (can: readonly string[] | undefined, may: readonly string[]) => MODELS.filter((name) => can?.includes(name) && !may.includes(name));

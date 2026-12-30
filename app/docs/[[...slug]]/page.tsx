@@ -5,9 +5,11 @@ import { notFound } from "next/navigation";
 import { PageHeader } from "@/components/ctp/page-header";
 import { DocsNav } from "@/components/docs/docs-nav";
 import { DocsSearch } from "@/components/docs/docs-search";
+import { DocsSwitch } from "@/components/docs/docs-switch";
 import { docsComponents } from "@/components/docs/docs-text";
 import { requireUser } from "@/lib/auth/session";
 import { loadMenu } from "@/lib/docs/load-menu";
+import { loadDocSets } from "@/lib/docs/sets";
 import { source } from "@/lib/docs/source";
 
 export const dynamic = "force-dynamic";
@@ -26,10 +28,12 @@ export default async function DocsPage({ params }: Props) {
   await requireUser(["/docs", ...(slug ?? [])].join("/"));
   const page = source.getPage(slug);
   if (!page) notFound();
-  const [{ body: Body, toc }, menu] = await Promise.all([page.data.load(), loadMenu()]);
+  const [{ body: Body, toc }, menu, sets] = await Promise.all([page.data.load(), loadMenu(), loadDocSets()]);
   const groups = menu ?? [];
   const isStart = page.url === "/docs";
   return (
+    <>
+    <DocsSwitch sets={sets} current="platform" />
     <div className="grid gap-6 lg:grid-cols-[14rem_minmax(0,1fr)] lg:gap-10">
       <div className="grid content-start gap-5 lg:sticky lg:top-24 lg:max-h-[calc(100dvh-7rem)] lg:self-start lg:overflow-y-auto lg:p-1">
         <DocsSearch />
@@ -76,5 +80,6 @@ export default async function DocsPage({ params }: Props) {
           })}
       </article>
     </div>
+    </>
   );
 }

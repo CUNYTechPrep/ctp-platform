@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { toast } from "@/components/ui/sonner";
 import { saysWhy } from "@/lib/admin/audit-note";
 import { withoutTrack, withTrack } from "@/lib/admin/staff-access";
 import type { StaffPerson } from "@/lib/admin/staff-service";
@@ -27,6 +28,7 @@ export function AddTrackStaff({ track, people }: { track: TrackName; people: Sta
 
   async function add() {
     if (!person) return;
+    toast.clearError();
     setBusy(true);
     const done = await saveStaffAccess({ userId: person.id, from: accessOf(person), to: withTrack(person, track), note: why }, `${person.name} is ${TRACK_LABELS[track].toLowerCase()} staff now`);
     setBusy(false);
@@ -69,6 +71,7 @@ export function RemoveTrackStaff({ track, person, isSelf }: { track: TrackName; 
   const name = TRACK_LABELS[track].toLowerCase();
 
   async function remove() {
+    toast.clearError();
     setBusy(true);
     const done = await saveStaffAccess({ userId: person.id, from: accessOf(person), to: withoutTrack(person, track), note: why }, `${person.name} isn't ${name} staff anymore`);
     setBusy(false);

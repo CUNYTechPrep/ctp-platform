@@ -95,6 +95,48 @@ export const LinesUp: Story = {
   },
 };
 
+/** A table goes with its arrows, and Undo brings all of it back. What they moved since stays there. */
+export const PuttingBack: Story = {
+  tags: ["!design-system"],
+  args: { initial: cards },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const box = (id: string) => canvasElement.querySelector<HTMLElement>(`.react-flow__node[data-id="${id}"]`)!;
+    const list = canvas.getByRole("list", { name: "Everything in the diagram" });
+    await waitFor(() => expect(box("people")).toBeVisible());
+    await userEvent.click(canvas.getByRole("button", { name: "Remove pets" }));
+    await waitFor(() => expect(latest()).toMatchObject({ nodes: [{ id: "people" }], edges: [] }));
+    await expect(list).toHaveFocus();
+    const undo = () => canvas.getByRole("button", { name: "Undo" });
+    await expect(undo().closest("[role=status]")).toHaveTextContent("Removed pets.");
+    // It's in sight at the top of the editor too, with the forms and the list below the screen.
+    canvasElement.style.paddingBottom = "100vh";
+    window.scrollTo(0, 0);
+    await expect(list.getBoundingClientRect().bottom).toBeGreaterThan(window.innerHeight);
+    await expect(undo().getBoundingClientRect().bottom).toBeLessThanOrEqual(window.innerHeight);
+    canvasElement.style.paddingBottom = "";
+    box("people").focus();
+    await userEvent.keyboard("{Enter}{ArrowRight}");
+    await waitFor(() => expect(latest().nodes[0]!.position.x).toBe(20));
+    // A form that's open stays open, with what's typed in it.
+    await userEvent.click(canvas.getByRole("button", { name: "Change people" }));
+    await userEvent.type(canvas.getByRole("textbox", { name: "Primary key (optional)" }), "id");
+    await userEvent.click(undo());
+    await waitFor(() => expect(latest()).toEqual({ ...cards, nodes: [{ ...cards.nodes[0], position: { x: 20, y: 0 } }, cards.nodes[1]] }));
+    await expect(canvas.getByRole("textbox", { name: "Primary key (optional)" })).toHaveValue("id");
+    await expect(canvas.queryByRole("button", { name: "Undo" })).toBeNull();
+
+    // The same after the Delete key.
+    await waitFor(() => expect(box("pets")).toBeVisible());
+    await userEvent.click(canvas.getByRole("button", { name: "Cancel" }));
+    box("pets").focus();
+    await userEvent.keyboard("{Enter}{Delete}");
+    await waitFor(() => expect(latest().nodes).toHaveLength(1));
+    await userEvent.click(await canvas.findByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(latest()).toMatchObject({ nodes: [{ id: "people" }, { id: "pets" }], edges: cards.edges }));
+  },
+};
+
 /** Everything here works with the forms alone, so nobody needs a mouse. */
 export const DrawingTables: Story = {
   parameters: { about: "An empty drawing. Type a name under Palette and press Add." },

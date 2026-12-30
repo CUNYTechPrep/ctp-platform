@@ -5,6 +5,7 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 
 import { ClearChat } from "@/components/homework/clear-chat";
 import { DiagramView } from "@/components/homework/diagram-view";
+import { enterSends } from "@/components/homework/enter-sends";
 import { saveText } from "@/components/homework/save-text";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -129,8 +130,7 @@ export function DescribeDrawing({ title, type = "tables", diagram, kept, onAsk, 
   }
 
   function onKeyDown(event: KeyboardEvent) {
-    // While an accent or a character is being put together, Enter belongs to that.
-    if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
+    if (!enterSends(event)) return;
     event.preventDefault();
     void send();
   }

@@ -45,10 +45,11 @@ export function roleCards(roles: readonly Role[], viewer: HomeworkViewer, flagge
   const review = { href: "/homework/review", text: "Who turned in what" };
   const waits = [unconfirmed.length === 1 ? `Week ${unconfirmed[0]} isn't confirmed` : unconfirmed.length > 1 && `${unconfirmed.length} classes aren't confirmed`, asked > 0 && `${asked} asked to be excused`].filter(Boolean);
   const attendance = { href: "/teaching/attendance", text: waits.length > 0 ? `Attendance (${waits.join(", ")})` : "Attendance" };
+  const projects = { href: "/teaching/projects", text: "Project pitches" };
   const cardOf = (role: Role): Omit<RoleCard, "key" | "title"> => {
     if (role === "FELLOW" && viewer.droppedOut) return DROPPED;
-    if (role === "INSTRUCTOR" && teaches) return { about: "Every section of your track.", links: [review, attendance, ...toShare, { href: "/admin/homework", text: "Publish homework" }, ...(manages ? [{ href: "/teaching/badges", text: "Badges" }, { href: "/teaching/teams", text: "Teams" }] : []), PLATFORM] };
-    if (role === "TA" && assists.length > 0) return { about: `The fellows in ${assists.map(({ sectionName }) => sectionName).join(" and ")}. You can read the work of the other sections too.`, links: [review, ...(teaches ? [] : [attendance, ...toShare, PLATFORM])] };
+    if (role === "INSTRUCTOR" && teaches) return { about: "Every section of your track.", links: [review, attendance, projects, ...toShare, { href: "/admin/homework", text: "Publish homework" }, ...(manages ? [{ href: "/teaching/badges", text: "Badges" }, { href: "/teaching/teams", text: "Teams" }] : []), PLATFORM] };
+    if (role === "TA" && assists.length > 0) return { about: `The fellows in ${assists.map(({ sectionName }) => sectionName).join(" and ")}. You can read the work of the other sections too.`, links: [review, ...(teaches ? [] : [attendance, projects, ...toShare, PLATFORM])] };
     return CARDS[role];
   };
   return roles.map((role) => ({ key: role, title: ROLE_LABELS[role], ...cardOf(role) }));
