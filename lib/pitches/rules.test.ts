@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { asksForProject, creditNeedsProject, creditOrder, datesInWords, datesOf, fromColumns, isOpen, MAX, pitchSchema, ranked, startWith, toColumns, voteProblem, voteSchema, type Picked } from "./rules";
+import { asksForProject, creditNeedsProject, creditOrder, datesInWords, datesOf, fromColumns, isOpen, MAX, pickIsGone, pitchSchema, ranked, startWith, toColumns, voteProblem, voteSchema, type Picked } from "./rules";
 
 const pitch = { title: " Lost umbrellas ", problem: "They get lost.", audience: "Commuters", canDo: ["Report one", "Find one", "Give one away"], solo: false, lookingFor: "Two people" };
 const problems = (input: object) => (pitchSchema.safeParse(input).error?.issues ?? []).map(({ path, message }) => `${path.join(".")}: ${message}`);
@@ -21,6 +21,18 @@ describe("a pitch", () => {
     expect(cut.length).toBeLessThanOrEqual(MAX.problem);
     expect(cut.endsWith("word")).toBe(true);
     expect(startWith("x".repeat(3000)).length).toBeGreaterThanOrEqual(MAX.problem / 2);
+  });
+});
+
+describe("a pick that's gone", () => {
+  it("is one they have to replace", () => {
+    const list: Picked[] = ["choice:b", "choice:c", "prep"];
+    expect(pickIsGone({ first: "choice:b", second: "prep" }, list, false)).toBe(false);
+    expect(pickIsGone({ first: "pitch:a", second: "prep" }, list, false)).toBe(true);
+    expect(pickIsGone({ first: "choice:b", second: "pitch:a" }, list, false)).toBe(true);
+    expect(pickIsGone({ first: "choice:b", second: "pitch:a" }, list, true)).toBe(false);
+    // They only have to add one, which is something else.
+    expect(pickIsGone({ first: "choice:b", second: null }, list, false)).toBe(false);
   });
 });
 

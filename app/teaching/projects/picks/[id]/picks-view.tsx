@@ -3,7 +3,8 @@
 import { ArrowLeft, TriangleAlert } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useId, useState } from "react";
+import { useEffect, useId, useState, type MouseEvent } from "react";
+import { flushSync } from "react-dom";
 
 import { PageHeader } from "@/components/ctp/page-header";
 import { WhoSeesIt } from "@/components/ctp/who-sees-it";
@@ -13,7 +14,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatClassTime } from "@/lib/homework/weeks";
 import { CREDIT, PREP, WORK, type Off, type PersonsPicks, type PicksPage, type PickToRead } from "@/lib/pitches/rules";
-import { NO_PROJECT_HAS, UNASSIGNED, type TeamInput } from "@/lib/teams/teams";
+import { NO_PROJECT_HAS, UNASSIGNED, USUAL_SIZE, type TeamInput } from "@/lib/teams/teams";
+import { cn } from "@/lib/utils";
 
 const WHY: Record<Off, string> = { withdrawn: "withdrawn", hidden: "hidden", away: "not in this section now", gone: "their account is gone" };
 const LINK = "font-medium text-link underline underline-offset-4";
@@ -28,18 +30,65 @@ function PickName({ pick }: { pick: PickToRead }) {
   );
 }
 
+const FILTERS = { all: "Everyone", none: "No team yet", credit: "Needs class credit", nothing: "No pitch or vote" } as const;
+type Filter = keyof typeof FILTERS;
+const FITS: Record<Filter, (person: PersonsPicks) => boolean> = {
+  all: () => true,
+  none: ({ teams }) => teams.length === 0,
+  credit: ({ vote }) => vote?.credit === "YES",
+  nothing: ({ pitched, vote }) => !pitched && !vote,
+};
+
+const cardId = (userId: string) => `person-${userId}`;
+const teamSelect = (userId: string) => `team-of-${userId}`;
+
+/** "Night Owls, 4 of 5". A team without a project can be any size. */
+const teamInWords = ({ name, members, noProject }: PicksPage["teams"][number]) => `${name}, ${noProject ? (members === 1 ? "1 person" : `${members} people`) : `${members} of ${USUAL_SIZE}`}`;
+
+/** Names that go to the person's card further down. */
+function Names({ people, onGo }: { people: PersonsPicks[]; onGo: (event: MouseEvent, userId: string) => void }) {
+  return people.map(({ userId, name }, index) => (
+    <span key={userId}>
+      {index > 0 && ", "}
+      <a href={`#${cardId(userId)}`} className="text-link underline underline-offset-4" onClick={(event) => onGo(event, userId)}>
+        {name}
+      </a>
+    </span>
+  ));
+}
+
 /** What everyone in a section picked, and a way to put them on a team. */
 export function PicksView({ page }: { page: PicksPage }) {
   const { section, item, votesUntil, votesOpen, people, totals, teams, unassigned, place, teamsHref, listHref } = page;
+  /** Who's in the list. Someone they put on a team stays until they pick a filter again, with the answer and Undo. */
+  const [picked, setPicked] = useState<{ filter: Filter; ids: Set<string> } | null>(null);
+  const shown = picked ? people.filter(({ userId }) => picked.ids.has(userId)) : people;
+  const choose = (filter: Filter) => setPicked(filter === "all" ? null : { filter, ids: new Set(people.filter(FITS[filter]).map(({ userId }) => userId)) });
+  function goTo(event: MouseEvent, userId: string) {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    if (picked && !picked.ids.has(userId)) flushSync(() => setPicked(null));
+    const card = document.getElementById(cardId(userId));
+    card?.scrollIntoView({ block: "start" });
+    card?.focus({ preventScroll: true });
+  }
+  /** On to the next card without a team, from the top again after the last one. */
+  function goOn(after: string) {
+    const order = groups.flatMap((group) => group.people);
+    const at = order.findIndex(({ userId }) => userId === after);
+    const next = [...order.slice(at + 1), ...order.slice(0, at)].find(({ teams: on }) => on.length === 0);
+    if (next) document.getElementById(teamSelect(next.userId))?.focus();
+  }
   // Whoever wants it most. A second choice is with the others, because they want a project first.
   const wantsPrep = ({ picks }: PersonsPicks) => picks[0]?.key === PREP.key;
   const groups = [
-    { id: "people", title: "A project first, or no pick yet", people: people.filter((person) => !wantsPrep(person)) },
-    { id: "prep", title: PREP.title, people: people.filter(wantsPrep) },
+    { id: "people", title: "A project first, or no pick yet", people: shown.filter((person) => !wantsPrep(person)) },
+    { id: "prep", title: PREP.title, people: shown.filter(wantsPrep) },
   ];
-  if (groups[1]!.people.length === 0) groups[0]!.title = `Everyone in ${section.name}`;
-  const flagged = people.filter((person) => person.creditNeedsProject).map(({ name }) => name);
-  const none = people.filter(({ pitched, vote }) => !pitched && !vote).length;
+  if (!people.some(wantsPrep)) groups[0]!.title = `Everyone in ${section.name}`;
+  const flagged = people.filter((person) => person.creditNeedsProject);
+  const none = people.filter(FITS.nothing);
+  const placed = people.filter(({ teams: on }) => on.length > 0).length;
   return (
     <div>
       <Link href={listHref ?? teamsHref} className="mb-3 flex w-fit items-center gap-1 text-sm font-medium text-link hover:underline hover:underline-offset-4">
@@ -65,6 +114,16 @@ export function PicksView({ page }: { page: PicksPage }) {
                 <TableRow key={pick.key}>
                   <TableCell>
                     <PickName pick={pick} />
+                    {(["First", "Second"] as const).map((rank, index) => {
+                      const who = people.filter(({ picks }) => picks[index]?.key === pick.key);
+                      return (
+                        who.length > 0 && (
+                          <p key={rank} className="text-sm">
+                            {rank}: <Names people={who} onGo={goTo} />
+                          </p>
+                        )
+                      );
+                    })}
                   </TableCell>
                   <TableCell className="text-right tabular-nums">{pick.first}</TableCell>
                   <TableCell className="text-right tabular-nums">{pick.second}</TableCell>
@@ -90,16 +149,38 @@ export function PicksView({ page }: { page: PicksPage }) {
           ) : (
             <AddUnassigned sectionId={section.id} place={place} />
           )}
-          {none > 0 && <p className="text-sm text-muted-foreground">{none === 1 ? "One fellow has" : `${none} fellows have`} no pitch and no vote yet.</p>}
+          {none.length > 0 && (
+            <p className="text-sm">
+              {none.length === 1 ? "One fellow has" : `${none.length} fellows have`} no pitch and no vote yet: <Names people={none} onGo={goTo} />.
+            </p>
+          )}
           {flagged.length > 0 && (
             <p className="flex items-start gap-2 rounded-lg border border-border bg-muted px-4 py-3 text-sm">
               <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
               <span>
-                Talk to {flagged.join(", ")}. They need class credit, which needs a project, and they picked interview prep.
+                Talk to <Names people={flagged} onGo={goTo} />. They need class credit, which needs a project, and they picked interview prep.
               </span>
             </p>
           )}
           {people.length === 0 && <p className="text-sm text-muted-foreground">Nobody is in this section yet.</p>}
+          {people.length > 0 && (
+            <>
+              <p className="font-medium">
+                {placed} of {people.length} {people.length === 1 ? "has" : "have"} a team.
+              </p>
+              <div role="group" aria-label="Who to show" className="flex flex-wrap gap-1.5 text-sm">
+                {(Object.keys(FILTERS) as Filter[]).map((filter) => {
+                  const current = (picked?.filter ?? "all") === filter;
+                  return (
+                    <button key={filter} type="button" aria-pressed={current} onClick={() => choose(filter)} className={cn("rounded-full border px-3 py-1 font-medium", current ? "border-primary bg-primary text-primary-foreground" : "border-border hover:bg-muted")}>
+                      {FILTERS[filter]} ({people.filter(FITS[filter]).length})
+                    </button>
+                  );
+                })}
+              </div>
+              {shown.length === 0 && <p className="text-sm text-muted-foreground">Nobody here.</p>}
+            </>
+          )}
         </section>
         {groups.map(
           (group) =>
@@ -111,7 +192,7 @@ export function PicksView({ page }: { page: PicksPage }) {
                 {group.id === "prep" && <p>Interview prep is their first choice.</p>}
                 <ul className="grid gap-4">
                   {group.people.map((person) => (
-                    <PersonCard key={person.userId} person={person} teams={teams} />
+                    <PersonCard key={person.userId} person={person} teams={teams} onAdded={() => goOn(person.userId)} />
                   ))}
                 </ul>
               </section>
@@ -122,10 +203,10 @@ export function PicksView({ page }: { page: PicksPage }) {
   );
 }
 
-function PersonCard({ person: { userId, name, picks, pitched, vote, creditNeedsProject, teams: on }, teams }: { person: PersonsPicks; teams: PicksPage["teams"] }) {
+function PersonCard({ person: { userId, name, picks, pitched, vote, creditNeedsProject, teams: on }, teams, onAdded }: { person: PersonsPicks; teams: PicksPage["teams"]; onAdded: () => void }) {
   const [first, second] = picks;
   return (
-    <li className="grid min-w-0 gap-4 rounded-lg border border-border bg-card p-4 md:grid-cols-[3fr_2fr]">
+    <li id={cardId(userId)} tabIndex={-1} aria-label={name} className="grid min-w-0 scroll-mt-20 gap-4 rounded-lg border border-border bg-card p-4 md:grid-cols-[3fr_2fr]">
       <div className="grid min-w-0 content-start gap-3">
         <h3 className="break-words font-medium">{name}</h3>
         {!pitched && !vote ? (
@@ -172,7 +253,7 @@ function PersonCard({ person: { userId, name, picks, pitched, vote, creditNeedsP
           </dl>
         )}
       </div>
-      <PutOnTeam userId={userId} name={name} on={on} teams={teams} />
+      <PutOnTeam userId={userId} name={name} on={on} teams={teams} onAdded={onAdded} />
     </li>
   );
 }
@@ -209,23 +290,49 @@ function AddUnassigned({ sectionId, place }: { sectionId: string; place: PicksPa
   );
 }
 
-function PutOnTeam({ userId, name, on, teams }: { userId: string; name: string; on: string[]; teams: PicksPage["teams"] }) {
-  const id = useId();
+/** Null when it's saved. */
+async function setMember(teamId: string, userId: string, member: boolean): Promise<string | null> {
+  const response = await fetch("/api/admin/teams/members", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ teamId, userId, member }) }).catch(() => null);
+  if (response?.ok) return null;
+  const body = (await response?.json().catch(() => null)) as { message?: string } | null | undefined;
+  return response ? (body?.message ?? "That wasn't saved. Try again in a moment.") : "The platform can't be reached right now. Reload the page before you go on.";
+}
+
+function PutOnTeam({ userId, name, on, teams, onAdded }: { userId: string; name: string; on: string[]; teams: PicksPage["teams"]; onAdded: () => void }) {
+  const id = teamSelect(userId);
+  const saidId = useId();
   const router = useRouter();
   const [picked, setPicked] = useState("");
   const [busy, setBusy] = useState(false);
-  const [said, setSaid] = useState<{ ok: boolean; text: string } | null>(null);
+  const [said, setSaid] = useState<{ ok: boolean; text: string; /** The team they were just put on. */ undo?: { id: string; name: string } } | null>(null);
+  /** The select can't take the focus while it's busy, and Undo goes away with a press. */
+  const [undone, setUndone] = useState(false);
+  useEffect(() => {
+    if (!undone || busy) return;
+    setUndone(false);
+    document.getElementById(id)?.focus();
+  }, [undone, busy, id]);
   const open = teams.filter((team) => !on.includes(team.name));
 
   async function add() {
     const team = open.find((one) => one.id === picked);
     if (!team) return setSaid({ ok: false, text: "Pick a team first." });
     setBusy(true);
-    const response = await fetch("/api/admin/teams/members", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ teamId: team.id, userId, member: true }) }).catch(() => null);
-    const body = (await response?.json().catch(() => null)) as { message?: string } | null | undefined;
+    const wrong = await setMember(team.id, userId, true);
     setBusy(false);
-    setSaid(response?.ok ? { ok: true, text: `${name} is on ${team.name}, and can see it now.` } : { ok: false, text: response ? (body?.message ?? "That wasn't saved. Try again in a moment.") : "The platform can't be reached right now. Reload the page before you go on." });
-    if (response?.ok) setPicked("");
+    setSaid(wrong ? { ok: false, text: wrong } : { ok: true, text: `${name} is on ${team.name}, and can see it now.`, undo: { id: team.id, name: team.name } });
+    if (!wrong) {
+      setPicked("");
+      onAdded();
+    }
+    router.refresh();
+  }
+  async function undo(team: { id: string; name: string }) {
+    setBusy(true);
+    const wrong = await setMember(team.id, userId, false);
+    setBusy(false);
+    setSaid(wrong ? { ok: false, text: wrong } : { ok: true, text: `${name} isn't on ${team.name} anymore.` });
+    setUndone(!wrong);
     router.refresh();
   }
   return (
@@ -240,26 +347,35 @@ function PutOnTeam({ userId, name, on, teams }: { userId: string; name: string; 
           </Label>
           <div className="flex min-w-0 gap-2">
             <Select value={picked} onValueChange={setPicked} disabled={busy}>
-              <SelectTrigger id={id} className="min-w-0 flex-1" aria-describedby={said ? `${id}-said` : undefined}>
+              <SelectTrigger id={id} className="min-w-0 flex-1" aria-describedby={said ? saidId : undefined}>
                 <SelectValue placeholder="Pick a team" />
               </SelectTrigger>
               <SelectContent>
                 {open.map((team) => (
-                  <SelectItem key={team.id} value={team.id}>{`${team.name} (${team.members} on it)`}</SelectItem>
+                  <SelectItem key={team.id} value={team.id}>
+                    {teamInWords(team)}
+                  </SelectItem>
                 ))}
               </SelectContent>
             </Select>
             <Button variant="outline" disabled={busy} onClick={() => void add()}>
-              {busy ? "Adding…" : "Add"}
+              {busy ? "Saving…" : "Add"}
               <span className="sr-only"> {name}</span>
             </Button>
           </div>
         </>
       )}
       {said && (
-        <p id={`${id}-said`} role={said.ok ? "status" : "alert"} className={said.ok ? "text-sm" : "text-sm text-destructive"}>
-          {said.text}
-        </p>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <p id={saidId} role={said.ok ? "status" : "alert"} className={said.ok ? "text-sm" : "text-sm text-destructive"}>
+            {said.text}
+          </p>
+          {said.undo && (
+            <Button variant="outline" size="sm" disabled={busy} onClick={() => void undo(said.undo!)}>
+              Undo<span className="sr-only"> for {name}</span>
+            </Button>
+          )}
+        </div>
       )}
     </div>
   );

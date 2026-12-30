@@ -2,15 +2,17 @@
 
 import { CircleCheck } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { AskFirst } from "@/components/ctp/ask-first";
 import { WhoSeesIt } from "@/components/ctp/who-sees-it";
 import { ExcuseBox } from "@/components/homework/excuse-box";
 import { Button } from "@/components/ui/button";
 import type { Excuse } from "@/lib/homework/excuse-state";
-import { formatClassTime } from "@/lib/homework/weeks";
-import { CREDIT, PREP, WORK, type Picked, type PitchInput, type PitchPage, type VoteInput } from "@/lib/pitches/rules";
+import { dropOldForms, formKeeper, formKey, pitchBoxes, readForm } from "@/lib/pitches/kept-form";
+import { CREDIT, pickIsGone, PREP, WORK, type Picked, type PitchInput, type PitchPage, type VoteInput } from "@/lib/pitches/rules";
+
+import { standing, withdrawn } from "@/lib/pitches/standing";
 
 import { PitchForm } from "./pitch-form";
 import { PitchList, PitchText } from "./pitch-text";
@@ -30,13 +32,23 @@ async function post(url: string, body: object): Promise<{ ok: boolean; page?: Pi
   return answer && (response.ok || answer.message) ? { ...answer, ok: response.ok } : null;
 }
 
-const until = ({ until: at, open }: PitchPage["votes"], what: string) => (at === null ? `${what} close when your next class starts. It has no date yet.` : `${what} ${open ? "close" : "closed"} ${formatClassTime(new Date(at))}.`);
-
 /** Right under what was saved, and always there, so a screen reader hears it change. */
 const Said = ({ children }: { children: string | null }) => (
   <p role="status" className={children ? "font-medium" : "sr-only"}>
     {children}
   </p>
+);
+
+const OwnPitch = ({ own }: { own: NonNullable<PitchPage["own"]> }) => (
+  <div className="grid gap-3 rounded-lg border border-border bg-card p-4">
+    <h3 className="wrap-anywhere font-medium">{own.title}</h3>
+    <details>
+      <summary className="w-fit cursor-pointer text-sm font-medium text-link">Read your pitch</summary>
+      <div className="mt-3">
+        <PitchText {...own} />
+      </div>
+    </details>
+  </div>
 );
 
 const Elsewhere = ({ what }: { what: "pitch" | "vote" }) => <p role="status" className="text-sm">You changed your {what} in another tab or on another device. Reload the page to see the newest.</p>;
@@ -58,16 +70,33 @@ export function PitchAndVote({ itemId, userId, first, excuse, looking = false }:
   const [page, setPage] = useState<Shown>(() => ({ ...first, has: hasOf(first), elsewhere: null }));
   /** Whether they could still write when they opened it. A newer `first` doesn't take the form away, with what they typed. */
   const [opened] = useState({ pitches: first.pitches.open, votes: first.votes.open });
-  /** A new form after a withdrawal. A save keeps the one they're in. */
-  const [round, setRound] = useState(0);
   const [said, setSaid] = useState<{ about: "pitch" | "vote"; text: string } | null>(null);
   const [notWithdrawn, setNotWithdrawn] = useState<string | null>(null);
-  const [writing, setWriting] = useState(first.own !== null || first.start !== null);
+  /** The form of the pitch is long, so it opens when they press for it. */
+  const [writing, setWriting] = useState(false);
+  const pitchPart = useRef<HTMLDivElement>(null);
+  const pitchKey = formKey(userId, itemId, "pitch");
+  useEffect(() => {
+    // They typed something before that isn't saved, so it's not something to go looking for.
+    if (first.pitches.open && !looking && readForm(formKeeper(pitchKey).read(), pitchBoxes, new Date())) setWriting(true);
+  }, [first, looking, pitchKey]);
+  function write() {
+    setWriting(true);
+    window.setTimeout(() => pitchPart.current?.querySelector("input")?.focus());
+  }
   /** How often each part was answered. The two forms can save at the same time, and then the last answer can know less than the page. */
   const answered = useRef({ pitch: 0, vote: 0 });
   const { pitches, votes, own, vote, others, lines, prepAbout, start, has, elsewhere } = page;
+  useEffect(() => {
+    try {
+      dropOldForms(localStorage, new Date(), { itemId, open: votes.open });
+    } catch {
+      // The browser doesn't let us look.
+    }
+  }, [itemId, votes.open]);
   const api = `/api/homework/items/${encodeURIComponent(itemId)}`;
   const options: Option[] = [...others.map(({ id, title, by }) => ({ key: `pitch:${id}` as const, name: `${title}, by ${by}` })), ...lines.map(({ id, title }) => ({ key: `choice:${id}` as const, name: title })), { key: PREP.key, name: PREP.title }];
+  const keys = options.map(({ key }) => key);
   const nameOf = (key: Picked | null) => options.find((option) => option.key === key)?.name ?? "Something that isn't on the list anymore";
 
   /** Null when it's saved. */
@@ -98,9 +127,14 @@ export function PitchAndVote({ itemId, userId, first, excuse, looking = false }:
   const savePitch = async (pitch: PitchInput) => (await send("pitch", { expected: own?.updatedAt ?? null, pitch }, "Your pitch is saved."))?.message ?? null;
   const saveVote = (input: VoteInput) => send("vote", { expected: vote?.updatedAt ?? null, vote: input }, "Your vote is saved.");
   async function withdraw(): Promise<boolean> {
-    const wrong = await send("pitch", { expected: own?.updatedAt, pitch: null }, vote ? "Your pitch is withdrawn. Your backup is your first choice now, so check your vote." : "Your pitch is withdrawn. This homework isn't turned in anymore.");
+    const wrong = await send("pitch", { expected: own?.updatedAt, pitch: null }, withdrawn(vote, keys));
     setNotWithdrawn(wrong?.message ?? null);
-    if (!wrong) setRound((before) => before + 1);
+    if (!wrong) {
+      const keeper = formKeeper(pitchKey);
+      keeper.read();
+      keeper.drop();
+      setWriting(false);
+    }
     return true;
   }
   async function askExcuse(reason: string | null): Promise<string | null> {
@@ -114,23 +148,22 @@ export function PitchAndVote({ itemId, userId, first, excuse, looking = false }:
     <div className="grid gap-10">
       <section aria-labelledby="dates" className="grid gap-3">
         <h2 id="dates" className="font-heading text-xl font-semibold">
-          {looking ? "The two dates" : "Pitch, vote, or both"}
+          Pitch, vote, or both
         </h2>
-        <ul className="grid list-disc gap-1 pl-5">
-          <li>{until(pitches, "Pitches")}</li>
-          <li>{until(votes, "Votes")}</li>
-        </ul>
-        <p>A first choice isn&apos;t promised. Your instructor puts the teams together.</p>
-        {!looking && turnedIn && (
-          <p className="flex items-start gap-2">
-            <CircleCheck className="mt-0.5 size-5 shrink-0 text-success" aria-hidden="true" />
-            <span>
-              {has.pitch && has.vote ? "You pitched and voted" : has.pitch ? "You pitched a project" : "You voted"}, so this is turned in.
-              {has.pitch && !has.vote && votes.open && " You can still vote for a backup, and say if you need class credit."}
-            </span>
+        {!looking && (
+          <p className="flex items-start gap-2 font-medium">
+            {turnedIn && <CircleCheck className="mt-0.5 size-5 shrink-0 text-success" aria-hidden="true" />}
+            <span>{standing({ pitches, votes }, has, { gone: vote !== null && pickIsGone(vote, keys, own !== null), excused: excuse !== null })}</span>
           </p>
         )}
-        {!looking && !turnedIn && !votes.open && <p>Pitches and votes are closed, and you have neither.{!excuse && " Talk to your TA or instructor."}</p>}
+        <p>A first choice isn&apos;t promised. Your instructor puts the teams together.</p>
+        {!looking && votes.open && (
+          <p>
+            <a href="#vote" className="font-medium text-link underline underline-offset-4">
+              Go to your vote
+            </a>
+          </p>
+        )}
       </section>
 
       {!looking && (own || pitches.open || opened.pitches) && (
@@ -142,12 +175,19 @@ export function PitchAndVote({ itemId, userId, first, excuse, looking = false }:
             <>
               <p>Have an idea you want to build? Pitch it, and it&apos;s your first choice.</p>
               <WhoSeesIt open>The fellows in your section read your pitch with your name, and so do your TA, your instructors and your track&apos;s staff.</WhoSeesIt>
-              {writing || own ? (
-                <PitchForm key={round} own={own} start={start} closed={!pitches.open} onSave={savePitch} />
+              {writing ? (
+                <div ref={pitchPart}>
+                  <PitchForm keptAs={pitchKey} keptUntil={votes.until} own={own} start={start} closed={!pitches.open} onSave={savePitch} />
+                </div>
               ) : (
-                <Button variant="outline" className="w-fit" onClick={() => setWriting(true)}>
-                  Write a pitch
-                </Button>
+                <>
+                  {own && <OwnPitch own={own} />}
+                  {pitches.open && (
+                    <Button variant="outline" className="w-fit" onClick={write}>
+                      {own ? "Change my pitch" : "Write a pitch"}
+                    </Button>
+                  )}
+                </>
               )}
               <Said>{said?.about === "pitch" ? said.text : null}</Said>
               {elsewhere === "pitch" && <Elsewhere what="pitch" />}
@@ -172,12 +212,7 @@ export function PitchAndVote({ itemId, userId, first, excuse, looking = false }:
               )}
             </>
           ) : (
-            own && (
-              <div className="grid gap-3 rounded-lg border border-border bg-card p-4">
-                <h3 className="wrap-anywhere font-medium">{own.title}</h3>
-                <PitchText {...own} />
-              </div>
-            )
+            own && <OwnPitch own={own} />
           )}
         </section>
       )}
@@ -206,13 +241,13 @@ export function PitchAndVote({ itemId, userId, first, excuse, looking = false }:
 
       {!looking && (vote || votes.open || opened.votes) && (
         <section aria-labelledby="vote" className="grid gap-4">
-          <h2 id="vote" className="font-heading text-xl font-semibold">
+          <h2 id="vote" tabIndex={-1} className="scroll-mt-20 font-heading text-xl font-semibold">
             Your vote
           </h2>
           <WhoSeesIt>Only you, your instructors and your track&apos;s staff see your vote. Other fellows and your TA don&apos;t.</WhoSeesIt>
           {votes.open || opened.votes ? (
             <>
-              <VoteForm vote={vote} options={options} hasPitch={own !== null} closed={!votes.open} onSave={saveVote} />
+              <VoteForm keptAs={formKey(userId, itemId, "vote")} keptUntil={votes.until} vote={vote} options={options} hasPitch={own !== null} closed={!votes.open} onSave={saveVote} />
               <Said>{said?.about === "vote" ? said.text : null}</Said>
               {elsewhere === "vote" && <Elsewhere what="vote" />}
             </>
@@ -255,7 +290,7 @@ export function PitchAndVote({ itemId, userId, first, excuse, looking = false }:
         </section>
       )}
 
-      {!looking && !turnedIn && <ExcuseBox excuse={excuse} closed={!votes.open} onAsk={askExcuse} />}
+      {!looking && !turnedIn && <ExcuseBox excuse={excuse} closed={!votes.open} untilVotesClose onAsk={askExcuse} />}
     </div>
   );
 }

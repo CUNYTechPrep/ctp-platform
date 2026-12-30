@@ -59,6 +59,7 @@ export function WeekItems({ week, showProgress = true, inSection = "", now = new
                 {item.title}
               </AppLink>
               {item.closes && <p className="text-sm text-muted-foreground">{datesInWords(item.closes, now)}</p>}
+              {item.pickAgain && <p className="text-sm font-medium">Something you picked isn&apos;t on the list anymore. Pick again.</p>}
               {item.shared && (
                 <p className="flex items-center gap-1.5 text-sm">
                   <Flag className="size-3.5 text-primary" aria-hidden="true" /> Picked to share in class

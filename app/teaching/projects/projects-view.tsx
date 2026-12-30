@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useId, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 
 import { AskFirst } from "@/components/ctp/ask-first";
 import { PageHeader } from "@/components/ctp/page-header";
@@ -19,8 +19,8 @@ import { MAX, PREP, type ListChange, type ListLine, type PickedBy, type Projects
 
 type Clocks = ProjectsPage["dates"]["clocks"];
 type Named = { slug: string; name: string };
-/** Sends one change. Says what's wrong, or null when it's saved. */
-type Send = (change: ListChange, done: string) => Promise<string | null>;
+/** Sends one change. Says what's wrong, or null when it's saved. `done` goes at the top of the page, or it's null when the part of the page says it itself. */
+type Send = (change: ListChange, done: string | null) => Promise<string | null>;
 
 const LINK = "font-medium text-link underline underline-offset-4";
 
@@ -200,6 +200,8 @@ function DatesPart({ dates, mayChange, send }: { dates: ProjectsPage["dates"]; m
 
 function ListPart({ page: { lines, prep, mayChange, copyFrom, section, dates }, send }: { page: ProjectsPage; send: Send }) {
   const [adding, setAdding] = useState(false);
+  /** The choice they moved last. Only that one says where it is now. */
+  const [moved, setMoved] = useState<string | null>(null);
   const [notCopied, setNotCopied] = useState<string | null>(null);
   return (
     <section aria-labelledby="list" className="grid gap-4">
@@ -212,7 +214,7 @@ function ListPart({ page: { lines, prep, mayChange, copyFrom, section, dates }, 
       ) : (
         <ol className="divide-y divide-border rounded-lg border border-border bg-card">
           {lines.map((line, index) => (
-            <LineRow key={line.id} line={line} isFirst={index === 0} isLast={index === lines.length - 1} mayChange={mayChange} votesOpen={dates.open.votes} send={send} />
+            <LineRow key={line.id} line={line} place={index + 1} count={lines.length} moved={moved === line.id} onMoved={(yes) => setMoved(yes ? line.id : null)} mayChange={mayChange} votesOpen={dates.open.votes} send={send} />
           ))}
         </ol>
       )}
@@ -245,7 +247,7 @@ function ListPart({ page: { lines, prep, mayChange, copyFrom, section, dates }, 
       <Wrong>{notCopied}</Wrong>
       {mayChange &&
         (adding ? (
-          <LineForm label="A new choice" save="Add to the list" title="" about="" onCancel={() => setAdding(false)} onSave={(words) => send({ do: "add", ...words }, `${words.title} is on the list.`)} />
+          <LineForm label="A new choice" save="Add to the list" title="" about="" another onCancel={() => setAdding(false)} onSave={(words) => send({ do: "add", ...words }, null)} />
         ) : (
           <Button className="w-fit" onClick={() => setAdding(true)}>
             Add a choice
@@ -255,12 +257,13 @@ function ListPart({ page: { lines, prep, mayChange, copyFrom, section, dates }, 
   );
 }
 
-function LineForm({ label, save, title, fixedTitle = false, about, onSave, onCancel }: { label: string; save: string; title: string; /** Only the description can change. */ fixedTitle?: boolean; about: string; onSave: (words: { title: string; about: string }) => Promise<string | null>; onCancel: () => void }) {
+function LineForm({ label, save, title, fixedTitle = false, about, another = false, onSave, onCancel }: { label: string; save: string; title: string; /** Only the description can change. */ fixedTitle?: boolean; about: string; /** Stays open and empties after a save, for the next one. */ another?: boolean; onSave: (words: { title: string; about: string }) => Promise<string | null>; onCancel: () => void }) {
   const id = useId();
   const [words, setWords] = useState({ title, about });
   const [busy, setBusy] = useState(false);
   const [missing, setMissing] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  const [added, setAdded] = useState<string | null>(null);
   useAskBeforeLeaving(() => words.title !== title || words.about !== about, UNSAVED);
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -268,10 +271,15 @@ function LineForm({ label, save, title, fixedTitle = false, about, onSave, onCan
     setMissing(sent.title === "");
     if (sent.title === "") return document.getElementById(`${id}-title`)?.focus();
     setBusy(true);
+    setAdded(null);
     const wrong = await onSave(sent);
     setBusy(false);
     setProblem(wrong);
-    if (!wrong) onCancel();
+    if (wrong) return;
+    if (!another) return onCancel();
+    setAdded(sent.title);
+    setWords({ title, about });
+    document.getElementById(`${id}-title`)?.focus();
   }
   return (
     <form noValidate onSubmit={submit} aria-label={label} className="grid w-full gap-4 rounded-lg border border-border bg-card p-4">
@@ -284,12 +292,17 @@ function LineForm({ label, save, title, fixedTitle = false, about, onSave, onCan
         {(wiring) => <Textarea {...wiring} autoFocus={fixedTitle} rows={2} maxLength={MAX.about} value={words.about} readOnly={busy} onChange={({ target }) => setWords({ ...words, about: target.value })} />}
       </Field>
       <Wrong>{problem}</Wrong>
+      {another && (
+        <p role="status" className={added ? "text-sm font-medium" : "sr-only"}>
+          {added && `${added} is on the list. You can add another one.`}
+        </p>
+      )}
       <div className="flex flex-wrap gap-2">
         <Button type="submit" disabled={busy}>
           {busy ? "Saving…" : save}
         </Button>
         <Button type="button" variant="ghost" disabled={busy} onClick={onCancel}>
-          Cancel
+          {added && words.title === "" && words.about === "" ? "Done" : "Cancel"}
         </Button>
       </div>
     </form>
@@ -338,7 +351,10 @@ function PrepRow({ prep: { about, saved, pickedBy }, mayChange, send }: { prep: 
   );
 }
 
-function LineRow({ line, isFirst, isLast, mayChange, votesOpen, send }: { line: ListLine; isFirst: boolean; isLast: boolean; mayChange: boolean; votesOpen: boolean; send: Send }) {
+const BY = { top: "top", up: -1, down: 1 } as const;
+type Move = keyof typeof BY;
+
+function LineRow({ line, place, count, moved, onMoved, mayChange, votesOpen, send }: { line: ListLine; /** From 1. */ place: number; count: number; moved: boolean; onMoved: (yes: boolean) => void; mayChange: boolean; votesOpen: boolean; send: Send }) {
   /** The choice as it was when they started to edit. A save names it, so it can't go over someone else's. */
   const [editing, setEditing] = useState<Pick<ListLine, "title" | "about" | "updatedAt"> | null>(null);
   const [busy, setBusy] = useState(false);
@@ -349,13 +365,31 @@ function LineRow({ line, isFirst, isLast, mayChange, votesOpen, send }: { line: 
     setProblem(await send(what, done));
     setBusy(false);
   }
+  /** Which button they moved it with. The row goes somewhere else in the list then, and the browser forgets where they were. */
+  const movedBy = useRef<Move>("up");
+  const row = useRef<HTMLLIElement>(null);
+  useEffect(() => {
+    if (!moved || busy) return;
+    const button = (by: Move) => row.current?.querySelector<HTMLElement>(`[data-move="${by}"]`);
+    // The first one has no Move up, and the last one no Move down.
+    (button(movedBy.current) ?? button(movedBy.current === "down" ? "up" : "down"))?.focus();
+  }, [moved, busy]);
+  async function move(by: Move) {
+    movedBy.current = by;
+    onMoved(false);
+    setBusy(true);
+    const wrong = await send({ do: "move", id, by: BY[by] }, null);
+    setProblem(wrong);
+    setBusy(false);
+    if (!wrong) onMoved(true);
+  }
   const hide = () => change({ do: "hide", id, hidden: !hidden }, hidden ? `${title} is on the list again.` : `${title} is hidden.`);
   /** Whoever hiding it does something to. A vote of someone who left is for this section's list, so nothing changes for them. */
   const lose = hidden ? [] : (pickedBy ?? []).filter(({ away }) => !away).map(({ name }) => name);
   const small = { variant: "ghost", size: "sm", disabled: busy } as const;
   const forWhom = <span className="sr-only"> {title}</span>;
   return (
-    <li className="grid min-w-0 gap-3 p-4">
+    <li ref={row} className="grid min-w-0 gap-3 p-4">
       {editing ? (
         <LineForm label={`Edit ${title}`} save="Save" title={editing.title} about={editing.about} onCancel={() => setEditing(null)} onSave={(words) => send({ do: "edit", id, expected: editing.updatedAt, ...words }, `${words.title} is saved.`)} />
       ) : (
@@ -372,13 +406,18 @@ function LineRow({ line, isFirst, isLast, mayChange, votesOpen, send }: { line: 
           <Button {...small} onClick={() => setEditing({ title, about, updatedAt })}>
             Edit{forWhom}
           </Button>
-          {!isFirst && (
-            <Button {...small} onClick={() => void change({ do: "move", id, by: -1 }, `${title} moved up.`)}>
+          {place > 2 && (
+            <Button {...small} data-move="top" onClick={() => void move("top")}>
+              Move to the top{forWhom}
+            </Button>
+          )}
+          {place > 1 && (
+            <Button {...small} data-move="up" onClick={() => void move("up")}>
               Move up{forWhom}
             </Button>
           )}
-          {!isLast && (
-            <Button {...small} onClick={() => void change({ do: "move", id, by: 1 }, `${title} moved down.`)}>
+          {place < count && (
+            <Button {...small} data-move="down" onClick={() => void move("down")}>
               Move down{forWhom}
             </Button>
           )}
@@ -420,6 +459,11 @@ function LineRow({ line, isFirst, isLast, mayChange, votesOpen, send }: { line: 
             />
           )}
         </div>
+      )}
+      {mayChange && (
+        <p role="status" className={moved ? "text-sm font-medium" : "sr-only"}>
+          {moved && `${title} is number ${place} of ${count} now.`}
+        </p>
       )}
       <Wrong>{problem}</Wrong>
     </li>

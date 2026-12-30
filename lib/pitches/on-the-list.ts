@@ -8,7 +8,7 @@ import type { HomeworkPlace } from "../homework/access";
 import { itemsOf, loadOut, type OutItem } from "../homework/out";
 import { dueAt } from "../homework/weeks";
 import { NO_NAME } from "../profiles/name";
-import { datesOf, PREP, type Dates, type Line, type Picked, type PitchToRead } from "./rules";
+import { datesOf, fromColumns, pickIsGone, PREP, type Dates, type Line, type Picked, type PitchToRead } from "./rules";
 
 export type Reads = Db | Tx;
 export type SectionPlace = Pick<HomeworkPlace, "sectionId" | "cohortId" | "semesterId" | "track">;
@@ -31,6 +31,16 @@ export async function onTheList(db: Reads, place: SectionPlace, itemId: string):
 }
 
 export const picksOf = ({ pitches, lines }: { pitches: { id: string }[]; lines: { id: string }[] }): Picked[] => [...pitches.map(({ id }) => `pitch:${id}` as const), ...lines.map(({ id }) => `choice:${id}` as const), PREP.key];
+
+/** Whether this fellow has to pick again, because something they voted for isn't on their list anymore. */
+export async function hasToPickAgain(db: Db, place: SectionPlace, userId: string, itemId: string): Promise<boolean> {
+  const vote = await db.projectVote.findUnique({ where: { itemId_userId: { itemId, userId } }, select: { firstPitchId: true, firstChoiceId: true, firstPrep: true, secondPitchId: true, secondChoiceId: true, secondPrep: true } });
+  if (!vote) return false;
+  const { pitches, lines } = await onTheList(db, place, itemId);
+  const others = pitches.filter((pitch) => pitch.userId !== userId);
+  const hasPitch = (await db.projectPitch.count({ where: { itemId, userId, live: true } })) > 0;
+  return pickIsGone({ first: fromColumns(vote.firstPitchId, vote.firstChoiceId, vote.firstPrep), second: fromColumns(vote.secondPitchId, vote.secondChoiceId, vote.secondPrep) }, picksOf({ pitches: others, lines }), hasPitch);
+}
 
 /** The project homework of a section, also before it's out. A track has one in a semester. */
 export async function pitchItemOf(db: Reads, place: SectionPlace, now: Date): Promise<{ id: string; week: number; slug: string; title: string; out: OutItem | null } | null> {

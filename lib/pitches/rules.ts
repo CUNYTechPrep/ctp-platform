@@ -65,6 +65,12 @@ export const asksForProject = (first: Picked | null, hasPitch: boolean) => hasPi
 /** Interview prep and class credit don't go together, because credit needs a project. */
 export const creditNeedsProject = (picks: readonly (Picked | null)[], credit: Credit | null) => credit === "YES" && picks.includes(PREP.key);
 
+/** Whether something in a saved vote isn't on the list anymore, so they have to pick again. */
+export function pickIsGone({ first, second }: { first: Picked | null; second: Picked | null }, list: readonly Picked[], hasPitch: boolean): boolean {
+  const off = (key: Picked | null) => key === null || !list.includes(key);
+  return off(first) || (!hasPitch && second !== null && list.length > 1 && off(second));
+}
+
 export type Field = "first" | "second" | "reason" | "work";
 /** What's wrong with a vote for someone who can pick from `list`, which doesn't have their own pitch. Null when it's fine. */
 export function voteProblem({ first, second, reason, work }: { first: Picked; second: Picked | null; reason: string; work: readonly Work[] }, list: readonly Picked[], hasPitch: boolean): { field: Field; message: string } | null {
@@ -157,7 +163,7 @@ export const listChangeSchema = z.discriminatedUnion("do", [
   z.strictObject({ do: z.literal("edit"), id: lineId, ...words, /** The save it builds on. */ expected: z.iso.datetime() }),
   z.strictObject({ do: z.literal("prep"), about: words.about, /** The words it builds on. */ expected: z.string().max(MAX.about).nullable() }),
   z.strictObject({ do: z.literal("hide"), id: lineId, hidden: z.boolean() }),
-  z.strictObject({ do: z.literal("move"), id: lineId, by: z.union([z.literal(-1), z.literal(1)]) }),
+  z.strictObject({ do: z.literal("move"), id: lineId, by: z.union([z.literal(-1), z.literal(1), z.literal("top")]) }),
   z.strictObject({ do: z.literal("remove"), id: lineId }),
   z.strictObject({ do: z.literal("copy"), from: lineId }),
   z.strictObject({ do: z.literal("dates"), pitches: clock, votes: clock }),
@@ -176,7 +182,7 @@ export type PersonsPicks = {
   /** They need class credit and picked interview prep, and credit needs a project. */
   creditNeedsProject: boolean;
   vote: { reason: string; teammates: string; work: Work[]; credit: Credit } | null;
-  /** The teams of this track they're on now. */
+  /** The teams of this track they're on now, by name. */
   teams: string[];
 };
 export type PicksPage = {
@@ -186,7 +192,7 @@ export type PicksPage = {
   votesOpen: boolean;
   people: PersonsPicks[];
   totals: (PickToRead & { first: number; second: number })[];
-  teams: { id: string; name: string; members: number }[];
+  teams: { id: string; name: string; members: number; noProject: boolean }[];
   /** This section's team for fellows without a project. Null until someone adds it. */
   unassigned: { name: string; members: number } | null;
   /** What a new team needs. */

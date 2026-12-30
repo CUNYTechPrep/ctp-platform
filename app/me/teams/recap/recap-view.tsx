@@ -39,10 +39,10 @@ export function RecapView({ board: { place, set, sprint, weeks, top, movedUp, te
             <section aria-labelledby="moved-up" className="grid gap-6">
               <h2 id="moved-up" className={TITLE}>Moved up</h2>
               <ul className="grid gap-6 lg:grid-cols-3">
-                {movedUp.map(({ name, image, profile, level, picture, team }) => (
+                {movedUp.map(({ name, image, profile, level, picture }) => (
                   <li key={profile} className="flex items-center gap-4 rounded-xl border border-border bg-card p-6 text-card-foreground">
                     <span aria-hidden="true" className="flex shrink-0"><UserAvatar name={name} image={image} size="xl" /></span>
-                    <span className="min-w-0 flex-1 text-2xl font-semibold break-words">{name}{team && <span className="block text-xl font-normal text-muted-foreground">{team}</span>}</span>
+                    <span className="min-w-0 flex-1 text-2xl font-semibold break-words">{name}</span>
                     <img src={picture} alt={`${level} badge`} width={512} height={512} className="size-28 shrink-0 rounded-full" />
                   </li>
                 ))}

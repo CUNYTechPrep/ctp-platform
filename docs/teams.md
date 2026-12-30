@@ -15,7 +15,7 @@ fellows see their own on their dashboard. Why it works like this: [the record](a
 - **A team without a project** (`teams.noProject`) is for fellows who do interview prep instead, usually one for each section. Its fellows have to do the [Interview Prep Tasks](homework.md#interview-prep-tasks). It earns homework badges and is on the board. It has no
   project page, milestones, roles or partners: `saveTeam()` clears them, and the database refuses a project on it. Without a name it gets the first free one of Unassigned, Unassigned 2.
   It has no standup notes either, and what was written before it lost its project stays (`onProjectTeam()`).
-  **Moved up** has no team next to someone on one, already in what the server sends. The record: [a team without a project](adr/2026-12-29-team-without-a-project.md)
+  **Moved up** has no team next to anyone, already in what the server sends. The record: [a team without a project](adr/2026-12-29-team-without-a-project.md)
 - **Taking someone off** asks first, with their name and the team's
 - **Links:** the project's own (`projectUrl`) and its repo (`repoUrl`), which has to be `https://github.com/owner/name`. Showing a private repo's address doesn't open it to anyone
 - **Teammates** see each other the same way on their dashboards: a name, and a picture and a link only when the profile is open to them (`lib/profiles/people-to-show.ts`)

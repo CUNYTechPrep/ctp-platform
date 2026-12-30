@@ -260,17 +260,19 @@ it("shows the newest sprint with badges, or the one that's asked for", async () 
 
 it("lists who moved up only when they show it, with a profile that members can open", async () => {
   const at = day("2093-03-30");
-  const up = async (sprint = 1) => (await board(sprint, at)).movedUp.map(({ name, level, team }) => [name.split(" ")[0], level, team]);
+  const up = async (sprint = 1) => (await board(sprint, at)).movedUp.map(({ name, level }) => [name.split(" ")[0], level]);
   await db.teamBadge.create({ data: { teamId: owls!, badge: "HOMEWORK", week: 3 } });
   await db.badge.create({ data: { userId: ids.Ana!, kind: "LEVEL", level: 2, levelAt: day("2093-03-28") } });
   await db.profile.create({ data: { userId: ids.Ana!, visibility: "PLATFORM" } });
   const set = (data: object) => db.badge.updateMany({ where: { userId: ids.Ana! }, data });
   expect(await up()).toEqual([]);
   await set({ shown: true });
-  expect(await up()).toEqual([["Ana", "FE2", "Owls"]]);
-  // Without a project the name of the team says something about the person, so it stays on the server.
+  expect(await up()).toEqual([["Ana", "FE2"]]);
+  // It names nobody's team, because a name without one would say who has no project.
+  const same = (await board(1, at)).movedUp;
+  expect(JSON.stringify(same)).not.toContain("Owls");
   await db.team.update({ where: { id: owls! }, data: { noProject: true, project: "", projectUrl: null, repoUrl: null } });
-  expect(await up()).toEqual([["Ana", "FE2", null]]);
+  expect((await board(1, at)).movedUp).toEqual(same);
   await db.team.update({ where: { id: owls! }, data: { noProject: false } });
   await db.profile.update({ where: { userId: ids.Ana! }, data: { visibility: "PRIVATE" } });
   expect(await up()).toEqual([]);

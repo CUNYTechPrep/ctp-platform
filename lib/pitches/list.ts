@@ -162,6 +162,11 @@ async function apply(tx: Tx, viewer: HomeworkViewer, section: ReviewSection, cha
     await tx.projectChoice.update({ where, data: { hiddenAt: change.hidden ? now : null }, select: { id: true } });
     await note(change.hidden ? "hidden" : "shown");
   } else if (change.do === "move") {
+    if (change.by === "top") {
+      // One before the first. Nobody reads the number, only the order.
+      if (index > 0) await tx.projectChoice.update({ where, data: { position: lines[0]!.position - 1, updatedAt: line.updatedAt }, select: { id: true } });
+      return null;
+    }
     const other = lines[index + change.by];
     if (!other) return null;
     // Moving one isn't worth a line in the audit log. `updatedAt` stays too, so an open form can still be saved.

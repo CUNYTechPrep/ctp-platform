@@ -16,7 +16,7 @@ until someone gives it a name.
 - **It earns homework badges and is on the board.** It can't earn a milestone, so the board says that it has no project, instead of showing a milestone as missing
 - **It has no project page, milestones, roles or partners.** Saving clears what was there, and the database refuses a project on such a team
 - **It gets no new router key.** Those are for a project's sites. A team that has some from CTP keeps them, because taking them away could stop something that runs
-- **Its name isn't next to a person's where the whole track reads it.** "Moved up" leaves the team out, in what the server sends
+- **Its name isn't next to a person's where the whole track reads it.** "Moved up" leaves out everyone's team, in what the server sends, because a name without one would say who has no project
 - **It decides who has to do an Interview Prep Task.** Everyone in the track sees one, and it's required only on a team without a project. For everyone else it's optional: never late
   or missing, and in no count. One function decides it (`lib/homework/required.ts`). It used to be a mark on each fellow in the sections file, which nobody else could see and which had to be kept the same as the
   team. The mark is still read, so old files work, and nothing goes by it

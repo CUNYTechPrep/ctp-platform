@@ -294,6 +294,19 @@ describe("what a vote can be for", () => {
     }
   });
 
+  it("says in the homework list when they have to pick again, while votes are open", async () => {
+    const again = async (name: string, when = now) => (await loadWeeks(db, (await who(name)).place, ids[name]!, when)).flatMap(({ items: all }) => all).find(({ slug }) => slug === "project-pitches")?.pickAgain;
+    await pitch("Ana");
+    await vote("Bo", await line("Alpha"), await pitchOf("Ana"));
+    expect([await again("Bo"), await again("Cy")]).toEqual([undefined, undefined]);
+    await withdraw("Ana");
+    expect(await again("Bo")).toBe(true);
+    expect(await again("Bo", at(6))).toBeUndefined();
+    // With a pitch of their own, a second choice doesn't matter.
+    await pitch("Bo");
+    expect(await again("Bo")).toBeUndefined();
+  });
+
   it("says when a pitch changed after they voted for it", async () => {
     await pitch("Ana");
     await vote("Bo", await pitchOf("Ana"), await line("Alpha"));
@@ -362,11 +375,10 @@ describe("who sees what", () => {
     expect(JSON.stringify(voted)).not.toContain("secret");
     expect(await work("Teacher", "Bo")).toMatchObject({ picksHref: `/teaching/projects/picks/${sections.friday}` });
     // That page closes for them with the cohort, and what fellows turned in doesn't.
+    await db.cohort.updateMany({ where: { name: COHORT }, data: { endsOn: new Date("2095-06-15") } });
+    expect(await work("Teacher", "Bo", new Date("2095-12-01T12:00:00Z"))).toMatchObject({ kind: "PITCH", picksHref: null });
+    await db.cohort.updateMany({ where: { name: COHORT }, data: { endsOn: null } });
     expect(await work("Cy", "Ana")).toBeNull();
-    await db.cohort.update({ where: { id: COHORT }, data: { endsOn: new Date("2095-06-01") } });
-    const after = await work("Teacher", "Bo", new Date("2095-12-01T12:00:00Z"));
-    await db.cohort.update({ where: { id: COHORT }, data: { endsOn: null } });
-    expect(after).toMatchObject({ kind: "PITCH", picksHref: null });
   });
 
   it("puts whoever needs class credit first, and whoever did nothing last", async () => {
@@ -415,6 +427,12 @@ describe("the voting list", () => {
     await change({ do: "move", id: beta.id, by: -1 });
     expect(await change({ do: "edit", id: beta.id, title: "Better", about: "", expected: beta.updatedAt.toISOString() })).toMatchObject({ ok: true });
     expect(await change({ do: "edit", id: beta.id, title: "Older", about: "", expected: beta.updatedAt.toISOString() })).toMatchObject({ ok: false, status: 409 });
+    const order = await titles();
+    await change({ do: "move", id: await lineId("Delta"), by: "top" });
+    expect(await titles()).toEqual(["Delta", ...order.slice(0, -1)]);
+    await change({ do: "move", id: await lineId("Delta"), by: "top" });
+    for (let step = 1; step < order.length; step++) await change({ do: "move", id: await lineId("Delta"), by: 1 });
+    expect(await titles()).toEqual(order);
     await change({ do: "hide", id: await lineId("Gamma"), hidden: true });
     await change({ do: "remove", id: await lineId("Alpha") });
     expect(await titles()).toEqual(["Better", "(Gamma)", "Delta"]);

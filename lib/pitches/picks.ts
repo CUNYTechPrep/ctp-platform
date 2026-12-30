@@ -76,7 +76,7 @@ export async function loadPicks(db: Db, userId: string, sectionId: string, now: 
     votesOpen: isOpen(dates.votes, now),
     people,
     totals: [...all.values()].map((pick) => ({ ...pick, first: count(pick.key, 0), second: count(pick.key, 1) })).filter(({ off, first, second }) => off === null || first + second > 0),
-    teams: teams.map(({ id, name, _count }) => ({ id, name, members: _count.members })),
+    teams: teams.map(({ id, name, noProject, _count }) => ({ id, name, members: _count.members, noProject })),
     unassigned: teams.filter((team) => team.noProject && team.sectionId === sectionId).map(({ name, _count }) => ({ name, members: _count.members }))[0] ?? null,
     place: { cohortId, term: section.semester.term, track },
     teamsHref: can(manager, fellowsOf(track)) ? `/admin/cohorts/${section.cohort.slug}/teams?semester=${TERM_SLUGS[section.semester.term]}` : "/teaching/teams",
