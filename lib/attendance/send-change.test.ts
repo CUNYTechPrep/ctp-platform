@@ -19,12 +19,22 @@ it("tries a mark once more without an answer, and gives up after that", async ()
   expect(fetcher).toHaveBeenCalledTimes(2);
   // None of them waits forever.
   expect(fetcher.mock.calls[0]).toEqual([expect.any(String), expect.objectContaining({ signal: expect.any(AbortSignal), keepalive: true })]);
-  answers(503, null);
+  const twice = answers(503, null);
   expect(await sendChange("c", { do: "everyone-here" })).toEqual({ ok: false, lost: true, message: expect.stringContaining("Keep this page open and try again.") });
+  expect(twice).toHaveBeenCalledTimes(2);
 });
 
-it("sends an answer, a confirmation, opening again and what the server refused only once", async () => {
-  for (const change of [{ do: "confirm" }, { do: "open-again" }, { do: "answer", userId: "a", approve: true, askedAt: "2027-02-13T15:00:00.000Z" }] as const) {
+it("doesn't say that a mark wasn't saved when only the second try was refused", async () => {
+  for (const [status, words] of [[401, "You're signed out, so that may not be saved."], [409, "We can't tell if that was saved."]] as const) {
+    answers(null, status);
+    expect(await sendChange("c", { do: "everyone-here" })).toEqual({ ok: false, lost: true, message: expect.stringContaining(words) });
+  }
+  answers(401);
+  expect(await sendChange("c", { do: "everyone-here" })).toEqual({ ok: false, message: expect.stringContaining("wasn't saved") });
+});
+
+it("sends an answer, an excuse, a confirmation, opening again and what the server refused only once", async () => {
+  for (const change of [{ do: "confirm" }, { do: "open-again" }, { do: "answer", userId: "a", approve: true, askedAt: "2027-02-13T15:00:00.000Z" }, { do: "excuse", userId: "a", excused: false }, { do: "camera-excuse", userId: "a", excused: false }] as const) {
     const fetcher = answers(503, 200);
     expect(await sendChange("c", change)).toMatchObject({ ok: false });
     expect(fetcher).toHaveBeenCalledTimes(1);
