@@ -56,6 +56,15 @@ export const SignedIn: Story = {
   },
 };
 
+/** Their only track has no syllabus yet, so there's no link to one. */
+export const WithoutASyllabus: Story = {
+  args: { hasHomework: true, isMember: true, userMenu: maya },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByRole("link", { name: "Homework" })).toBeVisible();
+    await expect(within(canvasElement).queryByRole("link", { name: "Class docs" })).toBeNull();
+  },
+};
+
 /** On your own computer the development help has a link of its own, and only that one is current there. */
 export const InTheDevelopmentHelp: Story = {
   args: { hasHomework: true, hasClassDocs: true, showDevHelp: true, isMember: true },

@@ -5,7 +5,9 @@ import { expect, spyOn, userEvent, waitFor, within } from "storybook/test";
 import { createFetchStub, jsonResponse } from "../../.storybook/mocks/fetch-stub";
 import { BrainstormView } from "../../app/me/team/brainstorm/brainstorm-view";
 import { Toaster } from "../../components/ui/sonner";
-import type { Brainstorm, DraftIssue, Issue, Reply } from "../../lib/brainstorm/shapes";
+import { forgetChats } from "../../lib/brainstorm/forget-chats";
+import { chatKeeper, chatKey, NO_CHAT } from "../../lib/brainstorm/kept-chat";
+import { MAX_DRAFTS, type Brainstorm, type DraftIssue, type Issue, type Reply } from "../../lib/brainstorm/shapes";
 import type { DashboardPages } from "../../lib/dashboard/pages";
 
 const reply = (body: Reply) => async () => jsonResponse(body);
@@ -14,7 +16,7 @@ const calls = () => (send.spy.mock.calls as unknown as [string, RequestInit][]).
 const pages: DashboardPages = [{ url: "/me", title: "Overview" }, { url: "/me/team", title: "Your team" }, { url: "/me/teams", title: "All teams" }];
 const issue = (number: number, title: string, team: string | null = null): Issue => ({ key: `r#${number}`, number, title, url: `https://github.com/example/map/issues/${number}`, team, open: true });
 const draft = (title: string, more: Partial<DraftIssue> = {}): DraftIssue => ({ title, done: "Someone types a campus and sees only its places.", week: 8, labels: ["type: feature"], blockedBy: [], ...more });
-const answered = (drafts: DraftIssue[] = [], say = "Start with one campus. Who would try it first?"): Reply => ({ ai: "answered", say, drafts, left: 11 });
+const answered = (drafts: DraftIssue[] = [], say = "Start with one campus. Who would try it first?"): Reply => ({ ai: "answered", say, drafts, leftOut: 0, left: 11 });
 
 const owls: Brainstorm = {
   id: "owls",
@@ -54,8 +56,9 @@ const say = async (canvas: Canvas, text: string) => {
 export const Fresh: Story = {
   play: async ({ canvas }) => {
     await expect(canvas.getByText(/find a place to study within ten minutes/)).toBeVisible();
-    await expect(canvas.getByText(/It stays on this device, in this browser, until you start over or sign out/)).toBeVisible();
-    await expect(canvas.queryByRole("list", { name: "Messages" })).toBeNull();
+    await expect(canvas.getByText(/The platform doesn't show your chat to anyone else/)).toBeVisible();
+    await expect(canvas.getByText(/It stays on this device, in this browser, until you start over, sign out or stay away for 30 days/)).toBeVisible();
+    await expect(canvas.getByRole("log", { name: "Messages" }).textContent).toBe("");
     await expect(canvas.queryByRole("button", { name: "Start over" })).toBeNull();
   },
 };
@@ -147,6 +150,38 @@ export const TwoTabs: Story = {
     await expect(localStorage.getItem(key)).toBeNull();
   },
 };
+/** Signing out in this tab while the AI is answering. The answer comes too late, and nothing is left in the browser. */
+export const SigningOutWhileItAnswers: Story = {
+  play: async ({ canvas }) => {
+    let come: (answer: Response) => void = () => {};
+    send.spy.mockImplementation(() => new Promise<Response>((done) => (come = done)));
+    await say(canvas, "Colors at night");
+    await waitFor(() => expect(calls()).toHaveLength(1));
+    await waitFor(() => expect(Object.keys(localStorage).some((key) => key.startsWith("ctp-brainstorm:"))).toBe(true));
+    forgetChats();
+    await waitFor(() => expect(canvas.getByRole("textbox", { name: "Your message" })).toHaveValue(""));
+    come(jsonResponse(answered([draft("Dark map")])));
+    await new Promise((done) => setTimeout(done, 100));
+    await expect(canvas.queryByText("Colors at night")).toBeNull();
+    await expect(canvas.queryByRole("heading", { name: "Dark map" })).toBeNull();
+    await expect(Object.keys(localStorage).filter((key) => key.startsWith("ctp-brainstorm:"))).toEqual([]);
+  },
+};
+/** The page is full, and the AI writes another draft. The page says so, and every draft stays, also after coming back. */
+export const TooManyDrafts: Story = {
+  beforeEach: () => {
+    chatKeeper(chatKey("maya", "owls")).keep({ ...NO_CHAT, drafts: Array.from({ length: MAX_DRAFTS }, (_, at) => ({ ...draft(`Feature number ${at + 1}`), id: at + 1, used: false })) });
+  },
+  play: async ({ canvas }) => {
+    const drafts = within(canvas.getByRole("region", { name: "Drafts" }));
+    await waitFor(() => expect(drafts.getAllByRole("heading", { level: 3 })).toHaveLength(MAX_DRAFTS));
+    send.spy.mockImplementation(reply(answered([draft("Dark map")])));
+    await say(canvas, "One more");
+    await waitFor(() => expect(canvas.getByRole("status")).toHaveTextContent(`You can have ${MAX_DRAFTS} drafts here. Remove one to make room, and ask again.`));
+    await expect(drafts.getAllByRole("heading", { level: 3 })).toHaveLength(MAX_DRAFTS);
+    await expect(chatKeeper(chatKey("maya", "owls")).read().drafts).toHaveLength(MAX_DRAFTS);
+  },
+};
 /** Some browsers don't keep anything. Then the page says so, and asks before someone leaves. */
 export const ABrowserThatKeepsNothing: Story = {
   beforeEach: () => {
@@ -170,7 +205,7 @@ export const KeepsWhatWasTyped: Story = {
     await say(canvas, "Hello");
     await waitFor(() => expect(canvas.getByRole("status")).toHaveTextContent("The AI didn't answer."));
     await expect(canvas.getByRole("textbox", { name: "Your message" })).toHaveValue("Hello");
-    await expect(canvas.queryByRole("list", { name: "Messages" })).toBeNull();
+    await expect(canvas.getByRole("log", { name: "Messages" }).textContent).toBe("");
   },
 };
 /** That message leaves the page, so a later question doesn't bring it along. */
@@ -209,6 +244,8 @@ export const WritesADraft: Story = {
     // It isn't sent anywhere.
     await expect(calls()).toEqual([]);
     await userEvent.click(canvas.getByRole("button", { name: /^Remove/ }));
+    // It asks first.
+    await userEvent.click(await within(document.body).findByRole("button", { name: "Remove" }));
     await expect(canvas.getByText(/^None yet/)).toBeVisible();
   },
 };

@@ -1,18 +1,26 @@
 // Where the syllabus of a track comes from. This is the only place that knows.
 //
-// This repo is public, so the only file in it is made up, and only your own computer, previews and staging show it. Where the
-// real one lives isn't decided yet (docs/class-docs.md). Until then production says that nothing is written.
+// The web dev one is in this repo. The repo is public, so anyone can read that file: it has nobody's name in it (docs/class-docs.md).
+// A track can also have a document somewhere else. Then the platform only links to it, like this: DATA_SCIENCE: { link: "https://..." }.
+// A track that isn't here has none yet, and whoever only reads that one gets no link to the class docs.
 
-import WEB_DEV from "../../examples/class-docs/web-dev.md?raw";
+import WEB_DEV from "../../content/class-docs/web-dev.md?raw";
 
-import { onThisComputer } from "../auth/local-sign-in";
-import { readRuntimeEnv, type RuntimeEnv } from "../env";
 import type { TrackName } from "../permissions";
-import { isSample } from "../staging/samples";
 import { readSyllabus, type SyllabusFile } from "./syllabus-file";
 
-const EMPTY: SyllabusFile = { weeks: [], pages: [], problems: [] };
-const MADE_UP: Partial<Record<TrackName, SyllabusFile>> = { WEB_DEV: readSyllabus(WEB_DEV) };
+type Source = { file: SyllabusFile } | { link: `https://${string}` };
+const SOURCES: Partial<Record<TrackName, Source>> = { WEB_DEV: { file: readSyllabus(WEB_DEV) } };
 
-export const fileFor = (track: TrackName, env: RuntimeEnv): SyllabusFile => ((isSample(env) || onThisComputer(env)) && MADE_UP[track]) || EMPTY;
-export const loadFile = async (track: TrackName): Promise<SyllabusFile> => fileFor(track, await readRuntimeEnv());
+const sourceOf = (track: TrackName): Source | null => SOURCES[track] ?? null;
+export const hasSyllabus = (track: TrackName) => sourceOf(track) !== null;
+export function fileOf(track: TrackName): SyllabusFile | null {
+  const source = sourceOf(track);
+  return source && "file" in source ? source.file : null;
+}
+export function linkOf(track: TrackName): string | null {
+  const source = sourceOf(track);
+  return source && "link" in source ? source.link : null;
+}
+/** Whether the menu links to the class docs. Someone without a track gets a page that says what's missing. */
+export const inMenu = (tracks: readonly TrackName[]) => tracks.length === 0 || tracks.some(hasSyllabus);
