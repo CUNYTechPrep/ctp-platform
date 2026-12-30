@@ -40,6 +40,7 @@ const NO_SECTION = no(404, "There's no such section.");
 const OFF_THE_LIST = no(409, "A choice in this draft isn't on the list anymore. The page shows the latest now, so draft again.");
 const OLDER = no(409, "Someone in this draft changed their pitch or their ranking meanwhile. The page shows the latest now, so draft again.");
 const CHANGED_PITCH = no(409, "A pitch in this draft was changed meanwhile. The page shows the latest now, so draft again.");
+const CHANGED_CHOICE = no(409, "A choice in this draft was changed meanwhile. The page shows the latest now, so draft again.");
 const LONGEST_NAME = 60;
 
 type Section = { id: string; name: string; cohortId: string; semesterId: string; track: "WEB_DEV" | "DATA_SCIENCE"; semester: { term: "FALL" | "SPRING" } };
@@ -70,6 +71,8 @@ export async function saveTeams(db: Db, { actorId, sectionId, asOf, groups, now 
     const { cohortId, semesterId, track } = section;
     // So two teams don't get one name.
     await lockCohort(tx, cohortId);
+    // Every change of the list waits, or goes first.
+    await lockSection(tx, sectionId);
     const here = await tx.user.count({
       where: { id: { in: people }, ...pitchesHere({ sectionId, cohortId }), cohortMemberships: { some: { cohortId, droppedAt: null, role: { in: ["FELLOW", "ALUMNI"] }, tracks: { some: { semesterId, track } } } }, AND: notDroppedFrom(cohortId) },
     });
@@ -87,6 +90,9 @@ export async function saveTeams(db: Db, { actorId, sectionId, asOf, groups, now 
       await tx.$queryRaw`SELECT "id" FROM "project_pitches" WHERE "id" = ANY(${used}) ORDER BY "id" FOR SHARE`;
       if ((await tx.projectPitch.count({ where: { id: { in: used }, live: true, updatedAt: { gt: new Date(asOf) } } })) > 0) return CHANGED_PITCH;
     }
+    // A new team is named after it.
+    const choices = groups.flatMap(({ key }) => toColumns(key).choiceId ?? []);
+    if ((await tx.projectChoice.count({ where: { id: { in: choices }, hiddenAt: null, updatedAt: { gt: new Date(asOf) } } })) > 0) return CHANGED_CHOICE;
     const { pitches, lines } = await onTheListNow(tx, section, now);
     const titleOf = (key: Picked) => {
       const { pitchId, choiceId } = toColumns(key);
@@ -147,8 +153,8 @@ export async function saveSizes(db: Db, { actorId, sectionId, sizes, now = new D
     // A pitch or a line that changes right now waits, or goes first. Then this one goes by what it is after that.
     await lockSection(tx, sectionId);
     const { pitches, lines } = await onTheListNow(tx, found.section, now);
-    const on = new Set([...pitches.map(({ id }) => id), ...lines.map(({ id }) => id)]);
-    if (sizes.some(({ key }) => key !== PREP.key && !on.has(key.slice(key.indexOf(":") + 1)))) return OFF_THE_LIST;
+    const on = new Set<string>([PREP.key, ...pitches.map(({ id }) => `pitch:${id}`), ...lines.map(({ id }) => `choice:${id}`)]);
+    if (sizes.some(({ key }) => !on.has(key))) return OFF_THE_LIST;
     for (const { key, sizes: asked } of sizes) {
       const { pitchId, choiceId } = toColumns(key);
       const pitch = pitches.find((one) => one.id === pitchId);

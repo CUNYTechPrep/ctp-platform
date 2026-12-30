@@ -612,6 +612,17 @@ describe("teams from a draft", () => {
     expect(await save(groups, { asOf: at(2, 21) })).toEqual({ ok: true });
   });
 
+  it("isn't saved on a choice that got another title, because a team is named after it", async () => {
+    const alpha = await line("Alpha");
+    const groups = [{ key: alpha, teamId: null, people: of("Bo", "Cy") }];
+    const { updatedAt } = await db.projectChoice.findUniqueOrThrow({ where: { id: alpha.slice(7) }, select: { updatedAt: true } });
+    expect(await change({ do: "edit", id: alpha.slice(7), title: "Gamma", about: "", expected: updatedAt.toISOString() })).toMatchObject({ ok: true });
+    expect(await save(groups, { asOf: at(2, 19) })).toMatchObject({ ok: false, status: 409, message: expect.stringMatching(/^A choice in this draft was changed meanwhile/) });
+    expect(await teams()).toEqual([]);
+    expect(await save(groups)).toEqual({ ok: true });
+    expect(await teams()).toMatchObject([{ name: "Gamma" }]);
+  });
+
   it("isn't saved for a pitch that's withdrawn right then", async () => {
     await pitch("Ana", "Lost umbrellas", now);
     const ana = await pitchOf("Ana");
@@ -651,7 +662,8 @@ describe("teams from a draft", () => {
     // Our own size isn't kept as theirs.
     await set([{ key: alpha, sizes: { min: 3, max: 5 } }]);
     expect(await db.projectChoice.findUniqueOrThrow({ where: { id: alpha.slice(7) }, select: { minPeople: true, maxPeople: true } })).toEqual({ minPeople: null, maxPeople: null });
-    expect(await set([{ key: "choice:nothing", sizes: { min: 1, max: 2 } }])).toMatchObject({ ok: false, status: 409 });
+    // Also with the id of something on the list, when it says that a pitch is a choice or the other way around.
+    for (const key of ["choice:nothing", `pitch:${alpha.slice(7)}`, `choice:${ana.slice(6)}`] as const) expect(await set([{ key, sizes: { min: 1, max: 2 } }]), key).toMatchObject({ ok: false, status: 409 });
   });
 
   it("sets a size after a pitch that's being saved, so the pitch keeps its new date", async () => {
