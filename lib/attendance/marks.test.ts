@@ -3,7 +3,7 @@ import { expect, it } from "vitest";
 import { sprintsOver } from "../badges/ready";
 import { waitingFor } from "../badges/waiting";
 import type { HomeworkWeek, Progress } from "../homework/fellow";
-import { fromMeeting, meetingInWords, withoutMeeting, firstNames, NO_MARK, onePerWeek, openInWords, outcomeInWords, outcomeOf, pickOne, toWeekClasses, weeksThatMatter, withChange, yetToTakePart, type ClassPerson, type ClassSheet, type Mark, type OwnClass } from "./marks";
+import { fromMeeting, meetingInWords, withoutMeeting, firstNames, NO_MARK, onePerWeek, openInWords, outcomeInWords, outcomeOf, pickOne, toWeekClasses, weeksThatMatter, withChange, yetToTakePart, type ClassPerson, type ClassSheet, type Mark, type OwnClass, laterInWords, weeksAfter } from "./marks";
 
 const mark = (more: Partial<Mark> = {}): Mark => ({ ...NO_MARK, ...more });
 
@@ -71,7 +71,7 @@ it("tells a fellow what a promotion waits for, by the rules of the list", () => 
   expect(waitingFor({ track: "DATA_SCIENCE", weeks, classes: classes([1, 5]), now })).toMatchObject({ ladder: false, missing: [], late: [], classes: [{ week: 1 }, { week: 5 }] });
 });
 
-const person = (name: string, more: Partial<ClassPerson> = {}): ClassPerson => ({ userId: name, name, mark: mark({ state: "HERE" }), quiet: false, lastPart: null, cameraFree: false, cameraUntil: null, quietUntil: null, ...more });
+const person = (name: string, more: Partial<ClassPerson> = {}): ClassPerson => ({ userId: name, name, mark: mark({ state: "HERE" }), quiet: false, lastPart: null, cameraFree: false, cameraFrom: null, cameraUntil: null, quietFrom: null, quietUntil: null, ...more });
 
 it("has who's here and hasn't taken part, the longest ago first", () => {
   const people = [person("Ana", { lastPart: 3 }), person("Bo", { lastPart: 1 }), person("Cy"), person("Dee", { quiet: true }), person("Eli", { mark: mark({ state: "ABSENT" }) }), person("Fay", { mark: mark({ state: "LATE", tookPart: true }) }), person("Gus", { mark: mark() })];
@@ -127,4 +127,24 @@ it("takes from the meeting what nobody tapped, and says where a mark is from", (
   expect(fromMeeting(mark({ excused: true, reason: "A trip" }), { state: "HERE" }, how)).toEqual({ state: "HERE", stateBy: "MEETING" });
   // Nothing about a camera that can be off, or in a room.
   for (const free of [{ ...how, cameraFree: true }, { ...how, inPerson: true }]) expect(Object.keys(fromMeeting(mark(), seen, free))).toEqual(["state", "stateBy", "tookPart", "partBy"]);
+});
+
+it("keeps the weeks someone is excused for when a pick in another class adds to them", () => {
+  expect(weeksAfter(null, 3, 5)).toEqual({ fromWeek: 3, untilWeek: 5 });
+  // It starts later: the end stays, with the weeks between.
+  expect(weeksAfter({ fromWeek: 4, untilWeek: null }, 3, 3)).toEqual({ fromWeek: 3, untilWeek: null });
+  expect(weeksAfter({ fromWeek: 6, untilWeek: 8 }, 3, 3)).toEqual({ fromWeek: 3, untilWeek: 8 });
+  // It's for this class: the pick is the new end.
+  expect(weeksAfter({ fromWeek: 2, untilWeek: null }, 3, 3)).toEqual({ fromWeek: 2, untilWeek: 3 });
+  // It was over: it goes on when it ended the week before, and starts again when it didn't.
+  expect(weeksAfter({ fromWeek: 1, untilWeek: 2 }, 3, 4)).toEqual({ fromWeek: 1, untilWeek: 4 });
+  expect(weeksAfter({ fromWeek: 1, untilWeek: 2 }, 5, 5)).toEqual({ fromWeek: 5, untilWeek: 5 });
+});
+
+it("says what's set for later classes, and nothing about this one", () => {
+  expect(laterInWords(null, null, 3)).toBeNull();
+  expect(laterInWords(3, null, 3)).toBeNull();
+  expect(laterInWords(4, null, 3)).toMatch(/^Already set from Week 4 on\./);
+  expect(laterInWords(4, 4, 3)).toMatch(/^Already set for Week 4\./);
+  expect(laterInWords(4, 6, 3)).toMatch(/^Already set from Week 4 until Week 6\./);
 });

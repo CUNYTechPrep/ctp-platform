@@ -80,6 +80,18 @@ it("doesn't save over what someone else wrote meanwhile, and takes an empty one 
   expect((await page("Ana"))!.plan).toBeNull();
 });
 
+it("waits for the lock of an account without holding the team's", async () => {
+  let saving: ReturnType<typeof save> | undefined;
+  await db.$transaction(async (tx) => {
+    // Like removing the account: first its own lock, and then what it wrote for the team.
+    await tx.$queryRaw`SELECT "id" FROM "users" WHERE "id" = ${ids.Ana!} FOR UPDATE`;
+    saving = save("Ana", "plan", "Search");
+    await expect.poll(async () => (await db.$queryRaw<{ waits: bigint }[]>`SELECT count(*) AS waits FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock' AND query LIKE '%FOR SHARE%'`)[0]!.waits > 0n).toBe(true);
+    await tx.$queryRaw`SELECT "id" FROM "teams" WHERE "id" = ${teamId} FOR UPDATE NOWAIT`;
+  });
+  expect(await saving).toEqual({ ok: true });
+});
+
 it("opens each part at its time", async () => {
   // Every sprint can be planned ahead.
   expect(await save("Bo", "plan", "Later", { sprint: 5 })).toEqual({ ok: true });
