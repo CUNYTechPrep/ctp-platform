@@ -230,7 +230,7 @@ export const ForAdmins: Story = {
   play: async ({ canvasElement }) => {
     const fetcher = spyOn(window, "fetch").mockImplementation(answer({ ok: true }));
     const canvas = within(canvasElement);
-    await expect(canvas.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent)).toEqual(["Lab", "Example partner"]);
+    await expect(canvas.getAllByRole("heading", { level: 3 }).map((heading) => heading.textContent)).toEqual(["Lab", "Example partner"]);
     await expect(canvas.getByRole("group", { name: "Keys to turn off" })).toHaveTextContent("One key should be off.");
     await userEvent.click(canvas.getByRole("button", { name: "Approve Lab" }));
     const dialog = within(document.body).getByRole("dialog");

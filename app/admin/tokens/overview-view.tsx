@@ -11,7 +11,7 @@ import { total, type Period } from "@/lib/ai/tokens";
 import { allTogether, graphOfDays } from "@/lib/ai/usage-days";
 import { NOBODY } from "@/lib/ai/usage-table";
 
-import { cachedShare, number, PeriodLinks, RouterSays, Section, Tile } from "./used-table";
+import { cachedShare, number, RouterSays, Section, Tile } from "./used-table";
 
 /** What everything used, day by day, and the keys that need a look. */
 export function OverviewView({ usage, use, seen = use, all: everyKey = true, called = "the keys you manage", people, period, now }: { usage: RouterDays; /** Every key, only for what they add up to. */ use: CodeUse; /** The keys the reader manages. Only these get a name. */ seen?: CodeUse; /** Whether that's every key. */ all?: boolean; /** What the reader's keys are called when it isn't every key. */ called?: string; people: KeyHolder[]; period: Period; now: Date }) {
@@ -23,7 +23,6 @@ export function OverviewView({ usage, use, seen = use, all: everyKey = true, cal
   return (
     <div className="flex flex-col gap-8">
       <Section title="All keys together" body="Fellows' own keys, the keys of teams, and the platform's.">
-        <PeriodLinks period={period} href={(days) => `/admin/tokens?days=${days}`} />
         {usage.state !== "ok" ? (
           <RouterSays state={usage.state} />
         ) : rows.length === 0 ? (

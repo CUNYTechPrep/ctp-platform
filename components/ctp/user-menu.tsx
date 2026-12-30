@@ -20,7 +20,6 @@ import { canUseBoth } from "@/lib/auth/policy";
 import { forgetChats } from "@/lib/brainstorm/forget-chats";
 import { leaveWithoutAsking, maySignOut } from "@/lib/homework/ask-before-leaving";
 import type { Role } from "@/lib/roles";
-import { isOnStaff } from "@/lib/permissions";
 import { forgetDrafts } from "@/lib/team-notes/forget-drafts";
 
 // Header menu for a signed-in user. The server passes the session, so the
@@ -102,11 +101,6 @@ export function UserMenu({
         {!hasDashboard && canUseBoth(roles) ? (
           <DropdownMenuItem asChild>
             <Link href="/me/authenticator">Your authenticator app</Link>
-          </DropdownMenuItem>
-        ) : null}
-        {isOnStaff({ roles }) ? (
-          <DropdownMenuItem asChild>
-            <Link href="/admin">Admin</Link>
           </DropdownMenuItem>
         ) : null}
         <DropdownMenuSeparator />

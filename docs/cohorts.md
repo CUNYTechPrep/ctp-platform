@@ -1,7 +1,7 @@
 # Cohorts
 
 A cohort is a full year, like C12, with a fall and a spring semester ([why](adr/2026-12-27-a-cohort-is-a-year-with-two-semesters.md)).
-Staff look after them on `/admin/cohorts`. Each cohort has a page for its fellows, its teams, its EPL partners, its mentors and staff, and
+Staff look after them on `/admin/cohorts`, which opens on the one that's running (`?all=1` has the list). Each cohort has a page for its fellows, its teams, its EPL partners, its mentors and staff, and
 for finishing it (`cohort-frame.tsx` has the menu). `loadCohort()` loads only the people of the page that asks. Everything that changes one is in `lib/cohorts/service.ts`.
 
 | Who | What they can do |

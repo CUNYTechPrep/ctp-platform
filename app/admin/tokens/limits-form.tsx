@@ -77,7 +77,7 @@ export function LimitsView({ use, keyParts = [], checks = false }: { use: Router
   return (
     <section aria-labelledby="key-limits" className="grid min-w-0 gap-6">
       <div>
-        <h2 id="key-limits" ref={heading} tabIndex={-1} className="font-heading text-xl font-semibold">Limits for each key</h2>
+        <h2 id="key-limits" ref={heading} tabIndex={-1} className="scroll-mt-20 font-heading text-xl font-semibold">Limits for each key</h2>
         <p className="max-w-prose text-muted-foreground">{WHY[use.state]}{use.state === "ok" && checks && " A key can have its own with Limits next to it."}</p>
       </div>
       {use.state === "ok" ? <LimitsForm rows={rows} checks={checks} onSaved={() => heading.current?.focus()} /> : <Groups rows={rows} />}

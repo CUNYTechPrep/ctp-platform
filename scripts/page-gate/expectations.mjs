@@ -195,7 +195,7 @@ export const PAGES = {
     ],
   },
   "/admin": {
-    variants: [{ name: "admin home", path: "/admin", expect: STAFF_ONLY }],
+    variants: [{ name: "the list of links that was here", path: "/admin", expect: { ...STAFF_ONLY, staff: redirect("/admin/people") } }],
   },
   "/admin/invitations": {
     variants: [
@@ -223,7 +223,12 @@ export const PAGES = {
       { name: "nobody", path: "/admin/people/closed/gate-nobody", expect: { ...STAFF_ONLY, staff: status(404) } },
     ],
   },
-  "/admin/cohorts": { variants: [{ name: "cohorts", path: "/admin/cohorts", matrix: ["desktop-light", "mobile-dark"], expect: STAFF_ONLY }] },
+  "/admin/cohorts": {
+    variants: [
+      { name: "the cohort that's running", path: "/admin/cohorts", expect: { ...STAFF_ONLY, staff: redirect("/admin/cohorts/c12") } },
+      { name: "all cohorts", path: "/admin/cohorts?all=1", matrix: ["desktop-light", "mobile-dark"], expect: STAFF_ONLY },
+    ],
+  },
   "/admin/cohorts/[slug]": {
     variants: [
       { name: "the current cohort", path: "/admin/cohorts/c12", matrix: ["desktop-dark", "mobile-light"], expect: STAFF_ONLY },
@@ -327,7 +332,9 @@ export const PAGES = {
   "/admin/tokens": {
     variants: [
       { name: "tokens", path: "/admin/tokens", matrix: ["desktop-dark", "mobile-light"], expect: STAFF_ONLY },
-      { name: "a period that isn't there", path: "/admin/tokens?days=gate", expect: STAFF_ONLY },
+      { name: "a period that isn't there", path: "/admin/tokens?days=gate", expect: { ...STAFF_ONLY, staff: redirect("/admin/tokens") } },
+      { name: "choices that aren't there", path: "/admin/tokens?days=30&model=gate&person=gate&key=gate", expect: STAFF_ONLY },
+      { name: "what the boxes send", path: "/admin/tokens?days=gate&by=gate&model=gate&person=&key=&sort=gate&order=gate", expect: { ...STAFF_ONLY, staff: redirect("/admin/tokens") } },
     ],
   },
   // Only on staging.
@@ -358,24 +365,18 @@ export const PAGES = {
     // The gate has no router, so the page says that it isn't set up. The stories have the rest.
     variants: [{ name: "model backends", path: "/admin/tokens/backends", matrix: ["desktop-light", "mobile-dark"], expect: STAFF_ONLY }],
   },
-  "/admin/tokens/partners": { variants: [{ name: "the keys of partners", path: "/admin/tokens/partners", matrix: ["desktop-light", "mobile-dark"], expect: STAFF_ONLY }] },
-  "/admin/tokens/usage": {
-    variants: [
-      { name: "usage", path: "/admin/tokens/usage", matrix: ["desktop-dark", "mobile-light"], expect: STAFF_ONLY },
-      { name: "choices that aren't there", path: "/admin/tokens/usage?days=30&model=gate&person=gate&key=gate", expect: STAFF_ONLY },
-      { name: "what the boxes send", path: "/admin/tokens/usage?days=gate&by=gate&model=gate&person=&key=&sort=gate&order=gate", expect: { ...STAFF_ONLY, staff: redirect("/admin/tokens/usage") } },
-    ],
-  },
+  "/admin/tokens/partners": { variants: [{ name: "the keys of partners, where they were", path: "/admin/tokens/partners", expect: { ...STAFF_ONLY, staff: redirect("/admin/tokens/backends") } }] },
+  "/admin/tokens/usage": { variants: [{ name: "what each key used, where it was", path: "/admin/tokens/usage?days=7&by=key", expect: { ...STAFF_ONLY, staff: redirect("/admin/tokens") } }] },
   "/admin/tokens/keys": { variants: [{ name: "keys", path: "/admin/tokens/keys", matrix: ["desktop-dark", "mobile-light"], expect: STAFF_ONLY }] },
-  "/admin/tokens/limits": { variants: [{ name: "limits", path: "/admin/tokens/limits", matrix: ["desktop-dark", "mobile-light"], expect: STAFF_ONLY }] },
-  "/admin/tokens/voices": { variants: [{ name: "voices", path: "/admin/tokens/voices", matrix: ["desktop-light", "mobile-dark"], expect: STAFF_ONLY }] },
+  "/admin/tokens/limits": { variants: [{ name: "limits and voices", path: "/admin/tokens/limits", matrix: ["desktop-dark", "mobile-light"], expect: STAFF_ONLY }] },
+  "/admin/tokens/voices": { variants: [{ name: "the voices, where they were", path: "/admin/tokens/voices", expect: { ...STAFF_ONLY, staff: redirect("/admin/tokens/limits") } }] },
   "/admin/tokens/billing": {
     variants: [
       { name: "billing", path: "/admin/tokens/billing", matrix: ["desktop-dark", "mobile-light"], expect: STAFF_ONLY },
       { name: "a month that isn't there", path: "/admin/tokens/billing?month=gate", expect: STAFF_ONLY },
     ],
   },
-  "/admin/tokens/homework": { variants: [{ name: "homework AI", path: "/admin/tokens/homework", matrix: ["desktop-dark", "mobile-light"], expect: STAFF_ONLY }] },
+  "/admin/tokens/homework": { variants: [{ name: "the platform's AI, where it was", path: "/admin/tokens/homework?days=7", expect: { ...STAFF_ONLY, staff: redirect("/admin/tokens") } }] },
   "/admin/audit": {
     variants: [
       { name: "audit log", path: "/admin/audit", matrix: ["desktop-light", "mobile-dark"], expect: STAFF_ONLY },

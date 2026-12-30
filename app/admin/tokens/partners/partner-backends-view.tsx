@@ -19,7 +19,7 @@ function Backend({ backend }: { backend: StaffBackend }) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle><h2 className="break-words">{name}</h2></CardTitle>
+        <CardTitle><h3 className="break-words">{name}</h3></CardTitle>
         <CardDescription className="break-words">Owned by {owner}. {FORMATS[format]} format, key ending in {last4}.</CardDescription>
       </CardHeader>
       <CardContent className="grid gap-4 text-sm">
@@ -62,7 +62,17 @@ function Backend({ backend }: { backend: StaffBackend }) {
 }
 
 /** Every backend that a partner brought, the ones that wait for an approval first. */
-export function PartnerBackendsView({ page }: { page: StaffBackendsPage }) {
+export const PartnerBackendsView = ({ page }: { page: StaffBackendsPage }) => (
+  <section aria-labelledby="partners" className="grid min-w-0 gap-4">
+    <div>
+      <h2 id="partners" className="scroll-mt-20 font-heading text-xl font-semibold">Partners&apos; keys</h2>
+      <p className="max-w-prose text-muted-foreground">The AI keys that EPL partners connected themselves, the models they offer, and CTP&apos;s limits for them.</p>
+    </div>
+    <Brought page={page} />
+  </section>
+);
+
+function Brought({ page }: { page: StaffBackendsPage }) {
   if (page.state === "off") return <EmptyState title="Not connected yet" body="The classroom router can't take keys from partners yet, or its token isn't in the settings. Partners see that on their own page too." />;
   if (page.state === "unavailable") return <EmptyState title="Not available right now" body="The classroom router didn't answer. Try again in a minute." />;
   const waits = ({ status }: StaffBackend) => (status === "needs_approval" ? 0 : 1);

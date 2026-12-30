@@ -10,7 +10,7 @@ import type { RouterUsage } from "@/lib/ai/router-usage";
 import { total } from "@/lib/ai/tokens";
 import { groupHref, lineHref, openedFrom, sortHref, USAGE_GROUPS, usageHref, usageTable, type UsageFilters, type UsageGroup } from "@/lib/ai/usage-table";
 
-import { CACHE_NOTE, cachedShare, number, PeriodLinks, RouterSays, Tile, UsedTable } from "./used-table";
+import { CACHE_NOTE, cachedShare, number, RouterSays, Tile, UsedTable } from "./used-table";
 
 const selectClass = "h-9 w-full rounded-md border border-input bg-background px-3 text-sm shadow-xs outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50";
 const TABLES: Record<UsageGroup, string> = { model: "Tokens for each model", person: "Tokens for each person's and team's keys", key: "Tokens for each key" };
@@ -33,7 +33,6 @@ export function UsageView({ usage, people, filters }: { usage: RouterUsage; peop
   return (
     <div className="grid grid-cols-1 gap-6">
       <div className="flex flex-wrap gap-x-8 gap-y-3">
-        <PeriodLinks period={days} href={(period) => usageHref({ ...filters, days: period })} />
         <FilterLinks label="For each" options={(Object.keys(USAGE_GROUPS) as UsageGroup[]).map((group) => ({ href: groupHref(filters, group), text: USAGE_GROUPS[group], current: group === by }))} />
       </div>
       {usage.state !== "ok" ? (
@@ -41,7 +40,7 @@ export function UsageView({ usage, people, filters }: { usage: RouterUsage; peop
       ) : (
         <>
           {/* A new form for a new address, so the boxes always say what's in the table. */}
-          <form key={usageHref(filters)} method="get" action="/admin/tokens/usage" role="search" aria-label="Usage" className="grid gap-4 rounded-lg border border-border bg-card p-4 sm:grid-cols-3">
+          <form key={usageHref(filters)} method="get" action="/admin/tokens#usage" role="search" aria-label="Usage" className="grid gap-4 rounded-lg border border-border bg-card p-4 sm:grid-cols-3">
             {Object.entries({ days, by, sort, order }).map(([name, value]) => (
               <input key={name} type="hidden" name={name} value={value} />
             ))}
@@ -64,17 +63,17 @@ export function UsageView({ usage, people, filters }: { usage: RouterUsage; peop
               <Button type="submit">Apply</Button>
               {filtered && (
                 <Button asChild variant="ghost">
-                  <Link href={usageHref({ ...filters, model: "", person: "", key: "" })}>Clear</Link>
+                  <Link scroll={false} href={usageHref({ ...filters, model: "", person: "", key: "" })}>Clear</Link>
                 </Button>
               )}
             </div>
           </form>
           {from && (
             <div className="grid justify-items-start gap-2">
-              <Link href={groupHref(filters, from)} className="inline-flex items-center gap-1.5 text-sm text-link underline underline-offset-4">
+              <Link scroll={false} href={groupHref(filters, from)} className="inline-flex items-center gap-1.5 text-sm text-link underline underline-offset-4">
                 <ArrowLeft aria-hidden="true" className="size-4" /> {EVERY[from]}
               </Link>
-              {inside.length > 0 && <h2 className="font-heading text-xl font-semibold wrap-anywhere">{inside.join(", ")}</h2>}
+              {inside.length > 0 && <h3 className="font-heading text-xl font-semibold wrap-anywhere">{inside.join(", ")}</h3>}
             </div>
           )}
           {lines.length === 0 ? (

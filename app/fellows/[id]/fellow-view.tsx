@@ -16,6 +16,7 @@ import { RoleResults } from "@/components/team-plan/role-results";
 import { StandupsBySprint } from "@/components/standup/standup-to-read";
 import { NoteList } from "@/components/team-notes/notes-to-read";
 import { FellowBadges } from "@/components/ctp/fellow-badges";
+import { OnThisPage } from "@/components/ctp/on-this-page";
 import { PageHeader } from "@/components/ctp/page-header";
 import { WhoSeesIt } from "@/components/ctp/who-sees-it";
 import { ClaimList, ClaimToRead } from "@/components/homework/entry-box";
@@ -140,9 +141,7 @@ export function FellowView({ fellow, filters, by, profileId = null, parts = null
       />
       <WhoSeesIt open quiet>{name} has these parts on their own page too{fellow.teamNotes.length > 0 && ", apart from Their team lately"}. Their AI chats aren&apos;t here, only the turns they picked for an entry.</WhoSeesIt>
       {parts && (
-        <nav aria-label="On this page" className="flex flex-wrap gap-x-4 gap-y-1">
-          {[["level", "Level"], ["self-advocacy", "Self-advocacy"], ...(parts.homework ? [["homework-feed", "Homework"]] : []), ...(parts.helpUse ? [["ai-help", "AI help"]] : [])].map(([to, text]) => <a key={to} href={`#${to}`} className="text-link underline underline-offset-4">{text}</a>)}
-        </nav>
+        <OnThisPage parts={[["level", "Level"], ["self-advocacy", "Self-advocacy"], ...(parts.homework ? [["homework-feed", "Homework"] as const] : []), ...(parts.helpUse ? [["ai-help", "AI help"] as const] : [])]} />
       )}
 
       {fellow.checkIns.length > 0 && (

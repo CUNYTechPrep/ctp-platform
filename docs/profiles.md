@@ -202,7 +202,8 @@ visitors go to `/sign-in`, other roles get a 403), and so does each invitation r
 
 ### Invitations (`/admin/invitations`)
 
-- Two pages: this one to create and email invitations, and `/admin/invitations/sent` for the list.
+- Two pages: this one to create and email invitations, and `/admin/invitations/sent` for the list. `/admin/people` has the open ones that fit a search too,
+  because whoever hasn't signed in has no account to find. Only for someone who may invite people.
 - **List** all, or filter by status. Status is derived from the timestamps
   (`lib/invitations/status.ts`): accepted, then revoked, then expired, else
   pending. Paginated, 25 per page, newest first.

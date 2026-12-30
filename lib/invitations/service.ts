@@ -234,10 +234,11 @@ const INVITATION_SELECT = {
   invitedBy: SENDER,
 } as const;
 
-/** One page of invitations, newest first, optionally filtered to one status. */
-export async function listInvitations(db: Db, input: { status?: InvitationStatus; now: Date; page?: number }) {
+/** One page of invitations, newest first, optionally only one status, or a part of an email or a GitHub login. */
+export async function listInvitations(db: Db, input: { status?: InvitationStatus; q?: string; now: Date; page?: number }) {
   const page = Math.max(1, input.page ?? 1);
-  const where = input.status ? statusWhere(input.status, input.now) : {};
+  const has = { contains: input.q, mode: "insensitive" as const };
+  const where: Prisma.InvitationWhereInput = { AND: [input.status ? statusWhere(input.status, input.now) : {}, input.q ? { OR: [{ email: has }, { githubLogin: has }] } : {}] };
   const [total, rows] = await Promise.all([
     db.invitation.count({ where }),
     db.invitation.findMany({

@@ -29,7 +29,7 @@ export function CohortFrame({ cohort, actor, current, term, title, description, 
       current={urlOf(PAGES.find(({ part }) => part === current)!)}
       title={title}
       description={description}
-      back={{ href: "/admin/cohorts", text: "Cohorts" }}
+      back={{ href: "/admin/cohorts?all=1", text: "All cohorts" }}
       actions={actions}
     >
       <div className="grid min-w-0 gap-4">{children}</div>

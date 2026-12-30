@@ -135,10 +135,10 @@ The kinds of expectation (`scripts/page-gate/expect.mjs`):
 Example, a staff-only page:
 
 ```js
-"/admin": {
+"/admin/people": {
   variants: [{
     name: "admin home",
-    path: "/admin",
+    path: "/admin/people",
     expect: {
       "signed-out": redirect("/sign-in"),  // proxy.ts sends signed-out visitors to sign-in
       fellow: status(403),                 // requireRole() answers 403

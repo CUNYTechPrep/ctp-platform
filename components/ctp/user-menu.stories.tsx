@@ -59,8 +59,9 @@ export const Staff: Story = {
     const canvas = within(canvasElement);
     const screen = within(document.body);
     await userEvent.click(canvas.getByRole("button", { name: "Account menu for CB Carlos Benitez" }));
-    const admin = await screen.findByRole("menuitem", { name: "Admin" });
-    await waitFor(() => expect(admin).toBeVisible());
+    await waitFor(() => expect(screen.getByRole("menu")).toBeVisible());
+    // What staff do is all in the menu on the left.
+    await expect(screen.queryByRole("menuitem", { name: "Admin" })).toBeNull();
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
   },

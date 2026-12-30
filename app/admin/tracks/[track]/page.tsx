@@ -9,7 +9,7 @@ import { can, staffOf, trackFromSlug } from "@/lib/permissions";
 
 import { TrackStaffView } from "./track-staff-view";
 
-export const metadata: Metadata = { title: "Track staff | Admin | CTP Engineering Platform" };
+export const metadata: Metadata = { title: "Staff and teachers | Admin | CTP Engineering Platform" };
 
 export const dynamic = "force-dynamic";
 
@@ -20,5 +20,5 @@ export default async function TrackStaffPage({ params }: { params: Promise<{ tra
   const track = trackFromSlug(slug);
   if (!track) notFound();
   const { staff, teaching } = await withViewer(async (_session, db) => ({ staff: await listStaff(db), teaching: await trackTeaching(db, track) }));
-  return <TrackStaffView track={track} people={trackStaff(staff, track)} teaching={teaching} myId={user.id} mayChange={can(user, staffOf(track))} />;
+  return <TrackStaffView track={track} people={trackStaff(staff, track)} teaching={teaching} myId={user.id} actor={{ roles: user.roles, staffRoles: user.staffRoles, extraPermissions: user.extraPermissions }} mayChange={can(user, staffOf(track))} />;
 }

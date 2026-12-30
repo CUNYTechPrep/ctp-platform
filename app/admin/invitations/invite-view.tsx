@@ -1,3 +1,4 @@
+import { PageHeader } from "@/components/ctp/page-header";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { EmailableInvitation } from "@/lib/invitations/service";
@@ -8,7 +9,6 @@ import { isTeachingRole } from "@/lib/teaching";
 import { EmailInvitations } from "./email-invitations";
 import { ImportForm } from "./import-form";
 import { InvitationForm } from "./invitation-form";
-import { InvitationsFrame } from "./invitations-frame";
 
 export type InviteViewProps = {
   /** Open invitations that staff can email. */
@@ -23,7 +23,8 @@ export type InviteViewProps = {
 /** Where staff create invitations and email them. */
 export function InviteView({ emailable, options, gives, actor }: InviteViewProps) {
   return (
-    <InvitationsFrame current="/admin/invitations" title="Invite people" description="Only people with an invitation can sign in. It gives them their role the first time. Every create, email and revoke is recorded in the audit log.">
+    <div>
+      <PageHeader back={{ href: "/admin/people", text: "People" }} title="Invite people" description="Only people with an invitation can sign in. It gives them their role the first time. Every create, email and revoke is recorded in the audit log." />
       <div className="grid min-w-0 gap-8">
         <Card>
           <CardHeader>
@@ -58,6 +59,6 @@ export function InviteView({ emailable, options, gives, actor }: InviteViewProps
           </CardContent>
         </Card>
       </div>
-    </InvitationsFrame>
+    </div>
   );
 }
