@@ -217,6 +217,6 @@ export const SharedProjects: Story = {
     await userEvent.click(canvas.getByRole("button", { name: "Stop sharing Quiet Campus" }));
     const ask = within(await within(document.body).findByRole("dialog", { name: "Stop sharing Quiet Campus?" }));
     await userEvent.click(ask.getByRole("button", { name: "Stop sharing" }));
-    await waitFor(() => expect(sent()).toEqual([["/api/admin/teams/shared", { id: "campus", cohortId: "c12", term: "SPRING", name: "Quiet Campus", about: campus.about, teams: [] }]]));
+    await waitFor(() => expect(sent()).toEqual([["/api/admin/teams/shared", { id: "campus", cohortId: "c12", term: "SPRING", name: "Quiet Campus", about: campus.about, teams: [], stop: true }]]));
   },
 };

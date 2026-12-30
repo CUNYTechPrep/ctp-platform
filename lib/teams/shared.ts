@@ -17,8 +17,10 @@ export const sharedProjectSchema = z
     about: z.string().trim().min(1, "Say in one line what they build.").max(200, "Keep it under 200 characters.").regex(/^[^\r\n]*$/, "Keep it to one line."),
     /** All of them. None ends the sharing. */
     teams: z.array(id).max(20, "Pick up to 20 teams.").transform((teams) => [...new Set(teams)]),
+    /** Only ends the sharing. The name and the line stay as they are by then, also when someone changed them since this page was opened. */
+    stop: z.literal(true).optional(),
   })
-  .refine(({ id, teams }) => teams.length >= 2 || (id !== null && teams.length === 0), { path: ["teams"], message: "Pick at least two teams." });
+  .refine(({ id, teams, stop }) => (stop && id !== null && teams.length === 0) || (!stop && (teams.length >= 2 || (id !== null && teams.length === 0))), { path: ["teams"], message: "Pick at least two teams." });
 export type SharedProjectInput = z.infer<typeof sharedProjectSchema>;
 
 /** What a team sees of the others. The form, the team's page and the help say the same. */

@@ -29,12 +29,13 @@ export function SharedProjectDialog({ page: { cohort, term, teams, shared, conne
   const set = (change: Partial<Values>) => setValues((now) => ({ ...now, ...change }));
   const elsewhere = (teamId: string) => shared.find((one) => one.id !== project?.id && one.teams.some((team) => team.id === teamId))?.name;
   const offered = teams.filter(({ track, noProject }) => !noProject && connects.includes(track));
+  // One that's ticked and isn't offered anymore can't be unticked, so it isn't sent.
   const picked = offered.filter((team) => values.teams.includes(team.id));
   const tracks = new Set(offered.map(({ track }) => track));
 
   async function save(event: FormEvent) {
     event.preventDefault();
-    const parsed = sharedProjectSchema.safeParse({ ...values, id: project?.id ?? null, cohortId: cohort.id, term });
+    const parsed = sharedProjectSchema.safeParse({ ...values, teams: picked.map((team) => team.id), id: project?.id ?? null, cohortId: cohort.id, term });
     const wrong = parsed.success ? {} : Object.fromEntries(parsed.error.issues.map(({ path, message }) => [String(path[0]), message]).reverse());
     if (!wrong.teams && !samePartners(picked.map(({ name, partners }) => ({ name, partners: partners.map((partner) => partner.id) })))) wrong.teams = OTHER_PARTNERS;
     setProblems(wrong);
@@ -85,7 +86,7 @@ export function SharedProjectDialog({ page: { cohort, term, teams, shared, conne
               const about = [...(tracks.size > 1 ? [TRACK_LABELS[team.track]] : []), ...(team.partners.length > 0 ? [`EPL: ${team.partners.map(({ name }) => name).join(", ")}`] : []), ...(other ? [`in ${other} already`] : [])];
               return (
                 <div key={team.id} className="flex items-start gap-2">
-                  <Checkbox id={`${id}-${team.id}`} className="mt-0.5" disabled={Boolean(other)} checked={values.teams.includes(team.id)} onCheckedChange={(on) => set({ teams: on === true ? [...values.teams, team.id] : values.teams.filter((one) => one !== team.id) })} />
+                  <Checkbox id={`${id}-${team.id}`} className="mt-0.5" disabled={Boolean(other) && !values.teams.includes(team.id)} checked={values.teams.includes(team.id)} onCheckedChange={(on) => set({ teams: on === true ? [...values.teams, team.id] : values.teams.filter((one) => one !== team.id) })} />
                   <Label htmlFor={`${id}-${team.id}`} className="block min-w-0 leading-snug font-normal break-words">{team.name}{about.length > 0 && <>{" "}<span className="text-muted-foreground">({about.join(", ")})</span></>}</Label>
                 </div>
               );

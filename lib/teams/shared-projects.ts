@@ -43,7 +43,7 @@ export async function sharedWith(db: Reads, teamIds: readonly string[]): Promise
 }
 
 /** Makes a shared project, or changes its name, its line and its teams. A team that isn't in it anymore stops sharing at once, and nothing of a team is deleted. */
-export async function saveSharedProject(db: Db, { actorId, id, cohortId, term, name, about, teams: teamIds }: SharedProjectInput & { actorId: string }): Promise<CohortResult> {
+export async function saveSharedProject(db: Db, { actorId, id, cohortId, term, teams: teamIds, stop, ...typed }: SharedProjectInput & { actorId: string }): Promise<CohortResult> {
   return db.$transaction(async (tx): Promise<CohortResult> => {
     const manager = await lockManager(tx, actorId, []);
     if (!manager) return no(403, NOT_STAFF_NOW);
@@ -54,6 +54,7 @@ export async function saveSharedProject(db: Db, { actorId, id, cohortId, term, n
     const semesterId = semester.id;
     const before = id === null ? null : await tx.sharedProject.findUnique({ where: { id }, select: { semesterId: true, name: true, about: true, teams: TEAMS } });
     if (id !== null && before?.semesterId !== semesterId) return no(404, "There's no such shared project.");
+    const { name, about } = stop && before ? before : typed;
     const teams = await tx.team.findMany({ ...TEAMS, where: { id: { in: teamIds }, semesterId }, select: { ...TEAMS.select, noProject: true, sharedId: true, shared: { select: { name: true } } } });
     if (teams.length !== teamIds.length) return no(409, "One of those teams isn't in this semester. The page shows the latest now, so look again.");
     const tracks = [...new Set([...(before?.teams ?? []), ...teams].map(({ track }) => track))];
