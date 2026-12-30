@@ -61,12 +61,12 @@ What fellows read: [Your team](../content/docs/your-team.mdx). The record: [team
 | Who is done with a week, and nothing more | `lib/team-badges/homework.ts` |
 | What a team planned, and who does what | `lib/team-badges/milestones.ts` |
 | Giving badges, the board, who moved up | `lib/team-badges/service.ts`, `lib/team-badges/board.ts` |
-| Who has which role each sprint | `lib/team-badges/roles.ts`, `/me/team/plan` |
+| Who has which role each sprint | `lib/team-badges/roles.ts`, `/me/team` |
 | What helps with a role | `lib/team-badges/role-helpers.ts`, `/me/team/roles/<role>` |
 | Who met it, and giving the badge | `lib/team-badges/role-badges.ts`, `role-decision.ts`, `/admin/badges?role=any` |
 | What a role badge takes | `lib/team-badges/role-checks.ts`, `/me/team/roles/tpm` ([github-app.md](github-app.md#role-badges)) |
 | Who does what, for a track's teachers and staff | `lib/team-badges/work.ts`, `/me/teams/work` |
-| A team's sprint: planning, how it's going, finishing | `lib/team-plan/sprint.ts`, `lib/team-plan/sprints.ts`, `/me/team/plan`, `/me/teams/work/<team>` |
+| A team's sprint: planning, how it's going, finishing | `lib/team-plan/sprint.ts`, `lib/team-plan/sprints.ts`, `/me/team`, `/me/teams/work/<team>` |
 | The notes of the standup in class | `lib/standup/service.ts`, on the same page |
 | Tables | `team_badges`, `team_roles`, `standup_notes`, `team_sprints` |
 

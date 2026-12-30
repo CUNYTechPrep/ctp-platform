@@ -16,7 +16,7 @@ export function BrainstormView({ frame, teams, page, userId }: { frame: Dashboar
       wide
       title="Brainstorm"
       description={`Work out the next feature of ${page.name} with the AI, and turn it into an issue.`}
-      back={{ href: "/me/team/plan", text: "Team plan" }}
+      back={{ href: "/me/team", text: "Your team" }}
       who={
         <>
           Only you see your chat. It stays on this device, in this browser, until you start over or sign out. We don&apos;t save it.{" "}
@@ -26,7 +26,7 @@ export function BrainstormView({ frame, teams, page, userId }: { frame: Dashboar
       }
     >
       {teams.length > 1 && <Choice label="Teams" of={teams.map(({ id, name }) => ({ href: `${PATH}?team=${encodeURIComponent(id)}`, text: name, here: id === page.id }))} />}
-      <p className="max-w-3xl text-lg break-words">{page.northStar ? <><span className="text-muted-foreground">North Star:</span> {page.northStar}</> : <>Your team has no North Star yet. <Link href="/me/team/plan" className="text-link underline underline-offset-4">Write one first</Link>, so the AI knows what matters to you.</>}</p>
+      <p className="max-w-3xl text-lg break-words">{page.northStar ? <><span className="text-muted-foreground">North Star:</span> {page.northStar}</> : <>Your team has no North Star yet. <Link href="/me/team" className="text-link underline underline-offset-4">Write one first</Link>, so the AI knows what matters to you.</>}</p>
       <Session key={`${userId} ${page.id}`} page={page} userId={userId} />
     </DashboardFrame>
   );

@@ -178,8 +178,8 @@ function Standups({ team: { id, stage, notes, ask, starts, sprint }, own }: { te
   return (
     <AdvancementCard id={`standup-${id}`} title={week ? `Standup notes, Week ${week}` : "Standup notes"}>
       {ask && <p className="rounded-lg bg-muted p-4"><span className="font-medium">Ask at standup:</span> {ask}</p>}
-      {own && notes.length > 1 && <Choice label="Weeks" of={notes.map((one) => ({ href: `/me/team/plan?sprint=${sprint}&week=${one.week}`, text: `Week ${one.week}`, here: one.week === week }))} />}
-      {stage !== "finished" && own?.standup?.opens && <OpensNext key={own.standup.opens.week} opens={own.standup.opens} shown={week ?? null} stay={`/me/team/plan?week=${week}`} />}
+      {own && notes.length > 1 && <Choice label="Weeks" of={notes.map((one) => ({ href: `/me/team?sprint=${sprint}&week=${one.week}`, text: `Week ${one.week}`, here: one.week === week }))} />}
+      {stage !== "finished" && own?.standup?.opens && <OpensNext key={own.standup.opens.week} opens={own.standup.opens} shown={week ?? null} stay={`/me/team?week=${week}`} />}
       {!newest ? <p className="text-muted-foreground">{own ? "You can write them" : "The team can write them"} from an hour before class{starts && `, on ${shortClassTime(starts)}`}.</p> : own?.standup ? <TeamNotes key={own.standup.week} team={own.standup} week={own.standup.week!} /> : <Notes of={newest} />}
       {!own && older.map((one) => <More key={one.week} text={`Week ${one.week}`}><Notes of={one} /></More>)}
       {own && <p className="text-sm text-muted-foreground">The notes about you are on your advancement page too. <Link href="/docs/your-team#standup-notes" className={LINK}>About standup notes</Link></p>}
