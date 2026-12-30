@@ -199,7 +199,13 @@ describe("a team", () => {
   it("is on the dashboard of its fellows, without whoever was dropped", async () => {
     await member("ana");
     await member("ben");
-    expect(await teamsOf(db, as("ana"), readUse, noBackends)).toMatchObject([{ name: "Owls", others: [nameOnly("ben")] }]);
+    expect(await teamsOf(db, as("ana"), readUse, noBackends)).toMatchObject([{ name: "Owls", others: [nameOnly("ben")], plans: true }]);
+    // The dashboard links to a plan only when the team has one here.
+    for (const change of [{ plansHere: false }, { plansHere: true, noProject: true, project: "", projectUrl: null, repoUrl: null }]) {
+      await db.team.updateMany({ where: { cohortId, name: "Owls" }, data: change });
+      expect((await teamsOf(db, as("ana"), readUse, noBackends))[0]).not.toHaveProperty("plans");
+    }
+    await db.team.updateMany({ where: { cohortId, name: "Owls" }, data: { noProject: false } });
     expect(await teamsOf(db, as("dee"), readUse, noBackends)).toEqual([]);
     expect(await setMember(db, { actorId: ids.manager!, cohortId, userId: ids.ben!, as: "MEMBER", member: false })).toMatchObject({ ok: false, status: 409, message: expect.stringContaining("Take them off the team first") });
     await dropFellow(db, { router, readUse }, { actorId: ids.manager!, cohortId, userId: ids.ben!, now }, fetcher);
