@@ -6,6 +6,7 @@ import { POST as badges } from "@/app/api/admin/badges/route";
 import { POST as drop } from "@/app/api/admin/cohorts/drop/route";
 import { POST as track } from "@/app/api/admin/cohorts/track/route";
 import { PUT as partnerBackends } from "@/app/api/admin/partner-backends/route";
+import { POST as resetApp } from "@/app/api/admin/people/authenticator/route";
 import { POST as remove } from "@/app/api/admin/people/remove/route";
 import { POST as roles } from "@/app/api/admin/people/roles/route";
 import { POST as staffAccess } from "@/app/api/admin/people/staff-access/route";
@@ -33,6 +34,7 @@ vi.mock("@/lib/badges/service", async (original) => ({ ...(await original<object
 vi.mock("@/lib/cohorts/drop", () => ({ dropFellow: did, undoDrop: did }));
 vi.mock("@/lib/cohorts/service", () => ({ setTrack: did }));
 vi.mock("@/lib/admin/remove-account", async (original) => ({ ...(await original<object>()), removeAccount: did }));
+vi.mock("@/lib/auth/authenticator", async (original) => ({ ...(await original<object>()), resetAuthenticator: did }));
 vi.mock("@/lib/admin/roles", async (original) => ({ ...(await original<object>()), changeRoles: did }));
 vi.mock("@/lib/admin/staff-service", async (original) => ({ ...(await original<object>()), changeStaffAccess: did }));
 vi.mock("@/lib/admin/take-off-staff", async (original) => ({ ...(await original<object>()), takeOffStaff: did }));
@@ -54,6 +56,7 @@ const none = { staffRoles: [], extraPermissions: [] };
 const needed: [string, Route, object][] = [
   ["dropping a fellow", drop, { cohortId: "c", userId: "u", drop: true }],
   ["removing an account", remove, { userId: "u" }],
+  ["resetting an authenticator app", resetApp, { userId: "u" }],
   ["moving a level up", badges, { userId: "u", change: { kind: "LEVEL", from: 1, to: 2 } }],
   ["moving a level down", badges, { userId: "u", change: { kind: "LEVEL", from: 3, to: 2 } }],
   ["turning off a key for good", keyState, { routerId: "0000000a", state: "off" }],

@@ -16,6 +16,20 @@ export function opensAnotherPage(event: Pick<MouseEvent, "button" | "metaKey" | 
 type Navigate = Event & { navigationType: string; hashChange: boolean };
 type Navigation = Pick<EventTarget, "removeEventListener"> & { addEventListener(type: "navigate", listener: (event: Navigate) => void): void };
 
+/** Asks before signing out, when something on the page would keep the tab from closing. True when they may go on. */
+export function maySignOut(): boolean {
+  const closing = new Event("beforeunload", { cancelable: true });
+  window.dispatchEvent(closing);
+  return !closing.defaultPrevented || window.confirm("Something on this page isn't saved, and signing out loses it. Sign out anyway?");
+}
+
+let agreed = false;
+/** They said yes already, so the browser doesn't ask again when the page goes. */
+export function leaveWithoutAsking(yes = true) {
+  agreed = yes;
+}
+export const agreedToLeave = () => agreed;
+
 /** Several things on a page can ask, like a note on each part of an entry. One answer is for all of them. */
 const asked = new WeakSet<Event>();
 

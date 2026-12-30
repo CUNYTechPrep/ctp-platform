@@ -45,14 +45,17 @@ export function methodsFor(roles: readonly Role[]): readonly AuthMethod[] {
   return AUTH_METHODS.filter((method) => roles.length > 0 && roles.every((role) => canSignIn(role, method)));
 }
 
+/** GitHub and email links. Whoever has used GitHub connects their authenticator app there first (authenticator.ts). */
+export const canUseBoth = (roles: readonly Role[]) => methodsFor(roles).length === AUTH_METHODS.length;
+
 /** Whether one person can have all of these roles: there has to be a way left to sign in. */
 export const canCombine = (roles: readonly Role[]) => methodsFor(roles).length > 0;
 
 /** How someone signs in, for their dashboard. Null for a role without an account. */
-export function signInWords(roles: readonly Role[], githubLogin: string | null): string | null {
-  const methods = methodsFor(roles);
+export function signInWords(roles: readonly Role[], githubLogin: string | null, /** They have an authenticator app connected. Without one, only GitHub opens anything for someone who uses it. */ hasApp = true): string | null {
+  const methods = methodsFor(roles).filter((method) => hasApp || method === "github" || !canUseBoth(roles));
   const github = methods.includes("github") ? `GitHub${githubLogin ? ` as ${githubLogin}` : ""}` : null;
-  const link = methods.includes("magic-link") ? "a link we email you" : null;
+  const link = methods.includes("magic-link") ? "a link we email you and a code from your app" : null;
   const ways = [github, link].filter((way) => way !== null);
   return ways.length > 0 ? `You sign in with ${ways.join(" or ")}.` : null;
 }
@@ -64,7 +67,7 @@ export type ExistingUser = { role: Role | null; extraRoles: readonly Role[]; sta
 export type InvitationGrant = { id: string; role: Role };
 
 /** Why a sign-in is refused. These codes are also the `error` values the sign-in page understands. */
-export type RefusalReason = "account_suspended" | "account_closed" | "sign_in_method_not_allowed" | "sign_in_not_invited";
+export type RefusalReason = "account_suspended" | "account_closed" | "sign_in_method_not_allowed" | "sign_in_not_invited" | "app_needed_first" | "github_not_added" | "github_already_added";
 
 /** Where the role of a successful sign-in came from. */
 export type RoleSource = "existing" | "invitation" | "bootstrap";
@@ -189,6 +192,9 @@ export const REFUSAL_MESSAGES: Record<RefusalReason, string> = {
   sign_in_method_not_allowed: "This account cannot sign in this way. Use the sign-in option that matches your role.",
   sign_in_not_invited:
     "You need an invitation to sign in. Use the email address or GitHub account that CTP staff invited, or ask them to invite you.",
+  app_needed_first: "Email links don't work for you yet. Sign in with GitHub, then choose \"Set up an authenticator app\" on your dashboard.",
+  github_not_added: "You sign in with an email link and a code from your app. To use GitHub too, ask CTP staff to reset your authenticator app first.",
+  github_already_added: "Your account uses another GitHub account. Sign in with that one, or ask CTP staff.",
 };
 
 /**

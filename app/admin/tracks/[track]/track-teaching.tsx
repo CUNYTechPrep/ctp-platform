@@ -5,6 +5,7 @@ import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { toast } from "@/components/ui/sonner";
 import type { Teacher } from "@/lib/admin/teaching";
 import { TRACK_LABELS, type TrackName } from "@/lib/permissions";
 import { ROLE_LABELS } from "@/lib/roles";
@@ -21,6 +22,7 @@ export function ChangeTeacher({ track, role, person, add = false }: { track: Tra
   const { teaching } = person;
 
   async function save() {
+    toast.clearError();
     setBusy(true);
     const tracks = add ? [...teaching[role], track] : teaching[role].filter((each) => each !== track);
     const done = await saveTeaching({ userId: person.id, from: teaching, to: { ...teaching, [role]: tracks } }, add ? `${person.name} is ${as} now` : `${person.name} isn't ${as} anymore`);

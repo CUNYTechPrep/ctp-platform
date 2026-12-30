@@ -107,7 +107,10 @@ export const UndoAfterMovingATable: Story = {
     await canvas.findByRole("button", { name: "Undo" });
     const table = canvasElement.querySelector<HTMLElement>('.ctp-diagram--edit .react-flow__node[data-id="people"]')!;
     table.focus();
-    await userEvent.keyboard("{Enter}{ArrowDown}");
+    await userEvent.keyboard("{Enter}");
+    // Only a table that's picked moves, and that takes a moment.
+    await waitFor(() => expect(table).toHaveClass("selected"));
+    await userEvent.keyboard("{ArrowDown}");
     await waitFor(() => expect(onChange.mock.lastCall![0].nodes[0]!.position.y).toBeGreaterThan(0));
     const { position } = onChange.mock.lastCall![0].nodes[0]!;
     await userEvent.click(canvas.getByRole("button", { name: "Undo" }));

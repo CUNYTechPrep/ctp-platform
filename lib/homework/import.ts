@@ -18,9 +18,11 @@ export type ImportedProblem = { versionId: string; slug: string; week: number; t
 export type ImportResult = { ok: true; problems: ImportedProblem[] } | { ok: false; errors: string[] };
 
 /** The same problem always gives the same hash, whatever order its files arrived in. Its solution and the key of its questions aren't in it: they can be corrected without a new version. */
-export function contentHash({ semesterSlug, sectionSlug, opensAfter, interviewPrep, track, solution: _solution, quiz, questionSet, packages, data, ...problem }: ParsedProblem): string {
+export function contentHash({ semesterSlug, sectionSlug, opensAfter, startsFrom, interviewPrep, track, solution: _solution, quiz, questionSet, packages, data, starterZip, ...given }: ParsedProblem): string {
+  // An Interview Prep Task had another name in its heading. The new name alone isn't a new version.
+  const problem = { ...given, sheetHeading: given.kind === "REPO" ? given.sheetHeading.replace(/^(W\d+) Interview Prep Task: /, "$1 Small task: ") : given.sheetHeading };
   // These came later and most problems have none of them, so those keep the hash they were saved with.
-  const parts = [...(opensAfter || interviewPrep ? [{ opensAfter, interviewPrep }] : []), ...(track === "WEB_DEV" ? [] : [{ track }]), ...(questionSet ? [{ quiz, questions: questionSet.questions }] : []), ...(packages.length > 0 ? [{ packages }] : []), ...(data.length > 0 ? [{ data }] : [])];
+  const parts = [...(opensAfter || interviewPrep ? [{ opensAfter, interviewPrep }] : []), ...(track === "WEB_DEV" ? [] : [{ track }]), ...(questionSet ? [{ quiz, questions: questionSet.questions }] : []), ...(packages.length > 0 ? [{ packages }] : []), ...(data.length > 0 ? [{ data }] : []), ...(startsFrom ? [{ startsFrom }] : []), ...(starterZip ? [{ starterZip: createHash("sha256").update(starterZip).digest("hex") }] : [])];
   return createHash("sha256").update(JSON.stringify([semesterSlug, sectionSlug, problem, ...parts])).digest("hex");
 }
 
@@ -40,7 +42,7 @@ function pairProblem(first: InPair, second: InPair): string | null {
   if (first.track !== second.track) return "which is for the other track.";
   if (second.week < first.week || (second.week === first.week && second.position <= first.position)) return "so it has to come later than that one.";
   if (first.sectionId !== null && first.sectionId !== second.sectionId) return "which only one section gets, so the others could never open it.";
-  if (first.interviewPrep && !second.interviewPrep) return "which only interview prep gets, so nobody else could ever open it.";
+  if (first.interviewPrep && !second.interviewPrep) return "which is optional for most fellows, so this one needs interviewPrep too.";
   return null;
 }
 
@@ -72,15 +74,16 @@ export async function importProblems(db: Db, problems: ParsedProblem[], now = ne
         const hash = contentHash(problem);
         const existing = await tx.homeworkItem.findUnique({
           where: { semesterId_slug: { semesterId: semester.id, slug: problem.slug } },
-          include: { opensAfter: { select: { slug: true } }, versions: { orderBy: { number: "desc" }, select: { id: true, number: true, contentHash: true, publishedAt: true } } },
+          include: { opensAfter: { select: { slug: true } }, startsFrom: { select: { slug: true } }, versions: { orderBy: { number: "desc" }, select: { id: true, number: true, contentHash: true, publishedAt: true } } },
         });
         // Out in one section is enough: from then on it has to stay the same homework for everyone.
         const published = existing !== null && (existing.versions.some(({ publishedAt }) => publishedAt !== null) || (await loadOutPerSection(tx, existing.id, now)).some(({ out }) => out !== null));
-        if (existing && published && (existing.week !== problem.week || existing.position !== problem.position || existing.kind !== problem.kind || existing.diagrams !== problem.diagrams || existing.sectionId !== sectionId || existing.track !== track || existing.quiz !== problem.quiz || existing.interviewPrep !== problem.interviewPrep || (existing.opensAfter?.slug ?? null) !== problem.opensAfter)) {
-          throw new ImportRefused(`${problem.slug} is already out in week ${existing.week}, position ${existing.position}. An import can change its text, but not its place, kind, section, track, what it's drawn with, what it opens after, whether it's a quiz or who gets it.`);
+        if (existing && published && (existing.week !== problem.week || existing.position !== problem.position || existing.kind !== problem.kind || existing.diagrams !== problem.diagrams || existing.sectionId !== sectionId || existing.track !== track || existing.quiz !== problem.quiz || existing.interviewPrep !== problem.interviewPrep || (existing.opensAfter?.slug ?? null) !== problem.opensAfter || (existing.startsFrom?.slug ?? null) !== problem.startsFrom)) {
+          throw new ImportRefused(`${problem.slug} is already out in week ${existing.week}, position ${existing.position}. An import can change its text, but not its place, kind, section, track, what it's drawn with, what it opens after or starts from, whether it's a quiz or who gets it.`);
         }
         const latest = existing?.versions[0];
         if (latest?.contentHash === hash) {
+          if (existing!.sheetHeading !== problem.sheetHeading) await tx.homeworkItem.update({ where: { id: existing!.id }, data: { sheetHeading: problem.sheetHeading } });
           // The newest version gets the solution as it is now, also when it was imported before there were any.
           const solved = await saveSolution(tx, latest.id, problem.solution);
           const changed = (await saveKey(tx, latest.id, problem.questionSet?.key ?? null)) || solved;
@@ -91,10 +94,12 @@ export async function importProblems(db: Db, problems: ParsedProblem[], now = ne
 
         const settings = { diagrams: problem.diagrams, hintsOn: problem.hintsOn, interviewerOn: problem.interview !== null };
         // What fellows see now changes when an instructor publishes, and not before.
-        const place = { week: problem.week, position: problem.position, kind: problem.kind, sectionId, track, sheetHeading: problem.sheetHeading, interviewPrep: problem.interviewPrep, quiz: problem.quiz, ...(published ? {} : settings) };
+        const place = { week: problem.week, position: problem.position, kind: problem.kind, sectionId, track, sheetHeading: problem.sheetHeading, interviewPrep: problem.interviewPrep, quiz: problem.quiz, ...(problem.kind === "PITCH" ? {} : { startsFromId: null }), ...(published ? {} : settings) };
         const item = existing
           ? await tx.homeworkItem.update({ where: { id: existing.id }, data: place })
           : await tx.homeworkItem.create({ data: { cohortId: semester.cohortId, semesterId: semester.id, slug: problem.slug, ...place } });
+        // Only project pitches have dates of their own, and what they turn into would be due then.
+        if (existing?.kind === "PITCH" && problem.kind !== "PITCH") await tx.projectDates.deleteMany({ where: { itemId: item.id } });
         placed.push({ id: item.id, semesterId: semester.id, sectionId, track, problem });
 
         const number = (latest?.number ?? 0) + 1;
@@ -109,6 +114,7 @@ export async function importProblems(db: Db, problems: ParsedProblem[], now = ne
             testParams: problem.testParams,
             packages: problem.packages,
             dataFiles: { create: problem.data.map((file) => ({ ...file, bytes: new TextEncoder().encode(file.content).length })) },
+            starterRepo: problem.starterZip ? { create: { bytes: problem.starterZip.length, content: new Uint8Array(problem.starterZip) } } : undefined,
             questions: problem.questionSet?.questions,
             contentHash: hash,
             starters: problem.starters
@@ -141,11 +147,25 @@ export async function importProblems(db: Db, problems: ParsedProblem[], now = ne
         if (problem.opensAfter && !first) throw new ImportRefused(`${problem.slug} opens after ${problem.opensAfter}, and there's nothing with that name.`);
         await tx.homeworkItem.update({ where: { id }, data: { opensAfterId: first?.id ?? null } });
       }
+      for (const { id, semesterId, track, problem } of placed) {
+        if (problem.kind !== "PITCH") continue;
+        const from = problem.startsFrom ? await tx.homeworkItem.findUnique({ where: { semesterId_slug: { semesterId, slug: problem.startsFrom } }, select: { id: true, kind: true, track: true } }) : null;
+        if (problem.startsFrom && (from?.kind !== "WRITING" || from.track !== track)) throw new ImportRefused(`${problem.slug} starts from ${problem.startsFrom}, and there's no WRITING item with that name in its track.`);
+        await tx.homeworkItem.update({ where: { id }, data: { startsFromId: from?.id ?? null } });
+        // A section has one voting list, so there's one thing to vote for.
+        const other = await tx.homeworkItem.findFirst({ where: { semesterId, track, kind: "PITCH", id: { not: id } }, select: { slug: true } });
+        if (other) throw new ImportRefused(`${problem.slug} and ${other.slug} are both PITCH items. A track has one in a semester.`);
+      }
       // Every pair in the semester, because an import can change just one of the two.
       const pairs = await tx.homeworkItem.findMany({ where: { semesterId: { in: [...semesters.values()].map(({ id }) => id) }, opensAfterId: { not: null } }, select: { ...pairSelect, opensAfter: { select: pairSelect } } });
       for (const { opensAfter: first, ...second } of pairs) {
         const wrong = pairProblem(first!, second);
         if (wrong) throw new ImportRefused(`${second.slug} opens after ${first!.slug}, ${wrong}`);
+      }
+      // The same for what a pitch starts from.
+      const starts = await tx.homeworkItem.findMany({ where: { semesterId: { in: [...semesters.values()].map(({ id }) => id) }, startsFromId: { not: null } }, select: { slug: true, track: true, startsFrom: { select: { slug: true, kind: true, track: true } } } });
+      for (const { slug, track, startsFrom } of starts) {
+        if (startsFrom!.kind !== "WRITING" || startsFrom!.track !== track) throw new ImportRefused(`${slug} starts from ${startsFrom!.slug}, which has to stay WRITING in the same track.`);
       }
       return out;
     }, LONG_WRITE);

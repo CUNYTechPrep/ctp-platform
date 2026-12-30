@@ -11,7 +11,7 @@ import { DashboardFrame, type DashboardFrameProps } from "../dashboard-frame";
 import { MilestoneCard } from "./milestone-card";
 import { PeopleCard } from "./people-card";
 
-/** The plan, the notes and the roles have pages of their own, for every team someone is on. */
+/** The plan, the notes and the roles have pages of their own, for every team with a project that someone is on. */
 const PAGES = [
   { href: "/me/team/plan", text: "Team plan" },
   { href: "/me/team/plan?by=weeks", text: "Standup notes" },
@@ -26,7 +26,7 @@ export function TeamView({ frame, teams }: { frame: DashboardFrameProps; teams: 
       {...frame}
       title={only ? only.name : "Your teams"}
       description={only ? [only.project, only.cohort].filter(Boolean).join(". ") : undefined}
-      actions={PAGES.map(({ href, text }) => (
+      actions={teams.some(({ noProject }) => !noProject) && PAGES.map(({ href, text }) => (
         <Button key={href} asChild variant="outline">
           <Link href={href}>{text}</Link>
         </Button>
@@ -47,7 +47,7 @@ export function TeamView({ frame, teams }: { frame: DashboardFrameProps; teams: 
             <MilestoneCard team={team} of={of} />
             <PeopleCard team={team} of={of} />
             <AdvancementCard id={`badges-${team.id}`} title={`Team badges${of}`} who="Everyone who can open All teams">
-              {team.badges.length === 0 ? <p className="text-muted-foreground">None yet. The first one comes when the team finishes a week&apos;s milestone, or everyone is done with a week&apos;s homework.</p> : <AllBadges set={TEAM_BADGES[team.track]!} team={team.name} badges={team.badges} streak={team.streak} />}
+              {team.badges.length === 0 ? <p className="text-muted-foreground">{team.noProject ? "None yet. The first one comes when everyone is done with a week's homework." : "None yet. The first one comes when the team finishes a week's milestone, or everyone is done with a week's homework."}</p> : <AllBadges set={TEAM_BADGES[team.track]!} team={team.name} badges={team.badges} streak={team.streak} />}
             </AdvancementCard>
           </>
         );
