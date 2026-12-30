@@ -16,7 +16,7 @@ export function OwnPlanView({ frame, teams }: { frame: DashboardFrameProps; team
       title="Team plan"
       description="Plan the sprint with your team, see how it's going, and look back at the end. The TPM leads."
       back={{ href: "/me/team", text: "Your team" }}
-      who="Your team, and the TAs, instructors and staff of your track. It's about the team, and nobody gets a score from it."
+      who="Your team, and the TAs, instructors and staff of your track. It's about the team, and nobody gets a score from it. CTP staff can see each change in the audit log."
     >
       {/* One address is for every team on the page, so not when they're in different sprints. */}
       {teams[0] && teams.every(({ sprint }) => sprint === teams[0]!.sprint) && <KeepSprint sprint={teams[0].sprint} />}
