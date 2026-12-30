@@ -76,13 +76,13 @@ function Part({ title, children }: { title: string; children: ReactNode }) {
 }
 
 /** The buttons under one part of an entry. */
-const feedbackOn = ({ submissionId, week, claims, feedback, checks }: EntrySemester["entries"][number], { id, name }: { id: Dimension; name: string }) => (
-  <GiveFeedback key={id} submissionId={submissionId} part={id} about={`${name}, Week ${week}`} empty={claims[id].text.trim() === ""} check={checks?.[id]} state={feedback[id]} />
+const feedbackOn = ({ submissionId, week, claims, feedback, checks }: EntrySemester["entries"][number], { id, name }: { id: Dimension; name: string }, who: string) => (
+  <GiveFeedback key={id} submissionId={submissionId} who={who} part={id} about={`${name}, Week ${week}`} empty={claims[id].text.trim() === ""} check={checks?.[id]} state={feedback[id]} />
 );
 
 function Entries({ entries, by, name, level }: { entries: EntrySemester["entries"]; by: EntryOrder; name: string; /** Their level, on a track that has the ladder. */ level: Level | null }) {
   const asks = level === null ? undefined : eachPart((part) => <PartAtLevels part={part} level={level} />);
-  if (by === "week") return <NewestFirst rows={entries.map((entry) => ({ id: entry.submissionId, week: entry.week, children: <ClaimList claims={entry.claims} by={name} asks={asks} feedback={Object.fromEntries(DIMENSIONS.map((part) => [part.id, feedbackOn(entry, part)]))} /> }))} />;
+  if (by === "week") return <NewestFirst rows={entries.map((entry) => ({ id: entry.submissionId, week: entry.week, children: <ClaimList claims={entry.claims} by={name} asks={asks} feedback={Object.fromEntries(DIMENSIONS.map((part) => [part.id, feedbackOn(entry, part, name)]))} /> }))} />;
   return (
     <>
       {DIMENSIONS.map(({ id, name: part }) => (
@@ -95,7 +95,7 @@ function Entries({ entries, by, name, level }: { entries: EntrySemester["entries
               children: (
                 <div className="grid gap-2">
                   <ClaimToRead claims={entry.claims} dimension={id} by={name} />
-                  {feedbackOn(entry, { id, name: part })}
+                  {feedbackOn(entry, { id, name: part }, name)}
                 </div>
               ),
             }))}

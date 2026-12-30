@@ -206,6 +206,29 @@ export const AcceptsEvidence: Story = {
     await waitFor(() => expect(post.spy).toHaveBeenCalledOnce());
     await expect(sent()).toEqual({ submissionId: "e3", part: "execution", accepted: true, level: 2, note: "", seen: { words: "w3", at: null } });
     await waitFor(() => expect(routerMock.refresh).toHaveBeenCalled());
+    // It can still be there on the next fellow's page, so it says who it's about.
+    await expect(await within(document.body).findByText("Maya Okafor, Execution, Week 3: accepted as FE2")).toBeVisible();
+  },
+};
+
+/** "Next" right after a press asks first, because it isn't saved yet. */
+export const LeavingWhileItSaves: Story = {
+  tags: ["!design-system"],
+  play: async ({ canvasElement }) => {
+    const ask = spyOn(window, "confirm").mockReturnValue(false);
+    let answer = () => {};
+    post.spy.mockImplementationOnce(() => new Promise((resolve) => (answer = () => resolve(jsonResponse({ ok: true })))));
+    const canvas = within(canvasElement);
+    const away = canvas.getByRole("link", { name: "Next: Omar Reyes" });
+    away.addEventListener("click", (event) => event.preventDefault());
+    await userEvent.click(within(canvas.getByRole("group", { name: "Feedback on Execution, Week 3" })).getByRole("button", { name: "FE2" }));
+    await userEvent.click(away);
+    await expect(ask).toHaveBeenCalledWith("This is still saving. Leave anyway?");
+    answer();
+    await expect(await within(document.body).findByText("Maya Okafor, Execution, Week 3: accepted as FE2")).toBeVisible();
+    await userEvent.click(away);
+    await expect(ask).toHaveBeenCalledOnce();
+    ask.mockRestore();
   },
 };
 
