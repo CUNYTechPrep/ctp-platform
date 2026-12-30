@@ -8,6 +8,8 @@ const viewer = (...places: [role: "FELLOW" | "TA" | "INSTRUCTOR", section: strin
   places: places.map(([role, sectionName, cohortId = "now"]) => ({ role, sectionId: `${cohortId}-${sectionName}`, sectionName, sectionSlug: sectionName.toLowerCase(), cohortId, semesterId: cohortId, track: "WEB_DEV" as const })),
 });
 
+const needs = (week: number, count = 0, section: string | null = null) => ({ id: `c${week}`, week, section, count });
+
 describe("what a dashboard says for someone's roles", () => {
   it("goes by the newest cohort of a TA", () => {
     expect(ownPages(["ALUMNI", "TA"], viewer(["TA", "Friday"], ["TA", "Tuesday"], ["FELLOW", "Monday", "before"])).notes).toEqual(["You're a TA for Friday and Tuesday. You can read the work of the other sections too."]);
@@ -17,16 +19,18 @@ describe("what a dashboard says for someone's roles", () => {
   it("says what waits for whoever teaches, and only for them", () => {
     const flagged = [{ slug: "friday", name: "Friday", count: 2 }];
     for (const role of ["TA", "INSTRUCTOR"] as const)
-      expect(ownPages(["STAFF", role], viewer([role, "Friday"]), flagged, 3).waiting).toEqual([
-        { href: "/teaching/attendance", text: "3 asked to be excused from class" },
+      expect(ownPages(["STAFF", role], viewer([role, "Friday"]), flagged, [needs(4, 3)]).waiting).toEqual([
+        { href: "/teaching/attendance/c4", text: "3 asked to be excused from Week 4's class" },
         { href: "/homework/share?section=friday", text: "2 flagged to share, Friday" },
       ]);
-    expect(ownPages(["FELLOW"], viewer(["FELLOW", "Friday"]), flagged, 3).waiting).toEqual([]);
+    expect(ownPages(["FELLOW"], viewer(["FELLOW", "Friday"]), flagged, [needs(4, 3)]).waiting).toEqual([]);
   });
 
-  it("says which classes someone still has to confirm", () => {
-    const text = (weeks: number[]) => ownPages(["TA"], viewer(["TA", "Friday"]), [], 0, weeks).waiting.map((one) => one.text);
-    expect([text([]), text([3]), text([3, 4])]).toEqual([[], ["Week 3's class isn't confirmed"], ["2 classes aren't confirmed"]]);
+  it("goes to the class itself, and to the list when there are many", () => {
+    const waiting = (...unconfirmed: ReturnType<typeof needs>[]) => ownPages(["TA"], viewer(["TA", "Friday"]), [], [], unconfirmed).waiting;
+    expect(waiting()).toEqual([]);
+    expect(waiting(needs(3), needs(4, 0, "Friday"))).toEqual([{ href: "/teaching/attendance/c3", text: "Week 3's class isn't confirmed" }, { href: "/teaching/attendance/c4", text: "Week 4's class of Friday isn't confirmed" }]);
+    expect(waiting(needs(1), needs(2), needs(3), needs(4))).toEqual([{ href: "/teaching/attendance", text: "4 classes aren't confirmed" }]);
   });
 
   it("tells a fellow without a section, and one who was dropped", () => {

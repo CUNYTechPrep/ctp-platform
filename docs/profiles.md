@@ -92,7 +92,7 @@ Everything private to the person who's signed in. There's no id in the address, 
 
 | Page | Has | For |
 | --- | --- | --- |
-| `/me` | What needs them first: this week's homework and what waits for them. Then their teams, or for an EPL partner their account, keys and teams (`app/partner/partner-dashboard.tsx`), a short note when an EPL partner or someone on staff owns the backend their key uses, and their account. On a phone it has the pages of the menu too | Everyone, except a mentor or an alum who has nothing on it yet. They start on `/directory` |
+| `/me` | What needs them first: on the day of class, the class for whoever teaches it (`lib/class-day`), then this week's homework and what waits for them. Then their teams, or for an EPL partner their account, keys and teams (`app/partner/partner-dashboard.tsx`), a short note when an EPL partner or someone on staff owns the backend their key uses, and their account. On a phone it has the pages of the menu too | Everyone, except a mentor or an alum who has nothing on it yet. They start on `/directory` |
 | `/me/homework` | What they turned in, to read. A fellow in a section goes on to `/homework`, which has it all | A fellow who isn't in a section now, also one who was dropped |
 | `/me/ai-help` | What they used of Claude's help and what's left, and the limits of their teams' keys | A fellow in a section |
 | `/me/agent-logs` | The chats and logs their browser keeps | A fellow in a section |

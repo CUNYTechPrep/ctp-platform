@@ -1,6 +1,7 @@
 // What the first page of someone's dashboard says for their roles: what they should know first, and what waits for them. Which pages
 // they have is in the menu (lib/nav/menu.ts). What an instructor or a TA has waiting comes from their sections.
 
+import type { ClassNeeds } from "../attendance/service";
 import { fellowPlace, newestPlaces, type HomeworkViewer } from "../homework/access";
 import type { Role } from "../roles";
 
@@ -14,8 +15,14 @@ export const NO_SECTION = "You're not in a section right now. Its homework and f
 export const NOT_YET = "You're not in a section yet. Your homework is here once you are.";
 export const DROPPED = "You're not in a cohort right now. What you turned in stays under Homework, and you can still read it.";
 
+/** The one class that a line is about. */
+const classHref = (id: string) => `${ATTENDANCE}/${encodeURIComponent(id)}`;
+const className = ({ week, section }: ClassNeeds) => `Week ${week}'s class${section ? ` of ${section}` : ""}`;
+/** More lines than this about one kind of thing are one line, to the list of classes. */
+const MOST = 3;
+
 /** `flagged` has the sections with answers to share in class, for whoever teaches them. */
-export function ownPages(roles: readonly Role[], viewer: HomeworkViewer, flagged: readonly FlaggedSection[] = [], /** How many asked to be excused from a class. */ asked = 0, /** The weeks of marked classes that nobody confirmed. */ unconfirmed: readonly number[] = []): OwnPages {
+export function ownPages(roles: readonly Role[], viewer: HomeworkViewer, flagged: readonly FlaggedSection[] = [], /** The classes that fellows asked to be excused from. */ asked: readonly ClassNeeds[] = [], /** The marked classes that nobody confirmed. */ unconfirmed: readonly ClassNeeds[] = []): OwnPages {
   const places = viewer.places.length > 0 ? newestPlaces(viewer) : [];
   const teaches = roles.includes("INSTRUCTOR") && places.some(({ role }) => role === "INSTRUCTOR");
   const assists = roles.includes("TA") ? places.filter(({ role }) => role === "TA") : [];
@@ -27,8 +34,8 @@ export function ownPages(roles: readonly Role[], viewer: HomeworkViewer, flagged
   else if (roles.includes("FELLOW") && fellowPlace(viewer) === null) notes.push(NOT_YET);
   const waiting = looksAfter
     ? [
-        ...(unconfirmed.length > 0 ? [{ href: ATTENDANCE, text: unconfirmed.length === 1 ? `Week ${unconfirmed[0]}'s class isn't confirmed` : `${unconfirmed.length} classes aren't confirmed` }] : []),
-        ...(asked > 0 ? [{ href: ATTENDANCE, text: `${asked} asked to be excused from class` }] : []),
+        ...(unconfirmed.length > MOST ? [{ href: ATTENDANCE, text: `${unconfirmed.length} classes aren't confirmed` }] : unconfirmed.map((one) => ({ href: classHref(one.id), text: `${className(one)} isn't confirmed` }))),
+        ...(asked.length > MOST ? [{ href: ATTENDANCE, text: `${asked.reduce((sum, { count }) => sum + count, 0)} asked to be excused from class` }] : asked.map((one) => ({ href: classHref(one.id), text: `${one.count} asked to be excused from ${className(one)}` }))),
         ...flagged.map(({ slug, name, count }) => ({ href: `/homework/share?section=${encodeURIComponent(slug)}`, text: `${count} flagged to share, ${name}` })),
       ]
     : [];

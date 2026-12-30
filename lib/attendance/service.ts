@@ -8,7 +8,7 @@ import type { Db, Tx } from "../auth/store";
 import { notDroppedFrom, stillHere } from "../cohorts/dropped";
 import { canPublish, canReviewSection, reviewSections, type HomeworkPlace, type HomeworkViewer, type ReviewSection } from "../homework/access";
 import { NO_NAME } from "../profiles/name";
-import { byHand, EARLY, fromMeeting, isFlag, isInClass, NO_MARK, onePerWeek, openInWords, outcomeOf, type ClassChange, type ClassPerson, type ClassSheet, weeksAfter, withoutMeeting, type ClassRules, type Mark, type OwnClass } from "./marks";
+import { byHand, EARLY, fromMeeting, isFlag, isInClass, NO_MARK, onePerWeek, openInWords, outcomeOf, OVER, type ClassChange, type ClassPerson, type ClassSheet, weeksAfter, withoutMeeting, type ClassRules, type Mark, type OwnClass } from "./marks";
 
 const MARK = { userId: true, state: true, excused: true, reason: true, cameraOff: true, cameraExcused: true, tookPart: true, cameraShare: true, stateBy: true, cameraBy: true, partBy: true, ask: true, askReason: true, askedAt: true } satisfies Prisma.AttendanceMarkSelect;
 type MarkRow = Prisma.AttendanceMarkGetPayload<{ select: typeof MARK }>;
@@ -101,22 +101,26 @@ export async function listClasses(db: Db, section: Omit<ReviewSection, "mayAnswe
   });
 }
 
-/** How many fellows wait for an answer in the sections someone answers in. */
-export async function askedIn(db: Db, viewer: HomeworkViewer): Promise<number> {
-  // The same sections that the attendance page lists.
-  const answers = (await reviewSections(db, viewer)).filter(({ mayAnswer }) => mayAnswer);
-  const counts = await Promise.all(answers.map((section) => db.attendanceMark.count({ where: waitsIn(section, viewer) })));
-  return counts.reduce((sum, count) => sum + count, 0);
+/** A class that needs something, with its section when someone looks after more than one. */
+export type ClassNeeds = { id: string; week: number; section: string | null; /** Only for the ones someone asked about. */ count: number };
+/** The sections someone answers in. The attendance page lists the same ones. */
+const answersIn = async (db: Db, viewer: HomeworkViewer) => (await reviewSections(db, viewer)).filter(({ mayAnswer }) => mayAnswer);
+const NEEDS = { id: true, week: true, sectionId: true } as const;
+const named = (sections: ReviewSection[], { id, week, sectionId }: { id: string; week: number; sectionId: string }, count: number): ClassNeeds => ({ id, week, section: sections.length > 1 ? sections.find((one) => one.id === sectionId)!.name : null, count });
+
+/** The classes that fellows asked to be excused from, with how many wait for an answer in each. */
+export async function askedIn(db: Db, viewer: HomeworkViewer): Promise<ClassNeeds[]> {
+  const sections = await answersIn(db, viewer);
+  const found = await Promise.all(sections.map((section) => db.classSession.findMany({ where: { sectionId: section.id, marks: { some: waitsIn(section, viewer) } }, orderBy: { startsAt: "asc" }, select: { ...NEEDS, _count: { select: { marks: { where: waitsIn(section, viewer) } } } } })));
+  return found.flat().map((row) => named(sections, row, row._count.marks));
 }
 
-/** A class is over by then, and whoever marked it had time to confirm it. */
-const OVER = 3 * 60 * 60 * 1000;
-/** The weeks of classes that someone marked and nobody confirmed, in the sections someone answers in. One without any mark may not have happened. */
-export async function unconfirmedIn(db: Db, viewer: HomeworkViewer, now: Date): Promise<number[]> {
-  const answers = (await reviewSections(db, viewer)).filter(({ mayAnswer }) => mayAnswer);
-  if (answers.length === 0) return [];
-  const where = { sectionId: { in: answers.map(({ id }) => id) }, confirmedAt: null, startsAt: { lte: new Date(now.getTime() - OVER) }, marks: { some: { state: { not: null } } } } satisfies Prisma.ClassSessionWhereInput;
-  return (await db.classSession.findMany({ where, orderBy: { startsAt: "asc" }, select: { week: true } })).map(({ week }) => week);
+/** The classes that someone marked and nobody confirmed. One without any mark may not have happened. */
+export async function unconfirmedIn(db: Db, viewer: HomeworkViewer, now: Date): Promise<ClassNeeds[]> {
+  const sections = await answersIn(db, viewer);
+  if (sections.length === 0) return [];
+  const where = { sectionId: { in: sections.map(({ id }) => id) }, confirmedAt: null, startsAt: { lte: new Date(now.getTime() - OVER) }, marks: { some: { state: { not: null } } } } satisfies Prisma.ClassSessionWhereInput;
+  return (await db.classSession.findMany({ where, orderBy: { startsAt: "asc" }, select: NEEDS })).map((row) => named(sections, row, 0));
 }
 
 /** What a section says about late and cameras, and whether whoever looks can change it: an instructor of its track. */
