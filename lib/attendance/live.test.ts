@@ -30,6 +30,10 @@ describe("the live part of a class", () => {
     const phone = play([came("1", "Ana Lima"), came("2", "Ana Lima", false), { kind: "left", seat: "1" }]);
     expect(said(phone)).toEqual(["Ana Lima came in", "Ana Lima turned their camera off"]);
     expect(how(phone, "ana").text).toBe("In, camera off since 3:02 PM");
+    // A second one without a camera doesn't start the time again, and leaving with it doesn't either.
+    const dark = play([came("1", "Ana Lima", false), { kind: "tick" }, came("2", "Ana Lima", false)]);
+    expect(how(dark, "ana").text).toBe("In, camera off since 3:00 PM");
+    expect(how(play([came("1", "Ana Lima"), { kind: "camera", seat: "1", on: false }, came("2", "Ana Lima", false), { kind: "left", seat: "2" }]), "ana").text).toBe("In, camera off since 3:01 PM");
   });
 
   it("doesn't flag a camera that can be off", () => {
