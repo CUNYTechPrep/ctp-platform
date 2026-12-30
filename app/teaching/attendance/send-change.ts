@@ -16,9 +16,8 @@ export async function sendChange(classId: string, change: ClassChange): Promise<
   if (response?.ok && body?.sheet) return { ok: true, sheet: body.sheet };
   if (response?.status === 401) return { ok: false, message: "You're signed out, so that wasn't saved. Sign in again." };
   if (response?.status === 404) return { ok: false, message: "This class isn't here anymore, or it isn't yours to mark." };
-  // Saved, and the rest of the answer got lost.
-  const lost = !response || response.ok || response.status >= 500;
-  if (!lost) return { ok: false, message: response.status === 409 && body?.message ? `Not saved. ${body.message}` : "That wasn't saved. Try again in a moment.", ...(body?.sheet ? { sheet: body.sheet } : {}) };
+  // An answer that says it's saved and can't be read is lost too.
+  if (response && !response.ok && response.status < 500) return { ok: false, message: response.status === 409 && body?.message ? `Not saved. ${body.message}` : "That wasn't saved. Try again in a moment.", ...(body?.sheet ? { sheet: body.sheet } : {}) };
   return { ok: false, lost: true, message: "We can't reach the platform, so that may not be saved. Keep this page open and try again." };
 }
 
