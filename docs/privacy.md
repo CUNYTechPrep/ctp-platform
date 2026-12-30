@@ -55,6 +55,8 @@ up to 30 days, and so are a [project pitch and a vote](../content/docs/project-p
 - **Notes of the standup in class** are for the people on their team, and for the TAs, instructors and staff of their track: what they did, what's next and what's in the way.
   They're on the fellow's advancement page too, and the fellow can write their own version. We keep both. Once an account is removed, its notes are gone, and nobody's name is under the ones it wrote for a teammate ([teams.md](teams.md#team-badges),
   [your team](../content/docs/your-team.mdx#standup-notes))
+- **What a team writes for a sprint,** its plan and its retro, is for the same people as the standup notes, with the name of who wrote it. The pages ask to leave out why someone's
+  away, and names in the retro. Once an account is removed, its name is gone from the plans, the retros and the sprints it closed. The words stay with the team ([your team](../content/docs/your-team.mdx#plan-look-back-and-close))
 - **What they did on GitHub in a week** is next to their own entry, and only they see that list. It has the pull requests they opened, reviewed or commented on in their team's repo.
   Of a comment we keep which pull request it's on, whose account wrote it and when, and never what it says. Nobody counts them
 - **The repo of a team with an EPL partner:** we keep nothing about it from GitHub. When a team gets its partner later, what we had goes as soon as staff save it

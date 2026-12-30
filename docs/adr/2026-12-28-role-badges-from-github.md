@@ -1,6 +1,6 @@
 # Role badges are counted from GitHub
 
-- **Status:** Accepted
+- **Status:** Accepted. Who gives the badge changed: [staff do](2026-12-29-staff-give-role-badges.md)
 - **Date:** 2026-12-28
 
 ## Context

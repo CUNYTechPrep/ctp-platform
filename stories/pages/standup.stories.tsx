@@ -24,6 +24,7 @@ const owls: TeamStandup = {
   cohort: "C12, Spring",
   weeks: [6, 5, 4, 3],
   week: 6,
+  locked: false,
   sprint: 2,
   opens: null,
   tpm: { name: "Ana Lima", you: false },
@@ -307,6 +308,19 @@ export const ShowsTheNewest: Story = {
     await userEvent.click(canvas.getByRole("button", { name: "Load again" }));
     await waitFor(() => expect(canvas.getByRole("textbox", { name: "Did about Ben Cole" })).toHaveValue("Drew the tables with Cy."));
     await expect(canvas.queryByText(/changed this too/)).toBeNull();
+  },
+};
+
+/** The sprint is closed. Everyone reads, the TPM too. */
+export const Closed: Story = {
+  args: { teams: [withNotes({ ...owls, locked: true, tpm: { name: "Maya Okafor", you: true } })] },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText(/This sprint is closed, so its notes can't change/)).toBeVisible();
+    await expect(canvas.getByText("Waits for a list of buildings.")).toBeVisible();
+    await expect(canvas.getByText("Not filled in")).toBeVisible();
+    await expect(canvas.queryByRole("form")).toBeNull();
+    await expect(canvas.queryByRole("button", { name: /Write your own version|TPM isn't here/ })).toBeNull();
   },
 };
 

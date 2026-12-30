@@ -95,6 +95,7 @@ export const PAGES = {
     variants: [
       { name: "the team's plan", path: "/me/team/plan", matrix: ALL_COMBOS, expect: FELLOW_ONLY_PART },
       { name: "a week of the team", path: "/me/team/plan?by=weeks", matrix: ALL_COMBOS, expect: FELLOW_ONLY_PART },
+      { name: "a sprint of the team", path: "/me/team/plan?by=sprint", matrix: ALL_COMBOS, expect: FELLOW_ONLY_PART },
     ],
   },
   // The notes moved to the plan. The address only sends everyone on, and the plan decides who may open it.
@@ -103,6 +104,7 @@ export const PAGES = {
     variants: [
       { name: "the plan of a team I look after", path: "/me/teams/work/seed-night-owls", matrix: ["desktop-light", "mobile-dark"], expect: { ...FELLOW_ONLY_PART, fellow: status(404), staff: page() } },
       { name: "a week of a team I look after", path: "/me/teams/work/seed-night-owls?by=weeks", matrix: ["desktop-dark", "mobile-light"], expect: { ...FELLOW_ONLY_PART, fellow: status(404), staff: page() } },
+      { name: "a sprint of a team I look after", path: "/me/teams/work/seed-night-owls?by=sprint", matrix: ["desktop-light", "mobile-dark"], expect: { ...FELLOW_ONLY_PART, fellow: status(404), staff: page() } },
       { name: "the plan of no team", path: "/me/teams/work/gate-nothing", expect: { ...FELLOW_ONLY_PART, fellow: status(404), staff: status(404) } },
     ],
   },
@@ -302,6 +304,7 @@ export const PAGES = {
   },
   "/teaching/badges": {
     variants: [
+      { name: "role badges to give", path: "/teaching/badges?role=any", expect: STAFF_ONLY },
       { name: "badges of my fellows", path: "/teaching/badges", matrix: ["desktop-light", "mobile-dark"], expect: STAFF_ONLY },
       { name: "who's ready to review", path: "/teaching/badges?ready=1", expect: STAFF_ONLY },
       { name: "who's worth a check-in", path: "/teaching/badges?check=1", matrix: ["desktop-light", "mobile-dark"], expect: STAFF_ONLY },
@@ -562,6 +565,14 @@ export const APIS = [
     path: "/api/me/standup",
     expect: { "signed-out": status(401), fellow: status(422), partner: status(422), staff: status(422) },
   },
+  ...["PUT", "POST"].map((method) => ({ route: "/api/me/team-sprint", method, path: "/api/me/team-sprint", expect: { "signed-out": status(401), fellow: status(422), partner: status(422), staff: status(422) } })),
+  {
+    // The gate sends no body, so no sprint opens again.
+    route: "/api/admin/teams/reopen-sprint",
+    method: "POST",
+    path: "/api/admin/teams/reopen-sprint",
+    expect: { "signed-out": status(401), fellow: status(403), partner: status(403), staff: status(422) },
+  },
   {
     route: "/api/me/team-roles",
     method: "PUT",
@@ -699,6 +710,12 @@ export const APIS = [
     route: "/api/admin/badges",
     method: "POST",
     path: "/api/admin/badges",
+    expect: { "signed-out": status(401), fellow: status(403), partner: status(403), staff: status(422) },
+  },
+  {
+    route: "/api/admin/badges/roles",
+    method: "POST",
+    path: "/api/admin/badges/roles",
     expect: { "signed-out": status(401), fellow: status(403), partner: status(403), staff: status(422) },
   },
   {

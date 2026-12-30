@@ -475,13 +475,15 @@ async function seedStandups(teamId: string, people: string[]): Promise<void> {
   await db.standupNote.createMany({ data: [...notes, ...own], skipDuplicates: true });
 }
 
-/** Who has which role in the first two sprints of one team. The rest is still to pick. */
+/** Who has which role in the first two sprints of one team, and its plan for the first. The rest is still to pick. */
 async function seedTeamRoles(cohortId: string): Promise<void> {
   const team = await db.team.findFirst({ where: { cohortId, name: "Night Owls", semester: { term: "SPRING" } }, select: { id: true, members: { where: { leftAt: null }, orderBy: { user: { name: "asc" } }, select: { userId: true } } } });
   if (!team || team.members.length === 0) return;
   const roles = ["TPM", "DEVOPS", "SECURITY", "PLATFORM"].flatMap((role, at) => (at === 3 ? [1] : [1, 2]).map((sprint) => ({ teamId: team.id, sprint, role, userId: team.members[(at + sprint + 1) % team.members.length]!.userId })));
   await db.teamRole.createMany({ data: roles, skipDuplicates: true });
   await seedStandups(team.id, team.members.map(({ userId }) => userId));
+  const plannedById = roles.find(({ role, sprint }) => role === "TPM" && sprint === 1)!.userId;
+  await db.teamSprint.createMany({ data: [{ teamId: team.id, sprint: 1, goal: "Someone can find a quiet place on the map and see when it's open.", away: "One of us on the first Friday.", waitsOn: "The list of buildings, from the team that has the directory, by Week 3.", plannedById, plannedAt: new Date() }], skipDuplicates: true });
 }
 
 /**

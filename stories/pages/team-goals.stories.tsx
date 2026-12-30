@@ -34,7 +34,7 @@ export const Tpm: Story = {
   ),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByText("Your team picked you for Sprint 2, Weeks 5 and 6. Hold these until it ends, and the badge is yours.")).toBeVisible();
+    await expect(canvas.getByText("Your team picked you for Sprint 2, Weeks 5 and 6. Hold these until it ends, and you've met what the badge asks for.")).toBeVisible();
     await expect(within(canvas.getByRole("list", { name: "How you earn it" })).getAllByRole("listitem").map(({ textContent }) => textContent)).toEqual(["Your team finishes its Week 5 milestone3 of 3 features done.Done", "Your team finishes its Week 6 milestone2 of 3 features done. It's due by class on Friday, March 12 at 3:00 PM.So far, so good"]);
     await expect(canvas.getByRole("link", { name: "TPM" })).toHaveAttribute("aria-current", "page");
   },
@@ -45,14 +45,14 @@ export const DevOps: Story = {
   render: () => (
     <RoleBadgeView
       frame={team}
-      page={{ role: "DEVOPS", name: "DevOps", has: true, teams: [{ ...owls, helper: devOps, before: [{ sprint: 1, earned: true, late: false }], progress: { days, link: { text: "See the builds on GitHub", href: `${repo}/actions` }, checks: [{ goal: "Main is green at the end of every weekday", now: "7 of 7 so far, 3 to go.", is: "open" }, { goal: "A red build gets fixed the same day", now: "Main is red now. Fix it today, and it counts as fixed.", is: "open" }] } }] }}
+      page={{ role: "DEVOPS", name: "DevOps", has: true, teams: [{ ...owls, helper: devOps, before: [{ sprint: 1, is: "met", given: true }], progress: { days, link: { text: "See the builds on GitHub", href: `${repo}/actions` }, checks: [{ goal: "Main is green at the end of every weekday", now: "7 of 7 days so far, 3 to go.", is: "open" }, { goal: "A red build gets fixed the same day", now: "Main is red now. Fix it today, and it counts as fixed.", is: "open" }] } }] }}
     />
   ),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByText("Mar 3").closest("li")).toHaveTextContent("Mar 3Fixed");
     await expect(canvas.getByText("Mar 10").closest("li")).toHaveTextContent("Mar 10Red now");
-    await expect(canvas.getByText("You had it before: Sprint 1, earned.")).toBeVisible();
+    await expect(canvas.getByText("You had it before: Sprint 1, badge given.", { exact: false })).toBeVisible();
     const red = within(canvas.getByRole("list", { name: "Times main was red" }));
     await expect(red.getByText(/Still red\. From your team's pull request\./)).toBeVisible();
     await expect(red.getByText(/Fixed in 3 hours\. Not from a pull request with your team's label\./)).toBeVisible();

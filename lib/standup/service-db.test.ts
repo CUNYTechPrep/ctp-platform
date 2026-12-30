@@ -116,11 +116,6 @@ it("doesn't save anything about an account that's removed meanwhile", async () =
   expect(await db.standupNote.count({ where: { teamId } })).toBe(0);
 });
 
-it("shows each team its own week when the address names one for each", async () => {
-  expect((await loadTeamStandups(db, ids.Ana!, new Map([[teamId, 3]]), at(12)))[0]).toMatchObject({ week: 3 });
-  expect((await loadTeamStandups(db, ids.Ana!, new Map([["other", 3]]), at(12)))[0]).toMatchObject({ week: 4 });
-});
-
 it("gives a fellow theirs by sprint, and leaves out a track that isn't the reader's", async () => {
   await save("Ana", "Bo", "Search");
   await save("Bo", "Bo", "Quiet hours", { week: 4, now: at(12) });

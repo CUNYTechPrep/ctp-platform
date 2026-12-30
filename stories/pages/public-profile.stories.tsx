@@ -95,6 +95,6 @@ export const WithBadges: Story = {
     await expect(within(badges[0]!).getByText("FE2")).toBeVisible();
     // The picture says what it is, and what it means.
     await expect(within(badges[0]!).getByRole("img", { name: "Fellow Engineer 2 badge" })).toHaveAccessibleDescription("Level 2 of 4 on the Fellow Engineer ladder. CTP staff give it.");
-    await expect(within(badges[1]!).getByRole("img", { name: "DevOps badge" })).toHaveAccessibleDescription("For the DevOps role on a team, from its work on GitHub or from CTP staff.");
+    await expect(within(badges[1]!).getByRole("img", { name: "DevOps badge" })).toHaveAccessibleDescription("For the DevOps role on a team. CTP staff or an instructor give it.");
   },
 };

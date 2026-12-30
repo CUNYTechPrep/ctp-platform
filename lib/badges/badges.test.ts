@@ -42,7 +42,7 @@ describe("badges", () => {
   it("says what each badge is", () => {
     expect(badgeInWords({ kind: "LEVEL", label: "FE1" })).toEqual({ alt: "Fellow Engineer 1 badge", about: "Level 1 of 4 on the Fellow Engineer ladder. Every fellow starts here." });
     expect(badgeInWords({ kind: "LEVEL", label: "FE3" })).toEqual({ alt: "Fellow Engineer 3 badge", about: "Level 3 of 4 on the Fellow Engineer ladder. CTP staff give it." });
-    expect(badgeInWords({ kind: "DEVOPS", label: "DevOps" })).toEqual({ alt: "DevOps badge", about: "For the DevOps role on a team, from its work on GitHub or from CTP staff." });
+    expect(badgeInWords({ kind: "DEVOPS", label: "DevOps" })).toEqual({ alt: "DevOps badge", about: "For the DevOps role on a team. CTP staff or an instructor give it." });
   });
 
   it("has a picture for every badge", () => {

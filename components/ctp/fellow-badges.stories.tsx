@@ -20,8 +20,8 @@ export const LevelAndRoles: Story = {
     await expect(items).toHaveLength(3);
     for (const [index, label, alt, about] of [
       [0, "FE3", "Fellow Engineer 3 badge", "Level 3 of 4 on the Fellow Engineer ladder. CTP staff give it."],
-      [1, "TPM", "TPM badge", "For the TPM role on a team, from its work on GitHub or from CTP staff."],
-      [2, "Security", "Security badge", "For the Security role on a team, from its work on GitHub or from CTP staff."],
+      [1, "TPM", "TPM badge", "For the TPM role on a team. CTP staff or an instructor give it."],
+      [2, "Security", "Security badge", "For the Security role on a team. CTP staff or an instructor give it."],
     ] as const) {
       const item = within(items[index]!);
       await expect(item.getByText(label)).toBeVisible();

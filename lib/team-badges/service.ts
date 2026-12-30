@@ -11,7 +11,6 @@ import type { Viewer } from "../profiles/visibility";
 import { SEMESTER_NAME, semesterName } from "../semesters";
 import { onTeam, type BoardPlace, type Place } from "./access";
 import { classesOf } from "./classes";
-import { giveRoleBadges } from "./role-badges";
 import { countsFrom, finishedWeeks, loadRepoWork, milestoneWeek, workOf, type PersonsWork, type RepoWork } from "./milestones";
 import { sprintOf, sprintWeeks, streakOf, topTeams, type EarnedBadge, type Placed } from "./board";
 import { doneWeeks, type DoneWeek } from "./homework";
@@ -59,7 +58,6 @@ async function teamsWithBadges(db: Db, place: Place, now: Date) {
   };
   const fresh = teams.flatMap((team) => earned(team).filter(({ badge, week }) => !team.badges.some((one) => one.badge === badge && one.week === week)).map((one) => ({ teamId: team.id, ...one })));
   // Two people can look at once.
-  await giveRoleBadges(db, teams, place, now);
   if (fresh.length > 0) await db.teamBadge.createMany({ data: fresh, skipDuplicates: true });
   return { weeks, repos, classes, teams: teams.map((team) => ({ ...team, badges: [...team.badges, ...fresh.filter(({ teamId }) => teamId === team.id).map(({ badge, week }) => ({ badge, week }))].sort((a, b) => a.week - b.week) })) };
 }

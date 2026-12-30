@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 import { countsFrom } from "./milestones";
-import { isEarned, mainDays, notCounted, roleProgress, SHARED_CODE, weekdays, type Build, type Pull, type RoleRepo } from "./role-checks";
+import { aboutThem, isEarned, mainDays, notCounted, roleProgress, SHARED_CODE, weekdays, type Build, type Pull, type RoleRepo } from "./role-checks";
 
 const at = (day: number, hour = 20) => new Date(Date.UTC(2027, 2, day, hour));
 /** Fridays. Week 5's class is on March 5, and Sprint 2 is Weeks 5 and 6. */
@@ -19,6 +19,13 @@ const earned = (role: "TPM" | "DEVOPS" | "SECURITY", of: Partial<RoleRepo>, now 
 
 it("has the weekdays after one class, up to the next sprint's", () => {
   expect(weekdays(dates.from, dates.until)).toEqual(["01", "02", "03", "04", "05", "08", "09", "10", "11", "12"].map((day) => `2027-03-${day}`));
+});
+
+it("says the same about somebody else", () => {
+  expect(aboutThem("You reviewed 3. 1 is waiting for you.")).toBe("They reviewed 3. 1 is waiting for them.");
+  expect(aboutThem("Your team picked you after the sprint's last class, so this one isn't counted.")).toBe("Their team picked them after the sprint's last class, so this one isn't counted.");
+  const all = (["TPM", "DEVOPS", "SECURITY", "PLATFORM"] as const).flatMap((role) => [notCounted(role, true), notCounted(role, false), ...(roleProgress(role, repo({ shared: role === "PLATFORM" }), dates, at(12))?.checks.flatMap(({ goal, now }) => [goal, now]) ?? [])]);
+  for (const text of all) if (text) expect(aboutThem(text)).not.toMatch(/\byou/i);
 });
 
 describe("DevOps", () => {

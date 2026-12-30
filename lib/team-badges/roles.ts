@@ -19,13 +19,13 @@ export type RoleSprint = { sprint: number; weeks: number[]; is: "over" | "now" |
 export type TeamRoles = { id: string; name: string; cohort: string; roles: TeamBadgeSet["roles"]; people: RoleMember[]; sprints: RoleSprint[] };
 
 /** Over from the start of its last class, when the team shows its work. */
-async function sprintsNow(db: Db, place: Place & { sectionId: string | null }, now: Date) {
+export async function sprintsNow(db: Db, place: Place & { sectionId: string | null }, now: Date) {
   const { sprints } = TEAM_BADGES[place.track]!;
   const classes = await classesOf(db, place, place.sectionId);
   const all = Array.from({ length: sprints.count }, (_, at) => at + 1).map((sprint) => {
     const weeks = sprintWeeks(sprints, sprint);
     const last = classes.find((one) => one.week === weeks.at(-1))?.startsAt;
-    return { sprint, weeks, over: last !== undefined && last <= now };
+    return { sprint, weeks, /** When it ends. Null without that class. */ lastClass: last ?? null, over: last !== undefined && last <= now };
   });
   // Each one starts right after the last class of the week before it, and the first one too.
   const next = all.findIndex(({ over }) => !over);
@@ -50,7 +50,7 @@ export async function loadTeamRoles(db: Db, userId: string, now: Date): Promise<
         cohort: semesterName(semester),
         roles: TEAM_BADGES[track]!.roles,
         people: members.map((one) => ({ member: one.id, name: one.user.name.trim() || NO_NAME, you: one.userId === userId })),
-        sprints: sprints.map((one) => ({ ...one, holders: Object.fromEntries(roles.filter(({ sprint }) => sprint === one.sprint).map((row) => [row.role, holderOf(row)])) })),
+        sprints: sprints.map(({ lastClass: _ends, ...one }) => ({ ...one, holders: Object.fromEntries(roles.filter(({ sprint }) => sprint === one.sprint).map((row) => [row.role, holderOf(row)])) })),
       };
     }),
   );

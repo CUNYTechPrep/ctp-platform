@@ -1,15 +1,15 @@
-// The badge for a role on a team. The person who the team picked for a sprint gets it once the sprint is over and what the role holds
-// was held (role-checks.ts). Like the team's badges, it's written down when someone looks. Server only.
+// The badge for a role on a team. For whoever the team picked for a sprint, the platform counts whether what the role holds was held
+// (role-checks.ts). It gives nobody a badge: staff and instructors do, on the fellow's page under Badges (role-decision.ts). Server only.
 
-import { writeAudit } from "../admin/write-audit";
+import type { Prisma } from "../../generated/prisma/client";
 import type { Db } from "../auth/store";
 import { ROLE_BADGES, roleBadgeLabel, type RoleBadgeKind } from "../badges/badges";
 import { repoOf } from "../github/store";
-import { hasRole } from "../roles";
-import { onProjectTeam, type Place } from "./access";
+import type { TrackName } from "../permissions";
+import { onProjectTeam } from "./access";
 import { sprintWeeks } from "./board";
 import { countsFrom, loadRepoWork, type RepoTeam } from "./milestones";
-import { isEarned, notCounted, roleProgress, SHARED_CODE, type RoleProgress, type SprintDates } from "./role-checks";
+import { isEarned, notCounted, roleProgress, SHARED_CODE, type RoleCheck, type RoleProgress, type SprintDates } from "./role-checks";
 import { roleHelper, type HelperRepo, type RoleHelper } from "./role-helpers";
 import { loadTeamRoles, type RoleSprint } from "./roles";
 import { classesOf } from "./classes";
@@ -48,49 +48,83 @@ async function loadRoleRepos(db: Db, teams: readonly RepoTeam[], since: Date): P
 
 const isRoleBadge = (role: string): role is RoleBadgeKind => ROLE_BADGES.some((one) => one === role);
 
+const PICKED_LATE = "Your team picked you after the sprint's last class, so this one isn't counted.";
+/** Why the platform doesn't count a role for this team. Null when it does. */
+const whyNot = (role: RoleBadgeKind, { repoUrl, repoLabels }: Pick<RepoTeam, "repoUrl" | "repoLabels">, hasApp: boolean): string | null =>
+  !repoUrl ? "The platform can't count this yet, because your team doesn't have a repo on the platform yet." : (notCounted(role, repoLabels.length > 0) ?? (hasApp ? null : "The platform can't count this yet, because your repo doesn't have CTP's GitHub app."));
+
 /** The team picked them before the sprint's last class. An empty role can be filled later too, and that only says who it was. */
 const inTime = (pickedAt: Date, dates: SprintDates | null) => dates !== null && pickedAt < dates.until;
 
-/** Gives the badges of sprints that are over, once for each role in each sprint. */
-export async function giveRoleBadges(db: Db, teams: readonly (RepoTeam & { name: string; sectionId: string | null; semester: { startsOn: Date | null } })[], place: Place, now: Date): Promise<void> {
-  const { sprints } = TEAM_BADGES[place.track]!;
-  // Each section has classes on days of its own.
-  const calendars = new Map(await Promise.all([...new Set(teams.map(({ sectionId }) => sectionId))].map(async (id) => [id, await classesOf(db, place, id)] as const)));
-  const overFor = (teamId: string, sprint: number) => {
-    const dates = sprintDates(sprints, sprint, calendars.get(teams.find(({ id }) => id === teamId)!.sectionId)!);
-    return dates && dates.until <= now ? dates : null;
-  };
-  const picks = await db.teamRole.findMany({ where: { teamId: { in: teams.map(({ id }) => id) }, earnedAt: null, user: { ...hasRole("FELLOW"), status: "ACTIVE" } }, select: { teamId: true, sprint: true, role: true, userId: true, pickedAt: true, user: { select: { accounts: GITHUB } } } });
-  const pending = picks.filter(({ teamId, role, sprint, pickedAt }) => inTime(pickedAt, overFor(teamId, sprint)) && isRoleBadge(role) && notCounted(role, teams.find(({ id }) => id === teamId)!.repoLabels.length > 0) === null);
-  if (pending.length === 0) return;
-  const repos = await loadRoleRepos(db, teams.filter(({ id }) => pending.some(({ teamId }) => teamId === id)), countsFrom(teams[0]?.semester, [...calendars.values()].flat()));
-  for (const { teamId, sprint, role, userId, user } of pending) {
-    const [repo, dates] = [repos.get(teamId), overFor(teamId, sprint)];
-    if (!repo || !dates || !isRoleBadge(role) || !isEarned(roleProgress(role, repo, dates, now, user.accounts.map(({ accountId }) => accountId)), dates, now)) continue;
-    await db.$transaction(async (tx) => {
-      // Two people can look at once, and only the first one gives it.
-      const { count } = await tx.teamRole.updateMany({ where: { teamId, sprint, role, userId, earnedAt: null }, data: { earnedAt: now } });
-      if (count === 0) return;
-      const given = await tx.badge.createMany({ data: [{ userId, kind: role }], skipDuplicates: true });
-      if (given.count > 0) await writeAudit(tx, { actorId: null, action: "badge.given", targetType: "user", targetId: userId, metadata: { badge: role, team: teams.find(({ id }) => id === teamId)!.name, sprint } });
-    });
-  }
+export type RoleResult = {
+  userId: string;
+  teamId: string;
+  team: string;
+  semesterId: string;
+  track: TrackName;
+  sprint: number;
+  weeks: number[];
+  role: RoleBadgeKind;
+  is: "met" | "not met" | "not counted";
+  /** Why it isn't counted. */
+  why: string | null;
+  checks: RoleCheck[];
+  /** Someone gave them the badge for this sprint. */
+  given: boolean;
+  /** Someone decided that this sprint doesn't give it. Never for the fellow's own page. */
+  declined: boolean;
+  /** They have this badge now, from whichever sprint. */
+  has: boolean;
+};
+
+/** What the platform counted for each role that somebody had in a sprint that's over, the newest sprint first. */
+export async function loadRoleResults(db: Db, where: Prisma.TeamRoleWhereInput, now: Date): Promise<RoleResult[]> {
+  const picks = await db.teamRole.findMany({
+    where,
+    select: {
+      sprint: true, role: true, userId: true, pickedAt: true, earnedAt: true, declinedAt: true,
+      user: { select: { accounts: GITHUB, badges: { select: { kind: true } } } },
+      team: { select: { id: true, name: true, repoUrl: true, repoLabels: true, track: true, semesterId: true, sectionId: true, semester: { select: { startsOn: true } } } },
+    },
+  });
+  const teams = [...new Map(picks.flatMap(({ team }) => (team ? [[team.id, team] as const] : []))).values()].filter(({ track }) => TEAM_BADGES[track]);
+  // Each section has classes on days of its own, and each semester starts on its own.
+  const placeOf = ({ semesterId, track }: (typeof teams)[number]) => `${semesterId} ${track}`;
+  const found = await Promise.all(
+    [...new Set(teams.map(placeOf))].map(async (place) => {
+      const here = teams.filter((team) => placeOf(team) === place);
+      const calendars = new Map(await Promise.all([...new Set(here.map(({ sectionId }) => sectionId))].map(async (id) => [id, await classesOf(db, here[0]!, id)] as const)));
+      const repos = await loadRoleRepos(db, here, countsFrom(here[0]!.semester, [...calendars.values()].flat()));
+      return picks.flatMap(({ team, sprint, role, userId, user, pickedAt, earnedAt, declinedAt }): RoleResult[] => {
+        if (!team || !user || !isRoleBadge(role) || !here.some(({ id }) => id === team.id)) return [];
+        const dates = sprintDates(TEAM_BADGES[team.track]!.sprints, sprint, calendars.get(team.sectionId)!);
+        if (!dates || dates.until > now) return [];
+        const repo = repos.get(team.id);
+        const why = !inTime(pickedAt, dates) ? PICKED_LATE : whyNot(role, team, repo !== undefined);
+        const progress = why === null && repo ? roleProgress(role, repo, dates, now, user.accounts.map(({ accountId }) => accountId)) : null;
+        const is = progress === null ? "not counted" : isEarned(progress, dates, now) ? "met" : "not met";
+        return [{ userId, teamId: team.id, team: team.name, semesterId: team.semesterId, track: team.track, sprint, weeks: dates.weeks, role, is, why, checks: progress?.checks ?? [], given: earnedAt !== null, declined: declinedAt !== null, has: user.badges.some(({ kind }) => kind === role) }];
+      });
+    }),
+  );
+  return found.flat().sort((a, b) => b.sprint - a.sprint || ROLE_BADGES.indexOf(a.role) - ROLE_BADGES.indexOf(b.role));
 }
+
+/** They met what it asks for, and nobody decided about it yet. */
+export const toDecide = ({ is, given, declined, has }: RoleResult) => is === "met" && !given && !declined && !has;
 
 export type RolePage = {
   role: RoleBadgeKind;
   name: string;
-  /** They have the badge, from whichever sprint, or from staff. */
+  /** They have the badge, from whichever sprint. */
   has: boolean;
-  teams: { id: string; name: string; sprint: Pick<RoleSprint, "sprint" | "weeks" | "is">; /** Who has the role in it. */ holder: string | null; /** Whoever looks has it. */ yours: boolean; /** Why it can't be counted for this team now. */ not: string | null; /** Only for the one who has the role. */ progress: RoleProgress | null; /** What helps with the role, for the whole team. Without the app on its repo, only the TPM's links. */ helper: RoleHelper | null; /** Their sprints before this one. */ before: { sprint: number; earned: boolean; /** Picked after its last class. */ late: boolean }[] }[];
+  teams: { id: string; name: string; sprint: Pick<RoleSprint, "sprint" | "weeks" | "is">; /** Who has the role in it. */ holder: string | null; /** Whoever looks has it. */ yours: boolean; /** Why it can't be counted for this team now. */ not: string | null; /** Only for the one who has the role. */ progress: RoleProgress | null; /** What helps with the role, for the whole team. Without the app on its repo, only the TPM's links. */ helper: RoleHelper | null; /** Their sprints before this one. */ before: Pick<RoleResult, "sprint" | "is" | "given">[] }[];
 };
 
 /** One role badge, for someone on a team: the sprint that's on now, or else the last one. The team sees what helps with the role, and only they see how their own is going. */
 export async function loadRolePage(db: Db, userId: string, role: RoleBadgeKind, now: Date): Promise<RolePage> {
-  const mine = await db.team.findMany({ where: onProjectTeam(userId, now), select: { id: true, name: true, repoUrl: true, repoLabels: true, track: true, semesterId: true, sectionId: true, semester: { select: { startsOn: true } }, roles: { where: { userId, role }, select: { sprint: true, earnedAt: true, pickedAt: true } } } });
-  // First, so that a sprint that just ended shows its badge.
-  for (const team of mine) await giveRoleBadges(db, [team], team, now);
-  const [accounts, teams, badges, earned] = await Promise.all([db.account.findMany({ ...GITHUB, where: { ...GITHUB.where, userId } }), loadTeamRoles(db, userId, now), db.badge.count({ where: { userId, kind: role } }), db.teamRole.findMany({ where: { userId, role, earnedAt: { not: null } }, select: { teamId: true, sprint: true } })]);
+  const mine = await db.team.findMany({ where: onProjectTeam(userId, now), select: { id: true, name: true, repoUrl: true, repoLabels: true, track: true, semesterId: true, sectionId: true, semester: { select: { startsOn: true } }, roles: { where: { userId, role }, select: { sprint: true, pickedAt: true } } } });
+  const [accounts, teams, badges, results] = await Promise.all([db.account.findMany({ ...GITHUB, where: { ...GITHUB.where, userId } }), loadTeamRoles(db, userId, now), db.badge.count({ where: { userId, kind: role } }), loadRoleResults(db, { userId, role, teamId: { in: mine.map(({ id }) => id) } }, now)]);
   return {
     role,
     name: roleBadgeLabel(role),
@@ -101,16 +135,12 @@ export async function loadRolePage(db: Db, userId: string, role: RoleBadgeKind, 
         const { holders, ...sprint } = sprints.find(({ is }) => is === "now") ?? sprints.filter(({ is }) => is === "over").at(-1) ?? sprints[0]!;
         const classes = await classesOf(db, team, team.sectionId);
         const dates = sprintDates(TEAM_BADGES[team.track]!.sprints, sprint.sprint, classes);
-        const isLate = (one: { sprint: number; pickedAt: Date }) => {
-          const of = sprintDates(TEAM_BADGES[team.track]!.sprints, one.sprint, classes);
-          return of !== null && !inTime(one.pickedAt, of);
-        };
         const pick = team.roles.find((one) => one.sprint === sprint.sprint);
         const yours = pick !== undefined;
         const repo = (await loadRoleRepos(db, [team], countsFrom(team.semester, classes))).get(id);
-        const late = pick && isLate(pick) ? "Your team picked you after the sprint's last class, so this one can't earn the badge." : null;
-        const not = late ?? (team.repoUrl ? notCounted(role, team.repoLabels.length > 0) : null) ?? (repo ? null : `The platform can't count this yet, because your ${team.repoUrl ? "repo doesn't have CTP's GitHub app" : "team doesn't have a repo on the platform yet"}.`);
-        const before = team.roles.filter((one) => one.sprint < sprint.sprint).map((one) => ({ sprint: one.sprint, earned: earned.some((each) => each.teamId === id && each.sprint === one.sprint), late: isLate(one) })).sort((a, b) => a.sprint - b.sprint);
+        const late = pick && dates && !inTime(pick.pickedAt, dates) ? PICKED_LATE : null;
+        const not = late ?? whyNot(role, team, repo !== undefined);
+        const before = results.filter((one) => one.teamId === id && one.sprint < sprint.sprint).map((one) => ({ sprint: one.sprint, is: one.is, given: one.given })).reverse();
         return { id, name, sprint, holder: holders[role]?.name ?? null, yours, not, progress: yours && not === null && repo && dates && sprint.is !== "ahead" ? roleProgress(role, repo, dates, now, accounts.map(({ accountId }) => accountId)) : null, helper: role === "TPM" ? { role } : repo ? roleHelper(role, repo, dates && dates.from < now ? dates.from : new Date(now.getTime() - TWO_WEEKS), now) : null, before };
       }),
     ),

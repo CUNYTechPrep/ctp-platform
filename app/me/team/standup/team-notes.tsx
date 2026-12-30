@@ -12,7 +12,7 @@ function Person({ team, week, person, writes, standIn }: { team: TeamStandup; we
   /** They asked for the boxes, or typed in them. Then they stay, whatever comes in from the others. */
   const [asked, setAsked] = useState(false);
   // Your own box is open when nothing is there yet, or when you want to say it differently.
-  const open = asked || (you ? own !== null || note === null : writes);
+  const open = asked || (!team.locked && (you ? own !== null || note === null : writes));
   const saved = you ? own : note;
   return (
     <li className="grid gap-3 py-5 first:pt-0 last:pb-0">
@@ -23,7 +23,7 @@ function Person({ team, week, person, writes, standIn }: { team: TeamStandup; we
       {/* What's in the boxes isn't repeated above them. */}
       {(!open || (you ? note : own)) && <StandupToRead standup={{ note: open && !you ? null : note, own: open && you ? null : own }} name={you ? null : name} />}
       {open && <WriteStandup teamId={team.id} week={week} member={member} about={you ? "you" : name} saved={saved} standIn={standIn} onType={() => setAsked(true)} />}
-      {you && !open && (
+      {you && !open && !team.locked && (
         <Button type="button" variant="outline" size="sm" className="w-fit" onClick={() => setAsked(true)}>
           Write your own version
         </Button>
@@ -41,7 +41,8 @@ export function TeamNotes({ team, week }: { team: TeamStandup; week: number }) {
   const others = people.some(({ you }) => !you);
   return (
     <>
-      {others && (
+      {team.locked && <p>This sprint is closed, so its notes can&apos;t change. CTP staff can open it again.</p>}
+      {others && !team.locked && (
         <div className="grid gap-2">
           <p>
             {tpm === null ? `Nobody is TPM ${sprint === 0 ? "before Sprint 1" : `in Sprint ${sprint}`}, so anyone on the team can write these.` : tpm.you ? `You're the TPM in Sprint ${sprint}, so you write these.` : standIn ? `You're writing for ${tpm.name}. Your name is next to what you write.` : `${tpm.name} is the TPM in Sprint ${sprint} and writes these.`}{" "}

@@ -16,9 +16,9 @@ const entries = { of: 6, turnedIn: 5, missing: 1, excused: 1, section: "Friday 3
 const sections = [{ publicId: null, id: "friday", name: "Friday 3:00 PM" }, { publicId: null, id: "tuesday", name: "Tuesday 6:30 PM" }];
 const toward = { level: 2 as const, next: 3 as const, parts: [{ id: "agents" as const, week: 6 }, { id: "execution" as const, week: 4 }, { id: "ownership" as const, week: null }, { id: "collaboration" as const, week: 5 }], without: [], waits: false, noLevel: [] };
 const rows: ComponentProps<typeof BadgesView>["list"]["rows"] = [
-  { publicId: null, id: "maya", name: "Maya Okafor", githubLogin: "example-maya-okafor", roles: ["FELLOW" as const], badges: { level: 2 as const, roles: ["DEVOPS" as const] }, cohorts, tracks: ["WEB_DEV" as const], mine: true, entries, toward, checkIns: [] },
-  { publicId: null, id: "omar", name: "Omar Reyes", githubLogin: "example-omar-reyes", roles: ["FELLOW" as const], badges: { level: 1 as const, roles: [] }, cohorts, tracks: [], mine: true, entries: { of: 0, turnedIn: 0, missing: 0, excused: 0, section: "Tuesday 6:30 PM", last: null }, toward: null, checkIns: [] },
-  { publicId: null, id: "priya", name: "Priya Nair", githubLogin: null, roles: ["ALUMNI" as const], badges: { level: 3 as const, roles: [] }, cohorts: [], tracks: [], mine: true, entries: null, toward: null, checkIns: [] },
+  { publicId: null, id: "maya", name: "Maya Okafor", githubLogin: "example-maya-okafor", roles: ["FELLOW" as const], badges: { level: 2 as const, roles: ["DEVOPS" as const] }, cohorts, tracks: ["WEB_DEV" as const], mine: true, entries, toward, checkIns: [], toGive: [] },
+  { publicId: null, id: "omar", name: "Omar Reyes", githubLogin: "example-omar-reyes", roles: ["FELLOW" as const], badges: { level: 1 as const, roles: [] }, cohorts, tracks: [], mine: true, entries: { of: 0, turnedIn: 0, missing: 0, excused: 0, section: "Tuesday 6:30 PM", last: null }, toward: null, checkIns: [], toGive: [] },
+  { publicId: null, id: "priya", name: "Priya Nair", githubLogin: null, roles: ["ALUMNI" as const], badges: { level: 3 as const, roles: [] }, cohorts: [], tracks: [], mine: true, entries: null, toward: null, checkIns: [], toGive: [] },
 ];
 
 const meta = {
@@ -191,5 +191,17 @@ export const ForAnInstructor: Story = {
     await expect(canvas.getByRole("link", { name: "Back to your dashboard" })).toHaveAttribute("href", "/me");
     await expect(canvas.queryByRole("link", { name: "Back to admin" })).toBeNull();
     await expect(canvas.getByRole("button", { name: "Change the badges of Maya Okafor" })).toBeVisible();
+  },
+};
+
+/** Who met what a role asks for, and doesn't have its badge yet. */
+export const RoleBadgesToGive: Story = {
+  args: { list: { total: 1, page: 1, sections, sprints: true, rows: [{ ...rows[1]!, toGive: [{ userId: "omar", teamId: "owls", team: "Night Owls", semesterId: "spring", track: "WEB_DEV", sprint: 2, weeks: [5, 6], role: "TPM", is: "met", why: null, checks: [], given: false, declined: false, has: false }] }] }, filters: { ...NO_FILTERS, role: "ANY" } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText("Met TPM in Sprint 2, Night Owls")).toBeVisible();
+    await expect(canvas.getByRole("link", { name: "Role badge to give" })).toHaveAttribute("aria-current");
+    await expect(canvas.getByRole("link", { name: "DevOps" })).toHaveAttribute("href", "/admin/badges?role=devops");
+    await expect(canvas.getByRole("link", { name: "Omar Reyes" })).toHaveAttribute("href", "/admin/badges/omar?role=any");
   },
 };

@@ -11,6 +11,7 @@ import { KudosGiven } from "@/components/advancement/evidence";
 import { KudosList } from "@/components/advancement/kudos-list";
 import { eachPart, PartAtLevels, RubricRows } from "@/components/advancement/rubric";
 import { WeekTable } from "@/components/advancement/week-table";
+import { RoleResults } from "@/components/team-plan/role-results";
 import { StandupsBySprint } from "@/components/standup/standup-to-read";
 import { FellowBadges } from "@/components/ctp/fellow-badges";
 import { PageHeader } from "@/components/ctp/page-header";
@@ -31,6 +32,7 @@ import { TRACK_LABELS } from "@/lib/permissions";
 import { NO_NAME } from "@/lib/profiles/name";
 
 import { ChangeBadges } from "./change-badges";
+import { DecideRole } from "./decide-role";
 
 type Row = { id: string; week: number; children: ReactNode };
 
@@ -158,6 +160,16 @@ export function FellowView({ fellow, filters, by, path = "/admin/badges" }: { fe
         {isFellow && fellow.toward && <TowardNextLevel toward={fellow.toward} unread={fellow.unread} name={name} />}
         {ladder && <RubricRows level={fellow.badges.level} />}
       </AdvancementCard>
+
+      {fellow.roleResults.length > 0 && (
+        <AdvancementCard id="role-badges" title="Role badges" who={`${name}, their instructors and staff`}>
+          <p>Whether they met what each role asks for is counted from GitHub. Nobody gets the badge until you give it.</p>
+          <RoleResults
+            results={fellow.roleResults}
+            decide={({ teamId, sprint, role, is, given, declined = false, has }) => isFellow && !given && !has && <DecideRole key={`${teamId} ${sprint} ${role}`} userId={fellow.id} name={name} teamId={teamId} sprint={sprint} role={role} met={is === "met"} declined={declined} />}
+          />
+        </AdvancementCard>
+      )}
 
       {(fellow.write || fellow.notes.length > 0) && (
         <AdvancementCard id="notes" title="After each sprint" who={`${name} once it's sent, their instructors and staff`}>

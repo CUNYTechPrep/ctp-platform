@@ -41,7 +41,7 @@ const State = ({ done }: { done: boolean }) => (
   </span>
 );
 
-const Features = ({ label, of }: { label: string; of: PlanFeature[] }) => (
+export const Features = ({ label, of }: { label: string; of: PlanFeature[] }) => (
   <Rows label={label}>
     {of.map((feature) => (
       <Row key={feature.number} {...feature} end={<State done={feature.done} />} />

@@ -230,6 +230,8 @@ describe("a closed account", () => {
     await db.badge.create({ data: { userId: ana, kind: "TPM", shown: true } });
     const team = await db.team.create({ data: { ...inSemester(cohortId), track: "WEB_DEV", name: `Owls ${RUN}` } });
     for (const [about, own] of [[ana, false], [ana, true], [ids.ben!, false]] as const) await db.standupNote.create({ data: { teamId: team.id, userId: about, week: 1, own, did: "The map", writtenById: ana, writtenAt: NOW } });
+    const by = (userId: string) => ({ plannedById: userId, plannedAt: NOW, retroById: userId, retroAt: NOW, closedById: userId, closedAt: NOW });
+    await db.teamSprint.createMany({ data: [{ teamId: team.id, sprint: 1, goal: "The map works", ...by(ana) }, { teamId: team.id, sprint: 2, goal: "Search works", ...by(ids.ben!) }] });
     await giveKeys("ana", "a1");
     await db.authenticator.create({ data: { userId: ana, secret: "made-up", shownTo: "made-up", confirmedAt: new Date(), backupCodes: { create: { hash: "made-up" } } } });
     await db.session.create({ data: { userId: ana, token: randomUUID(), expiresAt: new Date(Date.now() + 86_400_000) } });
@@ -282,6 +284,14 @@ describe("a closed account", () => {
 
   it("has no standup notes, and isn't named under the ones they wrote for a teammate", async () => {
     expect(await db.standupNote.findMany({ where: { team: { cohortId } }, select: { userId: true, did: true, writtenById: true } })).toEqual([{ userId: ids.ben, did: "The map", writtenById: null }]);
+  });
+
+  it("isn't named on its team's sprints, and what the team wrote stays", async () => {
+    const sprints = await db.teamSprint.findMany({ where: { team: { cohortId } }, orderBy: { sprint: "asc" }, select: { goal: true, plannedById: true, plannedAt: true, retroById: true, closedById: true, closedAt: true } });
+    expect(sprints).toEqual([
+      { goal: "The map works", plannedById: null, plannedAt: NOW, retroById: null, closedById: null, closedAt: NOW },
+      { goal: "Search works", plannedById: ids.ben, plannedAt: NOW, retroById: ids.ben, closedById: ids.ben, closedAt: NOW },
+    ]);
   });
 
   it("has no attendance and no reason on an excuse, and a classmate keeps both", async () => {

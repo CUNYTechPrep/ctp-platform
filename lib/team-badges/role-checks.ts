@@ -1,5 +1,5 @@
-// What someone with a role holds until the sprint ends, counted from the team's repo on GitHub. When all of it held, the badge is
-// theirs, and nobody grades it. Pure. docs/github-app.md has the rules in words.
+// What someone with a role holds until the sprint ends, counted from the team's repo on GitHub. When all of it held, whoever decides
+// about badges can give them the one for the role. Pure. docs/github-app.md has the rules in words.
 
 import type { RoleBadgeKind } from "../badges/badges";
 import { formatClassTime } from "../homework/weeks";
@@ -90,7 +90,7 @@ function forDevOps(repo: RoleRepo, dates: SprintDates, now: Date): RoleProgress 
   const is = red > 0 ? "missed" : !known || count("red now") > 0 ? "open" : ahead > 0 || now < dates.until ? "so far" : "done";
   return {
     checks: [
-      { goal: ROLE_GOALS.DEVOPS.goals[0]!, now: known ? `${good} of ${days.length - ahead - unknown} so far${ahead > 0 ? `, ${ahead} to go` : ""}.` : "There's no build of main yet that the platform knows of.", is },
+      { goal: ROLE_GOALS.DEVOPS.goals[0]!, now: known ? `${good} of ${days.length - ahead - unknown} days${ahead > 0 ? ` so far, ${ahead} to go` : ""}.` : "There's no build of main yet that the platform knows of.", is },
       { goal: ROLE_GOALS.DEVOPS.goals[1]!, now: red > 0 ? `Main was still red at the end of ${some(red, "day")}.` : count("red now") > 0 ? "Main is red now. Fix it today, and it counts as fixed." : fixed > 0 ? `Main went red on ${some(fixed, "day")}, and it was fixed the same day.` : "None went red.", is },
     ],
     days,
@@ -152,6 +152,18 @@ export function roleProgress(role: RoleBadgeKind, repo: RoleRepo, dates: SprintD
   if (notCounted(role, repo.shared) !== null) return null;
   return role === "TPM" ? forTpm(repo, dates, now) : role === "DEVOPS" ? forDevOps(repo, dates, now) : role === "PLATFORM" ? forPlatform(repo, holder, dates, now) : forSecurity(repo, dates, now);
 }
+
+/** The same words about somebody else, for whoever decides about their badge. */
+export const aboutThem = (text: string): string =>
+  text
+    .replace(/\bYour team picked you\b/g, "Their team picked them")
+    .replace(/\b(before|for|by|without) you\b/g, "$1 them")
+    .replace(/\bYou haven't\b/g, "They haven't")
+    .replace(/\bYou\b/g, "They")
+    .replace(/\byou\b/g, "they")
+    .replace(/\bYours\b/g, "Theirs")
+    .replace(/\bYour\b/g, "Their")
+    .replace(/\byour\b/g, "their");
 
 /** Once the sprint is over, and everything held. */
 export const isEarned = (progress: RoleProgress | null, { until }: Pick<SprintDates, "until">, now: Date): boolean => progress !== null && until <= now && progress.checks.length > 0 && progress.checks.every(({ is }) => is === "done");

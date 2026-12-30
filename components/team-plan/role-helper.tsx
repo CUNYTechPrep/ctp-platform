@@ -121,7 +121,7 @@ export function RoleHelp({ helper }: { helper: RoleHelper }) {
   if (helper.role === "TPM") return (
     <p>
       <Link href="/me/team/plan" className="font-medium text-link underline underline-offset-4">Your team&apos;s plan</Link> has what&apos;s done, late and next, and a question to ask at standup. The{" "}
-      <Link href="/me/team/plan?by=weeks" className="text-link underline underline-offset-4">standup notes</Link> are there too.
+      <Link href="/me/team/plan?by=weeks" className="text-link underline underline-offset-4">standup notes</Link> are there too. In <Link href="/me/team/plan?by=sprint" className="text-link underline underline-offset-4">Sprint</Link> you plan with your team, look back and close the sprint.
     </p>
   );
   return helper.role === "DEVOPS" ? <DevOps helper={helper} /> : helper.role === "SECURITY" ? <Security helper={helper} /> : <Platform helper={helper} />;
