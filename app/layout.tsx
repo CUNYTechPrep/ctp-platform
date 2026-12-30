@@ -10,7 +10,7 @@ import { SwitchStatus } from "@/components/ctp/switch-link";
 import { UserMenu } from "@/components/ctp/user-menu";
 import { ThemeProvider } from "@/components/ctp/theme-provider";
 import { Toaster } from "@/components/ui/sonner";
-import { isInProgram } from "@/lib/auth/program";
+import { hasClassDocs, isInProgram } from "@/lib/auth/program";
 import { getSession } from "@/lib/auth/session";
 import { runsLocally } from "@/lib/auth/sign-in-options";
 import { avatarSrc } from "@/lib/avatars/keys";
@@ -51,7 +51,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
               Skip to content
             </a>
             <div className="contents group-has-data-plain-screen/screen:hidden">
-              <SiteHeader userMenu={userMenu} inProgram={inProgram} showDevHelp={showDevHelp} isMember={session !== null} hasDirectory={session !== null && !session.user.dropped} />
+              <SiteHeader userMenu={userMenu} inProgram={inProgram} classDocs={await hasClassDocs()} showDevHelp={showDevHelp} isMember={session !== null} hasDirectory={session !== null && !session.user.dropped} />
             </div>
             {isSample(await readRuntimeEnv()) && <SampleNotice name={session?.user.name ?? null} />}
             <div className="contents group-has-data-plain-screen/screen:hidden">{session && !session.user.name.trim() && <NameNotice />}</div>

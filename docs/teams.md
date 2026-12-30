@@ -110,7 +110,7 @@ What fellows read: [Your team](../content/docs/your-team.mdx). The record: [team
 - **Next to it:** the milestone, roles and standup notes the platform has, and who was away once the class is confirmed. A TA of another section doesn't see who was away. What a team doesn't have is left out
 - **On the page about a fellow's level,** "Their team lately" has the notes since they last moved up. The number is about the team, so nothing counts or filters by it
 - **How long:** 90 days after the cohort's last day. The next saved note deletes them, because the platform has no job that runs by itself
-- **Not saved yet?** The browser keeps it, for a week at most, and signing out clears it
+- **Not saved yet?** The browser keeps it, for a week at most. Signing out asks, and then clears it
 
 Who sees what is in [privacy.md](privacy.md#who-sees-a-fellows-work).
 

@@ -107,7 +107,7 @@ up to 30 days, and so are a [project pitch and a vote](../content/docs/project-p
   it's not in the audit log ([homework.md](homework.md#attendance))
 - **The class docs** are for the fellows, TAs, instructors and staff of the track. A draft is only for its instructors. The view for a screen in class has nothing about
   any one fellow, not even how many turned something in. A note for a section is read by that whole section, so it isn't the place to write about someone.
-  Production shows none of its text until it's decided where the real file lives, only the dates and homework, because this repo is public ([class-docs.md](class-docs.md))
+  The text of the web dev syllabus is in this public repo, so anyone can read it there, and nobody's name goes in it ([class-docs.md](class-docs.md))
 - **A note on an answer that's picked for class** is for that fellow, their TA and their instructors ([homework.md](homework.md#the-pages))
 - **What they used of Claude's help** is for them, the staff of their track and Admins. It's numbers, and never what they wrote
   ([permissions.md](permissions.md), [your token use](../content/docs/token-use.mdx))
