@@ -101,6 +101,35 @@ export const ChangingTheNorthStar: Story = {
   },
 };
 
+/** A teammate saves another one while someone types. Theirs shows up, and what's typed stays. */
+export const TheNorthStarChangesMeanwhile: Story = {
+  render: function Meanwhile(args) {
+    const [star, setStar] = useState(planning.northStar);
+    return (
+      <>
+        <button type="button" onClick={() => setStar({ text: "Theirs", at: "2027-03-02T21:00:00.000Z" })}>A teammate saves</button>
+        <OwnPlanView {...args} teams={[{ ...planning, northStar: star }]} />
+      </>
+    );
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Change the North Star" }));
+    const box = canvas.getByRole("textbox", { name: "Your North Star" });
+    await userEvent.clear(box);
+    await userEvent.type(box, "Mine");
+    // The page doesn't open the next standup by itself then.
+    await expect(canvasElement.querySelector("[data-unsaved-sprint]")).not.toBeNull();
+    await userEvent.click(canvas.getByRole("button", { name: "A teammate saves" }));
+    await expect(await canvas.findByText(/It says now: “Theirs”/)).toBeVisible();
+    await expect(box).toHaveValue("Mine");
+    await userEvent.click(canvas.getByRole("button", { name: "Save the North Star" }));
+    await waitFor(() => expect(sent()).toEqual([["/api/me/team-sprint", "PATCH", { teamId: "owls", text: "Mine", seen: "2027-03-02T21:00:00.000Z" }]]));
+    // The form is gone, and the button that opened it has the focus.
+    await waitFor(() => expect(canvas.getByRole("button", { name: "Change the North Star" })).toHaveFocus());
+  },
+};
+
 /** Before it starts there's one form, with the roles and how much is in each week. Starting saves what's typed first. */
 export const Planning: Story = {
   play: async ({ canvasElement }) => {

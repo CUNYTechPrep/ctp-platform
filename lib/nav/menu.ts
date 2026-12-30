@@ -23,7 +23,7 @@ export type MenuFacts = {
   teaches: boolean;
   /** A TA or an instructor of one. */
   looksAfter: boolean;
-  /** They read the class docs without a section of their own. */
+  /** They get a link to the class docs (linksToDocs). */
   docs: boolean;
   /** They're on a team, or were. */
   teams: boolean;
@@ -68,7 +68,7 @@ export function menuFor({ who, viewer, own, work, notes, teaches, looksAfter, do
     can(who, "audit.view") && { url: "/admin/audit", title: "Audit log" },
     partner && { url: "/partner/models", title: "Your models" },
     partner && { url: "/partner/history", title: "History" },
-    (homework || docs) && { url: "/class-docs", title: "Class docs" },
+    docs && { url: "/class-docs", title: "Class docs" },
   ];
   const more: (NavLink | false | undefined)[] = [
     hasPage(own, "/me/teams") && { url: "/me/teams", title: "Sprint recap" },
