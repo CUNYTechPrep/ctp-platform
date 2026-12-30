@@ -9,6 +9,7 @@ import { createNodeClient } from "../db-node";
 import type { ExcuseStatus, HomeworkKind } from "../../generated/prisma/enums";
 import { loadHomeworkViewer } from "./access";
 import { hasHomeworkFeed, loadHomeworkFeed } from "./feed";
+import { loadEntryWork } from "./entry-work";
 import { loadAgentLogs } from "./load-agent-logs";
 import { loadProblem } from "./fellow";
 import { loadReviewedWork } from "./review";
@@ -171,13 +172,29 @@ describe("what's still to do", () => {
     const add = (slug: string, rest: { opensAfterId?: string; interviewPrep?: boolean }, publishedAt: Date | null) =>
       db.homeworkItem.create({ data: { ...inSemester(cohortId), week: 1, position: 9, slug, kind: "CODE", sheetHeading: slug, ...rest, versions: { create: { number: 1, title: slug, prompt: "Say it", contentHash: slug, publishedAt } } } });
     const added = [await add("part-2", { opensAfterId: items.code!.id }, day(1)), await add("prep", { interviewPrep: true }, day(1)), await add("draft", {}, null)];
+    const team = await db.team.create({ data: { ...inSemester(cohortId), track: "WEB_DEV", name: "Unassigned", noProject: true } });
     // Without this it would go out with the class of week 1.
     await db.homeworkDate.createMany({ data: (await db.section.findMany({ where: { cohortId }, select: { id: true } })).map(({ id }) => ({ sectionId: id, itemId: added[2]!.id, held: true })) });
     try {
       for (const reader of ["ana", "teacher"]) expect(await todo(reader)).toEqual(["code: past-due", "design: past-due", "entry: past-due", "other: past-due", "friday-only: past-due"]);
       await submit("code", day(3));
       expect(await todo("ana")).toContain("part-2: past-due");
+      // It's optional for someone with a project, so it isn't still to do and never late, and it can be used as evidence.
+      expect((await feed("ana"))!.optional).toMatchObject([{ title: "prep", state: "not-started", at: null }]);
+      const id = (await db.submission.create({ data: { userId: ids.ana!, itemId: added[1]!.id, versionId: (await db.homeworkVersion.findFirstOrThrow({ where: { itemId: added[1]!.id } })).id, status: "DRAFT", body: "What they wrote" } })).id;
+      const evidence = async () => (await loadEntryWork(db, await viewer("ana"), ids.ana!, 1, NOW))!.items.find(({ title }) => title === "prep");
+      expect(await evidence()).toMatchObject({ state: "started", submissionId: null });
+      await db.submission.update({ where: { id }, data: { status: "SUBMITTED", submittedAt: day(9) } });
+      expect(await short("ana")).toContain("prep: turned-in");
+      expect(await evidence()).toMatchObject({ submissionId: id });
+      // On a team without a project it's required, so the same work is late.
+      await db.teamMember.create({ data: { teamId: team.id, userId: ids.ana!, joinedAt: day(1) } });
+      expect(await short("ana")).toContain("prep: turned-in-late");
+      await db.submission.delete({ where: { id } });
+      expect(await todo("ana")).toContain("prep: past-due");
     } finally {
+      await db.team.delete({ where: { id: team.id } });
+      await db.submission.deleteMany({ where: { itemId: { in: added.map(({ id }) => id) } } });
       await db.homeworkItem.deleteMany({ where: { id: { in: added.map(({ id }) => id) } } });
     }
   });

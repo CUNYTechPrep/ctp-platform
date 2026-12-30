@@ -2,10 +2,10 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { toast } from "@/components/ui/sonner";
 import { grantRefusal } from "@/lib/admin/scope";
 import { sameExtras, type GrantExtras } from "@/lib/invitations/extras";
 import type { Who } from "@/lib/permissions";

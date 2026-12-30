@@ -2,7 +2,6 @@
 
 import { useRouter } from "next/navigation";
 import { useId, useState } from "react";
-import { toast } from "sonner";
 
 import { ABOUT_MODELS, GiveModels, listsOf, type ModelChanges } from "@/app/admin/give-models";
 import { WhyBox } from "@/components/ctp/why-box";
@@ -10,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
+import { toast } from "@/components/ui/sonner";
 import type { BatchPlan } from "@/lib/admin/batch-words";
 import { changesSomething, PICK_MODELS, TEAM_MODELS } from "@/lib/ai/models";
 

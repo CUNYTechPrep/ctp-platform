@@ -1,6 +1,6 @@
 // The platform teams that have a Slack channel. The same ids as in scripts/tpm-brief/teams.mjs.
 
-export const SLACK_TEAMS = ["admin", "showcase", "partners", "events", "matching"] as const;
+export const SLACK_TEAMS = ["admin", "showcase", "events", "matching"] as const;
 export type SlackTeam = (typeof SLACK_TEAMS)[number];
 
 /** A public or private channel. A person starts with U, and a direct message with D, so nothing goes to one of those. */

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { notFound } from "next/navigation";
 
 import { loadTeamRoles } from "@/lib/team-badges/roles";
 
@@ -11,5 +12,7 @@ export const dynamic = "force-dynamic";
 
 export default async function TeamRolesPage() {
   const { data, frame } = await openPage("/me/team", (db, { userId, now }) => loadTeamRoles(db, userId, now));
+  // Only a team without a project.
+  if (data.length === 0) notFound();
   return <RolesView frame={frame} teams={data} />;
 }

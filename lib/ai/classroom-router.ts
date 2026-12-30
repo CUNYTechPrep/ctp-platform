@@ -42,15 +42,22 @@ const RETRY_AFTER_MS = 1_000;
 
 type Settings = { url: string; key: string; model: string };
 
-function settingsFrom(env: RuntimeEnv): Settings | null {
-  const [url, key, model] = ["CLASSROOM_ROUTER_URL", "CLASSROOM_ROUTER_KEY", "CLASSROOM_ROUTER_MODEL"].map((name) => stringVar(env, name));
-  if (!url || !key || !model) return null;
+/** Up to `/v1`. Whoever makes a key puts it in their tool too. Null when it isn't set, or isn't one to send a key to. */
+export function routerAddress(env: RuntimeEnv): string | null {
+  const url = stringVar(env, "CLASSROOM_ROUTER_URL");
+  if (!url) return null;
   // The key and what a fellow wrote go to this address.
   if (!/^https:\/\/|^http:\/\/(localhost|127\.0\.0\.1)(:|\/)/.test(url)) {
     logError("router.chat.wrong_address");
     return null;
   }
-  return { url: `${url.replace(/\/+$/, "")}/chat/completions`, key, model };
+  return url.replace(/\/+$/, "");
+}
+
+function settingsFrom(env: RuntimeEnv): Settings | null {
+  const [key, model] = ["CLASSROOM_ROUTER_KEY", "CLASSROOM_ROUTER_MODEL"].map((name) => stringVar(env, name));
+  const address = key && model ? routerAddress(env) : null;
+  return address && key && model ? { url: `${address}/chat/completions`, key, model } : null;
 }
 
 const count = (value: unknown) => (typeof value === "number" && Number.isFinite(value) && value > 0 ? Math.round(value) : 0);
@@ -77,7 +84,7 @@ type Completion = { choices?: { message?: { content?: unknown }; finish_reason?:
 export function makeAsk(settings: Settings, { fetcher = fetch, wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms)) }: { fetcher?: typeof fetch; wait?: (ms: number) => Promise<void> } = {}): AskRouter {
   const post = async (body: string): Promise<Response | null> => {
     try {
-      return await fetcher(settings.url, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${settings.key}` }, body, signal: AbortSignal.timeout(TIMEOUT_MS) });
+      return await fetcher(settings.url, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${settings.key}` }, body, redirect: "manual", signal: AbortSignal.timeout(TIMEOUT_MS) });
     } catch {
       return null;
     }

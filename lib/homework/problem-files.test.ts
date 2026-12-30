@@ -114,7 +114,7 @@ describe("mistakes that stop an import", () => {
   });
   it("a Part 2 that opens after itself, or after a whole path", () => {
     const repo = (more: string) => parseProblem({ folder: "spring-2027/week-04/06-part-two", files: { "problem.md": `---\ntitle: Part two\nweek: 4\nposition: 6\nkind: REPO\n${more}\n---\nDo it.` } });
-    expect(repo("opensAfter: part-one\ninterviewPrep: true")).toMatchObject({ ok: true, problem: { opensAfter: "part-one", interviewPrep: true, hintsOn: false, sheetHeading: "W4 Small task: Part two" } });
+    expect(repo("opensAfter: part-one\ninterviewPrep: true")).toMatchObject({ ok: true, problem: { opensAfter: "part-one", interviewPrep: true, hintsOn: false, sheetHeading: "W4 Interview Prep Task: Part two" } });
     expect(repo("opensAfter: part-two")).toMatchObject({ ok: false, errors: ["It can't open after itself."] });
     expect(repo("opensAfter: week-03/05-part-one")).toMatchObject({ ok: false });
     expect(repo("interviewer: true")).toMatchObject({ ok: false, errors: ["There's nothing to talk about on a REPO item."] });

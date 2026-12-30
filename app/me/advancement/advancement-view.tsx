@@ -39,7 +39,7 @@ export function AdvancementView({ frame, badges, userId, now: at, own: { section
       }
       who={
         <>
-          You, your instructors and the CTP staff of your track can see what&apos;s here. Other fellows can&apos;t, apart from the badges you turn on. Your teammates see whether you&apos;re done with this week&apos;s homework.{" "}
+          You, your instructors and the CTP staff of your track can see what&apos;s here. Other fellows can&apos;t, apart from the badges you turn on. Your teammates see your standup notes, and whether you&apos;re done with this week&apos;s homework.{" "}
           <Link href="/docs/advancement#who-sees-what" className="text-link underline underline-offset-4">
             Who sees what
           </Link>
@@ -63,7 +63,7 @@ export function AdvancementView({ frame, badges, userId, now: at, own: { section
       )}
       {section && (
         <AdvancementCard id="weeks" title="Week by week" who="You, your TAs and instructors, and staff">
-          <WeekTable weeks={weeks} />
+          <WeekTable weeks={weeks} own />
         </AdvancementCard>
       )}
       {classes.length > 0 && (
@@ -79,10 +79,8 @@ export function AdvancementView({ frame, badges, userId, now: at, own: { section
       )}
       {standups.length > 0 && (
         <AdvancementCard id="standups" title="Standup notes" who="You, your team, and the TAs, instructors and staff of your track">
-          <StandupsBySprint sprints={standups} name="you" />
-          <p>
-            Does something here not match? <Link href="/me/team/plan?by=weeks" className="text-link underline underline-offset-4">Write your own version</Link>. Both stay, and yours is first.
-          </p>
+          <StandupsBySprint sprints={standups} name={null} />
+          {standups.some(({ notes: all }) => all.some(({ open }) => open)) && <p>Does something here not match? Write your own version of that week. Both stay, and yours is first.</p>}
         </AdvancementCard>
       )}
       <AdvancementCard id="self-advocacy" title="Your self-advocacy" who="You and staff, once it's turned in">

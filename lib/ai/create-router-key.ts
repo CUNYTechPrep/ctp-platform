@@ -9,12 +9,12 @@ import { stringVar, type RuntimeEnv } from "../env";
 import { stopsAfter } from "./key-dates";
 import { setKeyState } from "./stop-router-key";
 import { checkChange, tooMuch, type Refused, type SaveResult } from "./router-change";
-import { recordBackendOf } from "./backend-keys";
+import { recordBackendOf, withoutBrought } from "./backend-keys";
 import { getBackends } from "./router-backends";
 import type { CodeUse } from "./code-use";
 import { modelsRefusal } from "./model-grants";
 import { isMix, keyModelsSchema, kindOf, type ModelName } from "./models";
-import { linkKey, NO_TEAM, ONLY_MODELS, refusalFor, routerIdSchema, teamKeySchema, type Refusal } from "./router-keys";
+import { linkKey, NO_PROJECT, NO_TEAM, ONLY_MODELS, refusalFor, routerIdSchema, teamKeySchema, type Refusal } from "./router-keys";
 import { writeAudit } from "../admin/write-audit";
 import { logError, rowId } from "../observability/log";
 
@@ -30,7 +30,7 @@ const answerSchema = z.object({ id: routerIdSchema, key: z.string().regex(/^sk-[
 export type Router = { url: string; token: string };
 
 /** The router with one of its tokens, each of which can do one thing. Null when it isn't set up. The address is the one that has the numbers too. */
-export function routerWith(env: RuntimeEnv, tokenName: "CLASSROOM_ROUTER_CREATE_TOKEN" | "CLASSROOM_ROUTER_PAUSE_TOKEN" | "CLASSROOM_ROUTER_LIMITS_TOKEN" | "CLASSROOM_ROUTER_BACKENDS_TOKEN" | "CLASSROOM_ROUTER_VOICES_TOKEN" | "CLASSROOM_ROUTER_USAGE_TOKEN" | "CLASSROOM_ROUTER_SCOPES_TOKEN"): Router | null {
+export function routerWith(env: RuntimeEnv, tokenName: "CLASSROOM_ROUTER_CREATE_TOKEN" | "CLASSROOM_ROUTER_PAUSE_TOKEN" | "CLASSROOM_ROUTER_LIMITS_TOKEN" | "CLASSROOM_ROUTER_BACKENDS_TOKEN" | "CLASSROOM_ROUTER_VOICES_TOKEN" | "CLASSROOM_ROUTER_USAGE_TOKEN" | "CLASSROOM_ROUTER_SCOPES_TOKEN" | "CLASSROOM_ROUTER_BROUGHT_TOKEN"): Router | null {
   const [url, token] = ["CLASSROOM_ROUTER_USAGE_URL", tokenName].map((name) => stringVar(env, name));
   if (!url || !token || !/^https:\/\/|^http:\/\/(localhost|127\.0\.0\.1)(:|\/)/.test(url)) return null;
   return { url, token };
@@ -45,7 +45,7 @@ export const checkNewKey = (router: Router, models: readonly ModelName[], fetche
   checkChange(router, { address: router.url.replace(/\/+$/, ""), body: { name: "check", scopes: [...models] }, problems: { 400: "The classroom router didn't take this." } }, fetcher, "POST");
 
 /** "no" only when the router said so. Without a clear answer there may be a key. */
-async function makeKey({ url, token }: Router, { name, models, expires, sharesWith }: { name: string; models: readonly ModelName[]; expires: Date | null; sharesWith: string | null }, fetcher: typeof fetch): Promise<Made> {
+async function makeKey({ url, token }: Router, { name, models, expires, sharesWith }: { name: string; models: readonly string[]; expires: Date | null; sharesWith: string | null }, fetcher: typeof fetch): Promise<Made> {
   try {
     const response = await fetcher(url, {
       method: "POST",
@@ -83,6 +83,8 @@ export type OwnKeyRules = {
   name: string;
   /** Whether they still may, when the key is there. */
   last: (tx: Tx) => Promise<Refusal | null>;
+  /** The account it's for, when it never uses another one. It's written down in the same step as whose key it is. */
+  backend?: string;
   /** What the key needs before they get it, by the router's id. When that doesn't work, the key is turned off again. */
   finish?: (routerId: string) => Promise<Refused | null>;
 };
@@ -92,7 +94,8 @@ export type OwnKeyRules = {
  * router is too old for it. "unknown" when it didn't answer, because a key with limits of its own would be one too many.
  */
 export async function sharesWithFor(db: Db, owner: KeyOwner, use: CodeUse): Promise<string | null | "unknown"> {
-  const keys = await db.routerKey.findMany({ where: owner, orderBy: [{ createdAt: "asc" }, { id: "asc" }], select: { routerId: true } });
+  // One for a partner's backend can't share with the others.
+  const keys = await withoutBrought(db, await db.routerKey.findMany({ where: owner, orderBy: [{ createdAt: "asc" }, { id: "asc" }], select: { routerId: true } }));
   if (keys.length === 0 || use.state === "off") return null;
   if (use.state !== "ok") return "unknown";
   if (!use.sharing) return null;
@@ -126,12 +129,13 @@ export async function notNow(tx: Tx, owner: KeyOwner, seen: readonly string[], n
 
 export const SHARING_UNKNOWN = { ok: false, status: 503, message: "The classroom router didn't say which keys they have, so no key was made. Try again in a minute." } as const;
 
-export async function createRouterKey(db: Db, router: Router | null, { actorId, userId, team: asked, models, mixes = false, lastDay, sharesWith = null, first: before, own }: { actorId: string; models: readonly ModelName[]; /** From canMix(). */ mixes?: boolean; lastDay: string | null; /** From sharesWithFor(). */ sharesWith?: string | null; /** Whether there can be one more. It's asked right before the request is written down, while nobody else can get a key. */ first?: (tx: Tx) => Promise<Refusal | null>; own?: OwnKeyRules } & ForWho, fetcher: typeof fetch = fetch, stopper: Router | null = null): Promise<CreateResult> {
+export async function createRouterKey(db: Db, router: Router | null, { actorId, userId, team: asked, models, mixes = false, lastDay, sharesWith = null, first: before, own }: { actorId: string; /** The ones of a partner's backend have names of their own (brought.ts). */ models: readonly string[]; /** From canMix(). */ mixes?: boolean; lastDay: string | null; /** From sharesWithFor(). */ sharesWith?: string | null; /** Whether there can be one more. It's asked right before the request is written down, while nobody else can get a key. */ first?: (tx: Tx) => Promise<Refusal | null>; own?: OwnKeyRules } & ForWho, fetcher: typeof fetch = fetch, stopper: Router | null = null): Promise<CreateResult> {
   if (!router) return { ok: false, status: 503, message: "Creating keys isn't set up yet." };
   const expires = lastDay === null ? null : stopsAfter(lastDay, new Date());
   if (lastDay !== null && !expires) return { ok: false, status: 422, message: "Pick a last day from today on, and not more than five years away." };
-  const team = asked && (await db.team.findUnique({ where: { id: asked.id }, select: { id: true, name: true } }));
+  const team = asked && (await db.team.findUnique({ where: { id: asked.id }, select: { id: true, name: true, noProject: true } }));
   if (asked && !team) return NO_TEAM;
+  if (team?.noProject) return NO_PROJECT;
   const kind = kindOf(models);
   if (team && kind !== "MODELS") return ONLY_MODELS;
   if (isMix(models) && !mixes) return NO_MIX;
@@ -181,7 +185,7 @@ export async function createRouterKey(db: Db, router: Router | null, { actorId, 
   // Without the limits of their other keys it would double what they can use.
   const wrong = sharesWith !== null && !made.shared;
   try {
-    linked = !wrong && (await linkKey(db, { actorId, routerId: made.id, kind, userId, team: asked, ...(own ? { own: { name: own.name, refusal: own.last } } : {}) })).ok;
+    linked = !wrong && (await linkKey(db, { actorId, routerId: made.id, kind, userId, team: asked, ...(own ? { own: { name: own.name, refusal: own.last, backend: own.backend } } : {}) })).ok;
     // Staff closed the account while the router made the key. Nobody should have this one.
     if (!linked && userId !== null && stopper && (await db.user.findUnique({ where: { id: userId }, select: { status: true } }))?.status === "CLOSED" && (await setKeyState(db, stopper, { actorId, routerId: made.id, state: "off" }, fetcher)).ok) {
       return { ok: false, status: 409, message: "Their account was removed just now, so the new key was turned off again." };
@@ -210,7 +214,7 @@ export async function createRouterKey(db: Db, router: Router | null, { actorId, 
   return { ok: true, key: made.key, linked, recorded, expires: made.expires };
 }
 
-export const NO_MIX = { ok: false, status: 409, message: "The classroom router can't make one key for Claude Code and other models yet. Make two." } as const;
+export const NO_MIX = { ok: false, status: 409, message: "The classroom router can't make one key for coding and other models yet. Make two." } as const;
 
 type ForWho = { userId: string; team?: undefined } | { userId: null; team: z.infer<typeof teamKeySchema> };
 

@@ -12,6 +12,7 @@ import type { Role } from "../../generated/prisma-node/enums";
 import type { Backends } from "./backends";
 import type { CodeUse, ModelKey } from "./code-use";
 import { createRouterKey, createStaffKey } from "./create-router-key";
+import { TEAM_WITHOUT_PROJECT } from "./key-owner";
 import { createOwnKey, loadNewKey, loadOwnKeys, newOwnKeySchema, turnOffOwnKey, whyNoMore } from "./own-keys";
 import { hasOwnKeys, sharedRefusal } from "./router-keys";
 
@@ -120,8 +121,8 @@ describe("making a key", () => {
     for (const name of ["Laptop", "Desktop"]) expect(await make(router, "ana", name)).toMatchObject({ ok: true });
     expect(router.asked.map(({ body }) => body.shares_with)).toEqual([undefined, first, first]);
     const { own } = await loadOwnKeys(db, people.ana, { readUse: router.use, readBackends: noBackends, readKeyUse: async () => null, canMake: true, canTurnOff: true });
-    expect(own.keys.map(({ name }) => name)).toEqual(["Claude Code", "Laptop", "Desktop"]);
-    expect(own.limits).toEqual([{ names: ["Claude Code", "Laptop", "Desktop"], parts: [expect.objectContaining({ name: "code" })] }]);
+    expect(own.keys.map(({ name }) => name)).toEqual(["Coding", "Laptop", "Desktop"]);
+    expect(own.limits).toEqual([{ names: ["Coding", "Laptop", "Desktop"], parts: [expect.objectContaining({ name: "code" })] }]);
     // One that shares can't go to someone else.
     expect(await sharedRefusal(db, { routerId: first, userId: people.ben }, router.use)).toContain("shares its limits");
     expect(await sharedRefusal(db, { routerId: first, userId: people.ana }, router.use)).toBeNull();
@@ -240,6 +241,22 @@ describe("who can", () => {
     }
     expect(router.fetcher.mock.calls).toHaveLength(calls);
     expect(await db.routerKey.findMany({ where: { teamId }, orderBy: { createdAt: "asc" }, select: { name: true, environment: true, userId: true } })).toEqual([{ name: "Vercel", environment: "PRODUCTION", userId: null }, { name: "Preview", environment: "STAGING", userId: null }]);
+  });
+
+  it("make none for a team without a project, and keep the ones it has", async () => {
+    const router = madeUpRouter();
+    await make(router, "ana", "Vercel", "PRODUCTION");
+    const calls = router.fetcher.mock.calls.length;
+    await db.team.update({ where: { id: teamId }, data: { noProject: true } });
+    try {
+      expect(await make(router, "ben", "Preview", "STAGING")).toEqual({ ok: false, status: 409, message: TEAM_WITHOUT_PROJECT });
+      expect(router.fetcher.mock.calls).toHaveLength(calls);
+      expect(await loadNewKey(db, people.ben, teamId, { readUse: router.use, readLimits: async () => ({ state: "off" }), canMake: true })).toBeNull();
+      const { teams } = await loadOwnKeys(db, people.ben, { readUse: router.use, readBackends: noBackends, readKeyUse: async () => null, canMake: true, canTurnOff: true });
+      expect(teams).toMatchObject([{ whyNot: TEAM_WITHOUT_PROJECT, keys: [{ name: "Vercel", canTurnOff: true }] }]);
+    } finally {
+      await db.team.update({ where: { id: teamId }, data: { noProject: false } });
+    }
   });
 
   it("gets no team key when they leave the team while it's being made", async () => {

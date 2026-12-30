@@ -6,6 +6,7 @@ import { readCounts, type Counts, type Speed, type Use } from "@/lib/observabili
 import { readEventCounts, type EventCount } from "@/lib/observability/read-events";
 import { readProblemCounts, type ProblemCount, type ProblemCounts } from "@/lib/observability/read-problems";
 import { sampleCounts, sampleProblems } from "@/lib/observability/sample";
+import { isSample } from "@/lib/staging/samples";
 import type { DashboardDays } from "./days";
 import { keep } from "./keep";
 
@@ -45,13 +46,14 @@ export const mayMakeUp = (env: RuntimeEnv) => stringVar(env, "WORKER_NAME") === 
 
 export function openSources(db: Db, env: RuntimeEnv, days: DashboardDays, now: Date, fetcher: typeof fetch = fetch): Sources {
   const orSample = <Value extends { state: string }>(value: Value, sample: () => Value) => (value.state === "off" && mayMakeUp(env) ? sample() : value);
-  const worker = stringVar(env, "WORKER_NAME") ?? "";
+  // Whose settings the answer is for. A made-up person on staging has their own, in the same Worker.
+  const whose = `${stringVar(env, "WORKER_NAME") ?? ""} ${isSample(env) ? "made-up" : "own"}`;
   return {
     db,
     days,
     now,
-    counts: once(async () => orSample(await keep(`counts ${worker} ${days}`, () => readCounts(env, days, fetcher)), () => sampleCounts(daysUntil(days, now)))),
-    problems: once(async () => orSample(await keep(`problems ${worker}`, () => readProblemCounts(env, now, fetcher)), sampleProblems)),
+    counts: once(async () => orSample(await keep(`counts ${whose} ${days}`, () => readCounts(env, days, fetcher)), () => sampleCounts(daysUntil(days, now)))),
+    problems: once(async () => orSample(await keep(`problems ${whose}`, () => readProblemCounts(env, now, fetcher)), sampleProblems)),
     events: once(() => readEventCounts(db, days, now)),
   };
 }

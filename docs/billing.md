@@ -38,4 +38,4 @@ pnpm exec wrangler secret put CLOUDFLARE_BILLING_TOKEN --env production
 On your own computer they go in `.dev.vars`. Don't use a token that can do more, like the one for deploys.
 
 The Anthropic part needs `CLASSROOM_ROUTER_USAGE_URL` and `CLASSROOM_ROUTER_USAGE_TOKEN`, like the other pages about tokens
-([ai.md](ai.md#what-claude-code-spent)). No Anthropic key is needed here, and there shouldn't be one.
+([ai.md](ai.md#what-coding-spent)). No Anthropic key is needed here, and there shouldn't be one.

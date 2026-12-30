@@ -58,7 +58,7 @@ export function BadgesView({ list, filters, pageCount, path = "/admin/badges" }:
               { href: to({ missing: false, ready: false, shown: false, check: false }), text: "Everyone", current: !missing && !ready && !check },
               { href: to({ missing: true, ready: false, shown: false, check: false }), text: "Missing an entry", current: missing },
               ...(list.sprints || ready ? [{ href: to({ missing: false, ready: true, shown: false, check: false }), text: "Ready to review", current: ready && !shown }, { href: to({ missing: false, ready: true, shown: true, check: false }), text: "Ready, with the evidence", current: shown }] : []),
-              ...(path === "/teaching/badges" && (list.sprints || check) ? [{ href: to({ missing: false, ready: false, shown: false, check: true }), text: "Worth a check-in", current: check }] : []),
+              ...(path === "/teaching/badges" ? [{ href: to({ missing: false, ready: false, shown: false, check: true }), text: "Worth a check-in", current: check }] : []),
             ]}
           />
           {check && <p className="max-w-prose">Someone wrote twice in a row that no one helped, had nothing accepted in the last sprint, or is still at FE1 after the Week 10 call. It&apos;s a reason to ask how it&apos;s going, and not a score. Fellows don&apos;t see this.</p>}

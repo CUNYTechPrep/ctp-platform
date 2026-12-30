@@ -11,7 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
-import { isExcusedAhead, isInClass, MAX_REASON, openInWords, withChange, yetToTakePart, type ClassChange, type ClassPerson, type ClassSheet } from "@/lib/attendance/marks";
+import { isExcusedAhead, isFlag, isInClass, MAX_REASON, openInWords, outcomeOf, withChange, yetToTakePart, type ClassChange, type ClassPerson, type ClassSheet } from "@/lib/attendance/marks";
 import { formatClassTime } from "@/lib/homework/weeks";
 import { cn } from "@/lib/utils";
 
@@ -119,8 +119,9 @@ function More({ person: { userId, name, cameraFree, cameraUntil, quiet, quietUnt
   );
 }
 
-function Asked({ person: { userId, name, mark }, tap }: { person: ClassPerson; tap: Tap }) {
-  if (mark.ask?.status !== "ASKED") return null;
+function Asked({ person: { userId, name, mark }, inPerson, tap }: { person: Pick<ClassPerson, "userId" | "name" | "mark">; inPerson: boolean; tap: Tap }) {
+  // Once it doesn't count against them there's nothing to answer, and it goes away when the class is confirmed.
+  if (mark.ask?.status !== "ASKED" || !isFlag(outcomeOf(mark, inPerson))) return null;
   const { reason, at } = mark.ask;
   return (
     <div className="grid gap-2 rounded-md border border-border bg-background p-3">
@@ -184,7 +185,7 @@ function Person({ person, sheet, tap }: { person: ClassPerson; sheet: ClassSheet
         </Button>
       )}
       {(ahead || (mark.state === "ABSENT" && mark.excused)) && <Reason key={mark.reason} person={person} tap={tap} />}
-      <Asked person={person} tap={tap} />
+      <Asked person={person} inPerson={sheet.inPerson} tap={tap} />
     </li>
   );
 }
@@ -246,8 +247,9 @@ export function ClassView({ sheet: first }: { sheet: ClassSheet }) {
       const result = await sendChange(first.id, change);
       if (result.ok) saved.current = { number, sheet: result.sheet };
       else {
+        if (result.sheet) saved.current = { number, sheet: result.sheet };
         setProblem(result.message);
-        setUndo(null);
+        if (number === taps.current) setUndo(null);
       }
       if (number === taps.current) setSheet(saved.current.sheet);
     });
@@ -301,6 +303,17 @@ export function ClassView({ sheet: first }: { sheet: ClassSheet }) {
               ))}
             </ul>
           )}
+          {sheet.moved.length > 0 && (
+            <section aria-labelledby="moved" className="grid gap-3 rounded-lg border border-border bg-card p-4">
+              <h2 id="moved" className="font-heading text-xl font-semibold">
+                In another section now
+              </h2>
+              <p className="text-sm text-muted-foreground">They were in this class before they moved, so you answer this.</p>
+              {sheet.moved.map((person) => (
+                <Asked key={person.userId} person={person} inPerson={inPerson} tap={tap} />
+              ))}
+            </section>
+          )}
           {sheet.notHereYet.length > 0 && <p className="text-sm text-muted-foreground">You can mark these once they&apos;ve signed in for the first time: {sheet.notHereYet.join(", ")}.</p>}
           {confirmed ? (
             <div className="grid justify-items-start gap-2 rounded-lg border border-border bg-card p-4">
@@ -318,7 +331,7 @@ export function ClassView({ sheet: first }: { sheet: ClassSheet }) {
               <div className="grid justify-items-start gap-2 rounded-lg border border-border bg-card p-4">
                 <p>Until you confirm it, this class counts for nothing and holds nobody back.</p>
                 {open && <p className="text-sm">Still open: {open}</p>}
-                {!sheet.started && <p className="text-sm">You can confirm it once it has started.</p>}
+                {!sheet.started && <p className="text-sm">You can confirm it once it has started. Reload the page then.</p>}
                 <Button type="button" disabled={open !== null || !sheet.started} onClick={() => tap({ do: "confirm" })}>
                   Confirm this class
                 </Button>

@@ -17,6 +17,8 @@ const FILES = import.meta.glob<StoryFile>([
   "/components/ui/*.stories.tsx",
   "/components/ctp/*.stories.tsx",
   "/components/homework/*.stories.tsx",
+  "!/components/ctp/keep-signed-in.stories.tsx",
+  "!/components/ctp/sample-notice.stories.tsx",
   "!/components/ctp/site-header.stories.tsx",
   "!/components/ctp/user-menu.stories.tsx",
   "!/components/homework/answer.stories.tsx",
