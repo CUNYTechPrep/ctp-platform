@@ -2,7 +2,7 @@ import Link from "next/link";
 
 import { ProjectLinks } from "@/components/ctp/project-links";
 import { Badge } from "@/components/ui/badge";
-import { ENVIRONMENT_LABELS } from "@/lib/ai/key-owner";
+import { ENVIRONMENT_LABELS, TEAM_WITHOUT_PROJECT } from "@/lib/ai/key-owner";
 import { modelsInWords } from "@/lib/ai/models";
 import { TRACK_LABELS, TRACKS } from "@/lib/permissions";
 import type { TeamRow, TeamsPage } from "@/lib/teams/service";
@@ -18,8 +18,16 @@ const LABELS = { dropped: "Dropped", alum: "Alumni" };
 /** Every team on the page, under its track. */
 export function TeamsByTrack({ page }: { page: TeamsPage }) {
   const { teams } = page;
+  // Only whoever changes the teams of a track may read what its fellows picked.
+  const sections = page.sections.filter(({ track }) => page.mine.includes(track));
   return (
     <>
+        {sections.length > 0 && (
+          <nav aria-label="What fellows picked" className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+            <span className="text-muted-foreground">What everyone picked for a project:</span>
+            {sections.map(({ id, name }) => <Link key={id} href={`/teaching/projects/picks/${id}`} className="font-medium text-link underline underline-offset-4">{name}</Link>)}
+          </nav>
+        )}
         {TRACKS.filter((track) => teams.some((team) => team.track === track)).map((track) => (
           <section key={track} aria-labelledby={`track-${track}`} className="grid min-w-0 gap-4">
             <h2 id={`track-${track}`} className="font-heading text-xl font-semibold">{TRACK_LABELS[track]}</h2>
@@ -33,7 +41,7 @@ export function TeamsByTrack({ page }: { page: TeamsPage }) {
 }
 
 function Team({ page, team }: { page: TeamsPage; team: TeamRow }) {
-  const { id, name, track, section, project, projectUrl, repoUrl, members, partners, before, keys, may } = team;
+  const { id, name, track, section, noProject, project, projectUrl, repoUrl, members, partners, before, keys, may } = team;
   const mine = page.mine.includes(track);
   const shared = page.shared.find((project) => project.teams.some((one) => one.id === id));
   const free = (page.people[track] ?? []).filter((person) => !members.some((member) => member.id === person.id));
@@ -42,7 +50,7 @@ function Team({ page, team }: { page: TeamsPage; team: TeamRow }) {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <h3 id={`team-${id}`} className="font-heading text-lg font-semibold break-words">{name}</h3>
-          <p className="text-sm break-words text-muted-foreground">{[section?.name ?? "No section", project || "No project yet"].join(". ")}</p>
+          <p className="text-sm break-words text-muted-foreground">{[section?.name ?? "No section", noProject ? "No project, for interview prep" : project || "No project yet"].join(". ")}</p>
           <ProjectLinks team={name} projectUrl={projectUrl} repoUrl={repoUrl} />
           {hasProject(team) && <p className="text-sm"><Link href={projectPage(id)} className="text-link underline underline-offset-4">Public page<span className="sr-only"> of {name}</span></Link></p>}
           {shared && <p className="text-sm break-words">Connected in {shared.name}</p>}
@@ -65,12 +73,13 @@ function Team({ page, team }: { page: TeamsPage; team: TeamRow }) {
           ))}
         </ul>
       )}
-      {members.length > USUAL_SIZE && <p className="text-sm">{members.length} people are on this team. Most have up to {USUAL_SIZE}.</p>}
+      {!noProject && members.length > USUAL_SIZE && <p className="text-sm">{members.length} people are on this team. Most have up to {USUAL_SIZE}.</p>}
       {mine && <AddToTeam team={team} people={free} />}
       {may && (
         <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-          <p>{may.length > 0 ? `It can make a key for ${modelsInWords(may)}.` : "It can't make a key for any model."}</p>
-          <TeamModels team={team} teams={page.teams.filter((one) => one.may)} />
+          <p>{noProject ? TEAM_WITHOUT_PROJECT : may.length > 0 ? `It can make a key for ${modelsInWords(may)}.` : "It can't make a key for any model."}</p>
+          {/* A key it has from before can still lose a model. */}
+          {(!noProject || (keys?.length ?? 0) > 0) && <TeamModels team={team} teams={page.teams.filter((one) => one.may && (!one.noProject || (one.keys?.length ?? 0) > 0))} />}
         </div>
       )}
       {keys && keys.length > 0 && (

@@ -31,12 +31,12 @@ afterAll(async () => {
 });
 
 /** Someone who signed in and was last here on these days. */
-async function signedIn(from: Date, until: Date) {
+async function signedIn(from: Date, until: Date, needsCode = false) {
   const token = `${RUN}-${randomUUID()}`;
-  await db.session.create({ data: { userId: RUN, token, createdAt: from, expiresAt: until } });
+  await db.session.create({ data: { userId: RUN, token, createdAt: from, expiresAt: until, needsCode } });
   const headers = new Headers({ cookie: `better-auth.session_token=${encodeURIComponent(`${token}.${createHmac("sha256", config.secret).update(token).digest("base64")}`)}` });
   return {
-    page: () => loadSession(auth, db, headers),
+    page: (with_ = auth) => loadSession(with_, db, headers),
     ask: async (with_ = auth) => (await with_.handler(new Request(`${BASE}/api/auth/get-session`, { headers }))).headers.getSetCookie().filter((one) => one.includes("session_token")),
     ends: async () => (await db.session.findUniqueOrThrow({ where: { token }, select: { expiresAt: true } })).expiresAt,
   };
@@ -56,6 +56,16 @@ it("goes on for someone who comes back, in the database and in the browser", asy
   expect((await ana.page())?.renews).toBe(false);
 });
 
+it("never goes on while it waits for a code, however old it is", async () => {
+  for (const from of [days(0), days(-28)]) {
+    const until = days(0.01);
+    const ana = await signedIn(from, until, true);
+    await ana.ask();
+    expect(await ana.ends()).toEqual(until);
+    expect(await ana.page()).toBeNull();
+  }
+});
+
 it("ends a month after signing in, however often they come back", async () => {
   const ana = await signedIn(days(-28), days(0.5));
   expect((await ana.page())?.renews).toBe(true);
@@ -71,6 +81,7 @@ it("isn't asked for on the day of signing in, or where a session has a fixed end
   const fixed = createAuth({ db, config, kv: createMemoryStore(), endsAfterHours: 8 });
   const ana = await signedIn(days(-0.1), days(0.2));
   const until = await ana.ends();
+  expect((await ana.page(fixed))?.renews).toBeNull();
   expect(await ana.ask(fixed)).toEqual([]);
   expect(await ana.ends()).toEqual(until);
 });

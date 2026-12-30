@@ -125,6 +125,15 @@ describe("teams with an EPL partner", () => {
     expect(await share(["Owls", "Larks"])).toEqual({ ok: true });
   });
 
+  it("all have a project, for as long as they share one", async () => {
+    const without = (name: string) => saveTeam(db, { actorId: ids.both!, id: teams[name]!, cohortId, term: "SPRING", track: "WEB_DEV", name, sectionId: null, noProject: true, project: "", projectUrl: "" });
+    expect(await without("Boats")).toEqual({ ok: true });
+    expect(await share(["Owls", "Boats"])).toMatchObject({ ok: false, status: 409, message: "Boats has no project, so it can't be connected with others." });
+    await share(["Owls", "Larks"]);
+    expect(await without("Owls")).toMatchObject({ ok: false, status: 409 });
+    expect(await others("Owls")).toEqual(["Larks"]);
+  });
+
   it("can't get another partner while they share", async () => {
     await share(["Owls", "Larks"]);
     expect(await partners("Owls", "tomas")).toMatchObject({ ok: false, status: 409 });

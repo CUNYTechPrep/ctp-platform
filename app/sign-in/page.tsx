@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
-import { getSession } from "@/lib/auth/session";
+import { getSession, goOnToCode } from "@/lib/auth/session";
 import { signInErrorMessage } from "@/lib/auth/messages";
 import { AFTER_SIGN_IN, safeNextPath } from "@/lib/auth/redirect";
 import { signInOptions } from "@/lib/auth/sign-in-options";
@@ -29,6 +29,7 @@ export default async function SignInPage({
 
   const session = await getSession();
   if (session) redirect(next);
+  await goOnToCode(next);
 
   const errorMessage = signInErrorMessage(first(params.error));
 

@@ -26,6 +26,7 @@ describe("signInErrorMessage", () => {
   it("maps rate limit and link errors", () => {
     expect(signInErrorMessage("rate_limited")).toBe(RATE_LIMIT_MESSAGE);
     expect(signInErrorMessage("INVALID_TOKEN")).toContain("already used or is too old");
+    expect(signInErrorMessage("code_time_over")).toBe("You ran out of time to type your code. Ask for a new link below.");
   });
 
   it("never echoes an unknown code", () => {

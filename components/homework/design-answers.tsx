@@ -19,7 +19,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { MAX_DIAGRAMS, MAX_EXPLANATION_CHARS } from "@/lib/homework/design-limits";
 import type { Earlier } from "@/lib/homework/describe-drawing";
 import type { DesignAnswer } from "@/lib/homework/design-answers";
-import { readDrawChats, writeDrawChats, type DrawMessage, type KeptDrawChat } from "@/lib/homework/kept-draw-chat";
+import { pageClosed, readDrawChats, writeDrawChats, type DrawMessage, type KeptDrawChat } from "@/lib/homework/kept-draw-chat";
 import { setBeforeSessions } from "@/lib/homework/kept-sessions";
 import type { Diagram } from "@/lib/homework/diagram";
 import { DIAGRAM_TYPE_LABELS, DIAGRAM_TYPES, kindsOf, typeOf, type DiagramType } from "@/lib/homework/diagram-types";
@@ -96,7 +96,8 @@ export function DesignAnswerEditor({ title: exercise, initial, type: own, onChan
     return toBrowser(at, writeDrawChats(newest.current.map(({ key }) => all.get(key) ?? [])));
   }
   const keptFor = (key: number, at: string): KeptDrawChat => ({
-    read: () => allChats(at).get(key) ?? [],
+    // When they removed the drawing before an answer came, nothing waits for it anymore.
+    read: () => (allChats(at).get(key) ?? []).map((message) => ({ ...message, answer: message.answer ?? pageClosed })),
     write: (messages) => {
       allChats(at).set(key, messages);
       return keepChats(at);

@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { expect, within } from "storybook/test";
 
 import { PageHeader } from "@/components/ctp/page-header";
 import { Button } from "@/components/ui/button";
@@ -13,6 +14,17 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const Default: Story = {};
+
+const longAddress = `${"a-long-name-".repeat(5)}@example.org`;
+/** A long address breaks, so the page isn't wider than a small phone. */
+export const LongWord: Story = {
+  args: { title: longAddress, description: `You're signing in as ${longAddress}.` },
+  decorators: [(Story) => <div className="w-64"><Story /></div>],
+  play: async ({ canvasElement }) => {
+    const header = within(canvasElement).getByRole("heading").closest("header")!;
+    await expect(header.scrollWidth).toBeLessThanOrEqual(header.clientWidth);
+  },
+};
 
 export const TitleOnly: Story = { args: { description: undefined } };
 

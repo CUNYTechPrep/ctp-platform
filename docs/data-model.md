@@ -15,6 +15,8 @@ The main tables. [Tables](#tables) lists them all.
 ```mermaid
 erDiagram
   users ||--o{ sessions : "signs in with"
+  users ||--o| authenticators : "makes codes with"
+  authenticators ||--o{ backup_codes : "has"
   users ||--o{ accounts : "linked sign-ins"
   users ||--o| profiles : "has"
   users ||--o{ cohort_memberships : "joins"
@@ -54,6 +56,12 @@ erDiagram
   sections ||--o{ section_members : "has"
   sections ||--o{ class_sessions : "meets on"
   class_sessions ||--o{ attendance_marks : "has"
+  sections ||--o{ project_choices : "votes on"
+  homework_items ||--o{ project_pitches : "gets"
+  users ||--o{ project_pitches : "pitches"
+  users ||--o{ project_votes : "votes"
+  project_pitches ||--o{ project_votes : "is picked in"
+  project_choices ||--o{ project_votes : "is picked in"
   users ||--o{ attendance_marks : "was there"
   sections ||--o{ attendance_exceptions : "has"
   semesters ||--o{ homework_items : "gets"
@@ -65,6 +73,7 @@ erDiagram
   sections ||--o{ homework_publications : "has"
   homework_versions ||--o{ test_cases : "is checked by"
   homework_versions ||--o{ homework_data_files : "comes with"
+  homework_versions ||--o| homework_starter_repos : "starts from"
   homework_versions ||--o| homework_staff_notes : "staff only"
   homework_versions ||--o| homework_solutions : "solved by"
   homework_versions ||--o| homework_answer_keys : "answered by"
@@ -89,7 +98,9 @@ erDiagram
     enum status
   }
   teaching_tracks { text userId PK enum[] instructor enum[] ta }
-  sessions { text id PK text token UK text userId FK timestamp expiresAt }
+  sessions { text id PK text token UK text userId FK timestamp expiresAt boolean needsCode }
+  authenticators { text userId PK text secret timestamp confirmedAt int lastStep int misses timestamp waitUntil }
+  backup_codes { text userId PK text hash PK timestamp usedAt }
   accounts { text id PK text providerId text accountId text userId FK }
   verifications { text id PK text identifier timestamp expiresAt }
   profiles { text id PK text userId UK uuid publicId UK enum visibility text[] skills }
@@ -112,6 +123,7 @@ erDiagram
 | `staff_access` | What someone on staff may do: their staff roles, and single permissions ([permissions.md](permissions.md)). It counts only with the Staff role. Never in the directory, a profile or an analytics view. |
 | `teaching_tracks` | The tracks someone is an instructor or a TA of ([permissions.md](permissions.md#instructors-and-tas)). It counts only with the role, and opens nothing without a place in a section. Not in an analytics view. |
 | `sessions`, `accounts`, `verifications` | Better Auth 1.x core tables with the same field names (checked against `@better-auth/core` 1.7.31). `accounts` holds OAuth and password credentials. `verifications` holds magic-link and other one-time tokens. |
+| `authenticators`, `backup_codes` | The app that makes someone's codes for signing in by email, its secret encrypted, and the hashes of their backup codes ([auth.md](auth.md#the-code-after-an-email-link)). `sessions.needsCode` is true until the code was right |
 | `profiles` | One per user. Public fields shown on `/people/[id]`, where the id is `publicId`, a random UUID. `visibility` decides who may see the profile (below). `avatarKey` is an R2 object key. |
 | `badges` | The badges a fellow has now: one level and one row per role badge. FE1 has a row only while its owner shows it. Who gave them is in `audit_logs`. Not in an analytics view. |
 | `router_keys` | The classroom router's keys and whose they are: our UUID, the router's id and the kind (`CODE` for coding with an agent, `MODELS` for the other models), never the key. A person (`userId`) or a team (`teamId`) owns it, never both, and each can have more than one. `environment` says which site of a team's project it's for ([teams.md](teams.md#a-teams-key)). `name` is what its owner calls it, like "Laptop", and null for a key that staff made. A paused, expired or turned off key keeps its row. Not in an analytics view. |
@@ -132,7 +144,7 @@ erDiagram
 | `audit_logs` | Append-only record of what staff, TAs, instructors and the platform change. `actorId` is null for system actions, and when the account that did it was deleted. See [below](#audit-log). |
 | `events` | Append-only product events for every module (`<module>.<object>.<action>`). See [events.md](events.md). |
 | `feature_flags`, `flag_tests`, `experiment_assignments` | Switches fellows and staff can turn on without a deploy, their A/B tests, and which variant each person or visitor got. See [experiments.md](experiments.md). |
-| `teams` | Fellows of one track, in one semester of a cohort, who build a project together, with their section, project and its links. See [teams.md](teams.md). Not in an analytics view. |
+| `teams` | Fellows of one track, in one semester of a cohort, who build a project together, with their section, project and its links. `noProject` marks one for fellows who do interview prep instead. See [teams.md](teams.md). Not in an analytics view. |
 | `team_members` | One stay of a person on a team. `leftAt` is empty while they're on it, and coming back is a new row. Not in an analytics view. |
 | `team_roles` | Who has a role on a team in one sprint, picked by the team, and when someone gave them its badge or decided not to. See [teams.md](teams.md#team-badges). Not in an analytics view. |
 | `standup_notes` | What someone said at their team's standup in class, by week. `own` is the fellow's own version. Protected, and deleted with the account. Not in an analytics view. See [teams.md](teams.md#team-badges) |
@@ -146,10 +158,13 @@ erDiagram
 | `shared_projects` | Teams of one semester that staff connected, because they build one project or review each other's ([teams.md](teams.md#connected-teams)): a name and a line about it. A team is in one at most (`teams.sharedId`). Not in an analytics view. |
 | `team_partners` | Which EPL partners see which teams ([teams.md](teams.md#epl-partners-who-see-a-team)). Both sides have to be of one cohort. Not in an analytics view. |
 | `partner_cohorts` | Which EPL partners work with which cohorts. It decides whose names a partner sees, so only the Cohorts page writes it. See [cohorts.md](cohorts.md). |
-| `sections`, `section_members`, `class_sessions` | A class group of a semester and a track, who is in it and as what (fellow, TA, instructor), which fellows are on interview prep, and when it meets. See [homework.md](homework.md). |
+| `sections`, `section_members`, `class_sessions` | A class group of a semester and a track, who is in it and as what (fellow, TA, instructor), and when it meets. `section_members.interviewPrep` is read from the sections file and nothing goes by it. See [homework.md](homework.md). |
 | `attendance_marks`, `attendance_exceptions` | How a class went for a fellow, whether they were excused, how much of the time their camera was on, who set each part of a mark, and until when their camera can be off or they aren't called on. Protected. See [homework.md](homework.md#attendance). |
+| `project_pitches`, `project_votes` | What fellows pitched, and what they'd like to work on. Votes are only for whoever puts the teams together. Protected. See [homework.md](homework.md#project-pitches-and-votes). |
+| `project_choices`, `project_dates` | A section's own voting list (interview prep is on every one, without a row), and until when it can pitch and vote. |
 | `homework_items`, `homework_versions`, `starter_codes`, `test_cases` | One thing to do in a week of a semester, and what it says. Text changes make a new version. `opensAfterId` holds Part 2 back until a fellow's own Part 1 is turned in. |
 | `homework_data_files` | The datasets of a version, as text. Read through `lib/homework/data-files.ts`, for whoever sees the problem. See [homework.md](homework.md#data-science). |
+| `homework_starter_repos` | The zip with the repo that an Interview Prep Task starts from, byte for byte. Read through `lib/homework/starter-repo.ts`, for whoever sees the problem. See [homework.md](homework.md#starter-code). |
 | `homework_answer_keys` | The right answers to a set of questions. Only read through `lib/homework/question-keys.ts`, which says who sees them and when. |
 | `quiz_closings` | When a quiz was closed in a section. |
 | `homework_solutions` | How a version can be solved. Only TAs and instructors see it, through `lib/homework/solutions.ts`. |
