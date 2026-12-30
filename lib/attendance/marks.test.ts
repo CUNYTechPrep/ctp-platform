@@ -3,7 +3,7 @@ import { expect, it } from "vitest";
 import { sprintsOver } from "../badges/ready";
 import { waitingFor } from "../badges/waiting";
 import type { HomeworkWeek, Progress } from "../homework/fellow";
-import { fromMeeting, meetingInWords, withoutMeeting, firstNames, NO_MARK, onePerWeek, openInWords, outcomeInWords, outcomeOf, pickOne, toWeekClasses, weeksThatMatter, withChange, yetToTakePart, type ClassPerson, type ClassSheet, type Mark, type OwnClass } from "./marks";
+import { fromMeeting, meetingInWords, onTheWheel, withoutMeeting, firstNames, NO_MARK, onePerWeek, openInWords, outcomeInWords, outcomeOf, pickOne, toWeekClasses, weeksThatMatter, withChange, yetToTakePart, type ClassPerson, type ClassSheet, type Mark, type OwnClass } from "./marks";
 
 const mark = (more: Partial<Mark> = {}): Mark => ({ ...NO_MARK, ...more });
 
@@ -83,6 +83,10 @@ it("shows first names only, and tells two of the same apart", () => {
   // As much of the last name as it takes.
   const anas = ["Ana Lima", "Ana Lopez", "Ana Lo", "Ana"].map((name) => ({ userId: name, name }));
   expect(firstNames(anas).map(({ name }) => name)).toEqual(["Ana Li.", "Ana Lop.", "Ana Lo", "Ana"]);
+});
+
+it("tells someone on the wheel apart from someone who isn't on it", () => {
+  expect(onTheWheel([person("Zed"), person("Alex Smith"), person("Alex Jones", { mark: mark({ state: "ABSENT" }) })]).map(({ name }) => name)).toEqual(["Alex S.", "Zed"]);
 });
 
 it("gives everyone on the wheel the same chance", () => {

@@ -158,6 +158,12 @@ export function firstNames(people: readonly { userId: string; name: string }[]):
   });
 }
 
+/** The first names on the wheel, from A to Z. They're told apart from everyone in the class, so nobody has the name of someone who isn't on it. */
+export function onTheWheel(people: readonly InClass[]): { userId: string; name: string }[] {
+  const on = new Set(yetToTakePart(people).map(({ userId }) => userId));
+  return firstNames(people).filter(({ userId }) => on.has(userId)).sort((a, b) => a.name.localeCompare(b.name));
+}
+
 /** One of them, each as likely as the others. */
 export function pickOne(count: number, random: () => number = () => crypto.getRandomValues(new Uint32Array(1))[0]!): number {
   const limit = 2 ** 32 - (2 ** 32 % count);
