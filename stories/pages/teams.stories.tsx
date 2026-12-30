@@ -146,13 +146,13 @@ export const APartnerOnASharedRepo: Story = {
     const form = within(await within(document.body).findByRole("dialog"));
     await expect(form.queryByText(/^Other teams share this repo/)).toBeNull();
     await userEvent.click(form.getByRole("checkbox", { name: "Ivy Chen" }));
-    await expect(form.getByText(/^Other teams share this repo.* for every team that shares it/)).toBeVisible();
+    await waitFor(() => expect(form.getByText(/^Other teams share this repo.* for every team that shares it/)).toBeVisible());
     const repo = form.getByRole("textbox", { name: "GitHub repo, if there is one" });
     await userEvent.type(repo, "-2");
     await expect(form.queryByText(/^Other teams share this repo/)).toBeNull();
     // Labels say that teams share it, also when the others aren't on this page.
     await userEvent.type(form.getByRole("textbox", { name: "Its labels, if teams share that repo" }), "module: admin");
-    await expect(form.getByText(/^Other teams share this repo/)).toBeVisible();
+    await waitFor(() => expect(form.getByText(/^Other teams share this repo/)).toBeVisible());
   },
 };
 
