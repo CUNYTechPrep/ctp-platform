@@ -1,8 +1,9 @@
 "use client";
 
 import { Check, CircleHelp, Minus } from "lucide-react";
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
+import { useAskBeforeLeaving } from "@/components/ctp/use-ask-before-leaving";
 import { Outside } from "@/components/team-plan/lines";
 import { Button } from "@/components/ui/button";
 import type { PublishList, Row } from "@/lib/brainstorm/outgoing";
@@ -21,9 +22,20 @@ export function Publish({ page, onPress, onDone }: { page: Pick<BoardPage, "team
   const [busy, setBusy] = useState<"list" | "publish" | null>(null);
   const [trouble, setTrouble] = useState("");
   const { publishing } = page;
+  useAskBeforeLeaving(() => busy === "publish", "It's still publishing, and only this page says what became of each change. Leave anyway?");
+  /** Where the keyboard goes next, because the button that was pressed is gone by then. */
+  const next = useRef(false);
+  const start = useRef<HTMLParagraphElement>(null);
+  const look = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!next.current || busy) return;
+    next.current = false;
+    (start.current ?? look.current)?.focus();
+  });
 
   async function see() {
     if (busy) return;
+    next.current = true;
     setBusy("list");
     setTrouble("");
     setRows(null);
@@ -36,6 +48,7 @@ export function Publish({ page, onPress, onDone }: { page: Pick<BoardPage, "team
   }
   async function press() {
     if (busy || !list) return;
+    next.current = true;
     setBusy("publish");
     onPress();
     setTrouble("");
@@ -51,14 +64,14 @@ export function Publish({ page, onPress, onDone }: { page: Pick<BoardPage, "team
   const status = busy === "list" ? "Asking GitHub how things are there…" : publishing ? `Publishing: ${publishing.done} of ${publishing.all}. It makes one change a second.` : busy === "publish" ? "Publishing. It makes one change a second, so leave this page open." : "";
   return (
     <div role="group" aria-label="Publish the board" className="grid min-w-0 gap-4 rounded-lg border border-border p-4">
-      {!list && <Button type="button" className="w-fit aria-disabled:opacity-50" aria-disabled={busy !== null || publishing !== null || undefined} onClick={() => { if (!publishing) void see(); }}>See what goes to GitHub</Button>}
+      {!list && <Button ref={look} type="button" className="w-fit aria-disabled:opacity-50" aria-disabled={busy !== null || publishing !== null || undefined} onClick={() => { if (!publishing) void see(); }}>See what goes to GitHub</Button>}
       <p role="status" className="text-sm empty:sr-only">{status}</p>
       {trouble && <p role="alert" className="font-medium">{trouble}</p>}
       {list && (
         <>
-          {list.rows.length === 0 ? <p>There&apos;s nothing to publish yet.</p> : (
+          {list.rows.length === 0 ? <p ref={start} tabIndex={-1}>There&apos;s nothing to publish yet.</p> : (
             <>
-              <p className="font-medium wrap-anywhere">This goes to {list.repo}</p>
+              <p ref={start} tabIndex={-1} className="scroll-mt-20 font-medium wrap-anywhere">This goes to {list.repo}</p>
               <Rows of={list.rows} label="What goes to GitHub" />
             </>
           )}
@@ -76,13 +89,13 @@ export function Publish({ page, onPress, onDone }: { page: Pick<BoardPage, "team
           )}
           <div className="flex flex-wrap gap-3">
             {list.rows.length > 0 && <Button type="button" className="aria-disabled:opacity-50" aria-disabled={busy !== null || undefined} onClick={() => void press()}>{busy === "publish" ? "Publishing…" : `Publish ${changes(list.rows.length)}`}</Button>}
-            {busy === null && <Button type="button" variant="outline" onClick={() => setList(null)}>Not now</Button>}
+            {busy === null && <Button type="button" variant="outline" onClick={() => { next.current = true; setList(null); }}>Not now</Button>}
           </div>
         </>
       )}
       {rows && (
         <>
-          <p className="font-medium">{`${rows.filter(({ result }) => result.is === "done").length} of ${changes(rows.length)} done`}</p>
+          <p ref={start} tabIndex={-1} className="scroll-mt-20 font-medium">{`${rows.filter(({ result }) => result.is === "done").length} of ${changes(rows.length)} done`}</p>
           <Rows of={rows} label="What became of each change" />
         </>
       )}
