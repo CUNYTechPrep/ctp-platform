@@ -20,7 +20,7 @@ import { TEAM_BADGES } from "../team-badges/sets";
 import { sharedWith } from "../teams/shared-projects";
 import { askBoard, askTrouble } from "./ask";
 import { withBacklog } from "./backlog";
-import { emptyBoard, readBoard, suggest, takeStep, viewOf, type Board, type Refused, type Step } from "./board";
+import { digest, emptyBoard, readBoard, suggest, takeStep, viewOf, type Board, type Refused, type Step } from "./board";
 import { loadFacts, type KnownFacts } from "./facts";
 import { readItems } from "./outgoing";
 import { ASKS_A_DAY, KEPT_FOR_ASKING, PAUSE, type AskedBoard, type BoardAnswer, type BoardPage } from "./shapes";
@@ -87,10 +87,12 @@ async function publishingOf(db: Db, teamId: string, now: Date): Promise<BoardPag
   const items = row ? readItems(row.items) : [];
   return items.length > 0 ? { done: items.filter(({ result }) => !["waiting", "sending"].includes(result.is)).length, all: items.length } : null;
 }
-/** Something that changes with the board, with what GitHub said about the repos on it, and with a press of Publish. */
-async function stampOf(db: Db, { team, sprint, facts }: Pick<About, "team" | "sprint" | "facts">, { versions }: Shown, publishing: BoardPage["publishing"]): Promise<string> {
+/** Something that changes with the board, with what GitHub said about the repos on it, with who's on the team, with the day, and with a press of Publish. */
+async function stampOf(db: Db, { team, sprint, facts, members }: Pick<About, "team" | "sprint" | "facts" | "members">, { versions }: Shown, publishing: BoardPage["publishing"]): Promise<string> {
   const repoIds = [...new Set(facts.issues.map(({ key }) => key.slice(0, key.lastIndexOf("#"))))];
-  return [team.id, sprint, versions, await latestOf(db, repoIds), publishing ? `${publishing.done}-${publishing.all}` : ""].join(".");
+  // GitHub says who blocks what apart from the issue. The answers of a day start again at midnight.
+  const rest = digest([members, facts.issues.map(({ blockedBy }) => blockedBy), startOfDayInNewYork(facts.now)]);
+  return [team.id, sprint, versions, await latestOf(db, repoIds), rest, publishing ? `${publishing.done}-${publishing.all}` : ""].join(".");
 }
 async function latestOf(db: Db, repoIds: string[]): Promise<number> {
   if (repoIds.length === 0) return 0;
@@ -137,13 +139,13 @@ export async function openBoard(db: Db, userId: string, { teamId, sprint }: { te
   return team ? loadAbout(db, team, userId, sprint, now) : null;
 }
 /** The teams of someone that have it, and the board of the one they asked for, or of the first. */
-export async function loadBrainstorm(db: Db, userId: string, asked: { team: string | null; sprint: number | null }, hasAi: boolean, now: Date): Promise<{ teams: { id: string; name: string }[]; page: BoardPage | null }> {
+export async function loadBrainstorm(db: Db, userId: string, asked: { team: string | null; sprint: number | null }, hasAi: boolean, now: Date): Promise<{ teams: { id: string; name: string }[]; /** The team that's open. */ here: string | null; page: BoardPage | null }> {
   const teams = await teamsFor(db, brainstormsOnTeam(userId, now));
   const team = teams.find(({ id }) => id === asked.team) ?? teams[0];
   const names = teams.map(({ id, name }) => ({ id, name }));
-  if (!team) return { teams: names, page: null };
+  if (!team) return { teams: names, here: null, page: null };
   const about = (await loadAbout(db, team, userId, asked.sprint, now)) ?? (asked.sprint === null ? null : await loadAbout(db, team, userId, null, now));
-  return { teams: names, page: about && (await toPage(db, about, await showBoard(db, about), hasAi, now)) };
+  return { teams: names, here: team.id, page: about && (await toPage(db, about, await showBoard(db, about), hasAi, now)) };
 }
 
 /** The board as it is now, or that it's still the same. Null for someone whose team doesn't have it, or for a sprint that's over. */
@@ -264,12 +266,15 @@ export async function askAboutBoard(db: Db, router: AskRouter | null, userId: st
   await keepTokens(db, askId.id, answer !== null, tokens);
   if (own?.trouble) return { is: "help", help: BRAINSTORM_HELP_NOTE };
   if (!answer || own?.trouble === null) return { is: "no answer" };
+  // That took a while, so it goes by what GitHub says now. Otherwise a teammate's change to a new issue would go.
+  const fresh = await loadAbout(db, team, userId, sprint, now);
+  if (!fresh) return null;
   let added = 0;
-  const result = await changeBoard(db, about, now, (before) => {
-    const next = suggest(asked ? { ...before, suggestions: before.suggestions.filter(({ id }) => id !== asked.id) } : before, answer, facts);
+  const result = await changeBoard(db, fresh, now, (before) => {
+    const next = suggest(asked ? { ...before, suggestions: before.suggestions.filter(({ id }) => id !== asked.id) } : before, answer, fresh.facts);
     ({ added } = next);
     return { board: next.board };
   }, row?.version ?? 0);
   if (!result || !("board" in result)) return result;
-  return { is: "board", page: await toPage(db, about, await showBoard(db, about), true, now), added };
+  return { is: "board", page: await toPage(db, fresh, await showBoard(db, fresh), true, now), added };
 }

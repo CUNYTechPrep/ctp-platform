@@ -102,6 +102,31 @@ export const Planning: Story = {
 };
 export const EmptyBoard: Story = { args: { page: pageOf(EMPTY, { cards: [], warnings: [], points: {}, done: 0, northStar: "", hasIssues: false, repoUrl: null, others: [], shares: [], sprints: [2] }) } };
 export const NoSprintLeft: Story = { args: { page: null } };
+/** Another team of theirs can still have one, so the way there stays. */
+export const NoSprintLeftOnThisTeam: Story = {
+  args: { page: null, here: "owls", teams: [{ id: "owls", name: "Night Owls" }, { id: "larks", name: "Larks" }] },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText("Night Owls has no sprint left to plan.")).toBeVisible();
+    await expect(canvas.getByRole("link", { name: "Night Owls" })).toHaveAttribute("aria-current", "page");
+    await expect(canvas.getByRole("link", { name: "Larks" })).toHaveAttribute("href", "/me/team/brainstorm?team=larks");
+  },
+};
+/** What someone types while the last one is on its way stays. */
+export const KeepsTheNextIdea: Story = {
+  play: async ({ canvas }) => {
+    let answer: () => void = () => {};
+    const save = platform.spy.getMockImplementation()! as unknown as (path: string, init: RequestInit) => Promise<Response>;
+    platform.spy.mockImplementation((async (path: string, init: RequestInit) => { if (init.method === "PUT") await new Promise<void>((resolve) => { answer = resolve; }); return save(path, init); }) as never);
+    const idea = canvas.getByRole("textbox", { name: "Your next idea" });
+    await userEvent.type(idea, "Offline map");
+    await userEvent.click(canvas.getByRole("button", { name: "Add as a card" }));
+    await waitFor(() => expect(calls("PUT")).toHaveLength(1));
+    await userEvent.type(idea, " and tiles");
+    answer();
+    await waitFor(() => expect(cardsIn(canvas, "Cards without a place")).toContain("Offline map"));
+    await expect(idea).toHaveValue("Offline map and tiles");
+  },
+};
 /** The board does everything without the AI too. */
 export const WithoutTheAi: Story = {
   args: { page: pageOf(planned, { left: null }) },
@@ -351,7 +376,7 @@ export const ChangesACard: Story = {
     await waitFor(() => expect(within(dialog.getByRole("list", { name: "Waits for" })).getByText("Send readings to the map (Day Larks)")).toBeVisible());
     // The link was saved at once, and what's typed is still there.
     await expect(dialog.getByRole("textbox", { name: "Done when" })).toHaveValue("Four people check it");
-    await expect(dialog.queryByText(/A teammate changed this card/)).toBeNull();
+    await expect(dialog.queryByText(/Someone changed this card/)).toBeNull();
     await userEvent.click(dialog.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(within(document.body).queryByRole("dialog")).toBeNull());
     await expect(calls("PUT").at(-1).step).toMatchObject({ is: "edit", card: "d2", text: "Four people check it", size: "small" });

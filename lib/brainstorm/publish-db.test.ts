@@ -82,6 +82,7 @@ const newCard = async (title = "Photos", done = "It shows a photo", who: string 
   return key;
 };
 const keyOf = (number: number) => `${repo.id}#${number}`;
+const revOf = async (card: string) => (await board()).cards.find(({ key }) => key === card)!.rev;
 
 describe("a press", () => {
   it("sends the list that they saw: new issues, changes, and what waits for what", async () => {
@@ -110,7 +111,7 @@ describe("a press", () => {
   });
   it("leaves one line in the audit log, without a word of the cards, and nothing of them in its own row", async () => {
     await newCard("Secret plan", "Very own words");
-    await step({ is: "edit", card: keyOf(2), rev: 0, title: "Place details", text: "Added words", size: null });
+    await step({ is: "edit", card: keyOf(2), rev: await revOf(keyOf(2)), title: "Place details", text: "Added words", size: null });
     const log = vi.spyOn(console, "log");
     const error = vi.spyOn(console, "error");
     await go();
@@ -193,7 +194,7 @@ describe("what ends it before the next change", () => {
 });
 
 describe("whose issue it is", () => {
-  const change = (number: number) => step({ is: "edit", card: keyOf(number), rev: 0, title: "New title", text: "", size: null });
+  const change = async (number: number) => step({ is: "edit", card: keyOf(number), rev: await revOf(keyOf(number)), title: "New title", text: "", size: null });
   it.each([
     ["has only another team's label", ["type: feature", "module: larks"]],
     ["has both teams' labels", [FEATURE, OWN, "module: larks"]],
@@ -212,8 +213,8 @@ describe("whose issue it is", () => {
     expect(hub.changes()).toEqual([]);
   });
   it("keeps what a teammate changes on GitHub in the second between two changes", async () => {
-    await step({ is: "edit", card: keyOf(1), rev: 0, title: "First", text: "", size: null });
-    await step({ is: "edit", card: keyOf(2), rev: 0, title: "Place details", text: "More", size: null });
+    await step({ is: "edit", card: keyOf(1), rev: await revOf(keyOf(1)), title: "First", text: "", size: null });
+    await step({ is: "edit", card: keyOf(2), rev: await revOf(keyOf(2)), title: "Place details", text: "More", size: null });
     const { id } = await made();
     wait.mockImplementationOnce(async () => { repo.issues[1]!.body = "A teammate's new words"; });
     expect(said((await press(id)) as Published).map(([, is]) => is)).toEqual(["done", "skipped"]);
@@ -290,7 +291,7 @@ describe("an answer that gets lost", () => {
     expect((await board()).cards.find(({ title }) => title === "Photos")!.url).toContain("/issues/5");
   });
   it("on a change is settled by looking at the issue", async () => {
-    await step({ is: "edit", card: keyOf(2), rev: 0, title: "New title", text: "", size: null });
+    await step({ is: "edit", card: keyOf(2), rev: await revOf(keyOf(2)), title: "New title", text: "", size: null });
     hub.state.before = () => { hub.state.before = null; return { lose: true }; };
     expect(said(await go())).toEqual([["Place details", "done"]]);
   });

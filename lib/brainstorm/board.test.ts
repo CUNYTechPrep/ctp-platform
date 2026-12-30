@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { EMPTY, MAX_DRAFTS, MAX_SUGGESTIONS, readBoard, settle, stepSchema, suggest, takeStep, viewOf, writtenIn, type Board, type BoardIssue, type Facts, type NewSuggestion, type Step } from "./board";
+import { cut, digest, EMPTY, MAX_DRAFTS, MAX_SUGGESTIONS, readBoard, settle, stepSchema, suggest, takeStep, viewOf, writtenIn, type Board, type BoardIssue, type Facts, type NewSuggestion, type Step } from "./board";
 
 const day = (date: number) => new Date(Date.UTC(2027, 0, date, 20));
 const issue = (number: number, title: string, more: Partial<BoardIssue> = {}): BoardIssue => {
@@ -21,6 +21,8 @@ const add = (title: string, done = ""): Step => ({ is: "add", title, done });
 const move = (card: string, member: string | null, week: number): Step => ({ is: "move", card, place: { member, week } });
 const cards = (board: Board, about: Facts) => viewOf(board, about).cards;
 const edit = (card: string, rev: number, more: Partial<Extract<Step, { is: "edit" }>> = {}): Step => ({ is: "edit", card, rev, title: "Search", text: "", size: null, ...more });
+/** An issue that nobody changed here. */
+const said = (title: string, text = "", size: BoardIssue["size"] = null) => digest({ title, text, size });
 
 describe("a new card", () => {
   it("starts without a place, and goes to a teammate and a week", () => {
@@ -61,17 +63,40 @@ describe("an issue on the board", () => {
   });
   it("keeps only what's different, and says it in words", () => {
     const about = facts(issue(1, "Map", { assigneeIds: ["1"] }), issue(2, "Tiles"));
-    const board = after(about, move("r#1", "ben", 6), { is: "link", card: "r#1", by: "r#2", on: true }, edit("r#1", 0, { title: "Map of spots", text: "Also at night", size: "small" }));
+    const board = after(about, move("r#1", "ben", 6), { is: "link", card: "r#1", by: "r#2", on: true }, edit("r#1", said("Map"), { title: "Map of spots", text: "Also at night", size: "small" }));
     expect(cards(board, about)[0]!.changes).toEqual(["Title: it's “Map” now", "Size: from no size to small", "Week 6", "For Ben", "Add words at the end", "Blocked by “Tiles”"]);
     expect(after(about, move("r#1", "ben", 6), move("r#1", "ana", 5)).changes).toEqual({});
     expect(after(about, move("r#1", "ben", 6), { is: "undo", card: "r#1" }).changes).toEqual({});
   });
   it("lets go of a change once GitHub has it", () => {
-    const board = after(facts(issue(1, "Map")), move("r#1", "ana", 6), edit("r#1", 0, { title: "Map", size: "small" }));
+    const board = after(facts(issue(1, "Map")), move("r#1", "ana", 6), edit("r#1", said("Map"), { title: "Map", size: "small" }));
     expect(board.changes["r#1"]).toMatchObject({ size: "small", place: { week: 6 } });
-    expect(settle(board, facts(issue(1, "Map", { week: 6, assigneeIds: ["1"] }))).changes["r#1"]).toEqual({ size: "small", rev: 1 });
+    expect(settle(board, facts(issue(1, "Map", { week: 6, assigneeIds: ["1"] }))).changes["r#1"]).toEqual({ size: "small" });
     expect(settle(board, facts(issue(1, "Map", { week: 6, assigneeIds: ["1"], size: "small" }))).changes).toEqual({});
     expect(settle(board, facts(issue(1, "Map", { open: false }))).changes).toEqual({});
+  });
+  it("isn't written over by someone who had older words, here or on GitHub", () => {
+    const about = facts(issue(1, "Map"));
+    const mine = edit("r#1", said("Map"), { title: "Mine" });
+    // Someone else's change went away, and then came another one.
+    const board = after(about, edit("r#1", said("Map"), { title: "Big map" }), { is: "undo", card: "r#1" }, edit("r#1", said("Map"), { title: "Dark map" }));
+    expect(takeStep(board, edit("r#1", said("Big map"), { title: "Mine" }), about)).toMatchObject({ ok: false, message: expect.stringContaining("Someone else changed this card") });
+    // Their change is on GitHub by now, so the board let go of it.
+    expect(takeStep(board, mine, facts(issue(1, "Dark map")))).toMatchObject({ ok: false });
+    expect(takeStep(EMPTY, mine, about)).toMatchObject({ ok: true });
+  });
+  it("keeps the title it gets for itself", () => {
+    const about = facts(issue(1, "Map"), issue(2, "Tiles"));
+    const board = after(about, edit("r#1", said("Map"), { title: "Dark map" }));
+    for (const step of [add("dark map"), add("Map"), edit("r#2", said("Tiles"), { title: "Dark map" })]) expect(takeStep(board, step, about)).toMatchObject({ ok: false });
+    expect(suggest(board, [{ kind: "card", title: "Dark map", done: "", size: null, week: null, blockedBy: [] }], about).added).toBe(0);
+  });
+  it("waits for ten others here at most, and says so", () => {
+    const about = facts(issue(1, "Map"), ...Array.from({ length: 11 }, (_, at) => issue(at + 2, `Part ${at}`)));
+    const link = (number: number): Step => ({ is: "link", card: "r#1", by: `r#${number}`, on: true });
+    const board = after(about, ...Array.from({ length: 10 }, (_, at) => link(at + 2)));
+    expect(takeStep(board, link(12), about)).toMatchObject({ ok: false, message: expect.stringContaining("10 others") });
+    expect(takeStep(board, link(2), about)).toMatchObject({ ok: true });
   });
   it("closes as not planned, and then waits for nothing and counts for nobody", () => {
     const about = facts(issue(1, "Map", { assigneeIds: ["1"], blockedBy: ["r#2"] }), issue(2, "Tiles"));
@@ -95,7 +120,7 @@ describe("the Backlog", () => {
   });
   it("gives a card back with a person and a week", () => {
     const board = after(about, later("r#1"), move("r#1", "ana", 5), move("r#2", "ben", 6));
-    expect(board.changes).toEqual({ "r#2": { place: { member: "ben", week: 6 }, rev: 0 } });
+    expect(board.changes).toEqual({ "r#2": { place: { member: "ben", week: 6 } } });
     expect(cards(board, about).find(({ key }) => key === "r#2")!.changes).toEqual(["Week 6", "For Ben"]);
   });
   it("is where an issue goes that isn't in a week, and never back to the unsorted ones", () => {
@@ -122,7 +147,17 @@ describe("a card that's on GitHub now", () => {
     const about = facts(issue(9, "search", { week: null }));
     const board = settle(made, about);
     expect(board.drafts).toMatchObject([{ id: 2, blockedBy: ["r#9"] }]);
-    expect(board.changes).toEqual({ "r#9": { place: { member: "ana", week: 5 }, rev: 1 } });
+    expect(board.changes).toEqual({ "r#9": { place: { member: "ana", week: 5 } } });
+  });
+  it("keeps the size that someone gave the issue", () => {
+    expect(settle(made, facts(issue(9, "Map", { week: null, size: "small" }))).changes["r#9"]).toEqual({ blockedBy: ["d1"] });
+  });
+  it("doesn't get a suggestion again that the team skipped before", () => {
+    const again = [{ kind: "change", card: "d2", field: "text", value: "Fast" }, { kind: "link", card: "d1", by: "d2" }] as const;
+    const before = suggest(after(facts(), add("Search"), add("Map")), again, facts()).board;
+    const skipped = before.suggestions.reduce((now, { id }) => { const next = takeStep(now, { is: "skip", suggestion: id }, facts()); return next.ok ? next.board : now; }, before);
+    const about = facts(issue(8, "Search"), issue(9, "Map"));
+    expect(suggest(settle(skipped, about), [{ kind: "change", card: "r#9", field: "text", value: "Fast" }, { kind: "link", card: "r#8", by: "r#9" }], about).added).toBe(0);
   });
   it("isn't gone because of an issue that another team has, or a closed one", () => {
     expect(settle(made, facts(issue(9, "Search", { own: false }), issue(10, "Search", { open: false }))).drafts).toHaveLength(2);
@@ -188,6 +223,19 @@ describe("what the AI suggests", () => {
     const skipped = before.suggestions.reduce((now, { id }) => { const next = takeStep(now, { is: "skip", suggestion: id }, about); return next.ok ? next.board : now; }, before);
     expect(skipped.suggestions).toEqual([]);
     expect(suggest(skipped, [card("Photos"), change("size", "large")], about).added).toBe(0);
+  });
+  it("adds all of the words or none", () => {
+    const full = after(about, add("Search", "a".repeat(1_495)));
+    expect(suggest(full, [change("text", "Works offline", "d1")], about).added).toBe(0);
+    const before = suggest(board, [change("text", "Works offline", "d1")], about).board;
+    const longer = takeStep(before, edit("d1", 1, { text: "a".repeat(1_495) }), about);
+    expect(accept((longer as { board: Board }).board)).toMatchObject({ ok: false, message: expect.stringContaining("no room") });
+    expect(cut("ab😀", 3)).toBe("ab");
+    expect(cut("ab😀", 4)).toBe("ab😀");
+  });
+  it("goes when its card is another team's now, or in a later sprint", () => {
+    const before = listed(change("size", "large"));
+    for (const more of [{ own: false }, { week: 9 }]) expect(settle(before, facts(issue(1, "Map", { size: "small", ...more }))).suggestions).toEqual([]);
   });
   it("goes when its card does, and there are never many", () => {
     const next = takeStep(listed(change("text", "Fast", "d1")), { is: "undo", card: "d1" }, about);

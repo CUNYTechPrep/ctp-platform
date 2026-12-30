@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 
 import { useAskBeforeLeaving } from "@/components/ctp/use-ask-before-leaving";
 import { Button } from "@/components/ui/button";
@@ -31,7 +31,9 @@ export function Suggestions({ id, of, titleOf, busy, onAccept, onSkip }: { /** O
 function Suggestion({ one, gone, about, busy, onType, onAccept, onSkip }: { one: SuggestionView; /** A teammate answered or skipped it, and someone was typing here. */ gone: boolean; about: string | null; busy: boolean; onType: (one: SuggestionView, answer: string) => void; onAccept: (one: SuggestionView, answer: string) => Promise<boolean>; onSkip: (one: SuggestionView) => void }) {
   const id = useId();
   const [answer, setAnswer] = useState("");
+  const latest = useRef("");
   const type = (words: string) => {
+    latest.current = words;
     setAnswer(words);
     onType(one, words);
   };
@@ -45,7 +47,7 @@ function Suggestion({ one, gone, about, busy, onType, onAccept, onSkip }: { one:
         className="grid gap-2"
         onSubmit={(event) => {
           event.preventDefault();
-          if (!busy && !gone && (!asks || answer.trim())) void onAccept(one, answer.trim()).then((worked) => { if (worked) type(""); });
+          if (!busy && !gone && (!asks || answer.trim())) void onAccept(one, answer.trim()).then((worked) => { if (worked && latest.current === answer) type(""); });
         }}
       >
         {asks && (

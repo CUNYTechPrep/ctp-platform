@@ -7,7 +7,7 @@ import { z } from "zod";
 import { addTokens, noTokens, type AskRouter, type RouterMessage, type Tokens } from "../ai/classroom-router";
 import { theirWords } from "../homework/work-text";
 import { pointsOf, SIZES, type Size } from "../team-plan/sizes";
-import { BACKLOG_WEEK, MAX_DONE, MAX_TITLE, spotOf, type Card, type CardLink, type NewSuggestion } from "./board";
+import { BACKLOG_WEEK, cut, MAX_DONE, MAX_TITLE, spotOf, type Card, type CardLink, type NewSuggestion } from "./board";
 
 const RULES = `You help a team of fellows plan the next sprint of their project on a board. They're learning software engineering, and they decide: you only suggest, and they accept or skip each thing.
 
@@ -52,7 +52,7 @@ const MOST_OTHERS = 100;
 const list = (rows: string[]) => (rows.length > 0 ? rows.join("\n") : "None.");
 /** One line, so nothing in it can look like the next row of a list. */
 const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
-const lines = (text: string) => text.split("\n").map(oneLine).filter(Boolean).join("\n").slice(0, MAX_DONE);
+const lines = (text: string) => cut(text.split("\n").map(oneLine).filter(Boolean).join("\n"), MAX_DONE);
 
 const namesOf = ({ cards, others }: Pick<Question, "cards" | "others">) => new Map<string, string>([...cards.map(({ key }, at) => [key, `C${at + 1}`] as const), ...others.slice(0, MOST_OTHERS).map(({ key }, at) => [key, `I${at + 1}`] as const)]);
 
@@ -97,7 +97,7 @@ export function readAnswer(json: unknown, question: Pick<Question, "cards" | "ot
     const week = one.week !== null && (one.week === BACKLOG_WEEK || question.weeks.includes(one.week)) ? one.week : null;
     if (one.kind === "card") return title && title.length <= MAX_TITLE ? [{ kind: "card", title, done: text, size: one.size || null, week, blockedBy: by ? [by] : [] }] : [];
     // About a card that it made up, it's about nothing.
-    if (one.kind === "question") return text && (about || !one.about.trim()) ? [{ kind: "question", card: about, text: oneLine(text).slice(0, 300) }] : [];
+    if (one.kind === "question") return text && (about || !one.about.trim()) ? [{ kind: "question", card: about, text: cut(oneLine(text), 300) }] : [];
     if (!about) return [];
     if (one.kind === "link") return by && by !== about ? [{ kind: "link", card: about, by }] : [];
     const value = { "": "", title: title.length <= MAX_TITLE ? title : "", size: one.size, week: week === null ? "" : String(week), text, close: text }[one.field];

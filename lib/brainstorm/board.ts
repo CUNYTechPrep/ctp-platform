@@ -16,6 +16,7 @@ export const MAX_DRAFTS = 40;
 export const MAX_SUGGESTIONS = 12;
 const MAX_CHANGES = 100;
 const MAX_SKIPPED = 100;
+const MAX_LINKS = 10;
 export const TYPES = ["type: feature", "type: bug", "type: chore", "type: docs"] as const;
 
 /** "d3" is a new card, and "123#7" an issue: GitHub's number of the repo, and its own. */
@@ -31,7 +32,7 @@ const id = z.number().int().min(1);
 
 const draftSchema = z.object({ id, title: z.string(), done: z.string(), type: z.enum(TYPES), size, place, blockedBy: z.array(z.string()), rev: z.number() });
 /** Only what's different from GitHub. `add` is what goes under the issue's own words, which the platform doesn't have. */
-const changeSchema = z.object({ title: z.string().optional(), size: size.optional(), place: place.optional(), add: z.string().optional(), blockedBy: z.array(z.string()).optional(), close: z.literal(true).optional(), rev: z.number() });
+const changeSchema = z.object({ title: z.string().optional(), size: size.optional(), place: place.optional(), add: z.string().optional(), blockedBy: z.array(z.string()).optional(), close: z.literal(true).optional() });
 const fields = z.enum(["title", "size", "week", "text", "close"]);
 const suggestionSchema = z.discriminatedUnion("kind", [
   z.object({ id, kind: z.literal("card"), title: z.string(), done: z.string(), size, week: z.number().nullable(), blockedBy: z.array(z.string()) }),
@@ -54,7 +55,16 @@ export const emptyBoard = (sprint: number): Board => ({ ...EMPTY, next: sprint *
 export const EMPTY: Board = { next: 1, drafts: [], changes: {}, suggestions: [], skipped: [] };
 export const readBoard = (value: unknown): Board => boardSchema.safeParse(value).data ?? EMPTY;
 
-/** One step on the board. `rev` counts how often a card's words changed, so nobody writes over what someone else just wrote. */
+/** A number for what something says. Something else gives another one. */
+export function digest(value: unknown): number {
+  let hash = 0x811c9dc5;
+  for (const char of JSON.stringify(value)) hash = Math.imul(hash ^ char.codePointAt(0)!, 0x01000193) >>> 0;
+  return hash;
+}
+/** The first part of some words, without half of an emoji at the end. The database takes no half ones. */
+export const cut = (words: string, most: number): string => words.slice(0, most).replace(/[\uD800-\uDBFF]$/, "");
+
+/** One step on the board. `rev` is another one as soon as a card's words change, here or on GitHub, so nobody writes over what someone else just wrote. */
 export const stepSchema = z.discriminatedUnion("is", [
   z.strictObject({ is: z.literal("add"), title, done: text }),
   z.strictObject({ is: z.literal("edit"), card: ref, rev: z.number().int(), title, text, size, type: z.enum(TYPES).optional() }),
@@ -138,7 +148,8 @@ export function becomesIssue(board: Board, card: string, issue: { key: string; b
     ...board,
     drafts: board.drafts.filter((one) => one !== draft).map((one) => ({ ...one, blockedBy: links(one.blockedBy) })),
     // What's the same on GitHub goes with the next look (settle).
-    changes: draft ? { ...changes, [issue.key]: { title: draft.title, size: draft.size, ...(draft.place && { place: draft.place }), ...(isNew && { add: draft.done }), blockedBy: links(draft.blockedBy), rev: draft.rev } } : changes,
+    changes: draft ? { ...changes, [issue.key]: { title: draft.title, ...(draft.size && { size: draft.size }), ...(draft.place && { place: draft.place }), ...(isNew && { add: draft.done }), blockedBy: links(draft.blockedBy) } } : changes,
+    skipped: board.skipped.map((sign) => signNow(sign, now)),
     suggestions: board.suggestions.map((one) => (one.kind === "card" ? { ...one, blockedBy: links(one.blockedBy) } : one.kind === "link" ? { ...one, card: now(one.card), by: now(one.by) } : one.card === null ? one : { ...one, card: now(one.card) }) as Suggestion),
   };
 }
@@ -151,7 +162,8 @@ export function settle(board: Board, facts: Facts): Board {
     const issue = facts.issues.find((one) => one.own && one.open && sameTitle(one.title, draft.title));
     if (!issue) return true;
     made.set(draftKey(draft), issue.key);
-    changes[issue.key] = { size: draft.size, ...(draft.place && { place: draft.place }), blockedBy: draft.blockedBy, rev: draft.rev };
+    // A new card without a size says nothing about the size that someone gave the issue.
+    changes[issue.key] = { ...(draft.size && { size: draft.size }), ...(draft.place && { place: draft.place }), blockedBy: draft.blockedBy };
     return false;
   });
   const now = (key: string) => made.get(key) ?? key;
@@ -161,7 +173,7 @@ export function settle(board: Board, facts: Facts): Board {
     const issue = facts.issues.find((one) => one.key === key && one.own && one.open);
     delete changes[key];
     if (!issue) continue;
-    const { title: name, size: how, place: at, blockedBy, add, close, rev } = change;
+    const { title: name, size: how, place: at, blockedBy, add, close } = change;
     const links = known(blockedBy ?? [], key).filter((by) => !issue.blockedBy.includes(by));
     const placed = at && at !== "backlog" ? { ...at, member: facts.members.some(({ id: one }) => one === at.member) ? at.member : null } : at;
     const left = {
@@ -172,12 +184,14 @@ export function settle(board: Board, facts: Facts): Board {
       ...(add && { add }),
       ...(close && { close }),
     };
-    if (Object.keys(left).length > 0) changes[key] = { ...left, rev };
+    if (Object.keys(left).length > 0) changes[key] = left;
   }
+  // What a card waits for can be any open issue, but the AI only suggests something about a card of this board.
+  const cards = new Set([...drafts.map(draftKey), ...facts.issues.filter((issue) => isOnBoard(issue, facts)).map(({ key }) => key)]);
   const suggestions = board.suggestions.flatMap((one): Suggestion[] => {
     if (one.kind === "card") return [{ ...one, blockedBy: known(one.blockedBy, "") }];
     if (one.kind === "question" && one.card === null) return [one];
-    if (!there.has(now(one.card!))) return [];
+    if (!cards.has(now(one.card!))) return [];
     if (one.kind === "link") return there.has(now(one.by)) ? [{ ...one, card: now(one.card), by: now(one.by) }] : [];
     return [{ ...one, card: now(one.card!) } as Suggestion];
   });
@@ -187,6 +201,7 @@ export function settle(board: Board, facts: Facts): Board {
     drafts: drafts.map((draft) => ({ ...draft, blockedBy: known(draft.blockedBy, draftKey(draft)), place: draft.place && draft.place !== "backlog" ? { ...draft.place, member: isMember(draft.place.member) ? draft.place.member : null } : draft.place })),
     changes,
     suggestions,
+    skipped: made.size === 0 ? board.skipped : board.skipped.map((sign) => signNow(sign, now)),
   };
 }
 
@@ -197,6 +212,12 @@ const STALE = no("Someone else changed this card while you were writing. What yo
 
 /** What makes a suggestion the same one. A card is known by its title, because the rest of it can change. */
 const signOf = (one: Suggestion | NewSuggestion) => JSON.stringify(one.kind === "card" ? [one.kind, one.title] : one.kind === "change" ? [one.kind, one.card, one.field, one.value] : one.kind === "link" ? [one.kind, one.card, one.by] : [one.kind, one.card, one.text]).toLowerCase();
+/** The same one, after a new card in it became an issue. */
+function signNow(sign: string, now: (key: string) => string): string {
+  const [kind, ...parts] = JSON.parse(sign) as [Suggestion["kind"], ...(string | null)[]];
+  // The first part is the card, and of a link the second one too.
+  return kind === "card" ? sign : JSON.stringify([kind, ...parts.map((part, at) => (part !== null && (at === 0 || kind === "link") ? now(part) : part))]).toLowerCase();
+}
 /** What a suggestion about a card would change, as a step. */
 function stepOf(one: Extract<Suggestion, { kind: "change" | "link" }>, facts: Facts, card: CardNow): Step {
   if (one.kind === "link") return { is: "link", card: one.card, by: one.by, on: true };
@@ -204,7 +225,7 @@ function stepOf(one: Extract<Suggestion, { kind: "change" | "link" }>, facts: Fa
   switch (one.field) {
     case "title": return { ...base, title: one.value };
     case "size": return { ...base, size: one.value as Size };
-    case "text": return { ...base, text: [card.text, one.value].filter(Boolean).join("\n").slice(0, MAX_DONE) };
+    case "text": return { ...base, text: [card.text, one.value].filter(Boolean).join("\n") };
     case "close": return { is: "close", card: one.card, on: true };
     case "week": return { is: "move", card: one.card, place: Number(one.value) === BACKLOG_WEEK ? "backlog" : { member: spotOf(card.place)?.member ?? null, week: Number(one.value) || lastWeek(facts) } };
   }
@@ -217,14 +238,18 @@ function cardNow(board: Board, facts: Facts, key: string): CardNow | null {
   const issue = facts.issues.find((one) => one.key === key);
   if (!issue || !isOnBoard(issue, facts)) return null;
   const change = board.changes[key];
-  return { rev: change?.rev ?? 0, title: change?.title ?? issue.title, text: change?.add ?? "", size: change?.size !== undefined ? change.size : issue.size, place: change?.place !== undefined ? change.place : placeOnGitHub(issue, facts) };
+  const words = { title: change?.title ?? issue.title, text: change?.add ?? "", size: change?.size !== undefined ? change.size : issue.size };
+  return { rev: digest(words), ...words, place: change?.place !== undefined ? change.place : placeOnGitHub(issue, facts) };
 }
+
+/** The title on GitHub, and the one that it gets. */
+const titlesOf = ({ changes }: Board, { key, title: name }: BoardIssue) => [name, changes[key]?.title ?? name];
 
 /** Takes one step, or says why not. */
 export function takeStep(before: Board, step: Step, facts: Facts): { ok: true; board: Board } | Refused {
   const board = settle(before, facts);
   const done = (more: Partial<Board>) => ({ ok: true, board: settle({ ...board, ...more }, facts) }) as const;
-  const taken = (name: string, not: string) => board.drafts.some((one) => draftKey(one) !== not && sameTitle(one.title, name)) || facts.issues.some((one) => one.own && one.open && one.key !== not && sameTitle(one.title, name));
+  const taken = (name: string, not: string) => board.drafts.some((one) => draftKey(one) !== not && sameTitle(one.title, name)) || facts.issues.some((one) => one.own && one.open && one.key !== not && titlesOf(board, one).some((each) => sameTitle(each, name)));
   const TAKEN = no("There's a card or an open issue with that title already.");
   const add = (card: Omit<Draft, "id" | "rev" | "type">, more: Partial<Board> = {}) => {
     if (board.drafts.length >= MAX_DRAFTS) return no(`The board has room for ${MAX_DRAFTS} new cards. Take one off first.`);
@@ -236,18 +261,21 @@ export function takeStep(before: Board, step: Step, facts: Facts): { ok: true; b
     const card = cardNow(board, facts, key);
     if (!card) return GONE;
     if (name !== undefined && taken(name, key)) return TAKEN;
+    if (words !== undefined && words.length > MAX_DONE) return no("There's no room for that on the card. Shorten what's there first.");
     const size_ = how === undefined ? card.size : how;
     const next = fits(at === undefined ? card.place : at, size_, facts);
     const moves = !samePlace(next, card.place);
-    // Moving a card, or what it waits for, doesn't get in the way of someone who's writing on it.
-    const written = name !== undefined || words !== undefined || how !== undefined || type !== undefined ? 1 : 0;
-    if (isDraft(key)) return done({ ...more, drafts: board.drafts.map((one) => (draftKey(one) !== key ? one : { ...one, title: name ?? one.title, done: words ?? one.done, type: type ?? one.type, size: size_, place: next, blockedBy: blockedBy ?? one.blockedBy, rev: one.rev + written })) });
+    if (isDraft(key)) {
+      // Moving a card, or what it waits for, doesn't get in the way of someone who's writing on it.
+      const written = name !== undefined || words !== undefined || how !== undefined || type !== undefined ? 1 : 0;
+      return done({ ...more, drafts: board.drafts.map((one) => (draftKey(one) !== key ? one : { ...one, title: name ?? one.title, done: words ?? one.done, type: type ?? one.type, size: size_, place: next, blockedBy: blockedBy ?? one.blockedBy, rev: one.rev + written })) });
+    }
     const had = board.changes[key];
     if (!had && Object.keys(board.changes).length >= MAX_CHANGES) return no("There are a lot of changes on the board that aren't on GitHub. Make those first.");
-    const { add: _add, close: _close, ...rest } = had ?? { rev: 0 };
+    const { add: _add, close: _close, ...rest }: Change = had ?? {};
     const words_ = words ?? had?.add;
     const closes = close ?? had?.close ?? false;
-    return done({ ...more, changes: { ...board.changes, [key]: { ...rest, ...(name !== undefined && { title: name }), ...(how !== undefined && { size: how }), ...(moves && { place: next }), ...(blockedBy && { blockedBy }), ...(words_ && { add: words_ }), ...(closes && { close: true as const }), rev: rest.rev + written } } });
+    return done({ ...more, changes: { ...board.changes, [key]: { ...rest, ...(name !== undefined && { title: name }), ...(how !== undefined && { size: how }), ...(moves && { place: next }), ...(blockedBy && { blockedBy }), ...(words_ && { add: words_ }), ...(closes && { close: true as const }) } } });
   };
   const linksOf = (key: string) => (isDraft(key) ? board.drafts.find((one) => draftKey(one) === key)?.blockedBy : board.changes[key]?.blockedBy) ?? [];
 
@@ -273,7 +301,8 @@ export function takeStep(before: Board, step: Step, facts: Facts): { ok: true; b
       const there = isDraft(by) ? board.drafts.some((one) => draftKey(one) === by) : facts.issues.some((one) => one.key === by && one.open);
       if (card === by || (on && !there)) return on ? GONE : done({});
       if (on && waitsFor(board, facts, by).has(card)) return no("That one waits for this card already, so they'd wait for each other.");
-      return change(card, { blockedBy: on ? [...new Set([...linksOf(card), by])].slice(0, 10) : linksOf(card).filter((one) => one !== by) });
+      if (on && !linksOf(card).includes(by) && linksOf(card).length >= MAX_LINKS) return no(`A card can wait for ${MAX_LINKS} others here. Take one off first.`);
+      return change(card, { blockedBy: on ? [...new Set([...linksOf(card), by])] : linksOf(card).filter((one) => one !== by) });
     }
     case "close": return isDraft(step.card) ? GONE : change(step.card, { close: step.on });
     case "undo": {
@@ -295,7 +324,6 @@ export function takeStep(before: Board, step: Step, facts: Facts): { ok: true; b
         const card = one.card === null ? null : cardNow(board, facts, one.card);
         if (!card) return GONE;
         const words = [card.text, `${one.text} ${step.answer}`].filter(Boolean).join("\n");
-        if (words.length > MAX_DONE) return no("There's no room for that on the card. Shorten what's there first.");
         return change(one.card!, { text: words }, rest);
       }
       const card = cardNow(board, facts, one.card);
@@ -323,7 +351,7 @@ function waitsFor(board: Board, facts: Facts, key: string): Set<string> {
 export function suggest(before: Board, more: readonly NewSuggestion[], facts: Facts): { board: Board; added: number } {
   const board = settle(before, facts);
   const known = new Set([...board.suggestions.map(signOf), ...board.skipped]);
-  const titles = [...board.drafts.map((one) => one.title), ...facts.issues.filter(({ open }) => open).map((one) => one.title), ...board.suggestions.flatMap((one) => (one.kind === "card" ? [one.title] : []))];
+  const titles = [...board.drafts.map((one) => one.title), ...facts.issues.filter(({ open }) => open).flatMap((one) => titlesOf(board, one)), ...board.suggestions.flatMap((one) => (one.kind === "card" ? [one.title] : []))];
   let { next } = board;
   const added: Suggestion[] = [];
   for (const one of more) {
@@ -345,7 +373,7 @@ export function suggest(before: Board, more: readonly NewSuggestion[], facts: Fa
   return { board: settled, added: added.length };
 }
 /** Without the counters. */
-const contentOf = ({ drafts, changes }: Board) => [drafts.map(({ rev: _rev, ...one }) => one), Object.entries(changes).map(([key, { rev: _rev, ...one }]) => [key, one])];
+const contentOf = ({ drafts, changes }: Board) => [drafts.map(({ rev: _rev, ...one }) => one), changes];
 
 export type CardLink = { key: string; title: string; /** Null for a card that isn't on GitHub yet. */ url: string | null; team: string | null; /** It's only on the board, so it can be taken off here. */ here: boolean };
 export type Card = {
@@ -424,7 +452,7 @@ export function viewOf(before: Board, facts: Facts): BoardView {
             ].filter((one): one is string => typeof one === "string")
           : [],
         closes: change?.close === true,
-        rev: change?.rev ?? 0,
+        rev: now.rev,
       };
     }),
   ];

@@ -23,5 +23,5 @@ export default async function BrainstormPage({ searchParams }: { searchParams: S
     return loadBrainstorm(db, userId, asked, (await getRouter()) !== null, now);
   });
   if (!data || data.teams.length === 0) notFound();
-  return <BrainstormView frame={frame} teams={data.teams} page={data.page} canPublish={(await getPublisher()) !== null} />;
+  return <BrainstormView frame={frame} teams={data.teams} here={data.here} page={data.page} canPublish={(await getPublisher()) !== null} />;
 }
