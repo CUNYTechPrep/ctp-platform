@@ -100,6 +100,8 @@ function Form({ part, written, open }: { part: SprintPart; written: Written | nu
     setSaving(true);
     const went = await send("/api/me/team-sprint", "PUT", { teamId, sprint, part, text, seen: mine.seen, standIn }, boxes.every((box) => text[box.id]!.trim() === "") ? `The ${NAMES[part]} is empty now` : "Saved");
     if (went === "done") type(part, { ...mine, saved: true });
+    // The sprint can be closed by now, and the page would open the next one, without what's typed here. The address keeps this one open.
+    if (went === "stale") window.history.replaceState(window.history.state, "", `/me/team/plan?by=sprint&sprint=${sprint}`);
     // Without an answer or signed out, a new page would take what's typed along.
     if (went !== null) router.refresh();
     setSaving(false);

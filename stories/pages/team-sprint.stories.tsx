@@ -93,10 +93,14 @@ export const ChangedMeanwhile: Story = {
   beforeEach: late.install,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
+    const address = spyOn(window.history, "replaceState").mockImplementation(() => {});
     await userEvent.type(canvas.getByRole("textbox", { name: "What went well" }), "Pairing");
     await userEvent.click(canvas.getByRole("button", { name: "Save the retro" }));
     await waitFor(() => expect(within(document.body).getByText(/Someone else changed this/)).toBeVisible());
     await expect(canvas.getByRole("textbox", { name: "What went well" })).toHaveValue("Pairing");
+    // It stays on this sprint, also when a teammate closed it and the next one would open.
+    await expect(address).toHaveBeenLastCalledWith(window.history.state, "", "/me/team/plan?by=sprint&sprint=2");
+    address.mockRestore();
   },
 };
 

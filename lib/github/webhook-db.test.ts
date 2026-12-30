@@ -13,6 +13,7 @@ import { POST } from "@/app/api/github/webhook/route";
 import { createNodeClient } from "../db-node";
 import { twoSemesters, withTracks } from "../dev-data/test-cohort";
 import { loadOwnTeams } from "../team-badges/service";
+import { forgetRepo } from "./store";
 
 const url = process.env.DATABASE_URL;
 if (!url) throw new Error("DATABASE_URL is required for this test (see .env)");
@@ -133,6 +134,21 @@ it("forgets a repo when the app leaves it, and the badges stay", async () => {
   await send("installation_repositories", { action: "removed", installation: { id: APP }, repositories_added: [], repositories_removed: [REPO] });
   expect(await db.gitHubRepo.count({ where: { id: String(REPO.id) } })).toBe(0);
   expect(await team()).toMatchObject({ milestone: null, badges: [{ badge: "MILESTONE", week: 5 }] });
+});
+
+it("forgets what a closed sprint said about the features, when the app leaves the repo or its team gets an EPL partner", async () => {
+  const where = { teamId_sprint: { teamId, sprint: 1 } };
+  const data = { closedAt: now, featuresAll: 3, featuresDone: 2, featuresLeft: [7], goal: "Finish the map" };
+  await db.teamSprint.create({ data: { teamId, sprint: 1, ...data } });
+  const said = () => db.teamSprint.findUniqueOrThrow({ where, select: { closedAt: true, goal: true, featuresAll: true, featuresDone: true, featuresLeft: true } });
+  const nothing = { closedAt: now, goal: "Finish the map", featuresAll: null, featuresDone: null, featuresLeft: [] };
+  await issue(1);
+  expect(await said()).toMatchObject(data);
+  await send("installation_repositories", { action: "removed", installation: { id: APP }, repositories_added: [], repositories_removed: [REPO] });
+  expect(await said()).toEqual(nothing);
+  await db.teamSprint.update({ where, data });
+  await db.$transaction((tx) => forgetRepo(tx, `https://github.com/${NAME}`));
+  expect(await said()).toEqual(nothing);
 });
 
 it("gives the badge when every planned feature is done", async () => {
