@@ -19,6 +19,7 @@ const vote: NonNullable<PitchPage["vote"]> = { picks: ["pitch:lunch", "choice:ga
 const { by: _by, ...ownWords } = laundry;
 const own: NonNullable<PitchPage["own"]> = { ...ownWords, credit: "NO", updatedAt: SAVED };
 const LUNCH = "Leftover lunch, by Ana Lima";
+const LAUNDRY = "Laundry line, by Bo Chen, who wants to build it alone";
 
 const api = createFetchStub(() => jsonResponse({}));
 const calls = () => (api.spy.mock.calls as unknown as [string, RequestInit][]).map(([url, init]) => ({ url, body: JSON.parse(String(init.body)) as Record<string, unknown> }));
@@ -127,7 +128,7 @@ export const ChangingTheOrder: Story = {
     await userEvent.click(canvas.getByRole("button", { name: "Take out Garden map" }));
     await expect(await canvas.findByText("Garden map isn't in your ranking anymore.")).toBeInTheDocument();
     await waitFor(() => expect(canvas.getByRole("button", { name: `Take out ${PREP.title}` })).toHaveFocus());
-    await rank(canvas, "Laundry line, by Bo Chen");
+    await rank(canvas, LAUNDRY);
     await waitFor(() => expect(canvas.getByRole("button", { name: "Add Garden map" })).toHaveFocus());
     await userEvent.click(canvas.getByRole("button", { name: "Save my changes" }));
     await expect(await canvas.findByText("Your ranking is saved.")).toBeVisible();
@@ -1028,6 +1029,9 @@ export const DraftingTeams: StoryObj = {
     // Moving someone keeps them there in the next draft too.
     await pick(canvas, "Move Gia Park to", "Platform team");
     await expect(group(canvas, "Platform team").getByText("Gia Park", { selector: "p" })).toBeVisible();
+    // The same select, in the other group now.
+    await waitFor(() => expect(canvas.getByRole("combobox", { name: "Move Gia Park to" })).toHaveFocus());
+    await expect(canvas.getByText("Gia Park moved to Platform team.")).toBeInTheDocument();
     await expect(canvas.getByRole("checkbox", { name: "Keep Gia Park here" })).toBeChecked();
     await userEvent.click(canvas.getByRole("button", { name: "Draft again" }));
     await expect(group(canvas, "Platform team").getByText("Gia Park", { selector: "p" })).toBeVisible();
@@ -1051,6 +1055,24 @@ export const DraftingTeams: StoryObj = {
         },
       },
     ]);
+  },
+};
+
+/** Signed out meanwhile. The page isn't loaded again, so what they moved is still there to save. */
+export const ADraftThatIsntSaved: StoryObj = {
+  render: () => <PicksView page={toDraft} />,
+  beforeEach: picksChange,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Draft teams for 7 people" }));
+    await pick(canvas, "Move Gia Park to", "Platform team");
+    api.spy.mockImplementation(async () => jsonResponse({ error: "unauthorized", message: "Sign in first." }, 401));
+    await userEvent.click(canvas.getByRole("button", { name: "Save these teams" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "Put 7 people on 3 teams?" }));
+    await userEvent.click(await dialog.findByRole("button", { name: "Save these teams" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await expect(await canvas.findByText("Sign in first.")).toBeVisible();
+    await expect(group(canvas, "Platform team").getByText("Gia Park", { selector: "p" })).toBeVisible();
   },
 };
 
