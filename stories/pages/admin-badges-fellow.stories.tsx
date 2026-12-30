@@ -310,6 +310,37 @@ export const StartsOver: Story = {
   },
 };
 
+/** The level changes while they write. Undo after "Start over" still says so. */
+export const StartsOverAfterTheLevel: Story = {
+  tags: ["!design-system"],
+  render: function Render(args) {
+    const [moved, setMoved] = useState(false);
+    return (
+      <>
+        <button type="button" onClick={() => setMoved(true)}>
+          The level changes
+        </button>
+        <FellowView {...args} fellow={moved ? { ...args.fellow, write: { ...args.fellow.write!, level: "FE2" } } : args.fellow} />
+      </>
+    );
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const box = canvas.getByRole("textbox", { name: "After Sprint 1, Weeks 3 and 4" });
+    await userEvent.type(box, " Keep going.");
+    await userEvent.click(canvas.getByRole("button", { name: "The level changes" }));
+    await expect(await canvas.findByText(/is at FE2 now\. That changed after this note was started/)).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Start over" }));
+    await expect(canvas.queryByText(/is at FE2 now/)).toBeNull();
+    // Words that are new now know the new level, and the ones from before don't.
+    await userEvent.type(box, " New.");
+    await expect(canvas.queryByText(/is at FE2 now/)).toBeNull();
+    await userEvent.click(await within(document.body).findByRole("button", { name: "Undo" }));
+    await expect(box).toHaveValue(`${maya.write!.draft} Keep going.`);
+    await expect(canvas.getByText(/is at FE2 now\. That changed after this note was started/)).toBeVisible();
+  },
+};
+
 /** The page is loaded again without the note that was just sent, because someone took it back. */
 export const TakenBackByOthers: Story = {
   tags: ["!design-system"],

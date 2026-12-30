@@ -45,9 +45,12 @@ function Wheel({ people, turned, moving }: { people: Name[]; turned: number; mov
 export function WheelView({ classId, week, people: first, pick = pickOne }: { classId: string; week: number; people: Name[]; /** Stories pass their own. */ pick?: (count: number) => number }) {
   const [all, setAll] = useState(first);
   /** Reads who's left. Offline or signed out, the wheel stays as it is. */
+  const reads = useRef(0);
   const load = useCallback(async () => {
+    const read = ++reads.current;
     const now = await readClass(classId);
-    if (now) setAll(firstNames(yetToTakePart(now.people)).sort((a, b) => a.name.localeCompare(b.name)));
+    // An older answer can come after a newer one.
+    if (now && read === reads.current) setAll(firstNames(yetToTakePart(now.people)).sort((a, b) => a.name.localeCompare(b.name)));
   }, [classId]);
   /** Who's out of it since this tab opened. */
   const [out, setOut] = useState<string[]>([]);
