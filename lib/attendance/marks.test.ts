@@ -3,7 +3,7 @@ import { expect, it } from "vitest";
 import { sprintsOver } from "../badges/ready";
 import { waitingFor } from "../badges/waiting";
 import type { HomeworkWeek, Progress } from "../homework/fellow";
-import { firstNames, NO_MARK, openInWords, outcomeInWords, outcomeOf, pickOne, toWeekClasses, weeksThatMatter, withChange, yetToTakePart, type ClassPerson, type ClassSheet, type Mark, type OwnClass } from "./marks";
+import { firstNames, NO_MARK, onePerWeek, openInWords, outcomeInWords, outcomeOf, pickOne, toWeekClasses, weeksThatMatter, withChange, yetToTakePart, type ClassPerson, type ClassSheet, type Mark, type OwnClass } from "./marks";
 
 const mark = (more: Partial<Mark> = {}): Mark => ({ ...NO_MARK, ...more });
 
@@ -25,6 +25,15 @@ it("says how a class went for someone", () => {
   // Excused ahead, and here after all.
   expect(outcomeOf(mark({ state: "HERE", excused: true }), false)).toBe("here");
   expect(outcomeOf(mark(), false)).toBeNull();
+  // Nobody picked, like for someone who moved to another section before that.
+  expect(outcomeOf(mark({ state: "ABSENT" }), false)).toBeNull();
+  expect(outcomeOf(mark({ state: "LATE", cameraOff: true }), false)).toBe("late");
+});
+
+it("counts one class a week for someone who changed sections", () => {
+  const one = (week: number, sectionId: string, outcome: OwnClass["outcome"]) => ({ week, sectionId, outcome });
+  const all = [one(1, "old", "unexcused"), one(1, "new", null), one(2, "old", "unexcused"), one(2, "new", "here"), one(3, "old", null), one(3, "new", null)];
+  expect(onePerWeek(all, "new")).toEqual([all[0], all[3], all[5]]);
 });
 
 const day = (week: number, hours = 0) => new Date(Date.UTC(2027, 0, 29 + (week - 1) * 7, 20 + hours));
@@ -80,7 +89,7 @@ it("gives everyone on the wheel the same chance", () => {
 });
 
 it("shows a tap before the server answers", () => {
-  const sheet: ClassSheet = { id: "c", week: 1, startsAt: day(1).toISOString(), section: { name: "Friday", slug: "friday" }, inPerson: false, confirmed: null, open: true, started: true, people: [person("Ana", { mark: mark() }), person("Bo", { mark: mark({ excused: true }) }), person("Cy", { cameraFree: true })], notHereYet: [], lastWeek: 13 };
+  const sheet: ClassSheet = { id: "c", week: 1, startsAt: day(1).toISOString(), section: { name: "Friday", slug: "friday" }, inPerson: false, confirmed: null, open: true, started: true, people: [person("Ana", { mark: mark() }), person("Bo", { mark: mark({ excused: true }) }), person("Cy", { cameraFree: true })], moved: [], notHereYet: [], lastWeek: 13 };
   const states = (after: ClassSheet) => after.people.map(({ mark: { state } }) => state);
   const everyone = withChange(sheet, { do: "everyone-here" });
   expect(states(everyone)).toEqual(["HERE", null, "HERE"]);

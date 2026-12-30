@@ -212,6 +212,19 @@
   --color-role-ta-foreground: var(--role-ta-foreground);
 }
 
+/* Printing a page with a [data-print-alone] part prints that part and nothing else, black on white. */
+@media print {
+  body:has([data-print-alone]) *:not(:has([data-print-alone]), [data-print-alone], [data-print-alone] *) {
+    display: none !important;
+  }
+
+  [data-print-alone],
+  [data-print-alone] * {
+    background: white !important;
+    color: black !important;
+  }
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;

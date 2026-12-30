@@ -126,6 +126,7 @@
 /lib/badges/                      @shiftyp
 #   open: LEVELS ROLE_BADGES BADGES_PAGE_SIZE badgeInWords badgeWord levelLabel roleBadgeLabel isOnLadder
 #   open: badgesForStaff badgesOnProfile badgeChangeSchema badgeShownSchema
+/lib/standup/                     @shiftyp
 /app/admin/                       @shiftyp
 /app/api/admin/                   @shiftyp
 /app/api/teaching/                @shiftyp
@@ -135,8 +136,13 @@
 /app/api/dev/                     @shiftyp
 /app/api/invite/                  @shiftyp
 /app/api/sign-in-link/            @shiftyp
+/app/api/sign-in/                 @shiftyp
 /app/sign-in/                     @shiftyp
 /app/invite/                      @shiftyp
+# Being a made-up person on staging, with settings and a database of their own (docs/auth.md)
+/lib/staging/                     @shiftyp
+/app/staging/                     @shiftyp
+/app/api/staging/                 @shiftyp
 
 # Who can see a fellow's homework, AI use and private profile
 /lib/homework/                    @shiftyp
@@ -144,7 +150,14 @@
 #   checks: loadHomeworkViewer withFellow withTalker withReviewer withHomeworkReader
 #   checks: canReviewSection canReadSection canReadSubmission canAnswerFor canPublish placeToRead reviewSections fellowPlace placeToTalk inProgram
 /lib/attendance/                  @shiftyp
+# Who reads the class docs, and the drafts in them
+/lib/class-docs/                  @shiftyp
+/app/class-docs/                  @shiftyp
 /app/api/me/attendance/           @shiftyp
+/lib/pitches/                     @shiftyp
+/components/pitches/              @shiftyp
+/app/teaching/projects/           @shiftyp
+/app/api/teaching/projects/       @shiftyp
 /app/homework/                    @shiftyp
 /app/api/homework/                @shiftyp
 /components/homework/             @shiftyp

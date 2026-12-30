@@ -3,11 +3,11 @@ import type { PromotionNote } from "@/lib/badges/promotion-note";
 import { weeksInWords } from "@/lib/team-badges/board";
 
 const Note = ({ sprint, weeks, text }: PromotionNote) => (
-  <article aria-label={`After Sprint ${sprint}`} className="grid gap-1">
+  <article aria-label={`After Sprint ${sprint}`} className="grid min-w-0 gap-1">
     <h3 className="font-heading text-lg font-semibold">
       After Sprint {sprint}, {weeksInWords(weeks)}
     </h3>
-    <p className="max-w-prose break-words whitespace-pre-wrap">{text}</p>
+    <p className="max-w-prose wrap-anywhere whitespace-pre-wrap">{text}</p>
   </article>
 );
 

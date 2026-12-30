@@ -7,22 +7,30 @@ import { canAnswerFor, type HomeworkPlace, type HomeworkViewer } from "./access"
 import { openTo } from "./fellow";
 import { loadOut } from "./out";
 import { lockFellow } from "./hints";
+import { datesIn, dueOf } from "./weeks";
+import { whatCountsFor } from "./without-project";
 import { writeAudit } from "../admin/write-audit";
 
 type Who = { place: HomeworkPlace; userId: string; itemId: string };
 
 /**
  * Asks, before or after the due date. Asking again after a no puts the new
- * reason in front of the TA. A yes stays a yes.
+ * reason in front of the TA. A yes stays a yes. There's nothing to ask about what's optional for them.
  */
-export async function askToBeExcused(db: Db, { place, userId, itemId }: Who, reason: string, now: Date): Promise<"asked" | "turned-in" | "missing"> {
+export async function askToBeExcused(db: Db, { place, userId, itemId }: Who, reason: string, now: Date): Promise<"asked" | "turned-in" | "missing" | "optional"> {
   return db.$transaction(async (tx) => {
     // Turning in takes the same lock, so a reason can't be left on work that's in.
     await lockFellow(tx, userId);
+    // The account can be removed by the time it has the lock, and its reasons with it.
+    if ((await tx.user.count({ where: { id: userId, status: { not: "CLOSED" } } })) === 0) return "missing";
     const out = await loadOut(tx, place, now, { id: itemId });
-    const item = await tx.homeworkItem.findFirst({ where: { AND: [openTo(place, userId, out), { id: itemId }] }, select: { submissions: { where: { userId }, select: { status: true } } } });
+    const item = await tx.homeworkItem.findFirst({ where: { AND: [openTo(place, userId, out), { id: itemId }] }, select: { week: true, quiz: true, interviewPrep: true, ...datesIn(place.sectionId), submissions: { where: { userId }, select: { status: true } } } });
     if (!item) return "missing";
     if (item.submissions[0]?.status === "SUBMITTED") return "turned-in";
+    if (item.interviewPrep) {
+      const classes = await tx.classSession.findMany({ where: { sectionId: place.sectionId }, select: { week: true, startsAt: true } });
+      if ((await whatCountsFor(tx, place, userId, { ...item, due: dueOf(item, classes) })).optional) return "optional";
+    }
     const asked = { reason, status: "ASKED", askedAt: now, decidedById: null, decidedAt: null } as const;
     const { count } = await tx.excuseRequest.updateMany({ where: { itemId, userId, status: { not: "APPROVED" } }, data: asked });
     if (count === 0) await tx.excuseRequest.createMany({ data: [{ itemId, userId, ...asked }], skipDuplicates: true });
@@ -30,9 +38,12 @@ export async function askToBeExcused(db: Db, { place, userId, itemId }: Who, rea
   });
 }
 
-/** Takes a request back, and its reason goes with it. */
-export async function takeBackExcuse(db: Pick<Db, "excuseRequest">, { userId, itemId }: { userId: string; itemId: string }): Promise<void> {
-  await db.excuseRequest.deleteMany({ where: { itemId, userId } });
+/** Takes back a request that still waits, and its reason goes with it. An answered one stays, also when an old page asks. */
+export async function takeBackExcuse(db: Pick<Db, "excuseRequest">, { userId, itemId }: { userId: string; itemId: string }): Promise<"taken-back" | "approved" | "declined"> {
+  const { count } = await db.excuseRequest.deleteMany({ where: { itemId, userId, status: "ASKED" } });
+  const left = count > 0 ? null : await db.excuseRequest.findFirst({ where: { itemId, userId }, select: { status: true } });
+  if (left?.status === "APPROVED") return "approved";
+  return left?.status === "DECLINED" ? "declined" : "taken-back";
 }
 
 /**

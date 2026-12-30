@@ -30,6 +30,7 @@ describe("an entry in words", () => {
     expect(read(row("excuse.declined", { itemId: "item", from: "APPROVED", to: "DECLINED" }))).toMatchObject({ says: "Carlos Benitez didn't excuse Ana Lima from homework", details: ["Homework: The longest name (week 1)", "Before: Excused"] });
     expect(says(row("invitation.created", { role: "FELLOW", email: "new@example.com" }, { targetType: "invitation", targetId: "gone" }))).toBe("Carlos Benitez invited new@example.com");
     expect(says(row("user.role_changed", { from: null, to: "FELLOW", source: "invitation" }, { actorId: "ana" }))).toBe("Ana Lima got their role by signing in");
+    expect(says(row("user.sample_picked", { sample: "maya.okafor@example.com" }, { actorId: "ana" }))).toBe("Ana Lima became Maya Okafor, a made-up person on staging");
     // Records from when an account without a role was a guest.
     expect(read(row("user.role_changed", { from: "GUEST", to: "FELLOW", source: "invitation" }, { actorId: "ana" })).details).toContain("After: Fellow");
   });
@@ -61,7 +62,7 @@ describe("an entry in words", () => {
     // New ones say when it was asked. Older ones have only the id.
     expect(read(row("router_key.paused", { routerId: "1a2b3c4d", state: "paused", asked: "yes" }, key))).toEqual({ says: "Carlos Benitez paused the key 1a2b3c4d", details: ["Whose key it is now: Ana Lima", "Asked: Dec 26, 2026, 3:04 PM"], outcome: null });
     expect(read(row("router_key.paused", { routerId: "1a2b3c4d" }, key)).details).toEqual(["Whose key it is now: Ana Lima"]);
-    expect(read(row("router_key.created", { kind: "CODE", name: "code-1a2b3c4d", lastDay: "2027-05-15", routerId: "1a2b3c4d", expires: "2027-05-16T04:00:00Z" })).details).toEqual(["Kind: Claude Code", "Key's name: code-1a2b3c4d", "Key's id: 1a2b3c4d", "Last day: May 15, 2027"]);
+    expect(read(row("router_key.created", { kind: "CODE", name: "code-1a2b3c4d", lastDay: "2027-05-15", routerId: "1a2b3c4d", expires: "2027-05-16T04:00:00Z" })).details).toEqual(["Kind: Coding", "Key's name: code-1a2b3c4d", "Key's id: 1a2b3c4d", "Last day: May 15, 2027"]);
     expect(read(row("router_key.created", { kind: "CODE", own: true, label: "Work laptop, new" })).details).toContain("Called: Work laptop, new");
     for (const [limits, says] of [["shared", "Limits: Shared with the other keys"], ["own", "Limits: Its own"]]) expect(read(row("router_key.create_asked", { kind: "CODE", limits })).details).toContain(says);
     for (const label of ["sk-made-up", "a\nb", "x".repeat(31)]) expect(read(row("router_key.created", { kind: "CODE", own: true, label })).details.join()).not.toContain("Called");

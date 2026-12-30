@@ -12,8 +12,9 @@ import { appMapSchema, type Diagram } from "./diagram";
 import { HINT_TIERS, hintProblems } from "./hint-rules";
 import { isQuestionFile, parseQuestions, type QuestionSet, type ReadTests } from "./question-files";
 import { closingProblems, factProblems } from "./reply-rules";
+import { STARTER_ZIP, starterZipProblems } from "./starter-zip";
 
-export const HOMEWORK_KINDS = ["CODE", "WRITING", "TICK", "ENTRY", "REPO", "QUESTIONS"] as const;
+export const HOMEWORK_KINDS = ["CODE", "WRITING", "TICK", "ENTRY", "REPO", "QUESTIONS", "PITCH"] as const;
 export type HomeworkKindName = (typeof HOMEWORK_KINDS)[number];
 
 /** The files an import may send. A set of questions has more, in code/ (isQuestionFile). */
@@ -23,6 +24,7 @@ export const IMPORT_FILES = ["problem.md", "questions.md", "starter.ts", "starte
 const DATA_FILE = /^data\/[a-z0-9][a-z0-9_-]{0,59}\.(?:csv|tsv|json|txt)$/;
 export const isDataPath = (name: string) => name.startsWith("data/");
 
+/** Whether an import reads it as text. starter.zip isn't. */
 export const isImportFile = (name: string) => (IMPORT_FILES as readonly string[]).includes(name) || isQuestionFile(name) || DATA_FILE.test(name);
 
 const MAX_DATA_FILES = 10;
@@ -35,7 +37,7 @@ const MAX_PACKAGES = 10;
 
 const MAX_SOLUTION_CHARS = 40_000;
 
-export type ProblemFolder = { folder: string; files: Record<string, string> };
+export type ProblemFolder = { folder: string; files: Record<string, string>; /** What starter.zip is, as it is. */ starterZip?: Uint8Array };
 
 export type ParsedProblem = {
   semesterSlug: string;
@@ -52,7 +54,9 @@ export type ParsedProblem = {
   track: TrackName;
   /** The slug of the item that has to be turned in first. */
   opensAfter: string | null;
-  /** Only fellows on interview prep get it. */
+  /** For a PITCH item, the slug of the writing that a new pitch starts with. */
+  startsFrom: string | null;
+  /** Everyone sees it, and it's only required on a team without a project (required.ts). */
   interviewPrep: boolean;
   /** What fellows can draw their answer with. */
   diagrams: DiagramPiecesName;
@@ -62,6 +66,8 @@ export type ParsedProblem = {
   starters: Starters | null;
   /** The Python packages it needs. */
   packages: string[];
+  /** The code an Interview Prep Task starts from, as a zip with a git repo in it. */
+  starterZip: Uint8Array | null;
   /** Its datasets, by name and without the folder. */
   data: DataFile[];
   testParams: string[];
@@ -125,7 +131,9 @@ const settingsSchema = z
     track: z.enum(["web-dev", "data-science"], { error: "Write web-dev or data-science." }).transform((slug) => (slug === "web-dev" ? "WEB_DEV" : "DATA_SCIENCE")).default("WEB_DEV"),
     /** Part 2 of something: the name of Part 1's folder, without its number. */
     opensAfter: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, "Write the name of Part 1's folder without its number, like tidy-notes.").optional(),
-    /** Only fellows on interview prep get it. */
+    /** For project pitches: the name of the folder, without its number, where they wrote about their idea. */
+    startsFrom: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, "Write the name of the folder without its number, like your-idea.").optional(),
+    /** Everyone sees it, and it's only required on a team without a project. */
     interviewPrep: yesNo.default(false),
     /** A set of questions for in class. */
     quiz: yesNo.default(false),
@@ -302,8 +310,9 @@ function parseJson<T>(name: string, text: string, schema: z.ZodType<T>, errors: 
 /** Default column heading: "W1 Problem 1: The longest name on the list". */
 function defaultSheetHeading(kind: HomeworkKindName, week: number, position: number, title: string, quiz: boolean): string {
   if (kind === "ENTRY") return `W${week} Self-advocacy`;
-  if (kind === "REPO") return `W${week} Small task: ${title}`;
+  if (kind === "REPO") return `W${week} Interview Prep Task: ${title}`;
   if (kind === "QUESTIONS") return `W${week} ${quiz ? "Quiz" : "Questions"}: ${title}`;
+  if (kind === "PITCH") return `W${week} Project pitch or vote`;
   return `W${week} ${kind === "CODE" ? `Problem ${position}` : "Exercise"}: ${title}`;
 }
 
@@ -311,7 +320,7 @@ function defaultSheetHeading(kind: HomeworkKindName, week: number, position: num
 // The whole folder
 // ---------------------------------------------------------------------------
 
-export function parseProblem({ folder, files }: ProblemFolder): ParseResult {
+export function parseProblem({ folder, files, starterZip = null }: { starterZip?: Uint8Array | null } & Omit<ProblemFolder, "starterZip">): ParseResult {
   const errors: string[] = [];
   const place = FOLDER.exec(folder);
   if (!place) return { ok: false, errors: [`"${folder}" should look like spring-2027/week-01/01-longest-name.`] };
@@ -335,6 +344,7 @@ export function parseProblem({ folder, files }: ProblemFolder): ParseResult {
   if (week !== Number(weekText)) errors.push(`problem.md says week ${week}, but the folder is week-${weekText}.`);
   if (position !== Number(positionText)) errors.push(`problem.md says position ${position}, but the folder starts with ${positionText}.`);
   if (settings.data.opensAfter === slug) errors.push("It can't open after itself.");
+  if (settings.data.startsFrom && kind !== "PITCH") errors.push("Only a PITCH item can start from something else.");
   if (problemFile.body === "") errors.push("problem.md has no text for fellows to read.");
 
   if (quiz && kind !== "QUESTIONS") errors.push("Only a QUESTIONS item can be a quiz.");
@@ -414,6 +424,12 @@ export function parseProblem({ folder, files }: ProblemFolder): ParseResult {
   const read = `${problemFile.body}\n${files["starter.ts"] ?? ""}\n${files["starter.py"] ?? ""}`;
   if (solution.notes?.split("\n").some((line) => line.trim().length >= 40 && read.includes(line.trim()))) errors.push("A line of staff/solution.md is repeated in something fellows read.");
 
+  if (starterZip) {
+    if (kind !== "REPO") errors.push(`Only a REPO item starts from ${STARTER_ZIP}.`);
+    else if (settings.data.opensAfter) errors.push(`${STARTER_ZIP} goes with the first part. This one goes on with the same code.`);
+    else errors.push(...starterZipProblems(starterZip, (solution.notes ?? "").split("\n").map((line) => line.trim()).filter((line) => line.length >= 40)));
+  }
+
   if (errors.length > 0) return { ok: false, errors };
   return {
     ok: true,
@@ -429,6 +445,7 @@ export function parseProblem({ folder, files }: ProblemFolder): ParseResult {
       sectionSlug: settings.data.section ?? null,
       track: settings.data.track,
       opensAfter: settings.data.opensAfter ?? null,
+      startsFrom: settings.data.startsFrom ?? null,
       interviewPrep: settings.data.interviewPrep,
       diagrams,
       hintsOn,
@@ -436,6 +453,7 @@ export function parseProblem({ folder, files }: ProblemFolder): ParseResult {
       starters,
       packages,
       data,
+      starterZip,
       testParams,
       tests,
       ...staff,
@@ -452,8 +470,8 @@ export function parseProblems(folders: ProblemFolder[]): { ok: true; problems: P
   // A Map, because a folder can have any name, "__proto__" too.
   const errors = new Map<string, string[]>();
   const seen: { folder: string; problem: ParsedProblem }[] = [];
-  for (const { folder, files } of folders) {
-    const result = parseProblem({ folder, files });
+  for (const { folder, files, starterZip } of folders) {
+    const result = parseProblem({ folder, files, starterZip });
     if (!result.ok) {
       errors.set(folder, result.errors);
       continue;

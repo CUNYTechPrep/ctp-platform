@@ -1,5 +1,4 @@
-import { toast } from "sonner";
-
+import { toast } from "@/components/ui/sonner";
 import type { RoleChange } from "@/lib/admin/role-change";
 
 /** Sends a change of roles, and says how it went. "look-again" means the page showed roles they no longer have. */

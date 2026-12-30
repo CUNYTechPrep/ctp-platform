@@ -1,9 +1,9 @@
-// Part 2 of a small task stays on the server until a fellow's own Part 1 is
-// turned in. Against the local Postgres, with fixtures of its own that go away
+// Part 2 of an Interview Prep Task stays on the server until a fellow's own Part 1 is
+// turned in, and who has to do one. Against the local Postgres, with fixtures of its own that go away
 // in afterAll.
 
 import "dotenv/config";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
@@ -23,6 +23,8 @@ import { loadManagedItems, loadVersionPreview } from "./publishing";
 import { readLog } from "./read-log";
 import { loadReviewedWork, loadSectionGrid } from "./review";
 import { saveSections, sectionsSchema } from "./sections";
+import { loadStarterRepo } from "./starter-repo";
+import { starterZipProblems } from "./starter-zip";
 import { turnIn } from "./turn-in";
 import { inSemester, twoSemesters, teaches } from "../dev-data/test-cohort";
 
@@ -41,6 +43,7 @@ const LINK = `${REPO}/pull/1`;
 
 let all: ParsedProblem[] = [];
 let cohortId = "";
+let unassigned = "";
 const people: Record<string, { id: string; place: HomeworkPlace }> = {};
 
 const named = (slug: string) => all.find((problem) => problem.slug === slug)!;
@@ -68,10 +71,10 @@ const grid = async (week: number | null, now = NOW) => {
 
 beforeAll(async () => {
   cohortId = (await db.cohort.create({ data: { name: COHORT, ...twoSemesters(COHORT) } })).id;
-  const fellow = (name: string, interviewPrep?: boolean) => ({ github: `${name}-${RUN}`, role: "FELLOW", interviewPrep });
+  const fellow = (name: string) => ({ github: `${name}-${RUN}`, role: "FELLOW" });
   const sections = [
-    { name: "Friday", slug: "friday", classes: CLASSES, members: [fellow("ana", true), fellow("bo", true), fellow("dee"), fellow("eli", true), { github: `ta-${RUN}`, role: "TA" }] },
-    { name: "Tuesday", slug: "tuesday", classes: CLASSES, members: [fellow("cy", true), { github: `teacher-${RUN}`, role: "INSTRUCTOR" }] },
+    { name: "Friday", slug: "friday", classes: CLASSES, members: [fellow("ana"), fellow("bo"), fellow("dee"), fellow("eli"), { github: `ta-${RUN}`, role: "TA" }] },
+    { name: "Tuesday", slug: "tuesday", classes: CLASSES, members: [fellow("cy"), { github: `teacher-${RUN}`, role: "INSTRUCTOR" }] },
   ];
   expect(await saveSections(db, sectionsSchema.parse({ cohort: COHORT, sections }))).toMatchObject({ ok: true });
   for (const name of ["ana", "bo", "cy", "dee", "eli", "ta", "teacher"]) {
@@ -79,7 +82,9 @@ beforeAll(async () => {
     const place = fellowPlace(await loadHomeworkViewer(db, user));
     if (place) people[name] = { id: user.id, place };
   }
-  const parsed = parseProblems(readProblemFolders(fileURLToPath(new URL("../../examples/homework", import.meta.url))).map(({ folder, files }) => ({ folder: folder.replace("spring-2027", COHORT), files })));
+  // Everyone but Dee is on a team without a project.
+  unassigned = (await db.team.create({ data: { ...inSemester(cohortId), track: "WEB_DEV", name: "Unassigned", noProject: true, members: { create: ["ana", "bo", "cy", "eli"].map((name) => ({ userId: people[name]!.id, joinedAt: new Date("2027-01-20T12:00:00Z") })) } } })).id;
+  const parsed = parseProblems(readProblemFolders(fileURLToPath(new URL("../../examples/homework", import.meta.url))).map((one) => ({ ...one, folder: one.folder.replace("spring-2027", COHORT) })));
   if (!parsed.ok) throw new Error(JSON.stringify(parsed.errors));
   // A quiz opens on its own (questions-db.test.ts).
   all = parsed.problems.filter(({ quiz }) => !quiz);
@@ -108,7 +113,7 @@ const router: AskRouter = vi.fn(async () => ({ ok: false as const, reason: "unav
 describe("before Part 1 is in", () => {
   it("says that something opens later, and nothing about what", async () => {
     const second = (await weeks("ana")).find(({ week }) => week === 2)!;
-    expect(second.waiting).toEqual(SECRETS.map(() => ({ week: 1, slug: "tidy-notes", title: "Notes that go missing" })));
+    expect(second.waiting).toEqual(SECRETS.map(() => ({ week: 1, slug: "tidy-notes", title: "Notes that go missing", optional: false })));
     expect(second.items.some(({ interviewPrep }) => interviewPrep)).toBe(false);
     const sent = JSON.stringify(await weeks("ana"));
     for (const secret of [...SECRETS, "Two notebooks", "Secret"]) expect(sent).not.toContain(secret);
@@ -195,49 +200,127 @@ describe("turning in Part 1", () => {
 });
 
 describe("who it's for", () => {
-  it("is only for fellows on interview prep", async () => {
-    expect(await problem("dee", "tidy-notes", 1)).toBeNull();
-    expect(await save("dee", "tidy-notes", LINK)).toEqual({ ok: false, reason: "missing" });
-    const seen = await weeks("dee");
-    expect(seen.flatMap(({ waiting }) => waiting)).toEqual([]);
-    expect(seen.flatMap(({ items }) => items).some(({ interviewPrep }) => interviewPrep)).toBe(false);
+  const LATER = new Date("2027-03-01T12:00:00Z");
+  const cellOf = async (name: string, now = NOW, week = 1) => {
+    const { columns, rows } = await grid(week, now);
+    const row = rows.find((candidate) => candidate.name === name)!;
+    return { row, cell: row.cells[columns.findIndex(({ title }) => title === (week === 1 ? "Notes that go missing" : "Two notebooks"))]! };
+  };
+
+  it("is there for everyone at the end of its week, and optional for who has a project", async () => {
+    const first = async (name: string) => (await weeks(name)).find(({ week }) => week === 1)!;
+    for (const [name, optional] of [["ana", false], ["dee", true]] as const) {
+      expect((await first(name)).items.at(-1)).toMatchObject({ slug: "tidy-notes", interviewPrep: true, optional });
+      expect((await first(name)).items.filter((item) => item.optional)).toHaveLength(optional ? 1 : 0);
+    }
+    expect((await weeks("dee")).find(({ week }) => week === 2)!.waiting.every(({ optional }) => optional)).toBe(true);
+    expect(await problem("dee", "tidy-notes", 1)).toMatchObject({ optional: true, due: null });
+    expect(await problem("ana", "tidy-notes", 1)).toMatchObject({ optional: false, due: new Date(CLASSES[1]!.startsAt) });
+    expect(await problem("dee", "two-notebooks")).toBeNull();
+  });
+
+  it("doesn't go by the sections file", async () => {
+    await db.sectionMember.updateMany({ where: { userId: people.dee!.id }, data: { interviewPrep: true } });
+    expect(await problem("dee", "tidy-notes", 1)).toMatchObject({ optional: true });
+    await db.sectionMember.updateMany({ where: { userId: people.dee!.id }, data: { interviewPrep: false } });
   });
 
   it("shows staff all of it", async () => {
     const { place } = people.ana!;
     const { userId } = await viewerOf("ta");
-    expect((await loadWeeks(db, place, userId, NOW, true)).flatMap(({ items }) => items.map(({ slug }) => slug))).toEqual(expect.arrayContaining(["tidy-notes", ...SECRETS]));
+    const seen = (await loadWeeks(db, place, userId, NOW, true)).flatMap(({ items }) => items);
+    expect(seen.map(({ slug }) => slug)).toEqual(expect.arrayContaining(["tidy-notes", ...SECRETS]));
+    expect(seen.some(({ optional }) => optional)).toBe(false);
     expect(await loadProblem(db, place, userId, 2, "two-notebooks", true)).not.toBeNull();
   });
 
-  it("is on the grid as not theirs, waiting or open, also in a week without Part 1", async () => {
-    const { columns, rows } = await grid(2);
-    const at = columns.findIndex(({ title }) => title === "Two notebooks");
-    expect(columns[at]).toMatchObject({ interviewPrep: true });
-    const row = (name: string) => rows.find((candidate) => candidate.name === name)!;
-    expect(["ana", "bo", "dee"].map((name) => row(name).cells[at]!.progress)).toEqual(["waiting", "not-started", null]);
-    expect(row("bo").open - row("ana").open).toBe(SECRETS.length);
-    expect(row("dee").open).toBe(row("ana").open);
+  it("is on the grid as required or optional, also in a week without Part 1", async () => {
+    const [ana, bo, dee] = await Promise.all(["ana", "bo", "dee"].map((name) => cellOf(name, NOW, 2)));
+    expect([ana, bo, dee].map((one) => [one!.cell.progress, one!.cell.optional])).toEqual([["waiting", false], ["not-started", false], ["waiting", true]]);
+    expect(bo!.row.open - ana!.row.open).toBe(SECRETS.length);
+    expect(dee!.row.open).toBe(ana!.row.open);
   });
 
-  it("follows the sections file when someone joins or leaves interview prep", async () => {
-    const change = (interviewPrep: boolean) => db.sectionMember.updateMany({ where: { userId: people.dee!.id }, data: { interviewPrep } });
-    await change(true);
-    expect(await problem("dee", "tidy-notes", 1)).not.toBeNull();
-    const draft = await save("dee", "tidy-notes", LINK);
-    await change(false);
-    expect(await problem("dee", "tidy-notes", 1)).toBeNull();
-    // They can't open what they started anymore, so it doesn't turn past due.
-    const cell = async () => {
-      const { columns, rows } = await grid(1, new Date("2027-03-01T12:00:00Z"));
-      return rows.find(({ name }) => name === "dee")!.cells[columns.findIndex(({ title }) => title === "Notes that go missing")]!.progress;
-    };
-    expect(await cell()).toBeNull();
-    // What they turned in stays there to read.
-    await change(true);
-    expect(await submit("dee", "tidy-notes", draft.ok ? draft.updatedAt.toISOString() : null)).toMatchObject({ ok: true });
-    await change(false);
-    expect(await cell()).toBe("turned-in");
+  it("has nothing to be excused from when it's optional", async () => {
+    expect(await askToBeExcused(db, await who("dee", "tidy-notes"), "Away", NOW)).toBe("optional");
+    expect(await db.excuseRequest.count({ where: { userId: people.dee!.id } })).toBe(0);
+  });
+
+  it("is never late or missing when it's optional, can always change, and opens Part 2", async () => {
+    const before = await cellOf("dee", LATER);
+    expect(before.cell).toMatchObject({ progress: "not-started", optional: true });
+    await turnInPartOne("dee", LATER);
+    const after = await cellOf("dee", LATER);
+    expect(after.cell).toMatchObject({ progress: "turned-in", optional: true });
+    // Nobody gains or loses a count by it.
+    expect([after.row.open, after.row.settled, after.row.pastDue]).toEqual([before.row.open, before.row.settled, before.row.pastDue]);
+    expect(await loadReviewedWork(db, await viewerOf("ta"), after.cell.submissionId!, LATER)).toMatchObject({ progress: "turned-in", optional: true, due: null });
+    expect(await problem("dee", "two-notebooks")).toMatchObject({ optional: true });
+    const { updatedAt } = await db.submission.findFirstOrThrow({ where: { userId: people.dee!.id } });
+    expect(await saveDraft(db, { ...(await who("dee", "tidy-notes")), now: LATER, input: { openedBy: people.dee!.id, versionId: await versionId("tidy-notes"), expectedUpdatedAt: updatedAt.toISOString(), body: `${REPO}/pull/9` } })).toMatchObject({ ok: true });
+  });
+
+  it("follows their team from the day they move, and keeps what they turned in", async () => {
+    const mine = { userId: people.dee!.id };
+    const stay = await db.teamMember.create({ data: { ...mine, teamId: unassigned, joinedAt: new Date("2027-02-08T12:00:00Z") } });
+    // Week 1 was due before that, and Week 2 wasn't.
+    expect((await cellOf("dee", LATER)).cell).toMatchObject({ progress: "turned-in", optional: true });
+    expect((await cellOf("dee", LATER, 2)).cell).toMatchObject({ progress: "past-due", optional: false });
+    await db.teamMember.update({ where: { id: stay.id }, data: { leftAt: new Date("2027-02-20T12:00:00Z") } });
+    expect((await cellOf("dee", LATER, 2)).cell).toMatchObject({ progress: "not-started", optional: true });
+    expect((await cellOf("dee", LATER)).cell).toMatchObject({ progress: "turned-in" });
+    await db.teamMember.delete({ where: { id: stay.id } });
+  });
+
+  it("asks once about teams, however many people and tasks there are", async () => {
+    const asked = vi.spyOn(db.teamMember, "findMany");
+    await grid(null);
+    await weeks("ana");
+    expect(asked).toHaveBeenCalledTimes(2);
+    asked.mockRestore();
+  });
+});
+
+describe("the starter code", () => {
+  const sha256 = (bytes: Uint8Array | undefined | null) => bytes && createHash("sha256").update(bytes).digest("hex");
+  const zip = () => named("tidy-notes").starterZip!;
+  const download = async (name: string, more: { versionId?: string; slug?: string } = {}) => loadStarterRepo(db, await viewerOf(name), { itemId: await itemId(more.slug ?? "tidy-notes"), versionId: more.versionId, now: NOW });
+
+  it("comes out as the same bytes that went in, for whoever has the task", async () => {
+    // It's optional for Dee, who can do it too.
+    for (const name of ["ana", "dee", "ta", "teacher"]) {
+      const found = await download(name);
+      expect([found?.slug, sha256(found?.content)], name).toEqual(["tidy-notes", sha256(zip())]);
+    }
+    expect(starterZipProblems((await download("ana"))!.content)).toEqual([]);
+    expect(await download("teacher", { versionId: await versionId("tidy-notes") })).not.toBeNull();
+    expect(await download("ana", { versionId: await versionId("tidy-notes") })).toBeNull();
+    expect(await problem("ana", "tidy-notes", 1)).toMatchObject({ starterRepo: { bytes: zip().length }, startsFrom: null });
+  });
+
+  it("is only with the first part, and the next one says where it is", async () => {
+    expect(await problem("cy", "two-notebooks")).toMatchObject({ starterRepo: null, startsFrom: { week: 1, slug: "tidy-notes", title: "Notes that go missing" } });
+    expect(await download("cy", { slug: "two-notebooks" })).toBeNull();
+    // Other homework that waits for Part 1 has nothing to do with its code.
+    expect(await problem("cy", "secret-hints")).toMatchObject({ starterRepo: null, startsFrom: null });
+    expect(await loadVersionPreview(db, await viewerOf("teacher"), await versionId("two-notebooks"))).toMatchObject({ slug: "two-notebooks", startsFrom: { slug: "tidy-notes" } });
+  });
+
+  it("is replaced by another import, as a draft", async () => {
+    expect(await importProblems(db, [named("tidy-notes")])).toMatchObject({ problems: [{ change: "unchanged" }] });
+    const other = new Uint8Array([...zip(), 0]);
+    expect(await importProblems(db, [{ ...named("tidy-notes"), title: "A newer title", starterZip: other }])).toMatchObject({ problems: [{ change: "changed" }] });
+    const draft = await versionId("tidy-notes");
+    expect(sha256((await download("teacher", { versionId: draft }))?.content)).toBe(sha256(other));
+    expect(sha256((await download("ana"))?.content)).toBe(sha256(zip()));
+    // The next part names the version that's on the fellow's own page, and its preview names the draft.
+    expect((await problem("cy", "two-notebooks"))?.startsFrom).toMatchObject({ title: "Notes that go missing" });
+    expect((await loadVersionPreview(db, await viewerOf("teacher"), await versionId("two-notebooks")))?.startsFrom).toMatchObject({ title: "A newer title", versionId: draft });
+    // A draft that takes the zip out has nothing to go on with.
+    expect(await importProblems(db, [{ ...named("tidy-notes"), title: "Without code", starterZip: null }])).toMatchObject({ problems: [{ change: "changed" }] });
+    expect((await loadVersionPreview(db, await viewerOf("teacher"), await versionId("two-notebooks")))?.startsFrom).toBeNull();
+    await db.homeworkVersion.delete({ where: { id: await versionId("tidy-notes") } });
+    await db.homeworkVersion.delete({ where: { id: draft } });
   });
 });
 
@@ -252,7 +335,7 @@ describe("importing the two parts", () => {
     };
     expect(await refused(make("b", 2, { opensAfter: "nowhere" }))).toMatch(/there's nothing with that name/);
     expect(await refused(make("a", 3), make("b", 2, { opensAfter: "a" }))).toMatch(/has to come later/);
-    expect(await refused(make("a", 1), make("b", 2, { opensAfter: "a", interviewPrep: false }))).toMatch(/only interview prep/);
+    expect(await refused(make("a", 1), make("b", 2, { opensAfter: "a", interviewPrep: false }))).toMatch(/optional for most fellows/);
     expect(await refused(make("a", 1, { sectionSlug: "friday" }), make("b", 2, { opensAfter: "a" }))).toMatch(/only one section/);
     expect(await db.homeworkItem.count({ where: { cohortId, week: 3 } })).toBe(0);
   });
@@ -284,11 +367,20 @@ describe("importing the two parts", () => {
   it("doesn't name a Part 2 that a Part 3 waits for", async () => {
     expect(await importProblems(db, [make("c", 3, { opensAfter: "b" })])).toMatchObject({ ok: true });
     expect(await publishVersion(db, await versionId("c"), null)).toBe("published");
-    expect((await weeks("ana")).find(({ week }) => week === 3)!.waiting).toEqual([{ week: 3, slug: "a", title: "a" }]);
+    expect((await weeks("ana")).find(({ week }) => week === 3)!.waiting).toEqual([{ week: 3, slug: "a", title: "a", optional: false }]);
   });
 
   it("won't delete Part 1 from under Part 2", async () => {
     await expect(db.homeworkItem.delete({ where: { id: await itemId("a") } })).rejects.toThrow();
+  });
+
+  it("gives a saved task its new name in the backup sheet, without a new version", async () => {
+    const heading = async () => (await db.homeworkItem.findUniqueOrThrow({ where: { id: await itemId("tidy-notes") } })).sheetHeading;
+    const before = await versionId("tidy-notes");
+    await db.homeworkItem.update({ where: { id: await itemId("tidy-notes") }, data: { sheetHeading: "W1 Small task: Notes that go missing" } });
+    expect(await importProblems(db, [named("tidy-notes")])).toMatchObject({ ok: true, problems: [{ change: "unchanged" }] });
+    expect(await heading()).toBe("W1 Interview Prep Task: Notes that go missing");
+    expect(await versionId("tidy-notes")).toBe(before);
   });
 
   it("leaves the hash of every other problem as it was", () => {

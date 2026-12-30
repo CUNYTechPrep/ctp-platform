@@ -37,7 +37,7 @@ export function StatusList() {
 }
 
 const DUE = new Date("2027-02-05T20:00:00Z");
-const cell = (progress: GridCell["progress"]): GridCell => ({ progress, submissionId: null, submittedAt: null, score: null, noOneHelped: false, flagged: false });
+const cell = (progress: GridCell["progress"]): GridCell => ({ progress, optional: false, submissionId: null, submittedAt: null, score: null, noOneHelped: false, flagged: false });
 const column = (itemId: string, title: string) => ({ itemId, slug: itemId, week: 1, quiz: false, title, interviewPrep: false, sheetHeading: title, due: DUE });
 const GRID: Grid = {
   section: { id: "example", name: "Example", slug: "example", cohortId: "example", semesterId: "example", track: "WEB_DEV", mayAnswer: true },

@@ -54,8 +54,8 @@ export const WholeSemester: Story = {
     await expect(canvas.getAllByRole("heading", { level: 3 }).map(({ textContent }) => textContent)).toEqual(["Sprint 1Over", "Sprint 2Now", "Sprint 3", "Sprint 4", "Sprint 5"]);
     await expect(canvas.queryByRole("combobox", { name: "TPM in Sprint 1" })).toBeNull();
     await expect(canvas.getByRole("combobox", { name: "Platform in Sprint 1" })).toBeEnabled();
-    await expect(canvas.getByRole("combobox", { name: "TPM in Sprint 2" })).toHaveDisplayValue("Ana Lima");
-    await expect(canvas.getByRole("combobox", { name: "DevOps in Sprint 2" })).toHaveDisplayValue("Gus Hale (not on the team now)");
+    await expect(canvas.getByRole("combobox", { name: "TPM in Sprint 2" })).toHaveTextContent("Ana Lima");
+    await expect(canvas.getByRole("combobox", { name: "DevOps in Sprint 2" })).toHaveTextContent("Gus Hale (not on the team now)");
   },
 };
 
@@ -63,11 +63,41 @@ export const WholeSemester: Story = {
 export const PicksSomeone: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.selectOptions(canvas.getByRole("combobox", { name: "TPM in Sprint 3" }), "Maya Okafor (you)");
+    const box = canvas.getByRole("combobox", { name: "TPM in Sprint 3" });
+    await userEvent.click(box);
+    await userEvent.click(await within(document.body).findByRole("option", { name: "Maya Okafor (you)" }));
     await waitFor(() => expect(put.spy).toHaveBeenCalledOnce());
     await expect(JSON.parse(String((put.spy.mock.calls as unknown as [string, RequestInit][])[0]![1].body))).toEqual({ teamId: "owls", sprint: 3, role: "TPM", member: "maya", seen: "ben" });
     await waitFor(() => expect(routerMock.refresh).toHaveBeenCalled());
     await expect(await within(document.body).findByText("Maya Okafor has TPM in Sprint 3")).toBeInTheDocument();
+    await waitFor(() => expect(box).toHaveFocus());
+    // The list is closed for good a moment later.
+    await waitFor(() => expect(within(document.body).queryByRole("listbox")).toBeNull());
+  },
+};
+
+/** Keys only save once a name is picked in the open list. Before, an arrow or a letter in the closed one saved the next name. */
+export const WithTheKeyboard: Story = {
+  play: async ({ canvasElement }) => {
+    const box = within(canvasElement).getByRole("combobox", { name: "TPM in Sprint 3" });
+    const list = within(document.body);
+    for (const key of ["{ArrowDown}", "{ArrowUp}", "m"]) {
+      box.focus();
+      await userEvent.keyboard(key);
+      await waitFor(() => expect(list.getByRole("listbox")).toBeVisible());
+      await userEvent.keyboard("{Escape}");
+      await waitFor(() => expect(list.queryByRole("listbox")).toBeNull());
+    }
+    await expect(put.spy).not.toHaveBeenCalled();
+    await expect(box).toHaveFocus();
+    await userEvent.keyboard("{Enter}");
+    await waitFor(() => expect(list.getByRole("option", { name: "Ben Cole" })).toHaveFocus());
+    await userEvent.keyboard("{Home}{Enter}");
+    await waitFor(() => expect(put.spy).toHaveBeenCalledOnce());
+    await expect(JSON.parse(String((put.spy.mock.calls as unknown as [string, RequestInit][])[0]![1].body))).toEqual({ teamId: "owls", sprint: 3, role: "TPM", member: null, seen: "ben" });
+    await waitFor(() => expect(box).toHaveFocus());
+    // The list is closed for good a moment later.
+    await waitFor(() => expect(within(document.body).queryByRole("listbox")).toBeNull());
   },
 };
 

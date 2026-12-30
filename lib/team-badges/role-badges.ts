@@ -6,7 +6,7 @@ import type { Db } from "../auth/store";
 import { ROLE_BADGES, roleBadgeLabel, type RoleBadgeKind } from "../badges/badges";
 import { repoOf } from "../github/store";
 import { hasRole } from "../roles";
-import { onTeam, type Place } from "./access";
+import { onProjectTeam, type Place } from "./access";
 import { sprintWeeks } from "./board";
 import { countsFrom, loadRepoWork, type RepoTeam } from "./milestones";
 import { isEarned, notCounted, roleProgress, SHARED_CODE, type RoleProgress, type RoleRepo, type SprintDates } from "./role-checks";
@@ -84,7 +84,7 @@ export type RolePage = {
 
 /** One role badge, for someone on a team: the sprint that's on now, or else the last one. Only they see how their own role is going. */
 export async function loadRolePage(db: Db, userId: string, role: RoleBadgeKind, now: Date): Promise<RolePage> {
-  const mine = await db.team.findMany({ where: onTeam(userId, now), select: { id: true, name: true, repoUrl: true, repoLabels: true, track: true, semesterId: true, sectionId: true, semester: { select: { startsOn: true } }, roles: { where: { userId, role }, select: { sprint: true, earnedAt: true, pickedAt: true } } } });
+  const mine = await db.team.findMany({ where: onProjectTeam(userId, now), select: { id: true, name: true, repoUrl: true, repoLabels: true, track: true, semesterId: true, sectionId: true, semester: { select: { startsOn: true } }, roles: { where: { userId, role }, select: { sprint: true, earnedAt: true, pickedAt: true } } } });
   // First, so that a sprint that just ended shows its badge.
   for (const team of mine) await giveRoleBadges(db, [team], team, now);
   const [accounts, teams, badges, earned] = await Promise.all([db.account.findMany({ ...GITHUB, where: { ...GITHUB.where, userId } }), loadTeamRoles(db, userId, now), db.badge.count({ where: { userId, kind: role } }), db.teamRole.findMany({ where: { userId, role, earnedAt: { not: null } }, select: { teamId: true, sprint: true } })]);
