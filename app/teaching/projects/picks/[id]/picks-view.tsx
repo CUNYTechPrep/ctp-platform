@@ -3,7 +3,7 @@
 import { ArrowLeft, TriangleAlert } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useId, useState, type MouseEvent } from "react";
+import { useEffect, useId, useRef, useState, type MouseEvent } from "react";
 import { flushSync } from "react-dom";
 
 import { PageHeader } from "@/components/ctp/page-header";
@@ -72,11 +72,16 @@ export function PicksView({ page }: { page: PicksPage }) {
     card?.scrollIntoView({ block: "start" });
     card?.focus({ preventScroll: true });
   }
+  /** Who was put on a team here. An answer can come before the page knows of the one before it. */
+  const added = useRef(new Set<string>());
+  /** The cards as they are when an answer comes, and not when it was asked for. */
+  const order = useRef<PersonsPicks[]>([]);
   /** On to the next card without a team, from the top again after the last one. */
-  function goOn(after: string) {
-    const order = groups.flatMap((group) => group.people);
-    const at = order.findIndex(({ userId }) => userId === after);
-    const next = [...order.slice(at + 1), ...order.slice(0, at)].find(({ teams: on }) => on.length === 0);
+  function changed(after: string, member: boolean) {
+    if (!member) return void added.current.delete(after);
+    added.current.add(after);
+    const at = order.current.findIndex(({ userId }) => userId === after);
+    const next = [...order.current.slice(at + 1), ...order.current.slice(0, at)].find(({ userId, teams: on }) => on.length === 0 && !added.current.has(userId));
     if (next) document.getElementById(teamSelect(next.userId))?.focus();
   }
   // Whoever wants it most. A second choice is with the others, because they want a project first.
@@ -86,6 +91,9 @@ export function PicksView({ page }: { page: PicksPage }) {
     { id: "prep", title: PREP.title, people: shown.filter(wantsPrep) },
   ];
   if (!people.some(wantsPrep)) groups[0]!.title = `Everyone in ${section.name}`;
+  useEffect(() => {
+    order.current = groups.flatMap((group) => group.people);
+  });
   const flagged = people.filter((person) => person.creditNeedsProject);
   const none = people.filter(FITS.nothing);
   const placed = people.filter(({ teams: on }) => on.length > 0).length;
@@ -192,7 +200,7 @@ export function PicksView({ page }: { page: PicksPage }) {
                 {group.id === "prep" && <p>Interview prep is their first choice.</p>}
                 <ul className="grid gap-4">
                   {group.people.map((person) => (
-                    <PersonCard key={person.userId} person={person} teams={teams} onAdded={() => goOn(person.userId)} />
+                    <PersonCard key={person.userId} person={person} teams={teams} onChanged={(member) => changed(person.userId, member)} />
                   ))}
                 </ul>
               </section>
@@ -203,7 +211,7 @@ export function PicksView({ page }: { page: PicksPage }) {
   );
 }
 
-function PersonCard({ person: { userId, name, picks, pitched, vote, creditNeedsProject, teams: on }, teams, onAdded }: { person: PersonsPicks; teams: PicksPage["teams"]; onAdded: () => void }) {
+function PersonCard({ person: { userId, name, picks, pitched, vote, creditNeedsProject, teams: on }, teams, onChanged }: { person: PersonsPicks; teams: PicksPage["teams"]; onChanged: (member: boolean) => void }) {
   const [first, second] = picks;
   return (
     <li id={cardId(userId)} tabIndex={-1} aria-label={name} className="grid min-w-0 scroll-mt-20 gap-4 rounded-lg border border-border bg-card p-4 md:grid-cols-[3fr_2fr]">
@@ -253,7 +261,7 @@ function PersonCard({ person: { userId, name, picks, pitched, vote, creditNeedsP
           </dl>
         )}
       </div>
-      <PutOnTeam userId={userId} name={name} on={on} teams={teams} onAdded={onAdded} />
+      <PutOnTeam userId={userId} name={name} on={on} teams={teams} onChanged={onChanged} />
     </li>
   );
 }
@@ -298,7 +306,7 @@ async function setMember(teamId: string, userId: string, member: boolean): Promi
   return response ? (body?.message ?? "That wasn't saved. Try again in a moment.") : "The platform can't be reached right now. Reload the page before you go on.";
 }
 
-function PutOnTeam({ userId, name, on, teams, onAdded }: { userId: string; name: string; on: string[]; teams: PicksPage["teams"]; onAdded: () => void }) {
+function PutOnTeam({ userId, name, on, teams, onChanged }: { userId: string; name: string; on: string[]; teams: PicksPage["teams"]; /** They're on one now, or were taken off again. */ onChanged: (member: boolean) => void }) {
   const id = teamSelect(userId);
   const saidId = useId();
   const router = useRouter();
@@ -307,23 +315,26 @@ function PutOnTeam({ userId, name, on, teams, onAdded }: { userId: string; name:
   const [said, setSaid] = useState<{ ok: boolean; text: string; /** The team they were just put on. */ undo?: { id: string; name: string } } | null>(null);
   /** The select can't take the focus while it's busy, and Undo goes away with a press. */
   const [undone, setUndone] = useState(false);
+  const open = teams.filter((team) => !on.includes(team.name));
+  const canAdd = open.length > 0;
   useEffect(() => {
-    if (!undone || busy) return;
+    // Without another team to pick, the select comes back a moment after the answer.
+    if (!undone || busy || !canAdd) return;
     setUndone(false);
     document.getElementById(id)?.focus();
-  }, [undone, busy, id]);
-  const open = teams.filter((team) => !on.includes(team.name));
+  }, [undone, busy, canAdd, id]);
 
   async function add() {
     const team = open.find((one) => one.id === picked);
-    if (!team) return setSaid({ ok: false, text: "Pick a team first." });
+    if (!team) return setSaid((before) => ({ ok: false, text: "Pick a team first.", undo: before?.undo }));
     setBusy(true);
     const wrong = await setMember(team.id, userId, true);
     setBusy(false);
-    setSaid(wrong ? { ok: false, text: wrong } : { ok: true, text: `${name} is on ${team.name}, and can see it now.`, undo: { id: team.id, name: team.name } });
+    // What went wrong takes nothing back, so Undo stays for the one before.
+    setSaid((before) => (wrong ? { ok: false, text: wrong, undo: before?.undo } : { ok: true, text: `${name} is on ${team.name}, and can see it now.`, undo: { id: team.id, name: team.name } }));
     if (!wrong) {
       setPicked("");
-      onAdded();
+      onChanged(true);
     }
     router.refresh();
   }
@@ -331,8 +342,9 @@ function PutOnTeam({ userId, name, on, teams, onAdded }: { userId: string; name:
     setBusy(true);
     const wrong = await setMember(team.id, userId, false);
     setBusy(false);
-    setSaid(wrong ? { ok: false, text: wrong } : { ok: true, text: `${name} isn't on ${team.name} anymore.` });
+    setSaid(wrong ? { ok: false, text: wrong, undo: team } : { ok: true, text: `${name} isn't on ${team.name} anymore.` });
     setUndone(!wrong);
+    if (!wrong) onChanged(false);
     router.refresh();
   }
   return (
@@ -340,7 +352,7 @@ function PutOnTeam({ userId, name, on, teams, onAdded }: { userId: string; name:
       <p className="text-sm">
         <span className="font-medium">Team:</span> {on.length > 0 ? on.join(", ") : "none yet"}
       </p>
-      {open.length > 0 && (
+      {canAdd && (
         <>
           <Label htmlFor={id}>
             Put on a team<span className="sr-only"> {name}</span>
