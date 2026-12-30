@@ -7,14 +7,14 @@ const ORIGIN = "https://platform.example";
 const ID = `c${"a1".repeat(12)}`;
 
 describe("the link in a Slack post or an email", () => {
-  it.each(["/", "/me", "/docs/token-use", "/homework/week/3", "/homework/week/12/two-sum", `/admin/homework/${ID}`, "/admin/cohorts/c12"])("can be %s", (path) => {
+  it.each(["/", "/me", "/docs/token-use", "/homework/week/3", "/homework/week/12/two-sum", `/admin/homework/${ID}`, `/teaching/team-notes/${ID}`, "/admin/cohorts/c12"])("can be %s", (path) => {
     expect(pageLink(path, ORIGIN)).toBe(`${ORIGIN}${path}`);
   });
 
   it.each<unknown>([
     "", "me", "//example.org", "/\\example.org", "https://example.org", "/me/", "/me//", "/me?next=/x", "/me#x", "/me/../api/me", "/%6de", "/docs/%2e%2e", "/me\n", "/ME",
     "/api/me", "/sign-in", "/sign-in/confirm", "/invite/abc", `/people/${ID}`, "/nowhere",
-    "/docs/example.org", "/docs/ana@example.org", "/docs/hello there", "/docs/abc123def456ghi789jkl012", "/homework/week/x", "/homework/week/123", "/admin/homework/two-sum",
+    "/docs/example.org", "/docs/ana@example.org", "/docs/hello there", "/docs/abc123def456ghi789jkl012", "/homework/week/x", "/homework/week/123", "/admin/homework/two-sum", "/teaching/team-notes/night-owls",
     null, 5, { toString: () => "/me" },
   ])("can't be %j", (path) => {
     expect(pageLink(path, ORIGIN)).toBe(null);

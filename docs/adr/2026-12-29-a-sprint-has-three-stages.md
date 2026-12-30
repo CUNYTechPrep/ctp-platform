@@ -12,7 +12,7 @@ The plan page had three tabs, and who has which role was on a page of its own. A
 - The page shows **one sprint, and only the stage it's in**: a form before it starts, the work while it's on, and a locked page once it's finished. Every sprint of the semester can be opened from it.
 - **A sprint starts when the team says so, or by itself at its first class.** We keep when it was started, and not by whom.
 - **Finishing is the last step.** The retro comes first, and then the plan, the roles, the retro and the standup notes are locked.
-- A chart shows how many features are left next to a steady pace to none. It's worked out from when features came in and were done, and nothing about it is stored.
+- A chart shows how many features are left, next to a line for a team that is on pace to finish. It's worked out from when features came in and were done, and nothing about it is stored.
 - To show a pull request at its feature, we keep the numbers of the issues it says it closes. Before, we kept only that it closes one.
 
 This changes the page from [teams close their sprints](2026-12-29-teams-close-their-sprints.md). Who may write, who reads it, and that finishing decides nothing about badges stay as they were.

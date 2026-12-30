@@ -89,4 +89,13 @@ it("shows whoever looks after the track all of its teams, and leaves out a link 
   await db.gitHubIssue.updateMany({ where: { repoId: repo("boats"), number: 1 }, data: { closedAt: now } });
   expect(lines(await load())).toEqual([]);
   await db.gitHubIssue.updateMany({ where: { repoId: repo("boats"), number: 1 }, data: { closedAt: null } });
+  // One section has its own teams and days, and what its features wait for.
+  const classes = ["02-17", "02-24", "03-03", "03-10", "03-17", "03-24"].map((date, index) => ({ week: index + 2, startsAt: at(date) }));
+  const tuesday = await db.section.create({ data: { cohortId, semesterId: SPRING, track: "WEB_DEV", name: "Tuesday", slug: "tuesday", classSessions: { create: classes } } });
+  // It has the repo of the boats too, so the features are theirs as much.
+  await db.team.create({ data: { cohortId, semesterId: SPRING, track: "WEB_DEV", sectionId: tuesday.id, name: "yaks", repoUrl: `https://github.com/${repo("boats")}/app` } });
+  const { timeline } = await loadPlaceTimeline(db, place, tuesday.id, now);
+  expect(Object.keys(names(timeline))).toEqual(["yaks"]);
+  expect(timeline.sprints[0]!.until).toEqual(at("03-03"));
+  expect(timeline.waits).toHaveLength(1);
 });

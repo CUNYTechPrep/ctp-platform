@@ -464,22 +464,24 @@ async function seedTeams(cohortId: string, /** Follows the second team. */ partn
   await seedGitHub();
   await seedOtherRepos();
   await seedPullsToReview();
-  await seedBrainstorm();
+  await seedBrainstorm(cohortId);
   await seedTeamNotes(cohortId);
   return teams.length;
 }
 
 /** The flag for Brainstorm, on, and what two teams used in it. */
-async function seedBrainstorm(): Promise<void> {
+async function seedBrainstorm(cohortId: string): Promise<void> {
+  // By name, because a database from before they had these ids has others.
+  const [owls, makers] = await Promise.all(["Night Owls", "Badge Makers"].map(async (name) => (await db.team.findFirstOrThrow({ where: { cohortId, name, semester: { term: "SPRING" } }, select: { id: true } })).id));
   // Only the first time, so what someone switched off stays off.
   if ((await db.featureFlag.count({ where: { key: "brainstorm" } })) === 0) {
     await db.featureFlag.create({ data: { key: "brainstorm", description: FLAGS.brainstorm, enabled: true, rolloutPercent: 100, roles: [], setWhileLocked: true } });
-    await db.team.updateMany({ where: { id: { in: ["seed-night-owls", "seed-badge-makers"] } }, data: { brainstorms: true } });
+    await db.team.updateMany({ where: { id: { in: [owls!, makers!] } }, data: { brainstorms: true } });
   }
-  if ((await db.brainstormAsk.count({ where: { teamId: { in: ["seed-night-owls", "seed-badge-makers"] } } })) > 0) return;
+  if ((await db.brainstormAsk.count({ where: { teamId: { in: [owls!, makers!] } } })) > 0) return;
   const hours = (ago: number) => new Date(Date.now() - ago * 60 * 60 * 1000);
   const ask = (teamId: string, ago: number, tokensIn: number, tokensOut: number) => ({ teamId, createdAt: hours(ago), tokensIn, tokensOut, tokensCached: 600, tokensStored: 0 });
-  await db.brainstormAsk.createMany({ data: [ask("seed-night-owls", 240, 1_900, 260), ask("seed-night-owls", 239, 2_300, 310), ask("seed-badge-makers", 190, 2_100, 240), ask("seed-night-owls", 50, 2_600, 330)] });
+  await db.brainstormAsk.createMany({ data: [ask(owls!, 240, 1_900, 260), ask(owls!, 239, 2_300, 310), ask(makers!, 190, 2_100, 240), ask(owls!, 50, 2_600, 330)] });
 }
 
 /** What a TA and an instructor wrote about some teams after the first class. The rest has no note yet, and once there are notes nothing is added. */
