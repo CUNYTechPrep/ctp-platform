@@ -141,7 +141,7 @@ export function PitchAndVote({ itemId, userId, first, excuse, looking = false }:
   }
   async function askExcuse(reason: string | null): Promise<string | null> {
     const answer = await post(`${api}/excuse`, { openedBy: userId, reason });
-    router.refresh();
+    if (answer?.ok) router.refresh();
     return !answer ? "The platform can't be reached right now. Try again in a moment." : answer.ok ? null : (answer.message ?? TRY_AGAIN);
   }
 

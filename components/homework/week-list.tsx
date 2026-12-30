@@ -25,7 +25,9 @@ export const KIND: Record<HomeworkKindName, { label: string; icon: typeof Braces
 export function weekSummary({ due, items, waiting }: HomeworkWeek, showProgress: boolean): string {
   const required = items.filter(({ optional }) => !optional);
   if (required.length === 0 && items.length + waiting.length > 0 && waiting.every(({ optional }) => optional)) return "Everything here is optional.";
-  const when = due ? `Due ${formatClassTime(due)}.` : "No due date yet.";
+  // A quiz has no due date: it ends when an instructor closes it.
+  const onlyQuiz = required.length > 0 && required.every(({ quiz }) => quiz) && waiting.every(({ optional }) => optional);
+  const when = onlyQuiz ? "Only a quiz." : due ? `Due ${formatClassTime(due)}.` : "No due date yet.";
   return showProgress && required.length > 0 ? `${when} ${required.filter(({ progress }) => isSettled(progress)).length} of ${required.length} turned in or excused.` : when;
 }
 
@@ -50,7 +52,7 @@ export function WeekItems({ week, showProgress = true, inSection = "", now = new
             <Icon className="size-5 shrink-0 text-primary" aria-hidden="true" />
             <div className="min-w-0 flex-1 basis-56">
               <p className="text-sm text-muted-foreground">
-                {item.quiz ? "Quiz" : label}
+                {item.quiz ? (showProgress && !item.notOut && (item.progress === "not-started" || item.progress === "started") ? "Quiz. Open until your instructor closes it" : "Quiz") : label}
                 {item.interviewPrep && item.kind !== "REPO" && ", Interview Prep Task"}
                 {item.interviewPrep && !showProgress && ". Optional, except on a team without a project"}
               </p>

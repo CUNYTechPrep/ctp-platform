@@ -135,6 +135,69 @@ export const Fellow: Story = {
   },
 };
 
+/** A quiz ends when the instructor closes it, so it's first. Part 2 is still locked, so not everything is in. */
+export const QuizAndPartTwo: Story = {
+  render: () => (
+    <On page="/me">
+      <Overview {...maya} weeks={[{ ...weeks[1]!, waiting: [{ week: 1, slug: "umbrellas-1", title: "Lost umbrellas, Part 1", optional: false }], items: [item("coat-check", "Coat check", "started"), { ...item("warm-up", "Warm-up", "not-started"), kind: "QUESTIONS", quiz: true }] }]} />
+    </On>
+  ),
+  play: async ({ canvasElement }) => {
+    const due = within(within(canvasElement).getByRole("region", { name: "This week" }));
+    await expect(due.getAllByRole("link").map((link) => link.textContent)).toEqual(["Warm-up", "Coat check", "Lost umbrellas, Part 1"]);
+    await expect(due.getByText("Quiz. Open until your instructor closes it.")).toBeVisible();
+    await expect(due.getByText("Part 2 opens once you turn in Part 1.")).toBeVisible();
+  },
+};
+
+/** An instructor opened a quiz of an earlier week, and votes for the project of that week are still open. */
+export const QuizOfAnotherWeek: Story = {
+  tags: ["!design-system"],
+  render: () => (
+    <On page="/me">
+      <Overview {...maya} weeks={[{ ...weeks[1]!, waiting: [], items: [item("coat-check", "Coat check", "turned-in")] }, { ...weeks[0]!, items: [{ ...item("projects", "Project pitches", "not-started"), kind: "PITCH", closes: { pitches: new Date("2027-02-05T20:00:00Z"), votes: new Date("2027-02-09T22:00:00Z") } }, { ...item("first-quiz", "First quiz", "not-started"), kind: "QUESTIONS", quiz: true }, { ...item("old-quiz", "Quiz of the old section", "started"), kind: "QUESTIONS", quiz: true, notOut: true }] }]} />
+    </On>
+  ),
+  play: async ({ canvasElement }) => {
+    const due = within(within(canvasElement).getByRole("region", { name: "This week" }));
+    await expect(due.getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual([`/homework/week/${weeks[0]!.week}/first-quiz`, `/homework/week/${weeks[0]!.week}/projects`]);
+    await expect(due.getByText(new RegExp(`^From Week ${weeks[0]!.week}\\. `))).toBeVisible();
+    await expect(due.getByText(`Quiz from Week ${weeks[0]!.week}. Open until your instructor closes it.`)).toBeVisible();
+    await expect(due.getByText(/^Everything that's open/)).toBeVisible();
+  },
+};
+
+/** A quiz has no due date, so with nothing else left the week doesn't say one. A quiz that isn't open for them isn't something to do. */
+export const OnlyAQuizIsLeft: Story = {
+  tags: ["!design-system"],
+  render: () => (
+    <On page="/me">
+      <Overview {...maya} weeks={[{ ...weeks[1]!, waiting: [], items: [item("coat-check", "Coat check", "turned-in"), { ...item("warm-up", "Warm-up", "not-started"), kind: "QUESTIONS", quiz: true }, { ...item("other-quiz", "A quiz of their old section", "started"), kind: "QUESTIONS", quiz: true, notOut: true }] }]} />
+    </On>
+  ),
+  play: async ({ canvasElement }) => {
+    const due = within(within(canvasElement).getByRole("region", { name: "This week" }));
+    await expect(due.getByText(`Only the quiz is left for Week ${weeks[1]!.week}.`)).toBeVisible();
+    await expect(due.queryByText(/^Due /)).toBeNull();
+    await expect(due.getAllByRole("link").map((link) => link.textContent)).toEqual(["Warm-up"]);
+  },
+};
+
+/** Only Part 2 is left, and it's locked. That isn't everything. */
+export const OnlyPartTwoIsLeft: Story = {
+  tags: ["!design-system"],
+  render: () => (
+    <On page="/me">
+      <Overview {...maya} weeks={[{ ...weeks[1]!, waiting: [{ week: 1, slug: "umbrellas-1", title: "Lost umbrellas, Part 1", optional: false }], items: [item("coat-check", "Coat check", "turned-in")] }]} />
+    </On>
+  ),
+  play: async ({ canvasElement }) => {
+    const due = within(within(canvasElement).getByRole("region", { name: "This week" }));
+    await expect(due.queryByText(/^Everything that's open/)).toBeNull();
+    await expect(due.getByText("Part 2 opens once you turn in Part 1.")).toBeVisible();
+  },
+};
+
 /** Whoever owned the backend left, and it still isn't CTP's. A TA is told too. */
 export const BackendWithoutOwner: Story = {
   tags: ["!design-system"],
