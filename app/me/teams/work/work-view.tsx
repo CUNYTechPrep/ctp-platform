@@ -107,12 +107,12 @@ const Team = ({ week, homework, team }: { week: number; homework: number | null;
   </>
 );
 
-/** Folded, because this page can be on a screen in class. The line says how many there are, and not what's in them. */
+/** Folded, because this page can be on a screen in class. The line says how many there are, and not what's in them or that something needs a look. */
 function Notes({ userId, week, open, team: { id, name, away, notes, before, followUps } }: { userId: string; week: number; open: boolean; team: TeamToNote }) {
   const mine = notes.find((note) => note.mine) ?? null;
   const others = notes.filter((note) => !note.mine);
   const last = before.filter((note) => note.week === before[0]?.week);
-  const counts = [notes.length > 0 ? `${notes.length} written` : "none yet", ...(followUps.length > 0 ? [`${followUps.length} to follow up`] : [])];
+  const counts = [notes.length > 0 ? `${notes.length} written` : "none yet", ...(open && followUps.length > 0 ? [`${followUps.length} to follow up`] : [])];
   return (
     <More text={`Notes, Week ${week}: ${counts.join(", ")}`} of={name} open={open}>
       <WorryLine notes={before} team={name} />
@@ -137,12 +137,13 @@ export function byApp(teams: readonly Named[], apps: readonly SectionApp[]): { a
   return [...groups, ...(others.length > 0 ? [{ app: null, teams: others }] : [])];
 }
 
-/** Each team of a section in one week: what it planned, who's doing it, and the notes about it. From A to Z, unless someone asks for the most worried first. */
-export function WorkView({ userId, by = "name", open = false, timelineOpen = false, span = "near", notes: { sections, section, teams: noted, ...toNote }, work, timeline, apps }: TeamsWeek & { userId: string; by?: "name" | "worried"; /** The notes are open from the start. */ open?: boolean; timelineOpen?: boolean; span?: Span }) {
+/** Each team of a section in one week: what it planned, who's doing it, and the notes about it. From A to Z. With the notes open someone can ask for the most worried first, and not without, because the order would say it on a screen in class. */
+export function WorkView({ userId, by: asked = "name", open = false, timelineOpen = false, span = "near", notes: { sections, section, teams: noted, ...toNote }, work, timeline, apps }: TeamsWeek & { userId: string; by?: "name" | "worried"; /** The notes are open from the start. */ open?: boolean; timelineOpen?: boolean; span?: Span }) {
   const { weeks, week } = work ?? toNote;
-  const address = (to: { section?: string; week?: number | null; by?: string }) => {
-    const { section: toSection, week: toWeek, by: toBy } = { section: section?.id, week, by, ...to };
-    return `${PATH}?${new URLSearchParams({ ...(toSection && { section: toSection }), ...(toWeek != null && { week: String(toWeek) }), ...(toBy === "worried" && { by: "worried" }), ...(open && { notes: "open" }) })}`;
+  const by = open ? asked : "name";
+  const address = (to: { section?: string; week?: number | null; by?: string; open?: boolean }) => {
+    const { section: toSection, week: toWeek, by: toBy, open: toOpen } = { section: section?.id, week, by, open, ...to };
+    return `${PATH}?${new URLSearchParams({ ...(toSection && { section: toSection }), ...(toWeek != null && { week: String(toWeek) }), ...(toOpen && toBy === "worried" && { by: "worried" }), ...(toOpen && { notes: "open" }) })}`;
   };
   const timelineAt = (to: Span) => `${address({})}&timeline=open${to === "all" ? "&show=all" : ""}`;
   const about = new Map(noted.map((team) => [team.id, team]));
@@ -165,7 +166,8 @@ export function WorkView({ userId, by = "name", open = false, timelineOpen = fal
         <div className="grid gap-3">
           {sections.length > 1 && <FilterLinks label="Section" options={sections.map((one) => ({ href: address({ section: one.id, week: null }), text: sectionInWords(one, sections), current: one.id === section.id }))} />}
           {weeks.length > 1 && <FilterLinks label="Week" options={weeks.map((one, at) => ({ href: address({ week: one }), text: at === 0 ? `${one}, now` : String(one), current: one === week }))} />}
-          {teams.length > 1 && <FilterLinks label="Order" options={[{ href: address({ by: "name" }), text: "A to Z", current: by === "name" }, { href: address({ by: "worried" }), text: "Most worried first", current: by === "worried" }]} />}
+          {toNote.week !== null && noted.length > 0 && <FilterLinks label="Notes" options={[{ href: address({ open: false }), text: "Folded", current: !open }, { href: address({ open: true }), text: "Open", current: open }]} />}
+          {open && teams.length > 1 && <FilterLinks label="Order" options={[{ href: address({ by: "name" }), text: "A to Z", current: by === "name" }, { href: address({ by: "worried" }), text: "Most worried first", current: by === "worried" }]} />}
         </div>
       )}
       {!section ? (

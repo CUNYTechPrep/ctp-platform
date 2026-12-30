@@ -547,7 +547,7 @@ describe("interview prep, no project", () => {
 });
 
 describe("teams from a draft", () => {
-  const save = (groups: SaveTeams["groups"], { by = "Teacher", section = "friday" } = {}) => saveTeams(db, { actorId: ids[by]!, sectionId: sections[section]!, groups, now });
+  const save = (groups: SaveTeams["groups"], { by = "Teacher", section = "friday", asOf = at(2, 23) } = {}) => saveTeams(db, { actorId: ids[by]!, sectionId: sections[section]!, asOf: asOf.toISOString(), groups, now });
   const teams = async () => (await db.team.findMany({ where: { cohortId: COHORT }, orderBy: { name: "asc" }, select: { id: true, name: true, noProject: true, sectionId: true, members: { select: { userId: true } } } })).map((team) => ({ ...team, members: team.members.map(({ userId }) => userId).sort() }));
   const of = (...names: string[]) => names.map((name) => ids[name]!).sort();
 
@@ -583,6 +583,45 @@ describe("teams from a draft", () => {
     for (const name of ["Tim", "Ta", "Partner"]) expect(await save([{ key: alpha, teamId: null, people: of("Ana", name) }]), name).toMatchObject({ ok: false });
     await db.cohortMembership.updateMany({ where: { userId: ids.Bo! }, data: { droppedAt: now } });
     expect(await save([{ key: alpha, teamId: null, people: of("Ana", "Bo") }])).toMatchObject({ ok: false, status: 409 });
+    expect(await teams()).toEqual([]);
+  });
+
+  it("isn't saved once someone in it changed their pitch or their ranking", async () => {
+    await pitch("Ana", "Lost umbrellas", now);
+    const alpha = await line("Alpha");
+    const groups = [{ key: alpha, teamId: null, people: of("Ana", "Bo") }];
+    // Now it's for class credit, so Ana has a project of their own.
+    await pitch("Ana", "Lost umbrellas", at(2, 21), { credit: "YES" });
+    const older = { ok: false, status: 409, message: expect.stringMatching(/changed their pitch or their ranking meanwhile/) };
+    expect(await save(groups, { asOf: at(2, 20) })).toMatchObject(older);
+    expect(await save([{ key: alpha, teamId: null, people: of("Bo", "Cy") }], { asOf: at(2, 20) })).toEqual({ ok: true });
+    expect(await vote("Dee", [alpha], {}, at(2, 22))).toMatchObject({ ok: true });
+    expect(await save([{ key: alpha, teamId: null, people: of("Dee") }], { asOf: at(2, 21) })).toMatchObject(older);
+    // Staff saw it, and still want something else.
+    expect(await save([{ key: alpha, teamId: null, people: of("Ana", "Dee") }], { asOf: at(2, 22) })).toEqual({ ok: true });
+  });
+
+  it("isn't saved on a pitch that changed, also when its writer isn't in the draft", async () => {
+    await pitch("Ana", "Lost umbrellas", now);
+    const ana = await pitchOf("Ana");
+    const groups = [{ key: ana, teamId: null, people: of("Bo", "Cy") }];
+    // Ana ranked nothing, so the page had nobody to draft there. Now it's their project.
+    await pitch("Ana", "Lost umbrellas", at(2, 21), { credit: "YES" });
+    expect(await save(groups, { asOf: at(2, 20) })).toMatchObject({ ok: false, status: 409, message: expect.stringMatching(/^A pitch in this draft was changed meanwhile/) });
+    expect(await teams()).toEqual([]);
+    expect(await save(groups, { asOf: at(2, 21) })).toEqual({ ok: true });
+  });
+
+  it("isn't saved for a pitch that's withdrawn right then", async () => {
+    await pitch("Ana", "Lost umbrellas", now);
+    const ana = await pitchOf("Ana");
+    const { saved } = await db.$transaction(async (tx) => {
+      await tx.projectPitch.update({ where: { id: ana.slice(6) }, data: { live: null, title: "" } });
+      const saved = save([{ key: ana, teamId: null, people: of("Bo") }]);
+      await new Promise((done) => setTimeout(done, 200));
+      return { saved };
+    });
+    expect(await saved).toMatchObject({ ok: false, status: 409, message: expect.stringMatching(/isn't on the list anymore/) });
     expect(await teams()).toEqual([]);
   });
 
