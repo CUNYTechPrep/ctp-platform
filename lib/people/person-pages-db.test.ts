@@ -199,15 +199,19 @@ describe("a fellow's private page", () => {
 });
 
 describe("the dashboard", () => {
-  it("gives a fellow their own homework, keys and badges, each on its page, and nothing about anyone else's", async () => {
-    const mine = { overview: [], homework: [HOMEWORK], help: [`${KEY}"`, `${KEY}-models"`], logs: [HOMEWORK], badges: ['"DevOps"', '"TPM"'] } satisfies Record<DashboardPage, string[]>;
-    for (const page of Object.keys(mine) as DashboardPage[]) {
+  it("gives a fellow their own keys, logs and badges, each on its page, and nothing about anyone else's", async () => {
+    const mine = { overview: [], help: [`${KEY}"`, `${KEY}-models"`], logs: [HOMEWORK], badges: ['"DevOps"', '"TPM"'] } satisfies Record<Exclude<DashboardPage, "homework">, string[]>;
+    for (const page of Object.keys(mine) as (keyof typeof mine)[]) {
       const own = await dashboard("ana", page);
       for (const [where, words] of Object.entries(mine)) for (const each of words) if (where === page) expect(own).toContain(each);
       expect(own).toContain('"/me/ai-help"');
       expect(own).not.toContain(`${RUN}-ben`);
       expect(own).not.toMatch(/token["_ ]*:|authorization|admin\/keys/i);
     }
+  });
+
+  it("sends a fellow who's in a section to their homework", async () => {
+    expect(await dashboard("ana", "homework")).toBe("to /homework");
   });
 
   it("asks the router only for the page about AI help", async () => {
