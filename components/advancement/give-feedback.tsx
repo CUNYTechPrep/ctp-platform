@@ -17,7 +17,7 @@ import type { PullCheck } from "@/lib/github/pull-checks";
 import type { Dimension } from "@/lib/homework/entry";
 
 /** Accepting one part of an entry as evidence for a level, and a note about it. The fellow reads the note and sees that it's accepted, and not the level. */
-export function GiveFeedback({ submissionId, part, about, empty, fromHomework = false, check, state: { words, feedback } }: { submissionId: string; part: Dimension; /** "Agents, Week 3", for a screen reader. */ about: string; /** Nothing is written there, so there's nothing to accept. */ empty: boolean; /** They came from the homework, as a TA or an instructor. */ fromHomework?: boolean; /** About the pull request they linked. */ check?: PullCheck; state: PartFeedback }) {
+export function GiveFeedback({ submissionId, who, part, about, empty, fromHomework = false, check, state: { words, feedback } }: { submissionId: string; /** The fellow. What a message says can still be there on the next fellow's page. */ who: string; part: Dimension; /** "Agents, Week 3", for a screen reader. */ about: string; /** Nothing is written there, so there's nothing to accept. */ empty: boolean; /** They came from the homework, as a TA or an instructor. */ fromHomework?: boolean; /** About the pull request they linked. */ check?: PullCheck; state: PartFeedback }) {
   const router = useRouter();
   const id = useId();
   const [note, setNote] = useState<string | null>(null);
@@ -25,17 +25,19 @@ export function GiveFeedback({ submissionId, part, about, empty, fromHomework = 
   const accepted = feedback?.accepted ?? false;
   const level = feedback?.level ?? null;
   const has = feedback?.note ?? "";
-  useAskBeforeLeaving(() => note !== null && note.trim() !== has, "Your note isn't saved, and leaving loses it. Leave anyway?");
+  const writes = note !== null && note.trim() !== has;
+  useAskBeforeLeaving(() => busy || writes, writes ? "Your note isn't saved, and leaving loses it. Leave anyway?" : "This is still saving. Leave anyway?");
+  const its = `${who}, ${about}`;
 
   async function save(change: { accepted: boolean; level: Level | null; note: string }, done: string) {
     setBusy(true);
     try {
       const [url, body] = fromHomework ? [`/api/homework/submissions/${encodeURIComponent(submissionId)}/feedback`, {}] : ["/api/admin/evidence", { submissionId }];
       const response = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify({ ...body, part, ...change, seen: { words, at: feedback?.at ?? null } }) });
-      if (response.ok) toast.success(done);
+      if (response.ok) toast.success(`${its}: ${done}`);
       else {
         const body = (await response.json().catch(() => null)) as { message?: string } | null;
-        toast.error("Nothing was changed", { description: body?.message ?? "Try again in a moment." });
+        toast.error(`${its}: nothing was changed`, { description: body?.message ?? "Try again in a moment." });
         // What they typed stays, and the page shows what's there now.
         if (response.status === 409) router.refresh();
         return;
@@ -43,7 +45,7 @@ export function GiveFeedback({ submissionId, part, about, empty, fromHomework = 
       setNote(null);
       router.refresh();
     } catch {
-      toast.error("We couldn't tell if that was saved", { description: "Check your connection, then reload the page." });
+      toast.error(`${its}: we couldn't tell if that was saved`, { description: "Check your connection, then reload the page." });
     } finally {
       setBusy(false);
     }
@@ -62,13 +64,13 @@ export function GiveFeedback({ submissionId, part, about, empty, fromHomework = 
               </span>
               <span role="group" aria-labelledby={`${id}-level`} className="flex flex-wrap gap-2">
                 {LEVELS.map((one) => (
-                  <Button key={one} type="button" size="sm" variant={one === level ? "default" : "outline"} aria-pressed={one === level} disabled={busy} onClick={() => one !== level && void save({ accepted: true, level: one, note: has }, `Accepted as ${levelLabel(one)}`)}>
+                  <Button key={one} type="button" size="sm" variant={one === level ? "default" : "outline"} aria-pressed={one === level} disabled={busy} onClick={() => one !== level && void save({ accepted: true, level: one, note: has }, `accepted as ${levelLabel(one)}`)}>
                     {levelLabel(one)}
                   </Button>
                 ))}
               </span>
               {accepted && (
-                <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => void save({ accepted: false, level: null, note: has }, "It isn't accepted anymore")}>
+                <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => void save({ accepted: false, level: null, note: has }, "not accepted anymore")}>
                   Take back
                 </Button>
               )}
@@ -83,7 +85,7 @@ export function GiveFeedback({ submissionId, part, about, empty, fromHomework = 
           className="grid gap-2"
           onSubmit={(event) => {
             event.preventDefault();
-            void save({ accepted, level, note }, "Saved");
+            void save({ accepted, level, note }, "your note is saved");
           }}
         >
           <Label htmlFor={id}>A note for them</Label>
