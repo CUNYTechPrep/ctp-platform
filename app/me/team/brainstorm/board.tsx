@@ -30,7 +30,11 @@ const NO_ANSWER = {
 } as const;
 /** So a long Backlog doesn't push the rest of the page away. */
 const SHORT = 8;
-const points = (count: number) => (count === 0 ? "Free" : count === 1 ? "1 point" : `${count} points`);
+/** `shares`: the cards in someone else's lane that GitHub has them on too, so they aren't free. */
+const points = (count: number, shares: number) => {
+  const with_ = shares > 0 ? `on ${shares === 1 ? "1 card" : `${shares} cards`} with someone` : "";
+  return count === 0 ? (with_ ? `O${with_.slice(1)}` : "Free") : `${count === 1 ? "1 point" : `${count} points`}${with_ && `, and ${with_}`}`;
+};
 
 /** The board. Everyone's page asks now and then whether something changed, and what someone is typing never does. */
 export function Board({ first, canPublish }: { first: BoardPage; /** This site can put the whole board on GitHub. */ canPublish: boolean }) {
@@ -54,6 +58,15 @@ export function Board({ first, canPublish }: { first: BoardPage; /** This site c
   const [pressed, setPressed] = useState(false);
   const { cards, suggestions, weeks, members, left } = page;
   useAskBeforeLeaving(() => idea.trim() !== "", "Your idea isn't on the board yet. Leave anyway?");
+
+  /** Where the keyboard goes once the page shows what just changed. What had it is gone or somewhere else by then. */
+  const next = useRef<string | null>(null);
+  useEffect(() => {
+    const to = next.current !== null && !busy ? document.getElementById(next.current) : null;
+    if (!to) return;
+    next.current = null;
+    to.focus();
+  });
 
   const { teamId, sprint, stamp } = page;
   useEffect(() => {
@@ -109,9 +122,9 @@ export function Board({ first, canPublish }: { first: BoardPage; /** This site c
     if (why === null) setMine(true);
     return why;
   }
-  const say = async (what: Step) => {
+  const say = async (what: Step, done = "") => {
     const why = await step(what);
-    setSays(why ?? "");
+    setSays(why ?? done);
     return why === null;
   };
   async function ask(text: string, answers?: number): Promise<boolean> {
@@ -145,26 +158,34 @@ export function Board({ first, canPublish }: { first: BoardPage; /** This site c
     if (await say({ is: "add", title: title.trim(), done: rest.join("\n").trim() })) setIdea("");
   }
   const canAsk = left !== null && left > 0;
-  const accept = (one: SuggestionView, answer: string) => (one.kind === "question" && one.card === null ? ask(answer, one.id) : say({ is: "accept", suggestion: one.id, ...(answer && { answer }) }));
+  /** To the list of what's left, or to the board after the last one. */
+  const answered = async (worked: Promise<boolean>) => {
+    if (!(await worked)) return false;
+    next.current = `${id}-${suggestions.length > 1 ? "suggests" : "board"}`;
+    return true;
+  };
+  const accept = (one: SuggestionView, answer: string) => (one.kind === "question" && one.card === null ? ask(answer, one.id) : answered(say({ is: "accept", suggestion: one.id, ...(answer && { answer }) }, "It's on the board.")));
 
-  const put = async (place: Place) => {
+  const put = async (place: Place, name: string) => {
     const card = dragged ?? moving;
     setMoving(null);
     setDragged(null);
-    if (card) await say({ is: "move", card, place });
+    if (!card) return;
+    if (dragged === null) next.current = `${id}-move-${card}`;
+    await say({ is: "move", card, place }, `“${cards.find(({ key }) => key === card)?.title}” is now under ${name}.`);
   };
   const picked = cards.find(({ key }) => key === moving) ?? null;
   const held = cards.find(({ key }) => key === dragged) ?? picked;
   const draw = (some: Card[], label: string, className?: string) =>
     some.length > 0 && (
       <ul aria-label={label} className={cn("grid min-w-0 gap-2", className)}>
-        {some.map((card) => <CardOnBoard key={card.key} card={card} moving={moving === card.key} busy={busy} onMove={() => setMoving(moving === card.key ? null : card.key)} onOpen={() => { setMoving(null); setOpen(card.key); }} onDrag={(on) => { setMoving(null); setDragged(on ? card.key : null); }} />)}
+        {some.map((card) => <CardOnBoard key={card.key} id={`${id}-move-${card.key}`} card={card} moving={moving === card.key} busy={busy} onMove={() => setMoving(moving === card.key ? null : card.key)} onOpen={() => { setMoving(null); setOpen(card.key); }} onDrag={(on) => { setMoving(null); setDragged(on ? card.key : null); }} />)}
       </ul>
     );
   const spot = (place: Place, name: string, children: ReactNode, className?: string) => (
-    <Spot key={name} name={name} takes={held !== null && !samePlace(held.place, place) && (place !== null || held.unsorted)} asks={dragged === null} onPut={() => void put(place)} className={className}>{children}</Spot>
+    <Spot key={name} name={name} takes={held !== null && !samePlace(held.place, place) && (place !== null || held.unsorted)} asks={dragged === null} onPut={() => void put(place, name)} className={className}>{children}</Spot>
   );
-  const lanes = [...members.map(({ id: member, name, you }) => ({ member: member as string | null, name: you ? `${name} (you)` : name, load: points(page.points[member] ?? 0) })), { member: null, name: "Nobody yet", load: "" }];
+  const lanes = [...members.map(({ id: member, name, you }) => ({ member: member as string | null, name: you ? `${name} (you)` : name, load: points(page.points[member] ?? 0, cards.filter((card) => card.with.includes(name)).length) })), { member: null, name: "Nobody yet", load: "" }];
   const tray = cards.filter(({ place }) => place === null);
   const backlog = cards.filter(({ place }) => place === "backlog");
   const waiting = cards.filter(({ url, changes }) => url === null || changes.length > 0);
@@ -186,17 +207,11 @@ export function Board({ first, canPublish }: { first: BoardPage; /** This site c
         {trouble && <p role="alert" className="text-sm font-medium">This page isn&apos;t up to date. {trouble}</p>}
       </form>
 
-      {suggestions.length > 0 && (
-        <section aria-labelledby={`${id}-suggests`} className="grid min-w-0 gap-3">
-          <h2 id={`${id}-suggests`} className="font-heading text-xl font-semibold">What the AI suggests</h2>
-          <p className="text-sm text-muted-foreground">Nothing changes until someone accepts it.</p>
-          <Suggestions of={suggestions} titleOf={(key) => cards.find((card) => card.key === key)?.title ?? null} busy={busy || asking} onAccept={accept} onSkip={(one) => void say({ is: "skip", suggestion: one.id })} />
-        </section>
-      )}
+      <Suggestions id={`${id}-suggests`} of={suggestions} titleOf={(key) => cards.find((card) => card.key === key)?.title ?? null} busy={busy || asking} onAccept={accept} onSkip={(one) => void answered(say({ is: "skip", suggestion: one.id }, "Skipped."))} />
 
       <section aria-labelledby={`${id}-board`} className="grid min-w-0 gap-4">
         <div className="grid gap-1">
-          <h2 id={`${id}-board`} className="font-heading text-xl font-semibold">The board</h2>
+          <h2 id={`${id}-board`} tabIndex={-1} className="scroll-mt-20 font-heading text-xl font-semibold">The board</h2>
           <p className="text-sm text-muted-foreground">Drag a card, or press Move and then the place. A large one takes the whole sprint.{page.done > 0 && ` ${page.done === 1 ? "1 feature of this sprint is" : `${page.done} features of this sprint are`} done already.`}</p>
           {!page.hasIssues && <p className="text-sm text-muted-foreground">Your repo doesn&apos;t have CTP&apos;s GitHub app, so your issues aren&apos;t here.</p>}
         </div>
@@ -266,7 +281,7 @@ export function Board({ first, canPublish }: { first: BoardPage; /** This site c
         </AdvancementCard>
       )}
 
-      {open !== null && <CardForm key={open} card={cards.find(({ key }) => key === open) ?? null} among={[...cards.map(({ key, title, url }) => ({ key, title, url, team: null, here: true })), ...page.others]} onStep={step} onClose={() => setOpen(null)} />}
+      {open !== null && <CardForm key={open} card={cards.find(({ key }) => key === open) ?? null} among={[...cards.map(({ key, title, url }) => ({ key, title, url, team: null, here: true })), ...page.others]} onStep={step} onClose={() => { next.current = `${id}-move-${open}`; setOpen(null); }} />}
     </div>
   );
 }

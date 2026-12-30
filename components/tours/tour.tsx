@@ -51,7 +51,8 @@ export function Tour({ itemId, userId, first, excuse, looking = false, makeRunne
     const next = result.page;
     // Answers can come in another order than they were sent.
     setPage((now) => ({ ...next, done: [...new Set([...now.done, ...next.done])], turnedIn: next.turnedIn ?? now.turnedIn }));
-    if (next.turnedIn) router.refresh();
+    // Also so that coming back from a link in a stop shows what's done by now.
+    router.refresh();
   }
   async function askExcuse(reason: string | null): Promise<string | null> {
     const { wrong: said } = await post(`${api}/excuse`, { openedBy: userId, reason });
