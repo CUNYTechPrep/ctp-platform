@@ -62,7 +62,7 @@ export function WorkView({ frame, places, work: { place, sections, section, week
         <EmptyState title="No teams yet" body="They're here once this section has teams and classes." />
       ) : (
         teams.map((team) => (
-          <AdvancementCard key={team.id} id={`team-${team.id}`} title={team.name}>
+          <AdvancementCard key={team.id} id={`team-${team.id}`} title={team.name} wide>
             <div>
               {team.project && <p className="break-words text-muted-foreground">{team.project}</p>}
               <p className="font-medium">{planInWords(week, team)}</p>

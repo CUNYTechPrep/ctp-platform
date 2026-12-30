@@ -87,6 +87,17 @@ export const AllOnSomeoneElsesBackend: Story = {
   play: async ({ canvasElement }) => expect(within(canvasElement).getByText(/^An EPL partner owns the model backend these keys use\./)).toBeVisible(),
 };
 
+/** Two keys with one name: the one on someone else's backend says so itself. */
+export const TwoWithOneName: Story = {
+  tags: ["!design-system"],
+  render: () => <OwnKeysView own={{ ...own, keys: [] }} teams={[{ ...team, keys: [key("d", "Vercel", { kind: "MODELS", owner: "PARTNER" }), key("e", "Vercel", { kind: "MODELS" })] }]} />,
+  play: async ({ canvasElement }) => {
+    const [theirs, ours] = within(within(canvasElement).getByRole("list", { name: `Keys of ${team.team!.name}` })).getAllByRole("listitem");
+    await expect(within(theirs!).getByText("An EPL partner owns the model backend it uses.")).toBeVisible();
+    await expect(within(ours!).queryByText(/owns the model backend/)).toBeNull();
+  },
+};
+
 /** It asks first, and says what stops working. */
 export const TurningOneOff: Story = {
   tags: ["!design-system"],
