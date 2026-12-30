@@ -29,7 +29,7 @@ export function DecideRole({ userId, name, teamId, sprint, role, met, declined }
   async function save() {
     setBusy(true);
     try {
-      const response = await fetch("/api/admin/badges/roles", { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify({ userId, teamId, sprint, role, give, note: why }) });
+      const response = await fetch("/api/admin/badges/roles", { method: "POST", signal: AbortSignal.timeout(10_000), headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify({ userId, teamId, sprint, role, give, note: why }) });
       if (response.ok) toast.success(give ? `${name} has the ${badge} badge now` : `Sprint ${sprint} doesn't give ${name} the ${badge} badge`);
       else {
         const body = (await response.json().catch(() => null)) as { message?: string } | null;
