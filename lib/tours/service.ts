@@ -61,7 +61,8 @@ async function teamTour(db: Tx, { place, userId }: Who, looking: boolean, now: D
   const sprint = sprints.find(({ is }) => is !== "over") ?? sprints.at(-1);
   const brainstorm = looking || (plans && (await canBrainstorm(db as unknown as Db, { userId, roles: ["FELLOW"] }, now)));
   const has = { people: true, plan: sprint !== undefined, standup: plans, brainstorm, recap: true };
-  const from = Math.max(1, count - 2);
+  // So the right one isn't always in the same place.
+  const from = Math.max(1, count - (count % 3));
   return {
     page: {
       tour: "TEAM",

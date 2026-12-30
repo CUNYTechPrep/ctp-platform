@@ -76,7 +76,7 @@ export default async function HomeworkProblemPage({ params, searchParams }: { pa
       <StarterCode itemId={problem.itemId} slug={problem.slug} starterRepo={problem.starterRepo} startsFrom={problem.startsFrom} inSection={inSection} />
       <DataAndPackages itemId={problem.itemId} inSection={inSection} files={problem.dataFiles} packages={problem.packages} hasCode={code !== null} />
       {problem.appMap && <AppMap map={problem.appMap} />}
-      {solution && (solution.solution || !problem.questions) && <SolutionBox {...solution} />}
+      {solution && !tour && (solution.solution || !problem.questions) && <SolutionBox {...solution} />}
     </div>
   );
   const drawn = ownType(problem.diagrams);
