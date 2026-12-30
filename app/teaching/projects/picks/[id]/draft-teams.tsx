@@ -21,12 +21,12 @@ const list = (names: string[]) => new Intl.ListFormat("en", { type: "conjunction
 const upper = (words: string) => words.charAt(0).toUpperCase() + words.slice(1);
 const sizeInWords = ({ sizes: { min, max }, key }: DraftOption) => (key === PREP.key && max === MOST_PEOPLE ? "any number of people" : min === max ? people(min) : `${min} to ${max} people`);
 
-/** Null when it's saved. */
-async function post(url: string, body: object): Promise<string | null> {
+/** `wrong` is null when it's saved. Without an answer, or signed out, there's nothing newer to show, and asking for it would replace the page and the draft on it. */
+async function post(url: string, body: object): Promise<{ wrong: string | null; newer: boolean }> {
   const response = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }).catch(() => null);
-  if (response?.ok) return null;
+  if (response?.ok) return { wrong: null, newer: true };
   const answer = (await response?.json().catch(() => null)) as { message?: string } | null | undefined;
-  return response ? (answer?.message ?? "That wasn't saved. Try again in a moment.") : "The platform can't be reached right now. Reload the page before you go on.";
+  return { wrong: response ? (answer?.message ?? "That wasn't saved. Try again in a moment.") : "The platform can't be reached right now. The draft is still here, so try again in a moment.", newer: response?.status === 404 || response?.status === 409 };
 }
 
 /** Who can be drafted: whoever ranked something or has their own project, and isn't on a team yet. */
@@ -38,6 +38,7 @@ function teamThere(option: DraftOption, teams: PicksPage["teams"]): string {
   return teams.find((team) => team.noProject === prep && (prep || team.name.toLowerCase() === option.title.slice(0, 60).trim().toLowerCase()))?.id ?? "";
 }
 
+const moveId = (userId: string) => `move-${userId}`;
 type Shown = { places: Map<string, Picked | null>; inTheWay: InTheWay | null };
 
 /** Works out teams from the rankings. Nothing leaves this page before they press Save. */
@@ -52,6 +53,8 @@ export function DraftTeams({ page }: { page: PicksPage }) {
   const [onto, setOnto] = useState<ReadonlyMap<Picked, string>>(new Map());
   const [problem, setProblem] = useState<string | null>(null);
   const [said, setSaid] = useState<string | null>(null);
+  /** Who went where. They can see it. */
+  const [moved, setMoved] = useState<string | null>(null);
   const result = useRef<HTMLHeadingElement>(null);
   useAskBeforeLeaving(() => draft !== null, "This draft isn't saved. Leave anyway?");
 
@@ -83,6 +86,9 @@ export function DraftTeams({ page }: { page: PicksPage }) {
   function move(userId: string, key: Picked) {
     setDraft((before) => before && { places: new Map(before.places).set(userId, key), inTheWay: before.inTheWay });
     keep(userId, key);
+    setMoved(`${everyone.find((person) => person.userId === userId)?.name} moved to ${titleOf(key)}.`);
+    // They're in another card now, so the button that had the focus is gone.
+    window.setTimeout(() => document.getElementById(moveId(userId))?.focus());
   }
   async function save(): Promise<boolean> {
     if (!draft) return true;
@@ -91,7 +97,7 @@ export function DraftTeams({ page }: { page: PicksPage }) {
       return ids.length > 0 ? [{ key: option.key, teamId: teamOf(option) || null, people: ids }] : [];
     });
     const count = groups.reduce((sum, group) => sum + group.people.length, 0);
-    const wrong = await post("/api/admin/teams/draft", { sectionId: section.id, groups });
+    const { wrong, newer } = await post("/api/admin/teams/draft", { sectionId: section.id, groups });
     setProblem(wrong);
     if (!wrong) {
       setDraft(null);
@@ -99,7 +105,7 @@ export function DraftTeams({ page }: { page: PicksPage }) {
       setOnto(new Map());
       setSaid(`Saved. ${upper(people(count))} ${count === 1 ? "has" : "have"} a team now, and can see it.`);
     }
-    router.refresh();
+    if (newer) router.refresh();
     return true;
   }
 
@@ -138,6 +144,9 @@ export function DraftTeams({ page }: { page: PicksPage }) {
       {drafted.length === 0 && <p className="text-sm text-muted-foreground">There&apos;s nobody to draft right now.</p>}
       <p role="status" className={said ? "font-medium" : "sr-only"}>
         {said}
+      </p>
+      <p role="status" className="sr-only">
+        {moved}
       </p>
       {none && (
         <div className="grid gap-2">
@@ -288,7 +297,7 @@ function Group({ option, members, there, teamId, page, kept, rankOf, onTeam, onM
                   </span>
                 )}
                 <Select value="" onValueChange={(key) => onMove(person.userId, key as Picked)}>
-                  <SelectTrigger className="w-36" aria-label={`Move ${person.name} to`}>
+                  <SelectTrigger id={moveId(person.userId)} className="w-36" aria-label={`Move ${person.name} to`}>
                     <SelectValue placeholder="Move to" />
                   </SelectTrigger>
                   <SelectContent>
@@ -330,10 +339,10 @@ function SizesForm({ sectionId, options }: { sectionId: string; options: DraftOp
     setErrors(wrong);
     if (Object.keys(wrong).length > 0) return;
     setBusy(true);
-    const answer = await post("/api/admin/teams/sizes", { sectionId, sizes: checked.map(({ key, parsed }) => ({ key, sizes: parsed.data! })) });
+    const { wrong: answer, newer } = await post("/api/admin/teams/sizes", { sectionId, sizes: checked.map(({ key, parsed }) => ({ key, sizes: parsed.data! })) });
     setBusy(false);
     setSaid({ ok: !answer, text: answer ?? "The sizes are saved. The next draft goes by them." });
-    router.refresh();
+    if (newer) router.refresh();
   }
   return (
     <details className="rounded-lg border border-border bg-card px-4 py-3">
