@@ -48,6 +48,14 @@ export const ByMilestone: Story = {
   },
 };
 
+/** Everything we know of in Week 3 is done, and GitHub has more in it, so it isn't folded as finished. */
+export const MoreThanWeCanSee: Story = {
+  args: { teams: [{ ...owls, plan: planOf({ ...repo, plans: new Map([...plans, [3, { ...plans.get(3)!, unseen: true }]]) }, classes, NOW) }] },
+  play: async ({ canvasElement }) => {
+    await expect(within(within(canvasElement).getByRole("region", { name: "Week 3" })).getByText(/^GitHub has more in this milestone/)).toBeVisible();
+  },
+};
+
 export const ByWeek: Story = {
   args: { tab: "weeks" },
   play: async ({ canvasElement }) => {
