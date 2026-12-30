@@ -71,6 +71,12 @@ describe("judgePage", () => {
     const broken = obs({ navigations: [{ status: 307, url: "u", location: "/sign-in" }], finalStatus: 500 });
     expect(judgePage({ expect: redirect("/sign-in"), scheme: "light", obs: broken }).reasons[0]).toMatch(/answered HTTP 500/);
   });
+  it("checks that a redirect target refuses, when it should", () => {
+    const refused = obs({ navigations: [{ status: 307, url: "u", location: "/fellows" }], finalStatus: 403 });
+    expect(judgePage({ expect: redirect("/fellows", 403), scheme: "light", obs: refused }).ok).toBe(true);
+    expect(judgePage({ expect: redirect("/fellows"), scheme: "light", obs: refused }).ok).toBe(false);
+    expect(judgePage({ expect: redirect("/fellows", 403), scheme: "light", obs: { ...refused, finalStatus: 200 } }).reasons).toEqual(["expected HTTP 403 from redirect target /fellows, got 200"]);
+  });
   it("fails on every kind of page error the gate names", () => {
     const r = judgePage({
       expect: page(),
