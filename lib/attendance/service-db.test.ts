@@ -153,8 +153,11 @@ it("doesn't end an excuse of later classes from an older one", async () => {
   await pick(4, null);
   const sheet = (await loadClass(db, await viewer("Ta"), classes["friday 3"]!, now))!;
   expect(sheet.people.find(({ userId }) => userId === ids.Ana)).toMatchObject({ cameraFree: false, cameraFrom: 4, cameraUntil: null });
+  // It goes on after the picked week, so how often their camera was on goes away in those classes too.
+  await db.attendanceMark.create({ data: { classSessionId: classes["friday 5"]!, userId: ids.Ana!, state: "HERE", cameraShare: 85 } });
   await pick(3, 3);
   expect(await free()).toEqual({ fromWeek: 3, untilWeek: null });
+  expect((await markOf("Ana", 5)).cameraShare).toBeNull();
   // In a class it's for already, the pick says when it ends.
   await pick(4, 4);
   expect(await free()).toEqual({ fromWeek: 3, untilWeek: 4 });
