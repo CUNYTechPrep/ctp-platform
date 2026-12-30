@@ -204,6 +204,13 @@ it("isn't for anyone who isn't on the team, or who left", async () => {
   expect(await save("Bo", "plan", "Search")).toEqual({ ok: true });
 });
 
+it("isn't there for a team without a project", async () => {
+  await db.team.update({ where: { id: teamId }, data: { noProject: true, project: "", projectUrl: null, repoUrl: null } });
+  expect(await page("Ana")).toBeUndefined();
+  expect(await loadSprintToRead(db, PLACE, STAFF, teamId, { sprint: 1, week: null }, PLANNING)).toBeNull();
+  expect(await closeSprint(db, { actorId: ids.Ana!, teamId, sprint: 1, standIn: false }, at(20))).toMatchObject({ ok: false, status: 404 });
+});
+
 it("changes nothing about roles, badges or levels", async () => {
   const count = () => Promise.all([db.teamBadge.count({ where: { teamId } }), db.teamRole.findMany({ where: { teamId } }), db.badge.findMany({ where: { userId: { in: Object.values(ids) } } })]);
   const [before, roles] = [await count(), await loadTeamRoles(db, ids.Ana!, at(22))];

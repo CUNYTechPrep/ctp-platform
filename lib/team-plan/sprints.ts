@@ -68,7 +68,7 @@ export type Asked = { sprint: number | null; week: number | null };
 
 const BY = { select: { name: true } } as const;
 const ROW = { sprint: true, goal: true, away: true, waitsOn: true, plannedAt: true, plannedBy: BY, startedAt: true, wentWell: true, change: true, tryNext: true, retroAt: true, retroBy: BY, closedAt: true, closedBy: BY, featuresAll: true, featuresDone: true, featuresLeft: true } as const;
-const TEAM = { id: true, name: true, project: true, plansHere: true, northStar: true, northStarAt: true, track: true, semesterId: true, sectionId: true, cohortId: true, repoUrl: true, repoLabels: true, semester: { select: { startsOn: true, ...SEMESTER_NAME } } } as const;
+const TEAM = { id: true, name: true, project: true, plansHere: true, noProject: true, northStar: true, northStarAt: true, track: true, semesterId: true, sectionId: true, cohortId: true, repoUrl: true, repoLabels: true, semester: { select: { startsOn: true, ...SEMESTER_NAME } } } as const;
 const teamsFor = (db: Db, where: object) => db.team.findMany({ where, orderBy: { name: "asc" }, select: { ...TEAM, partners: { select: { userId: true }, take: 1 }, sprints: { select: ROW }, roles: { select: { sprint: true, role: true, userId: true, user: { select: { name: true } } } } } });
 type Team = Awaited<ReturnType<typeof teamsFor>>[number];
 
@@ -142,7 +142,7 @@ async function toPage(db: Db, team: Team, asked: Asked, userId: string | null, n
   };
 }
 
-/** A sprint of every team someone is on now. */
+/** A sprint of every team with a project that someone is on now. */
 export async function loadOwnSprints(db: Db, userId: string, asked: Asked, now: Date): Promise<OwnSprint[]> {
   const pages = await Promise.all((await teamsFor(db, plansOnTeam(userId, now))).map((team) => toPage(db, team, asked, userId, now)));
   const standups = new Map<number, TeamStandup[]>();
@@ -152,10 +152,10 @@ export async function loadOwnSprints(db: Db, userId: string, asked: Asked, now: 
 }
 
 export type SprintToRead = TeamSprintPage & { /** They're staff of its track, so they can open a closed one again. */ reopens: boolean };
-/** One team's, for someone who may see who's doing what in these places (workPlaces). Null for any other team. */
+/** One team's, for someone who may see who's doing what in these places (workPlaces). Null for any other team, and for one without a project. */
 export async function loadSprintToRead(db: Db, places: readonly Place[], who: Who, teamId: string, asked: Asked, now: Date): Promise<SprintToRead | null> {
   if (places.length === 0) return null;
-  const [team] = await teamsFor(db, { id: teamId, plansHere: true, OR: places.map(({ semesterId, track }) => ({ semesterId, track })) });
+  const [team] = await teamsFor(db, { id: teamId, plansHere: true, noProject: false, OR: places.map(({ semesterId, track }) => ({ semesterId, track })) });
   if (!team) return null;
   const { people: _pick, roles, ...page } = await toPage(db, team, asked, null, now);
   return { ...page, roles: roles.map((role) => ({ ...role, holder: role.holder && { ...role.holder, member: role.holder.member && "on the team" } })), reopens: can(who, fellowsOf(team.track)) };
@@ -246,7 +246,7 @@ export function closeSprint(db: Db, asked: ByTeam, now = new Date()): Promise<Sp
 /** Opens a finished sprint again. Only for the staff of the team's track. */
 export async function reopenSprint(db: Db, { actorId, who, teamId, sprint }: { actorId: string; who: Who; teamId: string; sprint: number }): Promise<SprintResult> {
   const team = await db.team.findUnique({ where: { id: teamId }, select: TEAM });
-  if (!team?.plansHere) return no(404, "That team isn't there anymore, or it doesn't plan on the platform.");
+  if (!team?.plansHere || team.noProject) return no(404, "That team isn't there anymore, or it doesn't plan on the platform.");
   if (!can(who, fellowsOf(team.track))) return no(403, OTHER_TEAM);
   return db.$transaction(async (tx: Tx): Promise<SprintResult> => {
     const { count } = await tx.teamSprint.updateMany({ where: { teamId, sprint, closedAt: { not: null } }, data: { closedById: null, closedAt: null, featuresAll: null, featuresDone: null, featuresLeft: [] } });

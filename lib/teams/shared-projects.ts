@@ -54,10 +54,12 @@ export async function saveSharedProject(db: Db, { actorId, id, cohortId, term, n
     const semesterId = semester.id;
     const before = id === null ? null : await tx.sharedProject.findUnique({ where: { id }, select: { semesterId: true, name: true, about: true, teams: TEAMS } });
     if (id !== null && before?.semesterId !== semesterId) return no(404, "There's no such shared project.");
-    const teams = await tx.team.findMany({ ...TEAMS, where: { id: { in: teamIds }, semesterId }, select: { ...TEAMS.select, sharedId: true, shared: { select: { name: true } } } });
+    const teams = await tx.team.findMany({ ...TEAMS, where: { id: { in: teamIds }, semesterId }, select: { ...TEAMS.select, noProject: true, sharedId: true, shared: { select: { name: true } } } });
     if (teams.length !== teamIds.length) return no(409, "One of those teams isn't in this semester. The page shows the latest now, so look again.");
     const tracks = [...new Set([...(before?.teams ?? []), ...teams].map(({ track }) => track))];
     if (tracks.length === 0 ? !staffOfAny(manager) : !mayChange(manager, tracks)) return no(403, BOTH_TRACKS);
+    const without = teams.find(({ noProject }) => noProject);
+    if (without) return no(409, `${without.name} has no project, so it can't share one.`);
     const taken = teams.find(({ sharedId }) => sharedId !== null && sharedId !== id);
     if (taken) return no(409, `${taken.name} is in ${taken.shared!.name} already. A team can be in one shared project.`);
     if (!works(teams)) return no(409, OTHER_PARTNERS);

@@ -6,6 +6,7 @@ import { Answer } from "@/components/homework/answer";
 import { AppMap } from "@/components/homework/app-map";
 import { InlineCode } from "@/components/homework/inline-code";
 import { DataAndPackages } from "@/components/homework/data-and-packages";
+import { StarterCode } from "@/components/homework/starter-code";
 import { ProblemText } from "@/components/homework/problem-text";
 import { PublishButton } from "@/components/homework/publish-button";
 import { QuizControl } from "@/components/homework/quiz-control";
@@ -34,19 +35,20 @@ export default async function AdminHomeworkPreviewPage({ params }: { params: Pro
       <PageHeader
         back={{ href: "/admin/homework", text: "Publish homework" }}
         title={version.title}
-        description={`Week ${version.week}, version ${version.number}. In the sheet: ${version.sheetHeading}.${version.interviewPrep ? " Only fellows on interview prep get it." : ""}${version.opensAfter ? ` Each fellow gets it once they turn in “${version.opensAfter}”.` : ""}`}
+        description={`Week ${version.week}, version ${version.number}. In the sheet: ${version.sheetHeading}.${version.interviewPrep ? " It's only required on a team without a project, and optional for everyone else who gets it." : ""}${version.opensAfter ? ` Each fellow gets it once they turn in “${version.opensAfter}”.` : ""}`}
         actions={quiz ? undefined : version.published || version.replaced ? <Badge variant="outline">{version.published ? "Out" : "A newer version is out"}</Badge> : <PublishButton versionId={version.versionId} title={version.title} sections={version.sections.filter(({ out }) => !out)} />}
       />
       {quiz && <QuizControl itemId={quiz.itemId} versionId={version.versionId} title={version.title} sections={quiz.sections} canOpen={!version.replaced} />}
       <div className="grid gap-8 lg:grid-cols-[2fr_3fr]">
         <div className="grid min-w-0 content-start gap-6">
           <ProblemText>{version.prompt}</ProblemText>
+          <StarterCode itemId={version.itemId} versionId={version.versionId} slug={version.slug} starterRepo={version.starterRepo} startsFrom={version.startsFrom} />
           <DataAndPackages itemId={version.itemId} versionId={version.versionId} files={version.dataFiles} packages={version.packages} hasCode={code !== null} />
           {version.appMap && <AppMap map={version.appMap} />}
           {solution && (solution.solution || !version.questions) && <SolutionBox {...solution} />}
         </div>
         <div className="grid min-w-0 content-start gap-8">
-          {version.kind !== "TICK" && (
+          {version.kind !== "TICK" && version.kind !== "PITCH" && (
             <Answer
               key={version.versionId}
               title={version.title}

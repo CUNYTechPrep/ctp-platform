@@ -13,7 +13,7 @@
     { "name": "module: showcase", "color": "0e8a16", "description": "Project pages and public profiles" },
     { "name": "module: recruiters", "color": "0e8a16", "description": "Logged-out recruiter pages" },
     { "name": "module: partners", "color": "0e8a16", "description": "EPL partner view" },
-    { "name": "module: github", "color": "0e8a16", "description": "GitHub App, summaries and recaps" },
+    { "name": "module: github", "color": "0e8a16", "description": "GitHub App and the activity it stores" },
     { "name": "module: events", "color": "0e8a16", "description": "Event check-in and attendance" },
     { "name": "module: notifications", "color": "0e8a16", "description": "Email, Slack and reminders" },
     { "name": "module: matching", "color": "0e8a16", "description": "Mentor matching and team tracking" },
@@ -26,7 +26,7 @@
     { "name": "priority: low", "color": "f9d0c4", "description": "When there is time" },
 
     { "name": "status: blocked", "color": "000000", "description": "Waiting on another team or a decision" },
-    { "name": "status: needs stakeholder", "color": "d4c5f9", "description": "Waiting on the staff stakeholder" },
+    { "name": "status: needs stakeholder", "color": "d4c5f9", "description": "Waiting on an answer from the platform owner" },
 
     { "name": "schema change", "color": "ff7619", "description": "Touches prisma/: follow docs/migrations.md" },
     { "name": "shared code", "color": "ff7619", "description": "Changes a file with an owner in CODEOWNERS. The Protected code check sets it" },

@@ -6,6 +6,7 @@ import { NameNotice } from "@/components/ctp/name-notice";
 import { SampleNotice } from "@/components/ctp/sample-notice";
 import { SiteFooter } from "@/components/ctp/site-footer";
 import { SiteHeader } from "@/components/ctp/site-header";
+import { SwitchStatus } from "@/components/ctp/switch-link";
 import { UserMenu } from "@/components/ctp/user-menu";
 import { ThemeProvider } from "@/components/ctp/theme-provider";
 import { Toaster } from "@/components/ui/sonner";
@@ -41,22 +42,28 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
     <html lang="en" suppressHydrationWarning>
       <body>
         <ThemeProvider>
-          <div className="flex min-h-screen flex-col">
+          {/* A page to show in class has data-plain-screen: then there's no menu, no name of whoever is signed in, and the whole width. */}
+          <div className="group/screen flex min-h-screen flex-col">
             <a
               href="#main"
               className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-background focus:px-3 focus:py-2 focus:shadow-lg"
             >
               Skip to content
             </a>
-            <SiteHeader userMenu={userMenu} inProgram={inProgram} showDevHelp={showDevHelp} isMember={session !== null} hasDirectory={session !== null && !session.user.dropped} />
+            <div className="contents group-has-data-plain-screen/screen:hidden">
+              <SiteHeader userMenu={userMenu} inProgram={inProgram} showDevHelp={showDevHelp} isMember={session !== null} hasDirectory={session !== null && !session.user.dropped} />
+            </div>
             {isSample(await readRuntimeEnv()) && <SampleNotice name={session?.user.name ?? null} />}
-            {session && !session.user.name.trim() && <NameNotice />}
-            <main id="main" className="container mx-auto flex-1 px-4 py-8 sm:px-6 lg:px-8">
+            <div className="contents group-has-data-plain-screen/screen:hidden">{session && !session.user.name.trim() && <NameNotice />}</div>
+            <main id="main" className="container mx-auto flex-1 px-4 py-8 group-has-data-plain-screen/screen:max-w-none sm:px-6 lg:px-8">
               {children}
             </main>
-            <SiteFooter showDevHelp={showDevHelp} />
+            <SwitchStatus />
+            <div className="contents group-has-data-plain-screen/screen:hidden">
+              <SiteFooter showDevHelp={showDevHelp} />
+            </div>
           </div>
-          {session?.renews && <KeepSignedIn />}
+          {session && session.renews !== null && <KeepSignedIn renews={session.renews} />}
           <Toaster />
         </ThemeProvider>
       </body>

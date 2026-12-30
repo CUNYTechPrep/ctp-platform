@@ -42,8 +42,8 @@ export function StillOpen({ weeks }: { weeks: HomeworkWeek[] }) {
   );
 }
 
-/** Nothing in it is left to do here: it's in, excused, over, or up in "Still open". */
-const isDone = ({ items, waiting }: HomeworkWeek) => items.length > 0 && waiting.length === 0 && items.every((item) => isSettled(item.progress) || missedQuiz(item) || item.progress === "past-due");
+/** Nothing in it is left to do here: it's in, optional, excused, over, or up in "Still open". */
+const isDone = ({ items, waiting }: HomeworkWeek) => items.length > 0 && waiting.every(({ optional }) => optional) && items.every((item) => item.optional || isSettled(item.progress) || missedQuiz(item) || item.progress === "past-due");
 
 /** A fellow's weeks, the current one first. A week with nothing left to do is one line that opens. */
 export function OwnWeeks({ weeks }: { weeks: HomeworkWeek[] }) {

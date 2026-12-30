@@ -76,7 +76,7 @@ export async function loadNotesPage(db: Db, reader: Reader, asked: { section: st
   const teams = await db.team.findMany({
     where: { AND: [{ semesterId, track, OR: [{ sectionId }, { sectionId: null }] }, notTheirs(reader)] },
     orderBy: { name: "asc" },
-    select: { id: true, name: true, project: true, plansHere: true, notes: { where: { week: { lte: week ?? 0 } }, orderBy: NEWEST, select: NOTE }, members: { where: { leftAt: null, user: { AND: [{ status: "ACTIVE" }, notDroppedFrom(cohortId)] } }, orderBy: { user: { name: "asc" } }, select: { userId: true, user: { select: { name: true } } } } },
+    select: { id: true, name: true, project: true, plansHere: true, noProject: true, notes: { where: { week: { lte: week ?? 0 } }, orderBy: NEWEST, select: NOTE }, members: { where: { leftAt: null, user: { AND: [{ status: "ACTIVE" }, notDroppedFrom(cohortId)] } }, orderBy: { user: { name: "asc" } }, select: { userId: true, user: { select: { name: true } } } } },
   });
   const seesWhoWasThere = canReviewSection(reader.viewer, section) || looksAfterFellows(reader, track);
   const [work, outcomes] = await Promise.all([
@@ -88,7 +88,7 @@ export async function loadNotesPage(db: Db, reader: Reader, asked: { section: st
     section,
     weeks,
     week,
-    teams: teams.map(({ id, name, project, plansHere, notes: rows, members }) => {
+    teams: teams.map(({ id, name, project, plansHere, noProject, notes: rows, members }) => {
       const notes = rows.map((row) => toNote(reader, row));
       const known = work?.teams.find((one) => one.id === id);
       const people = members.map(({ userId, user }) => ({ userId, name: user.name.trim() || NO_NAME }));
@@ -97,7 +97,7 @@ export async function loadNotesPage(db: Db, reader: Reader, asked: { section: st
         id,
         name,
         project,
-        plansHere: plansHere && TEAM_BADGES[track] !== undefined,
+        plansHere: plansHere && !noProject && TEAM_BADGES[track] !== undefined,
         people: people.map((one) => one.name),
         notes: notes.filter((note) => note.week === week),
         before: notes.filter((note) => note.week !== week),

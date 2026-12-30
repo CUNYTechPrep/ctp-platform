@@ -84,7 +84,7 @@ const inDirectory = async (name: string) => (await listDirectory(db, { userId: i
 /** What the request of someone signed in gets, with their row as Better Auth hands it over. */
 const session = async (name: string) => {
   const user = await db.user.findUniqueOrThrow({ where: { id: ids[name]! } });
-  const auth = { api: { getSession: async () => ({ session: { id: "made-up", createdAt: new Date(), expiresAt: new Date() }, user }) }, options: { session: {} } } as unknown as AuthInstance;
+  const auth = { api: { getSession: async () => ({ session: { id: "made-up", needsCode: false, createdAt: new Date(), expiresAt: new Date() }, user }) }, options: { session: {} } } as unknown as AuthInstance;
   return (await loadSession(auth, db, new Headers({ cookie: "better-auth.session_token=made-up" })))!;
 };
 const PICTURE = newAvatarKey("image/png", randomUUID());
