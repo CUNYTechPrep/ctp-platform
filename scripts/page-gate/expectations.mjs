@@ -314,7 +314,7 @@ export const PAGES = {
   "/teaching/attendance/made-up": { variants: [{ name: "a made-up class", path: "/teaching/attendance/made-up", matrix: ALL_COMBOS, expect: REVIEWERS_ONLY }] },
   // These moved to the pages of the teams, which decide who may open them.
   "/teaching/team-notes": { variants: [{ name: "team notes, where they were", path: "/teaching/team-notes?week=1", expect: { ...everyone(redirect("/me/teams/work")), "signed-out": redirect("/sign-in") } }] },
-  "/teaching/team-notes/[team]": { variants: [{ name: "a team's notes, where they were", path: "/teaching/team-notes/seed-night-owls", expect: { ...everyone(redirect("/me/teams/work/seed-night-owls")), "signed-out": redirect("/sign-in") } }] },
+  "/teaching/team-notes/[team]": { variants: [{ name: "a team's notes, where they were", path: "/teaching/team-notes/seed-night-owls", expect: { ...REVIEWERS_ONLY, staff: redirect("/me/teams/work/seed-night-owls") } }] },
   "/teaching/projects": {
     variants: [
       { name: "a voting list with votes", path: "/teaching/projects", matrix: ALL_COMBOS, expect: REVIEWERS_ONLY },
@@ -408,7 +408,7 @@ export const PAGES = {
       { name: "a system design exercise", path: "/homework/week/2/photo-wall", matrix: ["desktop-light", "mobile-dark"], expect: SECTION_ONLY },
       { name: "a quiz", path: "/homework/week/2/park-quiz", matrix: ["desktop-light", "mobile-dark"], expect: SECTION_ONLY },
       { name: "a set of questions", path: "/homework/week/2/snack-bar-questions", matrix: ALL_COMBOS, expect: SECTION_ONLY },
-      { name: "project pitches and votes", path: "/homework/week/1/project-pitches", matrix: ALL_COMBOS, expect: SECTION_ONLY },
+      { name: "project pitches and ranking", path: "/homework/week/1/project-pitches", matrix: ALL_COMBOS, expect: SECTION_ONLY },
       { name: "a design exercise", path: "/homework/week/2/vet-office", matrix: ["desktop-dark", "mobile-light"], expect: SECTION_ONLY },
     ],
   },
@@ -698,6 +698,18 @@ export const APIS = [
     route: "/api/admin/teams/members",
     method: "POST",
     path: "/api/admin/teams/members",
+    expect: { "signed-out": status(401), fellow: status(403), partner: status(403), staff: status(422) },
+  },
+  {
+    route: "/api/admin/teams/draft",
+    method: "POST",
+    path: "/api/admin/teams/draft",
+    expect: { "signed-out": status(401), fellow: status(403), partner: status(403), staff: status(422) },
+  },
+  {
+    route: "/api/admin/teams/sizes",
+    method: "POST",
+    path: "/api/admin/teams/sizes",
     expect: { "signed-out": status(401), fellow: status(403), partner: status(403), staff: status(422) },
   },
   {

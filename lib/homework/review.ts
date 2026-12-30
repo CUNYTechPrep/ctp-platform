@@ -9,7 +9,7 @@ import { feedbackOn } from "../badges/feedback";
 import { usesLadder } from "../badges/ladder";
 import { notDroppedFrom, stillHere } from "../cohorts/dropped";
 import type { RunnerLanguage } from "../runner/protocol";
-import type { PitchInput } from "../pitches/rules";
+import type { PitchWords } from "../pitches/rules";
 import { canAnswerFor, canPublish, canReadSection, canReadSubmission, type HomeworkViewer, type ReviewSection } from "./access";
 import type { DesignAnswer } from "./design-answers";
 import type { Diagram } from "./diagram";
@@ -147,7 +147,7 @@ export type ReviewedWork = {
   /** Whether it's from the cohort the other pages show this reader. */
   current: boolean;
   /** What they pitched, for a PITCH item. What they voted for never comes along: that's for whoever makes the teams (lib/pitches/picks.ts). */
-  pitch: PitchInput | null;
+  pitch: PitchWords | null;
   /** Where an instructor reads the section's votes. */
   picksHref: string | null;
   /** Whether this one is answered with drawings. */
