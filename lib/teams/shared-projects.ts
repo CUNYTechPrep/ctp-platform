@@ -1,4 +1,4 @@
-// Reads and changes the projects that several teams build together (docs/teams.md). The staff of the track change them, and
+// Reads and changes which teams are connected: for one project they build together, or to review each other's (docs/teams.md). The staff of the track change them, and
 // for teams of two tracks that takes someone who is staff of both. Every change has its audit entry in the same transaction.
 // Server only. The routes check that it's staff, and each change here looks again.
 
@@ -53,7 +53,7 @@ export async function saveSharedProject(db: Db, { actorId, id, cohortId, term, t
     if (!semester) return no(404, "There's no such cohort.");
     const semesterId = semester.id;
     const before = id === null ? null : await tx.sharedProject.findUnique({ where: { id }, select: { semesterId: true, name: true, about: true, teams: TEAMS } });
-    if (id !== null && before?.semesterId !== semesterId) return no(404, "There's no such shared project.");
+    if (id !== null && before?.semesterId !== semesterId) return no(404, "Those teams aren't connected anymore. The page shows the latest now.");
     const { name, about } = stop && before ? before : typed;
     const teams = await tx.team.findMany({ ...TEAMS, where: { id: { in: teamIds }, semesterId }, select: { ...TEAMS.select, noProject: true, sharedId: true, shared: { select: { name: true } } } });
     if (teams.length !== teamIds.length) return no(409, "One of those teams isn't in this semester. The page shows the latest now, so look again.");
@@ -62,11 +62,11 @@ export async function saveSharedProject(db: Db, { actorId, id, cohortId, term, t
     const ids = (all: readonly string[]) => [...all].sort().join(" ");
     if (before && was && ids(was) !== ids(before.teams.map((team) => team.id))) return no(409, "Someone changed its teams since you opened this. Close this window and open it again to see them.");
     const without = teams.find(({ noProject }) => noProject);
-    if (without) return no(409, `${without.name} has no project, so it can't share one.`);
+    if (without) return no(409, `${without.name} has no project, so it can't be connected with others.`);
     const taken = teams.find(({ sharedId }) => sharedId !== null && sharedId !== id);
-    if (taken) return no(409, `${taken.name} is in ${taken.shared!.name} already. A team can be in one shared project.`);
+    if (taken) return no(409, `${taken.name} is in ${taken.shared!.name} already. A team can only be connected in one place.`);
     if (!works(teams)) return no(409, OTHER_PARTNERS);
-    if (await tx.sharedProject.findFirst({ where: { semesterId, name: { equals: name, mode: "insensitive" }, ...(id === null ? {} : { id: { not: id } }) }, select: { id: true } })) return no(409, "This semester has a shared project with that name already.");
+    if (await tx.sharedProject.findFirst({ where: { semesterId, name: { equals: name, mode: "insensitive" }, ...(id === null ? {} : { id: { not: id } }) }, select: { id: true } })) return no(409, "This semester has connected teams with that name already.");
     const { id: sharedId } = id === null ? await tx.sharedProject.create({ data: { cohortId, semesterId, name, about }, select: { id: true } }) : await tx.sharedProject.update({ where: { id }, data: { name, about }, select: { id: true } });
     await tx.team.updateMany({ where: { sharedId, id: { notIn: teamIds } }, data: { sharedId: null } });
     await tx.team.updateMany({ where: { id: { in: teamIds } }, data: { sharedId } });

@@ -10,7 +10,7 @@ export const metadata: Metadata = { title: "Timeline | Your dashboard | CTP Engi
 
 export const dynamic = "force-dynamic";
 
-/** The teams of a shared project, for the people on one of them. */
+/** The teams that are connected with theirs, for the people on one of them. */
 export default async function SharedTimelinePage({ searchParams }: { searchParams: Promise<{ show?: string | string[] }> }) {
   const { show } = await searchParams;
   const { data, frame } = await openPage("/me/team", (db, { userId, now }) => loadSharedTimelines(db, userId, now));

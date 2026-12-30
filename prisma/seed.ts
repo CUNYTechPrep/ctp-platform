@@ -463,6 +463,7 @@ async function seedTeams(cohortId: string, /** Follows the second team. */ partn
   await seedTeamRoles(cohortId);
   await seedGitHub();
   await seedOtherRepos();
+  await seedPullsToReview();
   await seedBrainstorm();
   await seedTeamNotes(cohortId);
   return teams.length;
@@ -502,7 +503,7 @@ async function seedTeamNotes(cohortId: string): Promise<void> {
   });
 }
 
-/** Two projects that two teams each build together: one in a repo they share, and one in two repos. A team that staff put somewhere stays there. */
+/** Teams that are connected, for two projects: one in a repo they share, and one in two repos. A team that staff put somewhere stays there. */
 async function seedSharedProjects(cohortId: string, semesterId: string): Promise<void> {
   const projects = [
     { name: "CTP Platform", about: "The platform that you're looking at.", teams: ["Badge Makers", "Homework Crew"] },
@@ -622,6 +623,23 @@ async function seedOtherRepos(): Promise<void> {
   // The badge waits for the homework, and two features of the map wait for the meter.
   const blocks = [["made-up-platform", 2, "made-up-platform", 5], ["made-up", 8, "made-up-meter", 2], ["made-up", 3, "made-up-meter", 2]] as const;
   if ((await db.gitHubRepo.count({ where: { id: "made-up" } })) > 0) await db.gitHubBlock.createMany({ data: blocks.map(([repoId, number, byRepoId, byNumber]) => ({ repoId, number, byRepoId, byNumber })), skipDuplicates: true });
+}
+
+/** Open pull requests of the connected teams: some without a review, some with one, and a draft. Maya reviewed one of the Day Larks. What's there already stays as it is. */
+async function seedPullsToReview(): Promise<void> {
+  const ago = (days: number) => new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+  const maya = await db.account.findFirst({ where: { providerId: "github", user: { githubLogin: "example-maya-okafor" } }, select: { accountId: true } });
+  const someone = "made-up-reviewer";
+  /** Its repo and number, title, its team's label in the shared repo, who reviewed it, and whether it's a draft. */
+  const PULLS: [string, number, string, string | null, string | null, boolean][] = [
+    ["made-up-meter", 21, "Show the level in words", null, null, false], ["made-up-meter", 22, "Measure for ten seconds, and say when it's done", null, maya?.accountId ?? someone, false], ["made-up-meter", 23, "Readings by room", null, null, true],
+    ["made-up-platform", 21, "Badges for a finished week", "module: badges", null, false], ["made-up-platform", 22, "Bigger badge pictures", "module: badges", someone, false],
+    ["made-up-platform", 23, "Tell when a week is done", "module: homework", null, false], ["made-up-platform", 24, "Shorter week list", "module: homework", someone, false],
+  ];
+  const there = (await db.gitHubRepo.findMany({ where: { id: { in: ["made-up-meter", "made-up-platform"] } }, select: { id: true } })).map(({ id }) => id);
+  const pulls = PULLS.filter(([repoId]) => there.includes(repoId));
+  await db.gitHubIssue.createMany({ data: pulls.map(([repoId, number, title, label, , draft]) => ({ repoId, number, pull: true, title, labels: label ? [label] : [], assigneeIds: [], authorId: "made-up-author", draft, openedAt: ago(2), changedAt: ago(1) })), skipDuplicates: true });
+  await db.gitHubReview.createMany({ data: pulls.flatMap(([repoId, pull, , , reviewerId]) => (reviewerId ? [{ id: `${repoId}-${pull}`, repoId, pull, reviewerId, submittedAt: ago(0.2) }] : [])), skipDuplicates: true });
 }
 
 /** Two keys for the models that only `pnpm homework:router` knows, for the hosted project of the Night Owls. */

@@ -1,4 +1,4 @@
-// Projects that several teams build together, against the local Postgres (DATABASE_URL). Fixtures have a per-run suffix
+// Teams that staff connected, against the local Postgres (DATABASE_URL). Fixtures have a per-run suffix
 // and are removed in afterAll.
 
 import "dotenv/config";
@@ -67,7 +67,7 @@ describe("what the browser may send", () => {
   });
 });
 
-describe("a shared project", () => {
+describe("connected teams", () => {
   it("tells each of its teams who the others are, until it stops", async () => {
     expect(await share(["Owls", "Larks"])).toEqual({ ok: true });
     expect([await others("Owls"), await others("Larks"), await others("Boats")]).toEqual([["Larks"], ["Owls"], null]);
@@ -104,7 +104,7 @@ describe("a shared project", () => {
 
   it("has teams that are in no other one, and a name of its own", async () => {
     await share(["Owls", "Larks"]);
-    expect(await share(["Larks", "Boats"], { name: "Other" })).toMatchObject({ ok: false, status: 409, message: "Larks is in Campus already. A team can be in one shared project." });
+    expect(await share(["Larks", "Boats"], { name: "Other" })).toMatchObject({ ok: false, status: 409, message: "Larks is in Campus already. A team can only be connected in one place." });
     await addTeam("Foxes");
     expect(await share(["Foxes", "Boats"], { name: "CAMPUS" })).toMatchObject({ ok: false, status: 409 });
     await addTeam("Leaves", "WEB_DEV", "FALL");
@@ -153,7 +153,7 @@ describe("teams with an EPL partner", () => {
   it("all have a project, for as long as they share one", async () => {
     const without = (name: string) => saveTeam(db, { actorId: ids.both!, id: teams[name]!, cohortId, term: "SPRING", track: "WEB_DEV", name, sectionId: null, noProject: true, project: "", projectUrl: "" });
     expect(await without("Boats")).toEqual({ ok: true });
-    expect(await share(["Owls", "Boats"])).toMatchObject({ ok: false, status: 409, message: "Boats has no project, so it can't share one." });
+    expect(await share(["Owls", "Boats"])).toMatchObject({ ok: false, status: 409, message: "Boats has no project, so it can't be connected with others." });
     await share(["Owls", "Larks"]);
     expect(await without("Owls")).toMatchObject({ ok: false, status: 409 });
     expect(await others("Owls")).toEqual(["Larks"]);

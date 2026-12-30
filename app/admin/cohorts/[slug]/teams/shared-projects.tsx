@@ -4,7 +4,7 @@ import { SHARED_SEES } from "@/lib/teams/shared";
 import { SharedProjectDialog } from "./shared-project-dialog";
 import { StopSharing } from "./stop-sharing";
 
-/** The projects that several teams build together. Whoever is staff of the track of each team changes one. */
+/** The teams that are connected, for one project or to review each other's. Whoever is staff of the track of each team changes them. */
 export function SharedProjects({ page }: { page: TeamsPage }) {
   const { shared, teams, connects } = page;
   const mayConnect = teams.filter(({ track, noProject }) => !noProject && connects.includes(track)).length > 1;
@@ -13,8 +13,8 @@ export function SharedProjects({ page }: { page: TeamsPage }) {
     <section aria-labelledby="shared-projects" className="grid min-w-0 gap-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <h2 id="shared-projects" className="font-heading text-xl font-semibold">Shared projects</h2>
-          <p className="max-w-prose text-sm text-muted-foreground">Teams that build one project together. They see {SHARED_SEES}.</p>
+          <h2 id="shared-projects" className="font-heading text-xl font-semibold">Connected teams</h2>
+          <p className="max-w-prose text-sm text-muted-foreground">Teams that build one project together, or that review each other&apos;s projects. They see {SHARED_SEES}.</p>
         </div>
         {mayConnect && <SharedProjectDialog page={page} project={null} />}
       </div>

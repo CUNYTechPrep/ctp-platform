@@ -67,9 +67,14 @@ up to 30 days, and so are a [project pitch and a vote](../content/docs/project-p
   sees the notes about it, also when they teach. The audit log says that someone changed or deleted a note of theirs, and never what it said. We delete the notes 90 days after the cohort's last day: they go the next time anyone saves a note.
   Once an account is removed, its name is gone from the notes it wrote. The words stay until we delete the notes, so one can still name a fellow whose account was removed.
   What someone types is kept in their own browser until they save it, for a week at most, and signing out clears it ([teams.md](teams.md#the-staffs-weekly-notes))
-- **What their team plans, for the other teams of a shared project:** the names of its features, when they're due and whether they're done. Where a team has Brainstorm, that team and the AI there get those teams' issue titles too. Never who does one, and nothing of a private repo, unless those teams
-  share it. When another team's feature waits for something in a private repo, that team reads that something is in the way, and not what. The page that connects teams tells staff first ([teams.md](teams.md#shared-projects), [your team](../content/docs/your-team.mdx#the-timeline-of-a-shared-project))
-- **What they did on GitHub in a week** is next to their own entry, and only they see that list. It has the pull requests they opened, reviewed or commented on in their team's repo.
+- **What their team plans, for the teams that staff connected it with:** the names of its features, when they're due and whether they're done. Where a team has Brainstorm, that team and the AI there get those teams' issue titles too. Never who does one, and nothing of a private repo, unless those teams
+  share it. When another team's feature waits for something in a private repo, that team reads that something is in the way, and not what. The page that connects teams tells staff first ([teams.md](teams.md#connected-teams), [your team](../content/docs/your-team.mdx#the-timeline-of-connected-teams))
+- **What waits for a review in their team's repo, for those same teams:** the project's name, a link to the repo, and the titles of the open pull requests, with whether each is a draft and whether it has a review.
+  Never who opened or reviewed one. Of a private repo they never get the titles, unless those teams share it. They don't get the link either when the repo has the GitHub app.
+  Without the app we don't know that it's private, so the link shows, and GitHub opens it only for people who may see it. We keep nothing about an EPL partner's repo, so there are none for its teams. It all stops when staff stop the sharing
+  ([teams.md](teams.md#connected-teams), [your team](../content/docs/your-team.mdx#teams-that-yours-is-connected-with))
+- **What they did on GitHub in a week** is next to their own entry, and only they see that list. It has the pull requests they opened, reviewed or commented on in their team's repo,
+  and the ones they reviewed in the repo of a team that's connected with theirs, also a private one.
   Of a comment we keep which pull request it's on, whose account wrote it and when, and never what it says. Nobody counts them
 - **The repo of a team with an EPL partner:** we keep nothing about it from GitHub. When a team gets its partner later, what we had goes as soon as staff save it
   ([github-app.md](github-app.md))

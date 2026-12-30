@@ -251,7 +251,7 @@ export async function saveTeam(db: Db, { actorId, id, cohortId, term, track, nam
     if (sectionId !== null && !section) return CHANGED;
     const noProject = input.noProject ?? before?.noProject ?? false;
     // Nobody loses what they share without somebody saying so.
-    if (noProject && before?.sharedId) return no(409, "This team shares a project with other teams. Take it out of the shared project first.");
+    if (noProject && before?.sharedId) return no(409, "This team is connected with other teams. Take it out under Connected teams first.");
     const name = asked || unassignedName((await tx.team.findMany({ where: { semesterId, ...(id === null ? {} : { id: { not: id } }) }, select: { name: true } })).map((team) => team.name));
     // Nothing about a project stays, so it has no public page and no partner who follows it.
     const about = noProject ? { project: "", projectUrl: null, repoUrl: null, repoLabels: [] } : { project: input.project, projectUrl: input.projectUrl || null, ...(input.repoUrl === undefined ? {} : { repoUrl: input.repoUrl || null }), ...(input.repoLabels && { repoLabels: input.repoLabels }) };
@@ -282,7 +282,7 @@ export async function saveTeam(db: Db, { actorId, id, cohortId, term, track, nam
     return { ok: true };
   }).catch((error: unknown) => {
     if (error instanceof NotAPartner) return no(409, "Only an EPL partner of this cohort can see one of its teams. The page shows the latest now, so look again.");
-    if (error instanceof SharesWithOthers) return no(409, "This team shares a project with other teams, and all of them need the same EPL partners. Take it out of the shared project first.");
+    if (error instanceof SharesWithOthers) return no(409, "This team is connected with other teams, and all of them need the same EPL partners. Take it out under Connected teams first.");
     throw error;
   });
 }

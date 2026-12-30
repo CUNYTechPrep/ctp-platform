@@ -8,6 +8,7 @@ import type { DashboardPages } from "@/lib/dashboard/pages";
 import { topTeams, type EarnedBadge } from "@/lib/team-badges/board";
 import type { BoardTeam, TeamBoard, TeamProgress } from "@/lib/team-badges/service";
 import { TEAM_BADGES } from "@/lib/team-badges/sets";
+import type { LinkedTeam } from "@/lib/teams/linked-work";
 
 const meta = { title: "Pages/TeamProgress", parameters: { layout: "padded" } } satisfies Meta;
 export default meta;
@@ -19,7 +20,7 @@ const earned = (milestones: number[], homework: number[]): EarnedBadge[] => [...
 const person = (name: string, done: boolean | null, more = {}) => ({ name, profile: null, image: null, you: false, done, roles: [] as string[], ...more });
 
 const owls: TeamProgress = {
-  id: "owls", name: "Night Owls", noProject: false, plansHere: true, project: "A map of quiet places to study at night", projectUrl: "https://owls.example.com", repoUrl: null, cohort: "C12, Spring", track: "WEB_DEV", week: 6, sprint: { number: 2, nobody: ["DevOps"] }, streak: 3, badges: earned([3, 4, 5], [3, 4, 5]), milestone: null, shared: null,
+  id: "owls", name: "Night Owls", noProject: false, plansHere: true, project: "A map of quiet places to study at night", projectUrl: "https://owls.example.com", repoUrl: null, cohort: "C12, Spring", track: "WEB_DEV", week: 6, sprint: { number: 2, nobody: ["DevOps"] }, streak: 3, badges: earned([3, 4, 5], [3, 4, 5]), milestone: null, shared: null, linked: [],
   people: [person("Ana Lima", true, { profile: "/people/ana" }), person("Ben Cole", false, { roles: ["TPM", "Security"] }), person("Maya Okafor", true, { you: true }), person("Omar Haddad", true, { roles: ["Platform"] })],
 };
 
@@ -199,11 +200,40 @@ export const Recap: Story = {
   },
 };
 
-/** The team builds one project with others. Only their names are here. */
-export const SharedProject: Story = {
-  render: () => <TeamView frame={{ ...frame, current: "/me/team" }} teams={[{ ...owls, shared: { name: "Quiet Campus", about: "A map of quiet places, with the noise that phones measure there.", others: [{ id: "larks", name: "Day Larks" }, { id: "boats", name: "Paper Boats" }] } }]} />,
+const meter = "https://github.com/example-day-larks/noise-meter";
+const pull = (number: number, title: string, more = {}) => ({ number, title, url: `${meter}/pull/${number}`, draft: false, reviewed: false, ...more });
+const larks: LinkedTeam = { id: "larks", name: "Day Larks", project: "Phones that measure how loud a room is", repoUrl: meter, is: "shown", pulls: [pull(11, "Show the level as a number, and what it's like in words"), pull(9, "Measure in the background", { reviewed: true }), pull(12, "Readings by room", { draft: true })], open: 3 };
+const connected = (...linked: LinkedTeam[]): TeamProgress => ({ ...owls, shared: { name: "Review buddies", about: "Two teams that look at each other's work.", others: linked.map(({ id, name }) => ({ id, name })) }, linked });
+
+/** Staff connected the team with another. What could use a review there comes first, and nobody's name is with it. */
+export const ConnectedTeam: Story = {
+  render: () => <TeamView frame={{ ...frame, current: "/me/team" }} teams={[connected(larks)]} />,
   play: async ({ canvas }) => {
-    await expect(canvas.getByText(/together with Day Larks and Paper Boats/)).toHaveTextContent("You build Quiet Campus together with Day Larks and Paper Boats. A map of quiet places, with the noise that phones measure there.");
+    await expect(canvas.getByText(/connects your team with/)).toHaveTextContent("Review buddies connects your team with Day Larks. Two teams that look at each other's work. See the timeline of these teams");
+    const pulls = within(canvas.getByRole("list", { name: "Open pull requests of Day Larks" }));
+    await expect(pulls.getAllByRole("listitem").map(({ textContent }) => textContent)).toEqual(["Show the level as a number, and what it's like in words, in a new tabNo review yet", "Measure in the background, in a new tabHas a review", "Readings by room, in a new tabDraftNo review yet"]);
+    await expect(pulls.getByRole("link", { name: /^Measure in the background/ })).toHaveAttribute("href", `${meter}/pull/9`);
+    await expect(canvas.getByRole("link", { name: /^See the code on GitHub of Day Larks/ })).toHaveAttribute("href", meter);
+    await expect(canvas.queryByRole("link", { name: /^See all/ })).toBeNull();
+  },
+};
+
+/** What the card says when there's no list: a private repo, nothing open, no app on the repo, and no repo. */
+export const ConnectedWithoutPullRequests: Story = {
+  render: () => <TeamView frame={{ ...frame, current: "/me/team" }} teams={[connected({ ...larks, pulls: [], open: 0 }, { ...larks, id: "cats", name: "Alley Cats", project: "", is: "private", repoUrl: null, pulls: [], open: 0 }, { ...larks, id: "boats", name: "Paper Boats", is: "none", repoUrl: "https://github.com/example-paper-boats/harbor", pulls: [], open: 0 }, { ...larks, id: "doors", name: "Side Door", is: "none", repoUrl: null, pulls: [], open: 0 })]} />,
+  play: async ({ canvas }) => {
+    const card = within(canvas.getByRole("region", { name: "Connected teams" }));
+    await expect(card.getByText("No open pull requests right now.")).toBeVisible();
+    await expect(card.getByText("Their repo is private, so their pull requests aren't here.")).toBeVisible();
+    await expect(card.getAllByRole("link", { name: /^See the code on GitHub/ }).map((link) => link.getAttribute("href"))).toEqual([meter, "https://github.com/example-paper-boats/harbor"]);
+    await expect(card.queryByRole("list", { name: /^Open pull requests/ })).toBeNull();
+  },
+};
+
+export const ConnectedWithManyPullRequests: Story = {
+  render: () => <TeamView frame={{ ...frame, current: "/me/team" }} teams={[connected({ ...larks, pulls: Array.from({ length: 10 }, (_, index) => pull(index + 20, `Part ${index + 1} of the meter`)), open: 14 })]} />,
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole("link", { name: /^See all 14 on GitHub/ })).toHaveAttribute("href", `${meter}/pulls`);
   },
 };
 
