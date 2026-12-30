@@ -149,7 +149,7 @@ export const TeamWithoutAProject: Story = {
     await expect(dialog.getByRole("button", { name: "Create key" })).toBeDisabled();
     await userEvent.keyboard("{Escape}{Escape}");
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    await userEvent.click(canvas.getByRole("button", { name: "Change who owns key models-7" }));
+    await pickChange(canvasElement, "key models-7", "Who has it");
     const box = screen.getByRole("combobox", { name: "Person or team" });
     await userEvent.clear(box);
     await userEvent.type(box, "owls{Enter}");

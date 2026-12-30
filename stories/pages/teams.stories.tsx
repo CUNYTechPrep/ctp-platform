@@ -81,7 +81,7 @@ export const APartnersTeam: Story = {
     await expect(plans).toBeChecked();
     await userEvent.click(dialog.getByRole("checkbox", { name: "Tomas Reyes" }));
     await expect(plans).not.toBeChecked();
-    await expect(dialog.getByRole("status")).toHaveTextContent("A partner's team has its own ways, so this is off.");
+    await waitFor(() => expect(dialog.getByText(/^A partner's team has its own ways, so this is off/)).toBeVisible());
     await userEvent.click(plans);
     await expect(plans).toBeChecked();
     await userEvent.click(plans);
