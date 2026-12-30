@@ -9,7 +9,7 @@ import { createNodeClient } from "../db-node";
 import { twoSemesters } from "../dev-data/test-cohort";
 import type { StaffRole } from "../permissions";
 import { loadManager } from "../admin/managers";
-import { loadTeams, saveTeam } from "./service";
+import { loadTaughtTeams, loadTeams, saveTeam } from "./service";
 import { sharedProjectSchema } from "./shared";
 import { saveSharedProject, sharedWith } from "./shared-projects";
 
@@ -26,7 +26,7 @@ const addTeam = async (name: string, track: "WEB_DEV" | "DATA_SCIENCE" = "WEB_DE
   expect(await saveTeam(db, { actorId: ids.both!, id: null, cohortId, term, track, name, sectionId: null, project: "", projectUrl: "" })).toEqual({ ok: true });
   teams[name] = (await db.team.findFirstOrThrow({ where: { cohortId, name }, select: { id: true } })).id;
 };
-const share = (names: string[], more: { id?: string | null; name?: string } = {}, actor = "web") => saveSharedProject(db, { actorId: ids[actor]!, id: null, cohortId, term: "SPRING", name: "Campus", about: "One map", teams: names.map((name) => teams[name]!), ...more });
+const share = (names: string[], more: { id?: string | null; name?: string; stop?: true; was?: string[] } = {}, actor = "web") => saveSharedProject(db, { actorId: ids[actor]!, id: null, cohortId, term: "SPRING", name: "Campus", about: "One map", teams: names.map((name) => teams[name]!), ...more });
 const project = () => db.sharedProject.findFirstOrThrow({ where: { cohortId }, select: { id: true } });
 const others = async (name: string) => (await sharedWith(db, [teams[name]!])).get(teams[name]!)?.others.map((one) => one.name) ?? null;
 const partners = (name: string, ...who: string[]) => saveTeam(db, { actorId: ids.both!, id: teams[name]!, cohortId, term: "SPRING", track: "WEB_DEV", name, sectionId: null, project: "", projectUrl: "", partners: who.map((one) => ids[one]!) });
@@ -62,6 +62,7 @@ describe("what the browser may send", () => {
     expect(sharedProjectSchema.safeParse(body).success).toBe(true);
     for (const teams of [[], ["a"], ["a", "a"]]) expect(sharedProjectSchema.safeParse({ ...body, teams }).success).toBe(false);
     expect(sharedProjectSchema.safeParse({ ...body, id: "x", teams: [] }).success).toBe(true);
+    expect([sharedProjectSchema.safeParse({ ...body, stop: true }).success, sharedProjectSchema.safeParse({ ...body, id: "x", teams: [], stop: true }).success]).toEqual([false, true]);
     expect(sharedProjectSchema.safeParse({ ...body, about: "Two\nlines" }).success).toBe(false);
   });
 });
@@ -80,6 +81,25 @@ describe("connected teams", () => {
     expect(log.map(({ action }) => action)).toEqual(["team.shared_created", "team.shared_changed", "team.shared_changed"]);
     // Also the last one, when no team was left.
     for (const { scopes } of log) expect(scopes).toContain("track:WEB_DEV");
+  });
+
+  it("keeps a name that someone changed when another one stops the sharing", async () => {
+    await share(["Owls", "Larks"]);
+    const { id } = await project();
+    expect(await share(["Owls", "Larks"], { id, name: "New name" })).toEqual({ ok: true });
+    expect(await share([], { id, stop: true })).toEqual({ ok: true });
+    expect(await db.sharedProject.findUniqueOrThrow({ where: { id }, select: { name: true, teams: true } })).toEqual({ name: "New name", teams: [] });
+  });
+
+  it("isn't changed from a window that was opened before someone else changed its teams", async () => {
+    await share(["Owls", "Larks"]);
+    const { id } = await project();
+    const was = [teams.Larks!, teams.Owls!];
+    expect(await share(["Owls", "Larks", "Boats"], { id, was })).toEqual({ ok: true });
+    expect(await share(["Owls", "Larks"], { id, was })).toMatchObject({ ok: false, status: 409 });
+    expect(await others("Boats")).toEqual(["Larks", "Owls"]);
+    // Someone who may not change it isn't told anything about its teams.
+    expect(await share(["Owls", "Larks"], { id, was }, "data")).toMatchObject({ ok: false, status: 403 });
   });
 
   it("has teams that are in no other one, and a name of its own", async () => {
@@ -112,6 +132,11 @@ describe("connected teams", () => {
     // They may change the teams themselves.
     expect(await loadManager(db, ids.fellow!)).toMatchObject({ teaches: [{ semesterId: semester.id, track: "WEB_DEV" }] });
     expect(await share(["Owls", "Larks"], {}, "fellow")).toMatchObject({ ok: false, status: 403 });
+    // Their page has the projects of the teams they teach.
+    for (const name of ["Trains", "Trams"]) await addTeam(name, "DATA_SCIENCE");
+    expect([await share(["Owls", "Larks"]), await share(["Trains", "Trams"], { name: "Delays" }, "data")]).toEqual([{ ok: true }, { ok: true }]);
+    const [page] = await loadTaughtTeams(db, (await loadManager(db, ids.fellow!))!, async () => ({ state: "off" }));
+    expect(page!.shared.map(({ name }) => name)).toEqual(["Campus"]);
   });
 });
 

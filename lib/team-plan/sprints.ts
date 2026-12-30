@@ -12,7 +12,7 @@ import { SEMESTER_NAME, semesterName } from "../semesters";
 import { isFilledIn, type Standup } from "../standup/notes";
 import { loadTeamStandups, openWeeks, standupsOf, type TeamStandup } from "../standup/service";
 import { plansOnTeam, type Place } from "../team-badges/access";
-import { sprintOf } from "../team-badges/board";
+import { sprintOfNotes } from "../team-badges/board";
 import { classesOf } from "../team-badges/classes";
 import { countsFrom, loadRepoWork } from "../team-badges/milestones";
 import { sprintsNow, type RoleHolder, type RoleMember } from "../team-badges/roles";
@@ -62,7 +62,7 @@ export type TeamSprintPage = {
   open: { plan: boolean; retro: boolean };
   before: string[];
 };
-export type OwnSprint = TeamSprintPage & { /** Who can be picked for a role. */ people: RoleMember[]; /** One class's notes, to write in. Null while there's none to write yet, and once the sprint is finished. */ standup: TeamStandup | null };
+export type OwnSprint = TeamSprintPage & { /** Who can be picked for a role. */ people: RoleMember[]; /** One class's notes, to write in. Null while there's none to write yet. In a finished sprint they're locked. */ standup: TeamStandup | null };
 /** What someone asked for in the address. A week opens its sprint. */
 export type Asked = { sprint: number | null; week: number | null };
 
@@ -90,8 +90,7 @@ function sprintToOpen(all: readonly When[], isClosed: (sprint: number) => boolea
 async function toPage(db: Db, team: Team, asked: Asked, userId: string | null, now: Date): Promise<TeamSprintPage & { people: RoleMember[] }> {
   const [all, classes, members] = await Promise.all([sprintsNow(db, team, now), classesOf(db, team, team.sectionId), db.teamMember.findMany({ where: { teamId: team.id, ...here(team.cohortId) }, orderBy: { user: { name: "asc" } }, select: { id: true, userId: true, user: { select: { name: true } } } })]);
   const { sprints, roles, standupBy } = TEAM_BADGES[team.track]!;
-  // The classes before Sprint 1 have standups too, and they're on its page.
-  const sprintOfWeek = (week: number) => Math.max(1, sprintOf(sprints, week));
+  const sprintOfWeek = (week: number) => sprintOfNotes(sprints, week);
   const rowOf = (sprint: number) => team.sprints.find((one) => one.sprint === sprint);
   const isClosed = (sprint: number) => Boolean(rowOf(sprint)?.closedAt);
   const wanted = asked.sprint ?? (asked.week === null ? null : sprintOfWeek(asked.week));
@@ -146,7 +145,7 @@ async function toPage(db: Db, team: Team, asked: Asked, userId: string | null, n
 export async function loadOwnSprints(db: Db, userId: string, asked: Asked, now: Date): Promise<OwnSprint[]> {
   const pages = await Promise.all((await teamsFor(db, plansOnTeam(userId, now))).map((team) => toPage(db, team, asked, userId, now)));
   const standups = new Map<number, TeamStandup[]>();
-  const weekOf = ({ stage, notes }: TeamSprintPage) => (stage === "finished" ? null : (notes.find(({ week }) => week === asked.week) ?? notes[0])?.week ?? null);
+  const weekOf = ({ notes }: TeamSprintPage) => (notes.find(({ week }) => week === asked.week) ?? notes[0])?.week ?? null;
   for (const week of pages.map(weekOf)) if (week !== null && !standups.has(week)) standups.set(week, await loadTeamStandups(db, userId, week, now));
   return pages.map((page) => ({ ...page, standup: standups.get(weekOf(page) ?? 0)?.find(({ id, week }) => id === page.id && week === weekOf(page)) ?? null }));
 }

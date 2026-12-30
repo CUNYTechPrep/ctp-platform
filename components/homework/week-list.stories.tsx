@@ -115,3 +115,18 @@ export const OptionalTask: Story = {
     await expect(weekSummary({ ...optionalWeek, items: [...optionalWeek.items, ...meta.args.week.items] }, true)).toMatch(/2 of 4 turned in or excused/);
   },
 };
+
+const quiz = { slug: "warm-up", title: "Warm-up", kind: "QUESTIONS" as const, quiz: true, progress: "not-started" as const, shared: false, interviewPrep: false, optional: false };
+
+/** A quiz has no due date, so it doesn't look like it's due with the rest. */
+export const WithAQuiz: Story = {
+  args: { week: { ...meta.args.week, items: [quiz, { ...quiz, slug: "last-quiz", title: "Last quiz", progress: "turned-in" }, { ...quiz, slug: "other-quiz", title: "A quiz of their old section", progress: "started", notOut: true }, ...meta.args.week.items] } },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    // Not on one that's in, or that isn't open for them.
+    await expect(canvas.getAllByText("Quiz. Open until your instructor closes it")).toHaveLength(1);
+    await expect(canvas.getAllByText("Quiz")).toHaveLength(2);
+    await expect(weekSummary({ ...args.week, items: [quiz] }, true)).toBe("Only a quiz. 0 of 1 turned in or excused.");
+    await expect(weekSummary(args.week, true)).toMatch(/^Due /);
+  },
+};
