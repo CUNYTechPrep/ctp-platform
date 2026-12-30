@@ -5,6 +5,7 @@ import { inPlace } from "@/lib/class-docs/access";
 import { loadFile } from "@/lib/class-docs/files";
 import { SHOW, SYLLABUS } from "@/lib/class-docs/parts";
 import { loadHomework, loadSyllabus } from "@/lib/class-docs/service";
+import { sectionProblems } from "@/lib/class-docs/syllabus-file";
 import { loadDocSets } from "@/lib/docs/sets";
 import { firstOf, type Search } from "@/lib/homework/page-access";
 import { weekParam } from "@/lib/homework/weeks";
@@ -28,7 +29,10 @@ export default async function SyllabusPage({ searchParams }: { searchParams: Pro
     const homework = await loadHomework(db, place, session.user.id, now);
     const file = await loadFile(place.track);
     const syllabus = await loadSyllabus(db, file, place, now, { wanted, drafts: place.seesDrafts, more: homework?.map(({ week }) => week) });
-    return { place, places, now, viewer, data: { syllabus, problems: place.seesDrafts ? file.problems : [], homework: homework && (homework.find(({ week }) => week === syllabus.open?.week) ?? null) } };
+    // An instructor has every section of the track in this semester here.
+    const names = places.filter(({ track, semesterId }) => track === place.track && semesterId === place.semesterId).map(({ sectionName }) => sectionName);
+    const problems = place.seesDrafts ? [...file.problems, ...sectionProblems(file, names)].sort((a, b) => a.line - b.line) : [];
+    return { place, places, now, viewer, data: { syllabus, problems, homework: homework && (homework.find(({ week }) => week === syllabus.open?.week) ?? null) } };
   });
   if (!place || !data) return <NoPlace sets={sets} droppedOut={viewer.droppedOut} />;
   const { syllabus, problems, homework } = data;

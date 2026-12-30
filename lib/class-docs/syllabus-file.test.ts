@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 import { fileFor } from "./files";
-import { readSyllabus, saidTo } from "./syllabus-file";
+import { readSyllabus, saidTo, sectionProblems } from "./syllabus-file";
 
 describe("a syllabus file", () => {
   it("has a heading for each week, a few lines, and then the text", () => {
@@ -40,8 +40,8 @@ Open it.
       week: 2,
       title: "Boats",
       body: "We fold a boat.\n\n- **Demo:** two minutes\n- Speaker: this one is part of the text\n\n### Bring\n\nPaper.",
-      speakers: [{ section: null, text: "Sam Sample" }, { section: "tuesday", text: "Robin Example" }],
-      notes: [{ section: null, text: "Bring string" }],
+      speakers: [{ section: null, text: "Sam Sample", line: 7 }, { section: "tuesday", text: "Robin Example", line: 8 }],
+      notes: [{ section: null, text: "Bring string", line: 9 }],
       dates: ["Monday, February 22, your idea is due"],
       links: [{ text: "Slides", href: "https://example.com/a?b=c" }, { text: "How teams work", href: "/docs/your-team" }],
       draft: false,
@@ -73,23 +73,30 @@ Open it.
   });
 
   it("ends the week at a heading it can't read, and shows nobody what's under it", () => {
-    for (const heading of ["## Week 6 \u2013 Birds", "##Week 6: Birds", "## Week6: Birds", " ## Week 6: Birds", "# Week 6: Birds", "### Week 6: Birds", "#Week 6: Birds", "## Wek 6: Birds", "## Birds", "##", "Week 6: Birds\n---", "Week 6: Birds\n==="]) {
+    for (const heading of ["## Week 6-7: Birds", "## Week 6/7: Birds", "##Week 6: Birds", "## Week6: Birds", " ## Week 6: Birds", "# Week 6: Birds", "### Week 6: Birds", "#Week 6: Birds", "## Wek 6: Birds", "## Birds", "##", "Week 6: Birds\n---", "Week 6: Birds\n==="]) {
       const { weeks, problems } = readSyllabus(`## Week 5: Boats\n\nWe fold a boat.\n\n${heading}\n\n- Draft\n\nNot ready.\n\n## Week 7: Kites\n\nWe fly one.`);
       expect(weeks.map(({ week, body, draft }) => [week, body, draft]), heading).toEqual([[5, "We fold a boat.", false], [7, "We fly one.", false]]);
       expect(problems, heading).toEqual([{ line: 5, message: expect.stringContaining("nobody sees it or what's under it") }]);
     }
     // The first one too, and not what's above the weeks for whoever edits the file.
-    expect(readSyllabus("# Web dev\n\n## How to\n\nHi\n\n## Week 1 \u2014 A\n\nText")).toMatchObject({ weeks: [], problems: [{ line: 7 }] });
+    expect(readSyllabus("# Web dev\n\n## How to\n\nHi\n\n##Week 1: A\n\nText")).toMatchObject({ weeks: [], problems: [{ line: 7 }] });
     expect(readSyllabus("## Week 5: Boats\n\n### Bring\n\nPaper\n\n---\n\n### Week 6 is next\n\nMore")).toMatchObject({ weeks: [{ body: "### Bring\n\nPaper\n\n---\n\n### Week 6 is next\n\nMore" }], problems: [] });
   });
 
+  it("reads a week with another dash, or without one", () => {
+    for (const heading of ["## Week 6 \u2013 Birds", "## Week 6 \u2014 Birds", "## Week 6 Birds", "## week 6. Birds", "## Week 6 - Birds"]) expect(readSyllabus(`## Week 5: Boats\n\nText\n\n${heading}\n\n- Draft`), heading).toMatchObject({ weeks: [{ week: 5, body: "Text", draft: false }, { week: 6, title: "Birds", draft: true }], problems: [] });
+  });
+
   it("takes any line in the first list with the word draft for a draft, and says so", () => {
-    for (const list of ["- Status: draft", "- *Draft for now*", "- Note: a draft", "- Speker: Sam\n- Draft: not ready", "- Speker: Sam\n\n- status is DRAFT", "+ [ ] draft it", "- Speaker: Sam\n  (still a draft)", "\u2013 Draft it"]) {
+    for (const list of ["- Status: draft", "- *Draft for now*", "- Note: a draft", "- Speker: Sam\n\n- status is DRAFT", "+ [ ] draft it", "- Speaker: Sam\n  (still a draft)", "\u2013 Draft it"]) {
       const { weeks, problems } = readSyllabus(`## Week 1: A\n\n${list}\n\nText`);
       expect(weeks[0]?.draft, list).toBe(true);
       expect(problems.at(-1)?.message, list).toContain('Write that as "- Draft"');
     }
     for (const list of ["- *Draft*", "- _Draft_", "*Draft*", "[draft]", "- Speker: Sam\n- **Draft**"]) expect(readSyllabus(`## Week 1: A\n\n${list}\n\nText`).weeks[0]?.draft, list).toBe(true);
+    // A typo doesn't end the list, and a sentence above it doesn't show the week either.
+    expect(readSyllabus("## Week 1: A\n\n- Speker: Sam\n- Speaker: Robin\n- Draft: not ready yet\n\nText")).toMatchObject({ weeks: [{ draft: true, speakers: [{ text: "Robin" }], body: "- Speker: Sam\n\nText" }], problems: [{ line: 3 }] });
+    expect(readSyllabus("## Week 1: A\n\nWe fold a boat.\n- Draft: not ready yet")).toMatchObject({ weeks: [{ draft: true, body: "We fold a boat." }], problems: [{ line: 4 }] });
     expect(readSyllabus("## Week 1: A\n\nText\n\n- Draft\n")).toMatchObject({ weeks: [{ draft: true, body: "Text" }], problems: [{ line: 5 }] });
     expect(readSyllabus("## Homework guide\n\n- Status: draft\n\nText").pages[0]).toMatchObject({ draft: true });
     for (const text of ["Text\n\n- Write a draft", "- Drafting a plan", "1. Draft a plan"]) expect(readSyllabus(`## Week 1: A\n\n${text}`), text).toMatchObject({ weeks: [{ draft: false, body: text }], problems: [] });
@@ -109,12 +116,22 @@ Open it.
     expect(readSyllabus("## Week 1: A\n\nText\n<!-- later\n## Week 2: B")).toMatchObject({ weeks: [{ body: "Text" }], problems: [{ line: 4, message: expect.stringContaining("no end") }] });
   });
 
-  it("gives a section its own speaker, or everyone's", () => {
-    const said = [{ section: null, text: "Sam" }, { section: "Tuesday", text: "Robin" }];
-    expect(saidTo(said, "Tuesday 6:30 PM")).toBe("Robin");
-    expect(saidTo(said, "Friday 3:00 PM")).toBe("Sam");
-    expect(saidTo([said[1]!], "Friday 3:00 PM")).toBe("");
-    expect(saidTo([{ section: "Tue", text: "Robin" }], "Tuesday 6:30 PM")).toBe("");
+  it("gives a section its own speakers, or everyone's", () => {
+    const { weeks } = readSyllabus("## Week 1: A\n\n- Speaker: Sam\n- Speaker: Ana\n- Speaker (Tuesday): Robin\n- Speaker (tues): Cy");
+    expect(saidTo(weeks[0]!.speakers, "Tuesday 6:30 PM")).toEqual(["Robin", "Cy"]);
+    expect(saidTo(weeks[0]!.speakers, "Friday 3:00 PM")).toEqual(["Sam", "Ana"]);
+    expect(saidTo(weeks[0]!.speakers.slice(2), "Friday 3:00 PM")).toEqual([]);
+    for (const [day, name] of [["Tue", "Tuesday"], ["Tues.", "Tuesday"], ["Tuesdays", "Tuesday"], ["Tuesday 6:30 PM", "Tuesday"], ["weds", "Wednesday"], ["Thurs", "Thursday"], ["fri", "Friday"], ["Tuesday", "Tue"]]) expect(saidTo([{ section: day!, text: "Robin", line: 1 }], `${name} 6:30 PM`), day).toEqual(["Robin"]);
+  });
+
+  it("tells instructors about a section there isn't", () => {
+    const file = readSyllabus("## Week 1: A\n\n- Speaker (Tusday): Robin\n- Note (Fri): Room 5\n- Note (Friday 5:00 PM): Room 6\n- Speaker: Sam");
+    expect(file.problems).toEqual([]);
+    expect(sectionProblems(file, ["Friday 3:00 PM", "Tuesday 6:30 PM"])).toEqual([
+      { line: 3, message: 'No section starts with "Tusday", so nobody sees this line. There\'s Friday 3:00 PM and Tuesday 6:30 PM.' },
+      { line: 5, message: expect.stringContaining('"Friday 5:00 PM"') },
+    ]);
+    expect(sectionProblems(file, [])).toEqual([]);
   });
 });
 

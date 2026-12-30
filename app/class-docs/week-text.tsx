@@ -21,26 +21,30 @@ export const ClassWords = ({ children, large = false }: { children: string; larg
 
 /** When the class is, who speaks, and what it's about. Nothing here is about one fellow. */
 export function WeekText({ week: { at, inPerson, sprint, text }, large = false }: { week: SyllabusWeek; large?: boolean }) {
-  const facts: [string, ReactNode][] = [
-    ["Class", at ? `${formatClassTime(at)}, ${inPerson ? "in person" : "remote"}` : "No date yet"],
-    ...(text?.speaker ? [["Speaker", text.speaker] as [string, ReactNode]] : []),
-    ...(sprint ? [["Sprint", sprint.replace("Sprint ", "")] as [string, ReactNode]] : []),
+  const facts: [string, string[]][] = [
+    ["Class", [at ? `${formatClassTime(at)}, ${inPerson ? "in person" : "remote"}` : "No date yet"]],
+    ...(text && text.speakers.length > 0 ? [[text.speakers.length === 1 ? "Speaker" : "Speakers", text.speakers] as [string, string[]]] : []),
+    ...(sprint ? [["Sprint", [sprint.replace("Sprint ", "")]] as [string, string[]]] : []),
   ];
   // On the screen in class the week is the h1 of the page.
   const Heading = large ? "h2" : "h3";
   return (
     <div className={cn("grid", large ? "gap-8" : "gap-5")}>
       <dl className={cn("flex flex-wrap", large ? "gap-x-12 gap-y-4 text-2xl" : "gap-x-8 gap-y-3")}>
-        {facts.map(([name, value]) => (
+        {facts.map(([name, values]) => (
           <div key={name}>
             <dt className={cn("text-muted-foreground", large ? "text-xl" : "text-sm")}>{name}</dt>
-            <dd className="font-medium">{value}</dd>
+            {values.map((value) => (
+              <dd key={value} className="font-medium">
+                {value}
+              </dd>
+            ))}
           </div>
         ))}
       </dl>
-      {text?.note && (
+      {text && text.notes.length > 0 && (
         <section aria-label="For this section" className="w-fit max-w-full rounded-lg bg-accent p-4 text-accent-foreground [&_a]:text-accent-foreground">
-          <ClassWords large={large}>{text.note}</ClassWords>
+          <ClassWords large={large}>{text.notes.join("\n\n")}</ClassWords>
         </section>
       )}
       {text && text.dates.length > 0 && (
