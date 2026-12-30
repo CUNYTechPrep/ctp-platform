@@ -32,7 +32,7 @@ function stillTyped(part: SprintPart, typed: Typed | null, written: Written | nu
 export function KeepSprint({ sprint }: { sprint: number }) {
   useEffect(() => {
     const { pathname, search } = window.location;
-    if (pathname === "/me/team/plan" && !/[?&](sprint|week)=/.test(search)) window.history.replaceState(window.history.state, "", `${pathname}?sprint=${sprint}`);
+    if (pathname === "/me/team" && !/[?&](sprint|week)=/.test(search)) window.history.replaceState(window.history.state, "", `${pathname}?sprint=${sprint}`);
   }, [sprint]);
   return null;
 }
@@ -98,7 +98,7 @@ function useShowAgain() {
     if (went === "stale") {
       // The class they're writing standup notes for stays picked too.
       const week = /[?&]week=(\d{1,2})(&|$)/.exec(window.location.search)?.[1];
-      window.history.replaceState(window.history.state, "", `/me/team/plan?sprint=${sprint}${week ? `&week=${week}` : ""}`);
+      window.history.replaceState(window.history.state, "", `/me/team?sprint=${sprint}${week ? `&week=${week}` : ""}`);
     }
     router.refresh();
   };

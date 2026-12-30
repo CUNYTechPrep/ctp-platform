@@ -216,7 +216,7 @@ export const ABrowserThatKeepsNothing: Story = {
     await userEvent.type(canvas.getByRole("textbox", { name: "Your message" }), "Colors at night");
     await expect(await canvas.findByText(/Your browser doesn't keep this chat/)).toBeVisible();
     const ask = spyOn(window, "confirm").mockReturnValue(false);
-    await userEvent.click(canvas.getByRole("link", { name: "Team plan" }));
+    await userEvent.click(canvas.getByRole("link", { name: "Your team" }));
     await expect(ask).toHaveBeenCalledOnce();
     ask.mockRestore();
   },

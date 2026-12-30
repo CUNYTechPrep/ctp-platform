@@ -5,7 +5,7 @@ import { expect, spyOn, userEvent, waitFor, within } from "storybook/test";
 
 import { createFetchStub, jsonResponse } from "../../.storybook/mocks/fetch-stub";
 import { routerMock } from "../../.storybook/mocks/next-navigation";
-import { OwnPlanView } from "../../app/me/team/plan/plan-view";
+import { OwnPlanView } from "../own-plan-view";
 import { Toaster } from "../../components/ui/sonner";
 import type { DashboardPages } from "../../lib/dashboard/pages";
 import type { TeamStandup } from "../../lib/standup/service";
@@ -45,7 +45,7 @@ const meta = {
   title: "Pages/Standup",
   component: OwnPlanView,
   args: { frame: { pages, current: "/me/team" }, teams: [withNotes(owls)] },
-  parameters: { pathname: "/me/team/plan" },
+  parameters: { pathname: "/me/team" },
   decorators: [
     (Story) => (
       <>
@@ -228,7 +228,7 @@ export const TheNextWeekOpens: Story = {
     const canvas = within(canvasElement);
     await expect(canvas.getByText(/^Week 7 opens Friday, March 12/)).toBeVisible();
     await userEvent.type(canvas.getByRole("textbox", { name: "Next about Ben Cole" }), "Search");
-    await expect(await canvas.findByRole("link", { name: "open Week 7" }, { timeout: 5000 })).toHaveAttribute("href", "/me/team/plan?week=7");
+    await expect(await canvas.findByRole("link", { name: "open Week 7" }, { timeout: 5000 })).toHaveAttribute("href", "/me/team?week=7");
     await expect(window.location.search).toBe("?week=6");
     await expect(canvas.getByRole("textbox", { name: "Next about Ben Cole" })).toHaveValue("Search");
   },

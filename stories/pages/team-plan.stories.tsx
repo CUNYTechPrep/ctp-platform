@@ -4,7 +4,8 @@ import { expect, spyOn, userEvent, waitFor, within } from "storybook/test";
 
 import { createFetchStub, jsonResponse } from "../../.storybook/mocks/fetch-stub";
 import { routerMock } from "../../.storybook/mocks/next-navigation";
-import { OwnPlanView, PlanToReadView } from "../../app/me/team/plan/plan-view";
+import { PlanToReadView } from "../../app/me/team/plan/plan-view";
+import { OwnPlanView } from "../own-plan-view";
 import { Toaster } from "../../components/ui/sonner";
 import type { DashboardPages } from "../../lib/dashboard/pages";
 import type { RepoWork } from "../../lib/team-badges/milestones";
@@ -58,7 +59,7 @@ const meta = {
   title: "Pages/Team plan",
   component: OwnPlanView,
   args: { frame: { pages, current: "/me/team" }, teams: [planning] },
-  parameters: { pathname: "/me/team/plan" },
+  parameters: { pathname: "/me/team" },
   beforeEach: post.install,
   decorators: [(Story) => <><Story /><Toaster /></>],
 } satisfies Meta<typeof OwnPlanView>;
@@ -228,7 +229,7 @@ export const ChangedMeanwhile: Story = {
     await waitFor(() => expect(within(document.body).getByText(/Someone else changed this/)).toBeVisible());
     await expect(canvas.getByRole("textbox", { name: "What went well" })).toHaveValue("Pairing");
     // It stays on this sprint, also when a teammate finished it and the next one would open.
-    await expect(address).toHaveBeenLastCalledWith(window.history.state, "", "/me/team/plan?sprint=2");
+    await expect(address).toHaveBeenLastCalledWith(window.history.state, "", "/me/team?sprint=2");
     address.mockRestore();
   },
 };
@@ -377,7 +378,7 @@ export const KeepsTheSprint: Story = {
   tags: ["!design-system"],
   beforeEach: () => {
     const before = window.location.href;
-    window.history.replaceState(null, "", "/me/team/plan");
+    window.history.replaceState(null, "", "/me/team");
     return () => window.history.replaceState(null, "", before);
   },
   play: async () => {
@@ -416,7 +417,7 @@ export const PartnersTeam: Story = {
   args: { teams: [{ ...progress, partner: true, work: null, ask: null }] },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.queryByText(/GitHub/)).toBeNull();
+    await expect(canvas.queryByText(/GitHub app|on GitHub/)).toBeNull();
     await expect(canvas.queryByRole("heading", { name: "Milestones" })).toBeNull();
   },
 };

@@ -33,7 +33,7 @@ export function OpensNext({ opens: { week, at, wait }, shown, stay }: { opens: N
     <p role="status">
       {open ? (
         <>
-          Week {week} is open now.{from} Save what you typed, then <Link href={`/me/team/plan?week=${week}`} className="text-link underline underline-offset-4">open Week {week}</Link>.
+          Week {week} is open now.{from} Save what you typed, then <Link href={`/me/team?week=${week}`} className="text-link underline underline-offset-4">open Week {week}</Link>.
         </>
       ) : (
         <>

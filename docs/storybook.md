@@ -174,9 +174,9 @@ component with fixture data:
 | `app/me/authenticator` | `authenticator-view.tsx` | `pages/own-authenticator` |
 | `app/me/profile` | `profile-editor.tsx`, `avatar-uploader.tsx` (client components, rendered directly) | `pages/profile-editor`, `pages/avatar-uploader` |
 | `app/class-docs` and its pages | `syllabus-view.tsx`, `show/show-view.tsx`, `[page]/class-page-view.tsx` | `pages/class-docs` |
-| `app/me/team`, `app/me/teams` | `team-view.tsx`, `linked-teams-card.tsx`, `board-view.tsx`, `recap/recap-view.tsx` | `pages/teams-progress` |
+| `app/me/team`, `app/me/teams` | `team-view.tsx` with the sprint on top, `linked-teams-card.tsx`, `board-view.tsx`, `recap/recap-view.tsx` | `pages/teams-progress` |
 | `app/teaching/team-notes`, `app/teaching/team-notes/[team]` | `notes-view.tsx`, `one-team-view.tsx` | `pages/team-notes` |
-| `app/me/team/plan`, `app/me/teams/work/[team]` | `plan-view.tsx`, `sprint-of-team.tsx` | `pages/team-plan`, `pages/standup`, `components/team-plan/pick-role` |
+| The sprint on `app/me/team` and `app/me/teams/work/[team]` | `team/plan/plan-view.tsx`, `sprint-of-team.tsx` | `pages/team-plan`, `pages/standup`, `components/team-plan/pick-role` |
 | `app/me/team/brainstorm` | `brainstorm-view.tsx`, `session.tsx`, `drafts.tsx`, `draft-form.tsx` | `pages/brainstorm` |
 | `app/me/team/timeline`, `app/me/teams/timeline` | `shared-timeline-view.tsx`, `teams-timeline-view.tsx` | `pages/timeline` |
 | `app/me/team/roles/[role]`, `app/me/teams/work` | `role-badge-view.tsx`, `work-view.tsx` | `pages/team-goals` |

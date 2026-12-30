@@ -31,7 +31,7 @@ describe("slackMessage", () => {
 
   it("links to the plan only when it knows the platform's address", () => {
     const facts = factsFor("events");
-    expect(slackMessage(facts, undefined, planAddress("https://platform.example.com")).split("\n").at(-1)).toBe("<https://platform.example.com/me/team/plan|Open your team's plan>");
+    expect(slackMessage(facts, undefined, planAddress("https://platform.example.com")).split("\n").at(-1)).toBe("<https://platform.example.com/me/team|Open your team's plan>");
     expect(planAddress("")).toBeNull();
     for (const wrong of ["platform.example.com", "http://platform.example.com", "https://platform.example.com/x|y"]) expect(() => planAddress(wrong), wrong).toThrow("PLATFORM_URL");
   });

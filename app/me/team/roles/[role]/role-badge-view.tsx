@@ -65,7 +65,7 @@ export function RoleBadgeView({ frame, page: { role, name, has, teams } }: { fra
       {...frame}
       title={name}
       description={about}
-      back={{ href: "/me/team/plan", text: "Team plan" }}
+      back={{ href: "/me/team", text: "Your team" }}
       who="Your team sees who has the role, and what helps with it. Your team doesn't see how your badge is going. Your instructors and the staff of your track see it once the sprint is over."
     >
       <Choice label="Role badges" of={ROLE_BADGES.map((one) => ({ href: `/me/team/roles/${one.toLowerCase()}`, text: roleBadgeLabel(one), here: one === role }))} />
