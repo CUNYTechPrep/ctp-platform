@@ -11,8 +11,8 @@ export type Place = { semesterId: string; track: TrackName };
 
 /** The teams someone is on now, in a cohort they weren't dropped from. */
 export const onTeam = (userId: string, now: Date) => ({ track: { in: TRACKS_WITH_BADGES }, semester: semesterNow(now), members: { some: { userId, leftAt: null } }, cohort: { memberships: { some: { userId, droppedAt: null } } } });
-/** The ones of those that build something. A team without a project has no roles. */
-export const onProjectTeam = (userId: string, now: Date) => ({ ...onTeam(userId, now), noProject: false });
+/** The ones of those that plan on the platform. The others, and a team without a project, have no sprints, roles or standup notes here. */
+export const plansOnTeam = (userId: string, now: Date) => ({ ...onTeam(userId, now), plansHere: true, noProject: false });
 /** Whether someone has a team page now. */
 export const isOnTeam = async (db: Db, userId: string, now: Date) => (await db.team.count({ where: onTeam(userId, now) })) > 0;
 

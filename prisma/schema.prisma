@@ -644,6 +644,12 @@ model Team {
   repoLabels String[]
   /// The project it builds with other teams of its semester.
   sharedId   String?
+  /// It plans its sprints, picks roles and writes standup notes on the platform. A partner's team mostly doesn't.
+  plansHere  Boolean  @default(true)
+  /// One sentence of the team: who their project helps, and what gets better.
+  northStar  String   @default("")
+  /// When someone last changed it.
+  northStarAt DateTime?
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
 

@@ -233,6 +233,11 @@ it("lets the people on a team pick who has a role, and nobody else", async () =>
   for (const wrong of [{ sprint: 6 }, { role: "BOSS" }]) expect(await pick("Ana", { member: ana, ...wrong })).toMatchObject({ ok: false, status: 404 });
   // The team's own page says who has which role now.
   expect((await mine("Ana"))!.people.map(({ name, roles: has }) => [name.split(" ")[0], has])).toContainEqual(["Bo", ["TPM"]]);
+  expect((await mine("Ana"))!.sprint).toEqual({ number: 1, nobody: ["DevOps", "Security", "Platform"] });
+  // A team that plans somewhere else has no roles here, and nothing says that they're missing.
+  await db.team.update({ where: { id: owls! }, data: { plansHere: false } });
+  expect(await mine("Ana")).toMatchObject({ sprint: null, people: expect.not.arrayContaining([expect.objectContaining({ roles: ["TPM"] })]) });
+  await db.team.update({ where: { id: owls! }, data: { plansHere: true } });
   // The page has no account ids and no email.
   expect(JSON.stringify(await roles("Ana"))).not.toMatch(new RegExp(`@|${ids.Ana}|${ids.Bo}`));
 });

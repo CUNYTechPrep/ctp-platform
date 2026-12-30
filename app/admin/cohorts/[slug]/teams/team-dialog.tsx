@@ -17,8 +17,8 @@ import { NO_PROJECT_HAS, PARTNER_SEES, PUBLIC_SEES, teamSchema, UNASSIGNED } fro
 import { sendTeamChange } from "../../send";
 
 const NO_SECTION = "none";
-type Values = { name: string; track: TrackName | ""; sectionId: string; noProject: boolean; project: string; projectUrl: string; repoUrl: string; repoLabels: string; partners: string[] };
-const valuesOf = (team: TeamRow | null, mine: TrackName[]): Values => ({ name: team?.name ?? "", track: team?.track ?? (mine.length === 1 ? mine[0]! : ""), sectionId: team?.section?.id ?? NO_SECTION, noProject: team?.noProject ?? false, project: team?.project ?? "", projectUrl: team?.projectUrl ?? "", repoUrl: team?.repoUrl ?? "", repoLabels: team?.repoLabels.join(", ") ?? "", partners: team?.partners.map(({ id }) => id) ?? [] });
+type Values = { name: string; track: TrackName | ""; sectionId: string; noProject: boolean; project: string; projectUrl: string; repoUrl: string; repoLabels: string; plansHere: boolean; partners: string[] };
+const valuesOf = (team: TeamRow | null, mine: TrackName[]): Values => ({ plansHere: team?.plansHere ?? true, name: team?.name ?? "", track: team?.track ?? (mine.length === 1 ? mine[0]! : ""), sectionId: team?.section?.id ?? NO_SECTION, noProject: team?.noProject ?? false, project: team?.project ?? "", projectUrl: team?.projectUrl ?? "", repoUrl: team?.repoUrl ?? "", repoLabels: team?.repoLabels.join(", ") ?? "", partners: team?.partners.map(({ id }) => id) ?? [] });
 
 const repoIn = (address: string) => address.trim().replace(/(\.git)?\/?$/i, "").toLowerCase();
 
@@ -33,6 +33,9 @@ export function TeamDialog({ page: { cohort, term, sections, mine, partners, tea
   const repo = repoIn(values.repoUrl);
   const isShared = repo !== "" && (values.repoLabels.trim() !== "" || teams.some((one) => one.id !== team?.id && one.repoUrl !== null && repoIn(one.repoUrl) === repo));
   const set = (change: Partial<Values>) => setValues((now) => ({ ...now, ...change }));
+
+  /** A partner has its own ways, so the first one turns planning here off. Whoever saves sees it, and can turn it on again. */
+  const pick = (partner: string, on: boolean) => set({ partners: on ? [...values.partners, partner] : values.partners.filter((one) => one !== partner), ...(on && values.partners.length === 0 && { plansHere: false }) });
 
   async function save(event: FormEvent) {
     event.preventDefault();
@@ -126,7 +129,7 @@ export function TeamDialog({ page: { cohort, term, sections, mine, partners, tea
                 <legend className="mb-2 text-sm font-medium">EPL partners who see it</legend>
                 {partners.map((partner) => (
                   <div key={partner.id} className="flex items-center gap-2">
-                    <Checkbox id={`${id}-${partner.id}`} checked={values.partners.includes(partner.id)} onCheckedChange={(on) => set({ partners: on === true ? [...values.partners, partner.id] : values.partners.filter((one) => one !== partner.id) })} />
+                    <Checkbox id={`${id}-${partner.id}`} checked={values.partners.includes(partner.id)} onCheckedChange={(on) => pick(partner.id, on === true)} />
                     <Label htmlFor={`${id}-${partner.id}`} className="font-normal">{partner.name}</Label>
                   </div>
                 ))}
@@ -140,6 +143,15 @@ export function TeamDialog({ page: { cohort, term, sections, mine, partners, tea
                 </div>
                 {problems.partners && <p className="text-sm text-destructive">{problems.partners}</p>}
               </fieldset>
+              <div className="grid gap-2">
+                <div className="flex items-center gap-2">
+                  <Checkbox id={`${id}-plans`} aria-describedby={`${id}-plans-hint`} checked={values.plansHere} onCheckedChange={(on) => set({ plansHere: on === true })} disabled={busy} />
+                  <Label htmlFor={`${id}-plans`} className="font-normal">It plans on the platform</Label>
+                </div>
+                <p id={`${id}-plans-hint`} role="status" className="text-sm text-muted-foreground">
+                  {values.plansHere ? "It has a sprint page here, with roles, standup notes and a North Star." : `${values.partners.length > 0 ? "A partner's team has its own ways, so this is off. Turn it on if this one plans here." : "It has no sprint page, roles or standup notes here."} What it wrote before is kept, and nobody is asked for it.`}
+                </p>
+              </div>
             </>
           )}
           <DialogFooter className="gap-2">

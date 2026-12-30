@@ -2,7 +2,7 @@
 // staff, all of its teams. What's in another team's private repo never leaves here for a fellow. Server only.
 
 import type { Db } from "../auth/store";
-import { onTeam, type BoardPlace } from "../team-badges/access";
+import { plansOnTeam, type BoardPlace } from "../team-badges/access";
 import { sprintOf } from "../team-badges/board";
 import { classesOf } from "../team-badges/classes";
 import { countsFrom, loadRepoWork, type RepoWork } from "../team-badges/milestones";
@@ -84,13 +84,13 @@ async function timelineOf(db: Db, teams: readonly TeamRow[], mayRead: (team: Tea
 export type SharedTimeline = { /** The reader's team. */ team: string; name: string; about: string; timeline: Timeline };
 /** For each team someone is on now that shares a project: that project's teams, their own first. */
 export async function loadSharedTimelines(db: Db, userId: string, now: Date): Promise<SharedTimeline[]> {
-  const mine = await db.team.findMany({ where: onTeam(userId, now), orderBy: { name: "asc" }, select: TEAM });
+  const mine = await db.team.findMany({ where: plansOnTeam(userId, now), orderBy: { name: "asc" }, select: TEAM });
   const shared = await sharedWith(db, mine.map(({ id }) => id));
   const all = await Promise.all(
     mine.map(async (own) => {
       const project = shared.get(own.id);
       if (!project) return [];
-      const others = await db.team.findMany({ where: { id: { in: project.others.map(({ id }) => id) } }, orderBy: { name: "asc" }, select: TEAM });
+      const others = await db.team.findMany({ where: { id: { in: project.others.map(({ id }) => id) }, plansHere: true }, orderBy: { name: "asc" }, select: TEAM });
       const ownRepo = own.repoUrl && repoOf(own.repoUrl);
       const timeline = await timelineOf(db, [own, ...others], (team, repo) => !repo.isPrivate || team.id === own.id || (ownRepo !== null && team.repoUrl !== null && repoOf(team.repoUrl) === ownRepo), now);
       return [{ team: own.name, name: project.name, about: project.about, timeline }];
@@ -105,7 +105,7 @@ export async function loadPlaceTimeline(db: Db, place: BoardPlace, asked: string
   const { semesterId, track } = place;
   const [sections, teams] = await Promise.all([
     db.section.findMany({ where: { semesterId, track }, orderBy: { slug: "asc" }, select: { id: true, name: true } }),
-    db.team.findMany({ where: { semesterId, track, noProject: false }, orderBy: { name: "asc" }, select: TEAM }),
+    db.team.findMany({ where: { semesterId, track, plansHere: true, noProject: false }, orderBy: { name: "asc" }, select: TEAM }),
   ]);
   const section = sections.find(({ id }) => id === asked)?.id ?? null;
   const all = teams.length === 0 ? { sprints: [], now, teams: [], waits: [] } : await timelineOf(db, teams, () => true, now);

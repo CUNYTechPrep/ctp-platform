@@ -41,6 +41,10 @@ export const sprintTextSchema = z.discriminatedUnion("part", [
   z.object({ ...where, part: z.literal("retro"), seen: z.iso.datetime().nullable(), text: z.object({ wentWell: box, change: box, tryNext: box }) }),
 ]);
 export type SprintTextChange = z.infer<typeof sprintTextSchema>;
+export const MAX_NORTH_STAR = 140;
+/** `seen` is when the one on the page was saved. */
+export const northStarSchema = z.strictObject({ teamId: where.teamId, text: z.string().trim().max(MAX_NORTH_STAR, `Keep it to one sentence, up to ${MAX_NORTH_STAR} characters.`).regex(/^[^\r\n]*$/, "Keep it to one line."), seen: z.iso.datetime().nullable() });
+export type NorthStarChange = z.infer<typeof northStarSchema>;
 export const sprintStepSchema = z.object({ ...where, step: z.enum(["start", "finish"]) });
 export const reopenSprintSchema = z.object({ teamId: where.teamId, sprint: where.sprint });
 

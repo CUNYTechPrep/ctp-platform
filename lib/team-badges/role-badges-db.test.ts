@@ -84,6 +84,12 @@ it("counts who met it, and gives nobody a badge", async () => {
   // Sprint 2 is on now, and somebody else can have the role in it.
   expect(await page("Ana", "DEVOPS")).toMatchObject({ has: false, teams: [{ sprint: { sprint: 2 }, yours: false, progress: null, before: [{ sprint: 1, is: "met", given: false }] }] });
   expect(await db.badge.count({ where: { userId: ids.Ana! } })).toBe(0);
+  // A team that plans somewhere else has no roles to look at.
+  await db.team.updateMany({ where: { cohortId }, data: { plansHere: false } });
+  expect(await results("Ana")).toEqual([]);
+  expect(await met("Ana", "DEVOPS")).toBe(false);
+  expect((await page("Ana", "DEVOPS")).teams).toEqual([]);
+  await db.team.updateMany({ where: { cohortId }, data: { plansHere: true } });
 });
 
 it("gives it once, with who decided", async () => {

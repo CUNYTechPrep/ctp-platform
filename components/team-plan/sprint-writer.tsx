@@ -11,6 +11,8 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { MAX_SPRINT_TEXT, SPRINT_PARTS, type SprintPart, type Written } from "@/lib/team-plan/sprint";
 
+import { sendSprint } from "./send";
+
 type Desk = { teamId: string; sprint: number; standIn: boolean; /** They're the TPM, or do it for them. */ writes: boolean; typed: Record<SprintPart, Typed | null>; type: (part: SprintPart, typed: Typed | null) => void; /** This is saved now. Anything typed since stays as it is. */ keepSaved: (part: SprintPart, sent: Typed) => void };
 /** What someone typed, and when what it started from was written. */
 type Typed = { text: Record<string, string>; seen: string | null; /** It's saved, and the page doesn't have it yet. */ saved?: true };
@@ -79,19 +81,10 @@ type Went = "done" | "stale" | null;
 
 /** Sends something about the sprint, and says when it didn't work. */
 async function send(address: string, method: "PUT" | "POST", body: object, done?: string): Promise<Went> {
-  try {
-    const response = await fetch(address, { method, signal: AbortSignal.timeout(10_000), headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify(body) });
-    if (response.ok) {
-      if (done) toast.success(done);
-      return "done";
-    }
-    const answer = (await response.json().catch(() => null)) as { message?: string } | null;
-    toast.error("Nothing was saved", { description: answer?.message ?? "Try again in a moment." });
-    return response.status === 409 ? "stale" : null;
-  } catch {
-    toast.error("We couldn't tell if that was saved", { description: "Check your connection, then try again." });
-    return null;
-  }
+  const problem = await sendSprint(method, body, address);
+  if (problem) toast.error(problem.title, { description: problem.description });
+  else if (done) toast.success(done);
+  return problem ? (problem.stale ? "stale" : null) : "done";
 }
 
 /** Shows the sprint as it is now, without losing what's typed. */

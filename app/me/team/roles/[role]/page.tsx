@@ -16,7 +16,6 @@ export default async function RoleBadgePage({ params }: { params: Promise<{ role
   const { role: slug } = await params;
   const role = ROLE_BADGES.find((one) => one.toLowerCase() === slug) ?? notFound();
   const { data, frame } = await openPage("/me/team", (db, { userId, now }) => loadRolePage(db, userId, role, now));
-  // Only a team without a project.
   if (data.teams.length === 0) notFound();
   return <RoleBadgeView frame={frame} page={data} />;
 }
