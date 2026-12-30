@@ -10,6 +10,7 @@ import { TEAM_BADGES } from "@/lib/team-badges/sets";
 import { DashboardFrame, type DashboardFrameProps } from "../dashboard-frame";
 import { MilestoneCard } from "./milestone-card";
 import { PeopleCard } from "./people-card";
+import { SharedLine } from "./shared-line";
 
 /** The teams someone is on, for the people on them: what's planned, who does what, and what the team earned. */
 export function TeamView({ frame, teams }: { frame: DashboardFrameProps; teams: TeamProgress[] }) {
@@ -37,6 +38,7 @@ export function TeamView({ frame, teams }: { frame: DashboardFrameProps; teams: 
         const parts = (
           <>
             <ProjectLinks team={team.name} projectUrl={team.projectUrl} repoUrl={team.repoUrl} />
+            {team.shared && <SharedLine shared={team.shared} />}
             <MilestoneCard team={team} of={of} />
             <PeopleCard team={team} of={of} />
             <AdvancementCard id={`badges-${team.id}`} title={`Team badges${of}`} who="Everyone who can open All teams">

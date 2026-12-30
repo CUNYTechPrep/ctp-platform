@@ -19,7 +19,7 @@ const earned = (milestones: number[], homework: number[]): EarnedBadge[] => [...
 const person = (name: string, done: boolean | null, more = {}) => ({ name, profile: null, image: null, you: false, done, roles: [] as string[], ...more });
 
 const owls: TeamProgress = {
-  id: "owls", name: "Night Owls", noProject: false, project: "A map of quiet places to study at night", projectUrl: "https://owls.example.com", repoUrl: null, cohort: "C12, Spring", track: "WEB_DEV", week: 6, streak: 3, badges: earned([3, 4, 5], [3, 4, 5]), milestone: null,
+  id: "owls", name: "Night Owls", noProject: false, project: "A map of quiet places to study at night", projectUrl: "https://owls.example.com", repoUrl: null, cohort: "C12, Spring", track: "WEB_DEV", week: 6, streak: 3, badges: earned([3, 4, 5], [3, 4, 5]), milestone: null, shared: null,
   people: [person("Ana Lima", true, { profile: "/people/ana" }), person("Ben Cole", false, { roles: ["TPM"] }), person("Maya Okafor", true, { you: true }), person("Omar Haddad", true)],
 };
 
@@ -180,6 +180,14 @@ export const Recap: Story = {
     await expect(canvas.queryByText(/FE\d/)).toBeNull();
     // A team without a badge in this sprint isn't named.
     await expect(canvas.queryByText("Side Door")).toBeNull();
+  },
+};
+
+/** The team builds one project with others. Only their names are here. */
+export const SharedProject: Story = {
+  render: () => <TeamView frame={{ ...frame, current: "/me/team" }} teams={[{ ...owls, shared: { name: "Quiet Campus", about: "A map of quiet places, with the noise that phones measure there.", others: [{ id: "larks", name: "Day Larks" }, { id: "boats", name: "Paper Boats" }] } }]} />,
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText(/together with Day Larks and Paper Boats/)).toHaveTextContent("You build Quiet Campus together with Day Larks and Paper Boats. A map of quiet places, with the noise that phones measure there.");
   },
 };
 

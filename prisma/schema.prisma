@@ -543,14 +543,15 @@ model Cohort {
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
 
-  semesters     Semester[]
-  memberships   CohortMembership[]
-  partners      PartnerCohort[]
-  invitations   Invitation[]
-  sections      Section[]
-  homeworkItems HomeworkItem[]
-  teams         Team[]
-  pausedKeys    RouterKey[]
+  semesters      Semester[]
+  memberships    CohortMembership[]
+  partners       PartnerCohort[]
+  invitations    Invitation[]
+  sections       Section[]
+  homeworkItems  HomeworkItem[]
+  teams          Team[]
+  sharedProjects SharedProject[]
+  pausedKeys     RouterKey[]
 
   @@map("cohorts")
 }
@@ -575,6 +576,7 @@ model Semester {
   homeworkItems  HomeworkItem[]
   promotionNotes PromotionNote[]
   teams          Team[]
+  sharedProjects SharedProject[]
 
   @@unique([cohortId, term])
   /// So a section, a team or homework can't have the semester of another cohort.
@@ -599,6 +601,28 @@ model SemesterTrack {
   @@map("semester_tracks")
 }
 
+/// Several teams of one semester that build one project (docs/teams.md). A team is in one at most. Without teams it shares nothing.
+/// @protected write
+model SharedProject {
+  id         String   @id @default(cuid())
+  cohortId   String
+  semesterId String
+  name       String
+  /// What the teams build together, in one line.
+  about      String
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  cohort   Cohort   @relation(fields: [cohortId], references: [id], onDelete: Cascade)
+  semester Semester @relation(fields: [semesterId, cohortId], references: [id, cohortId], onDelete: Cascade)
+  teams    Team[]
+
+  @@unique([semesterId, name])
+  @@unique([id, semesterId])
+  @@index([cohortId])
+  @@map("shared_projects")
+}
+
 /// Fellows who build one project together (docs/teams.md). Change it with lib/teams/service.ts.
 /// @protected write
 model Team {
@@ -618,12 +642,16 @@ model Team {
   repoUrl    String?
   /// When several teams share the repo: an issue is theirs with one of these labels. Without any, all of them are.
   repoLabels String[]
+  /// The project it builds with other teams of its semester.
+  sharedId   String?
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
 
-  cohort      Cohort        @relation(fields: [cohortId], references: [id], onDelete: Cascade)
-  semester    Semester      @relation(fields: [semesterId, cohortId], references: [id, cohortId], onDelete: Cascade)
-  section     Section?      @relation(fields: [sectionId], references: [id], onDelete: SetNull)
+  cohort      Cohort         @relation(fields: [cohortId], references: [id], onDelete: Cascade)
+  semester    Semester       @relation(fields: [semesterId, cohortId], references: [id, cohortId], onDelete: Cascade)
+  section     Section?       @relation(fields: [sectionId], references: [id], onDelete: SetNull)
+  /// Not SetNull, which would empty the semester too.
+  shared      SharedProject? @relation(fields: [sharedId, semesterId], references: [id, semesterId], onDelete: NoAction)
   members     TeamMember[]
   partners    TeamPartner[]
   keys        RouterKey[]
@@ -639,6 +667,7 @@ model Team {
   @@unique([id, cohortId])
   @@index([cohortId])
   @@index([sectionId])
+  @@index([sharedId])
   @@map("teams")
 }
 

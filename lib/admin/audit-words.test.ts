@@ -54,6 +54,8 @@ describe("an entry in words", () => {
     expect(read(row("badge.given", { badge: "DEVOPS", team: "Night Owls", sprint: 2 }, { actorId: null })).details).toEqual(["Team: Night Owls", "Sprint: 2"]);
     expect(read(row("badge.given", { badge: "DEVOPS", team: "Night Owls", sprint: 2, met: false })).details).toEqual(["Team: Night Owls", "Sprint: 2", "What the role asks for: Not all of it was met"]);
     expect(says(row("badge.not_given", { badge: "TPM", team: "Night Owls", sprint: 2 }))).toBe("Carlos Benitez decided that a sprint doesn't give Ana Lima the TPM badge");
+    const shared = { shared: "Campus", tracks: ["WEB_DEV"], from: { name: "Campus", about: "One map", teams: ["Larks", "Owls"] }, to: { name: "Campus", about: "One map", teams: [] } };
+    expect(read(row("team.shared_changed", shared, { targetType: "shared_project", targetId: "x" }))).toMatchObject({ details: ["Before: Campus (Larks and Owls): One map", "After: Campus (no teams): One map"] });
   });
 
   it("says what came of something that was asked of the router", () => {

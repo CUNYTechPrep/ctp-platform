@@ -21,9 +21,11 @@ import { forgetFeaturesOf, forgetRepo, repoOf } from "../github/store";
 import { goingOn } from "../going-on";
 import { profilesToShow, type PersonToShow } from "../profiles/people-to-show";
 import type { Viewer } from "../profiles/visibility";
-import { can, keysFor, TRACKS, type TrackName, type Who } from "../permissions";
+import { can, fellowsOf, keysFor, TRACKS, type TrackName, type Who } from "../permissions";
 import { rolesOf } from "../roles";
 import { runningTerm, SEMESTER_NAME, semesterName, termToShow, type TermName, semesterNow } from "../semesters";
+import { samePartners } from "./shared";
+import { loadSharedProjects, type SharedRow } from "./shared-projects";
 import { hasProject, unassignedName, type TeamInput, type teamMemberSchema } from "./teams";
 import { mayUse, type ModelName } from "../ai/models";
 
@@ -67,7 +69,7 @@ export type TeamRow = {
   /** What it may make a key for. Only for whoever handles its keys. */
   may?: ModelName[];
 };
-export type TeamsPage = { cohort: { id: string; slug: string; name: string }; /** The semester whose teams these are. */ term: TermName; running: TermName | null; teams: TeamRow[]; sections: { id: string; name: string; track: TrackName }[]; /** The ones whose teams the reader may change. */ mine: TrackName[]; /** Who can be put on a team, by track. */ people: Partial<Record<TrackName, CohortPerson[]>>; /** The EPL partners of the cohort, for whoever may change a team. */ partners: CohortPerson[] };
+export type TeamsPage = { cohort: { id: string; slug: string; name: string }; /** The semester whose teams these are. */ term: TermName; running: TermName | null; teams: TeamRow[]; /** The projects that several of its teams build. */ shared: SharedRow[]; /** The tracks whose teams the reader may connect. */ connects: TrackName[]; sections: { id: string; name: string; track: TrackName }[]; /** The ones whose teams the reader may change. */ mine: TrackName[]; /** Who can be put on a team, by track. */ people: Partial<Record<TrackName, CohortPerson[]>>; /** The EPL partners of the cohort, for whoever may change a team. */ partners: CohortPerson[] };
 
 export async function loadTeams(db: Db, manager: Manager, slug: string, asked: TermName | null, { at = new Date(), readCodeUse }: { at?: Date; /** Asks the router, for someone who sees only whether a key works. */ readCodeUse?: () => Promise<CodeUse> } = {}): Promise<TeamsPage | null> {
   const cohort = await db.cohort.findUnique({ where: { slug }, select: { id: true, slug: true, name: true, semesters: { select: { id: true, term: true, startsOn: true, sections: { orderBy: byName, select: { id: true, name: true, track: true } } } } } });
@@ -79,7 +81,8 @@ export async function loadTeams(db: Db, manager: Manager, slug: string, asked: T
   const { id: semesterId, sections } = semester;
   const mine = TRACKS.filter((track) => managesTeams(manager, { semesterId, track }));
   const handles = (track: TrackName) => mine.includes(track) && can(manager, keysFor(track));
-  const [teams, places, partners] = await Promise.all([
+  const [shared, teams, places, partners] = await Promise.all([
+    loadSharedProjects(db, manager, semesterId),
     db.team.findMany({
       where: { semesterId },
       orderBy: byName,
@@ -106,6 +109,8 @@ export async function loadTeams(db: Db, manager: Manager, slug: string, asked: T
     running: runningTerm(semesters, at),
     sections,
     mine,
+    shared,
+    connects: TRACKS.filter((track) => can(manager, fellowsOf(track))),
     people: Object.fromEntries(mine.map((track) => [track, places.filter((place) => place.tracks[0]?.track === track).map(({ user }) => ({ ...user, name: called(user) }))])),
     partners: partners.map(({ user }) => ({ ...user, name: called(user) })),
     teams: teams.map(({ members, keys, partners: linked, modelGrant, ...team }) => {
@@ -122,11 +127,12 @@ export async function loadTeams(db: Db, manager: Manager, slug: string, asked: T
   };
 }
 
-/** The teams of what an instructor teaches now, a page for each cohort. The teams of another track aren't in it. */
+/** The teams of what an instructor teaches now, a page for each cohort. The teams of another track aren't in it, and neither are projects that only those build. */
 export async function loadTaughtTeams(db: Db, manager: Manager, readCodeUse: () => Promise<CodeUse>, at = new Date()): Promise<TeamsPage[]> {
   const semesters = await db.semester.findMany({ where: { id: { in: manager.teaches.map(({ semesterId }) => semesterId) } }, orderBy: [{ startsOn: "desc" }, { id: "asc" }], select: { term: true, cohort: { select: { slug: true } } } });
   const pages = await Promise.all(semesters.map(({ term, cohort }) => loadTeams(db, manager, cohort.slug, term, { at, readCodeUse })));
-  return pages.flatMap((page) => (page ? [{ ...page, teams: page.teams.filter(({ track }) => page.mine.includes(track)) }] : []));
+  const taught = <T extends { track: TrackName }>(page: TeamsPage, teams: readonly T[]) => teams.filter(({ track }) => page.mine.includes(track));
+  return pages.flatMap((page) => (page ? [{ ...page, teams: taught(page, page.teams), shared: page.shared.filter(({ teams }) => taught(page, teams).length > 0) }] : []));
 }
 
 /** Why this person may not give a key to that team, or null. */
@@ -223,6 +229,7 @@ export async function publicProject(db: Db, teamId: string, now = new Date()): P
 
 /** So that nothing of the change is saved. */
 class NotAPartner extends Error {}
+class SharesWithOthers extends Error {}
 
 /** Adds a team, or changes its name, section, project and who follows it. */
 export async function saveTeam(db: Db, { actorId, id, cohortId, term, track, name: asked, sectionId, ...input }: By<TeamInput>): Promise<CohortResult> {
@@ -240,6 +247,8 @@ export async function saveTeam(db: Db, { actorId, id, cohortId, term, track, nam
     const section = sectionId === null ? null : await tx.section.findFirst({ where: { id: sectionId, semesterId }, select: { name: true } });
     if (sectionId !== null && !section) return CHANGED;
     const noProject = input.noProject ?? before?.noProject ?? false;
+    // Nobody loses what they share without somebody saying so.
+    if (noProject && before?.sharedId) return no(409, "This team shares a project with other teams. Take it out of the shared project first.");
     const name = asked || unassignedName((await tx.team.findMany({ where: { semesterId, ...(id === null ? {} : { id: { not: id } }) }, select: { name: true } })).map((team) => team.name));
     // Nothing about a project stays, so it has no public page and no partner who follows it.
     const about = noProject ? { project: "", projectUrl: null, repoUrl: null, repoLabels: [] } : { project: input.project, projectUrl: input.projectUrl || null, ...(input.repoUrl === undefined ? {} : { repoUrl: input.repoUrl || null }), ...(input.repoLabels && { repoLabels: input.repoLabels }) };
@@ -255,6 +264,10 @@ export async function saveTeam(db: Db, { actorId, id, cohortId, term, track, nam
       if ((await tx.partnerCohort.count({ where: { cohortId, userId: { in: added }, user: isPartner() } })) !== added.length) throw new NotAPartner();
       await tx.teamPartner.deleteMany({ where: { teamId: team.id, userId: { in: gone } } });
       await tx.teamPartner.createMany({ data: added.map((userId) => ({ teamId: team.id, userId, cohortId })) });
+      if (before?.sharedId && added.length + gone.length > 0) {
+        const all = await tx.team.findMany({ where: { sharedId: before.sharedId }, select: { name: true, partners: { select: { userId: true } } } });
+        if (!samePartners(all.map((one) => ({ name: one.name, partners: one.partners.map(({ userId }) => userId) })))) throw new SharesWithOthers();
+      }
       const entry = (action: string) => (userId: string) => ({ actorId, action, targetType: "user", targetId: userId, metadata: { teamId: team.id, team: name, cohortId, term, track } });
       await writeAudits(tx, [...added.map(entry("team.partner_added")), ...gone.map(entry("team.partner_removed"))]);
     }
@@ -265,6 +278,7 @@ export async function saveTeam(db: Db, { actorId, id, cohortId, term, track, nam
     return { ok: true };
   }).catch((error: unknown) => {
     if (error instanceof NotAPartner) return no(409, "Only an EPL partner of this cohort can see one of its teams. The page shows the latest now, so look again.");
+    if (error instanceof SharesWithOthers) return no(409, "This team shares a project with other teams, and all of them need the same EPL partners. Take it out of the shared project first.");
     throw error;
   });
 }

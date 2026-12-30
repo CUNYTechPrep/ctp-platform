@@ -23,7 +23,7 @@ const owls: TeamRow = {
   may: ["generate", "summarize"],
 };
 const trains: TeamRow = { id: "trains", name: "Slow Trains", track: "DATA_SCIENCE", section: null, noProject: false, project: "", projectUrl: null, repoUrl: null, repoLabels: [], members: [], partners: [], before: [], keys: null };
-const page: TeamsPage = { cohort: { id: "c12", slug: "c12", name: "C12" }, term: "SPRING", running: "SPRING", teams: [owls, trains], sections: [{ id: "friday", name: "Friday 3:00 PM", track: "WEB_DEV" }, { id: "monday", name: "Monday 6:00 PM", track: "DATA_SCIENCE" }], mine: ["WEB_DEV"], people: { WEB_DEV: [person("ana", "Ana Lima"), person("ben", "Ben Cole"), person("maya", "Maya Okafor")] }, partners: [person("tomas", "Tomas Reyes"), person("ivy", "Ivy Chen")] };
+const page: TeamsPage = { cohort: { id: "c12", slug: "c12", name: "C12" }, term: "SPRING", running: "SPRING", teams: [owls, trains], sections: [{ id: "friday", name: "Friday 3:00 PM", track: "WEB_DEV" }, { id: "monday", name: "Monday 6:00 PM", track: "DATA_SCIENCE" }], mine: ["WEB_DEV"], people: { WEB_DEV: [person("ana", "Ana Lima"), person("ben", "Ben Cole"), person("maya", "Maya Okafor")] }, partners: [person("tomas", "Tomas Reyes"), person("ivy", "Ivy Chen")], shared: [], connects: ["WEB_DEV"] };
 const actor: Who = { roles: ["STAFF"], staffRoles: ["WEB_DEV"], extraPermissions: [] };
 const sent = () => (post.spy.mock.calls as unknown as [string, RequestInit][]).map(([url, init]) => [url, JSON.parse(String(init.body)) as unknown]);
 
@@ -174,5 +174,63 @@ export const ForAnInstructor: Story = {
     await expect(team.getByText("Only staff change a key.")).toBeVisible();
     await expect(team.queryByRole("link", { name: /on Keys/ })).toBeNull();
     await expect(team.getByRole("button", { name: "Take off Ana Lima" })).toBeVisible();
+  },
+};
+
+const plain = (id: string, name: string): TeamRow => ({ ...owls, id, name, partners: [], keys: [], before: [], members: [], repoUrl: null });
+const [larks, boats, makers] = [plain("larks", "Day Larks"), plain("boats", "Paper Boats"), plain("makers", "Badge Makers")];
+const campus = { id: "campus", name: "Quiet Campus", about: "A map of quiet places, with the noise that phones measure there.", teams: [larks, boats].map(({ id, name, track }) => ({ id, name, track })), off: false, mine: true };
+
+/** What the teams will see of each other is there before anything is saved. */
+export const ConnectTeams: Story = {
+  render: () => <TeamsView page={{ ...page, teams: [owls, larks, boats, makers], shared: [{ ...campus, teams: campus.teams.slice(0, 1) }] }} actor={actor} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Connect teams" }));
+    const dialog = within(await within(document.body).findByRole("dialog", { name: "Connect teams" }));
+    await waitFor(() => expect(dialog.getByText(/^The names of the other teams, and the project's name and line/)).toBeVisible());
+    await expect(dialog.getByRole("checkbox", { name: "Day Larks (in Quiet Campus already)" })).toBeDisabled();
+    await userEvent.type(dialog.getByLabelText("Name of the project"), "CTP Platform");
+    await userEvent.type(dialog.getByLabelText("What they build, in one line"), "One platform");
+    await userEvent.click(dialog.getByRole("checkbox", { name: "Paper Boats" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Save" }));
+    await expect(await dialog.findByText("Pick at least two teams.")).toBeVisible();
+    await userEvent.click(dialog.getByRole("checkbox", { name: "Night Owls (EPL: Tomas Reyes)" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Save" }));
+    await expect(await dialog.findByText("A team with an EPL partner can only share a project with teams of the same partner.")).toBeVisible();
+    await expect(sent()).toEqual([]);
+    await userEvent.click(dialog.getByRole("checkbox", { name: "Night Owls (EPL: Tomas Reyes)" }));
+    await userEvent.click(dialog.getByRole("checkbox", { name: "Badge Makers" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(sent()).toEqual([["/api/admin/teams/shared", { id: null, cohortId: "c12", term: "SPRING", name: "CTP Platform", about: "One platform", teams: ["boats", "makers"] }]]));
+  },
+};
+
+/** The change says which teams were there, so it can't undo what someone else did in the meantime. */
+export const EditASharedProject: Story = {
+  tags: ["!design-system"],
+  render: () => <TeamsView page={{ ...page, teams: [larks, boats, makers], shared: [campus] }} actor={actor} />,
+  play: async ({ canvasElement }) => {
+    await userEvent.click(within(canvasElement).getByRole("button", { name: "Edit Quiet Campus" }));
+    const dialog = within(await within(document.body).findByRole("dialog", { name: "Edit Quiet Campus" }));
+    await userEvent.click(dialog.getByRole("checkbox", { name: "Badge Makers" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(sent()).toHaveLength(1));
+    await expect(sent()[0]).toEqual(["/api/admin/teams/shared", expect.objectContaining({ id: "campus", was: ["larks", "boats"], teams: expect.arrayContaining(["larks", "boats", "makers"]) })]);
+  },
+};
+
+export const SharedProjects: Story = {
+  render: () => <TeamsView page={{ ...page, teams: [larks, boats, makers], shared: [campus, { ...campus, id: "old", name: "Old Map", teams: [], mine: true }, { ...campus, id: "both", name: "Two Tracks", mine: false, off: true }] }} actor={actor} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getAllByText("Shared project: Quiet Campus")).toHaveLength(2);
+    // Nothing to stop, and one that isn't theirs to change.
+    await expect(canvas.queryByRole("button", { name: "Stop sharing Old Map" })).toBeNull();
+    await expect(canvas.queryByRole("button", { name: "Edit Two Tracks" })).toBeNull();
+    await userEvent.click(canvas.getByRole("button", { name: "Stop sharing Quiet Campus" }));
+    const ask = within(await within(document.body).findByRole("dialog", { name: "Stop sharing Quiet Campus?" }));
+    await userEvent.click(ask.getByRole("button", { name: "Stop sharing" }));
+    await waitFor(() => expect(sent()).toEqual([["/api/admin/teams/shared", { id: "campus", cohortId: "c12", term: "SPRING", name: "Quiet Campus", about: campus.about, teams: [], stop: true }]]));
   },
 };
