@@ -4,6 +4,7 @@ import { expect, fireEvent, spyOn, userEvent, waitFor, within } from "storybook/
 import { createFetchStub, jsonResponse } from "../../.storybook/mocks/fetch-stub";
 import { BrainstormView } from "../../app/me/team/brainstorm/brainstorm-view";
 import { EMPTY, suggest, takeStep, viewOf, type Board, type BoardIssue, type Facts, type NewSuggestion, type Step } from "../../lib/brainstorm/board";
+import type { Row } from "../../lib/brainstorm/outgoing";
 import type { BoardAnswer, BoardPage } from "../../lib/brainstorm/shapes";
 import type { DashboardPages } from "../../lib/dashboard/pages";
 
@@ -45,7 +46,7 @@ const pageOf = (now: Board, more: Partial<BoardPage> = {}, about = facts): Board
   members: facts.members.map(({ id, name }) => ({ id, name, you: id === "maya" })),
   repoUrl: "https://github.com/example/map", hasIssues: true, labels: [],
   others: [{ key: "meter#2", title: "Send readings to the map", url: "https://github.com/example/meter/issues/2", team: "Day Larks", here: false }],
-  shares: ["Day Larks"], left, unread: false, stamp: String(version), ...more,
+  shares: ["Day Larks"], left, unread: false, publishing: null, stamp: String(version), ...more,
 });
 /** The platform: it takes each step the way the server does. */
 const platform = createFetchStub(() => jsonResponse({ is: "same" }));
@@ -236,5 +237,61 @@ export const SignedOutMeanwhile: Story = {
     platform.spy.mockImplementation((async () => jsonResponse({ message: "You're signed out. Sign in again in another tab, and what you typed here stays." }, 401)) as never);
     document.dispatchEvent(new Event("visibilitychange"));
     await expect(await canvas.findByRole("alert")).toHaveTextContent("This page isn't up to date. You're signed out.");
+  },
+};
+
+const row = (more: Partial<Row> & Pick<Row, "is" | "title">): Row => ({ url: null, does: [], text: null, before: null, result: { is: "waiting" }, ...more });
+const outgoing: Row[] = [
+  row({ is: "milestone", title: "The milestone “Week 6”", does: ["Makes it in the repo"] }),
+  row({ is: "new", title: "Photos of a room", does: ["Milestone: Week 5", "Assigned to Maya Okafor", "Labels: type: feature"], text: "## Done when\n\nSomeone adds a photo and sees it on the place's page.\n\nFrom the team's board on CTP's platform (3f9a1c20b7e4d586)" }),
+  row({ is: "change", title: "Place details", url: "https://github.com/example/map/issues/8", does: ["Assigned to Maya Okafor", "Adds words at the end"], before: "Someone opens a place and sees when it's open.", text: "## Added in the planning for Sprint 2\n\nIt says how loud it is." }),
+  row({ is: "link", title: "Photos of a room", does: ["Blocked by “Place details”"] }),
+];
+const list = { is: "list", id: "list-1", repo: "example/map", rows: outgoing, left: [{ title: "Colors for color-blind people", why: "It has no place yet. Give it a week first." }], people: ["Maya Okafor"] };
+const publishes = (answer: () => Response, listed: () => Response = () => jsonResponse(list)) =>
+  platform.spy.mockImplementation((async (path: string, { method }: RequestInit) => (path.endsWith("/publish") ? (method === "POST" ? listed() : answer()) : reply(path.includes("stamp=&") || path.endsWith("stamp=") ? { is: "board", page: pageOf(EMPTY, { cards: [] }) } : { is: "same" }))) as never);
+
+/** The whole board goes to GitHub with one press, after everyone read what goes out. */
+export const Publishes: Story = {
+  args: { canPublish: true },
+  beforeEach: () => { publishes(() => jsonResponse({ is: "published", rows: outgoing.map((one, index): Row => ({ ...one, text: null, before: null, result: index === 2 ? { is: "skipped", note: "Someone changed it on GitHub after you looked: its title is “Places” now." } : index === 3 ? { is: "unknown", note: "GitHub didn't say whether it did this. Look there before you try again." } : { is: "done" } })) })); },
+  play: async ({ canvas }) => {
+    const box = within(canvas.getByRole("group", { name: "Publish the board" }));
+    await userEvent.click(box.getByRole("button", { name: "See what goes to GitHub" }));
+    const rows = within(await box.findByRole("list", { name: "What goes to GitHub" }));
+    await expect(rows.getAllByRole("listitem")).toHaveLength(4);
+    await expect(box.getByText("Anyone can read this")).toBeVisible();
+    await expect(box.getByText(/GitHub shows who's assigned: Maya Okafor\./)).toBeVisible();
+    await expect(within(box.getByRole("list", { name: "This stays on the board" })).getByRole("listitem")).toHaveTextContent("Colors for color-blind people: It has no place yet.");
+    await userEvent.click(rows.getByText("What it says on GitHub now"));
+    await expect(rows.getByText("Someone opens a place and sees when it's open.")).toBeVisible();
+    await expect(calls("PUT")).toEqual([]);
+    await userEvent.click(box.getByRole("button", { name: "Publish 4 changes" }));
+    // What became of it stays, also when the board has nothing left.
+    await waitFor(() => expect(canvas.getByText("GitHub has everything on the board.")).toBeVisible());
+    await expect(canvas.getByText("2 of 4 changes done")).toBeVisible();
+    await expect(within(canvas.getByRole("list", { name: "What became of each change" })).getAllByRole("listitem").map((one) => one.lastElementChild!.textContent)).toEqual(["Done", expect.stringContaining("Done"), expect.stringMatching(/^Not done\. Someone changed it/), expect.stringMatching(/^Not sure\./)]);
+    // The press says which list, and nothing else.
+    await expect(calls("PUT")).toEqual([{ list: "list-1" }]);
+  },
+};
+export const CannotPublish: Story = {
+  args: { canPublish: true },
+  beforeEach: () => { publishes(() => jsonResponse({ message: "The board changed since you looked at the list, so nothing was sent. Look at it again." }, 409)); },
+  play: async ({ canvas }) => {
+    const box = within(canvas.getByRole("group", { name: "Publish the board" }));
+    await userEvent.click(box.getByRole("button", { name: "See what goes to GitHub" }));
+    await userEvent.click(await box.findByRole("button", { name: "Publish 4 changes" }));
+    await expect(await box.findByRole("alert")).toHaveTextContent("The board changed since you looked at the list, so nothing was sent.");
+    await expect(box.queryByRole("list", { name: "What goes to GitHub" })).toBeNull();
+    await expect(box.getByRole("button", { name: "See what goes to GitHub" })).toBeVisible();
+  },
+};
+/** A teammate pressed it. */
+export const TeammatePublishes: Story = {
+  args: { canPublish: true, page: pageOf(planned, { publishing: { done: 3, all: 12 } }) },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText("Publishing: 3 of 12. It makes one change a second.")).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "See what goes to GitHub" })).toHaveAttribute("aria-disabled", "true");
   },
 };
