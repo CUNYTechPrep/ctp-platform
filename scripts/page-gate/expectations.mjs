@@ -169,7 +169,7 @@ export const PAGES = {
       { name: "no such project", path: "/projects/gate-nobody", expect: everyone(status(404)) },
     ],
   },
-  "/people/[id]/private": { variants: [{ name: "a fellow's homework and AI help, where they were", path: `/people/${PROFILES.maya}/private`, expect: { ...everyone(redirect(`/fellows/${PROFILES.maya}`)), "signed-out": redirect("/sign-in") } }] },
+  "/people/[id]/private": { variants: [{ name: "a fellow's homework and AI help, where they were", path: `/people/${PROFILES.maya}/private`, expect: { ...everyone(redirect(`/fellows/${PROFILES.maya}`)), partner: redirect(`/fellows/${PROFILES.maya}`, 404), "signed-out": redirect("/sign-in") } }] },
   "/fellows": {
     variants: [
       { name: "the fellows, on who's ready", path: "/fellows", matrix: ALL_COMBOS, expect: STAFF_ONLY },
@@ -273,8 +273,8 @@ export const PAGES = {
     ],
   },
   // The levels are on /fellows now, and these send everyone on.
-  "/admin/badges": { variants: [{ name: "the list, where it was", path: "/admin/badges?ready=1", expect: { ...everyone(redirect("/fellows")), "signed-out": redirect("/sign-in") } }] },
-  "/admin/badges/[userId]": { variants: [{ name: "a fellow, where they were", path: "/admin/badges/gate-nobody?by=week", expect: { ...everyone(redirect("/fellows/gate-nobody")), "signed-out": redirect("/sign-in") } }] },
+  "/admin/badges": { variants: [{ name: "the list, where it was", path: "/admin/badges?ready=1", expect: { ...everyone(redirect("/fellows", 403)), staff: redirect("/fellows"), "signed-out": redirect("/sign-in") } }] },
+  "/admin/badges/[userId]": { variants: [{ name: "a fellow, where they were", path: "/admin/badges/gate-nobody?by=week", expect: { ...everyone(redirect("/fellows/gate-nobody", 404)), "signed-out": redirect("/sign-in") } }] },
   "/class-docs": {
     variants: [
       { name: "the syllabus, this week", path: "/class-docs", matrix: ALL_COMBOS, expect: SECTION_ONLY },
@@ -328,8 +328,8 @@ export const PAGES = {
       { name: "no such section", path: "/teaching/projects/picks/gate-nothing", /* Not an address that a section can have, so it says that before anyone signs in. */ expect: { ...REVIEWERS_ONLY, "signed-out": status(404), staff: status(404) } },
     ],
   },
-  "/teaching/badges": { variants: [{ name: "the list, where instructors had it", path: "/teaching/badges", expect: { ...everyone(redirect("/fellows")), "signed-out": redirect("/sign-in") } }] },
-  "/teaching/badges/[userId]": { variants: [{ name: "a fellow, where instructors had them", path: "/teaching/badges/gate-nobody", expect: { ...everyone(redirect("/fellows/gate-nobody")), "signed-out": redirect("/sign-in") } }] },
+  "/teaching/badges": { variants: [{ name: "the list, where instructors had it", path: "/teaching/badges", expect: { ...everyone(redirect("/fellows", 403)), staff: redirect("/fellows"), "signed-out": redirect("/sign-in") } }] },
+  "/teaching/badges/[userId]": { variants: [{ name: "a fellow, where instructors had them", path: "/teaching/badges/gate-nobody", expect: { ...everyone(redirect("/fellows/gate-nobody", 404)), "signed-out": redirect("/sign-in") } }] },
   "/teaching/teams": { variants: [{ name: "teams I teach", path: "/teaching/teams", matrix: ["desktop-dark", "mobile-light"], expect: STAFF_ONLY }] },
   "/admin/tokens": {
     variants: [
