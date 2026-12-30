@@ -367,16 +367,18 @@ function LineRow({ line, place, count, moved, onMoved, mayChange, votesOpen, sen
   }
   /** Which button they moved it with. The row goes somewhere else in the list then, and the browser forgets where they were. */
   const movedBy = useRef<Move>("up");
-  /** Only right after a move, and not after another change of the same row. */
-  const goBack = useRef(false);
+  /** Where to go once it's saved. A button that's busy can lose the focus too. */
+  const goBack = useRef<"move" | "hide" | null>(null);
   const row = useRef<HTMLLIElement>(null);
   useEffect(() => {
-    if (!goBack.current || !moved || busy) return;
-    goBack.current = false;
+    const to = goBack.current;
+    if (!to || busy) return;
+    goBack.current = null;
+    if (to === "hide") return row.current?.querySelector<HTMLElement>("[data-hide]")?.focus();
     const button = (by: Move) => row.current?.querySelector<HTMLElement>(`[data-move="${by}"]`);
     // The first one has no Move up, and the last one no Move down.
     (button(movedBy.current) ?? button(movedBy.current === "down" ? "up" : "down"))?.focus();
-  }, [moved, busy]);
+  }, [busy]);
   async function move(by: Move) {
     movedBy.current = by;
     onMoved(false);
@@ -385,10 +387,13 @@ function LineRow({ line, place, count, moved, onMoved, mayChange, votesOpen, sen
     setProblem(wrong);
     setBusy(false);
     if (wrong) return;
-    goBack.current = true;
+    goBack.current = "move";
     onMoved(true);
   }
-  const hide = () => change({ do: "hide", id, hidden: !hidden }, hidden ? `${title} is on the list again.` : `${title} is hidden.`);
+  async function hide() {
+    goBack.current = "hide";
+    await change({ do: "hide", id, hidden: !hidden }, hidden ? `${title} is on the list again.` : `${title} is hidden.`);
+  }
   /** Whoever hiding it does something to. A vote of someone who left is for this section's list, so nothing changes for them. */
   const lose = hidden ? [] : (pickedBy ?? []).filter(({ away }) => !away).map(({ name }) => name);
   const small = { variant: "ghost", size: "sm", disabled: busy } as const;
@@ -445,7 +450,7 @@ function LineRow({ line, place, count, moved, onMoved, mayChange, votesOpen, sen
               }}
             />
           ) : (
-            <Button {...small} onClick={() => void hide()}>
+            <Button {...small} data-hide onClick={() => void hide()}>
               {hidden ? "Show" : "Hide"}
               {forWhom}
             </Button>
