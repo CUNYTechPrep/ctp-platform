@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -17,14 +17,35 @@ const STANDS: Record<Excuse["status"], string> = {
   DECLINED: "Your request to be excused wasn't approved. You can still turn this in, and late work counts.",
 };
 
+/** The same, when it can't be turned in anymore. */
+const STANDS_CLOSED: Record<Excuse["status"], string> = {
+  ASKED: "You asked to be excused from this one. It's waiting for an answer from your TA or instructor.",
+  APPROVED: "You're excused from this one.",
+  DECLINED: "Your request to be excused wasn't approved, and this one is closed. Talk to your TA or instructor.",
+};
+
+/** Late work doesn't count for a project pitch or vote, because nobody can send one after votes close. */
+const DECLINED_UNTIL_VOTES_CLOSE = "Your request to be excused wasn't approved. You can still turn this in until votes close.";
+
 /** The other choice beside turning it in: asking to be excused, with a reason. */
-export function ExcuseBox({ excuse, onAsk }: { excuse: Excuse | null; onAsk: AskExcuse }) {
+export function ExcuseBox({ excuse, closed = false, untilVotesClose = false, onAsk }: { excuse: Excuse | null; /** Nothing can be turned in anymore, also not late. */ closed?: boolean; /** Project pitches and votes. */ untilVotesClose?: boolean; onAsk: AskExcuse }) {
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
 
+  const pressed = useRef(false);
+  const stands = useRef<HTMLParagraphElement>(null);
+  const askButton = useRef<HTMLButtonElement>(null);
+  // The button they pressed is gone then, and a screen reader reads what has the focus.
+  useEffect(() => {
+    if (!pressed.current) return;
+    pressed.current = false;
+    if (document.activeElement === document.body) (excuse ? stands : askButton).current?.focus();
+  }, [excuse?.status]);
+
   async function send(what: string | null) {
+    pressed.current = true;
     setBusy(true);
     const wrong = await onAsk(what);
     setBusy(false);
@@ -39,7 +60,7 @@ export function ExcuseBox({ excuse, onAsk }: { excuse: Excuse | null; onAsk: Ask
 
   return (
     <div className="grid justify-items-start gap-2">
-      {excuse && <p role="status">{STANDS[excuse.status]}</p>}
+      {excuse && <p ref={stands} role="status" tabIndex={-1} className="outline-none">{!closed && untilVotesClose && excuse.status === "DECLINED" ? DECLINED_UNTIL_VOTES_CLOSE : (closed ? STANDS_CLOSED : STANDS)[excuse.status]}</p>}
       {(!excuse || excuse.status === "DECLINED") && (
         <Dialog
           open={open}
@@ -49,7 +70,7 @@ export function ExcuseBox({ excuse, onAsk }: { excuse: Excuse | null; onAsk: Ask
           }}
         >
           <DialogTrigger asChild>
-            <Button variant="outline">{excuse ? "Ask again" : "Ask to be excused"}</Button>
+            <Button ref={askButton} variant="outline">{excuse ? "Ask again" : "Ask to be excused"}</Button>
           </DialogTrigger>
           <DialogContent>
             <DialogHeader>
@@ -72,7 +93,7 @@ export function ExcuseBox({ excuse, onAsk }: { excuse: Excuse | null; onAsk: Ask
           </DialogContent>
         </Dialog>
       )}
-      {excuse && (
+      {excuse?.status === "ASKED" && (
         <Button variant="outline" size="sm" disabled={busy} onClick={() => void send(null)}>
           Take back my request
         </Button>

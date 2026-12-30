@@ -12,6 +12,7 @@ import { newSaveName, type DraftPatch } from "@/lib/homework/draft-saver";
 import { dropOldSessions } from "@/lib/homework/kept-sessions";
 import { buildsOn, copiesOf, dropCopy, dropOldWork, partFor, wasSaved, type Copy } from "@/lib/homework/kept-work";
 import { formatClassTime } from "@/lib/homework/weeks";
+import { dropOldForms } from "@/lib/pitches/kept-form";
 import { RUNNER_LANGUAGE_LABELS, RUNNER_LANGUAGES, type RunnerLanguage } from "@/lib/runner/protocol";
 
 export type KeptAnswerProps = AnswerProps & { /** The name of the last save on the platform. */ saveId: string | null };
@@ -31,6 +32,7 @@ function look(props: KeptAnswerProps): Found | null {
   try {
     dropOldWork(localStorage, new Date());
     dropOldSessions(localStorage, new Date());
+    dropOldForms(localStorage, new Date());
     const copies = copiesOf(localStorage, props.userId, props.itemId).flatMap((copy) => {
       if (wasSaved(copy.work, props.saveId)) {
         dropCopy(localStorage, copy);

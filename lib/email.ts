@@ -63,7 +63,7 @@ export function magicLinkMessage(input: { to: string; url: string }): MailMessag
     subject: "Your CTP sign-in link",
     lead: ["Sign in to the CUNY Tech Prep Engineering Platform."],
     button: "Sign in",
-    notes: ["Open the link, then press Finish signing in. It works once and expires in 15 minutes.", "If you did not ask for it, you can ignore this email."],
+    notes: ["Open the link, then press Continue. It works once and expires in 15 minutes.", "If you did not ask for it, you can ignore this email."],
   });
 }
 
@@ -107,12 +107,12 @@ export function invitationMessage(input: InvitationMail): MailMessage {
     return linkMessage({
       to,
       subject,
-      lead,
+      lead: [...lead, "You need your phone and about 5 minutes. You connect an authenticator app, a free app that shows a code."],
       button: "Sign in",
       url: link,
       notes: [
         `The link signs you in as ${to}, so please don't forward it.`,
-        `It works until you first sign in, or until ${ends}.`,
+        `It works once, until ${ends}. If you stop halfway, ask for a new link on the sign-in page.`,
         "If it ends before you use it, ask CTP staff for a new invitation.",
         `Once you have signed in, you can get a new link any time at ${signInUrl}`,
       ],

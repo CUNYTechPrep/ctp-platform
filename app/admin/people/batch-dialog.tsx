@@ -2,13 +2,13 @@
 
 import { useRouter } from "next/navigation";
 import { useId, useState, type FormEvent } from "react";
-import { toast } from "sonner";
 
 import { AnswerNote } from "@/app/admin/tokens/answer-note";
 import { WhyBox } from "@/components/ctp/why-box";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
+import { toast } from "@/components/ui/sonner";
 import type { BatchChoices, BatchPlan } from "@/lib/admin/batch-words";
 import type { PeopleFilters } from "@/lib/admin/people-filters";
 import type { Fit } from "@/lib/ai/backends";

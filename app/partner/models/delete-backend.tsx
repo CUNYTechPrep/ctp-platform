@@ -2,10 +2,10 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { toast } from "sonner";
 
 import { AskFirst } from "@/components/ctp/ask-first";
 import { Button } from "@/components/ui/button";
+import { toast } from "@/components/ui/sonner";
 
 import { send } from "./send";
 

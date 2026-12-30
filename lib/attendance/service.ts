@@ -6,7 +6,7 @@ import type { Prisma } from "../../generated/prisma/client";
 import { writeAudit } from "../admin/write-audit";
 import type { Db, Tx } from "../auth/store";
 import { notDroppedFrom, stillHere } from "../cohorts/dropped";
-import { canReviewSection, type HomeworkPlace, type HomeworkViewer, type ReviewSection } from "../homework/access";
+import { canReviewSection, reviewSections, type HomeworkPlace, type HomeworkViewer, type ReviewSection } from "../homework/access";
 import { NO_NAME } from "../profiles/name";
 import { EARLY, isFlag, isInClass, NO_MARK, onePerWeek, openInWords, outcomeOf, type ClassChange, type ClassPerson, type ClassSheet, type Mark, type OwnClass } from "./marks";
 
@@ -102,15 +102,13 @@ export async function listClasses(db: Db, section: Pick<ReviewSection, "id" | "c
 
 /** How many fellows wait for an answer in the sections someone answers in. */
 export async function askedIn(db: Db, viewer: HomeworkViewer): Promise<number> {
-  const mine = viewer.places.filter(({ role }) => role !== "FELLOW");
-  if (mine.length === 0) return 0;
-  const sections = await db.section.findMany({ where: { OR: mine.map(({ semesterId, track }) => ({ semesterId, track })) }, select: { id: true, semesterId: true, track: true, cohortId: true } });
-  const answers = sections.filter((section) => canReviewSection(viewer, section));
+  // The same sections that the attendance page lists.
+  const answers = (await reviewSections(db, viewer)).filter(({ mayAnswer }) => mayAnswer);
   const counts = await Promise.all(answers.map((section) => db.attendanceMark.count({ where: waitsIn(section, viewer) })));
   return counts.reduce((sum, count) => sum + count, 0);
 }
 
-export type ChangeResult = { ok: true; sheet: ClassSheet } | { ok: false; status: 404 | 409; message: string };
+export type ChangeResult = { ok: true; sheet: ClassSheet } | { ok: false; status: 404 | 409; message: string; /** The class as it is now, when it's still theirs to mark. */ sheet?: ClassSheet };
 const no = (message: string, status: 404 | 409 = 409) => ({ ok: false, status, message }) as const;
 const CONFIRMED = "This class is confirmed. Press Change the marks first.";
 
@@ -123,15 +121,22 @@ export async function changeClass(db: Db, viewer: HomeworkViewer, id: string, ch
     const row = await classFor(tx, viewer, id);
     return row ? save(tx, viewer, row, change, now) : no("There's no such class.", 404);
   });
-  if (wrong) return wrong;
   const sheet = await loadClass(db, viewer, id, now);
+  if (wrong) return sheet ? { ...wrong, sheet } : wrong;
   return sheet ? { ok: true, sheet } : no("There's no such class.", 404);
 }
 
 async function save(tx: Tx, viewer: HomeworkViewer, row: ClassRow, change: ClassChange, now: Date) {
   const { section, week } = row;
   const confirmed = row.confirmedAt !== null;
-  const here = (await fellowsIn(tx, section, viewer)).flatMap(({ userId }) => userId ?? []);
+  // Removing an account locks the same row (lib/admin/remove-account.ts). So nobody gets a mark after their marks were deleted, and nobody saves one with
+  // an account that's gone. Confirming can change every mark.
+  const everyone = async () => (await fellowsIn(tx, section, viewer)).flatMap(({ userId }) => userId ?? []);
+  const marked = async () => (await tx.attendanceMark.findMany({ where: { classSessionId: row.id }, select: { userId: true } })).map(({ userId }) => userId);
+  const about = change.do === "everyone-here" ? await everyone() : change.do === "confirm" ? await marked() : "userIds" in change ? change.userIds : "userId" in change ? [change.userId] : [];
+  const accounts = await tx.$queryRaw<{ id: string; status: string }[]>`SELECT id, status::text AS status FROM users WHERE id = ANY(${[...new Set([viewer.userId, ...about])]}) ORDER BY id FOR SHARE`;
+  if (!accounts.some(({ id, status }) => id === viewer.userId && status !== "CLOSED")) return no("There's no such class.", 404);
+  const here = await everyone();
   const audit = (action: string, about: { userId: string } | null, more: Prisma.InputJsonObject = {}) =>
     writeAudit(tx, { actorId: viewer.userId, action, targetType: about ? "user" : "section", targetId: about?.userId ?? section.id, metadata: { sectionId: section.id, week, ...more } });
   const put = (userId: string, data: Omit<Prisma.AttendanceMarkUncheckedCreateInput, "classSessionId" | "userId">) =>
@@ -209,12 +214,15 @@ async function save(tx: Tx, viewer: HomeworkViewer, row: ClassRow, change: Class
       if (confirmed && (mark.state !== "ABSENT" || change.excused === null)) return no(CONFIRMED);
       // Before the class it's only there or not. "Unexcused" is for someone who wasn't here.
       if (mark.state !== "ABSENT" && change.excused === false) return no("Mark them absent first.");
+      // From a page that still has them absent. A request can be about their camera now, and this would answer it.
+      if (isInClass(mark) && change.excused) return no("They're marked as in class now. Look again first.");
       await put(userId, { excused: change.excused, reason: change.excused ? (change.reason ?? mark.reason) : "", ...settled(mark, change.excused) });
       if (confirmed) await audit(change.excused ? "attendance.excused" : "attendance.unexcused", { userId }, { about: "class" });
       return null;
     }
     case "camera-excuse":
-      if (!mark.cameraOff) return no("Their camera isn't marked as off.");
+      // Like someone who was marked absent since: then a request is about the absence, and not about the camera.
+      if (row.inPerson || !isInClass(mark) || !mark.cameraOff) return no("Their camera isn't marked as off in this class. Look again first.");
       await put(userId, { cameraExcused: change.excused, ...settled(mark, change.excused) });
       if (confirmed) await audit(change.excused ? "attendance.excused" : "attendance.unexcused", { userId }, { about: "camera" });
       return null;
@@ -250,7 +258,7 @@ async function save(tx: Tx, viewer: HomeworkViewer, row: ClassRow, change: Class
 const settled = ({ ask }: Mark, excused: boolean | null) => (ask === null || excused === null ? {} : excused ? ({ ask: "APPROVED", askReason: "" } as const) : ask.status === "ASKED" ? ({ ask: "DECLINED" } as const) : {});
 
 /** The classes of a fellow's section, and the ones they were marked in before they moved here. */
-export async function loadOwnClasses(db: Db, userId: string, place: HomeworkPlace): Promise<OwnClass[]> {
+export async function loadOwnClasses(db: Pick<Db | Tx, "classSession">, userId: string, place: Pick<HomeworkPlace, "semesterId" | "track" | "sectionId">): Promise<OwnClass[]> {
   const rows = await db.classSession.findMany({
     where: { section: { semesterId: place.semesterId, track: place.track }, OR: [{ sectionId: place.sectionId }, { confirmedAt: { not: null }, marks: { some: { userId } } }] },
     orderBy: [{ week: "asc" }, { startsAt: "asc" }],
@@ -285,7 +293,8 @@ export async function askAboutClass(db: Db, { userId, place }: { userId: string;
       if (mark.ask?.status === "ASKED") await tx.attendanceMark.update({ where, data: { ask: null, askReason: "", askedAt: null }, select: { userId: true } });
       return "taken-back";
     }
-    if (!isFlag(outcomeOf(mark, row.inPerson))) return "settled";
+    // The same class that their page has for the week. After a move, one of the section they were in can count for nothing.
+    if (!(await loadOwnClasses(tx, userId, place)).some((one) => one.id === id && isFlag(one.outcome))) return "settled";
     await tx.attendanceMark.update({ where, data: { ask: "ASKED", askReason: reason, askedAt: now }, select: { userId: true } });
     return "asked";
   });

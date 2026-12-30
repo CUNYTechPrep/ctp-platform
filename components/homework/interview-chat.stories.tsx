@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
 import { expect, fn, spyOn, userEvent, waitFor, within } from "storybook/test";
 
+import { touchFirst } from "@/lib/stories/touch-first";
 import { InterviewChat } from "@/components/homework/interview-chat";
 import { useInterview, type Post } from "@/components/homework/use-interview";
 import { ProblemText } from "@/components/homework/problem-text";
@@ -218,6 +219,23 @@ export const Asking: Story = {
     // The next one takes along what was said, because only this browser has it.
     await userEvent.type(box, "And spaces?{Enter}");
     await waitFor(() => expect(post).toHaveBeenLastCalledWith("/api/homework/items/sample/chat", expect.objectContaining({ kept: lines.slice(0, 2).map(({ position, text }) => ({ position, text })) })));
+  },
+};
+
+/** On a phone Enter starts a new line, and only the button sends. */
+export const OnAPhone: Story = {
+  tags: ["!design-system"],
+  beforeEach: touchFirst,
+  play: async ({ canvasElement }) => {
+    post.mockResolvedValue({ status: 200, data: { interview: { ...fresh, sent: 1 }, said: lines.slice(0, 2) } });
+    const canvas = within(canvasElement);
+    const box = canvas.getByLabelText("Your message");
+    await expect(box).toHaveAccessibleDescription(/Enter starts a new line\. The Send button sends\.$/);
+    await userEvent.type(box, "What if nobody{Enter}is coming?");
+    await expect(box).toHaveValue("What if nobody\nis coming?");
+    await expect(post).not.toHaveBeenCalled();
+    await userEvent.click(canvas.getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(post).toHaveBeenCalledWith("/api/homework/items/sample/chat", expect.objectContaining({ text: "What if nobody\nis coming?" })));
   },
 };
 

@@ -95,6 +95,9 @@ async function latestLinkFor(address: string): Promise<string> {
   return linkFrom(message);
 }
 
+/** What a right code does after the link (email-codes-db.test.ts has the code itself). */
+const typedTheirCode = (userId: string) => db.session.updateMany({ where: { userId }, data: { needsCode: false } });
+
 /** Applies a grant for a fresh session, as the session-create hook does. */
 async function grant(userId: string, method: "github" | "magic-link", runDeps: HookDeps = deps) {
   const session = await db.session.create({ data: { userId, token: randomUUID(), expiresAt: new Date(Date.now() + 86_400_000) } });
@@ -299,6 +302,7 @@ describe("suspended after they signed in", () => {
     const verified = await followLink(await latestLinkFor(address));
     const cookie = verified.headers.getSetCookie().map((value) => value.split(";")[0]).join("; ");
     const user = await db.user.findUniqueOrThrow({ where: { email: address } });
+    await typedTheirCode(user.id);
     const suspend = (status: "ACTIVE" | "SUSPENDED") => db.user.update({ where: { id: user.id }, data: { status } });
     return { user, cookie, suspend };
   }
@@ -839,6 +843,7 @@ describe("a session from before accounts were by invitation only", () => {
     const user = await db.user.update({ where: { email: address }, data: { role } });
     const { id } = await db.session.findFirstOrThrow({ where: { userId: user.id } });
     const end = new Date(Date.now() + 2 * DAY);
+    await typedTheirCode(user.id);
     await db.session.update({ where: { id }, data: { expiresAt: end } });
     const response = await auth.handler(new Request(`${BASE}/api/auth/get-session`, { headers: { origin: BASE, cookie } }));
     expect(((await response.json()) as { user: { id: string } } | null)?.user.id).toBe(user.id);

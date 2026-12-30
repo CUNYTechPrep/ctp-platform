@@ -27,7 +27,7 @@ const sectionsFile = z
           slug,
           track: z.enum(["web-dev", "data-science"]).default("web-dev"),
           classes: z.array(z.object({ week: z.number().int().min(1).max(20), startsAt: z.iso.datetime({ offset: true, error: "Write the time with its offset, like 2027-01-29T15:00:00-05:00." }), /** Remote without it. A TA can change it on the page of the class. */ inPerson: z.boolean().optional() })).min(1),
-          members: z.array(z.object({ github: z.string().trim().toLowerCase().regex(/^[a-z0-9-]+$/), role: z.enum(["FELLOW", "TA", "INSTRUCTOR"]), /** Also gets the small tasks. */ interviewPrep: z.boolean().optional() })),
+          members: z.array(z.object({ github: z.string().trim().toLowerCase().regex(/^[a-z0-9-]+$/), role: z.enum(["FELLOW", "TA", "INSTRUCTOR"]), /** Read and kept, and nothing goes by it. Who has to do an Interview Prep Task goes by their team (required.ts). */ interviewPrep: z.boolean().optional() })),
         }),
       )
       .min(1),
@@ -176,6 +176,8 @@ export async function saveSections(
     const changes: AuditWrite[] = [];
     for (const { name, slug: sectionSlug, track: trackSlug, classes, members: inFile } of input.sections) {
       const members = inFile.filter((member) => !leftOut.includes(member.github) && !isDropped(member));
+      // A mark that someone saves right now goes first, so its class doesn't look like one without marks.
+      await tx.$queryRaw`SELECT c.id FROM class_sessions c JOIN sections s ON s.id = c."sectionId" WHERE s."semesterId" = ${semester.id} AND s.slug = ${sectionSlug} ORDER BY c.id FOR UPDATE OF c`;
       const before = await tx.section.findUnique({ where: { semesterId_slug: { semesterId: semester.id, slug: sectionSlug } }, select: { name: true, classSessions: { select: { week: true, startsAt: true, _count: { select: { marks: true } } } }, members: { select: { githubLogin: true, userId: true, role: true, interviewPrep: true } } } });
       const section = await tx.section.upsert({
         where: { semesterId_slug: { semesterId: semester.id, slug: sectionSlug } },

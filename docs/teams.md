@@ -12,6 +12,10 @@ fellows see their own on their dashboard. Why it works like this: [the record](a
 - **Who changes them:** the staff of the team's track, and its instructors while its semester is running, on `/teaching/teams`. Whoever can open the cohort reads them, without the keys
 - **Who can be on one:** a fellow or an alum of the cohort who's in the team's track that semester and wasn't dropped. More than one team is fine, and more than five people only gets a note
 - **The semester:** it's picked when the team is added, and doesn't change. When the semester is past, the same staff still see the team and its keys
+- **A team without a project** (`teams.noProject`) is for fellows who do interview prep instead, usually one for each section. Its fellows have to do the [Interview Prep Tasks](homework.md#interview-prep-tasks). It earns homework badges and is on the board. It has no
+  project page, milestones, roles or partners: `saveTeam()` clears them, and the database refuses a project on it. Without a name it gets the first free one of Unassigned, Unassigned 2.
+  It has no standup notes either, and what was written before it lost its project stays (`onProjectTeam()`).
+  **Moved up** has no team next to anyone, already in what the server sends. The record: [a team without a project](adr/2026-12-29-team-without-a-project.md)
 - **Taking someone off** asks first, with their name and the team's
 - **Links:** the project's own (`projectUrl`) and its repo (`repoUrl`), which has to be `https://github.com/owner/name`. Showing a private repo's address doesn't open it to anyone
 - **Teammates** see each other the same way on their dashboards: a name, and a picture and a link only when the profile is open to them (`lib/profiles/people-to-show.ts`)
@@ -79,7 +83,7 @@ them on `/partner/teams`.
 
 - **What they see:** the team's name, its semester, its project with its links, and the names of who's on it now, with the picture and a link to the profile only when `visibleProfilesWhere()` lets them open it. `teamsOfPartner()` picks those fields, and nothing else leaves the server
 - **What they don't:** homework, AI use, emails, private profiles, keys, or who was on it before. Someone with a private profile is only a name
-- **What stays the same:** who owns a backend, who owns a key, and the rounded spending on `/partner`
+- **What stays the same:** who owns a backend, who owns a key, and the total on `/partner`
 - **When it holds:** every request checks the role, the open account, the place in the cohort, and that the cohort isn't over
 - **When it ends:** with the place in the cohort, which ends with the role or the account. The database deletes the link then, so it doesn't come back with the place
 - Fellows see the partner's name with their team, and what the partner sees
@@ -94,13 +98,14 @@ for one of its project's sites, `STAGING` or `PRODUCTION` (`router_keys.environm
   the team's track, and who may handle the key if it has an owner already
 - **Making one:** every fellow on the team can, on `/me/keys`, and can turn one off. An alum who's still on it asks staff ([ai.md](ai.md#keys-that-people-make-themselves)). They see it once
 - **More than one** for the same site is fine, so a team can swap an old key for a new one. They all share one set of limits
-- Only a key for the models. One for Claude Code is for one person
+- **A team without a project** gets no new key. `linkKey()` and `createRouterKey()` refuse it, so every route does. The keys it has from CTP stay, and can go to its other site
+- Only a key for the models. One for coding is for one person
 - **What it used counts for the team** in every table and warning, also what it used before it was the team's. The router keeps use by key, so we can't split it. The audit log keeps who had it
 - **It stays on** when its cohort is finished, and when someone on the team is dropped or their account is removed. Its own last day still ends it
 - **Who changes it:** the staff of the team's track, also after the semester. A team can only add one and turn one off. The audit log has `router_key.given`, `router_key.taken_off` and `router_key.environment_set`, about the team
 - **What the team sees** on the dashboard, for as long as they're on it: which site it's for, what it used of each limit this month, the last day, and whether it's stopped. Keys that are off are only on `/me/keys`.
   `teamsOf()` never returns the key, its id, its name in the router or a teammate's own keys
-- **On a partner's account:** the partner sees the team's name, and only when the team is of one of their cohorts. Staff can't put another team's key on it. A team isn't one of the
-  five fellows it takes to show how much is used. The team's card says that a partner owns the backend, for the team and for staff
+- **On a partner's account:** the partner sees the team's name, and only when the team is of one of their cohorts. Staff can't put another team's key on it. What the team uses is
+  in the total that the partner sees, and not on its own. The team's card says that a partner owns the backend, for the team and for staff
 
 Weekly roles and matching people into teams aren't here. The public page has no pictures of the project and no badges yet.
