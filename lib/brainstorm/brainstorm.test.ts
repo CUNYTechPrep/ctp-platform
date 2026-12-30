@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { likeness, mostAlike } from "./alike";
-import { brainstormMessages, readAnswer, type Question } from "./ask";
+import { askBrainstorm, brainstormMessages, readAnswer, REPLY, type Question } from "./ask";
 import { adviceOn, formUrl, issueBody, issueText } from "./draft";
 import type { KnownIssue } from "./issues";
 import { acrossTeams, byWords, examplesSchema, score } from "./score";
@@ -95,6 +95,18 @@ describe("what comes back", () => {
   it("is never long", () => {
     const read = readAnswer({ say: "a".repeat(9_000), drafts: ["map", "login", "colors", "photos"].map((title) => one({ title, done: "b".repeat(9_000) })) }, question)!;
     expect([read.say.length, read.drafts.length, read.drafts[0]!.done.length]).toEqual([MAX_MESSAGE, 3, 800]);
+  });
+});
+
+describe("someone who may need a person", () => {
+  const ask = (json: object) => askBrainstorm(async () => ({ ok: true, json, tokensIn: 10, tokensOut: 1 }), question);
+  it("is what the AI is told to look for, also when it's only a hint, and always has to answer", () => {
+    expect(brainstormMessages(question)[0]!.content).toMatch(/be here anymore.*set in_trouble to true.*only hint at it/);
+    expect(REPLY.schema.required).toContain("in_trouble");
+  });
+  it("counts whatever else is in the answer, and then none of it is used", async () => {
+    for (const more of [{}, { say: "" }, { say: "Go on", drafts: [{ title: "Search by campus", done: "It works", week: 5, label: "type: feature", blockedBy: [], sameAs: "" }] }]) expect(await ask({ in_trouble: true, ...more })).toMatchObject({ trouble: true, answer: null, tokensIn: 10 });
+    expect(await ask({ in_trouble: false, say: "Go on", drafts: [] })).toMatchObject({ trouble: false, answer: { say: "Go on" } });
   });
 });
 

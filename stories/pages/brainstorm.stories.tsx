@@ -54,6 +54,7 @@ const say = async (canvas: Canvas, text: string) => {
 export const Fresh: Story = {
   play: async ({ canvas }) => {
     await expect(canvas.getByText(/find a place to study within ten minutes/)).toBeVisible();
+    await expect(canvas.getByText(/The platform doesn't show your chat to anyone else/)).toBeVisible();
     await expect(canvas.getByText(/It stays on this device, in this browser, until you start over or sign out/)).toBeVisible();
     await expect(canvas.queryByRole("list", { name: "Messages" })).toBeNull();
     await expect(canvas.queryByRole("button", { name: "Start over" })).toBeNull();

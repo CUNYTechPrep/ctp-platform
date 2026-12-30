@@ -53,5 +53,5 @@ export type Brainstorm = {
 export type Reply =
   | { ai: "answered"; say: string; drafts: DraftIssue[]; left: number }
   | { ai: "no answer" | "out" | "off"; left: number | null }
-  /** Someone who wrote it may need a person. Nothing went to the AI. */
+  /** Someone who wrote it may need a person. Words we know never go to the AI, and it says when it notices something itself. */
   | { ai: "help"; help: string };
