@@ -8,7 +8,7 @@ import type { HomeworkPlace } from "../homework/access";
 import { itemsOf, loadOut, type OutItem } from "../homework/out";
 import { dueAt } from "../homework/weeks";
 import { NO_NAME } from "../profiles/name";
-import { datesOf, fromColumns, pickIsGone, PREP, type Dates, type Line, type Picked, type PitchToRead } from "./rules";
+import { datesOf, fromColumns, isTheirProject, pickIsGone, PREP, type Dates, type Line, type Picked, type PitchToRead } from "./rules";
 
 export type Reads = Db | Tx;
 export type SectionPlace = Pick<HomeworkPlace, "sectionId" | "cohortId" | "semesterId" | "track">;
@@ -17,6 +17,10 @@ export type SectionPlace = Pick<HomeworkPlace, "sectionId" | "cohortId" | "semes
 export const lockSection = (tx: Pick<Tx, "$executeRaw">, id: string) => tx.$executeRaw`SELECT 1 FROM "sections" WHERE "id" = ${id} FOR NO KEY UPDATE`;
 
 export const PITCH = { id: true, title: true, problem: true, audience: true, canDo: true, solo: true, lookingFor: true, updatedAt: true } satisfies Prisma.ProjectPitchSelect;
+
+/** What someone ranked, the best one first. */
+export const RANKS = { orderBy: { place: "asc" }, select: { pitchId: true, choiceId: true, prep: true } } satisfies Prisma.ProjectVote$ranksArgs;
+export const toPicks = (ranks: readonly { pitchId: string | null; choiceId: string | null; prep: boolean }[]) => ranks.map(({ pitchId, choiceId, prep }) => fromColumns(pitchId, choiceId, prep));
 
 /** Whose pitch counts in this section. */
 export const pitchesHere = ({ sectionId, cohortId }: Pick<SectionPlace, "sectionId" | "cohortId">) =>
@@ -32,14 +36,11 @@ export async function onTheList(db: Reads, place: SectionPlace, itemId: string):
 
 export const picksOf = ({ pitches, lines }: { pitches: { id: string }[]; lines: { id: string }[] }): Picked[] => [...pitches.map(({ id }) => `pitch:${id}` as const), ...lines.map(({ id }) => `choice:${id}` as const), PREP.key];
 
-/** Whether this fellow has to pick again, because something they voted for isn't on their list anymore. */
+/** Whether this fellow has to pick again, because something they ranked isn't on their list anymore. */
 export async function hasToPickAgain(db: Db, place: SectionPlace, userId: string, itemId: string): Promise<boolean> {
-  const vote = await db.projectVote.findUnique({ where: { itemId_userId: { itemId, userId } }, select: { firstPitchId: true, firstChoiceId: true, firstPrep: true, secondPitchId: true, secondChoiceId: true, secondPrep: true } });
-  if (!vote) return false;
-  const { pitches, lines } = await onTheList(db, place, itemId);
-  const others = pitches.filter((pitch) => pitch.userId !== userId);
-  const hasPitch = (await db.projectPitch.count({ where: { itemId, userId, live: true } })) > 0;
-  return pickIsGone({ first: fromColumns(vote.firstPitchId, vote.firstChoiceId, vote.firstPrep), second: fromColumns(vote.secondPitchId, vote.secondChoiceId, vote.secondPrep) }, picksOf({ pitches: others, lines }), hasPitch);
+  const vote = await db.projectVote.findUnique({ where: { itemId_userId: { itemId, userId } }, select: { ranks: RANKS } });
+  if (!vote || isTheirProject(await db.projectPitch.findFirst({ where: { itemId, userId, live: true }, select: { credit: true } }))) return false;
+  return pickIsGone(toPicks(vote.ranks), picksOf(await onTheList(db, place, itemId)));
 }
 
 /** The project homework of a section, also before it's out. A track has one in a semester. */

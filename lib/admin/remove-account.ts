@@ -94,8 +94,9 @@ async function close(tx: Tx, { actorId, userId, off, now, note }: { actorId: str
   await tx.$executeRaw`DELETE FROM verifications WHERE strpos(lower(value), ${`"email":${JSON.stringify(email)}`}) > 0`;
   await tx.profile.deleteMany({ where: { userId } });
   await tx.badge.deleteMany({ where: { userId } });
-  // Votes for a project were for putting teams together. Their pitch is homework, and that stays.
+  // What they ranked was for putting teams together, and so was the answer about class credit. The rest of their pitch is homework, and that stays.
   await tx.projectVote.deleteMany({ where: { userId } });
+  await tx.projectPitch.updateMany({ where: { userId, credit: { not: null } }, data: { credit: null } });
   await tx.promotionNote.deleteMany({ where: { userId } });
   await tx.attendanceMark.deleteMany({ where: { userId } });
   await tx.attendanceException.deleteMany({ where: { userId } });

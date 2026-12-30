@@ -39,9 +39,9 @@ export const Default: Story = {
   },
 };
 
-/** A pitch or a vote doesn't save by itself, so a week that has one says so. */
+/** A pitch or a ranking doesn't save by itself, so a week that has one says so. */
 export const WithProjectPitches: Story = {
-  args: { week: { ...meta.args.week, items: [...meta.args.week.items, { slug: "project-pitches", title: "Pitch or vote for a project", kind: "PITCH", quiz: false, progress: "not-started", shared: false, interviewPrep: false, optional: false, closes: { pitches: new Date("2027-02-05T22:00:00Z"), votes: new Date("2027-02-07T22:00:00Z") } }] }, now: new Date("2027-02-03T15:00:00Z") },
+  args: { week: { ...meta.args.week, items: [...meta.args.week.items, { slug: "project-pitches", title: "Pitch and rank projects", kind: "PITCH", quiz: false, progress: "not-started", shared: false, interviewPrep: false, optional: false, closes: { pitches: new Date("2027-02-05T22:00:00Z"), votes: new Date("2027-02-07T22:00:00Z") } }] }, now: new Date("2027-02-03T15:00:00Z") },
   render: (args) => (
     <>
       <HowItSaves items={args.week.items} />
@@ -49,12 +49,12 @@ export const WithProjectPitches: Story = {
     </>
   ),
   play: async ({ canvasElement }) => {
-    await expect(within(canvasElement).getByText(/Your work saves as you go, apart from a project pitch or vote\. Those you save yourself\.$/)).toBeVisible();
-    await expect(within(canvasElement).getByText("Pitches close Friday at 5:00 PM. Votes close Sunday at 5:00 PM.")).toBeVisible();
+    await expect(within(canvasElement).getByText(/Your work saves as you go, apart from a project pitch or ranking\. Those you save yourself\.$/)).toBeVisible();
+    await expect(within(canvasElement).getByText("Pitches close Friday at 5:00 PM. Rankings close Sunday at 5:00 PM.")).toBeVisible();
   },
 };
 
-/** Something they voted for was withdrawn or hidden, and votes are still open. */
+/** Something they ranked was withdrawn or hidden, and votes are still open. */
 export const PickAgain: Story = {
   args: { ...WithProjectPitches.args, week: { ...meta.args.week, items: [{ ...WithProjectPitches.args!.week!.items.at(-1)!, progress: "turned-in", pickAgain: true }] } },
   play: async ({ canvasElement }) => {

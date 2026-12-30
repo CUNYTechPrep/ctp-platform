@@ -31,12 +31,12 @@ export function weekSummary({ due, items, waiting }: HomeworkWeek, showProgress:
   return showProgress && required.length > 0 ? `${when} ${required.filter(({ progress }) => isSettled(progress)).length} of ${required.length} turned in or excused.` : when;
 }
 
-/** Over the list of one week. A pitch and a vote are sent with their own button. */
+/** Over the list of one week. A pitch and a ranking are sent with their own button. */
 export function HowItSaves({ items }: Pick<HomeworkWeek, "items">) {
   return (
     <p className="mb-6 max-w-prose">
       For the interview problems, part of the code is already there and you write the rest, in TypeScript or Python, whichever you like. Your work saves as you go
-      {items.some(({ kind }) => kind === "PITCH") ? ", apart from a project pitch or vote. Those you save yourself." : "."}
+      {items.some(({ kind }) => kind === "PITCH") ? ", apart from a project pitch or ranking. Those you save yourself." : "."}
     </p>
   );
 }

@@ -38,6 +38,8 @@ describe("every admin page and route asks for a permission", () => {
     "app/api/admin/promotion-notes/route.ts": /withManager\(request, [\s\S]*sendNote\(db, \{ actorId, /,
     "app/api/admin/evidence/route.ts": /withManager\(request, [\s\S]*giveFeedback\(db, \{ actorId, /,
     "app/api/admin/teams/route.ts": /withManager\(request, [\s\S]*saveTeam\(/,
+    "app/api/admin/teams/draft/route.ts": /withManager\(request, [\s\S]*saveTeams\(db, \{ actorId, /,
+    "app/api/admin/teams/sizes/route.ts": /withManager\(request, [\s\S]*saveSizes\(db, \{ actorId, /,
     "app/api/admin/teams/members/route.ts": /withManager\(request, [\s\S]*setTeamMember\(/,
     "app/api/admin/homework/dates/route.ts": /setDates\(db, viewer, parsed\.data\)/,
     "app/api/admin/homework/resync/route.ts": /resync\(db, viewer, parsed\.data\.semesterId, settings\)/,

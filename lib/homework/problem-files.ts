@@ -312,7 +312,7 @@ function defaultSheetHeading(kind: HomeworkKindName, week: number, position: num
   if (kind === "ENTRY") return `W${week} Self-advocacy`;
   if (kind === "REPO") return `W${week} Interview Prep Task: ${title}`;
   if (kind === "QUESTIONS") return `W${week} ${quiz ? "Quiz" : "Questions"}: ${title}`;
-  if (kind === "PITCH") return `W${week} Project pitch or vote`;
+  if (kind === "PITCH") return `W${week} Project ranking`;
   return `W${week} ${kind === "CODE" ? `Problem ${position}` : "Exercise"}: ${title}`;
 }
 
