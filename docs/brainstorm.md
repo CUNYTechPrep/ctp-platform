@@ -28,6 +28,9 @@ While one is off, there's no button, and the page and the route answer 404.
 | `lib/brainstorm/ask.ts` | What the model gets, and the checks on what comes back |
 | `lib/brainstorm/draft.ts` | The advice on a new card, and the address of GitHub's form |
 | `lib/brainstorm/alike.ts` | How alike two titles are, by their words |
+| `lib/brainstorm/outgoing.ts` | What Publish sends: the list, the rules for its words, and what a change does to an issue. No server code |
+| `lib/brainstorm/publish.ts` | Makes the list, and sends it |
+| `lib/github/write.ts` | The only file that reads the app's key and writes on GitHub |
 | `app/me/team/brainstorm` | The page |
 
 ## Rules
@@ -39,7 +42,7 @@ While one is off, there's no button, and the page and the route answer 404.
 - **It ends.** A board goes 30 days after its sprint's last class (`KEEP_DAYS`), the next time any team writes on theirs. It goes with its team too
 - **Someone in trouble gets the help note,** and only they do (`BRAINSTORM_HELP_NOTE`). Words we know never go to the model or on the board (`soundsLikeTrouble`). For the rest the model has to say `in_trouble` in every answer, and then none of it is used
 - **On the server:** `brainstorm_asks` has the team, the time and the tokens, for the limit and the costs. It doesn't have who asked. Nothing that's typed is logged
-- **Read-only on GitHub.** The platform opens GitHub's form with a card in it, and never sends one
+- **Only a press of [Publish](#publish) writes on GitHub.** Without the app's key there's no such button, and each card opens GitHub's form, filled in
 - **What people type is text to read,** for the model too, and so are issue titles. It has no tools, and it can name cards and issues only by the short names we gave it. An unknown one is dropped
 - **Issues by others stay out of the question.** The model gets only issues that someone on a team of that repo opened. The team sees them all
 - **No names go along,** and nothing about who a card is for. The model is asked not to write about people
@@ -47,7 +50,41 @@ While one is off, there's no button, and the page and the route answer 404.
 - **30 answers a day for a team** (`ASKS_A_DAY`), and each person's 150 tries with all AI help together. Looking by itself stops at the last 10 (`KEPT_FOR_ASKING`)
 - **The other teams of the [same app](teams.md#connected-teams)** add their issue titles, when their repo is public or the same one. It stops when the sharing does. Teams that only help each other add nothing
 
-Staff see what it used at `/admin/tokens`: in all totals, and by team and week.
+## Publish
+
+Puts the whole board on GitHub with one press. The record: [Publish a board to GitHub](adr/2026-12-30-publish-a-board-to-github.md). It's there where the [app](github-app.md#publish-writes-issues) has a key.
+
+1. **See what goes to GitHub** asks GitHub how things are, and saves a list of every change (`board_publishes`)
+2. The list shows every word, who gets assigned, and what stays on the board with the reason
+3. **Publish** sends that list, one change a second. The browser only says which list it is. When the board changed meanwhile, or after 15 minutes, nothing is sent
+4. Each change ends as done, not done with the reason, or not sure
+
+**Who, at the press and again before each change** (`stillMay`): signed in, on the team now, the team plans here and has Brainstorm, the sprint isn't finished, and no team with that repo has an EPL partner.
+
+**Which repo:** GitHub has to say each time that it's public, and that it's the same repo by number and name. What we keep about that isn't asked. In a repo that teams share, each team needs a label of its own. The team's form refuses one that another team there has.
+
+**Which issues:** open ones with the team's label and no other team's, and never a pull request. The labels are read right before the change. When someone changed an issue after the list was made, it's skipped, and the row has both versions.
+
+**What it may do**
+
+- Make an issue, with its title, words, labels, milestone and who's assigned
+- On an issue that's there: change the title, the size, the milestone and who on the team does it, add words at the end under "Added in the planning for Sprint 2", or close it as not planned
+- Say that the team's own issue is blocked by another one
+- Make a missing `Week 5` milestone, and labels from one list in code (`newLabel`). This repo's labels are in `.github/labels.json`, so it makes none here
+
+It never finishes, reopens, deletes or moves an issue, and never comments. A team's label on an issue stays as it is.
+
+**The words** are plain text (`problemIn`): no HTML, links, pictures, @, numbers of issues, or characters that nobody can see. A card that has one stays on the board.
+
+**When an answer gets lost:** a new issue has a short code in its last line, which we saved before we asked for it. We look for that code and never send the issue again by ourselves. If it isn't there, the row says that we're not sure, and the next list looks once more.
+
+**Limits:** 30 changes for a press, 120 a day for a team, one press at a time. When GitHub asks for a break, it stops.
+
+**Badges:** a feature that wasn't done in its week, and that Publish moves on or closes, still counts as not done for that week (`github_issues.leftWeeks`). Its label `carried over: sprint 1` shows it on the board. The label alone decides nothing.
+
+**Try it:** `pnpm github:practice` is a made-up GitHub with the repos of your local database. It prints the line for `.dev.vars`.
+
+Staff see what the AI used at `/admin/tokens`: in all totals, and by team and week.
 
 ## For the data teams: better matches
 

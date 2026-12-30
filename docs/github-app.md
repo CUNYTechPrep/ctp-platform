@@ -1,11 +1,11 @@
 # GitHub app
 
-A small read-only app that tells the platform about issues, pull requests, reviews, builds and security alerts in a project's repo.
-Milestone badges, role badges and **Who's doing what** come from it. It isn't registered yet. The record:
-[a small read-only GitHub app](adr/2026-12-28-read-only-github-app.md).
+A small app that tells the platform about issues, pull requests, reviews, builds and security alerts in a project's repo.
+Milestone badges, role badges and **Who's doing what** come from it. It can also write issues, and only when someone presses [Publish](#publish-writes-issues). It isn't registered yet. The records:
+[a small read-only GitHub app](adr/2026-12-28-read-only-github-app.md), and [Publish a board to GitHub](adr/2026-12-30-publish-a-board-to-github.md).
 
-It isn't the app in [protected-code.md](protected-code.md). That one writes a commit status, and it's only on this repo. Never give this
-one permission to write, and never share a secret between them.
+It isn't the app in [protected-code.md](protected-code.md). That one writes a commit status, and it's only on this repo. This one may write
+issues and nothing else. Never share a secret between them.
 
 **It's only for our own repos:** `CUNYTechPrep/ctp-platform`, and the repo of a team that builds its own project. It never goes on the repo of an EPL partner's
 project. If it gets there anyway, the platform keeps nothing of it (`onATeam` in `lib/github/store.ts`), also when a team without a partner has the same repo.
@@ -34,6 +34,16 @@ everything about it is deleted at once, with the numbers of its features that cl
 
 **A team with an EPL partner** has none of this. The app doesn't go on a partner's repo, and if it's on one anyway, the platform keeps nothing from it. That's so as
 soon as one team with that repo has a partner. When a team gets its partner later, what was kept goes as soon as staff save it, closed sprints' numbers too.
+
+## Publish writes issues
+
+A team puts its [Brainstorm board](brainstorm.md#publish) on GitHub with it. That page has the rules. For the app:
+
+- **The key** is a secret of the Worker. `lib/github/write.ts` is the only file that reads it, and a test fails for another one. It never goes into a log, an error, the audit log or the database, and neither does what GitHub answers
+- **Each press gets a token of its own,** for one repo by its number, with **Issues** and nothing else. The platform checks that it is, and gives it back at the end
+- **Only public repos,** and GitHub is asked before each change
+- **Production has the only key** of this app. Staging has its own app with its own key, on a test repo. On your computer there's never a key: `pnpm github:practice` stands in for GitHub
+- **What GitHub answers is kept like an event,** so the board and the plan are right before the event comes
 
 ## What counts
 
@@ -135,21 +145,24 @@ For Ryan, once. In the CUNYTechPrep organization: **Settings → Developer setti
 | Webhook URL | The platform's address with `/api/github/webhook` |
 | Webhook secret | A new long random text. The same one goes into `GITHUB_APP_WEBHOOK_SECRET` |
 | SSL verification | On |
-| Repository permissions | **Issues**, **Pull requests**, **Actions**, **Code scanning alerts** and **Dependabot alerts**, each **Read-only**. GitHub adds Metadata: Read-only by itself. Everything else: No access |
+| Repository permissions | **Issues**: **Read and write**. **Pull requests**, **Actions**, **Code scanning alerts** and **Dependabot alerts**: each **Read-only**. GitHub adds Metadata: Read-only by itself. Everything else: No access |
 | Organization and account permissions | No access to any |
-| Subscribe to events | **Issues**, **Issue dependencies**, **Milestone**, **Pull request**, **Pull request review**, **Issue comment**, **Workflow run**, **Code scanning alert** and **Dependabot alert** |
-| Why **Issue comment** | GitHub sends comments on pull requests as that event. It needs no other permission than **Issues: Read-only** |
-| Why **Issue dependencies** | It says that one issue waits for another. It needs no other permission than **Issues: Read-only** |
+| Subscribe to events | **Issues**, **Issue dependencies**, **Milestone**, **Pull request**, **Pull request review**, **Issue comment**, **Label**, **Workflow run**, **Code scanning alert** and **Dependabot alert** |
+| Why **Issue comment** | GitHub sends comments on pull requests as that event. It needs no other permission than **Issues** |
+| Why **Issue dependencies** | It says that one issue waits for another. It needs no other permission than **Issues** |
 | Where can this GitHub App be installed? | **Any account**, because teams have organizations of their own |
 
 Then:
 
 1. Put the secret on the Worker: `pnpm wrangler secret put GITHUB_APP_WEBHOOK_SECRET --env production`. Until then the route answers 404
-2. Leave **Private keys** empty. The platform doesn't use one
+2. Under **Private keys**, press **Generate a private key**. Put it and the app's ID on the production Worker as `GITHUB_APP_PRIVATE_KEY` and `GITHUB_APP_ID`, and delete the file. GitHub's file works as it is. Until then there's no **Publish**, and everything else works
 3. Install it with **Only select repositories**, and pick `CUNYTechPrep/ctp-platform`. Never pick **All repositories**. A team with a project of its own does the same with its one repo once this is live. Never install it on a partner's repo
 4. Put each team's repo on its form, and for the platform teams their labels too
 
-One app has one webhook address. To try it on staging, register a second one with its own secret.
+One app has one webhook address. To try it on staging, register a second one with its own secret and key.
+
+Before a team uses **Publish**, try it on staging with two public test repos. One thing to look at there is "Blocked by" between the two: GitHub's docs don't say whether a token for one repo may do that. If it can't,
+the row says so, and people mark it on GitHub.
 
 A team installs it before it plans its first week, because the app hears only what happens from then on. For older issues,
 changing a label on each is enough. If something seems missing, the app's **Advanced** page on GitHub lists what it sent, with a button to
@@ -161,5 +174,5 @@ Partner pages and this app are part of Core. No fellow team owns them.
 
 - Security for teams that share a repo, once we know which folders are whose
 - Whether Dependabot is on
-- Loading the issues from before the app, which needs a private key and a decision record
+- Loading the issues from before the app, which needs a decision record
 - Moving the [TPM brief](tpm-brief.md) onto these tables
