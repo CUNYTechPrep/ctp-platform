@@ -11,7 +11,7 @@ import { NO_NAME } from "../profiles/name";
 import { SEMESTER_NAME, semesterName } from "../semesters";
 import { isFilledIn, type Standup } from "../standup/notes";
 import { loadTeamStandups, openWeeks, standupsOf, type TeamStandup } from "../standup/service";
-import { onTeam, type Place } from "../team-badges/access";
+import { onProjectTeam, type Place } from "../team-badges/access";
 import { sprintOf } from "../team-badges/board";
 import { classesOf } from "../team-badges/classes";
 import { countsFrom, loadRepoWork } from "../team-badges/milestones";
@@ -136,9 +136,9 @@ async function toPage(db: Db, team: Team, asked: Asked, userId: string | null, n
   };
 }
 
-/** A sprint of every team someone is on now. */
+/** A sprint of every team with a project that someone is on now. */
 export async function loadOwnSprints(db: Db, userId: string, asked: Asked, now: Date): Promise<OwnSprint[]> {
-  const pages = await Promise.all((await teamsFor(db, onTeam(userId, now))).map((team) => toPage(db, team, asked, userId, now)));
+  const pages = await Promise.all((await teamsFor(db, onProjectTeam(userId, now))).map((team) => toPage(db, team, asked, userId, now)));
   const standups = new Map<number, TeamStandup[]>();
   const weekOf = ({ stage, notes }: TeamSprintPage) => (stage === "finished" ? null : (notes.find(({ week }) => week === asked.week) ?? notes[0])?.week ?? null);
   for (const week of pages.map(weekOf)) if (week !== null && !standups.has(week)) standups.set(week, await loadTeamStandups(db, userId, week, now));
@@ -146,10 +146,10 @@ export async function loadOwnSprints(db: Db, userId: string, asked: Asked, now: 
 }
 
 export type SprintToRead = TeamSprintPage & { /** They're staff of its track, so they can open a closed one again. */ reopens: boolean };
-/** One team's, for someone who may see who's doing what in these places (workPlaces). Null for any other team. */
+/** One team's, for someone who may see who's doing what in these places (workPlaces). Null for any other team, and for one without a project. */
 export async function loadSprintToRead(db: Db, places: readonly Place[], who: Who, teamId: string, asked: Asked, now: Date): Promise<SprintToRead | null> {
   if (places.length === 0) return null;
-  const [team] = await teamsFor(db, { id: teamId, OR: places.map(({ semesterId, track }) => ({ semesterId, track })) });
+  const [team] = await teamsFor(db, { id: teamId, noProject: false, OR: places.map(({ semesterId, track }) => ({ semesterId, track })) });
   if (!team) return null;
   const { people: _pick, roles, ...page } = await toPage(db, team, asked, null, now);
   return { ...page, roles: roles.map((role) => ({ ...role, holder: role.holder && { ...role.holder, member: role.holder.member && "on the team" } })), reopens: can(who, fellowsOf(team.track)) };
@@ -162,7 +162,7 @@ const CLOSED = no(409, SPRINT_CLOSED);
 type ByTeam = { actorId: string; teamId: string; sprint: number; standIn: boolean };
 /** Checks that someone may write for this sprint now, and does it while nobody else can. */
 async function asTeam(db: Db, { actorId, teamId, sprint, standIn }: ByTeam, now: Date, write: (tx: Tx, about: { team: Pick<Team, "id" | "name" | "track" | "cohortId" | "semester">; one: When; open: ReturnType<typeof openNow>; work: SprintWork | null }) => Promise<SprintResult>, withWork = false): Promise<SprintResult> {
-  const team = await db.team.findFirst({ where: { AND: [{ id: teamId }, onTeam(actorId, now)] }, select: TEAM });
+  const team = await db.team.findFirst({ where: { AND: [{ id: teamId }, onProjectTeam(actorId, now)] }, select: TEAM });
   if (!team) return no(404, "You aren't on that team now.");
   const all = await sprintsNow(db, team, now);
   const one = all.find((each) => each.sprint === sprint);

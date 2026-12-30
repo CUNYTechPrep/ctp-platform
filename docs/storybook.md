@@ -171,10 +171,13 @@ component with fixture data:
 | `app/invite` | `app/invite/invite-view.tsx` | `pages/invite` |
 | `app/homework/review/[id]` | `work-view.tsx` | `pages/fellow-work` |
 | `app/me` and its pages | `dashboard-frame.tsx`, `overview.tsx`, `advancement/advancement-view.tsx`, `badge-switches.tsx` | `pages/dashboard`, `pages/badge-switches` |
+| `app/me/authenticator` | `authenticator-view.tsx` | `pages/own-authenticator` |
 | `app/me/profile` | `profile-editor.tsx`, `avatar-uploader.tsx` (client components, rendered directly) | `pages/profile-editor`, `pages/avatar-uploader` |
+| `app/class-docs` and its pages | `syllabus-view.tsx`, `show/show-view.tsx`, `[page]/class-page-view.tsx` | `pages/class-docs` |
 | `app/me/team`, `app/me/teams` | `team-view.tsx`, `board-view.tsx`, `recap/recap-view.tsx` | `pages/teams-progress` |
 | `app/me/team/plan`, `app/me/teams/work/[team]` | `plan-view.tsx`, `sprint-of-team.tsx` | `pages/team-plan`, `pages/standup`, `components/team-plan/pick-role` |
 | `app/me/team/roles/[role]`, `app/me/teams/work` | `role-badge-view.tsx`, `work-view.tsx` | `pages/team-goals` |
+| `app/teaching/projects`, `app/homework/week/[week]/[slug]` for a pitch | `projects-view.tsx`, `picks/[id]/picks-view.tsx`, `components/pitches/pitch-and-vote.tsx` | `pages/project-pitches` |
 | `app/projects/[id]` | `app/projects/[id]/project-view.tsx` | `pages/project` |
 | `app/people/[id]` | `app/people/[id]/profile-view.tsx` | `pages/public-profile` |
 | `app/people/[id]/private` | `app/people/[id]/private/private-view.tsx` | `pages/private-page` |

@@ -5,7 +5,7 @@
 
 ## Context
 
-Experiments are in code and need a staff stakeholder's approval ([the record](2026-12-21-experiments-in-code-flags-in-the-database.md)). Fellows control feature flags
+Experiments are in code and need the platform owner's approval ([the record](2026-12-21-experiments-in-code-flags-in-the-database.md)). Fellows control feature flags
 themselves now ([the record](2026-12-28-change-feature-flags-on-the-dashboard.md)), and it's their platform. Results took SQL.
 
 ## Decision

@@ -62,6 +62,16 @@ it("lets the TPM write, and someone else once they say the TPM isn't there", asy
   expect(await save("Cy", "Ana", "Planned the week")).toEqual({ ok: true });
 });
 
+it("has nothing for a team without a project, and keeps what was written before", async () => {
+  await save("Ana", "Bo", "Search");
+  await db.teamRole.deleteMany({ where: { teamId } });
+  await db.team.update({ where: { id: teamId }, data: { noProject: true, repoUrl: null } });
+  expect(await page("Bo")).toBeUndefined();
+  expect(await save("Bo", "Bo", "My own")).toMatchObject({ ok: false });
+  const [sprint] = await loadStandups(db, ids.Bo!, [SEMESTER], undefined, CLASS);
+  expect(sprint!.notes).toMatchObject([{ week: 3, open: false, note: { did: "Search" } }]);
+});
+
 it("keeps what the team wrote when a fellow writes their own", async () => {
   await save("Ana", "Bo", "Search");
   expect(await save("Bo", "Bo", "Search, with tests", { now: at(6) })).toEqual({ ok: true });
@@ -136,6 +146,23 @@ it("shows a track's teachers the last standup there was", async () => {
   expect([(await work(at(5, 18))).standup, (await work(at(5, 19))).standup]).toEqual([null, 3]);
 });
 
+it("shows a team without a section by the first class of its track", async () => {
+  const { id } = await db.section.create({ data: { cohortId, semesterId: SEMESTER, track: "WEB_DEV", name: "Tuesday", slug: "tuesday", classSessions: { create: [{ week: 3, startsAt: at(2) }] } } });
+  try {
+    const viewer = { userId: "teacher", places: [{ sectionId, sectionName: "Friday", sectionSlug: "friday", cohortId, semesterId: SEMESTER, track: "WEB_DEV" as const, role: "INSTRUCTOR" as const }] };
+    const work = async () => (await loadTeamWork(db, { id: "x", name: "x", semesterId: SEMESTER, track: "WEB_DEV" }, { viewer, section: null, week: null, now: at(3) })).teams[0]!;
+    // Tuesday had its class, and Friday's is still ahead.
+    expect(await work()).toMatchObject({ standup: null });
+    await db.team.update({ where: { id: teamId }, data: { sectionId: null } });
+    expect(await save("Ana", "Bo", "Search", { now: at(3) })).toEqual({ ok: true });
+    const team = await work();
+    expect(team.standup).toBe(3);
+    expect(team.people.find(({ name }) => name === "Bo")!.standup).toMatchObject({ note: { did: "Search", by: "Ana" } });
+  } finally {
+    await db.section.delete({ where: { id } });
+  }
+});
+
 it("puts a week's standup, role and GitHub work next to their own entry", async () => {
   await save("Ana", "Bo", "Search", { week: 4, now: at(12) });
   const place = { sectionId, sectionName: "Friday", sectionSlug: "friday", cohortId, semesterId: SEMESTER, track: "WEB_DEV" as const };
@@ -177,4 +204,8 @@ it("opens a team's plan for its own people, and for whoever may see who's doing 
   expect(read).toMatchObject({ name: "Owls", notes: [{ week: 4 }, { week: 3 }] });
   expect(read!.notes[0]!.people.find(({ name }) => name === "Bo")!.standup.note).toMatchObject({ did: "Search" });
   for (const other of [[], [{ semesterId: `${SEMESTER}-other`, track: "WEB_DEV" as const }]]) expect(await loadSprintToRead(db, other, staff, owls!.id, { sprint: null, week: 4 }, at(12))).toBeNull();
+  // A team without a project plans nothing here.
+  await db.team.update({ where: { id: owls!.id }, data: { noProject: true, project: "", projectUrl: null, repoUrl: null } });
+  expect(await own("Bo", null)).toEqual([]);
+  expect(await loadSprintToRead(db, places, staff, owls!.id, { sprint: null, week: 4 }, at(12))).toBeNull();
 });

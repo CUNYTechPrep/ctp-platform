@@ -47,7 +47,7 @@ through a Slack incoming webhook.
 ### Follow-ups
 
 - Ryan: the environment, the Slack webhook, the router key and the switch (`docs/tpm-brief.md`).
-- Partners and GitHub team: move it onto stored GitHub activity when that exists.
+- Core: move it onto the GitHub activity the platform stores.
 
 ## Alternatives considered
 
