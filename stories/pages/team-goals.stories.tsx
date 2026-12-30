@@ -55,7 +55,7 @@ export const DevOps: Story = {
     await expect(canvas.getByText("You had it before: Sprint 1, earned.")).toBeVisible();
     const red = within(canvas.getByRole("list", { name: "Times main was red" }));
     await expect(red.getByText(/Still red\. From your team's pull request\./)).toBeVisible();
-    await expect(red.getByText(/Fixed in 3 hours\. From another team's change\./)).toBeVisible();
+    await expect(red.getByText(/Fixed in 3 hours\. Not from a pull request with your team's label\./)).toBeVisible();
   },
 };
 

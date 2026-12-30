@@ -118,6 +118,10 @@ it("keeps nothing of a repo whose team has an EPL partner", async () => {
   await db.teamPartner.deleteMany({ where: { teamId } });
   await issue(2);
   expect(await kept()).toBe(1);
+  // GitHub's word that the app was installed clears it as well.
+  await link(teamId);
+  await send("installation", { action: "created", installation: { id: APP }, repositories: [REPO] });
+  expect(await kept()).toBe(0);
 });
 
 it("forgets a repo when the app leaves it, and the badges stay", async () => {

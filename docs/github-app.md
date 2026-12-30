@@ -21,7 +21,7 @@ one permission to write, and never share a secret between them.
 | `github_issues` | Issues and pull requests: title, labels, milestone, who's assigned, when it was closed. For a pull request also who opened it and when, whether it's a draft, which one it reverts, and whether it says that it closes an issue |
 | `github_reviews` | Who reviewed which pull request, when, and whether they approved it |
 | `github_comments` | Who commented on another person's pull request, and when. Never what they said, and nothing for issues or bots |
-| `github_builds` | Finished runs of workflows on the main branch: passed or not, and when |
+| `github_builds` | Finished runs of workflows on the main branch: the workflow's name, passed or not, and when |
 | `github_alerts` | That code scanning or Dependabot has an alert, and when it opened and closed. Never what or where it is |
 
 People are GitHub's numbers for their accounts. The platform shows a name only for someone who's on the team. When the app leaves a repo,

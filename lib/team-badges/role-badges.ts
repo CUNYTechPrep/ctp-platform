@@ -33,7 +33,7 @@ async function loadRoleRepos(db: Db, teams: readonly RepoTeam[], since: Date): P
   const linked = teams.filter(({ id }) => work.has(id));
   if (linked.length === 0) return new Map();
   const names = [...new Set(linked.map(({ repoUrl }) => repoOf(repoUrl!)))];
-  const repos = await db.gitHubRepo.findMany({ where: { fullName: { in: names } }, select: { fullName: true, builds: { where: { endedAt: { gte: since } }, select: { id: true, workflow: true, sha: true, passed: true, scan: true, endedAt: true } }, alerts: { select: { kind: true, openedAt: true, closedAt: true } }, reviews: { where: { submittedAt: { gte: since } }, select: { pull: true, reviewerId: true, approved: true, submittedAt: true } }, issues: { where: { pull: true }, select: { number: true, title: true, draft: true, labels: true, mergeSha: true, closedAt: true, authorId: true, reverts: true } } } });
+  const repos = await db.gitHubRepo.findMany({ where: { fullName: { in: names } }, select: { fullName: true, builds: { where: { endedAt: { gte: since } }, select: { id: true, workflow: true, name: true, sha: true, passed: true, scan: true, endedAt: true } }, alerts: { select: { kind: true, openedAt: true, closedAt: true } }, reviews: { where: { submittedAt: { gte: since } }, select: { pull: true, reviewerId: true, approved: true, submittedAt: true } }, issues: { where: { pull: true }, select: { number: true, title: true, draft: true, labels: true, mergeSha: true, closedAt: true, authorId: true, reverts: true } } } });
   return new Map(
     linked.flatMap(({ id, repoUrl, repoLabels }) => {
       const repo = repos.find(({ fullName }) => fullName === repoOf(repoUrl!));
