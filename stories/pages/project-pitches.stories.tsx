@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { useState } from "react";
 import { page as browser } from "vitest/browser";
 import { expect, fireEvent, screen, spyOn, userEvent, waitFor, within } from "storybook/test";
 
@@ -847,6 +848,7 @@ const prepPick = { key: "prep", title: PREP.title, by: null, off: null } as cons
 const gonePick = { key: "pitch:gone", title: "A pitch that was withdrawn", by: "Dee Moss", off: "withdrawn" } as const;
 const someone = (name: string, more: Partial<PersonsPicks> = {}): PersonsPicks => ({ userId: name.split(" ")[0]!.toLowerCase(), name, picks: [], pitched: false, pitchCredit: null, theirs: false, creditNeedsProject: false, vote: null, teams: [], ...more });
 const picks: PicksPage = {
+  asOf: "2027-02-04T15:00:00.000Z",
   section: projects.section,
   item: { title: "Pitch and rank projects" },
   votesUntil: VOTES,
@@ -1047,6 +1049,7 @@ export const DraftingTeams: StoryObj = {
         url: "/api/admin/teams/draft",
         body: {
           sectionId: "friday",
+          asOf: picks.asOf,
           groups: [
             { key: "pitch:lunch", teamId: null, people: ["ana", "fay"] },
             { key: "choice:platform", teamId: null, people: ["bo", "cy", "dee", "gia"] },
@@ -1055,6 +1058,33 @@ export const DraftingTeams: StoryObj = {
         },
       },
     ]);
+  },
+};
+
+const lateDraft = createFetchStub(() => jsonResponse({ error: "conflict", message: "Someone in this draft changed their pitch or their ranking meanwhile. The page shows the latest now, so draft again." }, 409));
+/** A choice went off the list, and staff see who that leaves without a place. The draft is still the old one, so it isn't saved until they draft again. */
+export const AChoiceThatWent: StoryObj = {
+  render: function Render() {
+    const [page, setPage] = useState(toDraft);
+    return (
+      <>
+        <button type="button" onClick={() => setPage({ ...toDraft, asOf: "2027-02-04T16:00:00.000Z", options: toDraft.options.filter(({ key }) => key !== "choice:platform") })}>Load it again</button>
+        <PicksView page={page} />
+      </>
+    );
+  },
+  beforeEach: lateDraft.install,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Draft teams for 7 people" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Load it again" }));
+    await expect(within(canvas.getByRole("list", { name: "Who got what" })).getByText("No place: 3")).toBeVisible();
+    await expect(group(canvas, "No place").getByText("Bo Chen", { selector: "p" })).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Save these teams" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "Put 4 people on 2 teams?" }));
+    await userEvent.click(await dialog.findByRole("button", { name: "Save these teams" }));
+    await expect(await canvas.findByRole("alert")).toHaveTextContent("so draft again");
+    await expect(JSON.parse(String((lateDraft.spy.mock.calls as unknown as [string, RequestInit][])[0]![1].body))).toMatchObject({ asOf: toDraft.asOf });
   },
 };
 

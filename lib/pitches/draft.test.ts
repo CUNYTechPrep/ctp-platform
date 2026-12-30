@@ -60,6 +60,20 @@ describe("drafting teams", () => {
     expect(read(draft([person("x", "", { needsProject: true }), person("y", "own a")], [own, choice("a", 1, 5)]))).toEqual(["own: x y"]);
   });
 
+  it("gives nobody else the place of whoever pitched for credit, whatever the ties say", () => {
+    // Someone else wants it most, and there's one place on everything.
+    const people = [person("owner", "own", { needsProject: true }), person("other", "own b prep", { needsProject: true })];
+    const choices = [choice("own", 1, 1, { owner: "owner" }), choice("b", 1, 1, { already: 1 }), choice("prep", 1, 60)];
+    for (let seed = 0; seed < 50; seed++) expect(read(draft(people, choices, `section ${seed}`)), `seed ${seed}`).toEqual(["none: other", "own: owner"]);
+    // Staff can still say something else.
+    expect(read(draft([{ ...people[0]!, kept: "prep" }, people[1]!], choices))).toEqual(["own: other", "prep: owner"]);
+  });
+
+  it("keeps everyone whom staff keep before it places anyone else", () => {
+    const people = [person("x", "a"), person("y", "a", { kept: keyOf("a") }), person("z", "a")];
+    for (let seed = 0; seed < 50; seed++) expect(read(draft(people, [choice("a", 1, 1)], `section ${seed}`)), `seed ${seed}`).toEqual(["a: y", "none: x z"]);
+  });
+
   it("puts nobody else on a pitch that someone builds alone", () => {
     const people = [person("x", "solo a"), person("y", "solo a")];
     expect(read(draft(people, [choice("solo", 1, 1, { alone: "x" }), choice("a", 1, 5)]))).toEqual(["a: y", "solo: x"]);
