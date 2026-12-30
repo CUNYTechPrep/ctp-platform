@@ -19,9 +19,9 @@ export function PlanWarnings({ waits: { clashes, waits }, writes }: { waits: Pla
               <details>
                 <summary className="w-fit cursor-pointer text-link underline underline-offset-4">Three ways out</summary>
                 <ol className="mt-2 grid list-decimal gap-1 pl-5">
-                  <li>Do the first part early: give <Outside href={by}>what it waits for</Outside> an earlier week.</li>
+                  <li>Do the first part early: {by.team ? `ask ${by.team} to give` : "give"} <Outside href={by.url}>{by.title}</Outside> an earlier milestone on GitHub.</li>
                   <li>Agree on how the two parts fit together, and use sample data until it&apos;s done. Then both can start.</li>
-                  <li>Move <Outside href={blocked}>the one that waits</Outside> to the next sprint.</li>
+                  <li>{blocked.team ? `Ask ${blocked.team} to move` : "Move"} <Outside href={blocked.url}>{blocked.title}</Outside> to a milestone of the next sprint.</li>
                 </ol>
               </details>
             )}
