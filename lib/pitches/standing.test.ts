@@ -17,7 +17,7 @@ describe("the line at the top", () => {
   });
 
   it("asks whoever pitched to rank too, unless it's for class credit", () => {
-    expect(standing(both, pitched, fine)).toMatch(/^Your pitch is on the list\. Now rank your choices, .* You can until Wednesday, February 3 at 5:00 PM\.$/);
+    expect(standing(both, pitched, fine)).toMatch(/^Your pitch is on the list\. Now rank your choices, .* You can do that until Wednesday, February 3 at 5:00 PM\.$/);
     expect(standing(both, theirs, fine)).toMatch(/^Your pitch is turned in\. .* it's your project, alone or with a team, .* You can change your pitch until Monday/);
     expect(standing(closed, theirs, fine)).toMatch(/you don't rank anything\.$/);
   });
