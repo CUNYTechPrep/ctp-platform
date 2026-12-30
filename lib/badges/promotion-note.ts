@@ -1,5 +1,5 @@
-// One note to a fellow after the promotion call of a sprint: what moved, and what's needed next. The page puts a first version together from the
-// check marks, the levels and the notes. A person changes it and sends it, and nothing is saved or shown to the fellow before that. Pure.
+// One note to a fellow after the promotion call of a sprint: where they are, what's next, and their North Star. The page puts a first version of the
+// first two together from the check marks, the levels and the notes. The North Star is only ever a person's words, and goes on from the last note. A person changes it and sends it, and nothing is saved or shown to the fellow before that. Pure.
 
 import { z } from "zod";
 
@@ -10,10 +10,11 @@ import type { SprintOver } from "./ready";
 import { unreadParts, type ToRead, type TowardNext } from "./toward";
 
 export const MAX_PROMOTION_NOTE = 2000;
+export const MAX_NORTH_STAR = 240;
 
-export type PromotionNote = { semesterId: string; sprint: number; weeks: number[]; text: string; sentAt: string };
+export type PromotionNote = { semesterId: string; sprint: number; weeks: number[]; text: string; /** How they get to FE4 with their team. */ northStar: string | null; sentAt: string };
 /** The sprint a note can be written for now, and the first version of it. */
-export type NoteToWrite = { semesterId: string; sprint: number; weeks: number[]; draft: string; /** Their level now, and since when. */ level: string; levelAt: string | null };
+export type NoteToWrite = { semesterId: string; sprint: number; weeks: number[]; draft: string; /** The North Star of the note before this one. */ northStar: string | null; /** Their level now, and since when. */ level: string; levelAt: string | null };
 
 export const promotionNoteSchema = z.object({
   userId: z.string().min(1).max(64),
@@ -21,10 +22,15 @@ export const promotionNoteSchema = z.object({
   sprint: z.number().int().min(1).max(20),
   /** Without words, the note is taken back. */
   text: z.string().trim().max(MAX_PROMOTION_NOTE),
+  /** It can go out without one. */
+  northStar: z.string().trim().max(MAX_NORTH_STAR),
   /** When the one on the page was sent, so nobody writes over one they haven't read. */
   seen: z.iso.datetime().nullable(),
 });
 export type PromotionNoteChange = z.infer<typeof promotionNoteSchema>;
+
+/** The one that counts now: the newest note's. When that one has none, whoever wrote it took it out. */
+export const northStarNow = (notes: readonly Pick<PromotionNote, "northStar" | "sentAt">[]): string | null => notes.reduce<Pick<PromotionNote, "northStar" | "sentAt"> | null>((newest, note) => (newest && newest.sentAt >= note.sentAt ? newest : note), null)?.northStar ?? null;
 
 const list = (parts: readonly Dimension[]) => new Intl.ListFormat("en").format(parts.map((part) => DIMENSIONS.find(({ id }) => id === part)!.name));
 
@@ -40,11 +46,20 @@ export function draftNote({ toward, levelAt, last, entries }: { toward: TowardNe
     const note = newest.map(({ feedback }) => feedback[part].feedback?.note).find(Boolean);
     return note ? [`${list([part])}: ${note}`] : [];
   });
+  const part = (title: string, says: (string | false | null)[]) => {
+    const words = says.filter(Boolean);
+    return words.length > 0 && `${title}\n${words.join("\n\n")}`;
+  };
   return [
-    moved ? `You moved up to ${levelLabel(level)} after ${weeksInWords(last.weeks)}.` : `You're at ${levelLabel(level)} after ${weeksInWords(last.weeks)}.`,
-    ...(next === null ? [] : [has.length > 0 && `Already there for ${levelLabel(next)}: ${list(has)}.`, allRead && needs.length > 0 && `Still needed for ${levelLabel(next)}: ${list(needs)}.`]),
-    allRead && waits && next && `Show ${levelLabel(level)} again in your next entry first. Then ${levelLabel(next)} is open again.`,
-    notes.length > 0 && next !== null && notes.join("\n"),
+    part("Where you are", [
+      moved ? `You moved up to ${levelLabel(level)} after ${weeksInWords(last.weeks)}.` : `You're at ${levelLabel(level)} after ${weeksInWords(last.weeks)}.`,
+      next !== null && has.length > 0 && `Already there for ${levelLabel(next)}: ${list(has)}.`,
+    ]),
+    part("What's next", [
+      next !== null && allRead && needs.length > 0 && `Still needed for ${levelLabel(next)}: ${list(needs)}.`,
+      allRead && waits && next !== null && `Show ${levelLabel(level)} again in your next entry first. Then ${levelLabel(next)} is open again.`,
+      notes.length > 0 && next !== null && notes.join("\n"),
+    ]),
   ]
     .filter(Boolean)
     .join("\n\n");

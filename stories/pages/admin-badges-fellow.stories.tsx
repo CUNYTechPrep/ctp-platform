@@ -55,7 +55,7 @@ const maya: FellowToRead = {
   notes: [],
   standups: [{ semesterId: "spring", sprint: 1, weeks: [3, 4], notes: [{ week: 3, team: "Night Owls", open: true, note: { did: "Drew the tables.", next: "Search.", inTheWay: "", at: "2027-03-05T20:10:00.000Z", by: "Ana Lima" }, own: null }] }],
   unread: [],
-  write: { semesterId: "spring", sprint: 1, weeks: [3, 4], draft: "You're at FE1 after Weeks 3 and 4.\n\nStill needed for FE2: Agents, Ownership, and Collaboration.", level: "FE1", levelAt: null },
+  write: { semesterId: "spring", sprint: 1, weeks: [3, 4], draft: "You're at FE1 after Weeks 3 and 4.\n\nStill needed for FE2: Agents, Ownership, and Collaboration.", northStar: null, level: "FE1", levelAt: null },
   toward: { level: 1, next: 2, parts: [{ id: "agents", week: null }, { id: "execution", week: 1 }, { id: "ownership", week: null }, { id: "collaboration", week: null }], without: [], waits: false, noLevel: [] },
   classes: [{ week: 1, outcome: "here", over: true }, { week: 2, outcome: "excused", over: true }, { week: 3, outcome: "unexcused", over: true }, { week: 4, outcome: null, over: true }],
   gave: [{ sprint: 1, weeks: [3, 4], is: "given" }],
@@ -285,9 +285,15 @@ export const WritesTheNote: Story = {
     await expect(canvas.getByText(/sees nothing until you send it/)).toBeVisible();
     await userEvent.clear(box);
     await userEvent.type(box, "Your review was the strongest part.");
+    // It can go without one, and nobody makes one up.
+    const star = canvas.getByRole("textbox", { name: "Maya Okafor's North Star" });
+    await expect(star).toHaveValue("");
+    await expect(canvas.getByText(/There's none yet, and you can send the note without it/)).toBeVisible();
+    await expect(within(canvas.getByRole("region", { name: "FE4 in short" })).getByText("You mentor, and people come to you for input")).toBeVisible();
+    await userEvent.type(star, "Run the next planning.");
     await userEvent.click(canvas.getByRole("button", { name: "Send to their page" }));
     await waitFor(() => expect(post.spy).toHaveBeenCalledOnce());
-    await expect(sent()).toEqual({ userId: "maya", semesterId: "spring", sprint: 1, text: "Your review was the strongest part.", seen: null });
+    await expect(sent()).toEqual({ userId: "maya", semesterId: "spring", sprint: 1, text: "Your review was the strongest part.", northStar: "Run the next planning.", seen: null });
     await waitFor(() => expect(routerMock.refresh).toHaveBeenCalled());
     // The page doesn't have it yet, and the box doesn't go back to the first version.
     await expect(box).toHaveValue("Your review was the strongest part.");
@@ -298,7 +304,7 @@ export const WritesTheNote: Story = {
 
 /** Sent already, on an instructor's page with a reason to check in. */
 export const NoteIsSent: Story = {
-  args: { path: "/teaching/badges", fellow: { ...maya, checkIns: ["They wrote twice in a row that no one helped them."], notes: [{ semesterId: "spring", sprint: 1, weeks: [3, 4], text: "Break the next one into issues.", sentAt: "2027-02-20T15:00:00.000Z" }] } },
+  args: { path: "/teaching/badges", fellow: { ...maya, checkIns: ["They wrote twice in a row that no one helped them."], notes: [{ semesterId: "spring", sprint: 1, weeks: [3, 4], text: "Break the next one into issues.", northStar: null, sentAt: "2027-02-20T15:00:00.000Z" }] } },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByRole("heading", { name: "Worth a check-in" })).toBeVisible();
@@ -317,6 +323,23 @@ export const NoteIsSent: Story = {
   },
   beforeEach: () => {
     post.spy.mockImplementationOnce(async () => jsonResponse({ ok: true, sentAt: null }));
+  },
+};
+
+/** The one from the last note is there already. Changing only that is a change too. */
+export const KeepsTheNorthStar: Story = {
+  args: { fellow: { ...maya, write: { ...maya.write!, sprint: 2, weeks: [5, 6], northStar: "Start a review that the whole team uses." }, notes: [{ semesterId: "spring", sprint: 1, weeks: [3, 4], text: "Keep going.", northStar: "Start a review that the whole team uses.", sentAt: "2027-02-20T15:00:00.000Z" }] } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const star = canvas.getByRole("textbox", { name: "Maya Okafor's North Star" });
+    await expect(star).toHaveValue("Start a review that the whole team uses.");
+    await expect(canvas.getByText(/This is the one from the last note/)).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Send to their page" }));
+    await waitFor(() => expect(post.spy).toHaveBeenCalledOnce());
+    await expect(sent()).toMatchObject({ sprint: 2, northStar: "Start a review that the whole team uses." });
+    await waitFor(() => expect(canvas.getByRole("button", { name: "Send the change" })).toBeDisabled());
+    await userEvent.type(star, " Then hand it over.");
+    await expect(canvas.getByRole("button", { name: "Send the change" })).toBeEnabled();
   },
 };
 
@@ -427,7 +450,7 @@ export const TwoWriteTheNote: Story = {
 
 /** Sent as FE1, and the level changed after. The note doesn't change by itself. */
 export const TheLevelChangedSince: Story = {
-  args: { fellow: { ...maya, write: { ...maya.write!, level: "FE2", levelAt: "2027-02-27T15:00:00.000Z" }, notes: [{ semesterId: "spring", sprint: 1, weeks: [3, 4], text: "You're at FE1.", sentAt: "2027-02-26T15:00:00.000Z" }] } },
+  args: { fellow: { ...maya, write: { ...maya.write!, level: "FE2", levelAt: "2027-02-27T15:00:00.000Z" }, notes: [{ semesterId: "spring", sprint: 1, weeks: [3, 4], text: "You're at FE1.", northStar: null, sentAt: "2027-02-26T15:00:00.000Z" }] } },
   play: async ({ canvasElement }) => {
     const said = within(canvasElement).getByText(/is at FE2 now\. That changed after this note was written, so check what it says\.$/);
     await expect(said).toBeVisible();

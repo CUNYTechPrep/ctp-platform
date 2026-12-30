@@ -22,9 +22,9 @@ import { ChangeBadges } from "./change-badges";
 export type BadgeList = Awaited<ReturnType<typeof listBadgeHolders>>;
 
 export function BadgesView({ list, filters, pageCount, path = "/admin/badges" }: { path?: BadgesPath; list: BadgeList; filters: BadgeFilters; pageCount: number }) {
-  const { q, section, missing, ready, shown, check, role } = filters;
+  const { q, section, missing, ready, shown, check, noStar, role } = filters;
   const to = (change: Partial<BadgeFilters>) => badgesHref({ ...filters, ...change }, 1, path);
-  const isFiltered = q !== "" || section !== "" || missing || ready || check || role !== "";
+  const isFiltered = q !== "" || section !== "" || missing || ready || check || noStar || role !== "";
   return (
     <div className="flex flex-col gap-8">
       <PageHeader
@@ -41,22 +41,24 @@ export function BadgesView({ list, filters, pageCount, path = "/admin/badges" }:
         {missing && <input type="hidden" name="missing" value="1" />}
         {ready && <input type="hidden" name="ready" value={shown ? "2" : "1"} />}
         {role && <input type="hidden" name="role" value={role.toLowerCase()} />}
+        {noStar && <input type="hidden" name="star" value="0" />}
         {check && <input type="hidden" name="check" value="1" />}
         <Button type="submit" variant="secondary">
           Search
         </Button>
       </form>
-      {(list.sections.length > 0 || section || missing || ready || check || role) && (
+      {(list.sections.length > 0 || section || missing || ready || check || noStar || role) && (
         <div className="flex flex-col gap-3">
           {(list.sections.length > 1 || section) && <FilterLinks label="Class" options={[{ href: to({ section: "" }), text: "All", current: section === "" }, ...list.sections.map(({ id, name }) => ({ href: to({ section: id }), text: name, current: id === section }))]} />}
           <FilterLinks
             label="Show"
             options={[
-              { href: to({ missing: false, ready: false, shown: false, check: false, role: "" }), text: "Everyone", current: !missing && !ready && !check && !role },
-              { href: to({ missing: true, ready: false, shown: false, check: false, role: "" }), text: "Missing an entry", current: missing },
-              ...(list.sprints || ready ? [{ href: to({ missing: false, ready: true, shown: false, check: false, role: "" }), text: "Ready to review", current: ready && !shown }, { href: to({ missing: false, ready: true, shown: true, check: false, role: "" }), text: "Ready, with the evidence", current: shown }] : []),
-              ...(list.sprints || role ? [{ href: to({ missing: false, ready: false, shown: false, check: false, role: "ANY" }), text: "Role badge to give", current: role !== "" }] : []),
-              ...(path === "/teaching/badges" ? [{ href: to({ missing: false, ready: false, shown: false, check: true, role: "" }), text: "Worth a check-in", current: check }] : []),
+              { href: to({ missing: false, ready: false, shown: false, check: false, noStar: false, role: "" }), text: "Everyone", current: !missing && !ready && !check && !noStar && !role },
+              { href: to({ missing: true, ready: false, shown: false, check: false, noStar: false, role: "" }), text: "Missing an entry", current: missing },
+              ...(list.sprints || ready ? [{ href: to({ missing: false, ready: true, shown: false, check: false, noStar: false, role: "" }), text: "Ready to review", current: ready && !shown }, { href: to({ missing: false, ready: true, shown: true, check: false, noStar: false, role: "" }), text: "Ready, with the evidence", current: shown }] : []),
+              ...(list.sprints || role ? [{ href: to({ missing: false, ready: false, shown: false, check: false, noStar: false, role: "ANY" }), text: "Role badge to give", current: role !== "" }] : []),
+              ...(list.sprints || noStar ? [{ href: to({ missing: false, ready: false, shown: false, check: false, noStar: true, role: "" }), text: "No North Star yet", current: noStar }] : []),
+              ...(path === "/teaching/badges" ? [{ href: to({ missing: false, ready: false, shown: false, check: true, noStar: false, role: "" }), text: "Worth a check-in", current: check }] : []),
             ]}
           />
           {role && (
@@ -65,6 +67,7 @@ export function BadgesView({ list, filters, pageCount, path = "/admin/badges" }:
               <p className="max-w-prose">They met what the role asks for in a sprint that&apos;s over, and don&apos;t have its badge. Open a fellow to give it. Someone leaves this list once you give it, or say that it isn&apos;t for this sprint.</p>
             </>
           )}
+          {noStar && <p className="max-w-prose">Their newest note has no North Star, or they have no note yet. It&apos;s a sentence or two about how they get to FE4 with their team, and you write it in the note after each sprint.</p>}
           {check && <p className="max-w-prose">Someone wrote twice in a row that no one helped, had nothing accepted in the last sprint, or is still at FE1 after the Week 10 call. It&apos;s a reason to ask how it&apos;s going, and not a score. Fellows don&apos;t see this.</p>}
           {ready && (
             <div className="grid max-w-prose gap-1">
@@ -77,8 +80,8 @@ export function BadgesView({ list, filters, pageCount, path = "/admin/badges" }:
       )}
       {list.rows.length === 0 ? (
         <EmptyState
-          title={q ? "Nobody by that name" : role ? "No role badge to give right now" : check ? "Nobody right now" : missing ? "Nobody is missing an entry" : shown ? "Nobody has it all yet" : ready ? "Nobody to review right now" : isFiltered ? "Nobody here" : "No fellows yet"}
-          body={q ? "Try a part of the name, or their GitHub login. The other filters count too." : role ? "Fellows are here once a sprint is over and they met everything that their role asks for." : check ? "Nothing stands out. You can still ask." : missing ? "Every entry that's due is turned in or excused." : shown ? "Fellows are here once you or their TA accepted all four parts at the next level. Open Ready to review to read entries." : ready ? "Fellows are here once a sprint is over, everything that's due is in, and you haven't moved them up since." : isFiltered ? "Pick another class, or see all of them." : "Fellows are here once they have signed in."}
+          title={q ? "Nobody by that name" : role ? "No role badge to give right now" : check ? "Nobody right now" : noStar ? "Everyone has a North Star" : missing ? "Nobody is missing an entry" : shown ? "Nobody has it all yet" : ready ? "Nobody to review right now" : isFiltered ? "Nobody here" : "No fellows yet"}
+          body={q ? "Try a part of the name, or their GitHub login. The other filters count too." : role ? "Fellows are here once a sprint is over and they met everything that their role asks for." : check ? "Nothing stands out. You can still ask." : noStar ? "Each new note starts with the one from the note before." : missing ? "Every entry that's due is turned in or excused." : shown ? "Fellows are here once you or their TA accepted all four parts at the next level. Open Ready to review to read entries." : ready ? "Fellows are here once a sprint is over, everything that's due is in, and you haven't moved them up since." : isFiltered ? "Pick another class, or see all of them." : "Fellows are here once they have signed in."}
           action={isFiltered ? <Button asChild variant="outline"><Link href={badgesHref(NO_FILTERS, 1, path)}>Show everyone</Link></Button> : undefined}
         />
       ) : (
