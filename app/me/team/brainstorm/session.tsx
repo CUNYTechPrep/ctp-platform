@@ -9,10 +9,11 @@ import { EnterNote, enterSends } from "@/components/homework/enter-sends";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { chatKey, chatKeeper, fitting, NO_CHAT, type Chat } from "@/lib/brainstorm/kept-chat";
 import { MAX_DRAFTS, MAX_MESSAGE, MESSAGES_SENT, type Brainstorm, type Said } from "@/lib/brainstorm/shapes";
 import { cn } from "@/lib/utils";
 
-import { Drafts, type OnPage } from "./drafts";
+import { Drafts } from "./drafts";
 import { askAi } from "./send";
 
 const NO_ANSWER = {
@@ -21,25 +22,53 @@ const NO_ANSWER = {
   off: "The AI isn't there on this site.",
 } as const;
 
-/** One session: it starts empty, lives in this tab, and is gone with it. */
-export function Session({ page }: { page: Brainstorm }) {
+/** Someone's own chat. It's in this tab and in their browser, and nowhere else. */
+export function Session({ page, userId }: { page: Brainstorm; userId: string }) {
   const [round, setRound] = useState(0);
   const [left, setLeft] = useState(page.left);
-  return <Round key={round} page={page} left={left} onLeft={setLeft} onStartOver={() => setRound(round + 1)} />;
+  return <Round key={round} page={page} name={chatKey(userId, page.id)} left={left} onLeft={setLeft} onStartOver={() => setRound(round + 1)} />;
 }
 
-function Round({ page, left, onLeft, onStartOver }: { page: Brainstorm; left: number | null; onLeft: (left: number | null) => void; onStartOver: () => void }) {
+function Round({ page, name, left, onLeft, onStartOver }: { page: Brainstorm; /** Where the browser has it. */ name: string; left: number | null; onLeft: (left: number | null) => void; onStartOver: () => void }) {
   const [id, note] = [useId(), useId()];
-  const [messages, setMessages] = useState<Said[]>([]);
-  const [drafts, setDrafts] = useState<OnPage[]>([]);
-  const [text, setText] = useState("");
-  const [typed, setTyped] = useState(false);
+  const [keeper] = useState(() => chatKeeper(name));
+  /** Null until the browser was asked what it has. */
+  const [chat, setChat] = useState<Chat | null>(null);
+  const [kept, setKept] = useState(true);
   const [busy, setBusy] = useState(false);
   const [says, setSays] = useState("");
   const [help, setHelp] = useState<string | null>(null);
   const list = useRef<HTMLOListElement>(null);
-  const loses = () => typed || text.trim() !== "" || drafts.some(({ used }) => !used);
-  useAskBeforeLeaving(loses, "What you wrote here isn't saved anywhere. Leave anyway?");
+  /** The chat just came from another tab. */
+  const adopted = useRef(false);
+  const { messages, cut, drafts, text, form } = chat ?? NO_CHAT;
+  const put = (more: Partial<Chat> | ((now: Chat) => Partial<Chat>)) => setChat((now) => ({ ...(now ?? NO_CHAT), ...(typeof more === "function" ? more(now ?? NO_CHAT) : more) }));
+
+  useEffect(() => {
+    setChat(keeper.read());
+    // Another tab went on with it, started over or signed out. What's typed here and not sent stays, unless all of it is gone.
+    const follow = (event: StorageEvent) => {
+      if (event.key !== name) return;
+      if (event.newValue === null) return onStartOver();
+      const theirs = keeper.read();
+      // It came from the browser, so it isn't written back. Two tabs would answer each other forever.
+      adopted.current = true;
+      setChat((now) => {
+        const { text: mine, form: writing } = now ?? NO_CHAT;
+        // A draft that's gone over there is a new one here.
+        const there = writing && (writing.id === "new" || theirs.drafts.some(({ id: one }) => one === writing.id));
+        return { ...theirs, text: mine, form: writing && !there ? { ...writing, id: "new" } : writing };
+      });
+    };
+    window.addEventListener("storage", follow);
+    return () => window.removeEventListener("storage", follow);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once for each round, which has one name
+  }, [keeper, name]);
+  useEffect(() => {
+    if (chat && !adopted.current) setKept(keeper.keep(chat));
+    adopted.current = false;
+  }, [keeper, chat]);
+  useAskBeforeLeaving(() => !kept && (form !== null || text.trim() !== "" || drafts.some(({ used }) => !used)), "Your browser doesn't keep what you wrote here. Leave anyway?");
   useEffect(() => {
     list.current?.scrollTo({ top: list.current.scrollHeight });
   }, [messages.length]);
@@ -55,18 +84,19 @@ function Round({ page, left, onLeft, onStartOver }: { page: Brainstorm; left: nu
     setBusy(false);
     if (typeof answer === "string") return setSays(answer);
     if (answer.ai === "help") {
-      setText("");
+      put({ text: "" });
       setSays("");
       return setHelp(answer.help);
     }
     onLeft(answer.left);
     if (answer.ai !== "answered") return setSays(NO_ANSWER[answer.ai]);
-    setText("");
-    setMessages([...messages, asked, { fromAi: true, text: answer.say }]);
     // They may have changed the drafts while the AI was answering.
-    setDrafts((now) => {
-      const next = Math.max(0, ...now.map(({ id: one }) => one)) + 1;
-      return [...now, ...answer.drafts.map((draft, at) => ({ ...draft, labels: [...new Set([...draft.labels, ...page.labels])], id: next + at, used: false }))].slice(0, MAX_DRAFTS);
+    put((now) => {
+      const said = [...now.messages, asked, { fromAi: true, text: answer.say }];
+      const newest = fitting(said);
+      const next = Math.max(0, ...now.drafts.map(({ id: one }) => one)) + 1;
+      const all = [...now.drafts, ...answer.drafts.map((draft, at) => ({ ...draft, labels: [...new Set([...draft.labels, ...page.labels])], id: next + at, used: false }))].slice(0, MAX_DRAFTS);
+      return { text: "", messages: newest, cut: now.cut || newest.length < said.length, drafts: all };
     });
     setSays(answer.drafts.length === 0 ? "" : answer.drafts.length === 1 ? "There's a new draft under Drafts." : `There are ${answer.drafts.length} new drafts under Drafts.`);
   }
@@ -75,16 +105,19 @@ function Round({ page, left, onLeft, onStartOver }: { page: Brainstorm; left: nu
       <AdvancementCard id="talk" title="Talk it through" wide>
         <div className="grid min-w-0 gap-4">
           {messages.length === 0 ? (
-            <p className="text-muted-foreground">Say what you want to build next, or where you&apos;re stuck. The AI knows your North Star{page.hasIssues ? " and the titles of your issues" : ""}, and nothing of an earlier talk.</p>
+            <p className="text-muted-foreground">Say what you want to build next, or where you&apos;re stuck. The AI knows your North Star{page.hasIssues ? " and the titles of your issues" : ""}. {kept ? "Your chat is still here when you come back." : "Your browser doesn't keep this chat, so it's gone when you leave."}</p>
           ) : (
-            <ol ref={list} aria-label="Messages" tabIndex={0} className="grid max-h-[32rem] min-w-0 gap-3 overflow-y-auto rounded-lg focus-visible:outline-2 focus-visible:outline-ring">
+            <>
+              {(cut || !kept) && <p className="text-sm text-muted-foreground">{!kept ? "Your browser doesn't keep this chat, so it's gone when you leave." : "The oldest messages are gone, to make room for new ones."}</p>}
+              <ol ref={list} aria-label="Messages" tabIndex={0} className="grid max-h-[32rem] min-w-0 gap-3 overflow-y-auto rounded-lg focus-visible:outline-2 focus-visible:outline-ring">
               {messages.map(({ fromAi, text: said }, at) => (
                 <li key={at} className={cn("grid min-w-0 gap-1 rounded-lg border border-border p-3", fromAi && "bg-muted")}>
                   <p className="text-sm font-semibold">{fromAi ? "AI" : "You"}</p>
                   <p className="break-words whitespace-pre-wrap">{said}</p>
                 </li>
               ))}
-            </ol>
+              </ol>
+            </>
           )}
           <form
             className="grid gap-2"
@@ -94,11 +127,11 @@ function Round({ page, left, onLeft, onStartOver }: { page: Brainstorm; left: nu
             }}
           >
             <Label htmlFor={id}>Your message</Label>
-            <Textarea id={id} rows={4} maxLength={MAX_MESSAGE} value={text} aria-describedby={note} readOnly={busy} onChange={(event) => setText(event.target.value)} onKeyDown={(event) => { if (enterSends(event)) { event.preventDefault(); void submit(); } }} />
+            <Textarea id={id} rows={4} maxLength={MAX_MESSAGE} value={text} aria-describedby={note} readOnly={busy || !chat} onChange={(event) => put({ text: event.target.value })} onKeyDown={(event) => { if (enterSends(event)) { event.preventDefault(); void submit(); } }} />
             <p id={note} className="text-sm text-muted-foreground">Write about the project and not about people. The AI gets it without your name. <EnterNote id={`${note}-enter`} /></p>
             <div className="flex flex-wrap items-center gap-3">
               <Button type="submit" disabled={busy || !canAsk || !text.trim()}>{busy ? "Sending…" : "Send"}</Button>
-              {(messages.length > 0 || drafts.length > 0) && !busy && <AskFirst name="with an empty page" trigger={<Button type="button" variant="outline">Start over</Button>} title="Start over?" body="Your messages and drafts on this page go away. Nobody can get them back." doIt="Start over" doing="Starting over…" onYes={async () => { onStartOver(); return true; }} />}
+              {(messages.length > 0 || drafts.length > 0 || form !== null) && !busy && <AskFirst name="with an empty page" trigger={<Button type="button" variant="outline">Start over</Button>} title="Start over?" body="Your messages and drafts go away, also from this browser. Nobody can get them back." doIt="Start over" doing="Starting over…" onYes={async () => { keeper.keep(NO_CHAT); onStartOver(); return true; }} />}
               <p className="text-sm text-muted-foreground">{left === null ? "The AI isn't there on this site." : left === 0 ? "No answers left today." : `${left} ${left === 1 ? "answer" : "answers"} left today, for the whole team`}</p>
             </div>
             <p role="status" className="text-sm empty:hidden">{says}</p>
@@ -107,7 +140,7 @@ function Round({ page, left, onLeft, onStartOver }: { page: Brainstorm; left: nu
         </div>
       </AdvancementCard>
       <AdvancementCard id="drafts" title="Drafts" wide>
-        <Drafts page={page} drafts={drafts} onChange={setDrafts} onTyped={setTyped} />
+        <Drafts page={page} drafts={drafts} form={form} onChange={(now) => put({ drafts: now })} onForm={(now) => put({ form: now })} />
       </AdvancementCard>
     </div>
   );

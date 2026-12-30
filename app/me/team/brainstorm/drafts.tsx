@@ -1,18 +1,15 @@
 "use client";
 
 import { AlertTriangle, Check } from "lucide-react";
-import { useState } from "react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/sonner";
 import { adviceOn, formUrl, issueText } from "@/lib/brainstorm/draft";
-import { MAX_DRAFTS, type Brainstorm, type DraftIssue, type Issue } from "@/lib/brainstorm/shapes";
+import type { Chat, OnPage } from "@/lib/brainstorm/kept-chat";
+import { MAX_DRAFTS, type Brainstorm, type Issue } from "@/lib/brainstorm/shapes";
 
-import { DraftForm } from "./draft-form";
-
-/** A draft on this page. `used` is on GitHub's form or copied, so it isn't lost with the page. */
-export type OnPage = DraftIssue & { id: number; used: boolean };
+import { blank, DraftForm } from "./draft-form";
 
 const LINK = "text-link underline underline-offset-4";
 /** In a new tab, because this page would be gone. */
@@ -41,14 +38,10 @@ function Details({ draft, page }: { draft: OnPage; page: Brainstorm }) {
   );
 }
 
-/** The drafts of this session. They're only here until someone opens them on GitHub or copies them. */
-export function Drafts({ page, drafts, onChange, onTyped }: { page: Brainstorm; drafts: OnPage[]; onChange: (drafts: OnPage[]) => void; onTyped: (typed: boolean) => void }) {
-  const [form, setForm] = useState<number | "new" | null>(null);
+/** The drafts of this chat. They're only here until someone opens them on GitHub or copies them. */
+export function Drafts({ page, drafts, form, onChange, onForm }: { page: Brainstorm; drafts: OnPage[]; form: Chat["form"]; onChange: (drafts: OnPage[]) => void; onForm: (form: Chat["form"]) => void }) {
   const change = (id: number, more: Partial<OnPage>) => onChange(drafts.map((one) => (one.id === id ? { ...one, ...more } : one)));
-  const close = () => {
-    setForm(null);
-    onTyped(false);
-  };
+  const close = () => onForm(null);
   async function copy(draft: OnPage) {
     try {
       await navigator.clipboard.writeText(issueText(draft));
@@ -65,7 +58,7 @@ export function Drafts({ page, drafts, onChange, onTyped }: { page: Brainstorm; 
         <ul className="grid min-w-0 gap-3">
           {drafts.map((draft) => {
             const about = <span className="sr-only">: {draft.title}</span>;
-            if (form === draft.id) return <li key={draft.id}><DraftForm page={page} draft={draft} onTyped={onTyped} onCancel={close} onDone={(changed) => { change(draft.id, { ...changed, used: false }); close(); }} /></li>;
+            if (form?.id === draft.id) return <li key={draft.id}><DraftForm page={page} isNew={false} draft={form.draft} onChange={(now) => onForm({ id: draft.id, draft: now })} onCancel={close} onDone={(changed) => { change(draft.id, { ...changed, used: false }); close(); }} /></li>;
             return (
               <li key={draft.id} className="grid min-w-0 gap-2 rounded-lg border border-border p-3">
                 <div className="flex flex-wrap items-start gap-2">
@@ -80,7 +73,7 @@ export function Drafts({ page, drafts, onChange, onTyped }: { page: Brainstorm; 
                     </Button>
                   )}
                   <Button size="sm" variant="outline" onClick={() => void copy(draft)}>Copy{about}</Button>
-                  <Button size="sm" variant="outline" disabled={form !== null} onClick={() => setForm(draft.id)}>Change{about}</Button>
+                  <Button size="sm" variant="outline" disabled={form !== null} onClick={() => onForm({ id: draft.id, draft: { title: draft.title, done: draft.done, week: draft.week, labels: draft.labels, blockedBy: draft.blockedBy } })}>Change{about}</Button>
                   <Button size="sm" variant="ghost" onClick={() => onChange(drafts.filter(({ id }) => id !== draft.id))}>Remove{about}</Button>
                 </div>
               </li>
@@ -88,10 +81,10 @@ export function Drafts({ page, drafts, onChange, onTyped }: { page: Brainstorm; 
           })}
         </ul>
       )}
-      {form === "new" ? (
-        <DraftForm page={page} onTyped={onTyped} onCancel={close} onDone={(draft) => { onChange([...drafts, { ...draft, id: Math.max(0, ...drafts.map(({ id }) => id)) + 1, used: false }]); close(); }} />
+      {form?.id === "new" ? (
+        <DraftForm page={page} isNew draft={form.draft} onChange={(now) => onForm({ id: "new", draft: now })} onCancel={close} onDone={(draft) => { onChange([...drafts, { ...draft, id: Math.max(0, ...drafts.map(({ id }) => id)) + 1, used: false }]); close(); }} />
       ) : (
-        <Button size="sm" variant="outline" className="w-fit" disabled={form !== null || drafts.length >= MAX_DRAFTS} onClick={() => setForm("new")}>Write a draft</Button>
+        <Button size="sm" variant="outline" className="w-fit" disabled={form !== null || drafts.length >= MAX_DRAFTS} onClick={() => onForm({ id: "new", draft: blank(page.labels) })}>Write a draft</Button>
       )}
       {drafts.length > 0 && <p className="text-sm text-muted-foreground">GitHub&apos;s form opens filled in, and nothing is sent until you press the button there.{!page.repoUrl && " Your team has no repo on the platform yet, so copy it instead."}</p>}
     </div>

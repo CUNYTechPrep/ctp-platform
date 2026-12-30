@@ -1,7 +1,7 @@
 # Brainstorm
 
-A page where a fellow works out a feature with an AI and turns it into a GitHub issue. Everyone starts fresh, and nothing that's said is saved.
-The record: [Brainstorm keeps nothing](adr/2026-12-29-brainstorm-keeps-nothing.md). What fellows read: [the help page](../content/docs/brainstorm.mdx).
+A page where a fellow works out a feature with an AI and turns it into a GitHub issue. Everyone has a chat of their own, and only their browser keeps it.
+The record: [Brainstorm stays in the browser](adr/2026-12-29-brainstorm-stays-in-the-browser.md). What fellows read: [the help page](../content/docs/brainstorm.mdx).
 
 ## Turning it on
 
@@ -14,10 +14,10 @@ While one is off, there's no button, and the page and the route answer 404.
 
 ## How it works
 
-1. The messages and drafts live in the page. Each question brings the newest 20 messages along to `POST /api/me/brainstorm`
+1. The messages and drafts live in the page, and the browser keeps them for next time. Each question brings the newest 20 messages along to `POST /api/me/brainstorm`
 2. The server adds the project, the team's North Star and the titles of issues, and asks the model through [the classroom router](ai.md#the-classroom-router)
 3. The answer has one fixed form: a reply and drafts. `lib/brainstorm/ask.ts` checks every part and leaves out what doesn't fit
-4. A draft opens GitHub's own form, filled in, or gets copied. Then it's an issue, and the next session starts from it
+4. A draft opens GitHub's own form, filled in, or gets copied. Then it's an issue, and the whole team's chats start from it
 
 | Path | What |
 | --- | --- |
@@ -26,11 +26,14 @@ While one is off, there's no button, and the page and the route answer 404.
 | `lib/brainstorm/issues.ts` | Which issue titles a team may see here: open ones first, then the newest, up to 150 |
 | `lib/brainstorm/draft.ts` | The advice on a draft, and the address of GitHub's form |
 | `lib/brainstorm/alike.ts` | How alike two titles are, by their words |
+| `lib/brainstorm/kept-chat.ts` | What the browser keeps, for whom, how much and how long |
 | `app/me/team/brainstorm` | The page |
 
 ## Rules
 
-- **Never save or log what's said.** `brainstorm_asks` has the team, the time and the tokens, for the limit and the costs. It doesn't have who asked
+- **Never save or log what's said.** Only the person's own browser has it, under `ctp-brainstorm:<account>:<team>`. Signing out deletes it (`forgetChats`), and so does **Start over**. After 30 days it's gone the next time anyone opens Brainstorm there. A message that sounds like trouble isn't kept
+- **200,000 characters at most** (`MAX_CHAT`). The oldest messages go first, and the page says so. Drafts stay
+- **On the server:** `brainstorm_asks` has the team, the time and the tokens, for the limit and the costs. It doesn't have who asked
 - **Read-only on GitHub.** The platform opens GitHub's form with a draft in it, and never sends one
 - **What people type is text to read,** for the model too, and so are issue titles. It has no tools, and it can name issues only by the short names we gave it. An unknown one is dropped
 - **No names go along.** The model is asked not to write about people

@@ -31,7 +31,7 @@ const LINKS: Partial<Record<Role, PageLink[]>> = {
 };
 
 /** `flagged` has the sections with answers to share in class, for whoever teaches them. `manages` is for an instructor of the semester that's running. */
-export function ownPages(roles: readonly Role[], viewer: HomeworkViewer, flagged: readonly FlaggedSection[] = [], manages = false, /** How many asked to be excused from a class. */ asked = 0): OwnPages {
+export function ownPages(roles: readonly Role[], viewer: HomeworkViewer, flagged: readonly FlaggedSection[] = [], manages = false, /** How many asked to be excused from a class. */ asked = 0, /** The weeks of marked classes that nobody confirmed. */ unconfirmed: readonly number[] = []): OwnPages {
   const places = viewer.places.length > 0 ? newestPlaces(viewer) : [];
   const teaches = roles.includes("INSTRUCTOR") && places.some(({ role }) => role === "INSTRUCTOR");
   const assists = roles.includes("TA") ? places.filter(({ role }) => role === "TA") : [];
@@ -51,6 +51,7 @@ export function ownPages(roles: readonly Role[], viewer: HomeworkViewer, flagged
   if (looksAfter && !links.includes(PLATFORM)) links.push(PLATFORM);
   const waiting = looksAfter
     ? [
+        ...(unconfirmed.length > 0 ? [{ href: ATTENDANCE.href, text: unconfirmed.length === 1 ? `Week ${unconfirmed[0]}'s class isn't confirmed` : `${unconfirmed.length} classes aren't confirmed` }] : []),
         ...(asked > 0 ? [{ href: ATTENDANCE.href, text: `${asked} asked to be excused from class` }] : []),
         ...flagged.map(({ slug, name, count }) => ({ href: `/homework/share?section=${encodeURIComponent(slug)}`, text: `${count} flagged to share, ${name}` })),
       ]

@@ -9,7 +9,7 @@ import { inSemester, teaches, twoSemesters, withTracks } from "../dev-data/test-
 import { fellowPlace, loadHomeworkViewer } from "../homework/access";
 import { saveSections } from "../homework/sections";
 import type { ClassChange } from "./marks";
-import { askAboutClass, askedIn, changeClass, listClasses, loadClass, loadOutcomes, loadOwnClasses, loadRules, saveRules } from "./service";
+import { askAboutClass, askedIn, changeClass, listClasses, loadClass, loadOutcomes, loadOwnClasses, loadRules, saveRules, unconfirmedIn } from "./service";
 
 const url = process.env.DATABASE_URL;
 if (!url) throw new Error("DATABASE_URL is required for this test (see .env)");
@@ -91,7 +91,10 @@ it("confirms a class only once every absence and camera has an answer", async ()
 
   expect(await change({ do: "mark", userId: ids.Ana!, state: "LATE" })).toMatchObject({ ok: false, status: 409 });
   expect(await change({ do: "excuse", userId: ids.Bo!, excused: null })).toMatchObject({ ok: false, status: 409 });
+  expect(await change({ do: "camera-excuse", userId: ids.Cy!, excused: null })).toMatchObject({ ok: false, status: 409 });
   expect(await change({ do: "excuse", userId: ids.Bo!, excused: true, reason: "A private reason" })).toMatchObject({ ok: true });
+  // A better reason isn't a new answer, so the audit log has one line for both.
+  expect(await change({ do: "excuse", userId: ids.Bo!, excused: true, reason: "Another private reason" })).toMatchObject({ ok: true });
   await change({ do: "open-again" });
   expect(await loadOutcomes(db, [ids.Bo!], await placeOf("Bo"))).toEqual(new Map());
 
@@ -129,6 +132,31 @@ it("has no cameras in person, and takes a camera that can be off as excused", as
   // It was until Week 4.
   const free = async (week: number) => (await loadClass(db, await viewer("Ta"), classes[`friday ${week}`]!, now))!.people.find(({ userId }) => userId === ids.Ana)!.cameraFree;
   expect([await free(2), await free(4), await free(5)]).toEqual([false, true, false]);
+});
+
+it("doesn't end an excuse of later classes from an older one", async () => {
+  const pick = (week: number, untilWeek: number | null) => change({ do: "exception", userId: ids.Ana!, kind: "CAMERA", off: false, untilWeek }, { week });
+  const free = async () => (await db.attendanceException.findFirst({ where: { userId: ids.Ana! }, select: { fromWeek: true, untilWeek: true } }))!;
+  await pick(4, null);
+  const sheet = (await loadClass(db, await viewer("Ta"), classes["friday 3"]!, now))!;
+  expect(sheet.people.find(({ userId }) => userId === ids.Ana)).toMatchObject({ cameraFree: false, cameraFrom: 4, cameraUntil: null });
+  await pick(3, 3);
+  expect(await free()).toEqual({ fromWeek: 3, untilWeek: null });
+  // In a class it's for already, the pick says when it ends.
+  await pick(4, 4);
+  expect(await free()).toEqual({ fromWeek: 3, untilWeek: 4 });
+});
+
+it("says which classes were marked and not confirmed, once they're over", async () => {
+  const open = async (name: string, at = new Date(day(3).getTime() + 4 * 60 * 60 * 1000)) => unconfirmedIn(db, await viewer(name), at);
+  expect(await open("Ta")).toEqual([]);
+  await markAll();
+  expect([await open("Ta"), await open("Teacher"), await open("Other"), await open("Ana")]).toEqual([[3], [3], [], []]);
+  expect(await open("Ta", day(3))).toEqual([]);
+  await change({ do: "confirm" });
+  expect(await open("Ta")).toEqual([]);
+  await change({ do: "open-again" });
+  expect(await open("Ta")).toEqual([3]);
 });
 
 it("tells only whoever teaches the class about speaking", async () => {

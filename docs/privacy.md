@@ -33,7 +33,8 @@ This is for fellows, and for TAs and instructors who try the chats themselves.
   Whoever owns the account behind it may be able to read the prompts and the answers through their AI provider. When that isn't CTP, the
   platform says so next to the key ([ai.md](ai.md#the-model-backends),
   [your token use](../content/docs/token-use.mdx#when-someone-else-owns-the-backend))
-- **Brainstorm works the same way.** What a fellow says there about their team's project stays on their page and is gone with it. No teammate, TA, instructor or staff sees it, and we save none of it.
+- **Brainstorm works the same way.** What a fellow says there about their team's project stays in their own browser, with their drafts and what they haven't sent. No teammate, TA, instructor or staff sees it, and we save none of it.
+  "Start over" and signing out delete it, and so do 30 days without a change. A message that sounds like trouble isn't kept there.
   Each message travels to whoever runs the model, with the team's project, its North Star and the titles of issues, and never with a name. We keep how many tokens a team's answers used, and not who asked.
   On a team of one, that's still one person's. The page shows where to get help when a message sounds like trouble, and then nothing goes to the AI ([brainstorm.md](brainstorm.md))
 - **Voice isn't there yet.** What we'll keep is numbers: how long it was and what it cost, never the audio or the words
@@ -41,7 +42,7 @@ This is for fellows, and for TAs and instructors who try the chats themselves.
 
 What a browser keeps goes by account, so the page doesn't show it to the next person who signs in. It's still on that computer until someone
 clears it, and the help pages say that too. [Homework that isn't saved yet](../content/docs/homework.mdx#saving) is kept there as well, for
-up to 30 days.
+up to 30 days. So is [a Brainstorm chat](../content/docs/brainstorm.mdx#your-chat-stays-with-you), until they sign out.
 
 ## Who sees a fellow's work
 

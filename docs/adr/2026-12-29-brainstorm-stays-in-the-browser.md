@@ -1,4 +1,4 @@
-# Brainstorm keeps nothing
+# Brainstorm stays in the browser
 
 - **Status:** Proposed
 - **Date:** 2026-12-29
@@ -9,10 +9,12 @@ Writing a good issue takes practice, and an AI can help a team work out a featur
 
 - An AI that comments on issues. It needs an app that writes in people's repos.
 - One saved chat for each team. It keeps fellows' words in our database, and shows everyone what a teammate typed while thinking.
+- A chat that's gone with the page. Then a closed tab loses an hour of work.
 
 ## Decision
 
-- **Every session is fresh and lives in the page.** We save none of it, and nobody else sees it.
+- **A chat is one person's, and only their browser keeps it.** That's what was said, the drafts and what isn't sent, by account and team. We save none of it, and nobody else sees it.
+- **It ends.** "Start over" and signing out delete it, and after 30 days it's too old. Past 200,000 characters the oldest messages go first.
 - **Issues and the North Star are the memory.** The AI starts from their titles and that one sentence. Something worth keeping becomes an issue.
 - **The GitHub app stays read-only.** A draft opens GitHub's own form, filled in, and a person sends it.
 - **The AI has no tools and one fixed answer form.** What people type, and the titles of issues, can be made to trick it.
@@ -30,7 +32,8 @@ Writing a good issue takes practice, and an AI can help a team work out a featur
 
 ### Negative
 
-- Closing the page loses the session. The page asks first when a draft would be lost
+- It's on one device. Another computer or browser starts empty
+- Someone who doesn't sign out on a shared computer leaves it there for up to 30 days. The page says where it is
 - The AI knows only titles, so a vague title helps nobody
 - "Blocked by" has to be set by hand on GitHub, because its form can't be filled in with that
 - When one team uses a lot, we can't tell who

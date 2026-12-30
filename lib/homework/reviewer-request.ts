@@ -10,8 +10,11 @@ import { loadHomeworkViewer, type HomeworkViewer } from "./access";
 import { nothingHere } from "./fellow-request";
 
 export async function withReviewer(request: Request, fn: (reviewer: { db: Db; viewer: HomeworkViewer }) => Promise<Response>): Promise<Response> {
-  const refused = sameOriginOrResponse(request);
-  if (refused) return refused;
+  return sameOriginOrResponse(request) ?? asReviewer(request, fn);
+}
+
+/** The same for a request that only reads. A browser doesn't say which page those come from, and no other site can read the answer. */
+export async function asReviewer(request: Request, fn: (reviewer: { db: Db; viewer: HomeworkViewer }) => Promise<Response>): Promise<Response> {
   return withAuth(async (auth, db) => {
     const session = await loadSession(auth, db, request.headers);
     if (!session) return errorResponse(401, "unauthenticated", "Sign in to answer this.");
