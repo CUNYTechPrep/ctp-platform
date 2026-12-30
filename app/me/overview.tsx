@@ -8,11 +8,13 @@ import { UserAvatar } from "@/components/ctp/user-avatar";
 import { WhoSeesIt } from "@/components/ctp/who-sees-it";
 import { Button } from "@/components/ui/button";
 import type { BackendNotices } from "@/lib/ai/partner-account";
+import type { ClassDay } from "@/lib/class-day/service";
 import type { OwnPages, PageLink } from "@/lib/dashboard/own-pages";
 import type { HomeworkWeek } from "@/lib/homework/fellow";
 import type { Role } from "@/lib/roles";
 import type { OwnTeam } from "@/lib/teams/service";
 
+import { ClassDayCards } from "./class-day";
 import { OwnTeams } from "./own-teams";
 import { ThisWeek } from "./this-week";
 
@@ -27,6 +29,9 @@ export type OverviewProps = {
   /** For whoever signs in with GitHub and could use email links too: whether their authenticator app is connected. */
   app?: "connected" | "none";
   own: OwnPages;
+  /** The classes of today that they teach. */
+  classes?: ClassDay[];
+  now?: Date;
   /** All of their pages. A phone has the menu behind a button, so they're here too. */
   pages?: PageLink[];
   /** What an EPL partner has: their account, their keys and their teams. */
@@ -62,15 +67,16 @@ function Pages({ id, title, links }: { id: string; title: string; links: PageLin
 }
 
 /** The first page of the dashboard, in the same order for everyone: what needs them, their pages, their team, and their account last. */
-export function Overview({ publicId, name, email, avatarSrc, roles, signIn, app, own: { notes, waiting }, pages = [], partner = null, weeks = null, teams = [], hasTeamPage = false, backendNotices }: OverviewProps) {
-  const [now, before] = [teams.filter(({ past }) => !past), teams.filter(({ past }) => past)];
+export function Overview({ publicId, name, email, avatarSrc, roles, signIn, app, own: { notes, waiting }, classes = [], now, pages = [], partner = null, weeks = null, teams = [], hasTeamPage = false, backendNotices }: OverviewProps) {
+  const [current, before] = [teams.filter(({ past }) => !past), teams.filter(({ past }) => past)];
   return (
     <>
       {notes.map((note) => <p key={note}>{note}</p>)}
+      {classes.length > 0 && now && <ClassDayCards classes={classes} now={now} />}
       {weeks && <ThisWeek weeks={weeks} />}
       {waiting.length > 0 && <Pages id="waiting" title="Waiting for you" links={waiting} />}
       {partner}
-      {now.length > 0 && <OwnTeams teams={now} hasPage={hasTeamPage} />}
+      {current.length > 0 && <OwnTeams teams={current} hasPage={hasTeamPage} />}
       {before.length > 0 && <OwnTeams teams={before} past />}
       {pages.length > 0 && <div className="lg:hidden"><Pages id="your-pages" title="Your pages" links={pages} /></div>}
       {backendNotices && <BackendNotice notices={backendNotices} brief />}

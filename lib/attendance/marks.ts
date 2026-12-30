@@ -12,6 +12,8 @@ import { TEAM_BADGES } from "../team-badges/sets";
 export const MAX_REASON = 200;
 /** How long before a class its marks can start, so a TA can get going while people come in. */
 export const EARLY = 60 * 60 * 1000;
+/** After it starts. A class is over by then, and whoever marked it had time to confirm it. */
+export const OVER = 3 * 60 * 60 * 1000;
 
 export type Mark = {
   state: AttendanceState | null;

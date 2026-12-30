@@ -135,6 +135,29 @@ export const Fellow: Story = {
   },
 };
 
+const classNow = { id: "c3", week: 3, section: "Friday 3:00 PM", startsAt: new Date("2027-02-10T20:30:00Z"), over: false, confirmed: false, links: [{ href: "/teaching/attendance/c3", text: "Mark attendance" }, { href: "/class-docs/show?section=friday&week=3", text: "Show the syllabus" }, { href: "/admin/homework/quiz", text: "Open the quiz" }] };
+/** On the day of class, what an instructor does then is on top. A TA doesn't have the quiz. */
+export const ClassDay: Story = {
+  render: () => (
+    <On page="/me" pages={only("/me")}>
+      <Overview {...maya} weeks={null} name="Ines Duarte" roles={["INSTRUCTOR"]} own={ownPages(["INSTRUCTOR"], viewer("INSTRUCTOR"))} classes={[classNow]} now={now} />
+    </On>
+  ),
+  play: async ({ canvasElement }) => {
+    const card = within(within(canvasElement).getByRole("region", { name: "Week 3, Friday 3:00 PM" }));
+    await expect(card.getAllByRole("link").map((link) => [link.textContent, link.getAttribute("href")])).toEqual([["Mark attendance", "/teaching/attendance/c3"], ["Show the syllabus", "/class-docs/show?section=friday&week=3"], ["Open the quiz", "/admin/homework/quiz"]]);
+    await expect(card.getByText(/^Class starts/)).toBeVisible();
+  },
+};
+/** After class, until the next day. */
+export const AfterClass: Story = {
+  render: () => (
+    <On page="/me" pages={only("/me")}>
+      <Overview {...maya} weeks={null} name="Priya Nair" roles={["TA"]} own={ownPages(["INSTRUCTOR"], viewer("INSTRUCTOR"))} classes={[{ ...classNow, startsAt: new Date("2027-02-10T15:00:00Z"), over: true, links: [{ href: "/teaching/attendance/c3", text: "Confirm attendance" }, { href: "/teaching/team-notes?section=friday&week=3", text: "Write team notes" }] }]} now={now} />
+    </On>
+  ),
+};
+
 /** A phone has the menu behind a button, so the pages are on the dashboard too. */
 export const OnAPhone: Story = {
   render: () => (
@@ -373,7 +396,7 @@ export const AdvancementWithoutLevel: Story = {
 export const SeveralRoles: Story = {
   render: () => (
     <On page="/me" pages={only("/me")}>
-      <Overview publicId="carlos" name="Carlos Benitez" email="carlos.benitez@example.com" avatarSrc={null} roles={["STAFF", "INSTRUCTOR"]} signIn="You sign in with GitHub as carlos." own={ownPages(["STAFF", "INSTRUCTOR"], viewer("INSTRUCTOR"), [{ slug: "friday", name: "Friday 3:00 PM", count: 2 }], 3)} />
+      <Overview publicId="carlos" name="Carlos Benitez" email="carlos.benitez@example.com" avatarSrc={null} roles={["STAFF", "INSTRUCTOR"]} signIn="You sign in with GitHub as carlos." own={ownPages(["STAFF", "INSTRUCTOR"], viewer("INSTRUCTOR"), [{ slug: "friday", name: "Friday 3:00 PM", count: 2 }], [{ id: "c4", week: 4, section: null, count: 3 }])} />
     </On>
   ),
   play: async ({ canvasElement }) => {

@@ -25,6 +25,8 @@ const login = (name: string) => `${name.toLowerCase()}-${RUN}`;
 const viewer = (name: string) => loadHomeworkViewer(db, { id: ids[name]!, githubLogin: login(name) }, now);
 const placeOf = async (name: string) => fellowPlace(await viewer(name))!;
 const change = async (what: ClassChange, { by = "Ta", week = 3, at = now, section = "friday" } = {}) => changeClass(db, await viewer(by), classes[`${section} ${week}`]!, what, at);
+/** How many wait for an answer, in all of someone's sections. */
+const asked = async (name: string) => (await askedIn(db, await viewer(name))).reduce((sum, { count }) => sum + count, 0);
 /** Goes on once something waits for a lock with this in its query. */
 async function untilItWaits(query: string) {
   for (let tries = 0; tries < 80; tries++) {
@@ -177,7 +179,7 @@ it("keeps the weeks of two excuses that are saved at the same time", async () =>
 });
 
 it("says which classes were marked and not confirmed, once they're over", async () => {
-  const open = async (name: string, at = new Date(day(3).getTime() + 4 * 60 * 60 * 1000)) => unconfirmedIn(db, await viewer(name), at);
+  const open = async (name: string, at = new Date(day(3).getTime() + 4 * 60 * 60 * 1000)) => (await unconfirmedIn(db, await viewer(name), at)).map(({ week }) => week);
   expect(await open("Ta")).toEqual([]);
   await markAll();
   expect([await open("Ta"), await open("Teacher"), await open("Other"), await open("Ana")]).toEqual([[3], [3], [], []]);
@@ -186,6 +188,10 @@ it("says which classes were marked and not confirmed, once they're over", async 
   expect(await open("Ta")).toEqual([]);
   await change({ do: "open-again" });
   expect(await open("Ta")).toEqual([3]);
+  // It says which class, so the dashboard links there. The section is only there for whoever has more than one.
+  const late = new Date(day(3).getTime() + 4 * 60 * 60 * 1000);
+  expect(await unconfirmedIn(db, await viewer("Ta"), late)).toEqual([{ id: classes["friday 3"], week: 3, section: null, count: 0 }]);
+  expect(await unconfirmedIn(db, await viewer("Teacher"), late)).toEqual([{ id: classes["friday 3"], week: 3, section: "friday", count: 0 }]);
 });
 
 it("tells only whoever teaches the class about speaking", async () => {
@@ -208,7 +214,7 @@ it("lets a fellow ask afterwards, and a yes counts at once", async () => {
   expect(await ask("Ana", "Nothing to ask about")).toBe("settled");
   expect(await ask("Dee", "Not my class")).toBe("missing");
   expect(await ask("Bo", "I was at the doctor")).toBe("asked");
-  expect([await askedIn(db, await viewer("Ta")), await askedIn(db, await viewer("Teacher")), await askedIn(db, await viewer("Other")), await askedIn(db, await viewer("Ana"))]).toEqual([1, 1, 0, 0]);
+  expect([await asked("Ta"), await asked("Teacher"), await asked("Other"), await asked("Ana")]).toEqual([1, 1, 0, 0]);
   const teacher = await viewer("Teacher");
   expect((await listClasses(db, { id: sections.friday!, name: "friday", slug: "friday", ...(await placeOf("Bo")) }, teacher)).find(({ week }) => week === 3)).toMatchObject({ asked: 1, confirmed: true, unmarked: 0 });
 
@@ -257,7 +263,7 @@ it("closes a request that no longer counts once the class is confirmed again", a
   expect(await db.attendanceMark.findMany({ where: { userId: { in: [ids.Bo!, ids.Cy!] } }, select: { askReason: true, askedAt: true } })).toEqual([{ askReason: "", askedAt: null }, { askReason: "", askedAt: null }]);
   expect(await change({ do: "answer", userId: ids.Bo!, approve: true, askedAt: at })).toMatchObject({ ok: false, status: 409 });
   expect(await db.auditLog.count({ where: { targetId: ids.Bo!, action: { startsWith: "attendance." } } })).toBe(0);
-  expect(await askedIn(db, await viewer("Ta"))).toBe(0);
+  expect(await asked("Ta")).toBe(0);
 });
 
 it("only decides about a camera that was off in this class", async () => {
@@ -312,7 +318,7 @@ it("goes on for a fellow who changes sections", async () => {
     const place = await placeOf("Bo");
     expect(await askAboutClass(db, { userId: ids.Bo!, place }, classes["friday 2"]!, "Nothing to ask about", now)).toBe("settled");
     expect(await askAboutClass(db, { userId: ids.Bo!, place }, classes["friday 3"]!, "I was at the doctor", now)).toBe("asked");
-    expect([await askedIn(db, await viewer("Ta")), await askedIn(db, await viewer("Teacher")), await askedIn(db, await viewer("Other"))]).toEqual([1, 1, 0]);
+    expect([await asked("Ta"), await asked("Teacher"), await asked("Other")]).toEqual([1, 1, 0]);
     expect((await listClasses(db, { id: sections.friday!, name: "friday", slug: "friday", ...place }, await viewer("Ta"))).find(({ week }) => week === 3)).toMatchObject({ asked: 1 });
     const sheet = (await loadClass(db, await viewer("Ta"), classes["friday 3"]!, now))!;
     expect(sheet.people.map(({ userId }) => userId)).not.toContain(ids.Bo);
@@ -329,7 +335,7 @@ it("goes on for a fellow who changes sections", async () => {
     // From a page that was opened before: the class of the new section is the one that counts.
     expect(await askAboutClass(db, { userId: ids.Bo!, place }, classes["friday 3"]!, "Once more", now)).toBe("settled");
     expect(await change({ do: "answer", userId: ids.Bo!, approve: true, askedAt: sheet.moved[0]!.mark.ask!.at })).toMatchObject({ ok: true, sheet: { moved: [] } });
-    expect(await askedIn(db, await viewer("Ta"))).toBe(0);
+    expect(await asked("Ta")).toBe(0);
   } finally {
     await move("friday");
   }
