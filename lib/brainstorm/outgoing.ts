@@ -220,5 +220,16 @@ export function rowsOf(items: readonly Item[], sprint: number, repoUrl: string, 
     }
   });
 }
-/** What stays of a list that's done: what became of each change, without the words on the cards. */
-export const withoutWords = (items: readonly Item[]): Item[] => items.map((item) => (item.is === "new" ? { ...item, body: "" } : item.is === "change" ? { ...item, set: { ...item.set, ...(item.set.add !== undefined && { add: "" }) } } : item));
+/** What stays of a list that's done: which card or issue each change was about and what became of it, without any words, titles or people. */
+export const withoutWords = (items: readonly Item[]): Item[] =>
+  items.map((item): Item => {
+    const { is, number, url } = item.result;
+    const result = { is, ...(number !== undefined && { number }), ...(url !== undefined && { url }) };
+    switch (item.is) {
+      // The mark finds an issue again when GitHub's answer got lost.
+      case "new": return { is: "new", card: item.card, mark: item.mark, week: item.week, title: "", body: "", labels: [], who: null, result };
+      case "change": return { is: "change", card: item.card, number: item.number, title: "", seen: { title: "", labels: [], milestone: null, assignees: [], body: "" }, set: {}, result };
+      case "link": return { ...item, title: "", byTitle: "", result };
+      default: return { ...item, result };
+    }
+  });

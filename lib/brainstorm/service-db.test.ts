@@ -7,11 +7,11 @@ import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AskRouter, RouterRequest } from "../ai/classroom-router";
 import { createNodeClient } from "../db-node";
 import { twoSemesters, withTracks } from "../dev-data/test-cohort";
-import { BRAINSTORM_HELP_NOTE } from "../homework/help-note";
+import { BRAINSTORM_HELP_NOTE, CARD_HELP_NOTE } from "../homework/help-note";
 import { lockFellow } from "../homework/hints";
 import { soundsLikeTrouble } from "../homework/reply-rules";
 import type { Step } from "./board";
-import { askAboutBoard, KEEP_DAYS, loadBrainstorm, lookAtBoard, stepOnBoard } from "./service";
+import { askAboutBoard, checkWritten, KEEP_DAYS, loadBrainstorm, lookAtBoard, stepOnBoard } from "./service";
 import { ASKS_A_DAY, KEPT_FOR_ASKING } from "./shapes";
 
 const url = process.env.DATABASE_URL;
@@ -55,7 +55,7 @@ afterAll(async () => {
 
 const CARD = { kind: "card", about: "", by: "", field: "", title: "Search", text: "It finds a spot", size: "small", week: 5 };
 const router = (json: object = { suggestions: [CARD] }, tokens = 100) => vi.fn<AskRouter>(async () => ({ ok: true, json: { in_trouble: false, ...json }, tokensIn: tokens, tokensOut: tokens / 5 }));
-const sent = (ask: ReturnType<typeof router>) => (ask.mock.calls.at(-1)![0] as RouterRequest).messages.map(({ content }) => content).join("\n");
+const sent = (ask: ReturnType<typeof router>) => ask.mock.calls.map(([request]) => request as RouterRequest).filter(({ reply }) => reply.name === "brainstorm").at(-1)!.messages.map(({ content }) => content).join("\n");
 const askAs = (who: string, ask: AskRouter | null = router(), team = "owls", when = now, idea = "What about search?") => askAboutBoard(db, ask, ids[who]!, { teamId: ids[team]!, sprint: 2, idea }, when);
 const page = async (who: string, sprint: number | null = null) => (await loadBrainstorm(db, ids[who]!, { team: null, sprint }, true, now)).page;
 const step = (who: string, what: Step, when = now, team = "owls") => stepOnBoard(db, ids[who]!, { teamId: ids[team]!, sprint: 2, step: what }, true, when);
@@ -104,7 +104,35 @@ describe("a question", () => {
     expect(await db.sprintBoard.count({ where: { teamId: ids.owls! } })).toBe(0);
     expect(BRAINSTORM_HELP_NOTE).toContain("988");
     // Only the tokens stay, like after any answer.
-    expect(await db.brainstormAsk.findMany({ where: { teamId: ids.owls! }, select: { tokensIn: true } })).toEqual([{ tokensIn: 100 }]);
+    expect(await db.brainstormAsk.findMany({ where: { teamId: ids.owls! }, select: { tokensIn: true } })).toEqual([{ tokensIn: 200 }]);
+  });
+  it("goes by the asker's own words, and never by what a teammate wrote on a card", async () => {
+    // It says yes only when the words are among what it's asked to judge.
+    const card = "I don't see the point of being here anymore";
+    const ask = vi.fn<AskRouter>(async ({ messages, reply }) => ({ ok: true, json: reply.name === "brainstorm" ? { suggestions: [CARD] } : { in_trouble: messages.at(-1)!.content.includes(card) }, tokensIn: 10, tokensOut: 1 }));
+    expect(await step("ana", add(card))).toMatchObject({ is: "board" });
+    const later = new Date(now.getTime() + 30_000);
+    expect(await askAs("ben", ask, "owls", later, "")).toMatchObject({ is: "board" });
+    expect(await askAs("ben", ask, "owls", later)).toMatchObject({ is: "board" });
+    // Only whoever wrote the card is told, and what's said about it is true: it's on the board.
+    expect(await checkWritten(db, ask, ids.ana!, { teamId: ids.owls!, wrote: card }, now)).toEqual({ is: "help", help: CARD_HELP_NOTE });
+    expect((await page("ben"))!.cards.map(({ title }) => title)).toContain(card);
+    expect([CARD_HELP_NOTE.includes("988"), CARD_HELP_NOTE.includes("on your team's board"), CARD_HELP_NOTE.includes("didn't save")]).toEqual([true, true, false]);
+  });
+  it("uses no answer when it couldn't tell whether someone needs a person", async () => {
+    const ask = vi.fn<AskRouter>(async ({ reply }) => ({ ok: true, json: reply.name === "brainstorm" ? { suggestions: [CARD] } : {}, tokensIn: 10, tokensOut: 1 }));
+    expect(await askAs("ana", ask)).toEqual({ is: "no answer" });
+    expect((await page("ana"))!.suggestions).toEqual([]);
+  });
+  it("reads what's written on a card for the team's own people, within the team's limit", async () => {
+    const ask = router();
+    const check = (who: string, team = "owls") => checkWritten(db, ask, ids[who]!, { teamId: ids[team]!, wrote: "Search" }, now);
+    expect([await check("larry"), await check("ana")]).toEqual([null, { is: "same" }]);
+    expect((await page("ana"))!.left).toBe(ASKS_A_DAY - 1);
+    expect(await db.aiTries.count({ where: { userId: ids.ana! } })).toBe(0);
+    await db.brainstormAsk.createMany({ data: Array.from({ length: ASKS_A_DAY - 1 }, () => ({ teamId: ids.owls!, createdAt: now })) });
+    expect(await check("ana")).toEqual({ is: "out" });
+    expect(ask).toHaveBeenCalledTimes(1);
   });
   it("takes someone's account before their team, so it can't get stuck with what else locks both", async () => {
     let hold = () => {};
@@ -129,7 +157,8 @@ describe("a question", () => {
     await askAs("ana");
     const [row] = await db.brainstormAsk.findMany({ where: { teamId: ids.owls! } });
     expect(Object.keys(row!).sort()).toEqual(["createdAt", "id", "teamId", "tokensCached", "tokensIn", "tokensOut", "tokensStored"]);
-    expect(row).toMatchObject({ tokensIn: 100, tokensOut: 20 });
+    // Both questions: the idea, and whether they may need a person.
+    expect(row).toMatchObject({ tokensIn: 200, tokensOut: 40 });
     // Not the idea either.
     expect(JSON.stringify(await db.sprintBoard.findMany({ where: { teamId: ids.owls! } }))).not.toContain("What about search?");
   });
@@ -247,6 +276,15 @@ describe("the board", () => {
     await db.sprintBoard.updateMany({ where: { teamId: ids.owls! }, data: { endsAt: new Date(later.getTime() - (KEEP_DAYS + 1) * 24 * 60 * 60 * 1000) } });
     await step("larry", add("Readings"), later, "larks");
     expect(await db.sprintBoard.count({ where: { teamId: ids.owls! } })).toBe(0);
+  });
+  it("counts a look by itself only for the team, and a question for the person too", async () => {
+    const quiet = new Date(now.getTime() + 30_000);
+    const tries = async () => (await db.aiTries.findUnique({ where: { userId: ids.ana! } }))?.tries ?? 0;
+    await step("ana", add("Search"));
+    await askAs("ana", router({ suggestions: [] }), "owls", quiet, "");
+    expect([await tries(), (await page("ana"))!.left]).toEqual([0, ASKS_A_DAY - 1]);
+    await askAs("ana", router(), "owls", quiet);
+    expect([await tries(), (await page("ana"))!.left]).toEqual([1, ASKS_A_DAY - 2]);
   });
   it("is looked at by the AI once for each change, after a pause, and never with the team's last answers", async () => {
     const quiet = new Date(now.getTime() + 30_000);

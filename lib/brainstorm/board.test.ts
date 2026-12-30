@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { EMPTY, MAX_DRAFTS, MAX_SUGGESTIONS, readBoard, settle, stepSchema, suggest, takeStep, viewOf, type Board, type BoardIssue, type Facts, type NewSuggestion, type Step } from "./board";
+import { EMPTY, MAX_DRAFTS, MAX_SUGGESTIONS, readBoard, settle, stepSchema, suggest, takeStep, viewOf, writtenIn, type Board, type BoardIssue, type Facts, type NewSuggestion, type Step } from "./board";
 
 const day = (date: number) => new Date(Date.UTC(2027, 0, date, 20));
 const issue = (number: number, title: string, more: Partial<BoardIssue> = {}): BoardIssue => {
@@ -43,6 +43,13 @@ describe("a new card", () => {
     const board = after(facts(), add("Search"), edit("d1", 1, { title: "Search by name" }));
     expect(takeStep(board, edit("d1", 1, { title: "Mine" }), facts())).toMatchObject({ ok: false, message: expect.stringContaining("Someone else changed this card") });
   });
+});
+
+it("knows which lines someone wrote, and which were on the card before", () => {
+  expect(writtenIn(add("Search", "It finds a spot"), null)).toBe("Search\nIt finds a spot");
+  expect(writtenIn(edit("d1", 1, { title: "Search", text: "A teammate's line\nMine" }), { title: "Search", text: "A teammate's line" })).toBe("Mine");
+  expect(writtenIn({ is: "accept", suggestion: 1, answer: "Only open ones" }, null)).toBe("Only open ones");
+  for (const step of [edit("d1", 1, { size: "small" }), move("d1", "ana", 5), { is: "accept", suggestion: 1 } as const]) expect(writtenIn(step, { title: "Search", text: "" })).toBe("");
 });
 
 describe("an issue on the board", () => {

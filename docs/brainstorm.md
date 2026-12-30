@@ -43,14 +43,16 @@ While one is off, there's no button, and the page and the route answer 404.
 - **Warnings come from the plan's own rule** ([`clashes.ts`](../lib/team-plan/clashes.ts)), so the board and the plan never disagree
 - **Only the team now.** Someone who left can't open it, and their cards go to **Nobody yet**. Staff have no page with it
 - **It ends.** A board goes 30 days after its sprint's last class (`KEEP_DAYS`), the next time any team writes on theirs. It goes with its team too
-- **Someone in trouble gets the help note,** and only they do (`BRAINSTORM_HELP_NOTE`). Words we know never go to the model or on the board (`soundsLikeTrouble`). For the rest the model has to say `in_trouble` in every answer, and then none of it is used
+- **Someone in trouble gets a help note,** and only they do. Words we know never go to the model or on the board (`soundsLikeTrouble`, `BRAINSTORM_HELP_NOTE`). For the rest we ask the model about the words that someone just wrote, and nothing else (`askTrouble`), so a teammate's words never count for them:
+  - With an idea or an answer to the AI, at the same time as the question. If it sounds like trouble, or that check fails, nothing of the answer is used
+  - After someone wrote on a card (`checkWritten`), only about the lines that are new. The card is saved by then and stays, and the note says so (`CARD_HELP_NOTE`). It counts as one of the team's answers. Without the AI, or with no answers left, only the words we know are caught
 - **On the server:** `brainstorm_asks` has the team, the time and the tokens, for the limit and the costs. It doesn't have who asked. Nothing that's typed is logged
 - **Only a press of [Publish](#publish) writes on GitHub.** Without the app's key there's no such button, and each card opens GitHub's form, filled in
 - **What people type is text to read,** for the model too, and so are issue titles. It has no tools, and it can name cards and issues only by the short names we gave it. An unknown one is dropped
 - **Issues by others stay out of the question.** The model gets only issues that someone on a team of that repo opened. The team sees them all
 - **No names go along,** and nothing about who a card is for. It gets how many people there are and how many points are planned, so it can suggest the Backlog. The model is asked not to write about people
 - **40 new cards and 12 suggestions** at once (`MAX_DRAFTS`, `MAX_SUGGESTIONS`). What the team skipped doesn't come back
-- **30 answers a day for a team** (`ASKS_A_DAY`), and each person's 150 tries with all AI help together. Looking by itself stops at the last 10 (`KEPT_FOR_ASKING`)
+- **100 answers a day for a team** (`ASKS_A_DAY`). What someone asks also counts toward their own 150 tries with all AI help. A look that the AI starts by itself counts only for the team, and stops at the last 30 (`KEPT_FOR_ASKING`)
 - **The other teams of the [same app](teams.md#connected-teams)** add their issue titles, when their repo is public or the same one. It stops when the sharing does. Teams that only help each other add nothing
 
 ## Publish
@@ -59,7 +61,7 @@ Puts the whole board on GitHub with one press. The record: [Publish a board to G
 
 1. **See what goes to GitHub** asks GitHub how things are, and saves a list of every change (`board_publishes`)
 2. The list shows every word, who gets assigned, and what stays on the board with the reason
-3. **Publish** sends that list, one change a second. The browser only says which list it is. When the board changed meanwhile, or after 15 minutes, nothing is sent
+3. **Publish** sends that list, one change a second. It waits first and then looks at the issue, right before it changes it. A new card leaves the board as soon as its issue is made (`becomesIssue`), and what someone changed on it meanwhile stays as a change to that issue. The browser only says which list it is. When the board changed meanwhile, or after 15 minutes, nothing is sent
 4. Each change ends as done, not done with the reason, or not sure
 
 **Who, at the press and again before each change** (`stillMay`): signed in, on the team now, the team plans here and has Brainstorm, the sprint isn't finished, and no team with that repo has an EPL partner.

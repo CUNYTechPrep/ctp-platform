@@ -16,7 +16,7 @@ import { soundsLikeTrouble } from "../homework/reply-rules";
 import { startOfDayInNewYork } from "../homework/weeks";
 import type { Role } from "../roles";
 import { semesterNow } from "../semesters";
-import { readBoard, settle, spotOf, type Refused } from "./board";
+import { becomesIssue, readBoard, settle, spotOf, type Refused } from "./board";
 import { carriedLabel, changedSince, isMade, makeList, newLabel, notTheirs, readItems, rowsOf, toLookAt, withoutWords, writeOf, type ChangeItem, type Item, type NewItem, type Published, type PublishList } from "./outgoing";
 import { isGoing, KEEP_DAYS, mine, openBoard, takeBacklog, type About, type Team } from "./service";
 
@@ -56,6 +56,19 @@ async function whereTo(db: Db, team: Pick<Team, "id" | "repoUrl">, now: Date): P
 
 const json = (items: readonly Item[]) => items as unknown as Prisma.InputJsonValue;
 
+/** Keeps a new issue, and takes its card off the board at once, whichever sprint's board it's on by now. */
+async function madeIssue(db: Db, teamId: string, repoId: string, card: string, { issue, event }: Saved): Promise<void> {
+  if (event) await keepEvent(db, event);
+  await db.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT 1 FROM "teams" WHERE "id" = ${teamId} FOR NO KEY UPDATE`;
+    for (const row of await tx.sprintBoard.findMany({ where: { teamId }, select: { sprint: true, board: true } })) {
+      const before = readBoard(row.board);
+      const board = becomesIssue(before, card, { key: `${repoId}#${issue.number}`, body: issue.body });
+      if (JSON.stringify(board) !== JSON.stringify(before)) await tx.sprintBoard.update({ where: { teamId_sprint: { teamId, sprint: row.sprint } }, data: { board: board as unknown as Prisma.InputJsonValue, version: { increment: 1 } } });
+    }
+  });
+}
+
 /** Issues that were made, though GitHub's answer got lost. Each has the mark that we saved before we asked for it. */
 async function findLost(db: Db, repo: OpenRepo, teamId: string, repoId: string): Promise<void> {
   const last = await db.boardPublish.findFirst({ where: { teamId, repoId, startedAt: { not: null } }, orderBy: { startedAt: "desc" }, select: { id: true, items: true } });
@@ -64,10 +77,11 @@ async function findLost(db: Db, repo: OpenRepo, teamId: string, repoId: string):
   const lost = items.filter((item): item is NewItem => item.is === "new" && ["sending", "unknown"].includes(item.result.is));
   for (const item of lost) {
     const found = await repo.withMark(item.mark);
-    if (found?.event) await keepEvent(db, found.event);
+    if (found) await madeIssue(db, teamId, repoId, item.card, found);
     item.result = found ? { is: "done", number: found.issue.number } : { is: "skipped" };
   }
-  if (lost.length > 0) await db.boardPublish.update({ where: { id: last.id }, data: { items: json(items) } });
+  // Nobody is at it anymore, so its words go too, also when the press ended halfway.
+  await db.boardPublish.update({ where: { id: last.id }, data: { items: json(withoutWords(items)) } });
 }
 
 /** Makes the list that someone looks at before they press. Nothing changes on GitHub. Null for someone without this board. */
@@ -200,11 +214,17 @@ export async function runPublish(db: Db, publisher: Publisher, who: Presser, id:
   const labels = new Set<string>();
   let repo: OpenRepo | null = null;
 
-  /** Says that it's about to be sent, a second after the one before. */
+  let rested = true;
+  /** A second after the change before. It comes before anything is looked up, so nobody's edit gets lost in that second. */
+  async function rest() {
+    if (!rested) await wait(1_000);
+    rested = true;
+  }
+  /** Says that it's about to be sent. */
   async function sending(item: Item) {
-    if (sent > 0) await wait(1_000);
     item.result = { is: "sending" };
     sent += 1;
+    rested = false;
     await save();
   }
   const skip = (note: string): Item["result"] => ({ is: "skipped", note });
@@ -236,19 +256,21 @@ export async function runPublish(db: Db, publisher: Publisher, who: Presser, id:
     }
     const { number, id: issueId } = saved.issue;
     numbers.set(item.card, { number, id: issueId, url: urlOf(number) });
-    if (saved.event) await keepEvent(db, saved.event);
+    await madeIssue(db, team.id, at.id, item.card, saved);
     return { is: "done", number, url: urlOf(number), ...(!assigned(item.who, saved) && { note: NOT_ASSIGNED(item.who) }) };
   }
 
   async function change(item: ChangeItem): Promise<Item["result"]> {
     const { set, number } = item;
+    const login = await loginOf(set.who);
+    // The last thing before the change, because the change writes over all of its labels, people or text.
     const now = await repo!.issue(number);
     const why = notTheirs(now, where.own, where.others);
     if (why) return skip(why);
     const different = changedSince(item.seen, now);
     if (different.length > 0) return skip(`Someone changed it on GitHub after you looked: ${different.join(", ")}. The board still has what you planned: ${rowsOf([item], sprint, "")[0]!.does.join(", ")}.`);
     if (typeof set.week === "number" && !milestones.has(set.week)) return skip("Its milestone isn't in the repo.");
-    const write = writeOf(item, now, { sprint, milestone: typeof set.week === "number" ? milestones.get(set.week)! : null, login: await loginOf(set.who) });
+    const write = writeOf(item, now, { sprint, milestone: typeof set.week === "number" ? milestones.get(set.week)! : null, login });
     if (write.labels && lacks([...(set.size ? [`size: ${set.size}`] : []), ...(set.carried !== undefined ? [carriedLabel(set.carried)] : [])])) return skip("One of its labels isn't in the repo.");
     await sending(item);
     // What wasn't done in a week that's over stays undone for that week, wherever it goes now.
@@ -330,6 +352,7 @@ export async function runPublish(db: Db, publisher: Publisher, who: Presser, id:
     // An open one comes first when a week has two.
     for (const { number, title } of (await repo.milestones()).sort((a, b) => Number(b.state === "open") - Number(a.state === "open"))) { const week = weekOf(title); if (week !== null && !milestones.has(week)) milestones.set(week, number); }
     for (const item of items) {
+      await rest();
       const may = await stillMay(db, who, team.id, sprint, at, clock());
       if (typeof may === "string") { ended = may; break; }
       where = may;

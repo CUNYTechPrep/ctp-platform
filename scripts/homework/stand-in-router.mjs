@@ -18,12 +18,13 @@ import { answerVoices } from "./stand-in-voices.mjs";
 
 /** A made-up reply for each shape the platform asks for, by the shape's name. */
 const REPLIES = {
-  // A card from the idea, and a question back. "danger" in it is flagged the way real trouble is.
+  // "danger" is flagged the way real trouble is.
+  brainstorm_trouble: ({ messages }) => ({ in_trouble: messages.at(-1).content.includes("danger") }),
+  // A card from the idea, and a question back.
   brainstorm: ({ messages }) => {
     const idea = messages.at(-1).content.split("<idea>")[1]?.split("</idea>")[0].trim() ?? "";
     const one = { kind: "card", about: "", by: "", field: "", title: "", text: "", size: "", week: null };
     return {
-      in_trouble: idea.includes("danger"),
       suggestions: idea ? [{ ...one, title: idea.split("\n")[0].slice(0, 80), text: "Someone who isn't on the team tries it and it works.", size: "small" }, { ...one, kind: "question", text: "This is a made-up question. Who would try it first?" }] : [],
     };
   },

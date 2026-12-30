@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 
 import { CodeRunner } from "@/components/homework/code-runner";
 import { Button } from "@/components/ui/button";
@@ -57,6 +57,11 @@ function PracticeInterviewer({ onAsked }: { onAsked: () => void }) {
 /** The profile, the syllabus, a practice problem and the advancement page. */
 export function PlatformStops({ page, looking, busy, over, wrongAt, did, makeRunner }: StopsProps<PlatformPage> & { /** Stories pass a made-up one. */ makeRunner?: () => Runner }) {
   const [hint, setHint] = useState(false);
+  const opened = useRef<HTMLParagraphElement>(null);
+  // Its button is gone, so the keyboard goes to the hint. Not when it was open from the start.
+  useEffect(() => {
+    if (hint && document.activeElement === document.body) opened.current?.focus();
+  }, [hint]);
   const { profile, classOf, levels } = page;
   return (
     <>
@@ -103,7 +108,7 @@ export function PlatformStops({ page, looking, busy, over, wrongAt, did, makeRun
         <CodeRunner initialDrafts={PRACTICE.starters} tests={PRACTICE.tests} makeRunner={makeRunner} onTests={(run) => run && did("tests")} />
         {over("tests") && <Done>You ran the tests.</Done>}
         {hint || over("hint") ? (
-          <p role="status">
+          <p role="status" ref={opened} tabIndex={-1} className="scroll-mt-20">
             <span className="font-medium">Hint:</span> {PRACTICE.hint}
           </p>
         ) : (

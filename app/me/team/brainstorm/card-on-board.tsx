@@ -9,7 +9,7 @@ import { SIZES } from "@/lib/team-plan/sizes";
 import { cn } from "@/lib/utils";
 
 /** One card. It can be dragged, or picked up with its button and put down with another. */
-export function CardOnBoard({ card, moving, busy, onMove, onOpen, onDrag }: { card: Card; /** It's the one that's picked up. */ moving: boolean; busy: boolean; onMove: () => void; onOpen: () => void; onDrag: (on: boolean) => void }) {
+export function CardOnBoard({ id, card, moving, busy, onMove, onOpen, onDrag }: { /** Of its button to move it. */ id: string; card: Card; /** It's the one that's picked up. */ moving: boolean; busy: boolean; onMove: () => void; onOpen: () => void; onDrag: (on: boolean) => void }) {
   const { title, url, number, size, type, carried, changes, blockedBy, clash, closes } = card;
   return (
     <li
@@ -36,7 +36,7 @@ export function CardOnBoard({ card, moving, busy, onMove, onOpen, onDrag }: { ca
       {blockedBy.length > 0 && <p className="text-sm wrap-anywhere text-muted-foreground">Waits for {blockedBy.map((by) => by.title).join(", ")}</p>}
       {changes.length > 0 && <p className="text-sm wrap-anywhere">Not on GitHub yet: {changes.join(". ")}.</p>}
       <div className="flex flex-wrap gap-2">
-        <Button type="button" size="sm" variant="outline" aria-pressed={moving} disabled={busy} onClick={onMove}>Move<span className="sr-only"> {title}{number !== null && ` #${number}`}</span></Button>
+        <Button id={id} type="button" size="sm" variant="outline" aria-pressed={moving} disabled={busy} onClick={onMove}>Move<span className="sr-only"> {title}{number !== null && ` #${number}`}</span></Button>
         <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={onOpen}>Change<span className="sr-only"> {title}{number !== null && ` #${number}`}</span></Button>
       </div>
     </li>

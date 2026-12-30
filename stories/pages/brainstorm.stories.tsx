@@ -4,6 +4,7 @@ import { expect, fireEvent, spyOn, userEvent, waitFor, within } from "storybook/
 import { createFetchStub, jsonResponse } from "../../.storybook/mocks/fetch-stub";
 import { BrainstormView } from "../../app/me/team/brainstorm/brainstorm-view";
 import { EMPTY, suggest, takeStep, viewOf, type Board, type BoardIssue, type Facts, type NewSuggestion, type Step } from "../../lib/brainstorm/board";
+import { CARD_HELP_NOTE } from "../../lib/homework/help-note";
 import type { Row } from "../../lib/brainstorm/outgoing";
 import type { BoardAnswer, BoardPage } from "../../lib/brainstorm/shapes";
 import type { DashboardPages } from "../../lib/dashboard/pages";
@@ -50,11 +51,13 @@ const pageOf = (now: Board, more: Partial<BoardPage> = {}, about = facts): Board
 });
 /** The platform: it takes each step the way the server does. */
 const platform = createFetchStub(() => jsonResponse({ is: "same" }));
+/** What the AI says about the words that someone put on a card. */
+let aboutCard: BoardAnswer = { is: "same" };
 const calls = (method: string) => (platform.spy.mock.calls as unknown as [string, RequestInit][]).filter(([, init]) => init.method === method).map(([, { body }]) => JSON.parse(String(body)));
 const reply = (answer: BoardAnswer) => jsonResponse(answer);
 const works = (ask: () => Response = () => reply({ is: "no answer" })) =>
   platform.spy.mockImplementation((async (_path: string, { method, body }: RequestInit) => {
-    if (method === "POST") return ask();
+    if (method === "POST") return (JSON.parse(String(body)) as { wrote?: string }).wrote ? reply(aboutCard) : ask();
     if (method === "GET") return reply({ is: "same" });
     const next = takeStep(board, (JSON.parse(String(body)) as { step: Step }).step, facts);
     if (!next.ok) return jsonResponse({ message: next.message }, 409);
@@ -70,6 +73,7 @@ const meta = {
   args: { frame: { pages, current: "/me/team" }, teams: [{ id: "owls", name: "Night Owls" }], page: pageOf(planned) },
   beforeEach: () => {
     [board, version, left] = [planned, 0, 12];
+    aboutCard = { is: "same" };
     const remove = platform.install();
     works();
     return remove;
@@ -84,7 +88,7 @@ const cardsIn = (canvas: Canvas, list: string) => within(canvas.getByRole("list"
 /** A sprint while the team plans it: cards for each teammate and week, one left from before, and two that get in each other's way. */
 export const Planning: Story = {
   play: async ({ canvas }) => {
-    await expect(lane(canvas, "Maya Okafor (you)").getByText("4 points")).toBeVisible();
+    await expect(lane(canvas, "Maya Okafor (you)").getByText("4 points, and on 1 card with someone")).toBeVisible();
     await expect(lane(canvas, "Ana Lima").getByText("Free")).toBeVisible();
     // A large one spans both weeks.
     await expect(cardsIn(canvas, "Ben Cole, the whole sprint")).toEqual(["Search the spots by campus, in a new tab"]);
@@ -119,6 +123,9 @@ export const Moves: Story = {
     await userEvent.click(canvas.getByRole("button", { name: "Put it here Ana Lima, Week 6" }));
     await waitFor(() => expect(cardsIn(canvas, "Ana Lima, Week 6")).toEqual(["Colors for color-blind people"]));
     await expect(lane(canvas, "Ana Lima").getByText("2 points")).toBeVisible();
+    // The page says where it is now, and the keyboard goes on from the same card.
+    await expect(canvas.getByText("“Colors for color-blind people” is now under Ana Lima, Week 6.")).toBeVisible();
+    await waitFor(() => expect(canvas.getByRole("button", { name: "Move Colors for color-blind people" })).toHaveFocus());
     await expect(canvas.queryByRole("button", { name: /^Put it here/ })).toBeNull();
     // Dragging does the same.
     const card = canvas.getByRole("button", { name: "Move Colors for color-blind people" }).closest("li")!;
@@ -155,7 +162,7 @@ export const Backlog: Story = {
     await expect(canvas.queryByRole("button", { name: "Put it here No place yet" })).toBeNull();
     await userEvent.click(canvas.getByRole("button", { name: "Put it here Backlog" }));
     await waitFor(() => expect(within(canvas.getByRole("list", { name: "Changes to Place details" })).getByRole("listitem")).toHaveTextContent("Into the Backlog, without a week or a person"));
-    await expect(lane(canvas, "Maya Okafor (you)").getByText("2 points")).toBeVisible();
+    await expect(lane(canvas, "Maya Okafor (you)").getByText("2 points, and on 1 card with someone")).toBeVisible();
     await userEvent.click(canvas.getByRole("button", { name: "Show all 9" }));
     await expect(cardsIn(canvas, "Backlog")).toHaveLength(9);
     // Out of it: the place says who and which week.
@@ -178,6 +185,7 @@ export const Suggests: Story = {
     await expect(list.getAllByRole("listitem")).toHaveLength(5);
     await userEvent.click(list.getByRole("button", { name: "Accept Report a wrong place" }));
     await waitFor(() => expect(cardsIn(canvas, "Nobody yet, Week 5")).toEqual(["Report a wrong place"]));
+    await waitFor(() => expect(canvas.getByRole("heading", { name: "What the AI suggests" })).toHaveFocus());
     await userEvent.type(list.getByRole("textbox", { name: "Who may take a photo down again?" }), "Whoever added it");
     await userEvent.click(list.getByRole("button", { name: "Answer Who may take a photo down again?" }));
     await waitFor(() => expect(list.queryByRole("textbox", { name: "Who may take a photo down again?" })).toBeNull());
@@ -192,8 +200,26 @@ export const Suggests: Story = {
     // One about the idea goes back to the AI.
     await userEvent.type(list.getByRole("textbox", { name: "Is this for new students or for everyone?" }), "New ones");
     await userEvent.click(list.getByRole("button", { name: /^Answer Is this/ }));
-    await waitFor(() => expect(calls("POST")).toEqual([{ teamId: "owls", sprint: 2, idea: "New ones", answers: expect.any(Number) }]));
+    await waitFor(() => expect(calls("POST").filter(({ wrote }) => !wrote)).toEqual([{ teamId: "owls", sprint: 2, idea: "New ones", answers: expect.any(Number) }]));
     await waitFor(() => expect(list.getAllByRole("listitem")).toHaveLength(1));
+  },
+};
+
+/** A teammate answers the same question first. What's typed stays until it's put away. */
+export const AnsweredMeanwhile: Story = {
+  args: { page: pageOf(suggest(planned, ideas.slice(0, 1), facts).board) },
+  play: async ({ canvas }) => {
+    const every = spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+    const answer = canvas.getByRole("textbox", { name: "Who may take a photo down again?" });
+    await userEvent.type(answer, "Whoever added it");
+    version += 1;
+    platform.spy.mockImplementation((async () => reply({ is: "board", page: pageOf(planned) })) as never);
+    document.dispatchEvent(new Event("visibilitychange"));
+    await waitFor(() => expect(canvas.getByText(/^A teammate answered or skipped this one/)).toBeVisible());
+    await expect(answer).toHaveValue("Whoever added it");
+    await userEvent.click(canvas.getByRole("button", { name: /^Put it away/ }));
+    await waitFor(() => expect(canvas.queryByRole("region", { name: "What the AI suggests" })).toBeNull());
+    every.mockRestore();
   },
 };
 
@@ -220,6 +246,20 @@ export const ShowsWhereToGetHelp: Story = {
     await userEvent.click(canvas.getByRole("button", { name: "Ask the AI" }));
     await expect(await canvas.findByRole("alert")).toHaveTextContent("You can call or text 988 at any time.");
     await expect(canvas.getByRole("textbox", { name: "Your next idea" })).toHaveValue("");
+  },
+};
+
+/** For words on a card, the note comes after it's saved. Only what this person wrote is asked about, and the note stays until they close it. */
+export const ShowsWhereToGetHelpForACard: Story = {
+  beforeEach: () => { aboutCard = { is: "help", help: CARD_HELP_NOTE }; },
+  play: async ({ canvas }) => {
+    await userEvent.type(canvas.getByRole("textbox", { name: "Your next idea" }), "Something");
+    await userEvent.click(canvas.getByRole("button", { name: "Add as a card" }));
+    await expect(await canvas.findByRole("alert")).toHaveTextContent(/What you wrote is on your team's board/);
+    await expect(canvas.getByRole("button", { name: "Change Something" })).toBeVisible();
+    await expect(calls("POST")).toEqual([{ teamId: "owls", sprint: 2, idea: "", wrote: "Something" }]);
+    await userEvent.click(canvas.getByRole("button", { name: "Close this note" }));
+    await expect(canvas.queryByRole("alert")).toBeNull();
   },
 };
 
@@ -293,6 +333,7 @@ export const Publishes: Story = {
     await userEvent.click(box.getByRole("button", { name: "See what goes to GitHub" }));
     const rows = within(await box.findByRole("list", { name: "What goes to GitHub" }));
     await expect(rows.getAllByRole("listitem")).toHaveLength(4);
+    await waitFor(() => expect(box.getByText("This goes to example/map")).toHaveFocus());
     await expect(box.getByText("Anyone can read this")).toBeVisible();
     await expect(box.getByText(/GitHub shows who's assigned: Maya Okafor\./)).toBeVisible();
     await expect(within(box.getByRole("list", { name: "This stays on the board" })).getByRole("listitem")).toHaveTextContent("Colors for color-blind people: It has no place yet.");
@@ -302,7 +343,7 @@ export const Publishes: Story = {
     await userEvent.click(box.getByRole("button", { name: "Publish 4 changes" }));
     // What became of it stays, also when the board has nothing left.
     await waitFor(() => expect(canvas.getByText("GitHub has everything on the board.")).toBeVisible());
-    await expect(canvas.getByText("2 of 4 changes done")).toBeVisible();
+    await waitFor(() => expect(canvas.getByText("2 of 4 changes done")).toHaveFocus());
     await expect(within(canvas.getByRole("list", { name: "What became of each change" })).getAllByRole("listitem").map((one) => one.lastElementChild!.textContent)).toEqual(["Done", expect.stringContaining("Done"), expect.stringMatching(/^Not done\. Someone changed it/), expect.stringMatching(/^Not sure\./)]);
     // The press says which list, and nothing else.
     await expect(calls("PUT")).toEqual([{ list: "list-1" }]);
@@ -317,7 +358,7 @@ export const CannotPublish: Story = {
     await userEvent.click(await box.findByRole("button", { name: "Publish 4 changes" }));
     await expect(await box.findByRole("alert")).toHaveTextContent("The board changed since you looked at the list, so nothing was sent.");
     await expect(box.queryByRole("list", { name: "What goes to GitHub" })).toBeNull();
-    await expect(box.getByRole("button", { name: "See what goes to GitHub" })).toBeVisible();
+    await waitFor(() => expect(box.getByRole("button", { name: "See what goes to GitHub" })).toHaveFocus());
   },
 };
 /** A teammate pressed it. */

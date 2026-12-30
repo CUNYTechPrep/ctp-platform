@@ -6,7 +6,7 @@ import { withAuth } from "@/lib/auth/runtime";
 import { loadSession } from "@/lib/auth/session";
 import type { Db } from "@/lib/auth/store";
 import type { Refused } from "@/lib/brainstorm/board";
-import { askAboutBoard, lookAtBoard, stepOnBoard } from "@/lib/brainstorm/service";
+import { askAboutBoard, checkWritten, lookAtBoard, stepOnBoard } from "@/lib/brainstorm/service";
 import { askSchema, changeBoardSchema, type BoardAnswer } from "@/lib/brainstorm/shapes";
 import { isFlagEnabled } from "@/lib/experiments/flags";
 
@@ -46,7 +46,7 @@ export async function PUT(request: Request) {
   return withBody(request, changeBoardSchema, async (db, userId, body) => stepOnBoard(db, userId, body, (await getRouter()) !== null, new Date()));
 }
 
-// POST /api/me/brainstorm: asks the AI about an idea, or about the board. The idea isn't saved.
+// POST /api/me/brainstorm: asks the AI about an idea, or about the board. The idea isn't saved. With `wrote`, it only asks whether whoever wrote that may need a person.
 export async function POST(request: Request) {
-  return withBody(request, askSchema, async (db, userId, body) => askAboutBoard(db, await getRouter(), userId, body, new Date()));
+  return withBody(request, askSchema, async (db, userId, body) => (body.wrote ? checkWritten(db, await getRouter(), userId, { teamId: body.teamId, wrote: body.wrote }, new Date()) : askAboutBoard(db, await getRouter(), userId, body, new Date())));
 }
