@@ -46,7 +46,7 @@ For a new semester, copy what you want to keep into a new repo and change `homew
 Settings in `problem.md`: `title`, `week`, `position`, `kind` (`CODE`, `WRITING`,
 `TICK`, `ENTRY`, `REPO`, `QUESTIONS` or `PITCH`). The rest are optional: `hints` (`true` unless you write `false`),
 `interviewer` (`false` unless you write `true`), `diagrams` (`false`, `tables` for tables only, or `true` for every piece), `sheet`, the column heading in the backup sheet, `section`,
-when only one section has it, `track` and `packages`, for [data science](#data-science), and `interviewPrep` and `opensAfter`, for [Interview Prep Tasks](#interview-prep-tasks), and `startsFrom`, for [project pitches](#project-pitches-and-votes). [Question sets](#question-sets) also have `quiz`.
+when only one section has it, `track` and `packages`, for [data science](#data-science), and `interviewPrep` and `opensAfter`, for [Interview Prep Tasks](#interview-prep-tasks), and `startsFrom`, for [project pitches](#project-pitches-and-rankings). [Question sets](#question-sets) also have `quiz`.
 
 A hint is 70 words at most, asks a question, has no code block and uses nothing
 from its `neverSay` list (`lib/homework/hint-rules.ts`). "hash map" on the list
@@ -142,7 +142,7 @@ A new way in goes in there too.
 ## Sections and dates
 
 A week's homework is due when that section's next class starts
-(`lib/homework/weeks.ts`). So the class dates are the only dates to set, apart from the two of [project pitches](#project-pitches-and-votes). They
+(`lib/homework/weeks.ts`). So the class dates are the only dates to set, apart from the two of [project pitches](#project-pitches-and-rankings). They
 come, with the members, from a JSON file that stays on an instructor's computer:
 
 ```json
@@ -724,15 +724,15 @@ Once a fellow turns in a question set that isn't a quiz, the interviewer asks tw
 - Without AI there are two written questions that fit any function. With no code of their own there are none
 - They don't change what's turned in, so they stay open after the due date. A TA or an instructor who looks at the page doesn't see them
 
-## Project pitches and votes
+## Project pitches and rankings
 
-One item (`kind: PITCH`) where fellows pitch a project, vote for two, or do both. The rules and the boxes are in `lib/pitches/rules.ts`, the fellow's side in
-`lib/pitches/service.ts`, the voting list and the dates in `lib/pitches/list.ts`, and what everyone picked in `lib/pitches/picks.ts`.
+One item (`kind: PITCH`) where fellows rank what they want to work on, and pitch a project of their own if they like. The rules and the boxes are in `lib/pitches/rules.ts`, the fellow's side in
+`lib/pitches/service.ts`, the voting list and the dates in `lib/pitches/list.ts`, what everyone ranked in `lib/pitches/picks.ts`, the draft in `lib/pitches/draft.ts`, and saving one in `lib/pitches/save-teams.ts`.
 
 ### The file
 
 ```
-title: Pitch or vote for a project
+title: Pitch and rank projects
 week: 1
 position: 7
 kind: PITCH
@@ -749,34 +749,38 @@ There's no code, no hints and no interviewer. A track has one `PITCH` item a sem
   (`dueOf`). Without a row, both are the start of the next class. The server checks them with every save, by the time when it's that save's turn, and nothing can be saved late.
   The homework list and the top of the page say both (`datesInWords()`).
   In **Weeks** and for the next level, a vote counts as missing from the second date on, and not from the class
-- **Turned in** with a pitch or a vote. The submission has no text, so **Who turned in what** treats it like any other item. Withdrawing a pitch without having voted takes that back
-- **A pitch is the first choice of whoever wrote it.** What's `first` in their vote comes after it, so it's their backup, and it moves up by itself when they withdraw (`ranked()`)
+- **Turned in** with a ranking, or with a pitch for class credit (`isTheirProject()`): then that's their project and there's nothing to rank. The submission has no text, so **Who turned in what** treats it like any other item. Changing that answer or withdrawing takes it back, unless they ranked before (`settle()`)
+- **A ranking** (`project_ranks`) is at least four different things from the list, or all of a shorter one (`leastRanked()`), and at most ten. Their own pitch is one to pick like the others
 - **The voting list** (`project_choices`) is the instructor's, one for each section, and empty until they fill it or copy another section's.
-  A line with votes can be hidden or renamed, and not deleted
-- **Interview prep, no project** (`PREP`) is on every list, and it's the only choice in the code. It has no row: a vote says `firstPrep` or `secondPrep`, and the instructor's description is `prepAbout` on the section.
+  A line that someone ranked can be hidden or renamed, and not deleted
+- **Interview prep, no project** (`PREP`) is on every list, and it's the only choice in the code. It has no row: a place in a ranking says `prep`, and the instructor's description is `prepAbout` on the section.
   When it's someone's first choice, the server doesn't ask for teammates or kinds of work, and doesn't keep them. Next to class credit it's flagged for whoever makes the teams (`creditNeedsProject()`).
   It changes nothing else: who has to do an [Interview Prep Task](#interview-prep-tasks) goes by their team, not by this pick
 - **What's on the list for a fellow** is worked out each time (`onTheList()`): interview prep, the lines that aren't hidden, and the pitches of the fellows who are in their section now. So a pitch goes along
   when its writer changes sections, and it's off the list when they're dropped, closed or in no section
-- **A pick that's off the list** stays in the vote. The fellow reads that it's gone, in the homework list too (`pickIsGone()`), and picks another, staff see **Not on the list now**, and the homework still counts
+- **A pick that's off the list** keeps its place in the ranking. The fellow reads that it's gone, in the homework list too (`pickIsGone()`), and picks another, staff see **Not on the list now**, and the homework still counts
 - **A withdrawn pitch** keeps its row without its words. A new one is a new row, so it never gets votes that were for another idea
-- **What isn't saved** stays in the browser (`lib/pitches/kept-form.ts`), for each account, up to 30 days or until votes close, and never goes to the platform by itself. The next homework that opens there deletes what's older (`dropOldForms()`). The form puts it back, unless something newer was saved since: then it asks
+- **What isn't saved** stays in the browser (`lib/pitches/kept-form.ts`), for each account, up to 30 days or until rankings close, and never goes to the platform by itself. The next homework that opens there deletes what's older (`dropOldForms()`). The form puts it back, unless something newer was saved since: then it asks
 - **The line at the top** says what's turned in and until when it can change (`standing()`)
 - **Two tabs:** each save names the one it builds on, like homework. An older tab gets a 409
-- **Teams:** nothing is assigned. **Add** on the page with the picks uses `setTeamMember()` ([teams.md](teams.md)), with its rules and its lines in the audit log
+- **Drafting teams** runs in the browser of whoever presses it, with plain code. It costs more the further down someone's list they end up, and the cheapest draft in which every choice has enough people or none wins. Ties go by a hash of the section and the account, so not by name or by who was first
+- **Sizes** come from `usualSizes()` until staff set others (`minPeople`, `maxPeople`, and `prepMin`, `prepMax` on the section)
+- **Saving a draft** (`saveTeams()`) is one transaction. It looks at everyone and every choice again, and saves nothing when one of them changed. A draft that isn't saved is nowhere on the server
+- **One person at a time:** **Add** on the page with the picks uses `setTeamMember()` ([teams.md](teams.md)), with its rules and its lines in the audit log
 - **The audit log** has `project.dates_set` and `project.list_changed`, without any text. Nobody reads there who pitched or voted
 
 ### Who sees it
 
-| | The pitches | Who turned in | The votes, and how many |
+| | The pitches | Who turned in | The rankings, class credit and how many |
 | --- | --- | --- | --- |
 | Fellow | of their section | | only their own |
 | TA | yes | yes | |
 | Instructor of the track | yes | yes | yes |
 | Staff of the track | yes, with the votes | | yes |
 
-The votes go by `managesTeams()`, so whoever may put people on a team of that track that semester reads them, and nobody else. `/teaching/projects/picks/[id]` is the only page that has them, with the number of votes also on the
-instructor's voting list. Why: [the record](adr/2026-12-29-votes-point-at-pitches-or-list.md).
+A pitch's answer about class credit goes with the rankings: no query for fellows or TAs selects it (`PITCH`, `PitchWords`).
+The rankings go by `managesTeams()`, so whoever may put people on a team of that track that semester reads them, and nobody else. `/teaching/projects/picks/[id]` is the only page that has them, with who ranked what also on the
+instructor's voting list. Why: [the tables](adr/2026-12-29-votes-point-at-pitches-or-list.md), and [ranking and drafting](adr/2026-12-30-ranked-choice-and-drafted-teams.md).
 
 ## Who sees what
 

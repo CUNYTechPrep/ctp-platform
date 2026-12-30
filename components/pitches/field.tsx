@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 
 import { Label } from "@/components/ui/label";
+import { CREDIT, CREDITS, type Credit } from "@/lib/pitches/rules";
 
 type Wiring = { id: string; "aria-required": true | undefined; "aria-invalid": boolean; "aria-describedby": string | undefined };
 
@@ -34,3 +35,20 @@ export const NotSaved = ({ button }: { button: string }) => <p className="text-s
 
 /** After the errors are on the page. */
 export const focusOn = (id: string) => window.setTimeout(() => document.getElementById(id)?.focus());
+
+/** Yes, no or not sure, about class credit. */
+export function CreditQuestion({ id, question, value, disabled, error, children, onChange }: { id: string; question: string; value: Credit | null; disabled: boolean; error?: string; /** Under the answers. */ children?: ReactNode; onChange: (credit: Credit) => void }) {
+  return (
+    <fieldset role="radiogroup" aria-required className="grid gap-2" aria-invalid={error ? true : undefined} aria-describedby={error && `${id}-error`}>
+      <legend className="mb-1 text-sm font-medium">{question}</legend>
+      {CREDITS.map((credit, index) => (
+        <label key={credit} className="flex w-fit items-center gap-2 text-sm font-medium">
+          <input type="radio" id={index === 0 ? id : undefined} name={id} className="size-4 shrink-0 accent-primary" disabled={disabled} checked={value === credit} onChange={() => onChange(credit)} />
+          {CREDIT[credit]}
+        </label>
+      ))}
+      {children}
+      <FieldError id={id} error={error} />
+    </fieldset>
+  );
+}
