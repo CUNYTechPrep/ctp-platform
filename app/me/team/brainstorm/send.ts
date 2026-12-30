@@ -18,6 +18,8 @@ async function talk<T extends { is: string } = BoardAnswer>(path: string, init: 
 }
 export const sendStep = ({ teamId, sprint }: Which, step: Step) => talk(PATH, { method: "PUT", body: JSON.stringify({ teamId, sprint, step }) });
 export const askAi = (asked: AskedBoard) => talk(PATH, { method: "POST", body: JSON.stringify(asked) });
+/** Whether what someone just wrote on a card sounds like they need a person. */
+export const checkWords = ({ teamId, sprint }: Which, wrote: string) => askAi({ teamId, sprint, idea: "", wrote });
 export const look = ({ teamId, sprint, stamp }: Which & { stamp: string }) => talk(`${PATH}?${new URLSearchParams({ team: teamId, sprint: String(sprint), stamp })}`, { method: "GET" });
 export const askForList = ({ teamId, sprint }: Which) => talk<PublishList>(`${PATH}/publish`, { method: "POST", body: JSON.stringify({ teamId, sprint }) });
 /** Can take a minute, because it's one change a second. */

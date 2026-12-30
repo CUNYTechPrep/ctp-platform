@@ -2,12 +2,12 @@
 // nobody else has a page with it. An idea goes to the AI and isn't kept. Of a question only the number of tokens stays, without who asked. Server only.
 
 import { Prisma } from "../../generated/prisma/client";
-import type { AskRouter } from "../ai/classroom-router";
+import { addTokens, type AskRouter, type Tokens } from "../ai/classroom-router";
 import type { Db, Tx } from "../auth/store";
 import { notDroppedFrom } from "../cohorts/dropped";
 import { isFlagEnabled } from "../experiments/flags";
 import { takeTry } from "../homework/ai-tries";
-import { BRAINSTORM_HELP_NOTE } from "../homework/help-note";
+import { BRAINSTORM_HELP_NOTE, CARD_HELP_NOTE } from "../homework/help-note";
 import { lockFellow } from "../homework/hints";
 import { soundsLikeTrouble } from "../homework/reply-rules";
 import { startOfDayInNewYork } from "../homework/weeks";
@@ -18,7 +18,7 @@ import { classesOf } from "../team-badges/classes";
 import { sprintsNow } from "../team-badges/roles";
 import { TEAM_BADGES } from "../team-badges/sets";
 import { sharedWith } from "../teams/shared-projects";
-import { askBoard } from "./ask";
+import { askBoard, askTrouble } from "./ask";
 import { withBacklog } from "./backlog";
 import { emptyBoard, readBoard, suggest, takeStep, viewOf, type Board, type Refused, type Step } from "./board";
 import { loadFacts, type KnownFacts } from "./facts";
@@ -200,9 +200,30 @@ export async function stepOnBoard(db: Db, userId: string, { teamId, sprint, step
   return { is: "board", page: await toPage(db, about, await showBoard(db, about), hasAi, now) };
 }
 
+/** Keeps the tokens of what the AI answered. When nothing came back, it doesn't count for the team. */
+async function keepTokens(db: Db, id: string, answered: boolean, tokens: Tokens): Promise<void> {
+  if (answered || tokens.tokensIn + tokens.tokensOut > 0) await db.brainstormAsk.update({ where: { id }, data: tokens });
+  else await db.brainstormAsk.deleteMany({ where: { id } });
+}
+
+/** After someone wrote on a card, whether they may need a person. The card is saved by then, and nobody else hears of it. It counts as one of the team's answers. */
+export async function checkWritten(db: Db, router: AskRouter | null, userId: string, { teamId, wrote }: { teamId: string; wrote: string }, now: Date): Promise<BoardAnswer | null> {
+  if (!(await mine(db, userId, teamId, now))) return null;
+  if (!router) return { is: "off" };
+  const id = await db.$transaction(async (tx) => {
+    await lockFellow(tx, userId);
+    await tx.$executeRaw`SELECT 1 FROM "teams" WHERE "id" = ${teamId} FOR NO KEY UPDATE`;
+    return (await asksToday(tx, teamId, now)) >= ASKS_A_DAY ? null : (await tx.brainstormAsk.create({ data: { teamId, createdAt: now }, select: { id: true } })).id;
+  });
+  if (id === null) return { is: "out" };
+  const { trouble, ...tokens } = await askTrouble(router, wrote);
+  await keepTokens(db, id, trouble !== null, tokens);
+  return trouble ? { is: "help", help: CARD_HELP_NOTE } : { is: "same" };
+}
+
 /** Asks the AI about an idea, or about the whole board. What it says goes on the team's list of suggestions. */
 export async function askAboutBoard(db: Db, router: AskRouter | null, userId: string, { teamId, sprint, idea, answers }: AskedBoard, now: Date): Promise<BoardAnswer | Refused | null> {
-  // Words we know don't go to the AI at all. It looks for the rest itself (ask.ts).
+  // Words we know don't go to the AI at all. It looks for the rest itself (askTrouble).
   if (soundsLikeTrouble(idea)) return { is: "help", help: BRAINSTORM_HELP_NOTE };
   const team = await mine(db, userId, teamId, now);
   const about = team && (await loadAbout(db, team, userId, sprint, now));
@@ -233,12 +254,14 @@ export async function askAboutBoard(db: Db, router: AskRouter | null, userId: st
   const known = ({ key }: { key: string }) => key.startsWith("d") || facts.fromTeams.has(key);
   const asked = answers === undefined ? undefined : board.suggestions.find((one) => one.id === answers && one.kind === "question" && one.card === null);
   const words = asked?.kind === "question" ? `${asked.text} ${idea}` : idea;
-  const { answer, trouble, ...tokens } = await askBoard(router, { project: team.project, northStar: team.northStar, idea: words, cards: view.cards.filter(known), others: othersOf(facts, view.cards).filter(known), weeks: facts.weeks.map(({ week }) => week), waiting: view.suggestions.map(({ text }) => text), people: about.members.length });
-  // Nothing came back, so the team keeps this one. It still counts as one of the person's tries.
-  if (answer || tokens.tokensIn + tokens.tokensOut > 0) await db.brainstormAsk.update({ where: { id: askId.id }, data: tokens });
-  else await db.brainstormAsk.deleteMany({ where: { id: askId.id } });
-  if (trouble) return { is: "help", help: BRAINSTORM_HELP_NOTE };
-  if (!answer) return { is: "no answer" };
+  const question = askBoard(router, { project: team.project, northStar: team.northStar, idea: words, cards: view.cards.filter(known), others: othersOf(facts, view.cards).filter(known), weeks: facts.weeks.map(({ week }) => week), waiting: view.suggestions.map(({ text }) => text), people: about.members.length });
+  // Whether someone needs a person goes by their own words alone. What a teammate wrote on the board is never held against them.
+  const [{ answer, ...tokens }, own] = await Promise.all([question, idea ? askTrouble(router, idea) : null]);
+  if (own) addTokens(tokens, own);
+  // It still counts as one of the person's tries, also when nothing came back.
+  await keepTokens(db, askId.id, answer !== null, tokens);
+  if (own?.trouble) return { is: "help", help: BRAINSTORM_HELP_NOTE };
+  if (!answer || own?.trouble === null) return { is: "no answer" };
   let added = 0;
   const result = await changeBoard(db, about, now, (before) => {
     const next = suggest(asked ? { ...before, suggestions: before.suggestions.filter(({ id }) => id !== asked.id) } : before, answer, facts);

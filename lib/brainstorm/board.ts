@@ -68,6 +68,15 @@ export const stepSchema = z.discriminatedUnion("is", [
 ]);
 export type Step = z.infer<typeof stepSchema>;
 
+/** The lines that someone wrote in a step, without what was on the card before, which can be a teammate's. */
+export function writtenIn(step: Step, card: { title: string; text: string } | null): string {
+  if (step.is === "add") return [step.title, step.done].filter(Boolean).join("\n");
+  if (step.is === "accept") return step.answer ?? "";
+  if (step.is !== "edit") return "";
+  const there = new Set([card?.title, ...(card?.text ?? "").split("\n")].map((line) => line?.trim()));
+  return [step.title, ...step.text.split("\n")].filter((line) => line.trim() && !there.has(line.trim())).join("\n");
+}
+
 /** An issue as GitHub says it is now. */
 export type BoardIssue = {
   key: string;

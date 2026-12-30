@@ -9,14 +9,14 @@ import { Lines, Outside } from "@/components/team-plan/lines";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { MAX_IDEA, MAX_TITLE, samePlace, spotOf, type Card, type Place, type Step, type SuggestionView } from "@/lib/brainstorm/board";
+import { MAX_IDEA, MAX_TITLE, samePlace, spotOf, writtenIn, type Card, type Place, type Step, type SuggestionView } from "@/lib/brainstorm/board";
 import { adviceOn, formUrl } from "@/lib/brainstorm/draft";
 import { PAUSE, type BoardAnswer, type BoardPage } from "@/lib/brainstorm/shapes";
 import { cn } from "@/lib/utils";
 
 import { CardForm } from "./card-form";
 import { CardOnBoard } from "./card-on-board";
-import { askAi, look, sendStep } from "./send";
+import { askAi, checkWords, look, sendStep } from "./send";
 import { Publish } from "./publish";
 import { Suggestions } from "./suggestions";
 
@@ -41,7 +41,12 @@ export function Board({ first, canPublish }: { first: BoardPage; /** This site c
   const [asking, setAsking] = useState(false);
   const [says, setSays] = useState("");
   const [trouble, setTrouble] = useState("");
+  /** Where to get help, for the person on this page. It stays until they close it or ask something. */
   const [help, setHelp] = useState<string | null>(null);
+  const note = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (help) note.current?.scrollIntoView({ block: "center" });
+  }, [help]);
   const [moving, setMoving] = useState<string | null>(null);
   /** The card under the mouse. The page stays as it is meanwhile, because the browser gives up when things move. */
   const [dragged, setDragged] = useState<string | null>(null);
@@ -103,10 +108,13 @@ export function Board({ first, canPublish }: { first: BoardPage; /** This site c
   }
   async function step(what: Step): Promise<string | null> {
     setBusy(true);
-    setHelp(null);
-    const why = take(await sendStep(page, what));
+    const wrote = writtenIn(what, "card" in what ? (cards.find(({ key }) => key === what.card) ?? null) : null).trim();
+    const answer = await sendStep(page, what);
+    const why = take(answer);
     setBusy(false);
     if (why === null) setMine(true);
+    // Only this page gets the answer, and nobody waits for it.
+    if (wrote && left !== null && typeof answer !== "string" && answer.is === "board") void checkWords(page, wrote).then((said) => { if (typeof said !== "string" && said.is === "help") setHelp(said.help); });
     return why;
   }
   const say = async (what: Step) => {
@@ -117,7 +125,8 @@ export function Board({ first, canPublish }: { first: BoardPage; /** This site c
   async function ask(text: string, answers?: number): Promise<boolean> {
     if (asking) return false;
     setAsking(true);
-    setHelp(null);
+    // When it looks by itself, a note about where to get help stays.
+    if (text) setHelp(null);
     if (text) setSays("The AI is reading it. That can take half a minute.");
     const answer = await askAi({ teamId, sprint, idea: text, ...(answers !== undefined && { answers }) });
     const why = take(answer);
@@ -182,7 +191,12 @@ export function Board({ first, canPublish }: { first: BoardPage; /** This site c
           <p className="text-sm text-muted-foreground">{left === null ? "The AI isn't there on this site." : left === 0 ? "No answers left today." : `${left} ${left === 1 ? "answer" : "answers"} left today, for the whole team`}</p>
         </div>
         <p role="status" className="text-sm empty:sr-only">{says}</p>
-        {help && <p role="alert" className="rounded-lg border-2 border-primary p-4">{help}</p>}
+        {help && (
+          <div ref={note} className="grid gap-3 rounded-lg border-2 border-primary p-4">
+            <p role="alert">{help}</p>
+            <Button type="button" size="sm" variant="outline" className="w-fit" onClick={() => setHelp(null)}>Close this note</Button>
+          </div>
+        )}
         {trouble && <p role="alert" className="text-sm font-medium">This page isn&apos;t up to date. {trouble}</p>}
       </form>
 

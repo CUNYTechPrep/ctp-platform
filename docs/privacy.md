@@ -37,7 +37,7 @@ This is for fellows, and for TAs and instructors who try the chats themselves.
   An idea goes to the AI and isn't saved. Whoever runs the model gets the idea, the cards, the team's project, its North Star and the titles of issues, and never who's meant to do something. Whoever owns that account may be able to read it there, like above.
   We keep how many tokens a team's answers used, and not who asked. We delete a board 30 days after its sprint's last class: it goes the next time any team writes on theirs.
   Someone on the team can publish the board to the team's public repo. Then anyone can read those cards and who's assigned. The page says so and shows every word first. The audit log keeps who pressed it, when, and how many issues, and none of the words. The list of what goes out loses its words once it's sent
-  Only the person who wrote something that sounds like trouble sees where to get help. With words we know, nothing goes to the AI or on the board. The AI also looks for trouble, and then we show none of its answer ([brainstorm.md](brainstorm.md))
+  Only the person who wrote something that sounds like trouble sees where to get help. With words we know, nothing goes to the AI or on the board. The AI also reads each idea, and what someone wrote on a card, to look for trouble. An idea like that isn't saved. A card is saved before the AI reads it, and stays until someone on the team takes it off ([brainstorm.md](brainstorm.md))
 - **Voice isn't there yet.** What we'll keep is numbers: how long it was and what it cost, never the audio or the words
   ([ai.md](ai.md#what-it-used)). Before it goes live, this page says where the sound and the words travel
 
