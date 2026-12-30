@@ -2,7 +2,6 @@
 
 import { ArrowLeft, Check, Clock, ExternalLink, Hand, MoreHorizontal, VideoOff, X } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 
 import { PageHeader } from "@/components/ctp/page-header";
@@ -318,7 +317,6 @@ export function ClassView({ sheet: first, meeting, save = (change) => sendChange
   const [note, setNote] = useState<Note | null>(null);
   /** How many taps are on their way. Null before the first one. */
   const [waiting, setWaiting] = useState<number | null>(null);
-  const router = useRouter();
   /** What didn't save, by what it's about. A newer tap can still be on its way for one. */
   const behind = useRef(new Map<string, ClassChange>());
   /** The class came in again: what it has was saved after all, and the rest can be left as it is now. */
@@ -404,33 +402,30 @@ export function ClassView({ sheet: first, meeting, save = (change) => sendChange
   }, []);
 
   // Someone who comes back to the page, from the wheel for example, sees the marks as they are then.
-  const asked = useRef(-1);
   useEffect(() => {
     if (madeUp) return;
-    const load = () => {
+    const again = () => {
       if (document.visibilityState !== "visible") return;
-      void queue.current.then(() => {
-        asked.current = taps.current;
-        router.refresh();
+      void queue.current.then(async () => {
+        const number = taps.current;
+        const now = await readClass(first.id);
+        // Offline or signed out, the page stays as it is. A tap since then brings the class by itself.
+        if (!now || number !== taps.current) return;
+        saved.current = { number, sheet: now };
+        setSheet(now);
+        settle(now);
       });
     };
-    if (!isFresh()) load();
+    if (!isFresh()) again();
     // A page that just opened is shown too, and it has the newest marks already.
-    const back = (event: PageTransitionEvent) => event.persisted && load();
-    document.addEventListener("visibilitychange", load);
+    const back = (event: PageTransitionEvent) => event.persisted && again();
+    document.addEventListener("visibilitychange", again);
     window.addEventListener("pageshow", back);
     return () => {
-      document.removeEventListener("visibilitychange", load);
+      document.removeEventListener("visibilitychange", again);
       window.removeEventListener("pageshow", back);
     };
-  }, [madeUp, router]);
-  useEffect(() => {
-    // A tap since then brings the class as it is by itself.
-    if (asked.current !== taps.current) return;
-    saved.current = { number: taps.current, sheet: first };
-    setSheet(first);
-    settle(first);
-  }, [first]);
+  }, [first.id, madeUp, settle]);
 
   const { people, inPerson, confirmed } = sheet;
   const retry: Retry = { failures, tap, leave };
