@@ -115,7 +115,7 @@ describe("taking a model away", () => {
     const [both, paused, off, other] = [await addKey("ana", "both", ["code", "generate", "speak"]), await addKey("ana", "paused", ["generate"]), await addKey("ana", "off", ["generate"]), await addKey("ana", "other", ["speak"])];
     keys[paused]!.state = "paused";
     keys[off]!.state = "off";
-    expect(await change(["ana"], [], ["generate"], { check: true })).toMatchObject({ ok: true, people: [{ skip: null, now: "Claude Code, Text, and Summaries" }] });
+    expect(await change(["ana"], [], ["generate"], { check: true })).toMatchObject({ ok: true, people: [{ skip: null, now: "Coding, Text, and Summaries" }] });
     expect(keys[both]!.can).toContain("generate");
     expect(await modelsOf(db, { userId: people.ana })).toContain("generate");
     expect(await change(["ana"], [], ["generate"])).toMatchObject({ ok: true, people: [{ skip: null }] });

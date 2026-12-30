@@ -1,6 +1,8 @@
 import { beforeEach, expect, it, vi } from "vitest";
 
 import type { Db } from "../auth/store";
+import type { RuntimeEnv } from "../env";
+import { samplesEnv } from "../staging/samples";
 import { forgetAnswers, keep as keepBy, KEEP_MS, RETRY_MS } from "./keep";
 import { openSources } from "./read";
 
@@ -73,5 +75,25 @@ it("is what the dashboard reads through, apart for each number of days", async (
   await open(7);
   expect(fetcher).toHaveBeenCalledTimes(asked);
   await open(30);
+  expect(fetcher).toHaveBeenCalledTimes(asked * 2);
+});
+
+it("is apart for a made-up person on staging", async () => {
+  const env: RuntimeEnv = { WORKER_NAME: "ctp-platform-staging", CLOUDFLARE_ANALYTICS_ACCOUNT_ID: "0".repeat(32), CLOUDFLARE_ANALYTICS_TOKEN: "made-up-token", DATABASE_URL: "postgresql://localhost/ctp", BETTER_AUTH_SECRET: "only-for-this-test" };
+  const fetcher = vi.fn<typeof fetch>(async () => Response.json({ data: [], success: true, result: { calculations: [] } }));
+  const read = async (from: RuntimeEnv) => {
+    const { counts, problems } = openSources({} as Db, from, 7, new Date(), fetcher);
+    return [(await counts()).state, (await problems()).state];
+  };
+  const own = await read(env);
+  expect(own).toEqual(["ok", "ok"]);
+  const asked = fetcher.mock.calls.length;
+  // Their settings don't reach Cloudflare, so there's nothing for them, whatever is kept for someone real.
+  expect(await read(await samplesEnv(env))).toEqual(["off", "off"]);
+  expect(fetcher).toHaveBeenCalledTimes(asked);
+  // Even with the same settings, each side asks for itself.
+  await read({ ...env, IS_SAMPLE: "1" });
+  expect(fetcher).toHaveBeenCalledTimes(asked * 2);
+  expect(await read(env)).toEqual(own);
   expect(fetcher).toHaveBeenCalledTimes(asked * 2);
 });

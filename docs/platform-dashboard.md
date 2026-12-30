@@ -104,4 +104,4 @@ Both are set for each Worker, like `pnpm exec wrangler secret put CLOUDFLARE_ANA
 
 The token can read every log and count in the account, so it's only on the server.
 
-Each copy of the Worker keeps Cloudflare's answer for a minute (`lib/platform/keep.ts`), so the numbers can be that old. After no answer it tries again after ten seconds.
+Each copy of the Worker keeps Cloudflare's answer for a minute (`lib/platform/keep.ts`), so the numbers can be that old. After no answer it tries again after ten seconds. A made-up person on staging never gets an answer that was kept for someone real.

@@ -9,13 +9,13 @@ import { keyText, type KeyRow } from "@/lib/ai/router-key-rows";
 import { ChangeDialog } from "../change-dialog";
 import { PickBox } from "../pick-box";
 
-/** Which account is the one for Claude Code, the fellows' app keys, batches and the platform itself. */
+/** Which account is the one for coding, the fellows' app keys, batches and the platform itself. */
 export function EditUses({ accounts, uses, keys, platformKey, platformAccount }: { /** Only CTP's. */ accounts: Backend[]; uses: Record<Use, string>; keys: KeyRow[]; platformKey: string | null; platformAccount: string | null }) {
   const start = { uses, key: platformKey, account: platformAccount };
   const [picked, setPicked] = useState(start);
   const options = accounts.map((one) => ({ value: one.id, text: backendName(one) }));
   const named = (id: string) => options.find(({ value }) => value === id)?.text ?? backendName({ id });
-  // The platform asks for text, which a key for Claude Code can't do. A key that someone has isn't the platform's.
+  // The platform asks for text, which a key for coding can't do. A key that someone has isn't the platform's.
   const forPlatform = keys.filter((key) => key.id === platformKey || (!key.code && key.works && key.who === null));
   const keyName = (id: string) => { const key = keys.find((one) => one.id === id); return key ? keyText(key) : id; };
 
@@ -33,7 +33,7 @@ export function EditUses({ accounts, uses, keys, platformKey, platformAccount }:
     <ChangeDialog
       trigger={<Button variant="outline" disabled={accounts.length === 0}>Change</Button>}
       title="What uses which backend"
-      description="A change is for new requests. Claude Code forgets what it was thinking when it moves, and nothing else is lost. A batch that's running stays where it is."
+      description="A change is for new requests. A coding agent forgets what it was thinking when it moves, and nothing else is lost. A batch that's running stays where it is."
       url="/api/admin/router-backends"
       body={Object.keys(body).length > 0 ? body : null}
       done="Accounts saved"

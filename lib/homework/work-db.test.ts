@@ -94,7 +94,8 @@ beforeAll(async () => {
   for (const name of ["ta", "teacher"] as const) await db.user.create({ data: { name, role: "FELLOW", email: `${name}-${RUN}@ctp-test.example`, emailVerified: true, githubLogin: `${name}-${RUN}`, ...teaches(name === "ta" ? "TA" : "INSTRUCTOR") } });
   const parsed = parseProblems(readProblemFolders(fileURLToPath(new URL("../../examples/homework", import.meta.url))).map(({ folder, files }) => ({ folder: folder.replace("spring-2027", COHORT), files })));
   if (!parsed.ok) throw new Error(JSON.stringify(parsed.errors));
-  problems = parsed.problems.map((item) => (item.slug === "library-hold" ? { ...item, sectionSlug: "tuesday" } : item));
+  // The two about projects have tests of their own in lib/pitches.
+  problems = parsed.problems.filter(({ slug }) => slug !== "your-idea" && slug !== "project-pitches").map((item) => (item.slug === "library-hold" ? { ...item, sectionSlug: "tuesday" } : item));
   await importProblems(db, problems);
   await publishAll();
 });
@@ -119,11 +120,11 @@ describe("loadWeeks", () => {
     await save("ana", "longest-name", { expectedUpdatedAt: null, language: "python" });
     const [first, second] = await loadWeeks(db, people.ana!.place, people.ana!.id, BEFORE_DUE);
     expect(first).toMatchObject({ week: 1, due: WEEK_2, current: true });
-    expect(first!.items.map(({ slug, progress }) => [slug, progress])).toEqual([["longest-name", "started"], ["thirsty-plants", "not-started"], ["self-advocacy-1", "not-started"]]);
+    expect(first!.items.map(({ slug, progress }) => [slug, progress])).toEqual([["longest-name", "started"], ["thirsty-plants", "not-started"], ["self-advocacy-1", "not-started"], ["tidy-notes", "not-started"]]);
     expect(second).toMatchObject({ week: 2, due: null, current: false });
 
     const [tuesday] = await loadWeeks(db, people.cy!.place, people.cy!.id, BEFORE_DUE);
-    expect(tuesday!.items.map(({ slug, progress }) => [slug, progress])).toEqual([["longest-name", "not-started"], ["thirsty-plants", "not-started"], ["library-hold", "not-started"], ["self-advocacy-1", "not-started"]]);
+    expect(tuesday!.items.map(({ slug, progress }) => [slug, progress])).toEqual([["longest-name", "not-started"], ["thirsty-plants", "not-started"], ["library-hold", "not-started"], ["self-advocacy-1", "not-started"], ["tidy-notes", "not-started"]]);
   });
 
   it("marks work that was turned in after it was due", async () => {
@@ -439,11 +440,11 @@ describe("the section grid", () => {
 
     const grid = await loadSectionGrid(db, tuesday!, 1, BEFORE_DUE);
     expect(grid.weeks).toEqual([1, 2]);
-    expect(grid.columns.map(({ sheetHeading }) => sheetHeading)).toEqual(["W1 Problem 1: The longest name on the list", expect.stringContaining("W1 Problem 2"), "W1 Exercise: Holding a library book", "W1 Self-advocacy", "W1 Small task: Notes that go missing"]);
+    expect(grid.columns.map(({ sheetHeading }) => sheetHeading)).toEqual(["W1 Problem 1: The longest name on the list", expect.stringContaining("W1 Problem 2"), "W1 Exercise: Holding a library book", "W1 Self-advocacy", "W1 Interview Prep Task: Notes that go missing"]);
     expect(grid.columns[0]!.due).toEqual(WEEK_2);
     expect(grid.rows.map(({ name, signedIn, settled, cells }) => [name, signedIn, settled, cells.map(({ progress }) => progress)])).toEqual([
-      ["cy", true, 1, ["started", "not-started", "turned-in", "not-started", null]],
-      [`new-${RUN}`, false, 0, ["not-started", "not-started", "not-started", "not-started", null]],
+      ["cy", true, 1, ["started", "not-started", "turned-in", "not-started", "not-started"]],
+      [`new-${RUN}`, false, 0, ["not-started", "not-started", "not-started", "not-started", "not-started"]],
     ]);
     expect((await loadSectionGrid(db, tuesday!, null, BEFORE_DUE)).columns.map(({ week }) => week)).toEqual([1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2]);
   });
@@ -532,6 +533,11 @@ describe("the weekly entry", () => {
     expect(await marked()).toEqual(["turned-in"]);
     expect(await submit("cy", "self-advocacy-2", await saved("cy", "self-advocacy-2", { expectedUpdatedAt: null, claims: claimsOf("Sam helped me.") }))).toMatchObject({ ok: true });
     expect(await marked()).toEqual(["turned-in"]);
+    // Twice in a row, whichever week is shown, and only for whoever answers them.
+    const twice = async (week: number | null, section = tuesday!) => (await loadSectionGrid(db, section, week, BEFORE_DUE)).rows.filter(({ noOneTwice }) => noOneTwice).length;
+    expect(await twice(null)).toBe(0);
+    await db.submission.updateMany({ where: { userId: people.cy!.id, item: { slug: "self-advocacy-2" } }, data: { claims: { ...claimsOf("I did it."), kudos: { noOne: true, people: [] } } } });
+    expect([await twice(null), await twice(1), await twice(1, { ...tuesday!, mayAnswer: false })]).toEqual([1, 1, 0]);
   });
 
   it("gives a fellow their own work to pick from, and links only what's turned in", async () => {
@@ -539,7 +545,7 @@ describe("the weekly entry", () => {
     const mine = (await work("cy"))!;
     expect(mine.items.length).toBeGreaterThan(0);
     // They aren't on a team, so there's nothing to look at on GitHub.
-    expect(mine.activity).toEqual({ standups: [], roles: [], gitHub: null, without: [] });
+    expect(mine.activity).toEqual({ standups: [], sprint: 0, roles: [], gitHub: null, without: [] });
     expect(mine.items.map(({ kind }) => kind)).not.toContain("ENTRY");
     for (const { week, href } of mine.items) expect(href).toMatch(new RegExp(`^/homework/week/${week}/`));
     const rows = await db.submission.findMany({ where: { userId: people.cy!.id }, select: { id: true, itemId: true, status: true } });
@@ -722,7 +728,7 @@ describe("asking to be excused", () => {
 
   it("goes away with its reason when they take it back or turn the work in", async () => {
     await ask("cy", "library-hold");
-    await takeBackExcuse(db, { userId: people.cy!.id, itemId: await itemId("library-hold") });
+    expect(await takeBackExcuse(db, { userId: people.cy!.id, itemId: await itemId("library-hold") })).toBe("taken-back");
     expect(await db.excuseRequest.count({ where: { item: { cohortId } } })).toBe(0);
 
     await ask("cy", "library-hold");
@@ -730,6 +736,45 @@ describe("asking to be excused", () => {
     expect(await submit("cy", "library-hold", at, AFTER_DUE)).toMatchObject({ ok: true });
     expect(await db.excuseRequest.count({ where: { item: { cohortId } } })).toBe(0);
     expect(await ask("cy", "library-hold")).toBe("turned-in");
+  });
+
+  it("shows a request that waits whichever week is picked, and an answered one with its week", async () => {
+    const week = async (who: string, week: number | null) => (await loadSectionGrid(db, (await reviewSections(db, await viewerOf(who))).find(({ slug }) => slug === "tuesday")!, week, BEFORE_DUE));
+    const titles = async (who: string, picked: number | null) => (await week(who, picked)).excuses.map(({ week, title, status }) => [week, title, status]);
+    const waiting = [1, "The longest name on the list", "ASKED"];
+    await ask("cy", "longest-name");
+    expect([await titles("ta", null), await titles("ta", 1), await titles("ta", 2)]).toEqual([[waiting], [waiting], [waiting]]);
+    expect((await week("ta", 2)).columns.every((column) => column.week === 2)).toBe(true);
+    await answer("ta", true);
+    expect([(await titles("ta", 1)).length, await titles("ta", 2)]).toEqual([1, []]);
+
+    // For whoever may answer, and nobody else. Homework for this section only stays here when its fellow moves.
+    await ask("cy", "library-hold");
+    await ask("ana", "longest-name");
+    await db.sectionMember.updateMany({ where: { userId: people.cy!.id, role: "FELLOW" }, data: { sectionId: people.ana!.place.sectionId } });
+    try {
+      const grid = await week("ta", 2);
+      expect(grid.excuses).toMatchObject([{ fellow: "cy", week: 1, status: "ASKED" }]);
+      expect(grid.rows.map(({ name }) => name)).not.toContain("cy");
+      const friday = { ...grid.section, id: people.ana!.place.sectionId, slug: "friday", mayAnswer: false };
+      expect((await loadSectionGrid(db, friday, 2, BEFORE_DUE)).excuses).toEqual([]);
+    } finally {
+      await db.sectionMember.updateMany({ where: { userId: people.cy!.id, role: "FELLOW" }, data: { sectionId: people.cy!.place.sectionId } });
+    }
+  });
+
+  it("can't be taken back once it's approved", async () => {
+    await ask("cy", "library-hold");
+    expect(await answer("ta", true)).toBe("answered");
+    expect(await takeBackExcuse(db, { userId: people.cy!.id, itemId: await itemId("library-hold") })).toBe("approved");
+    expect(await request()).toMatchObject({ status: "APPROVED", reason: REASON });
+  });
+
+  it("can't be taken back once it's declined, and the answer stays", async () => {
+    await ask("cy", "library-hold");
+    expect(await answer("ta", false)).toBe("answered");
+    expect(await takeBackExcuse(db, { userId: people.cy!.id, itemId: await itemId("library-hold") })).toBe("declined");
+    expect(await request()).toMatchObject({ status: "DECLINED", reason: REASON });
   });
 
   it("never counts excused work as late, also when they turn it in anyway", async () => {
@@ -741,12 +786,12 @@ describe("asking to be excused", () => {
       const result = await submit("cy", slug, at, AFTER_DUE);
       return [result.ok && result.late, (await gridFor("ta", AFTER_DUE)).rows.find(({ name }) => name === "cy")!.cells.map(({ progress }) => progress)];
     };
-    expect(await lateFor("longest-name", true)).toEqual([false, ["turned-in", "past-due", "past-due", "past-due", null]]);
+    expect(await lateFor("longest-name", true)).toEqual([false, ["turned-in", "past-due", "past-due", "past-due", "not-started"]]);
     // The reason is gone all the same, and the TA has nothing left to answer.
     expect(await db.excuseRequest.findMany({ where: { item: { cohortId } }, select: { status: true, reason: true } })).toEqual([{ status: "APPROVED", reason: "" }]);
     expect((await gridFor("ta")).excuses).toEqual([]);
     expect((await problem("cy", "longest-name"))!.excuse).toEqual({ status: "APPROVED", reason: "" });
-    expect(await lateFor("thirsty-plants", false)).toEqual([true, ["turned-in-late", "turned-in-late", "past-due", "past-due", null]]);
+    expect(await lateFor("thirsty-plants", false)).toEqual([true, ["turned-in-late", "turned-in-late", "past-due", "past-due", "not-started"]]);
   });
 
   it("is only for their own homework, and only their TA or an instructor can answer", async () => {
@@ -801,7 +846,7 @@ describe("sharing an answer in class", () => {
     expect(await flagged("ta", "CODE")).toEqual([{ submissionId: id, fellow: "cy", left: false, week: 1, title: "The longest name on the list", kind: "CODE", note: "Your loop" }]);
     expect([await flagged("ta", "WRITING"), await flagged("teacher", "CODE", "friday")]).toEqual([[], []]);
     expect((await problem("cy", "longest-name"))!.shared).toEqual({ note: "Your loop" });
-    expect((await loadWeeks(db, people.cy!.place, people.cy!.id, BEFORE_DUE))[0]!.items.map(({ shared }) => shared)).toEqual([true, false, false, false]);
+    expect((await loadWeeks(db, people.cy!.place, people.cy!.id, BEFORE_DUE))[0]!.items.map(({ shared }) => shared)).toEqual([true, false, false, false, false]);
     expect(await loadReviewedWork(db, await viewerOf("teacher"), id, BEFORE_DUE)).toMatchObject({ share: { note: "Your loop", left: false } });
 
     // The instructor changes the note, and then takes the flag off.

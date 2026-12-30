@@ -13,7 +13,8 @@ import { mayChangeOwner, ownerMark, ownerOf, type BackendActor, type Backends, t
 import type { Router } from "./create-router-key";
 import { canOwn, readOwners } from "./owner-rows";
 import { checkChange, makeChange, nextToKeys, type Refused, type SaveResult } from "./router-change";
-import { accountIdSchema, NOT_SET_UP, NOT_YOUR_BACKEND, problemWithOwner, readBackends, toBackends } from "./router-backends";
+import { accountIdSchema, NO_FAILOVER, NOT_SET_UP, NOT_YOUR_BACKEND, problemWithOwner, readBackends, toBackends } from "./router-backends";
+import { stopFailover } from "./staff-failover";
 import { logError } from "../observability/log";
 
 export const ownerSchema = z.strictObject({
@@ -70,9 +71,11 @@ export async function setOwner(db: Db, router: Router | null, { actor, check = f
   }
   const gone = owner.kind === "PARTNER" ? await keysThatGo(db, owner.userId, one.account.keys) : [];
   const settings = owner.kind === "CTP" ? { partner: false, owner_limit: null } : { partner: true, owner_limit: null, failover: null, failover_max: null };
+  // Whoever has it next, CTP doesn't go on paying for it.
+  const ends = one.account.failoverAllowed === null ? {} : NO_FAILOVER;
   const request = {
     address,
-    body: { backends: { [backend]: settings }, ...(gone.length > 0 ? { keys: Object.fromEntries(gone.map(({ routerId }) => [routerId, null])) } : {}) },
+    body: { backends: { [backend]: { ...settings, ...ends } }, ...(gone.length > 0 ? { keys: Object.fromEntries(gone.map(({ routerId }) => [routerId, null])) } : {}) },
     problems: { 400: "The classroom router didn't take this. A backend that isn't CTP's can't be the one for everyone, a failover, or have one. Nothing changed.", 404: "The classroom router doesn't have one of the keys anymore. Reload the page." },
   };
   const stops = gone.length > 0 ? { stops: gone.map(({ who }) => who) } : {};
@@ -87,7 +90,7 @@ export async function setOwner(db: Db, router: Router | null, { actor, check = f
     router,
     {
       ...request,
-      audit: { actorId: actor.id, targetType: "router_backend", targetId: backend, metadata: { from: from.kind, fromUsers: from.users, to: to.kind, toUsers: to.users, keys: gone.length } },
+      audit: { actorId: actor.id, targetType: "router_backend", targetId: backend, metadata: { from: from.kind, fromUsers: from.users, to: to.kind, toUsers: to.users, keys: gone.length, ...(one.account.failoverAllowed ? { failoverEnded: true } : {}) } },
       actions: { asked: "router_backend.owner_change_asked", changed: "router_backend.owner_changed", refused: "router_backend.owner_change_refused" },
       check: (answer) => {
         const after = toBackends(answer).backends.find(({ id }) => id === backend);
@@ -101,6 +104,8 @@ export async function setOwner(db: Db, router: Router | null, { actor, check = f
     const kept = await keepOwner(db, backend, owner, start);
     for (const { routerId } of gone) await recordBackendOf(db, routerId, null);
     if (!kept) return { ok: false, status: 409, message: "They can't own a backend anymore since just now, so this one needs an owner. Pick someone else." };
+    // An Admin can have turned it on for the owner before, while this was being saved.
+    if (one.account.failoverAllowed !== null && !(await stopFailover(db, router, { actorId: actor.id, backend }, fetcher))) return { ok: false, status: 502, message: "The owner changed. The classroom router didn't confirm that this backend stops when it's full, so reload the page and look at that." };
   } catch {
     logError("router.backend_owner.not_saved");
     return { ok: false, status: 503, message: "The classroom router did it, but we couldn't save who the owner is. Reload the page and save it again." };

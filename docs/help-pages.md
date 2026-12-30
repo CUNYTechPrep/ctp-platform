@@ -1,6 +1,6 @@
 # Help pages
 
-`/docs` is how people learn to use the platform, and every platform has it. For building it there's [development help](#development-help), only on your own computer. The pages are in `content/docs`,
+`/docs` is how people learn to use the platform, and every platform has it. For building it there's [development help](#development-help), only on your own computer, and what a class needs is in the [class docs](class-docs.md). The pages are in `content/docs`,
 one MDX file each. Why it's built this way:
 [Help pages live in the app, with Fumadocs for content and search](adr/2026-12-26-help-pages-fumadocs-in-app.md).
 

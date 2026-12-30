@@ -11,7 +11,7 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 const backend = (id: string, more: Partial<Backend> = {}): Backend => ({ id, name: null, unit: "usd", ready: true, uses: [], limit: null, ownerLimit: null, holds: null, warn: 80, used: 0, runsOut: null, account: null, keysTotal: 0, withFailover: null, checked: false, over: 0, near: false, onlyWithFailover: false, keysWithoutLimit: 0, ...more });
-const account = (id: string, more: Partial<Backend> = {}, of: Partial<NonNullable<Backend["account"]>> = {}) => backend(id, { account: { partner: false, keys: [], failover: null, failoverMax: null, failoverReady: false, ...of }, ...more });
+const account = (id: string, more: Partial<Backend> = {}, of: Partial<NonNullable<Backend["account"]>> = {}) => backend(id, { account: { partner: false, keys: [], failover: null, failoverMax: null, failoverReady: false, failoverAllowed: null, failoverUsed: null, ...of }, ...more });
 const uses = { claude: "anthropic:main", claude_code: "anthropic:main", batch: "anthropic:second" } as const;
 const backends: Backends = {
   state: "ok",
@@ -60,7 +60,7 @@ export const Staff: Story = {
     await expect(left.getByText(/It needs an owner/)).toBeVisible();
     await expect(left.queryByRole("button", { name: /^(Edit|Add key)/ })).toBeNull();
     await expect(card(canvasElement, "Workers AI").queryByRole("button", { name: /^Change owner/ })).toBeNull();
-    await expect(card(canvasElement, "Main Anthropic account").getByText("It's the usual backend for Claude Code and fellows' app keys. 1 working key has no backend of its own, so it goes by the usual ones.")).toBeVisible();
+    await expect(card(canvasElement, "Main Anthropic account").getByText("It's the usual backend for coding and fellows' app keys. 1 working key has no backend of its own, so it goes by the usual ones.")).toBeVisible();
     await expect(card(canvasElement, "Anthropic account gone").getByText("Its secret isn't set, so nothing can use it")).toBeVisible();
     await expect(card(canvasElement, "ElevenLabs").getByText("50,000 credits")).toBeVisible();
   },
@@ -146,13 +146,13 @@ export const Uses: Story = {
     try {
       await userEvent.click(within(canvasElement).getByRole("button", { name: "Change" }));
       await screen.findByRole("dialog");
-      await userEvent.click(screen.getByRole("combobox", { name: "Claude Code" }));
+      await userEvent.click(screen.getByRole("combobox", { name: "Coding" }));
       // A partner's account isn't for everyone, and one without its secret can't be used.
       await expect((await screen.findAllByRole("option")).map(({ textContent }) => textContent)).toEqual(["Main Anthropic account", "Example second account"]);
       await userEvent.click(screen.getByRole("option", { name: "Example second account" }));
       await pick("The platform's own key", "Example second account");
       await userEvent.click(await screen.findByRole("button", { name: "Continue" }));
-      await expect(await screen.findByRole("list", { name: "What changes" })).toHaveTextContent("Claude Code: Example second accountThe platform's own key is models-4, on Example second account");
+      await expect(await screen.findByRole("list", { name: "What changes" })).toHaveTextContent("Coding: Example second accountThe platform's own key is models-4, on Example second account");
       await expect(screen.getByText("All keys together fit in every backend that has a limit.")).toBeVisible();
       await userEvent.click(screen.getByRole("button", { name: "Save" }));
       await waitFor(() => expect(bodies(send)[1]).toEqual(["/api/admin/router-backends", { uses: { claude_code: "anthropic:second" }, platform: { routerId: "4", backend: "anthropic:second" } }]));
@@ -215,6 +215,61 @@ export const NeedsAnOwner: Story = {
     } finally {
       send.mockRestore();
     }
+  },
+};
+
+const lent = (of: Partial<NonNullable<Backend["account"]>>): Backends => ({ ...backends, backends: backends.backends.map((one) => (one.id === "anthropic:lab" ? { ...one, account: { ...one.account!, failoverAllowed: false, failoverUsed: 0, ...of } } : one)) });
+const on = { failoverAllowed: true, failover: "anthropic:main", failoverMax: 50, failoverUsed: 3.2 };
+
+/** An Admin lets a staff member's backend go on with one of CTP's. It takes a maximum, because CTP pays. */
+export const LetStaffGoOn: Story = {
+  render: () => <BackendsView {...view} backends={lent({})} />,
+  play: async ({ canvasElement }) => {
+    const send = spyOn(window, "fetch").mockImplementation(answer({ ok: true }));
+    const screen = within(document.body);
+    try {
+      await expect(card(canvasElement, "Example staff backend").getByText("When it's full", { selector: "dt" }).parentElement).toHaveTextContent("It stops");
+      await userEvent.click(within(canvasElement).getByRole("button", { name: "When it's full for Example staff backend" }));
+      const dialog = within(await screen.findByRole("dialog"));
+      await userEvent.click(dialog.getByRole("combobox", { name: "When it's full" }));
+      await expect((await screen.findAllByRole("option")).map(({ textContent }) => textContent)).toEqual(["It stops", "Go on with Main Anthropic account", "Go on with Example second account"]);
+      await userEvent.click(screen.getByRole("option", { name: "Go on with Main Anthropic account" }));
+      const most = await screen.findByRole("textbox", { name: "The most CTP pays" });
+      await expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled();
+      await userEvent.type(most, "50");
+      await userEvent.click(screen.getByRole("button", { name: "Continue" }));
+      await expect(await screen.findByRole("list", { name: "What changes" })).toHaveTextContent("CTP pays for that, up to $50.00 a month");
+      await expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+      await userEvent.type(screen.getByRole("textbox", { name: "Why?" }), "Agreed for spring");
+      await userEvent.click(screen.getByRole("button", { name: "Save" }));
+      const body = { backend: "anthropic:lab", set: { failover: "anthropic:main", failoverMax: 50 }, seen: "STAFF sam" };
+      await waitFor(() => expect(bodies(send)).toEqual([["/api/admin/staff-failover?check=1", body], ["/api/admin/staff-failover", { ...body, note: "Agreed for spring" }]]));
+    } finally {
+      send.mockRestore();
+    }
+  },
+};
+
+/** The owner sees it and can't change it. They don't see which of CTP's it is. */
+export const OwnerSeesIt: Story = {
+  render: () => {
+    const all = lent(on);
+    return <BackendsView {...view} backends={all.state === "ok" ? { ...all, backends: all.backends.filter(({ id }) => id === "anthropic:lab") } : all} actor={{ id: "sam", admin: false }} />;
+  },
+  play: async ({ canvasElement }) => {
+    const own = card(canvasElement, "Example staff backend");
+    await expect(own.getByText("Goes on with one of CTP's").parentElement).toHaveTextContent("CTP pays for that, up to $50.00 a month. $3.20 so far.");
+    await expect(own.queryByRole("button", { name: /^When it's full/ })).toBeNull();
+  },
+};
+
+/** An older classroom router can't do it, so there's nothing to press. */
+export const NotAvailableYet: Story = {
+  render: () => <BackendsView {...view} />,
+  play: async ({ canvasElement }) => {
+    const own = card(canvasElement, "Example staff backend");
+    await expect(own.getByText("Going on with CTP's isn't available yet")).toBeVisible();
+    await expect(own.queryByRole("button", { name: /^When it's full/ })).toBeNull();
   },
 };
 

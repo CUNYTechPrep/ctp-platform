@@ -5,6 +5,7 @@ import type { Prisma } from "../../generated/prisma/client";
 import type { Db, Tx } from "../auth/store";
 import { rolesOf } from "../roles";
 import type { Backends, ToldOwner } from "./backends";
+import { BROUGHT } from "./brought";
 import { canOwn } from "./owner-rows";
 
 /** Which account each of these keys has now. Null for none of its own. */
@@ -53,12 +54,22 @@ export async function recordNewHolder(tx: Tx, routerId: string): Promise<void> {
   if (open) await recordBackendIn(tx, routerId, open.backend);
 }
 
+/** Whether a key is for a backend that a partner brought (brought-keys.ts). It never moves to another one, so also a row from before counts. */
+const onBrought = (routerIds: readonly string[]) => ({ routerId: { in: [...routerIds] }, backend: { startsWith: BROUGHT } });
+/** Without the keys for a backend that a partner brought. Those have limits of their own, and never move. */
+export async function withoutBrought<Key extends { routerId: string }>(db: Pick<Db | Tx, "backendKey">, keys: readonly Key[]): Promise<Key[]> {
+  if (keys.length === 0) return [];
+  const rows = await db.backendKey.findMany({ where: onBrought(keys.map(({ routerId }) => routerId)), select: { routerId: true } });
+  return keys.filter(({ routerId }) => !rows.some((row) => row.routerId === routerId));
+}
+export const isBrought = async (db: Db | Tx, routerId: string) => (await db.backendKey.count({ where: onBrought([routerId]) })) > 0;
+
 /** The ones among these keys that use an EPL partner's account, by our own record. For staff's lists. */
 export async function keysOnPartners(db: Db, routerIds: readonly string[]): Promise<Set<string>> {
   if (routerIds.length === 0) return new Set();
   const open = await db.backendKey.findMany({ where: { routerId: { in: [...routerIds] }, removedAt: null }, select: { routerId: true, backend: true } });
   const owned = await db.backendOwner.findMany({ where: { backend: { in: open.map(({ backend }) => backend) }, kind: "PARTNER", user: canOwn("PARTNER") }, select: { backend: true } });
-  return new Set(open.flatMap(({ routerId, backend }) => (owned.some((one) => one.backend === backend) ? [routerId] : [])));
+  return new Set(open.flatMap(({ routerId, backend }) => (backend.startsWith(BROUGHT) || owned.some((one) => one.backend === backend) ? [routerId] : [])));
 }
 
 /**

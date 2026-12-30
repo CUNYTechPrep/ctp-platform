@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useState, type KeyboardEvent } from "react";
 
 import { ClearChat } from "@/components/homework/clear-chat";
+import { EnterNote, enterSends } from "@/components/homework/enter-sends";
 import { Line } from "@/components/homework/interview-chat";
 import { saveText } from "@/components/homework/save-text";
 import { useInterview, type Post } from "@/components/homework/use-interview";
@@ -34,7 +35,7 @@ export function FollowUps({ title, itemId, userId, first, post, changed, ready, 
     if (await say({ action: "message", text: message })) setText((now) => (now.startsWith(text) ? now.slice(text.length).trimStart() : now));
   }
   function onKeyDown(event: KeyboardEvent) {
-    if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
+    if (!enterSends(event)) return;
     event.preventDefault();
     void send();
   }
@@ -105,9 +106,7 @@ export function FollowUps({ title, itemId, userId, first, post, changed, ready, 
                 <Button type="button" size="sm" disabled={sending || !text.trim()} onClick={send}>
                   <Send aria-hidden="true" /> Send
                 </Button>
-                <span id="follow-up-keys" className="text-sm text-muted-foreground">
-                  Enter sends. Shift and Enter starts a new line.
-                </span>
+                <EnterNote id="follow-up-keys" />
               </div>
             </div>
           )}
