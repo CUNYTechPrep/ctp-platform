@@ -223,7 +223,7 @@ export const LeavingWhileItSaves: Story = {
     away.addEventListener("click", (event) => event.preventDefault());
     await userEvent.click(within(canvas.getByRole("group", { name: "Feedback on Execution, Week 3" })).getByRole("button", { name: "FE2" }));
     await userEvent.click(away);
-    await expect(ask).toHaveBeenCalledWith("This is still saving. Leave anyway?");
+    await expect(ask).toHaveBeenCalledWith("Not everything on this page is saved yet. Leave anyway?");
     answer();
     await waitFor(() => expect(within(document.body).getByText("Maya Okafor, Execution, Week 3: accepted as FE2")).toBeVisible());
     await userEvent.click(away);
