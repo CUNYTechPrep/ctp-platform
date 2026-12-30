@@ -13,7 +13,7 @@ describe("main", () => {
   it("is red from the first red run of a workflow until its next green one", () => {
     const builds = [build("1", 1, true), build("2", 2, false), build("3", 3, false), build("4", 4, true, { workflow: "102", name: null }), build("5", 5, true), build("6", 8, false)];
     expect(redTimes(repo({ builds }), NOW).map(({ url, from, fixed }) => [url, from, fixed])).toEqual([[`${URL}/actions/runs/2`, at(2), at(5)], [`${URL}/actions/runs/6`, at(8), null]]);
-    expect(roleHelper("DEVOPS", repo({ builds }), at(6), NOW)).toMatchObject({ main: "red", red: [{ from: at(8) }], latest: [{ workflow: "Tests", at: at(8) }, { at: at(5) }, { workflow: "A workflow without a name" }, {}, {}] });
+    expect(roleHelper("DEVOPS", repo({ builds }), at(6), NOW)).toMatchObject({ main: "red", red: [{ from: at(8) }], latest: [{ workflow: "Tests", at: at(8) }, { at: at(5) }, { workflow: "A workflow" }, {}, {}] });
     expect(roleHelper("DEVOPS", repo({ builds: builds.slice(0, 5) }), at(6), NOW)).toMatchObject({ main: "green", red: [] });
     expect(roleHelper("DEVOPS", repo({}), at(6), NOW)).toMatchObject({ main: "unknown" });
   });

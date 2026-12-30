@@ -109,7 +109,7 @@ export async function loadRolePage(db: Db, userId: string, role: RoleBadgeKind, 
         const yours = pick !== undefined;
         const repo = (await loadRoleRepos(db, [team], countsFrom(team.semester, classes))).get(id);
         const late = pick && isLate(pick) ? "Your team picked you after the sprint's last class, so this one can't earn the badge." : null;
-        const not = late ?? notCounted(role, team.repoLabels.length > 0) ?? (repo ? null : `The platform can't count this yet, because your ${team.repoUrl ? "repo doesn't have CTP's GitHub app" : "team doesn't have a repo on the platform yet"}.`);
+        const not = late ?? (team.repoUrl ? notCounted(role, team.repoLabels.length > 0) : null) ?? (repo ? null : `The platform can't count this yet, because your ${team.repoUrl ? "repo doesn't have CTP's GitHub app" : "team doesn't have a repo on the platform yet"}.`);
         const before = team.roles.filter((one) => one.sprint < sprint.sprint).map((one) => ({ sprint: one.sprint, earned: earned.some((each) => each.teamId === id && each.sprint === one.sprint), late: isLate(one) })).sort((a, b) => a.sprint - b.sprint);
         return { id, name, sprint, holder: holders[role]?.name ?? null, yours, not, progress: yours && not === null && repo && dates && sprint.is !== "ahead" ? roleProgress(role, repo, dates, now, accounts.map(({ accountId }) => accountId)) : null, helper: role === "TPM" ? { role } : repo ? roleHelper(role, repo, dates && dates.from < now ? dates.from : new Date(now.getTime() - TWO_WEEKS), now) : null, before };
       }),
