@@ -19,6 +19,8 @@ export type OverviewProps = {
   roles: readonly Role[];
   /** How they sign in, in words. Null for an account that can't. */
   signIn: string | null;
+  /** For whoever signs in with GitHub and could use email links too: whether their authenticator app is connected. */
+  app?: "connected" | "none";
   cards: RoleCard[];
   /** The teams they're on. */
   teams?: OwnTeam[];
@@ -27,7 +29,7 @@ export type OverviewProps = {
 };
 
 /** The first page of the dashboard: their account, a card for each role and their teams. */
-export function Overview({ name, email, avatarSrc, roles, signIn, cards, teams = [], backendNotices }: OverviewProps) {
+export function Overview({ name, email, avatarSrc, roles, signIn, app, cards, teams = [], backendNotices }: OverviewProps) {
   return (
     <>
       <div className="grid gap-6 md:grid-cols-2 2xl:grid-cols-3">
@@ -46,6 +48,13 @@ export function Overview({ name, email, avatarSrc, roles, signIn, cards, teams =
               <RoleBadges roles={roles} />
             </div>
           </CardContent>
+          {app && (
+            <CardFooter className="mt-auto">
+              <Button asChild size="sm" variant="secondary">
+                <Link href="/me/authenticator">{app === "connected" ? "Your authenticator app" : "Set up an authenticator app"}</Link>
+              </Button>
+            </CardFooter>
+          )}
         </Card>
         {cards.map(({ key, title, about, links }) => (
           <Card key={key}>

@@ -53,6 +53,18 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
+/** Someone who can use GitHub and email links. Links only work once the app is set up. */
+export const AppToSetUp: Story = {
+  render: () => (
+    <On page="/me" pages={only("/me")}>
+      <Overview {...maya} roles={["MENTOR"]} cards={[]} app="none" />
+    </On>
+  ),
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByRole("link", { name: "Set up an authenticator app" })).toHaveAttribute("href", "/me/authenticator");
+  },
+};
+
 /** Their teams, with who else is on them. */
 export const OnATeam: Story = {
   render: () => (
@@ -278,11 +290,11 @@ export const SeveralRoles: Story = {
 export const Partner: Story = {
   render: () => (
     <On page="/me" pages={only("/me")}>
-      <Overview name="tomas.reyes@example.com" email="tomas.reyes@example.com" avatarSrc={null} roles={["EPL_PARTNER"]} signIn="You sign in with a link we email you." cards={roleCards(["EPL_PARTNER"], viewer())} />
+      <Overview name="tomas.reyes@example.com" email="tomas.reyes@example.com" avatarSrc={null} roles={["EPL_PARTNER"]} signIn="You sign in with a link we email you and a code from your app." cards={roleCards(["EPL_PARTNER"], viewer())} />
     </On>
   ),
   play: async ({ canvasElement }) => {
-    await expect(within(canvasElement).getByText("You sign in with a link we email you.")).toBeVisible();
+    await expect(within(canvasElement).getByText("You sign in with a link we email you and a code from your app.")).toBeVisible();
     await expect(canvasElement).not.toHaveTextContent(/homework/i);
   },
 };
