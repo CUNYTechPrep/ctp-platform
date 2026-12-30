@@ -285,14 +285,18 @@ it("saves what the meeting says, and never over what someone tapped", async () =
   await change({ do: "mark", userId: Cy!, state: "HERE" });
   expect(await change({ do: "confirm" })).toMatchObject({ ok: false, message: "1 absence needs Excused or Unexcused and 1 camera needs Excused or Unexcused." });
 
-  // Picking one makes the camera theirs. The share goes on.
+  // Picking one says nothing about the camera itself. Once it was on for long enough, the mark goes, and the pick with it.
   await change({ do: "camera-excuse", userId: Ana!, excused: false });
   await change({ do: "took-part", userId: Ana!, tookPart: false });
   await meeting([{ userId: Ana!, state: "HERE", cameraOff: false, cameraShare: 80, tookPart: true }]);
-  expect(await markOf("Ana")).toMatchObject({ state: "LATE", cameraOff: true, cameraExcused: false, cameraShare: 80, tookPart: false });
+  expect(await markOf("Ana")).toMatchObject({ state: "LATE", cameraOff: false, cameraExcused: null, cameraShare: 80, tookPart: false });
   // A name that was someone else's.
   await change({ do: "forget-meeting", userId: Ana! });
-  expect(await markOf("Ana")).toMatchObject({ state: null, stateBy: null, cameraOff: true, cameraShare: null });
+  expect(await markOf("Ana")).toMatchObject({ state: null, stateBy: null, cameraOff: false, cameraShare: null });
+  // A tap on the camera is theirs, and the share goes on.
+  await change({ do: "camera", userId: Ana!, off: true });
+  await meeting([{ userId: Ana!, cameraOff: false, cameraShare: 85 }]);
+  expect(await markOf("Ana")).toMatchObject({ cameraOff: true, cameraExcused: null, cameraShare: 85 });
 
   // Whoever's camera can be off: how often it was on isn't kept.
   await meeting([{ userId: Ana!, state: "HERE", cameraShare: 30 }]);
