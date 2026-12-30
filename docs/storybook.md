@@ -178,7 +178,7 @@ component with fixture data:
 | `app/me/teams/work`, `app/me/teams/work/[team]` | `work-view.tsx`, `team-view.tsx` | `pages/team-notes`, `pages/team-plan` |
 | The sprint on `app/me/team` and `app/me/teams/work/[team]` | `team/plan/plan-view.tsx`, `sprint-of-team.tsx` | `pages/team-plan`, `pages/standup`, `components/team-plan/pick-role` |
 | `app/me/team/brainstorm` | `brainstorm-view.tsx`, `session.tsx`, `drafts.tsx`, `draft-form.tsx` | `pages/brainstorm` |
-| `app/me/team`, `app/me/teams/work` | `app-part.tsx`, `work-view.tsx`, with `components/team-plan/timeline.tsx` | `pages/timeline` |
+| `components/team-plan` | `timeline.tsx`, which is on Your team and on Teams, This week | `pages/timeline` |
 | `app/me/team/roles/[role]` | `role-badge-view.tsx` | `pages/team-goals` |
 | `app/teaching/projects`, `app/homework/week/[week]/[slug]` for a pitch | `projects-view.tsx`, `picks/[id]/picks-view.tsx`, `components/pitches/pitch-and-vote.tsx` | `pages/project-pitches` |
 | `app/projects/[id]` | `app/projects/[id]/project-view.tsx` | `pages/project` |

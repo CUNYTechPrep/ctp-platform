@@ -143,11 +143,10 @@ export function byApp(teams: readonly Named[], apps: readonly SectionApp[]): { a
 export function WorkView({ userId, by: asked = "name", open = false, timelineOpen = false, span = "near", notes: { sections, section, teams: noted, ...toNote }, work, timeline, apps, helps }: TeamsWeek & { userId: string; by?: "name" | "worried"; /** The notes are open from the start. */ open?: boolean; timelineOpen?: boolean; span?: Span }) {
   const { weeks, week } = work ?? toNote;
   const by = open ? asked : "name";
-  const address = (to: { section?: string; week?: number | null; by?: string; open?: boolean }) => {
-    const { section: toSection, week: toWeek, by: toBy, open: toOpen } = { section: section?.id, week, by, open, ...to };
-    return `${PATH}?${new URLSearchParams({ ...(toSection && { section: toSection }), ...(toWeek != null && { week: String(toWeek) }), ...(toOpen && toBy === "worried" && { by: "worried" }), ...(toOpen && { notes: "open" }) })}`;
+  const address = (to: { section?: string; week?: number | null; by?: string; open?: boolean; /** Null while the timeline is closed. */ span?: Span | null }) => {
+    const { section: toSection, week: toWeek, by: toBy, open: toOpen, span: toSpan } = { section: section?.id, week, by, open, span: timelineOpen ? span : null, ...to };
+    return `${PATH}?${new URLSearchParams({ ...(toSection && { section: toSection }), ...(toWeek != null && { week: String(toWeek) }), ...(toOpen && toBy === "worried" && { by: "worried" }), ...(toOpen && { notes: "open" }), ...(toSpan && { timeline: "open" }), ...(toSpan === "all" && { show: "all" }) })}`;
   };
-  const timelineAt = (to: Span) => `${address({})}&timeline=open${to === "all" ? "&show=all" : ""}`;
   const about = new Map(noted.map((team) => [team.id, team]));
   const named = work ? work.teams.map(({ id, name }) => ({ id, name })) : noted;
   const order = by === "worried" ? mostWorried(noted).map(({ id }) => id) : [];
@@ -185,7 +184,7 @@ export function WorkView({ userId, by: asked = "name", open = false, timelineOpe
             <div data-wide className="min-w-0">
               <More text="Timeline of these teams" open={timelineOpen}>
                 <p>What each team plans, and what waits for what. Teams don&apos;t see each other&apos;s features unless they build one app.</p>
-                <TimelineSpan span={span} address={timelineAt} />
+                <TimelineSpan span={span} address={(to) => address({ span: to })} />
                 <Timeline id="timeline" data={timeline} span={span} />
               </More>
             </div>

@@ -208,6 +208,8 @@ export const TeamsUnderTheirApp: Story = {
     await expect(canvas.getByText("Helps Day Larks and Night Owls with reviews.")).toBeVisible();
     await expect(canvas.getAllByText(/^Helps /)).toHaveLength(1);
     await expect(canvas.getByRole("link", { name: "The whole semester" })).toHaveAttribute("href", "/me/teams/work?section=friday&week=6&timeline=open&show=all");
+    // Another week keeps the timeline as it is.
+    await expect(within(canvas.getByRole("navigation", { name: "Week" })).getAllByRole("link")[1]).toHaveAttribute("href", "/me/teams/work?section=friday&week=5&timeline=open");
   },
 };
 
