@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, within } from "storybook/test";
 
-import { OwnWeeks, StillOpen } from "@/components/homework/own-weeks";
+import { FromBefore, OwnWeeks, StillOpen } from "@/components/homework/own-weeks";
 import type { HomeworkWeek, WeekItem } from "@/lib/homework/fellow";
 
 const item = (slug: string, title: string, progress: WeekItem["progress"], more: Partial<WeekItem> = {}): WeekItem => ({ slug, title, kind: "CODE", quiz: false, progress, shared: false, interviewPrep: false, optional: false, ...more });
@@ -39,6 +39,38 @@ export const Default: Story = {
     await userEvent.click(canvas.getByRole("heading", { name: "Week 1" }));
     await expect(canvas.getByText("Watch the talk")).toBeVisible();
   },
+};
+
+/** Something they turned in is picked to share. The folded week says so. */
+export const PickedToShare: Story = {
+  args: { weeks: [{ ...weeks[0]!, items: [item("coat-check", "Coat check", "turned-in", { shared: true }), item("line-up", "Line up", "turned-in")] }] },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText("Picked to share in class: Coat check")).toBeVisible();
+    await expect(canvas.getByRole("link", { name: "Coat check" })).not.toBeVisible();
+  },
+};
+
+/** A project they picked is gone from the list, so the week stays open. One that nobody picked in time can't be done anymore, so it isn't in "Still open". */
+export const PickAgain: Story = {
+  tags: ["!design-system"],
+  args: {
+    weeks: [
+      { ...weeks[0]!, items: [item("projects", "Project pitches", "turned-in", { kind: "PITCH", closes: { pitches: new Date("2027-02-19T20:00:00Z"), votes: new Date("2027-02-21T22:00:00Z") }, pickAgain: true })] },
+      { ...weeks[1]!, items: [item("older", "Older pitches", "past-due", { kind: "PITCH", closes: { pitches: new Date("2027-02-10T20:00:00Z"), votes: new Date("2027-02-12T22:00:00Z") } })] },
+    ],
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText("Something you picked isn't on the list anymore. Pick again.")).toBeVisible();
+    await expect(canvas.queryByRole("region", { name: "Still open" })).toBeNull();
+  },
+};
+
+/** After they changed sections, what they turned in for the old one is still there to read. */
+export const FromAnotherSection: Story = {
+  render: () => <FromBefore work={[{ id: "s1", week: 1, title: "Line up", submittedAt: new Date("2027-02-03T20:00:00Z") }]} />,
+  play: async ({ canvasElement }) => expect(within(canvasElement).getByRole("link", { name: "Line up" })).toHaveAttribute("href", "/homework/review/s1"),
 };
 
 export const NothingPastDue: Story = {

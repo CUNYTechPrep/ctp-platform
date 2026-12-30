@@ -172,14 +172,14 @@ const Notes = ({ of: { week, people } }: { of: WeekNotes }) => (
 );
 
 /** The team writes in the notes of one class at a time. Everyone else reads the newest, and the ones before it are folded. */
-function Standups({ team: { id, notes, ask, starts, sprint }, own }: { team: TeamSprintPage; own?: Own }) {
+function Standups({ team: { id, stage, notes, ask, starts, sprint }, own }: { team: TeamSprintPage; own?: Own }) {
   const [newest, ...older] = notes;
   const week = own ? own.standup?.week : newest?.week;
   return (
     <AdvancementCard id={`standup-${id}`} title={week ? `Standup notes, Week ${week}` : "Standup notes"}>
       {ask && <p className="rounded-lg bg-muted p-4"><span className="font-medium">Ask at standup:</span> {ask}</p>}
       {own && notes.length > 1 && <Choice label="Weeks" of={notes.map((one) => ({ href: `/me/team/plan?sprint=${sprint}&week=${one.week}`, text: `Week ${one.week}`, here: one.week === week }))} />}
-      {own?.standup?.opens && <OpensNext key={own.standup.opens.week} opens={own.standup.opens} shown={week ?? null} stay={`/me/team/plan?week=${week}`} />}
+      {stage !== "finished" && own?.standup?.opens && <OpensNext key={own.standup.opens.week} opens={own.standup.opens} shown={week ?? null} stay={`/me/team/plan?week=${week}`} />}
       {!newest ? <p className="text-muted-foreground">{own ? "You can write them" : "The team can write them"} from an hour before class{starts && `, on ${shortClassTime(starts)}`}.</p> : own?.standup ? <TeamNotes key={own.standup.week} team={own.standup} week={own.standup.week!} /> : <Notes of={newest} />}
       {!own && older.map((one) => <More key={one.week} text={`Week ${one.week}`}><Notes of={one} /></More>)}
       {own && <p className="text-sm text-muted-foreground">The notes about you are on your advancement page too. <Link href="/docs/your-team#standup-notes" className={LINK}>About standup notes</Link></p>}
@@ -230,8 +230,21 @@ export function SprintOfTeam({ team, own, reopens = false }: { team: TeamSprintP
           <Work team={team} />
         </>
       )}
-      {stage === "progress" && <Standups team={team} own={own} />}
-      {stage === "plan" && notes.length > 0 && <More text="Standup notes before the sprint"><Standups team={team} own={own} /></More>}
+      {stage === "finished" && closed && (
+        <AdvancementCard id={`finished-${id}`} title={title}>
+          <p className="text-lg break-words whitespace-pre-wrap">{plan?.text.goal || <span className="text-muted-foreground">No goal was written down.</span>}</p>
+          <Finished closed={closed} />
+          <RolesInWords roles={roles} links={own !== undefined} />
+          <Part title="Retro"><SprintRead part="retro" written={retro} /></Part>
+          {!own && notes.length > 0 && <More text="Standup notes">{notes.map((one) => <Part key={one.week} title={`Week ${one.week}`}><Notes of={one} /></Part>)}</More>}
+          {work && <More text="Milestones"><FeaturesByWeek work={work} over /></More>}
+          {work?.burndown && <More text="Burndown"><Burndown data={work.burndown} /></More>}
+          {reopens && <ReopenSprint teamId={id} sprint={sprint} />}
+        </AdvancementCard>
+      )}
+      {/* For the team it's this one place in every stage. In another one React would make new boxes, and what's typed would be gone once the sprint starts or someone finishes it. */}
+      {(stage === "progress" || (own && notes.length > 0)) && <Standups key="standups" team={team} own={own} />}
+      {!own && stage === "plan" && notes.length > 0 && <More text="Standup notes before the sprint"><Standups team={team} /></More>}
       {stage === "progress" && open.retro && (
         <section id="finish" className="scroll-mt-20">
           <AdvancementCard id={`finish-${id}`} title="Finish the sprint">
@@ -239,19 +252,7 @@ export function SprintOfTeam({ team, own, reopens = false }: { team: TeamSprintP
           </AdvancementCard>
         </section>
       )}
-      {stage === "finished" && closed && (
-        <AdvancementCard id={`finished-${id}`} title={title}>
-          <p className="text-lg break-words whitespace-pre-wrap">{plan?.text.goal || <span className="text-muted-foreground">No goal was written down.</span>}</p>
-          <Finished closed={closed} />
-          <RolesInWords roles={roles} links={own !== undefined} />
-          <Part title="Retro"><SprintRead part="retro" written={retro} /></Part>
-          {notes.length > 0 && <More text="Standup notes">{notes.map((one) => <Part key={one.week} title={`Week ${one.week}`}><Notes of={one} /></Part>)}</More>}
-          {work && <More text="Milestones"><FeaturesByWeek work={work} over /></More>}
-          {work?.burndown && <More text="Burndown"><Burndown data={work.burndown} /></More>}
-          {reopens && <ReopenSprint teamId={id} sprint={sprint} />}
-        </AdvancementCard>
-      )}
     </>
   );
-  return <section aria-label={name} className="grid gap-8"><Stages team={team} finishes={own !== undefined && stage === "progress"} />{own ? <SprintDesk teamId={id} sprint={sprint} tpm={tpm} written={{ plan, retro }} open={open} finished={stage === "finished"}>{parts}</SprintDesk> : parts}</section>;
+  return <section aria-label={name} data-sprint={sprint} className="grid gap-8"><Stages team={team} finishes={own !== undefined && stage === "progress"} />{own ? <SprintDesk teamId={id} sprint={sprint} tpm={tpm} written={{ plan, retro }} open={open} finished={stage === "finished"}>{parts}</SprintDesk> : parts}</section>;
 }

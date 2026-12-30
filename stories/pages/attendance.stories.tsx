@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { useState } from "react";
 import { expect, spyOn, userEvent, waitFor, within } from "storybook/test";
 
 import { createFetchStub, jsonResponse } from "../../.storybook/mocks/fetch-stub";
@@ -8,6 +9,7 @@ import { MadeUpClassView } from "../../app/teaching/attendance/made-up/made-up-c
 import { ClassView } from "../../app/teaching/attendance/[id]/class-view";
 import { RulesCard } from "../../app/teaching/attendance/rules-card";
 import { WheelView } from "../../app/teaching/attendance/[id]/wheel/wheel-view";
+import { AskAboutClass } from "../../components/attendance/ask-about-class";
 import { WaitingBox } from "../../components/attendance/waiting-box";
 import type { LiveEvent, LiveSource } from "../../lib/attendance/live";
 import { NO_MARK, withChange, type ClassChange, type ClassPerson, type ClassSheet, type Mark, type OwnClass } from "../../lib/attendance/marks";
@@ -128,6 +130,11 @@ export const ADoubleTapOnTookPart: Story = {
     await userEvent.click(list.getByRole("button", { name: "Undo for Bo Chen" }));
     await expect(list.getByRole("button", { name: "Took part for Bo Chen" })).not.toHaveAttribute("aria-disabled");
     await waitFor(() => expect(sent().at(-1)).toEqual({ do: "took-part", userId: "bo", tookPart: false }));
+    // Pressed again, the row stays its whole time. The first press doesn't cut it short.
+    await new Promise((done) => setTimeout(done, 1200));
+    await userEvent.click(list.getByRole("button", { name: "Took part for Bo Chen" }));
+    await new Promise((done) => setTimeout(done, 1200));
+    await expect(list.getByRole("button", { name: "Undo for Bo Chen" })).toBeVisible();
   },
 };
 
@@ -172,6 +179,8 @@ export const ThePhoneLocks: Story = {
     const [first, second] = sheet.people;
     await userEvent.click(canvas.getByRole("button", { name: `Here for ${first!.name}` }));
     await userEvent.click(canvas.getByRole("button", { name: `Late for ${second!.name}` }));
+    // The first one is on its way still, so another mark for the same fellow waits for its turn.
+    await userEvent.click(canvas.getByRole("button", { name: `Late for ${first!.name}` }));
     await waitFor(() => expect(sent()).toHaveLength(1));
     Object.defineProperty(document, "visibilityState", { configurable: true, value: "hidden" });
     document.dispatchEvent(new Event("visibilitychange"));
@@ -657,11 +666,36 @@ export const WhatAPromotionWaitsFor: Story = {
   },
 };
 
+/** Someone said no just before the fellow took it back. The no is what they read, and hear. */
+export const RefusedWhileTakingItBack: Story = {
+  render: function Refused() {
+    const [ask, setAsk] = useState<NonNullable<Mark["ask"]>>({ ...asked, reason: "" });
+    return (
+      <>
+        <button type="button" onClick={() => setAsk({ ...ask, status: "DECLINED" })}>
+          The page gets newer
+        </button>
+        <AskAboutClass classId="class-3" userId="maya" startsAt={new Date("2027-02-12T20:00:00Z")} camera={false} ask={ask} />
+      </>
+    );
+  },
+  play: async ({ canvasElement }) => {
+    save.spy.mockImplementation(async () => jsonResponse({ asked: false }));
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Take back my request for Friday, February 12" }));
+    await expect(await canvas.findByText("Your request is taken back.")).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "The page gets newer" }));
+    await expect(canvas.queryByText("Your request is taken back.")).toBeNull();
+    await expect(canvas.getByRole("status")).toHaveTextContent("Your request wasn't approved.");
+    await waitFor(() => expect(canvas.getByRole("status")).toHaveFocus());
+  },
+};
+
 /** On a track without the ladder, nothing is said about promotions. */
 export const OnlyAttendance: Story = {
   render: () => <WaitingBox userId="maya" now={new Date("2027-02-13T00:00:00Z")} waiting={{ ladder: false, classes: [missed], missing: [], late: [] }} />,
   play: async ({ canvasElement }) => {
-    await expect(within(canvasElement).getByRole("heading", { name: "1 class counts as missed" })).toBeVisible();
+    await expect(within(canvasElement).getByRole("heading", { name: "1 class isn't excused" })).toBeVisible();
     await expect(canvasElement).not.toHaveTextContent(/promotion/i);
   },
 };

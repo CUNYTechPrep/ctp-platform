@@ -130,7 +130,11 @@ it("keeps an excuse from before the class, unless they come after all", async ()
 });
 
 it("has no cameras in person, and takes a camera that can be off as excused", async () => {
+  // A later class has how often it was on already.
+  await db.attendanceMark.createMany({ data: [4, 5].map((week) => ({ classSessionId: classes[`friday ${week}`]!, userId: ids.Ana!, state: "HERE" as const, cameraShare: 85 })) });
   await change({ do: "exception", userId: ids.Ana!, kind: "CAMERA", off: false, untilWeek: 4 });
+  expect([(await markOf("Ana", 4)).cameraShare, (await markOf("Ana", 5)).cameraShare]).toEqual([null, 85]);
+  await db.attendanceMark.deleteMany({ where: { userId: ids.Ana!, classSessionId: { in: [4, 5].map((week) => classes[`friday ${week}`]!) } } });
   await markAll();
   for (const name of ["Ana", "Bo"]) await change({ do: "camera", userId: ids[name]!, off: true });
   expect([(await markOf("Ana")).cameraExcused, (await markOf("Bo")).cameraExcused]).toEqual([true, null]);
@@ -149,11 +153,27 @@ it("doesn't end an excuse of later classes from an older one", async () => {
   await pick(4, null);
   const sheet = (await loadClass(db, await viewer("Ta"), classes["friday 3"]!, now))!;
   expect(sheet.people.find(({ userId }) => userId === ids.Ana)).toMatchObject({ cameraFree: false, cameraFrom: 4, cameraUntil: null });
+  // It goes on after the picked week, so how often their camera was on goes away in those classes too.
+  await db.attendanceMark.create({ data: { classSessionId: classes["friday 5"]!, userId: ids.Ana!, state: "HERE", cameraShare: 85 } });
   await pick(3, 3);
   expect(await free()).toEqual({ fromWeek: 3, untilWeek: null });
+  expect((await markOf("Ana", 5)).cameraShare).toBeNull();
   // In a class it's for already, the pick says when it ends.
   await pick(4, 4);
   expect(await free()).toEqual({ fromWeek: 3, untilWeek: 4 });
+});
+
+it("keeps the weeks of two excuses that are saved at the same time", async () => {
+  const pick = (week: number) => change({ do: "exception", userId: ids.Ana!, kind: "CAMERA", off: false, untilWeek: week }, { week });
+  const key = `attendance-exception:${sections.friday}:${ids.Ana}`;
+  let both!: Promise<unknown>;
+  await db.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${key}))::text`;
+    both = Promise.all([pick(3), pick(4)]);
+    await untilItWaits("pg_advisory_xact_lock");
+  }, { timeout: 10_000 });
+  await both;
+  expect(await db.attendanceException.findFirst({ where: { userId: ids.Ana! }, select: { fromWeek: true, untilWeek: true } })).toEqual({ fromWeek: 3, untilWeek: 4 });
 });
 
 it("says which classes were marked and not confirmed, once they're over", async () => {
@@ -201,6 +221,20 @@ it("lets a fellow ask afterwards, and a yes counts at once", async () => {
   expect((await loadOutcomes(db, [ids.Bo!], await placeOf("Bo"))).get(ids.Bo!)).toEqual([{ week: 3, outcome: "excused" }]);
   // What they wrote goes away with a yes.
   expect((await markOf("Bo")).ask).toMatchObject({ status: "APPROVED", reason: "" });
+});
+
+it("notes who answered a request by picking the same thing again", async () => {
+  await markAll();
+  await change({ do: "mark", userId: ids.Bo!, state: "ABSENT" });
+  await change({ do: "excuse", userId: ids.Bo!, excused: false });
+  await change({ do: "confirm" });
+  const count = () => db.auditLog.count({ where: { targetId: ids.Bo!, action: "attendance.unexcused" } });
+  await change({ do: "excuse", userId: ids.Bo!, excused: false });
+  expect(await count()).toBe(0);
+  expect(await askAboutClass(db, { userId: ids.Bo!, place: await placeOf("Bo") }, classes["friday 3"]!, "I was at the doctor", now)).toBe("asked");
+  expect(await change({ do: "excuse", userId: ids.Bo!, excused: false })).toMatchObject({ ok: true });
+  expect((await markOf("Bo")).ask).toMatchObject({ status: "DECLINED" });
+  expect(await count()).toBe(1);
 });
 
 it("closes a request that no longer counts once the class is confirmed again", async () => {
@@ -361,16 +395,20 @@ it("lets an instructor say when someone is late and a camera counts as off", asy
   await save("Teacher", { lateAfter: 10, cameraShare: 75 });
 });
 
-it("gives nobody a mark once their account is being removed", async () => {
+it.each([
+  { from: "a tap", what: (userId: string): ClassChange => ({ do: "mark", userId, state: "HERE" }), ok: false },
+  // It's about everyone in the meeting, so it goes on without them.
+  { from: "the meeting", what: (userId: string): ClassChange => ({ do: "meeting", people: [{ userId, state: "HERE" }] }), ok: true },
+])("gives nobody a mark from $from once their account is being removed", async ({ what, ok }) => {
   const { marked } = await db.$transaction(async (tx) => {
-    // What removing an account does, with the TA's change in the middle of it.
+    // What removing an account does, with the change in the middle of it.
     await tx.$queryRaw`SELECT id FROM users WHERE id = ${ids.Cy!} FOR UPDATE`;
-    const marked = change({ do: "mark", userId: ids.Cy!, state: "HERE" });
+    const marked = change(what(ids.Cy!));
     await untilItWaits("ORDER BY id FOR SHARE");
     await tx.user.update({ where: { id: ids.Cy! }, data: { status: "CLOSED" } });
     return { marked };
   });
-  expect(await marked).toMatchObject({ ok: false });
+  expect(await marked).toMatchObject({ ok });
   expect(await db.attendanceMark.count({ where: { userId: ids.Cy! } })).toBe(0);
   await db.user.update({ where: { id: ids.Cy! }, data: { status: "ACTIVE" } });
 });

@@ -19,7 +19,7 @@ const Items = ({ items, what }: { items: WaitingItem[]; what: string }) =>
 
 /** One line for all of it. */
 function inShort({ ladder, classes, missing, late }: Waiting): string {
-  if (!ladder) return classes.length === 1 ? "1 class counts as missed" : `${classes.length} classes count as missed`;
+  if (!ladder) return classes.length === 1 ? "1 class isn't excused" : `${classes.length} classes aren't excused`;
   // Late ones are only in it when there are too many for a promotion.
   const count = classes.length + missing.length + late.length;
   return count === 1 ? "1 thing holds up a promotion" : `${count} things hold up a promotion`;

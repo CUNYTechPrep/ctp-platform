@@ -5,7 +5,7 @@
 
 import type { Prisma } from "../../generated/prisma/client";
 import type { Db } from "../auth/store";
-import { canReadSubmission, loadHomeworkViewer, placeToRead, reviewSections, type HomeworkViewer } from "./access";
+import { canReadSubmission, loadHomeworkViewer, placeToRead, reviewSections, type HomeworkPlace, type HomeworkViewer } from "./access";
 import { openTo, progressOf, type Progress } from "./fellow";
 import { loadOut } from "./out";
 import type { HomeworkKindName } from "./problem-files";
@@ -58,6 +58,18 @@ export async function hasHomeworkFeed(db: Db, viewer: HomeworkViewer, fellowId: 
   if (feed.mayRead(null)) return true;
   const items = await db.homeworkItem.findMany({ where: feed.where, distinct: ["sectionId"], select: { sectionId: true } });
   return items.some(({ sectionId }) => feed.mayRead(sectionId));
+}
+
+export type FromBefore = { id: string; week: number; title: string; submittedAt: Date };
+
+/** What a fellow turned in for a section they were in before this one, in the same semester. The page with their weeks only has the homework of their section now. */
+export async function loadFromBefore(db: Db, { semesterId, sectionId, track }: Pick<HomeworkPlace, "semesterId" | "sectionId" | "track">, userId: string): Promise<FromBefore[]> {
+  const rows = await db.submission.findMany({
+    where: { userId, status: "SUBMITTED", submittedAt: { not: null }, item: { semesterId, track, sectionId: { not: null, notIn: [sectionId] } } },
+    orderBy: [{ item: { week: "asc" } }, { item: { position: "asc" } }],
+    select: { id: true, submittedAt: true, version: { select: { title: true } }, item: { select: { week: true } } },
+  });
+  return rows.map(({ id, submittedAt, version, item }) => ({ id, week: item.week, title: version.title, submittedAt: submittedAt! }));
 }
 
 /** The feed of `fellowId` in their newest cohort. Null for someone who isn't a fellow there, and for a reader it isn't for. */
