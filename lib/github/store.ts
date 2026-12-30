@@ -1,5 +1,5 @@
 // Keeps what GitHub's events say about the repos of teams. Anyone can install the app, so a repo that staff didn't put on a team
-// is left out, and what was kept about it goes. Server only.
+// is left out, and what was kept about it goes. The same for a repo of a team with an EPL partner. Server only.
 
 import type { Db } from "../auth/store";
 import type { Change, GitHubEvent, Milestone, Repo } from "./events";
@@ -8,22 +8,23 @@ const ADDRESS = "https://github.com/";
 /** owner/name in lowercase, from the address on a team. */
 export const repoOf = (repoUrl: string): string => repoUrl.trim().slice(ADDRESS.length).replace(/\.git$/i, "").toLowerCase();
 
-/** The ones that staff put on a team. */
+/** The ones that staff put on a team. Not one that a team with an EPL partner has, also when another team shares it. */
 async function onATeam(db: Db, repos: readonly Repo[]): Promise<Repo[]> {
   if (repos.length === 0) return [];
   const addresses = repos.flatMap(({ full_name: name }) => [`${ADDRESS}${name}`, `${ADDRESS}${name}.git`]);
-  const teams = await db.team.findMany({ where: { OR: addresses.map((repoUrl) => ({ repoUrl: { equals: repoUrl, mode: "insensitive" as const } })) }, select: { repoUrl: true } });
+  const teams = await db.team.findMany({ where: { OR: addresses.map((repoUrl) => ({ repoUrl: { equals: repoUrl, mode: "insensitive" as const } })) }, select: { repoUrl: true, partners: { take: 1, select: { userId: true } } } });
   // An underscore can stand for any letter in a search like that, so it's compared once more.
-  const names = new Set(teams.map(({ repoUrl }) => repoOf(repoUrl!)));
-  return repos.filter(({ full_name: name }) => names.has(name));
+  const namesOf = (some: typeof teams) => new Set(some.map(({ repoUrl }) => repoOf(repoUrl!)));
+  const [names, partners] = [namesOf(teams), namesOf(teams.filter((team) => team.partners.length > 0))];
+  return repos.filter(({ full_name: name }) => names.has(name) && !partners.has(name));
 }
 
 /** GitHub can send two at once, so nothing here goes wrong when a row is there already. */
-async function keepRepo(db: Db, { id, full_name: fullName }: Repo, installationId: string) {
+async function keepRepo(db: Db, { id, full_name: fullName, private: isPrivate }: Repo, installationId: string) {
   // Another repo had that name before.
   await db.gitHubRepo.deleteMany({ where: { fullName, id: { not: id } } });
-  const { count } = await db.gitHubRepo.updateMany({ where: { id }, data: { fullName, installationId } });
-  if (count === 0) await db.gitHubRepo.createMany({ data: [{ id, fullName, installationId }], skipDuplicates: true });
+  const { count } = await db.gitHubRepo.updateMany({ where: { id }, data: { fullName, installationId, private: isPrivate } });
+  if (count === 0) await db.gitHubRepo.createMany({ data: [{ id, fullName, installationId, private: isPrivate }], skipDuplicates: true });
 }
 
 async function keepMilestone(db: Db, repoId: string, { number, ...data }: Milestone) {
@@ -67,6 +68,14 @@ async function keepChange(db: Db, repoId: string, change: Change) {
     }
     case "review gone":
       await db.gitHubReview.deleteMany({ where: { id: change.id, repoId } });
+      return;
+    case "comment": {
+      const { id, pull, authorId, at } = change;
+      await db.gitHubComment.createMany({ data: [{ id, repoId, pull, authorId, at }], skipDuplicates: true });
+      return;
+    }
+    case "comment gone":
+      await db.gitHubComment.deleteMany({ where: { id: change.id, repoId } });
       return;
     case "build":
       await db.gitHubBuild.createMany({ data: [{ repoId, ...change.build }], skipDuplicates: true });
