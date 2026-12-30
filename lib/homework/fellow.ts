@@ -5,6 +5,7 @@ import type { Prisma } from "../../generated/prisma/client";
 import type { ExcuseStatus, SubmissionStatus } from "../../generated/prisma/enums";
 import type { Db } from "../auth/store";
 import { notDroppedFrom, stillHere } from "../cohorts/dropped";
+import { datesOf, type Dates } from "../pitches/rules";
 import { canViewProfile } from "../profiles/visibility";
 import { RUNNER_LANGUAGES, type RunnerLanguage, type RunnerTests } from "../runner/protocol";
 import type { HomeworkPlace } from "./access";
@@ -18,12 +19,12 @@ import type { SharedAnswer } from "./share-state";
 import { itemsOf, loadOut, type Out } from "./out";
 import { loadResults, type Results } from "./question-keys";
 import { toQuestions, type Question, type Replies } from "./questions";
-import { currentWeek, dueAt, dueOf, type ClassDate } from "./weeks";
+import { currentWeek, datesIn, dueAt, dueOf, type ClassDate } from "./weeks";
 import { toWork, workSelect } from "./work";
 
 /** "past-due" is not turned in and not excused. Excused work is never "turned-in-late". */
 export type Progress = "not-started" | "started" | "turned-in" | "turned-in-late" | "excuse-asked" | "excused" | "past-due";
-export type WeekItem = { slug: string; title: string; kind: HomeworkKindName; quiz: boolean; progress: Progress; /** Flagged to share in class. */ shared: boolean; /** Only interview prep gets it. */ interviewPrep: boolean };
+export type WeekItem = { slug: string; title: string; kind: HomeworkKindName; quiz: boolean; progress: Progress; /** Flagged to share in class. */ shared: boolean; /** Only interview prep gets it. */ interviewPrep: boolean; /** Only project pitches have these two. */ closes?: Dates };
 /** The Part 1 they still have to turn in. Nothing of Part 2 is in here, not even its name. */
 export type Waiting = { week: number; slug: string; title: string };
 export type HomeworkWeek = { week: number; due: Date | null; current: boolean; items: WeekItem[]; /** One for each item that isn't open to them yet. */ waiting: Waiting[] };
@@ -96,7 +97,7 @@ export async function loadWeeks(db: Db, place: HomeworkPlace, userId: string, no
         week: true,
         kind: true,
         quiz: true,
-        closings: { where: { sectionId: place.sectionId }, select: { closedAt: true } },
+        ...datesIn(place.sectionId),
         interviewPrep: true,
         opensAfterId: true,
         submissions: { where: workOf(userId, everything), select: { status: true, submittedAt: true, version: { select: { title: true } }, shareFlag: { select: { id: true } } } },
@@ -123,7 +124,7 @@ export async function loadWeeks(db: Db, place: HomeworkPlace, userId: string, no
       continue;
     }
     const submission = item.submissions[0];
-    week.items.push({ slug: item.slug, title: titleOf(item), interviewPrep: item.interviewPrep, kind: item.kind, quiz: item.quiz, progress: progressOf({ submission, excuse: item.excuses[0], due, now }), shared: Boolean(submission?.shareFlag) });
+    week.items.push({ slug: item.slug, title: titleOf(item), interviewPrep: item.interviewPrep, kind: item.kind, quiz: item.quiz, progress: progressOf({ submission, excuse: item.excuses[0], due, now }), shared: Boolean(submission?.shareFlag), ...(item.kind === "PITCH" && { closes: datesOf(item.projectDates[0], dueAt(classes, item.week)) }) });
   }
   return [...weeks.values()];
 }
@@ -280,7 +281,7 @@ export async function loadProblem(db: Db, place: HomeworkPlace, userId: string, 
       kind: true,
       quiz: true,
       opensAfterId: true,
-      closings: { where: { sectionId: place.sectionId }, select: { closedAt: true } },
+      ...datesIn(place.sectionId),
       diagrams: true,
       submissions: { where: workOf(userId, everything), select: { versionId: true, status: true, submittedAt: true, updatedAt: true, saveId: true, ...workSelect, shareFlag: { select: { note: true } } } },
       excuses: { where: workOf(userId, everything), select: { status: true, reason: true } },

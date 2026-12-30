@@ -90,7 +90,7 @@ code in the app that asks it for text, in OpenAI's chat format, for Claude too. 
 
 | Setting | What it is |
 | --- | --- |
-| `CLASSROOM_ROUTER_URL` | The address up to `/v1`, for example `https://router.example/v1` |
+| `CLASSROOM_ROUTER_URL` | The address up to `/v1`, for example `https://router.example/v1`. Whoever makes a key for themselves sees it next to the new key |
 | `CLASSROOM_ROUTER_KEY` | The platform's own key there. A secret |
 | `CLASSROOM_ROUTER_MODEL` | What Haiku is called there |
 
@@ -142,13 +142,13 @@ seconds of audio and an estimated cost. Call it once the router answered, with w
 That's null and shows as "Not reported". It never takes the audio or the words. `loadPlatformVoice` and `loadVoiceOf` count them, with the
 same rules about who sees what as for tokens.
 
-### What Claude Code spent
+### What coding spent
 
 Fellows code with an agent on a router key of their own, with a budget for each calendar month
 in UTC. `lib/ai/classroom-router-usage.ts` reads what each key spent, for `/admin/tokens/keys` and
 for the fellow's own dashboard.
 
-The pages call this kind of key Claude Code, but the router only answers in OpenAI's format for now. So a key
+The pages call this kind of key Coding. The router only answers in OpenAI's format for now. So a key
 works in tools that can use that, such as OpenCode, and not in Claude Code itself.
 
 | Setting | What it is |
@@ -221,14 +221,14 @@ create-only token, and links the new key to them. Somebody can have more than on
 A person or a team can only get a key for models they may use. `lib/ai/models.ts` has the names and who starts with what, and
 `lib/ai/model-grants.ts` changes it. [The record](adr/2026-12-27-models-for-each-person-and-team.md) says why.
 
-- **At the start:** Claude Code, Text and Summaries. A team has Text and Summaries, because Claude Code is for one person. Staff have everything
+- **At the start:** Coding, Text and Summaries. A team has Text and Summaries, because Coding is for one person. Staff have everything
 - **Who changes it:** whoever handles that person's or team's keys. On `/admin/people` for the ones they picked, with **Models**, and for teams on the
   page with the teams of a cohort. A change is a list to give and a list to take away. A model in neither stays as it is for each of them
 - **Where it is:** `model_grants` has the whole list for whoever got a change. Without a row it's the list for the start
 - **Giving** one changes no key. They make a new one for it
 - **Taking one away** takes it off their keys first, also paused ones, and is saved after the router confirmed each key. When the router refuses or
   doesn't answer, what they may use stays as it was. It sends a `PUT` with the models that are left to `<CLASSROOM_ROUTER_USAGE_URL>/<id>/scopes`, and
-  never one that the key didn't have. A key that doesn't work for Claude Code anymore counts as one for the models from then on
+  never one that the key didn't have. A key that doesn't work for coding anymore counts as one for the models from then on
 - **A key without its details** in the router's list, like one without `scopes`, isn't gone. Then nothing is saved. Only one that isn't in the list at all is
 - **Two changes at once** for the same person or team take turns. The second waits up to 15 seconds, and then starts from what the first one left.
   `model_changes` has a row for whoever goes first (`lib/ai/model-claim.ts`). It's not a lock in a transaction, because a request has one database connection.
@@ -339,7 +339,7 @@ says that it isn't set up, and everything else works as before.
   takes all keys together over an account gets a 409 (`over_backend_limit`) from the router, and nobody can get past it. A lower
   limit of the account itself is always saved, with a warning. The same holds for a limit for every key or one key, for **Create key** and
   for resuming a key (`lib/ai/router-change.ts`)
-- **What uses which backend:** Claude Code (`claude_code`), the fellows' app keys (`claude`) and batches (`batch`). The platform's own key
+- **What uses which backend:** coding (`claude_code`), the fellows' app keys (`claude`) and batches (`batch`). The platform's own key
   is one key among the others, so staff pick which one it is, and `platform_key` keeps its id. Then it can have an
   account of its own. With nothing picked it goes with the fellows' app keys.
   It has to be a key that nobody has. Nobody can pause it, turn it off or link it to someone until staff pick another one
@@ -370,10 +370,9 @@ says that it isn't set up, and everything else works as before.
   spends or could spend, or anything from the audit log. A test holds the exact list of fields. Someone else's account is a
   404, the same as one that doesn't exist
 - **How much of it is used** comes from `lib/ai/account-usage.ts`, with `CLASSROOM_ROUTER_USAGE_TOKEN` and the router's usage database.
-  This month is a share of the monthly limit in steps of 10%. The first look of a day works it out for the days that are over, and
-  `backend_shares` keeps it, so it's the same all day. A month that's over is in tokens in and out, in whole millions, or two digits from 100 million on. Tokens in have what was read from the cache too. Both need at least five fellows
-  who used the account in that month. All of that happens on the server, and the page never gets the exact number. Without the
-  usage database it says that the numbers aren't available
+  It's the total of everyone on the account, also when that's one fellow. This month is in dollars and in tokens, until now. A month that's over is in tokens
+  in and out. Tokens in have what was read from the cache too. The platform asks the router for the total only, never by key or person. Without the
+  usage database it says that the numbers aren't available. Nothing reads `backend_shares` anymore
 - An owner can change one thing, their own limit (`PUT /api/partner/limit`). It's saved also when all keys together could use more, and
   then the page tells them to contact CTP. The backends page shows staff how far over it is
 - **A fellow whose key uses a partner's account** is told so on their own dashboard (`components/ctp/partner-notice.tsx`), with
@@ -392,8 +391,12 @@ that doesn't have it, those pages say that it isn't connected yet, and there's n
 - **The key never comes here.** `POST /api/partner/backends/key` gets a ticket from the router, for one use and a few minutes. The browser sends the key with
   that ticket to the router itself. The platform keeps nothing about it, and shows its last four characters from the router. The router only takes it from the
   platform's own address, so that has to be in its settings
-- **Endpoints:** Anthropic's format or OpenAI's. Anthropic, OpenAI and OpenRouter work right away. For any other address an Admin approves the host first,
+- **Endpoints:** Anthropic's format or OpenAI's. Anthropic, OpenAI and OpenRouter work right away. For any other address an Admin approves it first,
   because the fellows' prompts go there. Extra headers, values for the address and another header for the key are possible for those
+- **An approval is for one setup:** the address, with the extra headers and values that go along. The router lists their names and never their values, and gives each setup a
+  code. `approve` sends the host and that code, and a 409 means that it changed since. After another address, or an extra that's new, gone or different, the backend
+  waits again and answers nobody. Another key alone changes nothing, and a change to Anthropic, OpenAI or OpenRouter needs no approval. The form says so before the partner saves (`asksAgain` in `lib/ai/brought.ts`)
+- **A key** has at least 16 characters, and can't be in the address or in the name of an extra. While the router says `ready: false`, one of its own settings is missing, and there's no form
 - **The list of models** is what the endpoint itself says it has (`can_offer`). The router reads it when a key is put in, so putting in the same key again
   gets the newest. A list can be cut short, so a partner can also type a model's name. Up to 50 can be offered
 - **A fellow's key** (`lib/ai/brought-keys.ts`) is only for one of these backends, and only for models that are offered. A fellow can make one while they're on a team
@@ -407,12 +410,16 @@ that doesn't have it, those pages say that it isn't connected yet, and there's n
   While one is paused, there's no new one for that backend, also not for the other place
 - **Limits are in tokens a month,** because we don't know the partner's prices. The partner and CTP each have their own, for everyone together and for each
   key on each model. The lower one holds
-- **A partner sees** the names of the fellows and teams with a key and since when. How much was used is in whole millions, and only when at least five fellows used it
-  that month. Never what one fellow uses. Fellows read before they make a key that the partner may be able to read their prompts
+- **A partner sees** the names of the fellows and teams with a key and since when. They see the tokens that everyone used together,
+  this month (from the router's list of backends) and in the months before (from its usage database), and never by fellow. Fellows read before they make a key that the partner sees
+  that total, what it can show when only one or two people use it, and that the partner may be able to read their prompts
 - **Admins** (`router.accounts`) have `/admin/tokens/partners`: approve an address, turn a backend on or off, set CTP's limits, and take a model away. They can't put in
   a key. They can delete a backend only when it's off, its owner isn't an EPL partner anymore, or its deletion didn't finish.
   While one is off, its owner can't delete it or put in any key. After CTP set limits for one of theirs, a new one gets no models until an Admin set its limits too. Removing the partner's account deletes theirs
 - The audit log has every change as `partner_backend.…`, asked first and then what came of it. A ticket and a key are never in it
+- **When one stops working** its owner sees it on all their pages, Admins on `/admin/tokens` and `/admin/tokens/partners`, and the fellows beside their keys. Nobody gets an
+  email. It's about three things (`lib/ai/brought-trouble.ts`): the provider refuses the key, the limit for the month is reached, or CTP turned it off. The router only
+  notices a refused key when someone uses it, and doesn't say when the provider has no credit left
 - **Not there yet:** staff who bring a backend
 
 ### Setting the tokens of a request
@@ -448,7 +455,7 @@ To see what happens when the AI has trouble, put `CLASSROOM_ROUTER_MODEL=busy` i
 When you add something the platform asks the router for, teach it to the practice router too: `scripts/homework/stand-in-router.mjs`.
 
 It also takes partners' AI keys, with made-up lists of models. It asks no provider and only keeps the last four characters, but type a made-up key there. One with "wrong" in it is
-refused, so you can see that too.
+refused, so you can see that too. One with "expired" in it is taken, and refused the first time someone uses it.
 
 ### Switching between the practice router and another one
 

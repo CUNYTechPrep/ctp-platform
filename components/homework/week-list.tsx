@@ -1,4 +1,4 @@
-import { Braces, CircleHelp, Flag, GitBranch, ListChecks, Lock, Megaphone, PenLine } from "lucide-react";
+import { Braces, CircleHelp, Flag, GitBranch, Lightbulb, ListChecks, Lock, Megaphone, PenLine } from "lucide-react";
 
 import { AppLink } from "@/components/ctp/app-link";
 import { RouteList, RouteStop } from "@/components/ctp/route-list";
@@ -6,6 +6,7 @@ import { ProgressBadge } from "@/components/homework/progress-badge";
 import type { HomeworkWeek, Progress } from "@/lib/homework/fellow";
 import type { HomeworkKindName } from "@/lib/homework/problem-files";
 import { formatClassTime } from "@/lib/homework/weeks";
+import { datesInWords } from "@/lib/pitches/rules";
 
 /** What each kind of homework is called, with its icon. */
 export const KIND: Record<HomeworkKindName, { label: string; icon: typeof Braces }> = {
@@ -15,6 +16,7 @@ export const KIND: Record<HomeworkKindName, { label: string; icon: typeof Braces
   ENTRY: { label: "Self-advocacy", icon: Megaphone },
   REPO: { label: "Small task", icon: GitBranch },
   QUESTIONS: { label: "Questions", icon: CircleHelp },
+  PITCH: { label: "Project", icon: Lightbulb },
 };
 
 const SETTLED: Progress[] = ["turned-in", "turned-in-late", "excused"];
@@ -25,8 +27,18 @@ export function weekSummary({ due, items }: HomeworkWeek, showProgress: boolean)
   return showProgress && items.length > 0 ? `${when} ${items.filter(({ progress }) => SETTLED.includes(progress)).length} of ${items.length} turned in or excused.` : when;
 }
 
+/** Over the list of one week. A pitch and a vote are sent with their own button. */
+export function HowItSaves({ items }: Pick<HomeworkWeek, "items">) {
+  return (
+    <p className="mb-6 max-w-prose">
+      For the interview problems, part of the code is already there and you write the rest, in TypeScript or Python, whichever you like. Your work saves as you go
+      {items.some(({ kind }) => kind === "PITCH") ? ", apart from a project pitch or vote. Those you save yourself." : "."}
+    </p>
+  );
+}
+
 /** The things to do in one week, each a link to its page. A stop fills in once it's turned in or excused. */
-export function WeekItems({ week, showProgress = true, inSection = "" }: { week: HomeworkWeek; showProgress?: boolean; /** For staff, the section they picked. */ inSection?: string }) {
+export function WeekItems({ week, showProgress = true, inSection = "", now = new Date() }: { week: HomeworkWeek; now?: Date; showProgress?: boolean; /** For staff, the section they picked. */ inSection?: string }) {
   return (
     <RouteList>
       {week.items.map((item) => {
@@ -42,6 +54,7 @@ export function WeekItems({ week, showProgress = true, inSection = "" }: { week:
               <AppLink href={`/homework/week/${week.week}/${item.slug}${inSection}`} className="font-medium after:absolute after:inset-0 hover:underline hover:underline-offset-4">
                 {item.title}
               </AppLink>
+              {item.closes && <p className="text-sm text-muted-foreground">{datesInWords(item.closes, now)}</p>}
               {item.shared && (
                 <p className="flex items-center gap-1.5 text-sm">
                   <Flag className="size-3.5 text-primary" aria-hidden="true" /> Picked to share in class

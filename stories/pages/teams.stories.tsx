@@ -23,7 +23,7 @@ const owls: TeamRow = {
   may: ["generate", "summarize"],
 };
 const trains: TeamRow = { id: "trains", name: "Slow Trains", track: "DATA_SCIENCE", section: null, project: "", projectUrl: null, repoUrl: null, repoLabels: [], members: [], partners: [], before: [], keys: null };
-const page: TeamsPage = { cohort: { id: "c12", slug: "c12", name: "C12" }, term: "SPRING", running: "SPRING", teams: [owls, trains], sections: [{ id: "friday", name: "Friday 3:00 PM" }], mine: ["WEB_DEV"], people: { WEB_DEV: [person("ana", "Ana Lima"), person("ben", "Ben Cole"), person("maya", "Maya Okafor")] }, partners: [person("tomas", "Tomas Reyes"), person("ivy", "Ivy Chen")] };
+const page: TeamsPage = { cohort: { id: "c12", slug: "c12", name: "C12" }, term: "SPRING", running: "SPRING", teams: [owls, trains], sections: [{ id: "friday", name: "Friday 3:00 PM", track: "WEB_DEV" }, { id: "monday", name: "Monday 6:00 PM", track: "DATA_SCIENCE" }], mine: ["WEB_DEV"], people: { WEB_DEV: [person("ana", "Ana Lima"), person("ben", "Ben Cole"), person("maya", "Maya Okafor")] }, partners: [person("tomas", "Tomas Reyes"), person("ivy", "Ivy Chen")] };
 const actor: Who = { roles: ["STAFF"], staffRoles: ["WEB_DEV"], extraPermissions: [] };
 const sent = () => (post.spy.mock.calls as unknown as [string, RequestInit][]).map(([url, init]) => [url, JSON.parse(String(init.body)) as unknown]);
 
@@ -59,7 +59,7 @@ export const ChangeModels: Story = {
     post.spy.mockImplementation(async (url) => jsonResponse({ ok: true, people: [{ id: "owls", name: "Night Owls", now: "Text", skip: null }, { id: "trains", name: "Slow Trains", now: "Nothing", skip: String(url).includes("check") ? null : "Another key is being made right now." }] }));
     await userEvent.click(canvas.getByRole("button", { name: "Change models of Night Owls" }));
     const dialog = within(await within(document.body).findByRole("dialog"));
-    await expect(dialog.queryByRole("combobox", { name: "Claude Code" })).toBeNull();
+    await expect(dialog.queryByRole("combobox", { name: "Coding" })).toBeNull();
     await expect(dialog.getByRole("button", { name: "Save" })).toBeDisabled();
     await userEvent.selectOptions(dialog.getByRole("combobox", { name: "Speech" }), "Give");
     await userEvent.click(dialog.getByRole("checkbox", { name: "Slow Trains" }));

@@ -10,7 +10,7 @@ import { rolloutInWords } from "@/lib/experiments/flag-rollout";
 import { count } from "@/lib/platform/feature";
 import type { FlagAccess } from "@/lib/platform/flag-access";
 
-import { FlagControls } from "./flag-controls";
+import { FlagControls, FlagState, OnOrOff } from "./flag-controls";
 
 const WHEN = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 const DAY = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", month: "short", day: "numeric" });
@@ -28,58 +28,60 @@ function Flag({ flag, people, counts, allDays, mayChange }: { flag: FlagSeen; ma
   });
   const checks = uses.reduce((all, use) => all + use.count, 0);
   return (
-    <article aria-labelledby={`flag-${key}`} className="grid min-w-0 content-start gap-4 rounded-lg border border-border bg-card p-4 text-card-foreground">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <h2 id={`flag-${key}`} className="font-mono font-semibold wrap-anywhere">{key}</h2>
-            <Badge variant={rollout.enabled ? "default" : "outline"}>{rollout.enabled ? "On" : "Off"}</Badge>
-            {locked && <Badge variant="outline"><Lock aria-hidden="true" />Locked</Badge>}
-            {counts === "sample" && <SampleBadge />}
+    <FlagState enabled={rollout.enabled} updatedAt={updatedAt}>
+      <article aria-labelledby={`flag-${key}`} className="grid min-w-0 content-start gap-4 rounded-lg border border-border bg-card p-4 text-card-foreground">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 id={`flag-${key}`} className="font-mono font-semibold wrap-anywhere">{key}</h2>
+              <OnOrOff />
+              {locked && <Badge variant="outline"><Lock aria-hidden="true" />Locked</Badge>}
+              {counts === "sample" && <SampleBadge />}
+            </div>
+            <p className="text-muted-foreground">{description}</p>
+            {locked && !mayChange && <p className="mt-1 text-sm">Protected code uses this one, so only CTP&apos;s staff can change it.</p>}
+            {waits && <p className="mt-1 text-sm">It was on before it was locked, so it&apos;s off for everyone until {mayChange ? "you" : "staff"} {test ? "stop its test and " : ""}turn it on again.</p>}
           </div>
-          <p className="text-muted-foreground">{description}</p>
-          {locked && !mayChange && <p className="mt-1 text-sm">Protected code uses this one, so only CTP&apos;s staff can change it.</p>}
-          {waits && <p className="mt-1 text-sm">It was on before it was locked, so it&apos;s off for everyone until {mayChange ? "you" : "staff"} {test ? "stop its test and " : ""}turn it on again.</p>}
+          {mayChange && <FlagControls flag={{ key, rollout, updatedAt, test }} />}
         </div>
-        {mayChange && <FlagControls flag={{ key, rollout, updatedAt, test }} />}
-      </div>
-      <dl className="flex flex-wrap gap-x-8 gap-y-3">
-        {[
-          ["Who gets it", rollout.enabled ? rolloutInWords(rollout) : "Nobody"],
-          ...(test ? [["A/B test", `${splitInWords(test.versions)}, until ${DAY.format(test.endsAt)}`]] : version ? [["Version", version]] : []),
-          ["Reaches now", `${count(reaches)} of ${count(people)} people`],
-          ["Last changed", updatedAt ? WHEN.format(updatedAt) : "Not yet"],
-          ...(counts === "ok" || counts === "sample" ? [["Checked", `${count(checks)} times`]] : []),
-        ].map(([name, value]) => (
-          <div key={name}>
-            <dt className="text-sm text-muted-foreground">{name}</dt>
-            <dd className="font-medium">{value}</dd>
-          </div>
-        ))}
-      </dl>
-      {test && <p className="text-sm"><Link href="/platform/experiments" className="underline underline-offset-4">See what comes of the test</Link></p>}
-      {counts === "off" || counts === "unavailable" ? <p className="text-muted-foreground">{WHY_NOT[counts]}</p> : checks === 0 ? <p className="text-muted-foreground">Nothing checked it in these days.</p> : (
-        <section aria-labelledby={`checks-${key}`} className="grid min-w-0 gap-2">
+        <dl className="flex flex-wrap gap-x-8 gap-y-3">
+          {[
+            ["Who gets it", rollout.enabled ? rolloutInWords(rollout) : "Nobody"],
+            ...(test ? [["A/B test", `${splitInWords(test.versions)}, until ${DAY.format(test.endsAt)}`]] : version ? [["Version", version]] : []),
+            ["Reaches now", `${count(reaches)} of ${count(people)} people`],
+            ["Last changed", updatedAt ? WHEN.format(updatedAt) : "Not yet"],
+            ...(counts === "ok" || counts === "sample" ? [["Checked", `${count(checks)} times`]] : []),
+          ].map(([name, value]) => (
+            <div key={name}>
+              <dt className="text-sm text-muted-foreground">{name}</dt>
+              <dd className="font-medium">{value}</dd>
+            </div>
+          ))}
+        </dl>
+        {test && <p className="text-sm"><Link href="/platform/experiments" className="underline underline-offset-4">See what comes of the test</Link></p>}
+        {counts === "off" || counts === "unavailable" ? <p className="text-muted-foreground">{WHY_NOT[counts]}</p> : checks === 0 ? <p className="text-muted-foreground">Nothing checked it in these days.</p> : (
+          <section aria-labelledby={`checks-${key}`} className="grid min-w-0 gap-2">
+            <div>
+              <h3 id={`checks-${key}`} className="text-sm font-medium">Checks each day</h3>
+              <p className="text-sm text-muted-foreground">Each time the site checked this flag, and whether the feature was on for that person.</p>
+            </div>
+            <StackedDays parts={PARTS} days={days} markName="Rollout changed" />
+          </section>
+        )}
+        {moves.length > 0 && (
           <div>
-            <h3 id={`checks-${key}`} className="text-sm font-medium">Checks each day</h3>
-            <p className="text-sm text-muted-foreground">Each time the site checked this flag, and whether the feature was on for that person.</p>
+            <h3 className="text-sm font-medium">Changes</h3>
+            <ul className="mt-1 grid gap-1 text-sm">
+              {moves.slice(0, MOVES).map((move) => (
+                <li key={move.at.toISOString()}>
+                  <span className="text-muted-foreground">{WHEN.format(move.at)}:</span> {change(move)}
+                </li>
+              ))}
+            </ul>
           </div>
-          <StackedDays parts={PARTS} days={days} markName="Rollout changed" />
-        </section>
-      )}
-      {moves.length > 0 && (
-        <div>
-          <h3 className="text-sm font-medium">Changes</h3>
-          <ul className="mt-1 grid gap-1 text-sm">
-            {moves.slice(0, MOVES).map((move) => (
-              <li key={move.at.toISOString()}>
-                <span className="text-muted-foreground">{WHEN.format(move.at)}:</span> {change(move)}
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-    </article>
+        )}
+      </article>
+    </FlagState>
   );
 }
 

@@ -1,8 +1,8 @@
 // What the Badges page shows, as it's written in the address. A fellow's page keeps it, so "Next" goes on in the same list. Pure.
 
 /** `section` is a section's id. `missing` leaves only the fellows who miss a weekly entry, and `ready` the ones to look at for a level (ready.ts). Never both. `shown` leaves only the ready ones whose accepted evidence has the next level in all four parts (toward.ts). */
-export type BadgeFilters = { q: string; section: string; missing: boolean; ready: boolean; shown: boolean };
-export const NO_FILTERS: BadgeFilters = { q: "", section: "", missing: false, ready: false, shown: false };
+export type BadgeFilters = { q: string; section: string; missing: boolean; ready: boolean; shown: boolean; /** Only the ones worth a check-in (check-in.ts). It's only for whoever teaches them. */ check: boolean };
+export const NO_FILTERS: BadgeFilters = { q: "", section: "", missing: false, ready: false, shown: false, check: false };
 /** Staff have the page under Admin, and instructors under what they teach. */
 export type BadgesPath = "/admin/badges" | "/teaching/badges";
 
@@ -12,12 +12,13 @@ const first = (value: string | string[] | undefined) => (Array.isArray(value) ? 
 export function readFilters(params: SearchParams): BadgeFilters & { page: number } {
   const shown = first(params.ready) === "2";
   const ready = shown || first(params.ready) === "1";
+  const check = !ready && first(params.check) === "1";
   const page = Number.parseInt(first(params.page), 10);
-  return { q: first(params.q).trim().slice(0, 80), section: first(params.section).slice(0, 64), missing: !ready && first(params.missing) === "1", ready, shown, page: page >= 1 && page <= 10_000 ? page : 1 };
+  return { q: first(params.q).trim().slice(0, 80), section: first(params.section).slice(0, 64), missing: !ready && !check && first(params.missing) === "1", ready, shown, check, page: page >= 1 && page <= 10_000 ? page : 1 };
 }
 
-const search = ({ q, section, missing, ready, shown }: BadgeFilters, more: Record<string, string> = {}) => {
-  const params = new URLSearchParams({ ...(q && { q }), ...(section && { section }), ...(missing && { missing: "1" }), ...(ready && { ready: shown ? "2" : "1" }), ...more });
+const search = ({ q, section, missing, ready, shown, check }: BadgeFilters, more: Record<string, string> = {}) => {
+  const params = new URLSearchParams({ ...(q && { q }), ...(section && { section }), ...(missing && { missing: "1" }), ...(ready && { ready: shown ? "2" : "1" }), ...(check && { check: "1" }), ...more });
   return params.size > 0 ? `?${params}` : "";
 };
 export const badgesHref = (filters: BadgeFilters, page = 1, path: BadgesPath = "/admin/badges") => `${path}${search(filters, page > 1 ? { page: String(page) } : {})}`;

@@ -44,9 +44,9 @@ For a new semester, copy what you want to keep into a new repo and change `homew
 | `staff/solution.md` | How it can be solved and what to look for, in markdown. For any kind, and it may be left out | yes, to the same table |
 
 Settings in `problem.md`: `title`, `week`, `position`, `kind` (`CODE`, `WRITING`,
-`TICK`, `ENTRY`, `REPO` or `QUESTIONS`). The rest are optional: `hints` (`true` unless you write `false`),
+`TICK`, `ENTRY`, `REPO`, `QUESTIONS` or `PITCH`). The rest are optional: `hints` (`true` unless you write `false`),
 `interviewer` (`false` unless you write `true`), `diagrams` (`false`, `tables` for tables only, or `true` for every piece), `sheet`, the column heading in the backup sheet, `section`,
-when only one section has it, `track` and `packages`, for [data science](#data-science), and `interviewPrep` and `opensAfter`, for [small tasks](#small-tasks-in-two-parts). [Question sets](#question-sets) also have `quiz`.
+when only one section has it, `track` and `packages`, for [data science](#data-science), and `interviewPrep` and `opensAfter`, for [small tasks](#small-tasks-in-two-parts), and `startsFrom`, for [project pitches](#project-pitches-and-votes). [Question sets](#question-sets) also have `quiz`.
 
 A hint is 70 words at most, asks a question, has no code block and uses nothing
 from its `neverSay` list (`lib/homework/hint-rules.ts`). "hash map" on the list
@@ -142,7 +142,7 @@ A new way in goes in there too.
 ## Sections and dates
 
 A week's homework is due when that section's next class starts
-(`lib/homework/weeks.ts`). So the class dates are the only dates to set. They
+(`lib/homework/weeks.ts`). So the class dates are the only dates to set, apart from the two of [project pitches](#project-pitches-and-votes). They
 come, with the members, from a JSON file that stays on an instructor's computer:
 
 ```json
@@ -218,6 +218,8 @@ Why: [the record](adr/2026-12-29-a-class-counts-once-its-confirmed.md).
 | `/homework/review` | A section's grid: a row for each fellow, a column for each item |
 | `/homework/review/[id]` | One fellow's work, to read, and to flag for class |
 | `/homework/share` | The answers flagged to share in class |
+| `/teaching/projects` | A section's voting list, its pitches and the two dates |
+| `/teaching/projects/picks/[id]` | What everyone in a section picked, to put them on teams |
 | `/admin/homework` | When every item goes out in each section, and its drafts, for an instructor. Also the coming semester, when they teach in it |
 | `/admin/homework/[id]` | A version the way a fellow would see it, its hints, and **Publish now** |
 
@@ -227,7 +229,7 @@ A TA or an instructor sees the fellows' pages with a note that no work is saved.
 when the tab is hidden (`lib/homework/draft-saver.ts`). Until its scripts have loaded nothing
 could save, so the boxes don't take any typing yet and the page says so (`use-ready.ts`). If saving
 isn't working, the page asks before a link or the Back button takes them away from it
-(`ask-before-leaving.ts`). Safari and Firefox before 2026 can't ask on Back. Each save names the one
+(`ask-before-leaving.ts`). Signing out asks too, before it happens. Safari and Firefox before 2026 can't ask on Back. Each save names the one
 it builds on, so a tab that is behind gets a 409 and a message, and never writes
 over newer work. When the server refuses a save (a 422), the page shows the
 server's own reason. When an answer gets lost on bad wifi, the next try has the same
@@ -343,7 +345,7 @@ something to draw in it (`draw`, in `lib/homework/ask-interviewer.ts`). There's 
 - “There's a server that saves the photo” is drawn, “should there be a cache?” is answered, and a message can be both. When it can't tell, it answers and asks. “What should I draw?” gets a question back.
 - With a few diagrams, the page sends which one is open (`openDiagram`) and Haiku says which one the message is about (`diagram`). It names another one only when they do. When it can't tell, it asks and nothing is drawn. The server sends the number back, and the page opens that tab.
 - Haiku reads each diagram's type. For something the open diagram's type can't show, such as a server on one for tables, it draws nothing and points at the button that adds another.
-- A change belongs to the diagram it was made for, so **Use this** and **Undo** open that one. When they remove another diagram, the numbers kept with the chat move along. When they remove its own, the change stays in the chat and can't be used.
+- A change belongs to the diagram it was made for, so **Use this** and **Undo** open that one. When they remove another diagram, the numbers kept with the chat move along. When they remove its own, the change stays in the chat and can't be used until they put the diagram back with **Undo**.
 - The interviewer sees the drawing in their saved work, and the last changes they didn't put in (`notPutIn`), which come from the page.
 - A message counts once toward the messages. It counts toward the 30 drawings a day only when it's drawn. Each of the two asks takes one of the 150.
 - When the drawings are used up, the reply still comes, and the chat points at Palette. When the messages are used up, what they type goes only to be drawn (`only`, in
@@ -482,7 +484,11 @@ in `lib/team-badges/sets.ts` doesn't have this list.
 - **Accepting says which level it shows** (`evidence_feedback.level`). What was accepted before that has none. The page asks for it, and until then it doesn't
   count. The fellow never gets the level (`forTheFellow()`)
 - **What it adds up to** is in `lib/badges/toward.ts`: the next level needs all four parts, and earlier sprints count. After moving up, a sprint without an accepted
-  claim at their level makes the next move wait until there's one again. `?ready=2` lists who is ready and has all of that. Nothing here moves anyone
+  claim at their level makes the next move wait until there's one again. Parts without feedback are counted apart (`unreadParts()`), and the page and the note don't say that something is missing while there are any. `?ready=2` lists who is ready and has all of that. Nothing here moves anyone
+- **The note after a sprint** (`promotion_notes`, `lib/badges/promotion-notes.ts`) starts from the check marks, the levels and the notes, in `draftNote()`. It's for the last sprint whose demo has happened (`demosDone()`), which can be a week before that sprint is over for a level. No AI is
+  involved. The first version is only on the screen of whoever writes it. What they send is saved, and the fellow reads it on this page. The audit log has who sent it, without the words
+- **Worth a check-in** (`lib/badges/check-in.ts`) is for whoever teaches the fellow, on `/teaching/badges`. It's worked out when the page opens and saved nowhere. Staff
+  don't get it, and it's in nothing the fellow can open. A TA sees "No one helped, twice in a row" in the grid of their own section
 - **One kudos each sprint** (the sprints of the track in `lib/team-badges/sets.ts`): anyone they named in an entry that's turned in. Nobody approves it. A track without sprints
   there doesn't show it.
 - No score, no order by who's best and no summary by a model.
@@ -524,12 +530,12 @@ their answer.
 
 - Everything has to be turned in or excused in the end. Late work counts. What's
   past due with neither shows as **Past due**.
-- After a no, the fellow can ask again, take the request back or turn the work in late.
+- After a no, the fellow can ask again or turn the work in late.
 - An answer is for the reason it was given to. When the fellow asked again since, the
   answer isn't saved and the page shows the new reason.
 - Excused work is never late. When a fellow turns it in anyway, the excuse stays and
   only its reason goes away. Without a yes, turning the work in takes the request away.
-- Taking a request back takes its reason away too.
+- A request can be taken back while it waits, and its reason goes with it. An answered one can't, also not through the API.
 - A reason can be private. Only the fellow, their section's TA and the instructors
   read it. It never goes to Claude, a log, an export or an analytics view. An export
   can say Excused or Asked in the item's own column.
@@ -686,6 +692,58 @@ Once a fellow turns in a question set that isn't a quiz, the interviewer asks tw
 - The chat stays in the browser like the others, and nothing in it is shown to staff
 - Without AI there are two written questions that fit any function. With no code of their own there are none
 - They don't change what's turned in, so they stay open after the due date. A TA or an instructor who looks at the page doesn't see them
+
+## Project pitches and votes
+
+One item (`kind: PITCH`) where fellows pitch a project, vote for two, or do both. The rules and the boxes are in `lib/pitches/rules.ts`, the fellow's side in
+`lib/pitches/service.ts`, the voting list and the dates in `lib/pitches/list.ts`, and what everyone picked in `lib/pitches/picks.ts`.
+
+### The file
+
+```
+title: Pitch or vote for a project
+week: 1
+position: 7
+kind: PITCH
+startsFrom: your-idea
+```
+
+`startsFrom` is optional: the folder, without its number, of a `WRITING` item in the same track. What a fellow wrote there is in the box for the problem when they start a pitch.
+Once it's out, an import can't change it.
+There's no code, no hints and no interviewer. A track has one `PITCH` item a semester, because a section has one voting list.
+
+### How it works
+
+- **Two dates for each section** (`project_dates`), from an instructor on `/teaching/projects`. Pitches close at the first. The item is due at the second, everywhere
+  (`dueOf`). Without a row, both are the start of the next class. The server checks them with every save, by the time when it's that save's turn, and nothing can be saved late.
+  The homework list and the top of the page say both (`datesInWords()`).
+  In **Weeks** and for the next level, a vote counts as missing from the second date on, and not from the class
+- **Turned in** with a pitch or a vote. The submission has no text, so **Who turned in what** treats it like any other item. Withdrawing a pitch without having voted takes that back
+- **A pitch is the first choice of whoever wrote it.** What's `first` in their vote comes after it, so it's their backup, and it moves up by itself when they withdraw (`ranked()`)
+- **The voting list** (`project_choices`) is the instructor's, one for each section, and empty until they fill it or copy another section's.
+  A line with votes can be hidden or renamed, and not deleted
+- **Interview prep, no project** (`PREP`) is on every list, and it's the only choice in the code. It has no row: a vote says `firstPrep` or `secondPrep`, and the instructor's description is `prepAbout` on the section.
+  When it's someone's first choice, the server doesn't ask for teammates or kinds of work, and doesn't keep them. Next to class credit it's flagged for whoever makes the teams (`creditNeedsProject()`).
+  It changes nothing else: who gets the small tasks is still `interviewPrep` in the sections file
+- **What's on the list for a fellow** is worked out each time (`onTheList()`): interview prep, the lines that aren't hidden, and the pitches of the fellows who are in their section now. So a pitch goes along
+  when its writer changes sections, and it's off the list when they're dropped, closed or in no section
+- **A pick that's off the list** stays in the vote. The fellow reads that it's gone and picks another, staff see **Not on the list now**, and the homework still counts
+- **A withdrawn pitch** keeps its row without its words. A new one is a new row, so it never gets votes that were for another idea
+- **Two tabs:** each save names the one it builds on, like homework. An older tab gets a 409
+- **Teams:** nothing is assigned. **Add** on the page with the picks uses `setTeamMember()` ([teams.md](teams.md)), with its rules and its lines in the audit log
+- **The audit log** has `project.dates_set` and `project.list_changed`, without any text. Nobody reads there who pitched or voted
+
+### Who sees it
+
+| | The pitches | Who turned in | The votes, and how many |
+| --- | --- | --- | --- |
+| Fellow | of their section | | only their own |
+| TA | yes | yes | |
+| Instructor of the track | yes | yes | yes |
+| Staff of the track | yes, with the votes | | yes |
+
+The votes go by `managesTeams()`, so whoever may put people on a team of that track that semester reads them, and nobody else. `/teaching/projects/picks/[id]` is the only page that has them, with the number of votes also on the
+instructor's voting list. Why: [the record](adr/2026-12-29-votes-point-at-pitches-or-list.md).
 
 ## Who sees what
 

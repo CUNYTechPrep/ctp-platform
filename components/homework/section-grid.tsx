@@ -14,8 +14,8 @@ function byWeek(columns: GridColumn[]) {
   for (const column of columns) {
     if (weeks.at(-1)?.week !== column.week) weeks.push({ week: column.week, due: null, columns: [] });
     const week = weeks.at(-1)!;
-    // A quiz is over when it's closed, which isn't when the week is due.
-    if (!column.quiz) week.due ??= column.due;
+    // A quiz is over when it's closed, and project votes have a date of their own.
+    if (!column.quiz && !column.ownDate) week.due ??= column.due;
     week.columns.push(column);
   }
   return weeks;
@@ -53,6 +53,7 @@ export function SectionGrid({ grid }: { grid: Grid }) {
                 <AppLink href={`/homework/week/${column.week}/${encodeURIComponent(column.slug)}?section=${encodeURIComponent(grid.section.slug)}`} className="block w-fit text-primary underline underline-offset-4">
                   {column.title}
                 </AppLink>
+                {column.ownDate && column.due && <span className="block text-xs font-normal">Due {formatClassTime(column.due)}</span>}
                 {column.interviewPrep && <span className="block text-xs font-normal">Interview prep only</span>}
               </TableHead>
             ))}
@@ -64,6 +65,7 @@ export function SectionGrid({ grid }: { grid: Grid }) {
               <th scope="row" className="sticky left-0 z-10 bg-background px-2 py-3 text-left align-middle font-medium">
                 {row.name}
                 {row.left && <span className="block text-xs font-normal text-muted-foreground">Not in this section anymore</span>}
+                {row.noOneTwice && <span className="block text-xs font-normal text-muted-foreground">No one helped, twice in a row</span>}
                 {!row.signedIn && <span className="block text-xs font-normal text-muted-foreground">Hasn&apos;t signed in yet</span>}
               </th>
               {row.cells.map((cell, index) => (

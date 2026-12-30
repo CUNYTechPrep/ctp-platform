@@ -39,6 +39,7 @@ export const AUDIT_KINDS = {
   homework: { label: "Homework", starts: ["homework."] },
   answers: { label: "Excuses and answers to share", starts: ["excuse.", "share_flag."] },
   attendance: { label: "Attendance", starts: ["attendance."] },
+  project: { label: "Project pitches", starts: ["project."] },
   sections: { label: "Sections", starts: ["section."] },
   keys: { label: "Router keys", starts: ["router_key.", "code_key."] },
   limits: { label: "Router limits", starts: ["router_limits."] },
@@ -92,7 +93,7 @@ const detail = (label: string, value: string | null | undefined): AuditDetail[] 
 const roleWord = (role: string) => (isRole(role) ? ROLE_LABELS[role] : null);
 const SECTION_ROLES: Record<string, string> = { FELLOW: "Fellow", TA: "TA", INSTRUCTOR: "Instructor" };
 const EXCUSES: Record<string, string> = { ASKED: "Asked", APPROVED: "Excused", DECLINED: "Not excused" };
-const KEY_KINDS: Record<string, string> = { CODE: "Claude Code", MODELS: "Models" };
+const KEY_KINDS: Record<string, string> = { CODE: "Coding", MODELS: "Models" };
 const SOURCES: Record<string, string> = { csv: "A CSV file", invitation: "Their invitation", bootstrap: "The list of first staff in the settings", cohort: "The end of a cohort" };
 const METHODS: Record<string, string> = { github: "GitHub", "magic-link": "A link in an email" };
 const wordFrom = (words: Record<string, string>, value: string | null) => (value !== null && Object.hasOwn(words, value) ? words[value]! : null);
@@ -257,6 +258,8 @@ const flagState = (value: unknown): string | null => {
   const fields = fieldsOf(value);
   return typeof fields.enabled === "boolean" ? rolloutInWords({ enabled: fields.enabled, percent: numberIn(fields, "percent") ?? 0, roles: textsIn(fields, "roles").filter(isRole) }) : null;
 };
+const LIST_CHANGES = { added: "Added a choice", edited: "Changed a choice", hidden: "Hid a choice", shown: "Showed a choice again", deleted: "Deleted a choice", copied: "Copied another section's list" };
+const classTime = (when: string | null) => (when && !Number.isNaN(Date.parse(when)) ? formatClassTime(new Date(when)) : null);
 const did = (words: string): Words["say"] => ({ target }) => [` ${words} `, target];
 
 const semester = ({ fields }: About) => detail("Semester", wordFrom(TERM_LABELS, textIn(fields, "term")));
@@ -275,6 +278,8 @@ const WORDS: Record<string, Words> = {
   "user.staff_access_changed": { say: did("changed the staff roles of"), details: ({ fields }) => beforeAfter(access(fields, "from"), access(fields, "to")), nobody: "The script that restores an Admin" },
   "user.teaching_changed": { say: ({ row, target }) => (row.actorId === row.targetId && row.actorId ? [" got what they teach by signing in"] : [" changed what ", target, " teaches"]), details: ({ fields }) => beforeAfter(teaches(fields, "from"), teaches(fields, "to")) },
   "user.placed": { say: ({ target }) => [" gave ", target, " a place"], details: (about) => [...places(about), ...detail("As", roles(about.fields, "role"))] },
+  "user.authenticator_connected": { say: () => [" connected an authenticator app"] },
+  "user.authenticator_reset": { say: did("reset the authenticator app of") },
   "user.closed": {
     say: did("removed the account of"),
     details: ({ fields, names }) => [
@@ -305,6 +310,9 @@ const WORDS: Record<string, Words> = {
   "badge.taken_away": { say: (about) => (isLevel(about) ? [" moved ", about.target, " down a level"] : [` took ${badge(about) ? `the ${badge(about)} badge` : "a badge"} from `, about.target]), details: levels },
   "evidence.accepted": { say: ({ target }) => [" accepted evidence of ", target], details: evidence },
   "evidence.taken_back": { say: ({ target }) => [" took back that evidence of ", target, " was accepted"], details: evidence },
+  "evidence.summary_sent": { say: ({ target }) => [" sent ", target, " a note about a sprint"], details: teamRole },
+  "evidence.summary_changed": { say: ({ target }) => [" changed the note about a sprint for ", target], details: teamRole },
+  "evidence.summary_taken_back": { say: ({ target }) => [" took back the note about a sprint for ", target], details: teamRole },
   "evidence.note_changed": { say: ({ target }) => [" changed the feedback for ", target], details: evidence },
   "flag.added": { say: did("added the feature flag") },
   "flag.rolled_out": { say: did("changed who gets the feature flag"), details: ({ fields }) => beforeAfter(flagState(fields.from), flagState(fields.to)) },
@@ -322,6 +330,8 @@ const WORDS: Record<string, Words> = {
   "attendance.opened_again": { say: did("opened the attendance again of"), details: weekOf },
   "attendance.excused": { say: ({ target, fields }) => [" excused ", target, fields.about === "camera" ? " from having the camera on" : " from a class"], details: missed },
   "attendance.unexcused": { say: ({ target, fields }) => [" didn't excuse ", target, fields.about === "camera" ? " from having the camera on" : " from a class"], details: missed },
+  "project.list_changed": { say: did("changed the voting list of"), details: ({ fields }) => [...detail("What", wordFrom(LIST_CHANGES, textIn(fields, "what"))), ...detail("Copied", numberIn(fields, "count")?.toString())] },
+  "project.dates_set": { say: ({ target }) => [" set until when to pitch and vote in ", target], details: ({ fields }) => [...detail("Pitches close", classTime(textIn(fields, "pitches"))), ...detail("Votes close", classTime(textIn(fields, "votes")))] },
   "share_flag.added": { say: ({ target }) => [" flagged an answer of ", target, " to share in class"], details: homework },
   "share_flag.note_changed": { say: ({ target }) => [" changed the note for ", target, " on an answer to share"], details: homework },
   "share_flag.removed": { say: ({ target }) => [" took the flag off an answer of ", target], details: homework },
@@ -407,7 +417,7 @@ const WORDS: Record<string, Words> = {
   "router_voices.change_refused": { say: () => [" couldn't change the voices of apps, because the router refused"], details: voices },
   "router_limits.change_refused": { say: () => [` couldn't change ${LIMITS}, because the router refused`], details: limits },
 };
-// What a key for Claude Code was called before there were other kinds.
+// What a key for coding was called before there were other kinds.
 WORDS["code_key.given"] = WORDS["router_key.given"]!;
 WORDS["code_key.taken_off"] = WORDS["router_key.taken_off"]!;
 

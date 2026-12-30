@@ -60,7 +60,7 @@ export const Staff: Story = {
     await expect(left.getByText(/It needs an owner/)).toBeVisible();
     await expect(left.queryByRole("button", { name: /^(Edit|Add key)/ })).toBeNull();
     await expect(card(canvasElement, "Workers AI").queryByRole("button", { name: /^Change owner/ })).toBeNull();
-    await expect(card(canvasElement, "Main Anthropic account").getByText("It's the usual backend for Claude Code and fellows' app keys. 1 working key has no backend of its own, so it goes by the usual ones.")).toBeVisible();
+    await expect(card(canvasElement, "Main Anthropic account").getByText("It's the usual backend for coding and fellows' app keys. 1 working key has no backend of its own, so it goes by the usual ones.")).toBeVisible();
     await expect(card(canvasElement, "Anthropic account gone").getByText("Its secret isn't set, so nothing can use it")).toBeVisible();
     await expect(card(canvasElement, "ElevenLabs").getByText("50,000 credits")).toBeVisible();
   },
@@ -146,13 +146,13 @@ export const Uses: Story = {
     try {
       await userEvent.click(within(canvasElement).getByRole("button", { name: "Change" }));
       await screen.findByRole("dialog");
-      await userEvent.click(screen.getByRole("combobox", { name: "Claude Code" }));
+      await userEvent.click(screen.getByRole("combobox", { name: "Coding" }));
       // A partner's account isn't for everyone, and one without its secret can't be used.
       await expect((await screen.findAllByRole("option")).map(({ textContent }) => textContent)).toEqual(["Main Anthropic account", "Example second account"]);
       await userEvent.click(screen.getByRole("option", { name: "Example second account" }));
       await pick("The platform's own key", "Example second account");
       await userEvent.click(await screen.findByRole("button", { name: "Continue" }));
-      await expect(await screen.findByRole("list", { name: "What changes" })).toHaveTextContent("Claude Code: Example second accountThe platform's own key is models-4, on Example second account");
+      await expect(await screen.findByRole("list", { name: "What changes" })).toHaveTextContent("Coding: Example second accountThe platform's own key is models-4, on Example second account");
       await expect(screen.getByText("All keys together fit in every backend that has a limit.")).toBeVisible();
       await userEvent.click(screen.getByRole("button", { name: "Save" }));
       await waitFor(() => expect(bodies(send)[1]).toEqual(["/api/admin/router-backends", { uses: { claude_code: "anthropic:second" }, platform: { routerId: "4", backend: "anthropic:second" } }]));

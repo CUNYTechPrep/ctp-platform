@@ -147,6 +147,9 @@ model User {
   excusesAnswered         ExcuseRequest[]          @relation("answersExcuses")
   attendance              AttendanceMark[]
   attendanceExceptions    AttendanceException[]
+  projectPitches          ProjectPitch[]
+  projectVotes            ProjectVote[]
+  promotionNotes          PromotionNote[]
   classesConfirmed        ClassSession[]
   shareFlags              ShareFlag[]
   chatMessages            ChatMessage[]
@@ -157,8 +160,11 @@ model User {
   teams                   TeamMember[]
   ownsBackends            BackendOwner[]
   teamRoles               TeamRole[]
+  standups                StandupNote[]            @relation("StandupAbout")
+  standupsWritten         StandupNote[]            @relation("StandupWriter")
   partnerCohorts          PartnerCohort[]
   backendKeys             BackendKey[]
+  authenticator           Authenticator?
 
   @@map("users")
 }
@@ -199,6 +205,8 @@ model Session {
   token     String   @unique
   userId    String
   expiresAt DateTime
+  /// Signed in with an email link, and the code from their app is still to come. It opens nothing until then (lib/auth/session.ts).
+  needsCode Boolean  @default(true)
   ipAddress String?
   userAgent String?
   createdAt DateTime @default(now())
@@ -232,6 +240,42 @@ model Account {
   @@unique([providerId, accountId])
   @@index([userId])
   @@map("accounts")
+}
+
+/// The app that shows someone's codes for signing in by email (lib/auth/authenticator.ts).
+/// @protected
+model Authenticator {
+  userId      String    @id
+  /// Encrypted with a key made from BETTER_AUTH_SECRET.
+  secret      String
+  /// The session that was shown the secret. Until it's confirmed, no other session can use it.
+  shownTo     String
+  /// Null until the first code was right.
+  confirmedAt DateTime?
+  /// The 30 seconds of the last code that was used, so none works twice.
+  lastStep    Int       @default(0)
+  /// Wrong codes since the last right one.
+  misses      Int       @default(0)
+  waitUntil   DateTime?
+  createdAt   DateTime  @default(now())
+
+  user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  backupCodes BackupCode[]
+
+  @@map("authenticators")
+}
+
+/// A code for when the app isn't there. Each works once, and only its hash is kept.
+/// @protected
+model BackupCode {
+  userId String
+  hash   String
+  usedAt DateTime?
+
+  authenticator Authenticator @relation(fields: [userId], references: [userId], onDelete: Cascade)
+
+  @@id([userId, hash])
+  @@map("backup_codes")
 }
 
 /// @protected
@@ -452,12 +496,12 @@ model PlatformKey {
   @@map("platform_key")
 }
 
-/// How much of an account's monthly limit was used, as its owner sees it. One row a day, written once.
+/// From when an owner saw rounded steps, and nothing reads it. A later migration removes it (docs/migrations.md).
 /// @protected
 model BackendShare {
   backend String
   day     DateTime @db.Date
-  /// 0, 10, 20 and so on, up to 100. Null when too few fellows used it.
+  /// 0, 10, 20 and so on, up to 100. Null when there was nothing to show.
   percent Int?
 
   @@id([backend, day])
@@ -522,11 +566,12 @@ model Semester {
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
 
-  cohort        Cohort          @relation(fields: [cohortId], references: [id], onDelete: Cascade)
-  tracks        SemesterTrack[]
-  sections      Section[]
-  homeworkItems HomeworkItem[]
-  teams         Team[]
+  cohort         Cohort          @relation(fields: [cohortId], references: [id], onDelete: Cascade)
+  tracks         SemesterTrack[]
+  sections       Section[]
+  homeworkItems  HomeworkItem[]
+  promotionNotes PromotionNote[]
+  teams          Team[]
 
   @@unique([cohortId, term])
   /// So a section, a team or homework can't have the semester of another cohort.
@@ -582,6 +627,7 @@ model Team {
   backendKeys BackendKey[]
   badges      TeamBadge[]
   roles       TeamRole[]
+  standups    StandupNote[]
 
   @@unique([semesterId, name])
   @@unique([id, cohortId])
@@ -644,6 +690,30 @@ model TeamRole {
   @@map("team_roles")
 }
 
+/// What someone said at their team's standup in class: what they did, what's next and what's in the way. Someone on the team writes it.
+/// With `own` it's the fellow's own version, and both stay.
+/// @protected
+model StandupNote {
+  teamId      String
+  userId      String
+  week        Int
+  own         Boolean
+  did         String   @default("")
+  next        String   @default("")
+  inTheWay    String   @default("")
+  writtenById String?
+  writtenAt   DateTime
+
+  team      Team  @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  user      User  @relation("StandupAbout", fields: [userId], references: [id], onDelete: Cascade)
+  writtenBy User? @relation("StandupWriter", fields: [writtenById], references: [id], onDelete: SetNull)
+
+  @@id([teamId, userId, week, own])
+  @@index([userId])
+  @@index([writtenById])
+  @@map("standup_notes")
+}
+
 /// A team's repo that has CTP's GitHub app (docs/github-app.md), as GitHub's events tell it. It goes, with everything below, when
 /// the app or the team's link to it does.
 /// @protected
@@ -703,6 +773,8 @@ model GitHubIssue {
   authorId    String?
   /// The number of the pull request that this one takes back.
   reverts     Int?
+  /// Whether a pull request says that it closes an issue. Null for an issue, and for one from before we looked.
+  closes      Boolean?
   /// By GitHub's clock, because events can come in another order.
   changedAt   DateTime
 
@@ -1082,6 +1154,8 @@ enum HomeworkKind {
   REPO
   /// A set of questions, each answered by picking or with code (lib/homework/questions.ts).
   QUESTIONS
+  /// Pitching a project, voting for two, or both (lib/pitches). It has two dates of its own in each section.
+  PITCH
 }
 
 enum DiagramPieces {
@@ -1134,6 +1208,8 @@ model Section {
   track      Track    @default(WEB_DEV)
   name       String
   slug       String
+  /// What the section's voting list says about interview prep. Null for the usual words (lib/pitches/rules.ts).
+  prepAbout  String?
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
 
@@ -1147,6 +1223,8 @@ model Section {
   publications  HomeworkPublication[]
   quizClosings  QuizClosing[]
   exceptions    AttendanceException[]
+  projectDates  ProjectDates[]
+  projects      ProjectChoice[]
 
   @@unique([semesterId, slug])
   @@index([cohortId])
@@ -1238,30 +1316,38 @@ model HomeworkItem {
   /// Part 2 of something. A fellow gets it once their own work on this other item is
   /// turned in (openTo in lib/homework/fellow.ts), and nothing of it before.
   opensAfterId  String?
+  /// For PITCH items: a new pitch starts with what the fellow wrote on this one.
+  startsFromId  String?
   createdAt     DateTime      @default(now())
   updatedAt     DateTime      @updatedAt
 
   /// Never SetNull: taking Part 1 away would open Part 2 to everyone.
-  opensAfter  HomeworkItem?     @relation("opensAfter", fields: [opensAfterId], references: [id], onDelete: NoAction)
-  opens       HomeworkItem[]    @relation("opensAfter")
-  cohort      Cohort            @relation(fields: [cohortId], references: [id], onDelete: Cascade)
-  semester    Semester          @relation(fields: [semesterId, cohortId], references: [id, cohortId], onDelete: Cascade)
-  section     Section?          @relation(fields: [sectionId], references: [id], onDelete: Cascade)
-  versions    HomeworkVersion[]
-  submissions Submission[]
-  excuses     ExcuseRequest[]
-  logReads    LogRead[]
-  drawingAsks DrawingAsk[]
-  voiceUses   VoiceUse[]
-  chat        ChatMessage[]
-  dates       HomeworkDate[]
-  closings    QuizClosing[]
+  opensAfter   HomeworkItem?     @relation("opensAfter", fields: [opensAfterId], references: [id], onDelete: NoAction)
+  opens        HomeworkItem[]    @relation("opensAfter")
+  startsFrom   HomeworkItem?     @relation("startsFrom", fields: [startsFromId], references: [id], onDelete: SetNull)
+  starts       HomeworkItem[]    @relation("startsFrom")
+  cohort       Cohort            @relation(fields: [cohortId], references: [id], onDelete: Cascade)
+  semester     Semester          @relation(fields: [semesterId, cohortId], references: [id, cohortId], onDelete: Cascade)
+  section      Section?          @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+  versions     HomeworkVersion[]
+  submissions  Submission[]
+  excuses      ExcuseRequest[]
+  logReads     LogRead[]
+  drawingAsks  DrawingAsk[]
+  voiceUses    VoiceUse[]
+  chat         ChatMessage[]
+  dates        HomeworkDate[]
+  closings     QuizClosing[]
+  projectDates ProjectDates[]
+  pitches      ProjectPitch[]
+  votes        ProjectVote[]
 
   @@unique([semesterId, slug])
   @@index([semesterId, week])
   @@index([cohortId])
   @@index([sectionId])
   @@index([opensAfterId])
+  @@index([startsFromId])
   @@map("homework_items")
 }
 
@@ -1781,6 +1867,149 @@ model AttendanceException {
   @@id([sectionId, userId, kind])
   @@index([userId])
   @@map("attendance_exceptions")
+}
+
+/// Until when a section can pitch, and until when it can vote. Without a row, both are until its next class.
+/// @protected write
+model ProjectDates {
+  itemId       String
+  sectionId    String
+  pitchesDueAt DateTime
+  /// The item is due then too, in "who turned in what" and everywhere else (dueOf in lib/homework/weeks.ts).
+  votesDueAt   DateTime
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  item    HomeworkItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  section Section      @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+
+  @@id([itemId, sectionId])
+  @@index([sectionId])
+  @@map("project_dates")
+}
+
+/// One line of a section's voting list, from an instructor. Pitches aren't in here: they join the list by themselves.
+/// @protected write
+model ProjectChoice {
+  id        String    @id @default(cuid())
+  sectionId String
+  title     String
+  about     String    @default("")
+  position  Int
+  /// Off the list since. Votes for it stay.
+  hiddenAt  DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  section     Section       @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+  firstVotes  ProjectVote[] @relation("firstChoice")
+  secondVotes ProjectVote[] @relation("secondChoice")
+
+  @@index([sectionId])
+  @@map("project_choices")
+}
+
+/// A fellow's own idea for a project (lib/pitches). The fellows of the section they're in now read it with their name.
+/// @protected
+model ProjectPitch {
+  id         String   @id @default(cuid())
+  itemId     String
+  userId     String
+  /// True, or null once they withdrew it. So someone has one pitch at a time, and a new one never gets the votes of the last.
+  live       Boolean? @default(true)
+  title      String
+  problem    String
+  /// Who it's for.
+  audience   String
+  /// Three things that people can do with it.
+  canDo      String[]
+  /// They want to build it alone.
+  solo       Boolean  @default(false)
+  lookingFor String   @default("")
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  item        HomeworkItem  @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  user        User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  firstVotes  ProjectVote[] @relation("firstPitch")
+  secondVotes ProjectVote[] @relation("secondPitch")
+
+  @@unique([itemId, userId, live])
+  @@index([userId])
+  @@map("project_pitches")
+}
+
+enum ProjectWork {
+  FRONT_END
+  BACK_END
+  AI
+}
+
+enum ClassCredit {
+  YES
+  NO
+  NOT_SURE
+}
+
+/// What a fellow wants to work on. Only they, the instructors and the staff of the track read it (lib/pitches), and it never
+/// goes to a log, an export or an analytics view. Someone with a pitch has that as their first choice, so what's
+/// `first` here comes after it.
+/// @protected
+model ProjectVote {
+  itemId         String
+  userId         String
+  /// A pitch or a line of the list, never both. The database checks it.
+  firstPitchId   String?
+  firstChoiceId  String?
+  secondPitchId  String?
+  secondChoiceId String?
+  /// Interview prep, no project. Every section's list has that, so it's no line of one.
+  firstPrep      Boolean       @default(false)
+  secondPrep     Boolean       @default(false)
+  /// Why the first one.
+  reason         String        @default("")
+  /// Who they'd like on their team. Empty, like `work`, when interview prep is their first choice.
+  teammates      String        @default("")
+  work           ProjectWork[]
+  /// Whether they need the project for a class.
+  credit         ClassCredit
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  item         HomeworkItem   @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  user         User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  firstPitch   ProjectPitch?  @relation("firstPitch", fields: [firstPitchId], references: [id], onDelete: SetNull)
+  secondPitch  ProjectPitch?  @relation("secondPitch", fields: [secondPitchId], references: [id], onDelete: SetNull)
+  /// NoAction, so a line that someone voted for can be hidden and not deleted.
+  firstChoice  ProjectChoice? @relation("firstChoice", fields: [firstChoiceId], references: [id], onDelete: NoAction)
+  secondChoice ProjectChoice? @relation("secondChoice", fields: [secondChoiceId], references: [id], onDelete: NoAction)
+
+  @@id([itemId, userId])
+  @@index([userId])
+  @@index([firstPitchId])
+  @@index([firstChoiceId])
+  @@index([secondPitchId])
+  @@index([secondChoiceId])
+  @@map("project_votes")
+}
+
+/// What whoever decides about a fellow's level wrote to them after a sprint: what moved, and what's needed next. Only what was sent is here.
+/// Who sent it is in the audit log.
+/// @protected
+model PromotionNote {
+  userId     String
+  semesterId String
+  sprint     Int
+  track      Track
+  text       String
+  sentAt     DateTime
+
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  semester Semester @relation(fields: [semesterId], references: [id], onDelete: Cascade)
+
+  @@id([userId, semesterId, sprint])
+  @@index([semesterId])
+  @@map("promotion_notes")
 }
 
 /// A fellow asked to be excused from one piece of homework. The reason can be

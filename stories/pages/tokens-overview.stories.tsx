@@ -37,7 +37,7 @@ export const Everything: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     // The fullest first, and nothing about a key that's paused.
-    await expect(within(canvas.getByRole("list", { name: "Keys close to a limit" })).getAllByRole("listitem").map(({ textContent }) => textContent)).toEqual(["Maya OkaforKey models-3 Used upMaking images: $3.00 of $3.00 a month", "Maya OkaforKey code-1 Close to running outClaude Code: $8.40 of $10.00 a month"]);
+    await expect(within(canvas.getByRole("list", { name: "Keys close to a limit" })).getAllByRole("listitem").map(({ textContent }) => textContent)).toEqual(["Maya OkaforKey models-3 Used upMaking images: $3.00 of $3.00 a month", "Maya OkaforKey code-1 Close to running outCoding: $8.40 of $10.00 a month"]);
     await expect(canvas.getByText("50%")).toBeVisible();
     await expect(canvas.getAllByText("Other models")[0]).toBeVisible();
     await expect(canvas.getByRole("link", { name: "See every key" })).toHaveAttribute("href", "/admin/tokens/keys");

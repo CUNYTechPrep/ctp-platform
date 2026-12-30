@@ -14,7 +14,7 @@ export function ConfirmView({ link }: { link: SignInLink }) {
   const pressedAt = useRef<number | null>(null);
   return (
     <div className="flex flex-col gap-8">
-      <PageHeader title="Finish signing in" description="Your link is ready. It works once, so use it in the browser where you want to be signed in." />
+      <PageHeader title="Continue signing in" description="Your link is ready. It works once, so use it in the browser where you want to be signed in. Next you type a code from your authenticator app, or connect one the first time." />
       <form
         method="post"
         action={SIGN_IN_LINK_ACTION}
@@ -29,7 +29,7 @@ export function ConfirmView({ link }: { link: SignInLink }) {
         ))}
         {/* Not "Sign in", which is what the button at the top of the page says. That one asks for a new link. */}
         <Button type="submit" size="lg">
-          Finish signing in
+          Continue
         </Button>
       </form>
     </div>

@@ -27,14 +27,14 @@ function KeyRow({ item, team }: { item: OwnKey; team: string | null }) {
       <div className="grid min-w-0 gap-1">
         <p className="flex flex-wrap items-center gap-2 font-medium break-words">
           {name}
-          <span className={badgeVariants({ variant: "outline" })}>{environment ? ENVIRONMENT_LABELS[environment] : kind === "CODE" ? "Claude Code" : "Models"}</span>
+          <span className={badgeVariants({ variant: "outline" })}>{environment ? ENVIRONMENT_LABELS[environment] : kind === "CODE" ? "Coding" : "Models"}</span>
           {stopped && <span className="font-normal text-muted-foreground">{stopped}</span>}
         </p>
         {models && works(item) && <p className="text-sm">{models.length > 0 ? `Works for ${modelsInWords(models)}.` : `It doesn't work for anything anymore. ${canTurnOff ? "You can turn it off." : "Ask staff if you need it."}`}</p>}
         <p className="text-sm text-muted-foreground">{useInWords(item)}{!stopped && lastDay && lastDay !== "No last day" && ` It works until ${lastDay}.`}</p>
         {owner && works(item) && (
           <p className="max-w-prose text-sm">
-            {OWNER_IN_WORDS[owner]} owns the model backend it uses. This platform doesn&apos;t show them what you write, {MAY_READ}{" "}
+            {OWNER_IN_WORDS[owner]} owns the model backend it uses. {owner === "PARTNER" && "They see how much everyone on it uses together. "}This platform doesn&apos;t show them what you write, {MAY_READ}{" "}
             <Link href="/docs/token-use#when-someone-else-owns-the-backend" className="text-link underline underline-offset-4">What they can see<span className="sr-only"> of {name}</span></Link>
           </p>
         )}
@@ -110,11 +110,12 @@ function PartnerKeys({ keys, backends }: { keys: OwnKey[]; backends: FellowBacke
       </div>
       {backends.length > 0 && (
         <ul aria-label="Partners' backends" className="divide-y divide-border rounded-lg border border-border">
-          {backends.map(({ short, name, partner, teams, models, whyNot }) => (
+          {backends.map(({ short, name, partner, teams, models, trouble, whyNot }) => (
             <li key={short} className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2 p-4">
               <div className="grid min-w-0 gap-1">
                 <p className="font-medium break-words">{name}</p>
                 <p className="text-sm text-muted-foreground">From {partner}, for {new Intl.ListFormat("en").format(teams.map(({ name }) => name))}. {models.length} {models.length === 1 ? "model" : "models"} to pick from.</p>
+                {trouble && <p className="max-w-prose text-sm font-medium">{trouble}</p>}
                 {whyNot && <p className="text-sm">{whyNot}</p>}
               </div>
               <div className="flex flex-wrap gap-2">
@@ -140,7 +141,7 @@ function PartnerKeys({ keys, backends }: { keys: OwnKey[]; backends: FellowBacke
 export function OwnKeysView({ own, teams, partners = [], backends = [] }: { own: OwnKeys; teams: OwnKeys[]; /** Their keys for the backends of partners. */ partners?: OwnKey[]; /** The ones they can make a key for. */ backends?: FellowBackend[] }) {
   return (
     <div className="grid min-w-0 gap-10">
-      <Keys id="own-keys" title="Your keys" of={own} about={`For Claude Code and the other models, on your own computer. Make one for each place you use it, like your laptop. ${limitsInWords(own)}`} />
+      <Keys id="own-keys" title="Your keys" of={own} about={`For coding with an agent and for the other models, on your own computer. Make one for each place you use it, like your laptop. ${limitsInWords(own)}`} />
       {(partners.length > 0 || backends.length > 0) && <PartnerKeys keys={partners} backends={backends} />}
       {teams.map((keys) => keys.team && (
         <Keys key={keys.team.id} id={`team-${keys.team.id}`} title={`Keys of ${keys.team.name}`} of={keys} about={`${keys.team.cohort}. For your project's site, never for your own computer. Everyone on the team sees this list, and can make a key or turn one off.`} />

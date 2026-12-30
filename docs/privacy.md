@@ -43,11 +43,21 @@ up to 30 days.
 ## Who sees a fellow's work
 
 - **Homework,** drafts included, is for the fellow and the TAs and instructors of their track. The staff of the track also read the weekly
-  entries that were turned in, with the chat turns the fellow picked for them. Another fellow never sees any of it, also not as a developer, apart from the kudos and whether they're done, below ([homework.md](homework.md#who-sees-what))
+  entries that were turned in, with the chat turns the fellow picked for them. Another fellow never sees any of it, also not as a developer, apart from a project pitch, the kudos and whether they're done, below ([homework.md](homework.md#who-sees-what))
+- **A project pitch** is for the fellows of the section its writer is in now, with the writer's name, and for the TAs and instructors of the track and the staff of the track who
+  put teams together. The page says so above the boxes. When a pitch is withdrawn we delete its words, and when its writer is dropped or changes sections, that section doesn't see it anymore
+  ([homework.md](homework.md#project-pitches-and-votes), [pitching and voting](../content/docs/project-pitches.mdx))
+- **What someone voted for,** why, who they'd like on their team, what they want to work on and whether they need the project for a class are for them, the instructors
+  of their track, and the staff of the track. TAs see that something was turned in, and not what. No other fellow, no partner and nobody else sees a vote or a count of them. None of it
+  goes to an AI model, a log, the audit log, an export or an analytics view ([homework.md](homework.md#project-pitches-and-votes), [pitching and voting](../content/docs/project-pitches.mdx))
 - **Whether they're done with this week's homework** is for the people on their team too: Complete or Not yet, and not that it was late or excused
   ([teams.md](teams.md#team-badges), [your team](../content/docs/your-team.mdx))
+- **Notes of the standup in class** are for the people on their team, and for the TAs, instructors and staff of their track: what they did, what's next and what's in the way.
+  They're on the fellow's advancement page too, and the fellow can write their own version. We keep both. Once an account is removed, its notes are gone, and nobody's name is under the ones it wrote for a teammate ([teams.md](teams.md#team-badges),
+  [your team](../content/docs/your-team.mdx#standup-notes))
+- **What they did on GitHub in a week** is next to their own entry, and only they see that list. It has the pull requests they opened and reviewed in their team's repo
 - **What's theirs on GitHub** is for the people on their team, and for the TAs, instructors and staff of their track: the issues they're assigned to in the team's repo, and how many pull requests they
-  reviewed this sprint. For the Platform badge we also keep who opened a pull request, whether a review approved it, and which pull request it reverts. We keep titles and never the text, a private repo's too,
+  reviewed this sprint. Whoever may accept a part of their entry also sees whether they opened or reviewed the pull request they linked there. For the Platform badge we also keep who opened a pull request, whether a review approved it, which pull request it reverts, and whether it says that it closes an issue. We keep titles and never the text, a private repo's too,
   and it's deleted when the app leaves the repo ([github-app.md](github-app.md))
 - **Whether homework came in on time** is for them, the TAs and instructors of their track, and the staff of the track. Staff get counts for each
   week, and never the work, its title or why someone was excused ([homework.md](homework.md#the-advancement-page), [your advancement](../content/docs/advancement.mdx))
@@ -57,6 +67,10 @@ up to 30 days.
 - **Feedback on a weekly entry** is for the fellow, the TAs of their section, the instructors and the staff of their track. It doesn't say who wrote it. The audit log does, without the note.
   Which level a part shows is for everyone here but the fellow
   ([homework.md](homework.md#the-advancement-page))
+- **The note after a sprint** is for the fellow once it's sent, and for their instructors and the staff of their track. Before that it's only on the screen of whoever writes it
+  ([homework.md](homework.md#the-advancement-page), [your advancement](../content/docs/advancement.mdx#the-note-after-each-sprint))
+- **A reason to check in with a fellow,** like two entries in a row without anyone who helped, is only for their instructors. Their own TA sees that one too. We save it
+  nowhere, and nobody is sorted by it ([homework.md](homework.md#the-advancement-page))
 - **Why someone asked to be excused** is for them, their own TA and their instructors. It never goes to Claude, a log, an export or an
   analytics view, and it's deleted when the work is turned in ([homework.md](homework.md#the-pages),
   [being excused](../content/docs/being-excused.mdx))
@@ -81,6 +95,8 @@ This one is for everyone with an account.
 - **The dashboard is theirs alone.** Anything new that's private goes there, and never on the profile
   ([profiles.md](profiles.md#dashboard-me))
 - **A new badge is hidden** until they show it. Staff see all of them ([profiles.md](profiles.md#badges))
+- **What makes their sign-in codes is encrypted,** and backup codes are kept only as a hash. Nobody can look them up, staff included. Staff see that someone has an app
+  connected, and an Admin can reset it ([auth.md](auth.md#the-code-after-an-email-link), [the code from your app](../content/docs/your-account.mdx#the-code-from-your-app))
 - **We take the place, the time and the camera out of a picture** before we store it ([profiles.md](profiles.md#avatars))
 - **A team's project has a public page.** It has only the people whose profile is Public, and never says that someone isn't on it
   ([teams.md](teams.md#the-public-page-of-a-project))
@@ -90,9 +106,10 @@ This one is for everyone with an account.
 
 ## What EPL partners see
 
-- **Of fellows whose key uses their AI account:** the names of the ones in their own cohorts, and since when. How much is used only
-  comes as a rounded total, and only when at least five fellows used it that month. The platform never shows them an email, what one person
-  spent, or what someone wrote
+- **Of fellows whose key uses their AI account:** the names of the ones in their own cohorts, and since when. They
+  always see the total that everyone on it used, this month and in the months before, also when only one or two people use it. Then it can show
+  roughly what each of them used, and fellows read that before they make a key for a partner's project. The platform never shows them an email, a split by person,
+  or what someone wrote ([the record](adr/2026-12-29-partners-see-whole-total.md))
 - **What we don't show, they may still be able to read.** Whoever owns the account may be able to read the prompts and the answers
   through their AI provider. That depends on the provider and on the account's settings, and we can't see those. An earlier owner may still have the earlier
   prompts. The same goes for a backend of someone on staff. The dashboard, the team's card and Keys say that they may be able to
@@ -120,7 +137,7 @@ This protects everyone on the platform from the people who build it, us included
 
 ## What stays
 
-- **When staff remove an account,** its profile, picture and badges are deleted. The name, email, GitHub login, homework, hints and token
+- **When staff remove an account,** its profile, picture, badges and authenticator app are deleted. The name, email, GitHub login, homework, hints and token
   use stay, and only staff who may open removed accounts can open them. Requests to be excused, flags on answers, team history, product
   events and the audit log stay too, so other staff can still come across the name in an entry they may read
   ([auth.md](auth.md#removing-an-account), [when you leave](../content/docs/your-account.mdx#when-you-leave))

@@ -4,7 +4,7 @@ import type { Prisma } from "../../generated/prisma/client";
 import type { Db } from "../auth/store";
 import { isGoingOn } from "../going-on";
 import { PLACE_TRACKS, trackGroups, tracksOf } from "../semesters";
-import { managesFellow, type Manager } from "../admin/managers";
+import { managesFellow, managesTeams, type Manager } from "../admin/managers";
 import { hasRole, rolesOf } from "../roles";
 import { badgesFrom, isOnLadder, levelLabel, LEVELS, ROLE_BADGES, type BadgeChange } from "./badges";
 import { writeAudit } from "../admin/write-audit";
@@ -16,9 +16,14 @@ import { kudosBySprint, type SprintKudos } from "./evidence";
 import { countEntries } from "./standing";
 import { toWeekClasses, type WeekClass } from "../attendance/marks";
 import { loadOwnClasses } from "../attendance/service";
+import { loadStandups, type SprintStandups } from "../standup/service";
+import { sprintOf } from "../team-badges/board";
 import { TEAM_BADGES } from "../team-badges/sets";
-import { showsNext, towardNext } from "./toward";
-import { sprintsOver } from "./ready";
+import { showsNext, towardNext, unreadParts, type Unread } from "./toward";
+import { checkIns } from "./check-in";
+import { draftNote, type NoteToWrite, type PromotionNote } from "./promotion-note";
+import { loadNotes } from "./promotion-notes";
+import { demosDone, sprintsOver } from "./ready";
 import { toWeekCounts, type WeekCount } from "./weeks";
 
 export const BADGES_PAGE_SIZE = 50;
@@ -102,14 +107,14 @@ const holders = (manager: Manager, taught: boolean) =>
     AND: taught ? [{ cohortMemberships: { some: { role: "FELLOW", droppedAt: null, OR: manager.teaches.map(({ cohortId, semesterId, track }) => ({ cohortId, tracks: { some: { semesterId, track } } })) } } }] : [],
   }) satisfies Prisma.UserWhereInput;
 
-function filtered({ filters: { q, section, missing, ready, shown } = {}, manager, taught = false }: Asking, standings: Standings, now: Date): Prisma.UserWhereInput {
-  const inSection = [...standings.of].filter(([, one]) => (!section || one.section.id === section) && (!missing || countEntries(one.weeks, now).missing > 0) && (!ready || one.ready) && (!shown || (one.toward !== null && showsNext(one.toward)))).map(([id]) => id);
+function filtered({ filters: { q, section, missing, ready, shown, check } = {}, manager, taught = false }: Asking, standings: Standings, now: Date): Prisma.UserWhereInput {
+  const inSection = [...standings.of].filter(([, one]) => (!section || one.section.id === section) && (!missing || countEntries(one.weeks, now).missing > 0) && (!ready || one.ready) && (!shown || (one.toward !== null && showsNext(one.toward))) && (!check || one.checkIns.length > 0)).map(([id]) => id);
   return {
     AND: [
       holders(manager, taught),
-      ...(section || missing || ready ? [{ id: { in: inSection } }] : []),
-      // Someone who isn't a fellow anymore can't move up.
-      ...(ready ? [{ ...hasRole("FELLOW"), status: "ACTIVE" as const }] : []),
+      ...(section || missing || ready || check ? [{ id: { in: inSection } }] : []),
+      // Someone who isn't a fellow anymore can't move up, and has nobody to check in with.
+      ...(ready || check ? [{ ...hasRole("FELLOW"), status: "ACTIVE" as const }] : []),
       ...(q ? [{ OR: [{ name: { contains: q, mode: "insensitive" as const } }, { githubLogin: { contains: q, mode: "insensitive" as const } }] }] : []),
     ],
   };
@@ -136,6 +141,8 @@ function toHolder({ badges, cohortMemberships, role, extraRoles, profile, ...per
     entries: standing ? { ...countEntries(standing.weeks, now), section: standing.section.name, last: standing.last } : null,
     /** What's accepted for the next level, when the list was asked for that. */
     toward: standing?.toward ?? null,
+    /** Only for whoever teaches them. */
+    checkIns: standing?.checkIns ?? [],
   };
 }
 export type BadgeHolder = ReturnType<typeof toHolder>;
@@ -144,14 +151,14 @@ export type BadgeHolder = ReturnType<typeof toHolder>;
 export async function listBadgeHolders(db: Db, { page: asked = 1, ...asking }: Asking & { page?: number }) {
   const { manager, now = new Date() } = asking;
   const page = Math.max(1, asked);
-  const standings = await loadStandings(db, manager, now, asking.filters?.ready);
+  const standings = await loadStandings(db, manager, now, asking.filters?.ready || asking.filters?.check);
   const where = filtered(asking, standings, now);
   const [total, rows] = await Promise.all([db.user.count({ where }), db.user.findMany({ where, orderBy: BY_NAME, skip: (page - 1) * BADGES_PAGE_SIZE, take: BADGES_PAGE_SIZE, select: HOLDER })]);
   return { total, page, sections: standings.sections, sprints: standings.sprints, rows: rows.map((row) => toHolder(row, manager, standings, now)) };
 }
 
 type Neighbour = { id: string; name: string } | null;
-export type FellowToRead = BadgeHolder & { /** This semester, as counts. Empty for someone without a section. */ weeks: WeekCount[]; /** How the classes went, without a reason. Empty on a track without the ladder. */ classes: WeekClass[]; /** Whether they gave one kudos each sprint. */ gave: SprintKudos[]; semesters: EntrySemester[]; /** The ones before and after them in the same list. */ previous: Neighbour; next: Neighbour };
+export type FellowToRead = BadgeHolder & { /** This semester, as counts. Empty for someone without a section. */ weeks: WeekCount[]; /** How the classes went, without a reason. Empty on a track without the ladder. */ classes: WeekClass[]; /** Whether they gave one kudos each sprint. */ gave: SprintKudos[]; semesters: EntrySemester[]; /** What they said at their team's standups. */ standups: SprintStandups[]; /** What was sent to them after each sprint. */ notes: PromotionNote[]; /** The note to write now, for the sprint whose demo came last. Null before the first one. */ write: NoteToWrite | null; /** What nobody has given feedback on yet, this semester. */ unread: Unread[]; /** The ones before and after them in the same list. */ previous: Neighbour; next: Neighbour };
 
 /** One fellow with their entries. Null for a closed account, and for anyone whose badges the reader can't change. */
 export async function loadBadgeHolder(db: Db, userId: string, asking: Asking): Promise<FellowToRead | null> {
@@ -162,12 +169,15 @@ export async function loadBadgeHolder(db: Db, userId: string, asking: Asking): P
   const person = toHolder(row, manager, standings, now);
   if (!person.mine) return null;
   const place = standings.of.get(userId)?.place;
-  const [semesters, homework, list, classes] = await Promise.all([
+  const [semesters, homework, list, classes, notes] = await Promise.all([
     loadEntrySemesters(db, manager, person, now),
     place ? loadWeeks(db, place, userId, now) : [],
     db.user.findMany({ where: { AND: [{ OR: [filtered(asking, standings, now), { id: userId }] }, { status: { not: "CLOSED" } }] }, orderBy: BY_NAME, select: HOLDER }),
     place && TEAM_BADGES[place.track] ? loadOwnClasses(db, userId, place) : [],
+    place ? loadNotes(db, userId, [place.semesterId], (note) => managesTeams(manager, note)) : [],
   ]);
+  // Also last semester's, like the entries above.
+  const standups = await loadStandups(db, userId, [...new Set([...(place ? [place.semesterId] : []), ...semesters.map(({ semesterId }) => semesterId)])], (team) => managesTeams(manager, team), now);
   // They stay in their place here once they're off the list, like after they moved up, so "Next" goes on.
   const others = list.filter((one) => one.id === userId || toHolder(one, manager, standings, now).mine);
   const at = others.findIndex(({ id }) => id === userId);
@@ -179,6 +189,13 @@ export async function loadBadgeHolder(db: Db, userId: string, asking: Asking): P
   const weeks = toWeekCounts(homework, here.flatMap(({ thanks }) => thanks), now);
   const entries = here.flatMap((semester) => semester.entries);
   const levelAt = row.badges.find(({ kind }) => kind === "LEVEL")?.levelAt ?? null;
-  const toward = place && TEAM_BADGES[place.track] ? towardNext({ level: person.badges.level, levelAt, entries, weeks, over: sprintsOver(place.track, classes, now) }) : null;
-  return { ...person, toward, weeks, classes: toWeekClasses(classes, now), gave: place ? kudosBySprint(place.track, weeks, entries, now) : [], semesters, previous: neighbour(at - 1), next: neighbour(at + 1) };
+  const over = place ? sprintsOver(place.track, classes, now) : [];
+  const toward = place && TEAM_BADGES[place.track] ? towardNext({ level: person.badges.level, levelAt, entries, weeks, over }) : null;
+  // The note goes with the demo, a week before the sprint is over for a level.
+  const last = place ? demosDone(place.track, classes, now).at(-1) : undefined;
+  const sprints = place && TEAM_BADGES[place.track]?.sprints;
+  const write = place && sprints && toward && last ? { semesterId: place.semesterId, sprint: sprintOf(sprints, last.weeks[0]!), weeks: last.weeks, draft: draftNote({ toward, levelAt, last, entries }) } : null;
+  const teaches = manager.teaches.some((taught) => taught.semesterId === place?.semesterId && taught.track === place?.track);
+  const checks = teaches ? checkIns({ toward, over, entries: entries.map(({ week, claims }) => ({ week, noOne: claims.kudos.noOne })) }) : [];
+  return { ...person, toward, checkIns: checks, notes, write, unread: unreadParts(entries), standups, weeks, classes: toWeekClasses(classes, now), gave: place ? kudosBySprint(place.track, weeks, entries, now) : [], semesters, previous: neighbour(at - 1), next: neighbour(at + 1) };
 }

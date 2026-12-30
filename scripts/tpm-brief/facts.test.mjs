@@ -55,7 +55,7 @@ describe("teamFacts", () => {
     expect(numbers(events.dueNow)).toEqual([112]);
     expect(events.moved.map(({ number, from, week }) => [number, from, week])).toEqual([[111, 6, 8]]);
     expect(numbers(facts("showcase", "2027-03-09", SAMPLE_ISSUES).late)).toEqual([104]);
-    expect(numbers(facts("partners", "2027-03-09", SAMPLE_ISSUES).noWeek)).toEqual([109]);
+    expect(numbers(facts("admin", "2027-03-09", SAMPLE_ISSUES).noWeek)).toEqual([109]);
   });
 
   it("calls a feature late only once that section's class has passed", () => {

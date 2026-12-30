@@ -15,6 +15,8 @@ The main tables. [Tables](#tables) lists them all.
 ```mermaid
 erDiagram
   users ||--o{ sessions : "signs in with"
+  users ||--o| authenticators : "makes codes with"
+  authenticators ||--o{ backup_codes : "has"
   users ||--o{ accounts : "linked sign-ins"
   users ||--o| profiles : "has"
   users ||--o{ cohort_memberships : "joins"
@@ -40,6 +42,8 @@ erDiagram
   users ||--o{ team_members : "is on"
   teams ||--o{ team_badges : "earned"
   teams ||--o{ team_roles : "splits up"
+  teams ||--o{ standup_notes : "writes down"
+  users ||--o{ standup_notes : "is about"
   teams ||--o{ team_partners : "is seen by"
   partner_cohorts ||--o{ team_partners : "has"
   teams |o--o{ router_keys : "owns"
@@ -48,6 +52,12 @@ erDiagram
   sections ||--o{ section_members : "has"
   sections ||--o{ class_sessions : "meets on"
   class_sessions ||--o{ attendance_marks : "has"
+  sections ||--o{ project_choices : "votes on"
+  homework_items ||--o{ project_pitches : "gets"
+  users ||--o{ project_pitches : "pitches"
+  users ||--o{ project_votes : "votes"
+  project_pitches ||--o{ project_votes : "is picked in"
+  project_choices ||--o{ project_votes : "is picked in"
   users ||--o{ attendance_marks : "was there"
   sections ||--o{ attendance_exceptions : "has"
   semesters ||--o{ homework_items : "gets"
@@ -72,6 +82,8 @@ erDiagram
   users ||--o{ excuse_requests : "asks"
   submissions ||--o| share_flags : "picked for class"
   submissions ||--o{ evidence_feedback : "answered with"
+  users ||--o{ promotion_notes : "gets"
+  semesters ||--o{ promotion_notes : "is about"
 
   users {
     text id PK
@@ -82,7 +94,9 @@ erDiagram
     enum status
   }
   teaching_tracks { text userId PK enum[] instructor enum[] ta }
-  sessions { text id PK text token UK text userId FK timestamp expiresAt }
+  sessions { text id PK text token UK text userId FK timestamp expiresAt boolean needsCode }
+  authenticators { text userId PK text secret timestamp confirmedAt int lastStep int misses timestamp waitUntil }
+  backup_codes { text userId PK text hash PK timestamp usedAt }
   accounts { text id PK text providerId text accountId text userId FK }
   verifications { text id PK text identifier timestamp expiresAt }
   profiles { text id PK text userId UK uuid publicId UK enum visibility text[] skills }
@@ -105,12 +119,13 @@ erDiagram
 | `staff_access` | What someone on staff may do: their staff roles, and single permissions ([permissions.md](permissions.md)). It counts only with the Staff role. Never in the directory, a profile or an analytics view. |
 | `teaching_tracks` | The tracks someone is an instructor or a TA of ([permissions.md](permissions.md#instructors-and-tas)). It counts only with the role, and opens nothing without a place in a section. Not in an analytics view. |
 | `sessions`, `accounts`, `verifications` | Better Auth 1.x core tables with the same field names (checked against `@better-auth/core` 1.7.31). `accounts` holds OAuth and password credentials. `verifications` holds magic-link and other one-time tokens. |
+| `authenticators`, `backup_codes` | The app that makes someone's codes for signing in by email, its secret encrypted, and the hashes of their backup codes ([auth.md](auth.md#the-code-after-an-email-link)). `sessions.needsCode` is true until the code was right |
 | `profiles` | One per user. Public fields shown on `/people/[id]`, where the id is `publicId`, a random UUID. `visibility` decides who may see the profile (below). `avatarKey` is an R2 object key. |
 | `badges` | The badges a fellow has now: one level and one row per role badge. FE1 has a row only while its owner shows it. Who gave them is in `audit_logs`. Not in an analytics view. |
-| `router_keys` | The classroom router's keys and whose they are: our UUID, the router's id and the kind (`CODE` for Claude Code, `MODELS` for the other models), never the key. A person (`userId`) or a team (`teamId`) owns it, never both, and each can have more than one. `environment` says which site of a team's project it's for ([teams.md](teams.md#a-teams-key)). `name` is what its owner calls it, like "Laptop", and null for a key that staff made. A paused, expired or turned off key keeps its row. Not in an analytics view. |
+| `router_keys` | The classroom router's keys and whose they are: our UUID, the router's id and the kind (`CODE` for coding with an agent, `MODELS` for the other models), never the key. A person (`userId`) or a team (`teamId`) owns it, never both, and each can have more than one. `environment` says which site of a team's project it's for ([teams.md](teams.md#a-teams-key)). `name` is what its owner calls it, like "Laptop", and null for a key that staff made. A paused, expired or turned off key keeps its row. Not in an analytics view. |
 | `backend_owners` | Who owns which of the router's accounts, when that isn't CTP: someone on staff or an EPL partner (`kind`). Only counts while they have the role and an active account, and while the router says that it isn't CTP's: read it with `lib/ai/owner-rows.ts` and `ownerOf()`. Not in an analytics view. |
 | `backend_keys` | From when to when a router key used an account of its own, and which person (`userId`) or team (`teamId`) had it. Not in an analytics view. |
-| `backend_shares` | How much of an account's monthly limit was used, as its owner sees it: in steps of 10%, one row a day, written once. Null when fewer than five fellows used it. |
+| `backend_shares` | From when an account's owner saw its use in steps of 10%. Nothing reads or writes it anymore, and a later migration removes it. |
 | `platform_key` | The router's id of the platform's own key, as staff picked it. One row at most. |
 | `model_grants` | Which of the router's models a person or a team may use, as the whole list. Without a row it's the list everyone starts with. See [ai.md](ai.md#which-models-someone-may-use) |
 | `model_changes` | Someone is changing which models a person or a team may use, so a second change waits. A row lasts a minute at most |
@@ -128,13 +143,17 @@ erDiagram
 | `teams` | Fellows of one track, in one semester of a cohort, who build a project together, with their section, project and its links. See [teams.md](teams.md). Not in an analytics view. |
 | `team_members` | One stay of a person on a team. `leftAt` is empty while they're on it, and coming back is a new row. Not in an analytics view. |
 | `team_roles` | Who has a role on a team in one sprint, picked by the team, and when they earned its badge. See [teams.md](teams.md#team-badges). Not in an analytics view. |
+| `standup_notes` | What someone said at their team's standup in class, by week. `own` is the fellow's own version. Protected, and deleted with the account. Not in an analytics view. See [teams.md](teams.md#team-badges) |
 | `github_repos`, `github_milestones`, `github_issues`, `github_reviews`, `github_builds`, `github_alerts` | What GitHub's events say about a team's repo. No text of an issue or a review, nothing about what an alert found, and people only as GitHub's numbers. See [github-app.md](github-app.md). Not in an analytics view. |
 | `evidence_feedback` | What a TA, an instructor or the staff said about one part of a weekly entry: accepted or not, which level it shows, and a note. See [homework.md](homework.md#the-advancement-page). Not in an analytics view. |
+| `promotion_notes` | What whoever decides about a fellow's level wrote to them after a sprint. Protected, and deleted with the account. Not in an analytics view. |
 | `team_badges` | Something a team finished together in one week, by its id in `lib/team-badges/sets.ts`. See [teams.md](teams.md#team-badges). Not in an analytics view. |
 | `team_partners` | Which EPL partners see which teams ([teams.md](teams.md#epl-partners-who-see-a-team)). Both sides have to be of one cohort. Not in an analytics view. |
 | `partner_cohorts` | Which EPL partners work with which cohorts. It decides whose names a partner sees, so only the Cohorts page writes it. See [cohorts.md](cohorts.md). |
 | `sections`, `section_members`, `class_sessions` | A class group of a semester and a track, who is in it and as what (fellow, TA, instructor), which fellows are on interview prep, and when it meets. See [homework.md](homework.md). |
 | `attendance_marks`, `attendance_exceptions` | How a class went for a fellow, whether they were excused, and until when their camera can be off or they aren't called on. Protected. See [homework.md](homework.md#attendance). |
+| `project_pitches`, `project_votes` | What fellows pitched, and what they'd like to work on. Votes are only for whoever puts the teams together. Protected. See [homework.md](homework.md#project-pitches-and-votes). |
+| `project_choices`, `project_dates` | A section's own voting list (interview prep is on every one, without a row), and until when it can pitch and vote. |
 | `homework_items`, `homework_versions`, `starter_codes`, `test_cases` | One thing to do in a week of a semester, and what it says. Text changes make a new version. `opensAfterId` holds Part 2 back until a fellow's own Part 1 is turned in. |
 | `homework_data_files` | The datasets of a version, as text. Read through `lib/homework/data-files.ts`, for whoever sees the problem. See [homework.md](homework.md#data-science). |
 | `homework_starter_repos` | The zip with the repo that a small task starts from, byte for byte. Read through `lib/homework/starter-repo.ts`, for whoever sees the problem. See [homework.md](homework.md#starter-code). |

@@ -18,8 +18,16 @@ const LABELS = { dropped: "Dropped", alum: "Alumni" };
 /** Every team on the page, under its track. */
 export function TeamsByTrack({ page }: { page: TeamsPage }) {
   const { teams } = page;
+  // Only whoever changes the teams of a track may read what its fellows picked.
+  const sections = page.sections.filter(({ track }) => page.mine.includes(track));
   return (
     <>
+        {sections.length > 0 && (
+          <nav aria-label="What fellows picked" className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+            <span className="text-muted-foreground">What everyone picked for a project:</span>
+            {sections.map(({ id, name }) => <Link key={id} href={`/teaching/projects/picks/${id}`} className="font-medium text-link underline underline-offset-4">{name}</Link>)}
+          </nav>
+        )}
         {TRACKS.filter((track) => teams.some((team) => team.track === track)).map((track) => (
           <section key={track} aria-labelledby={`track-${track}`} className="grid min-w-0 gap-4">
             <h2 id={`track-${track}`} className="font-heading text-xl font-semibold">{TRACK_LABELS[track]}</h2>
