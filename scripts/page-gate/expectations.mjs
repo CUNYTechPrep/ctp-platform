@@ -842,6 +842,12 @@ export const APIS = [
     expect: { "signed-out": status(401), fellow: status(404), partner: status(404), staff: status(404) },
   },
   {
+    route: "/api/homework/items/[id]/starter",
+    method: "GET",
+    path: "/api/homework/items/gate-nothing/starter",
+    expect: { "signed-out": status(401), fellow: status(404), partner: status(404), staff: status(404) },
+  },
+  {
     route: "/api/homework/items/[id]/excuse",
     method: "POST",
     path: "/api/homework/items/gate-nothing/excuse",
