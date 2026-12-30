@@ -333,16 +333,20 @@ it("lets an instructor say when someone is late and a camera counts as off", asy
   await save("Teacher", { lateAfter: 10, cameraShare: 75 });
 });
 
-it("gives nobody a mark once their account is being removed", async () => {
+it.each([
+  { from: "a tap", what: (userId: string): ClassChange => ({ do: "mark", userId, state: "HERE" }), ok: false },
+  // It's about everyone in the meeting, so it goes on without them.
+  { from: "the meeting", what: (userId: string): ClassChange => ({ do: "meeting", people: [{ userId, state: "HERE" }] }), ok: true },
+])("gives nobody a mark from $from once their account is being removed", async ({ what, ok }) => {
   const { marked } = await db.$transaction(async (tx) => {
-    // What removing an account does, with the TA's change in the middle of it.
+    // What removing an account does, with the change in the middle of it.
     await tx.$queryRaw`SELECT id FROM users WHERE id = ${ids.Cy!} FOR UPDATE`;
-    const marked = change({ do: "mark", userId: ids.Cy!, state: "HERE" });
+    const marked = change(what(ids.Cy!));
     await untilItWaits("ORDER BY id FOR SHARE");
     await tx.user.update({ where: { id: ids.Cy! }, data: { status: "CLOSED" } });
     return { marked };
   });
-  expect(await marked).toMatchObject({ ok: false });
+  expect(await marked).toMatchObject({ ok });
   expect(await db.attendanceMark.count({ where: { userId: ids.Cy! } })).toBe(0);
   await db.user.update({ where: { id: ids.Cy! }, data: { status: "ACTIVE" } });
 });

@@ -153,7 +153,7 @@ async function save(tx: Tx, viewer: HomeworkViewer, row: ClassRow, change: Class
   // an account that's gone. Confirming can change every mark.
   const everyone = async () => (await fellowsIn(tx, section, viewer)).flatMap(({ userId }) => userId ?? []);
   const marked = async () => (await tx.attendanceMark.findMany({ where: { classSessionId: row.id }, select: { userId: true } })).map(({ userId }) => userId);
-  const about = change.do === "everyone-here" ? await everyone() : change.do === "confirm" ? await marked() : "userIds" in change ? change.userIds : "userId" in change ? [change.userId] : [];
+  const about = change.do === "everyone-here" ? await everyone() : change.do === "confirm" ? await marked() : change.do === "meeting" ? change.people.map(({ userId }) => userId) : "userIds" in change ? change.userIds : "userId" in change ? [change.userId] : [];
   const accounts = await tx.$queryRaw<{ id: string; status: string }[]>`SELECT id, status::text AS status FROM users WHERE id = ANY(${[...new Set([viewer.userId, ...about])]}) ORDER BY id FOR SHARE`;
   if (!accounts.some(({ id, status }) => id === viewer.userId && status !== "CLOSED")) return no("There's no such class.", 404);
   const here = await everyone();
