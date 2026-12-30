@@ -140,7 +140,7 @@ erDiagram
 | `audit_logs` | Append-only record of what staff, TAs, instructors and the platform change. `actorId` is null for system actions, and when the account that did it was deleted. See [below](#audit-log). |
 | `events` | Append-only product events for every module (`<module>.<object>.<action>`). See [events.md](events.md). |
 | `feature_flags`, `flag_tests`, `experiment_assignments` | Switches fellows and staff can turn on without a deploy, their A/B tests, and which variant each person or visitor got. See [experiments.md](experiments.md). |
-| `teams` | Fellows of one track, in one semester of a cohort, who build a project together, with their section, project and its links. See [teams.md](teams.md). Not in an analytics view. |
+| `teams` | Fellows of one track, in one semester of a cohort, who build a project together, with their section, project and its links. `noProject` marks one for fellows who do interview prep instead. See [teams.md](teams.md). Not in an analytics view. |
 | `team_members` | One stay of a person on a team. `leftAt` is empty while they're on it, and coming back is a new row. Not in an analytics view. |
 | `team_roles` | Who has a role on a team in one sprint, picked by the team, and when they earned its badge. See [teams.md](teams.md#team-badges). Not in an analytics view. |
 | `standup_notes` | What someone said at their team's standup in class, by week. `own` is the fellow's own version. Protected, and deleted with the account. Not in an analytics view. See [teams.md](teams.md#team-badges) |
@@ -150,13 +150,13 @@ erDiagram
 | `team_badges` | Something a team finished together in one week, by its id in `lib/team-badges/sets.ts`. See [teams.md](teams.md#team-badges). Not in an analytics view. |
 | `team_partners` | Which EPL partners see which teams ([teams.md](teams.md#epl-partners-who-see-a-team)). Both sides have to be of one cohort. Not in an analytics view. |
 | `partner_cohorts` | Which EPL partners work with which cohorts. It decides whose names a partner sees, so only the Cohorts page writes it. See [cohorts.md](cohorts.md). |
-| `sections`, `section_members`, `class_sessions` | A class group of a semester and a track, who is in it and as what (fellow, TA, instructor), which fellows are on interview prep, and when it meets. See [homework.md](homework.md). |
+| `sections`, `section_members`, `class_sessions` | A class group of a semester and a track, who is in it and as what (fellow, TA, instructor), and when it meets. `section_members.interviewPrep` is read from the sections file and nothing goes by it. See [homework.md](homework.md). |
 | `attendance_marks`, `attendance_exceptions` | How a class went for a fellow, whether they were excused, and until when their camera can be off or they aren't called on. Protected. See [homework.md](homework.md#attendance). |
 | `project_pitches`, `project_votes` | What fellows pitched, and what they'd like to work on. Votes are only for whoever puts the teams together. Protected. See [homework.md](homework.md#project-pitches-and-votes). |
 | `project_choices`, `project_dates` | A section's own voting list (interview prep is on every one, without a row), and until when it can pitch and vote. |
 | `homework_items`, `homework_versions`, `starter_codes`, `test_cases` | One thing to do in a week of a semester, and what it says. Text changes make a new version. `opensAfterId` holds Part 2 back until a fellow's own Part 1 is turned in. |
 | `homework_data_files` | The datasets of a version, as text. Read through `lib/homework/data-files.ts`, for whoever sees the problem. See [homework.md](homework.md#data-science). |
-| `homework_starter_repos` | The zip with the repo that a small task starts from, byte for byte. Read through `lib/homework/starter-repo.ts`, for whoever sees the problem. See [homework.md](homework.md#starter-code). |
+| `homework_starter_repos` | The zip with the repo that an Interview Prep Task starts from, byte for byte. Read through `lib/homework/starter-repo.ts`, for whoever sees the problem. See [homework.md](homework.md#starter-code). |
 | `homework_answer_keys` | The right answers to a set of questions. Only read through `lib/homework/question-keys.ts`, which says who sees them and when. |
 | `quiz_closings` | When a quiz was closed in a section. |
 | `homework_solutions` | How a version can be solved. Only TAs and instructors see it, through `lib/homework/solutions.ts`. |

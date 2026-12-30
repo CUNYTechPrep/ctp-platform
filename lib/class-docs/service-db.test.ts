@@ -146,7 +146,7 @@ it("shows each section its own class, speaker and note", async () => {
 
 it("puts homework with a week, and only what everyone has on the page for class", async () => {
   const [ana] = await placesOf("Ana");
-  expect((await loadHomework(db, ana!, ids.Ana!, now))!.find(({ week }) => week === 3)).toMatchObject({ due: day(4), items: [{ title: "For everyone", progress: "not-started" }], waiting: [{ slug: "first" }] });
+  expect((await loadHomework(db, ana!, ids.Ana!, now))!.find(({ week }) => week === 3)).toMatchObject({ due: day(4), items: [{ title: "For everyone", progress: "not-started", optional: false }, { title: "Only for prep", optional: true }], waiting: [{ slug: "first" }] });
   const [teacher] = await placesOf("Teacher");
   expect(await loadClassHomework(db, teacher!, 3, now)).toEqual({ due: day(4), items: [{ slug: "first", title: "For everyone", kind: "WRITING", quiz: false }] });
   expect(await loadClassHomework(db, teacher!, 4, now)).toEqual({ due: day(5), items: [] });

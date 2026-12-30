@@ -58,8 +58,8 @@ export async function loadHomework(db: Db, place: DocsPlace, userId: string, now
 
 export type ClassHomework = { due: Date | null; items: { slug: string; title: string; kind: HomeworkKindName; quiz: boolean }[] };
 /**
- * A week's homework for the screen in class: only what everyone in the section has. Interview prep and a Part 2 stay out, because their
- * names would say something to fellows who don't have them.
+ * A week's homework for the screen in class: only what everyone in the section has to do. An Interview Prep Task is optional for most, and
+ * the name of a Part 2 would say something to fellows who can't open it yet.
  */
 export async function loadClassHomework(db: Db, place: DocsPlace, week: number, now: Date): Promise<ClassHomework> {
   const [out, classes] = await Promise.all([

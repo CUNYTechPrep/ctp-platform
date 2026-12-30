@@ -15,6 +15,7 @@ import { StarterCode } from "@/components/homework/starter-code";
 import { SolutionBox } from "@/components/homework/solution-box";
 import { PitchAndVote } from "@/components/pitches/pitch-and-vote";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
 import { getRouter } from "@/lib/ai/classroom-router";
 import { loadWaiting } from "@/lib/badges/own";
 import { canReviewSection } from "@/lib/homework/access";
@@ -118,6 +119,7 @@ export default async function HomeworkProblemPage({ params, searchParams }: { pa
         tick: problem.kind === "TICK",
         excuse: problem.excuse,
         quiz: problem.quiz,
+        optional: problem.optional,
       }}
       beside={besideAnswer ? text : undefined}
       code={code && { drafts: { ...code.starters, ...work?.drafts }, languages: code.languages, tests: code.tests, language: code.language, testsFolded: week >= TESTS_FOLDED_FROM_WEEK }}
@@ -131,7 +133,7 @@ export default async function HomeworkProblemPage({ params, searchParams }: { pa
       </Link>
       <PageHeader
         title={problem.title}
-        description={pitchPage ? datesInWords(untilOf(pitchPage.first), now) : problem.quiz ? (due ? `Closed ${formatClassTime(due)}.` : problem.quizOver ? "This quiz isn't open in your section." : "It's open until your instructor closes it.") : due ? `Due ${formatClassTime(due)}.` : "No due date yet."}
+        description={pitchPage ? datesInWords(untilOf(pitchPage.first), now) : problem.quiz ? (due ? `Closed ${formatClassTime(due)}.` : problem.quizOver ? "This quiz isn't open in your section." : "It's open until your instructor closes it.") : problem.optional ? "This one is optional for you." : due ? `Due ${formatClassTime(due)}.` : "No due date yet."}
         actions={
           canWork ? (
             <>
@@ -140,6 +142,7 @@ export default async function HomeworkProblemPage({ params, searchParams }: { pa
                   Your advancement
                 </Link>
               )}
+              {problem.optional && <Badge variant="outline">Optional</Badge>}
               <ProgressBadge progress={progressOf({ submission: work, excuse: problem.excuse, due, now })} />
             </>
           ) : undefined

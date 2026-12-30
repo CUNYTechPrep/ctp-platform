@@ -15,7 +15,9 @@ import type { HomeworkPlace } from "../homework/access";
 import { kudoSentence, namedKudos, toClaims, type Claims, type Kudo } from "../homework/entry";
 import { isSettled, progressOf } from "../homework/fellow";
 import { itemsOf, loadOut } from "../homework/out";
+import { whatCounts } from "../homework/required";
 import { datesIn, dueAt, dueOf } from "../homework/weeks";
+import { withoutProject } from "../homework/without-project";
 import { TRACK_LABELS, type TrackName } from "../permissions";
 import { runningTerm, SEMESTER_NAME, semesterName, semesterNow } from "../semesters";
 import { TEAM_BADGES } from "../team-badges/sets";
@@ -53,7 +55,7 @@ export async function loadStandings(db: Db, manager: Manager, now: Date, review 
       const wanted = review ? {} : { kind: "ENTRY" as const };
       const [out, members] = await Promise.all([
         loadOut(db, place, now, wanted),
-        db.sectionMember.findMany({ where: { sectionId: id, role: "FELLOW", userId: { not: null }, ...stillHere(cohortId) }, select: { userId: true, interviewPrep: true, user: { select: { status: true, badges: { where: { kind: "LEVEL" }, select: { kind: true, level: true, levelAt: true } }, cohortMemberships: placesOf(now) } } } }),
+        db.sectionMember.findMany({ where: { sectionId: id, role: "FELLOW", userId: { not: null }, ...stillHere(cohortId) }, select: { userId: true, user: { select: { status: true, badges: { where: { kind: "LEVEL" }, select: { kind: true, level: true, levelAt: true } }, cohortMemberships: placesOf(now) } } } }),
       ]);
       const mine = members.filter(({ user }) => user !== null && user.status !== "CLOSED" && managesFellow(manager, user.cohortMemberships, now));
       const theirs = { userId: { in: mine.map(({ userId }) => userId!) } };
@@ -65,10 +67,11 @@ export async function loadStandings(db: Db, manager: Manager, now: Date, review 
       });
       // Also what something opens after, or an entry that waits for other homework never opens here.
       const about = { itemId: { in: items.flatMap(({ id, opensAfterId }) => (opensAfterId ? [id, opensAfterId] : [id])) }, ...theirs };
-      const [submissions, excuses, outcomes, answered, alone] = await Promise.all([
+      const [submissions, excuses, outcomes, without, answered, alone] = await Promise.all([
         db.submission.findMany({ where: about, select: { itemId: true, userId: true, status: true, submittedAt: true } }),
         db.excuseRequest.findMany({ where: about, select: { itemId: true, userId: true, status: true } }),
         review ? loadOutcomes(db, mine.map(({ userId }) => userId!), place) : new Map<string, ClassOutcome[]>(),
+        withoutProject(db, place, mine.map(({ userId }) => userId!)),
         // Someone who changed sections keeps what was accepted in the one before, as on their own page.
         review ? db.submission.findMany({ where: { ...theirs, status: "SUBMITTED", item: { semesterId, track, kind: "ENTRY" }, feedback: { some: { accepted: true } } }, select: { userId: true, claims: true, item: { select: { week: true } }, feedback: true } }) : [],
         review && teaches ? db.submission.findMany({ where: { ...about, status: "SUBMITTED", item: { kind: "ENTRY" }, claims: { path: ["kudos", "noOne"], equals: true } }, select: { userId: true, item: { select: { week: true } } } }) : [],
@@ -77,10 +80,10 @@ export async function loadStandings(db: Db, manager: Manager, now: Date, review 
       const over = review ? past : [];
       const key = ({ itemId, userId }: { itemId: string; userId: string | null }) => `${userId} ${itemId}`;
       const [work, asked] = [new Map(submissions.map((row) => [key(row), row])), new Map(excuses.map((row) => [key(row), row]))];
-      return mine.map(({ userId, interviewPrep, user }) => {
+      return mine.map(({ userId, user }) => {
         const workOn = (itemId: string) => work.get(key({ itemId, userId }));
         const all = items
-          .filter((item) => (interviewPrep || !item.interviewPrep || workOn(item.id)?.status === "SUBMITTED") && (out.has(item.id) || workOn(item.id)) && (item.opensAfterId === null || workOn(item.opensAfterId)?.status === "SUBMITTED"))
+          .filter((item) => !whatCounts({ ...item, due: dueOf(item, classSessions) }, without.get(userId!) ?? null).optional && (out.has(item.id) || workOn(item.id)) && (item.opensAfterId === null || workOn(item.opensAfterId)?.status === "SUBMITTED"))
           .map((item) => {
             const due = dueOf(item, classSessions);
             const progress = progressOf({ submission: workOn(item.id), excuse: asked.get(key({ itemId: item.id, userId })), due, now });

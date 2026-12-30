@@ -17,7 +17,7 @@ const NOW = at("2027-02-20");
 const CLASSES = ["2027-02-05", "2027-02-12", "2027-02-19", "2027-03-12", "2027-03-19"].map((day, index) => ({ week: index + 1, startsAt: at(day) }));
 const line = (now: Date) => lineOf(CLASSES, [], now, 0);
 const open: SyllabusWeek = { week: 3, at: at("2027-02-19"), inPerson: true, sprint: "Sprint 1, week 1 of 2", text: { title: "Planning a lemonade stand", body: "The first sprint starts.\n\n- **Planning:** what sells first?\n- Read [how teams work](/docs/your-team)", speakers: ["Wren Sample", "Ollie Madeup"], dates: ["Monday, February 22, your idea is due"], links: [{ text: "Slides", href: "https://example.com/slides" }, { text: "How teams work", href: "/docs/your-team" }], notes: ["We're in the room with the round tables."], draft: false } };
-const item = (slug: string, title: string, progress: HomeworkWeek["items"][number]["progress"]): HomeworkWeek["items"][number] => ({ slug, title, kind: "CODE", quiz: false, progress, shared: false, interviewPrep: false });
+const item = (slug: string, title: string, progress: HomeworkWeek["items"][number]["progress"]): HomeworkWeek["items"][number] => ({ slug, title, kind: "CODE", quiz: false, progress, shared: false, interviewPrep: false, optional: false });
 const homework: HomeworkWeek = { week: 3, due: at("2027-03-12"), current: true, waiting: [], items: [item("menu", "A menu for the stand", "turned-in"), item("cups", "Counting cups", "not-started")] };
 const frame: FrameProps = { sets: ["platform", "development", "class"], inSection: "", picks: [] };
 const sections = { label: "Section", options: [{ href: "/class-docs?section=friday", text: "Friday 3:00 PM", current: true }, { href: "/class-docs?section=tuesday", text: "Tuesday 6:30 PM", current: false }] };

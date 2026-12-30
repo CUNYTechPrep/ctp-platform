@@ -18,7 +18,9 @@ export type ImportedProblem = { versionId: string; slug: string; week: number; t
 export type ImportResult = { ok: true; problems: ImportedProblem[] } | { ok: false; errors: string[] };
 
 /** The same problem always gives the same hash, whatever order its files arrived in. Its solution and the key of its questions aren't in it: they can be corrected without a new version. */
-export function contentHash({ semesterSlug, sectionSlug, opensAfter, startsFrom, interviewPrep, track, solution: _solution, quiz, questionSet, packages, data, starterZip, ...problem }: ParsedProblem): string {
+export function contentHash({ semesterSlug, sectionSlug, opensAfter, startsFrom, interviewPrep, track, solution: _solution, quiz, questionSet, packages, data, starterZip, ...given }: ParsedProblem): string {
+  // An Interview Prep Task had another name in its heading. The new name alone isn't a new version.
+  const problem = { ...given, sheetHeading: given.kind === "REPO" ? given.sheetHeading.replace(/^(W\d+) Interview Prep Task: /, "$1 Small task: ") : given.sheetHeading };
   // These came later and most problems have none of them, so those keep the hash they were saved with.
   const parts = [...(opensAfter || interviewPrep ? [{ opensAfter, interviewPrep }] : []), ...(track === "WEB_DEV" ? [] : [{ track }]), ...(questionSet ? [{ quiz, questions: questionSet.questions }] : []), ...(packages.length > 0 ? [{ packages }] : []), ...(data.length > 0 ? [{ data }] : []), ...(startsFrom ? [{ startsFrom }] : []), ...(starterZip ? [{ starterZip: createHash("sha256").update(starterZip).digest("hex") }] : [])];
   return createHash("sha256").update(JSON.stringify([semesterSlug, sectionSlug, problem, ...parts])).digest("hex");
@@ -40,7 +42,7 @@ function pairProblem(first: InPair, second: InPair): string | null {
   if (first.track !== second.track) return "which is for the other track.";
   if (second.week < first.week || (second.week === first.week && second.position <= first.position)) return "so it has to come later than that one.";
   if (first.sectionId !== null && first.sectionId !== second.sectionId) return "which only one section gets, so the others could never open it.";
-  if (first.interviewPrep && !second.interviewPrep) return "which only interview prep gets, so nobody else could ever open it.";
+  if (first.interviewPrep && !second.interviewPrep) return "which is optional for most fellows, so this one needs interviewPrep too.";
   return null;
 }
 
@@ -81,6 +83,7 @@ export async function importProblems(db: Db, problems: ParsedProblem[], now = ne
         }
         const latest = existing?.versions[0];
         if (latest?.contentHash === hash) {
+          if (existing!.sheetHeading !== problem.sheetHeading) await tx.homeworkItem.update({ where: { id: existing!.id }, data: { sheetHeading: problem.sheetHeading } });
           // The newest version gets the solution as it is now, also when it was imported before there were any.
           const solved = await saveSolution(tx, latest.id, problem.solution);
           const changed = (await saveKey(tx, latest.id, problem.questionSet?.key ?? null)) || solved;

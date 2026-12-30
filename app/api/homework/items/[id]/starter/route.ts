@@ -7,7 +7,7 @@ import { loadStarterRepo } from "@/lib/homework/starter-repo";
 
 export const dynamic = "force-dynamic";
 
-// GET /api/homework/items/[id]/starter: the starter code of a small task, as the zip that was imported. `version` is for an instructor's preview, and `section` for staff who look after more than one.
+// GET /api/homework/items/[id]/starter: the starter code of an Interview Prep Task, as the zip that was imported. `version` is for an instructor's preview, and `section` for staff who look after more than one.
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   return withAuth(async (auth, db) => {

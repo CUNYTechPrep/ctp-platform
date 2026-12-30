@@ -264,7 +264,7 @@ const did = (words: string): Words["say"] => ({ target }) => [` ${words} `, targ
 
 const semester = ({ fields }: About) => detail("Semester", wordFrom(TERM_LABELS, textIn(fields, "term")));
 const teamIn = (fields: Fields) => textIn(fields, "team") ?? "without a name";
-const teamAs = (fields: Fields, name: string) => ["name", "section", "project", "projectUrl", "repoUrl", "repoLabels"].flatMap((each) => textIn(fieldsOf(fields[name]), each) ?? []).join(", ") || null;
+const teamAs = (fields: Fields, name: string) => ["name", "section", "noProject", "project", "projectUrl", "repoUrl", "repoLabels"].flatMap((each) => textIn(fieldsOf(fields[name]), each) ?? []).join(", ") || null;
 const teamDetails = (about: About) => [...detail("As", teamAs(about.fields, "to")), ...detail("Track", track(about.fields, "track")), ...semester(about), ...places(about)];
 const teamRole = ({ fields }: About) => [...detail("Role", badgeWord(textIn(fields, "role"))), ...detail("Sprint", numberIn(fields, "sprint")?.toString())];
 const WORDS: Record<string, Words> = {

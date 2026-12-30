@@ -1,4 +1,4 @@
-// A fellow's weeks as counts: how much of the homework came in, and whether it was on time. It has no titles, no
+// A fellow's weeks as counts, without what's optional for them: how much of the homework came in, and whether it was on time. It has no titles, no
 // answers and no reasons, because staff who don't teach read it too. It judges nobody. Pure, for the pages and the stories.
 
 import type { HomeworkWeek, Progress, WeekItem } from "../homework/fellow";
@@ -25,7 +25,7 @@ const isOver = (due: Date | null, now: Date) => due !== null && due <= now;
 
 export const toWeekCounts = (weeks: readonly HomeworkWeek[], kudos: readonly { week: number }[], now: Date): WeekCount[] =>
   weeks.map(({ week, due, current, items }) => {
-    const part = (entry: boolean) => cellOf(items.filter(({ kind }) => (kind === "ENTRY") === entry).map(({ progress, closes }) => ({ progress, pastDue: isOver(closes ? closes.votes : due, now) })));
+    const part = (entry: boolean) => cellOf(items.filter(({ kind, optional }) => !optional && (kind === "ENTRY") === entry).map(({ progress, closes }) => ({ progress, pastDue: isOver(closes ? closes.votes : due, now) })));
     return { week, due, current, homework: part(false), entry: part(true), kudos: kudos.filter((one) => one.week === week).length };
   });
 

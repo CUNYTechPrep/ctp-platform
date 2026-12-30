@@ -67,6 +67,6 @@ line shows how many weeks are off. Before the first class and after the semester
 
 ## The view for class
 
-Everyone in the room reads it. So `loadClassHomework` reads nobody's work, and leaves out what only some fellows get: interview prep, and Part 2
-of a small task. The page has no menu and no name of who's signed in: `data-plain-screen` on a page tells `app/layout.tsx` to leave
+Everyone in the room reads it. So `loadClassHomework` reads nobody's work, and leaves out what not everyone has to do: Interview Prep Tasks, and
+a Part 2, which isn't open to everyone. The page has no menu and no name of who's signed in: `data-plain-screen` on a page tells `app/layout.tsx` to leave
 those out. Never add anything about one fellow to it.

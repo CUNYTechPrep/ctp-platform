@@ -56,7 +56,7 @@ beforeAll(async () => {
   await make("Teacher", null, { ...teaches("INSTRUCTOR"), role: "MENTOR" });
   await db.sectionMember.create({ data: { sectionId: friday, githubLogin: `teacher-${RUN}`, role: "INSTRUCTOR", userId: ids.Teacher! } });
   for (const week of [1, 2, 3, 4, 5]) for (const kind of ["CODE", "ENTRY"] as const) await add(week, kind);
-  // Nobody here has interview prep.
+  // Everyone here has a project, so this is optional for them.
   await add(3, "CODE", { interviewPrep: true });
 
   const due = ({ week, interviewPrep }: (typeof items)[number]) => week <= 4 && !interviewPrep;
@@ -94,6 +94,16 @@ it("has an entry that opens after other homework, for who turned that in", async
   expect(await list(missing)).toEqual(["Ana", "Bo", "Cy", "Dee"]);
   expect(await list()).toEqual([]);
   await takeAway(later);
+});
+
+it("counts an Interview Prep Task only for someone on a team without a project", async () => {
+  expect(await list()).toContain("Ana");
+  const team = await db.team.create({ data: { ...inSemester(COHORT), track: "WEB_DEV", name: "Unassigned", noProject: true, members: { create: { userId: ids.Ana!, joinedAt: day(1) } } } });
+  expect(await list()).not.toContain("Ana");
+  // It was due before they joined.
+  await db.teamMember.updateMany({ where: { teamId: team.id }, data: { joinedAt: day(4, 1) } });
+  expect(await list()).toContain("Ana");
+  await db.team.delete({ where: { id: team.id } });
 });
 
 it("counts a quiz as missing once it's closed, before the rest of its week is due", async () => {

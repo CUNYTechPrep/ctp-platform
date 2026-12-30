@@ -19,14 +19,16 @@ import type { SharedAnswer } from "./share-state";
 import { itemsOf, loadOut, type Out } from "./out";
 import { loadResults, type Results } from "./question-keys";
 import { toQuestions, type Question, type Replies } from "./questions";
+import { whatCounts } from "./required";
 import { currentWeek, datesIn, dueAt, dueOf, type ClassDate } from "./weeks";
+import { whatCountsFor, withoutProject } from "./without-project";
 import { toWork, workSelect } from "./work";
 
 /** "past-due" is not turned in and not excused. Excused work is never "turned-in-late". */
 export type Progress = "not-started" | "started" | "turned-in" | "turned-in-late" | "excuse-asked" | "excused" | "past-due";
-export type WeekItem = { slug: string; title: string; kind: HomeworkKindName; quiz: boolean; progress: Progress; /** Flagged to share in class. */ shared: boolean; /** Only interview prep gets it. */ interviewPrep: boolean; /** Only project pitches have these two. */ closes?: Dates };
+export type WeekItem = { slug: string; title: string; kind: HomeworkKindName; quiz: boolean; progress: Progress; /** Flagged to share in class. */ shared: boolean; /** An Interview Prep Task. */ interviewPrep: boolean; /** They may do it, and it counts for nothing (required.ts). Never for staff, who have no homework. */ optional: boolean; /** Only project pitches have these two. */ closes?: Dates };
 /** The Part 1 they still have to turn in. Nothing of Part 2 is in here, not even its name. */
-export type Waiting = { week: number; slug: string; title: string };
+export type Waiting = { week: number; slug: string; title: string; /** Part 2 is optional for them. */ optional: boolean };
 export type HomeworkWeek = { week: number; due: Date | null; current: boolean; items: WeekItem[]; /** One for each item that isn't open to them yet. */ waiting: Waiting[] };
 
 type Standing = { submission: { status: SubmissionStatus; submittedAt: Date | null } | null | undefined; excuse: { status: ExcuseStatus } | null | undefined; due: Date | null; now: Date };
@@ -62,17 +64,13 @@ const outFor = (place: HomeworkPlace, userId: string, out: Out) => ({ AND: [item
 /** Whose work goes on the page. Staff look at the homework, so no work is theirs there, also not from when they were a fellow. */
 const workOf = (userId: string, everything: boolean) => (everything ? { id: { in: [] } } : { userId });
 
-/** Leaves out interview prep's items for a fellow who isn't on it. */
-const meantFor = (place: HomeworkPlace, userId: string) =>
-  ({ OR: [{ interviewPrep: false }, { semester: { sections: { some: { id: place.sectionId, members: { some: { userId, role: "FELLOW", interviewPrep: true } } } } } }] }) satisfies Prisma.HomeworkItemWhereInput;
-
 /**
  * What this fellow can open. Every page and route about a fellow's own work asks
  * with this, so Part 2 never leaves the server before their own Part 1 is turned in.
  */
 export const openTo = (place: HomeworkPlace, userId: string, out: Out) =>
   ({
-    AND: [outFor(place, userId, out), meantFor(place, userId), { OR: [{ opensAfterId: null }, { opensAfter: { submissions: { some: { userId, status: "SUBMITTED" } } } }] }],
+    AND: [outFor(place, userId, out), { OR: [{ opensAfterId: null }, { opensAfter: { submissions: { some: { userId, status: "SUBMITTED" } } } }] }],
   }) satisfies Prisma.HomeworkItemWhereInput;
 
 const pickWork = (...saved: Parameters<typeof toWork>) => {
@@ -84,13 +82,16 @@ async function classDates(db: Db, place: HomeworkPlace): Promise<ClassDate[]> {
   return db.classSession.findMany({ where: { sectionId: place.sectionId }, select: { week: true, startsAt: true } });
 }
 
+/** The order everyone sees homework in: the Interview Prep Task ends its week. */
+export const IN_ORDER = [{ week: "asc" }, { interviewPrep: "asc" }, { position: "asc" }] as const satisfies readonly Prisma.HomeworkItemOrderByWithRelationInput[];
+
 /** Every week that has something published, in order. `everything` is for staff, who read ahead. */
 export async function loadWeeks(db: Db, place: HomeworkPlace, userId: string, now: Date, everything = false): Promise<HomeworkWeek[]> {
   const out = await loadOut(db, place, now);
-  const [items, classes] = await Promise.all([
+  const [items, classes, without] = await Promise.all([
     db.homeworkItem.findMany({
-      where: everything ? outIn(place, out) : { AND: [outFor(place, userId, out), meantFor(place, userId)] },
-      orderBy: [{ week: "asc" }, { position: "asc" }],
+      where: everything ? outIn(place, out) : outFor(place, userId, out),
+      orderBy: [...IN_ORDER],
       select: {
         id: true,
         slug: true,
@@ -105,6 +106,7 @@ export async function loadWeeks(db: Db, place: HomeworkPlace, userId: string, no
       },
     }),
     classDates(db, place),
+    everything ? new Map<string, Date>() : withoutProject(db, place, [userId]),
   ]);
   const current = currentWeek(classes, now);
   const weeks = new Map<number, HomeworkWeek>();
@@ -116,15 +118,15 @@ export async function loadWeeks(db: Db, place: HomeworkPlace, userId: string, no
     const first = isOpen(item) ? null : byId.get(item.opensAfterId!);
     // With Part 1 closed too, this would give away its name.
     if (first === undefined || (first && !isOpen(first))) continue;
-    const due = dueOf(item, classes);
+    const { optional, due } = everything ? { optional: false, due: dueOf(item, classes) } : whatCounts({ ...item, due: dueOf(item, classes) }, without.get(userId) ?? null);
     const week = weeks.get(item.week) ?? { week: item.week, due: dueAt(classes, item.week), current: item.week === current, items: [], waiting: [] };
     weeks.set(item.week, week);
     if (first) {
-      week.waiting.push({ week: first.week, slug: first.slug, title: titleOf(first) });
+      week.waiting.push({ week: first.week, slug: first.slug, title: titleOf(first), optional });
       continue;
     }
     const submission = item.submissions[0];
-    week.items.push({ slug: item.slug, title: titleOf(item), interviewPrep: item.interviewPrep, kind: item.kind, quiz: item.quiz, progress: progressOf({ submission, excuse: item.excuses[0], due, now }), shared: Boolean(submission?.shareFlag), ...(item.kind === "PITCH" && { closes: datesOf(item.projectDates[0], dueAt(classes, item.week)) }) });
+    week.items.push({ slug: item.slug, title: titleOf(item), interviewPrep: item.interviewPrep, optional, kind: item.kind, quiz: item.quiz, progress: progressOf({ submission, excuse: item.excuses[0], due, now }), shared: Boolean(submission?.shareFlag), ...(item.kind === "PITCH" && { closes: datesOf(item.projectDates[0], dueAt(classes, item.week)) }) });
   }
   return [...weeks.values()];
 }
@@ -154,12 +156,15 @@ export type Problem = {
   hintsOn: boolean;
   /** What they draw their answer with. */
   diagrams: DiagramPiecesName;
+  /** Null when it's optional for them. */
   due: Date | null;
+  /** An Interview Prep Task that they don't have to do. */
+  optional: boolean;
   /** Null for writing. */
   code: { starters: Record<RunnerLanguage, string>; /** The ones it's in. The others have no text. */ languages: RunnerLanguage[]; tests: RunnerTests; language: RunnerLanguage } | null;
   packages: string[];
   dataFiles: DataFileToRead[];
-  /** The code a small task starts from. The download is app/api/homework/items/[id]/starter. */
+  /** The code an Interview Prep Task starts from. The download is app/api/homework/items/[id]/starter. */
   starterRepo: { bytes: number } | null;
   /** The earlier part with the code that this one goes on with. */
   startsFrom: { week: number; slug: string; title: string; versionId: string } | null;
@@ -250,7 +255,7 @@ export async function loadHelpers(db: Db, { cohortId, semesterId }: Pick<Homewor
 }
 
 /**
- * The first part of a small task, when that's the one with the starter code. Everyone who has a later part turned in the
+ * The first part of an Interview Prep Task, when that's the one with the starter code. Everyone who has a later part turned in the
  * ones before it. `reader` gets the version that's on their own page. The preview of a draft has none, and gets the newest.
  */
 export async function loadStart(db: Db, opensAfterId: string | null, reader: { place: HomeworkPlace; userId: string; now: Date } | null): Promise<Problem["startsFrom"]> {
@@ -280,6 +285,7 @@ export async function loadProblem(db: Db, place: HomeworkPlace, userId: string, 
       slug: true,
       kind: true,
       quiz: true,
+      interviewPrep: true,
       opensAfterId: true,
       ...datesIn(place.sectionId),
       diagrams: true,
@@ -299,7 +305,7 @@ export async function loadProblem(db: Db, place: HomeworkPlace, userId: string, 
   ]);
 
   const language = submission?.language ?? lastUsed?.language;
-  const due = dueOf(item, classes);
+  const { optional, due } = everything ? { optional: false, due: dueOf(item, classes) } : await whatCountsFor(db, place, userId, { ...item, due: dueOf(item, classes) });
   const quizOver = isQuizOver(item, out.has(item.id));
   const questions = item.kind === "QUESTIONS" ? toQuestions(version.questions) : null;
   const work = submission && pickWork(submission, item.diagrams);
@@ -320,6 +326,7 @@ export async function loadProblem(db: Db, place: HomeworkPlace, userId: string, 
     hintsOn: (out.get(item.id)?.newest ?? version).hintsOn,
     diagrams: item.diagrams,
     due,
+    optional,
     packages: version.packages,
     dataFiles: version.dataFiles,
     starterRepo: version.starterRepo,

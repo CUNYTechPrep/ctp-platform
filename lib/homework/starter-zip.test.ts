@@ -54,7 +54,7 @@ const REPO: Files = { ".git/HEAD": "ref: refs/heads/main\n", ".git/config": "[co
 const wrong = (more: Files, secrets?: string[]) => starterZipProblems(zipOf({ ...REPO, ...more }), secrets).join(" ");
 const example = () => new Uint8Array(readFileSync(new URL("../../examples/homework/spring-2027/week-01/05-tidy-notes/starter.zip", import.meta.url)));
 
-describe("the starter code of a small task", () => {
+describe("the starter code of an Interview Prep Task", () => {
   it("takes a git repo at the top or in one folder", () => {
     expect(starterZipProblems(zipOf(REPO))).toEqual([]);
     expect(starterZipProblems(zipOf(Object.fromEntries(Object.entries(REPO).map(([path, text]) => [`tidy-notes/${path}`, text]))))).toEqual([]);
@@ -179,7 +179,7 @@ describe("the starter code of a small task", () => {
     expect(wrong(Object.fromEntries([object("blob", Buffer.alloc(21 * 1024 * 1024))]))).toContain("too big");
   });
 
-  it("goes with the first part of a small task, as the same bytes", () => {
+  it("goes with the first part of an Interview Prep Task, as the same bytes", () => {
     const zip = example();
     const read = (settings: string) => parseProblem({ folder: "s/week-01/01-notes", files: { "problem.md": `---\ntitle: Notes\nweek: 1\nposition: 1\n${settings}\n---\nText` }, starterZip: zip });
     const good = read("kind: REPO");

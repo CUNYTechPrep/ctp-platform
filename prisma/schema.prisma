@@ -606,6 +606,8 @@ model Team {
   track      Track
   name       String
   sectionId  String?
+  /// For fellows who do interview prep instead. It has homework badges, and no project page, milestones or roles.
+  noProject  Boolean  @default(false)
   /// What they build, in a few words.
   project    String   @default("")
   projectUrl String?
@@ -1150,7 +1152,7 @@ enum HomeworkKind {
   TICK
   /// The weekly self-advocacy entry: a claim and a link for each dimension.
   ENTRY
-  /// A small task done in a repo. They turn in its link.
+  /// An Interview Prep Task, done in a repo. They turn in its link.
   REPO
   /// A set of questions, each answered by picking or with code (lib/homework/questions.ts).
   QUESTIONS
@@ -1244,7 +1246,7 @@ model SectionMember {
   githubId      String?
   /// @protected write spreads
   role          SectionRole
-  /// A fellow on interview prep, who also gets the small tasks.
+  /// From the sections file, and nothing goes by it. Who has to do an Interview Prep Task goes by their team.
   /// @protected
   interviewPrep Boolean     @default(false)
   createdAt     DateTime    @default(now())
@@ -1501,7 +1503,7 @@ model TestCase {
   @@map("test_cases")
 }
 
-/// The code a small task starts from: a zip with a git repo in it, byte for byte as it was imported.
+/// The code an Interview Prep Task starts from: a zip with a git repo in it, byte for byte as it was imported.
 /// @protected
 model HomeworkStarterRepo {
   versionId String @id

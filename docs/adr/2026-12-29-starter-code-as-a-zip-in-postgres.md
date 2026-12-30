@@ -5,7 +5,7 @@
 
 ## Context
 
-A small task for interview prep starts from code that fellows change over a few weeks. They turn in pull requests, so it has to become a repo of their own, and
+An Interview Prep Task starts from code that fellows change over a few weeks. They turn in pull requests, so it has to become a repo of their own, and
 one task needs a second branch. The homework repo is private, so fellows can't get the code from there.
 
 ## Decision

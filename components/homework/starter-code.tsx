@@ -9,7 +9,7 @@ const Command = ({ children }: { children: string }) => <code className="mt-1 bl
 
 export type StarterCodeProps = Pick<Problem, "itemId" | "slug" | "starterRepo" | "startsFrom"> & { /** For the preview of a draft. */ versionId?: string; /** "?section=…", for staff with more than one. */ inSection?: string };
 
-/** The code a small task starts from, and how it becomes a repo of their own. A later part says where it was. Nothing when a task has none. */
+/** The code an Interview Prep Task starts from, and how it becomes a repo of their own. A later part says where it was. Nothing when a task has none. */
 export function StarterCode({ itemId, slug, starterRepo, startsFrom, versionId, inSection = "" }: StarterCodeProps) {
   if (!starterRepo && !startsFrom) return null;
   return (

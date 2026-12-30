@@ -1,4 +1,4 @@
-// Checks the starter code of a small task: a zip with a git repo in it. It's kept and downloaded byte for byte, so nothing here
+// Checks the starter code of an Interview Prep Task: a zip with a git repo in it. It's kept and downloaded byte for byte, so nothing here
 // changes it. This only reads the names and the text in it, also of what's in the git history, because fellows get all of that.
 
 import { crc32, inflateRawSync, inflateSync } from "node:zlib";

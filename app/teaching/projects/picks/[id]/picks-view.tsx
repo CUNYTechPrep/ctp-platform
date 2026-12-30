@@ -13,6 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatClassTime } from "@/lib/homework/weeks";
 import { CREDIT, PREP, WORK, type Off, type PersonsPicks, type PicksPage, type PickToRead } from "@/lib/pitches/rules";
+import { NO_PROJECT_HAS, UNASSIGNED, type TeamInput } from "@/lib/teams/teams";
 
 const WHY: Record<Off, string> = { withdrawn: "withdrawn", hidden: "hidden", away: "not in this section now", gone: "their account is gone" };
 const LINK = "font-medium text-link underline underline-offset-4";
@@ -29,7 +30,7 @@ function PickName({ pick }: { pick: PickToRead }) {
 
 /** What everyone in a section picked, and a way to put them on a team. */
 export function PicksView({ page }: { page: PicksPage }) {
-  const { section, item, votesUntil, votesOpen, people, totals, teams, teamsHref, listHref } = page;
+  const { section, item, votesUntil, votesOpen, people, totals, teams, unassigned, place, teamsHref, listHref } = page;
   // Whoever wants it most. A second choice is with the others, because they want a project first.
   const wantsPrep = ({ picks }: PersonsPicks) => picks[0]?.key === PREP.key;
   const groups = [
@@ -82,6 +83,13 @@ export function PicksView({ page }: { page: PicksPage }) {
               Add a team, or take someone off one
             </Link>
           </p>
+          {unassigned ? (
+            <p>
+              Fellows without a project go on {unassigned.name} ({unassigned.members} on it).
+            </p>
+          ) : (
+            <AddUnassigned sectionId={section.id} place={place} />
+          )}
           {none > 0 && <p className="text-sm text-muted-foreground">{none === 1 ? "One fellow has" : `${none} fellows have`} no pitch and no vote yet.</p>}
           {flagged.length > 0 && (
             <p className="flex items-start gap-2 rounded-lg border border-border bg-muted px-4 py-3 text-sm">
@@ -166,6 +174,38 @@ function PersonCard({ person: { userId, name, picks, pitched, vote, creditNeedsP
       </div>
       <PutOnTeam userId={userId} name={name} on={on} teams={teams} />
     </li>
+  );
+}
+
+/** One press for the team of whoever does interview prep instead. Who's on it is still up to staff. */
+function AddUnassigned({ sectionId, place }: { sectionId: string; place: PicksPage["place"] }) {
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  async function add() {
+    setBusy(true);
+    setProblem(null);
+    const team = { ...place, id: null, name: "", sectionId, noProject: true, project: "", projectUrl: "" } satisfies TeamInput;
+    const response = await fetch("/api/admin/teams", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(team) }).catch(() => null);
+    const body = (await response?.json().catch(() => null)) as { message?: string } | null | undefined;
+    setBusy(false);
+    if (!response?.ok) return setProblem(response ? (body?.message ?? "That wasn't saved. Try again in a moment.") : "The platform can't be reached right now. Reload the page before you go on.");
+    router.refresh();
+  }
+  return (
+    <div className="grid justify-items-start gap-2">
+      <p>
+        Fellows without a project can have a team too. It has {NO_PROJECT_HAS}, and it&apos;s called {UNASSIGNED} until you give it a name.
+      </p>
+      <Button variant="outline" disabled={busy} onClick={() => void add()}>
+        {busy ? "Adding…" : "Add a team without a project"}
+      </Button>
+      {problem && (
+        <p role="alert" className="text-sm text-destructive">
+          {problem}
+        </p>
+      )}
+    </div>
   );
 }
 

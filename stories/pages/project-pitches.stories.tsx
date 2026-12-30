@@ -675,6 +675,8 @@ const picks: PicksPage = {
   ],
   totals: [{ ...lunchPick, first: 2, second: 0 }, { ...gonePick, first: 0, second: 1 }, { ...platformPick, first: 0, second: 1 }, { ...prepPick, first: 1, second: 0 }],
   teams: [{ id: "owls", name: "Night Owls", members: 1 }, { id: "trains", name: "Late Trains", members: 0 }],
+  unassigned: null,
+  place: { cohortId: "c12", term: "SPRING", track: "WEB_DEV" },
   teamsHref: "/teaching/teams",
   listHref: "/teaching/projects?section=friday",
 };
@@ -698,6 +700,31 @@ export const WhatEveryonePicked: StoryObj = {
     await userEvent.click(canvas.getByRole("button", { name: "Add Cy Patel" }));
     await expect(await canvas.findByText("Cy Patel is on Late Trains, and can see it now.")).toBeVisible();
     await expect(calls()).toEqual([{ url: "/api/admin/teams/members", body: { teamId: "trains", userId: "cy", member: true } }]);
+  },
+};
+
+/** The team of whoever does interview prep instead: added with one press, and then it's one to pick. */
+export const ATeamWithoutAProject: StoryObj = {
+  render: () => <PicksView page={picks} />,
+  beforeEach: api.install,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText(/it's called Unassigned until you give it a name/)).toBeVisible();
+    api.spy.mockImplementationOnce(async () => jsonResponse({ error: "forbidden", message: "You aren't staff now." }, 403));
+    await userEvent.click(canvas.getByRole("button", { name: "Add a team without a project" }));
+    await expect(await canvas.findByRole("alert")).toHaveTextContent("You aren't staff now.");
+    await userEvent.click(canvas.getByRole("button", { name: "Add a team without a project" }));
+    await waitFor(() => expect(canvas.queryByRole("alert")).toBeNull());
+    await expect(calls().at(-1)).toEqual({ url: "/api/admin/teams", body: { cohortId: "c12", term: "SPRING", track: "WEB_DEV", id: null, name: "", sectionId: picks.section.id, noProject: true, project: "", projectUrl: "" } });
+  },
+};
+
+export const WithATeamWithoutAProject: StoryObj = {
+  render: () => <PicksView page={{ ...picks, teams: [...picks.teams, { id: "un", name: "Unassigned", members: 3 }], unassigned: { name: "Unassigned", members: 3 } }} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText("Fellows without a project go on Unassigned (3 on it).")).toBeVisible();
+    await expect(canvas.queryByRole("button", { name: "Add a team without a project" })).toBeNull();
   },
 };
 

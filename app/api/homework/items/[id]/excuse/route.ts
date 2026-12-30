@@ -32,6 +32,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     const result = await askToBeExcused(db, { place, userId, itemId: id }, reason, new Date());
     if (result === "missing") return nothingHere();
     if (result === "turned-in") return errorResponse(409, "conflict", "This is already turned in.");
+    if (result === "optional") return errorResponse(409, "conflict", "This one is optional for you, so there's nothing to be excused from.");
     return jsonResponse({ asked: true });
   });
 }
