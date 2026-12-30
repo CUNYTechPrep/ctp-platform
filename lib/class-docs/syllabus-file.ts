@@ -29,10 +29,11 @@ const UNDERLINE = /^\s*(?:=+|-{2,})\s*$/;
 const WEEK = /^week\s+(\d+)(?!\d|\s*[.\-\u2013\u2014]\s*\d)(?=[\s:.\-\u2013\u2014]|$)\s*[:.\-\u2013\u2014]?\s*(.*)$/i;
 const TAG = /^\s*(?:[-*]\s+)?(speaker|note|date|link)\s*(?:\(([^)]+)\))?\s*:\s*(.*)$/i;
 /** With or without a reason, so an unfinished week never shows because of how it's written. */
-const DRAFT = /^\s*(?:[-*+\u2022\u2013\u2014]\s+)?draft\s*(?:[:(.,-]|$)/i;
-const A_BULLET = /^\s*[-*+\u2022\u2013\u2014]\s/;
-const SAYS_DRAFT = /(?<![\p{L}\p{N}])draft(?![\p{L}\p{N}])/iu;
-const onlySaysDraft = (line: string) => line.replace(/[^\p{L}\p{N}]/gu, "").toLowerCase() === "draft";
+const DRAFT = /^\s*(?:(?:[-*+\u2022\u2013\u2014]|\d+[.)])\s+)?drafts?\s*(?:[:(.,-]|week\b|$)/i;
+const A_BULLET = /^\s*(?:[-*+\u2022\u2013\u2014]|\d+[.)])\s/;
+const DRAFT_WEEK = /^\s*drafts?\s+week\b/i;
+const SAYS_DRAFT = /(?<![\p{L}\p{N}])drafts?(?![\p{L}\p{N}])/iu;
+const onlySaysDraft = (line: string) => /^drafts?$/i.test(line.replace(/[^\p{L}\p{N}]/gu, ""));
 /** A line of a list, or more of the one before it. */
 const IN_A_LIST = /^(?:\s*[-*+\u2022\u2013\u2014]\s|\s+\S)/;
 /** Looks like a tag, and isn't one we know. In a list right under a heading that's most likely a typo. */
@@ -98,6 +99,10 @@ export function readSyllabus(source: string): SyllabusFile {
       const number = Number(week[1]);
       close();
       const is: FileWeek = { week: number, title: week[2]?.trim() ?? "", body: "", speakers: [], notes: [], dates: [], links: [], draft: false };
+      if (SAYS_DRAFT.test(is.title)) {
+        is.draft = true;
+        say(at, 'This heading says "draft", so only instructors see this week. Write that as "- Draft" under it. If the week is ready, use another word here.');
+      }
       open = { is, body: [], tags: true };
       began = true;
       if (number < 1 || number > LAST_WEEK) say(at, `Weeks go from 1 to ${LAST_WEEK}, so nobody sees this one.`);
@@ -131,7 +136,7 @@ export function readSyllabus(source: string): SyllabusFile {
     const it = "week" in open.is ? "week" : "page";
     // Bold around the name is fine too.
     const plain = line.replace(/\*\*/g, "");
-    if (onlySaysDraft(line) || (DRAFT.test(plain) && (open.tags || A_BULLET.test(line)))) {
+    if (onlySaysDraft(line) || (DRAFT.test(plain) && (open.tags || A_BULLET.test(line) || DRAFT_WEEK.test(plain)))) {
       open.is.draft = true;
       if (!open.tags) say(at, `This line says "Draft", so only instructors see this ${it}. Put it right under the heading. If the ${it} is ready, use another word here.`);
       return;

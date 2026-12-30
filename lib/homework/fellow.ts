@@ -259,11 +259,11 @@ export async function loadStart(db: Db, opensAfterId: string | null, reader: { p
     seen.add(id);
     const own: { versionId: string } | null = reader && (await db.submission.findUnique({ where: { itemId_userId: { itemId: id, userId: reader.userId } }, select: { versionId: true } }));
     const onPage: string | null = reader && (own?.versionId ?? (await loadOut(db, reader.place, reader.now, { id })).get(id)?.newest.id ?? "");
-    const first: { week: number; slug: string; opensAfterId: string | null; versions: { id: string; title: string }[] } | null = await db.homeworkItem.findUnique({
+    const first: { week: number; slug: string; opensAfterId: string | null; versions: { id: string; title: string; starterRepo: { versionId: string } | null }[] } | null = await db.homeworkItem.findUnique({
       where: { id },
-      select: { week: true, slug: true, opensAfterId: true, versions: { where: { ...(onPage !== null && { id: onPage }), starterRepo: { isNot: null } }, orderBy: { number: "desc" }, take: 1, select: { id: true, title: true } } },
+      select: { week: true, slug: true, opensAfterId: true, versions: { where: onPage === null ? {} : { id: onPage }, orderBy: { number: "desc" }, take: 1, select: { id: true, title: true, starterRepo: { select: { versionId: true } } } } },
     });
-    if (first?.versions[0]) return { week: first.week, slug: first.slug, title: first.versions[0].title, versionId: first.versions[0].id };
+    if (first?.versions[0]?.starterRepo) return { week: first.week, slug: first.slug, title: first.versions[0].title, versionId: first.versions[0].id };
     id = first?.opensAfterId ?? null;
   }
   return null;

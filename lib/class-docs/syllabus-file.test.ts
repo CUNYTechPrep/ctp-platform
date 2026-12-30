@@ -93,7 +93,9 @@ Open it.
       expect(weeks[0]?.draft, list).toBe(true);
       expect(problems.at(-1)?.message, list).toContain('Write that as "- Draft"');
     }
-    for (const list of ["- *Draft*", "- _Draft_", "*Draft*", "[draft]", "- Speker: Sam\n- **Draft**"]) expect(readSyllabus(`## Week 1: A\n\n${list}\n\nText`).weeks[0]?.draft, list).toBe(true);
+    for (const list of ["- *Draft*", "- _Draft_", "*Draft*", "[draft]", "- Speker: Sam\n- **Draft**", "1. Draft", "2) Draft: not ready", "- Drafts:", "Drafts: later", "Draft week, not ready"]) expect(readSyllabus(`## Week 1: A\n\n${list}\n\nText`).weeks[0]?.draft, list).toBe(true);
+    expect(readSyllabus("## Week 1: A (draft)\n\nText")).toMatchObject({ weeks: [{ draft: true, title: "A (draft)", body: "Text" }], problems: [{ line: 1 }] });
+    for (const line of ["1. Draft", "Draft week: come back later"]) expect(readSyllabus(`## Week 1: A\n\nText\n\n${line}`), line).toMatchObject({ weeks: [{ draft: true, body: "Text" }], problems: [{ line: 5 }] });
     // A typo doesn't end the list, and a sentence above it doesn't show the week either.
     expect(readSyllabus("## Week 1: A\n\n- Speker: Sam\n- Speaker: Robin\n- Draft: not ready yet\n\nText")).toMatchObject({ weeks: [{ draft: true, speakers: [{ text: "Robin" }], body: "- Speker: Sam\n\nText" }], problems: [{ line: 3 }] });
     expect(readSyllabus("## Week 1: A\n\nWe fold a boat.\n- Draft: not ready yet")).toMatchObject({ weeks: [{ draft: true, body: "We fold a boat." }], problems: [{ line: 4 }] });

@@ -80,17 +80,19 @@ export function PitchAndVote({ itemId, userId, first, excuse, looking = false }:
     const { page: next } = answer;
     answered.current[what]++;
     const otherIsNewer = answered.current[other] !== before;
+    // An answer that knows less than the page doesn't open a date again either.
+    const datesNow = (now: Shown, server: PitchPage) => (otherIsNewer ? { pitches: now.pitches, votes: now.votes } : { pitches: server.pitches, votes: server.votes });
     const hasNow = (now: Shown, server: PitchPage) => (otherIsNewer ? { ...hasOf(server), [other]: now.has[other] } : hasOf(server));
     if (answer.ok && next) {
       // By what the page knows when the answer comes, because the other form can be saved meanwhile.
-      if (what === "pitch") setPage((now) => ({ ...next, vote: keep(now.vote, next.vote), has: hasNow(now, next), elsewhere: otherIsNewer ? now.elsewhere : isNewer(next.vote, now.vote) ? "vote" : null }));
-      else setPage((now) => ({ ...next, own: keep(now.own, next.own), start: now.start, has: hasNow(now, next), elsewhere: otherIsNewer ? now.elsewhere : isNewer(next.own, now.own) ? "pitch" : null }));
+      if (what === "pitch") setPage((now) => ({ ...next, ...datesNow(now, next), vote: keep(now.vote, next.vote), has: hasNow(now, next), elsewhere: otherIsNewer ? now.elsewhere : isNewer(next.vote, now.vote) ? "vote" : null }));
+      else setPage((now) => ({ ...next, ...datesNow(now, next), own: keep(now.own, next.own), start: now.start, has: hasNow(now, next), elsewhere: otherIsNewer ? now.elsewhere : isNewer(next.own, now.own) ? "pitch" : null }));
       setSaid({ about: what, text: done });
       router.refresh();
       return null;
     }
     // Their own pitch and vote stay as this page knows them. Otherwise the next save would go over what another tab saved.
-    if (next) setPage((now) => ({ ...next, own: now.own, vote: now.vote, start: now.start, has: hasNow(now, next), elsewhere: now.elsewhere }));
+    if (next) setPage((now) => ({ ...next, ...datesNow(now, next), own: now.own, vote: now.vote, start: now.start, has: hasNow(now, next), elsewhere: now.elsewhere }));
     return { message: answer.message ?? TRY_AGAIN, field: answer.field };
   }
   const savePitch = async (pitch: PitchInput) => (await send("pitch", { expected: own?.updatedAt ?? null, pitch }, "Your pitch is saved."))?.message ?? null;

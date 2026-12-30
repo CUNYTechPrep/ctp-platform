@@ -16,7 +16,7 @@ type Story = StoryObj<typeof meta>;
 export const Default: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByRole("link", { name: "tidy-notes.zip" })).toHaveAttribute("href", "/api/homework/items/notes/starter");
+    await expect(canvas.getByRole("link", { name: "Download tidy-notes.zip" })).toHaveAttribute("href", "/api/homework/items/notes/starter");
     await expect(canvas.getByText("47 KB")).toBeVisible();
     await expect(canvas.getAllByRole("listitem")).toHaveLength(4);
     await expect(canvas.getByText(/git push -u origin --all/)).toBeVisible();
@@ -47,6 +47,6 @@ export const Preview: Story = {
   args: { versionId: "draft" },
   tags: ["!design-system"],
   play: async ({ canvasElement }) => {
-    await expect(within(canvasElement).getByRole("link", { name: "tidy-notes.zip" })).toHaveAttribute("href", "/api/homework/items/notes/starter?version=draft");
+    await expect(within(canvasElement).getByRole("link", { name: "Download tidy-notes.zip" })).toHaveAttribute("href", "/api/homework/items/notes/starter?version=draft");
   },
 };

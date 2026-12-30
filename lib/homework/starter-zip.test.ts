@@ -8,8 +8,8 @@ import { findProblems, readProblem } from "./repo-files";
 import { MAX_STARTER_ZIP, starterZipProblems } from "./starter-zip";
 
 type Files = Record<string, string | Buffer>;
-/** A zip the plain way. `mode` is for a file that isn't a normal one, `says` for a size that isn't true, `calls` for another name next to the file itself, `extra` for more about each file, `sum` for a checksum that's off, and `comment` for one at the end. */
-function zipOf(files: Files, { mode = 0o100644, says, calls = {}, extra = Buffer.alloc(0), sum, comment = "" }: { mode?: number; says?: number; calls?: Record<string, string>; extra?: Buffer; sum?: number; comment?: string } = {}): Uint8Array {
+/** A zip the plain way. `mode` is for a file that isn't a normal one, `says` for a size that isn't true, `calls` for another name next to the file itself, `extra` for more about each file, `sum` for a checksum that's off, `comment` for one at the end, and `method` for another way to pack it next to the file itself. */
+function zipOf(files: Files, { mode = 0o100644, says, calls = {}, extra = Buffer.alloc(0), sum, comment = "", method }: { method?: number; mode?: number; says?: number; calls?: Record<string, string>; extra?: Buffer; sum?: number; comment?: string } = {}): Uint8Array {
   const [parts, list]: [Buffer[], Buffer[]] = [[], []];
   let at = 0;
   for (const [path, text] of Object.entries(files)) {
@@ -17,6 +17,7 @@ function zipOf(files: Files, { mode = 0o100644, says, calls = {}, extra = Buffer
     const packed = deflateRawSync(content);
     const [local, entry] = [Buffer.alloc(30), Buffer.alloc(46)];
     local.writeUInt32LE(0x04034b50, 0);
+    local.writeUInt16LE(method ?? 8, 8);
     local.writeUInt16LE(own.length, 26);
     entry.writeUInt32LE(0x02014b50, 0);
     entry.writeUInt16LE(8, 10);
@@ -78,6 +79,11 @@ describe("the starter code of a small task", () => {
     expect(starterZipProblems(zipOf(REPO, { comment: "Week 1 notes" }))).toEqual([]);
     // Another end in the comment.
     expect(starterZipProblems(zipOf(REPO, { comment: "Week 1 PK\x05\x06 notes" }))).toEqual(["starter.zip can't be read as a zip file."]);
+    expect(starterZipProblems(zipOf(REPO, { method: 0 }))).toEqual(["starter.zip can't be read as a zip file."]);
+    // Another zip before it.
+    const two = Buffer.concat([zipOf(REPO), zipOf(REPO)]);
+    two.writeUInt32LE(zipOf(REPO).length + two.readUInt32LE(two.length - 6), two.length - 6);
+    expect(starterZipProblems(two)).toEqual(["starter.zip can't be read as a zip file."]);
     expect(starterZipProblems(zipOf(REPO, { sum: 0 }))).toEqual(["starter.zip can't be read as a zip file."]);
     expect(starterZipProblems(new Uint8Array([...zipOf(REPO), 0]))).toEqual(["starter.zip can't be read as a zip file."]);
   });
@@ -92,7 +98,7 @@ describe("the starter code of a small task", () => {
   });
 
   it("takes only what a new repo has in .git, and only one repo", () => {
-    const fine = [".git/description", ".git/info/exclude", ".git/index", ".git/ORIG_HEAD", ".git/packed-refs", ".git/logs/HEAD", ".git/logs/refs/heads/notes/one", ".git/refs/heads/notes/one", ".git/refs/tags/v1"];
+    const fine = [".git/description", ".git/info/exclude", ".git/ORIG_HEAD", ".git/packed-refs", ".git/logs/HEAD", ".git/logs/refs/heads/notes/one", ".git/refs/heads/notes/one", ".git/refs/tags/v1"];
     expect(wrong(Object.fromEntries(fine.map((path) => [path, ""])))).toBe("");
     const more = [".git/config.worktree", ".git/commondir", ".git/info/attributes", ".git/info/grafts", ".git/shallow", ".git/refs/remotes/origin/main", ".git/modules/a/HEAD", ".git/Hooks/post-checkout", ".git/Config", ".git/hooks/a/b.sample", ".git/objects/ab/notes"];
     for (const path of more) expect(wrong({ [path]: "" }), path).toContain(`has ${path.slice(".git/".length)}, which a new repo doesn't have`);
@@ -100,6 +106,25 @@ describe("the starter code of a small task", () => {
     for (const path of ["lib/.git/config", "lib/.git", ".GIT/hooks/post-checkout", "lib/.git./config", "lib/.git /config", "GIT~1/config", "lib/.g\u200cit/config", ".git/refs/heads/.git/config"]) expect(wrong({ [path]: "" }), path).toContain("a second git repo");
     expect(wrong(Object.fromEntries([tree("README.md", ".Git")]))).toContain("history of starter.zip has a second git repo");
     expect(wrong({ ".gitignore": "", ".gitattributes": "", ".github/pull_request_template.md": "" })).toBe("");
+  });
+
+  it("reads what was staged, also when no commit has it", () => {
+    const index = (...paths: string[]) => {
+      const head = Buffer.from("DIRC\0\0\0\x02\0\0\0\0");
+      head.writeUInt32BE(paths.length, 8);
+      const entries = paths.map((path) => {
+        const entry = Buffer.alloc(Math.floor((62 + path.length) / 8) * 8 + 8);
+        entry.writeUInt16BE(path.length, 60);
+        entry.write(path, 62);
+        return entry;
+      });
+      return Buffer.concat([head, ...entries, Buffer.alloc(20)]);
+    };
+    expect(wrong({ ".git/index": index("README.md", "src/a.ts", "src/longer-name.ts") })).toBe("");
+    expect(wrong({ ".git/index": index() })).toBe("");
+    expect(wrong({ ".git/index": index("README.md", "src/solution.ts") })).toContain("solution.ts is staged in the git repo in starter.zip");
+    expect(wrong({ ".git/index": index("staff/notes.txt") })).toContain("staff only");
+    for (const bytes of ["", "DIRC", index("README.md").subarray(0, 60)]) expect(wrong({ ".git/index": bytes })).toContain(".git/index in starter.zip can't be read");
   });
 
   it("refuses a file with two names, because programs differ in which one they use", () => {
