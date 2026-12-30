@@ -1,5 +1,11 @@
 import { PageTabs } from "@/components/ctp/page-tabs";
 import { siteMenu } from "@/lib/nav/site-menu";
 
-/** The pages about teams for whoever looks after them, which share one entry of the menu. */
-export const TeamsTabs = async ({ current }: { current: string }) => <PageTabs label="Teams" pages={(await siteMenu()).teams} current={current} />;
+const WORK = "/me/teams/work";
+
+/** The pages about teams for whoever looks after them, which share one entry of the menu. The one that is open keeps its board and its section. */
+export async function TeamsTabs({ current, board, section }: { current: string; board?: string; section?: string | null }) {
+  const query = new URLSearchParams({ ...(board && { board }), ...(section && { section }) });
+  const { teams } = await siteMenu();
+  return <PageTabs label="Teams" pages={teams.map((page) => (query.size > 0 && page.url === WORK ? { ...page, url: `${page.url}?${query}` } : page))} current={query.size > 0 ? `${current}?${query}` : current} />;
+}
