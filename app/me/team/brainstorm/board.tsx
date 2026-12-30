@@ -132,8 +132,9 @@ export function Board({ first, canPublish }: { first: BoardPage; /** This site c
   }
   /** After someone published, so the board shows what GitHub has now. */
   async function again() {
+    const began = round.current;
     const answer = await look({ teamId, sprint, stamp: "" });
-    if (typeof answer !== "string" && answer.is === "board") take(answer);
+    if (began === round.current && typeof answer !== "string" && answer.is === "board") take(answer);
   }
   async function step(what: Step): Promise<string | null> {
     setBusy(true);

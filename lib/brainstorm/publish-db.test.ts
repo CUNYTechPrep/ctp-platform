@@ -295,6 +295,13 @@ describe("an answer that gets lost", () => {
     hub.state.before = () => { hub.state.before = null; return { lose: true }; };
     expect(said(await go())).toEqual([["Place details", "done"]]);
   });
+  it("on added words is settled too, so they're never there twice", async () => {
+    await step({ is: "edit", card: keyOf(2), rev: await revOf(keyOf(2)), title: "Place details", text: "Also at night", size: null });
+    hub.state.before = () => { hub.state.before = null; return { lose: true }; };
+    expect(said(await go())).toEqual([["Place details", "done"]]);
+    expect((await made()).rows).toEqual([]);
+    expect(repo.issues[1]!.body.match(/Also at night/g)).toHaveLength(1);
+  });
 });
 
 describe("what stays on the board", () => {
@@ -313,7 +320,7 @@ describe("what stays on the board", () => {
     for (const number of [1, 2]) await step({ is: "move", card: keyOf(number), place: "backlog" });
     const { rows, left, people } = await made();
     expect([left, people]).toEqual([[], []]);
-    expect(rows.map(({ title, does }) => [title, does])).toEqual([["The label “carried over: sprint 1”", ["Makes it in the repo"]], ["Someday", ["In the Backlog, without a milestone", `Labels: ${FEATURE}, ${OWN}`]], ["Old work", ["No milestone, so it's in the Backlog", "Label: carried over: sprint 1", "For nobody yet"]], ["Place details", ["No milestone, so it's in the Backlog", "For nobody yet"]]]);
+    expect(rows.map(({ title, does }) => [title, does])).toEqual([["The label “carried over: sprint 1”", ["Makes it in the repo, and says about it: “Planned for that sprint and not done in it”"]], ["Someday", ["In the Backlog, without a milestone", `Labels: ${FEATURE}, ${OWN}`]], ["Old work", ["No milestone, so it's in the Backlog", "Label: carried over: sprint 1", "Takes ben off it", "For nobody yet"]], ["Place details", ["No milestone, so it's in the Backlog", "Takes ana and ben off it", "For nobody yet"]]]);
     expect(said(await go()).map(([, is]) => is)).toEqual(Array(4).fill("done"));
     expect(repo.issues.find(({ title }) => title === "Someday")).toMatchObject({ milestone: null, assignees: [], labels: [FEATURE, OWN] });
     expect(repo.issues[0]).toMatchObject({ milestone: null, assignees: [] });
@@ -332,7 +339,7 @@ describe("what stays on the board", () => {
   });
   it("is what goes past a day's limit", async () => {
     await newCard();
-    await db.boardPublish.create({ data: { teamId: ids.owls!, sprint: 2, repoId: repo.id, version: 0, items: [], sent: CHANGES_A_DAY, createdAt: now, endsAt: now } });
+    await db.boardPublish.create({ data: { teamId: ids.owls!, sprint: 2, repoId: repo.id, version: 0, items: [], sent: CHANGES_A_DAY, createdAt: now, startedAt: now, endedAt: now, endsAt: now } });
     expect(await list()).toMatchObject({ ok: false, message: expect.stringContaining("today") });
   });
   it("says when GitHub doesn't assign someone, and keeps asking", async () => {

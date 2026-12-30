@@ -465,7 +465,8 @@ export function viewOf(before: Board, facts: Facts): BoardView {
     const issue = issueOf(by.key);
     const team = issue?.team ?? facts.team;
     // One left from before is late only while it stays there. On the board it can have a new week.
-    const due = other?.place === "backlog" ? null : other ? (dueOf(other.place) ?? (other.carried !== null ? (issue?.due ?? null) : null)) : (issue?.due ?? null);
+    const isLeft = issue !== undefined && issue.week !== null && issue.week < facts.weeks[0]!.week;
+    const due = other?.place === "backlog" ? null : other ? (dueOf(other.place) ?? (isLeft ? issue.due : null)) : (issue?.due ?? null);
     return [{ blocked: { id: card.key, title: card.title, url: card.url ?? "", team: facts.team.name, teamId: facts.team.id, due: dueOf(card.place) }, by: { is: "feature", id: by.key, title: by.title, url: by.url ?? "", team: team.name, teamId: team.id, due, state: due && due <= facts.now ? "late" : "open" } }];
   }));
   const clashes = inOrder(waits).flatMap((wait) => { const line = clashLine(wait, facts.team.id); return line && onFeature(wait) ? [{ line: { ...line, parts: line.parts.map((part) => (part.url === "" ? { text: part.text } : part)) }, blocked: wait.blocked.id }] : []; });

@@ -71,6 +71,7 @@ export async function importProblems(db: Db, problems: ParsedProblem[], now = ne
         const sectionId = section?.id ?? null;
         // Homework for one section is for that section's track, whatever the file says.
         const track = section?.track ?? problem.track;
+        if (problem.kind === "TOUR" && track !== "WEB_DEV") throw new ImportRefused(`${problem.slug} is a tour, and that's only for web dev.`);
         const hash = contentHash(problem);
         const existing = await tx.homeworkItem.findUnique({
           where: { semesterId_slug: { semesterId: semester.id, slug: problem.slug } },

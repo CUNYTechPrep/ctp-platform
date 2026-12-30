@@ -623,6 +623,29 @@ describe("teams from a draft", () => {
     expect(await teams()).toMatchObject([{ name: "Gamma" }]);
   });
 
+  it("waits for a choice that gets another title right then", async () => {
+    const alpha = await line("Alpha");
+    const { saved } = await db.$transaction(async (tx) => {
+      await tx.projectChoice.update({ where: { id: alpha.slice(7) }, data: { title: "Gamma", updatedAt: at(3) } });
+      const saved = save([{ key: alpha, teamId: null, people: of("Bo", "Cy") }]);
+      await untilItWaits('FROM "project_choices"');
+      return { saved };
+    });
+    expect(await saved).toMatchObject({ ok: false, status: 409, message: expect.stringMatching(/^A choice in this draft was changed meanwhile/) });
+    expect(await teams()).toEqual([]);
+  });
+
+  it("goes on while someone saves their own ranking, because that waits for their account", async () => {
+    const alpha = await line("Alpha");
+    // Their own save holds the section first, and then waits for their account.
+    const { saved } = await db.$transaction(async (tx) => {
+      await lockSection(tx, sections.friday!);
+      return { saved: await save([{ key: alpha, teamId: null, people: of("Bo", "Cy") }]) };
+    });
+    expect(saved).toEqual({ ok: true });
+    expect(await teams()).toMatchObject([{ name: "Alpha" }]);
+  });
+
   it("isn't saved for a pitch that's withdrawn right then", async () => {
     await pitch("Ana", "Lost umbrellas", now);
     const ana = await pitchOf("Ana");

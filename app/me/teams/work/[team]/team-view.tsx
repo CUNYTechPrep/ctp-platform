@@ -20,7 +20,8 @@ const Notes = ({ of: { name, notes } }: { of: OneTeamsNotes }) => (
 /** A team that plans on the platform has its sprints here, and the notes folded above them. For any other team it's only the notes. */
 export function TeamView({ section: cameFrom, from, worried = false, sprint, notes, open = false }: { /** The section and week of the page they came from, and whether the most worried were first there. */ section?: string; from?: string; worried?: boolean; sprint: SprintToRead | null; notes: OneTeamsNotes | null; /** The notes are open from the start. */ open?: boolean }) {
   const section = cameFrom ?? notes?.sectionId;
-  const [way, about] = [{ ...(worried && { by: "worried" }), ...(open && { notes: "open" }) }, section ? { section } : {}];
+  const way: Record<string, string> = { ...(worried && { by: "worried" }), ...(open && { notes: "open" }) };
+  const about: Record<string, string> = section ? { section } : {};
   return (
     <DashboardFrame
       pages={[]}

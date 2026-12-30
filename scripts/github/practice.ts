@@ -8,7 +8,9 @@ import { practiceGitHub, type PracticeRepo } from "./practice-github";
 
 const PORT = 8799;
 const url = process.env.DATABASE_URL ?? "";
-if (!URL.canParse(url) || !["localhost", "127.0.0.1"].includes(new URL(url).hostname)) throw new Error("This only works with a database on this computer.");
+const parsed = URL.canParse(url) ? new URL(url) : null;
+// ?host= in the address would win over the host in front.
+if (!parsed || !["localhost", "127.0.0.1"].includes(parsed.hostname) || parsed.searchParams.has("host") || parsed.searchParams.has("hostaddr")) throw new Error("This only works with a database on this computer.");
 const db = createNodeClient(url);
 const [rows, accounts] = [await db.gitHubRepo.findMany({ where: { installationId: "made-up" }, include: { issues: true, milestones: true } }), await db.account.findMany({ where: { providerId: "github" }, select: { accountId: true, user: { select: { githubLogin: true } } } })];
 const blocks = await db.gitHubBlock.findMany();

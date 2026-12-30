@@ -46,7 +46,7 @@ For a new semester, copy what you want to keep into a new repo and change `homew
 Settings in `problem.md`: `title`, `week`, `position`, `kind` (`CODE`, `WRITING`,
 `TICK`, `ENTRY`, `REPO`, `QUESTIONS`, `PITCH` or `TOUR`). The rest are optional: `hints` (`true` unless you write `false`),
 `interviewer` (`false` unless you write `true`), `diagrams` (`false`, `tables` for tables only, or `true` for every piece), `sheet`, the column heading in the backup sheet, `section`,
-when only one section has it, `track` and `packages`, for [data science](#data-science), and `interviewPrep` and `opensAfter`, for [Interview Prep Tasks](#interview-prep-tasks), and `startsFrom`, for [project pitches](#project-pitches-and-rankings), and `tour`, for [tours](#tours). [Question sets](#question-sets) also have `quiz`.
+when only one section has it, `track` and `packages`, for [data science](#data-science), and `interviewPrep` and `opensAfter`, for [Interview Prep Tasks](#interview-prep-tasks), and `startsFrom`, for [project pitches](#project-pitches-and-rankings), and `tour`, which a [tour](#tours) needs and nothing else has. [Question sets](#question-sets) also have `quiz`.
 
 A hint is 70 words at most, asks a question, has no code block and uses nothing
 from its `neverSay` list (`lib/homework/hint-rules.ts`). "hash map" on the list
@@ -735,6 +735,8 @@ position: 0
 kind: TOUR
 tour: platform
 ---
+
+Four short stops, and then you know your way around.
 ```
 
 Position `0` puts it before the rest of its week, without changing the other numbers. It's in `examples/homework`, and that file can go into the real homework as it is.

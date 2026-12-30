@@ -96,7 +96,8 @@ export async function makePublish(db: Db, publisher: Publisher, userId: string, 
     db.boardPublish.count({ where: { teamId: team.id, ...isGoing(now) } }),
     db.boardPublish.count({ where: { teamId: team.id, waitUntil: { gt: now } } }),
     db.boardPublish.count({ where: today }),
-    db.boardPublish.aggregate({ where: today, _sum: { sent: true } }),
+    // By the day it was sent, also when they looked at the list before midnight.
+    db.boardPublish.aggregate({ where: { teamId: team.id, startedAt: today.createdAt }, _sum: { sent: true } }),
   ]);
   if (going > 0) return no("Someone on your team is publishing right now. Wait until that's done.");
   if (wait > 0) return no(ASKED_FOR_BREAK);
@@ -118,7 +119,7 @@ export async function makePublish(db: Db, publisher: Publisher, userId: string, 
     const issues = new Map<number, Awaited<ReturnType<OpenRepo["issue"]>> | null>();
     for (const number of toLookAt(board, facts)) issues.set(number, await repo.issue(number).catch((error: unknown) => { if (error instanceof NotDone && error.status !== undefined && error.status < 500) return null; throw error; }));
     const labels = await repo.labels();
-    const milestones = (await repo.milestones()).flatMap(({ title }) => { const week = weekOf(title); return week === null ? [] : [{ week }]; });
+    const milestones = (await repo.milestones()).flatMap(({ number, title }) => { const week = weekOf(title); return week === null ? [] : [{ number, week }]; });
     const made = makeList(board, facts, sprint, { own: where.own, others: where.others, repoId: where.repo.id, fixedLabels: where.repo.name === OWN_REPO }, { issues, labels, milestones }, () => randomBytes(8).toString("hex"));
     // The word list looks at these words once more. Someone may need a person, and not an issue.
     const troubled = made.items.filter((item) => (item.is === "new" && soundsLikeTrouble(`${item.title}\n${item.body}`)) || (item.is === "change" && soundsLikeTrouble(`${item.set.title ?? ""}\n${item.set.add ?? ""}`)));
@@ -177,9 +178,11 @@ async function claim(db: Db, who: Presser, id: string, now: Date): Promise<Claim
     if ((await tx.boardPublish.count({ where: { teamId: team.id, OR: [isGoing(now), { waitUntil: { gt: now } }] } })) > 0) return no("Your team can't publish right now. Wait a few minutes, then look at the list again.");
     if (board?.version !== list.version || now.getTime() - list.createdAt.getTime() > GOOD_FOR) return no("The board changed since you looked at the list, so nothing was sent. Look at it again.");
     const items = readItems(list.items);
-    const { _sum } = await tx.boardPublish.aggregate({ where: { teamId: team.id, createdAt: { gte: startOfDayInNewYork(now) } }, _sum: { sent: true } });
+    const { _sum } = await tx.boardPublish.aggregate({ where: { teamId: team.id, startedAt: { gte: startOfDayInNewYork(now) } }, _sum: { sent: true } });
     if (items.length === 0) return no("That list was used already, or someone made a new one. Look at the list again.");
     if ((_sum.sent ?? 0) + items.length > CHANGES_A_DAY) return no("That's more than your team can still publish today. It works again tomorrow, and each card still opens on GitHub.");
+    // One that said nothing for too long sends nothing anymore, also when it wakes up later.
+    await tx.boardPublish.updateMany({ where: { teamId: team.id, startedAt: { not: null }, endedAt: null }, data: { endedAt: now } });
     await tx.boardPublish.update({ where: { id }, data: { startedAt: now, beatAt: now } });
     // Before the first change, so there's no change without it. What's in the issues isn't in it.
     const count = (is: Item["is"]) => items.filter((item) => item.is === is).length;
@@ -236,7 +239,7 @@ export async function runPublish(db: Db, publisher: Publisher, who: Presser, id:
   };
   const urlOf = (number: number) => `https://github.com/${at.name}/issues/${number}`;
   /** What GitHub's own answer says about who's on it. */
-  const assigned = (person: NewItem["who"] | undefined, { issue }: Saved) => !person?.accountId || issue.assignees.some((one) => one.id === person.accountId);
+  const assigned = (person: NewItem["who"] | undefined, { issue }: Pick<Saved, "issue">) => !person?.accountId || issue.assignees.some((one) => one.id === person.accountId);
   const NOT_ASSIGNED = (person: NewItem["who"] | undefined) => `GitHub didn't assign ${person?.name}. They may not be in the repo yet.`;
   const lacks = (names: readonly string[]) => names.some((name) => !labels.has(name.toLowerCase()));
 
@@ -289,7 +292,9 @@ export async function runPublish(db: Db, publisher: Publisher, who: Presser, id:
       }
       await wait(2_000);
       const after = await repo!.issue(number).catch(() => null);
-      return after && isMade(write, after) ? { is: "done", number, url: urlOf(number) } : UNKNOWN;
+      if (!after || !isMade(write, after)) return UNKNOWN;
+      await letGo(db, team.id, sprint, item, assigned(set.who, { issue: after }));
+      return { is: "done", number, url: urlOf(number) };
     }
     if (saved.event) await keepEvent(db, saved.event);
     const there = assigned(set.who, saved);
@@ -349,8 +354,10 @@ export async function runPublish(db: Db, publisher: Publisher, who: Presser, id:
   try {
     repo = await publisher.open(at, true);
     for (const name of await repo.labels()) labels.add(name.toLowerCase());
+    await save();
     // An open one comes first when a week has two.
     for (const { number, title } of (await repo.milestones()).sort((a, b) => Number(b.state === "open") - Number(a.state === "open"))) { const week = weekOf(title); if (week !== null && !milestones.has(week)) milestones.set(week, number); }
+    await save();
     for (const item of items) {
       await rest();
       const may = await stillMay(db, who, team.id, sprint, at, clock());

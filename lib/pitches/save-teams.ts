@@ -71,8 +71,6 @@ export async function saveTeams(db: Db, { actorId, sectionId, asOf, groups, now 
     const { cohortId, semesterId, track } = section;
     // So two teams don't get one name.
     await lockCohort(tx, cohortId);
-    // Every change of the list waits, or goes first.
-    await lockSection(tx, sectionId);
     const here = await tx.user.count({
       where: { id: { in: people }, ...pitchesHere({ sectionId, cohortId }), cohortMemberships: { some: { cohortId, droppedAt: null, role: { in: ["FELLOW", "ALUMNI"] }, tracks: { some: { semesterId, track } } } }, AND: notDroppedFrom(cohortId) },
     });
@@ -90,8 +88,10 @@ export async function saveTeams(db: Db, { actorId, sectionId, asOf, groups, now 
       await tx.$queryRaw`SELECT "id" FROM "project_pitches" WHERE "id" = ANY(${used}) ORDER BY "id" FOR SHARE`;
       if ((await tx.projectPitch.count({ where: { id: { in: used }, live: true, updatedAt: { gt: new Date(asOf) } } })) > 0) return CHANGED_PITCH;
     }
-    // A new team is named after it.
+    // The same for a line, because a new team is named after it. The section itself stays free: someone's own save holds it and waits for
+    // their account, which is locked here.
     const choices = groups.flatMap(({ key }) => toColumns(key).choiceId ?? []);
+    if (choices.length > 0) await tx.$queryRaw`SELECT "id" FROM "project_choices" WHERE "id" = ANY(${choices}) ORDER BY "id" FOR SHARE`;
     if ((await tx.projectChoice.count({ where: { id: { in: choices }, hiddenAt: null, updatedAt: { gt: new Date(asOf) } } })) > 0) return CHANGED_CHOICE;
     const { pitches, lines } = await onTheListNow(tx, section, now);
     const titleOf = (key: Picked) => {
@@ -152,6 +152,10 @@ export async function saveSizes(db: Db, { actorId, sectionId, sizes, now = new D
     if ("refused" in found) return found.refused;
     // A pitch or a line that changes right now waits, or goes first. Then this one goes by what it is after that.
     await lockSection(tx, sectionId);
+    // In the order that a draft locks them, so the two can't wait for each other.
+    const [pitchIds, choiceIds] = [sizes.flatMap(({ key }) => toColumns(key).pitchId ?? []), sizes.flatMap(({ key }) => toColumns(key).choiceId ?? [])];
+    if (pitchIds.length > 0) await tx.$queryRaw`SELECT "id" FROM "project_pitches" WHERE "id" = ANY(${pitchIds}) ORDER BY "id" FOR NO KEY UPDATE`;
+    if (choiceIds.length > 0) await tx.$queryRaw`SELECT "id" FROM "project_choices" WHERE "id" = ANY(${choiceIds}) ORDER BY "id" FOR NO KEY UPDATE`;
     const { pitches, lines } = await onTheListNow(tx, found.section, now);
     const on = new Set<string>([PREP.key, ...pitches.map(({ id }) => `pitch:${id}`), ...lines.map(({ id }) => `choice:${id}`)]);
     if (sizes.some(({ key }) => !on.has(key))) return OFF_THE_LIST;

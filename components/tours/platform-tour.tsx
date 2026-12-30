@@ -123,6 +123,11 @@ export function PlatformStops({ page, looking, busy, over, wrongAt, did, makeRun
             Give me a hint
           </Button>
         )}
+        {wrongAt("hint") && (
+          <Button variant="outline" className="w-fit" aria-disabled={busy} onClick={() => did("hint")}>
+            Save that I opened it
+          </Button>
+        )}
         <h3 className="font-medium">The interviewer</h3>
         <p>In your homework an AI plays the interviewer. Here the answers are written ahead, so ask as many as you like.</p>
         <PracticeInterviewer onAsked={() => did("question")} />

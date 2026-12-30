@@ -42,7 +42,7 @@ export async function loadRepoWork(db: Db, teams: readonly RepoTeam[], since: Da
         const unseen = repo.issues.filter(({ milestone }) => milestone === number).length < count;
         // Two milestones for one week are one plan.
         const before = plans.get(week);
-        const left = repo.issues.some(({ leftWeeks, labels }) => leftWeeks.includes(week) && labels.includes(FEATURE) && isOwn(labels));
+        const left = repo.issues.some(({ leftWeeks, labels, closedAt }) => leftWeeks.includes(week) && (closedAt === null || closedAt >= since) && labels.includes(FEATURE) && isOwn(labels));
         plans.set(week, before ? { ...before, features: [...before.features, ...its], unseen: before.unseen || unseen } : { url: `${url}/milestone/${number}`, features: its, unseen, left });
       }
       return [[id, { url, repoId: repo.id, isPrivate: repo.private !== false, plans, features, pulls, issues, reviews: repo.reviews }] as const];
