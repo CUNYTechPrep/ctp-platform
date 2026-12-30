@@ -34,6 +34,8 @@ import {
   PAST_COHORT_SLUG,
   generateFakePeople,
 } from "../lib/dev-data/fake-people";
+import { boardSchema, EMPTY } from "../lib/brainstorm/board";
+import { sprintsNow } from "../lib/team-badges/roles";
 import { SEED_EVENT_PREFIX, generateFakeEvents } from "../lib/dev-data/fake-events";
 import { FLAGS } from "../lib/experiments/flag-list";
 import { experimentOf } from "../lib/experiments/flag-tests";
@@ -478,10 +480,31 @@ async function seedBrainstorm(cohortId: string): Promise<void> {
     await db.featureFlag.create({ data: { key: "brainstorm", description: FLAGS.brainstorm, enabled: true, rolloutPercent: 100, roles: [], setWhileLocked: true } });
     await db.team.updateMany({ where: { id: { in: [owls!, makers!] } }, data: { brainstorms: true } });
   }
+  await seedBoard(makers!);
   if ((await db.brainstormAsk.count({ where: { teamId: { in: [owls!, makers!] } } })) > 0) return;
   const hours = (ago: number) => new Date(Date.now() - ago * 60 * 60 * 1000);
   const ask = (teamId: string, ago: number, tokensIn: number, tokensOut: number) => ({ teamId, createdAt: hours(ago), tokensIn, tokensOut, tokensCached: 600, tokensStored: 0 });
   await db.brainstormAsk.createMany({ data: [ask(owls!, 240, 1_900, 260), ask(owls!, 239, 2_300, 310), ask(makers!, 190, 2_100, 240), ask(owls!, 50, 2_600, 330)] });
+}
+
+/** What a team has on its board for the sprint that's on or comes next: two cards, one of them waiting for the other, and a question from the AI. */
+async function seedBoard(teamId: string): Promise<void> {
+  const team = await db.team.findUniqueOrThrow({ where: { id: teamId }, select: { id: true, cohortId: true, semesterId: true, sectionId: true, track: true, members: { where: { leftAt: null }, orderBy: { user: { name: "asc" } }, select: { id: true } } } });
+  const now = new Date();
+  const next = (await sprintsNow(db, team, now)).find(({ is }) => is !== "over");
+  if (!next?.lastClass) return;
+  const { sprint, weeks, lastClass } = next;
+  const card = { type: "type: feature", size: "small", rev: 1 };
+  const board = {
+    ...EMPTY,
+    next: 4,
+    drafts: [
+      { ...card, id: 1, title: "Print a sheet of badges", done: "Someone prints ten badges on one page.", place: { member: team.members[0]?.id ?? null, week: weeks[0] }, blockedBy: [] },
+      { ...card, id: 2, title: "Pick the paper size", done: "It fits letter and A4.", place: { member: null, week: weeks[0] }, blockedBy: ["d1"] },
+    ],
+    suggestions: [{ id: 3, kind: "question", card: "d1", text: "What happens with a very long name?" }],
+  };
+  await db.sprintBoard.createMany({ data: [{ teamId, sprint, board: boardSchema.parse(board), version: 1, reviewed: 1, endsAt: lastClass, updatedAt: now }], skipDuplicates: true });
 }
 
 /** What a TA and an instructor wrote about some teams after the first class. The rest has no note yet, and once there are notes nothing is added. */
@@ -590,7 +613,7 @@ async function seedGitHub(): Promise<void> {
       builds: { create: builds.map(({ days, ...build }, index) => ({ ...build, id: `made-up-${index}`, attempt: 1, sha: `made-up-${index}`, endedAt: ago(days) })) },
       alerts: { create: [{ kind: "code", number: 1, openedAt: ago(8), closedAt: ago(7.5), changedAt: ago(7.5) }, { kind: "dependabot", number: 1, openedAt: ago(1), closedAt: null, changedAt: ago(1) }] },
       milestones: { create: [1, 2].map((number) => ({ number, week: week + number - 1, issues: issues.filter(([, , milestone]) => milestone === number).length, changedAt: ago(1) })) },
-      issues: { create: [...issues.map(([title, who, milestone, closed, labels = []], index) => ({ number: index + 1, pull: false, title, labels, milestone, assigneeIds: who.flatMap((person) => ids[person] ?? []), closedAt: closed === null ? null : ago(closed), changedAt: ago(closed ?? 1) })), linkedPull(maya), ...PULLS.map(([title, who, closed, merged, draft], index) => ({ number: index + 22, pull: true, title, labels: [], assigneeIds: [], authorId: who === "maya" ? maya ?? null : ids.find((id) => id !== maya) ?? null, openedAt: ago(2.5), closedAt: closed, mergeSha: merged ? `made-up-merge-${index}` : null, draft, closes: index === 2, closing: index === 2 ? [3] : [], changedAt: ago(1) }))] },
+      issues: { create: [...issues.map(([title, who, milestone, closed, labels = []], index) => ({ number: index + 1, pull: false, title, labels, milestone, assigneeIds: who.flatMap((person) => ids[person] ?? []), authorId: ids[who[0]!] ?? null, closedAt: closed === null ? null : ago(closed), changedAt: ago(closed ?? 1) })), linkedPull(maya), ...PULLS.map(([title, who, closed, merged, draft], index) => ({ number: index + 22, pull: true, title, labels: [], assigneeIds: [], authorId: who === "maya" ? maya ?? null : ids.find((id) => id !== maya) ?? null, openedAt: ago(2.5), closedAt: closed, mergeSha: merged ? `made-up-merge-${index}` : null, draft, closes: index === 2, closing: index === 2 ? [3] : [], changedAt: ago(1) }))] },
       comments: { create: maya ? [{ id: "made-up-1", pull: 23, authorId: maya, at: ago(0.3) }] : [] },
       reviews: { create: [[0, 21], [1, 22], [1, 23], [3, 21], [3, 22], [3, 24]].flatMap(([person, pull], index) => (ids[person!] ? [{ id: `made-up-${index}`, pull: pull!, reviewerId: ids[person!]!, submittedAt: ago(0.2) }] : [])) },
     },

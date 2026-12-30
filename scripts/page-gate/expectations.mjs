@@ -566,7 +566,7 @@ export const APIS = [
     path: "/api/me/standup",
     expect: { "signed-out": status(401), fellow: status(422), partner: status(422), staff: status(422) },
   },
-  { route: "/api/me/brainstorm", method: "POST", path: "/api/me/brainstorm", expect: { "signed-out": status(401), fellow: status(422), partner: status(422), staff: status(422) } },
+  ...["GET", "PUT", "POST"].map((method) => ({ route: "/api/me/brainstorm", method, path: "/api/me/brainstorm", expect: { "signed-out": status(401), fellow: status(422), partner: status(422), staff: status(422) } })),
   ...["PUT", "PATCH", "POST"].map((method) => ({ route: "/api/me/team-sprint", method, path: "/api/me/team-sprint", expect: { "signed-out": status(401), fellow: status(422), partner: status(422), staff: status(422) } })),
   {
     // The gate sends no body, so no sprint opens again.
