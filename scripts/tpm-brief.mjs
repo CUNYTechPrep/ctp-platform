@@ -13,6 +13,7 @@ import { githubReader } from "./tpm-brief/github.mjs";
 import { askHaiku, routerSettings } from "./tpm-brief/haiku.mjs";
 import { slackMessage } from "./tpm-brief/message.mjs";
 import { toPullRequests } from "./tpm-brief/pull-requests.mjs";
+import { planAddress } from "./tpm-brief/plan-address.mjs";
 import { SAMPLE_EVENTS, SAMPLE_ISSUES, SAMPLE_PULL_REQUESTS } from "./tpm-brief/sample.mjs";
 import { postToSlack, threadsFrom, webhookFrom } from "./tpm-brief/slack.mjs";
 import { TEAMS } from "./tpm-brief/teams.mjs";
@@ -35,10 +36,11 @@ if (teams.length === 0) {
   process.exit(0);
 }
 
-let webhook, threads, router;
+let webhook, threads, router, planUrl;
 try {
   if (values.post) [webhook, threads] = [webhookFrom(process.env.TPM_BRIEF_SLACK_WEBHOOK), threadsFrom(process.env.TPM_BRIEF_THREADS)];
   router = routerSettings(process.env);
+  planUrl = planAddress(process.env.PLATFORM_URL);
 } catch (error) {
   stop(error.message);
 }
@@ -67,7 +69,7 @@ for (const team of teams) {
   // An empty board has nothing for Haiku to sum up.
   const answer = router && facts.total > 0 ? await askHaiku(facts, router) : null;
   if (answer?.problem) console.log(`${team.name}: plain words, because ${answer.problem}.`);
-  const message = slackMessage(facts, answer?.words);
+  const message = slackMessage(facts, answer?.words, planUrl);
   console.log(`\n${message}\n`);
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `\`\`\`\n${message}\n\`\`\`\n`);
   if (!values.post) continue;

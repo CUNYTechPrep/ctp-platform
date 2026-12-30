@@ -233,8 +233,8 @@ export const Advancement: Story = {
     await expect(standups.getByText("You wrote this on March 5")).toBeVisible();
     await expect(standups.getAllByText("Ana Lima wrote this on March 5")).toHaveLength(2);
     // Each week opens its own notes.
-    await expect(standups.getByRole("link", { name: "Change your version for Week 6" })).toHaveAttribute("href", "/me/team/standup?week=6");
-    await expect(standups.getByRole("link", { name: "Write your own version for Week 5" })).toHaveAttribute("href", "/me/team/standup?week=5");
+    await expect(standups.getByRole("link", { name: "Change your version for Week 6" })).toHaveAttribute("href", "/me/team/plan?by=weeks&week=6");
+    await expect(standups.getByRole("link", { name: "Write your own version for Week 5" })).toHaveAttribute("href", "/me/team/plan?by=weeks&week=5");
     await expect(canvas.getByText("Show the sprint before")).toBeVisible();
     await expect(canvas.getByText("Unexcused absence")).toBeVisible();
     await expect(canvas.getByText("Not marked yet")).toBeVisible();

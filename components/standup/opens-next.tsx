@@ -11,7 +11,7 @@ import type { NextStandup } from "@/lib/standup/service";
 const LONGEST = 2 ** 31 - 1;
 
 /** When the next week opens, so nobody writes in the last one by mistake. It opens by itself then, unless there are words on the page that aren't saved. */
-export function OpensNext({ opens: { week, at, wait }, shown, stay }: { opens: NextStandup; /** The week on the page. */ shown: number | null; /** The address that keeps the weeks on this page open. Null when there are none. */ stay: string | null }) {
+export function OpensNext({ opens: { week, at, wait }, shown, stay }: { opens: NextStandup; /** The week on the page. */ shown: number | null; /** The address that keeps this week open. */ stay: string }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   useEffect(() => {
@@ -21,7 +21,7 @@ export function OpensNext({ opens: { week, at, wait }, shown, stay }: { opens: N
       if (!document.querySelector("[data-unsaved]")) return router.refresh();
       setOpen(true);
       // Saving one note loads the page again. It stays on this week then, and the other boxes keep their words.
-      if (stay) window.history.replaceState(window.history.state, "", stay);
+      window.history.replaceState(window.history.state, "", stay);
     }, wait + 1000);
     return () => clearTimeout(timer);
   }, [router, stay, wait]);
@@ -30,7 +30,7 @@ export function OpensNext({ opens: { week, at, wait }, shown, stay }: { opens: N
     <p role="status">
       {open ? (
         <>
-          Week {week} is open now.{from} Save them, then <Link href={`/me/team/standup?week=${week}`} className="text-link underline underline-offset-4">open Week {week}</Link>.
+          Week {week} is open now.{from} Save them, then <Link href={`/me/team/plan?by=weeks&week=${week}`} className="text-link underline underline-offset-4">open Week {week}</Link>.
         </>
       ) : (
         <>
