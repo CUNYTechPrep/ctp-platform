@@ -724,7 +724,7 @@ There's no code, no hints and no interviewer. A track has one `PITCH` item a sem
   when its writer changes sections, and it's off the list when they're dropped, closed or in no section
 - **A pick that's off the list** stays in the vote. The fellow reads that it's gone, in the homework list too (`pickIsGone()`), and picks another, staff see **Not on the list now**, and the homework still counts
 - **A withdrawn pitch** keeps its row without its words. A new one is a new row, so it never gets votes that were for another idea
-- **What isn't saved** stays in the browser (`lib/pitches/kept-form.ts`), for each account and up to 30 days, and never goes to the platform by itself. The form puts it back, unless something newer was saved since: then it asks
+- **What isn't saved** stays in the browser (`lib/pitches/kept-form.ts`), for each account, up to 30 days or until votes close, and never goes to the platform by itself. The next homework that opens there deletes what's older (`dropOldForms()`). The form puts it back, unless something newer was saved since: then it asks
 - **The line at the top** says what's turned in and until when it can change (`standing()`)
 - **Two tabs:** each save names the one it builds on, like homework. An older tab gets a 409
 - **Teams:** nothing is assigned. **Add** on the page with the picks uses `setTeamMember()` ([teams.md](teams.md)), with its rules and its lines in the audit log

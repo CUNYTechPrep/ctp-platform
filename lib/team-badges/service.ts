@@ -120,7 +120,7 @@ export async function loadOwnTeams(db: Db, viewer: NonNullable<Viewer>, now: Dat
 }
 
 export type BoardTeam = { id: string; name: string; /** So it earns badges for homework only. */ noProject: boolean; project: string; yours: boolean; badges: EarnedBadge[]; streak: number };
-export type MovedUp = { name: string; image: string | null; profile: string | null; level: string; picture: string; /** Null for a team without a project, so nobody is shown next to "Unassigned". */ team: string | null };
+export type MovedUp = { name: string; image: string | null; profile: string | null; level: string; picture: string };
 export type TeamBoard = { place: BoardPlace; set: TeamBadgeSet; /** The ones there are by now. */ sprints: number[]; /** The one on the page. */ sprint: number; weeks: number[]; /** It's still going on. */ running: boolean; top: Placed<BoardTeam>[]; movedUp: MovedUp[]; teams: BoardTeam[] };
 
 /** Every team's badges. Whoever calls it has the place from boardPlaces(). */
@@ -138,22 +138,20 @@ export async function loadBoard(db: Db, place: BoardPlace, { userId, asked, now 
   return { place, set, sprints, sprint, weeks, running: week !== null && weeks.includes(week), top: topTeams(teams, weeks), movedUp: await loadMovedUp(db, rows, set, sprint, classes, now), teams };
 }
 
-/** Whose level went up since the last class of a sprint, and before the last class of the next. Only who shows that badge, has a profile that members can open, and wasn't dropped from the cohort. */
+/** Whose level went up since the last class of a sprint, and before the last class of the next. Only who shows that badge, has a profile that members can open, and wasn't dropped from the cohort. Without their teams, because everyone in the track reads it, and a name without one would say who has no project. */
 async function loadMovedUp(db: Db, teams: readonly TeamHere[], { sprints }: TeamBadgeSet, sprint: number, classes: { week: number; startsAt: Date }[], now: Date): Promise<MovedUp[]> {
   const start = (which: number) => classes.find(({ week }) => week === sprintWeeks(sprints, which).at(-1))?.startsAt;
   const from = sprint === 0 ? undefined : start(sprint);
   // They're all teams of one semester, so of one cohort.
   const cohortId = teams[0]?.cohortId;
   if (!from || from > now || !cohortId) return [];
-  const onOne = (all: readonly TeamHere[]) => all.flatMap(({ name, members }) => members.filter(({ leftAt }) => leftAt === null).map(({ userId }) => [userId, name] as const));
-  // Everyone in the track reads this, so a team without a project isn't named here.
-  const teamOf = new Map(onOne(teams.filter(({ noProject }) => !noProject)));
+  const onATeam = teams.flatMap(({ members }) => members.filter(({ leftAt }) => leftAt === null).map(({ userId }) => userId));
   const until = start(sprint + 1);
-  const rows = await db.badge.findMany({ where: { kind: "LEVEL", shown: true, level: { gt: 1 }, levelAt: { gte: from, ...(until && { lt: until }) }, userId: { in: onOne(teams).map(([userId]) => userId) }, user: { status: "ACTIVE", ...notDroppedFrom(cohortId) } }, orderBy: { user: { name: "asc" } }, select: { userId: true, level: true, user: { select: { name: true } } } });
+  const rows = await db.badge.findMany({ where: { kind: "LEVEL", shown: true, level: { gt: 1 }, levelAt: { gte: from, ...(until && { lt: until }) }, userId: { in: onATeam }, user: { status: "ACTIVE", ...notDroppedFrom(cohortId) } }, orderBy: { user: { name: "asc" } }, select: { userId: true, level: true, user: { select: { name: true } } } });
   // What any member may see, also when it's staff who looks: the page can be on a projector.
   const open = await profilesToShow(db, { userId: "", roles: ["FELLOW"], dropped: false }, rows.map(({ userId }) => userId), now);
   return rows.flatMap(({ userId, level, user }) => {
     const [profile, is] = [open.get(userId), LEVELS.find((one) => one === level)];
-    return profile && is ? [{ name: user.name.trim() || NO_NAME, ...profile, level: levelLabel(is), picture: `/badges/${levelLabel(is).toLowerCase()}.webp`, team: teamOf.get(userId) ?? null }] : [];
+    return profile && is ? [{ name: user.name.trim() || NO_NAME, ...profile, level: levelLabel(is), picture: `/badges/${levelLabel(is).toLowerCase()}.webp` }] : [];
   });
 }

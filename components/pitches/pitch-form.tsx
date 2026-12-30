@@ -18,7 +18,7 @@ const ORDER = ["title", "problem", "audience", ...Array.from({ length: THINGS },
 export const UNSAVED = "What you changed here isn't saved. Leave anyway?";
 
 /** Says what's wrong, or null when it's saved. */
-export function PitchForm({ keptAs, own, start, closed, onSave }: { /** Where this browser keeps what isn't saved. */ keptAs: string; own: PitchPage["own"]; start: PitchPage["start"]; /** It closed while they were writing. */ closed: boolean; onSave: (pitch: PitchInput) => Promise<string | null> }) {
+export function PitchForm({ keptAs, keptUntil, own, start, closed, onSave }: { /** Where this browser keeps what isn't saved. */ keptAs: string; /** When votes close. */ keptUntil: string | null; own: PitchPage["own"]; start: PitchPage["start"]; /** It closed while they were writing. */ closed: boolean; onSave: (pitch: PitchInput) => Promise<string | null> }) {
   const id = useId();
   const [saved, setSaved] = useState<PitchInput>(() => (own ? { title: own.title, problem: own.problem, audience: own.audience, canDo: own.canDo, solo: own.solo, lookingFor: own.lookingFor } : { title: "", problem: start?.body ?? "", audience: "", canDo: Array<string>(THINGS).fill(""), solo: false, lookingFor: "" }));
   const [pitch, setPitch] = useState(saved);
@@ -33,7 +33,7 @@ export function PitchForm({ keptAs, own, start, closed, onSave }: { /** Where th
   }
   const dirty = JSON.stringify(pitch) !== JSON.stringify(saved);
   useAskBeforeLeaving(() => dirty, UNSAVED);
-  const kept = useKeptForm({ name: keptAs, schema: pitchBoxes, saved, now: pitch, from: own?.updatedAt ?? null, use: setPitch });
+  const kept = useKeptForm({ name: keptAs, until: keptUntil, schema: pitchBoxes, saved, now: pitch, from: own?.updatedAt ?? null, use: setPitch });
   const button = own ? "Save my changes" : "Turn in my pitch";
 
   async function submit(event: FormEvent) {

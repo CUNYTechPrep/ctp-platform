@@ -9,10 +9,10 @@ import { WhoSeesIt } from "@/components/ctp/who-sees-it";
 import { ExcuseBox } from "@/components/homework/excuse-box";
 import { Button } from "@/components/ui/button";
 import type { Excuse } from "@/lib/homework/excuse-state";
-import { formKeeper, formKey, pitchBoxes, readForm } from "@/lib/pitches/kept-form";
+import { dropOldForms, formKeeper, formKey, pitchBoxes, readForm } from "@/lib/pitches/kept-form";
 import { CREDIT, pickIsGone, PREP, WORK, type Picked, type PitchInput, type PitchPage, type VoteInput } from "@/lib/pitches/rules";
 
-import { standing } from "@/lib/pitches/standing";
+import { standing, withdrawn } from "@/lib/pitches/standing";
 
 import { PitchForm } from "./pitch-form";
 import { PitchList, PitchText } from "./pitch-text";
@@ -87,6 +87,13 @@ export function PitchAndVote({ itemId, userId, first, excuse, looking = false }:
   /** How often each part was answered. The two forms can save at the same time, and then the last answer can know less than the page. */
   const answered = useRef({ pitch: 0, vote: 0 });
   const { pitches, votes, own, vote, others, lines, prepAbout, start, has, elsewhere } = page;
+  useEffect(() => {
+    try {
+      dropOldForms(localStorage, new Date(), { itemId, open: votes.open });
+    } catch {
+      // The browser doesn't let us look.
+    }
+  }, [itemId, votes.open]);
   const api = `/api/homework/items/${encodeURIComponent(itemId)}`;
   const options: Option[] = [...others.map(({ id, title, by }) => ({ key: `pitch:${id}` as const, name: `${title}, by ${by}` })), ...lines.map(({ id, title }) => ({ key: `choice:${id}` as const, name: title })), { key: PREP.key, name: PREP.title }];
   const keys = options.map(({ key }) => key);
@@ -118,7 +125,7 @@ export function PitchAndVote({ itemId, userId, first, excuse, looking = false }:
   const savePitch = async (pitch: PitchInput) => (await send("pitch", { expected: own?.updatedAt ?? null, pitch }, "Your pitch is saved."))?.message ?? null;
   const saveVote = (input: VoteInput) => send("vote", { expected: vote?.updatedAt ?? null, vote: input }, "Your vote is saved.");
   async function withdraw(): Promise<boolean> {
-    const wrong = await send("pitch", { expected: own?.updatedAt, pitch: null }, vote ? `Your pitch is withdrawn. ${pickIsGone(vote, keys, true) ? "Pick again under Your vote." : `Your backup is your first choice now. Pick a second one${vote.reason === "" ? ", say why," : ""} and save.`}` : "Your pitch is withdrawn. This homework isn't turned in anymore.");
+    const wrong = await send("pitch", { expected: own?.updatedAt, pitch: null }, withdrawn(vote, keys));
     setNotWithdrawn(wrong?.message ?? null);
     if (!wrong) {
       const keeper = formKeeper(pitchKey);
@@ -168,7 +175,7 @@ export function PitchAndVote({ itemId, userId, first, excuse, looking = false }:
               <WhoSeesIt open>The fellows in your section read your pitch with your name, and so do your TA, your instructors and your track&apos;s staff.</WhoSeesIt>
               {writing ? (
                 <div ref={pitchPart}>
-                  <PitchForm keptAs={pitchKey} own={own} start={start} closed={!pitches.open} onSave={savePitch} />
+                  <PitchForm keptAs={pitchKey} keptUntil={votes.until} own={own} start={start} closed={!pitches.open} onSave={savePitch} />
                 </div>
               ) : (
                 <>
@@ -238,7 +245,7 @@ export function PitchAndVote({ itemId, userId, first, excuse, looking = false }:
           <WhoSeesIt>Only you, your instructors and your track&apos;s staff see your vote. Other fellows and your TA don&apos;t.</WhoSeesIt>
           {votes.open || opened.votes ? (
             <>
-              <VoteForm keptAs={formKey(userId, itemId, "vote")} vote={vote} options={options} hasPitch={own !== null} closed={!votes.open} onSave={saveVote} />
+              <VoteForm keptAs={formKey(userId, itemId, "vote")} keptUntil={votes.until} vote={vote} options={options} hasPitch={own !== null} closed={!votes.open} onSave={saveVote} />
               <Said>{said?.about === "vote" ? said.text : null}</Said>
               {elsewhere === "vote" && <Elsewhere what="vote" />}
             </>

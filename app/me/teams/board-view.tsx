@@ -57,10 +57,10 @@ export function BoardView({ frame, places, work = false, board: { place, set, sp
         <AdvancementCard id="moved-up" title={`Moved up after Sprint ${sprint}`}>
           <p>New levels on the Fellow Engineer ladder. Say congratulations.</p>
           <ul aria-label="Moved up" className="grid gap-4 sm:grid-cols-2">
-            {movedUp.map(({ name, image, profile, level, picture, team }) => (
+            {movedUp.map(({ name, image, profile, level, picture }) => (
               <li key={profile} className="flex min-w-0 items-center gap-3">
                 <span aria-hidden="true" className="flex shrink-0"><UserAvatar name={name} image={image} /></span>
-                <span className="min-w-0 flex-1 break-words"><AppLink href={profile!} className="font-medium text-link underline underline-offset-4">{name}</AppLink>{team && <span className="block text-sm text-muted-foreground">{team}</span>}</span>
+                <span className="min-w-0 flex-1 break-words"><AppLink href={profile!} className="font-medium text-link underline underline-offset-4">{name}</AppLink></span>
                 <img src={picture} alt={`${level} badge`} width={512} height={512} className="size-14 shrink-0 rounded-full" />
               </li>
             ))}

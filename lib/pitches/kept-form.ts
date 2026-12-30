@@ -3,7 +3,7 @@
 
 import { z } from "zod";
 
-import { KEEP_DAYS, type Store } from "../homework/kept-work";
+import { KEEP_DAYS, keysWith, type Store } from "../homework/kept-work";
 import { CREDITS, WORKS, type Picked } from "./rules";
 
 const PREFIX = "ctp-pitch:";
@@ -17,16 +17,30 @@ const picked = z.custom<Picked>((value) => typeof value === "string" && value.le
 export const pitchBoxes = z.strictObject({ title: words, problem: words, audience: words, canDo: z.array(words).length(3), solo: z.boolean(), lookingFor: words });
 export const voteBoxes = z.strictObject({ first: picked, second: picked, reason: words, teammates: words, work: z.array(z.enum(WORKS as [(typeof WORKS)[number]])), credit: z.enum(CREDITS as [(typeof CREDITS)[number]]).nullable() });
 
-/** `from` is the save it builds on, or null when nothing was saved yet. */
-export type KeptForm<Boxes> = { at: string; from: string | null; boxes: Boxes };
+/** `from` is the save it builds on, or null when nothing was saved yet. `until` is when votes close, or null without a date. */
+export type KeptForm<Boxes> = { at: string; from: string | null; until: string | null; boxes: Boxes };
 
 /** Null for whatever isn't one, and for what's too old, because it may be a shared computer. */
 export function readForm<Boxes>(stored: string | null, boxes: z.ZodType<Boxes>, now: Date): KeptForm<Boxes> | null {
   try {
-    const kept = z.strictObject({ at: z.iso.datetime(), from: z.string().nullable(), boxes }).safeParse(JSON.parse(stored ?? "null")).data ?? null;
+    const kept = z.strictObject({ at: z.iso.datetime(), from: z.string().nullable(), until: z.iso.datetime().nullable(), boxes }).safeParse(JSON.parse(stored ?? "null")).data ?? null;
     return kept && now.getTime() - Date.parse(kept.at) <= KEEP_DAYS * 24 * 60 * 60 * 1_000 ? (kept as KeptForm<Boxes>) : null;
   } catch {
     return null;
+  }
+}
+
+/**
+ * Deletes everyone's that are too old, that can't be read, or that nobody can save anymore because votes closed. The page of one
+ * homework knows whether its votes are open now, also after the date changed.
+ */
+export function dropOldForms(store: Store, now: Date, here?: { itemId: string; open: boolean }) {
+  for (const key of keysWith(store, PREFIX)) {
+    const [itemId, part] = key.split(":").slice(-2);
+    const boxes: z.ZodType<unknown> | null = part === "pitch" ? pitchBoxes : part === "vote" ? voteBoxes : null;
+    const kept = boxes && readForm(store.getItem(key), boxes, now);
+    const open = here?.itemId === itemId ? here?.open : !kept?.until || Date.parse(kept.until) > now.getTime();
+    if (!kept || !open) store.removeItem(key);
   }
 }
 

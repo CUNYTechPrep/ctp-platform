@@ -1,7 +1,7 @@
 // The one line at the top of a fellow's project homework: what's turned in, and until when it can change.
 
 import { formatClassTime } from "../homework/weeks";
-import type { PitchPage } from "./rules";
+import { pickIsGone, type Picked, type PitchPage } from "./rules";
 
 const until = (at: string | null) => (at === null ? "until your next class starts, which has no date yet" : `until ${formatClassTime(new Date(at))}`);
 
@@ -17,4 +17,13 @@ export function standing({ pitches, votes }: Pick<PitchPage, "pitches" | "votes"
   if (!has.pitch) return `${what} turned in. You can change it ${until(votes.until)}.`;
   const vote = has.vote ? `change your vote ${until(votes.until)}` : `vote for a backup ${until(votes.until)}`;
   return pitches.open ? `${what} turned in. You can change ${has.vote ? "your pitch" : "it"} ${until(pitches.until)}, and ${vote.replace("change ", "")}.` : `${what} turned in. Pitches are closed, and you can ${vote}.`;
+}
+
+/** What the page says once their pitch is withdrawn. `list` is what they can pick from. */
+export function withdrawn(vote: PitchPage["vote"], list: readonly Picked[]): string {
+  if (!vote) return "Your pitch is withdrawn. This homework isn't turned in anymore.";
+  if (pickIsGone(vote, list, false)) return "Your pitch is withdrawn. Pick again under Your vote.";
+  // They voted before they pitched, so both choices are there.
+  if (vote.second !== null || list.length < 2) return "Your pitch is withdrawn. Your vote still counts, so you don't have to pick again.";
+  return `Your pitch is withdrawn. Your backup is your first choice now. Pick a second one${vote.reason === "" ? ", say why," : ""} and save.`;
 }

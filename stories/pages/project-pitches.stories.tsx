@@ -276,8 +276,23 @@ export const WithdrawingWithAVote: Story = {
   },
 };
 
+/** They voted for two projects before they pitched, so both choices are still there. */
+export const WithdrawingWithTwoChoices: Story = {
+  args: { first: { ...page, own, vote } },
+  beforeEach: saving({ ...page, own, vote }),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Withdraw my pitch" }));
+    await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Withdraw my pitch" }));
+    await expect(await canvas.findByText("Your pitch is withdrawn. Your vote still counts, so you don't have to pick again.")).toBeVisible();
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await expect(canvas.queryByText(/Pick a second one/)).toBeNull();
+    await expect(canvas.getByRole("combobox", { name: /Your second choice/ })).toBeVisible();
+  },
+};
+
 const typedPitch = { title: "Bike repair", problem: "Every shop is full.", audience: "", canDo: ["", "", ""], solo: false, lookingFor: "" };
-const keep = (part: "pitch" | "vote", from: string | null, boxes: object) => localStorage.setItem(`ctp-pitch:maya:projects:${part}`, JSON.stringify({ at: new Date().toISOString(), from, boxes }));
+const keep = (part: "pitch" | "vote", from: string | null, boxes: object) => localStorage.setItem(`ctp-pitch:maya:projects:${part}`, JSON.stringify({ at: new Date().toISOString(), from, until: null, boxes }));
 
 /** They typed half a pitch and closed the tab. It's back in the boxes, and still not saved. */
 export const TypedBefore: Story = {

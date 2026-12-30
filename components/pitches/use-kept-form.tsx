@@ -13,7 +13,7 @@ type Found<Boxes> = { is: "back" | "older"; kept: KeptForm<Boxes> };
  * Keeps what's in a form in this browser until it's saved, and puts it back when they come back. What was typed before
  * a newer save waits for them to say, because using it would go over that save.
  */
-export function useKeptForm<Boxes>({ name, schema, saved, now, from, use }: { name: string; schema: z.ZodType<Boxes>; saved: Boxes; now: Boxes; /** The save the form builds on. */ from: string | null; use: (boxes: Boxes) => void }) {
+export function useKeptForm<Boxes>({ name, until, schema, saved, now, from, use }: { name: string; /** When votes close. */ until: string | null; schema: z.ZodType<Boxes>; saved: Boxes; now: Boxes; /** The save the form builds on. */ from: string | null; use: (boxes: Boxes) => void }) {
   const [keeper] = useState(() => formKeeper(name));
   const [found, setFound] = useState<Found<Boxes> | null>(null);
   /** The copy they came back to. It keeps its date for as long as nothing else is typed. */
@@ -36,10 +36,10 @@ export function useKeptForm<Boxes>({ name, schema, saved, now, from, use }: { na
     if (last.current === `${text} ${clean}`) return;
     last.current = `${text} ${clean}`;
     if (text === cameBackTo.current && text !== clean) return;
-    if (text !== clean) return keeper.keep({ at: new Date().toISOString(), from, boxes: JSON.parse(text) as unknown });
+    if (text !== clean) return keeper.keep({ at: new Date().toISOString(), from, until, boxes: JSON.parse(text) as unknown });
     keeper.drop();
     setFound((is) => (is?.is === "back" ? null : is));
-  }, [keeper, text, clean, from]);
+  }, [keeper, text, clean, from, until]);
 
   if (!found) return null;
   const when = formatClassTime(new Date(found.kept.at));

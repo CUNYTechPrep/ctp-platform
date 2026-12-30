@@ -22,7 +22,7 @@ export type VoteRefused = { message: string; field?: string };
 
 const EMPTY: Draft = { first: null, second: null, reason: "", teammates: "", work: [], credit: null };
 
-export function VoteForm({ keptAs, vote, options, hasPitch, closed, onSave }: { /** Where this browser keeps what isn't saved. */ keptAs: string; vote: PitchPage["vote"]; options: Option[]; hasPitch: boolean; closed: boolean; onSave: (vote: VoteInput) => Promise<VoteRefused | null> }) {
+export function VoteForm({ keptAs, keptUntil, vote, options, hasPitch, closed, onSave }: { /** Where this browser keeps what isn't saved. */ keptAs: string; /** When votes close. */ keptUntil: string | null; vote: PitchPage["vote"]; options: Option[]; hasPitch: boolean; closed: boolean; onSave: (vote: VoteInput) => Promise<VoteRefused | null> }) {
   const id = useId();
   const [saved, setSaved] = useState<Draft>(() => (vote ? { first: vote.first, second: vote.second, reason: vote.reason, teammates: vote.teammates, work: vote.work, credit: vote.credit } : EMPTY));
   const [draft, setDraft] = useState(saved);
@@ -39,7 +39,7 @@ export function VoteForm({ keptAs, vote, options, hasPitch, closed, onSave }: { 
   }
   const dirty = JSON.stringify(draft) !== JSON.stringify(saved);
   useAskBeforeLeaving(() => dirty, UNSAVED);
-  const kept = useKeptForm<Draft>({ name: keptAs, schema: voteBoxes, saved, now: draft, from: vote?.updatedAt ?? null, use: setDraft });
+  const kept = useKeptForm<Draft>({ name: keptAs, until: keptUntil, schema: voteBoxes, saved, now: draft, from: vote?.updatedAt ?? null, use: setDraft });
   const button = vote ? "Save my changes" : "Turn in my vote";
 
   const onTheList = (key: Picked | null) => (options.some((option) => option.key === key) ? key : null);
