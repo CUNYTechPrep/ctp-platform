@@ -21,7 +21,8 @@ export const dueOf = ({ week, quiz, closings, projectDates }: { week: number; qu
 
 /** The week whose class came last. Before the first class it is the first week. Null when no class has a date. */
 export function currentWeek(classes: ClassDate[], now: Date): number | null {
-  const inOrder = [...classes].sort((a, b) => a.week - b.week);
+  // By date, because a class can move to after the one of the next week. Two at the same time go by week.
+  const inOrder = [...classes].sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime() || a.week - b.week);
   const past = inOrder.filter(({ startsAt }) => startsAt <= now);
   return (past.at(-1) ?? inOrder[0])?.week ?? null;
 }

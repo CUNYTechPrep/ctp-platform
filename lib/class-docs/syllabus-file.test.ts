@@ -129,6 +129,11 @@ Open it.
     expect(readSyllabus(`## Week 1: A\n\n${code}\n\n## Week 2: B\n\nOne <!-- two\n${"```"}\nthree --> four <!-- five --> six`)).toMatchObject({ weeks: [{ body: code }, { body: "One \n\n four  six" }], problems: [] });
   });
 
+  it("goes on with a comment when code starts right before it", () => {
+    const { weeks, problems } = readSyllabus("## Week 1: A\n\n<!-- one -->``` <!-- two\nOnly for us\n-->\nText\n\n## Week 2: B");
+    expect([weeks.map(({ week, body }) => [week, body]), problems]).toEqual([[[1, "Text"], [2, ""]], []]);
+  });
+
   it("keeps what's further in with the line above it", () => {
     const { weeks, problems } = readSyllabus("## Week 1: A\n\n- Note (Tuesday): Room moved\n  to 205\n\n  for good\n- Note (Friday): Bring\n  - a pen\n- Link: [Slides](/slides)\n  with notes\n- More\n  text");
     expect(weeks[0]).toMatchObject({ notes: [{ section: "Tuesday", text: "Room moved to 205 for good" }, { section: "Friday", text: "Bring" }], links: [{ text: "Slides" }], body: "- More\n  text" });
