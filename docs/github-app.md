@@ -11,7 +11,7 @@ one permission to write, and never share a secret between them.
 
 1. Something changes in a repo that has the app, and GitHub sends it to `POST /api/github/webhook`
 2. The route checks GitHub's signature. Without a right one, nothing is read
-3. `lib/github/events.ts` takes the few parts we use, and `lib/github/store.ts` keeps them if staff put that repo on a team
+3. `lib/github/events.ts` takes the few parts we use, and `lib/github/store.ts` keeps them if staff put that repo on a team without an EPL partner
 4. The next time someone opens a team page, `lib/team-badges/milestones.ts` works out which weeks are finished
 
 | Table | Has |
@@ -21,11 +21,14 @@ one permission to write, and never share a secret between them.
 | `github_issues` | Issues and pull requests: title, labels, milestone, who's assigned, when it was closed. For a pull request also who opened it and when, whether it's a draft, which one it reverts, and whether it says that it closes an issue |
 | `github_reviews` | Who reviewed which pull request, when, and whether they approved it |
 | `github_comments` | Who commented on another person's pull request, and when. Never what they said, and nothing for issues or bots |
-| `github_builds` | Finished runs of workflows on the main branch: passed or not, and when |
+| `github_builds` | Finished runs of workflows on the main branch: the workflow's name, passed or not, and when |
 | `github_alerts` | That code scanning or Dependabot has an alert, and when it opened and closed. Never what or where it is |
 
 People are GitHub's numbers for their accounts. The platform shows a name only for someone who's on the team. When the app leaves a repo,
 everything about it is deleted at once. When staff take the repo off its team, that happens with the next event. Badges stay.
+
+**A team with an EPL partner** has none of this. The app doesn't go on a partner's repo, and if it's on one anyway, the platform keeps nothing from it. That's so as
+soon as one team with that repo has a partner. When a team gets its partner later, what was kept goes with the next event.
 
 ## What counts
 
@@ -42,7 +45,7 @@ Next to their own entry, a fellow sees the pull requests they opened, reviewed o
 (`lib/homework/entry-activity.ts`). **Use** puts its link in a part. Only they see the list. Nobody counts or ranks what's in it, and a comment earns no badge.
 
 When a fellow links a pull request, whoever may accept that part reads one line about it: whether it's their own, whether it's merged, and whether it says that it
-closes an issue (`lib/github/pull-checks.ts`). For someone else's it says whether they reviewed it, and for a private repo that the reader may not be able to open it. It's something to look at. It blocks nothing, and the buttons are the same either way.
+closes an issue (`lib/github/pull-checks.ts`). For someone else's it says whether they reviewed it or commented on it, and for a private repo that the reader may not be able to open it. It's something to look at. It blocks nothing, and the buttons are the same either way.
 
 - **Their review** comes from `github_reviews`. One that was dismissed, or is from before the app came, isn't there. So for someone else's the line says that we don't have
   a review of theirs, and never that they didn't review it
@@ -84,7 +87,7 @@ never say who did something. How the badge is going stays with the one who has t
 - **Security:** the last scan of main, and how many alerts are open since when. Never what one is about. Teams that share a repo don't get these numbers, because the
   repo isn't only theirs. They get the open pull requests with the label `shared code`
 - **Platform:** open pull requests with that label and what each waits on, and the ones that merged in the sprint
-- **TPM:** a link to the team's plan
+- **TPM:** links to the team's plan and its standup notes, also without the app
 
 ## Try it on your computer
 
@@ -114,7 +117,7 @@ Then:
 
 1. Put the secret on the Worker: `pnpm wrangler secret put GITHUB_APP_WEBHOOK_SECRET --env production`. Until then the route answers 404
 2. Leave **Private keys** empty. The platform doesn't use one
-3. Install it on `CUNYTechPrep/ctp-platform` only, not on all repos. Teams can do the same with theirs once this is live
+3. Install it on `CUNYTechPrep/ctp-platform` only, not on all repos. Teams can do the same with theirs once this is live, but not a team with an EPL partner
 4. Put each team's repo on its form, and for the platform teams their labels too
 
 One app has one webhook address. To try it on staging, register a second one with its own secret.
