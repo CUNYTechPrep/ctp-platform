@@ -29,7 +29,7 @@ const issue = z.object({
   /** On an issue event about a pull request. */
   pull_request: z.unknown().optional(),
 });
-const repo = z.object({ id: gitHubId, full_name: z.string().transform((name) => name.toLowerCase()), private: z.boolean().optional() });
+const repo = z.object({ id: gitHubId, full_name: z.string().transform((name) => name.toLowerCase()), private: z.boolean().optional(), /** When the repo itself last changed, also who may see it. */ updated_at: time.nullish().catch(null) });
 const onMain = z.object({ repository: repo.extend({ default_branch: z.string() }) });
 const alert = z.object({ number, created_at: time, updated_at: time.nullish(), fixed_at: time.nullish(), dismissed_at: time.nullish(), auto_dismissed_at: time.nullish() });
 const about = z.object({ action: z.string(), installation: z.object({ id: gitHubId }), repository: repo });
