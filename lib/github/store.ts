@@ -40,10 +40,13 @@ export async function forgetRepos(tx: Tx, repoUrls: readonly (string | null | un
 }
 
 /** GitHub can send two at once, so nothing here goes wrong when a row is there already. */
-async function keepRepo(db: Db, { id, full_name: fullName, private: isPrivate }: Repo, installationId: string) {
+async function keepRepo(db: Db, { id, full_name: fullName, private: isPrivate, updated_at: changedAt }: Repo, installationId: string) {
   // Another repo had that name before.
   await db.gitHubRepo.deleteMany({ where: { fullName, id: { not: id } } });
-  const { count } = await db.gitHubRepo.updateMany({ where: { id }, data: { fullName, installationId, private: isPrivate } });
+  // An old event can be sent again, from when the repo was public. What came in since may be private, so only something newer opens it.
+  const since = changedAt && { some: { changedAt: { gte: changedAt } } };
+  const stays = isPrivate === false && (await db.gitHubRepo.count({ where: { id, private: true, ...(since && { OR: [{ issues: since }, { milestones: since }] }) } })) > 0;
+  const { count } = await db.gitHubRepo.updateMany({ where: { id }, data: { fullName, installationId, ...(!stays && { private: isPrivate }) } });
   if (count === 0) await db.gitHubRepo.createMany({ data: [{ id, fullName, installationId, private: isPrivate }], skipDuplicates: true });
 }
 
