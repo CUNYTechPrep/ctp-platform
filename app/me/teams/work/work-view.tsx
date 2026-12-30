@@ -3,6 +3,7 @@ import Link from "next/link";
 import { AdvancementCard, More } from "@/components/advancement/card";
 import { EmptyState } from "@/components/ctp/empty-state";
 import { FilterLinks } from "@/components/homework/filter-links";
+import { Lines } from "@/components/team-plan/lines";
 import { Timeline } from "@/components/team-plan/timeline";
 import { StandupToRead } from "@/components/standup/standup-to-read";
 import { FollowUps } from "@/components/team-notes/follow-ups";
@@ -211,6 +212,7 @@ export function WorkView({ userId, by = "name", open = false, timelineOpen = fal
                 <div>
                   <p className="font-heading text-2xl font-semibold break-words">{app?.name ?? "Teams with their own project"}</p>
                   {app && <p className="break-words text-muted-foreground">{app.about}{app.elsewhere.length > 0 && ` ${list(app.elsewhere)} ${app.elsewhere.length === 1 ? "builds" : "build"} it too, in another section.`}</p>}
+                  {app?.blocked && (app.blocked.length === 0 ? <p className="mt-1">Nothing is blocked between its teams.</p> : <div className="mt-2"><Lines label={`Blocked between the teams of ${app.name}`} of={app.blocked} /></div>)}
                 </div>
                 {cards}
               </section>

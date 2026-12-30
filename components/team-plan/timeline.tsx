@@ -1,9 +1,11 @@
 import { AlertTriangle, Check } from "lucide-react";
-import type { ReactNode } from "react";
 
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { barsOf, spanOf, STATE_WORDS, teamWords, waitLines, type Bar, type FeatureState, type Span, type Timeline as Data, type TimelineTeam } from "@/lib/team-plan/timeline";
+import { clashOf, placed, waitLines } from "@/lib/team-plan/clashes";
+import { barsOf, spanOf, STATE_WORDS, teamWords, type Bar, type FeatureState, type Span, type Timeline as Data, type TimelineFeature, type TimelineTeam } from "@/lib/team-plan/timeline";
 import { cn } from "@/lib/utils";
+
+import { Lines, Outside } from "./lines";
 
 const DAY = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", month: "short", day: "numeric" });
 /** In pixels, because the arrows are drawn over all teams at once. */
@@ -16,7 +18,7 @@ const LOOKS: Record<FeatureState, string> = {
 };
 const Icon = ({ state }: { state: FeatureState }) => (state === "done" ? <Check className="size-3.5 shrink-0" /> : state === "late" ? <AlertTriangle className="size-3.5 shrink-0 text-destructive" /> : null);
 
-type Placed = Bar & { top: number };
+type Placed = Bar<TimelineFeature & { clash: boolean; tight: boolean }> & { top: number };
 /** From the feature that's waited for, near its end, to the edge of the one that waits. `at` keeps arrows from lying on each other. */
 function arrowOf(by: Placed, blocked: Placed, at: number) {
   const down = blocked.top > by.top;
@@ -34,16 +36,17 @@ function Chart({ data: { sprints, now, teams, waits }, span }: { data: Data; spa
   if (!shown) return null;
   let top = 0;
   const rows = teams.map((team) => {
-    const bars = barsOf(team.features, shown);
+    const bars = barsOf(placed(team.features, waits), shown);
     const start = top;
     const lanes = Math.max(1, ...bars.map(({ lane }) => lane + 1));
     top += HEAD + lanes * LANE + GAP;
     return { team, start, lanes, bars: bars.map((bar): Placed => ({ ...bar, top: start + HEAD + bar.lane * LANE })) };
   });
   const all = rows.flatMap(({ bars }) => bars);
-  const arrows = waits.flatMap(({ blocked, by }, at) => {
+  const arrows = waits.flatMap((wait, at) => {
+    const { blocked, by } = wait;
     const [from, to] = [by.is === "feature" ? all.find(({ id }) => id === by.id) : undefined, all.find(({ id }) => id === blocked.id)];
-    return from && to ? [{ key: `${from.id}-${to.id}`, ...arrowOf(from, to, at) }] : [];
+    return from && to ? [{ key: `${from.id}-${to.id}`, clash: clashOf(wait) !== null, ...arrowOf(from, to, at) }] : [];
   });
   const across = (at: Date) => ((at.getTime() - shown.from.getTime()) / (shown.until.getTime() - shown.from.getTime())) * 100;
   const today = across(now);
@@ -66,24 +69,35 @@ function Chart({ data: { sprints, now, teams, waits }, span }: { data: Data; spa
             )}
             {/* Behind the features, so no line crosses a title. */}
             <svg viewBox={`0 0 100 ${top}`} preserveAspectRatio="none" className="pointer-events-none absolute inset-0 size-full" fill="none">
-              {arrows.map(({ key, x1, y1, x2, y2, down }) => <path key={key} d={`M${x1} ${y1} V${y1 + (down ? 3 : -3)} H${x2} V${y2}`} className="stroke-foreground" strokeWidth="1.75" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />)}
+              {arrows.map(({ key, clash, x1, y1, x2, y2, down }) => <path key={key} d={`M${x1} ${y1} V${y1 + (down ? 3 : -3)} H${x2} V${y2}`} className={clash ? "stroke-chart-2" : "stroke-foreground"} strokeWidth={clash ? "2.5" : "1.75"} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />)}
             </svg>
             {rows.map(({ team, start, lanes, bars }) => (
               <div key={team.id}>
                 <p className="absolute left-0 z-10 max-w-full truncate bg-card pr-2 text-sm leading-7 font-semibold" style={{ top: start }}>{team.name}</p>
                 {bars.length === 0 && <p className="absolute left-0 z-10 bg-card pr-2 text-sm text-muted-foreground" style={{ top: start + HEAD }}>{team.is === "shown" ? "Nothing planned in this time" : teamWords(team)}</p>}
-                {bars.map((bar) => (
-                  <div key={bar.id} title={`${bar.title}: ${STATE_WORDS[bar.state].toLowerCase()}, due ${DAY.format(bar.due)}`} className={cn("absolute flex items-center gap-1 rounded-sm border-2 px-1.5 text-xs font-medium", LOOKS[bar.state])} style={{ left: `calc(${bar.left}% + 1px)`, width: `calc(${bar.width}% - 2px)`, top: bar.top, height: HEIGHT }}>
-                    <Icon state={bar.state} />
-                    <span className="truncate">{bar.title}</span>
-                  </div>
-                ))}
+                {bars.map((bar) => {
+                  const icon = bar.clash && bar.state !== "late" ? <AlertTriangle className="size-3.5 shrink-0 text-chart-2" /> : <Icon state={bar.state} />;
+                  const says = `${bar.title}: ${STATE_WORDS[bar.state].toLowerCase()}, due ${DAY.format(bar.due)}${bar.clash ? ". What it waits for isn't done in time" : ""}`;
+                  const place = { left: `calc(${bar.left}% + 1px)`, width: `calc(${bar.width}% - 2px)`, top: bar.top, height: HEIGHT };
+                  // No room is left before its own date, so there's only the end of it, with the title next to that.
+                  return bar.tight ? (
+                    <div key={bar.id} title={says} className="absolute flex items-center justify-end gap-1.5 text-xs font-medium" style={place}>
+                      <span className="truncate bg-card px-1">{bar.title}</span>
+                      <span className={cn("flex h-full w-7 shrink-0 items-center justify-center rounded-sm border-2", LOOKS[bar.state], bar.state !== "late" && "border-dashed border-chart-2")}>{icon}</span>
+                    </div>
+                  ) : (
+                    <div key={bar.id} title={says} className={cn("absolute flex items-center gap-1 rounded-sm border-2 px-1.5 text-xs font-medium", LOOKS[bar.state])} style={place}>
+                      {icon}
+                      <span className="truncate">{bar.title}</span>
+                    </div>
+                  );
+                })}
                 <span className="absolute inset-x-0 border-b border-border" style={{ top: start + HEAD + lanes * LANE + GAP / 2 - 1 }} />
               </div>
             ))}
-            {arrows.map(({ key, x1, y1 }) => <span key={key} className="pointer-events-none absolute z-20 size-2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-foreground" style={{ left: `${x1}%`, top: y1 }} />)}
-            {arrows.map(({ key, x2, y2, down: goesDown, under }) => { const down = goesDown && !under; return (
-              <svg key={key} viewBox="0 0 10 7" className="pointer-events-none absolute z-20 h-[7px] w-[10px] -translate-x-1/2 fill-foreground" style={{ left: `${x2}%`, top: down ? y2 - 6 : y2 - 1 }}>
+            {arrows.map(({ key, clash, x1, y1 }) => <span key={key} className={cn("pointer-events-none absolute z-20 size-2 -translate-x-1/2 -translate-y-1/2 rounded-full", clash ? "bg-chart-2" : "bg-foreground")} style={{ left: `${x1}%`, top: y1 }} />)}
+            {arrows.map(({ key, clash, x2, y2, down: goesDown, under }) => { const down = goesDown && !under; return (
+              <svg key={key} viewBox="0 0 10 7" className={cn("pointer-events-none absolute z-20 h-[7px] w-[10px] -translate-x-1/2", clash ? "fill-chart-2" : "fill-foreground")} style={{ left: `${x2}%`, top: down ? y2 - 6 : y2 - 1 }}>
                 <path d={down ? "M0 0 H10 L5 7 Z" : "M0 7 H10 L5 0 Z"} />
               </svg>
             ); })}
@@ -93,13 +107,12 @@ function Chart({ data: { sprints, now, teams, waits }, span }: { data: Data; spa
       <p className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-muted-foreground">
         {(["done", "open", "late"] as const).map((state) => <span key={state} className="flex items-center gap-2"><span className={cn("inline-flex h-5 w-8 items-center justify-center rounded-sm border-2", LOOKS[state])}><Icon state={state} /></span> {STATE_WORDS[state]}</span>)}
         {today >= 0 && today <= 100 && <span className="flex items-center gap-2"><span className="h-5 border-l-2 border-dashed border-foreground/60" /> Today, {DAY.format(now)}</span>}
+        {arrows.some(({ clash }) => clash) && <span className="flex items-center gap-2"><AlertTriangle className="size-4 shrink-0 text-chart-2" /> What it waits for isn&apos;t done in time</span>}
         {arrows.length > 0 && <span>An arrow goes from a dot on one feature to the feature that waits for it.</span>}
       </p>
     </div>
   );
 }
-
-const Outside = ({ href, children }: { href: string; children: ReactNode }) => <a href={href} className="text-link underline underline-offset-4">{children}</a>;
 
 function Features({ team }: { team: TimelineTeam }) {
   const features = [...team.features].sort((a, b) => a.due.getTime() - b.due.getTime() || a.number - b.number);
@@ -138,14 +151,7 @@ export function Timeline({ data, span, id, of }: { data: Data; span: Span; /** O
         {lines.length === 0 ? (
           <p className="text-muted-foreground">No open feature waits for another one. If one does, open its issue on GitHub and pick <strong className="font-medium text-foreground">Mark as blocked by</strong> under Relationships.</p>
         ) : (
-          <ul className="grid gap-3">
-            {lines.map(({ id, late, parts }) => (
-              <li key={id} className="flex items-start gap-2">
-                {late && <AlertTriangle aria-hidden="true" className="mt-1 size-4 shrink-0 text-destructive" />}
-                <span className="min-w-0 break-words">{parts.map(({ text, url }, at) => (url ? <Outside key={at} href={url}>{text}</Outside> : <span key={at}>{text}</span>))}</span>
-              </li>
-            ))}
-          </ul>
+          <Lines of={lines} />
         )}
       </section>
       <details className="min-w-0">

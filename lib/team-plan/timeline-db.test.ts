@@ -7,8 +7,9 @@ import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
 
 import { createNodeClient } from "../db-node";
 import { twoSemesters, withTracks } from "../dev-data/test-cohort";
-import { loadPlaceTimeline, loadSharedTimelines } from "./load-timeline";
-import { waitLines, type Timeline } from "./timeline";
+import { clashesOf, waitLines } from "./clashes";
+import { loadPlaceTimeline, loadSharedTimelines, loadTeamWaits } from "./load-timeline";
+import type { Timeline } from "./timeline";
 
 const url = process.env.DATABASE_URL;
 if (!url) throw new Error("DATABASE_URL is required for this test (see .env)");
@@ -64,11 +65,39 @@ it("shows a fellow the teams of their project, and nothing that's in another tea
   await link("boats", 2, "owls", 2);
   const [timeline] = await mine("owls");
   expect(names(timeline!)).toEqual({ owls: ["owls 1 late", "owls 2 open"], larks: ["larks 1 late", "larks 2 open"], boats: "private" });
-  expect(lines(timeline!)).toEqual(["owls 2 (owls) waits for larks 1 (larks). That's late: it was due Mar 6.", "owls 1 (owls) waits for something in the private repo of boats."]);
+  expect(lines(timeline!)).toEqual(["owls 2 can't start until larks finishes larks 1. That's late: it was due Mar 6.", "owls 1 (owls) waits for something in the private repo of boats."]);
   expect(JSON.stringify(timeline)).not.toContain("boats 1");
   expect(JSON.stringify(timeline)).not.toContain("boats 2");
   // Those who are on it see their own.
   expect(names((await mine("boats"))[0]!).boats).toEqual(["boats 1 late", "boats 2 open"]);
+});
+
+it("warns both teams, and says nothing of a private repo to either side", async () => {
+  await link("owls", 2, "larks", 2);
+  await link("larks", 2, "boats", 2);
+  await link("boats", 2, "owls", 2);
+  const sprint = { from: at("03-06"), until: at("03-20") };
+  const says = async (name: string) => {
+    const { clashes, waits } = clashesOf(await loadTeamWaits(db, ids[`team-${name}`]!, now), { id: ids[`team-${name}`]!, you: true }, sprint);
+    return [...clashes.map(({ line }) => line), ...waits].map(({ parts }) => parts.map(({ text }) => text).join(""));
+  };
+  expect(await says("owls")).toEqual(["You can't start owls 2 until larks finishes larks 2, and both are due Mar 13."]);
+  expect(await says("larks")).toEqual(["owls can't start owls 2 until you finish larks 2, and both are due Mar 13.", "larks 2 waits for something in the private repo of boats. The platform can't tell when that's due, so ask them."]);
+  // The team with the private repo sees its own, and what the others may be asked about.
+  expect(await says("boats")).toEqual(["You can't start boats 2 until owls finishes owls 2, and both are due Mar 13.", "larks can't start larks 2 until you finish boats 2, and both are due Mar 13."]);
+  expect(JSON.stringify(await loadTeamWaits(db, ids["team-owls"]!, now))).not.toContain("boats 2");
+  // One that isn't connected hears nothing.
+  expect(await loadTeamWaits(db, ids["team-cats"]!, now)).toEqual([]);
+});
+
+it("finds two features of one team without an app", async () => {
+  await link("cats", 1, "cats", 2);
+  await db.gitHubIssue.updateMany({ where: { repoId: repo("cats"), number: 1 }, data: { milestone: 2 } });
+  try {
+    expect(waitLines(await loadTeamWaits(db, ids["team-cats"]!, now)).map(({ parts }) => parts.map(({ text }) => text).join(""))).toEqual(["cats 1 can't start until cats finishes cats 2, and both are due Mar 13."]);
+  } finally {
+    await db.gitHubIssue.updateMany({ where: { repoId: repo("cats"), number: 1 }, data: { milestone: 1 } });
+  }
 });
 
 it("has nothing for someone whose team only helps another, or who left the team", async () => {
@@ -86,7 +115,7 @@ it("shows whoever looks after the track all of its teams, and leaves out a link 
   // One without a project has nothing to show here.
   await db.team.create({ data: { cohortId, semesterId: SPRING, track: "WEB_DEV", name: "resting", noProject: true } });
   expect(Object.keys(names(await load()))).toEqual(["boats", "cats", "larks", "owls"]);
-  expect(lines(await load())).toEqual(["cats 2 (cats) waits for boats 1 (boats). That's late: it was due Mar 6."]);
+  expect(lines(await load())).toEqual(["cats 2 can't start until boats finishes boats 1. That's late: it was due Mar 6."]);
   await db.gitHubIssue.updateMany({ where: { repoId: repo("boats"), number: 1 }, data: { closedAt: now } });
   expect(lines(await load())).toEqual([]);
   await db.gitHubIssue.updateMany({ where: { repoId: repo("boats"), number: 1 }, data: { closedAt: null } });
