@@ -104,7 +104,7 @@ export function WriteNote({ userId, team, week, mine, others }: Props) {
       forget();
       toast.success(`Deleted your note about ${team.name}`);
     }
-    router.refresh();
+    if (answer.ok || answer.status === 404 || answer.status === 409) router.refresh();
     return true;
   }
 

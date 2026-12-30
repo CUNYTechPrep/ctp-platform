@@ -9,6 +9,7 @@ import type { TeamNote } from "@/lib/team-notes/notes";
 import type { NotesPage, TeamToNote } from "@/lib/team-notes/service";
 
 import { createFetchStub, jsonResponse } from "../../.storybook/mocks/fetch-stub";
+import { routerMock } from "../../.storybook/mocks/next-navigation";
 
 const put = createFetchStub(() => jsonResponse({ ok: true }));
 const place = { semesterId: "spring", track: "WEB_DEV" as const, cohortId: "c12", semester: "C12, Spring" };
@@ -126,6 +127,18 @@ export const FollowUp: Story = {
     await userEvent.click(part.getByRole("button", { name: /Done/ }));
     await waitFor(() => expect(within(document.body).getByRole("button", { name: "Undo" })).toBeVisible());
     await expect(JSON.parse(String(put.spy.mock.calls[0]![1]!.body))).toEqual({ id: "w4", done: true });
+  },
+};
+
+/** Offline or signed out the page stays as it is. Loading it again would take what's typed along. */
+export const FollowUpWhileSignedOut: Story = {
+  play: async ({ canvasElement }) => {
+    routerMock.refresh.mockClear();
+    put.spy.mockImplementation(async () => jsonResponse({ message: "Sign in first." }, 401));
+    const part = within(within(canvasElement).getByRole("region", { name: "To follow up with Night Owls" }));
+    await userEvent.click(part.getByRole("button", { name: /Done/ }));
+    await waitFor(() => expect(within(document.body).getByText("Sign in first.")).toBeVisible());
+    await expect(routerMock.refresh).not.toHaveBeenCalled();
   },
 };
 
