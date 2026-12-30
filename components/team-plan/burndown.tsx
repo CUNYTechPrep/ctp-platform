@@ -3,7 +3,7 @@ import { burndownWords, type Burndown as Data } from "@/lib/team-plan/sprint";
 const DAY = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", month: "short", day: "numeric" });
 const [WIDTH, HEIGHT] = [100, 40];
 
-/** Features left in a sprint, next to a straight line from all of them to none. The sentence above it says the same. */
+/** Points left in a sprint, next to a straight line from all of them to none. The sentence above it says the same. */
 export function Burndown({ data }: { data: Data }) {
   const { from, until, to, total, steps, days, left } = data;
   const across = (at: Date) => ((at.getTime() - from.getTime()) / (until.getTime() - from.getTime())) * WIDTH;
@@ -25,7 +25,7 @@ export function Burndown({ data }: { data: Data }) {
           </svg>
           <span className="absolute size-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-card bg-chart-1" style={{ left: `${across(to)}%`, top: `${(up(left) / HEIGHT) * 100}%` }} />
           {days.map(({ at, left: then }) => (
-            <span key={at.getTime()} title={`${DAY.format(at)}: ${then} left, and ${pace(at)} on the line`} className="absolute inset-y-0 hover:bg-foreground/5" style={{ left: `${across(at)}%`, width: `${Math.min(across(new Date(at.getTime() + 24 * 60 * 60 * 1000)), 100) - across(at)}%` }} />
+            <span key={at.getTime()} title={`${DAY.format(at)}: ${then} points left, and ${pace(at)} on the line`} className="absolute inset-y-0 hover:bg-foreground/5" style={{ left: `${across(at)}%`, width: `${Math.min(across(new Date(at.getTime() + 24 * 60 * 60 * 1000)), 100) - across(at)}%` }} />
           ))}
         </div>
         <span />
@@ -35,10 +35,11 @@ export function Burndown({ data }: { data: Data }) {
         </div>
       </div>
       <p aria-hidden="true" className="flex flex-wrap gap-x-5 gap-y-1 text-sm text-muted-foreground">
-        <span className="flex items-center gap-2"><span className="h-0.5 w-6 bg-chart-1" /> Features left</span>
+        <span className="flex items-center gap-2"><span className="h-0.5 w-6 bg-chart-1" /> Points left</span>
         <span className="flex items-center gap-2"><span className="w-6 border-t-2 border-dashed border-muted-foreground" /> On pace to finish</span>
       </p>
-      <ol className="sr-only" aria-label="Features left at the end of each day">
+      <p className="text-sm text-muted-foreground">A small feature is 1 point, a medium one 2 and a large one 4. Without a size label it counts as medium.</p>
+      <ol className="sr-only" aria-label="Points left at the end of each day">
         {days.map(({ at, left: then }) => <li key={at.getTime()}>{DAY.format(at)}: {then}</li>)}
       </ol>
     </figure>

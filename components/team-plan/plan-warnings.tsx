@@ -33,6 +33,14 @@ export function PlanWarnings({ waits: { clashes, waits }, writes }: { waits: Pla
   );
 }
 
+/** A large feature often hides two. Asking is all it does. */
+export const SplitLarge = ({ features }: { features: readonly { number: number; title: string; url: string }[] }) => (
+  <div className="grid gap-1 rounded-lg bg-muted p-4 wrap-anywhere">
+    <p className="font-medium">{features.length === 1 ? "One feature is large. Can you split it?" : `${features.length} features are large. Can you split them?`}</p>
+    <p>{features.map(({ number, title, url }, at) => <span key={number}>{at > 0 && ", "}<Outside href={url}>{title}</Outside></span>)}. Two smaller ones are easier to review, and one can be done early.</p>
+  </div>
+);
+
 /** Everything is due at the last class. One question, and it's gone once a feature is due earlier. */
 export const PlanNudge = ({ nudge: { all, by, first } }: { nudge: Nudge }) => (
   <p className="rounded-lg bg-muted p-4 wrap-anywhere">

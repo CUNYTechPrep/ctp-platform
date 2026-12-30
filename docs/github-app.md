@@ -44,6 +44,13 @@ soon as one team with that repo has a partner. When a team gets its partner late
 - **Moving a feature to a later week** isn't a miss, and nothing on the platform says that it moved
 - **Teams that share a repo,** like the platform teams, have their own labels on the team's form. Without labels, every feature in the repo counts
 
+## How big a feature is
+
+The labels `size: small`, `size: medium` and `size: large` are 1, 2 and 4 points (`lib/team-plan/sizes.ts`). The burndown counts points. One without a size counts as medium, and with two the larger one counts.
+
+- They're on the team's sprint and on the staff's reading version of it, and nowhere else. No badge, level, recap or brief uses them
+- **A finished sprint** keeps the size of each feature by its number (`team_sprints.featureSizes`). It goes when the team's repo does, like the counts next to it
+
 ## What waits for what
 
 On GitHub, an issue has **Relationships → Mark as blocked by**. The timelines draw an arrow for it (`lib/team-plan/load-timeline.ts`): the one on `/me/team` for

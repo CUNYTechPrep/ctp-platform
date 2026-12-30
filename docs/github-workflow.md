@@ -26,6 +26,7 @@ labels). To add one, change the file in a PR.
 | Group | Labels |
 | --- | --- |
 | Type | `type: feature`, `type: bug`, `type: chore`, `type: docs`, `type: data`, `type: experiment` |
+| Size | `size: small`, `medium`, `large`: 1, 2 and 4 points on the team's sprint. No size counts as medium |
 | Module | `module: core`, `admin`, `showcase`, `recruiters`, `partners`, `github`, `events`, `notifications`, `matching` |
 | Section | `section: tuesday`, `section: friday` |
 | Priority | `priority: high` (blocks another team or a deadline), `medium`, `low` |
