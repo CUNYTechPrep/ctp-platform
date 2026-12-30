@@ -40,7 +40,7 @@ export function StepHeader({ title, description, follows = false }: { title: str
 }
 
 /** The box for the code, with what's wrong right under it. */
-export function CodeBox({ label, about, code, onChange, problem, digitsOnly, disabled, autoFocus }: { label: string; about: string; code: string; onChange: (code: string) => void; problem: Problem | null; /** No backup codes here. */ digitsOnly: boolean; disabled?: boolean; autoFocus?: boolean }) {
+export function CodeBox({ label, about, code, onChange, problem, digitsOnly, checking, disabled, autoFocus }: { label: string; about: string; code: string; onChange: (code: string) => void; problem: Problem | null; /** No backup codes here. */ digitsOnly: boolean; /** Nothing can change while a code is being checked. */ checking: boolean; disabled?: boolean; autoFocus?: boolean }) {
   const id = useId();
   const box = useRef<HTMLInputElement>(null);
   useEffect(() => {
@@ -49,7 +49,7 @@ export function CodeBox({ label, about, code, onChange, problem, digitsOnly, dis
   return (
     <div className="grid gap-2">
       <Label htmlFor={id}>{label}</Label>
-      <Input ref={box} id={id} name="code" value={code} onChange={(event) => onChange(event.target.value)} autoComplete="one-time-code" inputMode={digitsOnly ? "numeric" : "text"} autoCapitalize="none" spellCheck={false} maxLength={40} disabled={disabled} autoFocus={autoFocus} className="max-w-48 text-lg tracking-widest" aria-describedby={problem ? `${id}-problem ${id}-about` : `${id}-about`} aria-invalid={problem !== null} />
+      <Input ref={box} id={id} name="code" value={code} onChange={(event) => onChange(event.target.value)} autoComplete="one-time-code" inputMode={digitsOnly ? "numeric" : "text"} autoCapitalize="none" spellCheck={false} maxLength={40} readOnly={checking} disabled={disabled} autoFocus={autoFocus} className="max-w-48 text-lg tracking-widest" aria-describedby={problem ? `${id}-problem ${id}-about` : `${id}-about`} aria-invalid={problem !== null} />
       <p id={`${id}-about`} className="text-sm text-muted-foreground">{about}</p>
       {problem && (
         <Alert variant="destructive">
@@ -65,7 +65,15 @@ const inFours = (key: string) => key.match(/.{1,4}/g)?.join(" ") ?? key;
 
 function CopyButton({ text, instead, size, children }: { text: string; /** What to do when the browser doesn't let us copy. */ instead: string; size?: "lg"; children: ReactNode }) {
   const [copied, setCopied] = useState<"yes" | "no" | null>(null);
-  const copy = () => navigator.clipboard.writeText(text).then(() => setCopied("yes"), () => setCopied("no"));
+  async function copy() {
+    try {
+      // Some browsers have no clipboard for us, and then this throws too.
+      await navigator.clipboard.writeText(text);
+      setCopied("yes");
+    } catch {
+      setCopied("no");
+    }
+  }
   return (
     <>
       <Button type="button" variant="outline" size={size} onClick={() => void copy()}>{children}</Button>

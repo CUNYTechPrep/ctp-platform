@@ -533,6 +533,11 @@ describe("the weekly entry", () => {
     expect(await marked()).toEqual(["turned-in"]);
     expect(await submit("cy", "self-advocacy-2", await saved("cy", "self-advocacy-2", { expectedUpdatedAt: null, claims: claimsOf("Sam helped me.") }))).toMatchObject({ ok: true });
     expect(await marked()).toEqual(["turned-in"]);
+    // Twice in a row, whichever week is shown, and only for whoever answers them.
+    const twice = async (week: number | null, section = tuesday!) => (await loadSectionGrid(db, section, week, BEFORE_DUE)).rows.filter(({ noOneTwice }) => noOneTwice).length;
+    expect(await twice(null)).toBe(0);
+    await db.submission.updateMany({ where: { userId: people.cy!.id, item: { slug: "self-advocacy-2" } }, data: { claims: { ...claimsOf("I did it."), kudos: { noOne: true, people: [] } } } });
+    expect([await twice(null), await twice(1), await twice(1, { ...tuesday!, mayAnswer: false })]).toEqual([1, 1, 0]);
   });
 
   it("gives a fellow their own work to pick from, and links only what's turned in", async () => {

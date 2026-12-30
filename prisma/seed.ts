@@ -485,11 +485,20 @@ async function seedTeamRoles(cohortId: string): Promise<void> {
 
 /**
  * What the GitHub app would have told us about the repo of the Night Owls: two of the three features for the next class are done.
- * Nothing here asks GitHub. A repo that's there already stays as it is.
+ * Nothing here asks GitHub. A repo that's there already stays as it is, and only gets the pull request that an entry links.
  */
 async function seedGitHub(): Promise<void> {
   const team = await db.team.findFirst({ where: { name: "Night Owls", cohort: { slug: COHORT_SLUG } }, select: { semesterId: true, members: { where: { leftAt: null }, orderBy: { user: { name: "asc" } }, select: { userId: true } } } });
-  if (!team || (await db.gitHubRepo.count({ where: { id: "made-up" } })) > 0) return;
+  if (!team) return;
+  const mayas = async () => (await db.account.findFirst({ where: { providerId: "github", user: { githubLogin: "example-maya-okafor" } }, select: { accountId: true } }))?.accountId ?? null;
+  const ago = (days: number) => new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+  /** The one that a weekly entry links. */
+  const linkedPull = (authorId: string | null) => ({ number: 21, pull: true, title: "Search by name", labels: [], assigneeIds: [], closedAt: ago(2), mergeSha: "made-up-merge", authorId, closes: true, changedAt: ago(2) });
+  if ((await db.gitHubRepo.count({ where: { id: "made-up" } })) > 0) {
+    // A repo from before entries linked one doesn't have it.
+    await db.gitHubIssue.createMany({ data: [{ repoId: "made-up", ...linkedPull(await mayas()) }], skipDuplicates: true });
+    return;
+  }
   const next = await db.classSession.findFirst({ where: { section: { semesterId: team.semesterId, slug: "friday" }, startsAt: { gt: new Date() } }, orderBy: { startsAt: "asc" }, select: { week: true } });
   const week = next?.week ?? 3;
   const people = team.members.map(({ userId }) => userId);
@@ -498,8 +507,7 @@ async function seedGitHub(): Promise<void> {
   const missing = people.filter((userId) => !linked.some((one) => one.userId === userId)).map((userId) => ({ userId, providerId: "github", accountId: `made-up-${people.indexOf(userId)}` }));
   await db.account.createMany({ data: missing.map((account) => ({ id: `seed-github-${account.accountId}`, ...account })), skipDuplicates: true });
   const ids = people.map((userId) => [...linked, ...missing].find((one) => one.userId === userId)!.accountId);
-  const ago = (days: number) => new Date(Date.now() - days * 24 * 60 * 60 * 1000);
-  const maya = (await db.account.findFirst({ where: { providerId: "github", user: { githubLogin: "example-maya-okafor" } }, select: { accountId: true } }))?.accountId;
+  const maya = await mayas();
   const FEATURE = ["type: feature"];
   // Main went red five days ago and was fixed in 40 minutes. Code scanning runs with the tests.
   const builds = Array.from({ length: 14 }, (_, day) => 13 - day).flatMap((day) => [{ workflow: "tests", passed: true, scan: false, days: day + 0.1 }, { workflow: "scan", passed: true, scan: true, days: day + 0.09 }, ...(day === 5 ? [{ workflow: "tests", passed: false, scan: false, days: day + 0.13 }] : [])]);
@@ -514,7 +522,7 @@ async function seedGitHub(): Promise<void> {
       builds: { create: builds.map(({ days, ...build }, index) => ({ ...build, id: `made-up-${index}`, attempt: 1, sha: `made-up-${index}`, endedAt: ago(days) })) },
       alerts: { create: [{ kind: "code", number: 1, openedAt: ago(8), closedAt: ago(7.5), changedAt: ago(7.5) }, { kind: "dependabot", number: 1, openedAt: ago(1), closedAt: null, changedAt: ago(1) }] },
       milestones: { create: [1, 2].map((number) => ({ number, week: week + number - 1, issues: issues.filter(([, , milestone]) => milestone === number).length, changedAt: ago(1) })) },
-      issues: { create: [...issues.map(([title, who, milestone, closed, labels = []], index) => ({ number: index + 1, pull: false, title, labels, milestone, assigneeIds: who.flatMap((person) => ids[person] ?? []), closedAt: closed === null ? null : ago(closed), changedAt: ago(closed ?? 1) })), { number: 21, pull: true, title: "Search by name", labels: [], assigneeIds: [], closedAt: ago(2), mergeSha: "made-up-merge", authorId: maya ?? null, closes: true, changedAt: ago(2) }] },
+      issues: { create: [...issues.map(([title, who, milestone, closed, labels = []], index) => ({ number: index + 1, pull: false, title, labels, milestone, assigneeIds: who.flatMap((person) => ids[person] ?? []), closedAt: closed === null ? null : ago(closed), changedAt: ago(closed ?? 1) })), linkedPull(maya)] },
       reviews: { create: [[0, 21], [1, 22], [1, 23], [3, 21], [3, 22], [3, 24]].flatMap(([person, pull], index) => (ids[person!] ? [{ id: `made-up-${index}`, pull: pull!, reviewerId: ids[person!]!, submittedAt: ago(0.2) }] : [])) },
     },
   });
