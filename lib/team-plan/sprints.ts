@@ -130,10 +130,12 @@ async function asTeam(db: Db, { actorId, teamId, sprint, standIn }: Asked, now: 
   if (!one) return no(404, "There's no such sprint.");
   const repo = withWork ? (await loadRepoWork(db, [team], countsFrom(team.semester, await classesOf(db, team, team.sectionId)))).get(team.id) : undefined;
   return db.$transaction(async (tx: Tx): Promise<SprintResult> => {
-    // Removing an account takes its lock before the team's, so this does too.
+    // Removing their account takes their name off. So that comes first and they aren't on the team anymore, or it comes after this.
     await tx.$queryRaw`SELECT "id" FROM "users" WHERE "id" = ${actorId} FOR SHARE`;
     // Two people can write at once. The second one waits here, and then sees what the first did.
     await tx.$queryRaw`SELECT "id" FROM "teams" WHERE "id" = ${teamId} FOR UPDATE`;
+    // Staff could have taken its project off while this waited.
+    if ((await tx.team.count({ where: { id: teamId, noProject: false } })) === 0) return no(404, "Your team has no project now, so it has no sprints.");
     const members = await tx.teamMember.findMany({ where: { teamId, ...here(team.cohortId) }, select: { userId: true } });
     // They could have left while this waited.
     if (!members.some(({ userId }) => userId === actorId)) return no(404, "You aren't on that team now.");
