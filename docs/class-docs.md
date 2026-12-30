@@ -1,0 +1,72 @@
+# Class docs
+
+`/class-docs` has the syllabus, the homework guide, the fellow ladder and interview prep of a track, in one semester. It's one
+of three sets of docs, next to the [help pages and the development help](help-pages.md).
+Why it's one Markdown file: [the record](adr/2026-12-29-syllabus-is-one-markdown-file.md).
+
+**This repo is public.** `examples/class-docs/web-dev.md` is made up. Real topics, speakers and texts never go in this repo.
+
+## The file
+
+One Markdown file for each track. It has no components and no code, so it's fine to read as it is.
+
+```md
+## Week 3: Planning a lemonade stand
+
+- Speaker: Wren Sample
+- Speaker (Tuesday): Ollie Madeup
+- Date: Monday, February 22, your idea is due
+- Link: [Slides](https://example.com/slides)
+
+Everything after these lines is the text of the week.
+```
+
+- **Lines under a heading:** `Speaker`, `Note`, `Date`, `Link` and `Draft`. `Speaker` and `Note` can be for one section, by the first word of its name. A short day, like `Tue`, works too. Then the section doesn't get everyone's speakers or notes
+- **Other pages:** `## Homework guide`, `## Fellow ladder` and `## Interview prep`
+- **Above the first of those** is for whoever edits the file. The platform doesn't show it
+- **Leave out** class dates, homework and sprints. The platform has them
+- **A mistake** never takes the page down. Instructors see the line's number and what's wrong
+- **When it isn't sure, less shows.** Another week could come out with this one otherwise. So a heading it can't read ends the week before it, and nobody sees what's under it. A code
+  block or a comment without an end hides the rest of the file. A code block with the heading of a week in it was most likely left open, so it's hidden too, up to the next heading
+- **A draft** is any line with the word "draft" in the first list under the heading. `- Draft` is the way to write it, and instructors get a message about the others
+
+`lib/class-docs/syllabus-file.ts` reads it, and `lib/class-docs/files.ts` is the only place that knows where it comes from. The made-up
+file shows on your own computer, on previews and on staging. **Production shows no text yet:** where the real file lives isn't decided.
+
+## The pages
+
+| Page | What it is |
+| --- | --- |
+| `/class-docs` | The syllabus. Opens on this week. `?week=`, `?section=` and `?semester=` pick another one |
+| `/class-docs/homework-guide`, `/ladder`, `/interview-prep` | One text each, empty until it's in the file |
+| `/class-docs/show` | The syllabus on a screen in class |
+
+## Who sees what
+
+The rules are in `lib/class-docs/access.ts`. Every page asks there.
+
+| | Reads | Drafts, and what's wrong in the file | View for class |
+| --- | --- | --- | --- |
+| Fellow | Their own section, with what they turned in | no | no |
+| TA | Every section of their track | no | yes |
+| Instructor | Every section of their track, also in a semester of theirs that's coming | yes | yes |
+| Staff of the track (`web_dev.fellows`, `data_science.fellows`) | What isn't a draft. No homework titles, because homework isn't theirs to open | no | no |
+| Fellow without a section, or who was dropped | A line that says why it's empty | no | no |
+| Staff without a track | The same line | no | no |
+| Mentor, alumni, recruiter, partner, guest | Not found | no | no |
+
+- **Two sections:** a fellow who's in both tracks, or is a TA in the other one, picks between them. Their own opens first. Homework shows for the section that the homework pages show
+- **A semester that's over** stays readable for as long as the homework pages show it
+- **A page never says that there's a draft** to someone who can't see it. It says that nothing is written yet
+
+## The line
+
+`lib/class-docs/line.ts` makes it from the section's own classes. This week is the same as on the homework pages: the last class that
+started. In the view for class it's already the next one from an hour before, like attendance. Over a break the class stays where it was, and the
+line shows how many weeks are off. Before the first class and after the semester nobody is "here".
+
+## The view for class
+
+Everyone in the room reads it. So `loadClassHomework` reads nobody's work, and leaves out what only some fellows get: interview prep, and Part 2
+of a small task. The page has no menu and no name of who's signed in: `data-plain-screen` on a page tells `app/layout.tsx` to leave
+those out. Never add anything about one fellow to it.

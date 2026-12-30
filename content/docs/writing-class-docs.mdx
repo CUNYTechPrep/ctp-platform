@@ -1,0 +1,48 @@
+---
+title: Writing and showing the syllabus
+description: The syllabus is one Markdown file. Edit it there, and put it on the screen in class.
+for: instructors
+---
+
+## Writing a week
+
+The syllabus of a track is one Markdown file. Each week is a heading, a few lines, and then your text:
+
+```md
+## Week 3: Planning a lemonade stand
+
+- Speaker: Wren Sample
+- Date: Monday, February 22, your idea is due
+- Link: [Slides](https://example.com/slides)
+
+The first sprint starts. Teams plan a lemonade stand that takes orders.
+
+### Bring
+
+Something to write with.
+```
+
+These lines go right under the heading, and you can leave out any of them:
+
+- **Speaker:** who's coming. One line for each.
+- **Note:** something the class should see first, like another room.
+- **Date:** a day that isn't a class. One line for each.
+- **Link:** slides or something to read. One line for each.
+- **Draft:** the week isn't ready. Only the instructors of your track see it, until you take this line out. Any line in that first list with the word "draft" does the same.
+
+For one section, write its day: `- Speaker (Tuesday): Ollie Madeup` or `- Note (Tue): Room 5`. The whole section reads the note, so leave out anything about one fellow.
+
+- Leave out the class dates and the homework. They're on the page by themselves.
+- For a heading inside a week, use three: `###`.
+- The homework guide, the fellow ladder and interview prep are in the same file, under `## Homework guide`, `## Fellow ladder` and `## Interview prep`.
+
+If a line can't be read, the rest still shows, and the [syllabus](/class-docs) tells you which line it is. Two mistakes hide more, so a week that isn't ready never shows by accident:
+
+- **A heading** that isn't a week or one of the pages, like `##Week 6` or `### Week 6: Birds`: nobody sees what's under it.
+- **A code block** without an end: nobody sees anything after it.
+
+## Showing it in class
+
+Press **Show in class** on the syllabus, and pick the section. From an hour before class it opens on that class's week.
+
+It has large text and no menu. It never shows a draft, a name of a fellow, or who turned something in. TAs of your track can open it too.
