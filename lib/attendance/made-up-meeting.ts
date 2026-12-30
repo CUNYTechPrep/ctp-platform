@@ -1,7 +1,7 @@
 // The people and the meeting of the made-up class, and what the server would answer to a tap. Pure, for the browser.
 
 import type { LiveEvent, LiveSource } from "./live";
-import { NO_MARK, withChange, type ClassChange, type ClassPerson, type ClassSheet } from "./marks";
+import { isInClass, NO_MARK, withChange, type ClassChange, type ClassPerson, type ClassSheet } from "./marks";
 
 const person = (userId: string, name: string, more: Partial<ClassPerson> = {}): ClassPerson => ({ userId, name, mark: NO_MARK, quiet: false, lastPart: null, cameraFree: false, cameraUntil: null, quietUntil: null, ...more });
 
@@ -66,10 +66,14 @@ export const madeUpMeeting: LiveSource = (on) => {
 
 /** The class after a tap, the way the server answers it. */
 export function answered(sheet: ClassSheet, change: ClassChange, now = new Date()): ClassSheet {
-  if (change.do === "confirm") return { ...sheet, confirmed: { at: now.toISOString(), by: null } };
+  if (change.do === "confirm") {
+    // Whoever said ahead that they can't come is absent, and whoever came after all has no excuse to keep.
+    const people = sheet.people.map((one) => ({ ...one, mark: isInClass(one.mark) ? { ...one.mark, excused: null, reason: "" } : one.mark.state === null && one.mark.excused ? { ...one.mark, state: "ABSENT" as const } : one.mark }));
+    return { ...sheet, people, confirmed: { at: now.toISOString(), by: null } };
+  }
   if (change.do === "open-again") return { ...sheet, confirmed: null };
   if (change.do !== "exception") return withChange(sheet, change);
   const { kind, off, untilWeek, userId } = change;
   const until = off ? null : untilWeek;
-  return { ...sheet, people: sheet.people.map((one) => (one.userId !== userId ? one : kind === "SPEAKING" ? { ...one, quiet: !off, quietUntil: until } : { ...one, cameraFree: !off, cameraUntil: until, mark: { ...one.mark, cameraExcused: one.mark.cameraOff && !off ? true : one.mark.cameraExcused } })) };
+  return { ...sheet, people: sheet.people.map((one) => (one.userId !== userId ? one : kind === "SPEAKING" ? { ...one, quiet: !off, quietUntil: until } : { ...one, cameraFree: !off, cameraUntil: until, mark: { ...one.mark, cameraExcused: one.mark.cameraOff && !off ? (one.mark.cameraExcused ?? true) : one.mark.cameraExcused } })) };
 }
