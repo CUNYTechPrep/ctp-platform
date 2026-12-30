@@ -71,7 +71,7 @@ export function WriteNote({ userId, name, write, sent }: { userId: string; name:
     setBase(null);
     setTyped(typed ?? words);
     // The words can still name the level from before.
-    if (moved) setLevelThen(null);
+    setLevelThen(moved ? null : level);
   }
 
   async function save(next: string, seen: string | null, done: string, undo?: () => void): Promise<boolean> {

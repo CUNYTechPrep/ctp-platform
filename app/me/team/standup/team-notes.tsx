@@ -74,8 +74,8 @@ export function TeamNotes({ team, week }: { team: TeamStandup; week: number }) {
     return draft && !draft.saved && !sameText(draft.text, textOf(saved)) ? [{ member: person.member, draft, newer: draft.seen !== (saved?.at ?? null) }] : [];
   });
   const ready = changed.filter(({ newer }) => !newer);
-  // One that's done with goes, so it isn't there again when a teammate changes the note later.
-  const over = people.filter((person) => drafts[person.member] && stillTyped(drafts[person.member], person) === null).map(({ member }) => member);
+  // One that's done with goes, so it isn't there again when a teammate changes the note later. Not one that an Undo couldn't put back.
+  const over = people.filter((person) => drafts[person.member] && !drafts[person.member]!.problem && stillTyped(drafts[person.member], person) === null).map(({ member }) => member);
   if (over.length > 0) setDrafts(Object.fromEntries(Object.entries(drafts).filter(([member]) => !over.includes(member))));
   useAskBeforeLeaving(() => saving || changed.length > 0, "Your notes aren't saved yet, and leaving loses them. Leave anyway?");
 

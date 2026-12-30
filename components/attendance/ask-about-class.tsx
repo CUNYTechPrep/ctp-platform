@@ -30,7 +30,7 @@ export function AskAboutClass({ classId, userId, startsAt, camera, ask }: { clas
   const answer = useRef<HTMLParagraphElement>(null);
   const waits = ask?.status === "ASKED";
   // A no that came just before they took it back is what counts.
-  const said = done === "sent" ? "Your request is sent." : done === "back" && ask?.status !== "DECLINED" ? "Your request is taken back." : "";
+  const said = done === "sent" ? "Your request is sent." : done === null ? "" : ask?.status === "DECLINED" ? "Your request wasn't approved." : "Your request is taken back.";
   const day = classDay(startsAt);
   // The button that was pressed is gone by then.
   useEffect(() => {
