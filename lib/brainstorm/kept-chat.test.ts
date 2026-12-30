@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import { forgetChats, type Store } from "./forget-chats";
+import { forgetChats, hasChats, type Store } from "./forget-chats";
 import { chatKeeper, chatKey, fitting, NO_CHAT, type Chat } from "./kept-chat";
+import { MAX_DRAFTS } from "./shapes";
 
 function memory(): Store & { all: Map<string, string> } {
   const all = new Map<string, string>();
@@ -33,12 +34,22 @@ describe("a chat in the browser", () => {
     store.setItem("ctp-work:maya:1", "homework");
     keeper.keep(chat);
     chatKeeper(chatKey("ben", "owls"), () => store, at(1)).keep(chat);
+    expect(hasChats(() => store)).toBe(true);
     forgetChats(() => store);
+    expect(hasChats(() => store)).toBe(false);
     expect([...store.all.keys()]).toEqual(["ctp-work:maya:1"]);
     keeper.keep(chat);
     // Opening anyone's chat on this computer does it.
     expect(chatKeeper(chatKey("ben", "owls"), () => store, () => new Date(Date.UTC(2027, 2, 5))).read()).toEqual(NO_CHAT);
     expect([...store.all.keys()]).toEqual(["ctp-work:maya:1"]);
+  });
+
+  it("keeps every draft, also with more than the page lets someone add", () => {
+    const store = memory();
+    const keeper = chatKeeper(chatKey("maya", "owls"), () => store, at(1));
+    const many = { ...chat, drafts: Array.from({ length: MAX_DRAFTS + 1 }, (_, one) => ({ ...chat.drafts[0]!, id: one + 1 })) };
+    keeper.keep(many);
+    expect(keeper.read()).toEqual(many);
   });
 
   it("drops the oldest messages first when there are too many", () => {
@@ -64,5 +75,6 @@ describe("a chat in the browser", () => {
     const refuses = chatKeeper("x", () => { throw new Error("refused"); });
     expect([refuses.read(), refuses.keep(chat)]).toEqual([NO_CHAT, false]);
     expect(() => forgetChats(() => { throw new Error("refused"); })).not.toThrow();
+    expect(hasChats(() => { throw new Error("refused"); })).toBe(false);
   });
 });

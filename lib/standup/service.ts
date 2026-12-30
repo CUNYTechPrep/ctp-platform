@@ -80,8 +80,8 @@ export async function saveStandup(db: Db, { actorId, teamId, week, member, seen,
     // Two people can fill in the same note. The second one waits here, and then sees that it's there.
     await tx.$queryRaw`SELECT "id" FROM "teams" WHERE "id" = ${teamId} FOR UPDATE`;
     const members = await tx.teamMember.findMany({ where: { teamId, ...here(team.cohortId) }, select: { id: true, userId: true } });
-    // They could have left while this waited, and staff could have taken its project off.
-    if (!members.some(({ userId }) => userId === actorId) || (await tx.team.count({ where: { id: teamId, noProject: false } })) === 0) return no(404, "You aren't on that team now.");
+    // They could have left while this waited, and staff could have taken its project or its plan off.
+    if (!members.some(({ userId }) => userId === actorId) || (await tx.team.count({ where: { id: teamId, plansHere: true, noProject: false } })) === 0) return no(404, "You aren't on that team now.");
     const { sprints, standupBy } = TEAM_BADGES[team.track]!;
     // Closing takes the same lock, so nothing is written after it.
     if ((await tx.teamSprint.findUnique({ where: { teamId_sprint: { teamId, sprint: sprintOfNotes(sprints, week) } }, select: { closedAt: true } }))?.closedAt) return no(409, SPRINT_CLOSED);
