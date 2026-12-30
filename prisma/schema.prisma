@@ -972,6 +972,8 @@ model GitHubBuild {
   attempt  Int
   repoId   String
   workflow String
+  /// What the workflow is called, like "Tests".
+  name     String?
   sha      String
   passed   Boolean
   /// It's the one that scans the code for security problems.

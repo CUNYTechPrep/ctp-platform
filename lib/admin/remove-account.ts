@@ -107,7 +107,7 @@ async function close(tx: Tx, { actorId, userId, off, now, note }: { actorId: str
   // The same for notes about teams.
   await tx.teamNote.updateMany({ where: { authorId: userId }, data: { authorId: null } });
   await tx.teamNote.updateMany({ where: { followedUpById: userId }, data: { followedUpById: null } });
-  // The same for their team's sprints.
+  // The same for what they wrote for their team's sprints.
   await tx.teamSprint.updateMany({ where: { plannedById: userId }, data: { plannedById: null } });
   await tx.teamSprint.updateMany({ where: { retroById: userId }, data: { retroById: null } });
   await tx.teamSprint.updateMany({ where: { closedById: userId }, data: { closedById: null } });
