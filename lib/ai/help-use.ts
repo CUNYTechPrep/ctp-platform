@@ -48,8 +48,9 @@ export async function loadHelpUse(db: Db, reader: Reader | null, fellowId: strin
       const same = theirs.filter((other) => limitsOf(other) === limitsOf(key));
       if (same.length === 1) return key;
       // Each of them can work for other parts. One that's stopped spends nothing more.
-      const parts = everyPart(works(key, now) ? same.filter((other) => works(other, now)) : same);
-      return { ...key, name: same.map(({ name }) => name).join(", "), ...(parts.length > 0 && { parts }) };
+      const counted = works(key, now) ? same.filter((other) => works(other, now)) : same;
+      // Without the numbers of one of them the list isn't whole, and the page says that they aren't available.
+      return { ...key, name: same.map(({ name }) => name).join(", "), parts: counted.every(({ parts }) => parts) ? everyPart(counted) : undefined };
     });
   };
   const found = use?.state === "ok" ? { code: own(use.keys), models: own(use.models) } : { code: [], models: [] };

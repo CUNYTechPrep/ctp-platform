@@ -92,6 +92,8 @@ describe("what a fellow used", () => {
     const [first, second] = [{ ...spend("ana", 4), parts: [part("image")] }, { ...spend("ana2", 4), shares: `${RUN}-ana`, parts: [part("speak")] }];
     const read = (keys: CodeUse & { state: "ok" }) => load({ id: ids.ana, roles: ["FELLOW"], ...EVERY_STAFF_ACCESS }, ids.ana, vi.fn(async () => keys));
     expect((await read({ state: "ok", keys: [first, second], models: [] }))!.code).toMatchObject([{ name: "code-ana, code-ana2", used: 4, parts: [{ name: "image" }, { name: "speak" }] }]);
+    // Without the numbers of one of them, the list would look whole and not be.
+    expect((await read({ state: "ok", keys: [first, { ...second, parts: undefined }], models: [] }))!.code).toMatchObject([{ name: "code-ana, code-ana2", parts: undefined }]);
     // A key that's stopped spends nothing more.
     expect((await read({ state: "ok", keys: [first, { ...second, state: "off" }], models: [] }))!.code).toMatchObject([{ parts: [{ name: "image" }] }]);
   });
