@@ -601,6 +601,17 @@ describe("teams from a draft", () => {
     expect(await save([{ key: alpha, teamId: null, people: of("Ana", "Dee") }], { asOf: at(2, 22) })).toEqual({ ok: true });
   });
 
+  it("isn't saved on a pitch that changed, also when its writer isn't in the draft", async () => {
+    await pitch("Ana", "Lost umbrellas", now);
+    const ana = await pitchOf("Ana");
+    const groups = [{ key: ana, teamId: null, people: of("Bo", "Cy") }];
+    // Ana ranked nothing, so the page had nobody to draft there. Now it's their project.
+    await pitch("Ana", "Lost umbrellas", at(2, 21), { credit: "YES" });
+    expect(await save(groups, { asOf: at(2, 20) })).toMatchObject({ ok: false, status: 409, message: expect.stringMatching(/^A pitch in this draft was changed meanwhile/) });
+    expect(await teams()).toEqual([]);
+    expect(await save(groups, { asOf: at(2, 21) })).toEqual({ ok: true });
+  });
+
   it("isn't saved for a pitch that's withdrawn right then", async () => {
     await pitch("Ana", "Lost umbrellas", now);
     const ana = await pitchOf("Ana");
