@@ -275,6 +275,21 @@ it("knows that a pull request is ready now, and that its repo is private", async
   expect(await now()).toEqual({ draft: false, repo: { private: true } });
 });
 
+it("doesn't open a private repo for an old event from when it was public, and does once it's public again", async () => {
+  const event = (isPrivate: boolean, changed: string | null, hour: number, number = 20) => send("issues", { ...about({ ...REPO, private: isPrivate, ...(changed && { updated_at: `2094-03-${changed}` }) } as typeof REPO), action: "edited", issue: { number, title: "Search", milestone: null, closed_at: null, updated_at: `2094-03-09T${hour}:00:00Z` } });
+  const isPrivate = async () => (await db.gitHubRepo.findUniqueOrThrow({ where: { id: String(REPO.id) }, select: { private: true } })).private;
+  await event(false, "08T10:00:00Z", 10);
+  expect(await isPrivate()).toBe(false);
+  await event(true, "09T11:00:00Z", 12, 21);
+  expect(await isPrivate()).toBe(true);
+  // The first one again, and one that doesn't say when.
+  await event(false, "08T10:00:00Z", 10);
+  await event(false, null, 10);
+  expect(await isPrivate()).toBe(true);
+  await event(false, "09T13:00:00Z", 14);
+  expect(await isPrivate()).toBe(false);
+});
+
 it("keeps that one issue waits for another, also in another team's repo, until that ends", async () => {
   const other = { id: REPO.id + 1, full_name: `Larks-${RUN}/meter` };
   const link = (action: string, by = other.id) => send("issue_dependencies", { ...about(), action, blocked_issue: { number: 1 }, blocking_issue: { number: 2 }, blocking_issue_repo: { id: by } });
