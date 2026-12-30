@@ -1,4 +1,5 @@
 import { Circle, CircleCheck, Flag } from "lucide-react";
+import { Fragment } from "react";
 
 import { AdvancementCard } from "@/components/advancement/card";
 import { AppLink } from "@/components/ctp/app-link";
@@ -14,7 +15,7 @@ const some = (count: number, one: string) => `${count} ${one}${count === 1 ? "" 
 const has = (badges: readonly EarnedBadge[], week: number) => badges.some((one) => one.badge === MILESTONE && one.week === week);
 
 /** What the team planned for the next class, from its milestone on GitHub. */
-export function MilestoneCard({ team: { id, name, repoUrl, badges, milestone }, of }: { team: TeamProgress; of: string }) {
+export function MilestoneCard({ team: { id, name, repoUrl, repoLabels = [], badges, milestone }, of }: { team: TeamProgress; of: string }) {
   if (!milestone) return null;
   const { week, due, url, features, unseen, behind, ahead } = milestone;
   const done = features.filter((feature) => feature.done).length;
@@ -29,7 +30,7 @@ export function MilestoneCard({ team: { id, name, repoUrl, badges, milestone }, 
       )}
       <p className="text-muted-foreground">Due by class on {formatClassTime(due)}.</p>
       {features.length === 0 ? (
-        <p>Nothing is planned for Week {week} yet. On GitHub, give the feature&apos;s issue the label <code className="font-mono text-sm">type: feature</code> and the milestone &quot;Week {week}&quot;, and it shows up here. A week with nothing planned has no badge.</p>
+        <p>Nothing is planned for Week {week} yet. On GitHub, give the feature&apos;s issue the label <code className="font-mono text-sm">type: feature</code>{repoLabels.length > 0 && <>, {repoLabels.length === 1 ? "your team's label" : "one of your team's labels"} {repoLabels.map((label, at) => <Fragment key={label}>{at > 0 && ", "}<code className="font-mono text-sm">{label}</code></Fragment>)}</>} and the milestone &quot;Week {week}&quot;, and it shows up here. A week with nothing planned has no badge.</p>
       ) : (
         <>
           <p>{done} of {some(features.length, "feature")} done.</p>

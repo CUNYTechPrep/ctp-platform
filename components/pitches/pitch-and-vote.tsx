@@ -100,8 +100,8 @@ export function PitchAndVote({ itemId, userId, first, excuse, looking = false }:
     }
   }, [userId, itemId, votes.open]);
   const api = `/api/homework/items/${encodeURIComponent(itemId)}`;
-  // Their own is a choice like the others. Nobody picks it for them.
-  const options: Option[] = [...(own ? [{ key: `pitch:${own.id}` as const, name: `${own.title}, your pitch` }] : []), ...others.map(({ id, title, by, solo }) => ({ key: `pitch:${id}` as const, name: `${title}, by ${by}${solo ? ", who wants to build it alone" : ""}` })), ...lines.map(({ id, title }) => ({ key: `choice:${id}` as const, name: title })), { key: PREP.key, name: PREP.title }];
+  // Their own is a choice like the others. Nobody picks it for them. Another tab can have withdrawn it, while its form is still here.
+  const options: Option[] = [...(own && has.pitch ? [{ key: `pitch:${own.id}` as const, name: `${own.title}, your pitch` }] : []), ...others.map(({ id, title, by, solo }) => ({ key: `pitch:${id}` as const, name: `${title}, by ${by}${solo ? ", who wants to build it alone" : ""}` })), ...lines.map(({ id, title }) => ({ key: `choice:${id}` as const, name: title })), { key: PREP.key, name: PREP.title }];
   const keys = options.map(({ key }) => key);
   const nameOf = (key: Picked | null) => options.find((option) => option.key === key)?.name ?? "Something that isn't on the list anymore";
 

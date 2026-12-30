@@ -58,7 +58,7 @@ export const PlansSomewhereElse: Story = {
   render: () => <TeamView frame={{ ...frame, current: "/me/team" }} teams={[{ ...owls, plansHere: false, people: owls.people.map((one) => ({ ...one, roles: [] })) }]} />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.queryByRole("list", { name: "Sprints" })).toBeNull();
+    await expect(canvas.queryByRole("navigation", { name: "Sprints" })).toBeNull();
     await expect(canvas.getByRole("list", { name: "Who's on Night Owls" })).toBeVisible();
     await expect(canvas.getByText("This team plans its sprints somewhere else, so there's no plan here.")).toBeVisible();
     // It has none of the roles, so nothing says that they're open.
@@ -80,6 +80,14 @@ export const NothingPlanned: Story = {
     await expect(canvas.getByText(/A week with nothing planned has no badge\./)).toBeVisible();
     await expect(canvas.queryByText(/gets the Week 6 milestone badge/)).toBeNull();
     await expect(canvas.getByRole("link", { name: "Open the repo on GitHub" })).toBeVisible();
+    await expect(canvas.queryByText(/your team's label/)).toBeNull();
+  },
+};
+/** In a repo with other teams, an issue is the team's by its label. */
+export const NothingPlannedInASharedRepo: Story = {
+  render: () => <TeamView frame={{ ...frame, current: "/me/team" }} teams={[{ ...owls, repoUrl: url(""), repoLabels: ["module: map"], milestone: { ...milestone, url: null, features: [] } }]} />,
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByText(/A week with nothing planned has no badge\./)).toHaveTextContent("give the feature's issue the label type: feature, your team's label module: map and the milestone \"Week 6\"");
   },
 };
 

@@ -37,8 +37,8 @@ async function timelineOf(db: Db, teams: readonly TeamRow[], mayRead: (team: Tea
   const repos = await loadRepoWork(db, teams, since);
   const read = (team: TeamRow) => { const repo = repos.get(team.id); return repo && mayRead(team, repo) ? repo : null; };
 
-  /** The features of the teams that the reader may read, by repo and number. */
-  const known = new Map<string, { state: FeatureState; feature: Wait["blocked"] }>();
+  /** The features of the teams that the reader may read, by repo and number. Two teams can have the same one, and then it's the one of `section`, because the other has other days. */
+  const known = new Map<string, { state: FeatureState; feature: Wait["blocked"]; here: boolean }>();
   const rows = teams.map((team): TimelineTeam => {
     const { id, name, track } = team;
     const repo = repos.get(id);
@@ -47,11 +47,12 @@ async function timelineOf(db: Db, teams: readonly TeamRow[], mayRead: (team: Tea
     if (!repo || !set) return { id, name, is: "none", features: [], unplaced: 0 };
     if (!read(team)) return { id, name, is: "private", features: [], unplaced: 0 };
     let unplaced = 0;
+    const here = section !== null && team.sectionId === section;
     const features = repo.features.flatMap(({ number, title, url, week, closed }) => {
       const key = `${repo.repoId}#${number}`;
       const due = classes.find((one) => one.week === week)?.startsAt ?? null;
       const state = due ? stateOf(closed, due, now) : closed ? "done" : "open";
-      if (!known.has(key)) known.set(key, { state, feature: { id: key, title, url, team: name, due } });
+      if (!known.has(key) || (here && !known.get(key)!.here)) known.set(key, { state, feature: { id: key, title, url, team: name, due }, here });
       const from = sprints.find(({ sprint }) => week !== null && sprint === sprintOf(set.sprints, week))?.from;
       if (week === null || !due || !from) {
         if (!closed) unplaced += 1;

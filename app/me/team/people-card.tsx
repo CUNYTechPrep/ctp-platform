@@ -13,7 +13,7 @@ const some = (count: number, one: string) => `${count} ${one}${count === 1 ? "" 
  * Everyone on the team, by name: their role, what they do for the milestone, and whether their homework is done. The milestone can be a week
  * ahead of the homework, so each says its week. Of homework it has only done or not yet: never what's open, or that something was late or excused.
  */
-export function PeopleCard({ team: { id, name, week, people, badges, milestone }, of }: { team: TeamProgress; of: string }) {
+export function PeopleCard({ team: { id, name, week, people, badges, milestone }, of, besideAnother = false }: { team: TeamProgress; of: string; /** The sprint above it can be another one than the one that's on. */ besideAnother?: boolean }) {
   const has = people.filter(({ done }) => done !== null);
   const done = has.filter((person) => person.done).length;
   const homework = week !== null && has.length > 0;
@@ -21,6 +21,7 @@ export function PeopleCard({ team: { id, name, week, people, badges, milestone }
   return (
     <AdvancementCard id={`week-${id}`} title={`Who's on the team${of}`} who="Your team, and your track's TAs, instructors and staff">
       {homework && <p className="font-medium">{done} of {has.length} done with Week {week} homework.</p>}
+      {besideAnother && people.some(({ roles }) => roles.length > 0) && <p className="text-sm text-muted-foreground">The roles here are for the sprint that&apos;s on now.</p>}
       <ul aria-label={`Who's on ${name}`} className="grid divide-y divide-border">
         {people.map((person, index) => {
           const work = milestone?.work[index];

@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useId, useState, useSyncExternalStore } from "react";
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 
 import { AskFirst } from "@/components/ctp/ask-first";
 import { useAskBeforeLeaving } from "@/components/ctp/use-ask-before-leaving";
@@ -75,6 +75,15 @@ export function WriteNote({ userId, team, week, mine, others }: Props) {
   // Nothing else has these words when the browser refuses to keep them.
   useAskBeforeLeaving(() => !safe && draft !== null && !isSame, "Your browser doesn't keep what you wrote here. Leave anyway?");
   const showsForm = open || draft !== null || (!mine && others === 0);
+  // What they pressed is gone when the form opens or closes, so the focus goes to the first thing that took its place.
+  const box = useRef<HTMLDivElement>(null);
+  const pressed = useRef(false);
+  const at = `${showsForm} ${mine?.at}`;
+  useEffect(() => {
+    if (!pressed.current || document.activeElement !== document.body) return;
+    const next = box.current?.querySelector<HTMLElement>("button:not([disabled])");
+    next?.focus({ preventScroll: true });
+  }, [at]);
 
   function change(next: Partial<Words>) {
     const now: Draft = { worry: words.worry, text: words.text, followUp: words.followUp, ...next, seen: draft ? draft.seen : (mine?.at ?? null), at: Date.now() };
@@ -84,6 +93,7 @@ export function WriteNote({ userId, team, week, mine, others }: Props) {
     setSafe(store(key, now));
   }
   function forget() {
+    pressed.current = true;
     store(key, null);
     setTyped("none");
     setSafe(true);
@@ -118,22 +128,26 @@ export function WriteNote({ userId, team, week, mine, others }: Props) {
     return true;
   }
 
+  const start = () => {
+    pressed.current = true;
+    setOpen(true);
+  };
   if (!showsForm)
-    return mine ? (
+    return <div ref={box}>{mine ? (
       <NoteToRead note={mine}>
         <div className="flex flex-wrap gap-2">
-          <Button type="button" size="sm" variant="outline" onClick={() => setOpen(true)}>Change<span className="sr-only"> your note about {team.name}</span></Button>
+          <Button type="button" size="sm" variant="outline" onClick={start}>Change<span className="sr-only"> your note about {team.name}</span></Button>
           <AskFirst name={`your note about ${team.name}`} title={`Delete your note about ${team.name}?`} body={<p>It&apos;s gone for everyone, with what you wanted to follow up. Notes of other people stay.</p>} doIt="Delete" doing="Deleting…" onYes={remove} />
         </div>
       </NoteToRead>
     ) : (
-      <Button type="button" size="sm" variant="outline" className="w-fit" onClick={() => setOpen(true)}>Add your note<span className="sr-only"> about {team.name}</span></Button>
-    );
+      <Button type="button" size="sm" variant="outline" className="w-fit" onClick={start}>Add your note<span className="sr-only"> about {team.name}</span></Button>
+    )}</div>;
 
   // It was changed in another tab since this one began, so saving would write over that.
   const older = draft !== null && draft.seen !== (mine?.at ?? null);
   return (
-    <form
+    <div ref={box}><form
       aria-label={`Your note about ${team.name}`}
       className="grid gap-4"
       onSubmit={(event) => {
@@ -180,6 +194,6 @@ export function WriteNote({ userId, team, week, mine, others }: Props) {
         {(draft !== null || mine || others > 0) && <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={forget}>{draft && !isSame ? "Throw away what I typed" : "Close"}</Button>}
         <p role="status" className="text-sm text-muted-foreground">{draft && !isSame && !busy && (safe ? "Not saved yet. This browser keeps it for you." : "Not saved yet, and this browser can't keep it.")}</p>
       </div>
-    </form>
+    </form></div>
   );
 }
