@@ -344,6 +344,24 @@ export const AskingToBeExcused: Story = {
   },
 };
 
+/** Without an answer, signed out or after an error of ours, a new page would take their reason away. */
+export const AskingWithoutAnAnswer: Story = {
+  tags: ["!design-system"],
+  play: async ({ canvasElement }) => {
+    routerMock.refresh.mockClear();
+    post.mockResolvedValueOnce(null).mockResolvedValueOnce({ status: 401, data: { message: "Sign in first." } });
+    await userEvent.click(within(canvasElement).getByRole("button", { name: "Ask to be excused" }));
+    const dialog = within(await within(document.body).findByRole("dialog"));
+    await userEvent.type(dialog.getByLabelText("Your reason"), "I was away for a family thing.");
+    for (const wrong of ["The platform can't be reached right now. Try again in a moment.", "Sign in first."]) {
+      await userEvent.click(await dialog.findByRole("button", { name: "Send my request" }));
+      await waitFor(() => expect(dialog.getByRole("alert")).toHaveTextContent(wrong));
+      await expect(dialog.getByLabelText("Your reason")).toHaveValue("I was away for a family thing.");
+    }
+    await expect(routerMock.refresh).not.toHaveBeenCalled();
+  },
+};
+
 const pastDue = { turnedIn: null, due: "Friday, February 5 at 3:00 PM", pastDue: true, tick: false };
 const reason = "I was away for a family thing.";
 
