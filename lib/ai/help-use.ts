@@ -4,7 +4,8 @@
 import type { Db } from "../auth/store";
 import { fellowPlace, loadHomeworkViewer } from "../homework/access";
 import { loadLimitsToday, type DayLimit } from "../homework/limits-today";
-import { isShared, perLimits, type CodeSpend, type CodeUse, type ModelKey } from "./code-use";
+import { everyPart, limitsOf, perLimits, type CodeSpend, type CodeUse, type ModelKey } from "./code-use";
+import { works } from "./key-dates";
 import { keysOf, type KeyKind } from "./router-keys";
 import { loadOwnTokens } from "./token-use";
 import type { HomeworkTokens } from "./tokens";
@@ -43,7 +44,14 @@ export async function loadHelpUse(db: Db, reader: Reader | null, fellowId: strin
   // Keys that share their limits spent the same budget, so they're one line.
   const own = <Key extends ModelKey>(keys: Key[]) => {
     const theirs = keys.flatMap((key) => { const mineToo = mine.find(({ routerId }) => routerId === key.id); return mineToo ? [{ ...key, name: mineToo.name ?? key.name }] : []; });
-    return perLimits(theirs, now).map((key) => (isShared(key, theirs) ? { ...key, name: theirs.filter((other) => isShared(key, [other, key]) || other.id === key.id).map(({ name }) => name).join(", ") } : key));
+    return perLimits(theirs, now).map((key) => {
+      const same = theirs.filter((other) => limitsOf(other) === limitsOf(key));
+      if (same.length === 1) return key;
+      // Each of them can work for other parts. One that's stopped spends nothing more.
+      const counted = works(key, now) ? same.filter((other) => works(other, now)) : same;
+      // Without the numbers of one of them the list isn't whole, and the page says that they aren't available.
+      return { ...key, name: same.map(({ name }) => name).join(", "), parts: counted.every(({ parts }) => parts) ? everyPart(counted) : undefined };
+    });
   };
   const found = use?.state === "ok" ? { code: own(use.keys), models: own(use.models) } : { code: [], models: [] };
   const missing = (kind: KeyKind) => (mine.some((key) => key.kind === kind) ? "unavailable" : null);
