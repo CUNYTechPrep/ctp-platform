@@ -593,10 +593,10 @@ export const MovingAChoice: StoryObj = {
     await userEvent.click(canvas.getByRole("button", { name: "Move to the top Four" }));
     await expect(await canvas.findByText("Four is number 1 of 4 now.")).toBeVisible();
     await waitFor(() => expect(canvas.getByRole("button", { name: "Move down Four" })).toHaveFocus());
-    // Only a move brings them back to the button, and not another change of the same choice.
+    // They stay on the button they pressed, and don't go back to the one they moved it with.
     await userEvent.click(canvas.getByRole("button", { name: "Hide Four" }));
     await expect(await canvas.findByText("Four is hidden.")).toBeVisible();
-    await expect(canvas.getByRole("button", { name: "Move down Four" })).not.toHaveFocus();
+    await waitFor(() => expect(canvas.getByRole("button", { name: "Show Four" })).toHaveFocus());
     await userEvent.click(canvas.getByRole("button", { name: "Move down One" }));
     await expect(await canvas.findByText("One is number 3 of 4 now.")).toBeVisible();
     await expect(canvas.queryByText(/^Four is number/)).toBeNull();
