@@ -55,7 +55,7 @@ export function PeopleView({ list, filters, choices = {}, batch = null, invited 
       {invited && invited.total > 0 && (
         // Open for a search, because it can be who they're looking for.
         <details key={q} open={q !== ""} className="grid min-w-0 gap-4">
-          <summary className="w-fit cursor-pointer font-medium">{invited.total} invited, not signed in yet</summary>
+          <summary className="w-fit cursor-pointer font-medium">{invited.total} open {invited.total === 1 ? "invitation" : "invitations"}</summary>
           <div className="grid min-w-0 gap-3 pt-4">
             <InvitationsTable rows={invited.rows} actor={actor} />
             {invited.total > invited.rows.length && <p className="text-sm text-muted-foreground">These are the newest {invited.rows.length}. <Link href="/admin/invitations/sent?status=pending" className="text-link underline underline-offset-4">See all of them</Link>, or search for one.</p>}

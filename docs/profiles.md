@@ -111,7 +111,8 @@ Everything about one fellow, for the people who look after them. `lib/badges/ask
 | --- | --- | --- | --- |
 | The TAs of their track | no | yes | no |
 | The instructors of their track | yes | yes | no |
-| The staff of their track, and Admins | yes | only when they also teach it | yes |
+| The staff of their track | yes | only when they also teach it | yes |
+| Admins who aren't on the staff of a track | no | only when they also teach it | yes |
 | The fellow | on their advancement page | on their dashboard, where the page sends them | on their dashboard |
 | Anyone else | 404 | 404 | 404 |
 

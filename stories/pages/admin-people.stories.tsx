@@ -85,7 +85,7 @@ export const InvitedOnly: Story = {
   args: { list: { total: 0, page: 1, pageSize: 50, rows: [] }, filters: { q: "zed" }, invited: { total: 1, rows: [invitation] } },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByText("1 invited, not signed in yet")).toBeVisible();
+    await expect(canvas.getByText("1 open invitation")).toBeVisible();
     await expect(canvas.getByRole("button", { name: /^Revoke/ })).toBeVisible();
     await expect(canvas.getByText("No account yet")).toBeVisible();
   },
@@ -97,7 +97,7 @@ export const SomeInvited: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByText("zed@example.org")).not.toBeVisible();
-    await userEvent.click(canvas.getByText("30 invited, not signed in yet"));
+    await userEvent.click(canvas.getByText("30 open invitations"));
     await expect(canvas.getByRole("link", { name: "See all of them" })).toHaveAttribute("href", "/admin/invitations/sent?status=pending");
     await expect(canvas.getByRole("link", { name: "Invite people" })).toHaveAttribute("href", "/admin/invitations");
   },
