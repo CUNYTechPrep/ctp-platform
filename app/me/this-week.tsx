@@ -4,7 +4,7 @@ import Link from "next/link";
 import { AppLink } from "@/components/ctp/app-link";
 import { ProgressBadge } from "@/components/homework/progress-badge";
 import type { HomeworkWeek } from "@/lib/homework/fellow";
-import { isSettled, missedQuiz, stillOpen } from "@/lib/homework/progress";
+import { isSettled, missedIt, stillOpen } from "@/lib/homework/progress";
 import { shortClassTime } from "@/lib/homework/weeks";
 import { datesInWords } from "@/lib/pitches/rules";
 
@@ -13,8 +13,10 @@ const SHOWN = 5;
 /** What a fellow still has to do for this week, without what's optional, and how much is left from before. The full list is on Homework. */
 export function ThisWeek({ weeks, now = new Date() }: { weeks: HomeworkWeek[]; now?: Date }) {
   const week = weeks.find(({ current }) => current);
-  // A quiz can end at any moment in class, so it's first.
-  const open = (week?.items.filter((item) => !item.optional && !isSettled(item.progress) && !missedQuiz(item)) ?? []).sort((a, b) => Number(b.quiz) - Number(a.quiz));
+  const left = (week?.items ?? []).filter((item) => !item.optional && (item.pickAgain || !isSettled(item.progress)) && !missedIt(item));
+  // A quiz can end at any moment in class, so it's first. One of another week is open too, until an instructor closes it.
+  const quizzes = weeks.flatMap((one) => (one === week ? left : one.items.filter(({ optional, progress }) => !optional && (progress === "not-started" || progress === "started"))).filter(({ quiz }) => quiz).map((item) => ({ of: one.week, item })));
+  const open = [...quizzes, ...left.filter(({ quiz }) => !quiz).map((item) => ({ of: week!.week, item }))];
   const waiting = week?.waiting.filter(({ optional }) => !optional) ?? [];
   const before = stillOpen(weeks).filter((one) => one.week !== week?.week);
   const from = new Intl.ListFormat("en").format([...new Set(before.map((one) => `Week ${one.week}`))]);
@@ -25,19 +27,20 @@ export function ThisWeek({ weeks, now = new Date() }: { weeks: HomeworkWeek[]; n
           This week
         </h2>
         <p className="text-muted-foreground">
-          {!week || week.items.length + week.waiting.length === 0 ? "No homework is out for this week yet." : open.length + waiting.length === 0 ? `Everything that's open for Week ${week.week} is in.` : week.due ? `Due ${shortClassTime(week.due)}` : "No due date yet"}
+          {!week || week.items.length + week.waiting.length === 0 ? "No homework is out for this week yet." : left.length + waiting.length === 0 ? `Everything that's open for Week ${week.week} is in.` : week.due ? `Due ${shortClassTime(week.due)}` : "No due date yet"}
         </p>
       </div>
-      {week && open.length + waiting.length > 0 && (
+      {open.length + waiting.length > 0 && (
         <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card text-card-foreground">
-          {open.slice(0, SHOWN).map((item) => (
-            <li key={item.slug} className="relative flex flex-wrap items-center justify-between gap-x-4 gap-y-2 p-4 hover:bg-muted/60">
+          {open.slice(0, SHOWN).map(({ of, item }) => (
+            <li key={`${of} ${item.slug}`} className="relative flex flex-wrap items-center justify-between gap-x-4 gap-y-2 p-4 hover:bg-muted/60">
               <div className="min-w-0">
-                <AppLink href={`/homework/week/${week.week}/${item.slug}`} className="font-medium break-words after:absolute after:inset-0 hover:underline hover:underline-offset-4">
+                <AppLink href={`/homework/week/${of}/${item.slug}`} className="font-medium break-words after:absolute after:inset-0 hover:underline hover:underline-offset-4">
                   {item.title}
                 </AppLink>
-                {item.quiz && <p className="text-sm text-muted-foreground">Quiz. Open until your instructor closes it.</p>}
+                {item.quiz && <p className="text-sm text-muted-foreground">Quiz{of !== week?.week && ` from Week ${of}`}. Open until your instructor closes it.</p>}
                 {item.closes && <p className="text-sm text-muted-foreground">{datesInWords(item.closes, now)}</p>}
+                {item.pickAgain && <p className="text-sm font-medium">Something you picked isn&apos;t on the list anymore. Pick again.</p>}
               </div>
               <ProgressBadge progress={item.progress} />
             </li>
@@ -57,7 +60,7 @@ export function ThisWeek({ weeks, now = new Date() }: { weeks: HomeworkWeek[]; n
       )}
       {open.length > SHOWN && (
         <p>
-          <Link href="/homework" className="text-link underline underline-offset-4">{open.length - SHOWN} more this week</Link>
+          <Link href="/homework" className="text-link underline underline-offset-4">{open.length - SHOWN} more</Link>
         </p>
       )}
       {before.length > 0 && (

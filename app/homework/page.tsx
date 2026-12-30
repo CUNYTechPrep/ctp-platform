@@ -8,12 +8,13 @@ import { WhoSeesIt } from "@/components/ctp/who-sees-it";
 import { KudosCard } from "@/components/homework/kudos-card";
 import { FilterLinks } from "@/components/homework/filter-links";
 import { TokenTable } from "@/components/homework/token-table";
-import { OwnWeeks, StillOpen } from "@/components/homework/own-weeks";
+import { FromBefore, OwnWeeks, StillOpen } from "@/components/homework/own-weeks";
 import { WeekItems, weekSummary } from "@/components/homework/week-list";
 import { Button } from "@/components/ui/button";
 import { loadHomeworkTokens } from "@/lib/ai/token-use";
 import { loadOwnAdvancement } from "@/lib/badges/own";
 import { newestPlaces } from "@/lib/homework/access";
+import { loadFromBefore } from "@/lib/homework/feed";
 import { loadWeeks } from "@/lib/homework/fellow";
 import { WHO_READS_HOMEWORK } from "@/lib/homework/who-reads";
 import { firstOf, withHomeworkReader, type Search } from "@/lib/homework/page-access";
@@ -26,7 +27,7 @@ export const dynamic = "force-dynamic";
 // Every week that is out, the current one first.
 export default async function HomeworkPage({ searchParams }: { searchParams: Promise<Search> }) {
   const picked = firstOf((await searchParams).section);
-  const { place, droppedOut, sections, inSection, canWork, weeks, login, reviews, tokens, advancement } = await withHomeworkReader("/homework", async ({ session, viewer, place, sections, inSection, canWork }, db) => {
+  const { place, droppedOut, sections, inSection, canWork, weeks, before, login, reviews, tokens, advancement } = await withHomeworkReader("/homework", async ({ session, viewer, place, sections, inSection, canWork }, db) => {
     const publishes = semestersToPublish(viewer);
     return {
     place,
@@ -40,6 +41,7 @@ export default async function HomeworkPage({ searchParams }: { searchParams: Pro
     login: session.user.githubLogin,
     advancement: canWork ? await loadOwnAdvancement(db, { viewer, userId: session.user.id, now: new Date() }) : null,
     weeks: place ? await loadWeeks(db, place, session.user.id, new Date(), !canWork) : [],
+    before: place && canWork ? await loadFromBefore(db, place, session.user.id) : [],
     };
   }, picked);
 
@@ -98,6 +100,7 @@ export default async function HomeworkPage({ searchParams }: { searchParams: Pro
           ))}
         </div>
       )}
+      <FromBefore work={before} />
       {canWork && (
         <p className="mt-12 text-muted-foreground">
           What you used of Claude&apos;s help today, and what&apos;s left, is on{" "}
