@@ -99,7 +99,7 @@ export function AddSession({ userId, onPick }: { userId: string; onPick: (text: 
             />
             <p id={`${id}-ready-note`} className="text-sm text-muted-foreground">
               Keys, passwords and email addresses that we recognize are hidden. We can&apos;t know them all.{ready.shortened && " It was long, so only the last part is here."} Nothing is sent, and CTP doesn&apos;t save it.
-              {session?.key && ` This browser keeps it for ${SESSION_DAYS} days, for you alone. You can delete it under Agent logs on your dashboard.`}
+              {session?.key && ` This browser keeps it for ${SESSION_DAYS} days, for you alone. You can delete it under Your AI, in the menu.`}
             </p>
             {session && !session.key && (
               <p role="status" className="text-sm">

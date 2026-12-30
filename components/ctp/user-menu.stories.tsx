@@ -16,7 +16,6 @@ const meta = {
     email: "maya.okafor@example.com",
     image: null,
     roles: ["FELLOW"],
-    publicId: "5b0c6f0e-3d1a-4c57-9a52-0f6a2d7e8b11",
   },
 } satisfies Meta<typeof UserMenu>;
 
@@ -41,7 +40,9 @@ export const Fellow: Story = {
     await userEvent.click(canvas.getByRole("button", { name: "Account menu for MO Maya Okafor" }));
     const item = await screen.findByRole("menuitem", { name: "Your profile" });
     await waitFor(() => expect(item).toBeVisible());
-    await expect(screen.getByRole("menuitem", { name: "Edit your profile" })).toBeVisible();
+    // Seeing it, changing it and how they sign in are one page.
+    await expect(item).toHaveAttribute("href", "/me/profile");
+    await expect(screen.getAllByRole("menuitem")).toHaveLength(2);
     // The dashboard is the first of the menu on the left.
     await expect(screen.queryByRole("menuitem", { name: "Your dashboard" })).toBeNull();
     await expect(screen.getByRole("menuitem", { name: "Sign out" })).toBeVisible();
@@ -54,7 +55,7 @@ export const Fellow: Story = {
 };
 
 export const Staff: Story = {
-  args: { name: "Carlos Benitez", email: "carlos.benitez@example.com", roles: ["STAFF"], publicId: "2f9a5e6c-7b48-4d1e-a0c3-9d2b7f6e1044" },
+  args: { name: "Carlos Benitez", email: "carlos.benitez@example.com", roles: ["STAFF"] },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const screen = within(document.body);

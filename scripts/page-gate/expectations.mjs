@@ -90,8 +90,10 @@ export const PAGES = {
   // Only a fellow has these. Everyone else goes to the first page of their dashboard.
   // Homework is on /homework. The page here is for a fellow who was dropped (lib/dashboard/pages.test.ts).
   "/me/homework": { variants: [{ name: "my homework, where it was", path: "/me/homework", expect: { ...FELLOW_ONLY_PART, fellow: redirect("/homework") } }] },
-  "/me/ai-help": { variants: [{ name: "my AI help", path: "/me/ai-help", matrix: ALL_COMBOS, expect: FELLOW_ONLY_PART }] },
-  "/me/agent-logs": { variants: [{ name: "my agent logs", path: "/me/agent-logs", matrix: ["desktop-dark", "mobile-light"], expect: FELLOW_ONLY_PART }] },
+  "/me/ai": { variants: [{ name: "my AI", path: "/me/ai", matrix: ALL_COMBOS, expect: { ...FELLOW_ONLY_PART, staff: page() } }] },
+  // Old addresses, for links that are out there.
+  "/me/ai-help": { variants: [{ name: "my AI help, moved", path: "/me/ai-help", expect: { ...everyone(redirect("/me/ai")), "signed-out": redirect("/sign-in") } }] },
+  "/me/agent-logs": { variants: [{ name: "my agent logs, moved", path: "/me/agent-logs", expect: { ...everyone(redirect("/me/ai")), "signed-out": redirect("/sign-in") } }] },
   "/me/advancement": { variants: [{ name: "my advancement", path: "/me/advancement", matrix: ALL_COMBOS, expect: FELLOW_ONLY_PART }] },
   "/me/team": {
     variants: [
@@ -129,10 +131,10 @@ export const PAGES = {
   // Badges had a page of their own before.
   "/me/badges": { variants: [{ name: "the old badges page", path: "/me/badges", expect: { ...everyone(redirect("/me/advancement")), "signed-out": redirect("/sign-in") } }] },
   // The gate has no router, so nobody can make a key: the page for a new one goes back to the list, which says so.
-  "/me/keys": { variants: [{ name: "my keys", path: "/me/keys", matrix: ALL_COMBOS, expect: { ...FELLOW_ONLY_PART, staff: page() } }] },
-  "/me/keys/new": { variants: [{ name: "a new key", path: "/me/keys/new", expect: { ...FELLOW_ONLY_PART, fellow: redirect("/me/keys"), staff: redirect("/me/keys") } }] },
+  "/me/keys": { variants: [{ name: "my keys, moved", path: "/me/keys", expect: { ...everyone(redirect("/me/ai")), "signed-out": redirect("/sign-in") } }] },
+  "/me/keys/new": { variants: [{ name: "a new key", path: "/me/keys/new", expect: { ...FELLOW_ONLY_PART, fellow: redirect("/me/ai"), staff: redirect("/me/ai") } }] },
   // Only for someone who can sign in with GitHub and with email links. Nobody here can do both, and the stories have it.
-  "/me/authenticator": { variants: [{ name: "my authenticator app", path: "/me/authenticator", expect: { ...everyone(redirect("/me")), "signed-out": redirect("/sign-in") } }] },
+  "/me/authenticator": { variants: [{ name: "my authenticator app", path: "/me/authenticator", expect: { ...everyone(redirect("/me/profile")), "signed-out": redirect("/sign-in") } }] },
   "/me/profile": {
     variants: [{ name: "profile editor", path: "/me/profile", matrix: ["desktop-dark", "mobile-light"], expect: SIGNED_IN_ONLY }],
   },
@@ -388,14 +390,15 @@ export const PAGES = {
     // Homework isn't for a partner at all.
     variants: [
       { name: "homework", path: "/homework", matrix: ALL_COMBOS, expect: { ...SIGNED_IN_ONLY, partner: status(404) } },
+      { name: "back at one week", path: "/homework?week=1#week-1", expect: { ...SIGNED_IN_ONLY, partner: status(404) } },
       { name: "the section staff picked", path: "/homework?section=tuesday", expect: { ...SIGNED_IN_ONLY, partner: status(404) } },
       { name: "a section that isn't there", path: "/homework?section=gate-nothing", expect: { ...SIGNED_IN_ONLY, partner: status(404), staff: status(404) } },
     ],
   },
   "/homework/week/[week]": {
     variants: [
-      { name: "week 1", path: "/homework/week/1", matrix: ["desktop-dark", "mobile-light"], expect: SECTION_ONLY },
-      { name: "a week with nothing in it", path: "/homework/week/13", expect: { ...SECTION_ONLY, fellow: status(404), staff: status(404) } },
+      { name: "a week, moved", path: "/homework/week/1", expect: { ...everyone(redirect("/homework")), "signed-out": redirect("/sign-in") } },
+      { name: "not a week", path: "/homework/week/first", expect: NOBODY_FINDS_IT },
     ],
   },
   "/homework/week/[week]/[slug]": {

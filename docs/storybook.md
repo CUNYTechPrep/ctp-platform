@@ -172,7 +172,7 @@ component with fixture data:
 | `app/homework/review/[id]` | `work-view.tsx` | `pages/fellow-work` |
 | `app/me` and its pages | `dashboard-frame.tsx`, `overview.tsx`, `advancement/advancement-view.tsx`, `badge-switches.tsx` | `pages/dashboard`, `pages/badge-switches` |
 | `app/me/authenticator` | `authenticator-view.tsx` | `pages/own-authenticator` |
-| `app/me/profile` | `profile-editor.tsx`, `avatar-uploader.tsx` (client components, rendered directly) | `pages/profile-editor`, `pages/avatar-uploader` |
+| `app/me/profile` | `profile-editor.tsx`, `avatar-uploader.tsx` (client components, rendered directly), `signing-in.tsx` | `pages/profile-editor`, `pages/avatar-uploader`, `pages/signing-in` |
 | `app/class-docs` and its pages | `syllabus-view.tsx`, `show/show-view.tsx`, `[page]/class-page-view.tsx` | `pages/class-docs` |
 | `app/me/team`, `app/me/teams` | `team-view.tsx` with the sprint on top, `linked-teams-card.tsx`, `board-view.tsx`, `recap/recap-view.tsx` | `pages/teams-progress` |
 | `app/me/teams/work`, `app/me/teams/work/[team]` | `work-view.tsx`, `team-view.tsx` | `pages/team-notes`, `pages/team-plan` |

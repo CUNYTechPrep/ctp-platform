@@ -16,7 +16,6 @@ import { getSession } from "@/lib/auth/session";
 import { runsLocally } from "@/lib/auth/sign-in-options";
 import { avatarSrc } from "@/lib/avatars/keys";
 import { readRuntimeEnv } from "@/lib/env";
-import { hasDashboard } from "@/lib/nav/links";
 import { siteMenu } from "@/lib/nav/site-menu";
 import { isSample } from "@/lib/staging/samples";
 
@@ -37,8 +36,6 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
       email={session.user.email}
       image={avatarSrc(session.profile, session.user.image)}
       roles={session.user.roles}
-      publicId={session.profile.publicId}
-      hasDashboard={menu !== null && hasDashboard(menu)}
     />
   ) : undefined;
 

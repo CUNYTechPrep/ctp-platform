@@ -3,7 +3,7 @@ import { expect, within } from "storybook/test";
 
 import { SideMenuOfSite } from "@/components/ctp/site-menu";
 
-const meta = { title: "CTP/SiteMenu", component: SideMenuOfSite, parameters: { layout: "padded", pathname: "/homework/week/3" } } satisfies Meta<typeof SideMenuOfSite>;
+const meta = { title: "CTP/SiteMenu", component: SideMenuOfSite, parameters: { layout: "padded", pathname: "/homework/week/3/coat-check" } } satisfies Meta<typeof SideMenuOfSite>;
 export default meta;
 type Story = StoryObj<typeof meta>;
 
@@ -12,7 +12,7 @@ export const Fellow: Story = {
   args: {
     menu: {
       main: [{ url: "/me", title: "Dashboard" }, { url: "/homework", title: "Homework" }, { url: "/me/team", title: "Your team" }, { url: "/me/advancement", title: "Advancement" }, { url: "/class-docs", title: "Class docs" }],
-      more: [{ url: "/me/teams", title: "Sprint recap" }, { url: "/me/ai-help", title: "Your AI", also: ["/me/keys", "/me/agent-logs"] }, { url: "/directory", title: "Directory" }, { url: "/platform", title: "Platform" }],
+      more: [{ url: "/me/teams", title: "Sprint recap" }, { url: "/me/ai", title: "Your AI", also: ["/me/keys"] }, { url: "/directory", title: "Directory" }, { url: "/platform", title: "Platform" }],
     },
   },
   render: (args) => <div className="w-44"><SideMenuOfSite {...args} /></div>,

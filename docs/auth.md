@@ -51,7 +51,7 @@ Better Auth's plugin: [the record](adr/2026-12-29-codes-for-email-sign-ins.md).
 - **The secret belongs to one session until it's confirmed.** Another session gets a new one, so nobody who saw an earlier QR code can make someone's codes.
   The page then says to delete the old entry in the app (`startedBefore`)
 - **Whoever has signed in with GitHub sets the app up first.** Instructors, TAs, mentors and alumni can use both ways (`canUseBoth`). Once a GitHub account is linked, their email link
-  opens nothing until an app is connected, and it can't be connected from the link (`needsAppFirst`). They do it on `/me/authenticator` while they're signed in
+  opens nothing until an app is connected, and it can't be connected from the link (`needsAppFirst`). They do it on `/me/authenticator`, from their profile, while they're signed in
   (`POST /api/me/authenticator`). The sign-in page says so only after a link was opened, never when one is asked for. GitHub sign-ins ask for no code
 - **A new GitHub account isn't added to someone who has an app,** also when the email address is the same. An Admin resets the app first
 - **Codes** are 6 digits, for 30 seconds, and the ones just before and after count too. None works twice, and none from before the last one used

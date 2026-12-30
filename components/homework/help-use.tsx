@@ -36,7 +36,7 @@ export function TeamLimitsSection({ teams }: { teams: TeamLimits[] }) {
         <h2 id="team-limits" className="scroll-mt-20 font-heading text-xl font-semibold">
           {teams.length === 1 ? "Your team's keys" : "Your teams' keys"}
         </h2>
-        <p className="max-w-prose text-sm text-muted-foreground">Everyone on the team shares these. If one gets close to a limit, tell your TA or instructor.</p>
+        <p className="max-w-prose text-sm text-muted-foreground">Everyone on the team shares these and sees them, and so do CTP staff. If one gets close to a limit, tell your TA or instructor.</p>
       </div>
       {teams.map(({ id, name, limits }) =>
         limits.map(({ names, parts }) => {
@@ -66,11 +66,10 @@ export function HelpUseSection({ use: { own, limits, tokens, voice, code, models
         <h2 id="ai-help" className="scroll-mt-20 font-heading text-xl font-semibold">
           {own ? "Your AI help" : "AI help"}
         </h2>
-        {/* Their own page says it once, under its title. */}
-        {!own && <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
+        <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
           <Lock className="size-3.5 shrink-0" aria-hidden="true" />
-          Nobody but this fellow and staff can see this.
-        </p>}
+          {own ? "Only you and CTP staff can see this." : "Nobody but this fellow and staff can see this."}
+        </p>
         <p className="mt-2 text-sm">
           <Link href="/docs/token-use" className="text-link underline underline-offset-4">
             How to read this, and how to use fewer tokens

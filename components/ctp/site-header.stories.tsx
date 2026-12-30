@@ -20,7 +20,7 @@ const menu: SiteMenu = {
   more: [{ url: "/directory", title: "Directory" }],
   teams: [],
 };
-const maya = <UserMenu name="Maya Okafor" email="maya.okafor@example.com" image={null} roles={["FELLOW"]} publicId="5b0c6f0e-3d1a-4c57-9a52-0f6a2d7e8b11" />;
+const maya = <UserMenu name="Maya Okafor" email="maya.okafor@example.com" image={null} roles={["FELLOW"]} />;
 
 export const SignedOut: Story = {
   play: async ({ canvasElement }) => {
