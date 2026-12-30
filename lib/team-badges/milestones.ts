@@ -3,7 +3,7 @@
 // planning, so nothing here says that something moved. Server only.
 
 import type { Db } from "../auth/store";
-import { repoOf } from "../github/store";
+import { repoOf } from "../github/repo-name";
 import { sizeOf, type Size } from "../team-plan/sizes";
 
 const FEATURE = "type: feature";
