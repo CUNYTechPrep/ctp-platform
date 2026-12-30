@@ -77,7 +77,7 @@ export const Manager: Story = {
     await expect(canvas.getAllByRole("heading", { level: 2 }).map(({ textContent }) => textContent)).toEqual(["Not decided yet (2)", "Web dev (1)", "Data science (2)"]);
     await expect(canvas.queryByRole("checkbox")).toBeNull();
     // Only an Admin can take a TA out.
-    await expect(canvas.queryByRole("button", { name: "Remove Sam Ortiz" })).toBeNull();
+    await expect(canvas.queryByRole("button", { name: "Change Sam Ortiz" })).toBeNull();
     const box = canvas.getByRole("combobox", { name: "Add someone" });
     await userEvent.type(box, "priya");
     await userEvent.click(await canvas.findByRole("option", { name: "Priya Nair, priya@example.com" }));

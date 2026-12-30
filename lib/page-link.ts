@@ -16,6 +16,7 @@ export const PAGES_TO_LINK = [
 /** What can be in the place of [id], [slug]… Never something that looks like a key or a token. */
 const PART: Record<string, (part: string) => boolean> = {
   "[id]": (part) => ROW_ID.test(part),
+  "[team]": (part) => ROW_ID.test(part),
   "[week]": (part) => /^\d{1,2}$/.test(part),
   "[slug]": (part) => /^[a-z0-9]+(-[a-z0-9]+)*$/.test(part) && part.length <= 60 && looksLike(part) === "other text",
   "[page]": (part) => CLASS_PAGES.some(({ slug }) => slug === part),

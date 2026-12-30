@@ -8,7 +8,7 @@ import { VoiceNote, VoiceTable } from "@/components/homework/voice-table";
 import { dayInUtc, dollars, monthQuota } from "@/lib/ai/code-use";
 import type { HelpUse } from "@/lib/ai/help-use";
 import { standing } from "@/lib/ai/key-dates";
-import { tokenAmount, type PromptLimit } from "@/lib/ai/limit-names";
+import { partsOf, tokenAmount, type PromptLimit } from "@/lib/ai/limit-names";
 import type { TeamLimits } from "@/lib/ai/own-keys";
 import { total } from "@/lib/ai/tokens";
 
@@ -111,9 +111,10 @@ export function HelpUseSection({ use: { own, limits, tokens, voice, code, models
             </p>
           ))}
           {months.map(({ key: { id, name, prompt } }) => <PromptLine key={id} prompt={prompt} name={months.length > 1 ? name : undefined} />)}
-          {months.map(({ key: { id, name, parts } }) => {
+          {months.map(({ key: { id, name, parts, can = [] } }) => {
             // The graph above is coding.
-            const others = parts?.filter((part) => part.name !== "code") ?? [];
+            if (!parts) return partsOf(can).some((part) => part !== "code") && <p key={id} className="text-sm text-muted-foreground">The other limits{months.length > 1 && ` of key ${name}`} aren&apos;t available right now.</p>;
+            const others = parts.filter((part) => part.name !== "code");
             return others.length > 0 && <KeyLimits key={id} parts={others} label={`Other limits of key ${name}`} />;
           })}
         </div>
