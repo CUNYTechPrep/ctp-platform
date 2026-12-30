@@ -336,6 +336,8 @@ export function ClassView({ sheet: first, meeting, save = (change) => sendChange
   const queue = useRef<Promise<void>>(Promise.resolve());
   /** What isn't sent yet, in order. */
   const unsent = useRef<{ key: string; change: ClassChange; send: () => Promise<Sent> }[]>([]);
+  /** What's on its way, by what it's about. */
+  const going = useRef(new Set<string>());
 
   const following = useLive(meeting ?? null, sheet.people);
   const followed = following?.live;
@@ -394,9 +396,16 @@ export function ClassView({ sheet: first, meeting, save = (change) => sendChange
       key,
       change,
       send: () => {
-        unsent.current = unsent.current.filter((other) => other !== one);
-        return (sent ??= save(change));
+        drop();
+        if (!sent) {
+          going.current.add(key);
+          sent = save(change).finally(() => going.current.delete(key));
+        }
+        return sent;
       },
+    };
+    const drop = () => {
+      unsent.current = unsent.current.filter((other) => other !== one);
     };
     unsent.current.push(one);
     // In order, so the last tap wins on the server too.
@@ -404,7 +413,10 @@ export function ClassView({ sheet: first, meeting, save = (change) => sendChange
       // The class counts once it's confirmed, so that never goes ahead without a mark from before it.
       const held = change.do === "confirm" && behind.current.size > 0;
       // What the meeting said shows as it's saved by now, so they can look and confirm again.
-      if (held) behind.current.delete(MEETING);
+      if (held) {
+        behind.current.delete(MEETING);
+        drop();
+      }
       let result: Sent = held ? { ok: false, message: "Not confirmed. A mark before it isn't saved." } : await one.send();
       if (!result.ok && result.lost && number === taps.current) {
         // A newer tap brings the class by itself.
@@ -438,7 +450,7 @@ export function ClassView({ sheet: first, meeting, save = (change) => sendChange
       const last = unsent.current.findIndex(({ change }) => isSlow(change));
       const now = last < 0 ? unsent.current : unsent.current.slice(0, last);
       // Two for the same thing could arrive the other way around, so those wait for their turn.
-      const once = now.filter(({ key }) => now.filter((other) => other.key === key).length === 1);
+      const once = now.filter(({ key }) => !going.current.has(key) && now.filter((other) => other.key === key).length === 1);
       for (const { send: sendNow } of once) void sendNow();
     };
     document.addEventListener("visibilitychange", send);
