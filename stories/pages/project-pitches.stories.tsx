@@ -360,6 +360,19 @@ export const PickIsGone: Story = {
   },
 };
 
+const many = Array.from({ length: 11 }, (_, index) => ({ id: `line-${index}`, title: `Idea ${index + 1}`, about: "" }));
+/** They ranked as many as they can, and one of those is gone. Another one still fits in its place. */
+export const AFullRankingWithAnEmptyPlace: Story = {
+  args: { first: { ...page, others: [], lines: many, vote: { ...vote, picks: [...many.slice(0, 4).map(({ id }) => `choice:${id}` as const), null, ...many.slice(4, 9).map(({ id }) => `choice:${id}` as const)] } } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await rank(canvas, "Idea 11");
+    await expect(inOrder(canvas)[4]).toBe("Idea 11");
+    await expect(inOrder(canvas)).toHaveLength(10);
+    await expect(canvas.getByText(/^You ranked 10, and that's the most\./)).toBeVisible();
+  },
+};
+
 /** The list was short when they ranked it, and it's longer now. */
 export const TheListIsLonger: Story = {
   args: { first: { ...page, vote: { ...vote, picks: ["choice:garden", "prep"] } } },

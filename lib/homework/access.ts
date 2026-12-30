@@ -74,7 +74,7 @@ export function viewerFrom(userId: string, roles: readonly Role[] | null, rows: 
 }
 
 /** Their places in the semester that the pages show, the first one of `places`. So last year's fellow can be this year's TA. */
-export const newestPlaces = ({ places }: HomeworkViewer) => places.filter(({ semesterId }) => semesterId === places[0]!.semesterId);
+export const newestPlaces = ({ places }: Pick<HomeworkViewer, "places">) => places.filter(({ semesterId }) => semesterId === places[0]!.semesterId);
 
 /** Where they do homework. Everything a fellow can do starts with this, so there's none for whoever was dropped. */
 export const fellowPlace = (viewer: HomeworkViewer): HomeworkPlace | null => newestPlaces(viewer).find(({ role, dropped }) => role === "FELLOW" && !dropped) ?? null;
@@ -87,8 +87,8 @@ const IN_PROGRAM: readonly Role[] = ["FELLOW", "STAFF"];
 /** Whether someone is in the program now (lib/auth/program.ts). */
 export const inProgram = (roles: readonly Role[], viewer: Pick<HomeworkViewer, "places" | "droppedOut"> | null) => roles.some((role) => IN_PROGRAM.includes(role) && !(role === "FELLOW" && viewer?.droppedOut)) || (roles.length > 0 && viewer !== null && viewer.places.some((place) => place.role !== "FELLOW"));
 
-/** Whether the homework pages have something for someone: a section, or for a fellow without one, what to do about it. Being on staff isn't enough. */
-export const hasHomework = (roles: readonly Role[], viewer: Pick<HomeworkViewer, "places" | "droppedOut">) => inProgram(roles.includes("FELLOW") ? ["FELLOW"] : [], viewer) || viewer.places.some(({ dropped }) => !dropped);
+/** Whether the homework pages have something for someone: a section in the semester that they show, or for a fellow without one, what to do about it. Being on staff isn't enough. */
+export const hasHomework = (roles: readonly Role[], viewer: Pick<HomeworkViewer, "places" | "droppedOut">) => inProgram(roles.includes("FELLOW") ? ["FELLOW"] : [], viewer) || newestPlaces(viewer).some(({ dropped }) => !dropped);
 
 type Of = { semesterId: string; track: TrackName };
 /** An instructor of this track in this semester. */
