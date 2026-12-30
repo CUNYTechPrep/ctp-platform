@@ -16,6 +16,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { authClient } from "@/lib/auth/client";
+import { canUseBoth } from "@/lib/auth/policy";
 import { forgetAll, mayForget } from "@/lib/auth/kept-here";
 import { leaveWithoutAsking, maySignOut } from "@/lib/homework/ask-before-leaving";
 import type { Role } from "@/lib/roles";
