@@ -277,10 +277,13 @@ export type TeamLimits = { id: string; name: string; limits: OwnKeys["limits"] }
 
 /** What the working keys of their teams used, and the limits of each. Only teams with such a key. */
 export async function loadTeamLimits(db: Db, userId: string, readUse: () => Promise<CodeUse>, now = new Date()): Promise<TeamLimits[]> {
-  const [teams, use] = await Promise.all([db.team.findMany(theirs(userId)), readUse()]);
+  const teams = await db.team.findMany(theirs(userId));
+  const ours = await withoutBrought(db, teams.flatMap(({ keys }) => keys));
+  // Most teams have none, and then there's nothing to ask the router.
+  if (ours.length === 0) return [];
+  const use = await readUse();
   if (use.state !== "ok") return [];
   const known = new Map([...use.keys, ...use.models].map((key) => [key.id, key]));
-  const ours = await withoutBrought(db, teams.flatMap(({ keys }) => keys));
   return teams.flatMap(({ id, name, keys }) => {
     const limits = limitsFor(workingOf(keys.filter(({ routerId }) => ours.some((key) => key.routerId === routerId)), known, now));
     return limits.length > 0 ? [{ id, name, limits }] : [];
