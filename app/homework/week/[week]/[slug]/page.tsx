@@ -11,6 +11,7 @@ import { DataAndPackages } from "@/components/homework/data-and-packages";
 import { ProblemText } from "@/components/homework/problem-text";
 import { ProgressBadge } from "@/components/homework/progress-badge";
 import { SharedNotice } from "@/components/homework/shared-notice";
+import { StarterCode } from "@/components/homework/starter-code";
 import { SolutionBox } from "@/components/homework/solution-box";
 import { PitchAndVote } from "@/components/pitches/pitch-and-vote";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -69,6 +70,7 @@ export default async function HomeworkProblemPage({ params, searchParams }: { pa
   const text = (
     <div className="grid min-w-0 content-start gap-6">
       <ProblemText>{problem.prompt}</ProblemText>
+      <StarterCode itemId={problem.itemId} slug={problem.slug} starterRepo={problem.starterRepo} startsFrom={problem.startsFrom} inSection={inSection} />
       <DataAndPackages itemId={problem.itemId} inSection={inSection} files={problem.dataFiles} packages={problem.packages} hasCode={code !== null} />
       {problem.appMap && <AppMap map={problem.appMap} />}
       {solution && (solution.solution || !problem.questions) && <SolutionBox {...solution} />}

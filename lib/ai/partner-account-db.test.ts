@@ -238,6 +238,9 @@ describe("what they see", () => {
     for (const name of ["di", "ed", "fay", "gus"]) expect(JSON.stringify(late)).not.toContain(`${name} ${RUN}`);
     expect(late.fellows).toEqual((await loadMine()).account.fellows);
 
+    // What was used that morning counts too.
+    expect((await as("2027-03-01")).newThisMonth).toBe(true);
+
     // A month counts from its first day on.
     const april = new Date("2027-04-03T12:00:00Z");
     expect((await as("2027-03-01", april)).months!.map(({ month }) => month)).toEqual(["2027-03"]);

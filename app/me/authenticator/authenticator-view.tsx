@@ -54,7 +54,7 @@ export function AuthenticatorView({ email, connect }: { email: string; connect: 
       <StepHeader title="Set up an authenticator app" description={`You sign in with GitHub. With an app you can also use a link that we email to ${email}, for example when you can't get into GitHub. Email links don't work for you until you've done this.`} />
       <form onSubmit={(event) => void send(event)} className="grid max-w-xl gap-6">
         <ConnectSteps {...connect} />
-        <CodeBox label="Code from the app" about="It has 6 digits, and a new one comes every 30 seconds." code={code} onChange={setCode} problem={problem} digitsOnly />
+        <CodeBox label="Code from the app" about="It has 6 digits, and a new one comes every 30 seconds." code={code} onChange={setCode} problem={problem} digitsOnly checking={busy} />
         <div className="flex flex-wrap gap-2">
           <Button type="submit" size="lg" disabled={busy || code.trim() === ""}>
             {busy ? "Checking..." : "Connect"}

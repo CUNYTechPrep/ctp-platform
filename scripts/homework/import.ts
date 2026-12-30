@@ -8,6 +8,7 @@
 // Folders without a problem.md are skipped, so a half-written week can wait.
 // Solutions run against the tests here, because the platform never runs code. Then they go along, for TAs and instructors only.
 
+import { createHash } from "node:crypto";
 import { resolve } from "node:path";
 
 import { parseProblems } from "../../lib/homework/problem-files";
@@ -39,6 +40,8 @@ if (!parsed.ok) stop(parsed.errors);
 const failed = await checkSolutions(parsed.problems.map((problem, index) => ({ problem, disk: folders[index]! })));
 if (Object.keys(failed).length > 0) stop(failed);
 console.log(`${folders.length} problems are fine: ${parsed.problems.map(({ week, slug }) => `week ${week} ${slug}`).join(", ")}.`);
+// What a fellow downloads has to be this same file.
+for (const { folder, starterZip } of folders) if (starterZip) console.log(`${folder}/starter.zip: SHA-256 ${createHash("sha256").update(starterZip).digest("hex")}`);
 
 if (args.includes("--send")) {
   const { HOMEWORK_IMPORT_URL: url, HOMEWORK_IMPORT_TOKEN: token } = process.env;
@@ -49,7 +52,7 @@ if (args.includes("--send")) {
   const response = await fetch(target, {
     method: "POST",
     headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
-    body: JSON.stringify({ problems: folders.map(({ folder, files }) => ({ folder, files })) }),
+    body: JSON.stringify({ problems: folders.map(({ folder, files, starterZip }) => ({ folder, files, ...(starterZip && { starterZip: Buffer.from(starterZip).toString("base64") }) })) }),
   });
   const body = (await response.json().catch(() => ({}))) as { message?: string; errors?: Record<string, string[]>; problems?: { slug: string; week: number; version: number; change: string }[] };
   if (!response.ok) stop(body.errors ?? { [url]: [body.message ?? `The platform answered ${response.status}.`] });

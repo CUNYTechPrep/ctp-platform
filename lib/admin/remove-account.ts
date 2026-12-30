@@ -97,6 +97,10 @@ async function close(tx: Tx, { actorId, userId, off, now, note }: { actorId: str
   // Votes for a project were for putting teams together. Their pitch is homework, and that stays.
   await tx.projectVote.deleteMany({ where: { userId } });
   await tx.promotionNote.deleteMany({ where: { userId } });
+  await tx.attendanceMark.deleteMany({ where: { userId } });
+  await tx.attendanceException.deleteMany({ where: { userId } });
+  // That they asked, and what came of it, stays with their homework. Why they asked doesn't.
+  await tx.excuseRequest.updateMany({ where: { userId }, data: { reason: "" } });
   await tx.standupNote.deleteMany({ where: { userId } });
   // What they wrote down about a teammate stays, without who wrote it.
   await tx.standupNote.updateMany({ where: { writtenById: userId }, data: { writtenById: null } });

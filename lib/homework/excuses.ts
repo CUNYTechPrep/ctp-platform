@@ -21,6 +21,8 @@ export async function askToBeExcused(db: Db, { place, userId, itemId }: Who, rea
   return db.$transaction(async (tx) => {
     // Turning in takes the same lock, so a reason can't be left on work that's in.
     await lockFellow(tx, userId);
+    // The account can be removed by the time it has the lock, and its reasons with it.
+    if ((await tx.user.count({ where: { id: userId, status: { not: "CLOSED" } } })) === 0) return "missing";
     const out = await loadOut(tx, place, now, { id: itemId });
     const item = await tx.homeworkItem.findFirst({ where: { AND: [openTo(place, userId, out), { id: itemId }] }, select: { week: true, quiz: true, interviewPrep: true, ...datesIn(place.sectionId), submissions: { where: { userId }, select: { status: true } } } });
     if (!item) return "missing";
