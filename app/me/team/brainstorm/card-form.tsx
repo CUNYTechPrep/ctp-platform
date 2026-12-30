@@ -1,7 +1,7 @@
 "use client";
 
 import { X } from "lucide-react";
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
 import { Combobox } from "@/components/ctp/combobox";
 import { useAskBeforeLeaving } from "@/components/ctp/use-ask-before-leaving";
@@ -18,7 +18,7 @@ export const linkName = ({ title, team }: CardLink) => `${title}${team ? ` (${te
 
 type Take = (step: Step) => Promise<string | null>;
 /** Changes a card. What someone types stays, also when a teammate changes the same card meanwhile. */
-export function CardForm({ card, among, onStep, onClose }: { /** As it is now. */ card: Card | null; /** What it can wait for. */ among: CardLink[]; /** Gives back why it didn't work. */ onStep: Take; onClose: () => void }) {
+export function CardForm({ card, among, help, onStep, onClose }: { /** As it is now. */ card: Card | null; /** What it can wait for. */ among: CardLink[]; /** The note on the page about where to get help. */ help: { words: string } | null; /** Gives back why it didn't work. */ onStep: Take; onClose: () => void }) {
   const id = useId();
   const [seen, setSeen] = useState(card);
   const [title, setTitle] = useState(card?.title ?? "");
@@ -28,6 +28,13 @@ export function CardForm({ card, among, onStep, onClose }: { /** As it is now. *
   const [find, setFind] = useState("");
   const [busy, setBusy] = useState(false);
   const [says, setSays] = useState("");
+  /** The form covers the page, so a note that comes while it's open is here too. What someone is typing keeps the keyboard. */
+  const [before] = useState(help);
+  const helpHere = help !== before && !busy ? help : null;
+  const note = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (helpHere) note.current?.scrollIntoView({ block: "center" });
+  }, [helpHere]);
   const dirty = seen !== null && (title !== seen.title || text !== seen.text || size !== seen.size || type !== seen.type);
   useAskBeforeLeaving(() => dirty, "What you typed on this card isn't saved. Leave anyway?");
   if (!seen) return null;
@@ -51,6 +58,11 @@ export function CardForm({ card, among, onStep, onClose }: { /** As it is now. *
           <DialogTitle className="wrap-anywhere">{seen.title}</DialogTitle>
           <DialogDescription>{isNew ? "It's only on this board until it's an issue on GitHub." : "It's an issue on GitHub. What you change here waits on the board until you make it there."}</DialogDescription>
         </DialogHeader>
+        {helpHere && (
+          <div ref={note} role="group" aria-label="Where to get help" className="rounded-lg border-2 border-primary p-4">
+            <p role="alert">{helpHere.words}</p>
+          </div>
+        )}
         {theirs && (
           <div role="status" className="grid gap-1 rounded-lg border-2 border-chart-2 p-3">
             <p className="font-medium">A teammate changed this card. It says now:</p>

@@ -46,7 +46,7 @@ export function Board({ first, canPublish }: { first: BoardPage; /** This site c
   const [says, setSays] = useState("");
   const [trouble, setTrouble] = useState("");
   /** Where to get help, for the person on this page. It stays until they close it or ask something. */
-  const [help, setHelp] = useState<string | null>(null);
+  const [help, setHelp] = useState<{ words: string } | null>(null);
   const note = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (help) note.current?.scrollIntoView({ block: "center" });
@@ -67,11 +67,20 @@ export function Board({ first, canPublish }: { first: BoardPage; /** This site c
   /** Where the keyboard goes once the page shows what just changed. What had it is gone or somewhere else by then. */
   const next = useRef<string | null>(null);
   useEffect(() => {
-    const to = next.current !== null && !busy ? document.getElementById(next.current) : null;
+    // A card's form keeps the keyboard for as long as it's open.
+    const to = next.current !== null && !busy && open === null ? document.getElementById(next.current) : null;
     if (!to) return;
     next.current = null;
     to.focus();
   });
+  /** What they did last brought the help note, so no line says that it worked, and the keyboard goes to the note. */
+  const helped = useRef(false);
+  function showHelp(words: string) {
+    helped.current = true;
+    next.current = `${id}-help`;
+    setHelp({ words });
+    setSays("");
+  }
 
   const { teamId, sprint, stamp } = page;
   useEffect(() => {
@@ -106,7 +115,7 @@ export function Board({ first, canPublish }: { first: BoardPage; /** This site c
     round.current += 1;
     if (typeof answer === "string") return answer;
     if (answer.is === "help") {
-      setHelp(answer.help);
+      showHelp(answer.help);
       return null;
     }
     if (answer.is !== "board") return NO_ANSWER[answer.is];
@@ -121,25 +130,29 @@ export function Board({ first, canPublish }: { first: BoardPage; /** This site c
   }
   async function step(what: Step): Promise<string | null> {
     setBusy(true);
+    helped.current = false;
     const wrote = writtenIn(what, "card" in what ? (cards.find(({ key }) => key === what.card) ?? null) : null).trim();
     const answer = await sendStep(page, what);
     const why = take(answer);
     setBusy(false);
     if (why === null) setMine(true);
     // Only this page gets the answer, and nobody waits for it.
-    if (wrote && left !== null && typeof answer !== "string" && answer.is === "board") void checkWords(page, wrote).then((said) => { if (typeof said !== "string" && said.is === "help") setHelp(said.help); });
+    if (wrote && left !== null && typeof answer !== "string" && answer.is === "board") void checkWords(page, wrote).then((said) => { if (typeof said !== "string" && said.is === "help") showHelp(said.help); });
     return why;
   }
   const say = async (what: Step, done = "") => {
     const why = await step(what);
-    setSays(why ?? done);
+    setSays(why ?? (helped.current ? "" : done));
     return why === null;
   };
   async function ask(text: string, answers?: number): Promise<boolean> {
     if (asking) return false;
     setAsking(true);
     // When it looks by itself, a note about where to get help stays.
-    if (text) setHelp(null);
+    if (text) {
+      setHelp(null);
+      helped.current = false;
+    }
     if (text) setSays("The AI is reading it. That can take half a minute.");
     const answer = await askAi({ teamId, sprint, idea: text, ...(answers !== undefined && { answers }) });
     const why = take(answer);
@@ -170,7 +183,7 @@ export function Board({ first, canPublish }: { first: BoardPage; /** This site c
   /** To the list of what's left, or to the board after the last one. */
   const answered = async (worked: Promise<boolean>) => {
     if (!(await worked)) return false;
-    next.current = `${id}-${suggestions.length > 1 ? "suggests" : "board"}`;
+    if (!helped.current) next.current = `${id}-${suggestions.length > 1 ? "suggests" : "board"}`;
     return true;
   };
   const accept = (one: SuggestionView, answer: string) => (one.kind === "question" && one.card === null ? ask(answer, one.id) : answered(say({ is: "accept", suggestion: one.id, ...(answer && { answer }) }, "It's on the board.")));
@@ -213,9 +226,9 @@ export function Board({ first, canPublish }: { first: BoardPage; /** This site c
         </div>
         <p role="status" className="text-sm empty:sr-only">{says}</p>
         {help && (
-          <div ref={note} className="grid gap-3 rounded-lg border-2 border-primary p-4">
-            <p role="alert">{help}</p>
-            <Button type="button" size="sm" variant="outline" className="w-fit" onClick={() => setHelp(null)}>Close this note</Button>
+          <div ref={note} id={`${id}-help`} role="group" aria-label="Where to get help" tabIndex={-1} className="grid gap-3 rounded-lg border-2 border-primary p-4">
+            <p role="alert">{help.words}</p>
+            <Button type="button" size="sm" variant="outline" className="w-fit" onClick={() => { next.current = `${id}-idea`; setHelp(null); }}>Close this note</Button>
           </div>
         )}
         {trouble && <p role="alert" className="text-sm font-medium">This page isn&apos;t up to date. {trouble}</p>}
@@ -295,7 +308,7 @@ export function Board({ first, canPublish }: { first: BoardPage; /** This site c
         </AdvancementCard>
       )}
 
-      {open !== null && <CardForm key={open} card={cards.find(({ key }) => key === open) ?? null} among={[...cards.map(({ key, title, url }) => ({ key, title, url, team: null, here: true })), ...page.others]} onStep={step} onClose={() => { next.current = `${id}-move-${open}`; setOpen(null); }} />}
+      {open !== null && <CardForm key={open} card={cards.find(({ key }) => key === open) ?? null} among={[...cards.map(({ key, title, url }) => ({ key, title, url, team: null, here: true })), ...page.others]} help={help} onStep={step} onClose={() => { if (next.current !== `${id}-help`) next.current = `${id}-move-${open}`; setOpen(null); }} />}
     </div>
   );
 }
