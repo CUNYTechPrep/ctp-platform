@@ -11,7 +11,7 @@ import type { Db, Tx } from "../auth/store";
 import { notDroppedFrom } from "../cohorts/dropped";
 import { lockCohort, type CohortResult } from "../cohorts/service";
 import { unassignedName } from "../teams/teams";
-import { pitchesHere, pitchItemOf } from "./on-the-list";
+import { lockSection, pitchesHere, pitchItemOf } from "./on-the-list";
 import { isTheirProject, pickSchema, PREP, toColumns, type Picked } from "./rules";
 import { MOST_PEOPLE, sizesSchema, usualSizes } from "./sizes";
 
