@@ -14,7 +14,7 @@ const meta = { title: "Pages/TeamProgress", parameters: { layout: "padded" } } s
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-const pages: DashboardPages = [{ url: "/me", title: "Overview" }, { url: "/me/team", title: "Your team" }, { url: "/me/teams", title: "All teams" }];
+const pages: DashboardPages = [{ url: "/me", title: "Dashboard" }, { url: "/me/team", title: "Your team" }, { url: "/me/teams", title: "Sprint recap" }];
 const frame = { publicId: "5b0c6f0e-3d1a-4c57-9a52-0f6a2d7e8b11", pages };
 const earned = (milestones: number[], homework: number[]): EarnedBadge[] => [...milestones.map((week) => ({ badge: "MILESTONE", week })), ...homework.map((week) => ({ badge: "HOMEWORK", week }))];
 const person = (name: string, done: boolean | null, more = {}) => ({ name, profile: null, image: null, you: false, done, roles: [] as string[], ...more });

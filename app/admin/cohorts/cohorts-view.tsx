@@ -18,7 +18,6 @@ export function CohortsView({ cohorts, manages }: { cohorts: CohortRow[]; /** Ma
       <PageHeader
         title="Cohorts"
         description="When each cohort runs, and who is in it. The tracks are the ones of the semester that's running."
-        back={{ href: "/admin", text: "Admin" }}
         actions={manages && <CohortDialog cohort={null} />}
       />
       {cohorts.length === 0 ? (

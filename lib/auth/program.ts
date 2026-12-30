@@ -6,8 +6,7 @@
 import { cache } from "react";
 import { forbidden, notFound } from "next/navigation";
 
-import { docsTracks } from "@/lib/class-docs/access";
-import { hasSyllabus, inMenu } from "@/lib/class-docs/files";
+import { linksToDocs } from "@/lib/class-docs/access";
 import { readRuntimeEnv } from "@/lib/env";
 import { hasHomework, inProgram, loadHomeworkViewer } from "@/lib/homework/access";
 import { isOnStaff } from "@/lib/permissions";
@@ -24,11 +23,9 @@ const loadProgram = cache(async (): Promise<typeof NOBODY> => {
   return withViewer(async (current, db) => {
     if (!current) return { ...NOBODY, inProgram: isOnStaff(session.user) };
     const viewer = await loadHomeworkViewer(db, current.user);
-    const onStaff = isOnStaff(current.user);
     const homework = hasHomework(current.user.roles, viewer);
-    // The staff of a track read the class docs of its sections, also without a section of their own. Nobody gets a link while there's no syllabus for them.
-    const tracks = docsTracks(viewer, current.user);
-    return { inProgram: onStaff || inProgram(current.user.roles, viewer), homework, docs: homework ? inMenu(tracks) : onStaff && tracks.some(hasSyllabus) };
+    // The staff of a track read the class docs of its sections, also without a section of their own.
+    return { inProgram: isOnStaff(current.user) || inProgram(current.user.roles, viewer), homework, docs: linksToDocs(viewer, current.user, homework) };
   });
 });
 export const isInProgram = async (): Promise<boolean> => (await loadProgram()).inProgram;

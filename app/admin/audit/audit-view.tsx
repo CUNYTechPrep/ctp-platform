@@ -82,7 +82,6 @@ export function AuditView({ page: { entries, older, tooMany, one, areas, area, a
       <PageHeader
         title="Audit log"
         description={`Who changed what, newest first. Times and days are in New York time. Nobody can change or delete an entry here.${all ? "" : areas.length > 0 ? ` You see changes about ${seen(areas)}. Older ones, from before changes were sorted like that, are only for Admins.` : " Your staff roles don't cover anything in it."}`}
-        back={{ href: "/admin", text: "Admin" }}
       />
       {/* A new form for a new address, so the boxes always say what's in the list. */}
       <form key={auditHref({ person, kind, area, from, to })} method="get" action="/admin/audit" role="search" aria-label="Audit log" className="grid gap-4 rounded-lg border border-border bg-card p-4 sm:grid-cols-2 lg:grid-cols-4">

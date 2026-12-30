@@ -31,7 +31,7 @@ export default async function AdminHomeworkPreviewPage({ params }: { params: Pro
   const drawn = ownType(version.diagrams);
 
   return (
-    <div>
+    <div data-folds-menu>
       <PageHeader
         back={{ href: "/admin/homework", text: "Publish homework" }}
         title={version.title}

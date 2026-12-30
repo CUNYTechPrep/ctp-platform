@@ -4,14 +4,17 @@ import { isChangeKind } from "@/lib/ai/account-changes";
 import { getCodeUse } from "@/lib/ai/classroom-router-usage";
 import { routerWith } from "@/lib/ai/create-router-key";
 import { loadPartnerPage, type PartnerPart } from "@/lib/ai/partner-account";
-import { requireRole, withViewer } from "@/lib/auth/session";
+import { requireRole, viewerOf, withViewer } from "@/lib/auth/session";
 import { readRuntimeEnv } from "@/lib/env";
+import { teamsOfPartner } from "@/lib/teams/service";
 
+import { openModels } from "./models/open-models";
+import type { PartnerDashboardProps } from "./partner-dashboard";
 import { partnerHref } from "./partner-frame";
 
 export type Search = Promise<Record<string, string | string[] | undefined>>;
 
-/** Opens one page about an account, for an EPL partner and only the accounts they own. The address can pick one of those. Any other is a 404. */
+/** What a page about an account shows, for an EPL partner and only the accounts they own. The address can pick one of those. Any other is a 404. */
 export async function openAccount<Part extends PartnerPart>(part: Part, searchParams: Search) {
   const { user } = await requireRole(partnerHref(part), "EPL_PARTNER");
   const params = await searchParams;
@@ -21,4 +24,17 @@ export async function openAccount<Part extends PartnerPart>(part: Part, searchPa
   const page = await withViewer((_session, db) => loadPartnerPage(db, { userId: user.id, part, account, changes: isChangeKind(changes) ? changes : null }, sources));
   if (page.state === "not-theirs") notFound();
   return page;
+}
+
+/** For the dashboard. The teams are only the ones staff linked them to. */
+export async function openPartnerDashboard(searchParams: Search): Promise<PartnerDashboardProps> {
+  const viewer = viewerOf(await requireRole(partnerHref("dashboard"), "EPL_PARTNER"))!;
+  const [page, models, teams] = await Promise.all([openAccount("dashboard", searchParams), openModels(partnerHref("dashboard")), withViewer((_session, db) => teamsOfPartner(db, viewer))]);
+  return { page, models, teams };
+}
+
+/** Where an old address goes on to, with the account and the kind of changes it asked for. Each page checks both. */
+export async function newAddress(part: PartnerPart, searchParams: Search): Promise<string> {
+  const { account, changes } = await searchParams;
+  return partnerHref(part, typeof account === "string" ? account : undefined, typeof changes === "string" ? changes : undefined);
 }

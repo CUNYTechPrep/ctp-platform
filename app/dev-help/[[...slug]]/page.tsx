@@ -38,7 +38,7 @@ export default async function DevelopmentHelpPage({ params }: Props) {
   return (
     <>
     <DocsSwitch sets={sets} current="development" />
-    <div className="grid gap-6 lg:grid-cols-[14rem_minmax(0,1fr)] lg:gap-10">
+    <div data-folds-menu className="grid gap-6 lg:grid-cols-[14rem_minmax(0,1fr)] lg:gap-10">
       <div className="grid content-start gap-5 lg:sticky lg:top-24 lg:max-h-[calc(100dvh-7rem)] lg:self-start lg:overflow-y-auto lg:p-1">
         <DocsSearch development />
         <DocsNav menu={DEV_MENU} current={page?.url ?? DEV_HELP} sections={parts} development />

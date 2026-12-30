@@ -6,15 +6,18 @@ import { NameNotice } from "@/components/ctp/name-notice";
 import { SampleNotice } from "@/components/ctp/sample-notice";
 import { SiteFooter } from "@/components/ctp/site-footer";
 import { SiteHeader } from "@/components/ctp/site-header";
+import { SideMenuOfSite } from "@/components/ctp/site-menu";
 import { SwitchStatus } from "@/components/ctp/switch-link";
 import { UserMenu } from "@/components/ctp/user-menu";
 import { ThemeProvider } from "@/components/ctp/theme-provider";
 import { Toaster } from "@/components/ui/sonner";
-import { classPages, isInProgram } from "@/lib/auth/program";
+import { isInProgram } from "@/lib/auth/program";
 import { getSession } from "@/lib/auth/session";
 import { runsLocally } from "@/lib/auth/sign-in-options";
 import { avatarSrc } from "@/lib/avatars/keys";
 import { readRuntimeEnv } from "@/lib/env";
+import { hasDashboard } from "@/lib/nav/links";
+import { siteMenu } from "@/lib/nav/site-menu";
 import { isSample } from "@/lib/staging/samples";
 
 export const metadata: Metadata = {
@@ -26,8 +29,8 @@ export const metadata: Metadata = {
 
 export default async function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
   const session = await getSession();
-  const [inProgram, classes] = await Promise.all([isInProgram(), classPages()]);
-  const showDevHelp = inProgram && (await runsLocally());
+  const menu = session && (await siteMenu());
+  const showDevHelp = (await runsLocally()) && (await isInProgram());
   const userMenu = session ? (
     <UserMenu
       name={session.user.name}
@@ -35,6 +38,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
       image={avatarSrc(session.profile, session.user.image)}
       roles={session.user.roles}
       publicId={session.profile.publicId}
+      hasDashboard={menu !== null && hasDashboard(menu)}
     />
   ) : undefined;
 
@@ -51,13 +55,21 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
               Skip to content
             </a>
             <div className="contents group-has-data-plain-screen/screen:hidden">
-              <SiteHeader userMenu={userMenu} hasHomework={classes.homework} hasClassDocs={classes.docs} showDevHelp={showDevHelp} isMember={session !== null} hasDirectory={session !== null && !session.user.dropped} />
+              <SiteHeader userMenu={userMenu} menu={menu} showDevHelp={showDevHelp} />
             </div>
             {isSample(await readRuntimeEnv()) && <SampleNotice name={session?.user.name ?? null} />}
             <div className="contents group-has-data-plain-screen/screen:hidden">{session && !session.user.name.trim() && <NameNotice />}</div>
-            <main id="main" className="container mx-auto flex-1 px-4 py-8 group-has-data-plain-screen/screen:max-w-none sm:px-6 lg:px-8">
-              {children}
-            </main>
+            <div className="container mx-auto flex flex-1 gap-10 px-4 py-8 group-has-data-plain-screen/screen:max-w-none sm:px-6 lg:px-8">
+              {/* A page that needs the width, or has a menu of its own, has data-folds-menu. Then this one is behind the button in the top bar. */}
+              {menu && (
+                <div className="hidden w-44 shrink-0 lg:block lg:group-has-data-folds-menu/screen:hidden lg:group-has-data-plain-screen/screen:hidden">
+                  <SideMenuOfSite menu={menu} />
+                </div>
+              )}
+              <main id="main" className="min-w-0 flex-1">
+                {children}
+              </main>
+            </div>
             <SwitchStatus />
             <div className="contents group-has-data-plain-screen/screen:hidden">
               <SiteFooter showDevHelp={showDevHelp} />

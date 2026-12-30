@@ -1,4 +1,5 @@
 import Link from "next/link";
+import type { ReactNode } from "react";
 
 import { AppLink } from "@/components/ctp/app-link";
 import { BackendNotice } from "@/components/ctp/partner-notice";
@@ -26,6 +27,10 @@ export type OverviewProps = {
   /** For whoever signs in with GitHub and could use email links too: whether their authenticator app is connected. */
   app?: "connected" | "none";
   own: OwnPages;
+  /** All of their pages. A phone has the menu behind a button, so they're here too. */
+  pages?: PageLink[];
+  /** What an EPL partner has: their account, their keys and their teams. */
+  partner?: ReactNode;
   /** A fellow's homework. Null for everyone else. */
   weeks?: HomeworkWeek[] | null;
   /** The teams they're on. */
@@ -57,20 +62,17 @@ function Pages({ id, title, links }: { id: string; title: string; links: PageLin
 }
 
 /** The first page of the dashboard, in the same order for everyone: what needs them, their pages, their team, and their account last. */
-export function Overview({ publicId, name, email, avatarSrc, roles, signIn, app, own: { notes, waiting, links }, weeks = null, teams = [], hasTeamPage = false, backendNotices }: OverviewProps) {
+export function Overview({ publicId, name, email, avatarSrc, roles, signIn, app, own: { notes, waiting }, pages = [], partner = null, weeks = null, teams = [], hasTeamPage = false, backendNotices }: OverviewProps) {
   const [now, before] = [teams.filter(({ past }) => !past), teams.filter(({ past }) => past)];
-  // For a fellow, their team comes first: their only other page is one to look at.
-  const pages = links.length > 0 && <Pages id="your-pages" title="Your pages" links={links} />;
   return (
     <>
       {notes.map((note) => <p key={note}>{note}</p>)}
       {weeks && <ThisWeek weeks={weeks} />}
       {waiting.length > 0 && <Pages id="waiting" title="Waiting for you" links={waiting} />}
-      {!weeks && pages}
+      {partner}
       {now.length > 0 && <OwnTeams teams={now} hasPage={hasTeamPage} />}
       {before.length > 0 && <OwnTeams teams={before} past />}
-      {weeks && pages}
-      {notes.length + waiting.length + links.length + teams.length === 0 && !weeks && <p>The directory and the help pages are in the menu at the top.</p>}
+      {pages.length > 0 && <div className="lg:hidden"><Pages id="your-pages" title="Your pages" links={pages} /></div>}
       {backendNotices && <BackendNotice notices={backendNotices} brief />}
       <section aria-labelledby="your-account" className="grid gap-4">
         <h2 id="your-account" className="font-heading text-xl font-semibold">

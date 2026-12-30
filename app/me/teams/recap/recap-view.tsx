@@ -16,7 +16,7 @@ export function RecapView({ board: { place, set, sprint, weeks, running, togethe
     <div className="grid gap-12">
       <header>
         <Link href={`/me/teams?board=${encodeURIComponent(place.id)}${sprint > 0 ? `&sprint=${sprint}` : ""}`} className="mb-2 flex min-h-6 w-fit items-center gap-1 text-sm font-medium text-link hover:underline hover:underline-offset-4">
-          <ArrowLeft className="size-4 shrink-0" aria-hidden="true" /> Every team&apos;s badges
+          <ArrowLeft className="size-4 shrink-0" aria-hidden="true" /> Sprint recap
         </Link>
         <h1 className="font-heading text-5xl font-semibold sm:text-6xl">{sprint === 0 ? "Sprint recap" : `Sprint ${sprint} recap`}</h1>
         <p className="mt-3 text-2xl text-muted-foreground">{[weeks.length > 0 ? weeksInWords(weeks) : "", place.name].filter(Boolean).join(". ")}</p>

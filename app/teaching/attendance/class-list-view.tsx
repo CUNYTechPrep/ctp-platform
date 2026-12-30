@@ -22,7 +22,7 @@ export function ClassListView({ sections, section, classes, rules, now, madeUp =
   const current = currentWeek(classes, new Date(now.getTime() + EARLY));
   return (
     <div className="max-w-3xl">
-      <PageHeader back={{ href: "/me", text: "Your dashboard" }} title="Attendance" description={`${section.name}. Mark who's there, and confirm the class so it counts.`} />
+      <PageHeader title="Attendance" description={`${section.name}. Mark who's there, and confirm the class so it counts.`} />
       <p className="-mt-4 mb-6">
         <HowItWorks />
       </p>

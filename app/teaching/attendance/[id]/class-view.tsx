@@ -641,7 +641,7 @@ export function ClassView({ sheet: first, meeting, save = (change) => sendChange
   const counts = [`${count(people, ({ mark }) => mark.state === "HERE")} here`, `${count(people, ({ mark }) => mark.state === "LATE")} late`, `${count(people, ({ mark }) => mark.state === "ABSENT" || isExcusedAhead(mark))} absent`, `${unmarked.length} not marked`];
   return (
     <Sending value={{ slow, saving: Boolean(waiting) }}>
-    <div className="[&_button]:scroll-mb-20">
+    <div data-folds-menu className="[&_button]:scroll-mb-20">
       <PageHeader
         back={{ href: madeUp ? "/teaching/attendance" : `/teaching/attendance?section=${sheet.section.slug}`, text: "Attendance" }}
         title={`Week ${sheet.week}, ${sheet.section.name}`}

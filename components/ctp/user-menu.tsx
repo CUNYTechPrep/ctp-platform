@@ -16,6 +16,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { authClient } from "@/lib/auth/client";
+import { canUseBoth } from "@/lib/auth/policy";
 import { forgetAll, mayForget } from "@/lib/auth/kept-here";
 import { leaveWithoutAsking, maySignOut } from "@/lib/homework/ask-before-leaving";
 import type { Role } from "@/lib/roles";
@@ -30,12 +31,15 @@ export function UserMenu({
   image,
   roles,
   publicId,
+  hasDashboard = true,
 }: {
   name: string;
   email: string;
   image: string | null;
   roles: readonly Role[];
   publicId: string;
+  /** Without one, what else is on it about their account is here. */
+  hasDashboard?: boolean;
 }) {
   const displayName = name.trim() || email;
   const [open, setOpen] = useState(false);
@@ -89,24 +93,16 @@ export function UserMenu({
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
         <DropdownMenuItem asChild>
-          <Link href="/me">Your dashboard</Link>
-        </DropdownMenuItem>
-        <DropdownMenuItem asChild>
           <Link href={`/people/${publicId}`}>Your profile</Link>
         </DropdownMenuItem>
-        {roles.includes("EPL_PARTNER") ? (
-          <>
-            <DropdownMenuItem asChild>
-              <Link href="/partner/teams">Your teams</Link>
-            </DropdownMenuItem>
-            <DropdownMenuItem asChild>
-              <Link href="/partner">Your AI account</Link>
-            </DropdownMenuItem>
-          </>
-        ) : null}
         <DropdownMenuItem asChild>
           <Link href="/me/profile">Edit your profile</Link>
         </DropdownMenuItem>
+        {!hasDashboard && canUseBoth(roles) ? (
+          <DropdownMenuItem asChild>
+            <Link href="/me/authenticator">Your authenticator app</Link>
+          </DropdownMenuItem>
+        ) : null}
         {isOnStaff({ roles }) ? (
           <DropdownMenuItem asChild>
             <Link href="/admin">Admin</Link>

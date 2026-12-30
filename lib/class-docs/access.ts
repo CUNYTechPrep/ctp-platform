@@ -9,8 +9,9 @@
 
 import type { Db } from "../auth/store";
 import { canPublish, canReadSection, fellowPlace, newestPlaces, reviewSections, type HomeworkViewer } from "../homework/access";
-import { can, fellowsOf, TRACKS, type TrackName, type Who } from "../permissions";
+import { can, fellowsOf, isOnStaff, TRACKS, type TrackName, type Who } from "../permissions";
 import { isGoingOn } from "../going-on";
+import { hasSyllabus, inMenu } from "./files";
 import { isPast, runningTerm, SEMESTER_NAME, semesterName, semesterNow } from "../semesters";
 
 export type DocsPlace = {
@@ -73,6 +74,12 @@ export function docsTracks(viewer: HomeworkViewer, who: Who): TrackName[] {
   const shown = viewer.places[0]?.semesterId;
   const places = viewer.places.filter(({ role, semesterId, dropped, past }) => !dropped && (semesterId === shown || (role === "INSTRUCTOR" && !past)));
   return TRACKS.filter((track) => can(who, fellowsOf(track)) || places.some((place) => place.track === track));
+}
+
+/** Whether someone gets a link to them: not while there's no syllabus for them. A fellow without a track gets a page that says what's missing. Staff don't need homework of their own for it. */
+export function linksToDocs(viewer: HomeworkViewer, who: Who, homework: boolean): boolean {
+  const tracks = docsTracks(viewer, who);
+  return homework ? inMenu(tracks) : isOnStaff(who) && tracks.some(hasSyllabus);
 }
 
 /** What a page or a link asks for: the slug of a semester and of a section in it. Null when it isn't theirs. */

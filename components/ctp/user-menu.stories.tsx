@@ -39,10 +39,11 @@ export const Fellow: Story = {
       await page.viewport(innerWidth, innerHeight);
     }
     await userEvent.click(canvas.getByRole("button", { name: "Account menu for MO Maya Okafor" }));
-    const item = await screen.findByRole("menuitem", { name: "Your dashboard" });
+    const item = await screen.findByRole("menuitem", { name: "Your profile" });
     await waitFor(() => expect(item).toBeVisible());
     await expect(screen.getByRole("menuitem", { name: "Edit your profile" })).toBeVisible();
-    await expect(screen.getByRole("menuitem", { name: "Your profile" })).toBeVisible();
+    // The dashboard is the first of the menu on the left.
+    await expect(screen.queryByRole("menuitem", { name: "Your dashboard" })).toBeNull();
     await expect(screen.getByRole("menuitem", { name: "Sign out" })).toBeVisible();
     // Only staff see the admin link.
     await expect(screen.queryByRole("menuitem", { name: "Admin" })).toBeNull();

@@ -9,7 +9,6 @@ import { PageHeader } from "@/components/ctp/page-header";
 import { ResyncButton } from "@/components/homework/resync-button";
 import { ScheduleTable } from "@/components/homework/schedule-table";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { withHomeworkReader } from "@/lib/homework/page-access";
 import { readRepoSettings } from "@/lib/homework/repo/github";
 import type { ManagedItem } from "@/lib/homework/publishing";
@@ -35,14 +34,8 @@ export default async function AdminHomeworkPage() {
   return (
     <div>
       <PageHeader
-        back={{ href: "/me", text: "Your dashboard" }}
         title="Publish homework"
         description="Homework goes out by itself when that week's class starts, in each section at its own time. Change a time, hold something back, or open one and publish it now."
-        actions={
-          <Button asChild variant="outline">
-            <Link href="/homework/review">Who turned in what</Link>
-          </Button>
-        }
       />
       <div className="grid gap-12">
         {canResync && (

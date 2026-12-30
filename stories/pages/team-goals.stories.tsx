@@ -14,7 +14,7 @@ const meta = { title: "Pages/TeamGoals", parameters: { layout: "padded" } } sati
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-const pages: DashboardPages = [{ url: "/me", title: "Overview" }, { url: "/me/team", title: "Your team" }, { url: "/me/teams", title: "All teams" }];
+const pages: DashboardPages = [{ url: "/me", title: "Dashboard" }, { url: "/me/team", title: "Your team" }, { url: "/me/teams", title: "Sprint recap" }];
 const team = { publicId: "5b0c6f0e-3d1a-4c57-9a52-0f6a2d7e8b11", pages, current: "/me/team" as const };
 const teams = { ...team, current: "/me/teams" as const };
 const repo = "https://github.com/example-night-owls/study-map";

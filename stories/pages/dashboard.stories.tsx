@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import type { ReactNode } from "react";
+import { page as browser } from "vitest/browser";
 import { expect, userEvent, waitFor, within } from "storybook/test";
 
 import { createFetchStub, jsonResponse } from "../../.storybook/mocks/fetch-stub";
@@ -26,8 +27,8 @@ const now = new Date("2027-02-10T20:00:00Z");
 const place = (role: "FELLOW" | "INSTRUCTOR") => ({ role, sectionId: "friday", sectionName: "Friday", sectionSlug: "friday", cohortId: "spring", semesterId: "spring", track: "WEB_DEV" as const });
 const viewer = (role?: "FELLOW" | "INSTRUCTOR") => ({ userId: "me", places: role ? [place(role)] : [] });
 
-const ALL: DashboardPages = [{ url: "/me", title: "Overview" }, { url: "/me/advancement", title: "Advancement" }, { url: "/me/ai-help", title: "AI help" }, { url: "/me/agent-logs", title: "Agent logs" }];
-const DROPPED: DashboardPages = [{ url: "/me", title: "Overview" }, { url: "/me/homework", title: "Homework" }];
+const ALL: DashboardPages = [{ url: "/me", title: "Dashboard" }, { url: "/me/advancement", title: "Advancement" }, { url: "/me/ai-help", title: "AI help" }, { url: "/me/agent-logs", title: "Agent logs" }];
+const DROPPED: DashboardPages = [{ url: "/me", title: "Dashboard" }, { url: "/me/homework", title: "Homework" }];
 const only = (...urls: DashboardPath[]) => ALL.filter(({ url }) => urls.includes(url));
 /** One page of the dashboard, in the frame they all have. */
 const On = ({ page, pages = ALL, children }: { page: DashboardPath; pages?: DashboardPages; children: ReactNode }) => (
@@ -40,7 +41,7 @@ const weeks: HomeworkWeek[] = [
   { week: 1, due: new Date("2027-02-05T20:00:00Z"), current: false, waiting: [], items: [item("longest-name", "The longest name on the list", "past-due"), item("line-up", "Line up", "past-due"), item("watch-the-talk", "Watch the talk", "excused")] },
   { week: 2, due: new Date("2027-02-12T20:00:00Z"), current: true, waiting: [], items: [item("coat-check", "Coat check", "started"), item("self-advocacy", "Self-advocacy, week 2", "not-started"), item("thirsty-plants", "Which plants are thirsty?", "turned-in"), { ...item("notes", "Notes that go missing", "not-started"), interviewPrep: true, optional: true }] },
 ];
-const maya: OverviewProps = { publicId: "5b0c6f0e-3d1a-4c57-9a52-0f6a2d7e8b11", weeks, name: "Maya Okafor", email: "maya.okafor@example.com", avatarSrc: null, roles: ["FELLOW"], signIn: "You sign in with GitHub as maya-okafor.", own: ownPages({ roles: ["FELLOW"], staffRoles: [], extraPermissions: [] }, viewer("FELLOW")) };
+const maya: OverviewProps = { publicId: "5b0c6f0e-3d1a-4c57-9a52-0f6a2d7e8b11", weeks, name: "Maya Okafor", email: "maya.okafor@example.com", avatarSrc: null, roles: ["FELLOW"], signIn: "You sign in with GitHub as maya-okafor.", own: ownPages(["FELLOW"], viewer("FELLOW")) };
 const turnedIn = { itemId: "a", week: 1, title: "The longest name on the list", kind: "CODE" as const, state: "turned-in" as const, at: new Date("2027-02-03T17:00:00Z"), shared: null };
 
 const meta = {
@@ -64,7 +65,7 @@ type Story = StoryObj<typeof meta>;
 export const AppToSetUp: Story = {
   render: () => (
     <On page="/me" pages={only("/me")}>
-      <Overview {...maya} weeks={null} roles={["MENTOR"]} own={ownPages({ roles: ["MENTOR"], staffRoles: [], extraPermissions: [] }, viewer())} app="none" />
+      <Overview {...maya} weeks={null} roles={["MENTOR"]} own={ownPages(["MENTOR"], viewer())} app="none" />
     </On>
   ),
   play: async ({ canvasElement }) => {
@@ -120,18 +121,39 @@ export const Fellow: Story = {
     await expect(canvas.getByRole("heading", { level: 1, name: "Your dashboard" })).toBeVisible();
     await expect(canvas.getByText("Only you can open this page.")).toBeVisible();
     await expect(canvas.getByRole("link", { name: "See your profile" })).toHaveAttribute("href", "/people/5b0c6f0e-3d1a-4c57-9a52-0f6a2d7e8b11");
-    await expect(canvas.getAllByRole("heading", { level: 2 }).map(({ textContent }) => textContent)).toEqual(["This week", "Your pages", "Your account"]);
+    await expect(canvas.getAllByRole("heading", { level: 2 }).map(({ textContent }) => textContent)).toEqual(["This week", "Your account"]);
     const due = within(canvas.getByRole("region", { name: "This week" }));
     // Something optional isn't in what they have to do.
     await expect(due.queryByText("Notes that go missing")).toBeNull();
     await expect(due.getAllByRole("listitem")).toHaveLength(2);
     await expect(due.getByRole("link", { name: "Coat check" })).toHaveAttribute("href", "/homework/week/2/coat-check");
     await expect(due.getByRole("link", { name: "2 still open from Week 1" })).toHaveAttribute("href", "/homework");
-    const menu = within(canvas.getAllByRole("navigation", { name: "Your dashboard" })[0]!);
-    await expect(menu.getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual(["/me", "/me/advancement", "/me/ai-help", "/me/agent-logs"]);
-    await expect(menu.getByRole("link", { name: "Overview" })).toHaveAttribute("aria-current", "page");
+    // The way to the other pages is the menu of the platform, so the page has none of its own.
+    await expect(canvas.queryByRole("navigation")).toBeNull();
     // What a partner sees of them is on the first page, and not only with their AI help.
     await expect(canvas.getByText(/^An EPL partner owns the model backend your key uses\. They can see your name. They see how much everyone on it uses together, and may be able to read what you send and the answers\./)).toBeVisible();
+  },
+};
+
+/** A phone has the menu behind a button, so the pages are on the dashboard too. */
+export const OnAPhone: Story = {
+  render: () => (
+    <On page="/me">
+      <Overview {...maya} pages={[{ href: "/homework", text: "Homework" }, { href: "/me/advancement", text: "Advancement" }, { href: "/directory", text: "Directory" }]} />
+    </On>
+  ),
+  play: async ({ canvasElement }) => {
+    const { innerWidth, innerHeight } = window;
+    const pages = () => within(canvasElement).queryByRole("region", { name: "Your pages" });
+    try {
+      await browser.viewport(1280, 800);
+      await waitFor(() => expect(pages()).toBeNull());
+      await browser.viewport(390, 800);
+      await waitFor(() => expect(pages()).not.toBeNull());
+      await expect(within(pages()!).getByRole("link", { name: "Homework" })).toHaveAttribute("href", "/homework");
+    } finally {
+      await browser.viewport(innerWidth, innerHeight);
+    }
   },
 };
 
@@ -203,7 +225,7 @@ export const BackendWithoutOwner: Story = {
   tags: ["!design-system"],
   render: () => (
     <On page="/me" pages={only("/me")}>
-      <Overview {...maya} roles={["TA"]} weeks={null} own={ownPages({ roles: ["TA"], staffRoles: [], extraPermissions: [] }, viewer())} backendNotices={{ partner: null, staff: false, other: true }} />
+      <Overview {...maya} roles={["TA"]} weeks={null} own={ownPages(["TA"], viewer())} backendNotices={{ partner: null, staff: false, other: true }} />
     </On>
   ),
   play: async ({ canvasElement }) => {
@@ -347,26 +369,24 @@ export const AdvancementWithoutLevel: Story = {
   },
 };
 
-/** Someone with more than one role sees each of them. Being an instructor comes from their section. With one page there's no menu. */
+/** Someone with more than one role sees each of them. Being an instructor comes from their section. */
 export const SeveralRoles: Story = {
   render: () => (
     <On page="/me" pages={only("/me")}>
-      <Overview publicId="carlos" name="Carlos Benitez" email="carlos.benitez@example.com" avatarSrc={null} roles={["STAFF", "INSTRUCTOR"]} signIn="You sign in with GitHub as carlos." own={ownPages({ roles: ["STAFF", "INSTRUCTOR"], staffRoles: ["ADMIN"], extraPermissions: [] }, viewer("INSTRUCTOR"), [{ slug: "friday", name: "Friday 3:00 PM", count: 2 }], true, 3)} />
+      <Overview publicId="carlos" name="Carlos Benitez" email="carlos.benitez@example.com" avatarSrc={null} roles={["STAFF", "INSTRUCTOR"]} signIn="You sign in with GitHub as carlos." own={ownPages(["STAFF", "INSTRUCTOR"], viewer("INSTRUCTOR"), [{ slug: "friday", name: "Friday 3:00 PM", count: 2 }], 3)} />
     </On>
   ),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getAllByRole("heading", { level: 2 }).map(({ textContent }) => textContent)).toEqual(["Waiting for you", "Your pages", "Your account"]);
-    await expect(canvas.getByRole("link", { name: "Who turned in what" })).toHaveAttribute("href", "/homework/review");
+    await expect(canvas.getAllByRole("heading", { level: 2 }).map(({ textContent }) => textContent)).toEqual(["Waiting for you", "Your account"]);
     await expect(canvas.getByRole("link", { name: "2 flagged to share, Friday 3:00 PM" })).toBeVisible();
-    await expect(canvas.queryByRole("navigation", { name: "Your dashboard" })).toBeNull();
   },
 };
 
 export const Partner: Story = {
   render: () => (
     <On page="/me" pages={only("/me")}>
-      <Overview publicId="tomas" name="tomas.reyes@example.com" email="tomas.reyes@example.com" avatarSrc={null} roles={["EPL_PARTNER"]} signIn="You sign in with a link we email you and a code from your app." own={ownPages({ roles: ["EPL_PARTNER"], staffRoles: [], extraPermissions: [] }, viewer())} />
+      <Overview publicId="tomas" name="tomas.reyes@example.com" email="tomas.reyes@example.com" avatarSrc={null} roles={["EPL_PARTNER"]} signIn="You sign in with a link we email you and a code from your app." own={ownPages(["EPL_PARTNER"], viewer())} />
     </On>
   ),
   play: async ({ canvasElement }) => {
@@ -379,7 +399,7 @@ export const Partner: Story = {
 export const Dropped: Story = {
   render: () => (
     <On page="/me" pages={DROPPED}>
-      <Overview {...maya} weeks={null} own={ownPages({ roles: ["FELLOW"], staffRoles: [], extraPermissions: [] }, { ...viewer("FELLOW"), droppedOut: true })} />
+      <Overview {...maya} weeks={null} own={ownPages(["FELLOW"], { ...viewer("FELLOW"), droppedOut: true })} />
     </On>
   ),
   play: async ({ canvasElement }) => {

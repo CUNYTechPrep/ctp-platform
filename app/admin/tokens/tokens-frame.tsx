@@ -1,39 +1,24 @@
 import type { ReactNode } from "react";
 
-import { MenuFrame } from "@/components/ctp/menu-frame";
-import { can, type Permission, type Who } from "@/lib/permissions";
+import { PagesFrame } from "@/components/ctp/pages-frame";
+import { aiPagesFor, type AI_PAGES } from "@/lib/nav/ai-pages";
+import type { Who } from "@/lib/permissions";
 
-/** Every page about the use of AI, and what someone needs for it. Each page checks that itself. This is only for the menu. */
-export const TOKENS_PAGES = [
-  { url: "/admin/tokens", title: "Overview", needs: "tokens.view" },
-  { url: "/admin/tokens/usage", title: "Usage", needs: "tokens.view" },
-  { url: "/admin/tokens/keys", title: "Keys", needs: "tokens.view" },
-  { url: "/admin/tokens/limits", title: "Limits", needs: "router.limits" },
-  { url: "/admin/tokens/voices", title: "Voices", needs: "router.voices" },
-  { url: "/admin/tokens/backends", title: "Model backends", needs: "router.accounts" },
-  { url: "/admin/tokens/partners", title: "Partners' keys", needs: "router.accounts" },
-  { url: "/admin/tokens/billing", title: "Billing", needs: "billing.view" },
-  { url: "/admin/tokens/homework", title: "Platform AI", needs: "tokens.view" },
-] as const satisfies { url: string; title: string; needs: Permission }[];
-export type TokensPath = (typeof TOKENS_PAGES)[number]["url"];
+export type TokensPath = (typeof AI_PAGES)[number]["url"];
 
-/** An owner on staff can open the backends page too, without the permission for all of them. */
-const inMenu = (who: Props["who"], { url, needs }: (typeof TOKENS_PAGES)[number]) => can(who, needs) || (url === "/admin/tokens/backends" && who.ownsBackend === true);
-type Props = { /** The menu only has what they may open. */ who: Who & { ownsBackend?: boolean }; current: TokensPath; title: string; description: string; children: ReactNode };
+type Props = { /** They only get the way to what they may open. */ who: Who & { ownsBackend?: boolean }; current: TokensPath; title: string; description: string; children: ReactNode };
 
-/** One of the pages about AI, with the menu of the others. */
+/** One of the pages about AI, with the way to the others. */
 export function TokensFrame({ who, current, title, description, children }: Props) {
   return (
-    <MenuFrame
+    <PagesFrame
       label="AI"
-      folded="All AI pages"
-      pages={TOKENS_PAGES.filter((page) => inMenu(who, page))}
+      pages={aiPagesFor(who)}
       current={current}
       title={title}
       description={description}
-      back={{ href: "/admin", text: "Admin" }}
     >
       {children}
-    </MenuFrame>
+    </PagesFrame>
   );
 }

@@ -11,7 +11,7 @@ import type { RepoWork } from "../../lib/team-badges/milestones";
 import { askAtStandup, beforeClosing, sprintWork } from "../../lib/team-plan/sprint";
 import type { OwnSprint, SprintToRead } from "../../lib/team-plan/sprints";
 
-const pages: DashboardPages = [{ url: "/me", title: "Overview" }, { url: "/me/team", title: "Your team" }, { url: "/me/teams", title: "All teams" }];
+const pages: DashboardPages = [{ url: "/me", title: "Dashboard" }, { url: "/me/team", title: "Your team" }, { url: "/me/teams", title: "Sprint recap" }];
 const URL = "https://github.com/example-night-owls/study-map";
 const day = (number: number) => new Date(Date.UTC(2027, 1, 12 + number, 20));
 /** Class every Friday, Week 5 on March 5. Sprint 2 is Weeks 5 and 6. */

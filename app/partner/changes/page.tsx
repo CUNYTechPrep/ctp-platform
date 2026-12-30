@@ -1,12 +1,13 @@
-import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 
-import { openAccount, type Search } from "../open-account";
-import { PartnerChangesView } from "./changes-view";
+import { requireRole } from "@/lib/auth/session";
 
-export const metadata: Metadata = { title: "Changes | Your AI account | CTP Engineering Platform" };
+import { newAddress, type Search } from "../open-account";
 
 export const dynamic = "force-dynamic";
 
-export default async function PartnerChangesPage({ searchParams }: { searchParams: Search }) {
-  return <PartnerChangesView page={await openAccount("changes", searchParams)} />;
+/** The changes are under History now. */
+export default async function OldPartnerPage({ searchParams }: { searchParams: Search }) {
+  await requireRole("/partner/changes", "EPL_PARTNER");
+  redirect(await newAddress("history", searchParams));
 }

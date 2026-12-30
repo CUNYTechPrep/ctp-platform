@@ -128,7 +128,7 @@ Who sees what is in [privacy.md](privacy.md#who-sees-a-fellows-work).
 ## EPL partners who see a team
 
 The staff of the team's track pick them in **Edit**, from the partners of its cohort (`partner_cohorts`). A partner can have more than one team, and sees
-them on `/partner/teams`.
+them on their dashboard.
 
 - **What they see:** the team's name, its semester, its project with its links, and the names of who's on it now, with the picture and a link to the profile only when `visibleProfilesWhere()` lets them open it. `teamsOfPartner()` picks those fields, and nothing else leaves the server
 - **What they don't:** homework, AI use, emails, private profiles, keys, or who was on it before. Someone with a private profile is only a name

@@ -127,7 +127,7 @@ export default async function HomeworkProblemPage({ params, searchParams }: { pa
   );
 
   return (
-    <div>
+    <div data-folds-menu>
       {!pitchPage && <DropOldDrafts />}
       <PageHeader
         back={{ href: `/homework/week/${week}${inSection}`, text: `Week ${week}` }}

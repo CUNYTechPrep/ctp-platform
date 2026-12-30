@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 
+import { TeamsTabs } from "@/app/teaching/teams-tabs";
 import { firstOf, type Search } from "@/lib/homework/page-access";
 import { loadNotesPage } from "@/lib/team-notes/service";
 
@@ -15,5 +16,10 @@ export default async function TeamNotesPage({ searchParams }: { searchParams: Pr
   const search = await searchParams;
   const week = firstOf(search.week);
   const { data, userId } = await openNotes("/teaching/team-notes", (db, reader, now) => loadNotesPage(db, reader, { section: firstOf(search.section) ?? null, week: week && /^\d{1,2}$/.test(week) ? Number(week) : null }, now));
-  return <NotesView page={data} userId={userId} by={firstOf(search.by) === "worried" ? "worried" : "name"} />;
+  return (
+    <>
+      <TeamsTabs current="/teaching/team-notes" />
+      <NotesView page={data} userId={userId} by={firstOf(search.by) === "worried" ? "worried" : "name"} />
+    </>
+  );
 }

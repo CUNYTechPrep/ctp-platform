@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-import { MenuFrame } from "@/components/ctp/menu-frame";
+import { PagesFrame } from "@/components/ctp/pages-frame";
 import { can, type Who } from "@/lib/permissions";
 import { TERM_SLUGS, type TermName } from "@/lib/semesters";
 
@@ -19,13 +19,12 @@ export const oldParts = (slug: string) => ({ partners: `/admin/cohorts/${slug}/p
 
 type Props = { cohort: { slug: string; name: string }; actor: Who; current: CohortPart; /** Stays picked from one page to the next. */ term?: TermName; title: string; description: string; actions?: ReactNode; children: ReactNode };
 
-/** One page about a cohort, with the menu of the others. */
+/** One page about a cohort, with the way to the others. */
 export function CohortFrame({ cohort, actor, current, term, title, description, actions, children }: Props) {
   const urlOf = (page: (typeof PAGES)[number]) => `/admin/cohorts/${cohort.slug}${page.part}${term && "bySemester" in page ? `?semester=${TERM_SLUGS[term]}` : ""}`;
   return (
-    <MenuFrame
+    <PagesFrame
       label={cohort.name}
-      folded={`All of ${cohort.name}`}
       pages={PAGES.filter((page) => !("needs" in page) || can(actor, page.needs)).map((page) => ({ url: urlOf(page), title: page.title }))}
       current={urlOf(PAGES.find(({ part }) => part === current)!)}
       title={title}
@@ -34,6 +33,6 @@ export function CohortFrame({ cohort, actor, current, term, title, description, 
       actions={actions}
     >
       <div className="grid min-w-0 gap-4">{children}</div>
-    </MenuFrame>
+    </PagesFrame>
   );
 }

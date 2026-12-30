@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 
 import { EmptyState } from "@/components/ctp/empty-state";
-import type { BackTo } from "@/components/ctp/page-header";
+import { PageHeader, type BackTo } from "@/components/ctp/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -10,8 +10,8 @@ import type { FinishedMonth } from "@/lib/ai/account-usage";
 import { FORMATS, inTokens, STATUS_WORDS } from "@/lib/ai/brought";
 import type { PartnerBackend, PartnerModelsPage } from "@/lib/ai/partner-models";
 
-import { MonthList } from "../months/month-list";
-import { dayInWords, MODELS, PartnerMenu, Section } from "../partner-frame";
+import { MonthList } from "../history/month-list";
+import { dayInWords, MODELS, Section } from "../partner-frame";
 import { DeleteBackend } from "./delete-backend";
 import { Names } from "./goes-along";
 import { KeyForm } from "./key-form";
@@ -22,7 +22,10 @@ const ALL_KEYS = { href: MODELS, text: "All your keys" };
 const TITLE = "Your models";
 const ABOUT = "Connect an AI key of your own, and pick the models that the fellows on your teams can use.";
 const Frame = ({ title = TITLE, about = ABOUT, back, children }: { title?: string; about?: string; back?: BackTo; children: ReactNode }) => (
-  <PartnerMenu current={MODELS} back={back} title={title} description={about}>{children}</PartnerMenu>
+  <div>
+    <PageHeader back={back} title={title} description={about} />
+    <div className="flex min-w-0 flex-col gap-8">{children}</div>
+  </div>
 );
 const count = (value: number, one: string) => `${value} ${value === 1 ? one : `${one}s`}`;
 

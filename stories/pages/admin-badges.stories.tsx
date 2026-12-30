@@ -202,7 +202,6 @@ export const ForAnInstructor: Story = {
   args: { path: "/teaching/badges", list: { total: 1, page: 1, sections: [sections[0]!], sprints: true, rows: [rows[0]!] } },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByRole("link", { name: "Your dashboard" })).toHaveAttribute("href", "/me");
     await expect(canvas.queryByRole("link", { name: "Admin" })).toBeNull();
     await expect(canvas.getByRole("button", { name: "Change the badges of Maya Okafor" })).toBeVisible();
   },

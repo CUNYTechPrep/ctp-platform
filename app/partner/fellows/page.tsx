@@ -1,12 +1,13 @@
-import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 
-import { openAccount, type Search } from "../open-account";
-import { PartnerFellowsView } from "./fellows-view";
+import { requireRole } from "@/lib/auth/session";
 
-export const metadata: Metadata = { title: "Fellows and teams | Your AI account | CTP Engineering Platform" };
+import { newAddress, type Search } from "../open-account";
 
 export const dynamic = "force-dynamic";
 
-export default async function PartnerFellowsPage({ searchParams }: { searchParams: Search }) {
-  return <PartnerFellowsView page={await openAccount("fellows", searchParams)} />;
+/** Who uses the account is on the dashboard now. */
+export default async function OldPartnerPage({ searchParams }: { searchParams: Search }) {
+  await requireRole("/partner/fellows", "EPL_PARTNER");
+  redirect(await newAddress("dashboard", searchParams));
 }
