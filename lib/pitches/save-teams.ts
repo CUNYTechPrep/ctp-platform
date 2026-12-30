@@ -130,6 +130,8 @@ export async function saveSizes(db: Db, { actorId, sectionId, sizes, now = new D
   return db.$transaction(async (tx): Promise<CohortResult> => {
     const found = await mine(tx, actorId, sectionId, [], now);
     if ("refused" in found) return found.refused;
+    // A pitch or a line that changes right now waits, or goes first. Then this one goes by what it is after that.
+    await lockSection(tx, sectionId);
     const { pitches, lines } = await onTheListNow(tx, found.section, now);
     const on = new Set([...pitches.map(({ id }) => id), ...lines.map(({ id }) => id)]);
     if (sizes.some(({ key }) => key !== PREP.key && !on.has(key.slice(key.indexOf(":") + 1)))) return OFF_THE_LIST;

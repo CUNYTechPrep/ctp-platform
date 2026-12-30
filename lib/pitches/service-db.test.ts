@@ -615,6 +615,21 @@ describe("teams from a draft", () => {
     expect(await set([{ key: "choice:nothing", sizes: { min: 1, max: 2 } }])).toMatchObject({ ok: false, status: 409 });
   });
 
+  it("sets a size after a pitch that's being saved, so the pitch keeps its new date", async () => {
+    await pitch("Ana", "Mine", now);
+    const ana = await pitchOf("Ana");
+    const { saved } = await db.$transaction(async (tx) => {
+      await lockSection(tx, sections.friday!);
+      await tx.projectPitch.update({ where: { id: ana.slice(6) }, data: { title: "Newer", updatedAt: at(3) } });
+      const saved = saveSizes(db, { actorId: ids.Teacher!, sectionId: sections.friday!, sizes: [{ key: ana, sizes: { min: 2, max: 4 } }], now });
+      await new Promise((done) => setTimeout(done, 200));
+      return { saved };
+    });
+    expect(await saved).toEqual({ ok: true });
+    expect((await page("Ana")).own).toMatchObject({ title: "Newer", updatedAt: at(3).toISOString() });
+    expect((await picks()).options.find(({ key }) => key === ana)).toMatchObject({ sizes: { min: 2, max: 4 } });
+  });
+
   it("finds a name that's free", () => {
     expect(freeName("Alpha", [])).toBe("Alpha");
     expect(freeName("Alpha", ["alpha", "Alpha 2"])).toBe("Alpha 3");

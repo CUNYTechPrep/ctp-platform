@@ -114,6 +114,21 @@ it("changes only their own note, and not over a version they haven't seen", asyn
   expect(JSON.stringify(lines)).not.toMatch(/Again|From|worry/);
 });
 
+it("waits for the account before it takes the team, so deleting a note and saving a team can't block each other", async () => {
+  await save("Ta");
+  const mine = (await team("Ta")).notes.find((note) => note.mine)!;
+  const ta = await reader("Ta");
+  const { deleted } = await db.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT "id" FROM "users" WHERE "id" = ${ids.Ta!} FOR UPDATE`;
+    const deleted = deleteNote(db, ta, { id: mine.id, seen: mine.at }, NOW);
+    await new Promise((done) => setTimeout(done, 200));
+    // Throws when the one above has the team already.
+    await tx.$queryRaw`SELECT "id" FROM "teams" WHERE "id" = ${owls} FOR UPDATE NOWAIT`;
+    return { deleted };
+  });
+  expect(await deleted).toEqual({ ok: true });
+});
+
 it("brings back what to follow up until someone ticks it off", async () => {
   await save("Ta", { week: 3, followUp: "Do they have the file?" });
   expect((await team("Teacher", 3)).followUps).toEqual([]);

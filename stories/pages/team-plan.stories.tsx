@@ -431,9 +431,18 @@ export const ForATeacher: Story = {
   play: async ({ canvasElement }) => {
     await expect(within(canvasElement).getByText(STAR)).toBeVisible();
     await expect(within(canvasElement).queryByRole("button", { name: /North Star/ })).toBeNull();
+    await expect(within(canvasElement).getByRole("link", { name: "Notes about the team" })).toHaveAttribute("href", "/teaching/team-notes/owls");
     const canvas = within(within(canvasElement).getByRole("region", { name: "Night Owls" }));
     await expect(canvas.getAllByText("Not filled in")).toHaveLength(2);
     for (const role of ["textbox", "combobox", "button"] as const) await expect(canvas.queryByRole(role)).toBeNull();
+  },
+};
+/** Someone who was on the team can't read the notes about it, so there's no link. */
+export const ForATeacherWhoWasOnIt: Story = {
+  render: ({ frame }) => <PlanToReadView frame={frame} team={{ ...toRead(progress), notesHere: false }} />,
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByText(STAR)).toBeVisible();
+    await expect(within(canvasElement).queryByRole("link", { name: "Notes about the team" })).toBeNull();
   },
 };
 /** The staff of the track can open a finished one again. */

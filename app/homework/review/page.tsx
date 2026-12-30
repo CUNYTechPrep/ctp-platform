@@ -38,7 +38,7 @@ export default async function HomeworkReviewPage({ searchParams }: { searchParam
   const fellows = rows.filter(({ left }) => !left).length;
 
   return (
-    <div>
+    <div data-folds-menu>
       <PageHeader
         title="Who turned in what"
         description={`${section.name}: ${fellows} ${fellows === 1 ? "fellow" : "fellows"}. Open a cell to read the work.`}
