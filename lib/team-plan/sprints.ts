@@ -1,4 +1,4 @@
-// Planning, looking back on and closing a team's sprints. The people on a team write, the TPM first. The TAs, instructors and staff of its track
+// Planning, starting, looking back on and finishing a team's sprints, and the page with one of them. The people on a team write, the TPM first. The TAs, instructors and staff of its track
 // read it, and the staff can open a closed one again. Server only.
 
 import { OTHER_TEAM } from "../admin/scope";
@@ -9,126 +9,165 @@ import { notDroppedFrom } from "../cohorts/dropped";
 import { can, fellowsOf, type Who } from "../permissions";
 import { NO_NAME } from "../profiles/name";
 import { SEMESTER_NAME, semesterName } from "../semesters";
-import { openWeeks } from "../standup/service";
+import { isFilledIn, type Standup } from "../standup/notes";
+import { loadTeamStandups, openWeeks, standupsOf, type TeamStandup } from "../standup/service";
 import { onProjectTeam, type Place } from "../team-badges/access";
+import { sprintOfNotes } from "../team-badges/board";
 import { classesOf } from "../team-badges/classes";
 import { countsFrom, loadRepoWork } from "../team-badges/milestones";
-import { sprintsNow } from "../team-badges/roles";
+import { sprintsNow, type RoleHolder, type RoleMember } from "../team-badges/roles";
 import { TEAM_BADGES } from "../team-badges/sets";
-import { beforeClosing, SPRINT_CLOSED, sprintWork, type SprintTextChange, type SprintWork, type Written } from "./sprint";
+import { askAtStandup, beforeClosing, featuresOf, SPRINT_CLOSED, sprintWork, stageOf, type SprintTextChange, type SprintWork, type Stage, type Written } from "./sprint";
 
 type When = Awaited<ReturnType<typeof sprintsNow>>[number];
 export type SprintClosed = { at: Date; by: string | null; /** Null without the GitHub app. */ features: { all: number; done: number; left: number[] } | null };
+/** The standup of one class, to read. */
+export type WeekNotes = { week: number; people: { name: string; standup: Standup }[] };
 export type TeamSprintPage = {
   id: string;
   name: string;
   cohort: string;
-  /** The ones to look at, the newest first: up to the next one, which can be planned already. */
-  sprints: { sprint: number; closed: boolean }[];
+  /** Every sprint of the semester. */
+  sprints: number[];
   sprint: number;
   weeks: number[];
-  is: When["is"];
+  stage: Stage;
+  /** Its first and last class. Null without one. */
+  starts: Date | null;
+  ends: Date | null;
+  /** Its last class has started, so a role that someone had stays theirs. */
+  over: boolean;
+  /** It's this sprint's turn, so the team can start it before its first class. */
+  canStart: boolean;
   tpm: { name: string; you: boolean } | null;
-  roles: { id: string; name: string; holder: string | null }[];
+  roles: { id: string; name: string; holder: RoleHolder | null }[];
   plan: Written | null;
   retro: Written | null;
   /** What the team said it would try, in the retro of the sprint before. */
   tryNow: string | null;
   /** Null without the app on its repo. */
   work: SprintWork | null;
+  /** Its project is a partner's. The app never goes on a partner's repo, so nothing is missing. */
+  partner: boolean;
+  /** One question for the next standup, in the sprint that's on. */
+  ask: string | null;
+  /** The classes of this sprint that had their standup, the newest first. */
+  notes: WeekNotes[];
   closed: SprintClosed | null;
   /** What can still be written now, by someone on the team. */
   open: { plan: boolean; retro: boolean };
   before: string[];
 };
+export type OwnSprint = TeamSprintPage & { /** Who can be picked for a role. */ people: RoleMember[]; /** One class's notes, to write in. Null while there's none to write yet. In a finished sprint they're locked. */ standup: TeamStandup | null };
+/** What someone asked for in the address. A week opens its sprint. */
+export type Asked = { sprint: number | null; week: number | null };
 
 const BY = { select: { name: true } } as const;
-const ROW = { sprint: true, goal: true, away: true, waitsOn: true, plannedAt: true, plannedBy: BY, wentWell: true, change: true, tryNext: true, retroAt: true, retroBy: BY, closedAt: true, closedBy: BY, featuresAll: true, featuresDone: true, featuresLeft: true } as const;
+const ROW = { sprint: true, goal: true, away: true, waitsOn: true, plannedAt: true, plannedBy: BY, startedAt: true, wentWell: true, change: true, tryNext: true, retroAt: true, retroBy: BY, closedAt: true, closedBy: BY, featuresAll: true, featuresDone: true, featuresLeft: true } as const;
 const TEAM = { id: true, name: true, track: true, semesterId: true, sectionId: true, cohortId: true, repoUrl: true, repoLabels: true, semester: { select: { startsOn: true, ...SEMESTER_NAME } } } as const;
-const teamsFor = (db: Db, where: object) => db.team.findMany({ where, orderBy: { name: "asc" }, select: { ...TEAM, sprints: { select: ROW }, roles: { select: { sprint: true, role: true, userId: true, user: { select: { name: true } } } } } });
+const teamsFor = (db: Db, where: object) => db.team.findMany({ where, orderBy: { name: "asc" }, select: { ...TEAM, partners: { select: { userId: true }, take: 1 }, sprints: { select: ROW }, roles: { select: { sprint: true, role: true, userId: true, user: { select: { name: true } } } } } });
 type Team = Awaited<ReturnType<typeof teamsFor>>[number];
 
 const nameOf = (by: { name: string } | null) => (by ? by.name.trim() || NO_NAME : null);
 const here = (cohortId: string) => ({ leftAt: null, user: { AND: [{ status: "ACTIVE" as const }, notDroppedFrom(cohortId)] } });
 
-/** The plan is open for the sprint that's on and the next one. The retro and closing open an hour before the sprint's last class, and stay open until someone closes it. */
-function openNow(all: readonly When[], one: When, closed: boolean, now: Date) {
-  const next = all.find(({ is }) => is === "ahead");
-  return { plan: !closed && (one.is === "now" || one === next), retro: !closed && one.lastClass !== null && one.lastClass.getTime() - EARLY <= now.getTime() };
+/** The plan is open until the sprint's last class, for the ones that are ahead too. The retro and finishing open an hour before that class, and stay open until someone finishes it. */
+function openNow(one: When, closed: boolean, now: Date) {
+  return { plan: !closed && one.is !== "over", retro: !closed && one.lastClass !== null && one.lastClass.getTime() - EARLY <= now.getTime() };
 }
 
 const DAY = 24 * 60 * 60 * 1000;
-/** The one that's on. For the rest of the day after a sprint's last class it's still that one, until it's closed. */
-function sprintToOpen(shown: readonly When[], isClosed: (sprint: number) => boolean, now: Date): When {
-  const justOver = shown.find(({ sprint, lastClass }) => lastClass !== null && lastClass <= now && now.getTime() - lastClass.getTime() < DAY && !isClosed(sprint));
-  return justOver ?? shown.find(({ is }) => is === "now") ?? shown[0]!;
+/** The one that's on. For the rest of the day after a sprint's last class it's still that one, until it's finished. */
+function sprintToOpen(all: readonly When[], isClosed: (sprint: number) => boolean, now: Date): When {
+  const justOver = all.find(({ sprint, lastClass }) => lastClass !== null && lastClass <= now && now.getTime() - lastClass.getTime() < DAY && !isClosed(sprint));
+  return justOver ?? all.find(({ is }) => is !== "over") ?? all.at(-1)!;
 }
 
-async function toPage(db: Db, team: Team, asked: number | null, userId: string | null, now: Date): Promise<TeamSprintPage> {
-  const [all, classes, members] = await Promise.all([sprintsNow(db, team, now), classesOf(db, team, team.sectionId), db.teamMember.findMany({ where: { teamId: team.id, ...here(team.cohortId) }, select: { userId: true } })]);
-  const next = all.find(({ is }) => is === "ahead");
-  const shown = all.filter((one) => one.is !== "ahead" || one === next).reverse();
+async function toPage(db: Db, team: Team, asked: Asked, userId: string | null, now: Date): Promise<TeamSprintPage & { people: RoleMember[] }> {
+  const [all, classes, members] = await Promise.all([sprintsNow(db, team, now), classesOf(db, team, team.sectionId), db.teamMember.findMany({ where: { teamId: team.id, ...here(team.cohortId) }, orderBy: { user: { name: "asc" } }, select: { id: true, userId: true, user: { select: { name: true } } } })]);
+  const { sprints, roles, standupBy } = TEAM_BADGES[team.track]!;
+  const sprintOfWeek = (week: number) => sprintOfNotes(sprints, week);
   const rowOf = (sprint: number) => team.sprints.find((one) => one.sprint === sprint);
   const isClosed = (sprint: number) => Boolean(rowOf(sprint)?.closedAt);
-  const one = shown.find(({ sprint }) => sprint === asked) ?? sprintToOpen(shown, isClosed, now);
+  const wanted = asked.sprint ?? (asked.week === null ? null : sprintOfWeek(asked.week));
+  const one = all.find(({ sprint }) => sprint === wanted) ?? sprintToOpen(all, isClosed, now);
   const row = rowOf(one.sprint);
   const repo = (await loadRepoWork(db, [team], countsFrom(team.semester, classes))).get(team.id);
-  const work = repo ? sprintWork(repo, one.weeks) : null;
-  const open = openNow(all, one, isClosed(one.sprint), now);
-  const stoodUp = open.retro ? openWeeks(classes, now).filter((week) => one.weeks.includes(week)).reverse() : [];
-  const notes = stoodUp.length > 0 ? await db.standupNote.findMany({ where: { teamId: team.id, week: { in: stoodUp } }, select: { userId: true, week: true } }) : [];
-  const { roles, standupBy } = TEAM_BADGES[team.track]!;
-  // Someone who left the team doesn't have the role anymore.
-  const holder = (sprint: number, role: string) => team.roles.find((pick) => pick.sprint === sprint && pick.role === role && members.some((member) => member.userId === pick.userId));
+  const work = repo ? sprintWork(repo, one.weeks, classes, now) : null;
+  const stoodUp = openWeeks(classes, now).filter((week) => sprintOfWeek(week) === one.sprint);
+  const notes = await Promise.all(stoodUp.map(async (week): Promise<WeekNotes> => {
+    const of = await standupsOf(db, [team.id], week);
+    return { week, people: members.map(({ userId: who, user }) => ({ name: nameOf(user)!, standup: of(team.id, who) })) };
+  }));
+  // Someone who left the team doesn't have the role anymore, and the page says so.
+  const holder = (sprint: number, role: string): (RoleHolder & { you: boolean }) | null => {
+    const pick = team.roles.find((each) => each.sprint === sprint && each.role === role);
+    return pick ? { member: members.find((member) => member.userId === pick.userId)?.id ?? null, name: nameOf(pick.user)!, you: pick.userId === userId } : null;
+  };
   const tpm = holder(one.sprint, standupBy);
   const after = all.find(({ sprint }) => sprint === one.sprint + 1);
   return {
     id: team.id,
     name: team.name,
     cohort: semesterName(team.semester),
-    sprints: shown.map(({ sprint }) => ({ sprint, closed: isClosed(sprint) })),
+    sprints: all.map(({ sprint }) => sprint),
     sprint: one.sprint,
     weeks: one.weeks,
-    is: one.is,
-    tpm: tpm ? { name: nameOf(tpm.user)!, you: tpm.userId === userId } : null,
-    roles: roles.map(({ id, name }) => ({ id, name, holder: nameOf(holder(one.sprint, id)?.user ?? null) })),
+    stage: stageOf({ startedAt: row?.startedAt ?? null, closedAt: row?.closedAt ?? null }, one.firstClass, now),
+    starts: one.firstClass,
+    ends: one.lastClass,
+    over: one.is === "over",
+    canStart: one.is === "now",
+    tpm: tpm?.member ? { name: tpm.name, you: tpm.you } : null,
+    // Only who's on the team can pick, so nobody else's page has anything to pick with.
+    roles: roles.map(({ id, name }) => { const has = holder(one.sprint, id); return { id, name, holder: has && { member: has.member, name: has.name } }; }),
+    people: members.map(({ id, userId: who, user }) => ({ member: id, name: nameOf(user)!, you: who === userId })),
     plan: row?.plannedAt ? { text: { goal: row.goal, away: row.away, waitsOn: row.waitsOn }, at: row.plannedAt.toISOString(), by: nameOf(row.plannedBy) } : null,
     retro: row?.retroAt ? { text: { wentWell: row.wentWell, change: row.change, tryNext: row.tryNext }, at: row.retroAt.toISOString(), by: nameOf(row.retroBy) } : null,
     tryNow: rowOf(one.sprint - 1)?.tryNext || null,
-    // What's carried over is for a plan that can still change.
-    work: work && one.is === "over" ? { ...work, carried: [], noWeek: [] } : work,
+    work,
+    partner: team.partners.length > 0,
+    ask: repo && one.is === "now" ? askAtStandup(repo, classes, now) : null,
+    notes,
     closed: row?.closedAt ? { at: row.closedAt, by: nameOf(row.closedBy), features: row.featuresAll === null ? null : { all: row.featuresAll, done: row.featuresDone ?? 0, left: row.featuresLeft } } : null,
-    open,
-    before: beforeClosing({ left: work?.features.filter(({ done }) => !done).length ?? 0, retro: Boolean(row?.retroAt), unwritten: stoodUp.filter((week) => members.some(({ userId }) => !notes.some((note) => note.week === week && note.userId === userId))), next: after ? { sprint: after.sprint, goal: Boolean(rowOf(after.sprint)?.goal), tpm: holder(after.sprint, standupBy) !== undefined } : null }),
+    open: openNow(one, isClosed(one.sprint), now),
+    before: beforeClosing({ left: work ? featuresOf(work).filter(({ done }) => !done).length : 0, retro: Boolean(row?.retroAt), unwritten: notes.filter(({ week, people }) => one.weeks.includes(week) && people.some(({ standup }) => !isFilledIn(standup))).map(({ week }) => week).reverse(), next: after ? { sprint: after.sprint, goal: Boolean(rowOf(after.sprint)?.goal), tpm: Boolean(holder(after.sprint, standupBy)?.member) } : null }),
   };
 }
 
 /** A sprint of every team with a project that someone is on now. */
-export async function loadOwnSprints(db: Db, userId: string, asked: number | null, now: Date): Promise<TeamSprintPage[]> {
-  return Promise.all((await teamsFor(db, onProjectTeam(userId, now))).map((team) => toPage(db, team, asked, userId, now)));
+export async function loadOwnSprints(db: Db, userId: string, asked: Asked, now: Date): Promise<OwnSprint[]> {
+  const pages = await Promise.all((await teamsFor(db, onProjectTeam(userId, now))).map((team) => toPage(db, team, asked, userId, now)));
+  const standups = new Map<number, TeamStandup[]>();
+  const weekOf = ({ notes }: TeamSprintPage) => (notes.find(({ week }) => week === asked.week) ?? notes[0])?.week ?? null;
+  for (const week of pages.map(weekOf)) if (week !== null && !standups.has(week)) standups.set(week, await loadTeamStandups(db, userId, week, now));
+  return pages.map((page) => ({ ...page, standup: standups.get(weekOf(page) ?? 0)?.find(({ id, week }) => id === page.id && week === weekOf(page)) ?? null }));
 }
 
 export type SprintToRead = TeamSprintPage & { /** They're staff of its track, so they can open a closed one again. */ reopens: boolean };
 /** One team's, for someone who may see who's doing what in these places (workPlaces). Null for any other team, and for one without a project. */
-export async function loadSprintToRead(db: Db, places: readonly Place[], who: Who, teamId: string, asked: number | null, now: Date): Promise<SprintToRead | null> {
+export async function loadSprintToRead(db: Db, places: readonly Place[], who: Who, teamId: string, asked: Asked, now: Date): Promise<SprintToRead | null> {
   if (places.length === 0) return null;
   const [team] = await teamsFor(db, { id: teamId, noProject: false, OR: places.map(({ semesterId, track }) => ({ semesterId, track })) });
-  return team ? { ...(await toPage(db, team, asked, null, now)), reopens: can(who, fellowsOf(team.track)) } : null;
+  if (!team) return null;
+  const { people: _pick, roles, ...page } = await toPage(db, team, asked, null, now);
+  return { ...page, roles: roles.map((role) => ({ ...role, holder: role.holder && { ...role.holder, member: role.holder.member && "on the team" } })), reopens: can(who, fellowsOf(team.track)) };
 }
 
 export type SprintResult = { ok: true } | { ok: false; status: 403 | 404 | 409; message: string };
 const no = (status: 403 | 404 | 409, message: string) => ({ ok: false, status, message }) as const;
 const CLOSED = no(409, SPRINT_CLOSED);
 
-type Asked = { actorId: string; teamId: string; sprint: number; standIn: boolean };
+type ByTeam = { actorId: string; teamId: string; sprint: number; standIn: boolean };
 /** Checks that someone may write for this sprint now, and does it while nobody else can. */
-async function asTeam(db: Db, { actorId, teamId, sprint, standIn }: Asked, now: Date, write: (tx: Tx, about: { team: Pick<Team, "id" | "name" | "track" | "cohortId" | "semester">; open: ReturnType<typeof openNow>; work: SprintWork | null }) => Promise<SprintResult>, withWork = false): Promise<SprintResult> {
+async function asTeam(db: Db, { actorId, teamId, sprint, standIn }: ByTeam, now: Date, write: (tx: Tx, about: { team: Pick<Team, "id" | "name" | "track" | "cohortId" | "semester">; one: When; open: ReturnType<typeof openNow>; work: SprintWork | null }) => Promise<SprintResult>, withWork = false): Promise<SprintResult> {
   const team = await db.team.findFirst({ where: { AND: [{ id: teamId }, onProjectTeam(actorId, now)] }, select: TEAM });
   if (!team) return no(404, "You aren't on that team now.");
   const all = await sprintsNow(db, team, now);
   const one = all.find((each) => each.sprint === sprint);
   if (!one) return no(404, "There's no such sprint.");
-  const repo = withWork ? (await loadRepoWork(db, [team], countsFrom(team.semester, await classesOf(db, team, team.sectionId)))).get(team.id) : undefined;
+  const classes = withWork ? await classesOf(db, team, team.sectionId) : [];
+  const repo = withWork ? (await loadRepoWork(db, [team], countsFrom(team.semester, classes))).get(team.id) : undefined;
   return db.$transaction(async (tx: Tx): Promise<SprintResult> => {
     // Removing an account takes its lock before the team's, so this does too.
     await tx.$queryRaw`SELECT "id" FROM "users" WHERE "id" = ${actorId} FOR SHARE`;
@@ -143,7 +182,7 @@ async function asTeam(db: Db, { actorId, teamId, sprint, standIn }: Asked, now: 
     if (tpm && tpm.userId !== actorId && members.some(({ userId }) => userId === tpm.userId)) return no(409, "Your TPM does this. If they aren't here, say so on the page first.");
     const row = await tx.teamSprint.findUnique({ where: { teamId_sprint: { teamId, sprint } }, select: { closedAt: true } });
     if (row?.closedAt) return CLOSED;
-    return write(tx, { team, open: openNow(all, one, false, now), work: repo ? sprintWork(repo, one.weeks) : null });
+    return write(tx, { team, one, open: openNow(one, false, now), work: repo ? sprintWork(repo, one.weeks, classes, now) : null });
   });
 }
 
@@ -151,7 +190,7 @@ async function asTeam(db: Db, { actorId, teamId, sprint, standIn }: Asked, now: 
 export function saveSprintText(db: Db, change: SprintTextChange & { actorId: string }, now = new Date()): Promise<SprintResult> {
   const { teamId, sprint, actorId, seen } = change;
   return asTeam(db, change, now, async (tx, { open }) => {
-    if (!open[change.part]) return no(409, change.part === "plan" ? "You can plan the sprint that's on and the next one." : "The retro opens an hour before the sprint's last class.");
+    if (!open[change.part]) return no(409, change.part === "plan" ? "This sprint is over, so its plan stays as it is." : "The retro opens an hour before the sprint's last class.");
     const where = { teamId_sprint: { teamId, sprint } };
     const before = await tx.teamSprint.findUnique({ where, select: { plannedAt: true, retroAt: true } });
     const saved = change.part === "plan" ? before?.plannedAt : before?.retroAt;
@@ -165,27 +204,40 @@ export function saveSprintText(db: Db, change: SprintTextChange & { actorId: str
 
 const audited = ({ id, name, cohortId, track, semester }: Pick<Team, "id" | "name" | "track" | "cohortId" | "semester">, sprint: number) => ({ teamId: id, team: name, cohortId, term: semester.term, track, sprint });
 
-/** Closes a sprint, and keeps how much of it was done. What's written about it can't change after that, and neither can its standup notes (saveStandup). */
-export function closeSprint(db: Db, asked: Asked, now = new Date()): Promise<SprintResult> {
+/** Starts a sprint before its first class. From then on the page shows the work and not the form. */
+export function startSprint(db: Db, asked: ByTeam, now = new Date()): Promise<SprintResult> {
+  const { teamId, sprint } = asked;
+  return asTeam(db, asked, now, async (tx, { one }) => {
+    if (one.is === "ahead") return no(409, "You can start it once the last class of the sprint before it has begun.");
+    await tx.teamSprint.upsert({ where: { teamId_sprint: { teamId, sprint } }, update: {}, create: { teamId, sprint } });
+    // Two people can press it. The first time stays.
+    await tx.teamSprint.updateMany({ where: { teamId, sprint, startedAt: null }, data: { startedAt: now } });
+    return { ok: true };
+  });
+}
+
+/** Finishes a sprint, and keeps how much of it was done. What's written about it can't change after that, and neither can its roles (pickRole) and its standup notes (saveStandup). */
+export function closeSprint(db: Db, asked: ByTeam, now = new Date()): Promise<SprintResult> {
   const { teamId, sprint, actorId } = asked;
   return asTeam(db, asked, now, async (tx, { team, open, work }) => {
-    if (!open.retro) return no(409, "You can close a sprint from an hour before its last class.");
-    const left = work?.features.filter(({ done }) => !done).map(({ number }) => number) ?? [];
-    const data = { closedById: actorId, closedAt: now, featuresAll: work?.features.length ?? null, featuresDone: work ? work.features.length - left.length : null, featuresLeft: left };
+    if (!open.retro) return no(409, "You can finish a sprint from an hour before its last class.");
+    const features = work && featuresOf(work);
+    const left = features?.filter(({ done }) => !done).map(({ number }) => number) ?? [];
+    const data = { closedById: actorId, closedAt: now, featuresAll: features?.length ?? null, featuresDone: features ? features.length - left.length : null, featuresLeft: left };
     await tx.teamSprint.upsert({ where: { teamId_sprint: { teamId, sprint } }, update: data, create: { teamId, sprint, ...data } });
     await writeAudit(tx, { actorId, action: "team.sprint_closed", targetType: "team", targetId: teamId, metadata: audited(team, sprint) });
     return { ok: true };
   }, true);
 }
 
-/** Opens a closed sprint again. Only for the staff of the team's track. */
+/** Opens a finished sprint again. Only for the staff of the team's track. */
 export async function reopenSprint(db: Db, { actorId, who, teamId, sprint }: { actorId: string; who: Who; teamId: string; sprint: number }): Promise<SprintResult> {
   const team = await db.team.findUnique({ where: { id: teamId }, select: TEAM });
   if (!team) return no(404, "That team isn't there anymore.");
   if (!can(who, fellowsOf(team.track))) return no(403, OTHER_TEAM);
   return db.$transaction(async (tx: Tx): Promise<SprintResult> => {
     const { count } = await tx.teamSprint.updateMany({ where: { teamId, sprint, closedAt: { not: null } }, data: { closedById: null, closedAt: null, featuresAll: null, featuresDone: null, featuresLeft: [] } });
-    if (count === 0) return no(409, "This sprint isn't closed.");
+    if (count === 0) return no(409, "This sprint isn't finished.");
     await writeAudit(tx, { actorId, action: "team.sprint_reopened", targetType: "team", targetId: teamId, metadata: audited(team, sprint) });
     return { ok: true };
   });

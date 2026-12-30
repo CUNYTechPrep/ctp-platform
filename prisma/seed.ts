@@ -519,7 +519,7 @@ async function seedGitHub(): Promise<void> {
     ["Filter spots by noise", [0, 3], 1, 0.2, FEATURE], ["Save a favorite spot", [2], 1, 0.1, FEATURE], ["Opening hours and directions", [1, 2], 1, null, FEATURE],
     ["Quiet hours filter", [0], null, 0.3], ["Sign-in errors", [3], null, 0.2], ["Subway directions", [1], null, null], [`Planning Week ${week + 1}`, [3], null, null], ["Search by campus", [0], 2, null, FEATURE],
   ];
-  /** Title, whose, when it was closed, whether it merged, and whether it's a draft. */
+  /** Title, whose, when it was closed, whether it merged, and whether it's a draft. The third one closes the feature that's still open. */
   const PULLS: [string, "maya" | "someone", Date | null, boolean, boolean][] = [["Quiet hours filter", "someone", null, false, false], ["Sign-in errors", "someone", ago(0.2), true, false], ["Rooms by floor", "someone", null, false, false], ["Subway directions", "maya", null, false, true], ["A darker map", "maya", ago(1), false, false]];
   await db.gitHubRepo.create({
     data: {
@@ -527,7 +527,7 @@ async function seedGitHub(): Promise<void> {
       builds: { create: builds.map(({ days, ...build }, index) => ({ ...build, id: `made-up-${index}`, attempt: 1, sha: `made-up-${index}`, endedAt: ago(days) })) },
       alerts: { create: [{ kind: "code", number: 1, openedAt: ago(8), closedAt: ago(7.5), changedAt: ago(7.5) }, { kind: "dependabot", number: 1, openedAt: ago(1), closedAt: null, changedAt: ago(1) }] },
       milestones: { create: [1, 2].map((number) => ({ number, week: week + number - 1, issues: issues.filter(([, , milestone]) => milestone === number).length, changedAt: ago(1) })) },
-      issues: { create: [...issues.map(([title, who, milestone, closed, labels = []], index) => ({ number: index + 1, pull: false, title, labels, milestone, assigneeIds: who.flatMap((person) => ids[person] ?? []), closedAt: closed === null ? null : ago(closed), changedAt: ago(closed ?? 1) })), linkedPull(maya), ...PULLS.map(([title, who, closed, merged, draft], index) => ({ number: index + 22, pull: true, title, labels: [], assigneeIds: [], authorId: who === "maya" ? maya ?? null : ids.find((id) => id !== maya) ?? null, openedAt: ago(2.5), closedAt: closed, mergeSha: merged ? `made-up-merge-${index}` : null, draft, closes: false, changedAt: ago(1) }))] },
+      issues: { create: [...issues.map(([title, who, milestone, closed, labels = []], index) => ({ number: index + 1, pull: false, title, labels, milestone, assigneeIds: who.flatMap((person) => ids[person] ?? []), closedAt: closed === null ? null : ago(closed), changedAt: ago(closed ?? 1) })), linkedPull(maya), ...PULLS.map(([title, who, closed, merged, draft], index) => ({ number: index + 22, pull: true, title, labels: [], assigneeIds: [], authorId: who === "maya" ? maya ?? null : ids.find((id) => id !== maya) ?? null, openedAt: ago(2.5), closedAt: closed, mergeSha: merged ? `made-up-merge-${index}` : null, draft, closes: index === 2, closing: index === 2 ? [3] : [], changedAt: ago(1) }))] },
       comments: { create: maya ? [{ id: "made-up-1", pull: 23, authorId: maya, at: ago(0.3) }] : [] },
       reviews: { create: [[0, 21], [1, 22], [1, 23], [3, 21], [3, 22], [3, 24]].flatMap(([person, pull], index) => (ids[person!] ? [{ id: `made-up-${index}`, pull: pull!, reviewerId: ids[person!]!, submittedAt: ago(0.2) }] : [])) },
     },

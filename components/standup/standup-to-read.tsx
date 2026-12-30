@@ -46,7 +46,7 @@ const Sprint = ({ sprint: { sprint, weeks, notes }, name }: { sprint: SprintStan
             <StandupToRead standup={standup} name={name} />
             {name === null && standup.open && (
               <p className="text-sm">
-                <Link href={`/me/team/plan?by=weeks&week=${standup.week}`} className="text-link underline underline-offset-4">
+                <Link href={`/me/team/plan?week=${standup.week}`} className="text-link underline underline-offset-4">
                   {standup.own ? "Change your version" : "Write your own version"}
                   <span className="sr-only"> for Week {standup.week}</span>
                 </Link>

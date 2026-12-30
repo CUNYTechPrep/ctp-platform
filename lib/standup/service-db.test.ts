@@ -6,7 +6,7 @@ import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
 
 import { createNodeClient } from "../db-node";
 import { twoSemesters, withTracks } from "../dev-data/test-cohort";
-import { loadOwnPlans, loadPlanToRead } from "../team-plan/service";
+import { loadOwnSprints, loadSprintToRead } from "../team-plan/sprints";
 import { loadEntryActivity } from "../homework/entry-activity";
 import { loadTeamWork } from "../team-badges/work";
 import { NO_STANDUP } from "./notes";
@@ -189,22 +189,23 @@ it("puts a week's standup, role and GitHub work next to their own entry", async 
 
 it("opens a team's plan for its own people, and for whoever may see who's doing what there", async () => {
   await save("Ana", "Bo", "Search", { week: 4, now: at(12) });
-  const own = (who: string, week: number | null, now = at(12)) => loadOwnPlans(db, ids[who]!, week, now);
+  const own = (who: string, week: number | null, now = at(12)) => loadOwnSprints(db, ids[who]!, { sprint: null, week }, now);
   const [owls] = await own("Ana", 4);
-  expect(owls).toMatchObject({ name: "Owls", week: 4, work: { week: 4 }, standup: { week: 4 } });
+  expect(owls).toMatchObject({ name: "Owls", sprint: 1, standup: { week: 4 } });
   // The plan itself never names anyone.
-  expect(JSON.stringify([owls!.plan, owls!.work])).not.toMatch(/Ana|"Bo"|assignee|author|reviewer/);
+  expect(JSON.stringify(owls!.work)).not.toMatch(/Ana|"Bo"|assignee|author|reviewer/);
   expect(owls!.standup!.people.find(({ name }) => name === "Bo")!.note).toMatchObject({ did: "Search" });
   // A class that's still ahead has no boxes yet, and never those of another week.
   expect((await own("Ana", null, at(2)))[0]!.standup).toBeNull();
 
   const places = [{ semesterId: SEMESTER, track: "WEB_DEV" as const }];
-  const read = await loadPlanToRead(db, places, owls!.id, 4, at(12));
-  expect(read).toMatchObject({ name: "Owls", stoodUp: true });
-  expect(read!.people.find(({ name }) => name === "Bo")!.standup.note).toMatchObject({ did: "Search" });
-  for (const other of [[], [{ semesterId: `${SEMESTER}-other`, track: "WEB_DEV" as const }]]) expect(await loadPlanToRead(db, other, owls!.id, 4, at(12))).toBeNull();
+  const staff = { roles: ["STAFF" as const], staffRoles: ["WEB_DEV" as const], extraPermissions: [] };
+  const read = await loadSprintToRead(db, places, staff, owls!.id, { sprint: null, week: 4 }, at(12));
+  expect(read).toMatchObject({ name: "Owls", notes: [{ week: 4 }, { week: 3 }] });
+  expect(read!.notes[0]!.people.find(({ name }) => name === "Bo")!.standup.note).toMatchObject({ did: "Search" });
+  for (const other of [[], [{ semesterId: `${SEMESTER}-other`, track: "WEB_DEV" as const }]]) expect(await loadSprintToRead(db, other, staff, owls!.id, { sprint: null, week: 4 }, at(12))).toBeNull();
   // A team without a project plans nothing here.
   await db.team.update({ where: { id: owls!.id }, data: { noProject: true, project: "", projectUrl: null, repoUrl: null } });
   expect(await own("Bo", null)).toEqual([]);
-  expect(await loadPlanToRead(db, places, owls!.id, 4, at(12))).toBeNull();
+  expect(await loadSprintToRead(db, places, staff, owls!.id, { sprint: null, week: 4 }, at(12))).toBeNull();
 });

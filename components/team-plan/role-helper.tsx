@@ -120,8 +120,7 @@ function Platform({ helper: { url, since, open, merged } }: { helper: Extract<Ro
 export function RoleHelp({ helper }: { helper: RoleHelper }) {
   if (helper.role === "TPM") return (
     <p>
-      <Link href="/me/team/plan" className="font-medium text-link underline underline-offset-4">Your team&apos;s plan</Link> has what&apos;s done, late and next, and a question to ask at standup. The{" "}
-      <Link href="/me/team/plan?by=weeks" className="text-link underline underline-offset-4">standup notes</Link> are there too. In <Link href="/me/team/plan?by=sprint" className="text-link underline underline-offset-4">Sprint</Link> you plan with your team, look back and close the sprint.
+      <Link href="/me/team/plan" className="font-medium text-link underline underline-offset-4">Your team&apos;s plan</Link> has everything for the sprint. Before it starts you plan it with your team. While it&apos;s on, it shows what&apos;s done and late, a question to ask at standup, and the standup notes. At the end you look back together and finish it.
     </p>
   );
   return helper.role === "DEVOPS" ? <DevOps helper={helper} /> : helper.role === "SECURITY" ? <Security helper={helper} /> : <Platform helper={helper} />;

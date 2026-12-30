@@ -18,7 +18,7 @@ export function OpensNext({ opens: { week, at, wait }, shown, stay }: { opens: N
     // A second later, so the server has it open too.
     if (wait + 1000 > LONGEST) return;
     const timer = setTimeout(() => {
-      if (!document.querySelector("[data-unsaved]")) return router.refresh();
+      if (!document.querySelector("[data-unsaved], [data-unsaved-sprint]")) return router.refresh();
       setOpen(true);
       // Saving loads the page again. It stays on this week then, and boxes that didn't save keep their words.
       window.history.replaceState(window.history.state, "", stay);
@@ -30,7 +30,7 @@ export function OpensNext({ opens: { week, at, wait }, shown, stay }: { opens: N
     <p role="status">
       {open ? (
         <>
-          Week {week} is open now.{from} Save them, then <Link href={`/me/team/plan?by=weeks&week=${week}`} className="text-link underline underline-offset-4">open Week {week}</Link>.
+          Week {week} is open now.{from} Save what you typed, then <Link href={`/me/team/plan?week=${week}`} className="text-link underline underline-offset-4">open Week {week}</Link>.
         </>
       ) : (
         <>

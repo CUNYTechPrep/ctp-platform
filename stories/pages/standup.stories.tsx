@@ -9,7 +9,7 @@ import { OwnPlanView } from "../../app/me/team/plan/plan-view";
 import { Toaster } from "../../components/ui/sonner";
 import type { DashboardPages } from "../../lib/dashboard/pages";
 import type { TeamStandup } from "../../lib/standup/service";
-import type { OwnPlan } from "../../lib/team-plan/service";
+import type { OwnSprint } from "../../lib/team-plan/sprints";
 
 const put = createFetchStub(() => jsonResponse({ ok: true }));
 const sent = (at = 0) => JSON.parse(String((put.spy.mock.calls as unknown as [string, RequestInit][])[at]![1].body));
@@ -34,13 +34,17 @@ const owls: TeamStandup = {
   ],
 };
 
-/** A team without the app on its repo still has its standup. */
-const withNotes = (standup: TeamStandup): OwnPlan => ({ id: standup.id, name: standup.name, cohort: standup.cohort, repo: true, plan: null, weeks: standup.weeks, week: standup.week, work: null, standup });
+/** A partner's team has nothing from GitHub, and still has its standup. */
+const withNotes = (standup: TeamStandup): OwnSprint => ({
+  id: standup.id, name: standup.name, cohort: standup.cohort, sprints: [1, 2, 3, 4, 5], sprint: 2, weeks: [5, 6], stage: "progress", starts: new Date("2027-03-05T20:00:00.000Z"), ends: new Date("2027-03-12T20:00:00.000Z"), over: false, canStart: true,
+  tpm: standup.tpm, roles: [], people: [], plan: { text: { goal: "Search works.", away: "", waitsOn: "" }, at: AT, by: "Gus Hale" }, retro: null, tryNow: null, work: null, partner: true, ask: null, closed: null, open: { plan: true, retro: false }, before: [], standup,
+  notes: standup.weeks.filter((week) => week > 4).map((week) => ({ week, people: standup.people.map(({ name, note, own }) => ({ name, standup: { note, own } })) })),
+});
 
 const meta = {
   title: "Pages/Standup",
   component: OwnPlanView,
-  args: { frame: { pages, current: "/me/team" }, tab: "weeks", teams: [withNotes(owls)] },
+  args: { frame: { pages, current: "/me/team" }, teams: [withNotes(owls)] },
   parameters: { pathname: "/me/team/plan" },
   decorators: [
     (Story) => (
@@ -115,7 +119,7 @@ export const SavingAllOfThem: Story = {
     await userEvent.type(canvas.getByRole("textbox", { name: "Next about Ben Cole" }), "Search");
     await expect(canvas.getByRole("status")).toHaveTextContent("2 notes aren't saved yet.");
     const ask = spyOn(window, "confirm").mockReturnValue(false);
-    await userEvent.click(canvas.getByRole("link", { name: "Milestones" }));
+    await userEvent.click(canvas.getByRole("link", { name: "Sprint 3" }));
     await expect(ask).toHaveBeenCalledOnce();
     ask.mockRestore();
     put.spy.mockImplementationOnce(async () => jsonResponse({ ok: true })).mockImplementationOnce(async () => jsonResponse({ message: "They aren't on the team anymore. The page shows who is now." }, 409));
@@ -224,8 +228,8 @@ export const TheNextWeekOpens: Story = {
     const canvas = within(canvasElement);
     await expect(canvas.getByText(/^Week 7 opens Friday, March 12/)).toBeVisible();
     await userEvent.type(canvas.getByRole("textbox", { name: "Next about Ben Cole" }), "Search");
-    await expect(await canvas.findByRole("link", { name: "open Week 7" }, { timeout: 5000 })).toHaveAttribute("href", "/me/team/plan?by=weeks&week=7");
-    await expect(window.location.search).toBe("?by=weeks&week=6");
+    await expect(await canvas.findByRole("link", { name: "open Week 7" }, { timeout: 5000 })).toHaveAttribute("href", "/me/team/plan?week=7");
+    await expect(window.location.search).toBe("?week=6");
     await expect(canvas.getByRole("textbox", { name: "Next about Ben Cole" })).toHaveValue("Search");
   },
 };
@@ -304,10 +308,10 @@ export const NobodyIsTpm: Story = {
 
 /** The sprint is closed. Everyone reads, the TPM too. */
 export const Closed: Story = {
-  args: { teams: [withNotes({ ...owls, locked: true, tpm: { name: "Maya Okafor", you: true } })] },
+  args: { teams: [{ ...withNotes({ ...owls, locked: true, tpm: { name: "Maya Okafor", you: true } }), open: { plan: false, retro: false } }] },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByText(/This sprint is closed, so its notes can't change/)).toBeVisible();
+    await expect(canvas.getByText(/This sprint is finished, so its notes can't change/)).toBeVisible();
     await expect(canvas.getByText("Waits for a list of buildings.")).toBeVisible();
     await expect(canvas.getByText("Not filled in")).toBeVisible();
     await expect(canvas.queryByRole("group", { name: /^Standup note about/ })).toBeNull();
@@ -316,6 +320,6 @@ export const Closed: Story = {
 };
 
 export const BeforeTheWeeksClass: Story = {
-  args: { teams: [{ ...withNotes(owls), standup: null }] },
-  play: async ({ canvasElement }) => expect(within(canvasElement).getByText("You can write it down from an hour before class.")).toBeVisible(),
+  args: { teams: [{ ...withNotes(owls), notes: [], standup: null }] },
+  play: async ({ canvasElement }) => expect(within(canvasElement).getByText(/You can write them from an hour before class, on Fri, Mar 5/)).toBeVisible(),
 };

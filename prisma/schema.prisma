@@ -734,6 +734,8 @@ model TeamSprint {
   waitsOn      String    @default("")
   plannedById  String?
   plannedAt    DateTime?
+  /// When the team pressed Start. Without it, the sprint starts at its first class.
+  startedAt    DateTime?
   wentWell     String    @default("")
   change       String    @default("")
   tryNext      String    @default("")
@@ -827,6 +829,8 @@ model GitHubIssue {
   reverts     Int?
   /// Whether a pull request says that it closes an issue. Null for an issue, and for one from before we looked.
   closes      Boolean?
+  /// The numbers of the issues in this repo that a pull request says it closes, so the plan can show it at its feature.
+  closing     Int[]
   /// By GitHub's clock, because events can come in another order.
   changedAt   DateTime
 

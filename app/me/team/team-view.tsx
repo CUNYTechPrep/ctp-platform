@@ -11,13 +11,6 @@ import { DashboardFrame, type DashboardFrameProps } from "../dashboard-frame";
 import { MilestoneCard } from "./milestone-card";
 import { PeopleCard } from "./people-card";
 
-/** The plan, the notes and the roles have pages of their own, for every team with a project that someone is on. */
-const PAGES = [
-  { href: "/me/team/plan", text: "Team plan" },
-  { href: "/me/team/plan?by=weeks", text: "Standup notes" },
-  { href: "/me/team/roles", text: "Team roles" },
-];
-
 /** The teams someone is on, for the people on them: what's planned, who does what, and what the team earned. */
 export function TeamView({ frame, teams }: { frame: DashboardFrameProps; teams: TeamProgress[] }) {
   const only = teams.length === 1 ? teams[0]! : null;
@@ -26,11 +19,11 @@ export function TeamView({ frame, teams }: { frame: DashboardFrameProps; teams: 
       {...frame}
       title={only ? only.name : "Your teams"}
       description={only ? [only.project, only.cohort].filter(Boolean).join(". ") : undefined}
-      actions={teams.some(({ noProject }) => !noProject) && PAGES.map(({ href, text }) => (
-        <Button key={href} asChild variant="outline">
-          <Link href={href}>{text}</Link>
+      actions={teams.some(({ noProject }) => !noProject) && (
+        <Button asChild variant="outline">
+          <Link href="/me/team/plan">Team plan</Link>
         </Button>
-      ))}
+      )}
       who={
         <>
           Your team sees your GitHub work and whether your homework is done, never the homework itself.{" "}

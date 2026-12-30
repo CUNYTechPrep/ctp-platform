@@ -34,14 +34,13 @@ What fellows read: [Your team](../content/docs/your-team.mdx). The record: [team
 | Who is done with a week, and nothing more | `lib/team-badges/homework.ts` |
 | What a team planned, and who does what | `lib/team-badges/milestones.ts` |
 | Giving badges, the board, who moved up | `lib/team-badges/service.ts`, `lib/team-badges/board.ts` |
-| Who has which role each sprint | `lib/team-badges/roles.ts`, `/me/team/roles` |
-| What helps with a role | `lib/team-badges/role-helpers.ts`, the same pages |
+| Who has which role each sprint | `lib/team-badges/roles.ts`, `/me/team/plan` |
+| What helps with a role | `lib/team-badges/role-helpers.ts`, `/me/team/roles/<role>` |
 | Who met it, and giving the badge | `lib/team-badges/role-badges.ts`, `role-decision.ts`, `/admin/badges?role=any` |
 | What a role badge takes | `lib/team-badges/role-checks.ts`, `/me/team/roles/tpm` ([github-app.md](github-app.md#role-badges)) |
 | Who does what, for a track's teachers and staff | `lib/team-badges/work.ts`, `/me/teams/work` |
-| The team's plan by milestone and by week | `lib/team-plan`, `/me/team/plan`, `/me/teams/work/<team>` |
-| The notes of the standup in class | `lib/standup/service.ts`, `/me/team/plan?by=weeks` |
-| Planning, looking back on and closing a sprint | `lib/team-plan/sprint.ts`, `lib/team-plan/sprints.ts`, `/me/team/plan?by=sprint` |
+| A team's sprint: planning, how it's going, finishing | `lib/team-plan/sprint.ts`, `lib/team-plan/sprints.ts`, `/me/team/plan`, `/me/teams/work/<team>` |
+| The notes of the standup in class | `lib/standup/service.ts`, on the same page |
 | Tables | `team_badges`, `team_roles`, `standup_notes`, `team_sprints` |
 
 - **A track without a set has no team badges and none of these pages.** Another track can have badges, pictures and sprints of its own: add its
@@ -53,17 +52,19 @@ What fellows read: [Your team](../content/docs/your-team.mdx). The record: [team
   from a private repo. The board has only the badge
 - **Teammates see done or not yet, for this week only.** `doneWeeks()` returns nothing else, so a page can't show more by mistake
 - **The board ranks teams, and shows three places.** Never people, and it doesn't say who's last
-- **Roles:** anyone on the team picks who has each role, on one page for the whole semester. One person for each role, and someone can have two. Once a sprint's last
-  class starts, an empty role can still be filled, and a pick can't be changed. Whoever was picked before that can earn its badge ([github-app.md](github-app.md#role-badges))
+- **Roles:** anyone on the team picks who has each role, in the plan of each sprint, also ahead. One person for each role, and someone can have two. Once a sprint's last
+  class starts, an empty role can still be filled, and a pick can't be changed. Once the sprint is finished, nothing changes. Whoever was picked before that can earn its badge ([github-app.md](github-app.md#role-badges))
 - **Standup notes** (`lib/standup/`): one for each person and class, in three short boxes. The TPM of the sprint writes them. Someone else on the team can once they say
   that the TPM isn't there, and the page has the name of who wrote. A fellow can write their own version, and then both stay. The team reads them, and so do the TAs,
   instructors and staff of the track (`/me/teams/work`). A fellow has theirs on the advancement page, and so has whoever decides about their level. No score is made from
   them, and a missing one is only "Not filled in". It doesn't use attendance, so nothing there says why someone was away
-- **Sprints** (`lib/team-plan/sprints.ts`): the TPM writes the plan and the retro and closes it, or someone on the team who says that the TPM isn't there. The plan is
-  open for the sprint that's on and the next one. The retro and closing open an hour before the sprint's last class, and stay open. The features stay on GitHub. Closing keeps how
-  many were done and the numbers of the ones that were left, never their titles, and locks what's written, with the standup notes of its weeks. The staff of the track can open it again
-  (`POST /api/admin/teams/reopen-sprint`). **Nothing else may go by whether a sprint is closed:** homework, levels, role badges and team badges go by the classes.
-  The readers are the same as for the standup notes. The record: [closing a sprint](adr/2026-12-29-teams-close-their-sprints.md)
+- **Sprints** (`lib/team-plan/sprints.ts`): the page has one sprint, in one of three stages (`stageOf()`): plan, in progress and finished. The TPM writes the plan and the retro, starts it and finishes it, or someone on the team who says that the TPM isn't there. The plan is
+  open until the sprint's last class, for later sprints too. Nobody started it? Its first class does. The retro and finishing open an hour before the sprint's last class, and stay open. The features stay on GitHub. Finishing keeps how
+  many were done and the numbers of the ones that were left, never their titles, and locks what's written, with its roles and the standup notes on its page (`sprintOfNotes`: Weeks 1 and 2 go with Sprint 1, and a class after the last sprint with that one). The staff of the track can open it again
+  (`POST /api/admin/teams/reopen-sprint`). **Nothing else may go by whether a sprint is started or finished:** homework, levels, role badges and team badges go by the classes.
+  The readers are the same as for the standup notes. The records: [closing a sprint](adr/2026-12-29-teams-close-their-sprints.md) and [three stages](adr/2026-12-29-a-sprint-has-three-stages.md)
+- **The burndown** (`burndownOf()`) is worked out each time from when features came in and were done. It names nobody and counts toward nothing
+- **A partner's team has no repo with the app,** so its page leaves out the milestones and the chart, and doesn't say that something is missing
 - **Moved up** needs all three: the level went up after the sprint's last class (`badges.levelAt`), its switch is on, and members can open the profile. Nobody who was dropped from the cohort is on it. The page never says that someone is missing
 
 ## The public page of a project

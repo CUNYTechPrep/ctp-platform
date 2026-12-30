@@ -149,7 +149,8 @@ export function TeamNotes({ team, week }: { team: TeamStandup; week: number }) {
         inTurn(save);
       }}
     >
-      {locked && <p>This sprint is closed, so its notes can&apos;t change. CTP staff can open it again.</p>}
+      {locked && <p>This sprint is finished, so its notes can&apos;t change. CTP staff can open it again.</p>}
+      {locked && changed.length > 0 && <p role="alert" className="font-medium">What you typed isn&apos;t saved, and it can&apos;t be anymore. Copy it from here if you need it.</p>}
       {others && !locked && (
         <div className="grid gap-2">
           <p>
@@ -165,10 +166,15 @@ export function TeamNotes({ team, week }: { team: TeamStandup; week: number }) {
       )}
       <ul className="divide-y divide-border">
         {people.map((person) => (
-          <Person key={person.member} person={person} locked={locked} writes={writes} draft={stillTyped(drafts[person.member], person)} saving={saving} opened={opened} onOpen={() => setOpened(true)} onChange={(draft) => put(person.member, draft)} />
+          <Person key={person.member} person={person} locked={locked} writes={writes} draft={stillTyped(drafts[person.member], person)} saving={saving || locked} opened={opened} onOpen={() => setOpened(true)} onChange={(draft) => put(person.member, draft)} />
         ))}
       </ul>
-      {(!locked || changed.length > 0) && (
+      {locked && changed.length > 0 && (
+        <Button type="button" size="sm" variant="outline" className="w-fit" onClick={() => setDrafts({})}>
+          Drop what I typed
+        </Button>
+      )}
+      {!locked && (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <Button type="submit" disabled={ready.length === 0 || saving}>
             {saving ? "Saving…" : writes && others ? "Save all notes" : "Save your note"}

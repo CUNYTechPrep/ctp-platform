@@ -12,7 +12,7 @@ export type Feature = { number: number; title: string; url: string; assigneeIds:
 export type Plan = { url: string; features: Feature[]; /** The milestone has issues from before the app that the platform can't see yet. */ unseen: boolean };
 /** `opened` is null for one from before the platform kept it. */
 export type PlannedFeature = Omit<Feature, "assigneeIds"> & { week: number | null; opened: Date | null; closed: Date | null };
-export type TeamPull = { number: number; title: string; url: string; draft: boolean; reviewed: boolean; approved: boolean; closed: Date | null; merged: boolean };
+export type TeamPull = { number: number; title: string; url: string; draft: boolean; reviewed: boolean; approved: boolean; closed: Date | null; merged: boolean; /** The issues it says it closes. */ closing: number[] };
 export type RepoWork = { url: string; plans: Map<number, Plan>; /** Everything planned, also without a week. */ features: PlannedFeature[]; /** The team's pull requests: with one of its labels in a repo that teams share, or else all of them. */ pulls: TeamPull[]; issues: { title: string; assigneeIds: string[]; week: number | null; closedAt: Date | null }[]; reviews: { reviewerId: string; pull: number; submittedAt: Date }[] };
 
 /** What the platform knows of the repo of each team. A team isn't in it when its repo doesn't have the app. `since` leaves out an earlier semester. */
@@ -30,9 +30,9 @@ export async function loadRepoWork(db: Db, teams: readonly RepoTeam[], since: Da
       const planned = issues.filter(({ labels }) => labels.includes(FEATURE) && isOwn(labels));
       const url = `https://github.com/${name}`;
       const features = planned.map(({ number, title, week, openedAt, closedAt }) => ({ number, title, url: `${url}/issues/${number}`, done: closedAt !== null, week, opened: openedAt, closed: closedAt }));
-      const pulls = repo.issues.filter(({ pull, labels, closedAt }) => pull && isOwn(labels) && (closedAt === null || closedAt >= since)).map(({ number, title, draft, closedAt, mergeSha }) => {
+      const pulls = repo.issues.filter(({ pull, labels, closedAt }) => pull && isOwn(labels) && (closedAt === null || closedAt >= since)).map(({ number, title, draft, closedAt, mergeSha, closing }) => {
         const reviews = repo.reviews.filter((review) => review.pull === number);
-        return { number, title, url: `${url}/pull/${number}`, draft, reviewed: reviews.length > 0, approved: reviews.some(({ approved }) => approved), closed: closedAt, merged: mergeSha !== null };
+        return { number, title, url: `${url}/pull/${number}`, draft, reviewed: reviews.length > 0, approved: reviews.some(({ approved }) => approved), closed: closedAt, merged: mergeSha !== null, closing };
       });
       const plans = new Map<number, Plan>();
       for (const { number, week, issues: count } of [...repo.milestones].sort((a, b) => a.number - b.number)) {

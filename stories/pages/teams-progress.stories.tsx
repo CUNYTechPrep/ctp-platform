@@ -48,8 +48,7 @@ export const Milestone: Story = {
     await expect(week.getByRole("link", { name: "Open Week 6 on GitHub" })).toHaveAttribute("href", url("milestone/6"));
     const work = within(canvas.getByRole("list", { name: "Who's on Night Owls" })).getAllByRole("listitem");
     await expect(work.map(({ textContent }) => textContent)).toContain("MOMaya Okafor (you)Week 6 homework doneNothing open for Week 6Closed 1 for Week 6: Sign-in errorsThis sprint: 1 issue closed, 4 pull requests reviewed");
-    await expect(canvas.getByRole("link", { name: "Standup notes" })).toHaveAttribute("href", "/me/team/plan?by=weeks");
-    await expect(canvas.getByRole("link", { name: "Team roles" })).toHaveAttribute("href", "/me/team/roles");
+    await expect(canvas.getByRole("link", { name: "Team plan" })).toHaveAttribute("href", "/me/team/plan");
   },
 };
 

@@ -39,7 +39,8 @@ export function PickRole({ teamId, sprint, role, holder, people }: { teamId: str
         const body = (await response.json().catch(() => null)) as { message?: string } | null;
         toast.error("Nothing was changed", { description: body?.message ?? "Try again in a moment." });
       }
-      router.refresh();
+      // Signed out, a new page would take away what's typed in the plan around this.
+      if (response.status !== 401 && response.status < 500) router.refresh();
     } catch {
       toast.error("We couldn't tell if that was saved", { description: "Check your connection, then reload the page." });
     } finally {

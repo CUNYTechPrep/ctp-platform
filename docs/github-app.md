@@ -18,7 +18,7 @@ one permission to write, and never share a secret between them.
 | --- | --- |
 | `github_repos` | GitHub's number for the repo, its name, whether it's private, and the installation |
 | `github_milestones` | The week in the title, and how many issues GitHub says it has |
-| `github_issues` | Issues and pull requests: title, labels, milestone, who's assigned, when it was closed. For a pull request also who opened it and when, whether it's a draft, which one it reverts, and whether it says that it closes an issue |
+| `github_issues` | Issues and pull requests: title, labels, milestone, who's assigned, when it was closed. For a pull request also who opened it and when, whether it's a draft, which one it reverts, and which issues of the same repo it says it closes |
 | `github_reviews` | Who reviewed which pull request, when, and whether they approved it |
 | `github_comments` | Who commented on another person's pull request, and when. Never what they said, and nothing for issues or bots |
 | `github_builds` | Finished runs of workflows on the main branch: the workflow's name, passed or not, and when |
@@ -50,7 +50,7 @@ closes an issue (`lib/github/pull-checks.ts`). For someone else's it says whethe
 - **Their review** comes from `github_reviews`. One that was dismissed, or is from before the app came, isn't there. So for someone else's the line says that we don't have
   a review of theirs, and never that they didn't review it
 - **"We can't check this pull request"** is for a repo without the app, and for one from before the app came. It doesn't mean that something is wrong
-- **Closes an issue** is read from words like "Closes #12" in the text of the pull request. We keep yes or no, and not the text. One that's only linked by hand on
+- **Closes an issue** is read from words like "Closes #12" in the text of the pull request. We keep yes or no and the numbers of its own repo's issues, so the team's plan can show it at its feature, and not the text. One that's only linked by hand on
   GitHub isn't in the text, so the line says that the text doesn't name one
 
 ## Role badges

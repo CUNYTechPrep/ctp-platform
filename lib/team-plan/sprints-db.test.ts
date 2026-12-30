@@ -7,11 +7,11 @@ import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
 import type { Tx } from "../auth/store";
 import { createNodeClient } from "../db-node";
 import { twoSemesters, withTracks } from "../dev-data/test-cohort";
-import { loadTeamRoles } from "../team-badges/roles";
+import { loadTeamRoles, pickRole } from "../team-badges/roles";
 import { NO_STANDUP } from "../standup/notes";
 import { loadStandups, loadTeamStandups, saveStandup } from "../standup/service";
-import type { SprintPart } from "./sprint";
-import { closeSprint, loadOwnSprints, loadSprintToRead, reopenSprint, saveSprintText } from "./sprints";
+import { featuresOf, type SprintPart } from "./sprint";
+import { closeSprint, loadOwnSprints, loadSprintToRead, reopenSprint, saveSprintText, startSprint } from "./sprints";
 
 const url = process.env.DATABASE_URL;
 if (!url) throw new Error("DATABASE_URL is required for this test (see .env)");
@@ -50,7 +50,7 @@ afterAll(async () => {
   await db.$disconnect();
 });
 
-const page = async (who: string, now = PLANNING, sprint: number | null = null) => (await loadOwnSprints(db, ids[who]!, sprint, now))[0];
+const page = async (who: string, now = PLANNING, sprint: number | null = null) => (await loadOwnSprints(db, ids[who]!, { sprint, week: null }, now))[0];
 const save = (who: string, part: SprintPart, first: string, { sprint = 1, seen = null as string | null, standIn = false, now = PLANNING } = {}) =>
   saveSprintText(db, { actorId: ids[who]!, teamId, sprint, seen, standIn, ...(part === "plan" ? { part, text: { goal: first, away: "", waitsOn: "" } } : { part, text: { wentWell: first, change: "", tryNext: first } }) }, now);
 const close = (who: string, { sprint = 1, standIn = false, now = LAST_CLASS } = {}) => closeSprint(db, { actorId: ids[who]!, teamId, sprint, standIn }, now);
@@ -63,7 +63,7 @@ async function withRepo() {
 
 it("lets the TPM write, and someone else once they say the TPM isn't there", async () => {
   expect(await save("Ana", "plan", "Search works")).toEqual({ ok: true });
-  expect(await page("Bo")).toMatchObject({ sprint: 1, weeks: [3, 4], is: "now", tpm: { name: "Ana", you: false }, plan: { text: { goal: "Search works" }, by: "Ana" }, open: { plan: true, retro: false } });
+  expect(await page("Bo")).toMatchObject({ sprint: 1, weeks: [3, 4], stage: "plan", canStart: true, tpm: { name: "Ana", you: false }, plan: { text: { goal: "Search works" }, by: "Ana" }, open: { plan: true, retro: false } });
   const seen = PLANNING.toISOString();
   expect(await save("Bo", "plan", "Mine", { seen })).toMatchObject({ ok: false, status: 409, message: expect.stringContaining("TPM") });
   expect(await save("Bo", "plan", "Search and map", { seen, standIn: true, now: at(9) })).toEqual({ ok: true });
@@ -94,26 +94,55 @@ it("waits for the lock of an account without holding the team's", async () => {
 });
 
 it("opens each part at its time", async () => {
-  expect(await save("Ana", "plan", "Too early", { sprint: 3 })).toMatchObject({ ok: false, status: 409 });
+  // Every sprint can be planned ahead.
+  expect(await save("Bo", "plan", "Later", { sprint: 5 })).toEqual({ ok: true });
   expect(await save("Ana", "plan", "No such", { sprint: 9 })).toMatchObject({ ok: false, status: 404 });
   expect(await save("Ana", "retro", "Early", { now: at(19, 18) })).toMatchObject({ ok: false, status: 409 });
   expect(await close("Ana", { now: at(19, 18) })).toMatchObject({ ok: false, status: 409 });
   expect(await save("Ana", "retro", "Small pull requests", { now: at(19, 19) })).toEqual({ ok: true });
   // The plan stays as it was once the sprint is over, and nobody has to close it for that.
   expect(await save("Ana", "plan", "After", { now: LAST_CLASS })).toMatchObject({ ok: false, status: 409 });
-  expect(await page("Ana", at(22))).toMatchObject({ sprint: 2, is: "now", tryNow: "Small pull requests", sprints: [{ sprint: 3 }, { sprint: 2 }, { sprint: 1, closed: false }] });
+  expect(await page("Ana", at(22))).toMatchObject({ sprint: 2, stage: "plan", tryNow: "Small pull requests", sprints: [1, 2, 3, 4, 5] });
   // On the day of the last class it's still about that sprint, and the retro can come later too.
-  expect(await page("Ana", at(19, 23))).toMatchObject({ sprint: 1, is: "over", open: { plan: false, retro: true } });
+  expect(await page("Ana", at(19, 23))).toMatchObject({ sprint: 1, stage: "progress", over: true, open: { plan: false, retro: true } });
   expect(await save("Bo", "retro", "Later", { seen: at(19, 19).toISOString(), standIn: true, now: at(25) })).toEqual({ ok: true });
+});
+
+it("starts when the team says so, and not before its turn", async () => {
+  const start = (who: string, sprint = 1, now = PLANNING) => startSprint(db, { actorId: ids[who]!, teamId, sprint, standIn: false }, now);
+  expect(await start("Bo")).toMatchObject({ ok: false, status: 409, message: expect.stringContaining("TPM") });
+  expect(await start("Out")).toMatchObject({ ok: false, status: 404 });
+  expect(await start("Bo", 2)).toMatchObject({ ok: false, status: 409, message: expect.stringContaining("before it") });
+  expect(await Promise.all([start("Ana"), start("Ana", 1, at(9))])).toEqual([{ ok: true }, { ok: true }]);
+  expect(await page("Bo")).toMatchObject({ stage: "progress", open: { plan: true } });
+  // Nobody pressed it for the next one, and its first class starts it.
+  expect([(await page("Bo", at(25), 2))!.stage, (await page("Bo", at(26), 2))!.stage]).toEqual(["plan", "progress"]);
+});
+
+it("keeps the roles of a finished sprint, and shows nobody else what they'd need to pick", async () => {
+  const [ana, bo] = await Promise.all(["Ana", "Bo"].map(async (name) => (await db.teamMember.findFirstOrThrow({ where: { teamId, userId: ids[name]! } })).id));
+  const pick = (role: string, now: Date) => pickRole(db, { actorId: ids.Bo!, teamId, sprint: 1, role, member: bo!, seen: null }, now);
+  expect(await pick("DEVOPS", at(19, 19))).toEqual({ ok: true });
+  await close("Ana", { now: at(19, 19) });
+  expect(await pick("SECURITY", at(19, 19))).toMatchObject({ ok: false, status: 409, message: expect.stringContaining("finished") });
+  const read = JSON.stringify(await loadSprintToRead(db, PLACE, STAFF, teamId, { sprint: 1, week: null }, at(20)));
+  for (const id of [ana!, bo!]) expect(read).not.toContain(id);
+});
+
+it("opens the sprint of a week, with the notes of that week", async () => {
+  expect(await loadOwnSprints(db, ids.Ana!, { sprint: null, week: 3 }, at(26))).toMatchObject([{ sprint: 1, standup: { week: 3 }, notes: [{ week: 4 }, { week: 3 }, { week: 2 }] }]);
+  // A class before the first sprint is on its page, and one that's still ahead has no boxes.
+  expect(await loadOwnSprints(db, ids.Ana!, { sprint: null, week: 2 }, PLANNING)).toMatchObject([{ sprint: 1, standup: { week: 2 } }]);
+  expect(await loadOwnSprints(db, ids.Ana!, { sprint: null, week: 6 }, PLANNING)).toMatchObject([{ sprint: 2, standup: null, notes: [] }]);
 });
 
 it("shows what GitHub says, and keeps only counts and numbers when it's closed", async () => {
   await withRepo();
   const before = (await page("Ana"))!.work!;
-  expect(before.features).toMatchObject([{ number: 2, week: 3, done: true, nobody: false }, { number: 3, week: 4, done: false, nobody: true }]);
-  expect([before.carried.map(({ number }) => number), before.noWeek.map(({ number }) => number)]).toEqual([[1], [4]]);
+  expect(featuresOf(before)).toMatchObject([{ number: 2, week: 3, done: true, nobody: false }, { number: 3, week: 4, done: false, nobody: true }]);
+  expect(before.also.map(({ number, is }) => [number, is])).toEqual([[1, "before"], [4, "no week"]]);
   expect(JSON.stringify(before)).not.toContain("assignee");
-  expect((await page("Ana", LAST_CLASS))!.before).toEqual(["1 feature isn't done. Move it to a later week on GitHub, or close it there.", "The retro is empty, and you can't write it once the sprint is closed.", ...[3, 4].map((week) => `Someone has no standup note for Week ${week}, and nobody can write one once the sprint is closed.`), "Nobody is TPM of Sprint 2 yet.", "Sprint 2 has no goal yet."]);
+  expect((await page("Ana", LAST_CLASS))!.before).toEqual(["1 feature isn't done. Move it to a later week on GitHub, or close it there.", "The retro is empty, and you can't write it once the sprint is finished.", ...[3, 4].map((week) => `Someone has no standup note for Week ${week}, and nobody can write one once the sprint is finished.`), "Nobody is TPM of Sprint 2 yet.", "Sprint 2 has no goal yet."]);
   expect(await close("Bo")).toMatchObject({ ok: false, status: 409 });
   expect(await close("Ana")).toEqual({ ok: true });
   // What's done later doesn't change it.
@@ -126,9 +155,9 @@ it("stops changes once it's closed, and only the staff of the track open it agai
   await save("Ana", "retro", "Pairing", { now: LAST_CLASS });
   expect((await Promise.all([close("Ana"), close("Ana")])).filter(({ ok }) => ok)).toHaveLength(1);
   const seen = LAST_CLASS.toISOString();
-  expect(await save("Ana", "retro", "Changed", { seen, now: at(20) })).toMatchObject({ ok: false, status: 409, message: expect.stringContaining("closed") });
+  expect(await save("Ana", "retro", "Changed", { seen, now: at(20) })).toMatchObject({ ok: false, status: 409, message: expect.stringContaining("finished") });
   for (const who of [OTHER_STAFF, { ...STAFF, roles: ["FELLOW" as const], staffRoles: [] }]) expect(await reopenSprint(db, { actorId: ids.Staff!, who, teamId, sprint: 1 })).toMatchObject({ ok: false, status: 403 });
-  expect(await loadSprintToRead(db, PLACE, STAFF, teamId, 1, at(20))).toMatchObject({ reopens: true, retro: { text: { wentWell: "Pairing" } }, closed: { features: null } });
+  expect(await loadSprintToRead(db, PLACE, STAFF, teamId, { sprint: 1, week: null }, at(20))).toMatchObject({ reopens: true, retro: { text: { wentWell: "Pairing" } }, closed: { features: null } });
   expect(await reopenSprint(db, { actorId: ids.Staff!, who: STAFF, teamId, sprint: 1 })).toEqual({ ok: true });
   expect(await reopenSprint(db, { actorId: ids.Staff!, who: STAFF, teamId, sprint: 1 })).toMatchObject({ ok: false, status: 409 });
   expect(await save("Ana", "retro", "Changed", { seen, now: at(20) })).toEqual({ ok: true });
@@ -151,11 +180,16 @@ it("locks the standup notes of a closed sprint, and only those", async () => {
   expect(await canWrite()).toContain(5);
   for (const week of [3, 4]) expect(await canWrite()).not.toContain(week);
   expect((await standup(4)).locked).toBe(true);
+  // The class before Sprint 1 is on its page, so it's locked with it.
+  expect((await standup(2)).locked).toBe(true);
+  expect(await canWrite()).not.toContain(2);
   const [seen, late] = [LAST_CLASS.toISOString(), at(26)];
-  const refused = { ok: false, status: 409, message: "This sprint is closed. CTP staff can open it again." };
+  const refused = { ok: false, status: 409, message: "This sprint is finished and locked. CTP staff can open it again." };
   // The TPM, someone standing in and a fellow's own version. Taking one away and filling in an earlier week are changes too.
-  for (const change of [note("Ana", "Bo", "Changed", { seen, now: late }), note("Bo", "Ana", "Changed", { seen, now: late, standIn: true }), note("Bo", "Bo", "Mine", { now: late }), note("Ana", "Bo", "", { seen, now: late }), note("Ana", "Bo", "Late", { week: 3, now: late })]) expect(await change).toEqual(refused);
+  for (const change of [note("Ana", "Bo", "Changed", { seen, now: late }), note("Bo", "Ana", "Changed", { seen, now: late, standIn: true }), note("Bo", "Bo", "Mine", { now: late }), note("Ana", "Bo", "", { seen, now: late }), note("Ana", "Bo", "Late", { week: 3, now: late }), note("Ana", "Bo", "Late", { week: 2, now: late })]) expect(await change).toEqual(refused);
   expect((await standup(4)).people.map(({ name, note: saved, own }) => [name, saved?.did, own?.did])).toEqual([["Ana", undefined, "Search"], ["Bo", "Search", undefined]]);
+  // The page of the finished sprint still has them, so what someone typed can stay in its boxes.
+  expect(await loadOwnSprints(db, ids.Bo!, { sprint: 1, week: null }, late)).toMatchObject([{ stage: "finished", standup: { week: 4, locked: true } }]);
   // The next sprint goes on.
   expect((await standup(5)).locked).toBe(false);
   expect(await note("Bo", "Bo", "The map", { week: 5, now: late })).toEqual({ ok: true });
@@ -167,8 +201,8 @@ it("isn't for anyone who isn't on the team, or who left", async () => {
   expect(await page("Out")).toBeUndefined();
   expect(await save("Out", "plan", "Hi", { standIn: true })).toMatchObject({ ok: false, status: 404 });
   expect(await close("Out", { standIn: true })).toMatchObject({ ok: false, status: 404 });
-  expect(await loadSprintToRead(db, [], STAFF, teamId, 1, PLANNING)).toBeNull();
-  expect(await loadSprintToRead(db, [{ semesterId: SEMESTER, track: "DATA_SCIENCE" }], STAFF, teamId, 1, PLANNING)).toBeNull();
+  expect(await loadSprintToRead(db, [], STAFF, teamId, { sprint: 1, week: null }, PLANNING)).toBeNull();
+  expect(await loadSprintToRead(db, [{ semesterId: SEMESTER, track: "DATA_SCIENCE" }], STAFF, teamId, { sprint: 1, week: null }, PLANNING)).toBeNull();
   // Without its TPM, the others go on.
   await db.teamMember.updateMany({ where: { teamId, userId: ids.Ana! }, data: { leftAt: at(8) } });
   expect(await save("Ana", "plan", "Gone")).toMatchObject({ ok: false, status: 404 });
@@ -179,7 +213,7 @@ it("isn't for anyone who isn't on the team, or who left", async () => {
 it("isn't there for a team without a project", async () => {
   await db.team.update({ where: { id: teamId }, data: { noProject: true, project: "", projectUrl: null, repoUrl: null } });
   expect(await page("Ana")).toBeUndefined();
-  expect(await loadSprintToRead(db, PLACE, STAFF, teamId, 1, PLANNING)).toBeNull();
+  expect(await loadSprintToRead(db, PLACE, STAFF, teamId, { sprint: 1, week: null }, PLANNING)).toBeNull();
   expect(await closeSprint(db, { actorId: ids.Ana!, teamId, sprint: 1, standIn: false }, at(20))).toMatchObject({ ok: false, status: 404 });
 });
 
