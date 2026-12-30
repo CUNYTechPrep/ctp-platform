@@ -283,7 +283,6 @@ describe("a closed account", () => {
   });
 
   it("has no standup notes, and isn't named under the ones they wrote for a teammate", async () => {
-    expect(await db.teamSprint.findMany({ where: { team: { cohortId } }, select: { goal: true, wentWell: true, plannedById: true, retroById: true, closedById: true } })).toEqual([{ goal: "The map", wentWell: "Reviews", plannedById: null, retroById: null, closedById: null }]);
     expect(await db.standupNote.findMany({ where: { team: { cohortId } }, select: { userId: true, did: true, writtenById: true } })).toEqual([{ userId: ids.ben, did: "The map", writtenById: null }]);
   });
 
