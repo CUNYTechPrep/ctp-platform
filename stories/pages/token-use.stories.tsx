@@ -179,6 +179,16 @@ export const FellowWithTwoKeys: Story = {
   },
 };
 
+/** One of the keys that share the limits has no numbers, so the list wouldn't be whole. */
+export const FellowWithoutAllNumbers: Story = {
+  tags: ["!design-system"],
+  render: () => <HelpUseSection now={now} use={{ own: true, limits: [], tokens: [], voice: [], models: null, code: [{ id: "1", name: "Laptop, Pictures", used: 8.4, limit: 10, can: ["code", "image"] }] }} />,
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByRole("figure")).toHaveTextContent(/\$8\.40 of \$10\.00/);
+    await expect(within(canvasElement).getByText("The other limits aren't available right now.")).toBeVisible();
+  },
+};
+
 /** Someone who can only look: each part of their own key, with its limit. A key the router said nothing about has no numbers. */
 export const FellowWithModelKeys: Story = {
   render: () => (

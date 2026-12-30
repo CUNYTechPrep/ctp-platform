@@ -4,6 +4,7 @@ import { expect, userEvent, waitFor, within } from "storybook/test";
 import { TeamView } from "@/app/me/teams/work/[team]/team-view";
 import { WorkView } from "@/app/me/teams/work/work-view";
 import { Toaster } from "@/components/ui/sonner";
+import { tellSignedOut } from "@/lib/auth/signed-out";
 import { draftKey } from "@/lib/team-notes/drafts";
 import type { TeamWork } from "@/lib/team-badges/work";
 import type { TeamNote } from "@/lib/team-notes/notes";
@@ -86,6 +87,18 @@ export const TypedBefore: Story = {
   },
 };
 
+/** They signed out in another tab. What they typed here goes, also when this browser didn't keep it. */
+export const SignedOutElsewhere: Story = {
+  play: async ({ canvasElement }) => {
+    const form = within(within(canvasElement).getByRole("form", { name: "Your note about Slow Trains" }));
+    await userEvent.type(form.getByLabelText("Why"), "Half a sentence");
+    localStorage.clear();
+    tellSignedOut();
+    await waitFor(() => expect(within(canvasElement).queryByDisplayValue("Half a sentence")).toBeNull());
+    await expect(localStorage.length).toBe(0);
+  },
+};
+
 /** A save that doesn't work keeps the words. */
 export const NotSaved: Story = {
   play: async ({ canvasElement }) => {
@@ -121,7 +134,7 @@ export const FollowUp: Story = {
     const part = within(within(canvasElement).getByRole("region", { name: "To follow up with Night Owls" }));
     await userEvent.click(part.getByRole("button", { name: /Done/ }));
     await waitFor(() => expect(within(document.body).getByRole("button", { name: "Undo" })).toBeVisible());
-    await expect(JSON.parse(String(put.spy.mock.calls[0]![1]!.body))).toEqual({ id: "w4", done: true });
+    await expect(JSON.parse(String(put.spy.mock.calls[0]![1]!.body))).toEqual({ id: "w4", done: true, seen: expect.any(String) });
   },
 };
 

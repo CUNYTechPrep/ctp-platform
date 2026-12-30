@@ -7,7 +7,7 @@ import { z } from "zod";
 import type { Db, Tx } from "../auth/store";
 import { SEMESTER_NAME, semesterName } from "../semesters";
 import { ownersToTell, withoutBrought } from "./backend-keys";
-import { limitsOf, type CodeUse, type ModelKey } from "./code-use";
+import { everyPart, limitsOf, type CodeUse, type ModelKey } from "./code-use";
 import { answersTo, createRouterKey, notNow, ofOwner, SHARING_UNKNOWN, sharesWithFor, type KeyOwner, type OwnKeyRules, type Router } from "./create-router-key";
 import { lastDay, nextMiddleOfMay, stopped, works } from "./key-dates";
 import type { Backends, ToldOwner } from "./backends";
@@ -303,8 +303,8 @@ const workingOf = (rows: { routerId: string; name: string | null; kind: KeyKind 
 function limitsFor(keys: ModelKey[]): OwnKeys["limits"] {
   const ids = [...new Set(keys.map(limitsOf))];
   return ids.map((id) => keys.filter((key) => limitsOf(key) === id)).flatMap((group) => {
-    const parts = new Map(group.flatMap(({ parts }) => parts ?? []).map((part) => [part.name, part]));
-    return parts.size > 0 ? [{ names: group.map(({ name }) => name), parts: [...parts.values()] }] : [];
+    const parts = everyPart(group);
+    return parts.length > 0 ? [{ names: group.map(({ name }) => name), parts }] : [];
   });
 }
 

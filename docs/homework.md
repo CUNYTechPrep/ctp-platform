@@ -725,7 +725,7 @@ Once a fellow turns in a question set that isn't a quiz, the interviewer asks tw
 
 ## Project pitches and votes
 
-One item (`kind: PITCH`) where each fellow pitches a project or votes for two, never both. The rules and the boxes are in `lib/pitches/rules.ts`, the fellow's side in
+One item (`kind: PITCH`) where fellows pitch a project, vote for two, or do both. The rules and the boxes are in `lib/pitches/rules.ts`, the fellow's side in
 `lib/pitches/service.ts`, the voting list and the dates in `lib/pitches/list.ts`, and what everyone picked in `lib/pitches/picks.ts`.
 
 ### The file
@@ -748,10 +748,8 @@ There's no code, no hints and no interviewer. A track has one `PITCH` item a sem
   (`dueOf`). Without a row, both are the start of the next class. The server checks them with every save, by the time when it's that save's turn, and nothing can be saved late.
   The homework list and the top of the page say both (`datesInWords()`).
   In **Weeks** and for the next level, a vote counts as missing from the second date on, and not from the class
-- **Turned in** with a pitch or a vote. The submission has no text, so **Who turned in what** treats it like any other item. Withdrawing a pitch takes that back
-- **A pitch or a vote, never both.** The server checks it with every save, one save of a fellow at a time. A new pitch deletes their vote in the same transaction, and has to name that vote (`replaces`), so a tab that doesn't know of it gets a 409.
-  A vote is refused while they have a pitch: they withdraw that first, which is only possible until pitches close. Whoever has both from before 2026-12-30 has their pitch everywhere, and the vote goes with their next save.
-  Why: [the record](adr/2026-12-30-pitch-or-vote.md)
+- **Turned in** with a pitch or a vote. The submission has no text, so **Who turned in what** treats it like any other item. Withdrawing a pitch without having voted takes that back
+- **A pitch is the first choice of whoever wrote it.** What's `first` in their vote comes after it, so it's their backup, and it moves up by itself when they withdraw (`ranked()`)
 - **The voting list** (`project_choices`) is the instructor's, one for each section, and empty until they fill it or copy another section's.
   A line with votes can be hidden or renamed, and not deleted
 - **Interview prep, no project** (`PREP`) is on every list, and it's the only choice in the code. It has no row: a vote says `firstPrep` or `secondPrep`, and the instructor's description is `prepAbout` on the section.

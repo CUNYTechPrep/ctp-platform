@@ -464,22 +464,24 @@ async function seedTeams(cohortId: string, /** Follows the second team. */ partn
   await seedGitHub();
   await seedOtherRepos();
   await seedPullsToReview();
-  await seedBrainstorm();
+  await seedBrainstorm(cohortId);
   await seedTeamNotes(cohortId);
   return teams.length;
 }
 
 /** The flag for Brainstorm, on, and what two teams used in it. */
-async function seedBrainstorm(): Promise<void> {
+async function seedBrainstorm(cohortId: string): Promise<void> {
+  // By name, because a database from before they had these ids has others.
+  const [owls, makers] = await Promise.all(["Night Owls", "Badge Makers"].map(async (name) => (await db.team.findFirstOrThrow({ where: { cohortId, name, semester: { term: "SPRING" } }, select: { id: true } })).id));
   // Only the first time, so what someone switched off stays off.
   if ((await db.featureFlag.count({ where: { key: "brainstorm" } })) === 0) {
     await db.featureFlag.create({ data: { key: "brainstorm", description: FLAGS.brainstorm, enabled: true, rolloutPercent: 100, roles: [], setWhileLocked: true } });
-    await db.team.updateMany({ where: { id: { in: ["seed-night-owls", "seed-badge-makers"] } }, data: { brainstorms: true } });
+    await db.team.updateMany({ where: { id: { in: [owls!, makers!] } }, data: { brainstorms: true } });
   }
-  if ((await db.brainstormAsk.count({ where: { teamId: { in: ["seed-night-owls", "seed-badge-makers"] } } })) > 0) return;
+  if ((await db.brainstormAsk.count({ where: { teamId: { in: [owls!, makers!] } } })) > 0) return;
   const hours = (ago: number) => new Date(Date.now() - ago * 60 * 60 * 1000);
   const ask = (teamId: string, ago: number, tokensIn: number, tokensOut: number) => ({ teamId, createdAt: hours(ago), tokensIn, tokensOut, tokensCached: 600, tokensStored: 0 });
-  await db.brainstormAsk.createMany({ data: [ask("seed-night-owls", 240, 1_900, 260), ask("seed-night-owls", 239, 2_300, 310), ask("seed-badge-makers", 190, 2_100, 240), ask("seed-night-owls", 50, 2_600, 330)] });
+  await db.brainstormAsk.createMany({ data: [ask(owls!, 240, 1_900, 260), ask(owls!, 239, 2_300, 310), ask(makers!, 190, 2_100, 240), ask(owls!, 50, 2_600, 330)] });
 }
 
 /** What a TA and an instructor wrote about some teams after the first class. The rest has no note yet, and once there are notes nothing is added. */
@@ -911,9 +913,9 @@ async function seedProjects(maya: string, madeUp: string[]): Promise<void> {
     const pitches: { id: string }[] = [];
     for (const [index, userId] of writers.entries()) pitches.push(await tx.projectPitch.create({ data: { itemId, userId, ...SEED_PITCHES[index]! }, select: { id: true } }));
     const choices = await tx.projectChoice.findMany({ where: { sectionId: friday.id }, orderBy: { position: "asc" }, select: { id: true } });
-    // Nobody does both, so whoever pitched has no vote.
     const vote = { teammates: "", second: {} };
     const votes = [
+      { ...vote, userId: others[0], firstChoiceId: choices[0]?.id, reason: "", work: ["FRONT_END" as const], credit: "NO" as const },
       { ...vote, userId: others[2], firstPitchId: pitches[0]?.id, second: { secondChoiceId: choices[1]?.id }, reason: "I see the same thing at my job every week.", work: ["BACK_END" as const], credit: "YES" as const },
       { ...vote, userId: others[3], firstChoiceId: choices[0]?.id, second: { secondPitchId: pitches[0]?.id }, reason: "I want to work on something people use already.", teammates: "Someone who has done a database before", work: ["FRONT_END" as const, "AI" as const], credit: "NOT_SURE" as const },
       // Class credit needs a project, so the page with everyone's picks points this one out.
