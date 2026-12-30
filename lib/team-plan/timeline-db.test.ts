@@ -128,5 +128,5 @@ it("shows whoever looks after the track all of its teams, and leaves out a link 
   expect(Object.keys(names(timeline))).toEqual(["yaks"]);
   expect(timeline.sprints[0]!.until).toEqual(at("03-03"));
   // And its own days, also in what waits for them.
-  expect(lines(timeline)).toEqual(["cats 2 (cats) waits for boats 1 (yaks). That's late: it was due Mar 3."]);
+  expect(lines(timeline)).toEqual(["cats 2 can't start until yaks finishes boats 1. That's late: it was due Mar 3."]);
 });
