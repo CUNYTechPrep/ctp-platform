@@ -162,7 +162,7 @@ Want feedback on how you're working with an agent? Paste a session into your wee
 
 ### Can't do one?
 
-For every piece of homework you've got two choices: turn it in, or [ask for it to be excused](/docs/being-excused) and say why. Only your TA and I can read your reason.
+For every piece of homework you've got two choices: turn it in, or [ask for it to be excused](/docs/being-excused) and say why. Only your TA and your track's instructors can read your reason.
 
 ## Fellow ladder
 
