@@ -22,7 +22,7 @@ export default async function FellowsPage({ searchParams }: { searchParams: Prom
     if (!asking) return null;
     const load = (filters: typeof asked) => listBadgeHolders(db, { filters, page, ...asking }).then((list) => ({ list, filters, teaches: asking.manager.teaches.length > 0 }));
     const ready = isPlain(search) ? await load({ ...asked, ready: true }) : null;
-    return ready && ready.list.total > 0 ? ready : load(asked);
+    return ready && ready.list.total > 0 ? { ...ready, byItself: true } : { ...(await load(asked)), byItself: false };
   });
   if (!found) forbidden();
   const pageCount = Math.max(1, Math.ceil(found.list.total / BADGES_PAGE_SIZE));
