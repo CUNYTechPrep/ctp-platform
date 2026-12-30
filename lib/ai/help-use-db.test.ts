@@ -87,6 +87,17 @@ describe("what a fellow used", () => {
     await db.routerKey.updateMany({ where: { routerId: { in: ["ana", "ana2", "models"].map((id) => `${RUN}-${id}`) } }, data: mine });
   });
 
+  it("lists every part of keys that share their limits, also when each works for something else", async () => {
+    const part = (name: "image" | "speak") => ({ name, used: 0.5, limit: 3, unit: "usd" as const, period: "month" as const });
+    const [first, second] = [{ ...spend("ana", 4), parts: [part("image")] }, { ...spend("ana2", 4), shares: `${RUN}-ana`, parts: [part("speak")] }];
+    const read = (keys: CodeUse & { state: "ok" }) => load({ id: ids.ana, roles: ["FELLOW"], ...EVERY_STAFF_ACCESS }, ids.ana, vi.fn(async () => keys));
+    expect((await read({ state: "ok", keys: [first, second], models: [] }))!.code).toMatchObject([{ name: "code-ana, code-ana2", used: 4, parts: [{ name: "image" }, { name: "speak" }] }]);
+    // Without the numbers of one of them, the list would look whole and not be.
+    expect((await read({ state: "ok", keys: [first, { ...second, parts: undefined }], models: [] }))!.code).toMatchObject([{ name: "code-ana, code-ana2", parts: undefined }]);
+    // A key that's stopped spends nothing more.
+    expect((await read({ state: "ok", keys: [first, { ...second, state: "off" }], models: [] }))!.code).toMatchObject([{ parts: [{ name: "image" }] }]);
+  });
+
   it("says so when the router has no answer, or doesn't know the key", async () => {
     const answers: CodeUse[] = [{ state: "off" }, { state: "unavailable" }, { state: "ok", keys: [spend("ben", 1)], models: [] }];
     for (const answer of answers) expect(await load({ id: ids.ana, roles: ["FELLOW"], ...EVERY_STAFF_ACCESS }, ids.ana, vi.fn(async () => answer))).toMatchObject({ code: "unavailable", models: "unavailable" });
