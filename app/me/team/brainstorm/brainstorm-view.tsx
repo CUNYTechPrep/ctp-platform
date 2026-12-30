@@ -8,7 +8,7 @@ import { Session } from "./session";
 
 const PATH = "/me/team/brainstorm";
 
-/** Work out a feature with the AI. Everyone has a chat of their own, and only their browser keeps it. */
+/** Work out a feature with the AI. Everyone has a chat of their own, and only their browser keeps it. Whoever looks after the AI account may be able to read it there, so the page never says that only they see it. */
 export function BrainstormView({ frame, teams, page, userId }: { frame: DashboardFrameProps; teams: { id: string; name: string }[]; page: Brainstorm; userId: string }) {
   return (
     <DashboardFrame
@@ -19,8 +19,8 @@ export function BrainstormView({ frame, teams, page, userId }: { frame: Dashboar
       back={{ href: "/me/team/plan", text: "Team plan" }}
       who={
         <>
-          Only you see your chat. It stays on this device, in this browser, until you start over or sign out. We don&apos;t save it.{" "}
-          {page.shares.length > 0 && `The AI also gets the titles of issues that ${new Intl.ListFormat("en").format(page.shares)} planned. `}
+          The platform doesn&apos;t show your chat to anyone else. It stays on this device, in this browser, until you start over, sign out or stay away for 30 days. We don&apos;t save it, but CTP may be able to read it in the account of its AI.{" "}
+          {page.shares.length > 0 && `You and the AI also get the titles of issues that ${new Intl.ListFormat("en").format(page.shares)} planned. `}
           <Link href="/docs/brainstorm#who-sees-it" className="text-link underline underline-offset-4">Who sees what</Link>
         </>
       }
