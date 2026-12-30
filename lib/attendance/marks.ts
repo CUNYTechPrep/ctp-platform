@@ -111,14 +111,14 @@ export function onePerWeek<T extends { week: number; sectionId: string; outcome:
 }
 
 /** What a fellow sees of one class. */
-export type OwnClass = { id: string; week: number; startsAt: Date; inPerson: boolean; /** Not marked until the class is confirmed. */ outcome: Outcome | null; /** They're excused, and the class isn't confirmed yet. */ excusedAhead: boolean; reason: string; ask: Mark["ask"]; /** Only once the class is confirmed. */ cameraShare: number | null };
+export type OwnClass = { id: string; week: number; startsAt: Date; inPerson: boolean; /** Not marked until the class is confirmed. */ outcome: Outcome | null; /** They're excused, and the class isn't confirmed yet. */ excusedAhead: boolean; reason: string; ask: Mark["ask"]; /** Without an outcome they weren't marked, and won't be by itself. */ confirmed: boolean; /** Only once the class is confirmed. */ cameraShare: number | null };
 
 const DAY = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", weekday: "long", month: "long", day: "numeric" });
 /** "Friday, February 5", always New York time. */
 export const classDay = (date: Date) => DAY.format(date);
 
 const OUTCOMES: Record<Outcome, string> = { here: "Here", late: "Late", excused: "Excused absence", unexcused: "Unexcused absence", "camera-excused": "Camera off, excused", "camera-unexcused": "Camera off, unexcused" };
-export const outcomeInWords = (own: Pick<OwnClass, "outcome" | "excusedAhead" | "startsAt">, now: Date) => (own.outcome ? OUTCOMES[own.outcome] : own.excusedAhead ? "Excused" : own.startsAt > now ? "Coming up" : "Not marked yet");
+export const outcomeInWords = (own: Pick<OwnClass, "outcome" | "excusedAhead" | "startsAt" | "confirmed">, now: Date) => (own.outcome ? OUTCOMES[own.outcome] : own.excusedAhead ? "Excused" : own.confirmed ? "No mark. Were you in this class? Tell your TA." : own.startsAt > now ? "Coming up" : "Not marked yet");
 
 /**
  * The classes a level that's given after `sprint` looks at: that sprint's. An absence can't be made up, so it holds up
@@ -143,11 +143,19 @@ export type InClass = { userId: string; name: string; mark: Mark; /** They aren'
 /** Who's here and hasn't taken part yet, whoever it's been longest for first. Never someone who's excused from speaking. */
 export const yetToTakePart = <T extends InClass>(people: readonly T[]): T[] => people.filter(({ mark, quiet }) => isInClass(mark) && !mark.tookPart && !quiet).sort((a, b) => (a.lastPart ?? 0) - (b.lastPart ?? 0) || a.name.localeCompare(b.name));
 
-/** First names for a screen that everyone sees. Two with the same one get the first letter of the rest too. */
+/** First names for a screen that everyone sees. Two with the same one get as much of the last word as it takes to tell them apart. */
 export function firstNames(people: readonly { userId: string; name: string }[]): { userId: string; name: string }[] {
   const parts = people.map(({ userId, name }) => ({ userId, words: name.trim().split(/\s+/) }));
-  const same = (word: string) => parts.filter(({ words }) => words[0]!.toLowerCase() === word.toLowerCase()).length > 1;
-  return parts.map(({ userId, words }) => ({ userId, name: same(words[0]!) && words.length > 1 ? `${words[0]} ${words.at(-1)![0]!.toUpperCase()}.` : words[0]! }));
+  const first = (words: string[]) => words[0]!.toLowerCase();
+  const last = (words: string[]) => (words.length > 1 ? [...words.at(-1)!] : []);
+  return parts.map(({ userId, words }) => {
+    const others = parts.filter((one) => one.userId !== userId && first(one.words) === first(words)).map((one) => last(one.words).join("").toLowerCase());
+    const mine = last(words);
+    if (others.length === 0 || mine.length === 0) return { userId, name: words[0]! };
+    const at = mine.findIndex((_, index) => !others.some((other) => other.startsWith(mine.slice(0, index + 1).join("").toLowerCase())));
+    const letters = at < 0 ? mine : mine.slice(0, at + 1);
+    return { userId, name: `${words[0]} ${letters[0]!.toUpperCase()}${letters.slice(1).join("")}${letters.length < mine.length ? "." : ""}` };
+  });
 }
 
 /** One of them, each as likely as the others. */
@@ -164,7 +172,7 @@ export const changeSchema = z.discriminatedUnion("do", [
   z.object({ do: z.literal("mark"), userId, state: z.enum(["HERE", "LATE", "ABSENT"]).nullable() }).strict(),
   z.object({ do: z.literal("excuse"), userId, excused: z.boolean().nullable(), reason: z.string().trim().max(MAX_REASON).optional() }).strict(),
   z.object({ do: z.literal("camera"), userId, off: z.boolean() }).strict(),
-  z.object({ do: z.literal("camera-excuse"), userId, excused: z.boolean() }).strict(),
+  z.object({ do: z.literal("camera-excuse"), userId, excused: z.boolean().nullable() }).strict(),
   z.object({ do: z.literal("took-part"), userId, tookPart: z.boolean() }).strict(),
   /** Until the end of this class, until a week, or until null, which is the rest of the semester. `off` takes it away. */
   z.object({ do: z.literal("exception"), userId, kind: z.enum(["CAMERA", "SPEAKING"]), off: z.boolean(), untilWeek: z.number().int().min(1).max(99).nullable() }).strict(),
@@ -180,7 +188,21 @@ export const changeSchema = z.discriminatedUnion("do", [
 ]);
 export type ClassChange = z.infer<typeof changeSchema>;
 
-export type ClassPerson = InClass & { /** Their camera can be off in this class. */ cameraFree: boolean; cameraUntil: number | null; quietUntil: number | null };
+export type ClassPerson = InClass & { /** Their camera can be off in this class. */ cameraFree: boolean; cameraFrom: number | null; cameraUntil: number | null; quietFrom: number | null; quietUntil: number | null };
+/** The weeks someone's camera can be off, or that they aren't called on. Without an end it's the rest of the semester. */
+export type Weeks = { fromWeek: number; untilWeek: number | null };
+
+/** What picking an end on the page of one class leaves. One that starts later stays, with the weeks between: a pick in an older class never ends it. */
+export function weeksAfter(there: Weeks | null, week: number, untilWeek: number | null): Weeks {
+  if (!there) return { fromWeek: week, untilWeek };
+  if (there.fromWeek > week) return { fromWeek: week, untilWeek: there.untilWeek === null || untilWeek === null ? null : Math.max(there.untilWeek, untilWeek) };
+  const goesOn = there.untilWeek === null || there.untilWeek >= week - 1;
+  return { fromWeek: goesOn ? there.fromWeek : week, untilWeek };
+}
+
+/** One that's set and starts after this class. The select says "No" for this one, so this is next to it. */
+export const laterInWords = (from: number | null, until: number | null, week: number): string | null =>
+  from === null || from <= week ? null : `Already set ${until === null ? `from Week ${from} on` : until === from ? `for Week ${from}` : `from Week ${from} until Week ${until}`}. Picking one here keeps that, and covers the weeks between.`;
 export type ClassSheet = {
   id: string;
   week: number;
@@ -233,6 +255,18 @@ export function withChange(sheet: ClassSheet, change: ClassChange): ClassSheet {
       return each(({ userId, mark }) => (userId === change.userId ? withoutMeeting(mark) : null));
     case "in-person":
       return { ...sheet, inPerson: change.inPerson };
+    case "exception":
+      return {
+        ...sheet,
+        people: sheet.people.map((person): ClassPerson => {
+          if (person.userId !== change.userId) return person;
+          const { mark, cameraFrom, cameraUntil, quietFrom, quietUntil } = person;
+          const [from, until] = change.kind === "SPEAKING" ? [quietFrom, quietUntil] : [cameraFrom, cameraUntil];
+          const { fromWeek, untilWeek } = change.off ? { fromWeek: null, untilWeek: null } : weeksAfter(from === null ? null : { fromWeek: from, untilWeek: until }, sheet.week, change.untilWeek);
+          if (change.kind === "SPEAKING") return { ...person, quiet: !change.off, quietFrom: fromWeek, quietUntil: untilWeek };
+          return { ...person, cameraFree: !change.off, cameraFrom: fromWeek, cameraUntil: untilWeek, mark: change.off ? mark : { ...mark, cameraShare: null, ...(mark.cameraOff && mark.cameraExcused === null && { cameraExcused: true }) } };
+        }),
+      };
     default:
       return sheet;
   }

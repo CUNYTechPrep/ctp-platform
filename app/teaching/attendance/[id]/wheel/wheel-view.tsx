@@ -45,9 +45,12 @@ function Wheel({ people, turned, moving }: { people: Name[]; turned: number; mov
 export function WheelView({ classId, week, people: first, pick = pickOne }: { classId: string; week: number; people: Name[]; /** Stories pass their own. */ pick?: (count: number) => number }) {
   const [all, setAll] = useState(first);
   /** Reads who's left. Offline or signed out, the wheel stays as it is. */
+  const reads = useRef(0);
   const load = useCallback(async () => {
+    const read = ++reads.current;
     const now = await readClass(classId);
-    if (now) setAll(firstNames(yetToTakePart(now.people)).sort((a, b) => a.name.localeCompare(b.name)));
+    // An older answer can come after a newer one.
+    if (now && read === reads.current) setAll(firstNames(yetToTakePart(now.people)).sort((a, b) => a.name.localeCompare(b.name)));
   }, [classId]);
   /** Who's out of it since this tab opened. */
   const [out, setOut] = useState<string[]>([]);
@@ -71,9 +74,11 @@ export function WheelView({ classId, week, people: first, pick = pickOne }: { cl
 
   function spin() {
     const people = left;
+    // Spinning again is for someone else, so whoever just came up stays on the wheel and isn't picked.
+    const others = people.filter(({ userId }) => userId !== picked?.userId);
     // Everyone took part in the other tab since the last time.
-    if (people.length === 0) return without(null);
-    const index = pick(people.length);
+    if (others.length === 0) return without(null);
+    const index = people.indexOf(others[pick(others.length)]!);
     const size = 360 / people.length;
     const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     // From where it is, a few times around, until the middle of their slice is at the pointer.
@@ -120,9 +125,11 @@ export function WheelView({ classId, week, people: first, pick = pickOne }: { cl
                 Took part
               </Button>
             )}
-            <Button type="button" size="lg" variant={picked ? "outline" : "default"} disabled={spinning || busy} onClick={spin}>
-              {picked ? "Spin again" : spinning ? "Spinning…" : "Spin"}
-            </Button>
+            {(!picked || left.some(({ userId }) => userId !== picked.userId)) && (
+              <Button type="button" size="lg" variant={picked ? "outline" : "default"} disabled={spinning || busy} onClick={spin}>
+                {picked ? "Spin again" : spinning ? "Spinning…" : "Spin"}
+              </Button>
+            )}
             {picked && (
               <Button type="button" size="lg" variant="outline" disabled={busy} onClick={() => without(picked)}>
                 Skip for now

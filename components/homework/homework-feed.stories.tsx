@@ -29,7 +29,8 @@ type Story = StoryObj<typeof meta>;
 export const Own: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByText(/Nobody but you and the TAs and instructors of your track/)).toBeVisible();
+    // The page says who sees it, under its title.
+    await expect(canvas.queryByText(/Nobody but/)).toBeNull();
     const [open, done] = canvas.getAllByRole("list").map((list) => within(list).getAllByRole("listitem"));
     await expect(open).toHaveLength(4);
     await expect(open![0]).toHaveTextContent("Was due Friday, February 5");

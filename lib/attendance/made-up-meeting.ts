@@ -3,7 +3,7 @@
 import type { LiveEvent, LiveSource } from "./live";
 import { isInClass, NO_MARK, withChange, type ClassChange, type ClassPerson, type ClassSheet } from "./marks";
 
-const person = (userId: string, name: string, more: Partial<ClassPerson> = {}): ClassPerson => ({ userId, name, mark: NO_MARK, quiet: false, lastPart: null, cameraFree: false, cameraUntil: null, quietUntil: null, ...more });
+const person = (userId: string, name: string, more: Partial<ClassPerson> = {}): ClassPerson => ({ userId, name, mark: NO_MARK, quiet: false, lastPart: null, cameraFree: false, cameraFrom: null, cameraUntil: null, quietFrom: null, quietUntil: null, ...more });
 
 export const madeUpSheet = (startsAt: string): ClassSheet => ({
   id: "made-up",
@@ -94,8 +94,5 @@ export function answered(sheet: ClassSheet, change: ClassChange, now = new Date(
     return { ...sheet, people, confirmed: { at: now.toISOString(), by: null } };
   }
   if (change.do === "open-again") return { ...sheet, confirmed: null };
-  if (change.do !== "exception") return withChange(sheet, change);
-  const { kind, off, untilWeek, userId } = change;
-  const until = off ? null : untilWeek;
-  return { ...sheet, people: sheet.people.map((one) => (one.userId !== userId ? one : kind === "SPEAKING" ? { ...one, quiet: !off, quietUntil: until } : { ...one, cameraFree: !off, cameraUntil: until, mark: { ...one.mark, cameraShare: off ? one.mark.cameraShare : null, cameraExcused: one.mark.cameraOff && !off ? (one.mark.cameraExcused ?? true) : one.mark.cameraExcused } })) };
+  return withChange(sheet, change);
 }

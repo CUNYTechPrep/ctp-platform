@@ -40,7 +40,7 @@ export function AdvancementView({ frame, badges, userId, now: at, own: { roles, 
       }
       who={
         <>
-          You, your instructors and the CTP staff of your track can see what&apos;s here. Other fellows can&apos;t, apart from the badges you turn on. Your teammates see your standup notes, and whether you&apos;re done with this week&apos;s homework.{" "}
+          Your instructors and CTP staff can see this page, and your TAs see parts of it. Other fellows can&apos;t, apart from the badges you turn on and what your team sees.{" "}
           <Link href="/docs/advancement#who-sees-what" className="text-link underline underline-offset-4">
             Who sees what
           </Link>
@@ -58,40 +58,40 @@ export function AdvancementView({ frame, badges, userId, now: at, own: { roles, 
         {badges.length > 0 && <OwnBadges badges={badges} />}
       </AdvancementCard>
       {roles.length > 0 && (
-        <AdvancementCard id="role-badges" title="Role badges" who="You, your instructors and the staff of your track">
+        <AdvancementCard id="role-badges" title="Role badges">
           <p>What each role asks for is counted from GitHub. Your instructors and the CTP staff give the badge.</p>
           <RoleResults results={roles} />
           <Link href="/me/team/roles" className="w-fit text-link underline underline-offset-4">Your team&apos;s roles in this sprint</Link>
         </AdvancementCard>
       )}
       {notes.length > 0 && (
-        <AdvancementCard id="notes" title="After each sprint" who="You, your instructors and staff">
+        <AdvancementCard id="notes" title="After each sprint">
           <NotesToRead notes={notes} />
         </AdvancementCard>
       )}
       {section && (
-        <AdvancementCard id="weeks" title="Week by week" who="You, your TAs and instructors, and staff">
+        <AdvancementCard id="weeks" title="Week by week" wide>
           <WeekTable weeks={weeks} own />
         </AdvancementCard>
       )}
       {classes.length > 0 && (
-        <AdvancementCard id="attendance" title="Class attendance" who="You, your own TA and your instructors. Staff see it without the reasons">
+        <AdvancementCard id="attendance" title="Class attendance" who="Staff see it without the reasons">
           <OwnClasses classes={classes} userId={userId} now={at} />
         </AdvancementCard>
       )}
       {(section || kudos.length > 0) && (
-        <AdvancementCard id="kudos" title="Kudos for helping" who="You, staff and whoever wrote it">
+        <AdvancementCard id="kudos" title="Kudos for helping" who="Whoever wrote it sees it too">
           <KudosList kudos={kudos} />
           <KudosGiven gave={gave} />
         </AdvancementCard>
       )}
       {standups.length > 0 && (
-        <AdvancementCard id="standups" title="Standup notes" who="You, your team, and the TAs, instructors and staff of your track">
+        <AdvancementCard id="standups" title="Standup notes" who="Your team sees these too">
           <StandupsBySprint sprints={standups} name={null} />
           {standups.some(({ notes: all }) => all.some(({ open }) => open)) && <p>Does something here not match? Write your own version of that week. Both stay, and yours is first.</p>}
         </AdvancementCard>
       )}
-      <AdvancementCard id="self-advocacy" title="Your self-advocacy" who="You and staff, once it's turned in">
+      <AdvancementCard id="self-advocacy" title="Your self-advocacy" who="Staff see it once it's turned in">
         <NewestClaims semesters={semesters} />
       </AdvancementCard>
     </DashboardFrame>
