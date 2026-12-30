@@ -33,10 +33,10 @@ This is for fellows, and for TAs and instructors who try the chats themselves.
   Whoever owns the account behind it may be able to read the prompts and the answers through their AI provider. When that isn't CTP, the
   platform says so next to the key ([ai.md](ai.md#the-model-backends),
   [your token use](../content/docs/token-use.mdx#when-someone-else-owns-the-backend))
-- **Brainstorm works the same way.** What a fellow says there about their team's project stays in their own browser, with their drafts and what they haven't sent. No teammate, TA, instructor or staff sees it, and we save none of it.
+- **Brainstorm works the same way.** What a fellow says there about their team's project stays in their own browser, with their drafts and what they haven't sent. The platform shows it to no teammate, TA, instructor or staff, and we save none of it.
   "Start over" and signing out delete it, and so do 30 days without a change. A message that sounds like trouble isn't kept there.
-  Each message travels to whoever runs the model, with the team's project, its North Star and the titles of issues, and never with a name. We keep how many tokens a team's answers used, and not who asked.
-  On a team of one, that's still one person's. The page shows where to get help when a message sounds like trouble, and then nothing goes to the AI ([brainstorm.md](brainstorm.md))
+  Each message travels to whoever runs the model, with the titles of the drafts on the page, the team's project, its North Star and the titles of issues, and never with a name. Whoever owns that account may be able to read it there, like above. We keep how many tokens a team's answers used, and not who asked.
+  On a team of one, that's still one person's. The page shows where to get help when a message sounds like trouble. With words we know, nothing goes to the AI. It also looks for trouble itself, and then we show none of its answer ([brainstorm.md](brainstorm.md))
 - **Voice isn't there yet.** What we'll keep is numbers: how long it was and what it cost, never the audio or the words
   ([ai.md](ai.md#what-it-used)). Before it goes live, this page says where the sound and the words travel
 
@@ -65,11 +65,13 @@ up to 30 days, and so are a [project pitch and a vote](../content/docs/project-p
 - **What TAs, instructors and staff write about a team** is only for the TAs, instructors and staff of that track: how worried they are, from 1 to 5, and why. They read it on their Team notes pages, and on the page
   where they decide about a fellow's level, next to what that fellow did. No fellow reads it on any page, in an email or in an export, and it isn't in an analytics view. Nothing sends it to an AI. Someone who is or was on a team never
   sees the notes about it, also when they teach. The audit log says that someone changed or deleted a note of theirs, and never what it said. We delete the notes 90 days after the cohort's last day: they go the next time anyone saves a note.
+  Once an account is removed, its name is gone from the notes it wrote. The words stay until we delete the notes, so one can still name a fellow whose account was removed.
   What someone types is kept in their own browser until they save it, for a week at most, and signing out clears it ([teams.md](teams.md#the-staffs-weekly-notes))
-- **What their team plans, for the teams that staff connected it with:** the names of its features, when they're due and whether they're done. Where a team has Brainstorm, the AI there gets those teams' issue titles too. Never who does one, and nothing of a private repo, unless those teams
+- **What their team plans, for the teams that staff connected it with:** the names of its features, when they're due and whether they're done. Where a team has Brainstorm, that team and the AI there get those teams' issue titles too. Never who does one, and nothing of a private repo, unless those teams
   share it. When another team's feature waits for something in a private repo, that team reads that something is in the way, and not what. The page that connects teams tells staff first ([teams.md](teams.md#connected-teams), [your team](../content/docs/your-team.mdx#the-timeline-of-connected-teams))
 - **What waits for a review in their team's repo, for those same teams:** the project's name, a link to the repo, and the titles of the open pull requests, with whether each is a draft and whether it has a review.
-  Never who opened or reviewed one. Of a private repo they get neither the link nor the titles, unless those teams share it. We keep nothing about an EPL partner's repo, so there are none for its teams. It all stops when staff stop the sharing
+  Never who opened or reviewed one. Of a private repo they never get the titles, unless those teams share it. They don't get the link either when the repo has the GitHub app.
+  Without the app we don't know that it's private, so the link shows, and GitHub opens it only for people who may see it. We keep nothing about an EPL partner's repo, so there are none for its teams. It all stops when staff stop the sharing
   ([teams.md](teams.md#connected-teams), [your team](../content/docs/your-team.mdx#teams-that-yours-is-connected-with))
 - **What they did on GitHub in a week** is next to their own entry, and only they see that list. It has the pull requests they opened, reviewed or commented on in their team's repo,
   and the ones they reviewed in the repo of a team that's connected with theirs, also a private one.

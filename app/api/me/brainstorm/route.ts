@@ -23,7 +23,7 @@ export async function POST(request: Request) {
     if (!(await isFlagEnabled(db, "brainstorm", { personId: id, roles }))) return errorResponse(404, "not_found", "Brainstorm is switched off.");
     const parsed = askSchema.safeParse(await readJson(request));
     if (!parsed.success) return errorResponse(422, "validation", parsed.error.issues[0]?.message ?? "Something in that isn't right.");
-    // Before anything goes to the AI. The page shows where to get help.
+    // Words we know don't go to the AI at all. It looks for the rest itself (lib/brainstorm/ask.ts). The page shows where to get help.
     if (soundsLikeTrouble(parsed.data.messages.at(-1)!.text)) return reply({ ai: "help", help: BRAINSTORM_HELP_NOTE });
     const answer = await askWithTeam(db, await getRouter(), { userId: id, ...parsed.data }, new Date());
     return answer ? reply(answer) : errorResponse(404, "not_found", "Brainstorm isn't on for your team, or you aren't on it now.");

@@ -13,7 +13,7 @@ Writing a good issue takes practice, and an AI can help a team work out a featur
 
 ## Decision
 
-- **A chat is one person's, and only their browser keeps it.** That's what was said, the drafts and what isn't sent, by account and team. We save none of it, and nobody else sees it.
+- **A chat is one person's, and only their browser keeps it.** That's what was said, the drafts and what isn't sent, by account and team. We save none of it, and the platform shows it to nobody else. It does go to whoever runs the model, and the owner of that account may be able to read it there.
 - **It ends.** "Start over" and signing out delete it, and after 30 days it's too old. Past 200,000 characters the oldest messages go first.
 - **Issues and the North Star are the memory.** The AI starts from their titles and that one sentence. Something worth keeping becomes an issue.
 - **The GitHub app stays read-only.** A draft opens GitHub's own form, filled in, and a person sends it.
