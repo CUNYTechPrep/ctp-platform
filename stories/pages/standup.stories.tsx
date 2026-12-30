@@ -180,6 +180,36 @@ export const UndoAfterTyping: Story = {
   },
 };
 
+/** Undo doesn't work, before the page knows that the note is gone. Its words are in the boxes then, with what went wrong. */
+export const UndoDoesNotWork: Story = {
+  args: TakesOneAway.args,
+  render: function Render(args) {
+    const [newer, setNewer] = useState(false);
+    const people = asTpm.people.map((person) => (person.member === "ben" ? { ...person, note: null } : person));
+    return (
+      <>
+        <button type="button" onClick={() => setNewer(true)}>
+          The page gets newer
+        </button>
+        <OwnPlanView {...args} teams={newer ? [withNotes({ ...asTpm, people })] : args.teams} />
+      </>
+    );
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.clear(canvas.getByRole("textbox", { name: "Did about Ben Cole" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Save all notes" }));
+    const undo = await within(document.body).findByRole("button", { name: "Undo" });
+    put.spy.mockImplementationOnce(async () => jsonResponse({ message: "Try again in a moment." }, 409));
+    await userEvent.click(undo);
+    await waitFor(() => expect(put.spy).toHaveBeenCalledTimes(2));
+    await userEvent.click(canvas.getByRole("button", { name: "The page gets newer" }));
+    await expect(await canvas.findByText("Not saved. Try again in a moment.")).toBeVisible();
+    await expect(canvas.getByRole("textbox", { name: "Did about Ben Cole" })).toHaveValue("Drew the tables.");
+    await expect(canvas.getByText("1 note isn't saved yet.")).toBeVisible();
+  },
+};
+
 /** The next week opens while someone types. The page stays on theirs, and says so. */
 export const TheNextWeekOpens: Story = {
   args: { teams: [withNotes({ ...asTpm, opens: { week: 7, at: "2027-03-12T19:00:00.000Z", wait: 1500 } })] },

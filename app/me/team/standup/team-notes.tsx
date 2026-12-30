@@ -56,6 +56,9 @@ function Person({ person, locked, writes, draft, saving, onChange, onOpen, opene
   );
 }
 
+/** A note that was taken away, and when it was written. */
+type Gone = { member: string; text: StandupText; at: string };
+
 /** Everyone on the team, with boxes for whoever writes the notes, and one button that saves all of them. */
 export function TeamNotes({ team, week }: { team: TeamStandup; week: number }) {
   const router = useRouter();
@@ -74,8 +77,13 @@ export function TeamNotes({ team, week }: { team: TeamStandup; week: number }) {
     return draft && !draft.saved && !sameText(draft.text, textOf(saved)) ? [{ member: person.member, draft, newer: draft.seen !== (saved?.at ?? null) }] : [];
   });
   const ready = changed.filter(({ newer }) => !newer);
-  // One that's done with goes, so it isn't there again when a teammate changes the note later. Not one that an Undo couldn't put back.
-  const over = people.filter((person) => drafts[person.member] && !drafts[person.member]!.problem && stillTyped(drafts[person.member], person) === null).map(({ member }) => member);
+  // One that's done with goes, so it isn't there again when a teammate changes the note later. Not one that Undo couldn't put back, while the page still has that note.
+  const over = people
+    .filter((person) => {
+      const draft = drafts[person.member];
+      return draft && stillTyped(draft, person) === null && (draft.gone === undefined || draft.gone !== savedOf(person)?.at);
+    })
+    .map(({ member }) => member);
   if (over.length > 0) setDrafts(Object.fromEntries(Object.entries(drafts).filter(([member]) => !over.includes(member))));
   useAskBeforeLeaving(() => saving || changed.length > 0, "Your notes aren't saved yet, and leaving loses them. Leave anyway?");
 
@@ -96,7 +104,7 @@ export function TeamNotes({ team, week }: { team: TeamStandup; week: number }) {
     setSaid("");
     let done = 0;
     let reach = true;
-    const gone: { member: string; text: StandupText }[] = [];
+    const gone: Gone[] = [];
     // One after the other, because each waits for the team's lock.
     for (const { member, draft } of ready) {
       const { problem, reached } = await send({ teamId: team.id, week, member, ...draft.text, seen: draft.seen, standIn });
@@ -104,7 +112,7 @@ export function TeamNotes({ team, week }: { team: TeamStandup; week: number }) {
       const before = people.find((person) => person.member === member);
       const old = before ? savedOf(before) : null;
       if (problem === null) done++;
-      if (problem === null && old && isEmptyStandup(draft.text)) gone.push({ member, text: textOf(old) });
+      if (problem === null && old && isEmptyStandup(draft.text)) gone.push({ member, text: textOf(old), at: old.at });
       put(member, problem === null ? { ...draft, problem: undefined, saved: true } : { ...draft, problem });
     }
     if (done > 0) setSaid(done === 1 ? "The note is saved." : `${done} notes are saved.`);
@@ -114,16 +122,16 @@ export function TeamNotes({ team, week }: { team: TeamStandup; week: number }) {
   }
 
   /** Puts back the words of notes that were taken away. What doesn't go back is in its boxes, to save again, unless they typed something else there since. */
-  async function putBack(gone: { member: string; text: StandupText }[]) {
+  async function putBack(gone: Gone[]) {
     setSaving(true);
     setSaid("");
     let failed = 0;
     let reach = true;
-    for (const { member, text } of gone) {
+    for (const { member, text, at } of gone) {
       const { problem, reached } = await send({ teamId: team.id, week, member, ...text, seen: null, standIn });
       reach &&= reached;
       if (problem !== null) failed++;
-      const back: StandupDraft = problem === null ? { text, seen: null, saved: true } : { text, seen: null, problem };
+      const back: StandupDraft = problem === null ? { text, seen: null, saved: true } : { text, seen: null, problem, gone: at };
       setDrafts((now) => (now[member] && !now[member].saved ? now : { ...now, [member]: back }));
     }
     if (failed === 0) setSaid(gone.length === 1 ? "The note is back." : "The notes are back.");

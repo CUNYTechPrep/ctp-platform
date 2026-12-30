@@ -49,13 +49,14 @@ export function WriteNote({ userId, name, write, sent }: { userId: string; name:
   }
 
   function startOver() {
-    const [was, from] = [typed, base];
+    const [was, from, then] = [typed, base, levelThen];
     setTyped(null);
     toast.success(current.text === null ? "Back to the first version" : "Back to what's on their page", {
       action: {
         label: "Undo",
         onClick: () => {
           setBase(from);
+          setLevelThen(then);
           setTyped(was);
         },
       },

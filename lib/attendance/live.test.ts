@@ -34,6 +34,9 @@ describe("the live part of a class", () => {
     const dark = play([came("1", "Ana Lima", false), { kind: "tick" }, came("2", "Ana Lima", false)]);
     expect(how(dark, "ana").text).toBe("In, camera off since 3:00 PM");
     expect(how(play([came("1", "Ana Lima"), { kind: "camera", seat: "1", on: false }, came("2", "Ana Lima", false), { kind: "left", seat: "2" }]), "ana").text).toBe("In, camera off since 3:01 PM");
+    // Nor when the one that came first leaves. Someone who was away in between starts again.
+    expect(how(play([came("1", "Ana Lima", false), came("2", "Ana Lima", false), { kind: "left", seat: "1" }]), "ana").text).toBe("In, camera off since 3:00 PM");
+    expect(how(play([came("1", "Ana Lima", false), { kind: "left", seat: "1" }, { kind: "tick" }, came("2", "Ana Lima", false)]), "ana").text).toBe("In, camera off since 3:03 PM");
   });
 
   it("doesn't flag a camera that can be off", () => {
