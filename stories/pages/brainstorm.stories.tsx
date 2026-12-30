@@ -282,6 +282,7 @@ export const Publishes: Story = {
     await userEvent.click(box.getByRole("button", { name: "See what goes to GitHub" }));
     const rows = within(await box.findByRole("list", { name: "What goes to GitHub" }));
     await expect(rows.getAllByRole("listitem")).toHaveLength(4);
+    await waitFor(() => expect(box.getByText("This goes to example/map")).toHaveFocus());
     await expect(box.getByText("Anyone can read this")).toBeVisible();
     await expect(box.getByText(/GitHub shows who's assigned: Maya Okafor\./)).toBeVisible();
     await expect(within(box.getByRole("list", { name: "This stays on the board" })).getByRole("listitem")).toHaveTextContent("Colors for color-blind people: It has no place yet.");
@@ -291,7 +292,7 @@ export const Publishes: Story = {
     await userEvent.click(box.getByRole("button", { name: "Publish 4 changes" }));
     // What became of it stays, also when the board has nothing left.
     await waitFor(() => expect(canvas.getByText("GitHub has everything on the board.")).toBeVisible());
-    await expect(canvas.getByText("2 of 4 changes done")).toBeVisible();
+    await waitFor(() => expect(canvas.getByText("2 of 4 changes done")).toHaveFocus());
     await expect(within(canvas.getByRole("list", { name: "What became of each change" })).getAllByRole("listitem").map((one) => one.lastElementChild!.textContent)).toEqual(["Done", expect.stringContaining("Done"), expect.stringMatching(/^Not done\. Someone changed it/), expect.stringMatching(/^Not sure\./)]);
     // The press says which list, and nothing else.
     await expect(calls("PUT")).toEqual([{ list: "list-1" }]);
@@ -306,7 +307,7 @@ export const CannotPublish: Story = {
     await userEvent.click(await box.findByRole("button", { name: "Publish 4 changes" }));
     await expect(await box.findByRole("alert")).toHaveTextContent("The board changed since you looked at the list, so nothing was sent.");
     await expect(box.queryByRole("list", { name: "What goes to GitHub" })).toBeNull();
-    await expect(box.getByRole("button", { name: "See what goes to GitHub" })).toBeVisible();
+    await waitFor(() => expect(box.getByRole("button", { name: "See what goes to GitHub" })).toHaveFocus());
   },
 };
 /** A teammate pressed it. */
