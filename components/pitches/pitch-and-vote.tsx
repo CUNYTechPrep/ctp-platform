@@ -25,12 +25,12 @@ const WAIT_MS = 15_000;
 const TRY_AGAIN = "That didn't work. Try again in a moment.";
 
 /** Null when there's no telling whether it arrived. */
-async function post(url: string, body: object): Promise<{ ok: boolean; page?: PitchPage; message?: string; field?: string } | null> {
+async function post(url: string, body: object): Promise<{ ok: boolean; /** Someone changed it meanwhile. */ clash: boolean; page?: PitchPage; message?: string; field?: string } | null> {
   const response = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(WAIT_MS) }).catch(() => null);
   if (!response) return null;
   // The time can also run out halfway through the answer. And without words of ours something broke, maybe after it was saved.
   const answer = (await response.json().catch(() => null)) as { page?: PitchPage; message?: string; field?: string } | null;
-  return answer && (response.ok || answer.message) ? { ...answer, ok: response.ok } : null;
+  return answer && (response.ok || answer.message) ? { ...answer, ok: response.ok, clash: response.status === 409 } : null;
 }
 
 /** Right under what was saved, and always there, so a screen reader hears it change. */
@@ -145,7 +145,8 @@ export function PitchAndVote({ itemId, userId, first, excuse, looking = false }:
   }
   async function askExcuse(reason: string | null): Promise<string | null> {
     const answer = await post(`${api}/excuse`, { openedBy: userId, reason });
-    if (answer?.ok) router.refresh();
+    // With an answer to their request in the meantime, the page shows that. Any other time a new page would take away what they typed.
+    if (answer?.ok || answer?.clash) router.refresh();
     return !answer ? "The platform can't be reached right now. Try again in a moment." : answer.ok ? null : (answer.message ?? TRY_AGAIN);
   }
 

@@ -18,7 +18,7 @@ export async function sendChange(classId: string, change: ClassChange): Promise<
   const body = (await response?.json().catch(() => null)) as { sheet?: ClassSheet; message?: string } | null | undefined;
   if (response?.ok && body?.sheet) return { ok: true, sheet: body.sheet };
   // The second try was refused, and that says nothing about the first one.
-  if (again && response && response.status >= 400 && response.status < 500) return { ok: false, lost: true, message: response.status === 401 ? "You're signed out, so that may not be saved. Sign in again." : "We can't tell if that was saved. Keep this page open and try again." };
+  if (again && response && response.status >= 400 && response.status < 500) return { ok: false, lost: true, message: response.status === 401 ? "You're signed out, so that may not be saved. Sign in again." : "We can't tell if that was saved. Keep this page open and try again.", ...(body?.sheet ? { sheet: body.sheet } : {}) };
   if (response?.status === 401) return { ok: false, message: "You're signed out, so that wasn't saved. Sign in again." };
   if (response?.status === 404) return { ok: false, message: "This class isn't here anymore, or it isn't yours to mark." };
   // An answer that says it's saved and can't be read is lost too.

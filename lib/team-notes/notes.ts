@@ -29,7 +29,8 @@ export const noteSchema = z
   .strict();
 export type NoteChange = z.infer<typeof noteSchema>;
 export const deleteSchema = z.object({ id: z.string().min(1).max(64), seen: z.iso.datetime() }).strict();
-export const tickSchema = z.object({ id: z.string().min(1).max(64), done: z.boolean() }).strict();
+/** `seen` is the version on the page, so nobody ticks off something they never read. */
+export const tickSchema = z.object({ id: z.string().min(1).max(64), done: z.boolean(), seen: z.iso.datetime() }).strict();
 
 /** The numbers of the weeks before, one entry for each week. When two people differ, both are there, and nothing is averaged. */
 export function worriesByWeek(notes: readonly Pick<TeamNote, "week" | "worry">[]): { week: number; worries: Worry[] }[] {

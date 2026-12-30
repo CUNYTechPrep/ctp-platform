@@ -35,6 +35,7 @@ export const REPLY = {
   }),
 };
 const answerSchema = z.object({
+  in_trouble: z.boolean(),
   say: z.string().trim().min(1),
   drafts: z.array(z.object({ title: z.string(), done: z.string(), week: z.number().int().nullable(), label: z.enum(LABELS), blockedBy: z.array(z.string()), sameAs: z.string() })),
 });
@@ -65,15 +66,16 @@ export function brainstormMessages({ project, northStar, messages, drafts, issue
   return [{ role: "system", content: RULES, fixed: RULES }, { role: "user", content: parts.join("\n\n") }];
 }
 
-/** The AI noticed that someone may need a person. It counts whatever else is in the answer. */
-export const seesTrouble = (json: unknown) => z.object({ in_trouble: z.literal(true) }).safeParse(json).success;
+/** The AI noticed that someone may need a person. It counts whatever else is in the answer, and also as a word. */
+export const seesTrouble = (json: unknown) => z.object({ in_trouble: z.union([z.literal(true), z.string().regex(/^\s*true\s*$/i)]) }).safeParse(json).success;
 
 /** What's usable of an answer. Null when nothing is. */
 export function readAnswer(json: unknown, { drafts: there, issues, weeks }: Pick<Question, "drafts" | "issues" | "weeks">): Answer | null {
   const parsed = answerSchema.safeParse(json);
   if (!parsed.success) return null;
   const named = (name: string) => issues[Number(/^I(\d{1,4})$/.exec(name.trim())?.[1] ?? 0) - 1];
-  const known = [...there];
+  // The AI is asked to say when an issue is the same, and it can miss one. What's done can come back as a new issue.
+  const known = [...there, ...issues.filter(({ open }) => open).map(({ title }) => title)];
   const isNew = (title: string) => {
     if (title.length === 0 || title.length > MAX_TITLE || known.some((one) => one.toLowerCase() === title.toLowerCase() || likeness(one, title) >= 0.9)) return false;
     known.push(title);

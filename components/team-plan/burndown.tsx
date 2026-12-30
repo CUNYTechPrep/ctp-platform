@@ -36,7 +36,7 @@ export function Burndown({ data }: { data: Data }) {
       </div>
       <p aria-hidden="true" className="flex flex-wrap gap-x-5 gap-y-1 text-sm text-muted-foreground">
         <span className="flex items-center gap-2"><span className="h-0.5 w-6 bg-chart-1" /> Features left</span>
-        <span className="flex items-center gap-2"><span className="w-6 border-t-2 border-dashed border-muted-foreground" /> A steady pace to none</span>
+        <span className="flex items-center gap-2"><span className="w-6 border-t-2 border-dashed border-muted-foreground" /> On pace to finish</span>
       </p>
       <ol className="sr-only" aria-label="Features left at the end of each day">
         {days.map(({ at, left: then }) => <li key={at.getTime()}>{DAY.format(at)}: {then}</li>)}
