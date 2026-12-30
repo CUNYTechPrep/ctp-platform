@@ -60,6 +60,7 @@ export const PlansSomewhereElse: Story = {
     const canvas = within(canvasElement);
     await expect(canvas.queryByRole("navigation", { name: "Sprints" })).toBeNull();
     await expect(canvas.getByRole("list", { name: "Who's on Night Owls" })).toBeVisible();
+    await expect(canvas.getByText("This team plans its sprints somewhere else, so there's no plan here.")).toBeVisible();
     // It has none of the roles, so nothing says that they're open.
     await expect(canvas.queryByText(/TPM|Nobody is/)).toBeNull();
   },
@@ -143,6 +144,7 @@ export const WithoutAProject: Story = {
     const canvas = within(canvasElement);
     await expect(canvas.getByRole("heading", { level: 1, name: "Unassigned" })).toBeVisible();
     await expect(canvas.getByText("None yet. The first one comes when everyone is done with a week's homework.")).toBeVisible();
+    await expect(canvas.getByText("There's no sprint plan here, because this team isn't building a project.")).toBeVisible();
     await expect(canvas.queryByRole("link", { name: /which role/ })).toBeNull();
     await expect(canvas.queryByText(/milestone/)).toBeNull();
   },
