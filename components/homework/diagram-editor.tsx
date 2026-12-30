@@ -654,7 +654,7 @@ function Editor({ initial, kinds, label, title = label, onChange, onDescribe, ke
         </p>
       )}
       {onDescribe ? tab === "chat" && <DrawingInWords diagram={fromFlow(nodes, edges)} /> : onReady ? <div className="grid gap-4"><h3 className="font-semibold">Palette</h3>{forms}</div> : forms}
-      <UndoNote said={said} onUndo={removed && (() => undoRemove(removed))} />
+      <UndoNote inSight said={said} onUndo={removed && (() => undoRemove(removed))} />
     </div>
   );
 }

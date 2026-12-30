@@ -75,6 +75,8 @@ export async function pickRole(db: Db, { actorId, teamId, sprint, role, member, 
     if ((await tx.teamMember.count({ where: { teamId, userId: actorId, ...here(team.cohortId) } })) === 0) return no(404, "You aren't on that team now.");
     // Finishing it takes the same lock.
     if ((await tx.teamSprint.findUnique({ where: { teamId_sprint: { teamId, sprint } }, select: { closedAt: true } }))?.closedAt) return no(409, SPRINT_CLOSED);
+    // Or the team lost its project.
+    if ((await tx.team.count({ where: { id: teamId, noProject: false } })) === 0) return no(404, "Your team has no project now, so it has no roles.");
     const where = { teamId_sprint_role: { teamId, sprint, role } };
     const before = await tx.teamRole.findUnique({ where, select: { userId: true } });
     const members = await tx.teamMember.findMany({ where: { teamId, ...here(team.cohortId) }, select: { id: true, userId: true } });

@@ -4,7 +4,7 @@ import { expect, userEvent, within } from "storybook/test";
 import { OwnWeeks, StillOpen } from "@/components/homework/own-weeks";
 import type { HomeworkWeek, WeekItem } from "@/lib/homework/fellow";
 
-const item = (slug: string, title: string, progress: WeekItem["progress"], more: Partial<WeekItem> = {}): WeekItem => ({ slug, title, kind: "CODE", quiz: false, progress, shared: false, interviewPrep: false, ...more });
+const item = (slug: string, title: string, progress: WeekItem["progress"], more: Partial<WeekItem> = {}): WeekItem => ({ slug, title, kind: "CODE", quiz: false, progress, shared: false, interviewPrep: false, optional: false, ...more });
 const weeks: HomeworkWeek[] = [
   { week: 3, due: new Date("2027-02-19T20:00:00Z"), current: true, waiting: [], items: [item("coat-check", "Coat check", "started", { kind: "WRITING" }), item("line-up", "Line up", "turned-in")] },
   { week: 2, due: new Date("2027-02-12T20:00:00Z"), current: false, waiting: [], items: [item("library-hold", "Holding a library book", "past-due", { kind: "WRITING", startedLate: true }), item("warm-up", "Warm-up quiz", "past-due", { kind: "QUESTIONS", quiz: true })] },

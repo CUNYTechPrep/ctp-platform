@@ -7,6 +7,7 @@ import { useMenuWindow } from "@/components/ctp/menu-window";
 import { WhyBox } from "@/components/ctp/why-box";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { toast } from "@/components/ui/sonner";
 import { saysWhy } from "@/lib/admin/audit-note";
 import { accessChange, accessProblem, NEEDS_SOMEONE_ELSE, sameAccess } from "@/lib/admin/staff-access";
 import type { StaffAccess, Who } from "@/lib/permissions";
@@ -31,6 +32,7 @@ export function StaffAccessButton({ person, actor, isSelf }: { person: { id: str
   const { gives, takes } = accessChange(from, to);
 
   async function save() {
+    toast.clearError();
     setBusy(true);
     const close = await saveStaffAccess({ userId: id, from, to, note: why }, `Saved what ${name} can do`);
     setBusy(false);

@@ -1,4 +1,4 @@
-// What a fellow turns in for a part of a small task: the link to a pull request
+// What a fellow turns in for a part of an Interview Prep Task: the link to a pull request
 // on GitHub, and nothing after its number. No server code, so the page can use it.
 
 import type { Db } from "../auth/store";
@@ -13,7 +13,7 @@ export const unfinishedPull = (text: string): string | null => (PULL.test(text.t
 /** Whether both go to the same pull request. GitHub doesn't mind capitals in a name. */
 export const samePull = (one: string, other: string): boolean => PULL.test(one.trim()) && one.trim().toLowerCase() === other.trim().toLowerCase();
 
-/** What is wrong with the link for a part of a small task, or null. Each part is a pull request of its own. */
+/** What is wrong with the link for a part of an Interview Prep Task, or null. Each part is a pull request of its own. */
 export async function pullProblem(db: Pick<Db, "submission">, { userId, itemId, link }: { userId: string; itemId: string; link: string }): Promise<string | null> {
   const problem = unfinishedPull(link);
   if (problem) return problem;

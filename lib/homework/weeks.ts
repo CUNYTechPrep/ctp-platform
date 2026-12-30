@@ -9,15 +9,20 @@ export function dueAt(classes: ClassDate[], week: number): Date | null {
   return later[0]?.startsAt ?? null;
 }
 
+/** What dueOf() needs of an item, for one section. */
+export const datesIn = (sectionId: string) => ({ closings: { where: { sectionId }, select: { closedAt: true } }, projectDates: { where: { sectionId }, select: { pitchesDueAt: true, votesDueAt: true } } }) as const;
+
 /**
- * When one item is due in a section. A quiz has no date: it's over when an instructor closes it there.
- * `closings` has only that section's, and `classes` too.
+ * When one item is due in a section. A quiz has no date: it's over when an instructor closes it there. Project pitches
+ * have two, and the last one is for the item. `closings` and `projectDates` have only that section's, and `classes` too.
  */
-export const dueOf = ({ week, quiz, closings }: { week: number; quiz: boolean; closings: { closedAt: Date }[] }, classes: ClassDate[]): Date | null => (quiz ? (closings[0]?.closedAt ?? null) : dueAt(classes, week));
+export const dueOf = ({ week, quiz, closings, projectDates }: { week: number; quiz: boolean; closings: { closedAt: Date }[]; projectDates: { votesDueAt: Date }[] }, classes: ClassDate[]): Date | null =>
+  quiz ? (closings[0]?.closedAt ?? null) : (projectDates[0]?.votesDueAt ?? dueAt(classes, week));
 
 /** The week whose class came last. Before the first class it is the first week. Null when no class has a date. */
 export function currentWeek(classes: ClassDate[], now: Date): number | null {
-  const inOrder = [...classes].sort((a, b) => a.week - b.week);
+  // By date, because a class can move to after the one of the next week.
+  const inOrder = [...classes].sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime());
   const past = inOrder.filter(({ startsAt }) => startsAt <= now);
   return (past.at(-1) ?? inOrder[0])?.week ?? null;
 }

@@ -21,7 +21,7 @@ export type CheckEmailViewProps = {
 export function CheckEmailView({ next, email = linkEmail() }: CheckEmailViewProps) {
   return (
     <div className="flex flex-col gap-8">
-      <PageHeader title="Check your email" description="Open the sign-in link on this device, then press Finish signing in." />
+      <PageHeader title="Check your email" description="Open the sign-in link on this device, then press Continue. Have your phone with you: you also type a code from an authenticator app." />
       <EmptyState
         icon={<Mail aria-hidden="true" />}
         title={email ? `If ${email} was invited, your link is on its way` : "If you were invited, your link is on its way"}

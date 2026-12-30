@@ -1,8 +1,12 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { page } from "vitest/browser";
-import { expect, userEvent, waitFor, within } from "storybook/test";
+import { expect, spyOn, userEvent, waitFor, within } from "storybook/test";
 
+import { useAskBeforeLeaving } from "@/components/ctp/use-ask-before-leaving";
 import { UserMenu } from "@/components/ctp/user-menu";
+import { leaveWithoutAsking } from "@/lib/homework/ask-before-leaving";
+
+import { authClient } from "../../.storybook/mocks/auth-client";
 
 const meta = {
   title: "CTP/UserMenu",
@@ -56,6 +60,65 @@ export const Staff: Story = {
     await userEvent.click(canvas.getByRole("button", { name: "Account menu for CB Carlos Benitez" }));
     const admin = await screen.findByRole("menuitem", { name: "Admin" });
     await waitFor(() => expect(admin).toBeVisible());
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+  },
+};
+
+let unsaved = false;
+function Unsaved() {
+  useAskBeforeLeaving(() => unsaved);
+  return <p>Something here isn&apos;t saved.</p>;
+}
+
+/** With something unsaved on the page, it asks while they're still signed in. After a yes, the browser doesn't ask again. */
+export const SigningOutUnsaved: Story = {
+  tags: ["!design-system"],
+  beforeEach: () => {
+    unsaved = true;
+    // Or the browser would ask when the story goes.
+    return () => {
+      unsaved = false;
+      leaveWithoutAsking(false);
+    };
+  },
+  render: (args) => (
+    <>
+      <UserMenu {...args} />
+      <Unsaved />
+    </>
+  ),
+  play: async ({ canvasElement }) => {
+    const screen = within(document.body);
+    const ask = spyOn(window, "confirm").mockReturnValue(false);
+    try {
+      await userEvent.click(within(canvasElement).getByRole("button", { name: /^Account menu/ }));
+      await userEvent.click(await screen.findByRole("menuitem", { name: "Sign out" }));
+      await expect(ask).toHaveBeenCalledTimes(1);
+      await expect(authClient.signOut).not.toHaveBeenCalled();
+      ask.mockReturnValue(true);
+      // It fails here, because one that works opens another page.
+      authClient.signOut.mockResolvedValueOnce({ error: { message: "No" } });
+      await userEvent.click(screen.getByRole("menuitem", { name: "Sign out" }));
+      await waitFor(() => expect(authClient.signOut).toHaveBeenCalledTimes(1));
+      // It's there without words for a moment.
+      await waitFor(() => expect(screen.getByRole("alert")).toBeVisible());
+      // While it's on its way the menu can't be closed, so nothing on the page changes after they said yes.
+      let answer: (said: { error: { message: string } }) => void = () => {};
+      authClient.signOut.mockImplementationOnce(() => new Promise((done) => (answer = done)));
+      await userEvent.click(screen.getByRole("menuitem", { name: "Sign out" }));
+      await expect(await screen.findByRole("menuitem", { name: "Signing out…" })).toBeVisible();
+      await userEvent.keyboard("{Escape}");
+      await expect(screen.getByRole("menuitem", { name: "Signing out…" })).toBeVisible();
+      answer({ error: { message: "No" } });
+      await expect(await screen.findByRole("menuitem", { name: "Sign out" })).toBeVisible();
+    } finally {
+      ask.mockRestore();
+    }
+    const closing = () => !window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
+    await expect(closing()).toBe(true);
+    leaveWithoutAsking();
+    await expect(closing()).toBe(false);
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
   },

@@ -7,7 +7,7 @@ import { StopSharing } from "./stop-sharing";
 /** The projects that several teams build together. Whoever is staff of the track of each team changes one. */
 export function SharedProjects({ page }: { page: TeamsPage }) {
   const { shared, teams, connects } = page;
-  const mayConnect = teams.filter(({ track }) => connects.includes(track)).length > 1;
+  const mayConnect = teams.filter(({ track, noProject }) => !noProject && connects.includes(track)).length > 1;
   if (shared.length === 0 && !mayConnect) return null;
   return (
     <section aria-labelledby="shared-projects" className="grid min-w-0 gap-4">
