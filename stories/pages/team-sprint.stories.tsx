@@ -4,6 +4,7 @@ import { expect, spyOn, userEvent, waitFor, within } from "storybook/test";
 
 import { OwnSprintView, SprintToReadView } from "../../app/me/team/plan/plan-view";
 import { createFetchStub, jsonResponse } from "../../.storybook/mocks/fetch-stub";
+import { routerMock } from "../../.storybook/mocks/next-navigation";
 import { Toaster } from "../../components/ui/sonner";
 import type { DashboardPages } from "../../lib/dashboard/pages";
 import { beforeClosing } from "../../lib/team-plan/sprint";
@@ -25,6 +26,7 @@ const ending: TeamSprintPage = { ...owls, open: { plan: false, retro: true }, is
 const closed: TeamSprintPage = { ...ending, retro: { text: { wentWell: "Pairing on search.", change: "Reviews waited too long.", tryNext: "Ask for a review in standup." }, at: AT, by: "Ana Lima" }, closed: { at: new Date(AT), by: "Ana Lima", features: { all: 3, done: 1, left: [5, 6] } }, open: { plan: false, retro: false } };
 const post = createFetchStub(() => jsonResponse({ ok: true }));
 const late = createFetchStub(() => jsonResponse({ error: "conflict", message: "Someone else changed this since you opened the page. It shows the latest now." }, 409));
+const signedOut = createFetchStub(() => jsonResponse({ error: "unauthorized", message: "Sign in first." }, 401));
 const sent = () => (post.spy.mock.calls as unknown as [string, RequestInit][]).map(([url, init]) => [url, init.method, JSON.parse(String(init.body)) as unknown]);
 
 const meta = {
@@ -95,6 +97,22 @@ export const ChangedMeanwhile: Story = {
     await userEvent.click(canvas.getByRole("button", { name: "Save the retro" }));
     await waitFor(() => expect(within(document.body).getByText(/Someone else changed this/)).toBeVisible());
     await expect(canvas.getByRole("textbox", { name: "What went well" })).toHaveValue("Pairing");
+  },
+};
+
+/** Signed out since the page opened. It stays as it is, so what's typed isn't lost. */
+export const NotSaved: Story = {
+  args: { teams: [ending] },
+  beforeEach: signedOut.install,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    routerMock.refresh.mockClear();
+    await userEvent.type(canvas.getByRole("textbox", { name: "What went well" }), "Pairing");
+    await userEvent.click(canvas.getByRole("button", { name: "Save the retro" }));
+    await waitFor(() => expect(within(document.body).getByText("Sign in first.")).toBeVisible());
+    await waitFor(() => expect(canvas.getByRole("button", { name: "Save the retro" })).toBeEnabled());
+    await expect(canvas.getByRole("textbox", { name: "What went well" })).toHaveValue("Pairing");
+    await expect(routerMock.refresh).not.toHaveBeenCalled();
   },
 };
 
