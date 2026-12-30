@@ -3,9 +3,10 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+import { useMenuWindow } from "@/components/ctp/menu-window";
 import { WhyBox } from "@/components/ctp/why-box";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { toast } from "@/components/ui/sonner";
 import { saysWhy } from "@/lib/admin/audit-note";
 import { accessChange, accessProblem, NEEDS_SOMEONE_ELSE, sameAccess } from "@/lib/admin/staff-access";
@@ -19,7 +20,7 @@ export function StaffAccessButton({ person, actor, isSelf }: { person: { id: str
   const { id, name } = person;
   const from: StaffAccess = { staffRoles: person.staffRoles, extraPermissions: person.extraPermissions };
   const router = useRouter();
-  const [open, setOpen] = useState(false);
+  const { open, setOpen, onCloseAutoFocus } = useMenuWindow();
   const [to, setTo] = useState<StaffAccess>(from);
   const [busy, setBusy] = useState(false);
   const [asking, setAsking] = useState(false);
@@ -53,12 +54,7 @@ export function StaffAccessButton({ person, actor, isSelf }: { person: { id: str
         setOpen(next);
       }}
     >
-      <DialogTrigger asChild>
-        <Button variant="outline" size="sm">
-          Staff roles<span className="sr-only"> of {name}</span>
-        </Button>
-      </DialogTrigger>
-      <DialogContent className="max-h-[90dvh] overflow-y-auto">
+      <DialogContent className="max-h-[90dvh] overflow-y-auto" onCloseAutoFocus={onCloseAutoFocus}>
         {asking ? (
           <>
             <DialogHeader>

@@ -19,20 +19,22 @@ export const metadata: Metadata = { title: "Who turned in what | CTP Engineering
 
 export const dynamic = "force-dynamic";
 
-const link = (section: string, week: number | null) => `/homework/review?section=${section}${week === null ? "" : `&week=${week}`}`;
+/** Without a week in the address it's this week. Every week has an address of its own. */
+const link = (section: string, week: number | "all" | "this") => `/homework/review?section=${section}${week === "this" ? "" : `&week=${week}`}`;
 
 export default async function HomeworkReviewPage({ searchParams }: { searchParams: Promise<Search> }) {
   const search = await searchParams;
-  const week = weekParam(firstOf(search.week) ?? "");
+  const picked = firstOf(search.week) ?? "";
+  const wanted = picked === "all" ? picked : (weekParam(picked) ?? "this");
   const { sections, grid, flagged } = await withHomeworkReader("/homework/review", async ({ viewer }, db) => {
     const sections = await reviewSections(db, viewer);
-    const wanted = firstOf(search.section);
-    const section = wanted === undefined ? sections[0] : sections.find(({ slug }) => slug === wanted);
+    const slug = firstOf(search.section);
+    const section = slug === undefined ? sections[0] : sections.find((one) => one.slug === slug);
     if (!section) notFound();
-    const [grid, flagged] = await Promise.all([loadSectionGrid(db, section, week, new Date()), countFlagged(db, section)]);
+    const [grid, flagged] = await Promise.all([loadSectionGrid(db, section, wanted === "all" ? null : wanted, new Date(), viewer), countFlagged(db, section)]);
     return { sections, grid, flagged };
   });
-  const { section, weeks, columns, rows, excuses } = grid;
+  const { section, weeks, week, columns, rows, excuses } = grid;
   const fellows = rows.filter(({ left }) => !left).length;
 
   return (
@@ -47,8 +49,8 @@ export default async function HomeworkReviewPage({ searchParams }: { searchParam
         }
       />
       <div className="mb-4 grid gap-3">
-        {sections.length > 1 && <FilterLinks label="Section" options={sections.map(({ slug, name }) => ({ href: link(slug, week), text: name, current: slug === section.slug }))} />}
-        {weeks.length > 1 && <FilterLinks label="Week" options={[{ href: link(section.slug, null), text: "All", current: week === null }, ...weeks.map((number) => ({ href: link(section.slug, number), text: String(number), current: number === week }))]} />}
+        {sections.length > 1 && <FilterLinks label="Section" options={sections.map(({ slug, name }) => ({ href: link(slug, wanted), text: name, current: slug === section.slug }))} />}
+        {weeks.length > 1 && <FilterLinks label="Week" options={[{ href: link(section.slug, "all"), text: "All", current: week === null }, ...weeks.map((number) => ({ href: link(section.slug, number), text: String(number), current: number === week }))]} />}
       </div>
       <ExcuseRequests requests={excuses} />
       {rows.length === 0 || columns.length === 0 ? (

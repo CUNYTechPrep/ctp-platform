@@ -169,6 +169,7 @@ component with fixture data:
 | `app/sign-in/check-email` | `app/sign-in/check-email/check-email-view.tsx` | `pages/check-email` |
 | `app/sign-in/confirm` | `app/sign-in/confirm/confirm-view.tsx` | `pages/confirm-sign-in` |
 | `app/invite` | `app/invite/invite-view.tsx` | `pages/invite` |
+| `app/homework/review/[id]` | `work-view.tsx` | `pages/fellow-work` |
 | `app/me` and its pages | `dashboard-frame.tsx`, `overview.tsx`, `advancement/advancement-view.tsx`, `badge-switches.tsx` | `pages/dashboard`, `pages/badge-switches` |
 | `app/me/authenticator` | `authenticator-view.tsx` | `pages/own-authenticator` |
 | `app/me/profile` | `profile-editor.tsx`, `avatar-uploader.tsx` (client components, rendered directly) | `pages/profile-editor`, `pages/avatar-uploader` |

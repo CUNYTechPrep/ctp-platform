@@ -1,12 +1,13 @@
 import Link from "next/link";
 
+import { ChangeMenu } from "@/components/ctp/change-menu";
 import { EmptyState } from "@/components/ctp/empty-state";
+import { ListTable, ListTableBody, ListTableCell, ListTableHead, ListTableHeader, ListTableRow, ListTableRowHead, opensRow } from "@/components/ctp/list-table";
 import { PageHeader } from "@/components/ctp/page-header";
 import { RoleBadges } from "@/components/ctp/role-badge";
 import { FilterLinks } from "@/components/homework/filter-links";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { canBatch, type BatchChoices } from "@/lib/admin/batch-words";
 import type { listPeople } from "@/lib/admin/people";
 import { isFiltered, peopleHref, type PeopleFilters } from "@/lib/admin/people-filters";
@@ -56,79 +57,81 @@ export function PeopleView({ list, filters, choices = {}, batch = null, closed =
       ) : (
         <PickPeople key={peopleHref(filters, list.page)} batch={picks ? batch : null} ids={list.rows.map(({ id }) => id)} total={list.total} filters={filters}>
         <div className="overflow-x-auto rounded-lg border border-border">
-          <Table>
-            <TableHeader>
-              <TableRow>
+          <ListTable>
+            <ListTableHeader>
+              <ListTableRow>
                 {picks && (
-                  <TableHead className="w-8">
+                  <ListTableHead className="w-8">
                     <span className="sr-only">Pick</span>
-                  </TableHead>
+                  </ListTableHead>
                 )}
-                <TableHead>Name</TableHead>
-                <TableHead>Email</TableHead>
-                <TableHead>Roles</TableHead>
-                <TableHead>
-                  <span className="sr-only">Change or remove</span>
-                </TableHead>
-                <TableHead>Status</TableHead>
-                <TableHead>Cohorts</TableHead>
-                <TableHead>Profile</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {list.rows.map((person) => (
-                <TableRow key={person.id}>
-                  {picks && (
-                    <TableCell>
-                      <PickOne id={person.id} name={person.name.trim() || person.email} />
-                    </TableCell>
-                  )}
-                  <TableCell className="font-medium">{person.name || "No name"}</TableCell>
-                  <TableCell className="max-w-56 truncate">{person.email}</TableCell>
-                  <TableCell>
-                    <RoleBadges roles={person.roles} />
-                    {person.roles.includes("STAFF") && <p className="mt-1 text-sm text-muted-foreground">{accessInWords(person)}</p>}
-                    {teachingInWords(person.teaching) && <p className="mt-1 text-sm text-muted-foreground">{teachingInWords(person.teaching)}</p>}
-                  </TableCell>
-                  <TableCell>
-                    {!closed && (
-                      <div className="flex gap-1">
-                        {gives.length > 0 && (!person.adminsOnly || can(actor, "staff.manage")) && <ChangeRoles gives={gives} person={{ id: person.id, name: person.name.trim() || person.email, email: person.email, roles: person.roles }} isSelf={person.id === myId} />}
-                        {person.roles.includes("STAFF") && (managesStaff || person.id === myId) && <StaffAccessButton person={{ id: person.id, name: person.name.trim() || person.email, staffRoles: person.staffRoles, extraPermissions: person.extraPermissions }} actor={actor} isSelf={person.id === myId} />}
-                        {person.roles.length > 0 && (managesTracks || (person.id === myId && teachingInWords(person.teaching) !== "")) && <TeachingButton person={{ id: person.id, name: person.name.trim() || person.email, email: person.email, roles: person.roles, teaching: person.teaching }} actor={actor} isSelf={person.id === myId} />}
-                        {person.authenticator && can(actor, "staff.manage") && person.id !== myId && <ResetAuthenticator person={{ id: person.id, name: person.name.trim() || person.email }} />}
-                        {removeRefusal(actor, { roles: person.roles, guarded: person.adminsOnly }) === null && person.id !== myId && <RemoveAccount person={{ id: person.id, name: person.name.trim() || person.email, email: person.email, roles: person.roles, keys: person.keys }} />}
-                      </div>
+                <ListTableHead>Name</ListTableHead>
+                <ListTableHead>Roles</ListTableHead>
+                <ListTableHead>Email</ListTableHead>
+                <ListTableHead>Cohorts</ListTableHead>
+                <ListTableHead>
+                  <span className="sr-only">{closed ? "What's kept" : "Change"}</span>
+                </ListTableHead>
+              </ListTableRow>
+            </ListTableHeader>
+            <ListTableBody>
+              {list.rows.map((person) => {
+                const name = person.name.trim() || person.email;
+                const isSelf = person.id === myId;
+                return (
+                  <ListTableRow key={person.id}>
+                    {picks && (
+                      <ListTableCell place="pick">
+                        <PickOne id={person.id} name={name} />
+                      </ListTableCell>
                     )}
-                  </TableCell>
-                  <TableCell>
-                    <Badge variant={person.status === "SUSPENDED" ? "destructive" : "outline"}>{STATUS[person.status]}</Badge>
-                  </TableCell>
-                  <TableCell className="text-muted-foreground">{person.cohorts.join(", ") || "None"}</TableCell>
-                  <TableCell>
-                    {closed ? (
-                      <Link href={`/admin/people/closed/${encodeURIComponent(person.id)}`} className="text-link underline-offset-4 hover:underline">
-                        What&apos;s kept<span className="sr-only"> of {person.name.trim() || person.email}</span>
-                      </Link>
-                    ) : person.publicId ? (
-                      <div className="flex flex-col gap-1">
-                        <Link href={`/people/${person.publicId}`} className="text-link underline-offset-4 hover:underline">
-                          View profile<span className="sr-only"> of {person.name.trim() || person.email}</span>
-                        </Link>
-                        {person.privatePage && (
-                          <Link href={`/people/${person.publicId}/private`} className="text-link underline-offset-4 hover:underline">
-                            {person.privatePage}<span className="sr-only"> of {person.name.trim() || person.email}</span>
+                    <ListTableRowHead place="first">
+                      <div className="flex flex-wrap items-center gap-2">
+                        {!closed && person.publicId ? (
+                          <Link href={`/people/${person.publicId}`} className={`text-link underline-offset-4 hover:underline ${opensRow}`}>
+                            {name}
                           </Link>
+                        ) : (
+                          person.name || "No name"
                         )}
+                        {person.status !== "ACTIVE" && <Badge variant={person.status === "SUSPENDED" ? "destructive" : "outline"}>{STATUS[person.status]}</Badge>}
                       </div>
-                    ) : (
-                      <span className="text-muted-foreground">None yet</span>
-                    )}
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+                      {!closed && person.publicId && person.privatePage && (
+                        <Link href={`/people/${person.publicId}/private`} className="relative z-10 font-normal text-link underline-offset-4 hover:underline">
+                          {person.privatePage}<span className="sr-only"> of {name}</span>
+                        </Link>
+                      )}
+                    </ListTableRowHead>
+                    <ListTableCell place="first">
+                      <RoleBadges roles={person.roles} />
+                      {person.roles.includes("STAFF") && <p className="mt-1 text-sm text-muted-foreground">{accessInWords(person)}</p>}
+                      {teachingInWords(person.teaching) && <p className="mt-1 text-sm text-muted-foreground">{teachingInWords(person.teaching)}</p>}
+                    </ListTableCell>
+                    <ListTableCell place="line" className="max-w-56 truncate">{person.email}</ListTableCell>
+                    <ListTableCell place="more" className="text-muted-foreground">{person.cohorts.join(", ") || "No cohort"}</ListTableCell>
+                    <ListTableCell place="end" className="text-right">
+                      {closed ? (
+                        <Link href={`/admin/people/closed/${encodeURIComponent(person.id)}`} className="text-link underline-offset-4 hover:underline">
+                          What&apos;s kept<span className="sr-only"> of {name}</span>
+                        </Link>
+                      ) : (
+                        <ChangeMenu
+                          name={name}
+                          items={[
+                            gives.length > 0 && (!person.adminsOnly || can(actor, "staff.manage")) && { text: "Roles", window: <ChangeRoles gives={gives} person={{ id: person.id, name, email: person.email, roles: person.roles }} isSelf={isSelf} /> },
+                            person.roles.includes("STAFF") && (managesStaff || isSelf) && { text: "Staff roles", window: <StaffAccessButton person={{ id: person.id, name, staffRoles: person.staffRoles, extraPermissions: person.extraPermissions }} actor={actor} isSelf={isSelf} /> },
+                            person.roles.length > 0 && (managesTracks || (isSelf && teachingInWords(person.teaching) !== "")) && { text: "Teaching", window: <TeachingButton person={{ id: person.id, name, email: person.email, roles: person.roles, teaching: person.teaching }} actor={actor} isSelf={isSelf} /> },
+                            person.authenticator && can(actor, "staff.manage") && !isSelf && { text: "Reset app", window: <ResetAuthenticator person={{ id: person.id, name }} /> },
+                            removeRefusal(actor, { roles: person.roles, guarded: person.adminsOnly }) === null && !isSelf && { text: "Remove account", risky: true, window: <RemoveAccount person={{ id: person.id, name, email: person.email, roles: person.roles, keys: person.keys }} /> },
+                          ]}
+                        />
+                      )}
+                    </ListTableCell>
+                  </ListTableRow>
+                );
+              })}
+            </ListTableBody>
+          </ListTable>
         </div>
         </PickPeople>
       )}

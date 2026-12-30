@@ -3,8 +3,9 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+import { useMenuWindow } from "@/components/ctp/menu-window";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { toast } from "@/components/ui/sonner";
 import { isTeam, TEAM_WITHOUT_PROJECT, type KeyHolder } from "@/lib/ai/key-owner";
 import { beyond, modelsInWords } from "@/lib/ai/models";
@@ -15,7 +16,7 @@ import { closeListFirst, EnvironmentBox, NOBODY, OwnerBox, ownerIn, ownerText } 
 /** Says who owns a key: a person, a team or nobody. Only a key for the models can be a team's. */
 export function ChooseWho({ routerId, keyName, kind, can, who, people }: { routerId: string; keyName: string; kind: KeyKind; /** What it works for, when the router said. */ can?: readonly string[]; who: KeyHolder | null; /** And teams. */ people: KeyHolder[] }) {
   const router = useRouter();
-  const [open, setOpen] = useState(false);
+  const { open, setOpen, onCloseAutoFocus } = useMenuWindow();
   const before = who ? ownerText(who) : NOBODY;
   const [text, setText] = useState(before);
   const [busy, setBusy] = useState(false);
@@ -65,13 +66,7 @@ export function ChooseWho({ routerId, keyName, kind, can, who, people }: { route
         setOpen(next);
       }}
     >
-      <DialogTrigger asChild>
-        <Button variant="outline" size="sm">
-          {who ? "Change" : "Choose who"}
-          <span className="sr-only">{who ? " who" : ""} owns key {keyName}</span>
-        </Button>
-      </DialogTrigger>
-      <DialogContent className="grid-cols-1" onEscapeKeyDown={closeListFirst}>
+      <DialogContent className="grid-cols-1" onEscapeKeyDown={closeListFirst} onCloseAutoFocus={onCloseAutoFocus}>
         <DialogHeader>
           <DialogTitle>Who owns key {keyName}?</DialogTitle>
           <DialogDescription>{kind === "CODE" ? "A fellow sees what it used on their dashboard." : "It only says whose it is. The key itself doesn't change. What it used counts for whoever owns it now."}</DialogDescription>

@@ -4,7 +4,7 @@ import { backendName, maySeeBackend, ownerOf, type Backends } from "../ai/backen
 import { readOwners } from "../ai/owner-rows";
 import type { Db } from "../auth/store";
 import { goingOn } from "../going-on";
-import { can, fellowsOf, TRACKS, type Who } from "../permissions";
+import { can, fellowsOf, staffOf, TRACKS, type Who } from "../permissions";
 import { isPast, SEMESTER_NAME, semesterName, termToShow } from "../semesters";
 import type { BatchChoices } from "./batch-words";
 import { canAny, KEY_PERMISSIONS } from "./scope";
@@ -22,6 +22,7 @@ export async function batchChoices(db: Db, { who, userId, backends, now = new Da
     backends: seen.length === 0 ? null : seen.map(({ one, owned }) => ({ id: one.id, name: backendName(one), why: !one.ready ? "It has no key in the router yet." : owned.kind === "NONE" ? "It needs an owner first." : null })),
     models: canAny(who, KEY_PERMISSIONS),
     tracks,
+    teaching: TRACKS.filter((track) => can(who, staffOf(track))),
     term: cohort ? termToShow(cohort.semesters, now) : "SPRING",
     // The semester is read a moment after the team, so one that was just deleted is missing.
     teams: teams.filter(({ semester, cohort: of }) => semester && of && !isPast(semester.term, of.semesters, now)).map(({ id, name, semester }) => ({ id, name, semester: semesterName(semester) })),

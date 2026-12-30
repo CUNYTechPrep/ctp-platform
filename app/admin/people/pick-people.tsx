@@ -55,6 +55,7 @@ export function PickPeople({ batch, ids, total, filters, children }: { batch: Ba
             {batch.models && <BatchDialog what="models" {...props} />}
             {batch.tracks.length > 0 && <BatchDialog what="track" {...props} />}
             {batch.teams.length > 0 && <BatchDialog what="team" {...props} />}
+            {batch.teaching.length > 0 && <BatchDialog what="teaching" {...props} />}
           </div>
         </div>
         {children}

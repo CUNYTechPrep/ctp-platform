@@ -230,7 +230,7 @@ Why: [a class counts once it's confirmed](adr/2026-12-29-a-class-counts-once-its
 | `/homework/week/[week]` | One week |
 | `/homework/week/[week]/[slug]` | One problem: the text, the app map and the place to answer |
 | `/homework/review` | A section's grid: a row for each fellow, a column for each item |
-| `/homework/review/[id]` | One fellow's work, to read, and to flag for class |
+| `/homework/review/[id]` | One fellow's work, to read, and to flag for class. **Previous** and **Next** go through the same item in the section, by name, to the work that opens in the grid (`loadNeighbors`) |
 | `/homework/share` | The answers flagged to share in class |
 | `/teaching/projects` | A section's voting list, its pitches and the two dates |
 | `/teaching/projects/picks/[id]` | What everyone in a section picked, to put them on teams |
@@ -575,7 +575,11 @@ them is up to whoever teaches it, so nothing here knows the syllabus. An old lin
 columns are in the order fellows see the items, `cells` lines up with `columns`,
 and each column carries its heading in the backup sheet. The table puts them under one
 heading for each week, with the due date. Fellows who haven't
-signed in yet have a row too. An [Interview Prep Task](#interview-prep-tasks) says for each of them if it's required,
+signed in yet have a row too. It opens on this week, or on the last one before it that has homework out.
+Every week together is `week=all` in the address. What's done and past due counts only the weeks that are shown.
+Only what needs someone keeps a filled pill (`quiet` on `ProgressBadge`): late, past due and asked to be excused.
+A weekly entry also says how far its feedback is, for whoever `canAnswerFor` lets answer it, like on the entry's own page.
+An [Interview Prep Task](#interview-prep-tasks) says for each of them if it's required,
 optional, or something they chose to do.
 
 ## Interview Prep Tasks

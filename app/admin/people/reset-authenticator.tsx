@@ -2,18 +2,19 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { toast } from "@/components/ui/sonner";
 
+import { useMenuWindow, WindowTrigger } from "@/components/ctp/menu-window";
 import { WhyBox } from "@/components/ctp/why-box";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { toast } from "@/components/ui/sonner";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { saysWhy } from "@/lib/admin/audit-note";
 
 /** For someone who lost their phone and their backup codes. Admins only, and the server checks it again. */
 export function ResetAuthenticator({ person: { id, name } }: { person: { id: string; name: string } }) {
   const router = useRouter();
-  const [open, setOpen] = useState(false);
+  const { open, setOpen, onCloseAutoFocus } = useMenuWindow();
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [why, setWhy] = useState("");
@@ -45,12 +46,12 @@ export function ResetAuthenticator({ person: { id, name } }: { person: { id: str
         setOpen(next);
       }}
     >
-      <DialogTrigger asChild>
+      <WindowTrigger>
         <Button variant="ghost" size="sm">
           Reset app<span className="sr-only"> for signing in, of {name}</span>
         </Button>
-      </DialogTrigger>
-      <DialogContent className="max-h-[calc(100dvh-2rem)] grid-cols-1 overflow-y-auto">
+      </WindowTrigger>
+      <DialogContent onCloseAutoFocus={onCloseAutoFocus} className="max-h-[calc(100dvh-2rem)] grid-cols-1 overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Reset the authenticator app of {name}?</DialogTitle>
           <DialogDescription>First make sure that it&apos;s really them who asks, for example on a call. If they never used GitHub here, whoever can open their email can connect an app after this.</DialogDescription>

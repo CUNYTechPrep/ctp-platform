@@ -21,6 +21,18 @@ Steps in order, drawn like a subway line. A week's homework uses it. A stop fill
 
 <Stories of="route-list" />
 
+## Previous and next
+
+The one before and the one after in a list, with their names. Use it on a page about one person or one thing that people read one after the other. With two on a page, give each its own `label`.
+
+<Stories of="previous-next" />
+
+## Fold on a phone
+
+Something long that belongs first beside other columns, and would push the rest down on a phone. There it's one line that opens. Never put an error or something that waits for an answer in it.
+
+<Stories of="fold-on-phone" />
+
 ## Week line
 
 The weeks of a semester as a subway line, on the syllabus. A done week has a check, this week says "You are here", and a coming one is an open ring, so nothing depends on the color alone. Each stop is a link. The line goes on in the next row on a phone, and a break between two classes has its own mark.
@@ -48,6 +60,28 @@ For a change that takes something away or that others notice. The window says wh
 - With `why`, staff say why, and the audit log keeps it. It's needed for the changes in `docs/data-model.md`, and the route checks that too. A window with steps of its own uses `WhyBox` in the last one.
 
 <Stories of="ask-first" />
+
+## Change menu
+
+One button for everything that can change about a row, like a person or a key. Use it when a row would have two buttons or more.
+
+- Give it the name of the row. A screen reader hears "Change Maya Okafor", and not the same word fifty times.
+- Leave out what the one who looks may not do. With nothing left there's no button.
+- A choice that stops or removes something is `risky`, and its window still asks first.
+- The window uses `useMenuWindow()` in place of its own `open`, and gives `onCloseAutoFocus` to its `DialogContent`. `AskFirst` does that already. Closing it goes back to the button.
+
+<Stories of="change-menu" />
+
+## List table
+
+For a table where each row is a person, or something else that opens. On a phone every row is a block, and a tap anywhere on it opens the row.
+
+- Give each cell its `place` on a phone: `first` for the name and how it stands, `line` and `more` for gray details, `end` for the button.
+- Put `opensRow` on the link of the row. Other links in the row get `relative z-10`.
+- A number needs a `label`, because the names of the columns can't be seen on a phone.
+- Put the columns in the order that the block reads.
+
+<Stories of="list-table" />
 
 ## Who sees it
 
