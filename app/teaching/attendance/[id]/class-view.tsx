@@ -2,7 +2,6 @@
 
 import { ArrowLeft, Check, Clock, ExternalLink, Hand, MoreHorizontal, VideoOff, X } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { createContext, use, useCallback, useEffect, useId, useRef, useState, type ComponentProps, type ReactNode } from "react";
 
 import { PageHeader } from "@/components/ctp/page-header";
@@ -434,7 +433,6 @@ export function ClassView({ sheet: first, meeting, save = (change) => sendChange
   const [note, setNote] = useState<Note | null>(null);
   /** How many taps are on their way. Null before the first one. */
   const [waiting, setWaiting] = useState<number | null>(null);
-  const router = useRouter();
   /** What didn't save, by what it's about. A newer tap can still be on its way for one. */
   const behind = useRef(new Map<string, ClassChange>());
   /** The class came in again: what it has was saved after all, and the rest can be left as it is now. */
@@ -559,45 +557,46 @@ export function ClassView({ sheet: first, meeting, save = (change) => sendChange
     return () => document.removeEventListener("visibilitychange", send);
   }, []);
 
+  /** Gets the marks as they are now, unless there's a reason not to show them by then. */
+  const readAgain = useCallback(
+    (notNow: () => boolean = () => false) => {
+      if (document.visibilityState !== "visible") return;
+      void queue.current.then(async () => {
+        const number = taps.current;
+        const now = await readClass(first.id);
+        // Offline or signed out, the page stays as it is. A tap since then brings the class by itself.
+        if (!now || number !== taps.current || notNow()) return;
+        saved.current = { number, sheet: now };
+        setSheet(now);
+        settle(now);
+      });
+    },
+    [first.id, settle],
+  );
   // Someone who comes back to the page, from the wheel for example, sees the marks as they are then.
-  const asked = useRef(-1);
   useEffect(() => {
     if (madeUp) return;
-    const load = () => {
-      if (document.visibilityState !== "visible") return;
-      void queue.current.then(() => {
-        asked.current = taps.current;
-        router.refresh();
-      });
-    };
-    if (!isFresh()) load();
+    const again = () => readAgain();
+    if (!isFresh()) again();
     // A page that just opened is shown too, and it has the newest marks already.
-    const back = (event: PageTransitionEvent) => event.persisted && load();
-    document.addEventListener("visibilitychange", load);
+    const back = (event: PageTransitionEvent) => event.persisted && again();
+    document.addEventListener("visibilitychange", again);
     window.addEventListener("pageshow", back);
     return () => {
-      document.removeEventListener("visibilitychange", load);
+      document.removeEventListener("visibilitychange", again);
       window.removeEventListener("pageshow", back);
     };
-  }, [madeUp, router]);
+  }, [madeUp, readAgain]);
   // Two people can mark one class, so each sees what the other did. Not while something here isn't saved, or while someone types a reason.
   const settled = !waiting && !failures.some(isMark);
   useEffect(() => {
     if (madeUp || !settled) return;
+    const typing = () => Boolean(document.activeElement?.matches("input, textarea"));
     const look = setInterval(() => {
-      if (document.visibilityState !== "visible" || feed.current.busy || document.activeElement?.matches("input, textarea")) return;
-      asked.current = taps.current;
-      router.refresh();
+      if (!feed.current.busy && !typing()) readAgain(typing);
     }, every);
     return () => clearInterval(look);
-  }, [madeUp, router, settled, every]);
-  useEffect(() => {
-    // A tap since then brings the class as it is by itself.
-    if (asked.current !== taps.current) return;
-    saved.current = { number: taps.current, sheet: first };
-    setSheet(first);
-    settle(first);
-  }, [first]);
+  }, [madeUp, readAgain, settled, every]);
 
   const { people, inPerson, confirmed } = sheet;
   const retry: Retry = { failures, tap, leave };
