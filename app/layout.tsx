@@ -10,7 +10,7 @@ import { SwitchStatus } from "@/components/ctp/switch-link";
 import { UserMenu } from "@/components/ctp/user-menu";
 import { ThemeProvider } from "@/components/ctp/theme-provider";
 import { Toaster } from "@/components/ui/sonner";
-import { isInProgram } from "@/lib/auth/program";
+import { classPages, isInProgram } from "@/lib/auth/program";
 import { getSession } from "@/lib/auth/session";
 import { runsLocally } from "@/lib/auth/sign-in-options";
 import { avatarSrc } from "@/lib/avatars/keys";
@@ -26,7 +26,7 @@ export const metadata: Metadata = {
 
 export default async function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
   const session = await getSession();
-  const inProgram = await isInProgram();
+  const [inProgram, classes] = await Promise.all([isInProgram(), classPages()]);
   const showDevHelp = inProgram && (await runsLocally());
   const userMenu = session ? (
     <UserMenu
@@ -51,7 +51,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
               Skip to content
             </a>
             <div className="contents group-has-data-plain-screen/screen:hidden">
-              <SiteHeader userMenu={userMenu} inProgram={inProgram} showDevHelp={showDevHelp} isMember={session !== null} hasDirectory={session !== null && !session.user.dropped} />
+              <SiteHeader userMenu={userMenu} hasHomework={classes.homework} hasClassDocs={classes.docs} showDevHelp={showDevHelp} isMember={session !== null} hasDirectory={session !== null && !session.user.dropped} />
             </div>
             {isSample(await readRuntimeEnv()) && <SampleNotice name={session?.user.name ?? null} />}
             <div className="contents group-has-data-plain-screen/screen:hidden">{session && !session.user.name.trim() && <NameNotice />}</div>

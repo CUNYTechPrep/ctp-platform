@@ -8,7 +8,8 @@ import { forbidden, notFound } from "next/navigation";
 
 import { isDroppedOut } from "@/lib/cohorts/dropped";
 import { readRuntimeEnv } from "@/lib/env";
-import { inProgram, loadHomeworkViewer } from "@/lib/homework/access";
+import { docsPlaces } from "@/lib/class-docs/access";
+import { hasHomework, inProgram, loadHomeworkViewer } from "@/lib/homework/access";
 import { isOnStaff } from "@/lib/permissions";
 import { runnerChecksOn } from "./runner-checks";
 import { getSession, requireUser, withViewer } from "./session";
@@ -23,6 +24,19 @@ export const isInProgram = cache(async (): Promise<boolean> => {
     if (!viewer) return false;
     if (viewer.user.roles.includes("FELLOW") && !(await isDroppedOut(db, viewer.user.id))) return true;
     return inProgram(viewer.user.roles, await loadHomeworkViewer(db, viewer.user));
+  });
+});
+
+/** Which of the class pages someone gets a link to: the ones that have something for them, or that say when they will. Once for each request. */
+export const classPages = cache(async (): Promise<{ homework: boolean; docs: boolean }> => {
+  const session = await getSession();
+  if (!session) return { homework: false, docs: false };
+  return withViewer(async (current, db) => {
+    if (!current) return { homework: false, docs: false };
+    const viewer = await loadHomeworkViewer(db, current.user);
+    const homework = hasHomework(current.user.roles, viewer);
+    // The staff of a track read the class docs of its sections, also without a section of their own.
+    return { homework, docs: homework || (isOnStaff(current.user) && (await docsPlaces(db, viewer, current.user, new Date())).length > 0) };
   });
 });
 

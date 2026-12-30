@@ -16,10 +16,10 @@ const DASHBOARD_NAV = { href: "/me", label: "Dashboard" } as const;
 /** For everyone who's signed in. */
 const DIRECTORY_NAV = { href: "/directory", label: "Directory" } as const;
 
-/** For fellows, staff, TAs and instructors (lib/auth/program.ts). Whoever isn't in a section yet reads there what to do about it. */
+/** For fellows, TAs and instructors (classPages in lib/auth/program.ts). A fellow who isn't in a section yet reads there what to do about it. */
 const HOMEWORK_NAV = { href: "/homework", label: "Homework" } as const;
 
-/** For the same people: the syllabus, and what their instructors write (lib/class-docs/access.ts). */
+/** For the same people and the staff of a track: the syllabus, and what their instructors write (lib/class-docs/access.ts). */
 const CLASS_DOCS_NAV = { href: "/class-docs", label: "Class docs" } as const;
 
 /** For the program, and only when the platform runs on your own computer. A deployed platform doesn't have those pages. */
@@ -38,9 +38,9 @@ function isActive(pathname: string | null, href: string) {
 // Client component: on a narrow screen the navigation is a Sheet. `userMenu` is the right
 // side slot for the signed-in user menu (a server component passed in). Without one there's a
 // "Sign in" button.
-export function SiteHeader({ userMenu, inProgram = false, showDevHelp = false, isMember = false, hasDirectory = isMember }: { userMenu?: ReactNode; inProgram?: boolean; showDevHelp?: boolean; /** Signed in. */ isMember?: boolean; /** Not for a fellow who was dropped. */ hasDirectory?: boolean }) {
+export function SiteHeader({ userMenu, hasHomework = false, hasClassDocs = false, showDevHelp = false, isMember = false, hasDirectory = isMember }: { userMenu?: ReactNode; hasHomework?: boolean; hasClassDocs?: boolean; showDevHelp?: boolean; /** Signed in. */ isMember?: boolean; /** Not for a fellow who was dropped. */ hasDirectory?: boolean }) {
   const pathname = usePathname();
-  const nav = [...(isMember ? [DASHBOARD_NAV] : []), ...(inProgram ? [HOMEWORK_NAV, CLASS_DOCS_NAV] : []), ...(hasDirectory ? [DIRECTORY_NAV] : []), ...(isMember ? [HELP_NAV] : []), ...(showDevHelp ? [DEV_HELP_NAV] : [])];
+  const nav = [...(isMember ? [DASHBOARD_NAV] : []), ...(hasHomework ? [HOMEWORK_NAV] : []), ...(hasClassDocs ? [CLASS_DOCS_NAV] : []), ...(hasDirectory ? [DIRECTORY_NAV] : []), ...(isMember ? [HELP_NAV] : []), ...(showDevHelp ? [DEV_HELP_NAV] : [])];
 
   return (
     <header className="sticky top-0 z-40 border-b border-border bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80">
