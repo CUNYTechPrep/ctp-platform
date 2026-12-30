@@ -9,7 +9,7 @@ import { createNodeClient } from "../db-node";
 import { twoSemesters } from "../dev-data/test-cohort";
 import type { StaffRole } from "../permissions";
 import { loadManager } from "../admin/managers";
-import { loadTeams, saveTeam } from "./service";
+import { loadTaughtTeams, loadTeams, saveTeam } from "./service";
 import { sharedProjectSchema } from "./shared";
 import { saveSharedProject, sharedWith } from "./shared-projects";
 
@@ -121,6 +121,11 @@ describe("a shared project", () => {
     // They may change the teams themselves.
     expect(await loadManager(db, ids.fellow!)).toMatchObject({ teaches: [{ semesterId: semester.id, track: "WEB_DEV" }] });
     expect(await share(["Owls", "Larks"], {}, "fellow")).toMatchObject({ ok: false, status: 403 });
+    // Their page has the projects of the teams they teach.
+    for (const name of ["Trains", "Trams"]) await addTeam(name, "DATA_SCIENCE");
+    expect([await share(["Owls", "Larks"]), await share(["Trains", "Trams"], { name: "Delays" }, "data")]).toEqual([{ ok: true }, { ok: true }]);
+    const [page] = await loadTaughtTeams(db, (await loadManager(db, ids.fellow!))!, async () => ({ state: "off" }));
+    expect(page!.shared.map(({ name }) => name)).toEqual(["Campus"]);
   });
 });
 
