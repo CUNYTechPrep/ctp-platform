@@ -1,0 +1,377 @@
+// Publish on a team's board (docs/brainstorm.md). Someone looks at a list first, which is saved with everything that would go out. The press sends exactly
+// that list, one change a second, or nothing when the board changed. Who may is asked at the press and again before each change, and so is GitHub: whether
+// the repo is still public, and whether an issue is still what they saw. No database lock is held while GitHub is asked. Server only.
+
+import { randomBytes } from "node:crypto";
+
+import type { Prisma } from "../../generated/prisma/client";
+import { writeAudit } from "../admin/write-audit";
+import type { Db } from "../auth/store";
+import { isFlagEnabled } from "../experiments/flags";
+import { keepEvent, repoOf, teamsWith } from "../github/store";
+import { weekOf } from "../github/events";
+import { NotDone, SlowDown, Unclear, type OpenRepo, type Publisher, type RepoRef, type Saved } from "../github/write";
+import { lockFellow } from "../homework/hints";
+import { soundsLikeTrouble } from "../homework/reply-rules";
+import { startOfDayInNewYork } from "../homework/weeks";
+import type { Role } from "../roles";
+import { semesterNow } from "../semesters";
+import { readBoard, settle, spotOf, type Refused } from "./board";
+import { carriedLabel, changedSince, isMade, makeList, newLabel, notTheirs, readItems, rowsOf, toLookAt, withoutWords, writeOf, type ChangeItem, type Item, type NewItem, type Published, type PublishList } from "./outgoing";
+import { isGoing, KEEP_DAYS, mine, openBoard, takeBacklog, type About, type Team } from "./service";
+
+/** For a whole team, from midnight to midnight in New York. */
+export const CHANGES_A_DAY = 120;
+export const LISTS_A_DAY = 60;
+/** After this, a list is too old to press. */
+export const GOOD_FOR = 15 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
+/** This repo's labels come from .github/labels.json. */
+export const OWN_REPO = "cunytechprep/ctp-platform";
+
+/** Whose press it is. The session has to be there until the last change. */
+export type Presser = { userId: string; sessionId: string; roles: readonly Role[] };
+
+const no = (message: string): Refused => ({ ok: false, gone: false, message });
+const NOT_FINE = { private: "Your repo is private. Publish only works with a public one, because what's on the board would be easy to mix up with what the team keeps to itself. Open each card on GitHub instead.", moved: "GitHub doesn't have this repo under the name that's on your team. Ask your staff to change its address.", closed: "Your repo is archived, or its issues are turned off." } as const;
+const ASKED_FOR_BREAK = "GitHub asked us to slow down. Wait a few minutes, then look at the list again.";
+const SAID_NOTHING = "GitHub didn't answer, or it said no. Nothing was changed. Try again in a moment.";
+
+type Where = { repo: RepoRef; own: readonly string[]; others: readonly string[] };
+/** The repo of this team, or why nothing can go there. */
+async function whereTo(db: Db, team: Pick<Team, "id" | "repoUrl">, now: Date): Promise<Where | string> {
+  if (!team.repoUrl) return "Your team has no repo on the platform yet.";
+  const name = repoOf(team.repoUrl);
+  const [repo, all] = await Promise.all([db.gitHubRepo.findUnique({ where: { fullName: name }, select: { id: true, installationId: true } }), teamsWith(db, [name])]);
+  if (all.some(({ partner }) => partner)) return "A team with an EPL partner has this repo, and nothing is published there.";
+  if (!repo) return "Your repo doesn't have CTP's GitHub app yet. Ask your staff.";
+  const now_ = await db.team.findMany({ where: { id: { in: all.map(({ id }) => id) }, OR: [{ id: team.id }, { semester: semesterNow(now) }] }, select: { id: true, repoLabels: true } });
+  const labelsOf = (some: typeof now_) => some.flatMap(({ repoLabels }) => repoLabels.map((label) => label.toLowerCase()));
+  const [own, sharing] = [labelsOf(now_.filter(({ id }) => id === team.id)), now_.filter(({ id }) => id !== team.id)];
+  const others = labelsOf(sharing);
+  if (sharing.length > 0 && own.length === 0) return "Other teams have this repo too, and your team has no label of its own. Ask your staff to add one.";
+  if (own.some((label) => others.includes(label))) return "Another team in this repo has the same label as yours. Ask your staff to change one.";
+  return { repo: { id: repo.id, name, installationId: repo.installationId }, own, others };
+}
+
+const json = (items: readonly Item[]) => items as unknown as Prisma.InputJsonValue;
+
+/** Issues that were made, though GitHub's answer got lost. Each has the mark that we saved before we asked for it. */
+async function findLost(db: Db, repo: OpenRepo, teamId: string, repoId: string): Promise<void> {
+  const last = await db.boardPublish.findFirst({ where: { teamId, repoId, startedAt: { not: null } }, orderBy: { startedAt: "desc" }, select: { id: true, items: true } });
+  if (!last) return;
+  const items = readItems(last.items);
+  const lost = items.filter((item): item is NewItem => item.is === "new" && ["sending", "unknown"].includes(item.result.is));
+  for (const item of lost) {
+    const found = await repo.withMark(item.mark);
+    if (found?.event) await keepEvent(db, found.event);
+    item.result = found ? { is: "done", number: found.issue.number } : { is: "skipped" };
+  }
+  if (lost.length > 0) await db.boardPublish.update({ where: { id: last.id }, data: { items: json(items) } });
+}
+
+/** Makes the list that someone looks at before they press. Nothing changes on GitHub. Null for someone without this board. */
+export async function makePublish(db: Db, publisher: Publisher, userId: string, asked: { teamId: string; sprint: number }, now: Date): Promise<PublishList | Refused | null> {
+  let about = await openBoard(db, userId, asked, now);
+  if (!about) return null;
+  const { team, sprint } = about;
+  const where = await whereTo(db, team, now);
+  if (typeof where === "string") return no(where);
+  const today = { teamId: team.id, createdAt: { gte: startOfDayInNewYork(now) } };
+  const [going, wait, lists, { _sum }] = await Promise.all([
+    db.boardPublish.count({ where: { teamId: team.id, ...isGoing(now) } }),
+    db.boardPublish.count({ where: { teamId: team.id, waitUntil: { gt: now } } }),
+    db.boardPublish.count({ where: today }),
+    db.boardPublish.aggregate({ where: today, _sum: { sent: true } }),
+  ]);
+  if (going > 0) return no("Someone on your team is publishing right now. Wait until that's done.");
+  if (wait > 0) return no(ASKED_FOR_BREAK);
+  if (lists >= LISTS_A_DAY || (_sum.sent ?? 0) >= CHANGES_A_DAY) return no("That's all your team can publish today. It works again tomorrow, and each card still opens on GitHub.");
+
+  let repo: OpenRepo | null = null;
+  try {
+    repo = await publisher.open(where.repo, false);
+    const state = await repo.check();
+    if (state !== "fine") return no(NOT_FINE[state]);
+    await findLost(db, repo, team.id, where.repo.id);
+    about = await openBoard(db, userId, asked, now);
+    if (!about) return null;
+    const { facts } = about;
+    // The list is of one saved board, so the Backlog has to be on it.
+    const saved = await takeBacklog(db, about, now);
+    if (!saved) return no("There's nothing on this board to publish.");
+    const board = settle(saved.board, facts);
+    const issues = new Map<number, Awaited<ReturnType<OpenRepo["issue"]>> | null>();
+    for (const number of toLookAt(board, facts)) issues.set(number, await repo.issue(number).catch((error: unknown) => { if (error instanceof NotDone && error.status !== undefined && error.status < 500) return null; throw error; }));
+    const labels = await repo.labels();
+    const milestones = (await repo.milestones()).flatMap(({ title }) => { const week = weekOf(title); return week === null ? [] : [{ week }]; });
+    const made = makeList(board, facts, sprint, { own: where.own, others: where.others, repoId: where.repo.id, fixedLabels: where.repo.name === OWN_REPO }, { issues, labels, milestones }, () => randomBytes(8).toString("hex"));
+    // The word list looks at these words once more. Someone may need a person, and not an issue.
+    const troubled = made.items.filter((item) => (item.is === "new" && soundsLikeTrouble(`${item.title}\n${item.body}`)) || (item.is === "change" && soundsLikeTrouble(`${item.set.title ?? ""}\n${item.set.add ?? ""}`)));
+    const items = troubled.length === 0 ? made.items : made.items.filter((item) => !troubled.includes(item) && !(item.is === "link" && troubled.some((one) => "card" in one && one.card === item.card)));
+    const left = [...made.left, ...troubled.map((item) => ({ title: "title" in item ? item.title : "", why: "Please look at its words again before others read them." }))];
+    if (items.length === 0) return { is: "list", id: "", repo: where.repo.name, rows: [], left, people: [] };
+    const { id } = await db.$transaction(async (tx) => {
+      await tx.boardPublish.deleteMany({ where: { OR: [{ teamId: team.id, startedAt: null, createdAt: { lt: new Date(now.getTime() - DAY_MS) } }, { endsAt: { lt: new Date(now.getTime() - KEEP_DAYS * DAY_MS) } }] } });
+      // The words of a list that nobody pressed are gone with the next one. It still counts for the day.
+      await tx.boardPublish.updateMany({ where: { teamId: team.id, startedAt: null }, data: { items: [] } });
+      return tx.boardPublish.create({ data: { teamId: team.id, sprint, repoId: where.repo.id, version: saved.version, items: json(items), createdAt: now, endsAt: about!.endsAt }, select: { id: true } });
+    });
+    const people = [...new Set(items.flatMap((item) => { const who = item.is === "new" ? item.who : item.is === "change" ? item.set.who : null; return who?.accountId ? [who.name] : []; }))];
+    return { is: "list", id, repo: where.repo.name, rows: rowsOf(items, sprint, `https://github.com/${where.repo.name}`, new Map([...issues].flatMap(([number, issue]) => (issue ? [[number, issue.body] as const] : [])))), left, people };
+  } catch (error) {
+    if (error instanceof SlowDown) return no(ASKED_FOR_BREAK);
+    if (error instanceof NotDone || error instanceof Unclear) return no(SAID_NOTHING);
+    throw error;
+  } finally {
+    await repo?.done();
+  }
+}
+
+/** Everything that has to hold for each single change. A string says what ended it. */
+async function stillMay(db: Db, { userId, sessionId, roles }: Presser, teamId: string, sprint: number, repo: RepoRef, now: Date): Promise<Where | string> {
+  const [session, team, closed, on] = await Promise.all([
+    db.session.count({ where: { id: sessionId, userId, expiresAt: { gt: now }, user: { status: "ACTIVE" } } }),
+    mine(db, userId, teamId, now),
+    db.teamSprint.count({ where: { teamId, sprint, closedAt: { not: null } } }),
+    isFlagEnabled(db, "brainstorm", { personId: userId, roles }),
+  ]);
+  if (session === 0) return "You signed out.";
+  if (!team || !on || closed > 0) return "This board isn't open for you anymore.";
+  const where = await whereTo(db, team, now);
+  if (typeof where === "string") return where;
+  return where.repo.id === repo.id && where.repo.name === repo.name && where.repo.installationId === repo.installationId ? where : "Your team has another repo now.";
+}
+
+type Claimed = { about: About; where: Where; items: Item[]; beat: Date };
+/** Takes the list for this press. Only one press gets it, and only while the board is the one that it was made of. */
+async function claim(db: Db, who: Presser, id: string, now: Date): Promise<Claimed | Refused | null> {
+  const row = await db.boardPublish.findUnique({ where: { id }, select: { teamId: true, sprint: true } });
+  const about = row && (await openBoard(db, who.userId, row, now));
+  if (!about) return null;
+  const { team, sprint } = about;
+  const asked = await whereTo(db, team, now);
+  if (typeof asked === "string") return no(asked);
+  const where = await stillMay(db, who, team.id, sprint, asked.repo, now);
+  if (typeof where === "string") return no(where);
+  return db.$transaction(async (tx): Promise<Claimed | Refused> => {
+    await lockFellow(tx, who.userId);
+    await tx.$executeRaw`SELECT 1 FROM "teams" WHERE "id" = ${team.id} FOR NO KEY UPDATE`;
+    const list = await tx.boardPublish.findUnique({ where: { id } });
+    const board = await tx.sprintBoard.findUnique({ where: { teamId_sprint: { teamId: team.id, sprint } }, select: { version: true } });
+    if (!list || list.startedAt || list.repoId !== where.repo.id) return no("That list was used already, or someone made a new one. Look at the list again.");
+    if ((await tx.boardPublish.count({ where: { teamId: team.id, OR: [isGoing(now), { waitUntil: { gt: now } }] } })) > 0) return no("Your team can't publish right now. Wait a few minutes, then look at the list again.");
+    if (board?.version !== list.version || now.getTime() - list.createdAt.getTime() > GOOD_FOR) return no("The board changed since you looked at the list, so nothing was sent. Look at it again.");
+    const items = readItems(list.items);
+    const { _sum } = await tx.boardPublish.aggregate({ where: { teamId: team.id, createdAt: { gte: startOfDayInNewYork(now) } }, _sum: { sent: true } });
+    if (items.length === 0) return no("That list was used already, or someone made a new one. Look at the list again.");
+    if ((_sum.sent ?? 0) + items.length > CHANGES_A_DAY) return no("That's more than your team can still publish today. It works again tomorrow, and each card still opens on GitHub.");
+    await tx.boardPublish.update({ where: { id }, data: { startedAt: now, beatAt: now } });
+    // Before the first change, so there's no change without it. What's in the issues isn't in it.
+    const count = (is: Item["is"]) => items.filter((item) => item.is === is).length;
+    await writeAudit(tx, { actorId: who.userId, action: "team.board_published", targetType: "team", targetId: team.id, metadata: { cohortId: team.cohortId, team: team.name, track: team.track, sprint, repo: where.repo.name, made: count("new"), changed: count("change"), linked: count("link") } });
+    return { about, where, items, beat: now };
+  });
+}
+
+/** Someone else goes on with this list, or it's gone. */
+class Lost extends Error {}
+
+/** Sends the list. `clock` and `wait` are for the tests. */
+export async function runPublish(db: Db, publisher: Publisher, who: Presser, id: string, { clock = () => new Date(), wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms)) } = {}): Promise<Published | Refused | null> {
+  const claimed = await claim(db, who, id, clock());
+  if (!claimed || "ok" in claimed) return claimed;
+  const { about, where: { repo: at }, items } = claimed;
+  const { team, sprint, facts } = about;
+  let { beat } = claimed;
+  let sent = 0;
+  let waitUntil: Date | null = null;
+  let where = claimed.where;
+  /** Saves where it is, and stops when another press took over. */
+  async function save(data: object = {}) {
+    const next = new Date(Math.max(clock().getTime(), beat.getTime() + 1));
+    const { count } = await db.boardPublish.updateMany({ where: { id, beatAt: beat, endedAt: null }, data: { items: json(items), sent, beatAt: next, ...data } });
+    if (count === 0) throw new Lost();
+    beat = next;
+  }
+
+  const numbers = new Map<string, { number: number; id: number; url: string }>();
+  const milestones = new Map<number, number>();
+  const labels = new Set<string>();
+  let repo: OpenRepo | null = null;
+
+  /** Says that it's about to be sent, a second after the one before. */
+  async function sending(item: Item) {
+    if (sent > 0) await wait(1_000);
+    item.result = { is: "sending" };
+    sent += 1;
+    await save();
+  }
+  const skip = (note: string): Item["result"] => ({ is: "skipped", note });
+  const UNKNOWN: Item["result"] = { is: "unknown", note: "GitHub didn't say whether it did this. Look there before you try again." };
+  const loginOf = async (person: NewItem["who"] | undefined): Promise<string | null> => {
+    if (!person?.accountId) return null;
+    const here = await db.teamMember.count({ where: { id: person.member, teamId: team.id, leftAt: null, user: { status: "ACTIVE", accounts: { some: { providerId: "github", accountId: person.accountId } } } } });
+    return here > 0 ? repo!.login(person.accountId) : null;
+  };
+  const urlOf = (number: number) => `https://github.com/${at.name}/issues/${number}`;
+  /** What GitHub's own answer says about who's on it. */
+  const assigned = (person: NewItem["who"] | undefined, { issue }: Saved) => !person?.accountId || issue.assignees.some((one) => one.id === person.accountId);
+  const NOT_ASSIGNED = (person: NewItem["who"] | undefined) => `GitHub didn't assign ${person?.name}. They may not be in the repo yet.`;
+  const lacks = (names: readonly string[]) => names.some((name) => !labels.has(name.toLowerCase()));
+
+  async function makeNew(item: NewItem): Promise<Item["result"]> {
+    const milestone = item.week === null ? null : milestones.get(item.week);
+    if (milestone === undefined || lacks(item.labels)) return skip("Its milestone or one of its labels isn't in the repo.");
+    const login = await loginOf(item.who);
+    await sending(item);
+    let saved: Saved | null;
+    try {
+      saved = await repo!.makeIssue({ title: item.title, body: item.body, labels: item.labels, milestone, assignees: login ? [login] : [] });
+    } catch (error) {
+      if (!(error instanceof Unclear)) throw error;
+      await wait(2_000);
+      saved = await repo!.withMark(item.mark).catch(() => null);
+      if (!saved) return UNKNOWN;
+    }
+    const { number, id: issueId } = saved.issue;
+    numbers.set(item.card, { number, id: issueId, url: urlOf(number) });
+    if (saved.event) await keepEvent(db, saved.event);
+    return { is: "done", number, url: urlOf(number), ...(!assigned(item.who, saved) && { note: NOT_ASSIGNED(item.who) }) };
+  }
+
+  async function change(item: ChangeItem): Promise<Item["result"]> {
+    const { set, number } = item;
+    const now = await repo!.issue(number);
+    const why = notTheirs(now, where.own, where.others);
+    if (why) return skip(why);
+    const different = changedSince(item.seen, now);
+    if (different.length > 0) return skip(`Someone changed it on GitHub after you looked: ${different.join(", ")}. The board still has what you planned: ${rowsOf([item], sprint, "")[0]!.does.join(", ")}.`);
+    if (typeof set.week === "number" && !milestones.has(set.week)) return skip("Its milestone isn't in the repo.");
+    const write = writeOf(item, now, { sprint, milestone: typeof set.week === "number" ? milestones.get(set.week)! : null, login: await loginOf(set.who) });
+    if (write.labels && lacks([...(set.size ? [`size: ${set.size}`] : []), ...(set.carried !== undefined ? [carriedLabel(set.carried)] : [])])) return skip("One of its labels isn't in the repo.");
+    await sending(item);
+    // What wasn't done in a week that's over stays undone for that week, wherever it goes now.
+    const issue = facts.issues.find(({ key }) => key === item.card);
+    const from = issue?.week != null && issue.due !== null && issue.due <= clock() && (set.week !== undefined || set.close) ? issue.week : null;
+    const row = { repoId_number: { repoId: at.id, number } };
+    const before = from === null ? null : await db.gitHubIssue.findUnique({ where: row, select: { leftWeeks: true } });
+    if (before && !before.leftWeeks.includes(from!)) await db.gitHubIssue.update({ where: row, data: { leftWeeks: [...before.leftWeeks, from!] } });
+    let saved: Saved;
+    try {
+      saved = await repo!.changeIssue(number, write);
+    } catch (error) {
+      if (!(error instanceof Unclear)) {
+        if (before) await db.gitHubIssue.updateMany({ where: { repoId: at.id, number }, data: { leftWeeks: before.leftWeeks } });
+        throw error;
+      }
+      await wait(2_000);
+      const after = await repo!.issue(number).catch(() => null);
+      return after && isMade(write, after) ? { is: "done", number, url: urlOf(number) } : UNKNOWN;
+    }
+    if (saved.event) await keepEvent(db, saved.event);
+    const there = assigned(set.who, saved);
+    await letGo(db, team.id, sprint, item, there);
+    return { is: "done", number, url: urlOf(number), ...(!there && { note: NOT_ASSIGNED(set.who) }) };
+  }
+
+  async function link(item: Extract<Item, { is: "link" }>): Promise<Item["result"]> {
+    const find = async (what: typeof item.on, isOwn: boolean) => {
+      if ("card" in what) return numbers.get(what.card) ?? null;
+      const issue = what.repoId === at.id ? await repo!.issue(what.number) : isOwn ? null : await repo!.issueIn({ id: what.repoId, name: what.repo }, what.number);
+      if (!issue || issue.pull || issue.state !== "open" || (isOwn && notTheirs(issue, where.own, where.others))) return null;
+      return { number: issue.number, id: issue.id, url: urlOf(issue.number) };
+    };
+    const [on, by] = [await find(item.on, true), await find(item.by, false)];
+    if (!on || !by) return skip("One of the two issues isn't open on GitHub, or isn't one we can use.");
+    await sending(item);
+    try {
+      await repo!.block(on.number, by.id);
+    } catch (error) {
+      if (error instanceof NotDone) return skip("GitHub didn't take it. Open the issue there and use “Mark as blocked by”.");
+      if (!(error instanceof Unclear)) throw error;
+      await wait(2_000);
+      if (!(await repo!.blockers(on.number).catch((): number[] => [])).includes(by.id)) return UNKNOWN;
+    }
+    const byIn = "card" in item.by ? at.id : item.by.repoId;
+    await keepEvent(db, { of: "repo", installationId: at.installationId, repo: { id: at.id, full_name: at.name }, change: { is: "block", on: true, blocked: { repoId: at.id, number: on.number }, by: { repoId: byIn, number: by.number } } });
+    return { is: "done", number: on.number, url: on.url };
+  }
+
+  async function one(item: Item): Promise<Item["result"]> {
+    switch (item.is) {
+      case "label": {
+        const label = newLabel(item.name);
+        if (labels.has(item.name)) return { is: "done" };
+        if (!label) return skip("Publish doesn't make this label.");
+        await sending(item);
+        await repo!.makeLabel(label).catch(async (error: unknown) => { if (!(error instanceof Unclear) || !(await repo!.labels()).some((name) => name.toLowerCase() === item.name)) throw error; });
+        labels.add(item.name);
+        return { is: "done" };
+      }
+      case "milestone": {
+        if (milestones.has(item.week)) return { is: "done" };
+        await sending(item);
+        const number = await repo!.makeMilestone(`Week ${item.week}`).catch(async (error: unknown) => { const there = error instanceof Unclear ? (await repo!.milestones()).find(({ title }) => weekOf(title) === item.week) : undefined; if (!there) throw error; return there.number; });
+        milestones.set(item.week, number);
+        return { is: "done" };
+      }
+      case "new": return makeNew(item);
+      case "change": return change(item);
+      case "link": return link(item);
+    }
+  }
+
+  /** Why the rest isn't sent. */
+  let ended: string | null = null;
+  try {
+    repo = await publisher.open(at, true);
+    for (const name of await repo.labels()) labels.add(name.toLowerCase());
+    // An open one comes first when a week has two.
+    for (const { number, title } of (await repo.milestones()).sort((a, b) => Number(b.state === "open") - Number(a.state === "open"))) { const week = weekOf(title); if (week !== null && !milestones.has(week)) milestones.set(week, number); }
+    for (const item of items) {
+      const may = await stillMay(db, who, team.id, sprint, at, clock());
+      if (typeof may === "string") { ended = may; break; }
+      where = may;
+      const state = await repo.check();
+      if (state !== "fine") { ended = NOT_FINE[state]; break; }
+      try {
+        item.result = await one(item);
+      } catch (error) {
+        if (error instanceof NotDone) item.result = skip("GitHub said no, or didn't answer. Nothing was changed.");
+        else if (error instanceof Unclear) item.result = UNKNOWN;
+        else throw error;
+      }
+      await save();
+    }
+  } catch (error) {
+    if (error instanceof SlowDown) [ended, waitUntil] = [ASKED_FOR_BREAK, new Date(clock().getTime() + error.ms)];
+    else if (error instanceof NotDone || error instanceof Unclear) ended = SAID_NOTHING;
+    else if (error instanceof Lost) ended = "Another press went on with this.";
+    else throw error;
+  } finally {
+    await repo?.done();
+  }
+  for (const item of items) if (item.result.is === "waiting" || (item.result.is === "sending" && waitUntil)) item.result = skip(ended ?? SAID_NOTHING);
+  const rows = rowsOf(items, sprint, `https://github.com/${at.name}`);
+  await db.boardPublish.updateMany({ where: { id, beatAt: beat, endedAt: null }, data: { items: json(withoutWords(items)), sent, endedAt: clock(), waitUntil } });
+  return { is: "published", rows };
+}
+
+/** Takes what GitHub has now off the board, unless someone changed that part meanwhile. */
+async function letGo(db: Db, teamId: string, sprint: number, { card, set }: ChangeItem, isAssigned: boolean): Promise<void> {
+  await db.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT 1 FROM "teams" WHERE "id" = ${teamId} FOR NO KEY UPDATE`;
+    const where = { teamId_sprint: { teamId, sprint } };
+    const row = await tx.sprintBoard.findUnique({ where, select: { board: true } });
+    const board = row && readBoard(row.board);
+    const had = board?.changes[card];
+    if (!board || !had) return;
+    const { title, size, place, add, close, ...rest } = had;
+    const at = spotOf(place ?? null);
+    const moved = set.week !== undefined || set.who !== undefined || set.instead !== undefined;
+    const samePlace = place === undefined || (isAssigned && moved && (set.week === undefined || (at?.week ?? null) === set.week) && (!set.who || at?.member === set.who.member) && (set.who !== null || (at?.member ?? null) === null));
+    const left = { ...rest, ...(title !== undefined && title !== set.title && { title }), ...(size !== undefined && size !== set.size && { size }), ...(!samePlace && { place }), ...(add !== undefined && add !== set.add && { add }), ...(close && !set.close && { close }) };
+    await tx.sprintBoard.update({ where, data: { board: { ...board, changes: { ...board.changes, [card]: left } } as unknown as Prisma.InputJsonValue, version: { increment: 1 } } });
+  });
+}

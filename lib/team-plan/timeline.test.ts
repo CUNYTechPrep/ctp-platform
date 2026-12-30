@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { barsOf, spanOf, stateOf, teamWords, waitLines, type TimelineFeature, type Wait } from "./timeline";
+import { barsOf, spanOf, stateOf, teamWords, type TimelineFeature } from "./timeline";
 
 const day = (date: number, month = 2) => new Date(Date.UTC(2027, month, date, 20));
 const sprints = [1, 2, 3].map((sprint) => ({ sprint, from: day(1 + (sprint - 1) * 14), until: day(1 + sprint * 14) }));
@@ -33,29 +33,6 @@ it("is late from the class it's due by, unless it's done", () => {
   expect(stateOf(null, day(8), day(7))).toBe("open");
   expect(stateOf(null, day(8), day(8))).toBe("late");
   expect(stateOf(day(9), day(8), day(10))).toBe("done");
-});
-
-describe("what waits for what", () => {
-  const blocked = (title: string, due: Date | null) => ({ id: title, title, url: "#", team: "Owls", due });
-  const by = (title: string, due: Date | null, state: "open" | "late" = "open") => ({ is: "feature" as const, state, ...blocked(title, due), team: "Larks" });
-  const text = (waits: Wait[]) => waitLines(waits).map(({ parts }) => parts.map((part) => part.text).join(""));
-  it("starts with what's late, and goes on by day", () => {
-    expect(text([
-      { blocked: blocked("A", null), by: { is: "hidden", team: "Boats" } },
-      { blocked: blocked("B", day(15)), by: by("C", day(15)) },
-      { blocked: blocked("D", day(8)), by: by("E", day(15)) },
-      { blocked: blocked("F", day(20)), by: by("G", day(5), "late") },
-      { blocked: blocked("H", null), by: by("I", null) },
-      { blocked: blocked("J", day(1)), by: { is: "other", title: "K", url: "#" } },
-    ])).toEqual([
-      "F (Owls) waits for G (Larks). That's late: it was due Mar 5.",
-      "J (Owls) waits for K, which isn't one of the features here.",
-      "B (Owls) waits for C (Larks). That's due Mar 15.",
-      "D (Owls) waits for E (Larks). That's due Mar 15, after this one on Mar 8.",
-      "A (Owls) waits for something in the private repo of Boats.",
-      "H (Owls) waits for I (Larks), which has no week yet.",
-    ]);
-  });
 });
 
 it("says in one sentence how a team is doing", () => {

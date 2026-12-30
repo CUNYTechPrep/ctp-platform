@@ -8,7 +8,7 @@ export type TimelineFeature = { /** Its repo and number. */ id: string; number: 
 /** `private` is another team's private repo, and `none` a team without the app on its repo, like a partner's. */
 export type TimelineTeam = { id: string; name: string; is: "shown" | "private" | "none"; features: TimelineFeature[]; /** How many planned features have no week yet. */ unplaced: number };
 
-type Named = { title: string; url: string; team: string };
+type Named = { title: string; url: string; team: string; teamId: string };
 /** One feature that's open and waits for something that's open too. */
 export type Wait = {
   blocked: Named & { id: string; due: Date | null };
@@ -31,9 +31,9 @@ export function spanOf(sprints: readonly TimelineSprint[], span: Span, now: Date
   return { from: shown[0]!.from, until: shown.at(-1)!.until, sprints: shown };
 }
 
-export type Bar = TimelineFeature & { /** In percent of the width. */ left: number; width: number; lane: number };
+export type Bar<F = TimelineFeature> = F & { /** In percent of the width. */ left: number; width: number; lane: number };
 /** Puts features next to each other where there's room, the ones that are due first at the top. One outside the span isn't in it. */
-export function barsOf(features: readonly TimelineFeature[], { from, until }: { from: Date; until: Date }): Bar[] {
+export function barsOf<F extends TimelineFeature>(features: readonly F[], { from, until }: { from: Date; until: Date }): Bar<F>[] {
   const across = (at: Date) => Math.min(100, Math.max(0, ((at.getTime() - from.getTime()) / (until.getTime() - from.getTime())) * 100));
   const ends: number[] = [];
   return [...features]
@@ -49,29 +49,12 @@ export function barsOf(features: readonly TimelineFeature[], { from, until }: { 
 }
 
 const DAY = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", month: "short", day: "numeric" });
-export type Line = { id: string; late: boolean; /** A piece with an address is a link. */ parts: ({ text: string; url?: string })[] };
-
-const isLate = ({ by }: Wait) => by.is === "feature" && by.state === "late";
-/** The day it's waited for. Something without one comes last. */
-const day = ({ by, blocked }: Wait) => ((by.is === "feature" ? by.due : null) ?? blocked.due)?.getTime() ?? Infinity;
-
-/** What waits for what, in sentences. First what's late and holds something up, then by the day it's due. */
-export function waitLines(waits: readonly Wait[]): Line[] {
-  return [...waits]
-    .sort((a, b) => Number(isLate(b)) - Number(isLate(a)) || day(a) - day(b) || a.blocked.title.localeCompare(b.blocked.title))
-    .map((wait) => {
-      const { blocked, by } = wait;
-      const parts: Line["parts"] = [{ text: blocked.title, url: blocked.url }, { text: ` (${blocked.team}) waits for ` }];
-      if (by.is === "hidden") parts.push({ text: `something in the private repo of ${by.team}.` });
-      else if (by.is === "other") parts.push({ text: by.title, url: by.url }, { text: ", which isn't one of the features here." });
-      else {
-        const after = by.due && blocked.due && by.due > blocked.due;
-        const when = by.due === null ? ", which has no week yet." : by.state === "late" ? `. That's late: it was due ${DAY.format(by.due)}.` : after ? `. That's due ${DAY.format(by.due)}, after this one on ${DAY.format(blocked.due!)}.` : `. That's due ${DAY.format(by.due)}.`;
-        parts.push({ text: by.title, url: by.url }, { text: ` (${by.team})${when}` });
-      }
-      return { id: `${blocked.id}-${by.is === "feature" ? by.id : by.is === "other" ? by.url : by.team}`, late: isLate(wait), parts };
-    });
-}
+const FULL_DAY = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" });
+export const shortDay = (at: Date) => DAY.format(at);
+/** In New York, because two sections have class at different times of a day. */
+export const sameDay = (a: Date, b: Date) => FULL_DAY.format(a) === FULL_DAY.format(b);
+/** A sentence of clashes.ts. */
+export type Line = { id: string; /** It gets in the way now. */ warn: boolean; /** A piece with an address is a link. */ parts: { text: string; url?: string }[] };
 
 /** One sentence for a team, above its features in words. */
 export function teamWords({ is, features, unplaced }: TimelineTeam): string {

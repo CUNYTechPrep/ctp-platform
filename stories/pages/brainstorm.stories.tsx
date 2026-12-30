@@ -1,273 +1,330 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { useState } from "react";
-import { expect, spyOn, userEvent, waitFor, within } from "storybook/test";
+import { expect, fireEvent, spyOn, userEvent, waitFor, within } from "storybook/test";
 
 import { createFetchStub, jsonResponse } from "../../.storybook/mocks/fetch-stub";
 import { BrainstormView } from "../../app/me/team/brainstorm/brainstorm-view";
-import { Toaster } from "../../components/ui/sonner";
-import { tellSignedOut } from "../../lib/auth/signed-out";
-import { forgetChats } from "../../lib/brainstorm/forget-chats";
-import { chatKeeper, chatKey, NO_CHAT } from "../../lib/brainstorm/kept-chat";
-import { MAX_DRAFTS, type Brainstorm, type DraftIssue, type Issue, type Reply } from "../../lib/brainstorm/shapes";
+import { EMPTY, suggest, takeStep, viewOf, type Board, type BoardIssue, type Facts, type NewSuggestion, type Step } from "../../lib/brainstorm/board";
+import type { Row } from "../../lib/brainstorm/outgoing";
+import type { BoardAnswer, BoardPage } from "../../lib/brainstorm/shapes";
 import type { DashboardPages } from "../../lib/dashboard/pages";
 
-const reply = (body: Reply) => async () => jsonResponse(body);
-const send = createFetchStub(() => jsonResponse({}));
-const calls = () => (send.spy.mock.calls as unknown as [string, RequestInit][]).map(([, { body }]) => JSON.parse(String(body)));
 const pages: DashboardPages = [{ url: "/me", title: "Dashboard" }, { url: "/me/team", title: "Your team" }, { url: "/me/teams", title: "Sprint recap" }];
-const issue = (number: number, title: string, team: string | null = null): Issue => ({ key: `r#${number}`, number, title, url: `https://github.com/example/map/issues/${number}`, team, open: true });
-const draft = (title: string, more: Partial<DraftIssue> = {}): DraftIssue => ({ title, done: "Someone types a campus and sees only its places.", week: 8, labels: ["type: feature"], blockedBy: [], ...more });
-const answered = (drafts: DraftIssue[] = [], say = "Start with one campus. Who would try it first?"): Reply => ({ ai: "answered", say, drafts, leftOut: 0, left: 11 });
-
-const owls: Brainstorm = {
-  id: "owls",
-  name: "Night Owls",
-  northStar: "Students without a quiet home find a place to study within ten minutes.",
-  repoUrl: "https://github.com/example/map",
-  hasIssues: true,
-  issues: [issue(8, "Place details"), issue(12, "Search the spots by campus"), issue(3, "Send readings to the map", "Day Larks")],
-  labels: [],
-  weeks: [{ week: 7, due: "2027-03-12T20:00:00.000Z" }, { week: 8, due: "2027-03-19T20:00:00.000Z" }],
-  left: 12,
-  shares: ["Day Larks"],
+const day = (date: string) => new Date(`2027-${date}T20:00:00.000Z`);
+const owls = { id: "owls", name: "Night Owls" };
+const issue = (number: number, title: string, more: Partial<BoardIssue> = {}): BoardIssue => ({ key: `map#${number}`, number, title, url: `https://github.com/example/map/issues/${number}`, open: true, own: true, team: owls, size: "medium", week: 5, due: day("03-05"), assigneeIds: ["1"], blockedBy: [], ...more });
+const facts: Facts = {
+  team: owls,
+  weeks: [{ week: 5, due: day("03-05") }, { week: 6, due: day("03-12") }],
+  sprintOf: (week) => Math.max(1, Math.floor((week - 1) / 2)),
+  members: [{ id: "ana", name: "Ana Lima", gitHubIds: ["1"] }, { id: "ben", name: "Ben Cole", gitHubIds: ["2"] }, { id: "maya", name: "Maya Okafor", gitHubIds: ["3"] }],
+  issues: [
+    issue(8, "Place details"),
+    issue(3, "Quiet hours filter", { week: 4, due: day("02-26"), assigneeIds: ["2"] }),
+    issue(12, "Search the spots by campus", { week: 6, due: day("03-12"), size: "large", assigneeIds: ["2", "3"] }),
+    issue(2, "Send readings to the map", { key: "meter#2", own: false, team: { id: "larks", name: "Day Larks" }, week: 6, due: day("03-12"), assigneeIds: [] }),
+    issue(4, "Search by name", { open: false }),
+  ],
+  now: day("03-02"),
 };
+const steps = (...all: Step[]): Board => all.reduce((board, step) => { const next = takeStep(board, step, facts); if (!next.ok) throw new Error(next.message); return next.board; }, EMPTY);
+const planned = steps({ is: "add", title: "Photos of a room", done: "Someone adds a photo and sees it on the place's page." }, { is: "add", title: "Colors for color-blind people", done: "" }, { is: "move", card: "d1", place: { member: "maya", week: 5 } }, { is: "link", card: "d1", by: "map#8", on: true }, { is: "move", card: "map#8", place: { member: "maya", week: 5 } });
+const ideas: NewSuggestion[] = [
+  { kind: "question", card: "d1", text: "Who may take a photo down again?" },
+  { kind: "card", title: "Report a wrong place", done: "Someone reports a place, and the team sees it.", size: "small", week: 5, blockedBy: [] },
+  { kind: "change", card: "map#12", field: "text", value: "It finds campuses by their short names too." },
+  { kind: "link", card: "map#12", by: "meter#2" },
+  { kind: "question", card: null, text: "Is this for new students or for everyone?" },
+];
 
-function Own({ page }: { page: Brainstorm }) {
-  return (
-    <>
-      <BrainstormView frame={{ pages, current: "/me/team" }} teams={[{ id: page.id, name: page.name }]} page={page} userId="maya" />
-      <Toaster />
-    </>
-  );
-}
+let board = EMPTY;
+let version = 0;
+let left: number | null = 12;
+const pageOf = (now: Board, more: Partial<BoardPage> = {}, about = facts): BoardPage => ({
+  ...viewOf(now, about),
+  teamId: "owls", name: "Night Owls", northStar: "Students without a quiet home find a place to study within ten minutes.", sprint: 2, sprints: [2, 3],
+  weeks: facts.weeks.map(({ week, due }) => ({ week, due: due.toISOString() })),
+  members: facts.members.map(({ id, name }) => ({ id, name, you: id === "maya" })),
+  repoUrl: "https://github.com/example/map", hasIssues: true, labels: [],
+  others: [{ key: "meter#2", title: "Send readings to the map", url: "https://github.com/example/meter/issues/2", team: "Day Larks", here: false }],
+  shares: ["Day Larks"], left, unread: false, publishing: null, stamp: String(version), ...more,
+});
+/** The platform: it takes each step the way the server does. */
+const platform = createFetchStub(() => jsonResponse({ is: "same" }));
+const calls = (method: string) => (platform.spy.mock.calls as unknown as [string, RequestInit][]).filter(([, init]) => init.method === method).map(([, { body }]) => JSON.parse(String(body)));
+const reply = (answer: BoardAnswer) => jsonResponse(answer);
+const works = (ask: () => Response = () => reply({ is: "no answer" })) =>
+  platform.spy.mockImplementation((async (_path: string, { method, body }: RequestInit) => {
+    if (method === "POST") return ask();
+    if (method === "GET") return reply({ is: "same" });
+    const next = takeStep(board, (JSON.parse(String(body)) as { step: Step }).step, facts);
+    if (!next.ok) return jsonResponse({ message: next.message }, 409);
+    ({ board } = next);
+    version += 1;
+    return reply({ is: "board", page: pageOf(board) });
+  }) as never);
 
-const meta = { title: "Pages/Brainstorm", component: Own, parameters: { layout: "fullscreen", nextjs: { appDirectory: true } }, args: { page: owls }, beforeEach: () => {
-  localStorage.clear();
-  return send.install();
-} } satisfies Meta<typeof Own>;
+const meta = {
+  title: "Pages/Brainstorm",
+  component: BrainstormView,
+  parameters: { layout: "fullscreen", nextjs: { appDirectory: true } },
+  args: { frame: { pages, current: "/me/team" }, teams: [{ id: "owls", name: "Night Owls" }], page: pageOf(planned) },
+  beforeEach: () => {
+    [board, version, left] = [planned, 0, 12];
+    const remove = platform.install();
+    works();
+    return remove;
+  },
+} satisfies Meta<typeof BrainstormView>;
 export default meta;
 type Story = StoryObj<typeof meta>;
 type Canvas = ReturnType<typeof within>;
+const lane = (canvas: Canvas, name: string) => within(canvas.getByRole("group", { name }));
+const cardsIn = (canvas: Canvas, list: string) => within(canvas.getByRole("list", { name: list })).getAllByRole("listitem").map((row) => row.querySelector("p")!.textContent);
 
-const say = async (canvas: Canvas, text: string) => {
-  await userEvent.type(canvas.getByRole("textbox", { name: "Your message" }), text);
-  await userEvent.click(canvas.getByRole("button", { name: "Send" }));
-};
-
-export const Fresh: Story = {
+/** A sprint while the team plans it: cards for each teammate and week, one left from before, and two that get in each other's way. */
+export const Planning: Story = {
   play: async ({ canvas }) => {
-    await expect(canvas.getByText(/find a place to study within ten minutes/)).toBeVisible();
-    await expect(canvas.getByText(/The platform doesn't show your chat to anyone else/)).toBeVisible();
-    await expect(canvas.getByText(/It stays on this device, in this browser, until you start over, sign out or stay away for 30 days/)).toBeVisible();
-    await expect(canvas.getByRole("log", { name: "Messages" }).textContent).toBe("");
-    await expect(canvas.queryByRole("button", { name: "Start over" })).toBeNull();
+    await expect(lane(canvas, "Maya Okafor (you)").getByText("4 points")).toBeVisible();
+    await expect(lane(canvas, "Ana Lima").getByText("Free")).toBeVisible();
+    // A large one spans both weeks.
+    await expect(cardsIn(canvas, "Ben Cole, the whole sprint")).toEqual(["Search the spots by campus, in a new tab"]);
+    await expect(cardsIn(canvas, "Cards without a place")[0]).toContain("Quiet hours filter");
+    await expect(canvas.getByText("Carried over from Sprint 1")).toBeVisible();
+    await expect(within(canvas.getByRole("group", { name: "Cards in each other's way" })).getByRole("listitem")).toHaveTextContent("You can't start Photos of a room until you finish Place details, and both are due Mar 5.");
+    await expect(within(canvas.getByRole("list", { name: "Changes to Place details" })).getAllByRole("listitem").map((row) => row.textContent)).toEqual(["For Maya Okafor"]);
+    const form = new URL(canvas.getByRole("link", { name: /^Open on GitHub Photos of a room/ }).getAttribute("href")!);
+    await expect([form.searchParams.get("title"), form.searchParams.get("milestone"), form.searchParams.get("labels")]).toEqual(["Photos of a room", "Week 5", "type: feature"]);
   },
 };
-export const NoNorthStarOrIssues: Story = { args: { page: { ...owls, northStar: "", hasIssues: false, issues: [], repoUrl: null, shares: [] } } };
-
-/** Each question brings the session along, and a draft in the answer shows up under Drafts. */
-export const TalksItThrough: Story = {
+export const EmptyBoard: Story = { args: { page: pageOf(EMPTY, { cards: [], warnings: [], points: {}, done: 0, northStar: "", hasIssues: false, repoUrl: null, others: [], shares: [], sprints: [2] }) } };
+export const NoSprintLeft: Story = { args: { page: null } };
+/** The board does everything without the AI too. */
+export const WithoutTheAi: Story = {
+  args: { page: pageOf(planned, { left: null }) },
   play: async ({ canvas }) => {
-    send.spy.mockImplementation(reply(answered([draft("Search spots by campus", { blockedBy: [issue(3, "Send readings to the map", "Day Larks")] })])));
-    await say(canvas, "People ask for a search");
-    const drafts = within(canvas.getByRole("region", { name: "Drafts" }));
-    await waitFor(() => expect(drafts.getByRole("heading", { level: 3, name: "Search spots by campus" })).toBeVisible());
-    await expect(canvas.getByRole("status")).toHaveTextContent("There's a new draft under Drafts.");
-    await expect(drafts.getByText(/issue like it already/)).toBeVisible();
-    const link = drafts.getByRole("link", { name: /^Open on GitHub/ });
-    await expect(new URL(link.getAttribute("href")!).searchParams.get("title")).toBe("Search spots by campus");
-    await say(canvas, "Only one campus");
-    await waitFor(() => expect(calls()).toHaveLength(2));
-    await expect(calls()[1]).toEqual({ teamId: "owls", messages: [{ fromAi: false, text: "People ask for a search" }, { fromAi: true, text: "Start with one campus. Who would try it first?" }, { fromAi: false, text: "Only one campus" }], drafts: ["Search spots by campus"] });
-    await waitFor(() => expect(canvas.getByText("11 answers left today, for the whole team")).toBeVisible());
+    await expect(canvas.queryByRole("button", { name: "Ask the AI" })).toBeNull();
+    await userEvent.type(canvas.getByRole("textbox", { name: "Your next idea" }), "Offline map{enter}It works in the subway");
+    await userEvent.click(canvas.getByRole("button", { name: "Add as a card" }));
+    await waitFor(() => expect(cardsIn(canvas, "Cards without a place")).toContain("Offline map"));
+    await expect(calls("PUT")).toEqual([{ teamId: "owls", sprint: 2, step: { is: "add", title: "Offline map", done: "It works in the subway" } }]);
+    await expect(canvas.getByRole("textbox", { name: "Your next idea" })).toHaveValue("");
   },
 };
-export const StartsOver: Story = {
+
+/** Pick a card up with its button, and put it down with another. */
+export const Moves: Story = {
   play: async ({ canvas }) => {
-    send.spy.mockImplementation(reply(answered([draft("Dark map")])));
-    await say(canvas, "Colors at night");
-    await waitFor(() => expect(canvas.getByText("Colors at night")).toBeVisible());
-    await userEvent.click(canvas.getByRole("button", { name: "Start over" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Move Colors for color-blind people" }));
+    await expect(canvas.getByText("Where does “Colors for color-blind people” go?")).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Put it here Ana Lima, Week 6" }));
+    await waitFor(() => expect(cardsIn(canvas, "Ana Lima, Week 6")).toEqual(["Colors for color-blind people"]));
+    await expect(lane(canvas, "Ana Lima").getByText("2 points")).toBeVisible();
+    await expect(canvas.queryByRole("button", { name: /^Put it here/ })).toBeNull();
+    // Dragging does the same.
+    const card = canvas.getByRole("button", { name: "Move Colors for color-blind people" }).closest("li")!;
+    const dataTransfer = new DataTransfer();
+    await fireEvent.dragStart(card, { dataTransfer });
+    // The page stays still under the mouse, so there are no buttons now.
+    await expect(canvas.queryByRole("button", { name: /^Put it here/ })).toBeNull();
+    const spot = lane(canvas, "Nobody yet").getByText(/^Week 5/).parentElement!;
+    await fireEvent.dragOver(spot, { dataTransfer });
+    await fireEvent.drop(spot, { dataTransfer });
+    await waitFor(() => expect(cardsIn(canvas, "Nobody yet, Week 5")).toEqual(["Colors for color-blind people"]));
+  },
+};
+
+const someday = { ...facts, issues: [...facts.issues, ...["Offline map", "Open a place in Maps", "Say how loud it is", "Show the way there", "Save a place for later", "Places with outlets", "Spanish", "Opening hours in summer"].map((title, index) => issue(30 + index, title, { week: null, due: null, assigneeIds: [], size: null }))] };
+/** What's for a later sprint: open issues without a week, and new cards. A long one is short at first. */
+export const Backlog: Story = {
+  args: { page: pageOf(planned, {}, someday) },
+  beforeEach: () => {
+    platform.spy.mockImplementation((async (_path: string, { method, body }: RequestInit) => {
+      if (method === "GET") return reply({ is: "same" });
+      const next = takeStep(board, (JSON.parse(String(body)) as { step: Step }).step, someday);
+      if (!next.ok) return jsonResponse({ message: next.message }, 409);
+      ({ board } = next);
+      version += 1;
+      return reply({ is: "board", page: pageOf(board, {}, someday) });
+    }) as never);
+  },
+  play: async ({ canvas }) => {
+    await expect(cardsIn(canvas, "Backlog")).toHaveLength(8);
+    // Into the Backlog: no week and nobody on it, so no points.
+    await userEvent.click(canvas.getByRole("button", { name: "Move Place details #8" }));
+    // It's on GitHub, so it can't go back to the ones that nobody sorted.
+    await expect(canvas.queryByRole("button", { name: "Put it here No place yet" })).toBeNull();
+    await userEvent.click(canvas.getByRole("button", { name: "Put it here Backlog" }));
+    await waitFor(() => expect(within(canvas.getByRole("list", { name: "Changes to Place details" })).getByRole("listitem")).toHaveTextContent("Into the Backlog, without a week or a person"));
+    await expect(lane(canvas, "Maya Okafor (you)").getByText("2 points")).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Show all 9" }));
+    await expect(cardsIn(canvas, "Backlog")).toHaveLength(9);
+    // Out of it: the place says who and which week.
+    await userEvent.click(canvas.getByRole("button", { name: "Move Offline map #30" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Put it here Ana Lima, Week 6" }));
+    await waitFor(() => expect(cardsIn(canvas, "Ana Lima, Week 6")).toEqual(["Offline map, in a new tab"]));
+    await expect(calls("PUT").map(({ step }) => step.place)).toEqual(["backlog", { member: "ana", week: 6 }]);
+  },
+};
+
+/** What the AI suggests. Nothing changes before someone accepts it. */
+export const Suggests: Story = {
+  args: { page: pageOf(suggest(planned, ideas, facts).board) },
+  beforeEach: () => {
+    ({ board } = suggest(planned, ideas, facts));
+    works(() => { board = { ...board, suggestions: board.suggestions.filter(({ kind, ...one }) => !(kind === "question" && "card" in one && one.card === null)) }; version += 1; return reply({ is: "board", page: pageOf(board), added: 0 }); });
+  },
+  play: async ({ canvas }) => {
+    const list = within(canvas.getByRole("region", { name: "What the AI suggests" }));
+    await expect(list.getAllByRole("listitem")).toHaveLength(5);
+    await userEvent.click(list.getByRole("button", { name: "Accept Report a wrong place" }));
+    await waitFor(() => expect(cardsIn(canvas, "Nobody yet, Week 5")).toEqual(["Report a wrong place"]));
+    await userEvent.type(list.getByRole("textbox", { name: "Who may take a photo down again?" }), "Whoever added it");
+    await userEvent.click(list.getByRole("button", { name: "Answer Who may take a photo down again?" }));
+    await waitFor(() => expect(list.queryByRole("textbox", { name: "Who may take a photo down again?" })).toBeNull());
+    await userEvent.click(list.getByRole("button", { name: /^Skip “Search the spots by campus” waits for/ }));
+    await waitFor(() => expect(list.getAllByRole("listitem")).toHaveLength(2));
+    // The answer is on the card.
+    await userEvent.click(canvas.getByRole("button", { name: "Change Photos of a room" }));
     const dialog = within(await within(document.body).findByRole("dialog"));
-    await userEvent.click(dialog.getByRole("button", { name: "Start over" }));
-    await waitFor(() => expect(canvas.queryByText("Colors at night")).toBeNull());
-    await expect(canvas.queryByRole("heading", { name: "Dark map" })).toBeNull();
-    // Starting over gives no new answers.
+    await expect(dialog.getByRole("textbox", { name: "Done when" })).toHaveValue("Someone adds a photo and sees it on the place's page.\nWho may take a photo down again? Whoever added it");
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(within(document.body).queryByRole("dialog")).toBeNull());
+    // One about the idea goes back to the AI.
+    await userEvent.type(list.getByRole("textbox", { name: "Is this for new students or for everyone?" }), "New ones");
+    await userEvent.click(list.getByRole("button", { name: /^Answer Is this/ }));
+    await waitFor(() => expect(calls("POST")).toEqual([{ teamId: "owls", sprint: 2, idea: "New ones", answers: expect.any(Number) }]));
+    await waitFor(() => expect(list.getAllByRole("listitem")).toHaveLength(1));
+  },
+};
+
+/** An idea goes to the AI, and stays in the box when no answer comes. */
+export const AsksTheAi: Story = {
+  play: async ({ canvas }) => {
+    const box = canvas.getByRole("textbox", { name: "Your next idea" });
+    await userEvent.type(box, "People find wrong places");
+    await userEvent.click(canvas.getByRole("button", { name: "Ask the AI" }));
+    await waitFor(() => expect(canvas.getByText(/The AI didn't answer\. Your idea is still in the box/)).toBeVisible());
+    await expect(box).toHaveValue("People find wrong places");
+    works(() => { const next = suggest(board, ideas.slice(1, 2), facts); ({ board } = next); version += 1; left = 11; return reply({ is: "board", page: pageOf(board), added: next.added }); });
+    await userEvent.click(canvas.getByRole("button", { name: "Ask the AI" }));
+    await waitFor(() => expect(canvas.getByText("There's 1 new suggestion below.")).toBeVisible());
+    await expect(box).toHaveValue("");
     await expect(canvas.getByText("11 answers left today, for the whole team")).toBeVisible();
   },
 };
-/** Leaving the page and coming back: the chat, the drafts, a draft that's half written and what isn't sent are still there. Another account sees none of it. */
-export const ComesBack: Story = {
-  render: function Back({ page }) {
-    const [who, setWho] = useState<string | null>("maya");
-    return (
-      <>
-        {[["Leave", null], ["Come back", "maya"], ["Someone else comes", "ben"]].map(([text, next]) => <button key={text} type="button" onClick={() => setWho(next!)}>{text}</button>)}
-        {who && <BrainstormView frame={{ pages, current: "/me/team" }} teams={[{ id: page.id, name: page.name }]} page={page} userId={who} />}
-      </>
-    );
-  },
-  play: async ({ canvas }) => {
-    const press = (name: string) => userEvent.click(canvas.getByRole("button", { name }));
-    send.spy.mockImplementation(reply(answered([draft("Dark map")])));
-    await say(canvas, "Colors at night");
-    await waitFor(() => expect(canvas.getByRole("heading", { name: "Dark map" })).toBeVisible());
-    await userEvent.type(canvas.getByRole("textbox", { name: "Your message" }), "And in the morning");
-    await press("Write a draft");
-    await userEvent.type(canvas.getByLabelText("Title"), "Bright map");
-    await press("Leave");
-    await expect(canvas.queryByText("Colors at night")).toBeNull();
-    await press("Come back");
-    await expect(await canvas.findByText("Colors at night")).toBeVisible();
-    await expect(canvas.getByRole("heading", { name: "Dark map" })).toBeVisible();
-    await expect(canvas.getByRole("textbox", { name: "Your message" })).toHaveValue("And in the morning");
-    await expect(canvas.getByLabelText("Title")).toHaveValue("Bright map");
-    await press("Someone else comes");
-    await expect(canvas.queryByText("Colors at night")).toBeNull();
-    await expect(canvas.getByRole("textbox", { name: "Your message" })).toHaveValue("");
-    await press("Come back");
-    await userEvent.click(await canvas.findByRole("button", { name: "Start over" }));
-    await userEvent.click(within(await within(document.body).findByRole("dialog")).getByRole("button", { name: "Start over" }));
-    await waitFor(() => expect(canvas.queryByText("Colors at night")).toBeNull());
-    await expect(Object.keys(localStorage).filter((key) => key.startsWith("ctp-brainstorm:"))).toEqual([]);
-  },
-};
-/** Two tabs have the same chat. What's typed in this one stays when the other goes on, and signing out over there empties it. */
-export const TwoTabs: Story = {
-  play: async ({ canvas }) => {
-    const box = canvas.getByRole("textbox", { name: "Your message" });
-    await userEvent.type(box, "And in the morning");
-    const key = Object.keys(localStorage).find((one) => one.startsWith("ctp-brainstorm:"))!;
-    const other = JSON.stringify({ ...JSON.parse(localStorage.getItem(key)!), text: "", messages: [{ fromAi: false, text: "Colors at night" }] });
-    localStorage.setItem(key, other);
-    window.dispatchEvent(new StorageEvent("storage", { key, newValue: other }));
-    await expect(await canvas.findByText("Colors at night")).toBeVisible();
-    await expect(box).toHaveValue("And in the morning");
-    // It isn't written back, or the two would never stop.
-    await expect(localStorage.getItem(key)).toBe(other);
-    localStorage.removeItem(key);
-    window.dispatchEvent(new StorageEvent("storage", { key, newValue: null }));
-    await waitFor(() => expect(canvas.queryByText("Colors at night")).toBeNull());
-    await expect(localStorage.getItem(key)).toBeNull();
-  },
-};
-/** The other tab talked on while the AI was answering here. The two aren't mixed, and the message stays in the box. */
-export const TalkedOnElsewhere: Story = {
-  play: async ({ canvas }) => {
-    let come: (answer: Response) => void = () => {};
-    send.spy.mockImplementation(() => new Promise<Response>((done) => (come = done)));
-    await say(canvas, "Colors at night");
-    await waitFor(() => expect(calls()).toHaveLength(1));
-    const key = Object.keys(localStorage).find((one) => one.startsWith("ctp-brainstorm:"))!;
-    const other = JSON.stringify({ ...JSON.parse(localStorage.getItem(key)!), text: "", messages: [{ fromAi: false, text: "Bigger buttons" }] });
-    localStorage.setItem(key, other);
-    window.dispatchEvent(new StorageEvent("storage", { key, newValue: other }));
-    await expect(await canvas.findByText("Bigger buttons")).toBeVisible();
-    come(jsonResponse(answered([draft("Dark map")])));
-    await expect(await canvas.findByText(/This chat went on in another tab/)).toBeVisible();
-    await expect(canvas.queryByRole("heading", { name: "Dark map" })).toBeNull();
-    await expect(canvas.getByRole("textbox", { name: "Your message" })).toHaveValue("Colors at night");
-    // And they signed out over there.
-    tellSignedOut();
-    await waitFor(() => expect(canvas.getByRole("textbox", { name: "Your message" })).toHaveValue(""));
-  },
-};
-/** Signing out in this tab while the AI is answering. The answer comes too late, and nothing is left in the browser. */
-export const SigningOutWhileItAnswers: Story = {
-  play: async ({ canvas }) => {
-    let come: (answer: Response) => void = () => {};
-    send.spy.mockImplementation(() => new Promise<Response>((done) => (come = done)));
-    await say(canvas, "Colors at night");
-    await waitFor(() => expect(calls()).toHaveLength(1));
-    await waitFor(() => expect(Object.keys(localStorage).some((key) => key.startsWith("ctp-brainstorm:"))).toBe(true));
-    forgetChats();
-    await waitFor(() => expect(canvas.getByRole("textbox", { name: "Your message" })).toHaveValue(""));
-    come(jsonResponse(answered([draft("Dark map")])));
-    await new Promise((done) => setTimeout(done, 100));
-    await expect(canvas.queryByText("Colors at night")).toBeNull();
-    await expect(canvas.queryByRole("heading", { name: "Dark map" })).toBeNull();
-    await expect(Object.keys(localStorage).filter((key) => key.startsWith("ctp-brainstorm:"))).toEqual([]);
-  },
-};
-/** The page is full, and the AI writes another draft. The page says so, and every draft stays, also after coming back. */
-export const TooManyDrafts: Story = {
-  beforeEach: () => {
-    chatKeeper(chatKey("maya", "owls")).keep({ ...NO_CHAT, drafts: Array.from({ length: MAX_DRAFTS }, (_, at) => ({ ...draft(`Feature number ${at + 1}`), id: at + 1, used: false })) });
-  },
-  play: async ({ canvas }) => {
-    const drafts = within(canvas.getByRole("region", { name: "Drafts" }));
-    await waitFor(() => expect(drafts.getAllByRole("heading", { level: 3 })).toHaveLength(MAX_DRAFTS));
-    send.spy.mockImplementation(reply(answered([draft("Dark map")])));
-    await say(canvas, "One more");
-    await waitFor(() => expect(canvas.getByRole("status")).toHaveTextContent(`You can have ${MAX_DRAFTS} drafts here. Remove one to make room, and ask again.`));
-    await expect(drafts.getAllByRole("heading", { level: 3 })).toHaveLength(MAX_DRAFTS);
-    await expect(chatKeeper(chatKey("maya", "owls")).read().drafts).toHaveLength(MAX_DRAFTS);
-  },
-};
-/** Some browsers don't keep anything. Then the page says so, and asks before someone leaves. */
-export const ABrowserThatKeepsNothing: Story = {
-  beforeEach: () => {
-    const refuse = spyOn(Storage.prototype, "setItem").mockImplementation(() => {
-      throw new Error("refused");
-    });
-    return () => refuse.mockRestore();
-  },
-  play: async ({ canvas }) => {
-    await userEvent.type(canvas.getByRole("textbox", { name: "Your message" }), "Colors at night");
-    await expect(await canvas.findByText(/Your browser doesn't keep this chat/)).toBeVisible();
-    const ask = spyOn(window, "confirm").mockReturnValue(false);
-    await userEvent.click(canvas.getByRole("link", { name: "Your team" }));
-    await expect(ask).toHaveBeenCalledOnce();
-    ask.mockRestore();
-  },
-};
-export const KeepsWhatWasTyped: Story = {
-  play: async ({ canvas }) => {
-    send.spy.mockImplementation(reply({ ai: "no answer", left: 12 }));
-    await say(canvas, "Hello");
-    await waitFor(() => expect(canvas.getByRole("status")).toHaveTextContent("The AI didn't answer."));
-    await expect(canvas.getByRole("textbox", { name: "Your message" })).toHaveValue("Hello");
-    await expect(canvas.getByRole("log", { name: "Messages" }).textContent).toBe("");
-  },
-};
-/** That message leaves the page, so a later question doesn't bring it along. */
+/** Only the person who wrote it sees where to get help. */
 export const ShowsWhereToGetHelp: Story = {
+  beforeEach: () => { works(() => reply({ is: "help", help: "You can call or text 988 at any time." })); },
   play: async ({ canvas }) => {
-    send.spy.mockImplementation(reply({ ai: "help", help: "You can call or text 988 at any hour." }));
-    await say(canvas, "Something hard");
-    await waitFor(() => expect(canvas.getByRole("alert")).toHaveTextContent("988"));
-    await expect(canvas.getByRole("textbox", { name: "Your message" })).toHaveValue("");
-    await expect(canvas.queryByText("Something hard")).toBeNull();
-  },
-};
-export const NoAnswersLeft: Story = {
-  args: { page: { ...owls, left: 0 } },
-  play: async ({ canvas }) => {
-    await expect(canvas.getByText("No answers left today.")).toBeVisible();
-    await userEvent.type(canvas.getByRole("textbox", { name: "Your message" }), "Still here");
-    await expect(canvas.getByRole("button", { name: "Send" })).toBeDisabled();
+    await userEvent.type(canvas.getByRole("textbox", { name: "Your next idea" }), "Something");
+    await userEvent.click(canvas.getByRole("button", { name: "Ask the AI" }));
+    await expect(await canvas.findByRole("alert")).toHaveTextContent("You can call or text 988 at any time.");
+    await expect(canvas.getByRole("textbox", { name: "Your next idea" })).toHaveValue("");
   },
 };
 
-export const WritesADraft: Story = {
+/** Changing a card: its words, its size, what it waits for. */
+export const ChangesACard: Story = {
   play: async ({ canvas }) => {
-    await userEvent.click(canvas.getByRole("button", { name: "Write a draft" }));
-    const form = within(canvas.getByRole("form", { name: "Write a draft" }));
-    await userEvent.type(form.getByLabelText("Title"), "Show the noise now");
-    await userEvent.type(form.getByLabelText("Done when"), "A place has its newest number.");
-    await userEvent.selectOptions(form.getByLabelText("Week"), "8");
-    await userEvent.type(form.getByRole("combobox", { name: "Blocked by" }), "readings");
-    await userEvent.click(await within(document.body).findByRole("option", { name: /Send readings/ }));
-    await userEvent.click(form.getByRole("button", { name: "Done" }));
-    const link = canvas.getByRole("link", { name: /^Open on GitHub/ });
-    const fields = new URL(link.getAttribute("href")!).searchParams;
-    await expect(fields.get("milestone")).toBe("Week 8");
-    await expect(fields.get("body")).toContain("Blocked by example/map#3");
-    // It isn't sent anywhere.
-    await expect(calls()).toEqual([]);
-    await userEvent.click(canvas.getByRole("button", { name: /^Remove/ }));
-    // It asks first.
-    await userEvent.click(await within(document.body).findByRole("button", { name: "Remove" }));
-    await expect(canvas.getByText(/^None yet/)).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Change Colors for color-blind people" }));
+    const dialog = within(await within(document.body).findByRole("dialog"));
+    await waitFor(() => expect(dialog.getByRole("textbox", { name: "Title" })).toBeVisible());
+    await userEvent.type(dialog.getByRole("textbox", { name: "Done when" }), "Four people check it");
+    await userEvent.selectOptions(dialog.getByRole("combobox", { name: "Size" }), "small");
+    await userEvent.click(dialog.getByRole("combobox", { name: "Waits for" }));
+    await userEvent.type(dialog.getByRole("combobox", { name: "Waits for" }), "readings");
+    await userEvent.click(await within(document.body).findByRole("option", { name: "Send readings to the map (Day Larks)" }));
+    await waitFor(() => expect(within(dialog.getByRole("list", { name: "Waits for" })).getByText("Send readings to the map (Day Larks)")).toBeVisible());
+    // The link was saved at once, and what's typed is still there.
+    await expect(dialog.getByRole("textbox", { name: "Done when" })).toHaveValue("Four people check it");
+    await expect(dialog.queryByText(/A teammate changed this card/)).toBeNull();
+    await userEvent.click(dialog.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(within(document.body).queryByRole("dialog")).toBeNull());
+    await expect(calls("PUT").at(-1).step).toMatchObject({ is: "edit", card: "d2", text: "Four people check it", size: "small" });
+  },
+};
+/** A teammate changes the same card meanwhile. What's typed stays, and they pick. */
+export const ChangedMeanwhile: Story = {
+  play: async ({ canvas }) => {
+    const every = spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+    await userEvent.click(canvas.getByRole("button", { name: "Change Photos of a room" }));
+    const dialog = within(await within(document.body).findByRole("dialog"));
+    const title = dialog.getByRole("textbox", { name: "Title" });
+    await userEvent.clear(title);
+    await userEvent.type(title, "Pictures");
+    const theirs = takeStep(board, { is: "edit", card: "d1", rev: board.drafts[0]!.rev, title: "Photos of every room", text: "", size: null }, facts);
+    if (theirs.ok) ({ board } = theirs);
+    version += 1;
+    platform.spy.mockImplementation((async () => reply({ is: "board", page: pageOf(board) })) as never);
+    document.dispatchEvent(new Event("visibilitychange"));
+    await waitFor(() => expect(dialog.getByText("Photos of every room")).toBeVisible());
+    await expect(title).toHaveValue("Pictures");
+    await expect(dialog.getByRole("button", { name: "Save" })).toBeDisabled();
+    await userEvent.click(dialog.getByRole("button", { name: "Keep mine" }));
+    await expect(dialog.getByRole("button", { name: "Save" })).toBeEnabled();
+    every.mockRestore();
+  },
+};
+export const SignedOutMeanwhile: Story = {
+  play: async ({ canvas }) => {
+    platform.spy.mockImplementation((async () => jsonResponse({ message: "You're signed out. Sign in again in another tab, and what you typed here stays." }, 401)) as never);
+    document.dispatchEvent(new Event("visibilitychange"));
+    await expect(await canvas.findByRole("alert")).toHaveTextContent("This page isn't up to date. You're signed out.");
+  },
+};
+
+const row = (more: Partial<Row> & Pick<Row, "is" | "title">): Row => ({ url: null, does: [], text: null, before: null, result: { is: "waiting" }, ...more });
+const outgoing: Row[] = [
+  row({ is: "milestone", title: "The milestone “Week 6”", does: ["Makes it in the repo"] }),
+  row({ is: "new", title: "Photos of a room", does: ["Milestone: Week 5", "Assigned to Maya Okafor", "Labels: type: feature"], text: "## Done when\n\nSomeone adds a photo and sees it on the place's page.\n\nFrom the team's board on CTP's platform (3f9a1c20b7e4d586)" }),
+  row({ is: "change", title: "Place details", url: "https://github.com/example/map/issues/8", does: ["Assigned to Maya Okafor", "Adds words at the end"], before: "Someone opens a place and sees when it's open.", text: "## Added in the planning for Sprint 2\n\nIt says how loud it is." }),
+  row({ is: "link", title: "Photos of a room", does: ["Blocked by “Place details”"] }),
+];
+const list = { is: "list", id: "list-1", repo: "example/map", rows: outgoing, left: [{ title: "Colors for color-blind people", why: "It has no place yet. Give it a week, or put it in the Backlog." }], people: ["Maya Okafor"] };
+const publishes = (answer: () => Response, listed: () => Response = () => jsonResponse(list)) =>
+  platform.spy.mockImplementation((async (path: string, { method }: RequestInit) => (path.endsWith("/publish") ? (method === "POST" ? listed() : answer()) : reply(path.includes("stamp=&") || path.endsWith("stamp=") ? { is: "board", page: pageOf(EMPTY, { cards: [] }) } : { is: "same" }))) as never);
+
+/** The whole board goes to GitHub with one press, after everyone read what goes out. */
+export const Publishes: Story = {
+  args: { canPublish: true },
+  beforeEach: () => { publishes(() => jsonResponse({ is: "published", rows: outgoing.map((one, index): Row => ({ ...one, text: null, before: null, result: index === 2 ? { is: "skipped", note: "Someone changed it on GitHub after you looked: its title is “Places” now." } : index === 3 ? { is: "unknown", note: "GitHub didn't say whether it did this. Look there before you try again." } : { is: "done" } })) })); },
+  play: async ({ canvas }) => {
+    const box = within(canvas.getByRole("group", { name: "Publish the board" }));
+    await userEvent.click(box.getByRole("button", { name: "See what goes to GitHub" }));
+    const rows = within(await box.findByRole("list", { name: "What goes to GitHub" }));
+    await expect(rows.getAllByRole("listitem")).toHaveLength(4);
+    await expect(box.getByText("Anyone can read this")).toBeVisible();
+    await expect(box.getByText(/GitHub shows who's assigned: Maya Okafor\./)).toBeVisible();
+    await expect(within(box.getByRole("list", { name: "This stays on the board" })).getByRole("listitem")).toHaveTextContent("Colors for color-blind people: It has no place yet.");
+    await userEvent.click(rows.getByText("What it says on GitHub now"));
+    await expect(rows.getByText("Someone opens a place and sees when it's open.")).toBeVisible();
+    await expect(calls("PUT")).toEqual([]);
+    await userEvent.click(box.getByRole("button", { name: "Publish 4 changes" }));
+    // What became of it stays, also when the board has nothing left.
+    await waitFor(() => expect(canvas.getByText("GitHub has everything on the board.")).toBeVisible());
+    await expect(canvas.getByText("2 of 4 changes done")).toBeVisible();
+    await expect(within(canvas.getByRole("list", { name: "What became of each change" })).getAllByRole("listitem").map((one) => one.lastElementChild!.textContent)).toEqual(["Done", expect.stringContaining("Done"), expect.stringMatching(/^Not done\. Someone changed it/), expect.stringMatching(/^Not sure\./)]);
+    // The press says which list, and nothing else.
+    await expect(calls("PUT")).toEqual([{ list: "list-1" }]);
+  },
+};
+export const CannotPublish: Story = {
+  args: { canPublish: true },
+  beforeEach: () => { publishes(() => jsonResponse({ message: "The board changed since you looked at the list, so nothing was sent. Look at it again." }, 409)); },
+  play: async ({ canvas }) => {
+    const box = within(canvas.getByRole("group", { name: "Publish the board" }));
+    await userEvent.click(box.getByRole("button", { name: "See what goes to GitHub" }));
+    await userEvent.click(await box.findByRole("button", { name: "Publish 4 changes" }));
+    await expect(await box.findByRole("alert")).toHaveTextContent("The board changed since you looked at the list, so nothing was sent.");
+    await expect(box.queryByRole("list", { name: "What goes to GitHub" })).toBeNull();
+    await expect(box.getByRole("button", { name: "See what goes to GitHub" })).toBeVisible();
+  },
+};
+/** A teammate pressed it. */
+export const TeammatePublishes: Story = {
+  args: { canPublish: true, page: pageOf(planned, { publishing: { done: 3, all: 12 } }) },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText("Publishing: 3 of 12. It makes one change a second.")).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "See what goes to GitHub" })).toHaveAttribute("aria-disabled", "true");
   },
 };

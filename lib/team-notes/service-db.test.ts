@@ -219,7 +219,7 @@ it("puts the section's teams under the app that they build, says who builds it i
   const helps = { [owls]: ["Foxes"] };
   expect(await links()).toEqual({ apps: [], helps });
   await link("Campus", "APP");
-  expect(await links()).toEqual({ apps: [{ name: "Campus", about: "One map", teams: [owls], elsewhere: ["Foxes"] }], helps });
+  expect(await links()).toEqual({ apps: [{ name: "Campus", about: "One map", teams: [owls], elsewhere: ["Foxes"], blocked: [] }], helps });
   await db.sharedProject.deleteMany({ where: { semesterId } });
   await db.team.delete({ where: { id: other.id } });
 });

@@ -43,7 +43,7 @@ and [two kinds of connected teams](adr/2026-12-30-two-kinds-of-connected-teams.m
 - **A team that's connected both ways** has its pull requests on the page once, under the app
 - **Who connects them:** the staff of the track. For teams of two tracks it takes someone who is staff of both. Instructors see it on the team's card. The teams can be of any section, and don't need to share a repo
 - **A private repo's** features and titles stay with its team, unless the teams share the repo. Nothing else of a team is shared, and nothing there says who does something
-- **For TAs, instructors and staff,** `/me/teams/work` puts a section's teams under their app, with the other teams after them, and names the teams that each one helps. The timeline of the section opens there
+- **For TAs, instructors and staff,** `/me/teams/work` puts a section's teams under their app, with the other teams after them, and names the teams that each one helps. It says what's blocked between the teams of an app. The timeline of the section opens there
 - **EPL partners:** all the teams have the same partners, or none has one. That's checked when teams are connected and when a team's partners change. If it stops being true some other way, nothing is shared, and the staff's page says so
 - **Stopping** works at once and deletes nothing. The name stays in the list without teams
 - The audit log has `team.shared_created` and `team.shared_changed`

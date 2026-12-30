@@ -1,13 +1,14 @@
 import { describe, expect, it } from "vitest";
 
 import type { RepoWork } from "../team-badges/milestones";
+import type { Size } from "./sizes";
 import { sortPlan, standupWords, waitingOn } from "./rules";
-import { askAtStandup, burndownOf, burndownWords, featuresOf, sprintDates, sprintWork, stageOf } from "./sprint";
+import { askAtStandup, burndownOf, burndownWords, featuresOf, largeIn, sprintDates, sprintWork, stageOf } from "./sprint";
 
 const day = (number: number) => new Date(Date.UTC(2027, 1, 1 + number, 20));
 /** Class every seven days, Week 1 on day 0. */
 const classes = [1, 2, 3, 4].map((week) => ({ week, startsAt: day((week - 1) * 7) }));
-const feature = (number: number, week: number | null, { opened = null, closed = null }: { opened?: Date | null; closed?: Date | null } = {}) => ({ number, title: `Feature ${number}`, url: `#${number}`, done: closed !== null, week, opened, closed });
+const feature = (number: number, week: number | null, { opened = null, closed = null, size = null }: { opened?: Date | null; closed?: Date | null; size?: Size | null } = {}) => ({ number, title: `Feature ${number}`, url: `#${number}`, done: closed !== null, week, size, opened, closed });
 const repo = (features: RepoWork["features"], pulls: RepoWork["pulls"] = []): RepoWork => ({ url: "https://github.com/a/b", repoId: "1", isPrivate: false, features, pulls, issues: [], reviews: [], plans: new Map([1, 2, 3, 4].flatMap((week) => {
   const its = features.filter((one) => one.week === week);
   return its.length > 0 ? [[week, { url: `m${week}`, features: its.map((one) => ({ ...one, assigneeIds: one.number === 9 ? [] : ["5"] })), unseen: false }]] : [];
@@ -52,13 +53,21 @@ describe("the burndown", () => {
   });
   it("steps down when a feature is done, up when one comes in, and stops now", () => {
     const data = burndownOf([feature(1, 2, { closed: day(3) }), feature(2, 2), feature(3, 3, { opened: day(5) }), feature(4, 3, { closed: day(-2) })], dates, day(7))!;
-    expect(data).toMatchObject({ total: 3, to: day(7), left: 2, behind: 0.5 });
-    expect(data.steps).toEqual([{ at: day(0), left: 2 }, { at: day(3), left: 1 }, { at: day(5), left: 2 }]);
-    expect(data.days.map(({ left }) => left)).toEqual([2, 2, 2, 1, 1, 2, 2, 2]);
+    expect(data).toMatchObject({ total: 6, to: day(7), left: 4, features: 2, behind: 1 });
+    expect(data.steps).toEqual([{ at: day(0), left: 4 }, { at: day(3), left: 2 }, { at: day(5), left: 4 }]);
+    expect(data.days.map(({ left }) => left)).toEqual([4, 4, 4, 2, 2, 4, 4, 4]);
   });
   it("says it in words", () => {
     const words = (left: number, now: number) => burndownWords(burndownOf([1, 2, 3, 4].map((number) => feature(number, 2, number > left ? { closed: day(1) } : {})), dates, day(now))!);
-    expect([words(3, 7), words(1, 7), words(2, 7), words(0, 7), words(1, 20)]).toEqual(["3 features left, about 1 behind the line.", "1 feature left, about 1 ahead of the line.", "2 features left, right on the line.", "Every feature is done.", "1 feature wasn't done by the last class."]);
+    expect([words(3, 7), words(1, 7), words(2, 7), words(0, 7), words(1, 20)]).toEqual(["3 features left: 6 of 8 points. That's about 2 points behind the line.", "1 feature left: 2 of 8 points. That's about 2 points ahead of the line.", "2 features left: 4 of 8 points. That's right on the line.", "Every feature is done.", "1 feature wasn't done by the last class: 2 of 8 points."]);
+  });
+  it("goes down more for a large feature, and by the sizes of a finished sprint", () => {
+    const features = [feature(1, 2, { size: "large", closed: day(3) }), feature(2, 2, { size: "small" }), feature(3, 3)];
+    expect(sprintWork(repo(features), [2, 3], classes, day(7)).burndown).toMatchObject({ total: 7, left: 3, features: 2 });
+    const kept = sprintWork(repo(features), [2, 3], classes, day(20), new Map<number, Size | null>([[1, null], [2, "large"]]));
+    expect(kept.burndown).toMatchObject({ total: 8, left: 6 });
+    expect(featuresOf(kept).map(({ size }) => size)).toEqual([null, "large", null]);
+    expect(largeIn(sprintWork(repo([...features, feature(4, 3, { size: "large" })]), [2, 3], classes, day(7))).map(({ number }) => number)).toEqual([4]);
   });
   it("isn't there before the sprint, or without a feature", () => {
     expect([burndownOf([feature(1, 2)], dates, day(-1)), burndownOf([], dates, day(3)), burndownOf([feature(1, 2)], null, day(3))]).toEqual([null, null, null]);

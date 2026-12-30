@@ -1,0 +1,288 @@
+"use client";
+
+import { AlertTriangle } from "lucide-react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+
+import { AdvancementCard } from "@/components/advancement/card";
+import { useAskBeforeLeaving } from "@/components/ctp/use-ask-before-leaving";
+import { Lines, Outside } from "@/components/team-plan/lines";
+import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { MAX_IDEA, MAX_TITLE, samePlace, spotOf, type Card, type Place, type Step, type SuggestionView } from "@/lib/brainstorm/board";
+import { adviceOn, formUrl } from "@/lib/brainstorm/draft";
+import { PAUSE, type BoardAnswer, type BoardPage } from "@/lib/brainstorm/shapes";
+import { cn } from "@/lib/utils";
+
+import { CardForm } from "./card-form";
+import { CardOnBoard } from "./card-on-board";
+import { askAi, look, sendStep } from "./send";
+import { Publish } from "./publish";
+import { Suggestions } from "./suggestions";
+
+const DAY = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", month: "short", day: "numeric" });
+const EVERY = 4_000;
+const NO_ANSWER = {
+  "no answer": "The AI didn't answer. Your idea is still in the box, so try again in a moment, or add it as a card.",
+  out: "There are no answers left today for you or your team. They're back at midnight, New York time. The board works without the AI.",
+  off: "The AI isn't there on this site. The board works without it.",
+  same: "",
+} as const;
+/** So a long Backlog doesn't push the rest of the page away. */
+const SHORT = 8;
+const points = (count: number) => (count === 0 ? "Free" : count === 1 ? "1 point" : `${count} points`);
+
+/** The board. Everyone's page asks now and then whether something changed, and what someone is typing never does. */
+export function Board({ first, canPublish }: { first: BoardPage; /** This site can put the whole board on GitHub. */ canPublish: boolean }) {
+  const id = useId();
+  const [page, setPage] = useState(first);
+  const [idea, setIdea] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [asking, setAsking] = useState(false);
+  const [says, setSays] = useState("");
+  const [trouble, setTrouble] = useState("");
+  const [help, setHelp] = useState<string | null>(null);
+  const [moving, setMoving] = useState<string | null>(null);
+  /** The card under the mouse. The page stays as it is meanwhile, because the browser gives up when things move. */
+  const [dragged, setDragged] = useState<string | null>(null);
+  const [open, setOpen] = useState<string | null>(null);
+  const [allOfBacklog, setAllOfBacklog] = useState(false);
+  /** How often this page changed the board itself. A look that began before that brings an older board. */
+  const round = useRef(0);
+  const [mine, setMine] = useState(false);
+  /** Someone pressed Publish here. What became of it stays on the page, also when no card is left. */
+  const [pressed, setPressed] = useState(false);
+  const { cards, suggestions, weeks, members, left } = page;
+  useAskBeforeLeaving(() => idea.trim() !== "", "Your idea isn't on the board yet. Leave anyway?");
+
+  const { teamId, sprint, stamp } = page;
+  useEffect(() => {
+    let stopped = false;
+    let waiting = false;
+    const check = async () => {
+      if (waiting || document.visibilityState !== "visible") return;
+      waiting = true;
+      const began = round.current;
+      const answer = await look({ teamId, sprint, stamp });
+      waiting = false;
+      if (stopped || began !== round.current) return;
+      if (typeof answer === "string") return setTrouble(answer);
+      setTrouble("");
+      if (answer.is !== "board") return;
+      // Someone else did this, so their page asks the AI.
+      setMine(false);
+      setPage(answer.page);
+    };
+    const every = setInterval(() => void check(), EVERY);
+    const back = () => void check();
+    document.addEventListener("visibilitychange", back);
+    return () => {
+      stopped = true;
+      clearInterval(every);
+      document.removeEventListener("visibilitychange", back);
+    };
+  }, [teamId, sprint, stamp]);
+
+  /** Shows what came back. A string says why it didn't work. */
+  function take(answer: BoardAnswer | string): string | null {
+    round.current += 1;
+    if (typeof answer === "string") return answer;
+    if (answer.is === "help") {
+      setHelp(answer.help);
+      return null;
+    }
+    if (answer.is !== "board") return NO_ANSWER[answer.is];
+    setPage(answer.page);
+    setTrouble("");
+    return null;
+  }
+  /** After someone published, so the board shows what GitHub has now. */
+  async function again() {
+    const answer = await look({ teamId, sprint, stamp: "" });
+    if (typeof answer !== "string" && answer.is === "board") take(answer);
+  }
+  async function step(what: Step): Promise<string | null> {
+    setBusy(true);
+    setHelp(null);
+    const why = take(await sendStep(page, what));
+    setBusy(false);
+    if (why === null) setMine(true);
+    return why;
+  }
+  const say = async (what: Step) => {
+    const why = await step(what);
+    setSays(why ?? "");
+    return why === null;
+  };
+  async function ask(text: string, answers?: number): Promise<boolean> {
+    if (asking) return false;
+    setAsking(true);
+    setHelp(null);
+    if (text) setSays("The AI is reading it. That can take half a minute.");
+    const answer = await askAi({ teamId, sprint, idea: text, ...(answers !== undefined && { answers }) });
+    const why = take(answer);
+    setAsking(false);
+    setMine(false);
+    if (text) setSays(why ?? (typeof answer !== "string" && answer.is === "board" ? (answer.added ? `${answer.added === 1 ? "There's 1 new suggestion" : `There are ${answer.added} new suggestions`} below.` : answers !== undefined ? "The AI has nothing to add." : "The AI has nothing to add. You can still add it as a card.") : ""));
+    return typeof answer !== "string" && (answer.is === "board" || answer.is === "help");
+  }
+  // After a pause, the AI looks at what this person changed.
+  const looks = useRef(ask);
+  useEffect(() => {
+    looks.current = ask;
+  });
+  const idle = mine && page.unread && !asking && open === null;
+  useEffect(() => {
+    if (!idle) return;
+    const timer = setTimeout(() => void looks.current(""), PAUSE);
+    return () => clearTimeout(timer);
+  }, [idle, stamp]);
+
+  async function addCard() {
+    const [title, ...rest] = idea.trim().split("\n");
+    if (!title || busy) return;
+    if (title.length > MAX_TITLE) return setSays(`The first line is the card's title, and that can have up to ${MAX_TITLE} characters.`);
+    if (await say({ is: "add", title: title.trim(), done: rest.join("\n").trim() })) setIdea("");
+  }
+  const canAsk = left !== null && left > 0;
+  const accept = (one: SuggestionView, answer: string) => (one.kind === "question" && one.card === null ? ask(answer, one.id) : say({ is: "accept", suggestion: one.id, ...(answer && { answer }) }));
+
+  const put = async (place: Place) => {
+    const card = dragged ?? moving;
+    setMoving(null);
+    setDragged(null);
+    if (card) await say({ is: "move", card, place });
+  };
+  const picked = cards.find(({ key }) => key === moving) ?? null;
+  const held = cards.find(({ key }) => key === dragged) ?? picked;
+  const draw = (some: Card[], label: string, className?: string) =>
+    some.length > 0 && (
+      <ul aria-label={label} className={cn("grid min-w-0 gap-2", className)}>
+        {some.map((card) => <CardOnBoard key={card.key} card={card} moving={moving === card.key} busy={busy} onMove={() => setMoving(moving === card.key ? null : card.key)} onOpen={() => { setMoving(null); setOpen(card.key); }} onDrag={(on) => { setMoving(null); setDragged(on ? card.key : null); }} />)}
+      </ul>
+    );
+  const spot = (place: Place, name: string, children: ReactNode, className?: string) => (
+    <Spot key={name} name={name} takes={held !== null && !samePlace(held.place, place) && (place !== null || held.unsorted)} asks={dragged === null} onPut={() => void put(place)} className={className}>{children}</Spot>
+  );
+  const lanes = [...members.map(({ id: member, name, you }) => ({ member: member as string | null, name: you ? `${name} (you)` : name, load: points(page.points[member] ?? 0) })), { member: null, name: "Nobody yet", load: "" }];
+  const tray = cards.filter(({ place }) => place === null);
+  const backlog = cards.filter(({ place }) => place === "backlog");
+  const waiting = cards.filter(({ url, changes }) => url === null || changes.length > 0);
+  const last = weeks.at(-1)!;
+
+  return (
+    <div className="grid min-w-0 gap-8">
+      <form className="grid max-w-3xl gap-2" onSubmit={(event) => { event.preventDefault(); if (idea.trim()) void (canAsk ? ask(idea.trim()).then((worked) => { if (worked) setIdea(""); }) : addCard()); }}>
+        <Label htmlFor={`${id}-idea`} className="text-base">Your next idea</Label>
+        <Textarea id={`${id}-idea`} rows={3} value={idea} maxLength={MAX_IDEA} readOnly={asking && idea !== ""} aria-describedby={`${id}-note`} onChange={(event) => setIdea(event.target.value)} />
+        <p id={`${id}-note`} className="text-sm text-muted-foreground">Write about the project and not about people. As a card, the first line is its title.</p>
+        <div className="flex flex-wrap items-center gap-3">
+          {canAsk && <Button type="submit" aria-disabled={asking || !idea.trim() || undefined} className="aria-disabled:opacity-50">{asking ? "The AI is reading…" : "Ask the AI"}</Button>}
+          <Button type={canAsk ? "button" : "submit"} variant={canAsk ? "outline" : "default"} aria-disabled={busy || asking || !idea.trim() || undefined} className="aria-disabled:opacity-50" onClick={canAsk ? () => { if (!asking) void addCard(); } : undefined}>Add as a card</Button>
+          <p className="text-sm text-muted-foreground">{left === null ? "The AI isn't there on this site." : left === 0 ? "No answers left today." : `${left} ${left === 1 ? "answer" : "answers"} left today, for the whole team`}</p>
+        </div>
+        <p role="status" className="text-sm empty:sr-only">{says}</p>
+        {help && <p role="alert" className="rounded-lg border-2 border-primary p-4">{help}</p>}
+        {trouble && <p role="alert" className="text-sm font-medium">This page isn&apos;t up to date. {trouble}</p>}
+      </form>
+
+      {suggestions.length > 0 && (
+        <section aria-labelledby={`${id}-suggests`} className="grid min-w-0 gap-3">
+          <h2 id={`${id}-suggests`} className="font-heading text-xl font-semibold">What the AI suggests</h2>
+          <p className="text-sm text-muted-foreground">Nothing changes until someone accepts it.</p>
+          <Suggestions of={suggestions} titleOf={(key) => cards.find((card) => card.key === key)?.title ?? null} busy={busy || asking} onAccept={accept} onSkip={(one) => void say({ is: "skip", suggestion: one.id })} />
+        </section>
+      )}
+
+      <section aria-labelledby={`${id}-board`} className="grid min-w-0 gap-4">
+        <div className="grid gap-1">
+          <h2 id={`${id}-board`} className="font-heading text-xl font-semibold">The board</h2>
+          <p className="text-sm text-muted-foreground">Drag a card, or press Move and then the place. A large one takes the whole sprint.{page.done > 0 && ` ${page.done === 1 ? "1 feature of this sprint is" : `${page.done} features of this sprint are`} done already.`}</p>
+          {!page.hasIssues && <p className="text-sm text-muted-foreground">Your repo doesn&apos;t have CTP&apos;s GitHub app, so your issues aren&apos;t here.</p>}
+        </div>
+        {page.warnings.length > 0 && (
+          <div role="group" aria-label="Cards in each other's way" className="grid gap-3 rounded-lg border-2 border-chart-2 p-4">
+            <p className="flex items-start gap-2 font-medium"><AlertTriangle aria-hidden="true" className="mt-1 size-4 shrink-0 text-chart-2" />{page.warnings.length === 1 ? "One card can't be done in time like this" : `${page.warnings.length} cards can't be done in time like this`}</p>
+            <Lines of={page.warnings.map((line) => ({ ...line, warn: false }))} />
+            <p className="text-sm">Do the first part early, agree on how the two fit together and use sample data, or put one in the Backlog.</p>
+          </div>
+        )}
+        <p role="status" className="font-medium empty:sr-only">{picked && `Where does “${picked.title}” go?`}</p>
+        {spot(null, "No place yet", <>
+          <h3 className="font-semibold">No place yet</h3>
+          {tray.length === 0 ? <p className="text-sm text-muted-foreground">Every card has a place.</p> : draw(tray, "Cards without a place", "sm:grid-cols-2 xl:grid-cols-3")}
+        </>, "bg-muted/50 p-4")}
+        <div className="grid min-w-0 items-start gap-3 xl:grid-cols-[minmax(0,1fr)_18rem]">
+        <div className="grid min-w-0 gap-3">
+          {lanes.map(({ member, name, load }) => {
+            const here = cards.filter(({ place }) => spotOf(place)?.member === member);
+            const whole = here.filter((card) => card.whole);
+            return (
+              <div key={member ?? "nobody"} role="group" aria-label={name} className="grid min-w-0 gap-3 rounded-xl border border-border p-3 md:grid-cols-[9rem_1fr]">
+                <div><h3 className="font-semibold wrap-anywhere">{name}</h3>{load && <p className="text-sm text-muted-foreground">{load}</p>}</div>
+                <div className="grid min-w-0 gap-3">
+                  {draw(whole, `${name}, the whole sprint`)}
+                  <div className={cn("grid min-w-0 gap-3", weeks.length === 2 && "sm:grid-cols-2", weeks.length > 2 && "sm:grid-cols-3")}>
+                    {weeks.map(({ week, due }) => spot({ member, week }, `${name}, Week ${week}`, <>
+                      <p className="text-sm text-muted-foreground">Week {week}, due {DAY.format(new Date(due))}</p>
+                      {draw(here.filter((card) => !card.whole && spotOf(card.place)?.week === week), `${name}, Week ${week}`)}
+                    </>, "p-2"))}
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+        {spot("backlog", "Backlog", <>
+          <h3 className="font-semibold">Backlog</h3>
+          <p className="text-sm text-muted-foreground">For a later sprint, or until something else is done. These count for no points.</p>
+          {backlog.length === 0 && <p className="text-sm">Nothing here.</p>}
+          {draw(allOfBacklog ? backlog : backlog.slice(0, SHORT), "Backlog", "sm:grid-cols-2 xl:grid-cols-1")}
+          {backlog.length > SHORT && <Button type="button" size="sm" variant="outline" className="w-fit" aria-expanded={allOfBacklog} onClick={() => setAllOfBacklog(!allOfBacklog)}>{allOfBacklog ? "Show fewer" : `Show all ${backlog.length}`}</Button>}
+        </>, "bg-muted/50 p-4")}
+        </div>
+      </section>
+
+      {(waiting.length > 0 || pressed) && (
+        <AdvancementCard id="to-github" title="Not on GitHub yet" wide>
+          <p>{waiting.length > 0 ? "Everything is planned? Then put it on GitHub. A card leaves this list once GitHub has it." : "GitHub has everything on the board."}</p>
+          {canPublish && page.hasIssues && <Publish key={sprint} page={page} onPress={() => setPressed(true)} onDone={() => void again()} />}
+          {waiting.length > 0 && <ul className="grid min-w-0 gap-4">
+            {waiting.map((card) => {
+              const advice = card.url === null ? adviceOn(card, [...page.others, ...cards.map(({ key, title, url }) => ({ key, title, url, team: null, here: false }))]) : [];
+              return (
+                <li key={card.key} className="grid min-w-0 gap-2 border-t border-border pt-4 first:border-t-0 first:pt-0">
+                  <p className="font-medium wrap-anywhere">{card.title}</p>
+                  {card.changes.length > 0 && <ul aria-label={`Changes to ${card.title}`} className="list-disc pl-5 text-sm">{card.changes.map((one) => <li key={one} className="wrap-anywhere">{one}{one === "Add words at the end" && <span className="block whitespace-pre-wrap">{card.text}</span>}</li>)}</ul>}
+                  {advice.length > 0 && <ul aria-label={`Look at this first: ${card.title}`} className="grid gap-1 text-sm">{advice.map(({ text, like }) => <li key={text} className="flex items-start gap-2"><AlertTriangle aria-hidden="true" className="mt-0.5 size-4 shrink-0" /><span className="min-w-0 wrap-anywhere">{text}{like && <> {like.url ? <Outside href={like.url}>{like.title}</Outside> : like.title}</>}</span></li>)}</ul>}
+                  {card.url !== null ? <a href={card.url} target="_blank" rel="noreferrer" className="w-fit text-link underline underline-offset-4">Change it on GitHub<span className="sr-only"> {card.title}, in a new tab</span></a>
+                    : page.repoUrl ? <Button asChild size="sm" variant="outline" className="w-fit"><a href={formUrl(page.repoUrl, card, page.labels)} target="_blank" rel="noreferrer">Open on GitHub<span className="sr-only"> {card.title}, in a new tab</span></a></Button>
+                    : <p className="text-sm text-muted-foreground">Your team has no repo on the platform yet.</p>}
+                </li>
+              );
+            })}
+          </ul>}
+          {waiting.length > 0 && <p className="text-sm text-muted-foreground">{canPublish && page.hasIssues && "You can also do one card at a time. "}GitHub&apos;s form opens filled in, and nothing is sent until you press the button there. Assign it there too, and pick the milestone if it&apos;s empty. One for the Backlog gets neither. The last class of this sprint is {DAY.format(new Date(last.due))}.</p>}
+        </AdvancementCard>
+      )}
+
+      {open !== null && <CardForm key={open} card={cards.find(({ key }) => key === open) ?? null} among={[...cards.map(({ key, title, url }) => ({ key, title, url, team: null, here: true })), ...page.others]} onStep={step} onClose={() => setOpen(null)} />}
+    </div>
+  );
+}
+
+/** A place that a card can go. */
+function Spot({ name, takes, asks, onPut, className, children }: { name: string; /** The card that's picked up isn't here yet. */ takes: boolean; /** It was picked up with its button, so there's a button for here too. */ asks: boolean; onPut: () => void; className?: string; children: ReactNode }) {
+  const [over, setOver] = useState(false);
+  return (
+    <div
+      className={cn("grid min-w-0 content-start gap-2 rounded-lg border border-dashed border-border", className, takes && over && "border-solid border-ring bg-accent")}
+      onDragOver={(event) => { if (takes) { event.preventDefault(); setOver(true); } }}
+      onDragLeave={() => setOver(false)}
+      onDrop={(event) => { event.preventDefault(); setOver(false); if (takes) onPut(); }}
+    >
+      {children}
+      {takes && asks && <Button type="button" size="sm" variant="outline" className="w-fit" onClick={onPut}>Put it here<span className="sr-only"> {name}</span></Button>}
+    </div>
+  );
+}

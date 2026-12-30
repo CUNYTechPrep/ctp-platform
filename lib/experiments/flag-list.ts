@@ -6,7 +6,7 @@
 // Start the name with the feature, like events_waitlist. Protected code uses it? Then it goes in locked-flags.ts too.
 
 export const FLAGS = {
-  brainstorm: "Brainstorm, for the teams whose staff turned it on. It asks the AI, which costs money. Turning this off stops it for every team.",
+  brainstorm: "Brainstorm, the planning board of the teams whose staff turned it on. It asks the AI, which costs money. Turning this off closes every board, and what's on them stays.",
   practice_new_welcome: "Made up, to try rollouts with. Nothing on the platform uses it.",
   practice_short_profile: "Made up, with an A/B test. Nothing on the platform uses it.",
 } as const satisfies Record<string, string>;

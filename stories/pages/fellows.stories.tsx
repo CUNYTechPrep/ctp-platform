@@ -224,7 +224,7 @@ export const ForAnInstructor: Story = {
 
 /** Who met what a role asks for, and doesn't have its badge yet. */
 export const RoleBadgesToGive: Story = {
-  args: { list: { total: 1, page: 1, sections, sprints: true, rows: [{ ...rows[1]!, toGive: [{ userId: "omar", teamId: "owls", team: "Night Owls", semesterId: "spring", track: "WEB_DEV", sprint: 2, weeks: [5, 6], role: "TPM", is: "met", why: null, checks: [], given: false, declined: false, has: false }] }] }, filters: { ...NO_FILTERS, role: "ANY" } },
+  args: { list: { total: 1, page: 1, sections, sprints: true, rows: [{ ...rows[1]!, toGive: [{ userId: "omar", teamId: "owls", team: "Night Owls", semesterId: "spring", track: "WEB_DEV", sprint: 2, weeks: [5, 6], role: "TPM", is: "met", why: null, going: null, checks: [], given: false, declined: false, has: false }] }] }, filters: { ...NO_FILTERS, role: "ANY" } },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByText("Met TPM in Sprint 2, Night Owls")).toBeVisible();

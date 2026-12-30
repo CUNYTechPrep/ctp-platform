@@ -11,7 +11,7 @@ import { lockFellow } from "./hints";
 import { pullProblem } from "./pull-link";
 import { toQuestions } from "./questions";
 import { datesIn, dueOf } from "./weeks";
-import { whatCountsFor } from "./without-project";
+import { whatCountsFor } from "./on-teams";
 import { byLanguage, isUntouched, toWork, workSelect } from "./work";
 
 export type TurnInResult = { ok: true; updatedAt: Date; late: boolean } | { ok: false; reason: "not-theirs" | "missing" | "stale" | "closed" | "empty" | "past-due" } | { ok: false; reason: "unfinished"; message: string };
@@ -33,6 +33,7 @@ export async function turnIn(db: Db, { place, userId, itemId, expectedUpdatedAt,
       week: true,
       quiz: true,
       interviewPrep: true,
+      tour: true,
       ...datesIn(place.sectionId),
       submissions: {
         where: { userId },
@@ -54,7 +55,7 @@ export async function turnIn(db: Db, { place, userId, itemId, expectedUpdatedAt,
   if (unfinished) return { ok: false, reason: "unfinished", message: unfinished };
 
   const classes = await db.classSession.findMany({ where: { sectionId: place.sectionId }, select: { week: true, startsAt: true } });
-  const { due } = await whatCountsFor(db, place, userId, { ...item, due: dueOf(item, classes) });
+  const { due } = await whatCountsFor(db, place, userId, { ...item, due: dueOf(item, classes), classes });
   const late = due !== null && now >= due;
   if (submission?.status === "SUBMITTED") return canStillChange("SUBMITTED", due, now) ? { ok: true, updatedAt: submission.updatedAt, late: false } : { ok: false, reason: "closed" };
 

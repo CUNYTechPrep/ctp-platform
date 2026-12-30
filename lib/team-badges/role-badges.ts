@@ -9,7 +9,7 @@ import type { TrackName } from "../permissions";
 import { plansOnTeam } from "./access";
 import { sprintWeeks } from "./board";
 import { countsFrom, loadRepoWork, type RepoTeam } from "./milestones";
-import { isEarned, notCounted, roleProgress, SHARED_CODE, type RoleCheck, type RoleProgress, type SprintDates } from "./role-checks";
+import { GOOD_WEEK, notCounted, roleOutcome, roleProgress, SHARED_CODE, type RoleCheck, type RoleProgress, type SprintDates } from "./role-checks";
 import { roleHelper, type HelperRepo, type RoleHelper } from "./role-helpers";
 import { loadTeamRoles, type RoleSprint } from "./roles";
 import { classesOf } from "./classes";
@@ -65,7 +65,10 @@ export type RoleResult = {
   sprint: number;
   weeks: number[];
   role: RoleBadgeKind;
-  is: "met" | "not met" | "not counted";
+  /** "waiting": one more class counts, in the next sprint. */
+  is: "met" | "waiting" | "not met" | "not counted" | "on now";
+  /** How it's going, while the sprint is on. */
+  going: string | null;
   /** Why it isn't counted. */
   why: string | null;
   checks: RoleCheck[];
@@ -77,8 +80,8 @@ export type RoleResult = {
   has: boolean;
 };
 
-/** What the platform counted for each role that somebody had in a sprint that's over, the newest sprint first. */
-export async function loadRoleResults(db: Db, where: Prisma.TeamRoleWhereInput, now: Date): Promise<RoleResult[]> {
+/** What the platform counted for each role that somebody had in a sprint that's over, the newest sprint first. `alsoNow` is for the fellow's own page, with the sprint that's on. */
+export async function loadRoleResults(db: Db, where: Prisma.TeamRoleWhereInput, now: Date, { alsoNow = false } = {}): Promise<RoleResult[]> {
   const picks = await db.teamRole.findMany({
     where,
     select: {
@@ -100,12 +103,13 @@ export async function loadRoleResults(db: Db, where: Prisma.TeamRoleWhereInput, 
         if (team && (!team.plansHere || team.noProject) && earnedAt === null) return [];
         if (!team || !user || !isRoleBadge(role) || !here.some(({ id }) => id === team.id)) return [];
         const dates = sprintDates(TEAM_BADGES[team.track]!.sprints, sprint, calendars.get(team.sectionId)!);
-        if (!dates || dates.until > now) return [];
+        const running = dates !== null && dates.until > now;
+        if (!dates || (running && !(alsoNow && dates.from <= now))) return [];
         const repo = repos.get(team.id);
         const why = !inTime(pickedAt, dates) ? PICKED_LATE : whyNot(role, team, repo !== undefined);
-        const progress = why === null && repo ? roleProgress(role, repo, dates, now, user.accounts.map(({ accountId }) => accountId)) : null;
-        const is = progress === null ? "not counted" : isEarned(progress, dates, now) ? "met" : "not met";
-        return [{ userId, teamId: team.id, team: team.name, semesterId: team.semesterId, track: team.track, sprint, weeks: dates.weeks, role, is, why, checks: progress?.checks ?? [], given: earnedAt !== null, declined: declinedAt !== null, has: user.badges.some(({ kind }) => kind === role) }];
+        const progress = why === null && repo ? roleProgress(role, repo, dates, now, { gitHubIds: user.accounts.map(({ accountId }) => accountId), pickedAt }) : null;
+        const is = progress === null ? "not counted" : running ? "on now" : roleOutcome(progress);
+        return [{ userId, teamId: team.id, team: team.name, semesterId: team.semesterId, track: team.track, sprint, weeks: dates.weeks, role, is, going: running && progress ? GOOD_WEEK[progress.good] : null, why, checks: progress?.checks ?? [], given: earnedAt !== null, declined: declinedAt !== null, has: user.badges.some(({ kind }) => kind === role) }];
       });
     }),
   );
@@ -143,7 +147,7 @@ export async function loadRolePage(db: Db, userId: string, role: RoleBadgeKind, 
         const late = pick && dates && !inTime(pick.pickedAt, dates) ? PICKED_LATE : null;
         const not = late ?? whyNot(role, team, repo !== undefined);
         const before = results.filter((one) => one.teamId === id && one.sprint < sprint.sprint).map((one) => ({ sprint: one.sprint, is: one.is, given: one.given })).reverse();
-        return { id, name, sprint, holder: holders[role]?.name ?? null, yours, not, progress: yours && not === null && repo && dates && sprint.is !== "ahead" ? roleProgress(role, repo, dates, now, accounts.map(({ accountId }) => accountId)) : null, helper: role === "TPM" ? { role } : repo ? roleHelper(role, repo, dates && dates.from < now ? dates.from : new Date(now.getTime() - TWO_WEEKS), now) : null, before };
+        return { id, name, sprint, holder: holders[role]?.name ?? null, yours, not, progress: yours && not === null && repo && dates && sprint.is !== "ahead" ? roleProgress(role, repo, dates, now, { gitHubIds: accounts.map(({ accountId }) => accountId), pickedAt: pick?.pickedAt ?? null }) : null, helper: role === "TPM" ? { role } : repo ? roleHelper(role, repo, dates && dates.from < now ? dates.from : new Date(now.getTime() - TWO_WEEKS), now, classes.find(({ startsAt }) => startsAt > now)?.startsAt ?? null) : null, before };
       }),
     ),
   };

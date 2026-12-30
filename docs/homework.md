@@ -44,9 +44,9 @@ For a new semester, copy what you want to keep into a new repo and change `homew
 | `staff/solution.md` | How it can be solved and what to look for, in markdown. For any kind, and it may be left out | yes, to the same table |
 
 Settings in `problem.md`: `title`, `week`, `position`, `kind` (`CODE`, `WRITING`,
-`TICK`, `ENTRY`, `REPO`, `QUESTIONS` or `PITCH`). The rest are optional: `hints` (`true` unless you write `false`),
+`TICK`, `ENTRY`, `REPO`, `QUESTIONS`, `PITCH` or `TOUR`). The rest are optional: `hints` (`true` unless you write `false`),
 `interviewer` (`false` unless you write `true`), `diagrams` (`false`, `tables` for tables only, or `true` for every piece), `sheet`, the column heading in the backup sheet, `section`,
-when only one section has it, `track` and `packages`, for [data science](#data-science), and `interviewPrep` and `opensAfter`, for [Interview Prep Tasks](#interview-prep-tasks), and `startsFrom`, for [project pitches](#project-pitches-and-rankings). [Question sets](#question-sets) also have `quiz`.
+when only one section has it, `track` and `packages`, for [data science](#data-science), and `interviewPrep` and `opensAfter`, for [Interview Prep Tasks](#interview-prep-tasks), and `startsFrom`, for [project pitches](#project-pitches-and-rankings), and `tour`, for [tours](#tours). [Question sets](#question-sets) also have `quiz`.
 
 A hint is 70 words at most, asks a question, has no code block and uses nothing
 from its `neverSay` list (`lib/homework/hint-rules.ts`). "hash map" on the list
@@ -722,6 +722,51 @@ Once a fellow turns in a question set that isn't a quiz, the interviewer asks tw
 - The chat stays in the browser like the others, and nothing in it is shown to staff
 - Without AI there are two written questions that fit any function. With no code of their own there are none
 - They don't change what's turned in, so they stay open after the due date. A TA or an instructor who looks at the page doesn't see them
+
+## Tours
+
+A tour is homework that shows a fellow around (`kind: TOUR`, `lib/tours`). The folder only has the title and the words on top:
+
+```
+---
+title: A tour of the platform
+week: 1
+position: 0
+kind: TOUR
+tour: platform
+---
+```
+
+Position `0` puts it before the rest of its week, without changing the other numbers. It's in `examples/homework`, and that file can go into the real homework as it is.
+
+**The platform tour** (`tour: platform`) has four stops, and its steps are in code (`steps.ts`):
+
+| Stop | Done when |
+|---|---|
+| The profile | They say it's how they want it. No picture is fine |
+| The syllabus | They pick when a class is. With too few class dates they only say that they read it. Without a syllabus for their track this stop isn't there |
+| A practice problem | They ran the tests, opened the hint and asked the practice interviewer something, in any order. It doesn't have to be right |
+| The advancement page | They pick what their own next level asks for |
+
+**The team tour** (`tour: team`) is in Week 2. What's in it goes by the fellow's team (`teamTour()`), and it needs no plan, no sprint that started and no teammate:
+
+| Stop | Done when | Who has it |
+|---|---|---|
+| Who's on the team | They pick how many people there are | Everyone on a team |
+| The sprint | They pick its weeks | Teams that plan here |
+| Standup notes | They pick who writes them | Teams that plan here |
+| Brainstorm | They pick what a lane is | Teams with Brainstorm on |
+| Sprint recap | They pick which team is on top | Everyone on a team |
+
+- It's only there once they're on a team, and it isn't optional then. Without a team it's never late or missing
+- It's due when the rest of its week is. Whoever joined less than three days before that class, or after it, has until the first class that leaves three days (`required.ts`). The team's homework badge doesn't wait for a tour that's due later
+- It's done once. On another team it doesn't come back
+
+**Both tours:**
+
+- **The server checks each step** (`saveStep()`) and keeps its name on their submission (`submissions.steps`). The last one turns the tour in. It's due, late and excused like any other homework, and nobody grades it
+- **The practice problem is made up and never waits for an AI** (`practice.ts`). The interviewer's answers are written, so it uses none of a fellow's messages or hints for the day. What they type stays in the browser and isn't saved
+- **TAs and instructors** see whether every stop is done. On the page itself they can try it, and nothing is saved
 
 ## Project pitches and rankings
 

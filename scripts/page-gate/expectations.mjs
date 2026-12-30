@@ -410,6 +410,8 @@ export const PAGES = {
       { name: "a system design exercise", path: "/homework/week/2/photo-wall", matrix: ["desktop-light", "mobile-dark"], expect: SECTION_ONLY },
       { name: "a quiz", path: "/homework/week/2/park-quiz", matrix: ["desktop-light", "mobile-dark"], expect: SECTION_ONLY },
       { name: "a set of questions", path: "/homework/week/2/snack-bar-questions", matrix: ALL_COMBOS, expect: SECTION_ONLY },
+      { name: "the platform tour", path: "/homework/week/1/platform-tour", matrix: ALL_COMBOS, expect: SECTION_ONLY },
+      { name: "the team tour", path: "/homework/week/2/team-tour", matrix: ALL_COMBOS, expect: SECTION_ONLY },
       { name: "project pitches and ranking", path: "/homework/week/1/project-pitches", matrix: ALL_COMBOS, expect: SECTION_ONLY },
       { name: "a design exercise", path: "/homework/week/2/vet-office", matrix: ["desktop-dark", "mobile-light"], expect: SECTION_ONLY },
     ],
@@ -566,7 +568,9 @@ export const APIS = [
     path: "/api/me/standup",
     expect: { "signed-out": status(401), fellow: status(422), partner: status(422), staff: status(422) },
   },
-  { route: "/api/me/brainstorm", method: "POST", path: "/api/me/brainstorm", expect: { "signed-out": status(401), fellow: status(422), partner: status(422), staff: status(422) } },
+  // The gate has no GitHub app, so Publish is off.
+  ...["PUT", "POST"].map((method) => ({ route: "/api/me/brainstorm/publish", method, path: "/api/me/brainstorm/publish", expect: { "signed-out": status(401), fellow: status(404), partner: status(404), staff: status(404) } })),
+  ...["GET", "PUT", "POST"].map((method) => ({ route: "/api/me/brainstorm", method, path: "/api/me/brainstorm", expect: { "signed-out": status(401), fellow: status(422), partner: status(422), staff: status(422) } })),
   ...["PUT", "PATCH", "POST"].map((method) => ({ route: "/api/me/team-sprint", method, path: "/api/me/team-sprint", expect: { "signed-out": status(401), fellow: status(422), partner: status(422), staff: status(422) } })),
   {
     // The gate sends no body, so no sprint opens again.
@@ -880,6 +884,12 @@ export const APIS = [
     route: "/api/homework/items/[id]/pitch",
     method: "POST",
     path: "/api/homework/items/gate-nothing/pitch",
+    expect: { "signed-out": status(401), fellow: status(422), partner: status(404), staff: status(404) },
+  },
+  {
+    route: "/api/homework/items/[id]/tour",
+    method: "POST",
+    path: "/api/homework/items/gate-nothing/tour",
     expect: { "signed-out": status(401), fellow: status(422), partner: status(404), staff: status(404) },
   },
   {

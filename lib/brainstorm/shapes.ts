@@ -1,57 +1,62 @@
-// Brainstorm's shapes and limits, for the page and the server (docs/brainstorm.md). Pure.
+// What the page of a board gets, and what it may ask for (docs/brainstorm.md). Pure.
 
 import { z } from "zod";
 
+import { MAX_IDEA, stepSchema, type BoardView, type CardLink } from "./board";
+
 /** Answers of the AI for a whole team, from midnight to midnight in New York. */
 export const ASKS_A_DAY = 30;
-export const MAX_MESSAGE = 2_000;
-export const MAX_TITLE = 200;
-export const MAX_DONE = 800;
-/** What the page sends along of a session. What's older stays on the page, and the AI doesn't get it. */
-export const MESSAGES_SENT = 20;
-/** Drafts on the page. */
-export const MAX_DRAFTS = 20;
-export const LABELS = ["type: feature", "type: bug", "type: chore", "type: docs"] as const;
+/** The AI only looks at the board by itself while there are more left than this, so the team always has some to ask with. */
+export const KEPT_FOR_ASKING = 10;
+/** How long nobody changes the board before the AI looks at it. */
+export const PAUSE = 20_000;
 
 const id = z.string().min(1).max(64);
-/** A session lives in the browser, so each question brings it. The last message is the one to answer. */
+const about = { teamId: id, sprint: z.number().int().min(1).max(20) };
+export const changeBoardSchema = z.strictObject({ ...about, step: stepSchema });
 export const askSchema = z.strictObject({
-  teamId: id,
-  messages: z
-    .array(z.strictObject({ fromAi: z.boolean(), text: z.string().trim().min(1, "Write something first.").max(MAX_MESSAGE, `A message can have up to ${MAX_MESSAGE} characters.`) }))
-    .min(1, "Write something first.")
-    .max(MESSAGES_SENT)
-    .refine((messages) => messages.at(-1)?.fromAi === false, "Write something first."),
-  /** The titles of the drafts on the page, so the AI doesn't write one again. */
-  drafts: z.array(z.string().trim().min(1).max(MAX_TITLE)).max(MAX_DRAFTS),
+  ...about,
+  /** Without one, the AI looks at the board as it is. */
+  idea: z.string().trim().max(MAX_IDEA, `An idea can have up to ${MAX_IDEA} characters.`),
+  /** The question that this answers. */
+  answers: z.number().int().optional(),
 });
-export type Asked = z.infer<typeof askSchema>;
-export type Said = Asked["messages"][number];
+export const listSchema = z.strictObject(about);
+/** The press says which list, and nothing of what's in it. */
+export const pressSchema = z.strictObject({ list: id });
+export type AskedBoard = z.infer<typeof askSchema>;
 
-/** An issue as the page shows it. `team` is another team's name. */
-export type Issue = { /** GitHub's number of the repo, # and the number of the issue. */ key: string; number: number; title: string; url: string; team: string | null; open: boolean };
-export type DraftIssue = { title: string; /** What has to be true, one thing on each line. */ done: string; week: number | null; labels: string[]; blockedBy: Issue[] };
 export type Week = { week: number; due: string };
-export type Brainstorm = {
-  id: string;
+export type BoardPage = BoardView & {
+  teamId: string;
   name: string;
   northStar: string;
-  /** Where a draft opens. Null without a repo. */
+  sprint: number;
+  /** The ones that can still be planned. */
+  sprints: number[];
+  weeks: Week[];
+  members: { id: string; name: string; you: boolean }[];
+  /** Null without a repo. */
   repoUrl: string | null;
-  /** Its repo has CTP's GitHub app, so there's a list of issues. */
+  /** Its repo has CTP's GitHub app, so its issues are on the board. */
   hasIssues: boolean;
-  issues: Issue[];
   /** The team's own labels in a repo it shares. */
   labels: string[];
-  /** The classes that are still ahead. */
-  weeks: Week[];
+  /** Open issues that a card can wait for, also of the other teams of its app. */
+  others: CardLink[];
+  shares: string[];
   /** Answers that are left today. Null where there's no AI. */
   left: number | null;
-  /** The teams of its shared project, whose issue titles the AI gets too. */
-  shares: string[];
+  /** The AI hasn't looked at the board since the last change, and may. */
+  unread: boolean;
+  /** How many changes of a press of Publish are through. Null while nobody publishes. */
+  publishing: { done: number; all: number } | null;
+  /** Changes when the board or its issues do. */
+  stamp: string;
 };
-export type Reply =
-  | { ai: "answered"; say: string; drafts: DraftIssue[]; /** How many the AI wrote that are like one on the page or an open issue. */ leftOut: number; left: number }
-  | { ai: "no answer" | "out" | "off"; left: number | null }
-  /** Someone who wrote it may need a person. Words we know never go to the AI, and it says when it notices something itself. */
-  | { ai: "help"; help: string };
+export type BoardAnswer =
+  | { is: "board"; page: BoardPage; /** What the AI put on the list. */ added?: number }
+  | { is: "same" }
+  | { is: "no answer" | "out" | "off" }
+  /** Someone who wrote it may need a person. It goes to nobody, and nothing of it is saved. */
+  | { is: "help"; help: string };

@@ -36,6 +36,7 @@
     "db:studio": "prisma studio",
     "homework:import": "tsx scripts/homework/import.ts",
     "homework:repo": "node scripts/homework/stand-in-github.mjs",
+    "github:practice": "tsx scripts/github/practice.ts",
     "homework:router": "node scripts/homework/stand-in-router.mjs",
     "homework:sections": "tsx scripts/homework/sections.ts",
     "brainstorm:score": "tsx scripts/brainstorm/score.ts",

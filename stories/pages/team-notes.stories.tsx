@@ -199,7 +199,7 @@ const withWork = { open: false, notes: { ...notes, teams: [owls] }, work: board 
 
 /** The teams that build one app are together, under its name. With the most worried first there are no groups. */
 export const TeamsUnderTheirApp: Story = {
-  args: { ...withWork, timelineOpen: true, apps: [{ name: "Quiet Campus", about: "A map of quiet places.", teams: ["owls"], elsewhere: ["Day Larks"] }], helps: { boats: ["Day Larks", "Night Owls"] }, timeline: { sprints: [], now: new Date("2027-03-08T15:00:00Z"), waits: [], teams: [{ id: "owls", name: "Night Owls", is: "shown", features: [], unplaced: 0 }] } },
+  args: { ...withWork, timelineOpen: true, apps: [{ name: "Quiet Campus", about: "A map of quiet places.", teams: ["owls"], elsewhere: ["Day Larks"], blocked: [{ id: "a", warn: true, parts: [{ text: "Search by campus", url: "https://github.com/example/map/issues/7" }, { text: " can't start until Day Larks finishes Send readings to the map, and both are due Mar 12." }] }] }], helps: { boats: ["Day Larks", "Night Owls"] }, timeline: { sprints: [], now: new Date("2027-03-08T15:00:00Z"), waits: [], teams: [{ id: "owls", name: "Night Owls", is: "shown", features: [], unplaced: 0 }] } },
   play: async ({ canvas }) => {
     const app = canvas.getByRole("region", { name: "Quiet Campus" });
     await expect(app).toHaveTextContent("A map of quiet places. Day Larks builds it too, in another section.");

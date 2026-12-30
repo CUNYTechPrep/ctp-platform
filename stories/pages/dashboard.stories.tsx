@@ -289,8 +289,9 @@ const claims: Claims = {
 const advancement: OwnAdvancement = {
   hasRoles: true,
   roles: [
-    { userId: "maya", teamId: "owls", team: "Night Owls", semesterId: "spring", track: "WEB_DEV", sprint: 2, weeks: [5, 6], role: "TPM", is: "met", why: null, checks: [{ goal: "Your team finishes its Week 5 milestone", now: "3 of 3 features done.", is: "done" }], given: false, has: false },
-    { userId: "maya", teamId: "owls", team: "Night Owls", semesterId: "spring", track: "WEB_DEV", sprint: 1, weeks: [3, 4], role: "PLATFORM", is: "not counted", why: "This one is for teams that share a repo. Yours has one of its own, so no other team uses the code in it.", checks: [], given: false, has: false },
+    { userId: "maya", teamId: "owls", team: "Night Owls", semesterId: "spring", track: "WEB_DEV", sprint: 3, weeks: [7, 8], role: "DEVOPS", is: "on now", going: "You can still earn it. One good week is enough.", why: null, checks: [{ goal: "Main is green when your Week 7 class starts", now: "It was red.", is: "missed" }, { goal: "Main is green when your Week 8 class starts", now: "Main is green now. Class starts on Friday, March 26 at 3:00 PM.", is: "so far" }], given: false, has: false },
+    { userId: "maya", teamId: "owls", team: "Night Owls", semesterId: "spring", track: "WEB_DEV", sprint: 2, weeks: [5, 6], role: "TPM", is: "met", why: null, going: null, checks: [{ goal: "Your team finishes its Week 5 milestone", now: "3 of 3 features done.", is: "done" }], given: false, has: false },
+    { userId: "maya", teamId: "owls", team: "Night Owls", semesterId: "spring", track: "WEB_DEV", sprint: 1, weeks: [3, 4], role: "PLATFORM", is: "not counted", going: null, why: "This one is for teams that share a repo. Yours has one of its own, so no other team uses the code in it.", checks: [], given: false, has: false },
   ],
   section: "Friday 3:00 PM",
   level: 2,

@@ -14,6 +14,7 @@ import { SharedNotice } from "@/components/homework/shared-notice";
 import { StarterCode } from "@/components/homework/starter-code";
 import { SolutionBox } from "@/components/homework/solution-box";
 import { PitchAndVote } from "@/components/pitches/pitch-and-vote";
+import { Tour } from "@/components/tours/tour";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { getRouter } from "@/lib/ai/classroom-router";
@@ -32,6 +33,7 @@ import { loadSolution } from "@/lib/homework/solutions";
 import { formatClassTime, weekParam, weekHref } from "@/lib/homework/weeks";
 import { datesInWords, untilOf } from "@/lib/pitches/rules";
 import { loadPitchPage } from "@/lib/pitches/service";
+import { loadTour } from "@/lib/tours/service";
 import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Homework | CTP Engineering Platform" };
@@ -46,7 +48,7 @@ export default async function HomeworkProblemPage({ params, searchParams }: { pa
   const week = weekParam(weekText);
   if (week === null || !/^[a-z0-9-]+$/.test(slug)) notFound();
   const router = await getRouter();
-  const { problem, pitchPage, staffKey, helpers, waiting, entryWork, interview, followUps, hints, solution, userId, sectionName, inSection, pickedSection, canWork } = await withHomeworkReader(`/homework/week/${week}/${slug}`, async ({ session, viewer, place, inSection, canWork }, db) => {
+  const { problem, pitchPage, tour, staffKey, helpers, waiting, entryWork, interview, followUps, hints, solution, userId, sectionName, inSection, pickedSection, canWork } = await withHomeworkReader(`/homework/week/${week}/${slug}`, async ({ session, viewer, place, inSection, canWork }, db) => {
     if (!place) notFound();
     const userId = session.user.id;
     const problem = (await loadProblem(db, place, userId, week, slug, !canWork)) ?? notFound();
@@ -60,7 +62,8 @@ export default async function HomeworkProblemPage({ params, searchParams }: { pa
     const solution = canWork ? null : await loadSolution(db, viewer, problem.versionId);
     const staffKey = canWork || !problem.questions ? null : await loadKey(db, viewer, problem.versionId);
     const pitchPage = problem.kind === "PITCH" ? { first: await loadPitchPage(db, { ...who, looking: !canWork }, who.now), mayOpenList: !canWork && canReviewSection(viewer, { ...place, id: place.sectionId }) } : null;
-    return { problem, pitchPage, staffKey, helpers, waiting, entryWork, interview, followUps, hints, solution, userId, sectionName: place.sectionName, inSection, pickedSection: inSection ? place.sectionSlug : undefined, canWork };
+    const tour = problem.kind === "TOUR" ? await loadTour(db, { ...who, looking: !canWork }, week) : null;
+    return { problem, pitchPage, tour, staffKey, helpers, waiting, entryWork, interview, followUps, hints, solution, userId, sectionName: place.sectionName, inSection, pickedSection: inSection ? place.sectionSlug : undefined, canWork };
   }, firstOf((await searchParams).section));
 
   const { work, code, due } = problem;
@@ -73,7 +76,7 @@ export default async function HomeworkProblemPage({ params, searchParams }: { pa
       <StarterCode itemId={problem.itemId} slug={problem.slug} starterRepo={problem.starterRepo} startsFrom={problem.startsFrom} inSection={inSection} />
       <DataAndPackages itemId={problem.itemId} inSection={inSection} files={problem.dataFiles} packages={problem.packages} hasCode={code !== null} />
       {problem.appMap && <AppMap map={problem.appMap} />}
-      {solution && (solution.solution || !problem.questions) && <SolutionBox {...solution} />}
+      {solution && !tour && (solution.solution || !problem.questions) && <SolutionBox {...solution} />}
     </div>
   );
   const drawn = ownType(problem.diagrams);
@@ -86,6 +89,10 @@ export default async function HomeworkProblemPage({ params, searchParams }: { pa
         </Link>
       )}
       <PitchAndVote key={`${userId} ${problem.itemId}`} itemId={problem.itemId} userId={userId} first={pitchPage.first} excuse={problem.excuse} looking={!canWork} />
+    </div>
+  ) : tour ? (
+    <div className="max-w-3xl">
+      <Tour key={`${userId} ${problem.itemId}`} itemId={problem.itemId} userId={userId} first={tour} excuse={problem.excuse} looking={!canWork} />
     </div>
   ) : missed ? (
     <Alert>
@@ -129,7 +136,7 @@ export default async function HomeworkProblemPage({ params, searchParams }: { pa
 
   return (
     <div data-folds-menu>
-      {!pitchPage && <DropOldDrafts />}
+      {!pitchPage && !tour && <DropOldDrafts />}
       <PageHeader
         back={{ href: weekHref(week, pickedSection), text: `Week ${week}` }}
         title={problem.title}

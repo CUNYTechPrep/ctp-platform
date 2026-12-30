@@ -699,6 +699,8 @@ model Team {
   standups       StandupNote[]
   notes          TeamNote[]
   brainstormAsks BrainstormAsk[]
+  boards         SprintBoard[]
+  publishes      BoardPublish[]
   sprints        TeamSprint[]
 
   @@unique([semesterId, name])
@@ -844,6 +846,8 @@ model TeamSprint {
   featuresDone Int?
   /// The numbers on GitHub of the ones that were left, and not their titles.
   featuresLeft Int[]
+  /// The size of each planned feature by its number on GitHub, like {"7": "large"}, so the numbers stay as they were. Null without the GitHub app.
+  featureSizes Json?
 
   team      Team  @relation(fields: [teamId], references: [id], onDelete: Cascade)
   plannedBy User? @relation("SprintPlanner", fields: [plannedById], references: [id], onDelete: SetNull)
@@ -925,7 +929,7 @@ model GitHubIssue {
   notPlanned  Boolean   @default(false)
   /// The commit on main that a merged pull request became.
   mergeSha    String?
-  /// Who opened it, for a pull request. GitHub's number for them.
+  /// Who opened it. GitHub's number for them, and null for one from before we looked.
   authorId    String?
   /// The number of the pull request that this one takes back.
   reverts     Int?
@@ -933,6 +937,8 @@ model GitHubIssue {
   closes      Boolean?
   /// The numbers of the issues in this repo that a pull request says it closes, so the plan can show it at its feature.
   closing     Int[]
+  /// Weeks it was planned for and not done in, when Publish on a team's board moved it on. Those weeks don't count as finished.
+  leftWeeks   Int[]     @default([])
   /// By GitHub's clock, because events can come in another order.
   changedAt   DateTime
 
@@ -1349,6 +1355,15 @@ enum HomeworkKind {
   QUESTIONS
   /// Pitching a project, voting for two, or both (lib/pitches). It has two dates of its own in each section.
   PITCH
+  /// Showing someone around (lib/tours). Its steps are in code.
+  TOUR
+}
+
+enum TourName {
+  /// The profile, the syllabus, a practice problem and the advancement page.
+  PLATFORM
+  /// The team's page, its sprint, standup notes, Brainstorm and the recap. For whoever is on a team.
+  TEAM
 }
 
 enum DiagramPieces {
@@ -1500,6 +1515,8 @@ model HomeworkItem {
   position      Int
   slug          String
   kind          HomeworkKind
+  /// Which one, for TOUR items.
+  tour          TourName?
   /// Column heading in the backup sheet and the CSV export.
   sheetHeading  String
   /// What fellows can draw their answer with, if they draw it. This, hintsOn and
@@ -1815,6 +1832,8 @@ model Submission {
   claims      Json?
   /// For a set of questions, what they answered, by the number of the question (lib/homework/questions.ts).
   replies     Json?
+  /// For TOUR items, the steps they did (lib/tours/steps.ts).
+  steps       String[]         @default([])
   /// For code, the language they have open, which is the one they turn in.
   language    CodeLanguage?
   /// The page's own name for the last save, and which try it was. When an answer gets
@@ -1978,6 +1997,62 @@ model BrainstormAsk {
 
   @@index([teamId, createdAt])
   @@map("brainstorm_asks")
+}
+
+/// The board of one sprint in Brainstorm: new cards, changes to issues that aren't on GitHub yet, and what the AI suggests (lib/brainstorm/board.ts).
+/// Only the people on the team have a page with it. It goes 30 days after the sprint's last class, or with the team.
+/// @protected
+model SprintBoard {
+  teamId    String
+  sprint    Int
+  board     Json
+  /// One more with each change.
+  version   Int      @default(0)
+  /// The version that the AI looked at last.
+  reviewed  Int      @default(0)
+  /// The sprint's last class.
+  endsAt    DateTime
+  updatedAt DateTime
+
+  team Team @relation(fields: [teamId], references: [id], onDelete: Cascade)
+
+  @@id([teamId, sprint])
+  @@index([endsAt])
+  @@map("sprint_boards")
+}
+
+/// What one press of Publish puts on GitHub from a team's board, saved before anything is sent (lib/brainstorm/publish.ts). Without who pressed it,
+/// which is in the audit log. The cards' words go from here when it's done, and the row goes with the board.
+/// @protected
+model BoardPublish {
+  id        String    @id @default(cuid())
+  teamId    String
+  sprint    Int
+  /// GitHub's number for the repo.
+  repoId    String
+  /// The board that this list was made of. Another one needs a new list.
+  version   Int
+  /// One entry for each change on GitHub, in their order, with what became of it.
+  items     Json
+  /// How many changes were sent. For the day's limit.
+  sent      Int       @default(0)
+  createdAt DateTime
+  /// Null until someone presses Publish.
+  startedAt DateTime?
+  /// When it last said that it's still going.
+  beatAt    DateTime?
+  endedAt   DateTime?
+  /// GitHub asked for a break until then.
+  waitUntil DateTime?
+  /// The sprint's last class.
+  endsAt    DateTime
+
+  team Team @relation(fields: [teamId], references: [id], onDelete: Cascade)
+
+  @@index([teamId, createdAt])
+  @@index([repoId, startedAt])
+  @@index([endsAt])
+  @@map("board_publishes")
 }
 
 enum VoiceKind {

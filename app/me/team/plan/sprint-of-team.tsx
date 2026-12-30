@@ -12,10 +12,12 @@ import { TeamLabels } from "@/components/team-badges/team-labels";
 import { Burndown } from "@/components/team-plan/burndown";
 import { PickRole } from "@/components/team-plan/pick-role";
 import { Row, Rows } from "@/components/team-plan/plan-parts";
+import { PlanNudge, PlanWarnings, SplitLarge } from "@/components/team-plan/plan-warnings";
 import { FinishSprint, ReopenSprint, SprintDesk, SprintPlan, SprintRead } from "@/components/team-plan/sprint-writer";
 import { shortClassTime } from "@/lib/homework/weeks";
 import { weeksInWords } from "@/lib/team-badges/board";
-import { featuresOf, type SprintFeature, type SprintWork } from "@/lib/team-plan/sprint";
+import { featuresOf, largeIn, type SprintFeature, type SprintWork } from "@/lib/team-plan/sprint";
+import { SIZES, pointsIn } from "@/lib/team-plan/sizes";
 import type { OwnSprint, SprintClosed, TeamSprintPage, WeekNotes } from "@/lib/team-plan/sprints";
 
 import { Choice } from "../../teams/choice";
@@ -103,7 +105,7 @@ function Milestones({ work: { url, weeks, also } }: { work: SprintWork }) {
       <Rows label="Milestones">
         {weeks.map(({ week, url: milestone, features }) => (
           <li key={week} className="flex flex-wrap justify-between gap-x-4 gap-y-1 py-2 first:pt-0 last:pb-0">
-            <span>Week {week}: {features.length === 0 ? "nothing planned yet" : some(features.length, "feature")}</span>
+            <span>Week {week}: {features.length === 0 ? "nothing planned yet" : `${some(features.length, "feature")}, ${some(pointsIn(features), "point")}`}</span>
             <AppLink href={milestone ?? `${url}/milestones`} className={LINK}>{milestone ? `Open Week ${week} on GitHub` : `Make Week ${week} on GitHub`}</AppLink>
           </li>
         ))}
@@ -123,12 +125,13 @@ function State({ done, late }: { done: boolean; late: boolean }) {
   );
 }
 
-function Feature({ feature: { done, late, nobody, pulls, ...feature }, over }: { feature: SprintFeature; over: boolean }) {
+function Feature({ feature: { done, late, nobody, size, pulls, ...feature }, over }: { feature: SprintFeature; over: boolean }) {
   const notes = [
+    <span key="size">{size ? SIZES[size].name : "No size, so it counts as medium"}</span>,
     ...pulls.map(({ number, url, waits }) => <span key={number}><AppLink href={url} className={LINK}>Pull request #{number}</AppLink>: {waits[0]!.toLowerCase()}{waits.slice(1)}</span>),
     ...(nobody && !done && !over ? [<span key="nobody">Nobody has it yet</span>] : []),
   ];
-  return <Row {...feature} note={notes.length > 0 && <span className="grid gap-0.5">{notes}</span>} end={<State done={done} late={late} />} />;
+  return <Row {...feature} note={<span className="grid gap-0.5">{notes}</span>} end={<State done={done} late={late} />} />;
 }
 
 const FeaturesByWeek = ({ work: { url, weeks, unseen }, over = false }: { work: SprintWork; over?: boolean }) => (
@@ -146,12 +149,13 @@ const FeaturesByWeek = ({ work: { url, weeks, unseen }, over = false }: { work: 
   </>
 );
 
-function Work({ team: { id, work }, own }: { team: TeamSprintPage; own?: Own }) {
+function Work({ team: { id, work, waits }, own }: { team: TeamSprintPage; own?: Own }) {
   if (!work) return null;
   const { also, burndown } = work;
   return (
     <AdvancementCard id={`work-${id}`} title="Milestones" help={own && <HelpIcon about="your milestone" />}>
       {burndown ? <Burndown data={burndown} /> : <p>{featuresOf(work).length > 0 ? "Every feature of this sprint was done before it started." : "No feature is planned for this sprint, so there's no chart yet."}</p>}
+      <PlanWarnings waits={waits} writes={own !== undefined} />
       <FeaturesByWeek work={work} />
       {own?.labels && own.labels.length > 0 && <p className="text-sm text-muted-foreground">Something missing? Your team shares its repo, so a feature needs <TeamLabels labels={own.labels} /> too.</p>}
       {also.length > 0 && (
@@ -204,7 +208,8 @@ export function SprintOfTeam({ team, own, reopens = false }: { team: TeamSprintP
   const { id, name, sprint, weeks, stage, tpm, roles, plan, retro, tryNow, work, closed, open, before, notes, canStart, starts } = team;
   const title = `Sprint ${sprint}, ${weeksInWords(weeks)}`;
   const planning = own && <PickRoles team={team} people={own.people} />;
-  const github = work ? <Milestones work={work} /> : <NoApp team={team} />;
+  const warnings = <PlanWarnings waits={team.waits} writes={own !== undefined} />;
+  const github = work ? <><Milestones work={work} />{stage === "plan" && largeIn(work).length > 0 && <SplitLarge features={largeIn(work)} />}{team.nudge && <PlanNudge nudge={team.nudge} />}{warnings}</> : <NoApp team={team} />;
   const parts = (
     <>
       {stage === "plan" && (

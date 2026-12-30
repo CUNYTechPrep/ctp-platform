@@ -1,6 +1,7 @@
 // Planning, starting, looking back on and finishing a team's sprints, and the page with one of them. The people on a team write, the TPM first. The TAs, instructors and staff of its track
 // read it, and the staff can open a closed one again. Server only.
 
+import { Prisma } from "../../generated/prisma/client";
 import { OTHER_TEAM } from "../admin/scope";
 import { writeAudit } from "../admin/write-audit";
 import { EARLY } from "../attendance/marks";
@@ -17,7 +18,10 @@ import { classesOf } from "../team-badges/classes";
 import { countsFrom, loadRepoWork } from "../team-badges/milestones";
 import { sprintsNow, type RoleHolder, type RoleMember } from "../team-badges/roles";
 import { TEAM_BADGES } from "../team-badges/sets";
-import { askAtStandup, beforeClosing, featuresOf, SPRINT_CLOSED, sprintWork, stageOf, type NorthStarChange, type SprintTextChange, type SprintWork, type Stage, type Written } from "./sprint";
+import { clashesOf, nudgeOf, type Nudge, type PlanClashes } from "./clashes";
+import { loadTeamWaits } from "./load-timeline";
+import { keptSizes, sizesToKeep } from "./sizes";
+import { askAtStandup, beforeClosing, featuresOf, SPRINT_CLOSED, sprintDates, sprintWork, stageOf, type NorthStarChange, type SprintTextChange, type SprintWork, type Stage, type Written } from "./sprint";
 
 type When = Awaited<ReturnType<typeof sprintsNow>>[number];
 export type SprintClosed = { at: Date; by: string | null; /** Null without the GitHub app. */ features: { all: number; done: number; left: number[] } | null };
@@ -51,6 +55,10 @@ export type TeamSprintPage = {
   tryNow: string | null;
   /** Null without the app on its repo. */
   work: SprintWork | null;
+  /** Features that get in each other's way, of this team or between it and another one of its app. Nothing for a finished sprint. */
+  waits: PlanClashes;
+  /** While it's planned: everything is due at the last class. */
+  nudge: Nudge | null;
   /** Its project is a partner's. The app never goes on a partner's repo, so nothing is missing. */
   partner: boolean;
   /** One question for the next standup, in the sprint that's on. */
@@ -67,7 +75,7 @@ export type OwnSprint = TeamSprintPage & { /** Who can be picked for a role. */ 
 export type Asked = { sprint: number | null; week: number | null };
 
 const BY = { select: { name: true } } as const;
-const ROW = { sprint: true, goal: true, away: true, waitsOn: true, plannedAt: true, plannedBy: BY, startedAt: true, wentWell: true, change: true, tryNext: true, retroAt: true, retroBy: BY, closedAt: true, closedBy: BY, featuresAll: true, featuresDone: true, featuresLeft: true } as const;
+const ROW = { sprint: true, goal: true, away: true, waitsOn: true, plannedAt: true, plannedBy: BY, startedAt: true, wentWell: true, change: true, tryNext: true, retroAt: true, retroBy: BY, closedAt: true, closedBy: BY, featuresAll: true, featuresDone: true, featuresLeft: true, featureSizes: true } as const;
 const TEAM = { id: true, name: true, project: true, plansHere: true, noProject: true, northStar: true, northStarAt: true, track: true, semesterId: true, sectionId: true, cohortId: true, repoUrl: true, repoLabels: true, semester: { select: { startsOn: true, ...SEMESTER_NAME } } } as const;
 const teamsFor = (db: Db, where: object) => db.team.findMany({ where, orderBy: { name: "asc" }, select: { ...TEAM, partners: { select: { userId: true }, take: 1 }, sprints: { select: ROW }, roles: { select: { sprint: true, role: true, userId: true, user: { select: { name: true } } } } } });
 type Team = Awaited<ReturnType<typeof teamsFor>>[number];
@@ -97,7 +105,10 @@ async function toPage(db: Db, team: Team, asked: Asked, userId: string | null, n
   const one = all.find(({ sprint }) => sprint === wanted) ?? sprintToOpen(all, isClosed, now);
   const row = rowOf(one.sprint);
   const repo = (await loadRepoWork(db, [team], countsFrom(team.semester, classes))).get(team.id);
-  const work = repo ? sprintWork(repo, one.weeks, classes, now) : null;
+  const work = repo ? sprintWork(repo, one.weeks, classes, now, row?.closedAt ? keptSizes(row.featureSizes) : undefined) : null;
+  const stage = stageOf({ startedAt: row?.startedAt ?? null, closedAt: row?.closedAt ?? null }, one.firstClass, now);
+  const dates = sprintDates(one.weeks, classes);
+  const waits = repo && dates && stage !== "finished" ? await loadTeamWaits(db, team.id, now) : [];
   const stoodUp = openWeeks(classes, now).filter((week) => sprintOfWeek(week) === one.sprint);
   const notes = await Promise.all(stoodUp.map(async (week): Promise<WeekNotes> => {
     const of = await standupsOf(db, [team.id], week);
@@ -119,7 +130,7 @@ async function toPage(db: Db, team: Team, asked: Asked, userId: string | null, n
     sprints: all.map(({ sprint }) => sprint),
     sprint: one.sprint,
     weeks: one.weeks,
-    stage: stageOf({ startedAt: row?.startedAt ?? null, closedAt: row?.closedAt ?? null }, one.firstClass, now),
+    stage,
     starts: one.firstClass,
     ends: one.lastClass,
     over: one.is === "over",
@@ -132,6 +143,8 @@ async function toPage(db: Db, team: Team, asked: Asked, userId: string | null, n
     retro: row?.retroAt ? { text: { wentWell: row.wentWell, change: row.change, tryNext: row.tryNext }, at: row.retroAt.toISOString(), by: nameOf(row.retroBy) } : null,
     tryNow: rowOf(one.sprint - 1)?.tryNext || null,
     work,
+    waits: dates ? clashesOf(waits, { id: team.id, you: userId !== null }, dates) : { clashes: [], waits: [] },
+    nudge: work && stage === "plan" ? nudgeOf(work.weeks, waits, team.id) : null,
     partner: team.partners.length > 0,
     ask: repo && one.is === "now" ? askAtStandup(repo, classes, now) : null,
     notes,
@@ -238,7 +251,7 @@ export function closeSprint(db: Db, asked: ByTeam, now = new Date()): Promise<Sp
     if (!open.retro) return no(409, "You can finish a sprint from an hour before its last class.");
     const features = work && featuresOf(work);
     const left = features?.filter(({ done }) => !done).map(({ number }) => number) ?? [];
-    const data = { closedById: actorId, closedAt: now, featuresAll: features?.length ?? null, featuresDone: features ? features.length - left.length : null, featuresLeft: left };
+    const data = { closedById: actorId, closedAt: now, featuresAll: features?.length ?? null, featuresDone: features ? features.length - left.length : null, featuresLeft: left, featureSizes: features ? sizesToKeep(features) : Prisma.DbNull };
     await tx.teamSprint.upsert({ where: { teamId_sprint: { teamId, sprint } }, update: data, create: { teamId, sprint, ...data } });
     await writeAudit(tx, { actorId, action: "team.sprint_closed", targetType: "team", targetId: teamId, metadata: audited(team, sprint) });
     return { ok: true };
@@ -251,7 +264,7 @@ export async function reopenSprint(db: Db, { actorId, who, teamId, sprint }: { a
   if (!team?.plansHere || team.noProject) return no(404, "That team isn't there anymore, or it doesn't plan on the platform.");
   if (!can(who, fellowsOf(team.track))) return no(403, OTHER_TEAM);
   return db.$transaction(async (tx: Tx): Promise<SprintResult> => {
-    const { count } = await tx.teamSprint.updateMany({ where: { teamId, sprint, closedAt: { not: null }, team: { plansHere: true, noProject: false } }, data: { closedById: null, closedAt: null, featuresAll: null, featuresDone: null, featuresLeft: [] } });
+    const { count } = await tx.teamSprint.updateMany({ where: { teamId, sprint, closedAt: { not: null }, team: { plansHere: true, noProject: false } }, data: { closedById: null, closedAt: null, featuresAll: null, featuresDone: null, featuresLeft: [], featureSizes: Prisma.DbNull } });
     if (count === 0) return no(409, "This sprint isn't finished.");
     await writeAudit(tx, { actorId, action: "team.sprint_reopened", targetType: "team", targetId: teamId, metadata: audited(team, sprint) });
     return { ok: true };

@@ -1,6 +1,7 @@
 // Keeps what GitHub's events say about the repos of teams. Anyone can install the app, so a repo that staff didn't put on a team
 // is left out, and what was kept about it goes. So is the repo of an EPL partner's project: the app isn't for those. Server only.
 
+import { Prisma } from "../../generated/prisma/client";
 import type { Db, Tx } from "../auth/store";
 import type { Change, GitHubEvent, Milestone, Repo } from "./events";
 
@@ -8,7 +9,8 @@ const ADDRESS = "https://github.com/";
 /** owner/name in lowercase, from the address on a team. */
 export const repoOf = (repoUrl: string): string => repoUrl.trim().slice(ADDRESS.length).replace(/\.git$/i, "").toLowerCase();
 
-async function teamsWith(db: Db | Tx, names: readonly string[]) {
+/** The teams that have one of these repos, of any semester, and whether an EPL partner follows them. */
+export async function teamsWith(db: Db | Tx, names: readonly string[]) {
   if (names.length === 0) return [];
   const addresses = names.flatMap((name) => [`${ADDRESS}${name}`, `${ADDRESS}${name}.git`]);
   const teams = await db.team.findMany({ where: { OR: addresses.map((repoUrl) => ({ repoUrl: { equals: repoUrl, mode: "insensitive" as const } })) }, select: { id: true, repoUrl: true, partners: { take: 1, select: { userId: true } } } });
@@ -24,7 +26,7 @@ async function onATeam<T extends Pick<Repo, "full_name">>(db: Db | Tx, repos: re
 
 /** What these teams' closed sprints say about their features. The sprints stay closed. */
 export async function forgetFeaturesOf(db: Db | Tx, teamIds: string[]): Promise<void> {
-  if (teamIds.length > 0) await db.teamSprint.updateMany({ where: { teamId: { in: teamIds }, featuresAll: { not: null } }, data: { featuresAll: null, featuresDone: null, featuresLeft: [] } });
+  if (teamIds.length > 0) await db.teamSprint.updateMany({ where: { teamId: { in: teamIds }, featuresAll: { not: null } }, data: { featuresAll: null, featuresDone: null, featuresLeft: [], featureSizes: Prisma.DbNull } });
 }
 /** The same, for every team with one of these repos. */
 const forgetFeatures = async (db: Db | Tx, names: readonly string[]) => forgetFeaturesOf(db, (await teamsWith(db, names)).map(({ id }) => id));

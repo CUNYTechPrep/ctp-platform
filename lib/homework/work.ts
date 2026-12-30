@@ -49,7 +49,8 @@ const squeeze = (text: string) => text.replace(/\s+/g, "");
 export function isUntouched({ kind, diagrams, questions = [] }: { kind: HomeworkKindName; diagrams: DiagramPiecesName; /** Of the version they work on. */ questions?: Question[] }, work: Work, starters: Starters): boolean {
   if (kind === "TICK") return false;
   // A pitch or a vote turns itself in (lib/pitches), so there's never something here to turn in.
-  if (kind === "PITCH") return true;
+  // So does a tour (lib/tours).
+  if (kind === "PITCH" || kind === "TOUR") return true;
   if (diagrams !== "NONE") return work.answers.every(({ diagram, explanation }) => diagram.nodes.length === 0 && squeeze(explanation) === "");
   if (kind === "QUESTIONS") return answeredCount(questions, work.replies ?? {}) === 0;
   if (kind === "ENTRY") return isEmptyEntry(work.claims);

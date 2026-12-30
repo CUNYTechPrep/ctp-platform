@@ -4,16 +4,17 @@
 
 import type { Db } from "../auth/store";
 import { repoOf } from "../github/store";
+import { sizeOf, type Size } from "../team-plan/sizes";
 
 const FEATURE = "type: feature";
 
 export type RepoTeam = { id: string; repoUrl: string | null; repoLabels: readonly string[] };
 export type Feature = { number: number; title: string; url: string; assigneeIds: string[]; done: boolean };
-export type Plan = { url: string; features: Feature[]; /** The milestone has issues from before the app that the platform can't see yet. */ unseen: boolean };
+export type Plan = { url: string; features: Feature[]; /** The milestone has issues from before the app that the platform can't see yet. */ unseen: boolean; /** Something that wasn't done in time was moved on with Publish on the team's board. */ left?: boolean };
 /** `opened` is null for one from before the platform kept it. */
-export type PlannedFeature = Omit<Feature, "assigneeIds"> & { week: number | null; opened: Date | null; closed: Date | null };
+export type PlannedFeature = Omit<Feature, "assigneeIds"> & { week: number | null; /** Null without a size label. */ size: Size | null; opened: Date | null; closed: Date | null };
 export type TeamPull = { number: number; title: string; url: string; draft: boolean; reviewed: boolean; approved: boolean; closed: Date | null; merged: boolean; /** The issues it says it closes. */ closing: number[] };
-export type RepoWork = { url: string; /** GitHub's number for the repo. */ repoId: string; /** Also when no event has said it yet. */ isPrivate: boolean; plans: Map<number, Plan>; /** Everything planned, also without a week. */ features: PlannedFeature[]; /** The team's pull requests: with one of its labels in a repo that teams share, or else all of them. */ pulls: TeamPull[]; issues: { number: number; title: string; labels: string[]; assigneeIds: string[]; week: number | null; closedAt: Date | null }[]; reviews: { reviewerId: string; pull: number; submittedAt: Date }[] };
+export type RepoWork = { url: string; /** GitHub's number for the repo. */ repoId: string; /** Also when no event has said it yet. */ isPrivate: boolean; plans: Map<number, Plan>; /** Everything planned, also without a week. */ features: PlannedFeature[]; /** The team's pull requests: with one of its labels in a repo that teams share, or else all of them. */ pulls: TeamPull[]; issues: { number: number; title: string; labels: string[]; assigneeIds: string[]; /** Null for one from before we looked. */ authorId: string | null; week: number | null; closedAt: Date | null }[]; reviews: { reviewerId: string; pull: number; submittedAt: Date }[] };
 
 /** What the platform knows of the repo of each team. A team isn't in it when its repo doesn't have the app. `since` leaves out an earlier semester. */
 export async function loadRepoWork(db: Db, teams: readonly RepoTeam[], since: Date): Promise<Map<string, RepoWork>> {
@@ -29,7 +30,7 @@ export async function loadRepoWork(db: Db, teams: readonly RepoTeam[], since: Da
       const isOwn = (labels: string[]) => repoLabels.length === 0 || labels.some((label) => repoLabels.includes(label));
       const planned = issues.filter(({ labels }) => labels.includes(FEATURE) && isOwn(labels));
       const url = `https://github.com/${name}`;
-      const features = planned.map(({ number, title, week, openedAt, closedAt }) => ({ number, title, url: `${url}/issues/${number}`, done: closedAt !== null, week, opened: openedAt, closed: closedAt }));
+      const features = planned.map(({ number, title, week, labels, openedAt, closedAt }) => ({ number, title, url: `${url}/issues/${number}`, done: closedAt !== null, week, size: sizeOf(labels), opened: openedAt, closed: closedAt }));
       const pulls = repo.issues.filter(({ pull, labels, closedAt }) => pull && isOwn(labels) && (closedAt === null || closedAt >= since)).map(({ number, title, draft, closedAt, mergeSha, closing }) => {
         const reviews = repo.reviews.filter((review) => review.pull === number);
         return { number, title, url: `${url}/pull/${number}`, draft, reviewed: reviews.length > 0, approved: reviews.some(({ approved }) => approved), closed: closedAt, merged: mergeSha !== null, closing };
@@ -41,15 +42,16 @@ export async function loadRepoWork(db: Db, teams: readonly RepoTeam[], since: Da
         const unseen = repo.issues.filter(({ milestone }) => milestone === number).length < count;
         // Two milestones for one week are one plan.
         const before = plans.get(week);
-        plans.set(week, before ? { ...before, features: [...before.features, ...its], unseen: before.unseen || unseen } : { url: `${url}/milestone/${number}`, features: its, unseen });
+        const left = repo.issues.some(({ leftWeeks, labels }) => leftWeeks.includes(week) && labels.includes(FEATURE) && isOwn(labels));
+        plans.set(week, before ? { ...before, features: [...before.features, ...its], unseen: before.unseen || unseen } : { url: `${url}/milestone/${number}`, features: its, unseen, left });
       }
       return [[id, { url, repoId: repo.id, isPrivate: repo.private !== false, plans, features, pulls, issues, reviews: repo.reviews }] as const];
     }),
   );
 }
 
-/** Everything that was planned is done. Never for a week with nothing planned, or while something can be missing here. */
-export const isFinished = (plan: Plan | undefined): boolean => plan !== undefined && !plan.unseen && plan.features.length > 0 && plan.features.every(({ done }) => done);
+/** Everything that was planned is done. Never for a week with nothing planned, one with something left over, or while something can be missing here. */
+export const isFinished = (plan: Plan | undefined): boolean => plan !== undefined && !plan.unseen && !plan.left && plan.features.length > 0 && plan.features.every(({ done }) => done);
 
 type Classes = readonly { week: number; startsAt: Date }[];
 const WEEK = 7 * 24 * 60 * 60 * 1000;
