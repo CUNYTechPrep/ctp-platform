@@ -25,7 +25,7 @@ const SETTLED: Progress[] = ["turned-in", "turned-in-late", "excused"];
 /** "Due Friday, February 5 at 3:00 PM. 1 of 3 turned in or excused." What's optional isn't counted. */
 export function weekSummary({ due, items, waiting }: HomeworkWeek, showProgress: boolean): string {
   const required = items.filter(({ optional }) => !optional);
-  if (required.length === 0 && items.length > 0 && waiting.every(({ optional }) => optional)) return "Everything here is optional.";
+  if (required.length === 0 && items.length + waiting.length > 0 && waiting.every(({ optional }) => optional)) return "Everything here is optional.";
   const when = due ? `Due ${formatClassTime(due)}.` : "No due date yet.";
   return showProgress && required.length > 0 ? `${when} ${required.filter(({ progress }) => SETTLED.includes(progress)).length} of ${required.length} turned in or excused.` : when;
 }

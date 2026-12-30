@@ -35,7 +35,7 @@ describe("what's kept of a form", () => {
       "ctp-pitch:old": JSON.stringify(kept),
       "ctp-work:maya:projects": "theirs",
     };
-    const left = (at: string, here?: { itemId: string; open: boolean }) => {
+    const left = (at: string, here?: { userId: string; itemId: string; open: boolean }) => {
       const browser = store();
       for (const [key, value] of Object.entries(all)) browser.setItem(key, value);
       dropOldForms(browser, new Date(at), here);
@@ -44,10 +44,10 @@ describe("what's kept of a form", () => {
     const [pitch, theirVote, undated, , , , work] = Object.keys(all);
     expect(left("2027-02-03T21:59:00Z")).toEqual([pitch, theirVote, undated, work]);
     expect(left("2027-02-03T22:00:00Z")).toEqual([undated, work]);
-    // The page knows better, also when votes stay open longer, or close without a date.
-    expect(left("2027-02-04T12:00:00Z", { itemId: "projects", open: true })).toEqual([pitch, theirVote, undated, work]);
-    expect(left("2027-02-01T12:00:00Z", { itemId: "projects", open: false })).toEqual([undated, work]);
-    expect(left("2027-02-01T12:00:00Z", { itemId: "undated", open: false })).toEqual([pitch, theirVote, work]);
+    // The page knows better for whoever is signed in, also when votes stay open longer, or close without a date.
+    expect(left("2027-02-04T12:00:00Z", { userId: "maya", itemId: "projects", open: true })).toEqual([pitch, undated, work]);
+    expect(left("2027-02-01T12:00:00Z", { userId: "maya", itemId: "projects", open: false })).toEqual([theirVote, undated, work]);
+    expect(left("2027-02-01T12:00:00Z", { userId: "maya", itemId: "undated", open: false })).toEqual([pitch, theirVote, work]);
   });
 
   it("goes once it's saved, and stays when another tab wrote something newer", () => {

@@ -32,14 +32,14 @@ export function readForm<Boxes>(stored: string | null, boxes: z.ZodType<Boxes>, 
 
 /**
  * Deletes everyone's that are too old, that can't be read, or that nobody can save anymore because votes closed. The page of one
- * homework knows whether its votes are open now, also after the date changed.
+ * homework knows whether votes are open now for whoever is signed in, also after the date changed. Someone else can be in another section.
  */
-export function dropOldForms(store: Store, now: Date, here?: { itemId: string; open: boolean }) {
+export function dropOldForms(store: Store, now: Date, here?: { userId: string; itemId: string; open: boolean }) {
   for (const key of keysWith(store, PREFIX)) {
-    const [itemId, part] = key.split(":").slice(-2);
+    const part = key.split(":").at(-1);
     const boxes: z.ZodType<unknown> | null = part === "pitch" ? pitchBoxes : part === "vote" ? voteBoxes : null;
     const kept = boxes && readForm(store.getItem(key), boxes, now);
-    const open = here?.itemId === itemId ? here?.open : !kept?.until || Date.parse(kept.until) > now.getTime();
+    const open = here && key.startsWith(`${PREFIX}${here.userId}:${here.itemId}:`) ? here.open : !kept?.until || Date.parse(kept.until) > now.getTime();
     if (!kept || !open) store.removeItem(key);
   }
 }

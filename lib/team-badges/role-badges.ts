@@ -93,8 +93,8 @@ export async function loadRolePage(db: Db, userId: string, role: RoleBadgeKind, 
     name: roleBadgeLabel(role),
     has: badges > 0,
     teams: await Promise.all(
-      teams.map(async ({ id, name, sprints }) => {
-        const team = mine.find((one) => one.id === id)!;
+      // One that got a project a moment ago is on the page the next time.
+      teams.flatMap((one) => mine.filter(({ id }) => id === one.id).map((team) => ({ ...one, team }))).map(async ({ id, name, sprints, team }) => {
         const { holders, ...sprint } = sprints.find(({ is }) => is === "now") ?? sprints.filter(({ is }) => is === "over").at(-1) ?? sprints[0]!;
         const classes = await classesOf(db, team, team.sectionId);
         const dates = sprintDates(TEAM_BADGES[team.track]!.sprints, sprint.sprint, classes);
