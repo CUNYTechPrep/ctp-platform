@@ -19,10 +19,12 @@ export function useKeptForm<Boxes>({ name, until, schema, saved, now, from, use 
   /** The copy they came back to. It keeps its date for as long as nothing else is typed. */
   const cameBackTo = useRef<string | null>(null);
   // Only as the form opens. After that, what's kept is what's in it.
-  const [first] = useState({ schema, saved, from, use });
+  const [first] = useState({ schema, saved, from, until, use });
   useEffect(() => {
     const kept = readForm(keeper.read(), first.schema, new Date());
     if (!kept || sameWords(kept.boxes, first.saved)) return keeper.drop();
+    // Votes can be open longer now. It keeps its own date.
+    if (kept.until !== first.until) keeper.keep({ ...kept, until: first.until });
     if (kept.from !== first.from) return setFound({ is: "older", kept });
     cameBackTo.current = JSON.stringify(kept.boxes);
     first.use(kept.boxes);
@@ -36,6 +38,7 @@ export function useKeptForm<Boxes>({ name, until, schema, saved, now, from, use 
     if (last.current === `${text} ${clean}`) return;
     last.current = `${text} ${clean}`;
     if (text === cameBackTo.current && text !== clean) return;
+    cameBackTo.current = null;
     if (text !== clean) return keeper.keep({ at: new Date().toISOString(), from, until, boxes: JSON.parse(text) as unknown });
     keeper.drop();
     setFound((is) => (is?.is === "back" ? null : is));

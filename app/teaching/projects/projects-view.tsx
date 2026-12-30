@@ -367,9 +367,12 @@ function LineRow({ line, place, count, moved, onMoved, mayChange, votesOpen, sen
   }
   /** Which button they moved it with. The row goes somewhere else in the list then, and the browser forgets where they were. */
   const movedBy = useRef<Move>("up");
+  /** Only right after a move, and not after another change of the same row. */
+  const goBack = useRef(false);
   const row = useRef<HTMLLIElement>(null);
   useEffect(() => {
-    if (!moved || busy) return;
+    if (!goBack.current || !moved || busy) return;
+    goBack.current = false;
     const button = (by: Move) => row.current?.querySelector<HTMLElement>(`[data-move="${by}"]`);
     // The first one has no Move up, and the last one no Move down.
     (button(movedBy.current) ?? button(movedBy.current === "down" ? "up" : "down"))?.focus();
@@ -381,7 +384,9 @@ function LineRow({ line, place, count, moved, onMoved, mayChange, votesOpen, sen
     const wrong = await send({ do: "move", id, by: BY[by] }, null);
     setProblem(wrong);
     setBusy(false);
-    if (!wrong) onMoved(true);
+    if (wrong) return;
+    goBack.current = true;
+    onMoved(true);
   }
   const hide = () => change({ do: "hide", id, hidden: !hidden }, hidden ? `${title} is on the list again.` : `${title} is hidden.`);
   /** Whoever hiding it does something to. A vote of someone who left is for this section's list, so nothing changes for them. */

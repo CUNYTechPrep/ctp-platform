@@ -9,6 +9,7 @@ import { WhoSeesIt } from "@/components/ctp/who-sees-it";
 import { ExcuseBox } from "@/components/homework/excuse-box";
 import { Button } from "@/components/ui/button";
 import type { Excuse } from "@/lib/homework/excuse-state";
+import { dropOldWork } from "@/lib/homework/kept-work";
 import { dropOldForms, formKeeper, formKey, pitchBoxes, readForm } from "@/lib/pitches/kept-form";
 import { CREDIT, pickIsGone, PREP, WORK, type Picked, type PitchInput, type PitchPage, type VoteInput } from "@/lib/pitches/rules";
 
@@ -89,11 +90,12 @@ export function PitchAndVote({ itemId, userId, first, excuse, looking = false }:
   const { pitches, votes, own, vote, others, lines, prepAbout, start, has, elsewhere } = page;
   useEffect(() => {
     try {
-      dropOldForms(localStorage, new Date(), { itemId, open: votes.open });
+      dropOldWork(localStorage, new Date());
+      dropOldForms(localStorage, new Date(), { userId, itemId, open: votes.open });
     } catch {
       // The browser doesn't let us look.
     }
-  }, [itemId, votes.open]);
+  }, [userId, itemId, votes.open]);
   const api = `/api/homework/items/${encodeURIComponent(itemId)}`;
   const options: Option[] = [...others.map(({ id, title, by }) => ({ key: `pitch:${id}` as const, name: `${title}, by ${by}` })), ...lines.map(({ id, title }) => ({ key: `choice:${id}` as const, name: title })), { key: PREP.key, name: PREP.title }];
   const keys = options.map(({ key }) => key);

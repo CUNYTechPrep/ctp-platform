@@ -270,7 +270,7 @@ export const WithdrawingWithAVote: Story = {
     await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Withdraw my pitch" }));
     await expect(await canvas.findByText("Your pitch is withdrawn. Your backup is your first choice now. Pick a second one, say why, and save.")).toBeVisible();
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    await expect(canvas.getByText("Your backup is your first choice now. Pick a second one, say why, and save.")).toBeVisible();
+    await expect(canvas.getByText("Your vote needs a second choice now. Pick one, say why, and save.")).toBeVisible();
     await userEvent.click(canvas.getByRole("button", { name: "Save my changes" }));
     await expect(canvas.getByText("Pick a second choice too.")).toBeVisible();
   },
@@ -574,7 +574,9 @@ export const MovingAChoice: StoryObj = {
     const stop = api.install();
     let now = long.lines;
     api.spy.mockImplementation(async (_url, init) => {
-      const change = JSON.parse(String(init?.body)) as Extract<ListChange, { do: "move" }>;
+      const change = JSON.parse(String(init?.body)) as Extract<ListChange, { do: "move" | "hide" }>;
+      if (change.do === "hide") now = now.map((line) => (line.id === change.id ? { ...line, hidden: change.hidden } : line));
+      if (change.do === "hide") return jsonResponse({ page: { ...long, lines: now } });
       const at = now.findIndex(({ id }) => id === change.id);
       const rest = now.filter(({ id }) => id !== change.id);
       const to = change.by === "top" ? 0 : at + change.by;
@@ -591,10 +593,14 @@ export const MovingAChoice: StoryObj = {
     await userEvent.click(canvas.getByRole("button", { name: "Move to the top Four" }));
     await expect(await canvas.findByText("Four is number 1 of 4 now.")).toBeVisible();
     await waitFor(() => expect(canvas.getByRole("button", { name: "Move down Four" })).toHaveFocus());
+    // Only a move brings them back to the button, and not another change of the same choice.
+    await userEvent.click(canvas.getByRole("button", { name: "Hide Four" }));
+    await expect(await canvas.findByText("Four is hidden.")).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "Move down Four" })).not.toHaveFocus();
     await userEvent.click(canvas.getByRole("button", { name: "Move down One" }));
     await expect(await canvas.findByText("One is number 3 of 4 now.")).toBeVisible();
     await expect(canvas.queryByText(/^Four is number/)).toBeNull();
-    await expect(changes()).toEqual([{ do: "move", id: "four", by: -1 }, { do: "move", id: "four", by: "top" }, { do: "move", id: "one", by: 1 }]);
+    await expect(changes()).toEqual([{ do: "move", id: "four", by: -1 }, { do: "move", id: "four", by: "top" }, { do: "hide", id: "four", hidden: true }, { do: "move", id: "one", by: 1 }]);
   },
 };
 
@@ -851,6 +857,23 @@ export const PuttingPeopleOnTeams: StoryObj = {
     await expect(await canvas.findByText("Cy Patel isn't on Late Trains anymore.")).toBeVisible();
     await waitFor(() => expect(canvas.getByRole("combobox", { name: "Put on a team Cy Patel" })).toHaveFocus());
     await expect(calls().map(({ body }) => body as unknown)).toEqual([{ teamId: "trains", userId: "cy", member: true }, { teamId: "trains", userId: "cy", member: false }]);
+  },
+};
+
+/** When it can't take someone off again, Undo stays. */
+export const UndoTwice: StoryObj = {
+  render: () => <PicksView page={picks} />,
+  beforeEach: picksChange,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await pick(canvas, "Put on a team Cy Patel", "Late Trains, 0 of 5");
+    await userEvent.click(canvas.getByRole("button", { name: "Add Cy Patel" }));
+    const undo = await canvas.findByRole("button", { name: "Undo for Cy Patel" });
+    api.spy.mockImplementationOnce(async () => jsonResponse({ message: "That wasn't saved. Try again in a moment." }, 500));
+    await userEvent.click(undo);
+    await expect(await canvas.findByRole("alert")).toHaveTextContent("That wasn't saved.");
+    await userEvent.click(canvas.getByRole("button", { name: "Undo for Cy Patel" }));
+    await expect(await canvas.findByText("Cy Patel isn't on Late Trains anymore.")).toBeVisible();
   },
 };
 
