@@ -19,6 +19,8 @@ const id = z.string().min(1).max(64);
 
 export const saveTeamsSchema = z.strictObject({
   sectionId: id,
+  /** When the page had what the draft goes by. */
+  asOf: z.iso.datetime(),
   groups: z
     .array(z.strictObject({ key: pickSchema, /** A team there is, or null for a new one. */ teamId: id.nullable(), people: z.array(id).min(1).max(MOST_PEOPLE) }))
     .min(1, "There's nobody to put on a team.")
@@ -36,6 +38,7 @@ export type SaveSizes = z.output<typeof saveSizesSchema>;
 const no = (status: 403 | 404 | 409, message: string) => ({ ok: false, status, message }) as const;
 const NO_SECTION = no(404, "There's no such section.");
 const OFF_THE_LIST = no(409, "A choice in this draft isn't on the list anymore. The page shows the latest now, so draft again.");
+const OLDER = no(409, "Someone in this draft changed their pitch or their ranking meanwhile. The page shows the latest now, so draft again.");
 const LONGEST_NAME = 60;
 
 type Section = { id: string; name: string; cohortId: string; semesterId: string; track: "WEB_DEV" | "DATA_SCIENCE"; semester: { term: "FALL" | "SPRING" } };
@@ -56,8 +59,8 @@ async function onTheListNow(tx: Tx, section: Section, now: Date) {
   return { pitches, lines };
 }
 
-/** All of it or nothing. Whoever is on a team already stays there, so a draft with one of them is an old one. */
-export async function saveTeams(db: Db, { actorId, sectionId, groups, now = new Date() }: SaveTeams & { actorId: string; now?: Date }): Promise<CohortResult> {
+/** All of it or nothing. Whoever is on a team already stays there, so a draft with one of them is an old one. So is one from before someone changed what they want. */
+export async function saveTeams(db: Db, { actorId, sectionId, asOf, groups, now = new Date() }: SaveTeams & { actorId: string; now?: Date }): Promise<CohortResult> {
   const people = groups.flatMap((group) => group.people);
   return db.$transaction(async (tx): Promise<CohortResult> => {
     const found = await mine(tx, actorId, sectionId, people, now);
@@ -73,6 +76,12 @@ export async function saveTeams(db: Db, { actorId, sectionId, groups, now = new 
     const placed = await tx.teamMember.count({ where: { userId: { in: people }, leftAt: null, team: { semesterId, track } } });
     if (placed > 0) return no(409, "Someone in this draft was put on a team meanwhile. The page shows the latest now, so draft again.");
 
+    // Their accounts are locked, so none of them can change it from here on.
+    const newer = { userId: { in: people }, updatedAt: { gt: new Date(asOf) }, item: { semesterId, track } };
+    if ((await tx.projectPitch.count({ where: newer })) + (await tx.projectVote.count({ where: newer })) > 0) return OLDER;
+    // Someone who isn't in the draft can withdraw a pitch that others are drafted for. That waits, or goes first.
+    const used = groups.flatMap(({ key }) => toColumns(key).pitchId ?? []);
+    if (used.length > 0) await tx.$queryRaw`SELECT "id" FROM "project_pitches" WHERE "id" = ANY(${used}) ORDER BY "id" FOR SHARE`;
     const { pitches, lines } = await onTheListNow(tx, section, now);
     const titleOf = (key: Picked) => {
       const { pitchId, choiceId } = toColumns(key);
