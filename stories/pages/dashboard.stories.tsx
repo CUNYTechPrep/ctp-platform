@@ -150,17 +150,18 @@ export const QuizAndPartTwo: Story = {
   },
 };
 
-/** An instructor opened a quiz of an earlier week. It's first too, and the rest of this week is in. */
+/** An instructor opened a quiz of an earlier week, and votes for the project of that week are still open. */
 export const QuizOfAnotherWeek: Story = {
   tags: ["!design-system"],
   render: () => (
     <On page="/me">
-      <Overview {...maya} weeks={[{ ...weeks[1]!, waiting: [], items: [item("coat-check", "Coat check", "turned-in")] }, { ...weeks[0]!, items: [{ ...item("first-quiz", "First quiz", "not-started"), kind: "QUESTIONS", quiz: true }] }]} />
+      <Overview {...maya} weeks={[{ ...weeks[1]!, waiting: [], items: [item("coat-check", "Coat check", "turned-in")] }, { ...weeks[0]!, items: [{ ...item("projects", "Project pitches", "not-started"), kind: "PITCH", closes: { pitches: new Date("2027-02-05T20:00:00Z"), votes: new Date("2027-02-09T22:00:00Z") } }, { ...item("first-quiz", "First quiz", "not-started"), kind: "QUESTIONS", quiz: true }, { ...item("old-quiz", "Quiz of the old section", "started"), kind: "QUESTIONS", quiz: true, notOut: true }] }]} />
     </On>
   ),
   play: async ({ canvasElement }) => {
     const due = within(within(canvasElement).getByRole("region", { name: "This week" }));
-    await expect(due.getByRole("link", { name: "First quiz" })).toHaveAttribute("href", `/homework/week/${weeks[0]!.week}/first-quiz`);
+    await expect(due.getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual([`/homework/week/${weeks[0]!.week}/first-quiz`, `/homework/week/${weeks[0]!.week}/projects`]);
+    await expect(due.getByText(new RegExp(`^From Week ${weeks[0]!.week}\\. `))).toBeVisible();
     await expect(due.getByText(`Quiz from Week ${weeks[0]!.week}. Open until your instructor closes it.`)).toBeVisible();
     await expect(due.getByText(/^Everything that's open/)).toBeVisible();
   },
