@@ -22,11 +22,13 @@ const menu = (...input: Parameters<typeof facts>) => {
   return [titles(main), titles(more)];
 };
 
-const TEACHER = { own: own(OWN.teacher), work: true, notes: true, looksAfter: true };
+const TEACHER = { docs: true, own: own(OWN.teacher), work: true, notes: true, looksAfter: true };
 
 describe("the menu of each role", () => {
   it("has a fellow's own pages, and what they look at less often apart", () => {
-    expect(menu(["FELLOW"], { viewer: viewer([["FELLOW"]]), own: own(OWN.fellow), teams: true })).toEqual([["Dashboard", "Homework", "Your team", "Advancement", "Class docs"], ["Sprint recap", "Your AI", "Directory", "Platform"]]);
+    // Without a syllabus for them there's no link to one.
+    expect(menu(["FELLOW"], { viewer: viewer([["FELLOW"]]), own: own(OWN.fellow) })[0]).not.toContain("Class docs");
+    expect(menu(["FELLOW"], { viewer: viewer([["FELLOW"]]), own: own(OWN.fellow), teams: true, docs: true })).toEqual([["Dashboard", "Homework", "Your team", "Advancement", "Class docs"], ["Sprint recap", "Your AI", "Directory", "Platform"]]);
   });
 
   it("has the teaching pages of a TA, and publishing and the fellows for an instructor", () => {
@@ -63,7 +65,7 @@ describe("the menu of each role", () => {
   });
 
   it("makes one menu of two roles, with each page once", () => {
-    const { main, more } = menuFor(facts(["STAFF", "INSTRUCTOR"], { ...TEACHER, staff: ["ADMIN"], viewer: viewer([["INSTRUCTOR"]]), teaches: true, docs: true }));
+    const { main, more } = menuFor(facts(["STAFF", "INSTRUCTOR"], { ...TEACHER, staff: ["ADMIN"], viewer: viewer([["INSTRUCTOR"]]), teaches: true }));
     const all = [...main, ...more];
     expect(new Set(titles(all)).size).toBe(all.length);
     expect(new Set(all.map(({ url }) => url)).size).toBe(all.length);

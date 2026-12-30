@@ -18,10 +18,11 @@ import { answerVoices } from "./stand-in-voices.mjs";
 
 /** A made-up reply for each shape the platform asks for, by the shape's name. */
 const REPLIES = {
-  // A draft from the last thing they said.
+  // A draft from the last thing they said. "danger" in it is flagged the way real trouble is.
   brainstorm: ({ messages }) => {
     const last = [...messages.at(-1).content.matchAll(/^The fellow: (.*)$/gm)].at(-1)?.[1] ?? "Something new";
     return {
+      in_trouble: last.includes("danger"),
       say: "This is a made-up answer. There's a draft for the smallest version. Who would try it first?",
       drafts: [{ title: last.slice(0, 80), done: "Someone who isn't on the team tries it and it works.", week: null, label: "type: feature", blockedBy: ["I1"], sameAs: "" }],
     };

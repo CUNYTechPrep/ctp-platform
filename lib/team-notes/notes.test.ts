@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { draftKey, dropOldDrafts, readDraft } from "./drafts";
-import { forgetDrafts } from "./forget-drafts";
+import { forgetDrafts, hasDrafts } from "./forget-drafts";
 import { mostWorried, noteSchema, worriesByWeek } from "./notes";
 
 describe("a note", () => {
@@ -35,7 +35,9 @@ describe("what a browser keeps", () => {
   });
   it("is gone when someone signs out, and nothing else is", () => {
     const store = storeOf({ [draftKey("u", "t", 1)]: draft(0), [draftKey("v", "t", 1)]: draft(0), theme: "dark" });
+    expect(hasDrafts(() => store)).toBe(true);
     forgetDrafts(() => store);
+    expect(hasDrafts(() => store)).toBe(false);
     expect(Object.keys(store.all)).toEqual(["theme"]);
     expect(() => forgetDrafts(() => { throw new Error("refused"); })).not.toThrow();
   });
