@@ -18,7 +18,7 @@ const Notes = ({ of: { name, notes } }: { of: OneTeamsNotes }) => (
 );
 
 /** A team that plans on the platform has its sprints here, and the notes folded above them. For any other team it's only the notes. */
-export function TeamView({ sprint, notes, open = false }: { sprint: SprintToRead | null; notes: OneTeamsNotes | null; /** The notes are open from the start. */ open?: boolean }) {
+export function TeamView({ from, worried = false, sprint, notes, open = false }: { /** The week of the page they came from, and whether the most worried were first there. */ from?: string; worried?: boolean; sprint: SprintToRead | null; notes: OneTeamsNotes | null; /** The notes are open from the start. */ open?: boolean }) {
   const section = notes?.sectionId;
   return (
     <DashboardFrame
@@ -26,7 +26,7 @@ export function TeamView({ sprint, notes, open = false }: { sprint: SprintToRead
       current="/me/teams"
       title={(sprint ?? notes)!.name}
       description={sprint?.cohort}
-      back={{ href: `/me/teams/work${section ? `?section=${encodeURIComponent(section)}` : ""}`, text: "Teams this week" }}
+      back={{ href: `/me/teams/work?${new URLSearchParams({ ...(section && { section }), ...(from && { week: from }), ...(worried && { by: "worried" }), ...(open && { notes: "open" }) })}#team-${encodeURIComponent((sprint ?? notes)!.id)}`, text: "Teams this week" }}
       who={sprint ? "The team sees its sprints too, and so do the TAs, instructors and staff of its track." : NOTES_ARE_FOR}
     >
       {sprint && notes && (
