@@ -68,6 +68,13 @@ export async function docsPlaces(db: Pick<Db, "section">, viewer: HomeworkViewer
   return found.sort((a, b) => a.order - b.order).map(({ order: _order, ...place }) => place);
 }
 
+/** The tracks someone reads the class docs of. For the menu, so it doesn't look up any section. */
+export function docsTracks(viewer: HomeworkViewer, who: Who): TrackName[] {
+  const shown = viewer.places[0]?.semesterId;
+  const places = viewer.places.filter(({ role, semesterId, dropped }) => !dropped && (role === "INSTRUCTOR" || semesterId === shown));
+  return TRACKS.filter((track) => can(who, fellowsOf(track)) || places.some((place) => place.track === track));
+}
+
 /** What a page or a link asks for: the slug of a semester and of a section in it. Null when it isn't theirs. */
 export function pickPlace(places: readonly DocsPlace[], { semester, section }: { semester?: string; section?: string }): DocsPlace | null {
   const semesterSlug = semester ?? places[0]?.semesterSlug;
