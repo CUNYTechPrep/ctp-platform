@@ -11,7 +11,7 @@ syllabus, a homework guide, the fellow ladder and interview prep.
 - Instructors change the syllabus all semester, and shouldn't have to do it in two places.
 - People should be able to read it as it is, without the platform.
 - In class it needs more than text: which week it is, the homework, a view for the projector.
-- This repo is public, and real topics and speakers aren't.
+- This repo is public.
 
 ## Decision
 
@@ -20,9 +20,12 @@ under it, and then ordinary text. The platform makes `/class-docs` from that sam
 
 - **The file never repeats what the platform knows.** Class dates, homework, due dates and sprints are read when the page opens.
 - `lib/class-docs/syllabus-file.ts` reads it. A line it can't read never takes the page down: instructors see its number and what's wrong.
-- `lib/class-docs/files.ts` is the only place that knows where a file comes from. The one in this repo is made up, and shows on your own computer, on previews, and on staging while you're one of its made-up people.
+- `lib/class-docs/files.ts` is the only place that knows where a file comes from. The web dev one is in this repo and shows everywhere. A track can have a link to a document somewhere else instead.
 - The view for class (`/class-docs/show`) loads nothing about any fellow, so it can't show it by mistake.
 - Who reads what is decided in one place, `lib/class-docs/access.ts`.
+
+**Changed on 2026-12-30:** the first plan was a private place for the real file, with a made-up one here. Now the real web dev syllabus is in
+this repo, where anyone can read it: `content/class-docs/web-dev.md`. It has no names of speakers, partners, TAs or fellows.
 
 ## Consequences
 
@@ -36,11 +39,12 @@ under it, and then ordinary text. The platform makes `/class-docs` from that sam
 
 - A change shows up when the file is published, not at the moment someone types it.
 - A mistake in a line is only found when the file is read, not while writing it.
+- Anyone can read a draft on GitHub. It's only hidden on the platform.
 - Search on `/docs` doesn't find words in the class docs.
 
 ### Follow-ups
 
-- Decide which private place has the real file, and load it in `files.ts`. Until then production says that nothing is written yet.
+- Decide what data science has: a file, or a link to a document somewhere else. Until then there's no link to the class docs for someone who's only in that track.
 - Decide what an old semester shows once the file is about the next one. Now a track has one file for all of its semesters.
 
 ## Alternatives considered
