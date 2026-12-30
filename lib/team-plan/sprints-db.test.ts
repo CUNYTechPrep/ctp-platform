@@ -25,7 +25,7 @@ let [cohortId, sectionId, teamId] = ["", "", ""];
 /** Classes on Fridays at 20:00, from Week 2 on March 5. Sprint 1 is Weeks 3 and 4, and Sprint 2 is Weeks 5 and 6. */
 const at = (day: number, hour = 20) => new Date(Date.UTC(2094, 2, day, hour));
 const [PLANNING, LAST_CLASS] = [at(8), at(19)];
-const STAFF = { roles: ["STAFF" as const], staffRoles: ["WEB_DEV" as const], extraPermissions: [] };
+const STAFF = { id: "staff", roles: ["STAFF" as const], staffRoles: ["WEB_DEV" as const], extraPermissions: [] };
 const OTHER_STAFF = { ...STAFF, staffRoles: ["DATA_SCIENCE" as const] };
 const PLACE = [{ semesterId: SEMESTER, track: "WEB_DEV" as const }];
 
@@ -127,6 +127,9 @@ it("keeps the roles of a finished sprint, and shows nobody else what they'd need
   expect(await pick("SECURITY", at(19, 19))).toMatchObject({ ok: false, status: 409, message: expect.stringContaining("finished") });
   const read = JSON.stringify(await loadSprintToRead(db, PLACE, STAFF, teamId, { sprint: 1, week: null }, at(20)));
   for (const id of [ana!, bo!]) expect(read).not.toContain(id);
+  // The staff's notes about a team aren't for someone who's on it, also when they look after its track.
+  const notesFor = async (id: string) => (await loadSprintToRead(db, PLACE, { ...STAFF, id }, teamId, { sprint: 1, week: null }, at(20)))!.notesHere;
+  expect([await notesFor("staff"), await notesFor(ids.Bo!)]).toEqual([true, false]);
 });
 
 it("opens the sprint of a week, with the notes of that week", async () => {

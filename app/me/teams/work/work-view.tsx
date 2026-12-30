@@ -116,7 +116,7 @@ function Notes({ userId, week, open, team: { id, name, away, notes, before, foll
       <FollowUps team={name} followUps={followUps} />
       {away && <p><span className="font-medium">Away in Week {week}:</span> {away.length > 0 ? list(away.map((one) => (one.excused ? `${one.name} (excused)` : one.name))) : "nobody"}</p>}
       {others.map((note) => <NoteToRead key={note.id} note={note} />)}
-      <WriteNote key={`${id} ${week} ${mine?.at ?? ""}`} userId={userId} team={{ id, name }} week={week} mine={mine} others={others.length} />
+      <WriteNote key={`${id} ${week}`} userId={userId} team={{ id, name }} week={week} mine={mine} others={others.length} />
       {last.length > 0 && (
         <More text={`What Week ${last[0]!.week} said`} of={name}>
           {last.map((note) => <NoteToRead key={note.id} note={note} />)}

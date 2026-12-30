@@ -40,11 +40,25 @@ export async function forgetRepos(tx: Tx, repoUrls: readonly (string | null | un
 }
 
 /** GitHub can send two at once, so nothing here goes wrong when a row is there already. */
-async function keepRepo(db: Db, { id, full_name: fullName, private: isPrivate }: Repo, installationId: string) {
+async function keepRepo(db: Db, { id, full_name: fullName, private: isPrivate, updated_at: changedAt }: Repo, installationId: string) {
   // Another repo had that name before.
   await db.gitHubRepo.deleteMany({ where: { fullName, id: { not: id } } });
-  const { count } = await db.gitHubRepo.updateMany({ where: { id }, data: { fullName, installationId, private: isPrivate } });
-  if (count === 0) await db.gitHubRepo.createMany({ data: [{ id, fullName, installationId, private: isPrivate }], skipDuplicates: true });
+  // Without a time, an event can only make it private, as of now.
+  const asOf = changedAt ?? (isPrivate ? new Date() : null);
+  const { count } = await db.gitHubRepo.createMany({ data: [{ id, fullName, installationId, ...(asOf && { private: isPrivate, privateAsOf: asOf }) }], skipDuplicates: true });
+  if (count > 0) return;
+  await db.gitHubRepo.updateMany({ where: { id }, data: { fullName, installationId } });
+  if (asOf === null || isPrivate === undefined) return;
+  // Events come in any order, two at once, or again. So what's there and what's new are compared where they're kept, in one go: the
+  // newer one wins, private wins a tie, and so does private without a time.
+  const wins = isPrivate && !changedAt;
+  await db.$executeRaw`
+    UPDATE "github_repos" SET "private" = ${isPrivate}, "privateAsOf" = GREATEST("privateAsOf", ${asOf.toISOString()}::timestamptz AT TIME ZONE 'UTC')
+    WHERE "id" = ${id} AND (
+      ${wins} OR "private" IS NULL OR "privateAsOf" IS NULL
+      OR "privateAsOf" < (${asOf.toISOString()}::timestamptz AT TIME ZONE 'UTC')
+      OR (${isPrivate} AND "privateAsOf" = (${asOf.toISOString()}::timestamptz AT TIME ZONE 'UTC'))
+    )`;
 }
 
 async function keepMilestone(db: Db, repoId: string, { number, ...data }: Milestone) {

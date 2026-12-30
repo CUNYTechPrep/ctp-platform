@@ -209,7 +209,7 @@ export async function loadBadgeHolder(db: Db, userId: string, asking: Asking): P
     place ? loadNotes(db, userId, [place.semesterId], (note) => managesTeams(manager, note)) : [],
     // Also for someone on a team without a section, as in the list.
     loadRoleResults(db, { userId, team: place ? { semesterId: place.semesterId } : { semester: semesterNow(now) } }, now),
-    place && reader ? loadNotesSince(db, reader, { userId, semesterId: place.semesterId, since: levelAt }, now) : [],
+    reader ? loadNotesSince(db, reader, { userId, semesterId: place?.semesterId, since: levelAt }, now) : [],
   ]);
   // Also last semester's, like the entries above.
   const standups = await loadStandups(db, userId, [...new Set([...(place ? [place.semesterId] : []), ...semesters.map(({ semesterId }) => semesterId)])], (team) => managesTeams(manager, team), now);
