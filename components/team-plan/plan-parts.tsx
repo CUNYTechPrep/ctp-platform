@@ -12,12 +12,14 @@ import { Burndown } from "./burndown";
 const LINK = "text-link underline underline-offset-4";
 const some = (count: number, one: string) => `${count} ${one}${count === 1 ? "" : "s"}`;
 
-function Row({ url, number, title, note, end }: { url: string; number: number; title: string; note?: ReactNode; end?: ReactNode }) {
+/** One line of a list, with a link to GitHub. */
+export function Row({ url, number, title, note, end }: { url: string; number?: number; title: string; note?: ReactNode; end?: ReactNode }) {
   return (
     <li className="flex items-start gap-3 py-3 first:pt-0 last:pb-0">
       <span className="grid min-w-0 flex-1 gap-0.5">
         <AppLink href={url} className={`${LINK} w-fit max-w-full break-words`}>
-          {title} <span className="text-muted-foreground">#{number}</span>
+          {title}
+          {number !== undefined && <span className="text-muted-foreground"> #{number}</span>}
         </AppLink>
         {note && <span className="text-sm text-muted-foreground">{note}</span>}
       </span>
@@ -26,7 +28,7 @@ function Row({ url, number, title, note, end }: { url: string; number: number; t
   );
 }
 
-const Rows = ({ label, children }: { label: string; children: ReactNode }) => (
+export const Rows = ({ label, children }: { label: string; children: ReactNode }) => (
   <ul aria-label={label} className="grid divide-y divide-border">
     {children}
   </ul>
