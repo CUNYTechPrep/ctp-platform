@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useId, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { toast } from "@/components/ui/sonner";
 
 import { useAskBeforeLeaving } from "@/components/ctp/use-ask-before-leaving";
@@ -22,6 +22,9 @@ function StarForm({ teamId, star, done }: { teamId: string; star: Star; done: ()
   const [busy, setBusy] = useState(false);
   const typed = text.trim();
   const changed = typed !== star.text;
+  /** Someone on the team changed it since this was opened. */
+  const [opened] = useState(star.at);
+  const newer = star.at !== opened;
   useAskBeforeLeaving(() => changed, "What you typed isn't saved yet, and leaving loses it. Leave anyway?");
 
   async function save(event: FormEvent) {
@@ -40,10 +43,11 @@ function StarForm({ teamId, star, done }: { teamId: string; star: Star; done: ()
   }
 
   return (
-    <form aria-label="North Star" className="grid max-w-prose gap-2" onSubmit={(event) => void save(event)}>
+    <form aria-label="North Star" data-unsaved-sprint={changed ? "" : undefined} className="grid max-w-prose gap-2" onSubmit={(event) => void save(event)}>
       <Label htmlFor={id}>Your North Star</Label>
       <Input id={id} autoFocus aria-describedby={`${id}-hint`} maxLength={MAX_NORTH_STAR} value={text} onChange={(event) => setText(event.target.value)} />
       <p id={`${id}-hint`} className="text-sm text-muted-foreground">One sentence: who does your project help, and what gets better for them? Up to {MAX_NORTH_STAR} characters.</p>
+      {newer && <p role="alert" className="text-sm font-medium break-words">{star.text ? `Someone on your team changed it while you were typing. It says now: “${star.text}”` : "Someone on your team emptied it while you were typing."} Save to put yours in its place.</p>}
       <div className="flex flex-wrap gap-3">
         <Button type="submit" size="sm" disabled={!changed || busy}>Save the North Star</Button>
         <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={done}>Cancel</Button>
@@ -56,6 +60,14 @@ function StarForm({ teamId, star, done }: { teamId: string; star: Star; done: ()
 export function NorthStar({ teamId, title, star, writes = false }: { teamId: string; title: string; star: Star; writes?: boolean }) {
   const [open, setOpen] = useState(false);
   const none = star.text === "";
+  const button = useRef<HTMLButtonElement>(null);
+  /** The form is gone then, and it had the focus. */
+  const closed = useRef(false);
+  useEffect(() => {
+    if (open || !closed.current) return;
+    closed.current = false;
+    button.current?.focus();
+  }, [open]);
   return (
     <div className="grid gap-3">
       <div className="grid gap-1">
@@ -68,9 +80,9 @@ export function NorthStar({ teamId, title, star, writes = false }: { teamId: str
         )}
       </div>
       {writes && (open ? (
-        <StarForm key={star.at ?? "new"} teamId={teamId} star={star} done={() => setOpen(false)} />
+        <StarForm teamId={teamId} star={star} done={() => { closed.current = true; setOpen(false); }} />
       ) : (
-        <Button type="button" variant="outline" size="sm" className="w-fit" onClick={() => setOpen(true)}>{none ? "Write your North Star" : "Change the North Star"}</Button>
+        <Button ref={button} type="button" variant="outline" size="sm" className="w-fit" onClick={() => setOpen(true)}>{none ? "Write your North Star" : "Change the North Star"}</Button>
       ))}
     </div>
   );

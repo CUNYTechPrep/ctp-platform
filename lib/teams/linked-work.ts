@@ -11,7 +11,7 @@ export type LinkedTeam = {
   id: string;
   name: string;
   project: string;
-  /** Null without one, and for a private repo that isn't the reader's team's too. */
+  /** Null without one, and for a private repo that isn't the reader's team's too. Without the app on it nobody knows that it's private, and it's here. */
   repoUrl: string | null;
   /** "none": the platform knows nothing about its pull requests. "private": it does, and they stay with that team. */
   is: "none" | "private" | "shown";

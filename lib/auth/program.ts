@@ -6,9 +6,9 @@
 import { cache } from "react";
 import { forbidden, notFound } from "next/navigation";
 
+import { linksToDocs } from "@/lib/class-docs/access";
 import { isDroppedOut } from "@/lib/cohorts/dropped";
 import { readRuntimeEnv } from "@/lib/env";
-import { docsPlaces } from "@/lib/class-docs/access";
 import { hasHomework, inProgram, loadHomeworkViewer } from "@/lib/homework/access";
 import { isOnStaff } from "@/lib/permissions";
 import { runnerChecksOn } from "./runner-checks";
@@ -36,7 +36,7 @@ export const classPages = cache(async (): Promise<{ homework: boolean; docs: boo
     const viewer = await loadHomeworkViewer(db, current.user);
     const homework = hasHomework(current.user.roles, viewer);
     // The staff of a track read the class docs of its sections, also without a section of their own.
-    return { homework, docs: homework || (isOnStaff(current.user) && (await docsPlaces(db, viewer, current.user, new Date())).length > 0) };
+    return { homework, docs: linksToDocs(viewer, current.user, homework) };
   });
 });
 

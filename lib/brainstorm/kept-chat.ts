@@ -6,7 +6,7 @@ import { z } from "zod";
 import { KEEP_DAYS } from "../homework/kept-work";
 import { soundsLikeTrouble } from "../homework/reply-rules";
 import { chatKeys, CHATS, type Store } from "./forget-chats";
-import { MAX_DONE, MAX_DRAFTS, MAX_MESSAGE, MAX_TITLE, type DraftIssue, type Said } from "./shapes";
+import { MAX_DONE, MAX_MESSAGE, MAX_TITLE, type DraftIssue, type Said } from "./shapes";
 
 /** For each account and team, so nobody else who signs in on this computer is shown it. */
 export const chatKey = (userId: string, teamId: string) => `${CHATS}${userId}:${teamId}`;
@@ -28,7 +28,7 @@ const keptSchema = z.strictObject({
   at: z.iso.datetime(),
   messages: z.array(z.strictObject({ fromAi: z.boolean(), text: z.string().min(1) })),
   cut: z.boolean(),
-  drafts: z.array(z.strictObject({ ...draft, id, used: z.boolean() })).max(MAX_DRAFTS),
+  drafts: z.array(z.strictObject({ ...draft, id, used: z.boolean() })),
   text: words(MAX_MESSAGE),
   form: z.strictObject({ id: z.union([id, z.literal("new")]), draft: z.strictObject(draft) }).nullable(),
 });

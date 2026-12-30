@@ -3,7 +3,7 @@ import { page as browser } from "vitest/browser";
 import { expect, waitFor, within } from "storybook/test";
 
 import { ClassPageView } from "../../app/class-docs/[page]/class-page-view";
-import { NoPlace, type FrameProps } from "../../app/class-docs/docs-frame";
+import { Elsewhere, NoPlace, type FrameProps } from "../../app/class-docs/docs-frame";
 import { ShowView } from "../../app/class-docs/show/show-view";
 import { SyllabusView } from "../../app/class-docs/syllabus-view";
 import { lineOf } from "../../lib/class-docs/line";
@@ -84,6 +84,24 @@ export const Over: Story = {
 export const NoDatesYet: Story = { args: { syllabus: { line: lineOf([], [], NOW, 0), drafts: [], open: null } } };
 
 export const WithoutASection: Story = { render: () => <NoPlace sets={["platform", "class"]} /> };
+
+/** Their track has no syllabus yet. There's no link to this page then, but someone can still have its address. */
+export const NoSyllabusYet: Story = {
+  render: () => <NoPlace sets={["platform"]} noneYet />,
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByRole("heading", { name: "There's no syllabus for your track yet" })).toBeVisible();
+  },
+};
+
+/** A track whose syllabus is a document somewhere else. */
+export const InAnotherDocument: Story = {
+  render: () => <Elsewhere sets={["platform", "class"]} picks={[]} track="DATA_SCIENCE" link="https://example.com/syllabus" />,
+  play: async ({ canvasElement }) => {
+    const link = within(canvasElement).getByRole("link", { name: "Open the syllabus" });
+    await expect(link).toHaveAttribute("href", "https://example.com/syllabus");
+    await expect(link).toHaveAttribute("target", "_blank");
+  },
+};
 
 const show = (picks: FrameProps["picks"]) => <ShowView sectionName="Friday 3:00 PM" picks={picks} syllabus={{ line: line(NOW), open }} homework={{ due: homework.due, items: homework.items.map(({ slug, title, kind, quiz }) => ({ slug, title, kind, quiz })) }} hrefOf={(week) => `/class-docs/show?week=${week}`} backHref="/class-docs" />;
 
