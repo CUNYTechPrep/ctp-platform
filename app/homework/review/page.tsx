@@ -27,7 +27,7 @@ export default async function HomeworkReviewPage({ searchParams }: { searchParam
   const search = await searchParams;
   const picked = firstOf(search.week) ?? "";
   const wanted = picked === "all" ? picked : (weekParam(picked) ?? "this");
-  const { sections, grid, flagged, pages } = await withHomeworkReader("/homework/review", async ({ session, viewer }, db) => {
+  const { sections, grid, flagged, pages, ownHomework } = await withHomeworkReader("/homework/review", async ({ session, viewer, canWork }, db) => {
     const sections = await reviewSections(db, viewer);
     const slug = firstOf(search.section);
     const section = slug === undefined ? sections[0] : sections.find((one) => one.slug === slug);
@@ -36,13 +36,13 @@ export default async function HomeworkReviewPage({ searchParams }: { searchParam
     // Someone who left can be in another track now, so their name has no link.
     const here = grid.rows.flatMap(({ memberId, userId, left }) => (userId && !left ? [{ memberId, userId }] : []));
     const addresses = await fellowAddresses(db, session.user, here.map(({ userId }) => userId), new Date());
-    return { sections, grid, flagged, pages: new Map(here.flatMap(({ memberId, userId }) => { const to = addresses.get(userId); return to ? [[memberId, to] as const] : []; })) };
+    return { sections, grid, flagged, ownHomework: canWork, pages: new Map(here.flatMap(({ memberId, userId }) => { const to = addresses.get(userId); return to ? [[memberId, to] as const] : []; })) };
   });
   const { section, weeks, week, columns, rows, excuses } = grid;
   const fellows = rows.filter(({ left }) => !left).length;
 
   return (
-    <div>
+    <div data-folds-menu>
       <PageHeader
         title="Who turned in what"
         description={`${section.name}: ${fellows} ${fellows === 1 ? "fellow" : "fellows"}. Open a cell to read the work, or a name for all of theirs.`}
@@ -51,9 +51,12 @@ export default async function HomeworkReviewPage({ searchParams }: { searchParam
             <Button asChild variant="outline">
               <Link href={`/homework/share?section=${section.slug}`}>Flagged to share ({flagged})</Link>
             </Button>
-            <Button asChild variant="outline">
-              <Link href={`/homework?section=${section.slug}`}>What fellows see</Link>
-            </Button>
+            {/* Theirs is on that page when they're a fellow too. */}
+            {!ownHomework && (
+              <Button asChild variant="outline">
+                <Link href={`/homework?section=${section.slug}`}>What fellows see</Link>
+              </Button>
+            )}
           </>
         }
       />

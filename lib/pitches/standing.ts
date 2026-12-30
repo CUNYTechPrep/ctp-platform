@@ -13,7 +13,7 @@ export function standing({ pitches, votes }: Pick<PitchPage, "pitches" | "votes"
   const talk = excused ? "" : " Talk to your TA or instructor.";
   if (!has.vote) {
     if (!votes.open) return `Rankings are closed, and you didn't rank any projects.${talk}`;
-    if (has.pitch) return `Your pitch is on the list. Now rank your choices, because this homework is turned in once you do. You can ${until(votes.until)}.`;
+    if (has.pitch) return `Your pitch is on the list. Now rank your choices, because this homework is turned in once you do. You can do that ${until(votes.until)}.`;
     return pitches.open ? `Nothing is turned in yet. You can pitch ${until(pitches.until)}, and rank your choices ${until(votes.until)}.` : `Nothing is turned in yet. You can rank your choices ${until(votes.until)}.`;
   }
   if (!votes.open) return "Your ranking is turned in. Rankings are closed, so nothing can change anymore.";
