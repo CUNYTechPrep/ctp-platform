@@ -19,7 +19,7 @@ export default async function TeamToReadPage({ params, searchParams }: { params:
   const { team } = await params;
   const asked = await planSearch(searchParams);
   const { data } = await openNotes(`/me/teams/work/${encodeURIComponent(team)}`, async (db, reader, now) => ({
-    sprint: reader.who && (await loadSprintToRead(db, await readerPlaces(db, reader, now), reader.who, team, asked, now)),
+    sprint: reader.who && (await loadSprintToRead(db, await readerPlaces(db, reader, now), { ...reader.who, id: reader.viewer.userId }, team, asked, now)),
     notes: await loadTeamNotes(db, reader, team, now),
   }));
   return data && (data.sprint || data.notes) ? <TeamView {...data} open={firstOf((await searchParams).notes) === "open"} /> : notFound();
