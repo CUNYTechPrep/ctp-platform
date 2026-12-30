@@ -1,6 +1,6 @@
 # Connected teams review each other
 
-- **Status:** Proposed
+- **Status:** Proposed. [Two kinds of connected teams](2026-12-30-two-kinds-of-connected-teams.md) changed that there's one way to connect them
 - **Date:** 2026-12-29
 
 ## Context
