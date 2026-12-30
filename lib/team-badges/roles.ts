@@ -72,6 +72,8 @@ export async function pickRole(db: Db, { actorId, teamId, sprint, role, member, 
     await tx.$queryRaw`SELECT "id" FROM "teams" WHERE "id" = ${teamId} FOR UPDATE`;
     // They could have left while this waited.
     if ((await tx.teamMember.count({ where: { teamId, userId: actorId, ...here(team.cohortId) } })) === 0) return no(404, "You aren't on that team now.");
+    // Or the team lost its project.
+    if ((await tx.team.count({ where: { id: teamId, noProject: false } })) === 0) return no(404, "Your team has no project now, so it has no roles.");
     const where = { teamId_sprint_role: { teamId, sprint, role } };
     const before = await tx.teamRole.findUnique({ where, select: { userId: true } });
     const members = await tx.teamMember.findMany({ where: { teamId, ...here(team.cohortId) }, select: { id: true, userId: true } });

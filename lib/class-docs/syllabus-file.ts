@@ -74,8 +74,9 @@ function withoutComments(lines: readonly string[], noEnd: (at: number) => void):
       }
     }
     out += rest;
-    fence = FENCE.exec(out)?.[1] ?? null;
-    return out;
+    // While a comment goes on, a line can't start code.
+    fence = from === null ? (FENCE.exec(out)?.[1] ?? null) : null;
+    return from !== null && FENCE.test(out) ? "" : out;
   });
   if (from !== null) noEnd(from);
   return kept;

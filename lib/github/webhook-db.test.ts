@@ -99,6 +99,27 @@ it("keeps nothing of a repo that isn't on a team, and says nothing about it", as
   expect(await db.gitHubIssue.count({ where: { repoId: String(REPO.id) } })).toBe(0);
 });
 
+it("keeps nothing of a repo whose team has an EPL partner", async () => {
+  ids.Tess ??= (await db.user.create({ data: { name: "Tess", email: `Tess-${RUN}@ctp-test.example`, emailVerified: true, role: "EPL_PARTNER", partnerCohorts: { create: { cohortId } } } })).id;
+  const link = (id: string) => db.teamPartner.create({ data: { teamId: id, userId: ids.Tess!, cohortId } });
+  const kept = () => db.gitHubRepo.count({ where: { id: String(REPO.id) } });
+  await issue(1);
+  expect(await kept()).toBe(1);
+  // From the next event on, and what was kept before goes too.
+  await link(teamId);
+  await issue(2);
+  expect([await kept(), await db.gitHubIssue.count({ where: { repoId: String(REPO.id) } })]).toEqual([0, 0]);
+  await send("installation", { action: "created", installation: { id: APP }, repositories: [REPO] });
+  expect(await kept()).toBe(0);
+  // Another team has the same repo, and no partner.
+  await db.team.create({ data: { cohortId, semesterId: `${COHORT}:spring`, track: "WEB_DEV", name: "Larks", sectionId, repoUrl: `https://github.com/${NAME}.git` } });
+  await issue(2);
+  expect(await kept()).toBe(0);
+  await db.teamPartner.deleteMany({ where: { teamId } });
+  await issue(2);
+  expect(await kept()).toBe(1);
+});
+
 it("forgets a repo when the app leaves it, and the badges stay", async () => {
   await issue(1, DONE);
   expect(await badges()).toEqual([5]);
