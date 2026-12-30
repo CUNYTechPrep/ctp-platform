@@ -47,11 +47,3 @@ export const WrongCode: Story = {
     await expect(box).toHaveAccessibleDescription(/That code isn't right/);
   },
 };
-
-export const Connected: Story = {
-  args: { connect: null },
-  play: async ({ canvasElement }) => {
-    await expect(within(canvasElement).getByRole("heading", { name: "Your authenticator app" })).toBeVisible();
-    await expect(within(canvasElement).queryByRole("textbox")).toBeNull();
-  },
-};

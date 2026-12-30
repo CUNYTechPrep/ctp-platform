@@ -29,7 +29,7 @@ import { loadInterview } from "@/lib/homework/interviewer";
 import { firstOf, withHomeworkReader, type Search } from "@/lib/homework/page-access";
 import { loadKey } from "@/lib/homework/question-keys";
 import { loadSolution } from "@/lib/homework/solutions";
-import { formatClassTime, weekParam } from "@/lib/homework/weeks";
+import { formatClassTime, weekParam, weekHref } from "@/lib/homework/weeks";
 import { datesInWords, untilOf } from "@/lib/pitches/rules";
 import { loadPitchPage } from "@/lib/pitches/service";
 import { cn } from "@/lib/utils";
@@ -46,7 +46,7 @@ export default async function HomeworkProblemPage({ params, searchParams }: { pa
   const week = weekParam(weekText);
   if (week === null || !/^[a-z0-9-]+$/.test(slug)) notFound();
   const router = await getRouter();
-  const { problem, pitchPage, staffKey, helpers, waiting, entryWork, interview, followUps, hints, solution, userId, sectionName, inSection, canWork } = await withHomeworkReader(`/homework/week/${week}/${slug}`, async ({ session, viewer, place, inSection, canWork }, db) => {
+  const { problem, pitchPage, staffKey, helpers, waiting, entryWork, interview, followUps, hints, solution, userId, sectionName, inSection, pickedSection, canWork } = await withHomeworkReader(`/homework/week/${week}/${slug}`, async ({ session, viewer, place, inSection, canWork }, db) => {
     if (!place) notFound();
     const userId = session.user.id;
     const problem = (await loadProblem(db, place, userId, week, slug, !canWork)) ?? notFound();
@@ -60,7 +60,7 @@ export default async function HomeworkProblemPage({ params, searchParams }: { pa
     const solution = canWork ? null : await loadSolution(db, viewer, problem.versionId);
     const staffKey = canWork || !problem.questions ? null : await loadKey(db, viewer, problem.versionId);
     const pitchPage = problem.kind === "PITCH" ? { first: await loadPitchPage(db, { ...who, looking: !canWork }, who.now), mayOpenList: !canWork && canReviewSection(viewer, { ...place, id: place.sectionId }) } : null;
-    return { problem, pitchPage, staffKey, helpers, waiting, entryWork, interview, followUps, hints, solution, userId, sectionName: place.sectionName, inSection, canWork };
+    return { problem, pitchPage, staffKey, helpers, waiting, entryWork, interview, followUps, hints, solution, userId, sectionName: place.sectionName, inSection, pickedSection: inSection ? place.sectionSlug : undefined, canWork };
   }, firstOf((await searchParams).section));
 
   const { work, code, due } = problem;
@@ -131,7 +131,7 @@ export default async function HomeworkProblemPage({ params, searchParams }: { pa
     <div data-folds-menu>
       {!pitchPage && <DropOldDrafts />}
       <PageHeader
-        back={{ href: `/homework/week/${week}${inSection}`, text: `Week ${week}` }}
+        back={{ href: weekHref(week, pickedSection), text: `Week ${week}` }}
         title={problem.title}
         description={pitchPage ? datesInWords(untilOf(pitchPage.first), now) : problem.quiz ? (due ? `Closed ${formatClassTime(due)}.` : problem.quizOver ? "This quiz isn't open in your section." : "It's open until your instructor closes it.") : problem.optional ? "This one is optional for you." : due ? `Due ${formatClassTime(due)}.` : "No due date yet."}
         actions={

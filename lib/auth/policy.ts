@@ -51,7 +51,7 @@ export const canUseBoth = (roles: readonly Role[]) => methodsFor(roles).length =
 /** Whether one person can have all of these roles: there has to be a way left to sign in. */
 export const canCombine = (roles: readonly Role[]) => methodsFor(roles).length > 0;
 
-/** How someone signs in, for their dashboard. Null for a role without an account. */
+/** How someone signs in, for the page about themselves. Null for a role without an account. */
 export function signInWords(roles: readonly Role[], githubLogin: string | null, /** They have an authenticator app connected. Without one, only GitHub opens anything for someone who uses it. */ hasApp = true): string | null {
   const methods = methodsFor(roles).filter((method) => hasApp || method === "github" || !canUseBoth(roles));
   const github = methods.includes("github") ? `GitHub${githubLogin ? ` as ${githubLogin}` : ""}` : null;
@@ -192,7 +192,7 @@ export const REFUSAL_MESSAGES: Record<RefusalReason, string> = {
   sign_in_method_not_allowed: "This account cannot sign in this way. Use the sign-in option that matches your role.",
   sign_in_not_invited:
     "You need an invitation to sign in. Use the email address or GitHub account that CTP staff invited, or ask them to invite you.",
-  app_needed_first: "Email links don't work for you yet. Sign in with GitHub, then choose \"Set up an authenticator app\" on your dashboard.",
+  app_needed_first: "Email links don't work for you yet. Sign in with GitHub, then choose \"Set up an authenticator app\" on your profile.",
   github_not_added: "You sign in with an email link and a code from your app. To use GitHub too, ask CTP staff to reset your authenticator app first.",
   github_already_added: "Your account uses another GitHub account. Sign in with that one, or ask CTP staff.",
 };

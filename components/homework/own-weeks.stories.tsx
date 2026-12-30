@@ -41,6 +41,16 @@ export const Default: Story = {
   },
 };
 
+/** They come back from homework of a finished week, so that one is open. */
+export const BackToAWeek: Story = {
+  render: () => <div className="grid max-w-3xl gap-10"><OwnWeeks weeks={weeks} opened={1} /></div>,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole("heading", { name: "Week 1" })).toHaveAttribute("id", "week-1");
+    await expect(canvas.getByText("Watch the talk")).toBeVisible();
+  },
+};
+
 /** Something they turned in is picked to share. The folded week says so. */
 export const PickedToShare: Story = {
   args: { weeks: [{ ...weeks[0]!, items: [item("coat-check", "Coat check", "turned-in", { shared: true }), item("line-up", "Line up", "turned-in")] }] },

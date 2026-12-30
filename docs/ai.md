@@ -250,7 +250,7 @@ A person or a team can only get a key for models they may use. `lib/ai/models.ts
 
 ### Keys that people make themselves
 
-`/me/keys` has the keys of whoever is signed in and of the teams they're on, and `/me/keys/new` makes one. `lib/ai/own-keys.ts` has the rules, and
+`/me/ai` has the keys of whoever is signed in and of the teams they're on, and `/me/keys/new` makes one. `lib/ai/own-keys.ts` has the rules, and
 [the record](adr/2026-12-27-people-make-their-own-keys.md) says why.
 
 - **Who:** fellows, TAs, instructors and staff for themselves. For a team, a fellow who's on it now and wasn't dropped. It's checked before the

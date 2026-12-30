@@ -37,7 +37,7 @@ function TeamKeys({ team, keys }: { team: string; keys: OwnTeamKey[] }) {
           </div>
         );
       })}
-      <p className="text-muted-foreground">Everyone on the team sees this. If a key gets close to a limit, tell your TA or instructor. <Link href="/me/keys" className="text-link underline underline-offset-4">Make a key or turn one off</Link></p>
+      <p className="text-muted-foreground">Everyone on the team sees this. If a key gets close to a limit, tell your TA or instructor. <Link href="/me/ai#own-keys" className="text-link underline underline-offset-4">Make a key or turn one off</Link></p>
     </div>
   );
 }

@@ -23,7 +23,8 @@ export const dynamic = "force-dynamic";
 /** Without `team` or `partner` it's a key of their own. The key is only ever in the browser's memory: this page never has it. */
 export default async function NewKeyPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const { team, partner } = await searchParams;
-  const { data, frame, now } = await openPage("/me/keys", async (db, { userId, now }) => {
+  const { data, frame, now } = await openPage("/me/ai", async (db, { keys, userId, now }) => {
+    if (!keys) return null;
     const env = await readRuntimeEnv();
     const canStop = routerWith(env, "CLASSROOM_ROUTER_PAUSE_TOKEN") !== null;
     if (typeof partner === "string") {
@@ -36,10 +37,10 @@ export default async function NewKeyPage({ searchParams }: { searchParams: Promi
     return loadNewKey(db, userId, typeof team === "string" ? team : null, { readUse: getCodeUse, readMix: () => canMix(routerWith(env, "CLASSROOM_ROUTER_USAGE_TOKEN")), readLimits: () => readRouterLimits(routerWith(env, "CLASSROOM_ROUTER_LIMITS_TOKEN")), canMake: keyMaker(env) !== null && canStop }, now);
   });
   // The page with the keys says why there can't be another one.
-  if (!data) redirect("/me/keys");
+  if (!data) redirect("/me/ai#own-keys");
   const address = routerAddress(await readRuntimeEnv());
   return (
-    <DashboardFrame {...frame}>
+    <DashboardFrame {...frame} back={{ href: "/me/ai#own-keys", text: "Your AI" }}>
       {"backend" in data ? <NewPartnerKey backend={data.backend} team={data.site} address={address} /> : <NewKey {...data} lastDay={data.team ? null : lastDayOfNew(now)} address={address} />}
     </DashboardFrame>
   );
