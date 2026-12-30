@@ -51,7 +51,7 @@ const EVENTS = {
 export type Repo = z.infer<typeof repo>;
 export type Milestone = { number: number; week: number | null; issues: number; changedAt: Date };
 export type Issue = { number: number; pull: boolean; title: string; labels: string[]; milestone: number | null; assigneeIds: string[]; openedAt?: Date; closedAt: Date | null; draft?: boolean; notPlanned: boolean; mergeSha?: string; authorId?: string; reverts?: number | null; closes?: boolean; closing?: number[]; changedAt: Date };
-export type Build = { id: string; attempt: number; workflow: string; sha: string; passed: boolean; scan: boolean; endedAt: Date };
+export type Build = { id: string; attempt: number; workflow: string; name: string | null; sha: string; passed: boolean; scan: boolean; endedAt: Date };
 
 export type Alert = { kind: "code" | "dependabot"; number: number; openedAt: Date; closedAt: Date | null; changedAt: Date };
 export type Change =
@@ -140,7 +140,7 @@ function buildOf(run: z.infer<(typeof EVENTS)["workflow_run"]>["workflow_run"], 
   const passed = PASSED[run.conclusion ?? ""];
   const where = `${run.path ?? ""} ${run.name ?? ""}`;
   if (passed === undefined || run.head_branch !== main || run.event.startsWith("pull_request") || run.path?.startsWith("dynamic/dependabot")) return null;
-  return { id: run.id, attempt: run.run_attempt, workflow: run.workflow_id, sha: run.head_sha, passed, scan: /codeql/i.test(where), endedAt: run.updated_at };
+  return { id: run.id, attempt: run.run_attempt, workflow: run.workflow_id, name: run.name?.trim() || null, sha: run.head_sha, passed, scan: /codeql/i.test(where), endedAt: run.updated_at };
 }
 
 function alertOf(kind: Alert["kind"], action: string, { number: at, created_at, updated_at, fixed_at, dismissed_at, auto_dismissed_at }: z.infer<typeof alert>, known = false): Change {

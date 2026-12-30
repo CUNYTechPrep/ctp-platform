@@ -123,6 +123,7 @@
 # What teammates and other teams see of each other
 /lib/team-badges/                 @shiftyp
 #   rules: boardPlaces onTeam isOnTeam
+/lib/team-plan/                   @shiftyp
 /lib/badges/                      @shiftyp
 #   open: LEVELS ROLE_BADGES BADGES_PAGE_SIZE badgeInWords badgeWord levelLabel roleBadgeLabel isOnLadder
 #   open: badgesForStaff badgesOnProfile badgeChangeSchema badgeShownSchema

@@ -72,7 +72,7 @@ export function PicksView({ page }: { page: PicksPage }) {
     card?.scrollIntoView({ block: "start" });
     card?.focus({ preventScroll: true });
   }
-  /** Who was put on a team here. An answer can come before the page knows of the one before it. */
+  /** Who was put on a team here, until the page knows it too. An answer can come before that. */
   const added = useRef(new Set<string>());
   /** The cards as they are when an answer comes, and not when it was asked for. */
   const order = useRef<PersonsPicks[]>([]);
@@ -93,6 +93,7 @@ export function PicksView({ page }: { page: PicksPage }) {
   if (!people.some(wantsPrep)) groups[0]!.title = `Everyone in ${section.name}`;
   useEffect(() => {
     order.current = groups.flatMap((group) => group.people);
+    for (const { userId, teams: on } of people) if (on.length > 0) added.current.delete(userId);
   });
   const flagged = people.filter((person) => person.creditNeedsProject);
   const none = people.filter(FITS.nothing);

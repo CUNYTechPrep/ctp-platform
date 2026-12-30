@@ -56,11 +56,13 @@ up to 30 days, and so are a [project pitch and a vote](../content/docs/project-p
   They're on the fellow's advancement page too, and the fellow can write their own version. We keep both. Once an account is removed, its notes are gone, and nobody's name is under the ones it wrote for a teammate ([teams.md](teams.md#team-badges),
   [your team](../content/docs/your-team.mdx#standup-notes))
 - **What a team writes for a sprint,** its plan and its retro, is for the same people as the standup notes, with the name of who wrote it. The pages ask to leave out why someone's
-  away, and names in the retro ([your team](../content/docs/your-team.mdx#your-teams-plan))
+  away, and names in the retro. Once an account is removed, its name is gone from the plans, the retros and the sprints it closed. The words stay with the team ([your team](../content/docs/your-team.mdx#your-teams-plan))
 - **What they did on GitHub in a week** is next to their own entry, and only they see that list. It has the pull requests they opened, reviewed or commented on in their team's repo.
   Of a comment we keep which pull request it's on, whose account wrote it and when, and never what it says. Nobody counts them
+- **The repo of a team with an EPL partner:** we keep nothing about it from GitHub. When a team gets its partner later, what we had goes with the next event
+  ([github-app.md](github-app.md))
 - **What's theirs on GitHub** is for the people on their team, and for the TAs, instructors and staff of their track: the issues they're assigned to in the team's repo, and how many pull requests they
-  reviewed this sprint. Whoever may accept a part of their entry also sees whether they opened or reviewed the pull request they linked there. For the Platform badge we also keep who opened a pull request, whether it's a draft, whether a review approved it, which pull request it reverts, and which issues it says it closes. We keep titles and never the text, a private repo's too,
+  reviewed this sprint. Whoever may accept a part of their entry also sees whether they opened, reviewed or commented on the pull request they linked there. For the Platform badge we also keep who opened a pull request, whether it's a draft, whether a review approved it, which pull request it reverts, and which issues it says it closes. We keep titles and never the text, a private repo's too,
   and it's deleted when the app leaves the repo ([github-app.md](github-app.md))
 - **Whether homework came in on time** is for them, the TAs and instructors of their track, and the staff of the track. Staff get counts for each
   week, and never the work, its title or why someone was excused ([homework.md](homework.md#the-advancement-page), [your advancement](../content/docs/advancement.mdx))
