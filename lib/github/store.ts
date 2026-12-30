@@ -1,7 +1,7 @@
 // Keeps what GitHub's events say about the repos of teams. Anyone can install the app, so a repo that staff didn't put on a team
 // is left out, and what was kept about it goes. The same for a repo of a team with an EPL partner. Server only.
 
-import type { Db } from "../auth/store";
+import type { Db, Tx } from "../auth/store";
 import type { Change, GitHubEvent, Milestone, Repo } from "./events";
 
 const ADDRESS = "https://github.com/";
@@ -17,6 +17,11 @@ async function onATeam(db: Db, repos: readonly Repo[]): Promise<Repo[]> {
   const namesOf = (some: typeof teams) => new Set(some.map(({ repoUrl }) => repoOf(repoUrl!)));
   const [names, partners] = [namesOf(teams), namesOf(teams.filter((team) => team.partners.length > 0))];
   return repos.filter(({ full_name: name }) => names.has(name) && !partners.has(name));
+}
+
+/** What was kept about a repo goes, for when staff link its team to an EPL partner. */
+export async function forgetRepo(tx: Tx, repoUrl: string): Promise<void> {
+  await tx.gitHubRepo.deleteMany({ where: { fullName: repoOf(repoUrl) } });
 }
 
 /** GitHub can send two at once, so nothing here goes wrong when a row is there already. */
@@ -97,7 +102,10 @@ export async function keepEvent(db: Db, event: GitHubEvent): Promise<void> {
   if (event.of === "app") {
     const { added, removed } = event;
     await db.gitHubRepo.deleteMany({ where: { installationId, ...(removed !== "all" && { id: { in: removed.map(({ id }) => id) } }) } });
-    for (const repo of await onATeam(db, added)) await keepRepo(db, repo, installationId);
+    const kept = await onATeam(db, added);
+    // By the name too, because an old event sent again can have the name from before, of a repo that's still on a team.
+    await db.gitHubRepo.deleteMany({ where: { OR: added.filter((repo) => !kept.includes(repo)).map(({ id, full_name: fullName }) => ({ id, fullName })) } });
+    for (const repo of kept) await keepRepo(db, repo, installationId);
     return;
   }
   const { repo, change } = event;

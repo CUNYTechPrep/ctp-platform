@@ -57,6 +57,8 @@ up to 30 days, and so are a [project pitch and a vote](../content/docs/project-p
   [your team](../content/docs/your-team.mdx#standup-notes))
 - **What they did on GitHub in a week** is next to their own entry, and only they see that list. It has the pull requests they opened, reviewed or commented on in their team's repo.
   Of a comment we keep which pull request it's on, whose account wrote it and when, and never what it says. Nobody counts them
+- **The repo of a team with an EPL partner:** we keep nothing about it from GitHub. When a team gets its partner later, what we had goes as soon as staff save it
+  ([github-app.md](github-app.md))
 - **What's theirs on GitHub** is for the people on their team, and for the TAs, instructors and staff of their track: the issues they're assigned to in the team's repo, and how many pull requests they
   reviewed this sprint. Whoever may accept a part of their entry also sees whether they opened, reviewed or commented on the pull request they linked there. For the Platform badge we also keep who opened a pull request, whether it's a draft, whether a review approved it, which pull request it reverts, and whether it says that it closes an issue. We keep titles and never the text, a private repo's too,
   and it's deleted when the app leaves the repo ([github-app.md](github-app.md))

@@ -374,6 +374,9 @@ function LineRow({ line, place, count, moved, onMoved, mayChange, votesOpen, sen
     const to = goBack.current;
     if (!to || busy) return;
     goBack.current = null;
+    // They can be in another box by now, when it was slow.
+    const at = document.activeElement;
+    if (at && at !== document.body && !row.current?.contains(at)) return;
     if (to === "hide") return row.current?.querySelector<HTMLElement>("[data-hide]")?.focus();
     const button = (by: Move) => row.current?.querySelector<HTMLElement>(`[data-move="${by}"]`);
     // The first one has no Move up, and the last one no Move down.

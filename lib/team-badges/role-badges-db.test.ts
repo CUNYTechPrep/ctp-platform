@@ -153,6 +153,15 @@ it("shows how it's going only to the one with the role, and never gives one it c
   expect(await has("Ana", "PLATFORM")).toBe(false);
 });
 
+it("says whether the team's repo is missing, or only the app, and keeps the TPM's links", async () => {
+  expect((await page("Ana", "DEVOPS", at(11))).teams[0]).toMatchObject({ not: expect.stringContaining("your repo doesn't have CTP's GitHub app"), helper: null });
+  await db.team.update({ where: { id: teamId }, data: { repoUrl: null } });
+  expect((await page("Ana", "DEVOPS", at(11))).teams[0]).toMatchObject({ not: expect.stringContaining("your team doesn't have a repo on the platform yet"), helper: null });
+  // Also for the one that's only for teams that share a repo.
+  expect((await page("Ana", "PLATFORM", at(11))).teams[0]!.not).toContain("your team doesn't have a repo");
+  expect((await page("Bo", "TPM", at(11))).teams[0]!.helper).toEqual({ role: "TPM" });
+});
+
 it("gives Platform for reviews of shared code, by the labels on the pull requests", async () => {
   await db.team.update({ where: { id: teamId }, data: { repoLabels: ["module: admin"] } });
   const pull = (number: number, labels: string[], merged: number | null, more: object = {}) => send("pull_request", { action: "closed", pull_request: { number, title: "A change", labels: labels.map((name) => ({ name })), milestone: null, assignees: [], user: { id: PEOPLE.Bo }, closed_at: merged && at(merged).toISOString(), merged_at: merged && at(merged).toISOString(), merge_commit_sha: `merge-${number}`, updated_at: at(merged ?? 2).toISOString(), ...more } });
@@ -178,7 +187,7 @@ it("shows who does what to the track's teachers and staff, and homework only to 
   expect(await here(viewer(null), who("STAFF", ["DATA_SCIENCE"]))).toEqual([]);
   const [place] = await here(viewer(null), who("STAFF", ["WEB_DEV"]));
   const staff = await loadTeamWork(db, place!, { viewer: viewer(null), section: null, week: null, now });
-  expect(staff).toMatchObject({ homework: null, week: 4, teams: [{ name: "Owls", people: [{ name: "Ana", roles: ["DevOps", "Security", "Platform"], work: { closed: ["A map"], closedInSprint: 1 } }, { name: "Bo", roles: [], work: { closed: [] } }] }] });
+  expect(staff).toMatchObject({ homework: null, week: 4, teams: [{ name: "Owls", hasRepo: true, people: [{ name: "Ana", roles: ["DevOps", "Security", "Platform"], work: { closed: ["A map"], closedInSprint: 1 } }, { name: "Bo", roles: [], work: { closed: [] } }] }] });
   expect(await here(viewer("TA"), who("TA"))).toHaveLength(1);
   expect((await loadTeamWork(db, place!, { viewer: viewer("TA"), section: null, week: 3, now })).homework).toBe(2);
   // It was closed after Week 3's class.
@@ -186,5 +195,5 @@ it("shows who does what to the track's teachers and staff, and homework only to 
   // Its picks stay, and a team without a project has no roles to show.
   await db.team.updateMany({ where: { semesterId: SEMESTER, name: "Owls" }, data: { noProject: true, project: "", projectUrl: null, repoUrl: null } });
   const without = await loadTeamWork(db, place!, { viewer: viewer(null), section: null, week: null, now });
-  expect(without.teams.find(({ name }) => name === "Owls")).toMatchObject({ noProject: true, people: [{ roles: [] }, { roles: [] }] });
+  expect(without.teams.find(({ name }) => name === "Owls")).toMatchObject({ noProject: true, hasRepo: false, people: [{ roles: [] }, { roles: [] }] });
 });

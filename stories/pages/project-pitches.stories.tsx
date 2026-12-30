@@ -566,6 +566,7 @@ export const TheList: StoryObj = {
   },
 };
 
+let answerLater = () => {};
 const long = { ...projects, lines: ["One", "Two", "Three", "Four"].map((title) => ({ id: title.toLowerCase(), title, about: "", hidden: false, updatedAt: SAVED, pickedBy: [] })) };
 /** The row says where it is now, and the button they pressed keeps the focus. At the top there's no Move up, so it's on Move down. */
 export const MovingAChoice: StoryObj = {
@@ -601,6 +602,24 @@ export const MovingAChoice: StoryObj = {
     await expect(await canvas.findByText("One is number 3 of 4 now.")).toBeVisible();
     await expect(canvas.queryByText(/^Four is number/)).toBeNull();
     await expect(changes()).toEqual([{ do: "move", id: "four", by: -1 }, { do: "move", id: "four", by: "top" }, { do: "hide", id: "four", hidden: true }, { do: "move", id: "one", by: 1 }]);
+  },
+};
+
+/** When it's slow and they went on to something else, they stay there. */
+export const HidingWhileTheyGoOn: StoryObj = {
+  render: () => <ProjectsView sections={sections} first={long} />,
+  beforeEach: () => {
+    const stop = api.install();
+    api.spy.mockImplementation(() => new Promise((answer) => { answerLater = () => answer(jsonResponse({ page: { ...long, lines: long.lines.map((line) => (line.id === "four" ? { ...line, hidden: true } : line)) } })); }));
+    return stop;
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Hide Four" }));
+    canvas.getByRole("button", { name: "Hide One" }).focus();
+    answerLater();
+    await expect(await canvas.findByText("Four is hidden.")).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "Hide One" })).toHaveFocus();
   },
 };
 

@@ -92,8 +92,11 @@ it("keeps nothing of a repo that isn't on a team, and says nothing about it", as
   expect([answer.status, await answer.json()]).toEqual([200, { ok: true }]);
   await send("installation", { action: "created", installation: { id: APP }, repositories: [REPO, other] });
   expect((await db.gitHubRepo.findMany({ where: { installationId: String(APP) } })).map(({ fullName }) => fullName)).toEqual([NAME.toLowerCase()]);
-  // Staff take the repo off the team, and the next event clears it.
   await issue(1);
+  // An old event sent again, with the name from before the repo was renamed.
+  await send("installation", { action: "created", installation: { id: APP }, repositories: [{ ...REPO, full_name: `${NAME}-before` }] });
+  expect(await db.gitHubIssue.count({ where: { repoId: String(REPO.id) } })).toBe(1);
+  // Staff take the repo off the team, and the next event clears it.
   await db.team.update({ where: { id: teamId }, data: { repoUrl: null } });
   await issue(1);
   expect(await db.gitHubIssue.count({ where: { repoId: String(REPO.id) } })).toBe(0);
@@ -118,6 +121,10 @@ it("keeps nothing of a repo whose team has an EPL partner", async () => {
   await db.teamPartner.deleteMany({ where: { teamId } });
   await issue(2);
   expect(await kept()).toBe(1);
+  // GitHub's word that the app was installed clears it as well.
+  await link(teamId);
+  await send("installation", { action: "created", installation: { id: APP }, repositories: [REPO] });
+  expect(await kept()).toBe(0);
 });
 
 it("forgets a repo when the app leaves it, and the badges stay", async () => {

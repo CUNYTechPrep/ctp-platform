@@ -21,14 +21,14 @@ one permission to write, and never share a secret between them.
 | `github_issues` | Issues and pull requests: title, labels, milestone, who's assigned, when it was closed. For a pull request also who opened it and when, whether it's a draft, which one it reverts, and whether it says that it closes an issue |
 | `github_reviews` | Who reviewed which pull request, when, and whether they approved it |
 | `github_comments` | Who commented on another person's pull request, and when. Never what they said, and nothing for issues or bots |
-| `github_builds` | Finished runs of workflows on the main branch: passed or not, and when |
+| `github_builds` | Finished runs of workflows on the main branch: the workflow's name, passed or not, and when |
 | `github_alerts` | That code scanning or Dependabot has an alert, and when it opened and closed. Never what or where it is |
 
 People are GitHub's numbers for their accounts. The platform shows a name only for someone who's on the team. When the app leaves a repo,
 everything about it is deleted at once. When staff take the repo off its team, that happens with the next event. Badges stay.
 
 **A team with an EPL partner** has none of this. The app doesn't go on a partner's repo, and if it's on one anyway, the platform keeps nothing from it. That's so as
-soon as one team with that repo has a partner. When a team gets its partner later, what was kept goes with the next event.
+soon as one team with that repo has a partner. When a team gets its partner later, what was kept goes as soon as staff save it.
 
 ## What counts
 
@@ -87,7 +87,7 @@ never say who did something. How the badge is going stays with the one who has t
 - **Security:** the last scan of main, and how many alerts are open since when. Never what one is about. Teams that share a repo don't get these numbers, because the
   repo isn't only theirs. They get the open pull requests with the label `shared code`
 - **Platform:** open pull requests with that label and what each waits on, and the ones that merged in the sprint
-- **TPM:** a link to the team's plan
+- **TPM:** links to the team's plan and its standup notes, also without the app
 
 ## Try it on your computer
 
