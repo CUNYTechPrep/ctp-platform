@@ -87,7 +87,7 @@ describe("who has it", () => {
 describe("a question", () => {
   it("goes to the AI with the North Star and the issues, and without a name", async () => {
     const ask = router();
-    expect(await askAs("ana", ask)).toEqual({ ai: "answered", say: "Start small.", drafts: [], left: ASKS_A_DAY - 1 });
+    expect(await askAs("ana", ask)).toEqual({ ai: "answered", say: "Start small.", drafts: [], leftOut: 0, left: ASKS_A_DAY - 1 });
     for (const part of ["owls star", "owls issue", "(from larks): larks issue", "What about search?"]) expect(sent(ask)).toContain(part);
     for (const never of ["ana", ids.ana!, "@", "cats issue", "larks star"]) expect(sent(ask)).not.toContain(never);
   });

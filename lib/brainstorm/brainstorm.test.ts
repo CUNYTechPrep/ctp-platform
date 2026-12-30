@@ -89,8 +89,10 @@ describe("what comes back", () => {
   });
   it("leaves out a draft that's on the page, twice there, or an open issue", () => {
     const drafts = [one({ title: "dark map" }), one({ title: "Campus list", sameAs: "I1" }), one({ title: "Search again", sameAs: "I2" })];
-    expect(readAnswer(answer(...drafts), question)!.drafts.map(({ title }) => title)).toEqual(["Search again"]);
-    expect(readAnswer(answer(one(), one()), question)!.drafts).toHaveLength(1);
+    const read = readAnswer(answer(...drafts), question)!;
+    expect([read.drafts.map(({ title }) => title), read.leftOut]).toEqual([["Search again"], 2]);
+    expect(readAnswer(answer(one(), one()), question)).toMatchObject({ drafts: [{}], leftOut: 1 });
+    expect(readAnswer(answer(one()), question)!.leftOut).toBe(0);
   });
   it("is never long", () => {
     const read = readAnswer({ say: "a".repeat(9_000), drafts: ["map", "login", "colors", "photos"].map((title) => one({ title, done: "b".repeat(9_000) })) }, question)!;
