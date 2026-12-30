@@ -31,13 +31,13 @@ export function PitchText({ problem, audience, canDo, solo, lookingFor }: PitchI
 }
 
 /** The pitches of a section, with who wrote them. The long part is folded, so there can be many. */
-export function PitchList({ pitches, level: Heading = "h4", note }: { pitches: PitchToRead[]; /** One below the heading over the list. */ level?: "h3" | "h4"; /** Goes next to a pitch, like that it changed. */ note?: (id: string) => string | null }) {
+export function PitchList({ pitches, note }: { pitches: PitchToRead[]; /** Goes next to a pitch, like that it changed. */ note?: (id: string) => string | null }) {
   return (
     <ul className="grid gap-4">
       {pitches.map((pitch) => (
         <li key={pitch.id} className="grid min-w-0 gap-3 rounded-lg border border-border bg-card p-4">
           <div>
-            <Heading className="wrap-anywhere font-medium">{pitch.title}</Heading>
+            <h4 className="wrap-anywhere font-medium">{pitch.title}</h4>
             <p className="text-sm text-muted-foreground">Pitched by {pitch.by}</p>
             {note?.(pitch.id) && <p className="text-sm font-medium">{note(pitch.id)}</p>}
           </div>

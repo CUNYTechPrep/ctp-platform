@@ -71,7 +71,7 @@ export function ProjectsView({ sections, first }: { sections: Named[]; first: Pr
               in week {item.week}.{!item.out && " Fellows can't see it yet."}
             </p>
           ) : (
-            <p>There&apos;s no homework to pitch or vote yet. You can fill the list already, and set the dates once the homework is imported.</p>
+            <p>There&apos;s no homework to pitch and vote yet. You can fill the list already, and set the dates once the homework is imported.</p>
           )}
           <p className="flex flex-wrap gap-x-6 gap-y-2">
             {picksHref && (
@@ -94,7 +94,7 @@ export function ProjectsView({ sections, first }: { sections: Named[]; first: Pr
           <h2 id="pitches" className="font-heading text-xl font-semibold">
             Pitches
           </h2>
-          <p>They&apos;re on the list by themselves. Whoever pitched doesn&apos;t vote, because nobody does both.</p>
+          <p>They&apos;re on the list by themselves. A pitch counts as its fellow&apos;s first choice.</p>
           {pitches.length === 0 ? (
             <p className="text-sm text-muted-foreground">Nobody pitched yet.</p>
           ) : (
