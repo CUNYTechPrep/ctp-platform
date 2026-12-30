@@ -44,6 +44,8 @@ const meta = {
   decorators: [(Story) => (<><Story /><Toaster /></>)],
   beforeEach: () => {
     localStorage.clear();
+    // Which notes are open stays with the page in the browser's history, and every story is on the same one.
+    window.history.replaceState({ ...window.history.state, openNotes: [] }, "");
     const undo = put.install();
     return () => {
       undo();
@@ -125,6 +127,8 @@ export const MostWorriedFirst: Story = {
     await userEvent.click(canvas.getByRole("button", { name: /Change/ }));
     await expect(canvas.getByLabelText("Why")).toHaveValue("Mine");
     await userEvent.click(canvas.getByRole("button", { name: "Close" }));
+    // The button they pressed is gone, so the keyboard goes on from what took its place.
+    await waitFor(() => expect(canvas.getByRole("button", { name: /Change/ })).toHaveFocus());
     await userEvent.click(canvas.getByRole("button", { name: /Add your note/ }));
     await expect(canvas.getByRole("form", { name: "Your note about Badge Makers" })).toBeVisible();
   },
@@ -211,7 +215,7 @@ export const WhoDoesWhat: Story = {
     const standup = within(canvas.getByRole("region", { name: "Standup of Night Owls" }));
     await expect(standup.getAllByRole("listitem").map(({ textContent }) => textContent)).toEqual(["Ana LimaDidThe map.NextSearch.Ben Cole wrote this on March 5", "Ben ColeNot filled in", "Gus HaleNot filled in"]);
     await expect(canvas.queryByRole("region", { name: "Standup of Paper Boats" })).toBeNull();
-    await expect(canvas.getByRole("link", { name: "Everything about Night Owls" })).toHaveAttribute("href", "/me/teams/work/owls");
+    await expect(canvas.getByRole("link", { name: "Everything about Night Owls" })).toHaveAttribute("href", "/me/teams/work/owls?from=6");
     // Someone on a team sees its work here, and nothing of the notes.
     await expect(canvas.queryByRole("link", { name: "Everything about Paper Boats" })).toBeNull();
     await expect(canvas.queryByText(/^Notes, Week 5.*of Paper Boats$/)).toBeNull();
@@ -235,7 +239,36 @@ export const TheOrderWithTheNotesFolded: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getAllByRole("heading", { level: 2 }).map(({ textContent }) => textContent)).toEqual(["Apples", "Badge Makers"]);
-    await expect(canvas.getByRole("link", { name: "Folded" })).toHaveAttribute("aria-current");
+    await expect(canvas.getByRole("link", { name: "Folded, for a screen in class" })).toHaveAttribute("aria-current");
+  },
+};
+
+/** Folded closes every team's notes, also the ones that someone opened by hand. A folded line says when a note isn't saved yet. */
+export const FoldedAgain: Story = {
+  args: { open: false },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const folds = canvas.getAllByText(/^Notes, Week 5/).map((line) => line.closest("details")!);
+    await expect(folds.map(({ open }) => open)).toEqual([false, false, false]);
+    await userEvent.click(canvas.getAllByText(/^Notes, Week 5/)[2]!);
+    await userEvent.type(within(canvas.getByRole("form", { name: "Your note about Slow Trains" })).getByLabelText("Why"), "Half a sentence");
+    canvas.getByRole("link", { name: "Open" }).addEventListener("click", (event) => event.preventDefault());
+    const folded = canvas.getByRole("link", { name: "Folded, for a screen in class" });
+    folded.addEventListener("click", (event) => event.preventDefault());
+    await userEvent.click(folded);
+    await expect(folds.map(({ open }) => open)).toEqual([false, false, false]);
+    await waitFor(() => expect(canvas.getAllByText(", and yours isn't saved yet")).toHaveLength(1));
+    await expect(canvas.getByText(", and yours isn't saved yet")).toBeVisible();
+    await userEvent.click(canvas.getByRole("link", { name: "Open" }));
+    await expect(folds.map(({ open }) => open)).toEqual([true, true, true]);
+  },
+};
+
+/** The way back goes to the same team, week and order. */
+export const BackToTheSameTeam: Story = {
+  render: () => <TeamView from="5" worried open sprint={null} notes={{ id: "owls", name: "Night Owls", sectionId: "friday", notes: [...owls.before] }} />,
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByRole("link", { name: /Teams this week/ })).toHaveAttribute("href", "/me/teams/work?section=friday&week=5&by=worried&notes=open#team-owls");
   },
 };
 
