@@ -72,7 +72,7 @@ export type TeamRow = {
   /** What it may make a key for. Only for whoever handles its keys. */
   may?: ModelName[];
 };
-export type TeamsPage = { cohort: { id: string; slug: string; name: string }; /** The semester whose teams these are. */ term: TermName; running: TermName | null; teams: TeamRow[]; /** The projects that several of its teams build. */ shared: SharedRow[]; /** The tracks whose teams the reader may connect. */ connects: TrackName[]; sections: { id: string; name: string; track: TrackName }[]; /** The ones whose teams the reader may change. */ mine: TrackName[]; /** Who can be put on a team, by track. */ people: Partial<Record<TrackName, CohortPerson[]>>; /** The EPL partners of the cohort, for whoever may change a team. */ partners: CohortPerson[] };
+export type TeamsPage = { cohort: { id: string; slug: string; name: string }; /** The semester whose teams these are. */ term: TermName; running: TermName | null; teams: TeamRow[]; /** Which of its teams are connected, and how. */ shared: SharedRow[]; /** The tracks whose teams the reader may connect. */ connects: TrackName[]; sections: { id: string; name: string; track: TrackName }[]; /** The ones whose teams the reader may change. */ mine: TrackName[]; /** Who can be put on a team, by track. */ people: Partial<Record<TrackName, CohortPerson[]>>; /** The EPL partners of the cohort, for whoever may change a team. */ partners: CohortPerson[] };
 
 export async function loadTeams(db: Db, manager: Manager, slug: string, asked: TermName | null, { at = new Date(), readCodeUse }: { at?: Date; /** Asks the router, for someone who sees only whether a key works. */ readCodeUse?: () => Promise<CodeUse> } = {}): Promise<TeamsPage | null> {
   const cohort = await db.cohort.findUnique({ where: { slug }, select: { id: true, slug: true, name: true, semesters: { select: { id: true, term: true, startsOn: true, sections: { orderBy: byName, select: { id: true, name: true, track: true } } } } } });
@@ -251,7 +251,8 @@ export async function saveTeam(db: Db, { actorId, id, cohortId, term, track, nam
     if (sectionId !== null && !section) return CHANGED;
     const noProject = input.noProject ?? before?.noProject ?? false;
     // Nobody loses what they share without somebody saying so.
-    if (noProject && before?.sharedId) return no(409, "This team is connected with other teams. Take it out under Connected teams first.");
+    const links = id === null ? [] : await tx.sharedProjectTeam.findMany({ where: { teamId: id }, select: { sharedId: true } });
+    if (noProject && links.length > 0) return no(409, "This team is connected with other teams. Take it out under Connected teams first.");
     const name = asked || unassignedName((await tx.team.findMany({ where: { semesterId, ...(id === null ? {} : { id: { not: id } }) }, select: { name: true } })).map((team) => team.name));
     // Nothing about a project stays, so it has no public page and no partner who follows it.
     const about = noProject ? { project: "", projectUrl: null, repoUrl: null, repoLabels: [] } : { project: input.project, projectUrl: input.projectUrl || null, ...(input.repoUrl === undefined ? {} : { repoUrl: input.repoUrl || null }), ...(input.repoLabels && { repoLabels: input.repoLabels }) };
@@ -269,9 +270,9 @@ export async function saveTeam(db: Db, { actorId, id, cohortId, term, track, nam
       if ((await tx.partnerCohort.count({ where: { cohortId, userId: { in: added }, user: isPartner() } })) !== added.length) throw new NotAPartner();
       await tx.teamPartner.deleteMany({ where: { teamId: team.id, userId: { in: gone } } });
       await tx.teamPartner.createMany({ data: added.map((userId) => ({ teamId: team.id, userId, cohortId })) });
-      if (before?.sharedId && added.length + gone.length > 0) {
-        const all = await tx.team.findMany({ where: { sharedId: before.sharedId }, select: { name: true, partners: { select: { userId: true } } } });
-        if (!samePartners(all.map((one) => ({ name: one.name, partners: one.partners.map(({ userId }) => userId) })))) throw new SharesWithOthers();
+      if (links.length > 0 && added.length + gone.length > 0) {
+        const all = await tx.sharedProject.findMany({ where: { id: { in: links.map(({ sharedId }) => sharedId) } }, select: { teams: { select: { team: { select: { name: true, partners: { select: { userId: true } } } } } } } });
+        if (!all.every(({ teams }) => samePartners(teams.map(({ team: one }) => ({ name: one.name, partners: one.partners.map(({ userId }) => userId) }))))) throw new SharesWithOthers();
       }
       const entry = (action: string) => (userId: string) => ({ actorId, action, targetType: "user", targetId: userId, metadata: { teamId: team.id, team: name, cohortId, term, track } });
       await writeAudits(tx, [...added.map(entry("team.partner_added")), ...gone.map(entry("team.partner_removed"))]);

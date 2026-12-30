@@ -82,19 +82,19 @@ async function timelineOf(db: Db, teams: readonly TeamRow[], mayRead: (team: Tea
   return { sprints: inOrder.map(({ id }) => about.get(id)!.sprints).find(({ length }) => length > 0) ?? [], now, teams: rows, waits };
 }
 
-export type SharedTimeline = { /** The reader's team. */ team: string; name: string; about: string; timeline: Timeline };
-/** For each team someone is on now that shares a project: that project's teams, their own first. */
+export type SharedTimeline = { /** The reader's team. */ teamId: string; name: string; about: string; timeline: Timeline };
+/** For each team someone is on now that builds an app with others: the teams of that app, their own first. */
 export async function loadSharedTimelines(db: Db, userId: string, now: Date): Promise<SharedTimeline[]> {
   const mine = await db.team.findMany({ where: plansOnTeam(userId, now), orderBy: { name: "asc" }, select: TEAM });
   const shared = await sharedWith(db, mine.map(({ id }) => id));
   const all = await Promise.all(
     mine.map(async (own) => {
-      const project = shared.get(own.id);
+      const project = shared.get(own.id)?.app;
       if (!project) return [];
       const others = await db.team.findMany({ where: { id: { in: project.others.map(({ id }) => id) }, plansHere: true }, orderBy: { name: "asc" }, select: TEAM });
       const ownRepo = own.repoUrl && repoOf(own.repoUrl);
       const timeline = await timelineOf(db, [own, ...others], (team, repo) => !repo.isPrivate || team.id === own.id || (ownRepo !== null && team.repoUrl !== null && repoOf(team.repoUrl) === ownRepo), now);
-      return [{ team: own.name, name: project.name, about: project.about, timeline }];
+      return [{ teamId: own.id, name: project.name, about: project.about, timeline }];
     }),
   );
   return all.flat();

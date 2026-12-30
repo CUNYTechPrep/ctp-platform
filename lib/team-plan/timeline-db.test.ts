@@ -27,11 +27,12 @@ beforeAll(async () => {
   const classes = ["02-20", "02-27", "03-06", "03-13", "03-20", "03-27"].map((date, index) => ({ week: index + 2, startsAt: at(date) }));
   sectionId = (await db.section.create({ data: { cohortId, semesterId: SPRING, track: "WEB_DEV", name: "Friday", slug: "friday", classSessions: { create: classes } } })).id;
   const shared = await db.sharedProject.create({ data: { cohortId, semesterId: SPRING, name: "Campus", about: "One map" } });
+  const help = await db.sharedProject.create({ data: { cohortId, semesterId: SPRING, kind: "HELP", name: "Review buddies", about: "A look at each other's" } });
   for (const [name, open] of [["owls", true], ["larks", true], ["boats", false], ["cats", true]] as const) {
     const user = await db.user.create({ data: { name, email: `${name}-${RUN}@ctp-test.example`, emailVerified: true, role: "FELLOW" } });
     ids[name] = user.id;
     await db.cohortMembership.create({ data: { userId: user.id, cohortId, role: "FELLOW", ...withTracks(COHORT, { SPRING: "WEB_DEV" }) } });
-    const team = await db.team.create({ data: { cohortId, semesterId: SPRING, track: "WEB_DEV", sectionId, name, repoUrl: `https://github.com/${repo(name)}/app`, ...(name !== "cats" && { sharedId: shared.id }), members: { create: [{ userId: user.id, joinedAt: at("02-01") }] } } });
+    const team = await db.team.create({ data: { cohortId, semesterId: SPRING, track: "WEB_DEV", sectionId, name, repoUrl: `https://github.com/${repo(name)}/app`, shared: { create: [...(name !== "cats" ? [{ sharedId: shared.id, app: true }] : []), ...(name === "cats" || name === "owls" ? [{ sharedId: help.id }] : [])] }, members: { create: [{ userId: user.id, joinedAt: at("02-01") }] } } });
     ids[`team-${name}`] = team.id;
     await db.gitHubRepo.create({
       data: {
@@ -70,7 +71,7 @@ it("shows a fellow the teams of their project, and nothing that's in another tea
   expect(names((await mine("boats"))[0]!).boats).toEqual(["boats 1 late", "boats 2 open"]);
 });
 
-it("has nothing for someone whose team shares no project, or who left the team", async () => {
+it("has nothing for someone whose team only helps another, or who left the team", async () => {
   expect(await mine("cats")).toEqual([]);
   const member = { teamId: ids["team-larks"]!, userId: ids.larks! };
   await db.teamMember.updateMany({ where: member, data: { leftAt: at("03-09") } });

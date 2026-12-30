@@ -603,26 +603,51 @@ model SemesterTrack {
   @@map("semester_tracks")
 }
 
-/// Several teams of one semester that build one project (docs/teams.md). A team is in one at most. Without teams it shares nothing.
+/// What connects some teams: they build one app, or they help each other.
+enum TeamLinkKind {
+  APP
+  HELP
+}
+
+/// Teams of one semester that staff connected (docs/teams.md). Without teams it shares nothing.
 /// @protected write
 model SharedProject {
   id         String   @id @default(cuid())
   cohortId   String
   semesterId String
   name       String
-  /// What the teams build together, in one line.
+  /// What the teams see of each other goes by it (lib/teams/shared.ts).
+  kind       TeamLinkKind @default(APP)
+  /// What connects the teams, in one line.
   about      String
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
 
   cohort   Cohort   @relation(fields: [cohortId], references: [id], onDelete: Cascade)
   semester Semester @relation(fields: [semesterId, cohortId], references: [id, cohortId], onDelete: Cascade)
-  teams    Team[]
+  teams    SharedProjectTeam[]
 
   @@unique([semesterId, name])
   @@unique([id, semesterId])
   @@index([cohortId])
   @@map("shared_projects")
+}
+
+/// One team that's connected with others. Change it with lib/teams/shared-projects.ts.
+/// @protected write
+model SharedProjectTeam {
+  sharedId   String
+  teamId     String
+  semesterId String
+  /// True when they build one app, and empty when they help each other. So the database lets a team be in one app at most.
+  app        Boolean?
+
+  shared SharedProject @relation(fields: [sharedId, semesterId], references: [id, semesterId], onDelete: Cascade)
+  team   Team          @relation(fields: [teamId, semesterId], references: [id, semesterId], onDelete: Cascade)
+
+  @@id([sharedId, teamId])
+  @@unique([teamId, app])
+  @@map("shared_project_teams")
 }
 
 /// Fellows who build one project together (docs/teams.md). Change it with lib/teams/service.ts.
@@ -644,7 +669,7 @@ model Team {
   repoUrl     String?
   /// When several teams share the repo: an issue is theirs with one of these labels. Without any, all of them are.
   repoLabels  String[]
-  /// The project it builds with other teams of its semester.
+  /// Not read or written anymore: shared_project_teams has what a team is connected with. A later migration drops it.
   sharedId    String?
   /// It plans its sprints, picks roles and writes standup notes on the platform. A partner's team mostly doesn't.
   plansHere   Boolean   @default(true)
@@ -661,8 +686,8 @@ model Team {
   cohort         Cohort          @relation(fields: [cohortId], references: [id], onDelete: Cascade)
   semester       Semester        @relation(fields: [semesterId, cohortId], references: [id, cohortId], onDelete: Cascade)
   section        Section?        @relation(fields: [sectionId], references: [id], onDelete: SetNull)
-  /// Not SetNull, which would empty the semester too.
-  shared         SharedProject?  @relation(fields: [sharedId, semesterId], references: [id, semesterId], onDelete: NoAction)
+  /// The ones it's connected with others in.
+  shared         SharedProjectTeam[]
   members        TeamMember[]
   partners       TeamPartner[]
   keys           RouterKey[]
@@ -678,9 +703,9 @@ model Team {
 
   @@unique([semesterId, name])
   @@unique([id, cohortId])
+  @@unique([id, semesterId])
   @@index([cohortId])
   @@index([sectionId])
-  @@index([sharedId])
   @@map("teams")
 }
 
