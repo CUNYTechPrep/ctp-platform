@@ -118,6 +118,23 @@ Open it.
     expect(readSyllabus("## Week 1: A\n\nText\n<!-- later\n## Week 2: B")).toMatchObject({ weeks: [{ body: "Text" }], problems: [{ line: 4, message: expect.stringContaining("no end") }] });
   });
 
+  it("sees a week in a code block without a mark before its title too", () => {
+    const { weeks, problems } = readSyllabus("## Week 1: A\n\nText\n\n```\ncode\n\n## Week 2 Birds\n\n- Draft\n\nNot ready.\n\n```\n\nMore");
+    expect(weeks).toMatchObject([{ week: 1, body: "Text" }]);
+    expect(problems).toEqual([{ line: 5, message: expect.stringContaining("the heading of a week") }]);
+  });
+
+  it("takes comments out, and leaves them in code", () => {
+    const code = '```js\nconst start = "<!--";\n```';
+    expect(readSyllabus(`## Week 1: A\n\n${code}\n\n## Week 2: B\n\nOne <!-- two\n${"```"}\nthree --> four <!-- five --> six`)).toMatchObject({ weeks: [{ body: code }, { body: "One \n\n four  six" }], problems: [] });
+  });
+
+  it("keeps what's further in with the line above it", () => {
+    const { weeks, problems } = readSyllabus("## Week 1: A\n\n- Note (Tuesday): Room moved\n  to 205\n\n  for good\n- Note (Friday): Bring\n  - a pen\n- Link: [Slides](/slides)\n  with notes\n- More\n  text");
+    expect(weeks[0]).toMatchObject({ notes: [{ section: "Tuesday", text: "Room moved to 205 for good" }, { section: "Friday", text: "Bring" }], links: [{ text: "Slides" }], body: "- More\n  text" });
+    expect(problems).toEqual([8, 10].map((line) => ({ line, message: expect.stringContaining("belongs to the line above it") })));
+  });
+
   it("gives a section its own speakers, or everyone's", () => {
     const { weeks } = readSyllabus("## Week 1: A\n\n- Speaker: Sam\n- Speaker: Ana\n- Speaker (Tuesday): Robin\n- Speaker (tues): Cy");
     expect(saidTo(weeks[0]!.speakers, "Tuesday 6:30 PM")).toEqual(["Robin", "Cy"]);
