@@ -2,9 +2,10 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, within } from "storybook/test";
 
 import { ConfirmView } from "../../app/sign-in/confirm/confirm-view";
+import { LinkOverView } from "../../app/sign-in/confirm/link-over-view";
 
 const meta = {
-  title: "Pages/Finish signing in",
+  title: "Pages/Continue signing in",
   component: ConfirmView,
   args: { link: { token: "madeUpToken", callbackURL: "/directory", errorCallbackURL: "/sign-in?next=%2Fdirectory" } },
   parameters: { pathname: "/sign-in/confirm" },
@@ -17,7 +18,7 @@ type Story = StoryObj<typeof meta>;
 export const Default: Story = {
   args: {},
   play: async ({ canvasElement }) => {
-    const button = within(canvasElement).getByRole<HTMLButtonElement>("button", { name: "Finish signing in" });
+    const button = within(canvasElement).getByRole<HTMLButtonElement>("button", { name: "Continue" });
     await expect(button.form).toHaveAttribute("method", "post");
     await expect(Object.fromEntries(new FormData(button.form!))).toEqual({ token: "madeUpToken", callbackURL: "/directory", errorCallbackURL: "/sign-in?next=%2Fdirectory" });
   },
@@ -35,10 +36,21 @@ export const DoubleClick: Story = {
     };
     window.addEventListener("submit", count);
     try {
-      await userEvent.dblClick(within(canvasElement).getByRole("button", { name: "Finish signing in" }));
+      await userEvent.dblClick(within(canvasElement).getByRole("button", { name: "Continue" }));
       await expect(sent).toEqual([true, false]);
     } finally {
       window.removeEventListener("submit", count);
     }
+  },
+};
+
+/** The link was used or is too old. There's nothing to press but a way to a new one. */
+export const LinkIsOver: Story = {
+  render: () => <LinkOverView signIn="/sign-in?next=%2Fdirectory" />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole("heading", { name: "This link doesn't work anymore" })).toBeVisible();
+    await expect(canvas.queryByRole("button")).toBeNull();
+    await expect(canvas.getByRole("link", { name: "Get a new link" })).toHaveAttribute("href", "/sign-in?next=%2Fdirectory");
   },
 };

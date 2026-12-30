@@ -2,12 +2,12 @@
 
 import { useId, useState } from "react";
 import { useRouter } from "next/navigation";
-import { toast } from "sonner";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
+import { toast } from "@/components/ui/sonner";
 import { EMAIL_BATCH_MAX } from "@/lib/invitations/schema";
 import type { EmailInvitationsResult } from "@/lib/invitations/send";
 import type { EmailableInvitation } from "@/lib/invitations/service";

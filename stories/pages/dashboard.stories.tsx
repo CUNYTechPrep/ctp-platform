@@ -53,6 +53,18 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
+/** Someone who can use GitHub and email links. Links only work once the app is set up. */
+export const AppToSetUp: Story = {
+  render: () => (
+    <On page="/me" pages={only("/me")}>
+      <Overview {...maya} roles={["MENTOR"]} cards={[]} app="none" />
+    </On>
+  ),
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByRole("link", { name: "Set up an authenticator app" })).toHaveAttribute("href", "/me/authenticator");
+  },
+};
+
 /** Their teams, with who else is on them. */
 export const OnATeam: Story = {
   render: () => (
@@ -176,6 +188,7 @@ const claims: Claims = {
 const advancement: OwnAdvancement = {
   section: "Friday 3:00 PM",
   level: 2,
+  ladder: true,
   weeks: [
     { week: 1, due: new Date("2027-02-05T20:00:00Z"), current: false, homework: cell("on-time"), entry: cell("on-time", 1), kudos: 0 },
     { week: 2, due: new Date("2027-02-12T20:00:00Z"), current: false, homework: cell("late"), entry: cell("on-time", 1), kudos: 1 },
@@ -192,11 +205,13 @@ const advancement: OwnAdvancement = {
       semesterId: "spring",
       name: "C12, Spring",
       track: "Web development",
-      entries: [{ submissionId: "e2", week: 2, claims, feedback: { ...NO_FEEDBACK, execution: { words: "", feedback: { accepted: true, note: "You found it before it went out, and the link shows how.", at: "2027-02-13T15:00:00.000Z", changed: false } }, collaboration: { words: "", feedback: { accepted: false, note: "Link a review you gave.", at: "2027-02-13T15:00:00.000Z", changed: false } } } }, { submissionId: "e1", week: 1, claims: { ...claims, collaboration: { text: "My review found a button that did nothing on a phone.", link: "" } }, feedback: NO_FEEDBACK }],
+      entries: [{ submissionId: "e2", week: 2, claims, feedback: { ...NO_FEEDBACK, execution: { words: "", feedback: { accepted: true, level: null, note: "You found it before it went out, and the link shows how.", at: "2027-02-13T15:00:00.000Z", changed: false } }, collaboration: { words: "", feedback: { accepted: false, level: null, note: "Link a review you gave.", at: "2027-02-13T15:00:00.000Z", changed: false } } } }, { submissionId: "e1", week: 1, claims: { ...claims, collaboration: { text: "My review found a button that did nothing on a phone.", link: "" } }, feedback: NO_FEEDBACK }],
       thanks: [{ submissionId: "k1", from: "Omar Reyes", week: 2, text: "Maya Okafor helped me with reading a failing test, and now I start from the first red line.", seen: true }],
     },
   ],
   entry: "/homework/week/3/self-advocacy",
+  standups: [{ semesterId: "spring", sprint: 2, weeks: [5, 6], notes: [{ week: 6, team: "Night Owls", open: true, note: { did: "Drew the tables.", next: "Search.", inTheWay: "", at: "2027-03-05T20:10:00.000Z", by: "Ana Lima" }, own: { did: "Drew the tables, and wrote down why.", next: "Search.", inTheWay: "", at: "2027-03-05T21:10:00.000Z", by: null } }, { week: 5, team: "Night Owls", open: true, note: { did: "Drew the tables.", next: "Search.", inTheWay: "", at: "2027-03-05T20:10:00.000Z", by: "Ana Lima" }, own: null }] }, { semesterId: "spring", sprint: 0, weeks: [], notes: [{ week: 2, team: "Night Owls", open: true, note: null, own: { did: "Drew the tables, and wrote down why.", next: "Search.", inTheWay: "", at: "2027-03-05T21:10:00.000Z", by: null } }] }],
+  notes: [{ semesterId: "spring", sprint: 2, weeks: [5, 6], text: "You moved up to FE2.\n\nStill needed for FE3: Ownership.", sentAt: "2027-03-06T15:00:00.000Z" }, { semesterId: "spring", sprint: 1, weeks: [3, 4], text: "Keep going.", sentAt: "2027-02-20T15:00:00.000Z" }],
 };
 
 /** What whoever decides about their level sees, for the fellow themselves. */
@@ -212,11 +227,22 @@ export const Advancement: Story = {
     await expect(within(canvas.getByRole("list", { name: "Levels" })).getAllByRole("listitem").map((level) => level.getAttribute("aria-current"))).toEqual([null, "step", null, null]);
     await expect(canvas.getByText(/the homework count paused there/)).toBeVisible();
     await expect(canvas.getByText(/reading a failing test/)).toBeVisible();
+    await expect(canvas.getByRole("article", { name: "After Sprint 2" })).toHaveTextContent("Still needed for FE3: Ownership.");
+    await expect(canvas.getByText("Read the one before")).toBeVisible();
+    const standups = within(canvas.getByRole("region", { name: "Sprint 2" }));
+    await expect(standups.getByText("You wrote this on March 5")).toBeVisible();
+    await expect(standups.getAllByText("Ana Lima wrote this on March 5")).toHaveLength(2);
+    // Each week opens its own notes.
+    await expect(standups.getByRole("link", { name: "Change your version for Week 6" })).toHaveAttribute("href", "/me/team/standup?week=6");
+    await expect(standups.getByRole("link", { name: "Write your own version for Week 5" })).toHaveAttribute("href", "/me/team/standup?week=5");
+    await expect(canvas.getByText("Show the sprint before")).toBeVisible();
     await expect(canvas.getByText("Unexcused absence")).toBeVisible();
     await expect(canvas.getByText("Not marked yet")).toBeVisible();
     await expect(canvas.getAllByRole("button", { name: /^Ask to be excused/ })).toHaveLength(1);
     await expect(canvas.getAllByText("Accepted as evidence")[0]).toBeVisible();
     await expect(canvas.getByText("2 claims, 1 accepted")).toBeVisible();
+    await expect(canvas.getByText(/It can be for the level you're at or a lower one, so ask your TA or instructor which one\.$/)).toBeVisible();
+    await expect(canvas.getByText("Pull requests, reviews and issues don't count here. Link the ones that matter in your entry.")).toBeVisible();
     await expect(canvas.getAllByText("Link a review you gave.")[0]).toBeVisible();
     await expect(canvas.getByText("Weeks 3 and 4. Given")).toBeVisible();
     await userEvent.click(canvas.getByText("Read all 2 weeks"));
@@ -228,7 +254,7 @@ export const Advancement: Story = {
 
 /** The first day: a level, and nothing counted yet. */
 export const AdvancementNothingYet: Story = {
-  render: () => <AdvancementView userId="maya" now={new Date("2027-02-13T00:00:00Z")} frame={frame} badges={badges.slice(0, 1)} own={{ ...advancement, level: 1, weeks: [], classes: [], gave: [], semesters: [], entry: null }} />,
+  render: () => <AdvancementView userId="maya" now={new Date("2027-02-13T00:00:00Z")} frame={frame} badges={badges.slice(0, 1)} own={{ ...advancement, level: 1, weeks: [], classes: [], notes: [], standups: [], gave: [], semesters: [], entry: null }} />,
   play: async ({ canvasElement }) => {
     await expect(within(canvasElement).getByText("No homework is out yet this semester.")).toBeVisible();
   },
@@ -237,7 +263,7 @@ export const AdvancementNothingYet: Story = {
 /** Someone who was never a fellow can have a role badge. They aren't on the ladder, so there's no level. */
 export const AdvancementWithoutLevel: Story = {
   tags: ["!design-system"],
-  render: () => <AdvancementView userId="maya" now={new Date("2027-02-13T00:00:00Z")} frame={frame} badges={badges.slice(1)} own={{ ...advancement, section: null, level: 1, weeks: [], classes: [], semesters: [], entry: null }} />,
+  render: () => <AdvancementView userId="maya" now={new Date("2027-02-13T00:00:00Z")} frame={frame} badges={badges.slice(1)} own={{ ...advancement, section: null, level: 1, weeks: [], classes: [], notes: [], standups: [], semesters: [], entry: null }} />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.queryByRole("list", { name: "Levels" })).toBeNull();
@@ -264,11 +290,11 @@ export const SeveralRoles: Story = {
 export const Partner: Story = {
   render: () => (
     <On page="/me" pages={only("/me")}>
-      <Overview name="tomas.reyes@example.com" email="tomas.reyes@example.com" avatarSrc={null} roles={["EPL_PARTNER"]} signIn="You sign in with a link we email you." cards={roleCards(["EPL_PARTNER"], viewer())} />
+      <Overview name="tomas.reyes@example.com" email="tomas.reyes@example.com" avatarSrc={null} roles={["EPL_PARTNER"]} signIn="You sign in with a link we email you and a code from your app." cards={roleCards(["EPL_PARTNER"], viewer())} />
     </On>
   ),
   play: async ({ canvasElement }) => {
-    await expect(within(canvasElement).getByText("You sign in with a link we email you.")).toBeVisible();
+    await expect(within(canvasElement).getByText("You sign in with a link we email you and a code from your app.")).toBeVisible();
     await expect(canvasElement).not.toHaveTextContent(/homework/i);
   },
 };

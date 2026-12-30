@@ -5,8 +5,10 @@ import { renderToString } from "react-dom/server";
 import { expect, fn, spyOn, userEvent, waitFor, within } from "storybook/test";
 
 import { routerMock } from "../../.storybook/mocks/next-navigation";
+import { touchFirst } from "@/lib/stories/touch-first";
 import { chatKey } from "@/lib/homework/kept-chat";
 import { Answer, type AnswerProps } from "@/components/homework/answer";
+import type { TurnInView } from "@/components/homework/turn-in";
 import type { Send } from "@/lib/homework/draft-saver";
 import { MAX_TURNS_CHARS, NO_CLAIMS, type Claim, type Claims } from "@/lib/homework/entry";
 import type { Runner } from "@/lib/runner/client";
@@ -257,6 +259,44 @@ export const TurningIn: Story = {
   },
 };
 
+/** The page after the server read it again, the way it is once `then` is true. */
+const refreshes = (then: Partial<TurnInView>, props: Partial<AnswerProps> = {}): Pick<Story, "render" | "beforeEach"> => ({
+  beforeEach: () => () => void routerMock.refresh.mockReset(),
+  render: function Page(args) {
+    const [after, setAfter] = useState(false);
+    // The real one takes a moment too.
+    routerMock.refresh.mockImplementation(() => void setTimeout(() => setAfter(true), 400));
+    return <Answer {...args} {...(after && props)} turnIn={{ ...args.turnIn, ...(after && then) }} />;
+  },
+});
+
+/** The button is gone once it's in, so the focus goes to what says so. */
+export const TurnedInIsReadOut: Story = {
+  tags: ["!design-system"],
+  args: { body: "Done." },
+  ...refreshes({ turnedIn: "Thursday, February 4 at 8:12 PM" }),
+  play: async ({ canvasElement }) => {
+    post.mockResolvedValue({ status: 200, data: { updatedAt: "2027-02-01T12:00:01.000Z" } });
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Turn in" }));
+    await waitFor(() => expect(canvas.getByText(/^Turned in Thursday/).closest("[role=status]")).toHaveFocus());
+  },
+};
+
+/** The same when it's late, after the window that asks. */
+export const TurnedInLateIsReadOut: Story = {
+  tags: ["!design-system"],
+  args: { body: "Finished at last.", turnIn: { turnedIn: null, due: "Friday, February 5 at 3:00 PM", pastDue: true, tick: false, excuse: null } },
+  ...refreshes({ turnedIn: "Saturday, February 6 at 9:00 AM" }, { mode: "closed" }),
+  play: async ({ canvasElement }) => {
+    post.mockResolvedValue({ status: 200, data: { updatedAt: "2027-02-06T12:00:00.000Z" } });
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Turn in" }));
+    await userEvent.click(within(await within(document.body).findByRole("dialog")).getByRole("button", { name: "Turn it in" }));
+    await waitFor(() => expect(canvas.getByText(/^Turned in Saturday/).closest("[role=status]")).toHaveFocus());
+  },
+};
+
 /** Nothing can change while it's on its way, and typing works again after. */
 export const TurnedInSlowly: Story = {
   play: async ({ canvasElement }) => {
@@ -307,6 +347,34 @@ export const AskingToBeExcused: Story = {
 const pastDue = { turnedIn: null, due: "Friday, February 5 at 3:00 PM", pastDue: true, tick: false };
 const reason = "I was away for a family thing.";
 
+/** Their request takes the button's place, and the focus goes to it. */
+export const AskedIsReadOut: Story = {
+  tags: ["!design-system"],
+  ...refreshes({ excuse: { status: "ASKED", reason } }),
+  play: async ({ canvasElement }) => {
+    post.mockResolvedValue({ status: 200, data: { asked: true } });
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Ask to be excused" }));
+    const dialog = within(await within(document.body).findByRole("dialog"));
+    await userEvent.type(dialog.getByLabelText("Your reason"), reason);
+    await userEvent.click(dialog.getByRole("button", { name: "Send my request" }));
+    await waitFor(() => expect(canvas.getByText(/^You asked to be excused/)).toHaveFocus());
+  },
+};
+
+/** Taken back, so they can ask again. */
+export const TakenBack: Story = {
+  tags: ["!design-system"],
+  args: { turnIn: { ...pastDue, pastDue: false, excuse: { status: "ASKED", reason } } },
+  ...refreshes({ excuse: null }),
+  play: async ({ canvasElement }) => {
+    post.mockResolvedValue({ status: 200, data: { asked: false } });
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Take back my request" }));
+    await waitFor(() => expect(canvas.getByRole("button", { name: "Ask to be excused" })).toHaveFocus());
+  },
+};
+
 export const WaitingForAnAnswer: Story = {
   args: { turnIn: { ...pastDue, pastDue: false, excuse: { status: "ASKED", reason } } },
   play: async ({ canvasElement }) => {
@@ -320,6 +388,7 @@ export const Excused: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByText(/won't be marked late/)).toBeVisible();
+    await expect(canvas.queryByRole("button", { name: "Take back my request" })).toBeNull();
     await userEvent.click(canvas.getByRole("button", { name: "Turn in" }));
     const dialog = await within(document.body).findByRole("dialog", { name: "Turn this in?" });
     await expect(within(dialog).getByText("You can't change it after this.")).toBeInTheDocument();
@@ -330,7 +399,7 @@ export const NotApproved: Story = {
   play: async ({ canvasElement }) => {
     await expect(within(canvasElement).getByText(/wasn't approved/)).toBeVisible();
     await expect(within(canvasElement).getByRole("button", { name: "Ask again" })).toBeEnabled();
-    await expect(within(canvasElement).getByRole("button", { name: "Take back my request" })).toBeEnabled();
+    await expect(within(canvasElement).queryByRole("button", { name: "Take back my request" })).toBeNull();
     await expect(within(canvasElement).getByRole("button", { name: "Turn in" })).toBeEnabled();
   },
 };
@@ -393,6 +462,48 @@ export const WeeklyEntry: Story = {
   },
 };
 
+/** Saving stopped, and the entry is longer than the screen. The note stays in sight and never on top of the box they're in. */
+export const NotSavingOnALongPage: Story = {
+  parameters: { about: "Type something. It can't be saved, so the note stays at the bottom of the screen until it works again." },
+  args: { hints: null, entry: { claims: before, before: [], helpers: [] } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const note = canvas.getByTestId("save-note");
+    const boxes = canvas.getAllByRole("textbox");
+    send.mockResolvedValue(null);
+    await userEvent.type(boxes[0]!, "!");
+    await waitFor(() => expect(note).toHaveTextContent("Can't save to CTP right now"), { timeout: 4000 });
+    const place = (part: Element) => part.getBoundingClientRect();
+    await expect(document.documentElement.scrollHeight).toBeGreaterThan(window.innerHeight + 200);
+    window.scrollTo(0, 0);
+    await waitFor(() => expect(Math.abs(place(note).bottom - window.innerHeight)).toBeLessThan(2));
+    for (const box of boxes) {
+      box.focus();
+      await expect(place(box).bottom).toBeLessThanOrEqual(place(note).top);
+    }
+    send.mockResolvedValue({ updatedAt: "2027-02-01T12:00:00.000Z" });
+    await waitFor(() => expect(note).toHaveTextContent("Saved"), { timeout: 8000 });
+    await expect(getComputedStyle(note).position).toBe("static");
+    await waitFor(() => expect(document.documentElement.style.scrollPaddingBottom).toBe(""));
+  },
+};
+
+/** The code box scrolls by itself, and its cursor stays above the note too. */
+export const NotSavingCode: Story = {
+  tags: ["!design-system"],
+  args: { ...Code.args, hints: null },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const note = canvas.getByTestId("save-note");
+    send.mockResolvedValue(null);
+    await userEvent.click(canvas.getByRole("textbox", { name: "Your code" }));
+    await userEvent.keyboard("x");
+    await waitFor(() => expect(note).toHaveTextContent("Can't save to CTP right now"), { timeout: 4000 });
+    await userEvent.keyboard("{Enter}".repeat(50));
+    await waitFor(() => expect(canvasElement.querySelector(".cm-cursor")!.getBoundingClientRect().bottom).toBeLessThanOrEqual(note.getBoundingClientRect().top));
+  },
+};
+
 /** Turns pasted before there was a list to pick from. They can still change them, and a key is hidden at once. */
 export const WeeklyEntryPastedTurns: Story = {
   args: { hints: null, entry: { ...entry, claims: { ...NO_CLAIMS, agents: { text: "", link: "", turns: "You: Why?" } }, before: [{ submissionId: "e2", week: 1, claims: { ...before, agents: { text: "I asked for a test first.", link: "", turns: "You: Write the test first.\n\nAgent: Here it is, and it fails." } } }] } },
@@ -415,6 +526,7 @@ export const WeeklyEntryPastedTurns: Story = {
 
 const WHO = "entry-example";
 const work: EntryWorkFor = {
+  level: 2,
   week: 3,
   items: [
     { itemId: "sample-umbrellas", week: 3, href: "/homework/week/3/lost-umbrellas", title: "Lost umbrellas", kind: "CODE", state: "turned-in", submissionId: "s1" },
@@ -425,6 +537,13 @@ const work: EntryWorkFor = {
     { itemId: "sample-umbrellas", week: 3, title: "Lost umbrellas", href: "/homework/week/3/lost-umbrellas", type: "tables" },
     { itemId: "sample-plants", week: 2, title: "Thirsty plants", href: null, type: "tables" },
   ],
+  activity: {
+    sprint: 1,
+    roles: ["TPM"],
+    standups: [{ week: 4, team: "Night Owls", note: { did: "Drew the tables.", next: "Search.", inTheWay: "", at: "2027-03-05T20:10:00.000Z", by: "Ana Lima" }, own: null }],
+    gitHub: [{ link: "https://github.com/example-night-owls/study-map/pull/21", number: 21, title: "Search by name", what: "Pull request, merged" }, { link: "https://github.com/example-night-owls/study-map/pull/22", number: 22, title: "Quiet hours", what: "Your review" }],
+    without: ["Paper Boats"],
+  },
 };
 const SAID = [
   { position: 1, kind: "MESSAGE", tier: null, text: "Do two people with the same name count as one?" },
@@ -454,6 +573,15 @@ export const WeeklyEntryFromTheirWork: Story = {
     await userEvent.click(within(canvas.getByRole("group", { name: "Put Lost umbrellas in" })).getByRole("button", { name: "Execution" }));
     await expect(within(canvas.getByRole("group", { name: "Execution" })).getByLabelText("A link that shows it")).toHaveValue("/homework/review/s1");
     await expect(canvas.getByText("In Execution")).toBeVisible();
+    // The same for what they did on GitHub, by its number.
+    await expect(canvas.getByRole("link", { name: "#21 Search by name" })).toHaveAttribute("href", "https://github.com/example-night-owls/study-map/pull/21");
+    await expect(canvas.getByText("Your role in Sprint 1: TPM.")).toBeVisible();
+    await expect(canvas.getByText(/That can be for the level you're at or a lower one/)).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Use #22 Quiet hours" }));
+    await userEvent.click(within(canvas.getByRole("group", { name: "Put #22 Quiet hours in" })).getByRole("button", { name: "Collaboration" }));
+    await expect(within(canvas.getByRole("group", { name: "Collaboration" })).getByLabelText("A link that shows it")).toHaveValue("https://github.com/example-night-owls/study-map/pull/22");
+    await expect(canvas.getByText(/^We can't see the repo of Paper Boats/)).toBeVisible();
+    await expect(within(canvas.getByRole("region", { name: "Standup, Week 4, Night Owls" })).getByText("Drew the tables.")).toBeVisible();
 
     await userEvent.click(canvas.getByRole("button", { name: /^Pick a part of Lost umbrellas/ }));
     await expect(canvas.getByRole("heading", { name: "Lost umbrellas" })).toHaveFocus();
@@ -470,7 +598,7 @@ export const WeeklyEntryFromTheirWork: Story = {
     await expect(agents.getByText("From an interviewer chat, picked by you")).toBeVisible();
     await expect(canvas.getByText("In Agents")).toBeVisible();
     const picked = [{ from: "interview", turns: [{ who: "You", text: "Do two people with the same name count as one?" }, { who: "You", text: "I'll go by their id. My secret token: [hidden]", gap: true }] }];
-    await waitFor(() => expect(send).toHaveBeenLastCalledWith(expect.objectContaining({ claims: { ...NO_CLAIMS, agents: { ...NO_CLAIMS.agents, picked }, execution: { text: "", link: "/homework/review/s1" } } })), { timeout: 3_000 });
+    await waitFor(() => expect(send).toHaveBeenLastCalledWith(expect.objectContaining({ claims: { ...NO_CLAIMS, agents: { ...NO_CLAIMS.agents, picked }, execution: { text: "", link: "/homework/review/s1" }, collaboration: { text: "", link: "https://github.com/example-night-owls/study-map/pull/22" } } })), { timeout: 3_000 });
     await expect(post).not.toHaveBeenCalled();
     await userEvent.click(agents.getByRole("button", { name: "Take it out" }));
     await expect(agents.queryByText("From an interviewer chat, picked by you")).toBeNull();
@@ -618,7 +746,7 @@ export const WeeklyEntryClosed: Story = {
   },
 };
 
-/** A small task: the work is in a repo, and only its link is turned in. */
+/** An Interview Prep Task: the work is in a repo, and only its link is turned in. */
 export const PullLink: Story = {
   args: { hints: null, repo: true },
   play: async ({ canvasElement }) => {
@@ -630,6 +758,16 @@ export const PullLink: Story = {
     await userEvent.type(link, "https://github.com/example/notes/pull/1");
     await expect(link).toHaveAccessibleDescription(/Check that your TA can open it/);
     await waitFor(() => expect(send).toHaveBeenLastCalledWith(expect.objectContaining({ body: "https://github.com/example/notes/pull/1" })), { timeout: 4000 });
+  },
+};
+
+/** For someone with a project: no due date, and nothing to be excused from. */
+export const OptionalTask: Story = {
+  args: { hints: null, repo: true, turnIn: { turnedIn: null, due: null, pastDue: false, tick: false, excuse: null, optional: true } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText(/This one is optional/)).toBeVisible();
+    await expect(canvas.queryByRole("button", { name: "Ask to be excused" })).toBeNull();
   },
 };
 
@@ -931,6 +1069,15 @@ export const RemovingItsDrawing: Story = {
     await expect(await canvas.findByText("On a diagram you removed")).toBeVisible();
     await expect(canvas.getByText("a books table with title")).toBeVisible();
     await expect(canvas.queryByRole("button", { name: "Use this" })).toBeNull();
+
+    // Undo brings the drawing back, and then the change can go in after all.
+    await userEvent.click(canvas.getByRole("button", { name: "Undo removing the diagram" }));
+    await expect(await canvas.findByText("On Diagram 1: Books")).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Use this" }));
+    await waitFor(() => expect(within(canvas.getByRole("group", { name: /^Diagram 1/ })).getByText("books")).toBeInTheDocument());
+    // The interviewer doesn't hear that it was gone.
+    await userEvent.type(canvas.getByLabelText("Your message"), "And now?{Enter}");
+    await waitFor(() => expect(post).toHaveBeenCalledWith("/api/homework/items/oneChat/chat", expect.objectContaining({ text: "And now?", changed: ["Diagram 1: Added the table books: title"] })));
   },
 };
 
@@ -1037,6 +1184,23 @@ export const FollowUpsWithoutTheQuestion: Story = {
   },
 };
 
+/** On a phone Enter starts a new line, and only the button sends. */
+export const FollowUpsOnAPhone: Story = {
+  tags: ["!design-system"],
+  args: FollowUpQuestions.args,
+  beforeEach: [FollowUpQuestions.beforeEach!, touchFirst].flat(),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Ask me" }));
+    const box = await canvas.findByLabelText("Your answer to the interviewer");
+    await userEvent.type(box, "It looks at each one{Enter}once.");
+    await expect(post).toHaveBeenCalledTimes(1);
+    await expect(box).toHaveAccessibleDescription(/The Send button sends\.$/);
+    await userEvent.click(canvas.getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(post).toHaveBeenLastCalledWith(expect.stringMatching(/\/chat$/), expect.objectContaining({ text: "It looks at each one\nonce." })));
+  },
+};
+
 /** The messages of the day ran out while they wrote an answer. They can still copy it. */
 export const FollowUpsNotSent: Story = {
   tags: ["!design-system"],
@@ -1096,6 +1260,23 @@ export const AQuiz: Story = {
     await userEvent.click(canvas.getByLabelText("No"));
     await expect(canvas.getByText("All of them have an answer.")).toBeVisible();
     await waitFor(() => expect(send).toHaveBeenCalledWith(expect.objectContaining({ replies: { "1": { picked: [1] } } })), { timeout: 5_000 });
+  },
+};
+
+/** What has no answer yet is beside Turn in, which still works. */
+export const QuestionsLeftOpen: Story = {
+  parameters: { about: "Three questions, and one has an answer. The others are named beside Turn in. You can turn it in anyway." },
+  args: { hints: null, updatedAt: "2027-02-01T12:00:00.000Z", questions: { ...quizQuestions, questions: [quizQuestions.questions[0]!, { ...quizQuestions.questions[0]!, prompt: "Can one person have two?" }, withCode.questions[0]!], replies: { "1": { picked: [1] } } } },
+  play: async ({ canvasElement }) => {
+    post.mockResolvedValue({ status: 200, data: { updatedAt: "2027-02-01T12:00:01.000Z" } });
+    const canvas = within(canvasElement);
+    const turnIn = canvas.getByRole("button", { name: "Turn in" });
+    await expect(canvas.getByText("No answer yet: 2, 3")).toBeVisible();
+    await expect(turnIn).toHaveAccessibleDescription("No answer yet: 2, 3");
+    await userEvent.click(within(canvas.getByRole("radiogroup", { name: "Question 2" })).getByLabelText("No"));
+    await expect(canvas.getByText("No answer yet: 3")).toBeVisible();
+    await userEvent.click(turnIn);
+    await waitFor(() => expect(post).toHaveBeenCalledWith("/api/homework/items/sample/submit", expect.anything()));
   },
 };
 

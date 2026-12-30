@@ -3,12 +3,14 @@
 import Link from "next/link";
 import { useId, useState, type ChangeEvent, type ReactNode } from "react";
 
+import { PartAtLevels } from "@/components/advancement/rubric";
 import { KudosBox, KudosToRead, type Helper } from "@/components/homework/kudos-box";
 import { PickedTurnsToRead } from "@/components/homework/picked-turns";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import type { Level } from "@/lib/badges/badges";
 import { DIMENSIONS, MAX_CLAIM_CHARS, MAX_LINK_CHARS, MAX_TURNS_CHARS, isWorkLink, safeLink, safeTurns, type Claims, type Dimension, type Entry } from "@/lib/homework/entry";
 
 /** An address someone typed. Only a real web address becomes a link. */
@@ -51,13 +53,14 @@ export function ClaimToRead({ claims, dimension: id, by }: { claims: Claims; dim
 }
 
 /** An entry to read: what they wrote for each dimension, and who helped them. */
-export function ClaimList({ claims, by, feedback }: { claims: Claims; by: string; /** What goes under each part. */ feedback?: Partial<Record<Dimension, ReactNode>> }) {
+export function ClaimList({ claims, by, asks, feedback }: { claims: Claims; by: string; /** What the levels ask for, over each part. */ asks?: Record<Dimension, ReactNode>; /** What goes under each part. */ feedback?: Partial<Record<Dimension, ReactNode>> }) {
   return (
     <dl className="grid gap-4">
       {DIMENSIONS.map(({ id, name }) => (
         <div key={id} className="grid gap-1">
           <dt className="font-medium">{name}</dt>
           <dd className="grid gap-2">
+            {asks?.[id]}
             <ClaimToRead claims={claims} dimension={id} by={by} />
             {feedback?.[id]}
           </dd>
@@ -183,12 +186,13 @@ function AgentTurns({ id, example, claim: { turns, link, picked = [] }, readOnly
   );
 }
 
-function ClaimBox({ dimension, name, example, claim, readOnly, picking, onChange }: { dimension: Dimension; name: string; example: string; claim: Claims[Dimension]; readOnly: boolean; picking?: ReactNode; onChange: (patch: Partial<Claims["agents"]>) => void }) {
+function ClaimBox({ dimension, name, example, level, claim, readOnly, picking, onChange }: { dimension: Dimension; name: string; level: Level | null; example: string; claim: Claims[Dimension]; readOnly: boolean; picking?: ReactNode; onChange: (patch: Partial<Claims["agents"]>) => void }) {
   const id = useId();
   const { text, link } = claim;
   return (
     <fieldset className="grid gap-4 rounded-lg border border-border bg-card p-4">
       <legend className="px-1 font-heading text-lg font-semibold">{name}</legend>
+      {level && <PartAtLevels part={dimension} level={level} />}
       <div className="grid gap-2">
         <Label htmlFor={`${id}-text`}>What you did, and why it&apos;s strong</Label>
         <Textarea id={`${id}-text`} rows={3} value={text} maxLength={MAX_CLAIM_CHARS} readOnly={readOnly} onChange={(event) => onChange({ text: event.target.value })} />
@@ -209,15 +213,15 @@ function ClaimBox({ dimension, name, example, claim, readOnly, picking, onChange
 }
 
 /** One claim for each dimension: a sentence or two, and a link or turns from a chat. Then who helped them. */
-export function EntryBox({ claims, helpers, readOnly, picking, onChange }: { claims: Claims; /** The fellows who may have helped them. */ helpers: Helper[]; readOnly: boolean; /** The turns they're picking now, before they add them. */ picking?: ReactNode; onChange: (claims: Claims) => void }) {
+export function EntryBox({ claims, level = null, helpers, readOnly, picking, onChange }: { claims: Claims; /** Theirs, on a track that has the ladder. */ level?: Level | null; /** The fellows who may have helped them. */ helpers: Helper[]; readOnly: boolean; /** The turns they're picking now, before they add them. */ picking?: ReactNode; onChange: (claims: Claims) => void }) {
   return (
     <div className="grid gap-4">
       <div className="grid gap-1 text-sm text-muted-foreground">
-        <p>Turn one in every week, with a sentence or two for each of the four, and who helped you. Your TAs, instructors and the CTP staff of your track decide whether each part counts as evidence for your next level. TAs and instructors can open drafts too, and CTP staff read it once you turn it in.</p>
+        <p>Turn one in every week, with a sentence or two for each of the four, and who helped you. Your TAs, instructors and the CTP staff of your track decide whether each part counts as evidence. That can be for the level you&apos;re at or a lower one, so ask your TA or instructor which one. TAs and instructors can open drafts too, and CTP staff read it once you turn it in.</p>
         <p>Nothing strong to claim in one of them? Say what you did there and what&apos;s next. You can leave out the link or the turns then.</p>
       </div>
       {DIMENSIONS.map(({ id, name, example }) => (
-        <ClaimBox key={id} dimension={id} name={name} example={example} claim={claims[id]} readOnly={readOnly} picking={id === "agents" ? picking : undefined} onChange={(patch) => onChange({ ...claims, [id]: { ...claims[id], ...patch } })} />
+        <ClaimBox key={id} dimension={id} name={name} example={example} level={level} claim={claims[id]} readOnly={readOnly} picking={id === "agents" ? picking : undefined} onChange={(patch) => onChange({ ...claims, [id]: { ...claims[id], ...patch } })} />
       ))}
       <KudosBox kudos={claims.kudos} helpers={helpers} readOnly={readOnly} onChange={(kudos) => onChange({ ...claims, kudos })} />
     </div>

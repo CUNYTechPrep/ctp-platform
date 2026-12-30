@@ -2,6 +2,7 @@ import Link from "next/link";
 
 import { AdvancementCard } from "@/components/advancement/card";
 import { EmptyState } from "@/components/ctp/empty-state";
+import { StandupToRead } from "@/components/standup/standup-to-read";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -14,7 +15,8 @@ import { Choice } from "../choice";
 const PATH = "/me/teams/work";
 const address = (place: BoardPlace, section: string | null, week: number | null) => `${PATH}?${new URLSearchParams({ board: place.id, ...(section && { section }), ...(week !== null && { week: String(week) }) })}`;
 
-function planInWords(week: number, plan: WorkTeam["plan"]): string {
+function planInWords(week: number, { plan, noProject }: WorkTeam): string {
+  if (noProject) return "This team has no project, so there's only homework here.";
   if (!plan) return "Its repo doesn't have CTP's GitHub app, so there's only homework here.";
   if (plan.all === 0) return `Week ${week}: nothing planned.`;
   return plan.finished ? `Week ${week}: complete, ${plan.all} ${plan.all === 1 ? "feature" : "features"}.` : `Week ${week}: ${plan.done} of ${plan.all} ${plan.all === 1 ? "feature" : "features"} done.`;
@@ -63,7 +65,7 @@ export function WorkView({ frame, places, work: { place, sections, section, week
           <AdvancementCard key={team.id} id={`team-${team.id}`} title={team.name}>
             <div>
               {team.project && <p className="break-words text-muted-foreground">{team.project}</p>}
-              <p className="font-medium">{planInWords(week, team.plan)}</p>
+              <p className="font-medium">{planInWords(week, team)}</p>
             </div>
             {team.people.length === 0 ? (
               <p className="text-muted-foreground">Nobody is on this team now.</p>
@@ -87,6 +89,19 @@ export function WorkView({ frame, places, work: { place, sections, section, week
                   {team.people.map((row, index) => <Person key={index} row={row} gitHub={team.plan !== null} showHomework={homework !== null} />)}
                 </TableBody>
               </Table>
+            )}
+            {team.standup !== null && team.people.length > 0 && (
+              <section aria-label={`Standup of ${team.name}`} className="grid gap-1">
+                <h3 className="font-heading text-lg font-semibold">Standup, Week {team.standup}</h3>
+                <ul className="divide-y divide-border">
+                  {team.people.map(({ name, standup }, index) => (
+                    <li key={index} className="grid gap-1 py-3 sm:grid-cols-[9rem_1fr] sm:gap-4">
+                      <p className="font-medium break-words">{name}</p>
+                      <StandupToRead standup={standup} name={name} />
+                    </li>
+                  ))}
+                </ul>
+              </section>
             )}
           </AdvancementCard>
         ))

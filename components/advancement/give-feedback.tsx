@@ -2,25 +2,32 @@
 
 import { useRouter } from "next/navigation";
 import { useId, useState } from "react";
-import { toast } from "sonner";
 
+import { PullCheckLine } from "@/components/advancement/pull-check";
 import { FeedbackToRead } from "@/components/advancement/evidence";
+import { useAskBeforeLeaving } from "@/components/ctp/use-ask-before-leaving";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
+import { toast } from "@/components/ui/sonner";
 import { Textarea } from "@/components/ui/textarea";
 import { MAX_AUDIT_NOTE } from "@/lib/admin/audit-note";
+import { LEVELS, levelLabel, type Level } from "@/lib/badges/badges";
 import type { PartFeedback } from "@/lib/badges/evidence";
+import type { PullCheck } from "@/lib/github/pull-checks";
 import type { Dimension } from "@/lib/homework/entry";
 
-/** Accepting one part of an entry as evidence, and a note about it. The fellow reads both. */
-export function GiveFeedback({ submissionId, part, about, empty, fromHomework = false, state: { words, feedback } }: { submissionId: string; part: Dimension; /** "Agents, Week 3", for a screen reader. */ about: string; /** Nothing is written there, so there's nothing to accept. */ empty: boolean; /** They came from the homework, as a TA or an instructor. */ fromHomework?: boolean; state: PartFeedback }) {
+/** Accepting one part of an entry as evidence for a level, and a note about it. The fellow reads the note and sees that it's accepted, and not the level. */
+export function GiveFeedback({ submissionId, part, about, empty, fromHomework = false, check, state: { words, feedback } }: { submissionId: string; part: Dimension; /** "Agents, Week 3", for a screen reader. */ about: string; /** Nothing is written there, so there's nothing to accept. */ empty: boolean; /** They came from the homework, as a TA or an instructor. */ fromHomework?: boolean; /** About the pull request they linked. */ check?: PullCheck; state: PartFeedback }) {
   const router = useRouter();
   const id = useId();
   const [note, setNote] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const accepted = feedback?.accepted ?? false;
+  const level = feedback?.level ?? null;
+  const has = feedback?.note ?? "";
+  useAskBeforeLeaving(() => note !== null && note.trim() !== has, "Your note isn't saved, and leaving loses it. Leave anyway?");
 
-  async function save(change: { accepted: boolean; note: string }, done: string) {
+  async function save(change: { accepted: boolean; level: Level | null; note: string }, done: string) {
     setBusy(true);
     try {
       const [url, body] = fromHomework ? [`/api/homework/submissions/${encodeURIComponent(submissionId)}/feedback`, {}] : ["/api/admin/evidence", { submissionId }];
@@ -42,16 +49,30 @@ export function GiveFeedback({ submissionId, part, about, empty, fromHomework = 
     }
   }
 
-  const has = feedback?.note ?? "";
   return (
     <div role="group" aria-label={`Feedback on ${about}`} className="grid gap-2">
+      <PullCheckLine check={check} />
       <FeedbackToRead feedback={feedback} by="They read" />
       {note === null ? (
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {!empty && (
-            <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => void save({ accepted: !accepted, note: has }, accepted ? "It isn't accepted anymore" : "Accepted")}>
-              {accepted ? "Take back" : "Accept"}
-            </Button>
+            <>
+              <span id={`${id}-level`} className="text-sm text-muted-foreground">
+                {!accepted ? "Accept as" : level ? "It shows" : "Which level does it show?"}
+              </span>
+              <span role="group" aria-labelledby={`${id}-level`} className="flex flex-wrap gap-2">
+                {LEVELS.map((one) => (
+                  <Button key={one} type="button" size="sm" variant={one === level ? "default" : "outline"} aria-pressed={one === level} disabled={busy} onClick={() => one !== level && void save({ accepted: true, level: one, note: has }, `Accepted as ${levelLabel(one)}`)}>
+                    {levelLabel(one)}
+                  </Button>
+                ))}
+              </span>
+              {accepted && (
+                <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => void save({ accepted: false, level: null, note: has }, "It isn't accepted anymore")}>
+                  Take back
+                </Button>
+              )}
+            </>
           )}
           <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => setNote(has)}>
             {has ? "Change the note" : "Write a note"}
@@ -62,7 +83,7 @@ export function GiveFeedback({ submissionId, part, about, empty, fromHomework = 
           className="grid gap-2"
           onSubmit={(event) => {
             event.preventDefault();
-            void save({ accepted, note }, "Saved");
+            void save({ accepted, level, note }, "Saved");
           }}
         >
           <Label htmlFor={id}>A note for them</Label>

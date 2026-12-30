@@ -15,8 +15,8 @@ import { loadHomeworkTokens, loadPlatformTokens } from "../ai/token-use";
 import { screenMagicLinkEmail, screenSessionCreate, validateUserInfoHook, type HookDeps } from "../auth/hooks";
 import { memoryAvatarStore, type AvatarStore } from "../avatars/store";
 import { changeBadge, listBadgeHolders } from "../badges/service";
-import { loadHomeworkViewer, reviewSections } from "../homework/access";
-import { answerExcuse } from "../homework/excuses";
+import { fellowPlace, loadHomeworkViewer, reviewSections, type HomeworkPlace } from "../homework/access";
+import { answerExcuse, askToBeExcused } from "../homework/excuses";
 import { loadHomeworkFeed } from "../homework/feed";
 import { loadHelpers } from "../homework/fellow";
 import { loadReviewedWork, loadSectionGrid } from "../homework/review";
@@ -62,7 +62,7 @@ const giveKeys = async (name: string, ...keys: string[]) => {
   for (const key of keys) await db.routerKey.create({ data: { routerId: `${RUN}-${key}`, kind: "CODE", userId: ids[name]! } });
 };
 const remove = (name: string, { fetcher = works(), actor = "staff", pictures = memoryAvatarStore() as AvatarStore | null, using = router as typeof router | null } = {}) =>
-  removeAccount(db, { router: using, pictures, now: new Date() }, { actorId: ids[actor]!, userId: ids[name]! }, fetcher);
+  removeAccount(db, { router: using, backends: null, pictures, now: new Date() }, { actorId: ids[actor]!, userId: ids[name]! }, fetcher);
 const statusOf = async (name: string) => (await db.user.findUniqueOrThrow({ where: { id: ids[name]! } })).status;
 const viewer = async (name: string) => loadHomeworkViewer(db, { id: ids[name]!, githubLogin: login(name) }, NOW);
 
@@ -181,7 +181,7 @@ describe("who can remove whom", () => {
     await db.user.update({ where: { id: ids["was-staff"]! }, data: { status: "SUSPENDED" } });
     for (const actor of ["a-ta", "was-staff"]) expect(await remove("target", { actor })).toMatchObject({ ok: false, status: 403 });
     expect(await remove("staff")).toMatchObject({ ok: false, status: 409, message: expect.stringContaining("your own account") });
-    expect(await removeAccount(db, { router, pictures: null, now: NOW }, { actorId: ids.staff!, userId: "nobody" })).toMatchObject({ ok: false, status: 404 });
+    expect(await removeAccount(db, { router, backends: null, pictures: null, now: NOW }, { actorId: ids.staff!, userId: "nobody" })).toMatchObject({ ok: false, status: 404 });
     expect([await statusOf("target"), await statusOf("staff")]).toEqual(["ACTIVE", "ACTIVE"]);
   });
 
@@ -202,6 +202,7 @@ describe("a closed account", () => {
   const totals = async () => ({ platform: await loadPlatformTokens(db, ADMIN, 7, LATER), homework: await loadHomeworkTokens(db, [{ semesterId: inSemester(cohortId).semesterId, track: "WEB_DEV" }]) });
   let before: Awaited<ReturnType<typeof totals>>;
   let publicId = "";
+  let place: HomeworkPlace;
   const sectionsFile = () =>
     sectionsSchema.parse({
       cohort: COHORT,
@@ -227,7 +228,10 @@ describe("a closed account", () => {
     const friday = await db.section.findFirstOrThrow({ where: { cohortId } });
     await db.cohortMembership.create({ data: { userId: ana, cohortId, role: "FELLOW" } });
     await db.badge.create({ data: { userId: ana, kind: "TPM", shown: true } });
+    const team = await db.team.create({ data: { ...inSemester(cohortId), track: "WEB_DEV", name: `Owls ${RUN}` } });
+    for (const [about, own] of [[ana, false], [ana, true], [ids.ben!, false]] as const) await db.standupNote.create({ data: { teamId: team.id, userId: about, week: 1, own, did: "The map", writtenById: ana, writtenAt: NOW } });
     await giveKeys("ana", "a1");
+    await db.authenticator.create({ data: { userId: ana, secret: "made-up", shownTo: "made-up", confirmedAt: new Date(), backupCodes: { create: { hash: "made-up" } } } });
     await db.session.create({ data: { userId: ana, token: randomUUID(), expiresAt: new Date(Date.now() + 86_400_000) } });
     await db.account.create({ data: { userId: ana, providerId: "github", accountId: RUN, accessToken: "made-up" } });
     // Two addresses that only differ in a letter that LIKE reads as "any".
@@ -246,11 +250,18 @@ describe("a closed account", () => {
     work.ben = await turnIn("ben", "code");
     for (const id of [work.code!, work["friday-only"]!, work.ben!]) await db.shareFlag.create({ data: { submissionId: id, note: "Say why.", flaggedById: ids.ta! } });
     await db.excuseRequest.create({ data: { userId: ana, itemId: items.excused!.id, reason: "A private reason", status: "ASKED", askedAt: NOW } });
+    await db.excuseRequest.create({ data: { userId: ids.ben!, itemId: items.excused!.id, reason: "Another reason", status: "DECLINED", askedAt: NOW } });
+    const { id: classSessionId } = await db.classSession.findFirstOrThrow({ where: { sectionId: friday.id, week: 1 } });
+    for (const userId of [ana, ids.ben!]) {
+      await db.attendanceMark.create({ data: { classSessionId, userId, state: "ABSENT", ask: "ASKED", askReason: "Another private reason", askedAt: NOW } });
+      await db.attendanceException.create({ data: { sectionId: friday.id, userId, kind: "CAMERA", fromWeek: 1 } });
+    }
     await db.hint.create({ data: { submissionId: work.code!, tier: 1, text: "", source: "HAIKU", workHash: "", tokensIn: 100, tokensOut: 10, createdAt: LATER } });
     await db.chatMessage.create({ data: { itemId: items.code!.id, userId: ana, position: 1, kind: "ANSWER", tokensIn: 40, tokensOut: 4, createdAt: LATER } });
     await db.drawingAsk.create({ data: { itemId: items.code!.id, userId: ana, tokensIn: 7, tokensOut: 3, createdAt: LATER } });
     await db.logRead.create({ data: { itemId: items["entry-1"]!.id, userId: ana, tokensIn: 5, tokensOut: 5, createdAt: LATER } });
     before = await totals();
+    place = fellowPlace(await viewer("ana"))!;
 
     vi.spyOn(console, "error").mockImplementation(() => {});
     expect(await remove("ana", { pictures, fetcher: works() })).toEqual({ ok: true, pictureLeft: false });
@@ -260,13 +271,29 @@ describe("a closed account", () => {
     const userId = ids.ana!;
     const user = await db.user.findUniqueOrThrow({ where: { id: userId } });
     expect(user).toMatchObject({ name: `ana ${RUN}`, status: "CLOSED", image: null });
-    const left = await Promise.all([db.profile, db.badge, db.session, db.cohortMembership, db.sectionMember, db.organizationMembership].map((table) => (table as typeof db.session).count({ where: { userId } })));
-    expect(left).toEqual([0, 0, 0, 0, 0, 0]);
+    const left = await Promise.all([db.profile, db.badge, db.session, db.authenticator, db.backupCode, db.cohortMembership, db.sectionMember, db.organizationMembership].map((table) => (table as typeof db.session).count({ where: { userId } })));
+    expect(left).toEqual([0, 0, 0, 0, 0, 0, 0, 0]);
     expect(pictures.keys()).toEqual([]);
     expect(await db.account.findMany({ where: { userId }, select: { accessToken: true } })).toEqual([{ accessToken: null }]);
     const links = await db.verification.findMany({ where: { value: { contains: RUN } } });
     expect(links.map(({ value }) => (JSON.parse(value) as { email: string }).email)).toEqual([mail("ana").replace("-", "_")]);
     await db.verification.deleteMany({ where: { id: { in: links.map(({ id }) => id) } } });
+  });
+
+  it("has no standup notes, and isn't named under the ones they wrote for a teammate", async () => {
+    expect(await db.standupNote.findMany({ where: { team: { cohortId } }, select: { userId: true, did: true, writtenById: true } })).toEqual([{ userId: ids.ben, did: "The map", writtenById: null }]);
+  });
+
+  it("has no attendance and no reason on an excuse, and a classmate keeps both", async () => {
+    const where = { userId: { in: [ids.ana!, ids.ben!] } };
+    expect(await db.attendanceMark.findMany({ where, select: { userId: true } })).toEqual([{ userId: ids.ben }]);
+    expect(await db.attendanceException.findMany({ where, select: { userId: true } })).toEqual([{ userId: ids.ben }]);
+    const excuses = await db.excuseRequest.findMany({ where, select: { userId: true, reason: true, status: true } });
+    expect(excuses).toHaveLength(2);
+    expect(excuses).toEqual(expect.arrayContaining([{ userId: ids.ana, reason: "", status: "ASKED" }, { userId: ids.ben, reason: "Another reason", status: "DECLINED" }]));
+    // A request that was on its way when the account was closed.
+    expect(await askToBeExcused(db, { place, userId: ids.ana!, itemId: items.excused!.id }, "One more reason", NOW)).toBe("missing");
+    expect(await db.excuseRequest.count({ where: { userId: ids.ana!, reason: { not: "" } } })).toBe(0);
   });
 
   it("ends the invitations for them and the ones they sent, and no others", async () => {
@@ -345,7 +372,7 @@ describe("a closed account", () => {
       const [section] = await reviewSections(db, who);
       const grid = await loadSectionGrid(db, section!, null, NOW);
       expect(grid.rows.map((row) => row.name)).toEqual([`ben ${RUN}`]);
-      expect(grid.excuses).toEqual([]);
+      expect(grid.excuses.map(({ reason }) => reason)).toEqual(["Another reason"]);
       expect((await loadFlagged(db, section!, null)).map(({ submissionId }) => submissionId)).toEqual([work.ben]);
       expect(await flagToShare(db, who, work.code!, "Again")).toBe("missing");
       const excuse = await db.excuseRequest.findFirstOrThrow({ where: { userId: ids.ana! } });

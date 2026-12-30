@@ -2,11 +2,16 @@ import type { ReactNode } from "react";
 import { Eye, Lock } from "lucide-react";
 import Link from "next/link";
 
+import { NotesToRead } from "@/components/advancement/notes-to-read";
+import { WriteNote } from "@/components/advancement/write-note";
+import { TowardNextLevel } from "@/components/advancement/toward-next";
 import { GiveFeedback } from "@/components/advancement/give-feedback";
 import { AdvancementCard, More } from "@/components/advancement/card";
 import { KudosGiven } from "@/components/advancement/evidence";
 import { KudosList } from "@/components/advancement/kudos-list";
+import { eachPart, PartAtLevels, RubricRows } from "@/components/advancement/rubric";
 import { WeekTable } from "@/components/advancement/week-table";
+import { StandupsBySprint } from "@/components/standup/standup-to-read";
 import { FellowBadges } from "@/components/ctp/fellow-badges";
 import { PageHeader } from "@/components/ctp/page-header";
 import { WhoSeesIt } from "@/components/ctp/who-sees-it";
@@ -15,8 +20,9 @@ import { FilterLinks } from "@/components/homework/filter-links";
 import { KudosToRead } from "@/components/homework/kudos-box";
 import { Button } from "@/components/ui/button";
 import type { EntrySemester } from "@/lib/badges/advocacy";
-import { badgesForStaff, LEVELS } from "@/lib/badges/badges";
+import { badgesForStaff, LEVELS, type Level } from "@/lib/badges/badges";
 import { badgesHref, fellowHref, type BadgeFilters, type BadgesPath, type EntryOrder } from "@/lib/badges/filters";
+import { usesLadder } from "@/lib/badges/ladder";
 import type { FellowToRead } from "@/lib/badges/service";
 import { entriesInWords } from "@/lib/badges/standing";
 import { semesterInWords } from "@/lib/badges/weeks";
@@ -67,16 +73,18 @@ function Part({ title, children }: { title: string; children: ReactNode }) {
 }
 
 /** The buttons under one part of an entry. */
-const feedbackOn = ({ submissionId, week, claims, feedback }: EntrySemester["entries"][number], { id, name }: { id: Dimension; name: string }) => (
-  <GiveFeedback key={id} submissionId={submissionId} part={id} about={`${name}, Week ${week}`} empty={claims[id].text.trim() === ""} state={feedback[id]} />
+const feedbackOn = ({ submissionId, week, claims, feedback, checks }: EntrySemester["entries"][number], { id, name }: { id: Dimension; name: string }) => (
+  <GiveFeedback key={id} submissionId={submissionId} part={id} about={`${name}, Week ${week}`} empty={claims[id].text.trim() === ""} check={checks?.[id]} state={feedback[id]} />
 );
 
-function Entries({ entries, by, name }: { entries: EntrySemester["entries"]; by: EntryOrder; name: string }) {
-  if (by === "week") return <NewestFirst rows={entries.map((entry) => ({ id: entry.submissionId, week: entry.week, children: <ClaimList claims={entry.claims} by={name} feedback={Object.fromEntries(DIMENSIONS.map((part) => [part.id, feedbackOn(entry, part)]))} /> }))} />;
+function Entries({ entries, by, name, level }: { entries: EntrySemester["entries"]; by: EntryOrder; name: string; /** Their level, on a track that has the ladder. */ level: Level | null }) {
+  const asks = level === null ? undefined : eachPart((part) => <PartAtLevels part={part} level={level} />);
+  if (by === "week") return <NewestFirst rows={entries.map((entry) => ({ id: entry.submissionId, week: entry.week, children: <ClaimList claims={entry.claims} by={name} asks={asks} feedback={Object.fromEntries(DIMENSIONS.map((part) => [part.id, feedbackOn(entry, part)]))} /> }))} />;
   return (
     <>
       {DIMENSIONS.map(({ id, name: part }) => (
         <Part key={id} title={part}>
+          {asks?.[id]}
           <Weeks
             rows={entries.map((entry) => ({
               id: entry.submissionId,
@@ -102,6 +110,7 @@ function Entries({ entries, by, name }: { entries: EntrySemester["entries"]; by:
 export function FellowView({ fellow, filters, by, path = "/admin/badges" }: { fellow: FellowToRead; filters: BadgeFilters; by: EntryOrder; path?: BadgesPath }) {
   const name = fellow.name.trim() || fellow.githubLogin || NO_NAME;
   const isFellow = fellow.roles.includes("FELLOW");
+  const ladder = isFellow && fellow.tracks.some(usesLadder);
   const up = LEVELS.find((level) => level === fellow.badges.level + 1);
   const about = [fellow.entries?.section, fellow.githubLogin, ...fellow.tracks.map((track) => TRACK_LABELS[track]), ...fellow.cohorts].filter(Boolean);
   const kudos = fellow.semesters.flatMap(({ thanks }) => thanks);
@@ -125,6 +134,16 @@ export function FellowView({ fellow, filters, by, path = "/admin/badges" }: { fe
       />
       <WhoSeesIt open>{name} has these parts on their own page too. Their AI chats aren&apos;t here, only the turns they picked for an entry.</WhoSeesIt>
 
+      {fellow.checkIns.length > 0 && (
+        <AdvancementCard id="check-in" title="Worth a check-in" who="Only instructors of this track">
+          <ul className="grid gap-1">
+            {fellow.checkIns.map((why) => (
+              <li key={why}>{why}</li>
+            ))}
+          </ul>
+        </AdvancementCard>
+      )}
+
       <AdvancementCard id="level" title="Level and badges">
         <div className="flex flex-wrap items-center justify-between gap-6">
           <FellowBadges badges={badgesForStaff(fellow.badges)} />
@@ -136,7 +155,16 @@ export function FellowView({ fellow, filters, by, path = "/admin/badges" }: { fe
             </div>
           </div>
         </div>
+        {isFellow && fellow.toward && <TowardNextLevel toward={fellow.toward} unread={fellow.unread} name={name} />}
+        {ladder && <RubricRows level={fellow.badges.level} />}
       </AdvancementCard>
+
+      {(fellow.write || fellow.notes.length > 0) && (
+        <AdvancementCard id="notes" title="After each sprint" who={`${name} once it's sent, their instructors and staff`}>
+          {fellow.write && <WriteNote key={`${fellow.id} ${fellow.write.sprint}`} userId={fellow.id} name={name} write={fellow.write} sent={fellow.notes.find((note) => note.semesterId === fellow.write!.semesterId && note.sprint === fellow.write!.sprint) ?? null} />}
+          <NotesToRead notes={fellow.notes.filter((note) => note.sprint !== fellow.write?.sprint)} />
+        </AdvancementCard>
+      )}
 
       {fellow.entries && (
         <AdvancementCard id="weeks" title="Week by week" who={`${name}, their TAs and instructors, and staff`}>
@@ -159,6 +187,12 @@ export function FellowView({ fellow, filters, by, path = "/admin/badges" }: { fe
         </AdvancementCard>
       )}
 
+      {fellow.standups.length > 0 && (
+        <AdvancementCard id="standups" title="Standup notes" who={`${name}, their team, their TAs and instructors, and staff`}>
+          <StandupsBySprint sprints={fellow.standups} name={name} />
+        </AdvancementCard>
+      )}
+
       <AdvancementCard id="kudos" title="Kudos for helping" who={`${name}, staff and whoever wrote it`}>
         <KudosList kudos={kudos} about={name} />
         <KudosGiven gave={fellow.gave} about={name} />
@@ -171,7 +205,7 @@ export function FellowView({ fellow, filters, by, path = "/admin/badges" }: { fe
             <FilterLinks label="Entries" options={[{ href: fellowHref(fellow.id, filters, "part", path), text: "By part", current: by === "part" }, { href: fellowHref(fellow.id, filters, "week", path), text: "By week", current: by === "week" }]} />
           )}
         </div>
-        {written.length > 0 && <p className="text-muted-foreground">Accept what counts as evidence. {name} sees a check mark there, and your notes.</p>}
+        {written.length > 0 && <p className="text-muted-foreground">Pick the level a part shows to accept it as evidence. {name} sees a check mark there and your notes, and not the level.</p>}
         {written.length === 0 && fellow.entries && <p className="text-muted-foreground">What they turn in as self-advocacy goes here.</p>}
         {written.map(({ semesterId, name: semester, track, entries }) => (
           <section key={`${semesterId} ${track}`} aria-label={`Self-advocacy, ${semester}`} className="grid gap-4">
@@ -179,7 +213,7 @@ export function FellowView({ fellow, filters, by, path = "/admin/badges" }: { fe
               {semester}
               {written.filter((one) => one.semesterId === semesterId).length > 1 && ` (${track})`}
             </h3>
-            <Entries entries={entries} by={by} name={name} />
+            <Entries entries={entries} by={by} name={name} level={ladder ? fellow.badges.level : null} />
           </section>
         ))}
       </AdvancementCard>

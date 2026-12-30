@@ -14,10 +14,11 @@ const refused = createFetchStub(() => jsonResponse({ error: "conflict", message:
 const cohorts = ["C12"];
 const entries = { of: 6, turnedIn: 5, missing: 1, excused: 1, section: "Friday 3:00 PM", last: 7 };
 const sections = [{ publicId: null, id: "friday", name: "Friday 3:00 PM" }, { publicId: null, id: "tuesday", name: "Tuesday 6:30 PM" }];
+const toward = { level: 2 as const, next: 3 as const, parts: [{ id: "agents" as const, week: 6 }, { id: "execution" as const, week: 4 }, { id: "ownership" as const, week: null }, { id: "collaboration" as const, week: 5 }], without: [], waits: false, noLevel: [] };
 const rows: ComponentProps<typeof BadgesView>["list"]["rows"] = [
-  { publicId: null, id: "maya", name: "Maya Okafor", githubLogin: "example-maya-okafor", roles: ["FELLOW" as const], badges: { level: 2 as const, roles: ["DEVOPS" as const] }, cohorts, tracks: ["WEB_DEV" as const], mine: true, entries },
-  { publicId: null, id: "omar", name: "Omar Reyes", githubLogin: "example-omar-reyes", roles: ["FELLOW" as const], badges: { level: 1 as const, roles: [] }, cohorts, tracks: [], mine: true, entries: { of: 0, turnedIn: 0, missing: 0, excused: 0, section: "Tuesday 6:30 PM", last: null } },
-  { publicId: null, id: "priya", name: "Priya Nair", githubLogin: null, roles: ["ALUMNI" as const], badges: { level: 3 as const, roles: [] }, cohorts: [], tracks: [], mine: true, entries: null },
+  { publicId: null, id: "maya", name: "Maya Okafor", githubLogin: "example-maya-okafor", roles: ["FELLOW" as const], badges: { level: 2 as const, roles: ["DEVOPS" as const] }, cohorts, tracks: ["WEB_DEV" as const], mine: true, entries, toward, checkIns: [] },
+  { publicId: null, id: "omar", name: "Omar Reyes", githubLogin: "example-omar-reyes", roles: ["FELLOW" as const], badges: { level: 1 as const, roles: [] }, cohorts, tracks: [], mine: true, entries: { of: 0, turnedIn: 0, missing: 0, excused: 0, section: "Tuesday 6:30 PM", last: null }, toward: null, checkIns: [] },
+  { publicId: null, id: "priya", name: "Priya Nair", githubLogin: null, roles: ["ALUMNI" as const], badges: { level: 3 as const, roles: [] }, cohorts: [], tracks: [], mine: true, entries: null, toward: null, checkIns: [] },
 ];
 
 const meta = {
@@ -54,6 +55,7 @@ export const Everyone: Story = {
     await expect(canvas.getByText("5 of 6 turned in, 1 excused")).toBeVisible();
     await expect(canvas.getByRole("link", { name: "Maya Okafor" })).toHaveAttribute("href", "/admin/badges/maya");
     await expect(canvas.getByRole("link", { name: "Missing an entry" })).toHaveAttribute("href", "/admin/badges?missing=1");
+    await expect(canvas.queryByRole("link", { name: "Worth a check-in" })).toBeNull();
   },
 };
 
@@ -80,6 +82,28 @@ export const ReadyToReview: Story = {
     await expect(canvas.getByRole("link", { name: "Maya Okafor" })).toHaveAttribute("href", "/admin/badges/maya?section=friday&ready=1");
     await expect(canvas.getByRole("link", { name: "Missing an entry" })).toHaveAttribute("href", "/admin/badges?section=friday&missing=1");
     await expect(canvasElement.querySelector('input[name="ready"]')).toHaveValue("1");
+  },
+};
+
+/** With accepted evidence in all four parts too. */
+export const ReadyWithTheEvidence: Story = {
+  args: { list: { total: 1, page: 1, sections, sprints: true, rows: [{ ...rows[0]!, toward: { ...toward, parts: toward.parts.map((part) => ({ ...part, week: 6 })) } }] }, filters: { ...NO_FILTERS, ready: true, shown: true } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole("link", { name: "Ready, with the evidence" })).toHaveAttribute("aria-current");
+    await expect(canvas.getByText("4 of 4 parts accepted at FE3")).toBeVisible();
+    await expect(canvas.getByRole("link", { name: "Maya Okafor" })).toHaveAttribute("href", "/admin/badges/maya?ready=2");
+  },
+};
+
+/** Only an instructor has this one, for the fellows they teach. */
+export const WorthACheckIn: Story = {
+  args: { path: "/teaching/badges", list: { total: 1, page: 1, sections, sprints: true, rows: [{ ...rows[1]!, checkIns: ["They wrote twice in a row that no one helped them."] }] }, filters: { ...NO_FILTERS, check: true } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText("They wrote twice in a row that no one helped them.")).toBeVisible();
+    await expect(canvas.getByText(/Fellows don't see this/)).toBeVisible();
+    await expect(canvas.getByRole("link", { name: "Omar Reyes" })).toHaveAttribute("href", "/teaching/badges/omar?check=1");
   },
 };
 

@@ -2,11 +2,11 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { isTeam, type KeyHolder } from "@/lib/ai/key-owner";
+import { toast } from "@/components/ui/sonner";
+import { isTeam, TEAM_WITHOUT_PROJECT, type KeyHolder } from "@/lib/ai/key-owner";
 import { beyond, modelsInWords } from "@/lib/ai/models";
 import type { KeyKind } from "@/lib/ai/router-keys";
 
@@ -26,6 +26,8 @@ export function ChooseWho({ routerId, keyName, kind, can, who, people }: { route
   const listed = people.filter((owner) => (owner.as !== null && !(kind === "CODE" && isTeam(owner))) || owner.id === who?.id);
   const picked = ownerIn(listed, text);
   const team = picked && isTeam(picked) ? picked : null;
+  // The key it has can still go to its other site.
+  const refused = team?.noProject === true && team.id !== who?.id;
   // From the server when it knew better than this page.
   const [said, setSaid] = useState<{ owner: string; models: readonly string[] } | null>(null);
   const more = !picked || picked.id === who?.id ? [] : said?.owner === picked.id ? said.models : picked.may ? beyond(can, picked.may) : [];
@@ -75,19 +77,20 @@ export function ChooseWho({ routerId, keyName, kind, can, who, people }: { route
           <DialogDescription>{kind === "CODE" ? "A fellow sees what it used on their dashboard." : "It only says whose it is. The key itself doesn't change. What it used counts for whoever owns it now."}</DialogDescription>
         </DialogHeader>
         <OwnerBox owners={listed} text={text} onText={setText} nobody busy={busy} />
-        {team && <EnvironmentBox value={environment} onPick={setEnvironment} busy={busy} />}
-        {team && who && who.id !== team.id && (
+        {team && !refused && <EnvironmentBox value={environment} onPick={setEnvironment} busy={busy} />}
+        {team && !refused && who && who.id !== team.id && (
           <p className="text-sm">What it used before counts for {team.name} from now on, and everyone on the team sees what it used this month. The audit log still says that {who.name} had it until now.</p>
         )}
         <div role="status">
-          {picked && more.length > 0 && (
+          {refused && <p className="text-sm">{TEAM_WITHOUT_PROJECT}</p>}
+          {picked && !refused && more.length > 0 && (
             <p className="text-sm">
               This key also works for {modelsInWords(more)}, and {picked.name} may not use that now. If you save, they can use it with this key until you take it away {team ? "on the page with the teams of its cohort" : "on People"}.
             </p>
           )}
         </div>
         <DialogFooter>
-          <Button onClick={() => void save()} disabled={busy || (text === before && (!team || environment === usedFor)) || (!picked && text !== NOBODY) || (team !== null && environment === null)}>
+          <Button onClick={() => void save()} disabled={busy || refused || (text === before && (!team || environment === usedFor)) || (!picked && text !== NOBODY) || (team !== null && environment === null)}>
             {busy ? "Saving..." : "Save"}
           </Button>
         </DialogFooter>

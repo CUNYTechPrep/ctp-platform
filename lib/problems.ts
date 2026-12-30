@@ -32,6 +32,7 @@ export const PROBLEMS = {
   "log.console.by_itself": "something wrote to the console by itself",
   "log.private.left_out": "something private was left out of a log",
   "people.picture.not_deleted": "remove account: a picture's file couldn't be deleted",
+  "people.sample.not_written_down": "staging: who picked a made-up person couldn't be written down, so they didn't become one",
   "router.account_usage.no_answer": "classroom router: no use of an account, because it didn't answer in time or not in its format",
   "router.account_voices.no_answer": "classroom router: no voices of the account, because it didn't answer in time or not in its format",
   "router.backend_change.not_saved": "router backends: the router changed, but our own record of it didn't",

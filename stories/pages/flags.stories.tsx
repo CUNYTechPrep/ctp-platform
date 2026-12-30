@@ -67,6 +67,52 @@ export const TurnOff: Story = {
     await userEvent.click(canvas.getByRole("button", { name: "Turn off events_waitlist" }));
     await waitFor(() => expect(routerMock.refresh).toHaveBeenCalled());
     await expect(bodies()).toEqual([["PUT", { key: "events_waitlist", off: true }]]);
+    // It says so right away, also when the page takes long to load again. The button is gone, so the focus is on what happened.
+    const said = await canvas.findByText(/^Off for everyone since \d{1,2}:\d\d [AP]M$/);
+    await expect(said).toHaveFocus();
+    await expect(said).toHaveAttribute("role", "status");
+    const flag = within(canvas.getByRole("article", { name: "events_waitlist" }));
+    await expect(flag.getAllByText("Off")[0]).toBeVisible();
+    await expect(flag.queryByRole("button", { name: "Turn off events_waitlist" })).toBeNull();
+  },
+};
+
+/** Then the time is the saved one, in New York. Once it's on again, it doesn't say that it's off. */
+export const TurnOffAndOnAgain: Story = {
+  tags: ["!design-system"],
+  render: function OffAndOn(args) {
+    const [now, setNow] = useState(args.overview);
+    useEffect(() => {
+      const saved = [{ rollout: { ...waitlist, enabled: false }, updatedAt: new Date("2027-03-07T19:14:00Z") }, { rollout: waitlist, updatedAt: new Date("2027-03-07T19:20:00Z") }];
+      routerMock.refresh.mockImplementation(() => {
+        const next = saved.shift();
+        if (next) setNow((old) => ({ ...old, flags: old.flags.map((flag) => (flag.key === "events_waitlist" ? { ...flag, ...next } : flag)) }));
+      });
+      return () => void routerMock.refresh.mockReset();
+    }, []);
+    return <FlagsView {...args} overview={now} />;
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Turn off events_waitlist" }));
+    await expect(await canvas.findByText("Off for everyone since 2:14 PM")).toHaveFocus();
+    await userEvent.click(canvas.getByRole("button", { name: "Turn on events_waitlist" }));
+    await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Turn on" }));
+    await waitFor(() => expect(canvas.getByRole("button", { name: "Turn off events_waitlist" })).toBeVisible());
+    await expect(canvas.queryByText(/^Off for everyone since/)).toBeNull();
+  },
+};
+
+/** It didn't work, so it's still on and the focus stays on the button. */
+export const TurnOffRefused: Story = {
+  tags: ["!design-system"],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    request.mockResolvedValue(Response.json({ message: "The database didn't answer." }, { status: 503 }));
+    await userEvent.click(canvas.getByRole("button", { name: "Turn off events_waitlist" }));
+    await expect(await canvas.findByRole("alert")).toHaveTextContent("The database didn't answer.");
+    await expect(canvas.getByRole("button", { name: "Turn off events_waitlist" })).toHaveFocus();
+    await expect(canvas.queryByText(/^Off for everyone since/)).toBeNull();
   },
 };
 
@@ -148,7 +194,8 @@ export const Slowly: Story = {
     await expect(await dialog.findByRole("button", { name: "Saving…" })).toBeDisabled();
     await expect(dialog.getByRole("button", { name: "Cancel" })).toBeDisabled();
     await userEvent.keyboard("{Escape}");
-    await expect(screen.getByRole("dialog")).toBeVisible();
+    // It can still be fading in.
+    await waitFor(() => expect(screen.getByRole("dialog")).toBeVisible());
     answer(Response.json({ ok: true }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   },

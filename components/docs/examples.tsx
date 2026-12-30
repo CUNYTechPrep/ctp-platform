@@ -37,15 +37,15 @@ export function StatusList() {
 }
 
 const DUE = new Date("2027-02-05T20:00:00Z");
-const cell = (progress: GridCell["progress"]): GridCell => ({ progress, submissionId: null, submittedAt: null, score: null, noOneHelped: false, flagged: false });
+const cell = (progress: GridCell["progress"]): GridCell => ({ progress, optional: false, submissionId: null, submittedAt: null, score: null, noOneHelped: false, flagged: false });
 const column = (itemId: string, title: string) => ({ itemId, slug: itemId, week: 1, quiz: false, title, interviewPrep: false, sheetHeading: title, due: DUE });
 const GRID: Grid = {
   section: { id: "example", name: "Example", slug: "example", cohortId: "example", semesterId: "example", track: "WEB_DEV", mayAnswer: true },
   weeks: [1],
   columns: [column("a", "The snack vote"), column("b", "Self-advocacy, week 1")],
   rows: [
-    { memberId: "1", name: "Rosa Example", signedIn: true, left: false, settled: 2, open: 2, pastDue: 0, cells: [cell("turned-in"), { ...cell("turned-in"), noOneHelped: true }] },
-    { memberId: "2", name: "Sam Example", signedIn: true, left: false, settled: 1, open: 2, pastDue: 1, cells: [cell("excused"), cell("past-due")] },
+    { memberId: "1", noOneTwice: false, name: "Rosa Example", signedIn: true, left: false, settled: 2, open: 2, pastDue: 0, cells: [cell("turned-in"), { ...cell("turned-in"), noOneHelped: true }] },
+    { memberId: "2", noOneTwice: false, name: "Sam Example", signedIn: true, left: false, settled: 1, open: 2, pastDue: 1, cells: [cell("excused"), cell("past-due")] },
   ],
   excuses: [],
 };

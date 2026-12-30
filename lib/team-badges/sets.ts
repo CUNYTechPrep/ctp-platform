@@ -23,6 +23,8 @@ export type TeamBadgeSet = {
   sprints: { first: number; weeks: number; count: number; last: number };
   /** The roles that someone on the team has each sprint. The id is kept with each pick, so it never changes. */
   roles: readonly { id: string; name: string }[];
+  /** The role that writes the notes of the standup in class. */
+  standupBy: string;
 };
 
 export const HOMEWORK = "HOMEWORK";
@@ -36,6 +38,7 @@ export const TEAM_BADGES: Partial<Record<TrackName, TeamBadgeSet>> = {
     ],
     sprints: { first: 3, weeks: 2, count: 5, last: 13 },
     roles: ROLE_BADGES.map((id) => ({ id, name: roleBadgeLabel(id) })),
+    standupBy: "TPM",
   },
 };
 

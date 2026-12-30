@@ -429,7 +429,7 @@ async function seedBadges(): Promise<number> {
   return badges.length;
 }
 
-/** Two made-up web dev teams and one of data science in spring, and one of web dev in fall. Maya is on the first and the last, and someone left the first. */
+/** Three made-up web dev teams, one of them without a project, and one of data science in spring, and one of web dev in fall. Maya is on the first and the last, and someone left the first. */
 async function seedTeams(cohortId: string, /** Follows the first team. */ partnerId: string): Promise<number> {
   const fellows = await db.cohortMembership.findMany({ where: { cohortId, role: Role.FELLOW, droppedAt: null, user: { email: { endsWith: "@example.com" } } }, orderBy: { user: { email: "asc" } }, select: { userId: true, tracks: { select: { track: true, semester: { select: { term: true } } } }, user: { select: { githubLogin: true } } } });
   const section = await db.section.findFirst({ where: { semester: { slug: HOMEWORK_SEMESTER_SLUG }, slug: "friday" }, select: { id: true } });
@@ -441,6 +441,7 @@ async function seedTeams(cohortId: string, /** Follows the first team. */ partne
   const teams = [
     { id: "seed-night-owls", name: "Night Owls", term: "SPRING" as const, track: "WEB_DEV" as const, sectionId: section?.id ?? null, project: "A map of quiet places to study at night", projectUrl: "https://night-owls.example.com", repoUrl: "https://github.com/example-night-owls/study-map", people: web.slice(0, 5), partner: true },
     { name: "Paper Boats", term: "SPRING" as const, track: "WEB_DEV" as const, sectionId: section?.id ?? null, project: "Swap textbooks with other students", projectUrl: null, people: web.slice(5, 9) },
+    { name: "Unassigned", term: "SPRING" as const, track: "WEB_DEV" as const, sectionId: section?.id ?? null, noProject: true, project: "", projectUrl: null, people: web.slice(9, 12) },
     { name: "Slow Trains", term: "SPRING" as const, track: "DATA_SCIENCE" as const, sectionId: null, project: "Which subway delays cost students the most time", projectUrl: null, people: data.slice(0, 4) },
     { name: "Lost Umbrellas", term: "FALL" as const, track: "WEB_DEV" as const, sectionId: null, project: "Find what you left on the train", projectUrl: null, people: mayaFirst(inTrack("FALL", "WEB_DEV")).slice(0, 4) },
   ];
@@ -460,9 +461,18 @@ async function seedTeams(cohortId: string, /** Follows the first team. */ partne
 
 /** Team badges of weeks that are still to come, so there's a board to look at. */
 async function seedTeamBadges(cohortId: string): Promise<void> {
-  const EARNED: Record<string, Record<string, number[]>> = { "Night Owls": { MILESTONE: [4, 5, 6], HOMEWORK: [3, 5, 6] }, "Paper Boats": { MILESTONE: [3, 5], HOMEWORK: [4, 5, 6] } };
+  const EARNED: Record<string, Record<string, number[]>> = { "Night Owls": { MILESTONE: [4, 5, 6], HOMEWORK: [3, 5, 6] }, "Paper Boats": { MILESTONE: [3, 5], HOMEWORK: [4, 5, 6] }, Unassigned: { HOMEWORK: [3, 4, 6] } };
   const teams = await db.team.findMany({ where: { cohortId, name: { in: Object.keys(EARNED) }, semester: { term: "SPRING" } }, select: { id: true, name: true } });
   await db.teamBadge.createMany({ data: teams.flatMap(({ id: teamId, name }) => Object.entries(EARNED[name]!).flatMap(([badge, weeks]) => weeks.map((week) => ({ teamId, badge, week })))), skipDuplicates: true });
+}
+
+/** The first standup of one team. The second person also wrote their own version, and the last one isn't filled in. */
+async function seedStandups(teamId: string, people: string[]): Promise<void> {
+  const note = { teamId, week: 1, own: false, writtenById: people[0], writtenAt: new Date() };
+  const said = [{ did: "Set up the repo and the first page.", next: "The map with real spots." }, { did: "Drew the tables.", next: "Search.", inTheWay: "Waits for a list of buildings." }, { did: "Read the design system.", next: "The page of one spot." }];
+  const notes = people.slice(0, Math.max(1, people.length - 1)).flatMap((userId, at) => (said[at] ? [{ ...note, userId, own: at === 0, ...said[at] }] : []));
+  const own = people.length > 2 ? [{ ...note, userId: people[1]!, own: true, writtenById: people[1], did: "Drew the tables, and wrote down why spots have no photos.", next: "Search by name." }] : [];
+  await db.standupNote.createMany({ data: [...notes, ...own], skipDuplicates: true });
 }
 
 /** Who has which role in the first two sprints of one team. The rest is still to pick. */
@@ -471,15 +481,25 @@ async function seedTeamRoles(cohortId: string): Promise<void> {
   if (!team || team.members.length === 0) return;
   const roles = ["TPM", "DEVOPS", "SECURITY", "PLATFORM"].flatMap((role, at) => (at === 3 ? [1] : [1, 2]).map((sprint) => ({ teamId: team.id, sprint, role, userId: team.members[(at + sprint + 1) % team.members.length]!.userId })));
   await db.teamRole.createMany({ data: roles, skipDuplicates: true });
+  await seedStandups(team.id, team.members.map(({ userId }) => userId));
 }
 
 /**
  * What the GitHub app would have told us about the repo of the Night Owls: two of the three features for the next class are done.
- * Nothing here asks GitHub. A repo that's there already stays as it is.
+ * Nothing here asks GitHub. A repo that's there already stays as it is, and only gets the pull request that an entry links.
  */
 async function seedGitHub(): Promise<void> {
   const team = await db.team.findFirst({ where: { name: "Night Owls", cohort: { slug: COHORT_SLUG } }, select: { semesterId: true, members: { where: { leftAt: null }, orderBy: { user: { name: "asc" } }, select: { userId: true } } } });
-  if (!team || (await db.gitHubRepo.count({ where: { id: "made-up" } })) > 0) return;
+  if (!team) return;
+  const mayas = async () => (await db.account.findFirst({ where: { providerId: "github", user: { githubLogin: "example-maya-okafor" } }, select: { accountId: true } }))?.accountId ?? null;
+  const ago = (days: number) => new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+  /** The one that a weekly entry links. */
+  const linkedPull = (authorId: string | null) => ({ number: 21, pull: true, title: "Search by name", labels: [], assigneeIds: [], closedAt: ago(2), mergeSha: "made-up-merge", authorId, closes: true, changedAt: ago(2) });
+  if ((await db.gitHubRepo.count({ where: { id: "made-up" } })) > 0) {
+    // A repo from before entries linked one doesn't have it.
+    await db.gitHubIssue.createMany({ data: [{ repoId: "made-up", ...linkedPull(await mayas()) }], skipDuplicates: true });
+    return;
+  }
   const next = await db.classSession.findFirst({ where: { section: { semesterId: team.semesterId, slug: "friday" }, startsAt: { gt: new Date() } }, orderBy: { startsAt: "asc" }, select: { week: true } });
   const week = next?.week ?? 3;
   const people = team.members.map(({ userId }) => userId);
@@ -488,7 +508,7 @@ async function seedGitHub(): Promise<void> {
   const missing = people.filter((userId) => !linked.some((one) => one.userId === userId)).map((userId) => ({ userId, providerId: "github", accountId: `made-up-${people.indexOf(userId)}` }));
   await db.account.createMany({ data: missing.map((account) => ({ id: `seed-github-${account.accountId}`, ...account })), skipDuplicates: true });
   const ids = people.map((userId) => [...linked, ...missing].find((one) => one.userId === userId)!.accountId);
-  const ago = (days: number) => new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+  const maya = await mayas();
   const FEATURE = ["type: feature"];
   // Main went red five days ago and was fixed in 40 minutes. Code scanning runs with the tests.
   const builds = Array.from({ length: 14 }, (_, day) => 13 - day).flatMap((day) => [{ workflow: "tests", passed: true, scan: false, days: day + 0.1 }, { workflow: "scan", passed: true, scan: true, days: day + 0.09 }, ...(day === 5 ? [{ workflow: "tests", passed: false, scan: false, days: day + 0.13 }] : [])]);
@@ -503,7 +523,7 @@ async function seedGitHub(): Promise<void> {
       builds: { create: builds.map(({ days, ...build }, index) => ({ ...build, id: `made-up-${index}`, attempt: 1, sha: `made-up-${index}`, endedAt: ago(days) })) },
       alerts: { create: [{ kind: "code", number: 1, openedAt: ago(8), closedAt: ago(7.5), changedAt: ago(7.5) }, { kind: "dependabot", number: 1, openedAt: ago(1), closedAt: null, changedAt: ago(1) }] },
       milestones: { create: [1, 2].map((number) => ({ number, week: week + number - 1, issues: issues.filter(([, , milestone]) => milestone === number).length, changedAt: ago(1) })) },
-      issues: { create: issues.map(([title, who, milestone, closed, labels = []], index) => ({ number: index + 1, pull: false, title, labels, milestone, assigneeIds: who.flatMap((person) => ids[person] ?? []), closedAt: closed === null ? null : ago(closed), changedAt: ago(closed ?? 1) })) },
+      issues: { create: [...issues.map(([title, who, milestone, closed, labels = []], index) => ({ number: index + 1, pull: false, title, labels, milestone, assigneeIds: who.flatMap((person) => ids[person] ?? []), closedAt: closed === null ? null : ago(closed), changedAt: ago(closed ?? 1) })), linkedPull(maya)] },
       reviews: { create: [[0, 21], [1, 22], [1, 23], [3, 21], [3, 22], [3, 24]].flatMap(([person, pull], index) => (ids[person!] ? [{ id: `made-up-${index}`, pull: pull!, reviewerId: ids[person!]!, submittedAt: ago(0.2) }] : [])) },
     },
   });
@@ -585,6 +605,7 @@ async function seedHomework(): Promise<number> {
 
   await seedSubmissions(maya, madeUp);
   await seedAttendance(madeUp);
+  await seedProjects(maya, madeUp);
   await seedVoice();
   return result.problems.length;
 }
@@ -608,7 +629,7 @@ const SEED_ENTRIES: Claims[] = [
   },
   {
     agents: { text: "I asked for two ways to do it and picked the one with less code.", link: "", picked: [{ from: "session", turns: [{ who: "You", text: "Show me two ways, without writing them yet." }, { who: "Agent", text: "One keeps a list, the other asks each time." }, { who: "You", text: "The second one. The list would get old." }] }] },
-    execution: { text: "Search works, and I wrote down what I left out.", link: "https://example.com/pulls/21" },
+    execution: { text: "Search works, and I wrote down what I left out.", link: "https://github.com/example-night-owls/study-map/pull/21" },
     ownership: { text: "Nothing strong this week. Next week I take the deploy.", link: "" },
     collaboration: { text: "I wrote up why we don't store photos.", link: "https://example.com/issues/18" },
     kudos: { noOne: false, people: [{ who: "Priya Nair", helpedWith: "naming things in the database", now: "my tables say what they hold" }] },
@@ -727,6 +748,68 @@ async function seedAttendance(madeUp: string[]): Promise<void> {
     await db.attendanceMark.createMany({ data: week === 3 ? ahead : marks });
     if (week === 1) await db.classSession.update({ where: { id: classSessionId }, data: { confirmedAt: new Date(startsAt.getTime() + 2 * 60 * 60 * 1000) } });
   }
+}
+
+const SEED_CHOICES = [
+  { title: "Platform team", about: "Build a part of this platform with staff and other fellows." },
+  { title: "Garden map", about: "A made-up nonprofit wants a map of community gardens with room for volunteers." },
+  { title: "Bike shop calendar", about: "" },
+];
+const SEED_PITCHES = [
+  { title: "Leftover lunch", problem: "My office throws food away after every meeting, and people one floor up buy lunch.", audience: "Anyone who works in a big building", canDo: ["Post what's left, with a photo", "See what's near them now", "Say that it's gone"], solo: false, lookingFor: "Two people, and one who likes design" },
+  { title: "Laundry line", problem: "Nobody in my building knows when a machine is free, so we all walk down three times.", audience: "Neighbors who share a laundry room", canDo: ["See which machines are free", "Get a message when theirs is done", "Report a broken one"], solo: true, lookingFor: "" },
+];
+
+/**
+ * Pitches, votes and a voting list in the Friday section. Maya wrote about her idea and has done neither, so there's
+ * something to try. Tuesday's list is empty, to copy one. What someone did by hand stays, apart from dates that are over.
+ */
+async function seedProjects(maya: string, madeUp: string[]): Promise<void> {
+  const semester = { slug: HOMEWORK_SEMESTER_SLUG };
+  const newest = { where: { publishedAt: { not: null } }, orderBy: { number: "desc" }, take: 1, select: { id: true } } as const;
+  const [item, idea, sections, members] = await Promise.all([
+    db.homeworkItem.findFirst({ where: { semester, kind: "PITCH" }, select: { id: true, versions: newest } }),
+    db.homeworkItem.findFirst({ where: { semester, slug: "your-idea" }, select: { id: true, versions: newest } }),
+    db.section.findMany({ where: { semester, slug: { in: ["friday", "tuesday"] } }, orderBy: { slug: "asc" }, select: { id: true, slug: true, _count: { select: { projects: true } } } }),
+    db.sectionMember.findMany({ where: { role: "FELLOW", userId: { not: null }, githubLogin: { in: madeUp }, section: { slug: "friday", semester } }, orderBy: { githubLogin: "asc" }, select: { userId: true, githubLogin: true } }),
+  ]);
+  const friday = sections.find(({ slug }) => slug === "friday");
+  if (!item?.versions[0] || !friday) return;
+  const itemId = item.id;
+  const now = new Date();
+  const inDays = (days: number) => new Date(new Date(now.getTime() + days * 24 * 60 * 60 * 1000).setUTCHours(22, 0, 0, 0));
+  for (const { id: sectionId, slug } of sections) {
+    const dates = slug === "friday" ? { pitchesDueAt: inDays(3), votesDueAt: inDays(5) } : { pitchesDueAt: inDays(7), votesDueAt: inDays(9) };
+    await db.projectDates.createMany({ data: { itemId, sectionId, ...dates }, skipDuplicates: true });
+    await db.projectDates.updateMany({ where: { itemId, sectionId, votesDueAt: { lt: now } }, data: dates });
+  }
+  if (friday._count.projects === 0) await db.projectChoice.createMany({ data: SEED_CHOICES.map((choice, index) => ({ ...choice, sectionId: friday.id, position: index + 1 })) });
+
+  const mayaId = members.find(({ githubLogin }) => githubLogin === maya)?.userId;
+  const at = new Date(now.getTime() - 24 * 60 * 60 * 1000);
+  const turnedIn = (userId: string) => ({ itemId, userId, versionId: item.versions[0]!.id, status: "SUBMITTED" as const, submittedAt: at });
+  if (mayaId && idea?.versions[0]) await db.submission.createMany({ data: { itemId: idea.id, userId: mayaId, versionId: idea.versions[0].id, status: "SUBMITTED", submittedAt: at, body: "My aunt runs a small repair shop and writes every job on paper. When someone calls to ask if their toaster is done, she looks through a whole box of notes." }, skipDuplicates: true });
+
+  const others = members.filter(({ githubLogin }) => githubLogin !== maya).map(({ userId }) => userId!);
+  // All of it or none, so a seed that stopped in between starts again here.
+  await db.$transaction(async (tx) => {
+    if ((await tx.projectPitch.count({ where: { itemId } })) + (await tx.projectVote.count({ where: { itemId } })) > 0) return;
+    const writers = others.slice(0, SEED_PITCHES.length);
+    const pitches: { id: string }[] = [];
+    for (const [index, userId] of writers.entries()) pitches.push(await tx.projectPitch.create({ data: { itemId, userId, ...SEED_PITCHES[index]! }, select: { id: true } }));
+    const choices = await tx.projectChoice.findMany({ where: { sectionId: friday.id }, orderBy: { position: "asc" }, select: { id: true } });
+    const vote = { teammates: "", second: {} };
+    const votes = [
+      { ...vote, userId: others[0], firstChoiceId: choices[0]?.id, reason: "", work: ["FRONT_END" as const], credit: "NO" as const },
+      { ...vote, userId: others[2], firstPitchId: pitches[0]?.id, second: { secondChoiceId: choices[1]?.id }, reason: "I see the same thing at my job every week.", work: ["BACK_END" as const], credit: "YES" as const },
+      { ...vote, userId: others[3], firstChoiceId: choices[0]?.id, second: { secondPitchId: pitches[0]?.id }, reason: "I want to work on something people use already.", teammates: "Someone who has done a database before", work: ["FRONT_END" as const, "AI" as const], credit: "NOT_SURE" as const },
+      // Class credit needs a project, so the page with everyone's picks points this one out.
+      { ...vote, userId: others[4], firstPrep: true, second: { secondChoiceId: choices[0]?.id }, reason: "I have three interviews in March.", work: [], credit: "YES" as const },
+      { ...vote, userId: others[5], firstChoiceId: choices[1]?.id, second: { secondPrep: true }, reason: "My block has two of these gardens.", work: ["FRONT_END" as const], credit: "NO" as const },
+    ].flatMap(({ userId, second, ...rest }) => (userId ? [{ itemId, userId, ...rest, ...second }] : []));
+    await tx.projectVote.createMany({ data: votes });
+    await tx.submission.createMany({ data: [...new Set([...writers, ...votes.map(({ userId }) => userId)])].map(turnedIn), skipDuplicates: true });
+  });
 }
 
 /** Made-up counts for the voice part of the Homework AI page. Always in the last days, so there's something to see. */

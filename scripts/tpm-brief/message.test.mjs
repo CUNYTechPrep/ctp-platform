@@ -62,9 +62,9 @@ describe("slackMessage", () => {
 describe("plainWords", () => {
   it("picks the thing that matters most", () => {
     expect(plainWords(factsFor("showcase")).question).toBe("What does #104 need to work by today's class, and should something else move to make room?");
-    expect(plainWords(factsFor("partners")).question).toBe("Which week is #109 due?");
+    expect(plainWords(factsFor("admin")).question).toBe("Which week is #109 due?");
     expect(plainWords(factsFor("matching")).summary).toBe("Every planned feature is closed.");
-    expect(plainWords(factsFor("admin")).summary).toBe("Nothing is late, and nothing is due this week.");
+    expect(plainWords(factsFor("admin", SAMPLE_ISSUES.filter(({ number }) => number !== 109))).summary).toBe("Nothing is late, and nothing is due this week.");
     expect(plainWords(factsFor("events", events(2))).summary).toBe("2 planned features are late.");
   });
 });

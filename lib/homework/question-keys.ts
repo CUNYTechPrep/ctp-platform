@@ -44,7 +44,7 @@ async function isOverEverywhere(db: Db, itemId: string, now: Date): Promise<bool
   const ids = (await sectionsOf(db, item)).map(({ id }) => id);
   const classes = item.quiz ? [] : await db.classSession.findMany({ where: { sectionId: { in: ids } }, select: { sectionId: true, week: true, startsAt: true } });
   return ids.every((id) => {
-    const due = dueOf({ ...item, closings: item.closings.filter(({ sectionId }) => sectionId === id) }, classes.filter(({ sectionId }) => sectionId === id));
+    const due = dueOf({ ...item, projectDates: [], closings: item.closings.filter(({ sectionId }) => sectionId === id) }, classes.filter(({ sectionId }) => sectionId === id));
     return due !== null && due <= now;
   });
 }
