@@ -19,7 +19,7 @@ import { MOST_PEOPLE, sizesSchema } from "@/lib/pitches/sizes";
 const people = (count: number) => (count === 1 ? "1 person" : `${count} people`);
 const list = (names: string[]) => new Intl.ListFormat("en", { type: "conjunction" }).format(names);
 const upper = (words: string) => words.charAt(0).toUpperCase() + words.slice(1);
-const sizeInWords = ({ sizes: { min, max }, key }: DraftOption) => (key === PREP.key && max === MOST_PEOPLE ? "any number of people" : min === max ? people(min) : `${min} to ${max} people`);
+const sizeInWords = ({ sizes: { min, max }, key }: DraftOption) => (key === PREP.key && min === 1 && max === MOST_PEOPLE ? "any number of people" : min === max ? people(min) : `${min} to ${max} people`);
 
 /** `wrong` is null when it's saved. Without an answer, or signed out, there's nothing newer to show, and asking for it would replace the page and the draft on it. */
 async function post(url: string, body: object): Promise<{ wrong: string | null; newer: boolean }> {
@@ -32,14 +32,16 @@ async function post(url: string, body: object): Promise<{ wrong: string | null; 
 /** Who can be drafted: whoever ranked something or has their own project, and isn't on a team yet. */
 export const canBeDrafted = ({ teams, theirs, vote }: PersonsPicks) => teams.length === 0 && (theirs || vote !== null);
 
-/** The team this choice had from an earlier draft, by its name. */
-function teamThere(option: DraftOption, teams: PicksPage["teams"]): string {
+/** The team this choice had from an earlier draft, by its name. None when two choices would have the same name, because it can be either one's. */
+function teamThere(option: DraftOption, { options, teams }: PicksPage): string {
   const prep = option.key === PREP.key;
-  return teams.find((team) => team.noProject === prep && (prep || team.name.toLowerCase() === option.title.slice(0, 60).trim().toLowerCase()))?.id ?? "";
+  const nameOf = ({ title }: DraftOption) => title.slice(0, 60).trim().toLowerCase();
+  if (!prep && options.filter((one) => one.key !== PREP.key && nameOf(one) === nameOf(option)).length > 1) return "";
+  return teams.find((team) => team.noProject === prep && (prep || team.name.toLowerCase() === nameOf(option)))?.id ?? "";
 }
 
 const moveId = (userId: string) => `move-${userId}`;
-type Shown = { places: Map<string, Picked | null>; inTheWay: InTheWay | null };
+type Shown = { /** Of the page that it goes by. */ asOf: string; places: Map<string, Picked | null>; inTheWay: InTheWay | null };
 
 /** Works out teams from the rankings. Nothing leaves this page before they press Save. */
 export function DraftTeams({ page }: { page: PicksPage }) {
@@ -61,20 +63,23 @@ export function DraftTeams({ page }: { page: PicksPage }) {
   const drafted = everyone.filter(canBeDrafted);
   const nothing = everyone.filter(({ teams: on, theirs, vote }) => on.length === 0 && !theirs && !vote);
   const placed = everyone.filter(({ teams: on }) => on.length > 0);
-  const teamOf = (option: DraftOption) => onto.get(option.key) ?? teamThere(option, teams);
+  const teamOf = (option: DraftOption) => onto.get(option.key) ?? teamThere(option, page);
   const already = (option: DraftOption) => teams.find(({ id }) => id === teamOf(option))?.members ?? 0;
   const titleOf = (key: Picked) => options.find((option) => option.key === key)?.title ?? "";
+  /** Only a choice that's on the list now. One can go while the draft is open. */
+  const still = (key: Picked | null | undefined) => (options.some((option) => option.key === key) ? (key ?? null) : null);
+  const placeOf = (userId: string) => still(draft?.places.get(userId));
 
   function run(keep = kept) {
     setProblem(null);
     setSaid(null);
     const answer: Draft = draftTeams(
-      drafted.map(({ userId, picks, vote, theirs }) => ({ id: userId, picks: picks.map((pick) => (pick && pick.off === null ? pick.key : null)), needsProject: theirs || vote?.credit === "YES", kept: keep.get(userId) })),
+      drafted.map(({ userId, picks, vote, theirs }) => ({ id: userId, picks: picks.map((pick) => (pick && pick.off === null ? pick.key : null)), needsProject: theirs || vote?.credit === "YES", kept: still(keep.get(userId)) ?? undefined })),
       options.map((option) => ({ key: option.key, ...option.sizes, owner: option.owner, alone: option.alone, already: already(option) })),
       section.id,
     );
     setNone(answer.ok ? null : answer.inTheWay);
-    setDraft(answer.ok ? { places: answer.places, inTheWay: answer.inTheWay } : null);
+    setDraft(answer.ok ? { asOf: page.asOf, places: answer.places, inTheWay: answer.inTheWay } : null);
     window.setTimeout(() => result.current?.focus());
   }
   function keep(userId: string, key: Picked | null) {
@@ -84,7 +89,7 @@ export function DraftTeams({ page }: { page: PicksPage }) {
     setKept(next);
   }
   function move(userId: string, key: Picked) {
-    setDraft((before) => before && { places: new Map(before.places).set(userId, key), inTheWay: before.inTheWay });
+    setDraft((before) => before && { ...before, places: new Map(before.places).set(userId, key) });
     keep(userId, key);
     setMoved(`${everyone.find((person) => person.userId === userId)?.name} moved to ${titleOf(key)}.`);
     // They're in another card now, so the button that had the focus is gone.
@@ -93,11 +98,11 @@ export function DraftTeams({ page }: { page: PicksPage }) {
   async function save(): Promise<boolean> {
     if (!draft) return true;
     const groups = options.flatMap((option) => {
-      const ids = drafted.filter(({ userId }) => draft.places.get(userId) === option.key).map(({ userId }) => userId);
+      const ids = drafted.filter(({ userId }) => placeOf(userId) === option.key).map(({ userId }) => userId);
       return ids.length > 0 ? [{ key: option.key, teamId: teamOf(option) || null, people: ids }] : [];
     });
     const count = groups.reduce((sum, group) => sum + group.people.length, 0);
-    const { wrong, newer } = await post("/api/admin/teams/draft", { sectionId: section.id, groups });
+    const { wrong, newer } = await post("/api/admin/teams/draft", { sectionId: section.id, asOf: draft.asOf, groups });
     setProblem(wrong);
     if (!wrong) {
       setDraft(null);
@@ -109,15 +114,15 @@ export function DraftTeams({ page }: { page: PicksPage }) {
     return true;
   }
 
-  const at = (key: Picked | null) => (draft ? drafted.filter(({ userId }) => (draft.places.get(userId) ?? null) === key) : []);
+  const at = (key: Picked | null) => (draft ? drafted.filter(({ userId }) => placeOf(userId) === key) : []);
   const running = options.filter(({ key }) => at(key).length > 0);
   const closed = options.filter((option) => option.sizes.min > 1 && !running.includes(option) && already(option) === 0 && drafted.some(({ picks }) => picks.some((pick) => pick?.key === option.key)));
   const without = at(null);
   const rankOf = (person: PersonsPicks) => {
-    const place = person.picks.findIndex((pick) => pick !== null && pick.key === draft?.places.get(person.userId));
-    return person.theirs ? 0 : place === -1 ? null : place;
+    const place = person.picks.findIndex((pick) => pick !== null && pick.key === placeOf(person.userId));
+    return place === -1 ? null : place;
   };
-  const inPlaces = drafted.filter((person) => (draft?.places.get(person.userId) ?? null) !== null);
+  const inPlaces = drafted.filter((person) => placeOf(person.userId) !== null);
   const unranked = inPlaces.filter((person) => rankOf(person) === null);
   const counts = Array.from({ length: Math.max(0, ...inPlaces.map((person) => (rankOf(person) ?? -1) + 1)) }, (_, place) => inPlaces.filter((person) => rankOf(person) === place).length);
   const chosen = drafted.length > 0 ? `Draft teams for ${people(drafted.length)}` : "Draft teams";

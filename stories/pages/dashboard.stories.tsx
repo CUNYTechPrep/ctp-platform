@@ -65,7 +65,7 @@ type Story = StoryObj<typeof meta>;
 export const OnATeam: Story = {
   render: () => (
     <On page="/me">
-      <Overview {...maya} hasTeamPage teams={[{ id: "before", name: "Paper Boats", cohort: "C12, Fall", section: null, past: true, project: "A bus tracker", projectUrl: null, repoUrl: null, others: [], partners: [], keys: [] }, { id: "owls", name: "Night Owls", cohort: "C12", section: "Friday 3:00 PM", project: "A map of late-night study spots", projectUrl: "https://owls.example.com", repoUrl: null, others: [{ name: "Ana Lima", profile: "/people/ana", image: null }, { name: "Ben Cole", profile: null, image: null }], partners: ["Tomas Reyes"], keys: [{ environment: "PRODUCTION", name: null, shares: false, owner: "PARTNER", stopped: null, lastDay: "May 14, 2027", parts: [{ name: "generate", used: 1.4, limit: 3, unit: "usd", period: "month" }, { name: "summarize", used: 2.8, limit: 3, unit: "usd", period: "month" }, { name: "image", used: 0, limit: 3, unit: "usd", period: "month" }] }, { environment: "STAGING", name: null, shares: false, owner: null, stopped: "is paused", lastDay: "No last day", parts: [{ name: "generate", used: 0, limit: 3, unit: "usd", period: "month" }] }] }]} />
+      <Overview {...maya} hasTeamPage teams={[{ id: "before", name: "Paper Boats", cohort: "C12, Fall", section: null, past: true, project: "A bus tracker", projectUrl: null, repoUrl: null, others: [], partners: [], keys: [] }, { id: "owls", name: "Night Owls", cohort: "C12", section: "Friday 3:00 PM", plans: true, project: "A map of late-night study spots", projectUrl: "https://owls.example.com", repoUrl: null, others: [{ name: "Ana Lima", profile: "/people/ana", image: null }, { name: "Ben Cole", profile: null, image: null }], partners: ["Tomas Reyes"], keys: [{ environment: "PRODUCTION", name: null, shares: false, owner: "PARTNER", stopped: null, lastDay: "May 14, 2027", parts: [{ name: "generate", used: 1.4, limit: 3, unit: "usd", period: "month" }, { name: "summarize", used: 2.8, limit: 3, unit: "usd", period: "month" }, { name: "image", used: 0, limit: 3, unit: "usd", period: "month" }] }, { environment: "STAGING", name: null, shares: false, owner: null, stopped: "is paused", lastDay: "No last day", parts: [{ name: "generate", used: 0, limit: 3, unit: "usd", period: "month" }] }] }]} />
     </On>
   ),
   play: async ({ canvasElement }) => {
@@ -73,6 +73,7 @@ export const OnATeam: Story = {
     const team = within(canvas.getByRole("region", { name: "Your team" }));
     await expect(team.getByRole("heading", { name: "Night Owls" })).toBeVisible();
     await expect(team.getByRole("link", { name: "Night Owls" })).toHaveAttribute("href", "/me/team");
+    await expect(team.getByRole("link", { name: "Sprint plan and standup notes of Night Owls" })).toHaveAttribute("href", "/me/team");
     await expect(team.getByText("With Ana Lima and Ben Cole")).toBeVisible();
     // Only what's close to a limit or stopped is there right away.
     await expect(team.getByText("Summaries, production key: $2.80 of $3.00 used")).toBeVisible();
