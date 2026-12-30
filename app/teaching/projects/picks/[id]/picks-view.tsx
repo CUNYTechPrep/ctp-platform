@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, TriangleAlert } from "lucide-react";
+import { TriangleAlert } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, type MouseEvent } from "react";
@@ -106,10 +106,7 @@ export function PicksView({ page }: { page: PicksPage }) {
   const placed = people.filter(({ teams: on }) => on.length > 0).length;
   return (
     <div>
-      <Link href={listHref ?? teamsHref} className="mb-3 flex w-fit items-center gap-1 text-sm font-medium text-link hover:underline hover:underline-offset-4">
-        <ArrowLeft className="size-4" aria-hidden="true" /> {listHref ? "Project pitches" : "Teams"}
-      </Link>
-      <PageHeader title="What everyone picked" description={`${section.name}. ${!item ? "There's no homework to pitch and rank yet." : votesUntil ? `Rankings ${votesOpen ? "close" : "closed"} ${formatClassTime(new Date(votesUntil))}.` : "Rankings are open."}`} />
+      <PageHeader back={{ href: listHref ?? teamsHref, text: listHref ? "Project pitches" : "Teams" }} title="What everyone picked" description={`${section.name}. ${!item ? "There's no homework to pitch and rank yet." : votesUntil ? `Rankings ${votesOpen ? "close" : "closed"} ${formatClassTime(new Date(votesUntil))}.` : "Rankings are open."}`} />
       <div className="grid gap-10">
         <WhoSeesIt>Only the instructors and the staff of this track can open this page. Fellows, TAs and EPL partners can&apos;t.</WhoSeesIt>
         <section aria-labelledby="totals" className="grid gap-3">

@@ -58,7 +58,7 @@ export default async function DashboardPage() {
         roles={user.roles}
         signIn={signInWords(user.roles, user.githubLogin, connected)}
         app={canUseBoth(user.roles) ? (connected ? "connected" : "none") : undefined}
-        own={ownPages(user.roles, viewer, flagged, manages, asked, unconfirmed)}
+        own={ownPages(user, viewer, flagged, manages, asked, unconfirmed)}
         {...data}
       />
       {canBeSomeoneElse && <p className="text-sm">This is staging. To build or test what someone else sees, <Link href={SAMPLE_PAGE} className="text-link underline underline-offset-4">be a made-up person</Link>.</p>}

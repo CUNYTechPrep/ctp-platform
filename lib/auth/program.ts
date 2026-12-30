@@ -8,30 +8,39 @@ import { forbidden, notFound } from "next/navigation";
 
 import { docsTracks } from "@/lib/class-docs/access";
 import { hasSyllabus, inMenu } from "@/lib/class-docs/files";
+import { isDroppedOut } from "@/lib/cohorts/dropped";
 import { readRuntimeEnv } from "@/lib/env";
-import { inProgram, loadHomeworkViewer } from "@/lib/homework/access";
-import { can, fellowsOf, isOnStaff, TRACKS } from "@/lib/permissions";
+import { hasHomework, inProgram, loadHomeworkViewer } from "@/lib/homework/access";
+import { isOnStaff } from "@/lib/permissions";
 import { runnerChecksOn } from "./runner-checks";
 import { getSession, requireUser, withViewer } from "./session";
 import { runsLocally } from "./sign-in-options";
 
 /** The person who's asking. Once for each request, because the menu and the page both need it. */
-const loadProgram = cache(async (): Promise<{ inProgram: boolean; classDocs: boolean }> => {
+export const isInProgram = cache(async (): Promise<boolean> => {
   const session = await getSession();
-  if (!session) return { inProgram: false, classDocs: false };
-  const onStaff = isOnStaff(session.user);
-  // Without asking the database, for most of the staff.
-  if (onStaff && TRACKS.some((track) => hasSyllabus(track) && can(session.user, fellowsOf(track)))) return { inProgram: true, classDocs: true };
+  if (!session) return false;
+  if (isOnStaff(session.user)) return true;
   return withViewer(async (viewer, db) => {
-    if (!viewer) return { inProgram: onStaff, classDocs: false };
-    const reader = await loadHomeworkViewer(db, viewer.user);
-    const isIn = onStaff || inProgram(viewer.user.roles, reader);
-    return { inProgram: isIn, classDocs: isIn && inMenu(docsTracks(reader, viewer.user)) };
+    if (!viewer) return false;
+    if (viewer.user.roles.includes("FELLOW") && !(await isDroppedOut(db, viewer.user.id))) return true;
+    return inProgram(viewer.user.roles, await loadHomeworkViewer(db, viewer.user));
   });
 });
-export const isInProgram = async (): Promise<boolean> => (await loadProgram()).inProgram;
-/** Who gets a link to the class docs: the program, but not someone whose only track has no syllabus yet. The pages ask lib/class-docs/access.ts themselves. */
-export const hasClassDocs = async (): Promise<boolean> => (await loadProgram()).classDocs;
+
+/** Which of the class pages someone gets a link to: the ones that have something for them, or that say when they will. Once for each request. */
+export const classPages = cache(async (): Promise<{ homework: boolean; docs: boolean }> => {
+  const session = await getSession();
+  if (!session) return { homework: false, docs: false };
+  return withViewer(async (current, db) => {
+    if (!current) return { homework: false, docs: false };
+    const viewer = await loadHomeworkViewer(db, current.user);
+    const homework = hasHomework(current.user.roles, viewer);
+    // The staff of a track read the class docs of its sections, also without a section of their own. Nobody gets a link while there's no syllabus for them.
+    const tracks = docsTracks(viewer, current.user);
+    return { homework, docs: homework ? inMenu(tracks) : isOnStaff(current.user) && tracks.some(hasSyllabus) };
+  });
+});
 
 /**
  * For the development help and the design system: not found unless the platform runs on

@@ -35,7 +35,8 @@ export const SignedOut: Story = {
 export const SignedIn: Story = {
   render: () => (
     <SiteHeader
-      inProgram
+      hasHomework
+      hasClassDocs
       isMember
       userMenu={maya}
     />
@@ -57,7 +58,7 @@ export const SignedIn: Story = {
 
 /** Their only track has no syllabus yet, so there's no link to one. */
 export const WithoutASyllabus: Story = {
-  args: { inProgram: true, classDocs: false, isMember: true, userMenu: maya },
+  args: { hasHomework: true, isMember: true, userMenu: maya },
   play: async ({ canvasElement }) => {
     await expect(within(canvasElement).getByRole("link", { name: "Homework" })).toBeVisible();
     await expect(within(canvasElement).queryByRole("link", { name: "Class docs" })).toBeNull();
@@ -66,7 +67,7 @@ export const WithoutASyllabus: Story = {
 
 /** On your own computer the development help has a link of its own, and only that one is current there. */
 export const InTheDevelopmentHelp: Story = {
-  args: { inProgram: true, showDevHelp: true, isMember: true },
+  args: { hasHomework: true, hasClassDocs: true, showDevHelp: true, isMember: true },
   parameters: { pathname: "/dev-help/design/ctp" },
   play: async ({ canvasElement }) => {
     await expect(within(canvasElement).getByRole("link", { name: "Development help" })).toHaveAttribute("aria-current", "page");
@@ -76,7 +77,7 @@ export const InTheDevelopmentHelp: Story = {
 
 /** The whole name fits next to the buttons and the links, on the narrowest phone too. */
 export const OnAPhone: Story = {
-  args: { inProgram: true, showDevHelp: true, isMember: true, userMenu: maya },
+  args: { hasHomework: true, hasClassDocs: true, showDevHelp: true, isMember: true, userMenu: maya },
   tags: ["!design-system"],
   play: async ({ canvasElement }) => {
     const { innerWidth, innerHeight } = window;
@@ -93,6 +94,15 @@ export const OnAPhone: Story = {
     } finally {
       await page.viewport(innerWidth, innerHeight);
     }
+  },
+};
+
+/** Staff who don't teach have no homework. The staff of a track still read its class docs. */
+export const TrackStaff: Story = {
+  args: { isMember: true, hasClassDocs: true },
+  play: async ({ canvasElement }) => {
+    const links = [...canvasElement.querySelectorAll('nav[aria-label="Main"] a')].map(({ textContent }) => textContent);
+    await expect(links).toEqual(["Dashboard", "Class docs", "Directory", "Help"]);
   },
 };
 

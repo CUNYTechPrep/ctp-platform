@@ -54,7 +54,7 @@ export function ProjectsView({ sections, first }: { sections: Named[]; first: Pr
   };
   return (
     <div className="max-w-3xl">
-      <PageHeader title="Project pitches" description={`${section.name}. What its fellows can rank, and until when.`} />
+      <PageHeader back={{ href: "/me", text: "Your dashboard" }} title="Project pitches" description={`${section.name}. What its fellows can rank, and until when.`} />
       {sections.length > 1 && (
         <div className="mb-6">
           <FilterLinks label="Section" options={sections.map(({ slug, name }) => ({ href: `/teaching/projects?section=${slug}`, text: name, current: slug === section.slug }))} />

@@ -28,7 +28,7 @@ export function MilestoneCard({ team: { id, name, repoUrl, badges, milestone }, 
       )}
       <p className="text-muted-foreground">Due by class on {formatClassTime(due)}.</p>
       {features.length === 0 ? (
-        <p>Nothing is planned for Week {week} yet. Give a feature the Week {week} milestone on GitHub, and it shows up here. A week with nothing planned has no badge.</p>
+        <p>Nothing is planned for Week {week} yet. On GitHub, give the feature&apos;s issue the label <code className="font-mono text-sm">type: feature</code> and the milestone &quot;Week {week}&quot;, and it shows up here. A week with nothing planned has no badge.</p>
       ) : (
         <>
           <p>{done} of {some(features.length, "feature")} done.</p>
