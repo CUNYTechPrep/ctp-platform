@@ -62,7 +62,7 @@ export function TeamNotes({ team, week }: { team: TeamStandup; week: number }) {
   const [drafts, setDrafts] = useState<Record<string, StandupDraft>>({});
   const [saving, setSaving] = useState(false);
   const [said, setSaid] = useState("");
-  const { tpm, people, locked } = team;
+  const { tpm, people, locked, sprint } = team;
   const writes = tpm === null || tpm.you || standIn;
   const others = people.some(({ you }) => !you);
 
@@ -128,7 +128,7 @@ export function TeamNotes({ team, week }: { team: TeamStandup; week: number }) {
       {others && !locked && (
         <div className="grid gap-2">
           <p>
-            {tpm === null ? "Nobody is TPM this sprint, so anyone on the team can write these." : tpm.you ? "You're the TPM this sprint, so you write these." : standIn ? `You're writing for ${tpm.name}. Your name is next to what you write.` : `${tpm.name} is the TPM this sprint and writes these.`}{" "}
+            {tpm === null ? `Nobody is TPM ${sprint === 0 ? "before Sprint 1" : `in Sprint ${sprint}`}, so anyone on the team can write these.` : tpm.you ? `You're the TPM in Sprint ${sprint}, so you write these.` : standIn ? `You're writing for ${tpm.name}. Your name is next to what you write.` : `${tpm.name} is the TPM in Sprint ${sprint} and writes these.`}{" "}
             Keep it about the work, and leave out why someone isn&apos;t there.
           </p>
           {!writes && (
