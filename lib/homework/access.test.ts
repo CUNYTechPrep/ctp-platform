@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 
 import type { SectionRole } from "../../generated/prisma/enums";
 import { ROLES } from "../roles";
-import { inProgram } from "./access";
+import { hasHomework, inProgram } from "./access";
 
 const place = (role: SectionRole) => ({ places: [{ role, sectionId: "s", sectionName: "Friday", sectionSlug: "friday", cohortId: "c", semesterId: "c", track: "WEB_DEV" as const }] });
 
@@ -18,4 +18,12 @@ it("counts a TA and an instructor, whatever their account says, but never one wi
     expect(inProgram([], place(role))).toBe(false);
   }
   expect(inProgram(["MENTOR"], place("FELLOW"))).toBe(false);
+});
+
+it("has homework for a fellow and whoever looks after a section, and not for someone who's only on staff", () => {
+  expect(ROLES.filter((role) => hasHomework([role], { places: [] }))).toEqual(["FELLOW"]);
+  expect(hasHomework(["FELLOW"], { places: [], droppedOut: true })).toBe(false);
+  expect(hasHomework(["STAFF"], place("INSTRUCTOR"))).toBe(true);
+  // Someone on staff who's still in a section as a fellow.
+  expect(hasHomework(["STAFF"], place("FELLOW"))).toBe(true);
 });

@@ -2,6 +2,8 @@
 // instructor or a TA can open comes from their sections. A team can add a link to a role here. What's in the header isn't repeated.
 
 import { fellowPlace, newestPlaces, type HomeworkViewer } from "../homework/access";
+import { INVITE_PERMISSIONS } from "../admin/scope";
+import { can, isOnStaff, type Permission, type Who } from "../permissions";
 import type { Role } from "../roles";
 
 export type PageLink = { href: string; text: string };
@@ -19,20 +21,23 @@ export const NOT_YET = "You're not in a section yet. Your homework is here once 
 export const DROPPED = "You're not in a cohort right now. What you turned in stays under Homework, and you can still read it.";
 
 const LINKS: Partial<Record<Role, PageLink[]>> = {
-  STAFF: [
-    { href: "/admin/people", text: "People" },
-    { href: "/admin/invitations", text: "Invitations" },
-    { href: "/admin/tokens", text: "AI" },
-    { href: "/admin", text: "All of admin" },
-  ],
   EPL_PARTNER: [
     { href: "/partner/teams", text: "Your teams" },
     { href: "/partner", text: "Your AI account" },
   ],
 };
 
+/** For staff, and each one only for whoever may open it. The pages ask for the same. */
+const STAFF_LINKS: readonly (PageLink & { needs: readonly Permission[] })[] = [
+  { href: "/admin/people", text: "People", needs: ["people.view"] },
+  { href: "/admin/invitations", text: "Invitations", needs: INVITE_PERMISSIONS },
+  { href: "/admin/tokens", text: "AI", needs: ["tokens.view"] },
+  { href: "/admin", text: "All of admin", needs: ["admin.open"] },
+];
+
 /** `flagged` has the sections with answers to share in class, for whoever teaches them. `manages` is for an instructor of the semester that's running. */
-export function ownPages(roles: readonly Role[], viewer: HomeworkViewer, flagged: readonly FlaggedSection[] = [], manages = false, /** How many asked to be excused from a class. */ asked = 0, /** The weeks of marked classes that nobody confirmed. */ unconfirmed: readonly number[] = []): OwnPages {
+export function ownPages(who: Who, viewer: HomeworkViewer, flagged: readonly FlaggedSection[] = [], manages = false, /** How many asked to be excused from a class. */ asked = 0, /** The weeks of marked classes that nobody confirmed. */ unconfirmed: readonly number[] = []): OwnPages {
+  const { roles } = who;
   const places = viewer.places.length > 0 ? newestPlaces(viewer) : [];
   const teaches = roles.includes("INSTRUCTOR") && places.some(({ role }) => role === "INSTRUCTOR");
   const assists = roles.includes("TA") ? places.filter(({ role }) => role === "TA") : [];
@@ -48,6 +53,7 @@ export function ownPages(roles: readonly Role[], viewer: HomeworkViewer, flagged
     if (fellowPlace(viewer) === null) notes.push(NOT_YET);
     links.push(PLATFORM);
   }
+  if (isOnStaff(who)) links.push(...STAFF_LINKS.filter(({ needs }) => needs.some((one) => can(who, one))).map(({ href, text }) => ({ href, text })));
   for (const role of roles) links.push(...(LINKS[role] ?? []));
   if (looksAfter && !links.includes(PLATFORM)) links.push(PLATFORM);
   const waiting = looksAfter

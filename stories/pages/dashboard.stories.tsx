@@ -40,7 +40,7 @@ const weeks: HomeworkWeek[] = [
   { week: 1, due: new Date("2027-02-05T20:00:00Z"), current: false, waiting: [], items: [item("longest-name", "The longest name on the list", "past-due"), item("line-up", "Line up", "past-due"), item("watch-the-talk", "Watch the talk", "excused")] },
   { week: 2, due: new Date("2027-02-12T20:00:00Z"), current: true, waiting: [], items: [item("coat-check", "Coat check", "started"), item("self-advocacy", "Self-advocacy, week 2", "not-started"), item("thirsty-plants", "Which plants are thirsty?", "turned-in"), { ...item("notes", "Notes that go missing", "not-started"), interviewPrep: true, optional: true }] },
 ];
-const maya: OverviewProps = { publicId: "5b0c6f0e-3d1a-4c57-9a52-0f6a2d7e8b11", weeks, name: "Maya Okafor", email: "maya.okafor@example.com", avatarSrc: null, roles: ["FELLOW"], signIn: "You sign in with GitHub as maya-okafor.", own: ownPages(["FELLOW"], viewer("FELLOW")) };
+const maya: OverviewProps = { publicId: "5b0c6f0e-3d1a-4c57-9a52-0f6a2d7e8b11", weeks, name: "Maya Okafor", email: "maya.okafor@example.com", avatarSrc: null, roles: ["FELLOW"], signIn: "You sign in with GitHub as maya-okafor.", own: ownPages({ roles: ["FELLOW"], staffRoles: [], extraPermissions: [] }, viewer("FELLOW")) };
 const turnedIn = { itemId: "a", week: 1, title: "The longest name on the list", kind: "CODE" as const, state: "turned-in" as const, at: new Date("2027-02-03T17:00:00Z"), shared: null };
 
 const meta = {
@@ -64,7 +64,7 @@ type Story = StoryObj<typeof meta>;
 export const AppToSetUp: Story = {
   render: () => (
     <On page="/me" pages={only("/me")}>
-      <Overview {...maya} weeks={null} roles={["MENTOR"]} own={ownPages(["MENTOR"], viewer())} app="none" />
+      <Overview {...maya} weeks={null} roles={["MENTOR"]} own={ownPages({ roles: ["MENTOR"], staffRoles: [], extraPermissions: [] }, viewer())} app="none" />
     </On>
   ),
   play: async ({ canvasElement }) => {
@@ -203,7 +203,7 @@ export const BackendWithoutOwner: Story = {
   tags: ["!design-system"],
   render: () => (
     <On page="/me" pages={only("/me")}>
-      <Overview {...maya} roles={["TA"]} weeks={null} own={ownPages(["TA"], viewer())} backendNotices={{ partner: null, staff: false, other: true }} />
+      <Overview {...maya} roles={["TA"]} weeks={null} own={ownPages({ roles: ["TA"], staffRoles: [], extraPermissions: [] }, viewer())} backendNotices={{ partner: null, staff: false, other: true }} />
     </On>
   ),
   play: async ({ canvasElement }) => {
@@ -351,7 +351,7 @@ export const AdvancementWithoutLevel: Story = {
 export const SeveralRoles: Story = {
   render: () => (
     <On page="/me" pages={only("/me")}>
-      <Overview publicId="carlos" name="Carlos Benitez" email="carlos.benitez@example.com" avatarSrc={null} roles={["STAFF", "INSTRUCTOR"]} signIn="You sign in with GitHub as carlos." own={ownPages(["STAFF", "INSTRUCTOR"], viewer("INSTRUCTOR"), [{ slug: "friday", name: "Friday 3:00 PM", count: 2 }], true, 3)} />
+      <Overview publicId="carlos" name="Carlos Benitez" email="carlos.benitez@example.com" avatarSrc={null} roles={["STAFF", "INSTRUCTOR"]} signIn="You sign in with GitHub as carlos." own={ownPages({ roles: ["STAFF", "INSTRUCTOR"], staffRoles: ["ADMIN"], extraPermissions: [] }, viewer("INSTRUCTOR"), [{ slug: "friday", name: "Friday 3:00 PM", count: 2 }], true, 3)} />
     </On>
   ),
   play: async ({ canvasElement }) => {
@@ -366,7 +366,7 @@ export const SeveralRoles: Story = {
 export const Partner: Story = {
   render: () => (
     <On page="/me" pages={only("/me")}>
-      <Overview publicId="tomas" name="tomas.reyes@example.com" email="tomas.reyes@example.com" avatarSrc={null} roles={["EPL_PARTNER"]} signIn="You sign in with a link we email you and a code from your app." own={ownPages(["EPL_PARTNER"], viewer())} />
+      <Overview publicId="tomas" name="tomas.reyes@example.com" email="tomas.reyes@example.com" avatarSrc={null} roles={["EPL_PARTNER"]} signIn="You sign in with a link we email you and a code from your app." own={ownPages({ roles: ["EPL_PARTNER"], staffRoles: [], extraPermissions: [] }, viewer())} />
     </On>
   ),
   play: async ({ canvasElement }) => {
@@ -379,7 +379,7 @@ export const Partner: Story = {
 export const Dropped: Story = {
   render: () => (
     <On page="/me" pages={DROPPED}>
-      <Overview {...maya} weeks={null} own={ownPages(["FELLOW"], { ...viewer("FELLOW"), droppedOut: true })} />
+      <Overview {...maya} weeks={null} own={ownPages({ roles: ["FELLOW"], staffRoles: [], extraPermissions: [] }, { ...viewer("FELLOW"), droppedOut: true })} />
     </On>
   ),
   play: async ({ canvasElement }) => {
