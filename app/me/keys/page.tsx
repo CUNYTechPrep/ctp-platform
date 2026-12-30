@@ -26,7 +26,7 @@ export default async function OwnKeysPage() {
     return { ...keys, backends };
   });
   return (
-    <DashboardFrame {...frame} who="CTP staff can see your keys and how much they're used, and your team sees the team's. Nobody can see the key itself again, you included.">
+    <DashboardFrame {...frame} who="CTP staff can see your keys and how much they're used, and your team sees the team's. Your instructors see that your team has a key, and if it's on. Nobody can see the key itself again, you included.">
       <OwnKeysView {...data} />
     </DashboardFrame>
   );
