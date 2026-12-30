@@ -49,7 +49,9 @@ async function loadRoleRepos(db: Db, teams: readonly RepoTeam[], since: Date): P
 const isRoleBadge = (role: string): role is RoleBadgeKind => ROLE_BADGES.some((one) => one === role);
 
 const PICKED_LATE = "Your team picked you after the sprint's last class, so this one isn't counted.";
-const cantSee = ({ repoUrl }: { repoUrl: string | null }) => `The platform can't count this yet, because your ${repoUrl ? "repo doesn't have CTP's GitHub app" : "team doesn't have a repo on the platform yet"}.`;
+/** Why the platform doesn't count a role for this team. Null when it does. */
+const whyNot = (role: RoleBadgeKind, { repoUrl, repoLabels }: Pick<RepoTeam, "repoUrl" | "repoLabels">, hasApp: boolean): string | null =>
+  !repoUrl ? "The platform can't count this yet, because your team doesn't have a repo on the platform yet." : (notCounted(role, repoLabels.length > 0) ?? (hasApp ? null : "The platform can't count this yet, because your repo doesn't have CTP's GitHub app."));
 
 /** The team picked them before the sprint's last class. An empty role can be filled later too, and that only says who it was. */
 const inTime = (pickedAt: Date, dates: SprintDates | null) => dates !== null && pickedAt < dates.until;
@@ -100,7 +102,7 @@ export async function loadRoleResults(db: Db, where: Prisma.TeamRoleWhereInput, 
         const dates = sprintDates(TEAM_BADGES[team.track]!.sprints, sprint, calendars.get(team.sectionId)!);
         if (!dates || dates.until > now) return [];
         const repo = repos.get(team.id);
-        const why = !inTime(pickedAt, dates) ? PICKED_LATE : (notCounted(role, team.repoLabels.length > 0) ?? (repo ? null : cantSee(team)));
+        const why = !inTime(pickedAt, dates) ? PICKED_LATE : whyNot(role, team, repo !== undefined);
         const progress = why === null && repo ? roleProgress(role, repo, dates, now, user.accounts.map(({ accountId }) => accountId)) : null;
         const is = progress === null ? "not counted" : isEarned(progress, dates, now) ? "met" : "not met";
         return [{ userId, teamId: team.id, team: team.name, semesterId: team.semesterId, track: team.track, sprint, weeks: dates.weeks, role, is, why, checks: progress?.checks ?? [], given: earnedAt !== null, declined: declinedAt !== null, has: user.badges.some(({ kind }) => kind === role) }];
@@ -139,7 +141,7 @@ export async function loadRolePage(db: Db, userId: string, role: RoleBadgeKind, 
         const yours = pick !== undefined;
         const repo = (await loadRoleRepos(db, [team], countsFrom(team.semester, classes))).get(id);
         const late = pick && dates && !inTime(pick.pickedAt, dates) ? PICKED_LATE : null;
-        const not = late ?? notCounted(role, team.repoLabels.length > 0) ?? (repo ? null : cantSee(team));
+        const not = late ?? whyNot(role, team, repo !== undefined);
         const before = results.filter((one) => one.teamId === id && one.sprint < sprint.sprint).map((one) => ({ sprint: one.sprint, is: one.is, given: one.given })).reverse();
         return { id, name, sprint, holder: holders[role]?.name ?? null, yours, not, progress: yours && not === null && repo && dates && sprint.is !== "ahead" ? roleProgress(role, repo, dates, now, accounts.map(({ accountId }) => accountId)) : null, helper: role === "TPM" ? { role } : repo ? roleHelper(role, repo, dates && dates.from < now ? dates.from : new Date(now.getTime() - TWO_WEEKS), now) : null, before };
       }),
