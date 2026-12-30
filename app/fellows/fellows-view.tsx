@@ -21,7 +21,7 @@ import { ChangeBadges } from "./change-badges";
 
 export type BadgeList = Awaited<ReturnType<typeof listBadgeHolders>>;
 
-export function FellowsView({ list, filters, pageCount, teaches = false }: { /** An instructor now, who also sees who's worth a check-in. */ teaches?: boolean; list: BadgeList; filters: BadgeFilters; pageCount: number }) {
+export function FellowsView({ list, filters, pageCount, teaches = false, byItself = false }: { /** The page picked who's ready to review, and nobody asked for that. */ byItself?: boolean; /** An instructor now, who also sees who's worth a check-in. */ teaches?: boolean; list: BadgeList; filters: BadgeFilters; pageCount: number }) {
   const { q, section, missing, ready, shown, check, noStar, role } = filters;
   const to = (change: Partial<BadgeFilters>) => fellowsHref({ ...filters, ...change }, 1);
   const isFiltered = q !== "" || section !== "" || missing || ready || check || noStar || role !== "";
@@ -38,7 +38,8 @@ export function FellowsView({ list, filters, pageCount, teaches = false }: { /**
         </div>
         {section && <input type="hidden" name="section" value={section} />}
         {missing && <input type="hidden" name="missing" value="1" />}
-        {ready && <input type="hidden" name="ready" value={shown ? "2" : "1"} />}
+        {/* Without this a search from the first page would miss everyone who isn't ready. */}
+        {ready && !byItself && <input type="hidden" name="ready" value={shown ? "2" : "1"} />}
         {role && <input type="hidden" name="role" value={role.toLowerCase()} />}
         {noStar && <input type="hidden" name="star" value="0" />}
         {check && <input type="hidden" name="check" value="1" />}
