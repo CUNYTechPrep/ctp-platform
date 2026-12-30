@@ -20,7 +20,7 @@ const NO_SECTION = "none";
 type Values = { name: string; track: TrackName | ""; sectionId: string; noProject: boolean; project: string; projectUrl: string; repoUrl: string; repoLabels: string; partners: string[] };
 const valuesOf = (team: TeamRow | null, mine: TrackName[]): Values => ({ name: team?.name ?? "", track: team?.track ?? (mine.length === 1 ? mine[0]! : ""), sectionId: team?.section?.id ?? NO_SECTION, noProject: team?.noProject ?? false, project: team?.project ?? "", projectUrl: team?.projectUrl ?? "", repoUrl: team?.repoUrl ?? "", repoLabels: team?.repoLabels.join(", ") ?? "", partners: team?.partners.map(({ id }) => id) ?? [] });
 
-const repoIn = (address: string) => address.trim().replace(/(\.git)?\/?$/, "").toLowerCase();
+const repoIn = (address: string) => address.trim().replace(/(\.git)?\/?$/i, "").toLowerCase();
 
 /** Adds a team, or with one changes it. */
 export function TeamDialog({ page: { cohort, term, sections, mine, partners, teams }, team }: { page: TeamsPage; team: TeamRow | null }) {
