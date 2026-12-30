@@ -23,7 +23,7 @@ import { withBacklog } from "./backlog";
 import { digest, emptyBoard, readBoard, suggest, takeStep, viewOf, type Board, type Refused, type Step } from "./board";
 import { loadFacts, type KnownFacts } from "./facts";
 import { readItems } from "./outgoing";
-import { ASKS_A_DAY, KEPT_FOR_ASKING, PAUSE, type AskedBoard, type BoardAnswer, type BoardPage } from "./shapes";
+import { ASKS_A_DAY, CHECKS_A_DAY, KEPT_FOR_ASKING, PAUSE, type AskedBoard, type BoardAnswer, type BoardPage } from "./shapes";
 
 const TEAM = { id: true, name: true, project: true, northStar: true, track: true, cohortId: true, semesterId: true, sectionId: true, repoUrl: true, repoLabels: true, semester: { select: { startsOn: true } } } as const;
 /** The teams someone is on whose staff turned it on. A partner's team never has it, also when it has a partner since then. */
@@ -37,7 +37,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 /** A press of Publish that didn't say anything for this long has stopped. */
 export const SILENT = 90 * 1000;
 export const isGoing = (now: Date) => ({ startedAt: { not: null }, endedAt: null, beatAt: { gt: new Date(now.getTime() - SILENT) } });
-const asksToday = (db: Db | Tx, teamId: string, now: Date) => db.brainstormAsk.count({ where: { teamId, createdAt: { gte: startOfDayInNewYork(now) } } });
+const asksToday = (db: Db | Tx, teamId: string, now: Date, forHelp = false) => db.brainstormAsk.count({ where: { teamId, forHelp, createdAt: { gte: startOfDayInNewYork(now) } } });
 
 /** Whether someone can open it, for the buttons that lead there. */
 export const canBrainstorm = async (db: Db, { userId, roles }: { userId: string; roles: readonly Role[] }, now: Date) => (await db.team.count({ where: brainstormsOnTeam(userId, now) })) > 0 && isFlagEnabled(db, "brainstorm", { personId: userId, roles });
@@ -210,14 +210,14 @@ async function keepTokens(db: Db, id: string, answered: boolean, tokens: Tokens)
   else await db.brainstormAsk.deleteMany({ where: { id } });
 }
 
-/** After someone wrote on a card, whether they may need a person. The card is saved by then, and nobody else hears of it. It counts as one of the team's answers. */
+/** After someone wrote on a card, whether they may need a person. The card is saved by then, and nobody else hears of it. It has a daily limit of its own, so it takes none of the team's answers. */
 export async function checkWritten(db: Db, router: AskRouter | null, userId: string, { teamId, wrote }: { teamId: string; wrote: string }, now: Date): Promise<BoardAnswer | null> {
   if (!(await mine(db, userId, teamId, now))) return null;
   if (!router) return { is: "off" };
   const id = await db.$transaction(async (tx) => {
     await lockFellow(tx, userId);
     await tx.$executeRaw`SELECT 1 FROM "teams" WHERE "id" = ${teamId} FOR NO KEY UPDATE`;
-    return (await asksToday(tx, teamId, now)) >= ASKS_A_DAY ? null : (await tx.brainstormAsk.create({ data: { teamId, createdAt: now }, select: { id: true } })).id;
+    return (await asksToday(tx, teamId, now, true)) >= CHECKS_A_DAY ? null : (await tx.brainstormAsk.create({ data: { teamId, forHelp: true, createdAt: now }, select: { id: true } })).id;
   });
   if (id === null) return { is: "out" };
   const { trouble, ...tokens } = await askTrouble(router, wrote);

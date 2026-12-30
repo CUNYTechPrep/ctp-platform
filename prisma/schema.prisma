@@ -1991,6 +1991,8 @@ model BrainstormAsk {
   /// The parts of tokensIn that Claude read from its cache and put there. Null when the answer didn't say.
   tokensCached Int?
   tokensStored Int?
+  /// Only read what someone wrote on a card, to see whether they may need a person. These have a daily limit of their own.
+  forHelp      Boolean  @default(false)
   createdAt    DateTime @default(now())
 
   team Team @relation(fields: [teamId], references: [id], onDelete: Cascade)
