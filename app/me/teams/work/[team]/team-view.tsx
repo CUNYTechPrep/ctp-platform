@@ -18,15 +18,16 @@ const Notes = ({ of: { name, notes } }: { of: OneTeamsNotes }) => (
 );
 
 /** A team that plans on the platform has its sprints here, and the notes folded above them. For any other team it's only the notes. */
-export function TeamView({ from, worried = false, sprint, notes, open = false }: { /** The week of the page they came from, and whether the most worried were first there. */ from?: string; worried?: boolean; sprint: SprintToRead | null; notes: OneTeamsNotes | null; /** The notes are open from the start. */ open?: boolean }) {
-  const section = notes?.sectionId;
+export function TeamView({ section: cameFrom, from, worried = false, sprint, notes, open = false }: { /** The section and week of the page they came from, and whether the most worried were first there. */ section?: string; from?: string; worried?: boolean; sprint: SprintToRead | null; notes: OneTeamsNotes | null; /** The notes are open from the start. */ open?: boolean }) {
+  const section = cameFrom ?? notes?.sectionId;
+  const [way, about] = [{ ...(worried && { by: "worried" }), ...(open && { notes: "open" }) }, section ? { section } : {}];
   return (
     <DashboardFrame
       pages={[]}
       current="/me/teams"
       title={(sprint ?? notes)!.name}
       description={sprint?.cohort}
-      back={{ href: `/me/teams/work?${new URLSearchParams({ ...(section && { section }), ...(from && { week: from }), ...(worried && { by: "worried" }), ...(open && { notes: "open" }) })}#team-${encodeURIComponent((sprint ?? notes)!.id)}`, text: "Teams this week" }}
+      back={{ href: `/me/teams/work?${new URLSearchParams({ ...about, ...(from && { week: from }), ...way })}#team-${encodeURIComponent((sprint ?? notes)!.id)}`, text: "Teams this week" }}
       who={sprint ? "The team sees its sprints too, and so do the TAs, instructors and staff of its track." : NOTES_ARE_FOR}
     >
       {sprint && notes && (
@@ -34,7 +35,7 @@ export function TeamView({ from, worried = false, sprint, notes, open = false }:
           {notes.notes.length === 0 ? <p>No notes yet.</p> : <More text={notes.notes.length === 1 ? "The 1 note about this team" : `All ${notes.notes.length} notes about this team`} open={open}><Notes of={notes} /></More>}
         </AdvancementCard>
       )}
-      {sprint ? <PlanToRead team={sprint} /> : <Notes of={notes!} />}
+      {sprint ? <PlanToRead team={sprint} kept={{ ...about, ...(from && { from }), ...way }} /> : <Notes of={notes!} />}
     </DashboardFrame>
   );
 }

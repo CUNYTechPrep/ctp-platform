@@ -45,7 +45,7 @@ const meta = {
   beforeEach: () => {
     localStorage.clear();
     // Which notes are open stays with the page in the browser's history, and every story is on the same one.
-    window.history.replaceState({ ...window.history.state, openNotes: [] }, "");
+    window.history.replaceState({ ...window.history.state, noteFolds: {} }, "");
     const undo = put.install();
     return () => {
       undo();
@@ -215,7 +215,7 @@ export const WhoDoesWhat: Story = {
     const standup = within(canvas.getByRole("region", { name: "Standup of Night Owls" }));
     await expect(standup.getAllByRole("listitem").map(({ textContent }) => textContent)).toEqual(["Ana LimaDidThe map.NextSearch.Ben Cole wrote this on March 5", "Ben ColeNot filled in", "Gus HaleNot filled in"]);
     await expect(canvas.queryByRole("region", { name: "Standup of Paper Boats" })).toBeNull();
-    await expect(canvas.getByRole("link", { name: "Everything about Night Owls" })).toHaveAttribute("href", "/me/teams/work/owls?from=6");
+    await expect(canvas.getByRole("link", { name: "Everything about Night Owls" })).toHaveAttribute("href", "/me/teams/work/owls?section=friday&from=6");
     // Someone on a team sees its work here, and nothing of the notes.
     await expect(canvas.queryByRole("link", { name: "Everything about Paper Boats" })).toBeNull();
     await expect(canvas.queryByText(/^Notes, Week 5.*of Paper Boats$/)).toBeNull();
@@ -261,6 +261,15 @@ export const FoldedAgain: Story = {
     await expect(canvas.getByText(", and yours isn't saved yet")).toBeVisible();
     await userEvent.click(canvas.getByRole("link", { name: "Open" }));
     await expect(folds.map(({ open }) => open)).toEqual([true, true, true]);
+  },
+};
+
+/** They folded one by hand and came back with the browser. It's still folded, because the page can be on a screen in class. */
+export const StaysFoldedOnTheWayBack: Story = {
+  beforeEach: () => window.history.replaceState({ ...window.history.state, noteFolds: { owls: false } }, ""),
+  play: async ({ canvasElement }) => {
+    const folds = within(canvasElement).getAllByText(/^Notes, Week 5/).map((line) => line.closest("details")!);
+    await expect(folds.map(({ open }) => open)).toEqual([true, false, true]);
   },
 };
 

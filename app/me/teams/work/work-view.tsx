@@ -113,7 +113,7 @@ function Notes({ userId, week, open, team: { id, name, away, notes, before, foll
   const last = before.filter((note) => note.week === before[0]?.week);
   const counts = [notes.length > 0 ? `${notes.length} written` : "none yet", ...(open && followUps.length > 0 ? [`${followUps.length} to follow up`] : [])];
   return (
-    <NotesFold userId={userId} team={{ id, name }} week={week} text={`Notes, Week ${week}: ${counts.join(", ")}`} open={open}>
+    <NotesFold team={{ id, name }} text={`Notes, Week ${week}: ${counts.join(", ")}`} open={open}>
       <WorryLine notes={before} team={name} />
       <FollowUps team={name} followUps={followUps} />
       {away && <p><span className="font-medium">Away in Week {week}:</span> {away.length > 0 ? list(away.map((one) => (one.excused ? `${one.name} (excused)` : one.name))) : "nobody"}</p>}
@@ -181,7 +181,7 @@ export function WorkView({ userId, by: asked = "name", open = false, notes: { se
                   </div>
                 )}
                 {its && toNote.week !== null && <Notes userId={userId} week={toNote.week} open={open} team={its} />}
-                {((team?.plansHere && !team.noProject) || its) && <p><Link href={`${PATH}/${encodeURIComponent(id)}?${new URLSearchParams({ ...(week !== null && { from: String(week) }), ...(by === "worried" && { by }), ...(open && { notes: "open" }) })}`} className="text-link underline underline-offset-4">Everything about {name}</Link></p>}
+                {((team?.plansHere && !team.noProject) || its) && <p><Link href={`${PATH}/${encodeURIComponent(id)}?${new URLSearchParams({ ...(section && { section: section.id }), ...(week !== null && { from: String(week) }), ...(by === "worried" && { by }), ...(open && { notes: "open" }) })}`} className="text-link underline underline-offset-4">Everything about {name}</Link></p>}
               </AdvancementCard>
             );
           })}

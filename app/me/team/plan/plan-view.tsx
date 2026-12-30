@@ -7,7 +7,7 @@ import { KeepSprint } from "@/components/team-plan/sprint-writer";
 import { Choice } from "../../teams/choice";
 import { SprintOfTeam } from "./sprint-of-team";
 
-const Sprints = ({ base, team: { sprints, sprint } }: { base: string; team: TeamSprintPage }) => <Choice label="Sprints" of={sprints.map((one) => ({ href: `${base}?sprint=${one}`, text: `Sprint ${one}`, here: one === sprint }))} />;
+const Sprints = ({ base, team: { sprints, sprint }, kept = {} }: { base: string; team: TeamSprintPage; /** What else stays in the address. */ kept?: Record<string, string> }) => <Choice label="Sprints" of={sprints.map((one) => ({ href: `${base}?${new URLSearchParams({ sprint: String(one), ...kept })}`, text: `Sprint ${one}`, here: one === sprint }))} />;
 
 /** One sprint at a time, for everyone on the team: what they build, the form before the sprint, the work while it's on, and what's left of it after. */
 export const OwnSprintPart = ({ team: { projectUrl, repoUrl, repoLabels, ...team } }: { team: OwnSprint & { projectUrl: string | null; repoUrl: string | null; repoLabels?: string[] } }) => (
@@ -28,11 +28,11 @@ export const OwnSprintPicks = ({ teams }: { teams: OwnSprint[] }) =>
   );
 
 /** The same page of one team, for a TA, an instructor or staff. Nothing on it can be changed, except that the staff of the track open a finished sprint again. */
-export const PlanToRead = ({ team }: { team: SprintToRead }) => (
+export const PlanToRead = ({ team, kept }: { team: SprintToRead; /** Of the page they came from, so the way back is the same from every sprint. */ kept?: Record<string, string> }) => (
   <>
     {/* A project that nobody named yet goes by the team. */}
     <NorthStar teamId={team.id} title={team.project || team.name} star={team.northStar} />
-    <Sprints base={`/me/teams/work/${team.id}`} team={team} />
+    <Sprints base={`/me/teams/work/${team.id}`} team={team} kept={kept} />
     <SprintOfTeam team={team} reopens={team.reopens} />
   </>
 );

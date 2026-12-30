@@ -1,10 +1,11 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
+import { useContext, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 
 import { AskFirst } from "@/components/ctp/ask-first";
 import { useAskBeforeLeaving } from "@/components/ctp/use-ask-before-leaving";
+import { SaysUnsaved } from "@/components/team-notes/notes-fold";
 import { NoteToRead } from "@/components/team-notes/notes-to-read";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -71,6 +72,9 @@ export function WriteNote({ userId, team, week, mine, others }: Props) {
   const saved: Words = mine ? { worry: mine.worry, text: mine.text, followUp: mine.followUp } : NOTHING;
   const words: Words = draft ?? saved;
   const isSame = words.worry === saved.worry && words.text.trim() === saved.text && words.followUp.trim() === saved.followUp;
+  const unsaved = draft !== null && !isSame;
+  const say = useContext(SaysUnsaved);
+  useEffect(() => say(unsaved), [say, unsaved]);
   // Someone who already has a note, or whose colleague wrote one, has a shorter page until they ask for the form.
   // Nothing else has these words when the browser refuses to keep them.
   useAskBeforeLeaving(() => !safe && draft !== null && !isSame, "Your browser doesn't keep what you wrote here. Leave anyway?");
