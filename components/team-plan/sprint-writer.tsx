@@ -13,25 +13,55 @@ import { MAX_SPRINT_TEXT, SPRINT_PARTS, type SprintPart, type Written } from "@/
 
 import { sendSprint } from "./send";
 
-type Desk = { teamId: string; sprint: number; standIn: boolean; /** They're the TPM, or do it for them. */ writes: boolean };
-const DeskContext = createContext<Desk>({ teamId: "", sprint: 0, standIn: false, writes: false });
+type Desk = { teamId: string; sprint: number; standIn: boolean; /** They're the TPM, or do it for them. */ writes: boolean; typed: Record<SprintPart, Typed | null>; type: (part: SprintPart, typed: Typed | null) => void };
+/** What someone typed, and when what it started from was written. */
+type Typed = { text: Record<string, string>; seen: string | null; /** It's saved, and the page doesn't have it yet. */ saved?: true };
+const NOTHING = { plan: null, retro: null };
+const DeskContext = createContext<Desk>({ teamId: "", sprint: 0, standIn: false, writes: false, typed: NOTHING, type: () => {} });
+
+const textOf = (part: SprintPart, written: Written | null) => Object.fromEntries(SPRINT_PARTS[part].map(({ id }) => [id, written?.text[id] ?? ""]));
+const isNewer = (typed: Typed, written: Written | null) => typed.seen !== (written?.at ?? null);
+/** What's typed, unless what's saved says the same by now. */
+function stillTyped(part: SprintPart, typed: Typed | null, written: Written | null): Typed | null {
+  if (!typed || (typed.saved && isNewer(typed, written))) return null;
+  const saved = textOf(part, written);
+  return SPRINT_PARTS[part].every(({ id }) => typed.text[id]!.trim() === saved[id]) ? null : typed;
+}
 
 /** Says who runs the sprint, and lets someone else do it when the TPM isn't there. */
-export function SprintDesk({ teamId, sprint, tpm, children }: { teamId: string; sprint: number; tpm: { name: string; you: boolean } | null; children: ReactNode }) {
+export function SprintDesk({ teamId, sprint, tpm, written, open, finished, children }: { teamId: string; sprint: number; tpm: { name: string; you: boolean } | null; written: Record<SprintPart, Written | null>; /** What can still change. */ open: Record<SprintPart, boolean>; finished: boolean; children: ReactNode }) {
   const [standIn, setStandIn] = useState(false);
+  const [all, setAll] = useState<Desk["typed"]>(NOTHING);
   const writes = tpm === null || tpm.you || standIn;
+  const typed = { plan: stillTyped("plan", all.plan, written.plan), retro: stillTyped("retro", all.retro, written.retro) };
+  const type: Desk["type"] = (part, next) => setAll((now) => ({ ...now, [part]: next }));
+  const unsaved = (["plan", "retro"] as const).filter((part) => typed[part] && !typed[part].saved);
+  useAskBeforeLeaving(() => unsaved.length > 0, "What you typed about this sprint isn't saved yet, and leaving loses it. Leave anyway?");
+  const tooLate = unsaved.filter((part) => finished || !open[part]).map((part) => <TooLate key={part} part={part} text={typed[part]!.text} onDrop={() => type(part, null)} />);
   return (
-    <DeskContext.Provider value={{ teamId, sprint, standIn, writes }}>
-      <div className="grid gap-2">
+    <DeskContext.Provider value={{ teamId, sprint, standIn, writes, typed, type }}>
+      {tooLate}
+      {!finished && <div className="grid gap-2">
         <p>{tpm === null ? `Nobody is TPM of Sprint ${sprint}, so anyone on the team can write here.` : tpm.you ? `You're the TPM of Sprint ${sprint}. Go through this with your team.` : standIn ? `You're doing this for ${tpm.name}. Your name is next to what you write.` : `${tpm.name} is the TPM of Sprint ${sprint}, and leads this.`}</p>
         {!writes && (
           <Button type="button" variant="outline" size="sm" className="w-fit" onClick={() => setStandIn(true)}>
             The TPM isn&apos;t here, I&apos;ll do it
           </Button>
         )}
-      </div>
+      </div>}
       {children}
     </DeskContext.Provider>
+  );
+}
+
+/** What someone typed until it was too late to save it, to copy. */
+function TooLate({ part, text, onDrop }: { part: SprintPart; text: Record<string, string>; onDrop: () => void }) {
+  return (
+    <section aria-label={`What you typed in the ${part}`} className="grid gap-3 rounded-lg border border-border bg-muted p-4">
+      <p role="alert" className="font-medium">What you typed in the {part} isn&apos;t saved, and it can&apos;t be anymore. Copy it from here if you need it.</p>
+      <Said part={part} text={text} />
+      <Button type="button" size="sm" variant="outline" className="w-fit" onClick={onDrop}>Drop what I typed</Button>
+    </section>
   );
 }
 
@@ -43,19 +73,23 @@ async function send(address: string, method: "PUT" | "POST", body: object, done?
   return problem ? "not done" : "done";
 }
 
+const Said = ({ part, text }: { part: SprintPart; text: Record<string, string> }) => (
+  <dl className="grid gap-3">
+    {SPRINT_PARTS[part].filter(({ id }) => text[id]).map(({ id, name }) => (
+      <div key={id} className="grid gap-0.5">
+        <dt className="font-medium">{name}</dt>
+        <dd className="min-w-0 break-words whitespace-pre-wrap">{text[id]}</dd>
+      </div>
+    ))}
+  </dl>
+);
+
 /** What's written down, for someone who only reads it. */
 export function SprintRead({ part, written }: { part: SprintPart; written: Written | null }) {
   if (!written) return <p className="text-muted-foreground">Not filled in</p>;
   return (
     <div className="grid gap-3">
-      <dl className="grid gap-3">
-        {SPRINT_PARTS[part].filter(({ id }) => written.text[id]).map(({ id, name }) => (
-          <div key={id} className="grid gap-0.5">
-            <dt className="font-medium">{name}</dt>
-            <dd className="min-w-0 break-words whitespace-pre-wrap">{written.text[id]}</dd>
-          </div>
-        ))}
-      </dl>
+      <Said part={part} text={written.text} />
       <p className="text-sm text-muted-foreground">{written.by ?? "Someone on the team"} wrote this</p>
     </div>
   );
@@ -63,26 +97,50 @@ export function SprintRead({ part, written }: { part: SprintPart; written: Writt
 
 /** What's typed in the boxes of one part, and saving it. */
 function useBoxes(part: SprintPart, written: Written | null) {
-  const { teamId, sprint, standIn } = useContext(DeskContext);
-  const [text, setText] = useState<Record<string, string>>(() => Object.fromEntries(SPRINT_PARTS[part].map(({ id }) => [id, written?.text[id] ?? ""])));
-  const changed = SPRINT_PARTS[part].some(({ id }) => text[id]!.trim() !== (written?.text[id] ?? ""));
-  useAskBeforeLeaving(() => changed, "What you typed isn't saved yet, and leaving loses it. Leave anyway?");
-  return { text, setText, changed, save: () => send("/api/me/team-sprint", "PUT", { teamId, sprint, part, text, seen: written?.at ?? null, standIn }) };
+  const { teamId, sprint, standIn, typed, type } = useContext(DeskContext);
+  const mine = typed[part];
+  const text = mine?.text ?? textOf(part, written);
+  const save = async () => {
+    const went = await send("/api/me/team-sprint", "PUT", { teamId, sprint, part, text, seen: mine ? mine.seen : (written?.at ?? null), standIn });
+    if (went === "done" && mine) type(part, { ...mine, saved: true });
+    return went;
+  };
+  return {
+    text,
+    changed: mine !== null && !mine.saved,
+    /** Someone saved or emptied it since this was typed. */
+    newer: mine !== null && isNewer(mine, written),
+    setText: (next: Record<string, string>) => type(part, { seen: mine ? mine.seen : (written?.at ?? null), text: next }),
+    keep: () => type(part, { text, seen: written?.at ?? null }),
+    drop: () => type(part, null),
+    save,
+  };
 }
-type Typed = ReturnType<typeof useBoxes>;
+type Boxed = ReturnType<typeof useBoxes>;
 
-function Boxes({ part, boxes: { text, setText }, written }: { part: SprintPart; boxes: Typed; written: Written | null }) {
+function Boxes({ part, boxes: { text, setText, newer, keep, drop }, busy, written }: { part: SprintPart; boxes: Boxed; busy: boolean; written: Written | null }) {
   const id = useId();
   return (
     <>
       {SPRINT_PARTS[part].map((box) => (
         <div key={box.id} className="grid gap-1.5">
           <Label htmlFor={`${id}-${box.id}`}>{box.name}</Label>
-          <Textarea id={`${id}-${box.id}`} aria-describedby={`${id}-${box.id}-hint`} rows={2} maxLength={MAX_SPRINT_TEXT} value={text[box.id]} onChange={(event) => setText({ ...text, [box.id]: event.target.value })} />
+          <Textarea id={`${id}-${box.id}`} aria-describedby={`${id}-${box.id}-hint`} rows={2} maxLength={MAX_SPRINT_TEXT} value={text[box.id]} readOnly={busy} onChange={(event) => setText({ ...text, [box.id]: event.target.value })} />
           <p id={`${id}-${box.id}-hint`} className="text-sm text-muted-foreground">{box.hint}</p>
         </div>
       ))}
-      {written && <p className="text-sm text-muted-foreground">{written.by ?? "Someone on the team"} wrote this</p>}
+      {newer ? (
+        <div className="grid gap-3 rounded-md border border-border bg-muted p-3">
+          <p role="alert" className="text-sm font-medium">{written ? `${written.by ?? "Someone on the team"} saved this ${part} while you were typing. It says now:` : `Someone emptied this ${part} while you were typing.`}</p>
+          {written && <Said part={part} text={written.text} />}
+          <div className="flex flex-wrap gap-2">
+            <Button type="button" size="sm" variant="outline" onClick={keep}>Keep what I typed</Button>
+            <Button type="button" size="sm" variant="ghost" onClick={drop}>{written ? "Use the new one" : "Drop what I typed"}</Button>
+          </div>
+        </div>
+      ) : (
+        written && <p className="text-sm text-muted-foreground">{written.by ?? "Someone on the team"} wrote this</p>
+      )}
     </>
   );
 }
@@ -113,11 +171,11 @@ function PlanForm({ written, start, children }: PlanProps) {
         void run(false);
       }}
     >
-      <Boxes part="plan" boxes={boxes} written={written} />
+      <Boxes part="plan" boxes={boxes} busy={busy} written={written} />
       {children}
       <div className="flex flex-wrap gap-3">
-        {start && <Button type="button" disabled={busy} onClick={() => void run(true)}>Start the sprint</Button>}
-        <Button type="submit" variant={start ? "outline" : "default"} disabled={!boxes.changed || busy}>Save the plan</Button>
+        {start && <Button type="button" disabled={busy || boxes.newer} onClick={() => void run(true)}>Start the sprint</Button>}
+        <Button type="submit" variant={start ? "outline" : "default"} disabled={!boxes.changed || boxes.newer || busy}>Save the plan</Button>
       </div>
     </form>
   );
@@ -125,25 +183,23 @@ function PlanForm({ written, start, children }: PlanProps) {
 
 /** The boxes of the plan, for whoever runs the sprint, and what's in them for everyone else. `start` is for a sprint whose turn it is. */
 export function SprintPlan({ written, start, children }: PlanProps) {
-  const { writes } = useContext(DeskContext);
-  return writes ? <PlanForm key={written?.at ?? "new"} written={written} start={start}>{children}</PlanForm> : <><SprintRead part="plan" written={written} />{children}</>;
+  const { writes, typed } = useContext(DeskContext);
+  return writes || (typed.plan && !typed.plan.saved) ? <PlanForm written={written} start={start}>{children}</PlanForm> : <><SprintRead part="plan" written={written} />{children}</>;
 }
 
 function Retro({ written, before }: { written: Written | null; before: string[] }) {
-  const { teamId, sprint, standIn } = useContext(DeskContext);
+  const { teamId, sprint, standIn, typed } = useContext(DeskContext);
   const router = useRouter();
   const boxes = useBoxes("retro", written);
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
-  const typed = Object.values(boxes.text).some((text) => text.trim() !== "");
-  // What's in the boxes is saved with the last step, so the list doesn't say that it's empty.
-  const first = before.filter((one) => !typed || !one.startsWith("The retro is empty"));
+  // Finishing locks both, so what's typed would be lost.
+  const first = boxes.changed ? "retro" : typed.plan && !typed.plan.saved ? "plan" : null;
 
   async function run(finishes: boolean) {
     setBusy(true);
-    const saved = !boxes.changed || (await boxes.save()) === "done";
-    if (saved && finishes) await send("/api/me/team-sprint", "POST", { teamId, sprint, standIn, step: "finish" }, `Sprint ${sprint} is finished`);
-    else if (saved) toast.success("The retro is saved");
+    if (finishes) await send("/api/me/team-sprint", "POST", { teamId, sprint, standIn, step: "finish" }, `Sprint ${sprint} is finished`);
+    else if ((await boxes.save()) === "done") toast.success("The retro is saved");
     setAsking(false);
     router.refresh();
     setBusy(false);
@@ -159,21 +215,21 @@ function Retro({ written, before }: { written: Written | null; before: string[] 
       }}
     >
       <p>Look back with your team first. It&apos;s about how you work together, so leave names out.</p>
-      <Boxes part="retro" boxes={boxes} written={written} />
+      <Boxes part="retro" boxes={boxes} busy={busy} written={written} />
       <div className="flex flex-wrap gap-3">
         <Button type="button" disabled={busy} onClick={() => setAsking(true)}>Finish the sprint</Button>
-        <Button type="submit" variant="outline" disabled={!boxes.changed || busy}>Save the retro</Button>
+        <Button type="submit" variant="outline" disabled={!boxes.changed || boxes.newer || busy}>Save the retro</Button>
       </div>
       <Dialog open={asking} onOpenChange={(next) => !busy && setAsking(next)}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Finish Sprint {sprint}?</DialogTitle>
-            <DialogDescription>It locks the plan, the roles, the retro and the standup notes. Only CTP staff can open it again. It changes nothing about homework, levels or badges.</DialogDescription>
+            <DialogTitle>{first ? `Save the ${first} first` : `Finish Sprint ${sprint}?`}</DialogTitle>
+            <DialogDescription>{first ? `What you typed in the ${first} isn't saved yet, and it can't change once the sprint is finished.` : "It locks the plan, the roles, the retro and the standup notes. Only CTP staff can open it again. It changes nothing about homework, levels or badges."}</DialogDescription>
           </DialogHeader>
-          {first.length > 0 && <><p>Look at these first. None of them stops you.</p><ul className="list-disc pl-5">{first.map((one) => <li key={one}>{one}</li>)}</ul></>}
+          {!first && before.length > 0 && <><p>Look at these first. None of them stops you.</p><ul className="list-disc pl-5">{before.map((one) => <li key={one}>{one}</li>)}</ul></>}
           <DialogFooter className="gap-2">
             <Button type="button" variant="ghost" onClick={() => setAsking(false)} disabled={busy}>Go back</Button>
-            <Button type="button" onClick={() => void run(true)} disabled={busy}>{busy ? "Finishing…" : "Finish and lock it"}</Button>
+            {!first && <Button type="button" onClick={() => void run(true)} disabled={busy}>{busy ? "Finishing…" : "Finish and lock it"}</Button>}
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -183,8 +239,8 @@ function Retro({ written, before }: { written: Written | null; before: string[] 
 
 /** The last step: the retro, and then it locks. */
 export function FinishSprint({ written, before }: { written: Written | null; before: string[] }) {
-  const { writes } = useContext(DeskContext);
-  return writes ? <Retro key={written?.at ?? "new"} written={written} before={before} /> : <><p>The TPM does this with the team. Someone else can when the TPM isn&apos;t here, with the button above.</p>{written && <SprintRead part="retro" written={written} />}</>;
+  const { writes, typed } = useContext(DeskContext);
+  return writes || (typed.retro && !typed.retro.saved) ? <Retro written={written} before={before} /> : <><p>The TPM does this with the team. Someone else can when the TPM isn&apos;t here, with the button above.</p>{written && <SprintRead part="retro" written={written} />}</>;
 }
 
 /** For the staff of the track. */

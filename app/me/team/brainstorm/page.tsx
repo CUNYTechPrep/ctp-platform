@@ -17,8 +17,9 @@ export default async function BrainstormPage({ searchParams }: { searchParams: P
   const { team } = await searchParams;
   const { data, frame } = await openPage("/me/team", async (db, { userId, reader, now }) => {
     if (!(await isFlagEnabled(db, "brainstorm", { personId: userId, roles: reader.roles }))) return null;
-    return loadBrainstorm(db, userId, typeof team === "string" ? team : null, (await getRouter()) !== null, now);
+    const loaded = await loadBrainstorm(db, userId, typeof team === "string" ? team : null, (await getRouter()) !== null, now);
+    return loaded && { ...loaded, userId };
   });
   if (!data?.page) notFound();
-  return <BrainstormView frame={frame} teams={data.teams} page={data.page} />;
+  return <BrainstormView frame={frame} teams={data.teams} page={data.page} userId={data.userId} />;
 }

@@ -13,7 +13,7 @@ import { WaitingBox } from "../../components/attendance/waiting-box";
 import type { LiveEvent, LiveSource } from "../../lib/attendance/live";
 import { NO_MARK, withChange, type ClassChange, type ClassPerson, type ClassSheet, type Mark, type OwnClass } from "../../lib/attendance/marks";
 
-const person = (name: string, mark: Partial<Mark> = {}, more: Partial<ClassPerson> = {}): ClassPerson => ({ userId: name.split(" ")[0]!.toLowerCase(), name, mark: { ...NO_MARK, ...mark }, quiet: false, lastPart: null, cameraFree: false, cameraUntil: null, quietUntil: null, ...more });
+const person = (name: string, mark: Partial<Mark> = {}, more: Partial<ClassPerson> = {}): ClassPerson => ({ userId: name.split(" ")[0]!.toLowerCase(), name, mark: { ...NO_MARK, ...mark }, quiet: false, lastPart: null, cameraFree: false, cameraFrom: null, cameraUntil: null, quietFrom: null, quietUntil: null, ...more });
 const sheet: ClassSheet = {
   id: "class-3",
   week: 3,
@@ -68,7 +68,10 @@ export const MarkingAClass: Story = {
     await userEvent.click(confirm);
     await expect(await canvas.findByText(/^Confirmed by Priya Nair/)).toBeVisible();
     await expect(canvas.getByRole("status")).toHaveTextContent("This class is confirmed.");
-    await expect(canvas.getByRole("button", { name: "Here for Ana Lima" })).toBeDisabled();
+    // A confirmed mark is words. The buttons come back with "Change the marks".
+    await expect(canvas.queryByRole("button", { name: "Here for Ana Lima" })).toBeNull();
+    await expect(canvas.getByRole("button", { name: "Change the marks" })).toBeVisible();
+    await expect(canvas.getByText(/counts for nobody until you confirm it again/)).toBeVisible();
     await expect(sent()).toEqual([{ do: "mark", userId: "bo", state: "ABSENT" }, { do: "everyone-here" }, { do: "excuse", userId: "bo", excused: false }, { do: "confirm" }]);
   },
 };
@@ -81,6 +84,77 @@ export const TakingATapBack: Story = {
     await userEvent.click(canvas.getByRole("button", { name: "Undo" }));
     await expect(canvas.getByRole("button", { name: "Late for Ana Lima" })).toHaveAttribute("aria-pressed", "false");
     await waitFor(() => expect(sent()).toEqual([{ do: "mark", userId: "ana", state: "LATE" }, { do: "mark", userId: "ana", state: null }]));
+  },
+};
+
+const moment = (ms: number) => new Promise((done) => setTimeout(done, ms));
+/** Tapping the picked one takes it away. The second tap of a double tap doesn't. */
+export const TakingAMarkAway: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const late = canvas.getByRole("button", { name: "Late for Ana Lima" });
+    await userEvent.dblClick(late);
+    await expect(late).toHaveAttribute("aria-pressed", "true");
+    await moment(700);
+    await userEvent.click(late);
+    await expect(late).toHaveAttribute("aria-pressed", "false");
+    await expect(canvas.getByRole("status")).toHaveTextContent("Ana Lima isn't marked now.");
+    await userEvent.click(canvas.getByRole("button", { name: "Undo" }));
+    await expect(late).toHaveAttribute("aria-pressed", "true");
+    // The same for Excused and Unexcused.
+    await userEvent.click(canvas.getByRole("button", { name: "Absent for Bo Chen" }));
+    const absence = within(canvas.getByRole("group", { name: "Absence of Bo Chen" }));
+    await userEvent.click(absence.getByRole("button", { name: "Unexcused for Bo Chen" }));
+    await moment(700);
+    await userEvent.click(absence.getByRole("button", { name: "Unexcused for Bo Chen" }));
+    await expect(canvas.getByRole("status")).toHaveTextContent("Neither is picked for Bo Chen now.");
+    await waitFor(() => expect(sent().at(-1)).toEqual({ do: "excuse", userId: "bo", excused: null }));
+  },
+};
+
+/** The row stays for a moment, so a double tap doesn't mark whoever moves up. */
+export const ADoubleTapOnTookPart: Story = {
+  args: { sheet: { ...sheet, people: [person("Ana Lima", { state: "HERE" }), person("Bo Chen", { state: "HERE" }), person("Cy Patel", { state: "HERE" })] } },
+  play: async ({ args, canvasElement }) => {
+    now = args.sheet;
+    const list = within(within(canvasElement).getByRole("region", { name: "Who hasn't taken part yet" }));
+    await userEvent.dblClick(list.getByRole("button", { name: "Took part for Ana Lima" }));
+    await waitFor(() => expect(sent()).toEqual([{ do: "took-part", userId: "ana", tookPart: true }]));
+    await waitFor(() => expect(list.queryByText("Ana Lima")).toBeNull(), { timeout: 4000 });
+    await userEvent.click(list.getByRole("button", { name: "Took part for Bo Chen" }));
+    await userEvent.click(list.getByRole("button", { name: "Undo for Bo Chen" }));
+    await expect(list.getByRole("button", { name: "Took part for Bo Chen" })).not.toHaveAttribute("aria-disabled");
+    await waitFor(() => expect(sent().at(-1)).toEqual({ do: "took-part", userId: "bo", tookPart: false }));
+  },
+};
+
+/** The page looks for what someone else marked. Not while someone types a reason. */
+export const TwoPeopleMarking: Story = {
+  args: { every: 200, sheet: { ...sheet, people: [person("Cy Patel", { state: "ABSENT", excused: true })] } },
+  play: async ({ canvasElement }) => {
+    const looks = () => routerMock.refresh.mock.calls.length;
+    await waitFor(() => expect(looks()).toBeGreaterThan(2));
+    await userEvent.click(within(canvasElement).getByRole("textbox", { name: "Reason for Cy Patel (optional)" }));
+    const before = looks();
+    await moment(600);
+    await expect(looks()).toBe(before);
+  },
+};
+
+/** Their camera can be off from a later class on. Picking one here doesn't end that. */
+export const AnExcuseThatStartsLater: Story = {
+  args: { sheet: { ...sheet, people: [person("Ana Lima", {}, { cameraFrom: 4 }), person("Bo Chen", { state: "HERE" }, { cameraFree: true, cameraFrom: 2, cameraUntil: 5 })] } },
+  play: async ({ args, canvasElement }) => {
+    now = args.sheet;
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText("Camera can be off")).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Camera and speaking for Ana Lima" }));
+    const screen = within(document.body);
+    const dialog = within(await screen.findByRole("dialog"));
+    await waitFor(() => expect(dialog.getByText(/^Already set from Week 4 on\./)).toBeVisible());
+    await userEvent.click(dialog.getByRole("combobox", { name: "Camera can be off" }));
+    await userEvent.click(await screen.findByRole("option", { name: "Only this class" }));
+    await waitFor(() => expect(dialog.getByRole("combobox", { name: "Camera can be off" })).toHaveTextContent("The rest of the semester"));
   },
 };
 
@@ -118,6 +192,7 @@ export const Confirmed: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByText(asked.reason)).toBeVisible();
+    await expect(canvas.getByText("Here")).toBeVisible();
     await userEvent.click(canvas.getByRole("button", { name: "Excuse Bo Chen" }));
     await waitFor(() => expect(sent()).toEqual([{ do: "answer", userId: "bo", approve: true, askedAt: asked.at }]));
     await waitFor(() => expect(canvas.getByRole("status")).toHaveTextContent("You excused Bo Chen. What they wrote is deleted."));
@@ -142,7 +217,7 @@ export const BeforeTheClass: Story = {
     const canvas = within(canvasElement);
     await expect(canvas.queryByRole("button", { name: "Here for Ana Lima" })).toBeNull();
     await userEvent.click(canvas.getByRole("button", { name: "Excused ahead for Ana Lima" }));
-    await expect(await canvas.findByRole("textbox", { name: "Reason, if you want for Ana Lima" })).toBeVisible();
+    await expect(await canvas.findByRole("textbox", { name: "Reason for Ana Lima (optional)" })).toBeVisible();
     await userEvent.click(canvas.getByRole("button", { name: "Camera and speaking for Bo Chen" }));
     const dialog = await within(document.body).findByRole("dialog");
     await waitFor(() => expect(dialog).toBeVisible());
@@ -217,6 +292,53 @@ export const NotSaved: Story = {
   },
 };
 
+/** Confirming right after a mark that doesn't save. It waits for the mark, and then doesn't go out. */
+export const ConfirmingTooSoon: Story = {
+  args: { sheet: { ...sheet, people: sheet.people.map((one) => ({ ...one, mark: { ...NO_MARK, state: "HERE" as const } })) } },
+  play: async ({ args, canvasElement }) => {
+    now = args.sheet;
+    const canvas = within(canvasElement);
+    let refuse = () => {};
+    save.spy.mockImplementationOnce(() => new Promise<Response>((resolve) => (refuse = () => resolve(jsonResponse({}, 422)))));
+    await userEvent.click(canvas.getByRole("button", { name: "Late for Bo Chen" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Confirm this class" }));
+    refuse();
+    await expect(await canvas.findByText("Not confirmed. A mark before it isn't saved.")).toBeVisible();
+    await expect(sent()).toEqual([{ do: "mark", userId: "bo", state: "LATE" }]);
+    await userEvent.click(canvas.getByRole("button", { name: "Try again for Bo Chen" }));
+    await waitFor(() => expect(canvas.getByRole("button", { name: "Confirm this class" })).toBeEnabled());
+    await userEvent.click(canvas.getByRole("button", { name: "Confirm this class" }));
+    await expect(await canvas.findByText(/Confirmed by Priya Nair/)).toBeVisible();
+  },
+};
+
+/** Two taps on the same fellow, and only the first one fails. Trying that one again would put it over the newer one. */
+export const AnOlderMarkThatFails: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    let refuse = () => {};
+    save.spy.mockImplementationOnce(() => new Promise<Response>((resolve) => (refuse = () => resolve(jsonResponse({}, 422)))));
+    await userEvent.click(canvas.getByRole("button", { name: "Absent for Bo Chen" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Late for Bo Chen" }));
+    refuse();
+    await waitFor(() => expect(canvas.getByText("Saved")).toBeVisible());
+    await expect(canvas.queryByRole("alert")).toBeNull();
+    await expect(canvas.getByRole("button", { name: "Late for Bo Chen" })).toHaveAttribute("aria-pressed", "true");
+  },
+};
+
+/** The mark was saved and only the answer got lost, so the page reads the class again and has nothing to say. */
+export const SavedAfterAll: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    save.spy.mockImplementation(async (_input, init) => (init?.body ? ((now = withChange(now, JSON.parse(String(init.body)) as ClassChange)), jsonResponse({}, 503)) : jsonResponse({ sheet: now })));
+    await userEvent.click(canvas.getByRole("button", { name: "Here for Ana Lima" }));
+    await waitFor(() => expect(canvas.getByText("Saved")).toBeVisible());
+    await expect(canvas.queryByRole("alert")).toBeNull();
+    await expect(canvas.getByRole("button", { name: "Here for Ana Lima" })).toHaveAttribute("aria-pressed", "true");
+  },
+};
+
 /** Everyone was here, and then an "Absent" doesn't save. The class can't be confirmed without it. */
 export const AMarkThatDidntSave: Story = {
   args: { sheet: { ...sheet, people: sheet.people.map((one) => ({ ...one, mark: { ...NO_MARK, state: "HERE" as const } })) } },
@@ -252,7 +374,7 @@ export const GettingAReasonBack: Story = {
     await expect(canvas.getByRole("status")).toHaveTextContent("Bo Chen is unexcused.");
     await expect(canvas.queryByRole("textbox")).toBeNull();
     await userEvent.click(canvas.getByRole("button", { name: "Undo" }));
-    await expect(canvas.getByRole("textbox", { name: "Reason, if you want for Bo Chen" })).toHaveValue("A family thing");
+    await expect(canvas.getByRole("textbox", { name: "Reason for Bo Chen (optional)" })).toHaveValue("A family thing");
     await waitFor(() => expect(sent().at(-1)).toEqual({ do: "excuse", userId: "bo", excused: true, reason: "A family thing" }));
   },
 };
@@ -429,13 +551,18 @@ export const WhatAMeetingMarksForATa: Story = {
   },
 };
 
-/** Without an answer it can have been saved, so the page doesn't say that it wasn't. */
+/** Without an answer it can have been saved, so the page doesn't say that it wasn't. It offers to leave it only once it has the class again. */
 export const NoAnswer: Story = {
   play: async ({ canvasElement }) => {
     save.spy.mockImplementation(async () => jsonResponse({}, 503));
     const canvas = within(canvasElement);
     await userEvent.click(canvas.getByRole("button", { name: "Here for Ana Lima" }));
     await expect(await canvas.findByRole("alert")).toHaveTextContent("We can't reach the platform, so that may not be saved.");
+    await expect(canvas.queryByRole("button", { name: "Leave it as it is for Ana Lima" })).toBeNull();
+    save.spy.mockImplementation(async (_input, init) => (init?.body ? jsonResponse({}, 503) : jsonResponse({ sheet: now })));
+    await userEvent.click(canvas.getByRole("button", { name: "Try again for Ana Lima" }));
+    await userEvent.click(await canvas.findByRole("button", { name: "Leave it as it is for Ana Lima" }));
+    await expect(canvas.queryByRole("alert")).toBeNull();
   },
 };
 
@@ -468,6 +595,21 @@ export const TheWheel: Story = {
     await userEvent.click(canvas.getByRole("button", { name: "Spin" }));
     await userEvent.click(await canvas.findByRole("button", { name: "Skip for now" }, { timeout: 6000 }));
     await expect(canvas.getByText("On the wheel: Ana, Dee, Eli, Fay.")).toBeInTheDocument();
+  },
+};
+
+/** "Spin again" is for someone else, and isn't there when nobody else is left. */
+export const SpinningAgain: Story = {
+  render: () => <WheelView classId="class-3" week={3} people={["Ana", "Bo"].map((name) => ({ userId: name.toLowerCase(), name }))} pick={() => 0} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Spin" }));
+    await userEvent.click(await canvas.findByRole("button", { name: "Spin again" }, { timeout: 6000 }));
+    await waitFor(() => expect(canvas.getByRole("status")).toHaveTextContent("Bo"), { timeout: 6000 });
+    await userEvent.click(canvas.getByRole("button", { name: "Skip for now" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Spin" }));
+    await waitFor(() => expect(canvas.getByRole("status")).toHaveTextContent("Ana"), { timeout: 6000 });
+    await expect(canvas.queryByRole("button", { name: "Spin again" })).toBeNull();
   },
 };
 

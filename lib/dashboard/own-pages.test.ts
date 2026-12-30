@@ -39,6 +39,11 @@ describe("what a dashboard has for someone's roles", () => {
     expect(ownPages(["FELLOW"], viewer(["FELLOW", "Friday"]), flagged, false, 3).waiting).toEqual([]);
   });
 
+  it("says which classes someone still has to confirm", () => {
+    const text = (weeks: number[]) => ownPages(["TA"], viewer(["TA", "Friday"]), [], false, 0, weeks).waiting.map((one) => one.text);
+    expect([text([]), text([3]), text([3, 4])]).toEqual([[], ["Week 3's class isn't confirmed"], ["2 classes aren't confirmed"]]);
+  });
+
   it("tells a fellow without a section, and one who was dropped", () => {
     expect(ownPages(["FELLOW"], viewer()).notes).toEqual([NOT_YET]);
     expect(ownPages(["FELLOW"], { ...viewer(), droppedOut: true })).toEqual({ notes: [DROPPED], waiting: [], links: [] });
