@@ -13,7 +13,7 @@ const SHOWN = 5;
 /** What a fellow still has to do for this week, without what's optional, and how much is left from before. The full list is on Homework. */
 export function ThisWeek({ weeks, now = new Date() }: { weeks: HomeworkWeek[]; now?: Date }) {
   const week = weeks.find(({ current }) => current);
-  const left = (week?.items ?? []).filter((item) => !item.optional && (item.pickAgain || !isSettled(item.progress)) && !missedIt(item));
+  const left = (week?.items ?? []).filter((item) => !item.optional && !item.notOut && (item.pickAgain || !isSettled(item.progress)) && !missedIt(item));
   // A quiz of another week is open until an instructor closes it, and the votes for a project until their own date.
   const others = weeks.filter((one) => one !== week).flatMap((one) => one.items.filter(({ optional, quiz, notOut, closes, pickAgain, progress }) => !optional && !notOut && (pickAgain || ((quiz || closes) && (progress === "not-started" || progress === "started")))).map((item) => ({ of: one.week, item })));
   // A quiz can end at any moment in class, so it's first.

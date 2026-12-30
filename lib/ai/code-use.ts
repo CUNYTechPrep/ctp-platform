@@ -24,6 +24,9 @@ export function perLimits<Key extends ModelKey>(keys: readonly Key[], now: Date)
 /** Whether other keys spend the same limits. */
 export const isShared = (key: Pick<ModelKey, "id" | "shares">, all: readonly ModelKey[]) => all.some((other) => other.id !== key.id && limitsOf(other) === limitsOf(key));
 
+/** Every part that any of these keys works for, once. For keys that spend the same limits. */
+export const everyPart = (keys: readonly Pick<ModelKey, "parts">[]): KeyPart[] => [...new Map(keys.flatMap(({ parts }) => parts ?? []).map((part) => [part.name, part])).values()];
+
 /** The router counts calendar months in UTC. */
 export function monthQuota({ used, limit }: { used: number; limit: number }, now: Date): Quota {
   const month = (offset: number) => new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + offset, 1));

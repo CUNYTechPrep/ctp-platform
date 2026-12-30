@@ -184,6 +184,20 @@ export const NotSaved: Story = {
   },
 };
 
+/** The plan is saved and the start isn't, so the page gets the saved plan. The next save would clash with it otherwise. */
+export const SavedAndNotStarted: Story = {
+  tags: ["!design-system"],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    routerMock.refresh.mockClear();
+    post.spy.mockImplementation(async (_input, init) => (init?.method === "POST" ? jsonResponse({}, 503) : jsonResponse({ ok: true })));
+    await userEvent.type(canvas.getByRole("textbox", { name: "Waiting on another team" }), "The buildings");
+    await userEvent.click(canvas.getByRole("button", { name: "Start the sprint" }));
+    await waitFor(() => expect(sent().map(([, method]) => method)).toEqual(["PUT", "POST"]));
+    await waitFor(() => expect(routerMock.refresh).toHaveBeenCalled());
+  },
+};
+
 const theirs = { text: { wentWell: "The new map.", change: "", tryNext: "" }, at: "2027-03-12T20:30:00.000Z", by: "Ben Cole" };
 /** The page gets something newer, like it does after a save or when someone comes back to it. */
 function Newer({ teams, next, frame }: { teams: OwnSprint[]; next: OwnSprint; frame: Parameters<typeof OwnPlanView>[0]["frame"] }) {

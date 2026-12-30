@@ -155,7 +155,7 @@ export const QuizOfAnotherWeek: Story = {
   tags: ["!design-system"],
   render: () => (
     <On page="/me">
-      <Overview {...maya} weeks={[{ ...weeks[1]!, waiting: [], items: [item("coat-check", "Coat check", "turned-in")] }, { ...weeks[0]!, items: [{ ...item("projects", "Project pitches", "not-started"), kind: "PITCH", closes: { pitches: new Date("2027-02-05T20:00:00Z"), votes: new Date("2027-02-09T22:00:00Z") } }, { ...item("first-quiz", "First quiz", "not-started"), kind: "QUESTIONS", quiz: true }, { ...item("old-quiz", "Quiz of the old section", "started"), kind: "QUESTIONS", quiz: true, notOut: true }] }]} />
+      <Overview {...maya} weeks={[{ ...weeks[1]!, waiting: [], items: [item("coat-check", "Coat check", "turned-in"), { ...item("other-quiz", "A quiz of their old section", "started"), kind: "QUESTIONS", quiz: true, notOut: true }] }, { ...weeks[0]!, items: [{ ...item("projects", "Project pitches", "not-started"), kind: "PITCH", closes: { pitches: new Date("2027-02-05T20:00:00Z"), votes: new Date("2027-02-09T22:00:00Z") } }, { ...item("first-quiz", "First quiz", "not-started"), kind: "QUESTIONS", quiz: true }, { ...item("old-quiz", "Quiz of the old section", "started"), kind: "QUESTIONS", quiz: true, notOut: true }] }]} />
     </On>
   ),
   play: async ({ canvasElement }) => {
