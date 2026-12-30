@@ -5,6 +5,7 @@ import type { Db } from "../auth/store";
 import { isGoingOn } from "../going-on";
 import { PLACE_TRACKS, semesterNow, trackGroups, tracksOf } from "../semesters";
 import { managesFellow, managesTeams, type Manager } from "../admin/managers";
+import { fellowPlaces } from "../admin/scope";
 import { TRACK_LABELS } from "../permissions";
 import { hasRole, rolesOf } from "../roles";
 import { badgesFrom, isOnLadder, levelLabel, LEVELS, ROLE_BADGES, type BadgeChange } from "./badges";
@@ -120,7 +121,11 @@ const holders = (manager: Manager, taught: boolean) =>
 type Now = Standings & { roles: Map<string, RoleResult[]> };
 async function loadNow(db: Db, { manager, filters }: Asking, now: Date, review: boolean | undefined): Promise<Now> {
   const [standings, results] = await Promise.all([loadStandings(db, manager, now, review), filters?.role ? loadRoleResults(db, { team: { semester: semesterNow(now) } }, now) : []]);
-  const wanted = results.filter((one) => toDecide(one) && managesTeams(manager, one) && (filters?.role === "ANY" || filters?.role === one.role));
+  const waiting = results.filter((one) => toDecide(one) && managesTeams(manager, one) && (filters?.role === "ANY" || filters?.role === one.role));
+  // Someone who moved to another track is for the staff of that one, as when the badge is given.
+  const people = waiting.length === 0 ? [] : await db.user.findMany({ where: { id: { in: waiting.map(({ userId }) => userId) } }, select: { id: true, cohortMemberships: { ...fellowPlaces(now), select: { ...fellowPlaces(now).select, cohortId: true } } } });
+  const mine = new Set(people.filter(({ cohortMemberships }) => managesFellow(manager, cohortMemberships, now)).map(({ id }) => id));
+  const wanted = waiting.filter(({ userId }) => mine.has(userId));
   const roles = new Map<string, RoleResult[]>();
   for (const one of wanted) roles.set(one.userId, [...(roles.get(one.userId) ?? []), one]);
   return { ...standings, roles };
