@@ -20,7 +20,7 @@ function useInWords({ use }: OwnKey): string {
   return `Last used ${DAY.format(new Date(`${use.lastDay}T00:00:00Z`))}. In the last 30 days: ${count(use.requests)} ${use.requests === 1 ? "request" : "requests"}, ${count(use.tokens)} tokens.`;
 }
 
-function KeyRow({ item, team }: { item: OwnKey; team: string | null }) {
+function KeyRow({ item, team, sayOwner = false }: { item: OwnKey; team: string | null; /** Another key has the same name, so the note above the keys doesn't say which one it means. */ sayOwner?: boolean }) {
   const { id, name, models, kind, environment, stopped, lastDay, canTurnOff, owner } = item;
   return (
     <li className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2 p-4">
@@ -31,17 +31,27 @@ function KeyRow({ item, team }: { item: OwnKey; team: string | null }) {
           {stopped && <span className="font-normal text-muted-foreground">{stopped}</span>}
         </p>
         {models && works(item) && <p className="text-sm">{models.length > 0 ? `Works for ${modelsInWords(models)}.` : `It doesn't work for anything anymore. ${canTurnOff ? "You can turn it off." : "Ask staff if you need it."}`}</p>}
+        {sayOwner && owner && <p className="text-sm">{OWNER_IN_WORDS[owner]} owns the model backend it uses.</p>}
         <p className="text-sm text-muted-foreground">{useInWords(item)}{!stopped && lastDay && lastDay !== "No last day" && ` It works until ${lastDay}.`}</p>
-        {owner && works(item) && (
-          <p className="max-w-prose text-sm">
-            {OWNER_IN_WORDS[owner]} owns the model backend it uses. {owner === "PARTNER" && "They see how much everyone on it uses together. "}This platform doesn&apos;t show them what you write, {MAY_READ}{" "}
-            <Link href="/docs/token-use#when-someone-else-owns-the-backend" className="text-link underline underline-offset-4">What they can see<span className="sr-only"> of {name}</span></Link>
-          </p>
-        )}
       </div>
       {canTurnOff && <TurnOff id={id} name={name} team={team} />}
     </li>
   );
+}
+
+/** Who else may read what goes through these keys, said once. Only some of them? Then it names those. */
+function WhoMayRead({ keys }: { keys: OwnKey[] }) {
+  const owners = [...new Set(keys.flatMap(({ owner }) => owner ?? []))];
+  return owners.map((owner) => {
+    const theirs = keys.filter((key) => key.owner === owner);
+    const uses = theirs.length < keys.length ? `${new Intl.ListFormat("en").format(theirs.map(({ name }) => name))} ${theirs.length === 1 ? "uses" : "use"}` : keys.length === 1 ? "this key uses" : "these keys use";
+    return (
+      <p key={owner} className="max-w-prose text-sm break-words">
+        {OWNER_IN_WORDS[owner]} owns the model backend {uses}. {owner === "PARTNER" && "They see how much everyone on it uses together. "}This platform doesn&apos;t show them what you write, {MAY_READ}{" "}
+        <Link href="/docs/token-use#when-someone-else-owns-the-backend" className="text-link underline underline-offset-4">What they can see</Link>
+      </p>
+    );
+  });
 }
 
 const works = ({ stopped }: OwnKey) => stopped === null || stopped === "is paused";
@@ -64,9 +74,10 @@ function Keys({ title, about, of: { team, may, keys, limits, whyNot }, id }: { t
         )}
       </div>
       {whyNot && <p className="text-sm">{whyNot}</p>}
+      <WhoMayRead keys={there} />
       {there.length > 0 ? (
         <ul aria-label={title} className="divide-y divide-border rounded-lg border border-border">
-          {there.map((key) => <KeyRow key={key.id} item={key} team={team?.name ?? null} />)}
+          {there.map((key) => <KeyRow key={key.id} item={key} team={team?.name ?? null} sayOwner={there.some((other) => other.id !== key.id && other.name === key.name && other.owner !== key.owner)} />)}
         </ul>
       ) : (
         <p className="rounded-lg border border-dashed border-border p-4 text-sm text-muted-foreground">No keys yet.</p>
@@ -126,6 +137,7 @@ function PartnerKeys({ keys, backends }: { keys: OwnKey[]; backends: FellowBacke
           ))}
         </ul>
       )}
+      <WhoMayRead keys={there} />
       {there.length > 0 && <ul aria-label="Your keys for a partner's project" className="divide-y divide-border rounded-lg border border-border">{there.map((key) => <KeyRow key={key.id} item={key} team={null} />)}</ul>}
       {gone.length > 0 && (
         <details className="text-sm">

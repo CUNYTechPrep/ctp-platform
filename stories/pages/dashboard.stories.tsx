@@ -227,7 +227,7 @@ export const Advancement: Story = {
     await expect(canvas.getByRole("link", { name: "Write this week's entry" })).toHaveAttribute("href", "/homework/week/3/self-advocacy");
     // This page isn't only theirs, and says so.
     await expect(canvas.queryByText(/^Only you can open this page/)).toBeNull();
-    await expect(canvas.getByText(/^You, your instructors and the CTP staff of your track can see what's here/)).toBeVisible();
+    await expect(canvas.getByText(/^Your instructors and CTP staff can see this page, and your TAs see parts of it/)).toBeVisible();
     await expect(within(canvas.getByRole("list", { name: "Levels" })).getAllByRole("listitem").map((level) => level.getAttribute("aria-current"))).toEqual([null, "step", null, null]);
     await expect(canvas.getByText(/the homework count paused there/)).toBeVisible();
     await expect(canvas.getByText(/reading a failing test/)).toBeVisible();

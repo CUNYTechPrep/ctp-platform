@@ -53,7 +53,7 @@ export function RolesView({ frame, teams }: { frame: DashboardFrameProps; teams:
       who="The people on your team can open this page and pick. CTP staff can see each change in the audit log."
     >
       {teams.map((team) => (
-        <AdvancementCard key={team.id} id={`roles-${team.id}`} title={team.name} who="Everyone on the team now">
+        <AdvancementCard key={team.id} id={`roles-${team.id}`} title={team.name}>
           <p>
             What helps with each role, and what its badge takes:{" "}
             {team.roles.map(({ id, name }, at) => (

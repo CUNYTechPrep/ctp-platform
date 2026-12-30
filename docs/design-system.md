@@ -144,3 +144,6 @@ component to diff against upstream.
 - **Overlays:** dialog, sheet, dropdown and tooltip are shadcn primitives. Sheet and Dialog content need a title, even a visually hidden one.
 - **Work pages have the same sides.** What they read or talk to (the problem, the chat) is on the left and what they make (code, a drawing) is on the right. On a phone the left side comes first. The order in the page is the same, for the keyboard and screen readers.
 - **Toasts:** Sonner, through the `toast` and `Toaster` of `components/ui/sonner.tsx`. An error stays until someone closes it, something works, or the page changes. Call `toast.clearError()` when they try again. The `Toaster` is in the root layout.
+- **Stop text where it's still easy to read.** Text and lists stop at `max-w-3xl` and a paragraph at `max-w-prose`. The dashboard's frame does it for every page on it (`READING` in `components/advancement/card.tsx`). A card
+  with a column for each week says `wide`, and a page that's mostly tables gives its frame `wide`
+- **Say who sees a page once.** One quiet line under the title (`WhoSeesIt quiet`), and a card has its own only where the answer differs. Keep the full words where someone decides something, like turning on a badge or making a key

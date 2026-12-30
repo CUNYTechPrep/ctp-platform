@@ -22,7 +22,7 @@ const NOTES = "Your team, and the TAs, instructors and staff of your track";
 function OwnStandup({ team: { id, week, standup }, of }: { team: OwnPlan; of: string }) {
   if (week === null) return null;
   return (
-    <AdvancementCard id={`standup-${id}`} title={`Standup, Week ${week}${of}`} who={NOTES}>
+    <AdvancementCard id={`standup-${id}`} title={`Standup, Week ${week}${of}`}>
       {standup?.opens && <OpensNext key={standup.opens.week} opens={standup.opens} shown={week} stay={`/me/team/plan?by=weeks&week=${week}`} />}
       {standup ? <TeamNotes key={week} team={standup} week={week} /> : <p className="text-muted-foreground">You can write it down from an hour before class.</p>}
       <p className="text-sm text-muted-foreground">
@@ -35,7 +35,7 @@ function OwnStandup({ team: { id, week, standup }, of }: { team: OwnPlan; of: st
 function StandupsToRead({ team: { id, week, people, stoodUp } }: { team: PlanToRead }) {
   if (week === null) return null;
   return (
-    <AdvancementCard id={`standup-${id}`} title={`Standup, Week ${week}`} who="The team, and the TAs, instructors and staff of its track">
+    <AdvancementCard id={`standup-${id}`} title={`Standup, Week ${week}`}>
       {!stoodUp ? <p className="text-muted-foreground">That class is still ahead.</p> : (
         <ul className="divide-y divide-border">
           {people.map(({ name, standup }, index) => (
