@@ -4,11 +4,15 @@
 of three sets of docs, next to the [help pages and the development help](help-pages.md).
 Why it's one Markdown file: [the record](adr/2026-12-29-syllabus-is-one-markdown-file.md).
 
-**This repo is public.** `examples/class-docs/web-dev.md` is made up. Real topics, speakers and texts never go in this repo.
+**This repo is public, and the syllabus in it is the real one.** Anyone can read `content/class-docs/web-dev.md` on GitHub, also a week that's still a draft on the platform. So these never go in it:
+
+- Names of speakers, partners, TAs or fellows. A speaker whose date is confirmed is `- Speaker: Speaker`
+- Rooms, and links to recordings
+- Homework problems, hints and solutions
 
 ## The file
 
-One Markdown file for each track. It has no components and no code, so it's fine to read as it is.
+One Markdown file for a track. It has no components and no code, so it's fine to read as it is. The names below are made up.
 
 ```md
 ## Week 3: Planning a lemonade stand
@@ -30,8 +34,12 @@ Everything after these lines is the text of the week.
   block or a comment without an end hides the rest of the file. A code block with the heading of a week in it was most likely left open, so it's hidden too, up to the next heading
 - **A draft** is any line with the word "draft" in the first list under the heading. `- Draft` is the way to write it, and instructors get a message about the others
 
-`lib/class-docs/syllabus-file.ts` reads it, and `lib/class-docs/files.ts` is the only place that knows where it comes from. The made-up
-file shows on your own computer, on previews, and on staging while you're one of its made-up people. **Production shows no text yet:** where the real file lives isn't decided.
+`lib/class-docs/syllabus-file.ts` reads it, and `lib/class-docs/files.ts` is the only place that knows where it comes from. Everywhere the platform runs, it's the same file.
+
+## A track without a file
+
+- **A link instead:** a track can have one `https://` link to a document somewhere else, in `files.ts`. Then `/class-docs` only links to it, and the other pages aren't there for that track
+- **Neither, like data science now:** someone who only reads that track gets no link to the class docs. With the address of the page they read that there's no syllabus for their track yet
 
 ## The pages
 
@@ -51,6 +59,7 @@ The rules are in `lib/class-docs/access.ts`. Every page asks there.
 | TA | Every section of their track | no | yes |
 | Instructor | Every section of their track, also in a semester of theirs that's coming | yes | yes |
 | Staff of the track (`web_dev.fellows`, `data_science.fellows`) | What isn't a draft. No homework titles, because homework isn't theirs to open | no | no |
+| Someone whose only track has no syllabus yet | A line that says so | no | no |
 | Fellow without a section, or who was dropped | A line that says why it's empty | no | no |
 | Staff without a track | The same line | no | no |
 | Mentor, alumni, recruiter, partner, guest | Not found | no | no |

@@ -89,6 +89,30 @@ export const SigningOutWithAChat: Story = {
   },
 };
 
+/** The same for a note about a team that isn't saved. */
+export const SigningOutWithATeamNote: Story = {
+  tags: ["!design-system"],
+  beforeEach: () => {
+    localStorage.setItem("ctp-team-note:maya:owls:3", "{}");
+    return () => localStorage.removeItem("ctp-team-note:maya:owls:3");
+  },
+  play: async ({ canvasElement }) => {
+    const screen = within(document.body);
+    const ask = spyOn(window, "confirm").mockReturnValue(false);
+    try {
+      await userEvent.click(within(canvasElement).getByRole("button", { name: /^Account menu/ }));
+      await userEvent.click(await screen.findByRole("menuitem", { name: "Sign out" }));
+      await expect(ask).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(/^You have a note about a team that isn't saved/));
+      await expect(authClient.signOut).not.toHaveBeenCalled();
+      await expect(localStorage.getItem("ctp-team-note:maya:owls:3")).toBe("{}");
+    } finally {
+      ask.mockRestore();
+    }
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+  },
+};
+
 let unsaved = false;
 function Unsaved() {
   useAskBeforeLeaving(() => unsaved);
