@@ -58,18 +58,55 @@ Open it.
   });
 
   it("says which line it can't read, and keeps the rest", () => {
-    const { weeks, problems } = readSyllabus(["## Week 1: A", "- Speaker:", "- Link: slides.example", "- Link: [x](javascript:alert(1))", "- Link: [x](//example.com)", "- Date (Friday): soon", "- Speker: Sam", "", "Text", "## Week 1: Again", "## Week 40: Late", "## Wek 2: B", "## Ladder"].join("\n"));
+    const { weeks, problems } = readSyllabus(["## Week 1: A", "- Speaker:", "- Link: slides.example", "- Link: [x](javascript:alert(1))", "- Link: [x](//example.com)", "- Link: [x](/\\example.com)", "- Link: [x](https://example.com\\a)", "- Date (Friday): soon", "- Speker: Sam", "", "Text", "## Week 1: Again", "## Week 40: Late", "## Wek 2: B", "## Ladder"].join("\n"));
     expect(weeks).toHaveLength(1);
     expect(weeks[0]).toMatchObject({ title: "A", speakers: [], links: [], dates: [], body: "- Speker: Sam\n\nText" });
-    expect(problems.map(({ line }) => line)).toEqual([2, 3, 4, 5, 6, 7, 10, 11, 12, 13]);
-    expect(problems[5]!.message).toContain("\"Speker:\" isn't a line we know");
+    expect(problems.map(({ line }) => line)).toEqual([2, 3, 4, 5, 6, 7, 8, 9, 12, 13, 14, 15]);
+    expect(problems[7]!.message).toContain("\"Speker:\" isn't a line we know");
   });
 
   it("leaves code and comments alone", () => {
-    const { weeks, problems } = readSyllabus("## Week 1: A\r\n\r\nText\r\n\r\n```md\r\n## Week 2: not a week\r\n```\r\n<!--\n## Week 3: later\n-->\n## Nothing");
+    const { weeks, problems } = readSyllabus("## Week 1: A\r\n\r\nText\r\n\r\n```sh\r\n## not a heading\r\n- Draft\r\n```\r\n<!--\n## Week 3: later\n-->\nMore");
     expect(weeks).toHaveLength(1);
-    expect(weeks[0]!.body).toBe("Text\n\n```md\n## Week 2: not a week\n```\n\n\n\n## Nothing".trim());
-    expect(problems.map(({ line }) => line)).toEqual([11]);
+    expect(weeks[0]).toMatchObject({ draft: false, body: "Text\n\n```sh\n## not a heading\n- Draft\n```\n\n\n\nMore" });
+    expect(problems).toEqual([]);
+  });
+
+  it("ends the week at a heading it can't read, and shows nobody what's under it", () => {
+    for (const heading of ["## Week 6 \u2013 Birds", "##Week 6: Birds", "## Week6: Birds", " ## Week 6: Birds", "# Week 6: Birds", "### Week 6: Birds", "#Week 6: Birds", "## Wek 6: Birds", "## Birds", "##", "Week 6: Birds\n---", "Week 6: Birds\n==="]) {
+      const { weeks, problems } = readSyllabus(`## Week 5: Boats\n\nWe fold a boat.\n\n${heading}\n\n- Draft\n\nNot ready.\n\n## Week 7: Kites\n\nWe fly one.`);
+      expect(weeks.map(({ week, body, draft }) => [week, body, draft]), heading).toEqual([[5, "We fold a boat.", false], [7, "We fly one.", false]]);
+      expect(problems, heading).toEqual([{ line: 5, message: expect.stringContaining("nobody sees it or what's under it") }]);
+    }
+    // The first one too, and not what's above the weeks for whoever edits the file.
+    expect(readSyllabus("# Web dev\n\n## How to\n\nHi\n\n## Week 1 \u2014 A\n\nText")).toMatchObject({ weeks: [], problems: [{ line: 7 }] });
+    expect(readSyllabus("## Week 5: Boats\n\n### Bring\n\nPaper\n\n---\n\n### Week 6 is next\n\nMore")).toMatchObject({ weeks: [{ body: "### Bring\n\nPaper\n\n---\n\n### Week 6 is next\n\nMore" }], problems: [] });
+  });
+
+  it("takes any line in the first list with the word draft for a draft, and says so", () => {
+    for (const list of ["- Status: draft", "- *Draft for now*", "- Note: a draft", "- Speker: Sam\n- Draft: not ready", "- Speker: Sam\n\n- status is DRAFT", "+ [ ] draft it", "- Speaker: Sam\n  (still a draft)", "\u2013 Draft it"]) {
+      const { weeks, problems } = readSyllabus(`## Week 1: A\n\n${list}\n\nText`);
+      expect(weeks[0]?.draft, list).toBe(true);
+      expect(problems.at(-1)?.message, list).toContain('Write that as "- Draft"');
+    }
+    for (const list of ["- *Draft*", "- _Draft_", "*Draft*", "[draft]", "- Speker: Sam\n- **Draft**"]) expect(readSyllabus(`## Week 1: A\n\n${list}\n\nText`).weeks[0]?.draft, list).toBe(true);
+    expect(readSyllabus("## Week 1: A\n\nText\n\n- Draft\n")).toMatchObject({ weeks: [{ draft: true, body: "Text" }], problems: [{ line: 5 }] });
+    expect(readSyllabus("## Homework guide\n\n- Status: draft\n\nText").pages[0]).toMatchObject({ draft: true });
+    for (const text of ["Text\n\n- Write a draft", "- Drafting a plan", "1. Draft a plan"]) expect(readSyllabus(`## Week 1: A\n\n${text}`), text).toMatchObject({ weeks: [{ draft: false, body: text }], problems: [] });
+  });
+
+  it("hides what comes after a code block that was left open", () => {
+    const left = readSyllabus("## Week 1: A\n\nText\n\n```\ncode\n\n## Week 2: B\n\n- Draft\n\nNot ready.");
+    expect(left).toMatchObject({ weeks: [{ week: 1, body: "Text" }], problems: [{ line: 5, message: expect.stringContaining("has no end") }] });
+    // The start of the next block ends this one. Then it isn't sure what belongs to which week, up to the next heading.
+    const next = readSyllabus("## Week 1: A\n\nText\n\n```\ncode\n\n## Week 2: B\n\n- Draft\n\nNot ready.\n\n```\nmore code\n~~~\n## Week 3: C\n~~~\nMore\n## Week 4: D\n\nLast");
+    expect(next.weeks.map(({ week, body }) => [week, body])).toEqual([[1, "Text"], [4, "Last"]]);
+    expect(next.problems).toEqual([{ line: 5, message: expect.stringContaining("the heading of a week") }]);
+    // Only the same marks end it, with nothing after them.
+    const inside = "````\n```\ncode\n```js\n````";
+    expect(readSyllabus(`## Week 1: A\n\n${inside}\n\n## Week 2: B`)).toMatchObject({ weeks: [{ body: inside }, { week: 2 }], problems: [] });
+    expect(readSyllabus("## Week 1: A\n\nText\n\n```\ncode\n```js\n\n## Week 2: B")).toMatchObject({ weeks: [{ body: "Text" }], problems: [{ line: 5 }] });
+    expect(readSyllabus("## Week 1: A\n\nText\n<!-- later\n## Week 2: B")).toMatchObject({ weeks: [{ body: "Text" }], problems: [{ line: 4, message: expect.stringContaining("no end") }] });
   });
 
   it("gives a section its own speaker, or everyone's", () => {

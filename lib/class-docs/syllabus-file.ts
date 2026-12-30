@@ -8,7 +8,8 @@
 //
 //   Anything after that is the text of the week.
 //
-// A line it can't read never takes the rest down. It's in `problems`, with its number, for the instructors.
+// A line it can't read never takes the rest down. It's in `problems`, with its number, for the instructors. Where it isn't sure what a line
+// means, less shows and not more: a week that isn't ready would be out otherwise.
 
 import { CLASS_PAGES, LAST_WEEK, type ClassPage } from "./parts";
 
@@ -19,74 +20,142 @@ export type SyllabusProblem = { line: number; message: string };
 export type SyllabusFile = { weeks: FileWeek[]; pages: { slug: ClassPage["slug"]; body: string; draft: boolean }[]; problems: SyllabusProblem[] };
 
 const HEADING = /^##\s+(.+?)\s*#*$/;
+/** Every way to write a heading that isn't inside a week, also with a mistake in it: without the space, or with one before it. */
+const BIG_HEADING = /^\s*(?:##(?!#)|#(?=\s))\s*(.*?)\s*#*$/;
+/** The start of a week, however it's written. */
+const LIKE_A_WEEK = /^\s*#+\s*[*_]*week\s*\d+[*_]*\s*(?:[:.\-\u2013\u2014]|$)/i;
+const UNDERLINE = /^\s*(?:=+|-{2,})\s*$/;
 const WEEK = /^week\s+(\d+)\s*(?:[:.-]\s*(.*))?$/i;
 const TAG = /^\s*(?:[-*]\s+)?(speaker|note|date|link)\s*(?:\(([^)]+)\))?\s*:\s*(.*)$/i;
 /** With or without a reason, so an unfinished week never shows because of how it's written. */
 const DRAFT = /^\s*(?:[-*]\s+)?draft\s*(?:[:(.,-]|$)/i;
+const SAYS_DRAFT = /(?<![\p{L}\p{N}])draft(?![\p{L}\p{N}])/iu;
+const onlySaysDraft = (line: string) => line.replace(/[^\p{L}\p{N}]/gu, "").toLowerCase() === "draft";
+/** A line of a list, or more of the one before it. */
+const IN_A_LIST = /^(?:\s*[-*+\u2022\u2013\u2014]\s|\s+\S)/;
 /** Looks like a tag, and isn't one we know. In a list right under a heading that's most likely a typo. */
 const ALMOST = /^\s*[-*]\s+([A-Za-z]+)\s*(?:\([^)]+\))?\s*:\s/;
-const LINK = /^\[([^\]]+)\]\((https:\/\/[^\s)]+|\/(?!\/)[^\s)]*)\)$/;
-const FENCE = /^\s*(```|~~~)/;
+const LINK = /^\[([^\]]+)\]\((https:\/\/[^\s)\\]+|\/(?!\/)[^\s)\\]*)\)$/;
+/** The start of a code block. It ends at the same marks, as many or more, with nothing after them. */
+const FENCE = /^\s*(`{3,}(?=[^`]*$)|~{3,})/;
+const endsFence = (line: string, fence: string) => line.trim().length >= fence.length && line.trim() === fence[0]!.repeat(line.trim().length);
 
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
 export function readSyllabus(source: string): SyllabusFile {
   const file: SyllabusFile = { weeks: [], pages: [], problems: [] };
-  // A comment is for whoever edits the file. Its lines stay, so the numbers are still right.
-  const lines = source.replace(/<!--[\s\S]*?(?:-->|$)/g, (comment) => comment.replace(/[^\n]/g, "")).split(/\r?\n/);
   const say = (at: number, message: string) => file.problems.push({ line: at + 1, message });
-  let open: { is: FileWeek | SyllabusFile["pages"][number]; body: string[]; /** Still in the list right under the heading. */ tags: boolean } | null = null;
-  let fence: string | null = null;
+  // A comment is for whoever edits the file. Its lines stay, so the numbers are still right.
+  const lines = source
+    .replace(/<!--[\s\S]*?(?:-->|$)/g, (comment, at: number) => {
+      if (!comment.endsWith("-->")) say(source.slice(0, at).split("\n").length - 1, "This comment has no end, so nobody sees what comes after it. End it with -->.");
+      return comment.replace(/[^\n]/g, "");
+    })
+    .split(/\r?\n/);
+  type Open = { is: FileWeek | SyllabusFile["pages"][number]; body: string[]; /** Still at the lines right under the heading. */ tags: boolean; /** Still in the first list, also when a line in it isn't one we know. */ list: boolean };
+  let open: Open | null = null;
+  /** Something was opened before. What's above the first heading is for whoever edits the file. */
+  let began = false;
+  let code: { fence: string; at: number; lines: string[]; hasWeek: boolean } | null = null;
   const close = () => {
     if (open) open.is.body = open.body.join("\n").trim();
+    open = null;
+  };
+  const isPage = (heading: string) => CLASS_PAGES.find(({ title }) => same(title, heading));
+  const endOfFile = () => {
+    // Every week after it would be in the block otherwise.
+    if (code) say(code.at, "This code block has no end, so nobody sees it or anything after it. Close it with the same marks on a line of their own.");
+    close();
   };
 
   lines.forEach((line, at) => {
-    const mark = FENCE.exec(line)?.[1];
-    if (mark && (fence === null || fence === mark)) fence = fence === null ? mark : null;
-    const heading = fence === null && !mark ? HEADING.exec(line)?.[1] : undefined;
-    if (heading !== undefined) {
-      const week = WEEK.exec(heading);
-      const page = CLASS_PAGES.find(({ title }) => same(title, heading));
-      if (week) {
-        const number = Number(week[1]);
+    if (code) {
+      code.lines.push(line);
+      if (LIKE_A_WEEK.test(line) || isPage(HEADING.exec(line)?.[1] ?? "")) code.hasWeek = true;
+      if (!endsFence(line, code.fence)) return;
+      if (open && code.hasWeek) {
+        // Most likely it was left open, and this is where another one starts.
+        say(code.at, "This code block has the heading of a week or a page in it, so nobody sees it, or what comes after it up to the next heading. Close it with the same marks on a line of their own.");
         close();
-        const is: FileWeek = { week: number, title: week[2]?.trim() ?? "", body: "", speakers: [], notes: [], dates: [], links: [], draft: false };
-        open = { is, body: [], tags: true };
-        if (number < 1 || number > LAST_WEEK) say(at, `Weeks go from 1 to ${LAST_WEEK}, so nobody sees this one.`);
-        else if (file.weeks.some((one) => one.week === number)) say(at, `Week ${number} is in the file twice. Only the first one shows.`);
-        else file.weeks.push(is);
-        return;
       }
-      if (page) {
-        close();
-        const is = { slug: page.slug, body: "", draft: false };
-        open = { is, body: [], tags: true };
-        if (file.pages.some(({ slug }) => slug === page.slug)) say(at, `"${page.title}" is in the file twice. Only the first one shows.`);
-        else file.pages.push(is);
-        return;
-      }
-      if (open) say(at, `"${heading}" isn't a week or one of the pages. For a heading inside a week, use three: ###.`);
+      open?.body.push(...code.lines);
+      code = null;
+      return;
     }
-    // What's above the first heading is for whoever edits the file.
+    const fence = FENCE.exec(line)?.[1];
+    if (fence) {
+      code = { fence, at, lines: [line], hasWeek: false };
+      if (open) open.tags = open.list = false;
+      return;
+    }
+
+    const heading = HEADING.exec(line)?.[1];
+    const week = heading === undefined ? null : WEEK.exec(heading);
+    const page = heading === undefined ? undefined : isPage(heading);
+    if (week) {
+      const number = Number(week[1]);
+      close();
+      const is: FileWeek = { week: number, title: week[2]?.trim() ?? "", body: "", speakers: [], notes: [], dates: [], links: [], draft: false };
+      open = { is, body: [], tags: true, list: true };
+      began = true;
+      if (number < 1 || number > LAST_WEEK) say(at, `Weeks go from 1 to ${LAST_WEEK}, so nobody sees this one.`);
+      else if (file.weeks.some((one) => one.week === number)) say(at, `Week ${number} is in the file twice. Only the first one shows.`);
+      else file.weeks.push(is);
+      return;
+    }
+    if (page) {
+      close();
+      const is = { slug: page.slug, body: "", draft: false };
+      open = { is, body: [], tags: true, list: true };
+      began = true;
+      if (file.pages.some(({ slug }) => slug === page.slug)) say(at, `"${page.title}" is in the file twice. Only the first one shows.`);
+      else file.pages.push(is);
+      return;
+    }
+    // "Week 6: Birds" with a line of dashes under it is a heading in Markdown too.
+    const above = open?.body.at(-1) ?? "";
+    const underlined = UNDERLINE.test(line) && LIKE_A_WEEK.test(`#${above}`);
+    const other = underlined ? above.trim() : LIKE_A_WEEK.test(line) ? line.replace(/^[\s#]+/, "").trim() : BIG_HEADING.exec(line)?.[1];
+    if (other !== undefined) {
+      // It isn't sure which week this is, so it's in none.
+      if (LIKE_A_WEEK.test(`#${other}`)) say(underlined ? at - 1 : at, `"${other}" can't be read as a week, so nobody sees it or what's under it. Write it like this: ## Week 6: Its title.`);
+      else if (began) say(at, `"${other}" isn't a week or one of the pages, so nobody sees it or what's under it. For a heading inside a week, use three: ###.`);
+      if (underlined) open?.body.pop();
+      close();
+      return;
+    }
     if (!open) return;
-    if (open.tags) {
-      if (line.trim() === "") return;
+
+    const it = "week" in open.is ? "week" : "page";
+    if (open.list && line.trim() !== "") {
       // Bold around the name is fine too.
       const plain = line.replace(/\*\*/g, "");
-      if (DRAFT.test(plain)) {
+      if ((open.tags && DRAFT.test(plain)) || onlySaysDraft(line)) {
         open.is.draft = true;
         return;
       }
-      const tag = TAG.exec(plain);
-      if (tag) return readTag(open.is, tag, at);
-      const almost = ALMOST.exec(plain)?.[1];
-      if (almost) say(at, `"${almost}:" isn't a line we know, so it's part of the text. These are: Speaker, Note, Date, Link and Draft.`);
-      open.tags = false;
+      if (!IN_A_LIST.test(line) && !(open.tags && TAG.test(plain))) open.list = false;
+      else if (SAYS_DRAFT.test(line)) {
+        open.is.draft = true;
+        say(at, `This line says "draft", so only instructors see this ${it}. Write that as "- Draft". If the ${it} is ready, use another word here, or put the line below the text.`);
+      }
+      if (open.tags) {
+        const tag = TAG.exec(plain);
+        if (tag) return readTag(open.is, tag, at);
+        const almost = ALMOST.exec(plain)?.[1];
+        if (almost && !SAYS_DRAFT.test(line)) say(at, `"${almost}:" isn't a line we know, so it's part of the text. These are: Speaker, Note, Date, Link and Draft.`);
+        open.tags = false;
+      }
+    } else if (!open.list && onlySaysDraft(line)) {
+      open.is.draft = true;
+      say(at, `This line says "Draft", so only instructors see this ${it}. Put it right under the heading.`);
+      return;
     }
+    if (open.tags) return;
     open.body.push(line);
   });
-  close();
+  endOfFile();
+  file.problems.sort((a, b) => a.line - b.line);
   file.weeks.sort((a, b) => a.week - b.week);
   return file;
 
@@ -101,7 +170,7 @@ export function readSyllabus(source: string): SyllabusFile {
     else {
       const link = LINK.exec(text);
       if (link) is.links.push({ text: link[1]!, href: link[2]! });
-      else say(at, "A link looks like this: [Slides](https://example.com/slides). It starts with https:// or, for a page here, with /.");
+      else say(at, "A link looks like this: [Slides](https://example.com/slides). It starts with https:// or, for a page here, with /, and has no \\ in it.");
     }
   }
 }

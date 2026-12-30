@@ -26,6 +26,9 @@ Everything after these lines is the text of the week.
 - **Above the first of those** is for whoever edits the file. The platform doesn't show it
 - **Leave out** class dates, homework and sprints. The platform has them
 - **A mistake** never takes the page down. Instructors see the line's number and what's wrong
+- **When it isn't sure, less shows.** Another week could come out with this one otherwise. So a heading it can't read ends the week before it, and nobody sees what's under it. A code
+  block or a comment without an end hides the rest of the file. A code block with the heading of a week in it was most likely left open, so it's hidden too, up to the next heading
+- **A draft** is any line with the word "draft" in the first list under the heading. `- Draft` is the way to write it, and instructors get a message about the others
 
 `lib/class-docs/syllabus-file.ts` reads it, and `lib/class-docs/files.ts` is the only place that knows where it comes from. The made-up
 file shows on your own computer, on previews and on staging. **Production shows no text yet:** where the real file lives isn't decided.
