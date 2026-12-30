@@ -17,6 +17,8 @@ import { CREDIT, PREP, WORK, type Off, type PersonsPicks, type PicksPage, type P
 import { NO_PROJECT_HAS, UNASSIGNED, USUAL_SIZE, type TeamInput } from "@/lib/teams/teams";
 import { cn } from "@/lib/utils";
 
+import { DraftTeams } from "./draft-teams";
+
 const WHY: Record<Off, string> = { withdrawn: "withdrawn", hidden: "hidden", away: "not in this section now", gone: "their account is gone" };
 const LINK = "font-medium text-link underline underline-offset-4";
 
@@ -30,13 +32,17 @@ function PickName({ pick }: { pick: PickToRead }) {
   );
 }
 
-const FILTERS = { all: "Everyone", none: "No team yet", credit: "Needs class credit", nothing: "No pitch or vote" } as const;
+/** The last one is everything from here down. */
+const LOWER = 3;
+const COLUMNS = ["First", "Second", "Third", "Lower"] as const;
+
+const FILTERS = { all: "Everyone", none: "No team yet", credit: "Needs class credit", nothing: "Nothing ranked" } as const;
 type Filter = keyof typeof FILTERS;
 const FITS: Record<Filter, (person: PersonsPicks) => boolean> = {
   all: () => true,
   none: ({ teams }) => teams.length === 0,
-  credit: ({ vote }) => vote?.credit === "YES",
-  nothing: ({ pitched, vote }) => !pitched && !vote,
+  credit: ({ theirs, vote }) => theirs || vote?.credit === "YES",
+  nothing: ({ theirs, vote }) => !theirs && !vote,
 };
 
 const cardId = (userId: string) => `person-${userId}`;
@@ -57,7 +63,7 @@ function Names({ people, onGo }: { people: PersonsPicks[]; onGo: (event: MouseEv
   ));
 }
 
-/** What everyone in a section picked, and a way to put them on a team. */
+/** What everyone in a section ranked, and a way to put them on a team. */
 export function PicksView({ page }: { page: PicksPage }) {
   const { section, item, votesUntil, votesOpen, people, totals, teams, unassigned, place, teamsHref, listHref } = page;
   /** Who's in the list. Someone they put on a team stays until they pick a filter again, with the answer and Undo. */
@@ -84,10 +90,10 @@ export function PicksView({ page }: { page: PicksPage }) {
     const next = [...order.current.slice(at + 1), ...order.current.slice(0, at)].find(({ userId, teams: on }) => on.length === 0 && !added.current.has(userId));
     if (next) document.getElementById(teamSelect(next.userId))?.focus();
   }
-  // Whoever wants it most. A second choice is with the others, because they want a project first.
+  // Whoever wants it most. Anyone who has it further down is with the others, because they want a project first.
   const wantsPrep = ({ picks }: PersonsPicks) => picks[0]?.key === PREP.key;
   const groups = [
-    { id: "people", title: "A project first, or no pick yet", people: shown.filter((person) => !wantsPrep(person)) },
+    { id: "people", title: "A project first, or nothing ranked yet", people: shown.filter((person) => !wantsPrep(person)) },
     { id: "prep", title: PREP.title, people: shown.filter(wantsPrep) },
   ];
   if (!people.some(wantsPrep)) groups[0]!.title = `Everyone in ${section.name}`;
@@ -100,7 +106,7 @@ export function PicksView({ page }: { page: PicksPage }) {
   const placed = people.filter(({ teams: on }) => on.length > 0).length;
   return (
     <div>
-      <PageHeader back={{ href: listHref ?? teamsHref, text: listHref ? "Project pitches" : "Teams" }} title="What everyone picked" description={`${section.name}. ${!item ? "There's no homework to pitch and vote yet." : votesUntil ? `Votes ${votesOpen ? "close" : "closed"} ${formatClassTime(new Date(votesUntil))}.` : "Votes are open."}`} />
+      <PageHeader back={{ href: listHref ?? teamsHref, text: listHref ? "Project pitches" : "Teams" }} title="What everyone picked" description={`${section.name}. ${!item ? "There's no homework to pitch and rank yet." : votesUntil ? `Rankings ${votesOpen ? "close" : "closed"} ${formatClassTime(new Date(votesUntil))}.` : "Rankings are open."}`} />
       <div className="grid gap-10">
         <WhoSeesIt>Only the instructors and the staff of this track can open this page. Fellows, TAs and EPL partners can&apos;t.</WhoSeesIt>
         <section aria-labelledby="totals" className="grid gap-3">
@@ -111,8 +117,9 @@ export function PicksView({ page }: { page: PicksPage }) {
             <TableHeader>
               <TableRow>
                 <TableHead scope="col">Choice</TableHead>
-                <TableHead scope="col" className="text-right">First</TableHead>
-                <TableHead scope="col" className="text-right">Second</TableHead>
+                {COLUMNS.map((name) => (
+                  <TableHead key={name} scope="col" className="text-right">{name}</TableHead>
+                ))}
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -120,8 +127,8 @@ export function PicksView({ page }: { page: PicksPage }) {
                 <TableRow key={pick.key}>
                   <TableCell>
                     <PickName pick={pick} />
-                    {(["First", "Second"] as const).map((rank, index) => {
-                      const who = people.filter(({ picks }) => picks[index]?.key === pick.key);
+                    {COLUMNS.map((rank, index) => {
+                      const who = people.filter(({ picks }) => picks.some((one, place) => one?.key === pick.key && (index < LOWER ? place === index : place >= LOWER)));
                       return (
                         who.length > 0 && (
                           <p key={rank} className="text-sm">
@@ -131,18 +138,20 @@ export function PicksView({ page }: { page: PicksPage }) {
                       );
                     })}
                   </TableCell>
-                  <TableCell className="text-right tabular-nums">{pick.first}</TableCell>
-                  <TableCell className="text-right tabular-nums">{pick.second}</TableCell>
+                  {COLUMNS.map((name, index) => (
+                    <TableCell key={name} className="text-right tabular-nums">{index < LOWER ? (pick.places[index] ?? 0) : pick.places.slice(LOWER).reduce((sum, count) => sum + count, 0)}</TableCell>
+                  ))}
                 </TableRow>
               ))}
             </TableBody>
           </Table>
         </section>
+        <DraftTeams page={page} />
         <section aria-labelledby="teams" className="grid gap-3">
           <h2 id="teams" className="font-heading text-xl font-semibold">
-            Putting teams together
+            One person at a time
           </h2>
-          <p>Whoever needs class credit comes first. Nothing here puts anyone on a team by itself, and a fellow sees a team as soon as you add them.</p>
+          <p>Whoever needs class credit comes first. A fellow sees a team as soon as you add them.</p>
           <p>
             <Link href={teamsHref} className={LINK}>
               Add a team, or take someone off one
@@ -157,14 +166,14 @@ export function PicksView({ page }: { page: PicksPage }) {
           )}
           {none.length > 0 && (
             <p className="text-sm">
-              {none.length === 1 ? "One fellow has" : `${none.length} fellows have`} no pitch and no vote yet: <Names people={none} onGo={goTo} />.
+              {none.length === 1 ? "One fellow" : `${none.length} fellows`} ranked nothing yet: <Names people={none} onGo={goTo} />.
             </p>
           )}
           {flagged.length > 0 && (
             <p className="flex items-start gap-2 rounded-lg border border-border bg-muted px-4 py-3 text-sm">
               <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
               <span>
-                Talk to <Names people={flagged} onGo={goTo} />. They need class credit, which needs a project, and they picked interview prep.
+                Talk to <Names people={flagged} onGo={goTo} />. They need class credit, which needs a project, and interview prep is their first choice. A draft never puts them on it.
               </span>
             </p>
           )}
@@ -209,35 +218,43 @@ export function PicksView({ page }: { page: PicksPage }) {
   );
 }
 
-function PersonCard({ person: { userId, name, picks, pitched, vote, creditNeedsProject, teams: on }, teams, onChanged }: { person: PersonsPicks; teams: PicksPage["teams"]; onChanged: (member: boolean) => void }) {
-  const [first, second] = picks;
+function PersonCard({ person: { userId, name, picks, pitched, pitchCredit, theirs, vote, creditNeedsProject, teams: on }, teams, onChanged }: { person: PersonsPicks; teams: PicksPage["teams"]; onChanged: (member: boolean) => void }) {
   return (
     <li id={cardId(userId)} tabIndex={-1} aria-label={name} className="grid min-w-0 scroll-mt-20 gap-4 rounded-lg border border-border bg-card p-4 md:grid-cols-[3fr_2fr]">
       <div className="grid min-w-0 content-start gap-3">
         <h3 className="break-words font-medium">{name}</h3>
-        {!pitched && !vote ? (
-          <p className="text-sm">No pitch and no vote yet.</p>
+        {!theirs && !vote ? (
+          <p className="text-sm">{pitched ? "They pitched, and ranked nothing yet." : "Nothing ranked yet."}{pitchCredit && ` For class credit, they said on their pitch: ${CREDIT[pitchCredit]}.`}</p>
         ) : (
           <dl className="grid gap-2 text-sm [&_dd]:break-words [&_dt]:font-medium">
             <div>
               <dt>Needs class credit</dt>
               <dd>
-                {vote ? CREDIT[vote.credit] : "Didn't say"}
+                {theirs ? "Yes, with their own pitch" : vote && CREDIT[vote.credit]}
                 {creditNeedsProject && (
                   <span className="mt-1 flex items-start gap-1.5 font-medium">
-                    <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" /> Credit needs a project, and they picked interview prep
+                    <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" /> Credit needs a project, and they want interview prep most
                   </span>
                 )}
               </dd>
             </div>
-            <div>
-              <dt>First choice{pitched && ", their own pitch"}</dt>
-              <dd>{first ? <PickName pick={first} /> : "It's gone"}</dd>
-            </div>
-            <div>
-              <dt>{pitched ? "Backup" : "Second choice"}</dt>
-              <dd>{second ? <PickName pick={second} /> : "None"}</dd>
-            </div>
+            {theirs ? (
+              <div>
+                <dt>Their project</dt>
+                <dd>{picks[0] ? <PickName pick={picks[0]} /> : "It's gone"}</dd>
+              </div>
+            ) : (
+              <div>
+                <dt>Their ranking</dt>
+                <dd>
+                  <ol className="list-decimal pl-5">
+                    {picks.map((pick, place) => (
+                      <li key={pick?.key ?? place}>{pick ? <PickName pick={pick} /> : "It's gone"}</li>
+                    ))}
+                  </ol>
+                </dd>
+              </div>
+            )}
             {vote?.reason && (
               <div>
                 <dt>Why</dt>
@@ -296,12 +313,12 @@ function AddUnassigned({ sectionId, place }: { sectionId: string; place: PicksPa
   );
 }
 
-/** Null when it's saved. */
-async function setMember(teamId: string, userId: string, member: boolean): Promise<string | null> {
+/** `wrong` is null when it's saved. Without an answer, or signed out, a newer page would only take away the draft on this one. */
+async function setMember(teamId: string, userId: string, member: boolean): Promise<{ wrong: string | null; newer: boolean }> {
   const response = await fetch("/api/admin/teams/members", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ teamId, userId, member }) }).catch(() => null);
-  if (response?.ok) return null;
+  if (response?.ok) return { wrong: null, newer: true };
   const body = (await response?.json().catch(() => null)) as { message?: string } | null | undefined;
-  return response ? (body?.message ?? "That wasn't saved. Try again in a moment.") : "The platform can't be reached right now. Reload the page before you go on.";
+  return { wrong: response ? (body?.message ?? "That wasn't saved. Try again in a moment.") : "The platform can't be reached right now. Try again in a moment.", newer: response?.status === 404 || response?.status === 409 };
 }
 
 function PutOnTeam({ userId, name, on, teams, onChanged }: { userId: string; name: string; on: string[]; teams: PicksPage["teams"]; /** They're on one now, or were taken off again. */ onChanged: (member: boolean) => void }) {
@@ -326,7 +343,7 @@ function PutOnTeam({ userId, name, on, teams, onChanged }: { userId: string; nam
     const team = open.find((one) => one.id === picked);
     if (!team) return setSaid((before) => ({ ok: false, text: "Pick a team first.", undo: before?.undo }));
     setBusy(true);
-    const wrong = await setMember(team.id, userId, true);
+    const { wrong, newer } = await setMember(team.id, userId, true);
     setBusy(false);
     // What went wrong takes nothing back, so Undo stays for the one before.
     setSaid((before) => (wrong ? { ok: false, text: wrong, undo: before?.undo } : { ok: true, text: `${name} is on ${team.name}, and can see it now.`, undo: { id: team.id, name: team.name } }));
@@ -334,16 +351,16 @@ function PutOnTeam({ userId, name, on, teams, onChanged }: { userId: string; nam
       setPicked("");
       onChanged(true);
     }
-    router.refresh();
+    if (newer) router.refresh();
   }
   async function undo(team: { id: string; name: string }) {
     setBusy(true);
-    const wrong = await setMember(team.id, userId, false);
+    const { wrong, newer } = await setMember(team.id, userId, false);
     setBusy(false);
     setSaid(wrong ? { ok: false, text: wrong, undo: team } : { ok: true, text: `${name} isn't on ${team.name} anymore.` });
     setUndone(!wrong);
     if (!wrong) onChanged(false);
-    router.refresh();
+    if (newer) router.refresh();
   }
   return (
     <div className="grid min-w-0 content-start gap-2">

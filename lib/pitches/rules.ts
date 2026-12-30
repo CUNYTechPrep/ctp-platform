@@ -1,4 +1,4 @@
-// What fellows can pitch and vote for, and until when. Pure, shared by the pages, the routes and the tests (docs/homework.md).
+// What fellows can pitch and rank, and until when. Pure, shared by the pages, the routes and the tests (docs/homework.md).
 
 import { z } from "zod";
 
@@ -23,7 +23,7 @@ export const PREP = { key: "prep", title: "Interview prep, no project", about: "
 
 /** One thing to pick: a pitch, a line of the section's list, or interview prep. */
 export type Picked = `pitch:${string}` | `choice:${string}` | typeof PREP.key;
-const pick = z.string().regex(/^((pitch|choice):[a-z0-9-]{1,40}|prep)$/, "Pick something from the list.").transform((value) => value as Picked);
+export const pickSchema = z.string().regex(/^((pitch|choice):[a-z0-9-]{1,40}|prep)$/, "Pick something from the list.").transform((value) => value as Picked);
 
 /** The columns a pick is saved in. */
 export const toColumns = (value: Picked | null) => ({ pitchId: value?.startsWith("pitch:") ? value.slice(6) : null, choiceId: value?.startsWith("choice:") ? value.slice(7) : null, prep: value === PREP.key });
@@ -40,16 +40,23 @@ export const pitchSchema = z
     canDo: z.array(text(MAX.canDo, `Write ${THINGS} things.`)).length(THINGS, `Write ${THINGS} things.`),
     solo: z.boolean(),
     lookingFor: maybe(MAX.lookingFor),
+    credit: z.enum(["YES", "NO", "NOT_SURE"], { message: "Pick one." }),
   })
   .refine(({ solo, lookingFor }) => solo || lookingFor !== "", { path: ["lookingFor"], message: "Say who you're looking for, or that you want to build it alone." })
   // Someone who builds it alone isn't looking for anyone, whatever was in the box.
   .transform((pitch) => (pitch.solo ? { ...pitch, lookingFor: "" } : pitch));
 export type PitchInput = z.output<typeof pitchSchema>;
+/** What the section reads of a pitch. Never whether it's for class credit. */
+export type PitchWords = Omit<PitchInput, "credit">;
 
-/** `first` comes after their own pitch, when they have one. The server checks what's needed then (voteProblem). */
+/** At least this many choices, or all of them on a shorter list. */
+export const LEAST_RANKED = 4;
+export const MOST_RANKED = 10;
+export const leastRanked = (list: readonly Picked[]) => Math.min(LEAST_RANKED, list.length);
+
+/** `picks` is in order, the one they want most first. The server checks it against the list (voteProblem). */
 export const voteSchema = z.strictObject({
-  first: pick,
-  second: pick.nullable(),
+  picks: z.array(pickSchema).min(1, "Rank your choices.").max(MOST_RANKED, `Rank at most ${MOST_RANKED}.`),
   reason: maybe(MAX.reason),
   teammates: maybe(MAX.teammates),
   work: z.array(z.enum(["FRONT_END", "BACK_END", "AI"])).transform((all) => WORKS.filter((one) => all.includes(one))),
@@ -57,30 +64,31 @@ export const voteSchema = z.strictObject({
 });
 export type VoteInput = z.output<typeof voteSchema>;
 
-/** What someone wants, the best one first. Their own pitch comes before anything they voted for. */
-export const ranked = (own: Picked | null, vote: { first: Picked | null; second: Picked | null } | null): (Picked | null)[] => (own ? [own, vote?.first ?? null] : [vote?.first ?? null, vote?.second ?? null]);
+/** Whoever pitched for class credit does that project, so they rank nothing. */
+export const isTheirProject = (own: { credit: Credit | null } | null | undefined) => own?.credit === "YES";
 
 /** Whether to ask about teammates and what to work on. Not when interview prep is what they want most. */
-export const asksForProject = (first: Picked | null, hasPitch: boolean) => hasPitch || first !== PREP.key;
+export const asksForProject = (first: Picked | null | undefined) => first !== PREP.key;
 /** Interview prep and class credit don't go together, because credit needs a project. */
 export const creditNeedsProject = (picks: readonly (Picked | null)[], credit: Credit | null) => credit === "YES" && picks.includes(PREP.key);
 
 /** Whether something in a saved vote isn't on the list anymore, so they have to pick again. */
-export function pickIsGone({ first, second }: { first: Picked | null; second: Picked | null }, list: readonly Picked[], hasPitch: boolean): boolean {
-  const off = (key: Picked | null) => key === null || !list.includes(key);
-  return off(first) || (!hasPitch && second !== null && list.length > 1 && off(second));
-}
+export const pickIsGone = (picks: readonly (Picked | null)[], list: readonly Picked[]) => picks.length === 0 || picks.some((key) => key === null || !list.includes(key));
 
-export type Field = "first" | "second" | "reason" | "work";
-/** What's wrong with a vote for someone who can pick from `list`, which doesn't have their own pitch. Null when it's fine. */
-export function voteProblem({ first, second, reason, work }: { first: Picked; second: Picked | null; reason: string; work: readonly Work[] }, list: readonly Picked[], hasPitch: boolean): { field: Field; message: string } | null {
-  const noWork = asksForProject(first, hasPitch) && work.length === 0 ? ({ field: "work", message: "Pick at least one." } as const) : null;
-  if (!list.includes(first)) return { field: "first", message: "That one isn't on the list anymore. Pick another." };
-  if (hasPitch) return second === null ? noWork : { field: "second", message: "Your pitch is your first choice, so there's only one more to pick." };
-  if (second === null && list.length > 1) return { field: "second", message: "Pick a second choice too." };
-  if (second === first) return { field: "second", message: "Pick two different ones." };
-  if (second !== null && !list.includes(second)) return { field: "second", message: "That one isn't on the list anymore. Pick another." };
-  return reason === "" ? { field: "reason", message: "Say why, in a sentence." } : noWork;
+const PLACES = ["first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth"];
+/** "third", from 1. */
+export const placeInWords = (place: number) => PLACES[place - 1] ?? `${place}th`;
+
+export type Field = "picks" | "reason" | "work";
+/** What's wrong with a vote for someone who can pick from `list`. Null when it's fine. */
+export function voteProblem({ picks, reason, work }: { picks: readonly (Picked | null)[]; reason: string; work: readonly Work[] }, list: readonly Picked[]): { field: Field; message: string } | null {
+  if (picks.length > 0 && pickIsGone(picks, list)) return { field: "picks", message: "Something you ranked isn't on the list anymore. Take it out, or put something else there." };
+  if (new Set(picks).size < picks.length) return { field: "picks", message: "Rank each choice once." };
+  const least = leastRanked(list);
+  if (picks.length < least) return { field: "picks", message: least === list.length ? (least === 1 ? "Rank the one choice there is." : `Rank all ${least} choices.`) : `Rank at least ${least} choices.` };
+  if (picks.length > MOST_RANKED) return { field: "picks", message: `Rank at most ${MOST_RANKED}.` };
+  if (reason === "") return { field: "reason", message: "Say why, in a sentence." };
+  return asksForProject(picks[0]) && work.length === 0 ? { field: "work", message: "Pick at least one." } : null;
 }
 
 /** Until when. Null is without an end, because the next class has no date yet. */
@@ -90,14 +98,14 @@ export const datesOf = (set: { pitchesDueAt: Date; votesDueAt: Date } | null | u
 export const isOpen = (until: Date | null, now: Date) => until === null || now < until;
 
 const SIX_DAYS = 6 * 24 * 60 * 60 * 1000;
-/** "Pitches close Friday at 5:00 PM. Votes close Sunday at 5:00 PM." The day of the month is there too, unless it's in the next six days. */
+/** "Pitches close Friday at 5:00 PM. Rankings close Sunday at 5:00 PM." The day of the month is there too, unless it's in the next six days. */
 export function datesInWords({ pitches, votes }: Dates, now: Date): string {
   const line = (what: string, at: Date | null) => {
     if (at === null) return `${what} close when the next class starts, which has no date yet.`;
     const soon = isOpen(at, now) && at.getTime() - now.getTime() < SIX_DAYS;
     return `${what} ${isOpen(at, now) ? "close" : "closed"} ${soon ? formatClassTime(at).replace(/,.* at /, " at ") : formatClassTime(at)}.`;
   };
-  return pitches?.getTime() === votes?.getTime() ? line("Pitches and votes", votes) : `${line("Pitches", pitches)} ${line("Votes", votes)}`;
+  return pitches?.getTime() === votes?.getTime() ? line("Pitches and rankings", votes) : `${line("Pitches", pitches)} ${line("Rankings", votes)}`;
 }
 
 /** Whoever needs it for a class first, and whoever doesn't last. Someone who didn't vote didn't say. */
@@ -113,7 +121,7 @@ export function startWith(body: string): string {
 
 // --- What the pages get ----------------------------------------------------------
 
-export type PitchToRead = PitchInput & { id: string; by: string };
+export type PitchToRead = PitchWords & { id: string; by: string };
 export type Line = { id: string; title: string; about: string };
 
 /** All that a fellow sees. Nothing in it says how others voted. */
@@ -121,8 +129,9 @@ export type PitchPage = {
   /** ISO dates. `open` is as of when the server answered. */
   pitches: { until: string | null; open: boolean };
   votes: { until: string | null; open: boolean };
-  own: (PitchInput & { id: string; updatedAt: string }) | null;
-  vote: { first: Picked | null; second: Picked | null; reason: string; teammates: string; work: Work[]; credit: Credit; updatedAt: string } | null;
+  own: (PitchWords & { id: string; updatedAt: string; /** Null from before the form asked. */ credit: Credit | null }) | null;
+  /** Null in `picks` is where a pitch was that's gone. */
+  vote: { picks: (Picked | null)[]; reason: string; teammates: string; work: Work[]; credit: Credit; updatedAt: string } | null;
   /** The others' pitches. */
   others: (PitchToRead & { /** Its writer changed it after this fellow last saved a vote for it. */ changed: boolean })[];
   lines: Line[];
@@ -136,7 +145,7 @@ export type PitchPage = {
 export const untilOf = ({ pitches, votes }: Pick<PitchPage, "pitches" | "votes">): Dates => ({ pitches: pitches.until === null ? null : new Date(pitches.until), votes: votes.until === null ? null : new Date(votes.until) });
 
 /** Who picked a line of the list. Only for an instructor. */
-export type PickedBy = { name: string; rank: 1 | 2; /** Not in the section now. */ away: boolean };
+export type PickedBy = { name: string; /** From 1. */ rank: number; /** Not in the section now. */ away: boolean };
 export type ListLine = Line & { hidden: boolean; updatedAt: string; /** Null for a TA. */ pickedBy: PickedBy[] | null };
 
 /** A section's side of it, for its TA and its instructors. */
@@ -150,7 +159,8 @@ export type ProjectsPage = {
   lines: ListLine[];
   /** Interview prep, which is on every list. `saved` is the instructor's own words, or null for the usual ones. */
   prep: { about: string; saved: string | null; pickedBy: PickedBy[] | null };
-  pitches: PitchToRead[];
+  /** `credit` isn't there for a TA. */
+  pitches: (PitchToRead & { credit?: Credit | null })[];
   /** Other sections with a list, for an instructor while this one is empty. */
   copyFrom: { id: string; name: string; count: number }[];
 };
@@ -176,22 +186,33 @@ export type PickToRead = { key: Picked; title: string; /** Who pitched it. */ by
 export type PersonsPicks = {
   userId: string;
   name: string;
-  /** Null where they picked nothing, or where nothing is left of it. */
+  /** What they ranked, in order. Null where nothing is left of it. Only their own pitch when that's their project. */
   picks: (PickToRead | null)[];
   pitched: boolean;
-  /** They need class credit and picked interview prep, and credit needs a project. */
+  /** What they said on their pitch. Null without one, or from before the form asked. */
+  pitchCredit: Credit | null;
+  /** They pitched for class credit, so they do that project and rank nothing. */
+  theirs: boolean;
+  /** They need class credit and want interview prep most, and credit needs a project. */
   creditNeedsProject: boolean;
   vote: { reason: string; teammates: string; work: Work[]; credit: Credit } | null;
   /** The teams of this track they're on now, by name. */
   teams: string[];
 };
+/** `usual` is what the sizes are when nobody set them. `owner` is whoever pitched it for class credit, and they're always on it. */
+export type DraftOption = { key: Picked; title: string; by: string | null; sizes: { min: number; max: number }; usual: { min: number; max: number }; owner: string | null; /** Whoever pitched it to build it alone. */ alone: string | null };
 export type PicksPage = {
+  /** When it was loaded. A draft says so when it's saved, because it goes by what everyone wanted then. */
+  asOf: string;
   section: { id: string; name: string; slug: string };
   item: { title: string } | null;
   votesUntil: string | null;
   votesOpen: boolean;
   people: PersonsPicks[];
-  totals: (PickToRead & { first: number; second: number })[];
+  /** What's on the list, and what's off it that someone ranked. `places` has how many put it first, second and so on. */
+  totals: (PickToRead & { places: number[] })[];
+  /** What teams can be drafted for: everything that's on the list now. */
+  options: DraftOption[];
   teams: { id: string; name: string; members: number; noProject: boolean }[];
   /** This section's team for fellows without a project. Null until someone adds it. */
   unassigned: { name: string; members: number } | null;

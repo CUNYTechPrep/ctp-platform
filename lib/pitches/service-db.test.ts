@@ -17,8 +17,9 @@ import { publishVersion } from "../homework/publish";
 import { loadReviewedWork, loadSectionGrid } from "../homework/review";
 import { changeList, loadProjects } from "./list";
 import { loadPicks } from "./picks";
+import { freeName, saveSizes, saveTeams, type SaveTeams } from "./save-teams";
 import { PREP, type ListChange, type Picked, type PitchInput, type VoteInput } from "./rules";
-import { lockSection } from "./on-the-list";
+import { lockSection, onTheList, picksOf } from "./on-the-list";
 import { loadPitchPage, savePitch, saveVote, withdrawPitch } from "./service";
 
 const url = process.env.DATABASE_URL;
@@ -48,14 +49,15 @@ const login = (name: string) => `${name.toLowerCase()}-${RUN}`;
 const viewer = (name: string) => loadHomeworkViewer(db, { id: ids[name]!, githubLogin: login(name) }, now);
 const who = async (name: string) => ({ place: fellowPlace(await viewer(name))!, userId: ids[name]!, itemId: items["project-pitches"]! });
 const page = async (name: string, when = now) => loadPitchPage(db, await who(name), when);
-const words = (title: string, more: Partial<PitchInput> = {}): PitchInput => ({ title, problem: "A secret problem", audience: "Everyone", canDo: ["One", "Two", "Three"], solo: false, lookingFor: "Anyone", ...more });
-const pitch = async (name: string, title = `${name}'s idea`, when = now) => {
+const words = (title: string, more: Partial<PitchInput> = {}): PitchInput => ({ title, problem: "A secret problem", audience: "Everyone", canDo: ["One", "Two", "Three"], solo: false, lookingFor: "Anyone", credit: "NO", ...more });
+const pitch = async (name: string, title = `${name}'s idea`, when = now, more: Partial<PitchInput> = {}) => {
   const { own } = await page(name);
-  return savePitch(db, await who(name), words(title), own?.updatedAt ?? null, when);
+  return savePitch(db, await who(name), words(title, more), own?.updatedAt ?? null, when);
 };
 const withdraw = async (name: string, when = now) => withdrawPitch(db, await who(name), (await page(name)).own!.updatedAt, when);
-const ballot = (first: Picked, second: Picked | null, more: Partial<VoteInput> = {}): VoteInput => ({ first, second, reason: "A secret reason", teammates: "A secret friend", work: ["AI"], credit: "NO", ...more });
-const vote = async (name: string, first: Picked, second: Picked | null, more: Partial<VoteInput> = {}, when = now) => saveVote(db, await who(name), ballot(first, second, more), (await page(name)).vote?.updatedAt ?? null, when);
+/** The rest of the list goes under what a test is about, so a ranking is long enough. */
+const ballot = async (name: string, picks: Picked[], more: Partial<VoteInput> = {}): Promise<VoteInput> => ({ picks: [...picks, ...picksOf(await onTheList(db, (await who(name)).place, items["project-pitches"]!)).filter((key) => !picks.includes(key))].slice(0, Math.max(4, picks.length)), reason: "A secret reason", teammates: "A secret friend", work: ["AI"], credit: "NO", ...more });
+const vote = async (name: string, picks: Picked[], more: Partial<VoteInput> = {}, when = now) => saveVote(db, await who(name), await ballot(name, picks, more), (await page(name)).vote?.updatedAt ?? null, when);
 const change = async (what: ListChange, { by = "Teacher", section = "friday" } = {}) => changeList(db, await viewer(by), sections[section]!, what, now);
 const projects = async (name: string, section = "friday") => {
   const looks = await viewer(name);
@@ -63,7 +65,7 @@ const projects = async (name: string, section = "friday") => {
   return found ? loadProjects(db, looks, found, now) : null;
 };
 const picks = async (section = "friday") => (await loadPicks(db, ids.Teacher!, sections[section]!, now))!;
-const picksOf = async (name: string, section = "friday") => (await picks(section)).people.find(({ userId }) => userId === ids[name])?.picks.map((pick) => pick && [pick.title, pick.off]);
+const rankingOf = async (name: string, section = "friday") => (await picks(section)).people.find(({ userId }) => userId === ids[name])?.picks.map((pick) => pick && [pick.title, pick.off]);
 const line = async (title: string, section = "friday"): Promise<Picked> => `choice:${(await db.projectChoice.findFirstOrThrow({ where: { sectionId: sections[section]!, title } })).id}`;
 const pitchOf = async (name: string): Promise<Picked> => `pitch:${(await page(name)).own!.id}`;
 const status = async (name: string) => (await db.submission.findUnique({ where: { itemId_userId: { itemId: items["project-pitches"]!, userId: ids[name]! } }, select: { status: true } }))?.status ?? null;
@@ -98,12 +100,13 @@ beforeAll(async () => {
 }, 60_000);
 
 beforeEach(async () => {
+  await db.team.deleteMany({ where: { cohortId: COHORT } });
   await db.projectVote.deleteMany({ where: { userId: everyone() } });
   await db.projectPitch.deleteMany({ where: { userId: everyone() } });
   await db.submission.deleteMany({ where: { userId: everyone() } });
   await db.projectChoice.deleteMany({ where: { sectionId: { in: Object.values(sections) } } });
   await db.projectDates.deleteMany({ where: { sectionId: { in: Object.values(sections) } } });
-  await db.section.updateMany({ where: { cohortId: COHORT }, data: { prepAbout: null } });
+  await db.section.updateMany({ where: { cohortId: COHORT }, data: { prepAbout: null, prepMin: null, prepMax: null } });
   await db.projectDates.create({ data: { itemId: items["project-pitches"]!, sectionId: sections.friday!, pitchesDueAt: at(4), votesDueAt: at(6) } });
   await db.projectChoice.createMany({ data: ["Alpha", "Beta", "Gamma"].map((title, index) => ({ sectionId: sections.friday!, title, position: index + 1 })) });
   for (const name of FELLOWS) {
@@ -116,31 +119,52 @@ beforeEach(async () => {
 afterAll(async () => {
   await db.auditLog.deleteMany({ where: { targetId: { in: [...Object.values(ids), ...Object.values(sections)] } } });
   await db.projectVote.deleteMany({ where: { userId: everyone() } });
+  await db.team.deleteMany({ where: { cohortId: COHORT } });
   await db.cohort.deleteMany({ where: { name: COHORT } });
   await db.user.deleteMany({ where: { id: everyone() } });
   await db.$disconnect();
 });
 
 describe("turning it in", () => {
-  it("counts with a pitch or with a vote, and is due when the section's votes close", async () => {
-    expect(await pitch("Ana")).toMatchObject({ ok: true, page: { own: { title: "Ana's idea" } } });
-    expect(await vote("Bo", await line("Alpha"), await line("Beta"))).toMatchObject({ ok: true, page: { vote: { credit: "NO" } } });
-    expect([await status("Ana"), await status("Bo"), await status("Cy")]).toEqual(["SUBMITTED", "SUBMITTED", null]);
+  it("counts with a pitch for class credit or with a ranking, and is due when the section's rankings close", async () => {
+    expect(await pitch("Ana", "Ana's idea", now, { credit: "YES" })).toMatchObject({ ok: true, page: { own: { title: "Ana's idea", credit: "YES" } } });
+    await pitch("Dee");
+    expect(await vote("Bo", [await line("Alpha"), await line("Beta")])).toMatchObject({ ok: true, page: { vote: { credit: "NO" } } });
+    expect([await status("Ana"), await status("Bo"), await status("Cy"), await status("Dee")]).toEqual(["SUBMITTED", "SUBMITTED", null, null]);
 
     const section = (await reviewSections(db, await viewer("Ta"))).find(({ slug }) => slug === "friday")!;
     const { columns, rows } = await loadSectionGrid(db, section, 1, at(7));
     const column = columns.findIndex(({ slug }) => slug === "project-pitches");
-    expect(columns[column]).toMatchObject({ due: at(6), ownDate: true, sheetHeading: "W1 Project pitch or vote" });
-    expect(Object.fromEntries(rows.map(({ name, cells }) => [name.split(" ")[0], cells[column]!.progress]))).toMatchObject({ Ana: "turned-in", Bo: "turned-in", Cy: "past-due" });
+    expect(columns[column]).toMatchObject({ due: at(6), ownDate: true, sheetHeading: "W1 Project ranking" });
+    expect(Object.fromEntries(rows.map(({ name, cells }) => [name.split(" ")[0], cells[column]!.progress]))).toMatchObject({ Ana: "turned-in", Bo: "turned-in", Cy: "past-due", Dee: "past-due" });
     const week = (await loadWeeks(db, (await who("Cy")).place, ids.Cy!, now)).find((one) => one.week === 1)!;
     expect(week.items.find(({ slug }) => slug === "project-pitches")).toMatchObject({ closes: { pitches: at(4), votes: at(6) } });
+  });
+
+  it("asks whoever pitched to rank too, unless they'd use it for class credit, whichever way they change their answer", async () => {
+    const answer = (credit: PitchInput["credit"]) => pitch("Ana", "Ana's idea", now, { credit });
+    for (const credit of ["NO", "NOT_SURE"] as const) {
+      await answer(credit);
+      expect(await status("Ana")).toBeNull();
+    }
+    await answer("YES");
+    expect(await status("Ana")).toBe("SUBMITTED");
+    expect(await vote("Ana", [await line("Alpha")])).toMatchObject({ ok: false, status: 409, message: expect.stringMatching(/^You pitched a project for class credit/) });
+    await answer("NO");
+    expect(await status("Ana")).toBe("DRAFT");
+    expect(await vote("Ana", [await pitchOf("Ana"), await line("Alpha")])).toMatchObject({ ok: true });
+    // What they ranked is still there if they change it twice.
+    await answer("YES");
+    await answer("NO");
+    expect(await status("Ana")).toBe("SUBMITTED");
+    expect((await page("Ana")).vote?.picks).toHaveLength(4);
   });
 
   it("closes pitches first and then votes, on the server", async () => {
     expect(await pitch("Ana", "In time", at(4, 19))).toMatchObject({ ok: true });
     for (const refused of [await pitch("Bo", "Too late", at(4)), await pitch("Ana", "Changed too late", at(5)), await withdraw("Ana", at(5))]) expect(refused).toMatchObject({ ok: false, status: 409, message: expect.stringMatching(/^Pitches are closed/) });
-    expect(await vote("Bo", await pitchOf("Ana"), await line("Beta"), {}, at(5))).toMatchObject({ ok: true });
-    expect(await vote("Cy", await pitchOf("Ana"), await line("Beta"), {}, at(6))).toMatchObject({ ok: false, status: 409, message: expect.stringMatching(/^Votes are closed/), page: { votes: { open: false } } });
+    expect(await vote("Bo", [await pitchOf("Ana"), await line("Beta")], {}, at(5))).toMatchObject({ ok: true });
+    expect(await vote("Cy", [await pitchOf("Ana"), await line("Beta")], {}, at(6))).toMatchObject({ ok: false, status: 409, message: expect.stringMatching(/^Rankings are closed/), page: { votes: { open: false } } });
     expect((await page("Ana")).own!.title).toBe("In time");
     // An instructor gives everyone another day.
     expect(await change({ do: "dates", pitches: "2095-02-07T17:00", votes: "2095-02-08T17:00" })).toMatchObject({ ok: true });
@@ -148,8 +172,8 @@ describe("turning it in", () => {
   });
 
   it("closes right away with a date in the past, and whoever turned it in after that is late", async () => {
-    await pitch("Ana", "Before", at(1, 21));
-    await pitch("Bo", "After", at(2, 10));
+    await pitch("Ana", "Before", at(1, 21), { credit: "YES" });
+    await pitch("Bo", "After", at(2, 10), { credit: "YES" });
     expect(await projects("Teacher")).toMatchObject({ dates: { open: { pitches: true, votes: true } } });
     expect(await change({ do: "dates", pitches: "2095-02-01T18:00", votes: "2095-02-01T19:00" })).toMatchObject({ ok: true, page: { dates: { open: { pitches: false, votes: false } }, pitches: [{ title: "After" }, { title: "Before" }] } });
     const section = (await reviewSections(db, await viewer("Ta"))).find(({ slug }) => slug === "friday")!;
@@ -193,7 +217,7 @@ describe("two saves", () => {
     expect(await savePitch(db, await who("Ana"), words("Second"), old, now)).toMatchObject({ ok: true });
     expect(await withdrawPitch(db, await who("Ana"), old, now)).toMatchObject({ ok: false, status: 409 });
 
-    const both = ballot(await line("Alpha"), null);
+    const both = await ballot("Ana", [await line("Alpha")]);
     expect(await saveVote(db, await who("Ana"), both, null, now)).toMatchObject({ ok: true });
     expect(await saveVote(db, await who("Ana"), both, null, now)).toMatchObject({ ok: true });
     expect(await saveVote(db, await who("Ana"), { ...both, credit: "YES" }, null, now)).toMatchObject({ ok: false, status: 409 });
@@ -217,7 +241,8 @@ describe("two saves", () => {
   it("saves and shows nothing for someone who left the section, or whose account is gone", async () => {
     await pitch("Bo");
     const mine = await who("Ana");
-    const all = async () => [await savePitch(db, mine, words("Late"), null, now), await saveVote(db, mine, ballot(await line("Alpha"), await line("Beta")), null, now), await withdrawPitch(db, mine, now.toISOString(), now)];
+    const anything = await ballot("Ana", [await line("Alpha")]);
+    const all = async () => [await savePitch(db, mine, words("Late"), null, now), await saveVote(db, mine, anything, null, now), await withdrawPitch(db, mine, now.toISOString(), now)];
     const nothing = { ok: false, status: 404, message: "There's no homework here." };
     await db.sectionMember.updateMany({ where: { userId: ids.Ana! }, data: { sectionId: sections.tuesday! } });
     expect(await all()).toEqual([nothing, nothing, nothing]);
@@ -239,55 +264,55 @@ describe("two saves", () => {
   });
 
   it("doesn't delete a choice while someone votes for it", async () => {
-    const [first, second, mine] = [await line("Alpha"), await line("Beta"), await who("Bo")];
-    const [voted, removed] = await Promise.all([saveVote(db, mine, ballot(first, second), null, now), change({ do: "remove", id: first.slice(7) })]);
+    const [first, mine] = [await line("Alpha"), await who("Bo")];
+    const ranking = await ballot("Bo", [first]);
+    const [voted, removed] = await Promise.all([saveVote(db, mine, ranking, null, now), change({ do: "remove", id: first.slice(7) })]);
     expect([voted.ok, removed.ok].filter(Boolean)).toHaveLength(1);
   });
 });
 
 describe("what a vote can be for", () => {
-  it("is another fellow's pitch or a line of the list, in their own section", async () => {
+  it("is any pitch or line of the list in their own section, their own pitch too", async () => {
     await pitch("Ana");
     await db.projectChoice.create({ data: { sectionId: sections.tuesday!, title: "Elsewhere", position: 1 } });
     const [ana, alpha] = [await pitchOf("Ana"), await line("Alpha")];
-    expect(await vote("Bo", ana, null)).toMatchObject({ ok: false, status: 422, field: "second" });
-    expect(await vote("Bo", ana, await line("Elsewhere", "tuesday"))).toMatchObject({ ok: false, status: 422, field: "second" });
-    expect(await vote("Tim", ana, null)).toMatchObject({ ok: false, status: 422, field: "first" });
-    // Their own is their first choice already, so they vote for one backup.
-    expect(await vote("Ana", ana, null)).toMatchObject({ ok: false, status: 422, field: "first" });
-    expect(await vote("Ana", alpha, null, { reason: "" })).toMatchObject({ ok: true });
-    expect(await vote("Bo", ana, alpha)).toMatchObject({ ok: true });
-    expect(await picksOf("Ana")).toEqual([["Ana's idea", null], ["Alpha", null]]);
-    expect(await picksOf("Bo")).toEqual([["Ana's idea", null], ["Alpha", null]]);
+    expect(await saveVote(db, await who("Bo"), { ...(await ballot("Bo", [ana])), picks: [ana, alpha] }, null, now)).toMatchObject({ ok: false, status: 422, field: "picks" });
+    expect(await vote("Bo", [ana, await line("Elsewhere", "tuesday")])).toMatchObject({ ok: false, status: 422, field: "picks" });
+    expect(await vote("Tim", [ana])).toMatchObject({ ok: false, status: 422, field: "picks" });
+    expect(await vote("Ana", [alpha, ana], { reason: "" })).toMatchObject({ ok: false, status: 422, field: "reason" });
+    expect(await vote("Ana", [alpha, ana])).toMatchObject({ ok: true });
+    expect(await vote("Bo", [ana, alpha])).toMatchObject({ ok: true });
+    expect((await rankingOf("Ana"))?.slice(0, 2)).toEqual([["Alpha", null], ["Ana's idea", null]]);
+    expect((await rankingOf("Bo"))?.slice(0, 2)).toEqual([["Ana's idea", null], ["Alpha", null]]);
   });
 
-  it("moves a backup up when they withdraw, and takes back a homework that has nothing else", async () => {
+  it("leaves an empty place when they withdraw what they ranked, and takes back a homework without a ranking", async () => {
     await pitch("Ana");
-    await vote("Ana", await line("Alpha"), null);
-    await pitch("Bo");
+    await vote("Ana", [await pitchOf("Ana"), await line("Alpha")]);
+    await pitch("Bo", "Bo's idea", now, { credit: "YES" });
     for (const name of ["Ana", "Bo"]) expect(await withdraw(name)).toMatchObject({ ok: true, page: { own: null } });
     expect([await status("Ana"), await status("Bo")]).toEqual(["SUBMITTED", "DRAFT"]);
-    expect(await picksOf("Ana")).toEqual([["Alpha", null], null]);
-    expect(await db.projectPitch.findMany({ where: { userId: ids.Ana! }, select: { live: true, title: true, problem: true, audience: true, canDo: true, lookingFor: true } })).toEqual([{ live: null, title: "", problem: "", audience: "", canDo: [], lookingFor: "" }]);
+    expect((await rankingOf("Ana"))?.slice(0, 2)).toEqual([["A pitch that was withdrawn", "withdrawn"], ["Alpha", null]]);
+    expect(await db.projectPitch.findMany({ where: { userId: ids.Bo! }, select: { live: true, title: true, problem: true, audience: true, canDo: true, lookingFor: true, credit: true } })).toEqual([{ live: null, title: "", problem: "", audience: "", canDo: [], lookingFor: "", credit: null }]);
   });
 
   it("keeps a vote for a pitch that's withdrawn, and never gives it to the next one", async () => {
     await pitch("Ana");
-    await vote("Bo", await pitchOf("Ana"), await line("Alpha"));
+    await vote("Bo", [await pitchOf("Ana"), await line("Alpha")]);
     await withdraw("Ana");
     await pitch("Ana", "Something else");
     const bo = await page("Bo");
-    expect(bo.others.map(({ id }) => `pitch:${id}`)).not.toContain(bo.vote!.first);
+    expect(bo.others.map(({ id }) => `pitch:${id}`)).not.toContain(bo.vote!.picks[0]);
     expect(await status("Bo")).toBe("SUBMITTED");
-    expect(await picksOf("Bo")).toEqual([["A pitch that was withdrawn", "withdrawn"], ["Alpha", null]]);
+    expect((await rankingOf("Bo"))?.slice(0, 2)).toEqual([["A pitch that was withdrawn", "withdrawn"], ["Alpha", null]]);
   });
 
   it("keeps a vote for the pitch of a closed account, without its title or a name", async () => {
     await pitch("Ana");
-    await vote("Bo", await pitchOf("Ana"), await line("Alpha"));
+    await vote("Bo", [await pitchOf("Ana"), await line("Alpha")]);
     await db.user.update({ where: { id: ids.Ana! }, data: { status: "CLOSED" } });
     try {
-      expect(await picksOf("Bo")).toEqual([["A pitch from an account that's gone", "gone"], ["Alpha", null]]);
+      expect((await rankingOf("Bo"))?.slice(0, 2)).toEqual([["A pitch from an account that's gone", "gone"], ["Alpha", null]]);
       expect(JSON.stringify(await picks())).not.toMatch(new RegExp(`Ana's idea|Ana ${RUN}`));
     } finally {
       await db.user.update({ where: { id: ids.Ana! }, data: { status: "ACTIVE" } });
@@ -297,19 +322,19 @@ describe("what a vote can be for", () => {
   it("says in the homework list when they have to pick again, while votes are open", async () => {
     const again = async (name: string, when = now) => (await loadWeeks(db, (await who(name)).place, ids[name]!, when)).flatMap(({ items: all }) => all).find(({ slug }) => slug === "project-pitches")?.pickAgain;
     await pitch("Ana");
-    await vote("Bo", await line("Alpha"), await pitchOf("Ana"));
+    await vote("Bo", [await line("Alpha"), await pitchOf("Ana")]);
     expect([await again("Bo"), await again("Cy")]).toEqual([undefined, undefined]);
     await withdraw("Ana");
     expect(await again("Bo")).toBe(true);
     expect(await again("Bo", at(6))).toBeUndefined();
-    // With a pitch of their own, a second choice doesn't matter.
-    await pitch("Bo");
+    // With a project of their own, it doesn't matter.
+    await pitch("Bo", "Bo's idea", now, { credit: "YES" });
     expect(await again("Bo")).toBeUndefined();
   });
 
   it("says when a pitch changed after they voted for it", async () => {
     await pitch("Ana");
-    await vote("Bo", await pitchOf("Ana"), await line("Alpha"));
+    await vote("Bo", [await pitchOf("Ana"), await line("Alpha")]);
     expect((await page("Bo")).others).toMatchObject([{ changed: false }]);
     await pitch("Ana", "Changed", at(3));
     expect((await page("Bo")).others).toMatchObject([{ title: "Changed", changed: true }]);
@@ -318,11 +343,11 @@ describe("what a vote can be for", () => {
 
   it("follows a fellow who changes sections, and leaves out one who was dropped or is in none", async () => {
     await pitch("Ana");
-    await vote("Bo", await pitchOf("Ana"), await line("Alpha"));
+    await vote("Bo", [await pitchOf("Ana"), await line("Alpha")]);
     const titles = async (name: string) => (await page(name)).others.map(({ title }) => title);
     await db.sectionMember.updateMany({ where: { userId: ids.Ana! }, data: { sectionId: sections.tuesday! } });
     expect([await titles("Bo"), await titles("Tim")]).toEqual([[], ["Ana's idea"]]);
-    expect(await picksOf("Bo")).toEqual([["Ana's idea", "away"], ["Alpha", null]]);
+    expect((await rankingOf("Bo"))?.slice(0, 2)).toEqual([["Ana's idea", "away"], ["Alpha", null]]);
     await db.sectionMember.updateMany({ where: { userId: ids.Ana! }, data: { sectionId: sections.friday! } });
     const drop = (droppedAt: Date | null) => db.cohortMembership.updateMany({ where: { userId: ids.Ana! }, data: { droppedAt } });
     await drop(now);
@@ -336,40 +361,47 @@ describe("what a vote can be for", () => {
 
 describe("who sees what", () => {
   it("shows a fellow the pitches of their section with names, and nothing of anyone's vote", async () => {
-    await pitch("Ana");
-    await vote("Bo", await pitchOf("Ana"), await line("Alpha"), { credit: "YES" });
+    await pitch("Ana", "Ana's idea", now, { credit: "YES" });
+    await vote("Bo", [await pitchOf("Ana"), await line("Alpha")], { credit: "YES" });
     const seen = await page("Cy");
     expect(seen).toMatchObject({ own: null, vote: null, others: [{ title: "Ana's idea", by: `Ana ${RUN}` }], lines: [{ title: "Alpha" }, { title: "Beta" }, { title: "Gamma" }] });
     for (const secret of ["secret reason", "secret friend", "YES", ids.Ana!, ids.Bo!]) expect(JSON.stringify(seen), secret).not.toContain(secret);
+    expect(seen.others[0]).not.toHaveProperty("credit");
     // Whoever only looks has nothing of their own there.
     expect(await loadPitchPage(db, { ...(await who("Bo")), looking: true }, now)).toMatchObject({ own: null, vote: null, start: null });
   });
 
   it("shows votes only to whoever makes the teams of the track", async () => {
     await pitch("Ana");
-    await vote("Bo", await pitchOf("Ana"), await line("Alpha"));
+    await vote("Bo", [await pitchOf("Ana"), await line("Alpha")]);
     for (const name of ["Ana", "Bo", "Ta", "Other", "Data", "Partner"]) expect(await loadPicks(db, ids[name]!, sections.friday!, now), name).toBeNull();
     expect(await loadPicks(db, ids.Teacher!, sections.data!, now)).toBeNull();
     expect(await loadPicks(db, ids.Teacher!, "nothing", now)).toBeNull();
     const all = await picks();
     expect(all.people.find(({ userId }) => userId === ids.Bo)).toMatchObject({ vote: { reason: "A secret reason", teammates: "A secret friend" } });
-    expect(all.totals).toMatchObject([{ title: "Ana's idea", first: 2, second: 0 }, { title: "Alpha", first: 0, second: 1 }, { title: "Beta", first: 0 }, { title: "Gamma", first: 0 }, { title: PREP.title, first: 0, second: 0 }]);
+    expect(all.totals).toMatchObject([{ title: "Ana's idea", places: [1, 0, 0, 0] }, { title: "Alpha", places: [0, 1, 0, 0] }, { title: "Beta", places: [0, 0, 1, 0] }, { title: "Gamma", places: [0, 0, 0, 1] }, { title: PREP.title, places: [0, 0, 0, 0] }]);
   });
 
   it("gives a TA the list and the pitches of their own section, without who picked what", async () => {
     await pitch("Ana");
-    await vote("Bo", await pitchOf("Ana"), await line("Alpha"));
+    await vote("Bo", [await pitchOf("Ana"), await line("Alpha")]);
     const ta = (await projects("Ta"))!;
+    // The TA of a section doesn't see who needs class credit, and the instructor does.
+    expect(ta.pitches[0]).not.toHaveProperty("credit");
+    expect((await projects("Teacher"))!.pitches[0]).toMatchObject({ credit: "NO" });
     expect(ta).toMatchObject({ mayChange: false, picksHref: null, pitches: [{ title: "Ana's idea" }] });
     expect(ta.lines.map(({ pickedBy }) => pickedBy)).toEqual([null, null, null]);
     for (const name of ["Other", "Data"]) expect(await projects(name), name).toBeNull();
     expect((await projects("Teacher"))!.lines[0]).toMatchObject({ title: "Alpha", pickedBy: [{ name: `Bo ${RUN}`, rank: 2, away: false }] });
 
+    await vote("Ana", [await pitchOf("Ana")]);
     const work = async (name: string, of: string, when = now) => {
       const { id } = await db.submission.findUniqueOrThrow({ where: { itemId_userId: { itemId: items["project-pitches"]!, userId: ids[of]! } }, select: { id: true } });
       return loadReviewedWork(db, await viewer(name), id, when);
     };
-    expect(await work("Ta", "Ana")).toMatchObject({ pitch: { title: "Ana's idea" }, picksHref: null });
+    const pitched = await work("Ta", "Ana");
+    expect(pitched).toMatchObject({ pitch: { title: "Ana's idea" }, picksHref: null });
+    expect(JSON.stringify(pitched!.pitch)).not.toContain("credit");
     const voted = await work("Ta", "Bo");
     expect(voted).toMatchObject({ pitch: null, picksHref: null });
     expect(JSON.stringify(voted)).not.toContain("secret");
@@ -383,15 +415,15 @@ describe("who sees what", () => {
 
   it("puts whoever needs class credit first, and whoever did nothing last", async () => {
     const [alpha, beta] = [await line("Alpha"), await line("Beta")];
-    await vote("Ana", alpha, beta, { credit: "NO" });
-    await vote("Bo", alpha, beta, { credit: "NOT_SURE" });
-    await vote("Dee", alpha, beta, { credit: "YES" });
+    await vote("Ana", [alpha, beta], { credit: "NO" });
+    await vote("Bo", [alpha, beta], { credit: "NOT_SURE" });
+    await vote("Dee", [alpha, beta], { credit: "YES" });
     expect((await picks()).people.map(({ userId }) => userId)).toEqual(["Dee", "Bo", "Ana", "Cy"].map((name) => ids[name]));
   });
 
   it("writes in the audit log that a list or a date changed, and nothing anyone wrote", async () => {
     await pitch("Ana");
-    await vote("Bo", await pitchOf("Ana"), await line("Alpha"));
+    await vote("Bo", [await pitchOf("Ana"), await line("Alpha")]);
     await change({ do: "add", title: "Secret project", about: "Secret words" });
     await change({ do: "dates", pitches: "2095-02-05T17:00", votes: "2095-02-06T17:00" });
     const entries = await log();
@@ -443,11 +475,11 @@ describe("the voting list", () => {
   });
 
   it("hides a choice with votes and doesn't delete it", async () => {
-    await vote("Bo", await line("Alpha"), await line("Beta"));
+    await vote("Bo", [await line("Alpha"), await line("Beta")]);
     expect(await change({ do: "remove", id: await lineId("Alpha") })).toMatchObject({ ok: false, status: 409, message: expect.stringMatching(/Hide it instead/) });
     await change({ do: "hide", id: await lineId("Alpha"), hidden: true });
-    expect(await picksOf("Bo")).toEqual([["Alpha", "hidden"], ["Beta", null]]);
-    expect(await vote("Cy", await line("Alpha"), await line("Beta"))).toMatchObject({ ok: false, status: 422, field: "first" });
+    expect((await rankingOf("Bo"))?.slice(0, 2)).toEqual([["Alpha", "hidden"], ["Beta", null]]);
+    expect(await vote("Cy", [await line("Alpha"), await line("Beta")])).toMatchObject({ ok: false, status: 422, field: "picks" });
   });
 
   it("copies the list of another section they teach into an empty one", async () => {
@@ -482,43 +514,150 @@ describe("interview prep, no project", () => {
   });
 
   it("doesn't keep teammates or kinds of work when it's their first choice", async () => {
-    expect(await vote("Bo", "prep", await line("Alpha"))).toMatchObject({ ok: true, page: { vote: { first: "prep", teammates: "", work: [], reason: "A secret reason" } } });
-    expect(await vote("Cy", await line("Alpha"), "prep", { work: [] })).toMatchObject({ ok: false, status: 422, field: "work" });
-    expect(await vote("Cy", await line("Alpha"), "prep")).toMatchObject({ ok: true, page: { vote: { second: "prep", teammates: "A secret friend", work: ["AI"] } } });
-    expect(await vote("Dee", "prep", "prep")).toMatchObject({ ok: false, status: 422, field: "second" });
-    // With nothing else on the list, one choice is enough.
-    expect(await vote("Tim", "prep", null)).toMatchObject({ ok: true });
+    expect(await vote("Bo", ["prep", await line("Alpha")])).toMatchObject({ ok: true, page: { vote: { teammates: "", work: [], reason: "A secret reason" } } });
+    expect(await vote("Cy", [await line("Alpha"), "prep"], { work: [] })).toMatchObject({ ok: false, status: 422, field: "work" });
+    expect(await vote("Cy", [await line("Alpha"), "prep"])).toMatchObject({ ok: true, page: { vote: { teammates: "A secret friend", work: ["AI"] } } });
+    expect(await vote("Dee", ["prep", "prep"])).toMatchObject({ ok: false, status: 422, field: "picks" });
+    // With nothing else on the list, one is enough.
+    expect(await vote("Tim", ["prep"])).toMatchObject({ ok: true });
     expect((await projects("Teacher"))!.prep.pickedBy).toEqual([{ name: `Bo ${RUN}`, rank: 1, away: false }, { name: `Cy ${RUN}`, rank: 2, away: false }]);
     expect((await projects("Ta"))!.prep.pickedBy).toBeNull();
   });
 
-  it("is a backup for someone who pitched, and their first choice once they withdraw", async () => {
-    await pitch("Ana");
-    expect(await vote("Ana", "prep", null)).toMatchObject({ ok: true, page: { vote: { work: ["AI"] } } });
-    const { updatedAt } = (await page("Ana")).vote!;
-    expect(await withdraw("Ana")).toMatchObject({ ok: true, page: { vote: { first: "prep", teammates: "", work: [] } } });
-    expect(await picksOf("Ana")).toEqual([[PREP.title, null], null]);
-    // The vote that was open next to it can still be saved.
-    expect((await page("Ana")).vote!.updatedAt).toBe(updatedAt);
-  });
-
   it("tells whoever makes the teams when someone who picked it needs class credit", async () => {
-    await vote("Ana", "prep", await line("Alpha"), { credit: "YES" });
-    await vote("Bo", await line("Alpha"), "prep", { credit: "YES" });
-    await vote("Cy", "prep", await line("Alpha"), { credit: "NO" });
-    await vote("Dee", await line("Alpha"), await line("Beta"), { credit: "YES" });
+    await vote("Ana", ["prep", await line("Alpha")], { credit: "YES" });
+    await vote("Bo", [await line("Alpha"), "prep"], { credit: "YES" });
+    await vote("Cy", ["prep", await line("Alpha")], { credit: "NO" });
+    await vote("Dee", [await line("Alpha"), await line("Beta")], { credit: "YES" });
+    await pitch("Ana", "Ana's idea");
     const { people } = await picks();
-    expect(people.filter((person) => person.creditNeedsProject).map(({ userId }) => userId)).toEqual([ids.Ana, ids.Bo]);
+    expect(people.find(({ userId }) => userId === ids.Ana)).toMatchObject({ pitched: true, pitchCredit: "NO", theirs: false });
+    expect(people.filter((person) => person.creditNeedsProject).map(({ userId }) => userId)).toEqual([ids.Ana]);
   });
 
   it("stays picked when they change sections, because every section has it", async () => {
-    await vote("Ana", "prep", await line("Alpha"));
+    await vote("Ana", ["prep", await line("Alpha")]);
     await db.sectionMember.updateMany({ where: { userId: ids.Ana! }, data: { sectionId: sections.tuesday! } });
-    expect(await picksOf("Ana", "tuesday")).toEqual([[PREP.title, null], ["Alpha", "away"]]);
+    expect((await rankingOf("Ana", "tuesday"))?.slice(0, 2)).toEqual([[PREP.title, null], ["Alpha", "away"]]);
     // The old section keeps their vote for its own choice only.
     const friday = (await projects("Teacher"))!;
     expect(friday.lines[0]!.pickedBy).toMatchObject([{ name: `Ana ${RUN}`, away: true }]);
     expect(friday.prep.pickedBy).toEqual([]);
+  });
+});
+
+describe("teams from a draft", () => {
+  const save = (groups: SaveTeams["groups"], { by = "Teacher", section = "friday", asOf = at(2, 23) } = {}) => saveTeams(db, { actorId: ids[by]!, sectionId: sections[section]!, asOf: asOf.toISOString(), groups, now });
+  const teams = async () => (await db.team.findMany({ where: { cohortId: COHORT }, orderBy: { name: "asc" }, select: { id: true, name: true, noProject: true, sectionId: true, members: { select: { userId: true } } } })).map((team) => ({ ...team, members: team.members.map(({ userId }) => userId).sort() }));
+  const of = (...names: string[]) => names.map((name) => ids[name]!).sort();
+
+  it("become teams named after the choice, with everyone on them, and one record each", async () => {
+    await pitch("Ana", "Lost umbrellas", now, { credit: "YES" });
+    expect(await save([{ key: await pitchOf("Ana"), teamId: null, people: of("Ana", "Bo") }, { key: "prep", teamId: null, people: of("Cy") }])).toEqual({ ok: true });
+    expect(await teams()).toMatchObject([{ name: "Lost umbrellas", noProject: false, sectionId: sections.friday, members: of("Ana", "Bo") }, { noProject: true, members: of("Cy") }]);
+    const entries = await log();
+    expect(entries.map(({ action }) => action).sort()).toEqual(["team.member_added", "team.member_added", "team.member_added"]);
+    // Why someone is on it is in no record.
+    expect(JSON.stringify(entries)).not.toMatch(/credit/i);
+    // They're placed now, so an old draft with them isn't saved, and neither is the rest of it.
+    expect(await save([{ key: await line("Alpha"), teamId: null, people: of("Dee", "Bo") }])).toMatchObject({ ok: false, status: 409, message: expect.stringMatching(/put on a team meanwhile/) });
+    expect(await teams()).toHaveLength(2);
+  });
+
+  it("goes onto a team there is already, of the same kind", async () => {
+    await save([{ key: await line("Alpha"), teamId: null, people: of("Ana") }]);
+    const id = (await teams())[0]!.id;
+    expect(await save([{ key: "prep", teamId: id, people: of("Bo") }])).toMatchObject({ ok: false, status: 409 });
+    expect(await save([{ key: await line("Alpha"), teamId: id, people: of("Bo") }])).toEqual({ ok: true });
+    expect(await teams()).toMatchObject([{ name: "Alpha", members: of("Ana", "Bo") }]);
+    // A new one with the same title gets a number.
+    expect(await save([{ key: await line("Alpha"), teamId: null, people: of("Cy") }])).toEqual({ ok: true });
+    expect((await teams()).map(({ name }) => name)).toEqual(["Alpha", "Alpha 2"]);
+  });
+
+  it("is all or nothing, and only for who's in the section and what's on its list", async () => {
+    const alpha = await line("Alpha");
+    const hidden = await line("Beta");
+    await change({ do: "hide", id: hidden.slice(7), hidden: true });
+    expect(await save([{ key: alpha, teamId: null, people: of("Ana") }, { key: hidden, teamId: null, people: of("Bo") }])).toMatchObject({ ok: false, status: 409, message: expect.stringMatching(/isn't on the list anymore/) });
+    for (const name of ["Tim", "Ta", "Partner"]) expect(await save([{ key: alpha, teamId: null, people: of("Ana", name) }]), name).toMatchObject({ ok: false });
+    await db.cohortMembership.updateMany({ where: { userId: ids.Bo! }, data: { droppedAt: now } });
+    expect(await save([{ key: alpha, teamId: null, people: of("Ana", "Bo") }])).toMatchObject({ ok: false, status: 409 });
+    expect(await teams()).toEqual([]);
+  });
+
+  it("isn't saved once someone in it changed their pitch or their ranking", async () => {
+    await pitch("Ana", "Lost umbrellas", now);
+    const alpha = await line("Alpha");
+    const groups = [{ key: alpha, teamId: null, people: of("Ana", "Bo") }];
+    // Now it's for class credit, so Ana has a project of their own.
+    await pitch("Ana", "Lost umbrellas", at(2, 21), { credit: "YES" });
+    const older = { ok: false, status: 409, message: expect.stringMatching(/changed their pitch or their ranking meanwhile/) };
+    expect(await save(groups, { asOf: at(2, 20) })).toMatchObject(older);
+    expect(await save([{ key: alpha, teamId: null, people: of("Bo", "Cy") }], { asOf: at(2, 20) })).toEqual({ ok: true });
+    expect(await vote("Dee", [alpha], {}, at(2, 22))).toMatchObject({ ok: true });
+    expect(await save([{ key: alpha, teamId: null, people: of("Dee") }], { asOf: at(2, 21) })).toMatchObject(older);
+    // Staff saw it, and still want something else.
+    expect(await save([{ key: alpha, teamId: null, people: of("Ana", "Dee") }], { asOf: at(2, 22) })).toEqual({ ok: true });
+  });
+
+  it("isn't saved on a pitch that changed, also when its writer isn't in the draft", async () => {
+    await pitch("Ana", "Lost umbrellas", now);
+    const ana = await pitchOf("Ana");
+    const groups = [{ key: ana, teamId: null, people: of("Bo", "Cy") }];
+    // Ana ranked nothing, so the page had nobody to draft there. Now it's their project.
+    await pitch("Ana", "Lost umbrellas", at(2, 21), { credit: "YES" });
+    expect(await save(groups, { asOf: at(2, 20) })).toMatchObject({ ok: false, status: 409, message: expect.stringMatching(/^A pitch in this draft was changed meanwhile/) });
+    expect(await teams()).toEqual([]);
+    expect(await save(groups, { asOf: at(2, 21) })).toEqual({ ok: true });
+  });
+
+  it("isn't saved for a pitch that's withdrawn right then", async () => {
+    await pitch("Ana", "Lost umbrellas", now);
+    const ana = await pitchOf("Ana");
+    const { saved } = await db.$transaction(async (tx) => {
+      await tx.projectPitch.update({ where: { id: ana.slice(6) }, data: { live: null, title: "" } });
+      const saved = save([{ key: ana, teamId: null, people: of("Bo") }]);
+      await new Promise((done) => setTimeout(done, 200));
+      return { saved };
+    });
+    expect(await saved).toMatchObject({ ok: false, status: 409, message: expect.stringMatching(/isn't on the list anymore/) });
+    expect(await teams()).toEqual([]);
+  });
+
+  it("can be saved only by whoever changes the teams of the track, and so can the sizes", async () => {
+    const alpha = await line("Alpha");
+    const sizes = [{ key: alpha, sizes: { min: 2, max: 3 } }];
+    for (const by of ["Ana", "Ta", "Other", "Data", "Partner"]) {
+      expect(await save([{ key: alpha, teamId: null, people: of("Ana") }], { by }), by).toMatchObject({ ok: false });
+      expect(await saveSizes(db, { actorId: ids[by]!, sectionId: sections.friday!, sizes, now }), by).toMatchObject({ ok: false });
+    }
+    expect(await teams()).toEqual([]);
+    expect(await db.projectChoice.count({ where: { sectionId: sections.friday!, minPeople: { not: null } } })).toBe(0);
+  });
+
+  it("goes by sizes that staff set, and by ours until then", async () => {
+    await pitch("Ana", "Mine", now, { credit: "YES" });
+    await pitch("Bo", "Alone", now, { solo: true, lookingFor: "" });
+    const [ana, bo, alpha] = [await pitchOf("Ana"), await pitchOf("Bo"), await line("Alpha")];
+    const options = async () => Object.fromEntries((await picks()).options.map(({ key, sizes, owner, alone }) => [key, { ...sizes, owner, alone }]));
+    expect(await options()).toMatchObject({ [ana]: { min: 1, max: 5, owner: ids.Ana }, [bo]: { min: 1, max: 1, alone: ids.Bo, owner: null }, [alpha]: { min: 3, max: 5, owner: null }, prep: { min: 1 } });
+    const { updatedAt } = (await page("Ana")).own!;
+    const set = (sizes: Parameters<typeof saveSizes>[1]["sizes"]) => saveSizes(db, { actorId: ids.Teacher!, sectionId: sections.friday!, sizes, now });
+    expect(await set([{ key: ana, sizes: { min: 2, max: 4 } }, { key: alpha, sizes: { min: 2, max: 6 } }, { key: "prep", sizes: { min: 3, max: 9 } }])).toEqual({ ok: true });
+    expect(await options()).toMatchObject({ [ana]: { min: 2, max: 4 }, [alpha]: { min: 2, max: 6 }, prep: { min: 3, max: 9 } });
+    // The pitch itself didn't change, so a form that's open still saves.
+    expect((await page("Ana")).own!.updatedAt).toBe(updatedAt);
+    // Our own size isn't kept as theirs.
+    await set([{ key: alpha, sizes: { min: 3, max: 5 } }]);
+    expect(await db.projectChoice.findUniqueOrThrow({ where: { id: alpha.slice(7) }, select: { minPeople: true, maxPeople: true } })).toEqual({ minPeople: null, maxPeople: null });
+    expect(await set([{ key: "choice:nothing", sizes: { min: 1, max: 2 } }])).toMatchObject({ ok: false, status: 409 });
+  });
+
+  it("finds a name that's free", () => {
+    expect(freeName("Alpha", [])).toBe("Alpha");
+    expect(freeName("Alpha", ["alpha", "Alpha 2"])).toBe("Alpha 3");
+    expect(freeName("x".repeat(80), ["x".repeat(60)])).toBe(`${"x".repeat(58)} 2`);
   });
 });
 
