@@ -36,5 +36,5 @@ export async function openPartnerDashboard(searchParams: Search): Promise<Partne
 /** Where an old address goes on to, with the account and the kind of changes it asked for. Each page checks both. */
 export async function newAddress(part: PartnerPart, searchParams: Search): Promise<string> {
   const { account, changes } = await searchParams;
-  return partnerHref(part, typeof account === "string" ? account : undefined, typeof changes === "string" ? changes : undefined);
+  return partnerHref(part, [account].flat()[0], [changes].flat()[0]);
 }

@@ -110,6 +110,14 @@ export const MonthsNotAvailable: Story = {
   },
 };
 export const NoHistory: Story = { render: () => <PartnerHistoryView page={{ state: "none" }} keys={[]} /> };
+/** They may have a key of their own, so it doesn't say that there's nothing. */
+export const KeysThatDontAnswer: Story = {
+  render: () => <PartnerHistoryView page={{ state: "none" }} keys={[]} keysUnavailable />,
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByText(/^We can't reach their past months right now/)).toBeVisible();
+    await expect(within(canvasElement).queryByText("Nothing yet")).toBeNull();
+  },
+};
 
 /** A limit that's lower than the keys add up to is saved, and it says what that means and whom to ask. */
 export const LowerLimit: Story = {

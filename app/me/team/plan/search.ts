@@ -1,6 +1,6 @@
 import type { Asked } from "@/lib/team-plan/sprints";
 
-export type PlanSearch = Promise<{ week?: string | string[]; sprint?: string | string[]; notes?: string | string[] }>;
+export type PlanSearch = Promise<{ week?: string | string[]; sprint?: string | string[]; notes?: string | string[]; from?: string | string[]; by?: string | string[] }>;
 
 const numberIn = (value: string | string[] | undefined) => (typeof value === "string" && /^\d{1,2}$/.test(value) ? Number(value) : null);
 
