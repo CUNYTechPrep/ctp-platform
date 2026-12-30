@@ -20,7 +20,7 @@ it("tries a mark once more without an answer, and gives up after that", async ()
   // None of them waits forever.
   expect(fetcher.mock.calls[0]).toEqual([expect.any(String), expect.objectContaining({ signal: expect.any(AbortSignal), keepalive: true })]);
   answers(503, null);
-  expect(await sendChange("c", { do: "everyone-here" })).toEqual({ ok: false, message: expect.stringContaining("Keep this page open and try again.") });
+  expect(await sendChange("c", { do: "everyone-here" })).toEqual({ ok: false, lost: true, message: expect.stringContaining("Keep this page open and try again.") });
 });
 
 it("sends an answer, a confirmation, opening again and what the server refused only once", async () => {

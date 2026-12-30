@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, userEvent, waitFor, within } from "storybook/test";
+import { useState } from "react";
+import { expect, spyOn, userEvent, waitFor, within } from "storybook/test";
 
 import { createFetchStub, jsonResponse } from "../../.storybook/mocks/fetch-stub";
 import { BrainstormView } from "../../app/me/team/brainstorm/brainstorm-view";
@@ -31,13 +32,16 @@ const owls: Brainstorm = {
 function Own({ page }: { page: Brainstorm }) {
   return (
     <>
-      <BrainstormView frame={{ pages, current: "/me/team" }} teams={[{ id: page.id, name: page.name }]} page={page} />
+      <BrainstormView frame={{ pages, current: "/me/team" }} teams={[{ id: page.id, name: page.name }]} page={page} userId="maya" />
       <Toaster />
     </>
   );
 }
 
-const meta = { title: "Pages/Brainstorm", component: Own, parameters: { layout: "fullscreen", nextjs: { appDirectory: true } }, args: { page: owls }, beforeEach: () => send.install() } satisfies Meta<typeof Own>;
+const meta = { title: "Pages/Brainstorm", component: Own, parameters: { layout: "fullscreen", nextjs: { appDirectory: true } }, args: { page: owls }, beforeEach: () => {
+  localStorage.clear();
+  return send.install();
+} } satisfies Meta<typeof Own>;
 export default meta;
 type Story = StoryObj<typeof meta>;
 type Canvas = ReturnType<typeof within>;
@@ -50,7 +54,7 @@ const say = async (canvas: Canvas, text: string) => {
 export const Fresh: Story = {
   play: async ({ canvas }) => {
     await expect(canvas.getByText(/find a place to study within ten minutes/)).toBeVisible();
-    await expect(canvas.getByText(/Nothing you say is saved/)).toBeVisible();
+    await expect(canvas.getByText(/It stays on this device, in this browser, until you start over or sign out/)).toBeVisible();
     await expect(canvas.queryByRole("list", { name: "Messages" })).toBeNull();
     await expect(canvas.queryByRole("button", { name: "Start over" })).toBeNull();
   },
@@ -86,6 +90,78 @@ export const StartsOver: Story = {
     await expect(canvas.queryByRole("heading", { name: "Dark map" })).toBeNull();
     // Starting over gives no new answers.
     await expect(canvas.getByText("11 answers left today, for the whole team")).toBeVisible();
+  },
+};
+/** Leaving the page and coming back: the chat, the drafts, a draft that's half written and what isn't sent are still there. Another account sees none of it. */
+export const ComesBack: Story = {
+  render: function Back({ page }) {
+    const [who, setWho] = useState<string | null>("maya");
+    return (
+      <>
+        {[["Leave", null], ["Come back", "maya"], ["Someone else comes", "ben"]].map(([text, next]) => <button key={text} type="button" onClick={() => setWho(next!)}>{text}</button>)}
+        {who && <BrainstormView frame={{ pages, current: "/me/team" }} teams={[{ id: page.id, name: page.name }]} page={page} userId={who} />}
+      </>
+    );
+  },
+  play: async ({ canvas }) => {
+    const press = (name: string) => userEvent.click(canvas.getByRole("button", { name }));
+    send.spy.mockImplementation(reply(answered([draft("Dark map")])));
+    await say(canvas, "Colors at night");
+    await waitFor(() => expect(canvas.getByRole("heading", { name: "Dark map" })).toBeVisible());
+    await userEvent.type(canvas.getByRole("textbox", { name: "Your message" }), "And in the morning");
+    await press("Write a draft");
+    await userEvent.type(canvas.getByLabelText("Title"), "Bright map");
+    await press("Leave");
+    await expect(canvas.queryByText("Colors at night")).toBeNull();
+    await press("Come back");
+    await expect(await canvas.findByText("Colors at night")).toBeVisible();
+    await expect(canvas.getByRole("heading", { name: "Dark map" })).toBeVisible();
+    await expect(canvas.getByRole("textbox", { name: "Your message" })).toHaveValue("And in the morning");
+    await expect(canvas.getByLabelText("Title")).toHaveValue("Bright map");
+    await press("Someone else comes");
+    await expect(canvas.queryByText("Colors at night")).toBeNull();
+    await expect(canvas.getByRole("textbox", { name: "Your message" })).toHaveValue("");
+    await press("Come back");
+    await userEvent.click(await canvas.findByRole("button", { name: "Start over" }));
+    await userEvent.click(within(await within(document.body).findByRole("dialog")).getByRole("button", { name: "Start over" }));
+    await waitFor(() => expect(canvas.queryByText("Colors at night")).toBeNull());
+    await expect(Object.keys(localStorage).filter((key) => key.startsWith("ctp-brainstorm:"))).toEqual([]);
+  },
+};
+/** Two tabs have the same chat. What's typed in this one stays when the other goes on, and signing out over there empties it. */
+export const TwoTabs: Story = {
+  play: async ({ canvas }) => {
+    const box = canvas.getByRole("textbox", { name: "Your message" });
+    await userEvent.type(box, "And in the morning");
+    const key = Object.keys(localStorage).find((one) => one.startsWith("ctp-brainstorm:"))!;
+    const other = JSON.stringify({ ...JSON.parse(localStorage.getItem(key)!), text: "", messages: [{ fromAi: false, text: "Colors at night" }] });
+    localStorage.setItem(key, other);
+    window.dispatchEvent(new StorageEvent("storage", { key, newValue: other }));
+    await expect(await canvas.findByText("Colors at night")).toBeVisible();
+    await expect(box).toHaveValue("And in the morning");
+    // It isn't written back, or the two would never stop.
+    await expect(localStorage.getItem(key)).toBe(other);
+    localStorage.removeItem(key);
+    window.dispatchEvent(new StorageEvent("storage", { key, newValue: null }));
+    await waitFor(() => expect(canvas.queryByText("Colors at night")).toBeNull());
+    await expect(localStorage.getItem(key)).toBeNull();
+  },
+};
+/** Some browsers don't keep anything. Then the page says so, and asks before someone leaves. */
+export const ABrowserThatKeepsNothing: Story = {
+  beforeEach: () => {
+    const refuse = spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("refused");
+    });
+    return () => refuse.mockRestore();
+  },
+  play: async ({ canvas }) => {
+    await userEvent.type(canvas.getByRole("textbox", { name: "Your message" }), "Colors at night");
+    await expect(await canvas.findByText(/Your browser doesn't keep this chat/)).toBeVisible();
+    const ask = spyOn(window, "confirm").mockReturnValue(false);
+    await userEvent.click(canvas.getByRole("link", { name: "Team plan" }));
+    await expect(ask).toHaveBeenCalledOnce();
+    ask.mockRestore();
   },
 };
 export const KeepsWhatWasTyped: Story = {

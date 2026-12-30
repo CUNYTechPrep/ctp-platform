@@ -15,40 +15,39 @@ const SELECT = "h-10 w-full rounded-md border border-input bg-background px-3 te
 const DAY = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", month: "short", day: "numeric" });
 const nameOf = ({ number, title, team }: Issue) => `#${number} ${title}${team ? ` (${team})` : ""}`;
 
-/** Writes a draft, or changes one. It stays on the page. */
-export function DraftForm({ page: { weeks, issues, labels: own }, draft, onDone, onCancel, onTyped }: { page: Brainstorm; /** Without one it's a new draft. */ draft?: DraftIssue; onDone: (draft: DraftIssue) => void; onCancel: () => void; /** Whether something in it would be lost. */ onTyped: (typed: boolean) => void }) {
+/** A new draft, before anything is typed. */
+export const blank = (own: string[]): DraftIssue => ({ title: "", done: "", week: null, labels: [LABELS[0], ...own], blockedBy: [] });
+
+/** Writes a draft, or changes one. The page has what's in the boxes, so it can keep it. */
+export function DraftForm({ page: { weeks, issues, labels: own }, isNew, draft, onChange, onDone, onCancel }: { page: Brainstorm; isNew: boolean; draft: DraftIssue; onChange: (draft: DraftIssue) => void; onDone: (draft: DraftIssue) => void; onCancel: () => void }) {
   const id = useId();
-  const [title, setTitle] = useState(draft?.title ?? "");
-  const [done, setDone] = useState(draft?.done ?? "");
-  const [week, setWeek] = useState<number | null>(draft?.week ?? null);
-  const [labels, setLabels] = useState<string[]>(draft?.labels ?? [LABELS[0], ...own]);
-  const [blockers, setBlockers] = useState<Issue[]>(draft?.blockedBy ?? []);
+  const { title, done, week, labels, blockedBy: blockers } = draft;
+  const set = (more: Partial<DraftIssue>) => onChange({ ...draft, ...more });
   const [find, setFind] = useState("");
 
   const others = issues.filter((issue) => issue.open && !blockers.some(({ key }) => key === issue.key));
-  const every = [...new Set([...LABELS, ...own, ...(draft?.labels ?? [])])];
+  const every = [...new Set([...LABELS, ...own, ...labels])];
   return (
     <form
-      aria-label={draft ? "Change this draft" : "Write a draft"}
+      aria-label={isNew ? "Write a draft" : "Change this draft"}
       className="grid gap-4 rounded-lg border border-border p-4"
-      onChange={() => onTyped(true)}
       onSubmit={(event) => {
         event.preventDefault();
-        if (title.trim()) onDone({ title: title.trim(), done: done.trim(), week, labels, blockedBy: blockers });
+        if (title.trim()) onDone({ ...draft, title: title.trim(), done: done.trim() });
       }}
     >
       <div className="grid gap-1.5">
         <Label htmlFor={`${id}-title`}>Title</Label>
-        <Input id={`${id}-title`} value={title} maxLength={MAX_TITLE} autoFocus onChange={(event) => setTitle(event.target.value)} />
+        <Input id={`${id}-title`} value={title} maxLength={MAX_TITLE} autoFocus onChange={(event) => set({ title: event.target.value })} />
       </div>
       <div className="grid gap-1.5">
         <Label htmlFor={`${id}-done`}>Done when</Label>
-        <Textarea id={`${id}-done`} rows={4} value={done} maxLength={MAX_DONE} aria-describedby={`${id}-done-help`} onChange={(event) => setDone(event.target.value)} />
+        <Textarea id={`${id}-done`} rows={4} value={done} maxLength={MAX_DONE} aria-describedby={`${id}-done-help`} onChange={(event) => set({ done: event.target.value })} />
         <p id={`${id}-done-help`} className="text-sm text-muted-foreground">What someone can check, one thing on each line.</p>
       </div>
       <div className="grid gap-1.5">
         <Label htmlFor={`${id}-week`}>Week</Label>
-        <select id={`${id}-week`} className={SELECT} value={week ?? ""} onChange={(event) => setWeek(event.target.value ? Number(event.target.value) : null)}>
+        <select id={`${id}-week`} className={SELECT} value={week ?? ""} onChange={(event) => set({ week: event.target.value ? Number(event.target.value) : null })}>
           <option value="">No week yet</option>
           {weeks.map((one) => <option key={one.week} value={one.week}>Week {one.week}, due {DAY.format(new Date(one.due))}</option>)}
         </select>
@@ -57,7 +56,7 @@ export function DraftForm({ page: { weeks, issues, labels: own }, draft, onDone,
         <legend className="mb-2 text-sm font-medium">Labels</legend>
         <div className="flex flex-wrap gap-x-5 gap-y-2">
           {every.map((label) => (
-            <Label key={label} className="flex items-center gap-2 font-normal"><Checkbox checked={labels.includes(label)} onCheckedChange={(on) => setLabels(on === true ? [...labels, label] : labels.filter((one) => one !== label))} /> {label}</Label>
+            <Label key={label} className="flex items-center gap-2 font-normal"><Checkbox checked={labels.includes(label)} onCheckedChange={(on) => set({ labels: on === true ? [...labels, label] : labels.filter((one) => one !== label) })} /> {label}</Label>
           ))}
         </div>
       </fieldset>
@@ -68,7 +67,7 @@ export function DraftForm({ page: { weeks, issues, labels: own }, draft, onDone,
               {blockers.map((issue) => (
                 <li key={issue.key} className="flex items-center gap-2">
                   <span className="min-w-0 break-words">{nameOf(issue)}</span>
-                  <Button type="button" size="icon" variant="ghost" aria-label={`Take out ${nameOf(issue)}`} onClick={() => setBlockers(blockers.filter(({ key }) => key !== issue.key))}><X aria-hidden="true" className="size-4" /></Button>
+                  <Button type="button" size="icon" variant="ghost" aria-label={`Take out ${nameOf(issue)}`} onClick={() => set({ blockedBy: blockers.filter(({ key }) => key !== issue.key) })}><X aria-hidden="true" className="size-4" /></Button>
                 </li>
               ))}
             </ul>
@@ -81,7 +80,7 @@ export function DraftForm({ page: { weeks, issues, labels: own }, draft, onDone,
             placeholder="Find an issue that has to be done first"
             onChange={setFind}
             onPick={({ id: key }) => {
-              setBlockers([...blockers, ...others.filter((issue) => issue.key === key)]);
+              set({ blockedBy: [...blockers, ...others.filter((issue) => issue.key === key)] });
               setFind("");
             }}
           />

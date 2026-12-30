@@ -8,8 +8,8 @@ import { Session } from "./session";
 
 const PATH = "/me/team/brainstorm";
 
-/** Work out a feature with the AI. Everyone starts fresh, and nothing that's said is saved. */
-export function BrainstormView({ frame, teams, page }: { frame: DashboardFrameProps; teams: { id: string; name: string }[]; page: Brainstorm }) {
+/** Work out a feature with the AI. Everyone has a chat of their own, and only their browser keeps it. */
+export function BrainstormView({ frame, teams, page, userId }: { frame: DashboardFrameProps; teams: { id: string; name: string }[]; page: Brainstorm; userId: string }) {
   return (
     <DashboardFrame
       {...frame}
@@ -19,7 +19,7 @@ export function BrainstormView({ frame, teams, page }: { frame: DashboardFramePr
       back={{ href: "/me/team/plan", text: "Team plan" }}
       who={
         <>
-          Only you see this. Nothing you say is saved, and it&apos;s gone when you close the page.{" "}
+          Only you see your chat. It stays on this device, in this browser, until you start over or sign out. We don&apos;t save it.{" "}
           {page.shares.length > 0 && `The AI also gets the titles of issues that ${new Intl.ListFormat("en").format(page.shares)} planned. `}
           <Link href="/docs/brainstorm#who-sees-it" className="text-link underline underline-offset-4">Who sees what</Link>
         </>
@@ -27,7 +27,7 @@ export function BrainstormView({ frame, teams, page }: { frame: DashboardFramePr
     >
       {teams.length > 1 && <Choice label="Teams" of={teams.map(({ id, name }) => ({ href: `${PATH}?team=${encodeURIComponent(id)}`, text: name, here: id === page.id }))} />}
       <p className="max-w-3xl text-lg break-words">{page.northStar ? <><span className="text-muted-foreground">North Star:</span> {page.northStar}</> : <>Your team has no North Star yet. <Link href="/me/team/plan" className="text-link underline underline-offset-4">Write one first</Link>, so the AI knows what matters to you.</>}</p>
-      <Session key={page.id} page={page} />
+      <Session key={`${userId} ${page.id}`} page={page} userId={userId} />
     </DashboardFrame>
   );
 }
