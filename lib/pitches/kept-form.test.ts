@@ -7,7 +7,7 @@ function store(refuses = false) {
   return { getItem: (key: string) => all.get(key) ?? null, setItem: (key: string, value: string) => { if (refuses) throw new Error("full"); all.set(key, value); }, removeItem: (key: string) => void all.delete(key), key: (index: number) => [...all.keys()][index] ?? null, get length() { return all.size; } };
 }
 const now = new Date("2027-02-01T12:00:00Z");
-const boxes = { title: "Half a", problem: "", audience: "", canDo: ["", "", ""], solo: false, lookingFor: "" };
+const boxes = { title: "Half a", problem: "", audience: "", canDo: ["", "", ""], solo: false, lookingFor: "", credit: null };
 const kept = { at: "2027-01-30T12:00:00.000Z", from: null, until: "2027-02-03T22:00:00.000Z", boxes };
 
 describe("what's kept of a form", () => {
@@ -16,7 +16,7 @@ describe("what's kept of a form", () => {
     formKeeper(key, () => browser).keep(kept);
     expect(readForm(formKeeper(key, () => browser).read(), pitchBoxes, now)).toEqual(kept);
     for (const other of [formKey("bo", "projects", "pitch"), formKey("maya", "projects", "vote")]) expect(formKeeper(other, () => browser).read()).toBeNull();
-    const vote = { first: "pitch:a", second: null, reason: "", teammates: "", work: ["AI"], credit: null };
+    const vote = { picks: ["pitch:a", null], reason: "", teammates: "", work: ["AI"], credit: null };
     expect(readForm(JSON.stringify({ ...kept, boxes: vote }), voteBoxes, now)?.boxes).toEqual(vote);
   });
 
@@ -25,7 +25,7 @@ describe("what's kept of a form", () => {
   });
 
   it("is deleted for everyone once it's too old, can't be read, or votes closed", () => {
-    const vote = { first: null, second: null, reason: "Mine", teammates: "", work: [], credit: null };
+    const vote = { picks: [], reason: "Mine", teammates: "", work: [], credit: null };
     const all: Record<string, string> = {
       [formKey("maya", "projects", "pitch")]: JSON.stringify(kept),
       [formKey("bo", "projects", "vote")]: JSON.stringify({ ...kept, boxes: vote }),

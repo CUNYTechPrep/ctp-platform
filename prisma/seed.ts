@@ -869,12 +869,12 @@ const SEED_CHOICES = [
   { title: "Bike shop calendar", about: "" },
 ];
 const SEED_PITCHES = [
-  { title: "Leftover lunch", problem: "My office throws food away after every meeting, and people one floor up buy lunch.", audience: "Anyone who works in a big building", canDo: ["Post what's left, with a photo", "See what's near them now", "Say that it's gone"], solo: false, lookingFor: "Two people, and one who likes design" },
-  { title: "Laundry line", problem: "Nobody in my building knows when a machine is free, so we all walk down three times.", audience: "Neighbors who share a laundry room", canDo: ["See which machines are free", "Get a message when theirs is done", "Report a broken one"], solo: true, lookingFor: "" },
+  { title: "Leftover lunch", problem: "My office throws food away after every meeting, and people one floor up buy lunch.", audience: "Anyone who works in a big building", canDo: ["Post what's left, with a photo", "See what's near them now", "Say that it's gone"], solo: false, lookingFor: "Two people, and one who likes design", credit: "NO" as const },
+  { title: "Laundry line", problem: "Nobody in my building knows when a machine is free, so we all walk down three times.", audience: "Neighbors who share a laundry room", canDo: ["See which machines are free", "Get a message when theirs is done", "Report a broken one"], solo: true, lookingFor: "", credit: "YES" as const },
 ];
 
 /**
- * Pitches, votes and a voting list in the Friday section. Maya wrote about her idea and has done neither, so there's
+ * Pitches, rankings and a voting list in the Friday section. Maya wrote about her idea and has done neither, so there's
  * something to try. Tuesday's list is empty, to copy one. What someone did by hand stays, apart from dates that are over.
  */
 async function seedProjects(maya: string, madeUp: string[]): Promise<void> {
@@ -911,17 +911,23 @@ async function seedProjects(maya: string, madeUp: string[]): Promise<void> {
     const pitches: { id: string }[] = [];
     for (const [index, userId] of writers.entries()) pitches.push(await tx.projectPitch.create({ data: { itemId, userId, ...SEED_PITCHES[index]! }, select: { id: true } }));
     const choices = await tx.projectChoice.findMany({ where: { sectionId: friday.id }, orderBy: { position: "asc" }, select: { id: true } });
-    const vote = { teammates: "", second: {} };
+    const [platform, garden, bikes] = choices.map(({ id }) => ({ choiceId: id }));
+    const [lunch, laundry] = pitches.map(({ id }) => ({ pitchId: id }));
+    const prep = { prep: true };
+    // The second one pitched for class credit, so that's their project and they rank nothing. The last one hasn't ranked anything.
     const votes = [
-      { ...vote, userId: others[0], firstChoiceId: choices[0]?.id, reason: "", work: ["FRONT_END" as const], credit: "NO" as const },
-      { ...vote, userId: others[2], firstPitchId: pitches[0]?.id, second: { secondChoiceId: choices[1]?.id }, reason: "I see the same thing at my job every week.", work: ["BACK_END" as const], credit: "YES" as const },
-      { ...vote, userId: others[3], firstChoiceId: choices[0]?.id, second: { secondPitchId: pitches[0]?.id }, reason: "I want to work on something people use already.", teammates: "Someone who has done a database before", work: ["FRONT_END" as const, "AI" as const], credit: "NOT_SURE" as const },
+      { userId: others[0], ranks: [lunch, platform, garden, prep], reason: "It's my own idea.", work: ["FRONT_END" as const], credit: "NO" as const },
+      { userId: others[2], ranks: [lunch, garden, platform, laundry], reason: "I see the same thing at my job every week.", work: ["BACK_END" as const], credit: "YES" as const },
+      { userId: others[3], ranks: [platform, lunch, garden, bikes], reason: "I want to work on something people use already.", teammates: "Someone who has done a database before", work: ["FRONT_END" as const, "AI" as const], credit: "NOT_SURE" as const },
       // Class credit needs a project, so the page with everyone's picks points this one out.
-      { ...vote, userId: others[4], firstPrep: true, second: { secondChoiceId: choices[0]?.id }, reason: "I have three interviews in March.", work: [], credit: "YES" as const },
-      { ...vote, userId: others[5], firstChoiceId: choices[1]?.id, second: { secondPrep: true }, reason: "My block has two of these gardens.", work: ["FRONT_END" as const], credit: "NO" as const },
-    ].flatMap(({ userId, second, ...rest }) => (userId ? [{ itemId, userId, ...rest, ...second }] : []));
-    await tx.projectVote.createMany({ data: votes });
-    await tx.submission.createMany({ data: [...new Set([...writers, ...votes.map(({ userId }) => userId)])].map(turnedIn), skipDuplicates: true });
+      { userId: others[4], ranks: [prep, platform, lunch, garden], reason: "I have three interviews in March.", work: [], credit: "YES" as const },
+      { userId: others[5], ranks: [garden, prep, platform, lunch], reason: "My block has two of these gardens.", work: ["FRONT_END" as const], credit: "NO" as const },
+      { userId: others[6], ranks: [platform, garden, prep, lunch], reason: "I use this platform every week.", work: ["BACK_END" as const], credit: "NO" as const },
+      { userId: others[7], ranks: [bikes, platform, lunch, prep], reason: "I fix bikes.", work: ["AI" as const], credit: "NO" as const },
+    ].flatMap(({ userId, ...rest }) => (userId ? [{ userId, ...rest }] : []));
+    await tx.projectVote.createMany({ data: votes.map(({ ranks: _ranks, ...rest }) => ({ itemId, ...rest })) });
+    await tx.projectRank.createMany({ data: votes.flatMap(({ userId, ranks }) => ranks.flatMap((pick, index) => (pick ? [{ itemId, userId, place: index + 1, ...pick }] : []))) });
+    await tx.submission.createMany({ data: [...new Set([...writers.slice(1), ...votes.map(({ userId }) => userId)])].map(turnedIn), skipDuplicates: true });
   });
 }
 

@@ -258,7 +258,7 @@ const flagState = (value: unknown): string | null => {
   const fields = fieldsOf(value);
   return typeof fields.enabled === "boolean" ? rolloutInWords({ enabled: fields.enabled, percent: numberIn(fields, "percent") ?? 0, roles: textsIn(fields, "roles").filter(isRole) }) : null;
 };
-const LIST_CHANGES = { added: "Added a choice", edited: "Changed a choice", hidden: "Hid a choice", shown: "Showed a choice again", deleted: "Deleted a choice", copied: "Copied another section's list" };
+const LIST_CHANGES = { added: "Added a choice", edited: "Changed a choice", hidden: "Hid a choice", shown: "Showed a choice again", deleted: "Deleted a choice", copied: "Copied another section's list", sizes: "Set team sizes" };
 const classTime = (when: string | null) => (when && !Number.isNaN(Date.parse(when)) ? formatClassTime(new Date(when)) : null);
 const did = (words: string): Words["say"] => ({ target }) => [` ${words} `, target];
 

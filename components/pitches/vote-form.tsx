@@ -1,36 +1,33 @@
 "use client";
 
-import { useId, useState, type FormEvent } from "react";
+import { useId, useState, type FormEvent, type ReactNode } from "react";
 
 import { useAskBeforeLeaving } from "@/components/ctp/use-ask-before-leaving";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { voteBoxes } from "@/lib/pitches/kept-form";
-import { asksForProject, CREDIT, creditNeedsProject, CREDITS, MAX, pickIsGone, PREP, voteProblem, WORK, WORKS, type Credit, type Picked, type PitchPage, type VoteInput, type Work } from "@/lib/pitches/rules";
+import { asksForProject, creditNeedsProject, leastRanked, MAX, pickIsGone, PREP, voteProblem, WORK, WORKS, type Credit, type Picked, type PitchPage, type VoteInput, type Work } from "@/lib/pitches/rules";
 
-import { Field, FieldError, focusOn, NotSaved } from "./field";
+import { CreditQuestion, Field, FieldError, focusOn, NotSaved } from "./field";
 import { UNSAVED } from "./pitch-form";
+import { RankList, type Option } from "./rank-list";
 import { useKeptForm } from "./use-kept-form";
 
-export type Option = { key: Picked; name: string };
-type Draft = { first: Picked | null; second: Picked | null; reason: string; teammates: string; work: Work[]; credit: Credit | null };
+type Draft = { picks: (Picked | null)[]; reason: string; teammates: string; work: Work[]; credit: Credit | null };
 export type VoteRefused = { message: string; field?: string };
 
-const EMPTY: Draft = { first: null, second: null, reason: "", teammates: "", work: [], credit: null };
+const Note = ({ children }: { children: ReactNode }) => <p className="rounded-lg border border-border bg-muted px-4 py-3 text-sm">{children}</p>;
 
-export function VoteForm({ keptAs, keptUntil, vote, options, hasPitch, closed, onSave }: { /** Where this browser keeps what isn't saved. */ keptAs: string; /** When votes close. */ keptUntil: string | null; vote: PitchPage["vote"]; options: Option[]; hasPitch: boolean; closed: boolean; onSave: (vote: VoteInput) => Promise<VoteRefused | null> }) {
+export function VoteForm({ keptAs, keptUntil, vote, options, pitchCredit, closed, onSave }: { /** Where this browser keeps what isn't saved. */ keptAs: string; /** When votes close. */ keptUntil: string | null; vote: PitchPage["vote"]; options: Option[]; /** What they said on their pitch, so a first ranking starts with it. */ pitchCredit: Credit | null; closed: boolean; onSave: (vote: VoteInput) => Promise<VoteRefused | null> }) {
   const id = useId();
-  const [saved, setSaved] = useState<Draft>(() => (vote ? { first: vote.first, second: vote.second, reason: vote.reason, teammates: vote.teammates, work: vote.work, credit: vote.credit } : EMPTY));
+  const [saved, setSaved] = useState<Draft>(() => (vote ? { picks: vote.picks, reason: vote.reason, teammates: vote.teammates, work: vote.work, credit: vote.credit } : { picks: [], reason: "", teammates: "", work: [], credit: null }));
   const [draft, setDraft] = useState(saved);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  /** What picking a first choice did to the second one. */
-  const [moved, setMoved] = useState<string | null>(null);
   /** What was wrong with an answer isn't true anymore once they change it. */
   function change(some: Partial<Draft>) {
     setDraft((before) => ({ ...before, ...some }));
@@ -40,85 +37,53 @@ export function VoteForm({ keptAs, keptUntil, vote, options, hasPitch, closed, o
   const dirty = JSON.stringify(draft) !== JSON.stringify(saved);
   useAskBeforeLeaving(() => dirty, UNSAVED);
   const kept = useKeptForm<Draft>({ name: keptAs, until: keptUntil, schema: voteBoxes, saved, now: draft, from: vote?.updatedAt ?? null, use: setDraft });
-  const button = vote ? "Save my changes" : "Turn in my vote";
+  const button = vote ? "Save my changes" : "Turn in my ranking";
 
-  const onTheList = (key: Picked | null) => (options.some((option) => option.key === key) ? key : null);
-  const [first, second] = [onTheList(draft.first), hasPitch ? null : onTheList(draft.second)];
-  function choose(name: "first" | "second", next: Picked) {
-    const swaps = name === "first" && next === second;
-    setMoved(!swaps ? null : first ? "Your two choices switched places." : "That was your second choice, so pick another second one.");
-    change(swaps ? { first: next, second: first } : { [name]: next });
-  }
-  /** Without a first choice they're asked already, so the page doesn't grow under them. */
-  const asks = asksForProject(first, hasPitch);
-  const needsSecond = !hasPitch && options.length > 1;
-  // From a vote they saved, and not from a pick they just made.
-  const gone = vote !== null && pickIsGone(vote, options.map(({ key }) => key), hasPitch);
-  // They withdrew their pitch and their backup moved up, or there was only one choice when they voted.
-  const movedUp = vote !== null && !gone && needsSecond && vote.second === null;
-
-  // They pitched after they voted for interview prep, so nobody asked them yet.
-  const unasked = vote !== null && asksForProject(vote.first, hasPitch) && vote.work.length === 0;
+  const list = options.map(({ key }) => key);
+  const least = leastRanked(list);
+  const { picks } = draft;
+  /** Until they answer it here. It isn't something they typed, so it doesn't make the form unsaved. */
+  const credit = draft.credit ?? pitchCredit;
+  const asks = asksForProject(picks[0]);
+  // From a ranking they saved, and not from what they do with it now.
+  const gone = vote !== null && pickIsGone(vote.picks, list);
+  const short = vote !== null && !gone && vote.picks.length < least;
+  const unasked = vote !== null && asksForProject(vote.picks[0]) && vote.work.length === 0;
 
   function refuse(found: Record<string, string>) {
     setErrors(found);
-    const field = ["first", "second", "reason", "work", "credit"].find((name) => name in found);
+    const field = ["picks", "reason", "work", "credit"].find((name) => name in found);
     if (field) focusOn(`${id}-${field}`);
   }
   async function submit(event: FormEvent) {
     event.preventDefault();
     setProblem(null);
-    setMoved(null);
-    const { reason, teammates, work, credit } = draft;
-    const picked = first ? voteProblem({ first, second, reason: reason.trim(), work }, options.map(({ key }) => key), hasPitch) : { field: "first", message: "Pick one." };
-    const found = { ...(picked && { [picked.field]: picked.message }), ...(asks && work.length === 0 && { work: "Pick at least one." }), ...(credit === null && { credit: "Pick one." }) };
-    if (!first || credit === null || Object.keys(found).length > 0) return refuse(found);
+    const reason = draft.reason.trim();
+    const wrong = voteProblem({ picks, reason, work: draft.work }, list);
+    // All of them at once, so they don't come back for one after the other.
+    const found = { ...(wrong && { [wrong.field]: wrong.message }), ...(reason === "" && { reason: "Say why, in a sentence." }), ...(asks && draft.work.length === 0 && { work: "Pick at least one." }), ...(credit === null && { credit: "Pick one." }) };
+    if (credit === null || Object.keys(found).length > 0) return refuse(found);
     setErrors({});
     setBusy(true);
-    const sent = { first, second, reason: reason.trim(), teammates: asks ? teammates.trim() : "", work: asks ? work : [], credit };
-    const wrong = await onSave(sent);
+    const sent = { picks: picks.filter((key) => key !== null), reason, teammates: asks ? draft.teammates.trim() : "", work: asks ? draft.work : [], credit };
+    const refused = await onSave(sent);
     setBusy(false);
-    if (wrong?.field) return refuse({ [wrong.field]: wrong.message });
-    setProblem(wrong?.message ?? null);
-    if (wrong) return;
+    if (refused?.field) return refuse({ [refused.field]: refused.message });
+    setProblem(refused?.message ?? null);
+    if (refused) return;
     setSaved(sent);
     setDraft(sent);
   }
   const off = busy || closed;
-  const picker = (name: "first" | "second", label: string, value: Picked | null, others: Option[]) => (
-    <Field id={`${id}-${name}`} label={label} required error={errors[name]}>
-      {(wiring) => (
-        <Select value={value ?? ""} onValueChange={(next) => choose(name, next as Picked)} disabled={off}>
-          <SelectTrigger {...wiring} className="h-auto min-h-9 gap-2 whitespace-normal text-left wrap-anywhere [&>span]:line-clamp-none [&>svg]:shrink-0">
-            <SelectValue placeholder="Pick one" />
-          </SelectTrigger>
-          {/* As wide as its box, so a long title wraps and the list stays on a phone's screen. */}
-          <SelectContent className="max-w-(--radix-select-trigger-width)">
-            {others.map(({ key, name: words }) => (
-              <SelectItem key={key} value={key} className="wrap-anywhere">
-                {words}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      )}
-    </Field>
-  );
 
   return (
-    <form noValidate onSubmit={submit} className="grid gap-5" aria-label="Your vote">
+    <form noValidate onSubmit={submit} className="grid gap-6" aria-label="Your ranking">
       {!closed && kept}
-      {movedUp && !closed && <p className="rounded-lg border border-border bg-muted px-4 py-3 text-sm">Your vote needs a second choice now. Pick one{vote.reason === "" && ", say why,"} and save.</p>}
-      {gone && !closed && <p className="rounded-lg border border-border bg-muted px-4 py-3 text-sm">Something you picked isn&apos;t on the list anymore. Pick another one and save. Your homework still counts as turned in.</p>}
-      {unasked && !closed && <p className="rounded-lg border border-border bg-muted px-4 py-3 text-sm">You have a pitch now, so say what you want to work on too.</p>}
-      {picker("first", hasPitch ? "Your backup, in case your pitch isn't picked" : "Your first choice", first, options)}
-      {needsSecond && picker("second", "Your second choice", second, options.filter(({ key }) => key !== first))}
-      {needsSecond && (
-        <p role="status" className={moved ? "text-sm" : "sr-only"}>
-          {moved}
-        </p>
-      )}
-      <Field id={`${id}-reason`} label={hasPitch ? "Why this one? (optional)" : "Why your first choice?"} hint="One sentence is enough." required={!hasPitch} error={errors.reason}>
+      {gone && !closed && <Note>Something you ranked isn&apos;t on the list anymore. Put another choice there and save. Your homework still counts as turned in.</Note>}
+      {short && !closed && <Note>The list is longer now. Rank at least {least} and save. Your homework still counts as turned in.</Note>}
+      {unasked && !gone && !short && !closed && <Note>Say what you want to work on too.</Note>}
+      <RankList id={`${id}-picks`} picks={picks} options={options} least={least} disabled={off} error={errors.picks} onChange={(next) => change({ picks: next })} />
+      <Field id={`${id}-reason`} label="Why your first choice?" hint="One sentence is enough." required error={errors.reason}>
         {(wiring) => <Textarea {...wiring} rows={2} readOnly={off} maxLength={MAX.reason} value={draft.reason} onChange={({ target }) => change({ reason: target.value })} />}
       </Field>
       {asks && (
@@ -138,20 +103,12 @@ export function VoteForm({ keptAs, keptUntil, vote, options, hasPitch, closed, o
           </fieldset>
         </>
       )}
-      <fieldset role="radiogroup" aria-required className="grid gap-2" aria-invalid={errors.credit ? true : undefined} aria-describedby={errors.credit && `${id}-credit-error`}>
-        <legend className="mb-1 text-sm font-medium">Do you need this project for class credit?</legend>
-        {CREDITS.map((credit, index) => (
-          <label key={credit} className="flex w-fit items-center gap-2 text-sm font-medium">
-            <input type="radio" id={index === 0 ? `${id}-credit` : undefined} name={`${id}-credit`} className="size-4 shrink-0 accent-primary" disabled={off} checked={draft.credit === credit} onChange={() => change({ credit })} />
-            {CREDIT[credit]}
-          </label>
-        ))}
-        {creditNeedsProject([first, second], draft.credit) && <p className="text-sm">Class credit needs a project, and you picked {PREP.title.toLowerCase()}. Ask your instructor about it.</p>}
-        <FieldError id={`${id}-credit`} error={errors.credit} />
-      </fieldset>
+      <CreditQuestion id={`${id}-credit`} question="Do you need a project for class credit?" value={credit} disabled={off} error={errors.credit} onChange={(next) => change({ credit: next })}>
+        {creditNeedsProject(picks, credit) && <p className="text-sm">Class credit needs a project, so you won&apos;t be put on {PREP.title.toLowerCase()}.</p>}
+      </CreditQuestion>
       <div className="grid gap-2">
         {!closed && (
-          <Button type="submit" className="w-fit" disabled={busy || (vote !== null && !dirty && !gone && !unasked && !movedUp)}>
+          <Button type="submit" className="w-fit" disabled={busy || (vote !== null && !dirty && !gone && !unasked && !short)}>
             {busy ? "Saving…" : button}
           </Button>
         )}

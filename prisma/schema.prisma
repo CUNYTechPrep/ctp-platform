@@ -1379,6 +1379,9 @@ model Section {
   cameraShare Int      @default(75)
   /// What the section's voting list says about interview prep. Null for the usual words (lib/pitches/rules.ts).
   prepAbout   String?
+  /// How many people can do interview prep, for drafting teams. Null for the usual ones (lib/pitches/sizes.ts).
+  prepMin     Int?
+  prepMax     Int?
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
@@ -2097,10 +2100,14 @@ model ProjectChoice {
   position  Int
   /// Off the list since. Votes for it stay.
   hiddenAt  DateTime?
+  /// The smallest and the largest team for it, for drafting teams. Null for the usual ones (lib/pitches/sizes.ts).
+  minPeople Int?
+  maxPeople Int?
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
 
   section     Section       @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+  ranks       ProjectRank[]
   firstVotes  ProjectVote[] @relation("firstChoice")
   secondVotes ProjectVote[] @relation("secondChoice")
 
@@ -2111,11 +2118,11 @@ model ProjectChoice {
 /// A fellow's own idea for a project (lib/pitches). The fellows of the section they're in now read it with their name.
 /// @protected
 model ProjectPitch {
-  id         String   @id @default(cuid())
+  id         String       @id @default(cuid())
   itemId     String
   userId     String
   /// True, or null once they withdrew it. So someone has one pitch at a time, and a new one never gets the votes of the last.
-  live       Boolean? @default(true)
+  live       Boolean?     @default(true)
   title      String
   problem    String
   /// Who it's for.
@@ -2123,13 +2130,20 @@ model ProjectPitch {
   /// Three things that people can do with it.
   canDo      String[]
   /// They want to build it alone.
-  solo       Boolean  @default(false)
-  lookingFor String   @default("")
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
+  solo       Boolean      @default(false)
+  lookingFor String       @default("")
+  /// Whether they'd use it for class credit. YES means that it's their project, and that they rank nothing. Null from before
+  /// the form asked. Like a vote, only they, the instructors and the staff of the track read it, and never the section or a TA.
+  credit     ClassCredit?
+  /// The smallest and the largest team for it. Staff set them, and null is for the usual ones (lib/pitches/sizes.ts).
+  minPeople  Int?
+  maxPeople  Int?
+  createdAt  DateTime     @default(now())
+  updatedAt  DateTime     @updatedAt
 
   item        HomeworkItem  @relation(fields: [itemId], references: [id], onDelete: Cascade)
   user        User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  ranks       ProjectRank[]
   firstVotes  ProjectVote[] @relation("firstPitch")
   secondVotes ProjectVote[] @relation("secondPitch")
 
@@ -2151,18 +2165,16 @@ enum ClassCredit {
 }
 
 /// What a fellow wants to work on. Only they, the instructors and the staff of the track read it (lib/pitches), and it never
-/// goes to a log, an export or an analytics view. Someone with a pitch has that as their first choice, so what's
-/// `first` here comes after it.
+/// goes to a log, an export or an analytics view. What they ranked is in ProjectRank.
 /// @protected
 model ProjectVote {
   itemId         String
   userId         String
-  /// A pitch or a line of the list, never both. The database checks it.
+  /// From when there were two choices. ProjectRank has them now, a save empties these six, and a later migration takes them out.
   firstPitchId   String?
   firstChoiceId  String?
   secondPitchId  String?
   secondChoiceId String?
-  /// Interview prep, no project. Every section's list has that, so it's no line of one.
   firstPrep      Boolean       @default(false)
   secondPrep     Boolean       @default(false)
   /// Why the first one.
@@ -2177,6 +2189,7 @@ model ProjectVote {
 
   item         HomeworkItem   @relation(fields: [itemId], references: [id], onDelete: Cascade)
   user         User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  ranks        ProjectRank[]
   firstPitch   ProjectPitch?  @relation("firstPitch", fields: [firstPitchId], references: [id], onDelete: SetNull)
   secondPitch  ProjectPitch?  @relation("secondPitch", fields: [secondPitchId], references: [id], onDelete: SetNull)
   /// NoAction, so a line that someone voted for can be hidden and not deleted.
@@ -2190,6 +2203,30 @@ model ProjectVote {
   @@index([secondPitchId])
   @@index([secondChoiceId])
   @@map("project_votes")
+}
+
+/// One of the choices someone ranked. Read by whoever reads the vote.
+/// @protected
+model ProjectRank {
+  itemId   String
+  userId   String
+  /// From 1, the one they want most.
+  place    Int
+  /// A pitch or a line of the list, never both. The database checks it. Neither, and no interview prep, when the pitch is gone.
+  pitchId  String?
+  choiceId String?
+  /// Interview prep, no project. Every section's list has that, so it's no line of one.
+  prep     Boolean @default(false)
+
+  vote   ProjectVote    @relation(fields: [itemId, userId], references: [itemId, userId], onDelete: Cascade)
+  pitch  ProjectPitch?  @relation(fields: [pitchId], references: [id], onDelete: SetNull)
+  /// NoAction, so a line that someone ranked can be hidden and not deleted.
+  choice ProjectChoice? @relation(fields: [choiceId], references: [id], onDelete: NoAction)
+
+  @@id([itemId, userId, place])
+  @@index([pitchId])
+  @@index([choiceId])
+  @@map("project_ranks")
 }
 
 /// What whoever decides about a fellow's level wrote to them after a sprint: what moved, and what's needed next. Only what was sent is here.

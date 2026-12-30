@@ -4,7 +4,7 @@
 import { z } from "zod";
 
 import { KEEP_DAYS, keysWith, type Store } from "../homework/kept-work";
-import { CREDITS, WORKS, type Picked } from "./rules";
+import { CREDITS, MOST_RANKED, WORKS, type Picked } from "./rules";
 
 const PREFIX = "ctp-pitch:";
 export type Part = "pitch" | "vote";
@@ -13,9 +13,10 @@ export const formKey = (userId: string, itemId: string, part: Part) => `${PREFIX
 
 const words = z.string().max(5_000);
 const picked = z.custom<Picked>((value) => typeof value === "string" && value.length < 60).nullable();
+const credit = z.enum(CREDITS as [(typeof CREDITS)[number]]).nullable();
 /** What's in the boxes, so half of it can be missing. */
-export const pitchBoxes = z.strictObject({ title: words, problem: words, audience: words, canDo: z.array(words).length(3), solo: z.boolean(), lookingFor: words });
-export const voteBoxes = z.strictObject({ first: picked, second: picked, reason: words, teammates: words, work: z.array(z.enum(WORKS as [(typeof WORKS)[number]])), credit: z.enum(CREDITS as [(typeof CREDITS)[number]]).nullable() });
+export const pitchBoxes = z.strictObject({ title: words, problem: words, audience: words, canDo: z.array(words).length(3), solo: z.boolean(), lookingFor: words, credit });
+export const voteBoxes = z.strictObject({ picks: z.array(picked).max(MOST_RANKED), reason: words, teammates: words, work: z.array(z.enum(WORKS as [(typeof WORKS)[number]])), credit });
 
 /** `from` is the save it builds on, or null when nothing was saved yet. `until` is when votes close, or null without a date. */
 export type KeptForm<Boxes> = { at: string; from: string | null; until: string | null; boxes: Boxes };
