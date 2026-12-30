@@ -238,6 +238,22 @@ export const TypedAndNotSaved: Story = {
   },
 };
 
+/** The next week's notes open by themselves, and not over a plan or a retro that isn't saved. */
+export const TypingWhenTheNextWeekOpens: Story = {
+  tags: ["!design-system"],
+  args: { teams: [{ ...ending, standup: { ...ending.standup!, opens: { week: 6, at: "2027-03-12T19:00:00.000Z", wait: 1500 } } }] },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    routerMock.refresh.mockClear();
+    const address = spyOn(window.history, "replaceState").mockImplementation(() => {});
+    await userEvent.type(canvas.getByRole("textbox", { name: "What went well" }), "Pairing");
+    await waitFor(() => expect(canvas.getByText(/^Week 6 is open now\..*Save what you typed, then/)).toBeVisible(), { timeout: 5000 });
+    address.mockRestore();
+    await expect(routerMock.refresh).not.toHaveBeenCalled();
+    await expect(canvas.getByRole("textbox", { name: "What went well" })).toHaveValue("Pairing");
+  },
+};
+
 /** A teammate finished the sprint while someone typed. Their words stay on the page, to copy. */
 export const FinishedWhileTyping: Story = {
   args: { teams: [ending] },

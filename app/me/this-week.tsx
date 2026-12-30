@@ -28,7 +28,7 @@ export function ThisWeek({ weeks, now = new Date() }: { weeks: HomeworkWeek[]; n
           This week
         </h2>
         <p className="text-muted-foreground">
-          {!week || week.items.length + week.waiting.length === 0 ? "No homework is out for this week yet." : left.length + waiting.length === 0 ? `Everything that's open for Week ${week.week} is in.` : week.due ? `Due ${shortClassTime(week.due)}` : "No due date yet"}
+          {!week || week.items.length + week.waiting.length === 0 ? "No homework is out for this week yet." : left.length + waiting.length === 0 ? `Everything that's open for Week ${week.week} is in.` : waiting.length === 0 && left.every(({ quiz }) => quiz) ? `Only the quiz is left for Week ${week.week}.` : week.due ? `Due ${shortClassTime(week.due)}` : "No due date yet"}
         </p>
       </div>
       {open.length + waiting.length > 0 && (

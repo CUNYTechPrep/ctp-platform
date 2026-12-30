@@ -23,6 +23,7 @@ export function SharedProjectDialog({ page: { cohort, term, teams, shared, conne
   const router = useRouter();
   const id = useId();
   const [open, setOpen] = useState(false);
+  const [was, setWas] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [values, setValues] = useState(() => valuesOf(project));
   const [problems, setProblems] = useState<Partial<Record<string, string>>>({});
@@ -35,7 +36,7 @@ export function SharedProjectDialog({ page: { cohort, term, teams, shared, conne
 
   async function save(event: FormEvent) {
     event.preventDefault();
-    const parsed = sharedProjectSchema.safeParse({ ...values, teams: picked.map((team) => team.id), id: project?.id ?? null, cohortId: cohort.id, term });
+    const parsed = sharedProjectSchema.safeParse({ ...values, teams: picked.map((team) => team.id), id: project?.id ?? null, ...(project && { was }), cohortId: cohort.id, term });
     const wrong = parsed.success ? {} : Object.fromEntries(parsed.error.issues.map(({ path, message }) => [String(path[0]), message]).reverse());
     if (!wrong.teams && !samePartners(picked.map(({ name, partners }) => ({ name, partners: partners.map((partner) => partner.id) })))) wrong.teams = OTHER_PARTNERS;
     setProblems(wrong);
@@ -63,6 +64,7 @@ export function SharedProjectDialog({ page: { cohort, term, teams, shared, conne
         if (busy) return;
         if (next) {
           setValues(valuesOf(project));
+          setWas(valuesOf(project).teams);
           setProblems({});
         }
         setOpen(next);

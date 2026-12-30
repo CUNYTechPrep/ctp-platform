@@ -43,7 +43,7 @@ export async function sharedWith(db: Reads, teamIds: readonly string[]): Promise
 }
 
 /** Makes a shared project, or changes its name, its line and its teams. A team that isn't in it anymore stops sharing at once, and nothing of a team is deleted. */
-export async function saveSharedProject(db: Db, { actorId, id, cohortId, term, teams: teamIds, stop, ...typed }: SharedProjectInput & { actorId: string }): Promise<CohortResult> {
+export async function saveSharedProject(db: Db, { actorId, id, cohortId, term, teams: teamIds, stop, was, ...typed }: SharedProjectInput & { actorId: string }): Promise<CohortResult> {
   return db.$transaction(async (tx): Promise<CohortResult> => {
     const manager = await lockManager(tx, actorId, []);
     if (!manager) return no(403, NOT_STAFF_NOW);
@@ -59,6 +59,8 @@ export async function saveSharedProject(db: Db, { actorId, id, cohortId, term, t
     if (teams.length !== teamIds.length) return no(409, "One of those teams isn't in this semester. The page shows the latest now, so look again.");
     const tracks = [...new Set([...(before?.teams ?? []), ...teams].map(({ track }) => track))];
     if (tracks.length === 0 ? !staffOfAny(manager) : !mayChange(manager, tracks)) return no(403, BOTH_TRACKS);
+    const ids = (all: readonly string[]) => [...all].sort().join(" ");
+    if (before && was && ids(was) !== ids(before.teams.map((team) => team.id))) return no(409, "Someone changed its teams since you opened this. Close this window and open it again to see them.");
     const without = teams.find(({ noProject }) => noProject);
     if (without) return no(409, `${without.name} has no project, so it can't share one.`);
     const taken = teams.find(({ sharedId }) => sharedId !== null && sharedId !== id);
