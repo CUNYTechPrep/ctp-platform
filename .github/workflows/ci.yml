@@ -16,7 +16,8 @@ jobs:
   check:
     name: Typecheck, lint, test, build and page-error gate
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # It takes 21 to 29 minutes, and a slow download of the browser can add 15.
+    timeout-minutes: 45
     services:
       postgres:
         image: postgres:16
