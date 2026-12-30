@@ -344,7 +344,7 @@ const WORDS: Record<string, Words> = {
   "attendance.excused": { say: ({ target, fields }) => [" excused ", target, fields.about === "camera" ? " from having the camera on" : " from a class"], details: missed },
   "attendance.unexcused": { say: ({ target, fields }) => [" didn't excuse ", target, fields.about === "camera" ? " from having the camera on" : " from a class"], details: missed },
   "project.list_changed": { say: did("changed the voting list of"), details: ({ fields }) => [...detail("What", wordFrom(LIST_CHANGES, textIn(fields, "what"))), ...detail("Copied", numberIn(fields, "count")?.toString())] },
-  "project.dates_set": { say: ({ target }) => [" set until when to pitch and vote in ", target], details: ({ fields }) => [...detail("Pitches close", classTime(textIn(fields, "pitches"))), ...detail("Votes close", classTime(textIn(fields, "votes")))] },
+  "project.dates_set": { say: ({ target }) => [" set until when to pitch and rank in ", target], details: ({ fields }) => [...detail("Pitches close", classTime(textIn(fields, "pitches"))), ...detail("Rankings close", classTime(textIn(fields, "votes")))] },
   "share_flag.added": { say: ({ target }) => [" flagged an answer of ", target, " to share in class"], details: homework },
   "share_flag.note_changed": { say: ({ target }) => [" changed the note for ", target, " on an answer to share"], details: homework },
   "share_flag.removed": { say: ({ target }) => [" took the flag off an answer of ", target], details: homework },

@@ -98,14 +98,14 @@ export const datesOf = (set: { pitchesDueAt: Date; votesDueAt: Date } | null | u
 export const isOpen = (until: Date | null, now: Date) => until === null || now < until;
 
 const SIX_DAYS = 6 * 24 * 60 * 60 * 1000;
-/** "Pitches close Friday at 5:00 PM. Votes close Sunday at 5:00 PM." The day of the month is there too, unless it's in the next six days. */
+/** "Pitches close Friday at 5:00 PM. Rankings close Sunday at 5:00 PM." The day of the month is there too, unless it's in the next six days. */
 export function datesInWords({ pitches, votes }: Dates, now: Date): string {
   const line = (what: string, at: Date | null) => {
     if (at === null) return `${what} close when the next class starts, which has no date yet.`;
     const soon = isOpen(at, now) && at.getTime() - now.getTime() < SIX_DAYS;
     return `${what} ${isOpen(at, now) ? "close" : "closed"} ${soon ? formatClassTime(at).replace(/,.* at /, " at ") : formatClassTime(at)}.`;
   };
-  return pitches?.getTime() === votes?.getTime() ? line("Pitches and votes", votes) : `${line("Pitches", pitches)} ${line("Votes", votes)}`;
+  return pitches?.getTime() === votes?.getTime() ? line("Pitches and rankings", votes) : `${line("Pitches", pitches)} ${line("Rankings", votes)}`;
 }
 
 /** Whoever needs it for a class first, and whoever doesn't last. Someone who didn't vote didn't say. */

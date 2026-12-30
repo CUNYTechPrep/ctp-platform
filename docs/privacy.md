@@ -42,7 +42,7 @@ This is for fellows, and for TAs and instructors who try the chats themselves.
 
 What a browser keeps goes by account, so the page doesn't show it to the next person who signs in. It's still on that computer until someone
 clears it, and the help pages say that too. [Homework that isn't saved yet](../content/docs/homework.mdx#saving) is kept there as well, for
-up to 30 days, and so are a [project pitch and a vote](../content/docs/project-pitches.mdx) that aren't saved. Those two only stay until votes close, if that's earlier. What's past its time is deleted when someone next opens homework in that browser.
+up to 30 days, and so are a [project pitch and a vote](../content/docs/project-pitches.mdx) that aren't saved. Those two only stay until rankings close, if that's earlier. What's past its time is deleted when someone next opens homework in that browser.
 [A Brainstorm chat](../content/docs/brainstorm.mdx#your-chat-stays-with-you) stays in the browser for up to 30 days too, or until they sign out.
 
 ## Who sees a fellow's work

@@ -24,7 +24,7 @@ describe("what's kept of a form", () => {
     for (const stored of [null, "{", "[]", JSON.stringify({ ...kept, boxes: { title: 1 } }), JSON.stringify({ ...kept, at: "2026-12-30T12:00:00.000Z" })]) expect(readForm(stored, pitchBoxes, now)).toBeNull();
   });
 
-  it("is deleted for everyone once it's too old, can't be read, or votes closed", () => {
+  it("is deleted for everyone once it's too old, can't be read, or rankings closed", () => {
     const vote = { picks: [], reason: "Mine", teammates: "", work: [], credit: null };
     const all: Record<string, string> = {
       [formKey("maya", "projects", "pitch")]: JSON.stringify(kept),

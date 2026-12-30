@@ -109,7 +109,7 @@ export function PicksView({ page }: { page: PicksPage }) {
       <Link href={listHref ?? teamsHref} className="mb-3 flex w-fit items-center gap-1 text-sm font-medium text-link hover:underline hover:underline-offset-4">
         <ArrowLeft className="size-4" aria-hidden="true" /> {listHref ? "Project pitches" : "Teams"}
       </Link>
-      <PageHeader title="What everyone picked" description={`${section.name}. ${!item ? "There's no homework to pitch and vote yet." : votesUntil ? `Votes ${votesOpen ? "close" : "closed"} ${formatClassTime(new Date(votesUntil))}.` : "Votes are open."}`} />
+      <PageHeader title="What everyone picked" description={`${section.name}. ${!item ? "There's no homework to pitch and rank yet." : votesUntil ? `Rankings ${votesOpen ? "close" : "closed"} ${formatClassTime(new Date(votesUntil))}.` : "Rankings are open."}`} />
       <div className="grid gap-10">
         <WhoSeesIt>Only the instructors and the staff of this track can open this page. Fellows, TAs and EPL partners can&apos;t.</WhoSeesIt>
         <section aria-labelledby="totals" className="grid gap-3">

@@ -916,7 +916,7 @@ async function seedProjects(maya: string, madeUp: string[]): Promise<void> {
     const [platform, garden, bikes] = choices.map(({ id }) => ({ choiceId: id }));
     const [lunch, laundry] = pitches.map(({ id }) => ({ pitchId: id }));
     const prep = { prep: true };
-    // The second one pitched for class credit, so that's their project and they rank nothing. The last one hasn't ranked anything.
+    // The second one pitched for class credit, so that's their project and they rank nothing.
     const votes = [
       { userId: others[0], ranks: [lunch, platform, garden, prep], reason: "It's my own idea.", work: ["FRONT_END" as const], credit: "NO" as const },
       { userId: others[2], ranks: [lunch, garden, platform, laundry], reason: "I see the same thing at my job every week.", work: ["BACK_END" as const], credit: "YES" as const },
@@ -926,6 +926,15 @@ async function seedProjects(maya: string, madeUp: string[]): Promise<void> {
       { userId: others[5], ranks: [garden, prep, platform, lunch], reason: "My block has two of these gardens.", work: ["FRONT_END" as const], credit: "NO" as const },
       { userId: others[6], ranks: [platform, garden, prep, lunch], reason: "I use this platform every week.", work: ["BACK_END" as const], credit: "NO" as const },
       { userId: others[7], ranks: [bikes, platform, lunch, prep], reason: "I fix bikes.", work: ["AI" as const], credit: "NO" as const },
+      // These aren't on a team yet, so there's a draft to try. The last fellow of the section hasn't ranked anything.
+      { userId: others[11], ranks: [lunch, garden, bikes, platform], reason: "I'd use it at my own office.", work: ["FRONT_END" as const], credit: "NO" as const },
+      { userId: others[12], ranks: [garden, lunch, platform, bikes], reason: "I volunteer in one on Saturdays.", work: ["BACK_END" as const], credit: "YES" as const },
+      { userId: others[13], ranks: [lunch, platform, garden, prep], reason: "Food waste is what I care about.", work: ["AI" as const], credit: "NO" as const },
+      { userId: others[14], ranks: [garden, bikes, lunch, platform], reason: "I like maps.", work: ["FRONT_END" as const], credit: "NOT_SURE" as const },
+      { userId: others[15], ranks: [lunch, garden, prep, bikes], reason: "It could be done by March.", work: ["BACK_END" as const], credit: "NO" as const },
+      { userId: others[16], ranks: [garden, platform, bikes, lunch], reason: "My grandmother has a plot there.", work: ["AI" as const], credit: "NO" as const },
+      { userId: others[17], ranks: [bikes, garden, lunch, platform], reason: "I bike to class.", work: ["FRONT_END" as const], credit: "NO" as const },
+      { userId: others[18], ranks: [prep, lunch, garden, bikes], reason: "I start interviewing in February.", work: [], credit: "NO" as const },
     ].flatMap(({ userId, ...rest }) => (userId ? [{ userId, ...rest }] : []));
     await tx.projectVote.createMany({ data: votes.map(({ ranks: _ranks, ...rest }) => ({ itemId, ...rest })) });
     await tx.projectRank.createMany({ data: votes.flatMap(({ userId, ranks }) => ranks.flatMap((pick, index) => (pick ? [{ itemId, userId, place: index + 1, ...pick }] : []))) });

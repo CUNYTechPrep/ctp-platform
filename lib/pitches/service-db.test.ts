@@ -126,7 +126,7 @@ afterAll(async () => {
 });
 
 describe("turning it in", () => {
-  it("counts with a pitch for class credit or with a ranking, and is due when the section's votes close", async () => {
+  it("counts with a pitch for class credit or with a ranking, and is due when the section's rankings close", async () => {
     expect(await pitch("Ana", "Ana's idea", now, { credit: "YES" })).toMatchObject({ ok: true, page: { own: { title: "Ana's idea", credit: "YES" } } });
     await pitch("Dee");
     expect(await vote("Bo", [await line("Alpha"), await line("Beta")])).toMatchObject({ ok: true, page: { vote: { credit: "NO" } } });
@@ -164,7 +164,7 @@ describe("turning it in", () => {
     expect(await pitch("Ana", "In time", at(4, 19))).toMatchObject({ ok: true });
     for (const refused of [await pitch("Bo", "Too late", at(4)), await pitch("Ana", "Changed too late", at(5)), await withdraw("Ana", at(5))]) expect(refused).toMatchObject({ ok: false, status: 409, message: expect.stringMatching(/^Pitches are closed/) });
     expect(await vote("Bo", [await pitchOf("Ana"), await line("Beta")], {}, at(5))).toMatchObject({ ok: true });
-    expect(await vote("Cy", [await pitchOf("Ana"), await line("Beta")], {}, at(6))).toMatchObject({ ok: false, status: 409, message: expect.stringMatching(/^Votes are closed/), page: { votes: { open: false } } });
+    expect(await vote("Cy", [await pitchOf("Ana"), await line("Beta")], {}, at(6))).toMatchObject({ ok: false, status: 409, message: expect.stringMatching(/^Rankings are closed/), page: { votes: { open: false } } });
     expect((await page("Ana")).own!.title).toBe("In time");
     // An instructor gives everyone another day.
     expect(await change({ do: "dates", pitches: "2095-02-07T17:00", votes: "2095-02-08T17:00" })).toMatchObject({ ok: true });

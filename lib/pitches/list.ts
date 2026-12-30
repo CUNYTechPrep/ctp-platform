@@ -100,7 +100,7 @@ async function apply(tx: Tx, viewer: HomeworkViewer, section: ReviewSection, cha
   if (change.do === "dates") {
     const [pitchesDueAt, votesDueAt] = [fromNewYorkClock(change.pitches), fromNewYorkClock(change.votes)];
     if (!pitchesDueAt || !votesDueAt) return { status: 422, message: "Pick a day and a time for both." };
-    if (pitchesDueAt > votesDueAt) return { status: 422, message: "Votes can't close before pitches do." };
+    if (pitchesDueAt > votesDueAt) return { status: 422, message: "Rankings can't close before pitches do." };
     const item = await pitchItemOf(tx, placeOf(section), now);
     const NONE: Refused = { status: 409, message: "This track has no project homework yet." };
     if (!item) return NONE;

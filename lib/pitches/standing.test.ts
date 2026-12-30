@@ -13,7 +13,7 @@ describe("the line at the top", () => {
   it("says what's turned in and until when it can change", () => {
     expect(standing(both, voted, fine)).toBe("Your ranking is turned in. You can change it until Wednesday, February 3 at 5:00 PM.");
     expect(standing(both, { ...voted, pitch: true }, fine)).toBe("Your ranking is turned in. You can change it until Wednesday, February 3 at 5:00 PM. You can change your pitch until Monday, February 1 at 5:00 PM.");
-    expect(standing(closed, { ...voted, pitch: true }, fine)).toBe("Your ranking is turned in. Votes are closed, so nothing can change anymore.");
+    expect(standing(closed, { ...voted, pitch: true }, fine)).toBe("Your ranking is turned in. Rankings are closed, so nothing can change anymore.");
   });
 
   it("asks whoever pitched to rank too, unless it's for class credit", () => {
@@ -31,8 +31,8 @@ describe("the line at the top", () => {
     const noDate = { pitches: { until: null, open: true }, votes: { until: null, open: true } };
     expect(standing(noDate, nothing, fine)).toBe("Nothing is turned in yet. You can pitch until your next class starts, which has no date yet, and rank your choices until your next class starts, which has no date yet.");
     expect(standing(onlyVotes, nothing, fine)).toBe("Nothing is turned in yet. You can rank your choices until Wednesday, February 3 at 5:00 PM.");
-    for (const has of [nothing, pitched]) expect(standing(closed, has, fine)).toBe("Votes are closed, and you didn't rank any projects. Talk to your TA or instructor.");
-    expect(standing(closed, nothing, { ...fine, excused: true })).toBe("Votes are closed, and you didn't rank any projects.");
+    for (const has of [nothing, pitched]) expect(standing(closed, has, fine)).toBe("Rankings are closed, and you didn't rank any projects. Talk to your TA or instructor.");
+    expect(standing(closed, nothing, { ...fine, excused: true })).toBe("Rankings are closed, and you didn't rank any projects.");
   });
 });
 

@@ -83,7 +83,7 @@ export function ProjectsView({ sections, first }: { sections: Named[]; first: Pr
               Who turned in what
             </Link>
           </p>
-          {!mayChange && <p className="text-sm text-muted-foreground">The instructors of your track change the list and the dates, and only they and the track&apos;s staff see the votes.</p>}
+          {!mayChange && <p className="text-sm text-muted-foreground">The instructors of your track change the list and the dates, and only they and the track&apos;s staff see the rankings.</p>}
           <p role="status" className={said ? "font-medium" : "sr-only"}>
             {said}
           </p>
@@ -126,11 +126,12 @@ function DatesPart({ dates, mayChange, send }: { dates: ProjectsPage["dates"]; m
   const type = (some: Partial<Clocks>) => setDraft((before) => before && { ...before, clocks: { ...before.clocks, ...some } });
   const inWords = (name: "pitches" | "votes") => `${dates.open[name] ? "close" : "closed"} ${dates[name] ? formatClassTime(new Date(dates[name])) : "when the next class starts, which has no date yet"}`;
   /** A new date that's over already. Only the votes' date says who's late, because the homework is due then. */
+  const NAMES = { pitches: "pitches", votes: "rankings" };
   const isOver = (name: "pitches" | "votes") => {
     const at = !draft || draft.clocks[name] === dates.clocks[name] ? null : fromNewYorkClock(draft.clocks[name]);
     return at !== null && at <= new Date();
   };
-  const closes = (name: "pitches" | "votes") => (dates.open[name] ? `${name} close as soon as you save` : `${name} stay closed`);
+  const closes = (name: "pitches" | "votes") => (dates.open[name] ? `${NAMES[name]} close as soon as you save` : `${NAMES[name]} stay closed`);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -151,7 +152,7 @@ function DatesPart({ dates, mayChange, send }: { dates: ProjectsPage["dates"]; m
       <ul className="grid list-disc gap-1 pl-5">
         <li>Pitches {inWords("pitches")}.</li>
         <li>
-          Votes {inWords("votes")}. The homework {dates.open.votes ? "is" : "was"} due then.
+          Rankings {inWords("votes")}. The homework {dates.open.votes ? "is" : "was"} due then.
         </li>
       </ul>
       {!dates.set && <p className="text-sm text-muted-foreground">{mayChange ? "You haven't set these yet" : "Nobody set these yet"}, so both are when the next class starts.</p>}
@@ -166,11 +167,11 @@ function DatesPart({ dates, mayChange, send }: { dates: ProjectsPage["dates"]; m
             <Field id={`${id}-pitches`} label="Pitches close" required>
               {(wiring) => <Input {...wiring} type="datetime-local" value={draft.clocks.pitches} disabled={busy} onChange={({ target }) => type({ pitches: target.value })} />}
             </Field>
-            <Field id={`${id}-votes`} label="Votes close" required>
+            <Field id={`${id}-votes`} label="Rankings close" required>
               {(wiring) => <Input {...wiring} type="datetime-local" value={draft.clocks.votes} disabled={busy} onChange={({ target }) => type({ votes: target.value })} />}
             </Field>
           </div>
-          <p className="text-sm text-muted-foreground">In New York time. After these, nobody can pitch or vote anymore. A later date opens it again.</p>
+          <p className="text-sm text-muted-foreground">In New York time. After these, nobody can pitch or rank anymore. A later date opens it again.</p>
           <div role="status" className="grid gap-2 text-sm font-medium empty:sr-only">
             {isOver("pitches") && <p>That&apos;s in the past, so {closes("pitches")}. The pitches that are in stay on the list.</p>}
             {isOver("votes") && <p>That&apos;s in the past, so {closes("votes")}. Whoever turned it in after that time shows as late.</p>}
@@ -440,7 +441,7 @@ function LineRow({ line, place, count, moved, onMoved, mayChange, votesOpen, sen
               title={`Hide ${title}?`}
               body={
                 <p>
-                  {new Intl.ListFormat("en", { type: "conjunction" }).format(lose)} ranked it. {votesOpen ? "They have to change their ranking, and the platform doesn't tell them." : "Votes are closed, so they can't change their ranking, and the platform doesn't tell them."}
+                  {new Intl.ListFormat("en", { type: "conjunction" }).format(lose)} ranked it. {votesOpen ? "They have to change their ranking, and the platform doesn't tell them." : "Rankings are closed, so they can't change their ranking, and the platform doesn't tell them."}
                 </p>
               }
               doIt="Hide it"

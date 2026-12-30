@@ -438,7 +438,7 @@ export const AnOlderAnswerComesLast: Story = {
 export const ItWasSavedAfterAll: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    api.spy.mockImplementation(async () => jsonResponse({ error: "conflict", message: "Votes are closed in your section now, so this wasn't saved.", page: { ...page, own: { ...own, credit: "YES" }, pitches: { until: PITCHES, open: false }, votes: { until: VOTES, open: false } } }, 409));
+    api.spy.mockImplementation(async () => jsonResponse({ error: "conflict", message: "Rankings are closed in your section now, so this wasn't saved.", page: { ...page, own: { ...own, credit: "YES" }, pitches: { until: PITCHES, open: false }, votes: { until: VOTES, open: false } } }, 409));
     await rank(canvas, "Platform team", "Garden map", LUNCH, PREP.title);
     await userEvent.type(canvas.getByRole("textbox", { name: "Why your first choice?" }), "I like it.");
     await userEvent.click(canvas.getByRole("checkbox", { name: "AI features" }));
@@ -460,18 +460,18 @@ export const OnlyVotesOpen: Story = {
   },
 };
 
-/** Votes closed while the page was open. What they typed can still be copied. */
+/** Rankings closed while the page was open. What they typed can still be copied. */
 export const ClosingWhileOpen: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const closed = { ...page, pitches: { until: PITCHES, open: false }, votes: { until: VOTES, open: false } };
-    api.spy.mockImplementation(async () => jsonResponse({ error: "conflict", message: "Votes are closed in your section now, so this wasn't saved.", page: closed }, 409));
+    api.spy.mockImplementation(async () => jsonResponse({ error: "conflict", message: "Rankings are closed in your section now, so this wasn't saved.", page: closed }, 409));
     await rank(canvas, "Platform team", "Garden map", LUNCH, PREP.title);
     await userEvent.type(canvas.getByRole("textbox", { name: "Why your first choice?" }), "I like it.");
     await userEvent.click(canvas.getByRole("checkbox", { name: "AI features" }));
     await userEvent.click(canvas.getByRole("radio", { name: "No" }));
     await userEvent.click(canvas.getByRole("button", { name: "Turn in my ranking" }));
-    await expect(await canvas.findByRole("alert")).toHaveTextContent("Votes are closed");
+    await expect(await canvas.findByRole("alert")).toHaveTextContent("Rankings are closed");
     await expect(canvas.getByRole("textbox", { name: "Why your first choice?" })).toHaveValue("I like it.");
     await expect(canvas.queryByRole("button", { name: "Turn in my ranking" })).toBeNull();
   },
@@ -502,7 +502,7 @@ export const ClosedAndExcused: Story = {
 export const OpenAndNotExcused: Story = {
   args: { excuse: { status: "DECLINED", reason: "I was away." } },
   play: async ({ canvasElement }) => {
-    await expect(within(canvasElement).getByText(/You can still turn this in until votes close/)).toBeVisible();
+    await expect(within(canvasElement).getByText(/You can still turn this in until rankings close/)).toBeVisible();
   },
 };
 
@@ -660,10 +660,10 @@ export const HidingAPickAfterVotesClosed: StoryObj = {
   beforeEach: api.install,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByText("Votes closed Wednesday, February 3 at 5:00 PM. The homework was due then.")).toBeVisible();
+    await expect(canvas.getByText("Rankings closed Wednesday, February 3 at 5:00 PM. The homework was due then.")).toBeVisible();
     await userEvent.click(canvas.getByRole("button", { name: "Hide Platform team" }));
     const dialog = within(await screen.findByRole("dialog"));
-    await waitFor(() => expect(dialog.getByText(/Votes are closed, so they can't change their ranking/)).toBeVisible());
+    await waitFor(() => expect(dialog.getByText(/Rankings are closed, so they can't change their ranking/)).toBeVisible());
     await userEvent.click(dialog.getByRole("button", { name: "Keep it on the list" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     await expect(changes()).toEqual([]);
@@ -729,11 +729,11 @@ export const ChangingTheDates: StoryObj = {
   beforeEach: api.install,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    api.spy.mockImplementation(async () => jsonResponse({ error: "validation", message: "Votes can't close before pitches do.", page: projects }, 422));
+    api.spy.mockImplementation(async () => jsonResponse({ error: "validation", message: "Rankings can't close before pitches do.", page: projects }, 422));
     await userEvent.click(canvas.getByRole("button", { name: "Change the dates" }));
     await expect(canvas.getByLabelText("Pitches close")).toHaveValue("2027-02-01T17:00");
     await userEvent.click(canvas.getByRole("button", { name: "Save the dates" }));
-    await expect(await canvas.findByRole("alert")).toHaveTextContent("Votes can't close before pitches do.");
+    await expect(await canvas.findByRole("alert")).toHaveTextContent("Rankings can't close before pitches do.");
     await expect(changes()).toEqual([{ do: "dates", pitches: "2027-02-01T17:00", votes: "2027-02-03T17:00" }]);
   },
 };
@@ -748,11 +748,11 @@ export const ADateInThePast: StoryObj = {
     await expect(canvas.queryByText(/in the past/)).toBeNull();
     fireEvent.change(canvas.getByLabelText("Pitches close"), { target: { value: "2026-01-05T17:00" } });
     await expect(canvas.getByText("That's in the past, so pitches close as soon as you save. The pitches that are in stay on the list.")).toBeVisible();
-    await expect(canvas.queryByText(/so votes close/)).toBeNull();
-    fireEvent.change(canvas.getByLabelText("Votes close"), { target: { value: "2026-01-06T17:00" } });
-    await expect(canvas.getByText("That's in the past, so votes close as soon as you save. Whoever turned it in after that time shows as late.")).toBeVisible();
+    await expect(canvas.queryByText(/so rankings close/)).toBeNull();
+    fireEvent.change(canvas.getByLabelText("Rankings close"), { target: { value: "2026-01-06T17:00" } });
+    await expect(canvas.getByText("That's in the past, so rankings close as soon as you save. Whoever turned it in after that time shows as late.")).toBeVisible();
     await userEvent.click(canvas.getByRole("button", { name: "Save the dates" }));
-    await expect(await canvas.findByText("Votes closed Tuesday, January 6 at 5:00 PM. The homework was due then.")).toBeVisible();
+    await expect(await canvas.findByText("Rankings closed Tuesday, January 6 at 5:00 PM. The homework was due then.")).toBeVisible();
     await expect(canvas.getByText("Pitches closed Monday, January 5 at 5:00 PM.")).toBeVisible();
   },
 };
@@ -777,11 +777,11 @@ export const SomeoneElseSavesToo: StoryObj = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await userEvent.click(canvas.getByRole("button", { name: "Change the dates" }));
-    fireEvent.change(canvas.getByLabelText("Votes close"), { target: { value: "2027-02-05T17:00" } });
+    fireEvent.change(canvas.getByLabelText("Rankings close"), { target: { value: "2027-02-05T17:00" } });
     await userEvent.click(canvas.getByRole("button", { name: "Edit Platform team" }));
     await userEvent.click(canvas.getByRole("button", { name: "Show Garden map" }));
     await expect(await canvas.findByText("Garden map is on the list again.")).toBeVisible();
-    await expect(canvas.getByLabelText("Votes close")).toHaveValue("2027-02-05T17:00");
+    await expect(canvas.getByLabelText("Rankings close")).toHaveValue("2027-02-05T17:00");
     const form = within(canvas.getByRole("form", { name: "Edit Platform team" }));
     await expect(form.getByRole("textbox", { name: "Short description (optional)" })).toHaveValue("Build a part of this platform.");
     await userEvent.type(form.getByRole("textbox", { name: "Title" }), " A");

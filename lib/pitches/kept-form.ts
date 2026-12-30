@@ -18,7 +18,7 @@ const credit = z.enum(CREDITS as [(typeof CREDITS)[number]]).nullable();
 export const pitchBoxes = z.strictObject({ title: words, problem: words, audience: words, canDo: z.array(words).length(3), solo: z.boolean(), lookingFor: words, credit });
 export const voteBoxes = z.strictObject({ picks: z.array(picked).max(MOST_RANKED), reason: words, teammates: words, work: z.array(z.enum(WORKS as [(typeof WORKS)[number]])), credit });
 
-/** `from` is the save it builds on, or null when nothing was saved yet. `until` is when votes close, or null without a date. */
+/** `from` is the save it builds on, or null when nothing was saved yet. `until` is when rankings close, or null without a date. */
 export type KeptForm<Boxes> = { at: string; from: string | null; until: string | null; boxes: Boxes };
 
 /** Null for whatever isn't one, and for what's too old, because it may be a shared computer. */
@@ -32,7 +32,7 @@ export function readForm<Boxes>(stored: string | null, boxes: z.ZodType<Boxes>, 
 }
 
 /**
- * Deletes everyone's that are too old, that can't be read, or that nobody can save anymore because votes closed. The page of one
+ * Deletes everyone's that are too old, that can't be read, or that nobody can save anymore because rankings closed. The page of one
  * homework knows whether votes are open now for whoever is signed in, also after the date changed. Someone else can be in another section.
  */
 export function dropOldForms(store: Store, now: Date, here?: { userId: string; itemId: string; open: boolean }) {

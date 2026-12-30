@@ -21,7 +21,7 @@ export type VoteRefused = { message: string; field?: string };
 
 const Note = ({ children }: { children: ReactNode }) => <p className="rounded-lg border border-border bg-muted px-4 py-3 text-sm">{children}</p>;
 
-export function VoteForm({ keptAs, keptUntil, vote, options, pitchCredit, closed, onSave }: { /** Where this browser keeps what isn't saved. */ keptAs: string; /** When votes close. */ keptUntil: string | null; vote: PitchPage["vote"]; options: Option[]; /** What they said on their pitch, so a first ranking starts with it. */ pitchCredit: Credit | null; closed: boolean; onSave: (vote: VoteInput) => Promise<VoteRefused | null> }) {
+export function VoteForm({ keptAs, keptUntil, vote, options, pitchCredit, closed, onSave }: { /** Where this browser keeps what isn't saved. */ keptAs: string; /** When rankings close. */ keptUntil: string | null; vote: PitchPage["vote"]; options: Option[]; /** What they said on their pitch, so a first ranking starts with it. */ pitchCredit: Credit | null; closed: boolean; onSave: (vote: VoteInput) => Promise<VoteRefused | null> }) {
   const id = useId();
   const [saved, setSaved] = useState<Draft>(() => (vote ? { picks: vote.picks, reason: vote.reason, teammates: vote.teammates, work: vote.work, credit: vote.credit } : { picks: [], reason: "", teammates: "", work: [], credit: null }));
   const [draft, setDraft] = useState(saved);

@@ -724,7 +724,7 @@ Once a fellow turns in a question set that isn't a quiz, the interviewer asks tw
 - Without AI there are two written questions that fit any function. With no code of their own there are none
 - They don't change what's turned in, so they stay open after the due date. A TA or an instructor who looks at the page doesn't see them
 
-## Project pitches and votes
+## Project pitches and rankings
 
 One item (`kind: PITCH`) where fellows rank what they want to work on, and pitch a project of their own if they like. The rules and the boxes are in `lib/pitches/rules.ts`, the fellow's side in
 `lib/pitches/service.ts`, the voting list and the dates in `lib/pitches/list.ts`, what everyone ranked in `lib/pitches/picks.ts`, the draft in `lib/pitches/draft.ts`, and saving one in `lib/pitches/save-teams.ts`.
@@ -760,7 +760,7 @@ There's no code, no hints and no interviewer. A track has one `PITCH` item a sem
   when its writer changes sections, and it's off the list when they're dropped, closed or in no section
 - **A pick that's off the list** keeps its place in the ranking. The fellow reads that it's gone, in the homework list too (`pickIsGone()`), and picks another, staff see **Not on the list now**, and the homework still counts
 - **A withdrawn pitch** keeps its row without its words. A new one is a new row, so it never gets votes that were for another idea
-- **What isn't saved** stays in the browser (`lib/pitches/kept-form.ts`), for each account, up to 30 days or until votes close, and never goes to the platform by itself. The next homework that opens there deletes what's older (`dropOldForms()`). The form puts it back, unless something newer was saved since: then it asks
+- **What isn't saved** stays in the browser (`lib/pitches/kept-form.ts`), for each account, up to 30 days or until rankings close, and never goes to the platform by itself. The next homework that opens there deletes what's older (`dropOldForms()`). The form puts it back, unless something newer was saved since: then it asks
 - **The line at the top** says what's turned in and until when it can change (`standing()`)
 - **Two tabs:** each save names the one it builds on, like homework. An older tab gets a 409
 - **Drafting teams** runs in the browser of whoever presses it, with plain code. It costs more the further down someone's list they end up, and the cheapest draft in which every choice has enough people or none wins. Ties go by a hash of the section and the account, so not by name or by who was first

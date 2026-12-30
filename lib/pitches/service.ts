@@ -1,4 +1,4 @@
-// A fellow's own side of project pitches and votes: what they see, and saving it. A vote turns the homework in, and so
+// A fellow's own side of project pitches and rankings: what they see, and saving it. A vote turns the homework in, and so
 // does a pitch for class credit, because then that's their project. Nothing in here tells one fellow how another one voted, not even how many did.
 
 import type { Db, Tx } from "../auth/store";
@@ -43,7 +43,7 @@ type Refused = Omit<Extract<SaveResult, { ok: false }>, "ok" | "page">;
 
 const MISSING: Refused = { status: 404, message: "There's no homework here." };
 const STALE: Refused = { status: 409, message: "You changed this in another tab or on another device. Copy what you wrote here, and reload the page to see the newest." };
-const closed = (what: "Pitches" | "Votes"): Refused => ({ status: 409, message: `${what} are closed in your section now, so this wasn't saved.` });
+const closed = (what: "Pitches" | "Rankings"): Refused => ({ status: 409, message: `${what} are closed in your section now, so this wasn't saved.` });
 
 /** A clock is read once it's their turn, so nobody saves something after it closed because they waited. */
 export type When = Date | (() => Date);
@@ -130,7 +130,7 @@ export async function saveVote(db: Db, who: Who, input: VoteInput, expected: str
   const { place, userId, itemId } = who;
   const where = { itemId_userId: { itemId, userId } };
   return change(db, who, when, async (tx, { votes, versionId, now }) => {
-    if (!isOpen(votes, now)) return closed("Votes");
+    if (!isOpen(votes, now)) return closed("Rankings");
     if (isTheirProject(await tx.projectPitch.findFirst({ where: { itemId, userId, live: true }, select: { credit: true } }))) return { status: 409, message: "You pitched a project for class credit, so that's your project and there's nothing to rank." };
     const problem = voteProblem(input, picksOf(await onTheList(tx, place, itemId)));
     if (problem) return { status: 422, ...problem };

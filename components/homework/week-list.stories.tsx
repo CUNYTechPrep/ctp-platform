@@ -50,7 +50,7 @@ export const WithProjectPitches: Story = {
   ),
   play: async ({ canvasElement }) => {
     await expect(within(canvasElement).getByText(/Your work saves as you go, apart from a project pitch or ranking\. Those you save yourself\.$/)).toBeVisible();
-    await expect(within(canvasElement).getByText("Pitches close Friday at 5:00 PM. Votes close Sunday at 5:00 PM.")).toBeVisible();
+    await expect(within(canvasElement).getByText("Pitches close Friday at 5:00 PM. Rankings close Sunday at 5:00 PM.")).toBeVisible();
   },
 };
 
