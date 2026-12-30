@@ -26,7 +26,7 @@ export function GiveFeedback({ submissionId, who, part, about, empty, fromHomewo
   const level = feedback?.level ?? null;
   const has = feedback?.note ?? "";
   const writes = note !== null && note.trim() !== has;
-  useAskBeforeLeaving(() => busy || writes, writes ? "Your note isn't saved, and leaving loses it. Leave anyway?" : "This is still saving. Leave anyway?");
+  useAskBeforeLeaving(() => busy || writes, writes ? "Your note isn't saved, and leaving loses it. Leave anyway?" : "Not everything on this page is saved yet. Leave anyway?");
   const its = `${who}, ${about}`;
 
   async function save(change: { accepted: boolean; level: Level | null; note: string }, done: string) {
