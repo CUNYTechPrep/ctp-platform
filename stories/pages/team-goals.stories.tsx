@@ -3,6 +3,7 @@ import { expect, within } from "storybook/test";
 
 import { RoleBadgeView } from "@/app/me/team/roles/[role]/role-badge-view";
 import { WorkView } from "@/app/me/teams/work/work-view";
+import { RoleHelp } from "@/components/team-plan/role-helper";
 import type { DashboardPages } from "@/lib/dashboard/pages";
 import type { RoleHelper } from "@/lib/team-badges/role-helpers";
 import type { RolePage } from "@/lib/team-badges/role-badges";
@@ -54,7 +55,7 @@ export const DevOps: Story = {
     await expect(canvas.getByText("You had it before: Sprint 1, badge given.", { exact: false })).toBeVisible();
     const red = within(canvas.getByRole("list", { name: "Times main was red" }));
     await expect(red.getByText(/Still red\. From your team's pull request\./)).toBeVisible();
-    await expect(red.getByText(/Fixed in 3 hours\. From another team's change\./)).toBeVisible();
+    await expect(red.getByText(/Fixed in 3 hours\. Not from a pull request with your team's label\./)).toBeVisible();
   },
 };
 
@@ -92,6 +93,20 @@ export const SecurityOfASharedRepo: Story = {
   },
 };
 
+/** One long word in a title breaks, so the page isn't wider than a phone. */
+export const ALongWordOnAPhone: Story = {
+  render: () => (
+    <div className="w-80">
+      <RoleHelp helper={{ role: "PLATFORM", url: repo, since: march(1), open: [{ ...waiting[0]!, title: `Rename ${"useTheSameDateEverywhere".repeat(4)}` }], merged: [] }} />
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    const page = canvasElement.querySelector(".w-80")!;
+    await expect(within(canvasElement).getByRole("link", { name: /^Rename/ })).toBeVisible();
+    await expect(page.scrollWidth).toBeLessThanOrEqual(page.clientWidth);
+  },
+};
+
 /** The team has a repo of its own. */
 export const NotCounted: Story = { render: () => <RoleBadgeView frame={team} page={{ role: "PLATFORM", name: "Platform", has: false, teams: [{ ...owls, not: notCounted("PLATFORM", false) }] }} /> };
 
@@ -100,9 +115,9 @@ const place = { id: "spring:WEB_DEV", name: "C12, Spring", semesterId: "spring",
 const board: TeamWork = {
   place, sections: [{ id: "fri", name: "Friday" }, { id: "wed", name: "Wednesday" }], section: "fri", weeks: [6, 5, 4, 3], week: 6, homework: 5,
   teams: [
-    { id: "owls", name: "Night Owls", noProject: false, project: "A map of quiet places to study at night", plan: { done: 2, all: 3, finished: false }, standup: 5, people: [{ name: "Ana Lima", roles: ["TPM"], work: work(2, 5, ["Search by campus"], 1), homework: true, standup: { note: { did: "The map.", next: "Search.", inTheWay: "", at: "2027-03-05T20:10:00.000Z", by: "Ben Cole" }, own: null } }, { name: "Ben Cole", roles: ["DevOps", "Security"], work: work(0, 4, [], 3), homework: false, standup: { note: null, own: null } }, { name: "Gus Hale", roles: [], work: null, homework: null, standup: { note: null, own: null } }] },
-    { id: "boats", name: "Paper Boats", noProject: false, project: "", plan: null, standup: null, people: [{ name: "Omar Haddad", roles: [], work: null, homework: true, standup: { note: null, own: null } }] },
-    { id: "un", name: "Unassigned", noProject: true, project: "", plan: null, standup: null, people: [{ name: "Fay Reed", roles: [], work: null, homework: false, standup: { note: null, own: null } }] },
+    { id: "owls", name: "Night Owls", noProject: false, project: "A map of quiet places to study at night", hasRepo: true, plan: { done: 2, all: 3, finished: false }, standup: 5, people: [{ name: "Ana Lima", roles: ["TPM"], work: work(2, 5, ["Search by campus"], 1), homework: true, standup: { note: { did: "The map.", next: "Search.", inTheWay: "", at: "2027-03-05T20:10:00.000Z", by: "Ben Cole" }, own: null } }, { name: "Ben Cole", roles: ["DevOps", "Security"], work: work(0, 4, [], 3), homework: false, standup: { note: null, own: null } }, { name: "Gus Hale", roles: [], work: null, homework: null, standup: { note: null, own: null } }] },
+    { id: "boats", name: "Paper Boats", noProject: false, project: "", hasRepo: false, plan: null, standup: null, people: [{ name: "Omar Haddad", roles: [], work: null, homework: true, standup: { note: null, own: null } }] },
+    { id: "un", name: "Unassigned", noProject: true, project: "", hasRepo: false, plan: null, standup: null, people: [{ name: "Fay Reed", roles: [], work: null, homework: false, standup: { note: null, own: null } }] },
   ],
 };
 
@@ -111,6 +126,7 @@ export const WhoDoesWhat: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByText("Week 6: 2 of 3 features done.")).toBeVisible();
+    await expect(canvas.getByText("It doesn't have a repo on the platform yet, so there's only homework here.")).toBeVisible();
     const rows = within(canvas.getByRole("table", { name: "Who's doing what on Night Owls" })).getAllByRole("row");
     await expect(rows.map((row) => [...row.children].map(({ textContent }) => textContent))).toEqual([
       ["Fellow", "Closed this week", "Closed this sprint", "On now", "PRs reviewed", "Week 5 homework"],
