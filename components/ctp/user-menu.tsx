@@ -16,6 +16,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { authClient } from "@/lib/auth/client";
+import { forgetChats } from "@/lib/brainstorm/forget-chats";
 import type { Role } from "@/lib/roles";
 import { isOnStaff } from "@/lib/permissions";
 
@@ -45,6 +46,7 @@ export function UserMenu({
     try {
       const { error } = await authClient.signOut();
       if (!error) {
+        forgetChats();
         window.location.assign("/");
         return;
       }
