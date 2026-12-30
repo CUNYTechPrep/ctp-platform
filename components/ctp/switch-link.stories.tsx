@@ -96,6 +96,29 @@ export const AnotherWeekThere: Story = {
   },
 };
 
+/** The number in a link can change before the page is here. It's still the link they used. */
+export const AnotherCount: Story = {
+  render: function People() {
+    const [team, setTeam] = useState(true);
+    return (
+      <div id="main" className="grid content-start gap-4" onClick={(event) => event.preventDefault()}>
+        <nav aria-label="Show" className="flex gap-2">
+          <SwitchLink href="?show=all" aria-current={team ? "page" : undefined} className="rounded-full border border-border px-3 py-1">Everyone (8)</SwitchLink>
+          <SwitchLink href="?show=no-team" aria-current={team ? undefined : "page"} className="rounded-full border border-border px-3 py-1" onClick={() => setTeam(false)}>No team yet ({team ? 2 : 1})</SwitchLink>
+        </nav>
+        <SwitchStatus />
+      </div>
+    );
+  },
+  tags: ["!design-system"],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("link", { name: "No team yet (2)" }));
+    await waitFor(() => expect(canvas.getByRole("status")).toHaveTextContent("No team yet (2) is shown."));
+    await expect(canvas.getByRole("link", { name: "No team yet (1)" })).toHaveFocus();
+  },
+};
+
 /** A link that isn't a switch, like the next page of a list, starts with its own height again. */
 export const AnotherList: Story = {
   render: function List() {

@@ -164,6 +164,24 @@ it("counts an Interview Prep Task only for a team without a project", async () =
   }
 });
 
+it("goes by a task's own date when someone joins a team without a project after it", async () => {
+  const section = await db.section.findFirstOrThrow({ where: { cohortId, slug: "friday" }, select: { id: true } });
+  const task = await db.homeworkItem.create({ data: { cohortId: cohortId!, semesterId: `${COHORT}:spring`, track: "WEB_DEV", week: 1, position: 90, slug: "dated", kind: "REPO", interviewPrep: true, sheetHeading: "dated", versions: { create: { number: 1, title: "dated", prompt: "Say it", contentHash: "dated", publishedAt: day("2093-03-01") } } } });
+  try {
+    await turnIn("Ana", 1);
+    await turnIn("Bo", 1);
+    await db.team.update({ where: { id: owls! }, data: { noProject: true, members: { updateMany: { where: {}, data: { joinedAt: day("2093-03-11") } } } } });
+    // It's due at the next class, on March 13, so it's theirs to do.
+    await board();
+    expect(await badges(owls!)).toEqual([]);
+    await db.projectDates.create({ data: { itemId: task.id, sectionId: section.id, pitchesDueAt: day("2093-03-09"), votesDueAt: day("2093-03-10") } });
+    await board();
+    expect(await badges(owls!)).toEqual(["HOMEWORK 1"]);
+  } finally {
+    await db.homeworkItem.delete({ where: { id: task.id } });
+  }
+});
+
 it("tells teammates only who is done with this week", async () => {
   await db.excuseRequest.create({ data: { itemId: items[1]!.id, userId: ids.Bo!, reason: "A private reason", status: "APPROVED" } });
   expect(await doneBy("Ana")).toEqual({ Ana: false, Bo: true });

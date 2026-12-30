@@ -5,6 +5,7 @@ import { notFound } from "next/navigation";
 
 import { WaitingBox } from "@/components/attendance/waiting-box";
 import { PageHeader } from "@/components/ctp/page-header";
+import { DropOldDrafts } from "@/components/homework/drop-old-drafts";
 import { LatestAnswer } from "@/components/homework/latest-work";
 import { AppMap } from "@/components/homework/app-map";
 import { DataAndPackages } from "@/components/homework/data-and-packages";
@@ -128,6 +129,7 @@ export default async function HomeworkProblemPage({ params, searchParams }: { pa
 
   return (
     <div>
+      {!pitchPage && <DropOldDrafts />}
       <Link href={`/homework/week/${week}${inSection}`} className="mb-3 flex w-fit items-center gap-1 text-sm font-medium text-link hover:underline hover:underline-offset-4">
         <ArrowLeft className="size-4" aria-hidden="true" /> Week {week}
       </Link>

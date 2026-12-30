@@ -6,7 +6,7 @@ import { stillHere } from "../cohorts/dropped";
 import { isSettled, progressOf } from "../homework/fellow";
 import { itemsOf, loadOut } from "../homework/out";
 import { isRequiredOf } from "../homework/required";
-import { dueAt } from "../homework/weeks";
+import { datesIn, dueAt, dueOf } from "../homework/weeks";
 import { withoutProject } from "../homework/without-project";
 import type { TrackName } from "../permissions";
 
@@ -25,14 +25,14 @@ export async function doneWeeks(db: Db, { semesterId, track, userIds }: { semest
       const [out, members] = await Promise.all([loadOut(db, place, now), db.sectionMember.findMany({ where: { sectionId, role: "FELLOW", userId: { in: [...userIds] }, ...stillHere(cohortId) }, select: { userId: true } })]);
       const theirs = { userId: { in: members.map(({ userId }) => userId!) } };
       const [items, submissions, excuses] = await Promise.all([
-        db.homeworkItem.findMany({ where: { ...itemsOf(place), id: { in: [...out.keys()] } }, orderBy: [{ week: "asc" }, { position: "asc" }], select: { id: true, week: true, interviewPrep: true, opensAfterId: true } }),
+        db.homeworkItem.findMany({ where: { ...itemsOf(place), id: { in: [...out.keys()] } }, orderBy: [{ week: "asc" }, { position: "asc" }], select: { id: true, week: true, quiz: true, ...datesIn(sectionId), interviewPrep: true, opensAfterId: true } }),
         db.submission.findMany({ where: { itemId: { in: [...out.keys()] }, ...theirs }, select: { itemId: true, userId: true, status: true, submittedAt: true } }),
         db.excuseRequest.findMany({ where: { itemId: { in: [...out.keys()] }, ...theirs }, select: { itemId: true, userId: true, status: true } }),
       ]);
       const of = <T extends { itemId: string; userId: string }>(rows: T[]) => new Map(rows.map((row) => [`${row.userId} ${row.itemId}`, row]));
       const [work, asked] = [of(submissions), of(excuses)];
       return members.map(({ userId }) => {
-        const isTheirs = (item: { interviewPrep: boolean; week: number }) => isRequiredOf({ ...item, due: dueAt(classSessions, item.week) }, without.get(userId!) ?? null);
+        const isTheirs = (item: (typeof items)[number]) => isRequiredOf({ ...item, due: dueOf(item, classSessions) }, without.get(userId!) ?? null);
         const progress = (itemId: string, week: number) => progressOf({ submission: work.get(`${userId} ${itemId}`), excuse: asked.get(`${userId} ${itemId}`), due: dueAt(classSessions, week), now });
         const weeks = new Map<number, DoneWeek>();
         for (const item of items) {
