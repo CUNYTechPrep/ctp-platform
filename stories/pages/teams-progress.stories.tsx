@@ -16,11 +16,11 @@ type Story = StoryObj<typeof meta>;
 const pages: DashboardPages = [{ url: "/me", title: "Overview" }, { url: "/me/team", title: "Your team" }, { url: "/me/teams", title: "All teams" }];
 const frame = { publicId: "5b0c6f0e-3d1a-4c57-9a52-0f6a2d7e8b11", pages };
 const earned = (milestones: number[], homework: number[]): EarnedBadge[] => [...milestones.map((week) => ({ badge: "MILESTONE", week })), ...homework.map((week) => ({ badge: "HOMEWORK", week }))];
-const person = (name: string, done: boolean | null, more = {}) => ({ name, profile: null, image: null, you: false, done, ...more });
+const person = (name: string, done: boolean | null, more = {}) => ({ name, profile: null, image: null, you: false, done, roles: [] as string[], ...more });
 
 const owls: TeamProgress = {
   id: "owls", name: "Night Owls", noProject: false, project: "A map of quiet places to study at night", projectUrl: "https://owls.example.com", repoUrl: null, cohort: "C12, Spring", track: "WEB_DEV", week: 6, streak: 3, badges: earned([3, 4, 5], [3, 4, 5]), milestone: null,
-  people: [person("Ana Lima", true, { profile: "/people/ana" }), person("Ben Cole", false), person("Maya Okafor", true, { you: true }), person("Omar Haddad", true)],
+  people: [person("Ana Lima", true, { profile: "/people/ana" }), person("Ben Cole", false, { roles: ["TPM"] }), person("Maya Okafor", true, { you: true }), person("Omar Haddad", true)],
 };
 
 const url = (path: string) => `https://github.com/example-night-owls/study-map/${path}`;
@@ -46,8 +46,10 @@ export const Milestone: Story = {
     await expect(week.getByText("Due by class on Friday, March 12 at 3:00 PM.")).toBeVisible();
     await expect(within(week.getByRole("list")).getAllByRole("listitem").map(({ textContent }) => textContent)).toEqual(["Filter spots by noiseAna Lima and Maya OkaforDone", "Save a favorite spotOmar HaddadDone", "Opening hours and directionsNobody on the team is assignedOpen"]);
     await expect(week.getByRole("link", { name: "Open Week 6 on GitHub" })).toHaveAttribute("href", url("milestone/6"));
-    const work = within(canvas.getByRole("list", { name: "Who's doing what on Night Owls" })).getAllByRole("listitem");
-    await expect(work.map(({ textContent }) => textContent)).toContain("MOMaya Okafor (you)Closed 1: Sign-in errorsNothing openThis sprint: 1 issue closed, 4 pull requests reviewed");
+    const work = within(canvas.getByRole("list", { name: "Who's on Night Owls" })).getAllByRole("listitem");
+    await expect(work.map(({ textContent }) => textContent)).toContain("MOMaya Okafor (you)Week 6 homework doneNothing open for Week 6Closed 1 for Week 6: Sign-in errorsThis sprint: 1 issue closed, 4 pull requests reviewed");
+    await expect(canvas.getByRole("link", { name: "Standup notes" })).toHaveAttribute("href", "/me/team/plan?by=weeks");
+    await expect(canvas.getByRole("link", { name: "Team roles" })).toHaveAttribute("href", "/me/team/roles");
   },
 };
 
@@ -84,9 +86,9 @@ export const YourTeam: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByRole("heading", { level: 1, name: "Night Owls" })).toBeVisible();
-    await expect(canvas.getByText("3 of 4 complete.")).toBeVisible();
-    await expect(within(canvas.getByRole("list", { name: "Week 6 homework of Night Owls" })).getAllByRole("listitem").map(({ textContent }) => textContent)).toEqual(["ALAna LimaComplete", "BCBen ColeNot yet", "MOMaya Okafor (you)Complete", "OHOmar HaddadComplete"]);
-    await expect(canvas.getByText(/gets the Week 6 homework badge when everyone is complete\. Someone might need a hand/)).toBeVisible();
+    await expect(canvas.getByText("3 of 4 done with Week 6 homework.")).toBeVisible();
+    await expect(within(canvas.getByRole("list", { name: "Who's on Night Owls" })).getAllByRole("listitem").map(({ textContent }) => textContent)).toEqual(["ALAna LimaWeek 6 homework done", "BCBen Cole, TPMWeek 6 homework not yet", "MOMaya Okafor (you)Week 6 homework done", "OHOmar HaddadWeek 6 homework done"]);
+    await expect(canvas.getByText(/gets the Week 6 homework badge when everyone is done\. Someone might need a hand/)).toBeVisible();
     await expect(canvas.getByText("3 weeks in a row")).toBeVisible();
     // One picture for every week, with the week in words.
     const milestones = within(canvas.getByRole("list", { name: "Milestones of Night Owls" }));

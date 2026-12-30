@@ -50,7 +50,7 @@ up to 30 days, and so are a [project pitch and a vote](../content/docs/project-p
 - **What someone voted for,** why, who they'd like on their team, what they want to work on and whether they need the project for a class are for them, the instructors
   of their track, and the staff of the track. TAs see that something was turned in, and not what. No other fellow, no partner and nobody else sees a vote or a count of them. None of it
   goes to an AI model, a log, the audit log, an export or an analytics view ([homework.md](homework.md#project-pitches-and-votes), [pitching and voting](../content/docs/project-pitches.mdx))
-- **Whether they're done with this week's homework** is for the people on their team too: Complete or Not yet, and not that it was late or excused
+- **Whether they're done with this week's homework** is for the people on their team too: done or not yet, and not that it was late or excused
   ([teams.md](teams.md#team-badges), [your team](../content/docs/your-team.mdx))
 - **Notes of the standup in class** are for the people on their team, and for the TAs, instructors and staff of their track: what they did, what's next and what's in the way.
   They're on the fellow's advancement page too, and the fellow can write their own version. We keep both. Once an account is removed, its notes are gone, and nobody's name is under the ones it wrote for a teammate ([teams.md](teams.md#team-badges),

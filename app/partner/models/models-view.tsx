@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 
 import { EmptyState } from "@/components/ctp/empty-state";
+import type { BackTo } from "@/components/ctp/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -17,10 +18,11 @@ import { KeyForm } from "./key-form";
 import { LimitsForm } from "./limits-form";
 import { ModelPicker } from "./model-picker";
 
+const ALL_KEYS = { href: MODELS, text: "All your keys" };
 const TITLE = "Your models";
 const ABOUT = "Connect an AI key of your own, and pick the models that the fellows on your teams can use.";
-const Frame = ({ title = TITLE, about = ABOUT, children }: { title?: string; about?: string; children: ReactNode }) => (
-  <PartnerMenu current={MODELS} title={title} description={about}>{children}</PartnerMenu>
+const Frame = ({ title = TITLE, about = ABOUT, back, children }: { title?: string; about?: string; back?: BackTo; children: ReactNode }) => (
+  <PartnerMenu current={MODELS} back={back} title={title} description={about}>{children}</PartnerMenu>
 );
 const count = (value: number, one: string) => `${value} ${value === 1 ? one : `${one}s`}`;
 
@@ -60,14 +62,11 @@ export function ModelsView({ page }: { page: PartnerModelsPage }) {
   );
 }
 
-const Back = () => <p><Link href={MODELS} className="text-sm text-link underline underline-offset-4">All your keys</Link></p>;
-
 export function NewBackendView({ page }: { page: PartnerModelsPage }) {
   if (page.state !== "ok") return <NotNow state={page.state} />;
   if (!page.ready) return <NotNow state="off" />;
   return (
-    <Frame title="Connect an AI key" about="It goes from your browser straight to CTP's classroom router, which sends the fellows' requests to your provider.">
-      <Back />
+    <Frame back={ALL_KEYS} title="Connect an AI key" about="It goes from your browser straight to CTP's classroom router, which sends the fellows' requests to your provider.">
       <KeyForm />
     </Frame>
   );
@@ -82,8 +81,7 @@ export function BackendView({ backend, ready, months = [] }: { backend: PartnerB
   const { short, name, status, format, address, host, extras, last4, canOffer, models, limit, ownerLimit, keyLimit, ownerKeyLimit, over, used, fellows, teams } = backend;
   const there = status !== "deleting";
   return (
-    <Frame title={name} about={STATUS_WORDS[status].about}>
-      <Back />
+    <Frame back={ALL_KEYS} title={name} about={STATUS_WORDS[status].about}>
       <Section id="about" title="The key">
         <dl className="grid gap-4 sm:grid-cols-2">
           <Fact label="Status">{STATUS_WORDS[status].name}</Fact>

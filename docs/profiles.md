@@ -92,9 +92,9 @@ Everything private to the person who's signed in. There's no id in the address, 
 
 | Page | Has | For |
 | --- | --- | --- |
-| `/me` | Their account, how they sign in, a card for each role (`lib/dashboard/role-cards.ts`), their teams, and a note when an EPL partner or someone on staff owns the backend their key uses | Everyone |
-| `/me/homework` | What's still to do, and what they turned in | A fellow, also one who was dropped |
-| `/me/ai-help` | What they used of Claude's help and what's left | A fellow in a section |
+| `/me` | What needs them first: this week's homework and what waits for them. Then their pages (`lib/dashboard/own-pages.ts`), their teams, a short note when an EPL partner or someone on staff owns the backend their key uses, and their account | Everyone |
+| `/me/homework` | What they turned in, to read. A fellow in a section goes on to `/homework`, which has it all | A fellow who isn't in a section now, also one who was dropped |
+| `/me/ai-help` | What they used of Claude's help and what's left, and the limits of their teams' keys | A fellow in a section |
 | `/me/agent-logs` | The chats and logs their browser keeps | A fellow in a section |
 | `/me/advancement` | Their level, their weeks as counts, kudos, their entries, and the switches for which badges the profile shows. Not only theirs: [who sees it](homework.md#the-advancement-page) | Whoever has a badge or is a fellow |
 

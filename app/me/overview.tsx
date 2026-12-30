@@ -1,18 +1,22 @@
 import Link from "next/link";
 
+import { AppLink } from "@/components/ctp/app-link";
 import { BackendNotice } from "@/components/ctp/partner-notice";
 import { RoleBadges } from "@/components/ctp/role-badge";
 import { UserAvatar } from "@/components/ctp/user-avatar";
+import { WhoSeesIt } from "@/components/ctp/who-sees-it";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import type { BackendNotices } from "@/lib/ai/partner-account";
-import type { RoleCard } from "@/lib/dashboard/role-cards";
+import type { OwnPages, PageLink } from "@/lib/dashboard/own-pages";
+import type { HomeworkWeek } from "@/lib/homework/fellow";
 import type { Role } from "@/lib/roles";
 import type { OwnTeam } from "@/lib/teams/service";
 
 import { OwnTeams } from "./own-teams";
+import { ThisWeek } from "./this-week";
 
 export type OverviewProps = {
+  publicId: string;
   name: string;
   email: string;
   avatarSrc: string | null;
@@ -21,63 +25,81 @@ export type OverviewProps = {
   signIn: string | null;
   /** For whoever signs in with GitHub and could use email links too: whether their authenticator app is connected. */
   app?: "connected" | "none";
-  cards: RoleCard[];
+  own: OwnPages;
+  /** A fellow's homework. Null for everyone else. */
+  weeks?: HomeworkWeek[] | null;
   /** The teams they're on. */
   teams?: OwnTeam[];
-  /** Who else than CTP owns a backend that their keys use. It's on the page for their AI help too. */
+  /** They have the page about their team. */
+  hasTeamPage?: boolean;
+  /** Who else than CTP owns a backend that their keys use. All of it is on the page for their AI help. */
   backendNotices?: BackendNotices;
 };
 
-/** The first page of the dashboard: their account, a card for each role and their teams. */
-export function Overview({ name, email, avatarSrc, roles, signIn, app, cards, teams = [], backendNotices }: OverviewProps) {
+/** Pages they can go to, a whole row for each. */
+function Pages({ id, title, links }: { id: string; title: string; links: PageLink[] }) {
+  return (
+    <section aria-labelledby={id} className="grid gap-3">
+      <h2 id={id} className="font-heading text-xl font-semibold">
+        {title}
+      </h2>
+      <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card text-card-foreground">
+        {links.map(({ href, text }) => (
+          <li key={href} className="relative p-4 hover:bg-muted/60">
+            <AppLink href={href} className="font-medium after:absolute after:inset-0 hover:underline hover:underline-offset-4">
+              {text}
+            </AppLink>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/** The first page of the dashboard, in the same order for everyone: what needs them, their pages, their team, and their account last. */
+export function Overview({ publicId, name, email, avatarSrc, roles, signIn, app, own: { notes, waiting, links }, weeks = null, teams = [], hasTeamPage = false, backendNotices }: OverviewProps) {
+  const [now, before] = [teams.filter(({ past }) => !past), teams.filter(({ past }) => past)];
+  // For a fellow, their team comes first: their only other page is one to look at.
+  const pages = links.length > 0 && <Pages id="your-pages" title="Your pages" links={links} />;
   return (
     <>
-      <div className="grid gap-6 md:grid-cols-2 2xl:grid-cols-3">
-        <Card>
-          <CardHeader>
-            <CardTitle>
-              <h2>Your account</h2>
-            </CardTitle>
-            {signIn && <CardDescription>{signIn}</CardDescription>}
-          </CardHeader>
-          <CardContent className="flex items-center gap-4">
-            <UserAvatar name={name} image={avatarSrc} size="lg" />
-            <div className="flex min-w-0 flex-col gap-1">
-              <p className="font-medium break-words">{name}</p>
-              <p className="text-sm break-all text-muted-foreground">{email}</p>
-              <RoleBadges roles={roles} />
-            </div>
-          </CardContent>
+      {notes.map((note) => <p key={note}>{note}</p>)}
+      {weeks && <ThisWeek weeks={weeks} />}
+      {waiting.length > 0 && <Pages id="waiting" title="Waiting for you" links={waiting} />}
+      {!weeks && pages}
+      {now.length > 0 && <OwnTeams teams={now} hasPage={hasTeamPage} />}
+      {before.length > 0 && <OwnTeams teams={before} past />}
+      {weeks && pages}
+      {notes.length + waiting.length + links.length + teams.length === 0 && !weeks && <p>The directory and the help pages are in the menu at the top.</p>}
+      {backendNotices && <BackendNotice notices={backendNotices} brief />}
+      <section aria-labelledby="your-account" className="grid gap-4">
+        <h2 id="your-account" className="font-heading text-xl font-semibold">
+          Your account
+        </h2>
+        <div className="flex items-center gap-4">
+          <UserAvatar name={name} image={avatarSrc} size="lg" />
+          <div className="flex min-w-0 flex-col gap-1">
+            <p className="font-medium break-words">{name}</p>
+            {name !== email && <p className="text-sm break-all text-muted-foreground">{email}</p>}
+            <RoleBadges roles={roles} />
+          </div>
+        </div>
+        {signIn && <p className="text-sm text-muted-foreground">{signIn}</p>}
+        <div className="flex flex-wrap gap-2">
+          <Button asChild variant="outline">
+            <Link href={`/people/${publicId}`}>See your profile</Link>
+          </Button>
+          <Button asChild variant="outline">
+            <Link href="/me/profile">Edit your profile</Link>
+          </Button>
           {app && (
-            <CardFooter className="mt-auto">
-              <Button asChild size="sm" variant="secondary">
-                <Link href="/me/authenticator">{app === "connected" ? "Your authenticator app" : "Set up an authenticator app"}</Link>
-              </Button>
-            </CardFooter>
+            <Button asChild variant="outline">
+              <Link href="/me/authenticator">{app === "connected" ? "Your authenticator app" : "Set up an authenticator app"}</Link>
+            </Button>
           )}
-        </Card>
-        {cards.map(({ key, title, about, links }) => (
-          <Card key={key}>
-            <CardHeader>
-              <CardTitle>
-                <h2>{title}</h2>
-              </CardTitle>
-              <CardDescription>{about}</CardDescription>
-            </CardHeader>
-            {links.length > 0 && (
-              <CardFooter className="mt-auto flex flex-wrap gap-2">
-                {links.map(({ href, text }) => (
-                  <Button key={href} asChild size="sm" variant="secondary">
-                    <Link href={href}>{text}</Link>
-                  </Button>
-                ))}
-              </CardFooter>
-            )}
-          </Card>
-        ))}
-      </div>
-      {backendNotices && <BackendNotice notices={backendNotices} />}
-      {teams.length > 0 && <OwnTeams teams={teams} />}
+        </div>
+        <WhoSeesIt quiet>Only you can open this page.</WhoSeesIt>
+      </section>
     </>
   );
 }

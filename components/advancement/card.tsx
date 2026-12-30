@@ -28,10 +28,10 @@ export function AdvancementCard({ id, title, who, wide = false, children }: { id
 }
 
 /** Something longer that opens under a line that looks like a link. */
-export function More({ text, children }: { text: string; children: ReactNode }) {
+export function More({ text, of, children }: { text: string; /** What it's about, for a screen reader, when a page has the same line more than once. */ of?: string; children: ReactNode }) {
   return (
-    <details className="group grid gap-4">
-      <summary className="w-fit cursor-pointer font-medium text-link underline underline-offset-4">{text}</summary>
+    <details className="group">
+      <summary className="w-fit cursor-pointer font-medium text-link underline underline-offset-4">{text}{of && <span className="sr-only"> of {of}</span>}</summary>
       <div className="mt-4 grid gap-4">{children}</div>
     </details>
   );

@@ -3,6 +3,7 @@ import Link from "next/link";
 import { claudeNote, KeyUse } from "@/components/ctp/key-limits";
 import { badgeVariants } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { LIMIT_NAMES, limitAmount, warningOf, type KeyPart } from "@/lib/ai/limit-names";
 import { MAY_READ, OWNER_IN_WORDS } from "@/lib/ai/backends";
 import { ENVIRONMENT_LABELS } from "@/lib/ai/key-owner";
 import { modelsInWords } from "@/lib/ai/models";
@@ -54,11 +55,40 @@ function WhoMayRead({ keys }: { keys: OwnKey[] }) {
   });
 }
 
+/** The first thing to know about a set of limits: coding when it's there, or else what was used the most. */
+function mainOf(parts: KeyPart[]): KeyPart {
+  const share = ({ used, limit }: KeyPart) => (limit ? used / limit : 0);
+  return parts.find(({ name }) => name === "code") ?? [...parts].sort((a, b) => share(b) - share(a))[0]!;
+}
+
+/** What's used in one line, with anything that's close to its limit. The rest of the limits are on the page about AI help. */
+function LimitLine({ names, parts, of, link }: { /** When there's more than one set of limits. */ names: string[] | null; parts: KeyPart[]; /** The team, for the link. */ of: string | null; link: boolean }) {
+  const main = mainOf(parts);
+  const close = parts.filter((part) => part !== main && warningOf(part));
+  return (
+    <p className="max-w-prose text-sm break-words">
+      {names && `${new Intl.ListFormat("en").format(names)}: `}
+      {main.name !== "code" && `${LIMIT_NAMES[main.name]}, `}
+      <strong className="font-medium tabular-nums">{limitAmount(main.used, main.unit)}</strong> {main.limit === null ? "" : `of ${limitAmount(main.limit, main.unit)} `}used this {main.period}.{" "}
+      {warningOf(main) && `${warningOf(main)}. `}
+      {close.map((part) => `${LIMIT_NAMES[part.name]}: ${warningOf(part)!.toLowerCase()}. `)}
+      {link && (
+        <Link href={of ? "/me/ai-help#team-limits" : "/me/ai-help"} className="text-link underline underline-offset-4">
+          {of ? "See the team's limits" : "See your limits"}
+          {of && <span className="sr-only"> for {of}</span>}
+        </Link>
+      )}
+    </p>
+  );
+}
+
 const works = ({ stopped }: OwnKey) => stopped === null || stopped === "is paused";
 
-function Keys({ title, about, of: { team, may, keys, limits, whyNot }, id }: { title: string; about: string; of: OwnKeys; id: string }) {
+function Keys({ title, about, of: { team, may, keys, limits, whyNot }, id, limitsElsewhere }: { title: string; about: string; of: OwnKeys; id: string; limitsElsewhere: boolean }) {
   const [there, gone] = [keys.filter(works), keys.filter((key) => !works(key))];
-  const note = claudeNote(limits.flatMap(({ parts }) => parts));
+  // Someone without the page about AI help has them all here.
+  const here = limitsElsewhere ? [] : limits;
+  const note = claudeNote(here.flatMap(({ parts }) => parts));
   return (
     <section aria-labelledby={id} className="grid min-w-0 gap-4">
       <div className="flex flex-wrap items-start justify-between gap-4">
@@ -74,6 +104,7 @@ function Keys({ title, about, of: { team, may, keys, limits, whyNot }, id }: { t
         )}
       </div>
       {whyNot && <p className="text-sm">{whyNot}</p>}
+      {limitsElsewhere && limits.map(({ names, parts }, index) => <LimitLine key={names.join()} names={limits.length > 1 ? names : null} parts={parts} of={team?.name ?? null} link={index === limits.length - 1} />)}
       <WhoMayRead keys={there} />
       {there.length > 0 ? (
         <ul aria-label={title} className="divide-y divide-border rounded-lg border border-border">
@@ -82,10 +113,10 @@ function Keys({ title, about, of: { team, may, keys, limits, whyNot }, id }: { t
       ) : (
         <p className="rounded-lg border border-dashed border-border p-4 text-sm text-muted-foreground">No keys yet.</p>
       )}
-      {limits.map(({ names, parts }) => (
+      {here.map(({ names, parts }) => (
         <div key={names.join()} className="grid min-w-0 gap-3">
           <div>
-            <h3 className="font-heading text-base font-semibold">{limits.length > 1 ? `Limits of ${new Intl.ListFormat("en").format(names)}` : "Limits"}</h3>
+            <h3 className="font-heading text-base font-semibold">{here.length > 1 ? `Limits of ${new Intl.ListFormat("en").format(names)}` : "Limits"}</h3>
             {names.length > 1 && <p className="text-sm text-muted-foreground">These keys share one set of limits, so this is what they used together.</p>}
           </div>
           <KeyUse parts={parts} whose={new Intl.ListFormat("en").format(names)} />
@@ -150,13 +181,13 @@ function PartnerKeys({ keys, backends }: { keys: OwnKey[]; backends: FellowBacke
 }
 
 /** Someone's own keys, and the ones of each team they're on. A key itself is never here: it's shown once, when it's made. */
-export function OwnKeysView({ own, teams, partners = [], backends = [] }: { own: OwnKeys; teams: OwnKeys[]; /** Their keys for the backends of partners. */ partners?: OwnKey[]; /** The ones they can make a key for. */ backends?: FellowBackend[] }) {
+export function OwnKeysView({ own, teams, partners = [], backends = [], limitsElsewhere = false }: { /** They have the page about AI help, with all the limits. */ limitsElsewhere?: boolean; own: OwnKeys; teams: OwnKeys[]; /** Their keys for the backends of partners. */ partners?: OwnKey[]; /** The ones they can make a key for. */ backends?: FellowBackend[] }) {
   return (
     <div className="grid min-w-0 gap-10">
-      <Keys id="own-keys" title="Your keys" of={own} about={`For coding with an agent and for the other models, on your own computer. Make one for each place you use it, like your laptop. ${limitsInWords(own)}`} />
+      <Keys id="own-keys" title="Your keys" limitsElsewhere={limitsElsewhere} of={own} about={`For coding with an agent and for the other models, on your own computer. Make one for each place you use it, like your laptop. ${limitsInWords(own)}`} />
       {(partners.length > 0 || backends.length > 0) && <PartnerKeys keys={partners} backends={backends} />}
       {teams.map((keys) => keys.team && (
-        <Keys key={keys.team.id} id={`team-${keys.team.id}`} title={`Keys of ${keys.team.name}`} of={keys} about={`${keys.team.cohort}. For your project's site, never for your own computer. Everyone on the team sees this list, and can make a key or turn one off.`} />
+        <Keys key={keys.team.id} id={`team-${keys.team.id}`} title={`Keys of ${keys.team.name}`} limitsElsewhere={limitsElsewhere} of={keys} about={`${keys.team.cohort}. For your project's site, never for your own computer. Everyone on the team sees this list, and can make a key or turn one off.`} />
       ))}
       <p className="text-sm">
         <Link href="/docs/token-use#your-keys" className="text-link underline underline-offset-4">How keys work, and what to do when one gets out</Link>

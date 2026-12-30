@@ -84,3 +84,8 @@ export const badgeShownSchema = z.object({ badge: z.string().max(20), shown: z.b
 export type LadderStep = { badge: BadgeToSee; name: string; about: string | null; is: "behind" | "here" | "ahead" };
 export const ladderSteps = (now: Level): LadderStep[] =>
   LEVELS.map((level) => ({ badge: badgesForStaff({ level, roles: [] })[0]!, name: LEVEL_NAMES[level].name, about: LEVEL_NAMES[level].about, is: level < now ? "behind" : level === now ? "here" : "ahead" }));
+
+/** One role badge on someone's own page: they have it, they met what it asks for and nobody gave it yet, or neither. */
+export type RoleStop = { badge: BadgeToSee; is: "have" | "met" | "not yet" };
+export const roleStops = (has: readonly BadgeToSee[], results: readonly { role: RoleBadgeKind; is: string }[]): RoleStop[] =>
+  ROLE_BADGES.map((role) => ({ badge: roleToSee(role, true), is: has.some(({ kind }) => kind === role) ? "have" : results.some((one) => one.role === role && one.is === "met") ? "met" : "not yet" }));

@@ -1,8 +1,6 @@
-import Link from "next/link";
 import type { ReactNode } from "react";
 
 import { MenuFrame } from "@/components/ctp/menu-frame";
-import { Button } from "@/components/ui/button";
 import { can, type Who } from "@/lib/permissions";
 import { TERM_SLUGS, type TermName } from "@/lib/semesters";
 
@@ -32,14 +30,8 @@ export function CohortFrame({ cohort, actor, current, term, title, description, 
       current={urlOf(PAGES.find(({ part }) => part === current)!)}
       title={title}
       description={description}
-      actions={
-        <>
-          {actions}
-          <Button asChild variant="outline">
-            <Link href="/admin/cohorts">Back to cohorts</Link>
-          </Button>
-        </>
-      }
+      back={{ href: "/admin/cohorts", text: "Cohorts" }}
+      actions={actions}
     >
       <div className="grid min-w-0 gap-4">{children}</div>
     </MenuFrame>

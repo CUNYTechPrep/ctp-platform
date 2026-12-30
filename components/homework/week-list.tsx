@@ -4,8 +4,9 @@ import { AppLink } from "@/components/ctp/app-link";
 import { RouteList, RouteStop } from "@/components/ctp/route-list";
 import { ProgressBadge } from "@/components/homework/progress-badge";
 import { Badge } from "@/components/ui/badge";
-import type { HomeworkWeek, Progress } from "@/lib/homework/fellow";
+import type { HomeworkWeek } from "@/lib/homework/fellow";
 import type { HomeworkKindName } from "@/lib/homework/problem-files";
+import { isSettled } from "@/lib/homework/progress";
 import { formatClassTime } from "@/lib/homework/weeks";
 import { datesInWords } from "@/lib/pitches/rules";
 
@@ -20,14 +21,14 @@ export const KIND: Record<HomeworkKindName, { label: string; icon: typeof Braces
   PITCH: { label: "Project", icon: Lightbulb },
 };
 
-const SETTLED: Progress[] = ["turned-in", "turned-in-late", "excused"];
-
 /** "Due Friday, February 5 at 3:00 PM. 1 of 3 turned in or excused." What's optional isn't counted. */
 export function weekSummary({ due, items, waiting }: HomeworkWeek, showProgress: boolean): string {
   const required = items.filter(({ optional }) => !optional);
   if (required.length === 0 && items.length + waiting.length > 0 && waiting.every(({ optional }) => optional)) return "Everything here is optional.";
-  const when = due ? `Due ${formatClassTime(due)}.` : "No due date yet.";
-  return showProgress && required.length > 0 ? `${when} ${required.filter(({ progress }) => SETTLED.includes(progress)).length} of ${required.length} turned in or excused.` : when;
+  // A quiz has no due date: it ends when an instructor closes it.
+  const onlyQuiz = required.length > 0 && required.every(({ quiz }) => quiz) && waiting.every(({ optional }) => optional);
+  const when = onlyQuiz ? "Only a quiz." : due ? `Due ${formatClassTime(due)}.` : "No due date yet.";
+  return showProgress && required.length > 0 ? `${when} ${required.filter(({ progress }) => isSettled(progress)).length} of ${required.length} turned in or excused.` : when;
 }
 
 /** Over the list of one week. A pitch and a vote are sent with their own button. */
@@ -47,11 +48,11 @@ export function WeekItems({ week, showProgress = true, inSection = "", now = new
       {week.items.map((item) => {
         const { label, icon: Icon } = KIND[item.kind];
         return (
-          <RouteStop key={item.slug} done={showProgress && SETTLED.includes(item.progress)} className="hover:bg-muted/60">
+          <RouteStop key={item.slug} done={showProgress && isSettled(item.progress)} className="hover:bg-muted/60">
             <Icon className="size-5 shrink-0 text-primary" aria-hidden="true" />
             <div className="min-w-0 flex-1 basis-56">
               <p className="text-sm text-muted-foreground">
-                {item.quiz ? "Quiz" : label}
+                {item.quiz ? (showProgress && !item.notOut && (item.progress === "not-started" || item.progress === "started") ? "Quiz. Open until your instructor closes it" : "Quiz") : label}
                 {item.interviewPrep && item.kind !== "REPO" && ", Interview Prep Task"}
                 {item.interviewPrep && !showProgress && ". Optional, except on a team without a project"}
               </p>

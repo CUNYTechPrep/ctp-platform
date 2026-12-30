@@ -4,16 +4,24 @@ import Link from "next/link";
 import { ListTable, ListTableBody, ListTableCell, ListTableHead, ListTableHeader, ListTableRow, ListTableRowHead, opensRow } from "@/components/ctp/list-table";
 import { ChangeDate } from "@/components/homework/change-date";
 import type { Cell, Schedule } from "@/lib/homework/schedule";
-import { formatClassTime } from "@/lib/homework/weeks";
+import { shortClassTime } from "@/lib/homework/weeks";
 
-/** What a cell says. A time someone picked says so, because it doesn't move with the class. */
-export function whenInWords({ state, at, by }: Pick<Cell, "state" | "at" | "by">, aboutWeek: boolean): { text: string; note: string | null } {
-  const time = at && formatClassTime(at);
+type Times = Pick<Cell, "state" | "at" | "by">;
+
+/**
+ * What a cell says. A time someone picked says so, because it doesn't move with the class. `ofWeek` is its week in the
+ * same section: a piece of homework gives a time only when it isn't the one of its week.
+ */
+export function whenInWords({ state, at, by }: Times, ofWeek: Times | null, now: Date): { text: string; note: string | null } {
   if (state === "held") return { text: "Held back", note: null };
   if (state === "none") return { text: "No date yet", note: null };
   if (state === "late") return { text: "Waits for you", note: null };
-  const picked = by === "class" ? null : by === "week" && !aboutWeek ? null : "Not the start of class";
-  return { text: state === "out" ? (aboutWeek ? time! : `Out since ${time}`) : aboutWeek ? time! : `Goes out ${time}`, note: state === "out" ? null : picked };
+  const out = state === "out";
+  // A date of its own stays when the week moves, so that one says so.
+  if (ofWeek && at && (out || by !== "item") && ofWeek.at?.getTime() === at.getTime()) return { text: out ? "Out" : "With its week", note: null };
+  const time = at && shortClassTime(at, now);
+  const picked = by === "class" ? null : by === "week" && ofWeek ? null : "Not the start of class";
+  return { text: !ofWeek ? time! : out ? `Out since ${time}` : `Goes out ${time}`, note: out ? null : picked };
 }
 
 /** On a phone the sections are under each other, each with its button beside it. */
@@ -55,7 +63,7 @@ export function ScheduleTable({ schedule: { sections, weeks, title }, now }: { s
             <ListTableRow className="bg-muted/50 hover:bg-muted/50">
               <ListTableRowHead place="block" className="p-3 align-top font-semibold">Week {week}</ListTableRowHead>
               {cells.map((cell) => {
-                const { text, note } = whenInWords(cell, true);
+                const { text, note } = whenInWords(cell, null, now);
                 return (
                   <ListTableCell key={cell.sectionId} place="block" className={CELL}>
                     <div className="min-w-0">
@@ -81,7 +89,7 @@ export function ScheduleTable({ schedule: { sections, weeks, title }, now }: { s
                 </ListTableRowHead>
                 {item.cells.map((cell, index) => {
                   if (!cell) return <ListTableCell key={sections[index]!.id} place="block" className="align-top text-muted-foreground max-sm:mt-2"><Section name={sections[index]!.name} />Not for this section</ListTableCell>;
-                  const { text, note } = item.quiz && cell.state !== "out" ? { text: "Opens when an instructor opens it", note: null } : whenInWords(cell, false);
+                  const { text, note } = item.quiz && cell.state !== "out" ? { text: "Opens when an instructor opens it", note: null } : whenInWords(cell, cells.find(({ sectionId }) => sectionId === cell.sectionId) ?? null, now);
                   return (
                     <ListTableCell key={cell.sectionId} place="block" className={CELL}>
                       <div className="min-w-0">

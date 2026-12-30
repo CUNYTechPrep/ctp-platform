@@ -9,8 +9,8 @@ import { cn } from "@/lib/utils";
  * Something long that comes first on a wide screen and is in the way on a small one. There it's one line that opens,
  * and beside other columns it's just there. For something that's folded everywhere, use `More`.
  */
-export function FoldOnPhone({ text, children }: { /** What's inside, like "The problem". */ text: string; children: ReactNode }) {
-  const [open, setOpen] = useState(false);
+export function FoldOnPhone({ text, startsOpen = false, children }: { /** What's inside, like "The problem". */ text: string; /** When they were in it a moment ago. */ startsOpen?: boolean; children: ReactNode }) {
+  const [open, setOpen] = useState(startsOpen);
   const id = useId();
   return (
     <div className="min-w-0">

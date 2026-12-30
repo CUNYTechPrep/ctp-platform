@@ -6,7 +6,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import type { FeedbackStanding } from "@/lib/badges/evidence";
 import { scoreInWords } from "@/lib/homework/questions";
 import type { GridCell, GridColumn, SectionGrid as Grid } from "@/lib/homework/review";
-import { formatClassTime } from "@/lib/homework/weeks";
+import { shortClassTime } from "@/lib/homework/weeks";
 import { cn } from "@/lib/utils";
 
 /** Each week with its columns, in order. Everything in a week is due at the same class. */
@@ -50,7 +50,7 @@ export function SectionGrid({ grid }: { grid: Grid }) {
                 {/* Stays in view beside the names while its week is scrolled past. */}
                 <span className="sticky left-42 inline-block md:left-74">
                   <span className="block font-semibold text-foreground">Week {week}</span>
-                  {due && <span className="block text-xs font-normal">Due {formatClassTime(due)}</span>}
+                  {due && <span className="block text-xs font-normal">Due {shortClassTime(due)}</span>}
                 </span>
               </TableHead>
             ))}
@@ -61,7 +61,7 @@ export function SectionGrid({ grid }: { grid: Grid }) {
                 <AppLink href={`/homework/week/${column.week}/${encodeURIComponent(column.slug)}?section=${encodeURIComponent(grid.section.slug)}`} className="block w-fit text-primary underline underline-offset-4">
                   {column.title}
                 </AppLink>
-                {column.ownDate && column.due && <span className="block text-xs font-normal">Due {formatClassTime(column.due)}</span>}
+                {column.ownDate && column.due && <span className="block text-xs font-normal">Due {shortClassTime(column.due)}</span>}
                 {column.interviewPrep && <span className="block text-xs font-normal">Optional, except on a team without a project</span>}
               </TableHead>
             ))}

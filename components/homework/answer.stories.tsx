@@ -344,6 +344,24 @@ export const AskingToBeExcused: Story = {
   },
 };
 
+/** Without an answer, signed out or after an error of ours, a new page would take their reason away. */
+export const AskingWithoutAnAnswer: Story = {
+  tags: ["!design-system"],
+  play: async ({ canvasElement }) => {
+    routerMock.refresh.mockClear();
+    post.mockResolvedValueOnce(null).mockResolvedValueOnce({ status: 401, data: { message: "Sign in first." } });
+    await userEvent.click(within(canvasElement).getByRole("button", { name: "Ask to be excused" }));
+    const dialog = within(await within(document.body).findByRole("dialog"));
+    await userEvent.type(dialog.getByLabelText("Your reason"), "I was away for a family thing.");
+    for (const wrong of ["The platform can't be reached right now. Try again in a moment.", "Sign in first."]) {
+      await userEvent.click(await dialog.findByRole("button", { name: "Send my request" }));
+      await waitFor(() => expect(dialog.getByRole("alert")).toHaveTextContent(wrong));
+      await expect(dialog.getByLabelText("Your reason")).toHaveValue("I was away for a family thing.");
+    }
+    await expect(routerMock.refresh).not.toHaveBeenCalled();
+  },
+};
+
 const pastDue = { turnedIn: null, due: "Friday, February 5 at 3:00 PM", pastDue: true, tick: false };
 const reason = "I was away for a family thing.";
 
@@ -520,7 +538,10 @@ export const WeeklyEntryPastedTurns: Story = {
     const hidden = "You: Why did it fail?\nAgent: The password: [hidden] was wrong. token: [hidden]";
     await expect(turns).toHaveValue(hidden);
     await waitFor(() => expect(send).toHaveBeenLastCalledWith(expect.objectContaining({ claims: { ...NO_CLAIMS, agents: { text: "", link: "", turns: hidden } } })), { timeout: 3_000 });
-    await expect(canvas.getByText(/Agent: Here it is, and it fails/)).toBeVisible();
+    const before = canvas.getByText(/Agent: Here it is, and it fails/);
+    await expect(before).not.toBeVisible();
+    await userEvent.click(within(canvas.getByRole("region", { name: "Your entries from other weeks" })).getByText("Week 1"));
+    await expect(before).toBeVisible();
   },
 };
 
@@ -854,7 +875,8 @@ export const InterviewerHearsTheTests: Story = {
       await userEvent.click(canvas.getByRole("button", { name: "Send" }));
       await waitFor(() => expect(canvas.getAllByText("What does the first test check?")).toHaveLength(count));
     };
-    await expect(canvas.getByText(/with which tests pass/)).toBeVisible();
+    await userEvent.click(canvas.getByText("More about this chat"));
+    await expect(canvas.getByText(/Claude also gets which tests pass/)).toBeVisible();
     await say("Where do I start?", 1);
     await userEvent.click(canvas.getByRole("button", { name: "Run tests" }));
     await waitFor(() => expect(canvas.getByText(/of \d+ tests pass/)).toBeVisible());

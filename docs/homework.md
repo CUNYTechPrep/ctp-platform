@@ -457,7 +457,7 @@ fellow shows it.
 
 While a fellow can still change their entry, its page has two sides (`components/homework/answer.tsx`):
 
-- **Your work this week** (`entry-work.tsx`) is only theirs: homework from the server (`lib/homework/entry-work.ts`), and the chats and
+- **Your work this week** (`entry-work.tsx`, one line that opens on a phone, so the writing comes first) is only theirs: homework from the server (`lib/homework/entry-work.ts`), and the chats and
   sessions this browser kept. **Use** puts the link of homework they turned in in Execution, Ownership or Collaboration. That link
   (`workLink()`) opens for them and the TAs and instructors of the track, and for nobody else.
 - **Your entry** is what others read.

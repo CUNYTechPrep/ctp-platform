@@ -1,8 +1,6 @@
-import Link from "next/link";
 import type { ReactNode } from "react";
 
 import { MenuFrame } from "@/components/ctp/menu-frame";
-import { Button } from "@/components/ui/button";
 
 const PAGES = [
   { url: "/admin/invitations", title: "Invite" },
@@ -18,11 +16,7 @@ export const InvitationsFrame = ({ current, title, description, children }: { cu
     current={current}
     title={title}
     description={description}
-    actions={
-      <Button asChild variant="outline">
-        <Link href="/admin">Back to admin</Link>
-      </Button>
-    }
+    back={{ href: "/admin", text: "Admin" }}
   >
     {children}
   </MenuFrame>

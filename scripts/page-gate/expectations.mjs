@@ -83,7 +83,8 @@ export const PAGES = {
     variants: [{ name: "my dashboard", path: "/me", matrix: ALL_COMBOS, expect: SIGNED_IN_ONLY }],
   },
   // Only a fellow has these. Everyone else goes to the first page of their dashboard.
-  "/me/homework": { variants: [{ name: "my homework", path: "/me/homework", matrix: ALL_COMBOS, expect: FELLOW_ONLY_PART }] },
+  // Homework is on /homework. The page here is for a fellow who was dropped (lib/dashboard/pages.test.ts).
+  "/me/homework": { variants: [{ name: "my homework, where it was", path: "/me/homework", expect: { ...FELLOW_ONLY_PART, fellow: redirect("/homework") } }] },
   "/me/ai-help": { variants: [{ name: "my AI help", path: "/me/ai-help", matrix: ALL_COMBOS, expect: FELLOW_ONLY_PART }] },
   "/me/agent-logs": { variants: [{ name: "my agent logs", path: "/me/agent-logs", matrix: ["desktop-dark", "mobile-light"], expect: FELLOW_ONLY_PART }] },
   "/me/advancement": { variants: [{ name: "my advancement", path: "/me/advancement", matrix: ALL_COMBOS, expect: FELLOW_ONLY_PART }] },

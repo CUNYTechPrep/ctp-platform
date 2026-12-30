@@ -2,7 +2,6 @@ import { Circle, CircleCheck, Flag } from "lucide-react";
 
 import { AdvancementCard } from "@/components/advancement/card";
 import { AppLink } from "@/components/ctp/app-link";
-import { UserAvatar } from "@/components/ctp/user-avatar";
 import { formatClassTime } from "@/lib/homework/weeks";
 import type { EarnedBadge } from "@/lib/team-badges/board";
 import type { TeamProgress } from "@/lib/team-badges/service";
@@ -56,32 +55,6 @@ export function MilestoneCard({ team: { id, name, repoUrl, badges, milestone }, 
         </p>
       )}
       {(url ?? repoUrl) && <AppLink href={(url ?? repoUrl)!} className={`${LINK} w-fit`}>{url ? `Open Week ${week} on GitHub` : "Open the repo on GitHub"}</AppLink>}
-    </AdvancementCard>
-  );
-}
-
-/** Who does what for that week. By name, and it ranks nobody. */
-export function WhoDoesWhat({ team: { id, name, people, milestone }, of }: { team: TeamProgress; of: string }) {
-  if (!milestone) return null;
-  return (
-    <AdvancementCard id={`work-${id}`} title={`Who's doing what in Week ${milestone.week}${of}`} who="Your team, and your track's TAs, instructors and staff">
-      <p className="text-muted-foreground">An issue counts for whoever it&apos;s assigned to on GitHub.</p>
-      <ul aria-label={`Who's doing what on ${name}`} className="grid divide-y divide-border">
-        {people.map((person, index) => {
-          const { closed, open, closedInSprint, reviewedInSprint } = milestone.work[index]!;
-          return (
-            <li key={person.profile ?? index} className="flex items-start gap-3 py-4 first:pt-0 last:pb-0">
-              <span aria-hidden="true" className="flex shrink-0"><UserAvatar name={person.name} image={person.image} /></span>
-              <div className="grid min-w-0 flex-1 gap-1">
-                <p className="break-words font-medium">{person.name}{person.you && <span className="font-normal text-muted-foreground"> (you)</span>}</p>
-                {closed.length > 0 && <p className="break-words">Closed {closed.length}: {closed.join(", ")}</p>}
-                <p className="break-words">{open.length > 0 ? `On now: ${open.join(", ")}` : "Nothing open"}</p>
-                <p className="text-sm text-muted-foreground">This sprint: {some(closedInSprint, "issue")} closed, {some(reviewedInSprint, "pull request")} reviewed</p>
-              </div>
-            </li>
-          );
-        })}
-      </ul>
     </AdvancementCard>
   );
 }

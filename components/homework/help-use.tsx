@@ -1,7 +1,7 @@
 import { Lock } from "lucide-react";
 import Link from "next/link";
 
-import { claudeNote, KeyLimits } from "@/components/ctp/key-limits";
+import { claudeNote, KeyLimits, KeyUse } from "@/components/ctp/key-limits";
 import { QuotaGraph } from "@/components/ctp/quota-graph";
 import { HomeworkTokenRows } from "@/components/homework/token-table";
 import { VoiceNote, VoiceTable } from "@/components/homework/voice-table";
@@ -9,6 +9,7 @@ import { dayInUtc, dollars, monthQuota } from "@/lib/ai/code-use";
 import type { HelpUse } from "@/lib/ai/help-use";
 import { standing } from "@/lib/ai/key-dates";
 import { tokenAmount, type PromptLimit } from "@/lib/ai/limit-names";
+import type { TeamLimits } from "@/lib/ai/own-keys";
 import { total } from "@/lib/ai/tokens";
 
 const HOUR = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "numeric" });
@@ -24,6 +25,36 @@ const PromptLine = ({ prompt, name }: { prompt?: PromptLimit; /** Of the key, wh
       </Link>
     </p>
   );
+
+/** The limits of the keys of someone's teams, which everyone on the team shares. */
+export function TeamLimitsSection({ teams }: { teams: TeamLimits[] }) {
+  if (teams.length === 0) return null;
+  const note = claudeNote(teams.flatMap(({ limits }) => limits.flatMap(({ parts }) => parts)));
+  return (
+    <section aria-labelledby="team-limits" className="grid min-w-0 gap-6">
+      <div>
+        <h2 id="team-limits" className="scroll-mt-20 font-heading text-xl font-semibold">
+          {teams.length === 1 ? "Your team's keys" : "Your teams' keys"}
+        </h2>
+        <p className="max-w-prose text-sm text-muted-foreground">Everyone on the team shares these. If one gets close to a limit, tell your TA or instructor.</p>
+      </div>
+      {teams.map(({ id, name, limits }) =>
+        limits.map(({ names, parts }) => {
+          const keys = new Intl.ListFormat("en").format(names);
+          return (
+            <div key={`${id} ${keys}`} className="grid min-w-0 gap-3">
+              <h3 className="font-heading text-base font-semibold break-words">
+                {name}: {keys}
+              </h3>
+              <KeyUse parts={parts} whose={`${keys} of ${name}`} />
+            </div>
+          );
+        }),
+      )}
+      {note && <p className="text-sm text-muted-foreground">{note}</p>}
+    </section>
+  );
+}
 
 /** What a fellow used of Claude's help and what's left. A page only has it for that fellow and staff. */
 export function HelpUseSection({ use: { own, limits, tokens, voice, code, models }, now }: { use: HelpUse; now: Date }) {

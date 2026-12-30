@@ -27,7 +27,7 @@ import { toWork, workSelect } from "./work";
 
 /** "past-due" is not turned in and not excused. Excused work is never "turned-in-late". */
 export type Progress = "not-started" | "started" | "turned-in" | "turned-in-late" | "excuse-asked" | "excused" | "past-due";
-export type WeekItem = { slug: string; title: string; kind: HomeworkKindName; quiz: boolean; progress: Progress; /** Flagged to share in class. */ shared: boolean; /** An Interview Prep Task. */ interviewPrep: boolean; /** They may do it, and it counts for nothing (required.ts). Never for staff, who have no homework. */ optional: boolean; /** Only project pitches have these two. */ closes?: Dates; /** Something they voted for is off the list, and votes are still open. */ pickAgain?: boolean };
+export type WeekItem = { slug: string; title: string; kind: HomeworkKindName; quiz: boolean; progress: Progress; /** Past due with something saved. Its progress doesn't say that. */ startedLate?: true; /** Flagged to share in class. */ shared: boolean; /** An Interview Prep Task. */ interviewPrep: boolean; /** They may do it, and it counts for nothing (required.ts). Never for staff, who have no homework. */ optional: boolean; /** Only project pitches have these two. */ closes?: Dates; /** Something they voted for is off the list, and votes are still open. */ pickAgain?: boolean; /** A quiz they started in a section they were in before, and that isn't open in this one. */ notOut?: true };
 /** The Part 1 they still have to turn in. Nothing of Part 2 is in here, not even its name. */
 export type Waiting = { week: number; slug: string; title: string; /** Part 2 is optional for them. */ optional: boolean };
 export type HomeworkWeek = { week: number; due: Date | null; current: boolean; items: WeekItem[]; /** One for each item that isn't open to them yet. */ waiting: Waiting[] };
@@ -41,9 +41,6 @@ export function progressOf({ submission, excuse, due, now }: Standing): Progress
   if (due && now >= due) return "past-due";
   return submission ? "started" : "not-started";
 }
-
-/** Late work counts, and so does being excused. */
-export const isSettled = (progress: Progress) => progress === "turned-in" || progress === "turned-in-late" || progress === "excused";
 
 /** Work can change until it's due. Work that isn't turned in yet can still change after that. */
 export function canStillChange(status: SubmissionStatus | null, due: Date | null, now: Date): boolean {
@@ -129,7 +126,8 @@ export async function loadWeeks(db: Db, place: HomeworkPlace, userId: string, no
     const submission = item.submissions[0];
     const closes = item.kind === "PITCH" ? datesOf(item.projectDates[0], dueAt(classes, item.week)) : null;
     const pickAgain = closes !== null && !everything && isOpenUntil(closes.votes, now) && (await hasToPickAgain(db, place, userId, item.id));
-    week.items.push({ slug: item.slug, title: titleOf(item), interviewPrep: item.interviewPrep, optional, kind: item.kind, quiz: item.quiz, progress: progressOf({ submission, excuse: item.excuses[0], due, now }), shared: Boolean(submission?.shareFlag), ...(closes && { closes }), ...(pickAgain && { pickAgain }) });
+    const progress = progressOf({ submission, excuse: item.excuses[0], due, now });
+    week.items.push({ slug: item.slug, title: titleOf(item), interviewPrep: item.interviewPrep, optional, kind: item.kind, quiz: item.quiz, progress, ...(progress === "past-due" && submission ? { startedLate: true as const } : {}), shared: Boolean(submission?.shareFlag), ...(closes && { closes }), ...(pickAgain && { pickAgain }), ...(item.quiz && !out.has(item.id) && { notOut: true as const }) });
   }
   return [...weeks.values()];
 }

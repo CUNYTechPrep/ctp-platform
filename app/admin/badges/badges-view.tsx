@@ -30,11 +30,7 @@ export function BadgesView({ list, filters, pageCount, path = "/admin/badges" }:
       <PageHeader
         title="Badges"
         description="Open a fellow to read their self-advocacy and move their level. Every fellow starts at FE1, and decides which badges their profile shows."
-        actions={
-          <Button asChild variant="outline">
-            {path === "/admin/badges" ? <Link href="/admin">Back to admin</Link> : <Link href="/me">Back to your dashboard</Link>}
-          </Button>
-        }
+        back={path === "/admin/badges" ? { href: "/admin", text: "Admin" } : { href: "/me", text: "Your dashboard" }}
       />
       <form method="get" action={path} role="search" className="flex flex-wrap items-end gap-3">
         <div className="flex w-full flex-col gap-2 sm:w-80">

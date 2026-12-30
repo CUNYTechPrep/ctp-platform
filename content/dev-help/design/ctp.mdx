@@ -5,7 +5,7 @@ description: What the platform says in the same way everywhere, like roles, badg
 
 ## Page header
 
-The top of every page: the title, a line about the page, and what you can do there. It has the page's only first-level heading.
+The top of every page: the title, a line about the page, and what you can do there. It has the page's only first-level heading. A page that belongs under another one has the way back above its title, in `back`. The buttons beside the title are only for what the page does.
 
 <Stories of="page-header" />
 
@@ -20,6 +20,12 @@ For a list with nothing in it yet. Say what will be here, and give people the fi
 Steps in order, drawn like a subway line. A week's homework uses it. A stop fills in once its step is done. The line is only decoration, so each row also says in words where it stands.
 
 <Stories of="route-list" />
+
+## Line with stops
+
+`RouteLine` is for a few stops with room for words and a picture. It runs across, and down on a phone. `LineStop` takes `done`, `here` or `ahead`, and the words in it have to say the same.
+
+<Stories of="route-line" />
 
 ## Previous and next
 

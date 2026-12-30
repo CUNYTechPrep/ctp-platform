@@ -1,6 +1,4 @@
 import type { Metadata } from "next";
-import { ArrowLeft } from "lucide-react";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { PageHeader } from "@/components/ctp/page-header";
@@ -34,10 +32,8 @@ export default async function AdminHomeworkPreviewPage({ params }: { params: Pro
 
   return (
     <div>
-      <Link href="/admin/homework" className="mb-3 flex w-fit items-center gap-1 text-sm font-medium text-link hover:underline hover:underline-offset-4">
-        <ArrowLeft className="size-4" aria-hidden="true" /> All homework
-      </Link>
       <PageHeader
+        back={{ href: "/admin/homework", text: "Publish homework" }}
         title={version.title}
         description={`Week ${version.week}, version ${version.number}. In the sheet: ${version.sheetHeading}.${version.interviewPrep ? " It's only required on a team without a project, and optional for everyone else who gets it." : ""}${version.opensAfter ? ` Each fellow gets it once they turn in “${version.opensAfter}”.` : ""}`}
         actions={quiz ? undefined : version.published || version.replaced ? <Badge variant="outline">{version.published ? "Out" : "A newer version is out"}</Badge> : <PublishButton versionId={version.versionId} title={version.title} sections={version.sections.filter(({ out }) => !out)} />}

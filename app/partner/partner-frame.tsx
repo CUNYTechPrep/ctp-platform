@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 
 import { EmptyState } from "@/components/ctp/empty-state";
 import { MenuFrame } from "@/components/ctp/menu-frame";
+import type { BackTo } from "@/components/ctp/page-header";
 import { FilterLinks } from "@/components/homework/filter-links";
 import type { PartnerPage, PartnerPart, PartnerParts } from "@/lib/ai/partner-account";
 
@@ -24,13 +25,14 @@ export function partnerHref(part: PartnerPart, account?: string, changes?: strin
 export const oldParts = (account?: string) => ({ months: partnerHref("months", account), fellows: partnerHref("fellows", account), "team-keys": partnerHref("fellows", account), changes: partnerHref("changes", account) });
 
 /** The menu of what an EPL partner can open. The account they picked stays picked. */
-export const PartnerMenu = ({ account, current, title, description, children }: { account?: string; current: PartnerPart | typeof TEAMS | typeof MODELS; title: string; description: string; children: ReactNode }) => (
+export const PartnerMenu = ({ account, current, back, title, description, children }: { account?: string; back?: BackTo; current: PartnerPart | typeof TEAMS | typeof MODELS; title: string; description: string; children: ReactNode }) => (
   <MenuFrame
     label="Your AI account"
     folded="Your account and your teams"
     pages={PAGES.map(({ part, title }) => ({ url: partnerHref(part, account), title }))}
     more={[{ name: "Your projects", pages: [{ url: MODELS, title: "Your models" }, { url: TEAMS, title: "Your teams" }] }]}
     current={current === TEAMS || current === MODELS ? current : partnerHref(current, account)}
+    back={back}
     title={title}
     description={description}
   >

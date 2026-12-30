@@ -1,28 +1,65 @@
+import type { ReactNode } from "react";
+
 import { BadgePicture } from "@/components/ctp/fellow-badges";
-import type { LadderStep } from "@/lib/badges/badges";
+import { LineStop, RouteLine } from "@/components/ctp/route-line";
+import type { BadgeToSee, LadderStep, RoleStop } from "@/lib/badges/badges";
 import { cn } from "@/lib/utils";
 
-/** The levels in a row, or under each other on a phone, with where someone is now. */
-export function LevelLadder({ steps }: { steps: LadderStep[] }) {
+/** The picture is next to the words on a phone, and under the stop where the line runs across. */
+function Stop({ is, badge, children }: { is: "done" | "here" | "ahead"; badge: BadgeToSee; children: ReactNode }) {
   return (
-    <ol aria-label="Levels" className="grid gap-4 sm:auto-cols-fr sm:grid-flow-col sm:gap-3">
-      {steps.map(({ badge, name, about, is }) => {
-        const here = is === "here";
+    <LineStop is={is}>
+      <div className="flex min-h-14 items-start gap-3 sm:flex-col sm:items-center sm:gap-2">
+        <div className="flex w-14 shrink-0 justify-center sm:h-20 sm:w-auto sm:items-center">
+          <BadgePicture badge={badge} className={cn(is === "here" ? "size-14 sm:size-20" : "size-12 sm:size-16", is === "ahead" && "opacity-45 grayscale")} />
+        </div>
+        <div className="grid min-w-0 gap-0.5">{children}</div>
+      </div>
+    </LineStop>
+  );
+}
+
+const About = ({ children }: { children: ReactNode }) => <p className="text-sm text-muted-foreground">{children}</p>;
+
+/** The levels as a subway line, with where someone is now. `asks` is where the page says what the next one asks for. */
+export function LevelLadder({ steps, asks }: { steps: LadderStep[]; asks?: string }) {
+  const next = steps.find(({ is }) => is === "ahead");
+  return (
+    <RouteLine label="Levels">
+      {steps.map((step) => {
+        const { badge, name, about, is } = step;
         return (
-          <li key={badge.label} aria-current={here ? "step" : undefined} className="flex items-center gap-4 sm:flex-col sm:gap-3 sm:text-center">
-            <div className="flex size-20 shrink-0 items-center justify-center sm:h-28 sm:w-full">
-              <BadgePicture badge={badge} className={cn(here ? "size-20 ring-2 ring-primary ring-offset-2 ring-offset-card sm:size-24" : "size-14 sm:size-16", is === "ahead" && "opacity-45 grayscale")} />
-            </div>
-            <div className="grid gap-0.5">
-              <p className="font-semibold">
-                {badge.label}, {name}
-              </p>
-              <p className="text-sm text-muted-foreground">{about}</p>
-              {here && <p className="text-sm font-medium">You&apos;re here</p>}
-            </div>
-          </li>
+          <Stop key={badge.label} is={is === "behind" ? "done" : is} badge={badge}>
+            <p className="font-semibold">
+              {badge.label}, {name}
+            </p>
+            <p className="text-sm font-medium">{is === "here" ? "You're here" : is === "behind" ? "Reached" : step === next ? "Next stop" : "Later"}</p>
+            {about && <About>{about}</About>}
+            {step === next && asks && (
+              <a href={asks} className="text-sm text-link underline underline-offset-4">
+                What {badge.label} asks for
+              </a>
+            )}
+          </Stop>
         );
       })}
-    </ol>
+    </RouteLine>
+  );
+}
+
+const ROLE_SAYS = { have: "You have it", met: "Requirements met", "not yet": "Not yet" } as const;
+
+/** The role badges as a line of their own. They have no order, and none of them is a stop on the way to a level. */
+export function RoleLine({ stops }: { stops: RoleStop[] }) {
+  return (
+    <RouteLine label="Role badges">
+      {stops.map(({ badge, is }) => (
+        <Stop key={badge.label} is={is === "have" ? "done" : "ahead"} badge={badge}>
+          <p className="font-semibold">{badge.label}</p>
+          <p className="text-sm font-medium">{ROLE_SAYS[is]}</p>
+          {is === "met" && <About>Your instructors or CTP staff give it</About>}
+        </Stop>
+      ))}
+    </RouteLine>
   );
 }

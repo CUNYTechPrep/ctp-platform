@@ -3,7 +3,7 @@ import { Check, Circle, CircleSlash, Clock, VideoOff, X } from "lucide-react";
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { classesSoFar, type Outcome, type WeekClass } from "@/lib/attendance/marks";
 import { cellInWords, pauseNote, soFar, type Cell, type CellState, type WeekCount } from "@/lib/badges/weeks";
-import { formatClassTime } from "@/lib/homework/weeks";
+import { shortClassTime } from "@/lib/homework/weeks";
 import { cn } from "@/lib/utils";
 
 const LOOK: Record<CellState, { icon: typeof Check; className: string; said: string }> = {
@@ -48,6 +48,7 @@ function ClassMark({ one }: { one: WeekClass | undefined }) {
         <Icon className="size-4" aria-hidden="true" />
       </span>
       <span className="whitespace-nowrap">{text}</span>
+      {one.cameraShare != null && <span className="text-xs whitespace-nowrap text-muted-foreground">Camera {one.cameraShare}%</span>}
     </span>
   );
 }
@@ -64,10 +65,13 @@ function What({ name, about }: { name: string; about: string }) {
 }
 
 /** A semester at a glance: a column for each week, and what it adds up to. It only has counts. */
-export function WeekTable({ weeks, classes = [], own = false }: { weeks: WeekCount[]; /** It's the reader's own. */ own?: boolean; /** Without any, attendance isn't in it. */ classes?: WeekClass[] }) {
+export function WeekTable({ weeks: counted, classes = [], own = false }: { weeks: WeekCount[]; /** It's the reader's own. */ own?: boolean; /** Without any, attendance isn't in it. */ classes?: WeekClass[] }) {
+  // A class counts in a week without homework too.
+  const without = classes.filter(({ week, outcome }) => outcome !== null && !counted.some((one) => one.week === week)).map(({ week }): WeekCount => ({ week, due: null, current: false, homework: null, entry: null, kudos: 0 }));
+  const weeks = [...counted, ...without].sort((a, b) => a.week - b.week);
   if (weeks.length === 0) return <p className="text-muted-foreground">No homework is out yet this semester.</p>;
   const kudos = weeks.reduce((sum, week) => sum + week.kudos, 0);
-  const note = pauseNote(weeks);
+  const note = pauseNote(counted);
   return (
     <div className="grid min-w-0 gap-4">
       <div role="region" aria-label="Table of weeks" tabIndex={0} className="min-w-0 overflow-x-auto">
@@ -78,7 +82,7 @@ export function WeekTable({ weeks, classes = [], own = false }: { weeks: WeekCou
                 What
               </TableHead>
               {weeks.map(({ week, due, current }) => (
-                <TableHead key={week} scope="col" title={due ? `Due ${formatClassTime(due)}` : undefined} className={cn("text-center whitespace-nowrap", current && "text-foreground")}>
+                <TableHead key={week} scope="col" title={due ? `Due ${shortClassTime(due)}` : undefined} className={cn("text-center whitespace-nowrap", current && "text-foreground")}>
                   Week {week}
                   {current && <span className="sr-only">, now</span>}
                 </TableHead>

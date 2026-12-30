@@ -53,7 +53,7 @@ export function PartAtEveryLevel({ part }: { part: Dimension }) {
 export function RubricRows({ level }: { level: Level }) {
   const [, next] = nowAndNext(level);
   return (
-    <section aria-label="What the levels ask for" className="grid gap-3">
+    <section id="what-levels-ask" aria-label="What the levels ask for" className="grid scroll-mt-20 gap-3">
       <h3 className="font-heading text-lg font-semibold">{next ? `What ${levelLabel(level)} and ${levelLabel(next.level)} ask for` : `What ${levelLabel(level)} asks for`}</h3>
       <ul className="grid gap-3">
         {DIMENSIONS.map(({ id, name }) => (

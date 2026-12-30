@@ -2,7 +2,6 @@ import Link from "next/link";
 
 import { AdvancementCard } from "@/components/advancement/card";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { weeksInWords } from "@/lib/team-badges/board";
 import type { RoleSprint, TeamRoles } from "@/lib/team-badges/roles";
 
@@ -45,11 +44,7 @@ export function RolesView({ frame, teams }: { frame: DashboardFrameProps; teams:
       {...frame}
       title="Team roles"
       description="Pick who has each role, for the whole semester. You can change it until the sprint's last class. After that you can only fill in an empty one, and that earns no badge."
-      actions={
-        <Button asChild variant="outline">
-          <Link href="/me/team">Back to your team</Link>
-        </Button>
-      }
+      back={{ href: "/me/team", text: "Your team" }}
       who="The people on your team can open this page and pick. CTP staff can see each change in the audit log."
     >
       {teams.map((team) => (

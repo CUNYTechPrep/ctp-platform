@@ -13,7 +13,7 @@ import type { Backends } from "./backends";
 import type { CodeUse, ModelKey } from "./code-use";
 import { createRouterKey, createStaffKey } from "./create-router-key";
 import { TEAM_WITHOUT_PROJECT } from "./key-owner";
-import { createOwnKey, loadNewKey, loadOwnKeys, newOwnKeySchema, turnOffOwnKey, whyNoMore } from "./own-keys";
+import { createOwnKey, loadNewKey, loadOwnKeys, loadTeamLimits, newOwnKeySchema, turnOffOwnKey, whyNoMore } from "./own-keys";
 import { hasOwnKeys, sharedRefusal } from "./router-keys";
 
 const DATABASE_URL = process.env.DATABASE_URL;
@@ -287,6 +287,9 @@ describe("who can", () => {
     // Never the router's ids or its names for them.
     expect(JSON.stringify(ben)).not.toContain(ours!.routerId);
     for (const who of ["left", "dropped", "cy"] as const) expect((await load(who)).teams).toEqual([]);
+    // The page about AI help has the same limits, for the same people.
+    expect((await loadTeamLimits(db, people.ben, router.use)).map(({ id, limits }) => [id, limits.map(({ names }) => names)])).toEqual([[teamId, [["Vercel"]]]]);
+    for (const who of ["left", "dropped", "cy"] as const) expect(await loadTeamLimits(db, people[who], router.use)).toEqual([]);
     expect(await turnOffOwnKey(db, router.routers, { userId: people.ben, id: ours!.id }, router.fetcher)).toEqual({ ok: true });
     expect(await db.auditLog.findFirst({ where: { action: "router_key.turned_off", targetId: ours!.routerId } })).toMatchObject({ actorId: people.ben });
     expect(router.asked.at(-1)!.token).toBe(`Bearer ${stopper.token}`);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { currentWeek, dueAt, formatClassTime } from "./weeks";
+import { currentWeek, dueAt, formatClassTime, shortClassTime } from "./weeks";
 
 const friday = [
   { week: 1, startsAt: new Date("2027-01-29T15:00:00-05:00") },
@@ -12,6 +12,13 @@ const friday = [
 describe("dueAt", () => {
   it("is the start of the next class", () => expect(dueAt(friday, 1)).toEqual(new Date("2027-02-05T20:00:00Z")));
   it("waits for the class after a break", () => expect(formatClassTime(dueAt(friday, 11)!)).toBe("Friday, May 7 at 3:00 PM"));
+  it("has a short form for lists, with the year when it isn't this one", () => {
+    // Still December in New York.
+    const newYear = new Date("2027-01-01T04:30:00Z");
+    expect(shortClassTime(dueAt(friday, 11)!, new Date("2027-02-01T00:00:00Z"))).toBe("Fri, May 7, 3:00 PM");
+    expect(shortClassTime(dueAt(friday, 11)!, newYear)).toBe("Fri, May 7, 2027, 3:00 PM");
+    expect(shortClassTime(newYear, new Date("2026-12-29T00:00:00Z"))).toBe("Thu, Dec 31, 11:30 PM");
+  });
   it("has no answer when there is no later class", () => expect(dueAt(friday, 12)).toBeNull());
 });
 

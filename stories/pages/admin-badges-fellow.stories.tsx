@@ -109,7 +109,7 @@ export const ByPart: Story = {
     await expect(kudos.getByText(/doesn't see this one/)).toBeVisible();
     // The filters stay on the way through the list.
     await expect(canvas.getByRole("link", { name: "Next: Omar Reyes" })).toHaveAttribute("href", "/admin/badges/omar?section=friday&by=part");
-    await expect(canvas.getByRole("link", { name: "Back to badges" })).toHaveAttribute("href", "/admin/badges?section=friday");
+    await expect(canvas.getByRole("link", { name: "Badges" })).toHaveAttribute("href", "/admin/badges?section=friday");
   },
 };
 

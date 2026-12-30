@@ -11,8 +11,8 @@ const titles = (...about: Parameters<typeof pagesFor>) => pagesFor(...about).map
 
 describe("the pages of a dashboard", () => {
   it("are all there for a fellow", () => {
-    expect(titles(viewer(place("FELLOW")), [badge])).toEqual(["Overview", "Advancement", "Homework", "AI help", "Agent logs"]);
-    expect(oldParts(pagesFor(viewer(place("FELLOW")), [badge]))).toEqual({ "homework-feed": "/me/homework", "ai-help": "/me/ai-help", "agent-logs": "/me/agent-logs", badges: "/me/advancement" });
+    expect(titles(viewer(place("FELLOW")), [badge])).toEqual(["Overview", "Advancement", "AI help", "Agent logs"]);
+    expect(oldParts(pagesFor(viewer(place("FELLOW")), [badge]))).toEqual({ "homework-feed": "/homework", "ai-help": "/me/ai-help", "agent-logs": "/me/agent-logs", badges: "/me/advancement" });
   });
 
   it("are only the first one for everyone else, and advancement for someone who has badges", () => {
@@ -28,11 +28,12 @@ describe("the pages of a dashboard", () => {
   });
 
   it("have the team of whoever is on one, and all teams for whoever may see them", () => {
-    expect(titles(viewer(place("FELLOW")), [], false, { own: true, all: true })).toEqual(["Overview", "Your team", "All teams", "Homework", "AI help", "Agent logs"]);
+    expect(titles(viewer(place("FELLOW")), [], false, { own: true, all: true })).toEqual(["Overview", "Your team", "All teams", "AI help", "Agent logs"]);
     expect(titles(viewer(place("TA")), [], false, { own: false, all: true })).toEqual(["Overview", "All teams"]);
   });
 
   it("leave what they turned in for a fellow who was dropped", () => {
     expect(titles(viewer(place("FELLOW", true)), [])).toEqual(["Overview", "Homework"]);
+    expect(oldParts(pagesFor(viewer(place("FELLOW", true)), []))).toEqual({ "homework-feed": "/me/homework" });
   });
 });

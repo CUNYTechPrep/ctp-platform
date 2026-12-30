@@ -31,7 +31,7 @@ const owls: TeamRoles = {
 const meta = {
   title: "Pages/Team roles",
   component: RolesView,
-  args: { frame: { publicId: "5b0c6f0e-3d1a-4c57-9a52-0f6a2d7e8b11", pages, current: "/me/team" }, teams: [owls] },
+  args: { frame: { pages, current: "/me/team" }, teams: [owls] },
   parameters: { pathname: "/me/team/roles" },
   decorators: [
     (Story) => (

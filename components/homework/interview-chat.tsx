@@ -4,6 +4,7 @@ import { ArrowUp, Download, LifeBuoy, MessagesSquare, Send } from "lucide-react"
 import Link from "next/link";
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 
+import { More } from "@/components/advancement/card";
 import { ClearChat } from "@/components/homework/clear-chat";
 import { EnterNote, enterSends } from "@/components/homework/enter-sends";
 import { WHY_NO_HINT } from "@/components/homework/hint-panel";
@@ -170,6 +171,7 @@ export function InterviewChat({ looking = false, title, opening, talk, changed, 
   }
 
   return (
+    // Until they write, the problem gets the room: a phone shows all of it.
     // Next to the work, all of it fits on the screen, so the message box stays in reach on a long page.
     <Card className={cn(fits && "lg:flex lg:max-h-[calc(100dvh-6rem)] lg:flex-col")}>
       <CardHeader className="flex-row flex-wrap items-center justify-between gap-2 space-y-0">
@@ -184,7 +186,7 @@ export function InterviewChat({ looking = false, title, opening, talk, changed, 
       </CardHeader>
       <CardContent className={cn("grid gap-4", fits && "lg:flex lg:min-h-0 lg:flex-1 lg:flex-col lg:overflow-y-auto")}>
         {out !== "off" && <p className="max-w-prose text-sm text-muted-foreground">{INTERVIEWER_NOTE}</p>}
-        <div ref={log} role="log" aria-label="Chat with the interviewer" tabIndex={0} className={cn("max-h-[max(28rem,80dvh)] overflow-y-auto", fits && "lg:max-h-none lg:min-h-64 lg:flex-1")} onScroll={({ currentTarget: { scrollHeight, scrollTop, clientHeight } }) => (atEnd.current = scrollHeight - scrollTop - clientHeight < 40)}>
+        <div ref={log} role="log" aria-label="Chat with the interviewer" tabIndex={0} className={cn("overflow-y-auto", talking ? "max-h-[max(28rem,80dvh)]" : "lg:max-h-[max(28rem,80dvh)]", fits && "lg:max-h-none lg:min-h-64 lg:flex-1")} onScroll={({ currentTarget: { scrollHeight, scrollTop, clientHeight } }) => (atEnd.current = scrollHeight - scrollTop - clientHeight < 40)}>
           <ol className="grid gap-3">
             <li className="mr-auto grid w-full max-w-[72ch] min-w-0 gap-3 rounded-lg bg-accent p-3 text-accent-foreground">
               <span className="text-xs font-semibold">Interviewer</span>
@@ -239,17 +241,21 @@ export function InterviewChat({ looking = false, title, opening, talk, changed, 
                       Drawing on {drawingName(drawing.drawings, drawing.at)}
                     </p>
                   )}
-                  <p id="message-note" className="max-w-prose text-sm text-muted-foreground">
-                    {looking ? "What you write here goes to Claude the way you wrote it. Your account isn't sent, and neither is anything you try in the answer or anything a fellow wrote." : `What you write here and your work go to Claude the way you wrote them${tests ? ", with which tests pass" : ""}. Your account isn't sent.`}
-                  </p>
-                  <Label htmlFor="message">{onlyDraws ? "What to draw" : "Your message"}</Label>
-                  <Textarea ref={box} id="message" rows={2} value={text} maxLength={MAX_MESSAGE_CHARS} aria-describedby="message-note message-keys" onChange={(event) => setText(event.target.value)} onKeyDown={onKeyDown} />
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Button type="button" size="sm" disabled={busy || !text.trim()} onClick={send}>
+                  <Label htmlFor="message" className={cn(!onlyDraws && "sr-only")}>{onlyDraws ? "What to draw" : "Your message"}</Label>
+                  <div className="flex items-end gap-2">
+                    <Textarea ref={box} id="message" rows={Math.min(6, text.split("\n").length)} className="field-sizing-content max-h-48 min-h-10 flex-1 resize-none" value={text} placeholder={onlyDraws ? undefined : "Your message"} maxLength={MAX_MESSAGE_CHARS} aria-describedby={cn("message-note", text && "message-keys")} onChange={(event) => setText(event.target.value)} onKeyDown={onKeyDown} />
+                    <Button type="button" disabled={busy || !text.trim()} onClick={send}>
                       <Send aria-hidden="true" /> Send
                     </Button>
-                    {beside?.({ text, setText, disabled: busy })}
-                    <EnterNote id="message-keys" />
+                  </div>
+                  {(beside || text) && (
+                    <div className="flex flex-wrap items-center gap-2">
+                      {beside?.({ text, setText, disabled: busy })}
+                      {text && <EnterNote id="message-keys" />}
+                    </div>
+                  )}
+                  <div id="message-note" className="max-w-prose text-sm text-muted-foreground">
+                    {looking ? "What you write here goes to Claude the way you wrote it. Your account isn't sent, and neither is anything you try in the answer or anything a fellow wrote." : "Claude gets your messages and your work. The platform doesn't show this chat to CTP staff or anyone else."}
                   </div>
                 </div>
               )}
@@ -290,21 +296,28 @@ export function InterviewChat({ looking = false, title, opening, talk, changed, 
               </dl>
             </section>
           )}
-          <div className="grid gap-2 border-t border-border pt-4">
-            <p className="max-w-prose text-sm text-muted-foreground">{looking ? "This chat is yours, and the platform doesn't show it to anyone else. You can't read a fellow's chat, and they can't read yours." : out === "off" ? "You don't have to talk to turn in your work." : "This is practice, and it has no bearing on the FE ladder. You don't have to talk to turn in your work."}</p>
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="min-w-0 flex-1 basis-72 text-sm text-muted-foreground">
-                {kept.stays ? "This chat is only in this browser. On a shared computer, clear it before you go." : "Your browser didn't keep this chat, so it goes when you leave the page."} CTP counts your messages, and doesn&apos;t save what they say.
-              </p>
-              {lines.length > 0 && (
+          <div className="grid gap-3 border-t border-border pt-4 text-sm text-muted-foreground">
+            {looking && <p className="max-w-prose">This chat is yours, and the platform doesn&apos;t show it to anyone else. You can&apos;t read a fellow&apos;s chat, and they can&apos;t read yours.</p>}
+            {/* Under the message box it says so too, and the box isn't always there. */}
+            {!looking && (closed || (out !== null && out !== "off" && !onlyDraws)) && <p className="max-w-prose">The platform doesn&apos;t show this chat to CTP staff or anyone else.</p>}
+            {lines.length > 0 && (
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="min-w-0 flex-1 basis-72">{kept.stays ? "This chat is only in this browser. On a shared computer, clear it before you go." : "Your browser didn't keep this chat, so it goes when you leave the page."}</p>
                 <div className="flex flex-wrap gap-2">
                   <Button type="button" variant="outline" size="sm" onClick={() => saveText(chatFile({ title, lines, type: drawing?.type, now: new Date() }))}>
                     <Download aria-hidden="true" /> Download this chat
                   </Button>
                   {kept.lines.length > 0 && <ClearChat note={looking ? "The messages you sent still count." : "Hints you've had stay, and the messages you sent still count."} onClear={kept.clear} disabled={sending} />}
                 </div>
-              )}
-            </div>
+              </div>
+            )}
+            <More text="More about this chat">
+              <div className="grid max-w-prose gap-2">
+                {!looking && out !== "off" && <p>{tests && "Claude also gets which tests pass. "}Your account isn&apos;t sent.</p>}
+                {!looking && <p>{out !== "off" && "This is practice, and it has no bearing on the FE ladder. "}You don&apos;t have to talk to turn in your work.</p>}
+                <p>CTP counts your messages, and doesn&apos;t save what they say.</p>
+              </div>
+            </More>
           </div>
         </div>
       </CardContent>

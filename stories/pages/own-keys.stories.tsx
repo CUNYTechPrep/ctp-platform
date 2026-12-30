@@ -49,6 +49,18 @@ export const Keys: Story = {
   },
 };
 
+/** A fellow has all the limits on the page about AI help, so here it's one line. */
+export const LimitsInOneLine: Story = {
+  render: () => <OwnKeysView own={own} teams={[{ ...team, limits: [{ names: ["Vercel"], parts: [part("generate", 1.4, 3), part("summarize", 2.7, 3)] }] }]} limitsElsewhere />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole("link", { name: "See your limits" }).closest("p")).toHaveTextContent("$8.40 of $10.00 used this month. Close to the limit. See your limits");
+    await expect(canvas.getByRole("link", { name: "See the team's limits for Night Owls" })).toHaveAttribute("href", "/me/ai-help#team-limits");
+    await expect(canvas.getByText(/^Summaries, |Summar.*used this month/)).toBeVisible();
+    await expect(canvas.queryByRole("heading", { name: "Limits" })).toBeNull();
+  },
+};
+
 /** They left staff, and the keys they had keep their limits. */
 export const LimitsOfTheirOwn: Story = {
   tags: ["!design-system"],

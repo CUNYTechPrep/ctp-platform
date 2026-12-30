@@ -1,9 +1,7 @@
-import Link from "next/link";
 
 import { TeamDialog } from "@/app/admin/cohorts/[slug]/teams/team-dialog";
 import { TeamsByTrack } from "@/app/admin/cohorts/[slug]/teams/teams-by-track";
 import { PageHeader } from "@/components/ctp/page-header";
-import { Button } from "@/components/ui/button";
 import { TERM_LABELS } from "@/lib/semesters";
 import type { TeamsPage } from "@/lib/teams/service";
 
@@ -14,11 +12,7 @@ export function TaughtTeamsView({ pages }: { pages: TeamsPage[] }) {
       <PageHeader
         title="Teams"
         description="Who builds which project together, in what you teach now. Fellows see their own team on their dashboard."
-        actions={
-          <Button asChild variant="outline">
-            <Link href="/me">Back to your dashboard</Link>
-          </Button>
-        }
+        back={{ href: "/me", text: "Your dashboard" }}
       />
       {pages.map((page) => (
         <section key={page.cohort.id} aria-labelledby={`cohort-${page.cohort.id}`} className="grid min-w-0 gap-6">

@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, Check, Clock, ExternalLink, Hand, MoreHorizontal, VideoOff, X } from "lucide-react";
+import { Check, Clock, ExternalLink, Hand, MoreHorizontal, VideoOff, X } from "lucide-react";
 import Link from "next/link";
 import { createContext, use, useCallback, useEffect, useId, useRef, useState, type ComponentProps, type ReactNode } from "react";
 
@@ -642,10 +642,11 @@ export function ClassView({ sheet: first, meeting, save = (change) => sendChange
   return (
     <Sending value={{ slow, saving: Boolean(waiting) }}>
     <div className="[&_button]:scroll-mb-20">
-      <Link href={madeUp ? "/teaching/attendance" : `/teaching/attendance?section=${sheet.section.slug}`} className="mb-3 flex w-fit items-center gap-1 text-sm font-medium text-link hover:underline hover:underline-offset-4">
-        <ArrowLeft className="size-4" aria-hidden="true" /> Attendance
-      </Link>
-      <PageHeader title={`Week ${sheet.week}, ${sheet.section.name}`} description={`${formatClassTime(new Date(sheet.startsAt))}.${sheet.open ? "" : " You can excuse people ahead. The rest opens an hour before class."}`} />
+      <PageHeader
+        back={{ href: madeUp ? "/teaching/attendance" : `/teaching/attendance?section=${sheet.section.slug}`, text: "Attendance" }}
+        title={`Week ${sheet.week}, ${sheet.section.name}`}
+        description={`${formatClassTime(new Date(sheet.startsAt))}.${sheet.open ? "" : " You can excuse people ahead. The rest opens an hour before class."}`}
+      />
       <div className="mb-4 grid gap-3">
         <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
           <div className="flex items-center gap-2">
