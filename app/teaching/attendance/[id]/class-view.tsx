@@ -329,20 +329,20 @@ const STAYS_MS = 2000;
 function ToCallOn({ sheet, tap, wheel }: { sheet: ClassSheet; tap: Tap; wheel: boolean }) {
   /** Who was tapped just now. Their row stays for a moment, so a double tap doesn't mark whoever moves up. */
   const [just, setJust] = useState<readonly string[]>([]);
-  const timers = useRef(new Set<ReturnType<typeof setTimeout>>());
+  const timers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
   useEffect(() => {
     const all = timers.current;
     return () => all.forEach(clearTimeout);
   }, []);
   const next = yetToTakePart(sheet.people.map((person) => (just.includes(person.userId) ? { ...person, mark: { ...person.mark, tookPart: false } } : person)));
-  const gone = (userId: string) => setJust((now) => now.filter((one) => one !== userId));
+  const gone = (userId: string) => {
+    clearTimeout(timers.current.get(userId));
+    timers.current.delete(userId);
+    setJust((now) => now.filter((one) => one !== userId));
+  };
   const tookPart = (userId: string, name: string) => {
     setJust((now) => [...now, userId]);
-    const timer = setTimeout(() => {
-      timers.current.delete(timer);
-      gone(userId);
-    }, STAYS_MS);
-    timers.current.add(timer);
+    timers.current.set(userId, setTimeout(() => gone(userId), STAYS_MS));
     tap({ do: "took-part", userId, tookPart: true }, { said: `${name} took part.`, change: { do: "took-part", userId, tookPart: false } });
   };
   return (
