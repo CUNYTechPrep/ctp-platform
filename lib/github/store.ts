@@ -22,11 +22,12 @@ async function onATeam(db: Db, repos: readonly Repo[]): Promise<Repo[]> {
   return repos.filter(({ full_name: name }) => teams.some(({ repo }) => repo === name) && !teams.some(({ repo, partner }) => repo === name && partner));
 }
 
-/** What closed sprints say about the features in these repos. The sprints stay closed. */
-async function forgetFeatures(db: Db | Tx, names: readonly string[]): Promise<void> {
-  const teams = await teamsWith(db, names);
-  if (teams.length > 0) await db.teamSprint.updateMany({ where: { teamId: { in: teams.map(({ id }) => id) }, featuresAll: { not: null } }, data: { featuresAll: null, featuresDone: null, featuresLeft: [] } });
+/** What these teams' closed sprints say about their features. The sprints stay closed. */
+export async function forgetFeaturesOf(db: Db | Tx, teamIds: string[]): Promise<void> {
+  if (teamIds.length > 0) await db.teamSprint.updateMany({ where: { teamId: { in: teamIds }, featuresAll: { not: null } }, data: { featuresAll: null, featuresDone: null, featuresLeft: [] } });
 }
+/** The same, for every team with one of these repos. */
+const forgetFeatures = async (db: Db | Tx, names: readonly string[]) => forgetFeaturesOf(db, (await teamsWith(db, names)).map(({ id }) => id));
 
 /** What was kept about a repo goes, for when staff link its team to an EPL partner. */
 export async function forgetRepo(tx: Tx, repoUrl: string): Promise<void> {
