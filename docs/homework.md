@@ -492,6 +492,7 @@ in `lib/team-badges/sets.ts` doesn't have this list.
 - **Kudos go by the profile the writer picked** (`to`), never by a name, because anyone can change their own. Kudos from before the form said so have no
   `to`. For staff, two fellows with the same name are told apart by their login. Writers who are closed or were dropped are left out for the fellow,
   and someone who was dropped gets none.
+- **Kudos are one way to support Collaboration at FE4,** and don't count toward FE2 or FE3. The pages say so, and never how many someone got: they're given unevenly, so a number would look like a score
 - Staff only see kudos from writers they look after too.
 - **Feedback is for the words that were read** (`evidence_feedback.words`). When the fellow changes that part, it isn't accepted anymore. The page says which words it
   showed, so nobody accepts others. Who gave it is in the audit log, without the note.

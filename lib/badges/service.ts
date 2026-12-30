@@ -221,7 +221,7 @@ export async function loadBadgeHolder(db: Db, userId: string, asking: Asking): P
     return one ? { id: one.id, name: one.name.trim() || one.githubLogin || NO_NAME } : null;
   };
   const here = semesters.filter(({ semesterId }) => semesterId === place?.semesterId);
-  const weeks = toWeekCounts(homework, here.flatMap(({ thanks }) => thanks), now);
+  const weeks = toWeekCounts(homework, now);
   // What counts for a level is from the track they're on now, as in the list.
   const entries = here.filter(({ track }) => place && track === TRACK_LABELS[place.track]).flatMap((semester) => semester.entries);
   const toward = place && TEAM_BADGES[place.track] ? towardNext({ level: person.badges.level, levelAt, entries, weeks, over }) : null;

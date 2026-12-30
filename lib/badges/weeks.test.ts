@@ -30,12 +30,12 @@ describe("one week", () => {
 });
 
 describe("a semester", () => {
-  const weeks = toWeekCounts([week(1, ["turned-in"], "turned-in"), week(2, ["turned-in-late"], "turned-in"), week(3, ["turned-in"], "turned-in"), week(4, ["started"], "not-started")], [{ week: 2 }, { week: 2 }], now);
+  const weeks = toWeekCounts([week(1, ["turned-in"], "turned-in"), week(2, ["turned-in-late"], "turned-in"), week(3, ["turned-in"], "turned-in"), week(4, ["started"], "not-started")], now);
 
   it("goes by a vote's own date, before and after the class", () => {
     const withVote = (votes: Date, progress: Progress) => {
       const one = week(3, ["turned-in"], "turned-in");
-      return toWeekCounts([{ ...one, items: [...one.items, { ...one.items[0]!, kind: "PITCH", progress, closes: { pitches: votes, votes } }] }], [], now)[0]!.homework;
+      return toWeekCounts([{ ...one, items: [...one.items, { ...one.items[0]!, kind: "PITCH", progress, closes: { pitches: votes, votes } }] }], now)[0]!.homework;
     };
     const [later, earlier] = [new Date("2027-02-22T20:00:00Z"), new Date("2027-02-18T20:00:00Z")];
     expect(withVote(later, "not-started")).toMatchObject({ state: "open", of: 2, done: 1, missing: 0 });
@@ -45,13 +45,14 @@ describe("a semester", () => {
 
   it("counts, and has no titles", () => {
     expect(JSON.stringify(weeks)).not.toMatch(/private|title/);
-    expect(weeks.map(({ kudos }) => kudos)).toEqual([0, 2, 0, 0]);
+    // How many kudos someone got isn't a measure of anything.
+    expect(JSON.stringify(weeks)).not.toMatch(/kudos/i);
     expect(semesterInWords(weeks)).toBe("Everything that's due is turned in, and 1 came in late.");
     expect(semesterInWords([])).toBe("Nothing is turned in or due yet.");
   });
 
   it("leaves out what's optional", () => {
-    const [one] = toWeekCounts([{ ...week(1, ["turned-in"], "turned-in"), items: [...week(1, ["turned-in"], "turned-in").items, { slug: "o", title: "O", kind: "REPO", quiz: false, progress: "not-started", shared: false, interviewPrep: true, optional: true }] }], [], now);
+    const [one] = toWeekCounts([{ ...week(1, ["turned-in"], "turned-in"), items: [...week(1, ["turned-in"], "turned-in").items, { slug: "o", title: "O", kind: "REPO", quiz: false, progress: "not-started", shared: false, interviewPrep: true, optional: true }] }], now);
     expect(cellInWords(one!.homework!)).toBe("1 of 1");
   });
 

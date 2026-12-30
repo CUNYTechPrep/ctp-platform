@@ -35,7 +35,7 @@ it("takes only parts of an entry", () => {
   expect(feedbackSchema.safeParse({ ...change, part: "kudos" }).success).toBe(false);
 });
 
-const week = (number: number, state: CellState, day: number): WeekCount => ({ week: number, due: new Date(Date.UTC(2027, 1, day)), current: false, homework: null, entry: { state, of: 1, done: 0, late: 0, missing: 0 }, kudos: 0 });
+const week = (number: number, state: CellState, day: number): WeekCount => ({ week: number, due: new Date(Date.UTC(2027, 1, day)), current: false, homework: null, entry: { state, of: 1, done: 0, late: 0, missing: 0 } });
 const named = (number: number) => ({ week: number, claims: { kudos: { noOne: false, people: [{ who: "Bo", helpedWith: "a test", now: "it passes" }] } } });
 
 it("needs one kudos in each sprint", () => {

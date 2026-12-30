@@ -12,7 +12,7 @@ const entry = (week: number, shows: Partial<Record<(typeof PARTS)[number], Level
   week,
   feedback: { ...NO_FEEDBACK, ...Object.fromEntries(Object.entries(shows).map(([part, level]) => [part, { words: "", feedback: { accepted: true, level, note: "", at: "", changed: false } }])) },
 });
-const weeks = (excused: number[] = []): WeekCount[] => Array.from({ length: 8 }, (_, at) => ({ week: at + 1, due: day(at + 2), current: false, homework: null, entry: { state: excused.includes(at + 1) ? ("excused" as const) : ("on-time" as const), of: 1, done: 1, late: 0, missing: 0 }, kudos: 0 }));
+const weeks = (excused: number[] = []): WeekCount[] => Array.from({ length: 8 }, (_, at) => ({ week: at + 1, due: day(at + 2), current: false, homework: null, entry: { state: excused.includes(at + 1) ? ("excused" as const) : ("on-time" as const), of: 1, done: 1, late: 0, missing: 0 } }));
 const toward = (entries: ReturnType<typeof entry>[], { level = 2 as Level, levelAt = day(4) as Date | null, excused = [] as number[] } = {}) => towardNext({ level, levelAt, entries, weeks: weeks(excused), over });
 
 it("needs all four parts, and evidence from earlier sprints counts", () => {
