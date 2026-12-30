@@ -207,7 +207,7 @@ export const AcceptsEvidence: Story = {
     await expect(sent()).toEqual({ submissionId: "e3", part: "execution", accepted: true, level: 2, note: "", seen: { words: "w3", at: null } });
     await waitFor(() => expect(routerMock.refresh).toHaveBeenCalled());
     // It can still be there on the next fellow's page, so it says who it's about.
-    await expect(await within(document.body).findByText("Maya Okafor, Execution, Week 3: accepted as FE2")).toBeVisible();
+    await waitFor(() => expect(within(document.body).getByText("Maya Okafor, Execution, Week 3: accepted as FE2")).toBeVisible());
   },
 };
 
@@ -225,7 +225,7 @@ export const LeavingWhileItSaves: Story = {
     await userEvent.click(away);
     await expect(ask).toHaveBeenCalledWith("This is still saving. Leave anyway?");
     answer();
-    await expect(await within(document.body).findByText("Maya Okafor, Execution, Week 3: accepted as FE2")).toBeVisible();
+    await waitFor(() => expect(within(document.body).getByText("Maya Okafor, Execution, Week 3: accepted as FE2")).toBeVisible());
     await userEvent.click(away);
     await expect(ask).toHaveBeenCalledOnce();
     ask.mockRestore();
