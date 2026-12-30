@@ -91,7 +91,7 @@ async function publishingOf(db: Db, teamId: string, now: Date): Promise<BoardPag
 async function stampOf(db: Db, { team, sprint, facts, members }: Pick<About, "team" | "sprint" | "facts" | "members">, { versions }: Shown, publishing: BoardPage["publishing"]): Promise<string> {
   const repoIds = [...new Set(facts.issues.map(({ key }) => key.slice(0, key.lastIndexOf("#"))))];
   // GitHub says who blocks what apart from the issue. The answers of a day start again at midnight.
-  const rest = digest([members, facts.issues.map(({ blockedBy }) => blockedBy), startOfDayInNewYork(facts.now)]);
+  const rest = digest([members.map(({ id, name }) => `${id} ${name}`).sort(), facts.issues.flatMap(({ key, blockedBy }) => blockedBy.map((by) => `${key} ${by}`)).sort(), startOfDayInNewYork(facts.now)]);
   return [team.id, sprint, versions, await latestOf(db, repoIds), rest, publishing ? `${publishing.done}-${publishing.all}` : ""].join(".");
 }
 async function latestOf(db: Db, repoIds: string[]): Promise<number> {
