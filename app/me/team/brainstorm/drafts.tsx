@@ -2,6 +2,7 @@
 
 import { AlertTriangle, Check } from "lucide-react";
 
+import { AskFirst } from "@/components/ctp/ask-first";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/sonner";
@@ -74,7 +75,7 @@ export function Drafts({ page, drafts, form, onChange, onForm }: { page: Brainst
                   )}
                   <Button size="sm" variant="outline" onClick={() => void copy(draft)}>Copy{about}</Button>
                   <Button size="sm" variant="outline" disabled={form !== null} onClick={() => onForm({ id: draft.id, draft: { title: draft.title, done: draft.done, week: draft.week, labels: draft.labels, blockedBy: draft.blockedBy } })}>Change{about}</Button>
-                  <Button size="sm" variant="ghost" onClick={() => onChange(drafts.filter(({ id }) => id !== draft.id))}>Remove{about}</Button>
+                  <AskFirst name={draft.title} title="Remove this draft?" body={draft.used ? "It goes away here. An issue you made from it stays on GitHub." : "It isn't on GitHub, and nobody can get it back."} doIt="Remove" doing="Removing…" onYes={async () => { onChange(drafts.filter(({ id }) => id !== draft.id)); return true; }} />
                 </div>
               </li>
             );
@@ -86,7 +87,7 @@ export function Drafts({ page, drafts, form, onChange, onForm }: { page: Brainst
       ) : (
         <Button size="sm" variant="outline" className="w-fit" disabled={form !== null || drafts.length >= MAX_DRAFTS} onClick={() => onForm({ id: "new", draft: blank(page.labels) })}>Write a draft</Button>
       )}
-      {drafts.length > 0 && <p className="text-sm text-muted-foreground">GitHub&apos;s form opens filled in, and nothing is sent until you press the button there.{!page.repoUrl && " Your team has no repo on the platform yet, so copy it instead."}</p>}
+      {drafts.length > 0 && <p className="text-sm text-muted-foreground">GitHub&apos;s form opens filled in, and nothing is sent until you press the button there. Check the milestone before you do. Your team sees a draft once it&apos;s an issue.{!page.repoUrl && " Your team has no repo on the platform yet, so copy it instead."}</p>}
     </div>
   );
 }
