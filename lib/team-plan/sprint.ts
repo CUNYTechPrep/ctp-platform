@@ -72,7 +72,8 @@ export function sprintWork({ url, plans, features, pulls }: RepoWork, weeks: rea
     url: plans.get(week)?.url ?? null,
     features: (plans.get(week)?.features ?? []).map((one): SprintFeature => ({ ...show(one), week, late: !one.done && isLate(week), nobody: one.assigneeIds.length === 0, pulls: one.done ? [] : open.filter(({ closing }) => closing.includes(one.number)).map((pull) => ({ number: pull.number, url: pull.url, waits: waits(pull) })) })),
   }));
-  const shown = new Set(its.flatMap((week) => week.features.map(({ number }) => number)));
+  // A feature that's done doesn't show its pull requests, so one that's still open is on its own.
+  const shown = new Set(its.flatMap((week) => week.features.filter(({ done }) => !done).map(({ number }) => number)));
   const before = features.filter(({ week, done }) => week !== null && week < weeks[0]! && isLate(week) && !done).sort((a, b) => a.week! - b.week! || a.number - b.number);
   return {
     url,

@@ -695,7 +695,7 @@ export const RefusedWhileTakingItBack: Story = {
 export const OnlyAttendance: Story = {
   render: () => <WaitingBox userId="maya" now={new Date("2027-02-13T00:00:00Z")} waiting={{ ladder: false, classes: [missed], missing: [], late: [] }} />,
   play: async ({ canvasElement }) => {
-    await expect(within(canvasElement).getByRole("heading", { name: "1 class counts as missed" })).toBeVisible();
+    await expect(within(canvasElement).getByRole("heading", { name: "1 class isn't excused" })).toBeVisible();
     await expect(canvasElement).not.toHaveTextContent(/promotion/i);
   },
 };

@@ -112,7 +112,7 @@ export const AsksBeforeTheNextOne: Story = {
     const ask = spyOn(window, "confirm").mockReturnValue(false);
     try {
       const canvas = within(canvasElement);
-      await userEvent.click(within(canvas.getByRole("group", { name: "Feedback on Agents" })).getByRole("button", { name: "Write a note" }));
+      await userEvent.click(within(canvas.getByRole("group", { name: "Feedback on Agents, Week 1" })).getByRole("button", { name: "Write a note" }));
       await userEvent.type(canvas.getByLabelText("A note for them"), "Link the review too.");
       await userEvent.click(canvas.getAllByRole("link", { name: "Next: Theo Brandt" })[0]!);
       await expect(ask).toHaveBeenCalledTimes(1);

@@ -100,7 +100,11 @@ function useShowAgain() {
     // Without an answer or signed out, a new page would take what's typed along.
     if (went === null) return;
     // The sprint can be finished by now, and the page would open the next one. The address keeps this one open.
-    if (went === "stale") window.history.replaceState(window.history.state, "", `/me/team/plan?sprint=${sprint}`);
+    if (went === "stale") {
+      // The class they're writing standup notes for stays picked too.
+      const week = /[?&]week=(\d{1,2})(&|$)/.exec(window.location.search)?.[1];
+      window.history.replaceState(window.history.state, "", `/me/team/plan?sprint=${sprint}${week ? `&week=${week}` : ""}`);
+    }
     router.refresh();
   };
 }
