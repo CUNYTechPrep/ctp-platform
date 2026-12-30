@@ -16,10 +16,11 @@ import { QuestionSet } from "@/components/homework/question-set";
 import { ReadCode } from "@/components/homework/read-code";
 import { ShareFlag } from "@/components/homework/share-flag";
 import { SolutionBox } from "@/components/homework/solution-box";
+import { PitchText } from "@/components/pitches/pitch-text";
 import { DIMENSIONS } from "@/lib/homework/entry";
 import { firstOf, withHomeworkReader, type Search } from "@/lib/homework/page-access";
 import { scoreInWords, scoreOf } from "@/lib/homework/questions";
-import { loadReviewedWork } from "@/lib/homework/review";
+import { loadReviewedWork, type ReviewedWork } from "@/lib/homework/review";
 import { FLAG_FILTERS } from "@/lib/homework/share-state";
 import { loadSolution } from "@/lib/homework/solutions";
 import { formatClassTime } from "@/lib/homework/weeks";
@@ -27,6 +28,27 @@ import { formatClassTime } from "@/lib/homework/weeks";
 export const metadata: Metadata = { title: "A fellow's homework | CTP Engineering Platform" };
 
 export const dynamic = "force-dynamic";
+
+function PitchedWork({ work: { pitch, own, picksHref } }: { work: Pick<ReviewedWork, "pitch" | "own" | "picksHref"> }) {
+  return (
+    <>
+      {pitch ? (
+        <div className="grid gap-3 rounded-lg border border-border bg-card p-4">
+          <h3 className="break-words font-medium">{pitch.title}</h3>
+          <PitchText {...pitch} />
+        </div>
+      ) : (
+        <p>There&apos;s no pitch from {own ? "you" : "them"} now.</p>
+      )}
+      {!own && <p className="text-sm text-muted-foreground">What someone voted for is only for the instructors and the staff of the track.</p>}
+      {picksHref && (
+        <Link href={picksHref} className="w-fit font-medium text-link underline underline-offset-4">
+          What everyone picked
+        </Link>
+      )}
+    </>
+  );
+}
 
 export default async function HomeworkSubmissionPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Search> }) {
   const { id } = await params;
@@ -62,7 +84,7 @@ export default async function HomeworkSubmissionPage({ params, searchParams }: {
               Their work
             </h2>
             {work.questions?.key && <p className="font-medium">{scoreInWords(scoreOf(work.questions.questions, work.questions.replies, work.questions.key))}</p>}
-            {work.questions ? <QuestionSet questions={work.questions.questions} replies={work.questions.replies} answerKey={work.questions.key} readOnly /> : work.kind === "CODE" ? <ReadCode drafts={work.code} /> : work.drawn ? <DesignAnswerView answers={work.answers} /> : work.kind === "TICK" ? <p>Nothing to read. They tick this one off.</p> : work.kind === "ENTRY" ? <div className="rounded-lg border border-border bg-card p-4"><ClaimList claims={work.claims} by={work.own ? "you" : work.fellow} asks={work.feedback && work.ladder ? eachPart((part) => <PartAtEveryLevel part={part} />) : undefined} feedback={work.feedback ? Object.fromEntries(DIMENSIONS.map(({ id: part, name }) => [part, <GiveFeedback key={part} fromHomework submissionId={id} check={work.checks[part]} part={part} about={name} empty={work.claims[part].text.trim() === ""} state={work.feedback![part]} />])) : undefined} /></div> : work.kind === "REPO" ? <ClaimLink link={work.body} /> : <p className="whitespace-pre-wrap rounded-lg border border-border bg-card p-4">{work.body || "Nothing written yet."}</p>}
+            {work.questions ? <QuestionSet questions={work.questions.questions} replies={work.questions.replies} answerKey={work.questions.key} readOnly /> : work.kind === "CODE" ? <ReadCode drafts={work.code} /> : work.drawn ? <DesignAnswerView answers={work.answers} /> : work.kind === "PITCH" ? <PitchedWork work={work} /> : work.kind === "TICK" ? <p>Nothing to read. They tick this one off.</p> : work.kind === "ENTRY" ? <div className="rounded-lg border border-border bg-card p-4"><ClaimList claims={work.claims} by={work.own ? "you" : work.fellow} asks={work.feedback && work.ladder ? eachPart((part) => <PartAtEveryLevel part={part} />) : undefined} feedback={work.feedback ? Object.fromEntries(DIMENSIONS.map(({ id: part, name }) => [part, <GiveFeedback key={part} fromHomework submissionId={id} check={work.checks[part]} part={part} about={name} empty={work.claims[part].text.trim() === ""} state={work.feedback![part]} />])) : undefined} /></div> : work.kind === "REPO" ? <ClaimLink link={work.body} /> : <p className="whitespace-pre-wrap rounded-lg border border-border bg-card p-4">{work.body || "Nothing written yet."}</p>}
           </section>
           {work.share && <ShareFlag submissionId={id} fellow={work.fellow} note={work.share.note} left={work.share.left} />}
           <EntryList title="Entries from other weeks" entries={work.entries} by={work.own ? "you" : work.fellow} />

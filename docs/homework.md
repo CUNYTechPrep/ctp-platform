@@ -43,9 +43,9 @@ For a new semester, copy what you want to keep into a new repo and change `homew
 | `staff/solution.md` | How it can be solved and what to look for, in markdown. For any kind, and it may be left out | yes, to the same table |
 
 Settings in `problem.md`: `title`, `week`, `position`, `kind` (`CODE`, `WRITING`,
-`TICK`, `ENTRY`, `REPO` or `QUESTIONS`). The rest are optional: `hints` (`true` unless you write `false`),
+`TICK`, `ENTRY`, `REPO`, `QUESTIONS` or `PITCH`). The rest are optional: `hints` (`true` unless you write `false`),
 `interviewer` (`false` unless you write `true`), `diagrams` (`false`, `tables` for tables only, or `true` for every piece), `sheet`, the column heading in the backup sheet, `section`,
-when only one section has it, `track` and `packages`, for [data science](#data-science), and `interviewPrep` and `opensAfter`, for [small tasks](#small-tasks-in-two-parts). [Question sets](#question-sets) also have `quiz`.
+when only one section has it, `track` and `packages`, for [data science](#data-science), and `interviewPrep` and `opensAfter`, for [small tasks](#small-tasks-in-two-parts), and `startsFrom`, for [project pitches](#project-pitches-and-votes). [Question sets](#question-sets) also have `quiz`.
 
 A hint is 70 words at most, asks a question, has no code block and uses nothing
 from its `neverSay` list (`lib/homework/hint-rules.ts`). "hash map" on the list
@@ -141,7 +141,7 @@ A new way in goes in there too.
 ## Sections and dates
 
 A week's homework is due when that section's next class starts
-(`lib/homework/weeks.ts`). So the class dates are the only dates to set. They
+(`lib/homework/weeks.ts`). So the class dates are the only dates to set, apart from the two of [project pitches](#project-pitches-and-votes). They
 come, with the members, from a JSON file that stays on an instructor's computer:
 
 ```json
@@ -217,6 +217,8 @@ Why: [the record](adr/2026-12-29-a-class-counts-once-its-confirmed.md).
 | `/homework/review` | A section's grid: a row for each fellow, a column for each item |
 | `/homework/review/[id]` | One fellow's work, to read, and to flag for class |
 | `/homework/share` | The answers flagged to share in class |
+| `/teaching/projects` | A section's voting list, its pitches and the two dates |
+| `/teaching/projects/picks/[id]` | What everyone in a section picked, to put them on teams |
 | `/admin/homework` | When every item goes out in each section, and its drafts, for an instructor. Also the coming semester, when they teach in it |
 | `/admin/homework/[id]` | A version the way a fellow would see it, its hints, and **Publish now** |
 
@@ -672,6 +674,58 @@ Once a fellow turns in a question set that isn't a quiz, the interviewer asks tw
 - The chat stays in the browser like the others, and nothing in it is shown to staff
 - Without AI there are two written questions that fit any function. With no code of their own there are none
 - They don't change what's turned in, so they stay open after the due date. A TA or an instructor who looks at the page doesn't see them
+
+## Project pitches and votes
+
+One item (`kind: PITCH`) where fellows pitch a project, vote for two, or do both. The rules and the boxes are in `lib/pitches/rules.ts`, the fellow's side in
+`lib/pitches/service.ts`, the voting list and the dates in `lib/pitches/list.ts`, and what everyone picked in `lib/pitches/picks.ts`.
+
+### The file
+
+```
+title: Pitch or vote for a project
+week: 1
+position: 7
+kind: PITCH
+startsFrom: your-idea
+```
+
+`startsFrom` is optional: the folder, without its number, of a `WRITING` item in the same track. What a fellow wrote there is in the box for the problem when they start a pitch.
+Once it's out, an import can't change it.
+There's no code, no hints and no interviewer. A track has one `PITCH` item a semester, because a section has one voting list.
+
+### How it works
+
+- **Two dates for each section** (`project_dates`), from an instructor on `/teaching/projects`. Pitches close at the first. The item is due at the second, everywhere
+  (`dueOf`). Without a row, both are the start of the next class. The server checks them with every save, by the time when it's that save's turn, and nothing can be saved late.
+  The homework list and the top of the page say both (`datesInWords()`).
+  In **Weeks** and for the next level, a vote counts as missing from the second date on, and not from the class
+- **Turned in** with a pitch or a vote. The submission has no text, so **Who turned in what** treats it like any other item. Withdrawing a pitch without having voted takes that back
+- **A pitch is the first choice of whoever wrote it.** What's `first` in their vote comes after it, so it's their backup, and it moves up by itself when they withdraw (`ranked()`)
+- **The voting list** (`project_choices`) is the instructor's, one for each section, and empty until they fill it or copy another section's.
+  A line with votes can be hidden or renamed, and not deleted
+- **Interview prep, no project** (`PREP`) is on every list, and it's the only choice in the code. It has no row: a vote says `firstPrep` or `secondPrep`, and the instructor's description is `prepAbout` on the section.
+  When it's someone's first choice, the server doesn't ask for teammates or kinds of work, and doesn't keep them. Next to class credit it's flagged for whoever makes the teams (`creditNeedsProject()`).
+  It changes nothing else: who gets the small tasks is still `interviewPrep` in the sections file
+- **What's on the list for a fellow** is worked out each time (`onTheList()`): interview prep, the lines that aren't hidden, and the pitches of the fellows who are in their section now. So a pitch goes along
+  when its writer changes sections, and it's off the list when they're dropped, closed or in no section
+- **A pick that's off the list** stays in the vote. The fellow reads that it's gone and picks another, staff see **Not on the list now**, and the homework still counts
+- **A withdrawn pitch** keeps its row without its words. A new one is a new row, so it never gets votes that were for another idea
+- **Two tabs:** each save names the one it builds on, like homework. An older tab gets a 409
+- **Teams:** nothing is assigned. **Add** on the page with the picks uses `setTeamMember()` ([teams.md](teams.md)), with its rules and its lines in the audit log
+- **The audit log** has `project.dates_set` and `project.list_changed`, without any text. Nobody reads there who pitched or voted
+
+### Who sees it
+
+| | The pitches | Who turned in | The votes, and how many |
+| --- | --- | --- | --- |
+| Fellow | of their section | | only their own |
+| TA | yes | yes | |
+| Instructor of the track | yes | yes | yes |
+| Staff of the track | yes, with the votes | | yes |
+
+The votes go by `managesTeams()`, so whoever may put people on a team of that track that semester reads them, and nobody else. `/teaching/projects/picks/[id]` is the only page that has them, with the number of votes also on the
+instructor's voting list. Why: [the record](adr/2026-12-29-votes-point-at-pitches-or-list.md).
 
 ## Who sees what
 
