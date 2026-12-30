@@ -19,6 +19,7 @@ const sheet: ClassSheet = {
   open: true,
   started: true,
   people: [person("Ana Lima"), person("Bo Chen", {}, { lastPart: 1 }), person("Cy Patel", { excused: true, reason: "A family thing" }), person("Dee Moss", {}, { quiet: true })],
+  moved: [],
   notHereYet: ["example-newcomer"],
   lastWeek: 13,
 };
@@ -99,6 +100,17 @@ export const Confirmed: Story = {
   },
 };
 
+/** Someone asked about this class and is in another section by now. Whoever teaches this one still answers. */
+export const AskedByAFellowWhoMoved: Story = {
+  args: { sheet: { ...sheet, confirmed: { at: "2027-02-12T22:00:00.000Z", by: "Priya Nair" }, people: [person("Ana Lima", { state: "HERE" })], moved: [person("Bo Chen", { state: "ABSENT", excused: false, ask: asked })] } },
+  play: async ({ canvasElement }) => {
+    const moved = within(within(canvasElement).getByRole("region", { name: "In another section now" }));
+    await expect(moved.getByText(asked.reason)).toBeVisible();
+    await userEvent.click(moved.getByRole("button", { name: "Don't excuse Bo Chen" }));
+    await waitFor(() => expect(sent()).toEqual([{ do: "answer", userId: "bo", approve: false, askedAt: asked.at }]));
+  },
+};
+
 /** Before the class there are only excuses, and how long a camera can be off or someone isn't called on. */
 export const BeforeTheClass: Story = {
   args: { sheet: { ...sheet, open: false, started: false } },
@@ -126,6 +138,27 @@ export const NotSaved: Story = {
     await userEvent.click(canvas.getByRole("button", { name: "Here for Ana Lima" }));
     await expect(await canvas.findByRole("alert")).toHaveTextContent("This class is confirmed.");
     await expect(canvas.getByRole("button", { name: "Here for Ana Lima" })).toHaveAttribute("aria-pressed", "false");
+  },
+};
+
+/** Someone else confirmed it since, so the page shows that, with the button to change the marks. */
+export const ConfirmedBySomeoneElse: Story = {
+  play: async ({ canvasElement }) => {
+    save.spy.mockImplementation(async () => jsonResponse({ error: "conflict", message: "This class is confirmed. Press Change the marks first.", sheet: { ...sheet, confirmed: { at: "2027-02-12T22:00:00.000Z", by: "Priya Nair" } } }, 409));
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Here for Ana Lima" }));
+    await expect(await canvas.findByRole("alert")).toHaveTextContent("This class is confirmed.");
+    await expect(canvas.getByRole("button", { name: "Change the marks" })).toBeVisible();
+  },
+};
+
+/** Without an answer it can have been saved, so the page doesn't say that it wasn't. */
+export const NoAnswer: Story = {
+  play: async ({ canvasElement }) => {
+    save.spy.mockImplementation(async () => jsonResponse({}, 503));
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Here for Ana Lima" }));
+    await expect(await canvas.findByRole("alert")).toHaveTextContent("We couldn't tell if that was saved.");
   },
 };
 

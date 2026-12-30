@@ -31,6 +31,7 @@
     "db:deploy": "prisma migrate deploy",
     "db:check": "prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code",
     "db:seed": "prisma db seed",
+    "db:samples": "tsx scripts/samples-database.ts",
     "db:check-production": "tsx scripts/check-production-people.ts",
     "db:studio": "prisma studio",
     "homework:import": "tsx scripts/homework/import.ts",
@@ -96,6 +97,7 @@
     "sucrase": "3.35.1",
     "tailwind-merge": "^3.7.3",
     "tw-animate-css": "^1.5.0",
+    "uqr": "0.1.3",
     "vinext": "^1.4.9",
     "zod": "^4.6.7"
   },

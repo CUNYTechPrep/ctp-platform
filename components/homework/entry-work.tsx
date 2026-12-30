@@ -49,7 +49,7 @@ function Piece({ kind, title, href, link, state, first, claims, onUse }: { kind:
       <div className="flex min-w-0 flex-wrap items-start justify-between gap-2">
         <div className="min-w-0 flex-1 basis-40">
           <div className="text-sm text-muted-foreground">{kind}</div>
-          <p className="font-medium break-words">{!href ? title : href.startsWith("/") ? <AppLink href={href} className={LINK}>{title}</AppLink> : <a href={href} target="_blank" rel="noreferrer" className={LINK}>{title} <ExternalLink className="inline size-3.5" aria-hidden="true" /></a>}</p>
+          <p className="font-medium break-words">{!href ? title : href.startsWith("/") ? <AppLink href={href} className={LINK}>{title}</AppLink> : <a href={href} target="_blank" rel="noopener noreferrer" className={LINK}>{title} <ExternalLink className="inline size-3.5" aria-hidden="true" /></a>}</p>
         </div>
         {link ? (
           <Button type="button" size="sm" variant="outline" aria-expanded={open} aria-label={`Use ${title}`} onClick={() => setOpen(!open)}>
@@ -98,7 +98,7 @@ const GROUPS = [
   { id: "commented", name: "You commented on", first: "collaboration" },
 ] as const;
 
-function Pull({ pull: { link, title, state, isPrivate }, first, claims, onUse }: { pull: PullToUse; first?: Dimension; claims: Claims; onUse: (dimension: Dimension, link: string) => void }) {
+function Pull({ pull: { link, number, title, state, isPrivate }, first, claims, onUse }: { pull: PullToUse; first?: Dimension; claims: Claims; onUse: (dimension: Dimension, link: string) => void }) {
   const { label, Icon } = PULL[state ?? "unknown"];
   const about = (
     <div className="mb-1 flex flex-wrap items-center gap-1.5">
@@ -108,7 +108,7 @@ function Pull({ pull: { link, title, state, isPrivate }, first, claims, onUse }:
       {isPrivate && "Private repo"}
     </div>
   );
-  return <Piece kind={about} title={title} href={link} link={link} first={first} claims={claims} onUse={onUse} />;
+  return <Piece kind={about} title={`#${number} ${title}`} href={link} link={link} first={first} claims={claims} onUse={onUse} />;
 }
 
 function OnGitHub({ activity: { gitHub, without }, claims, onUse }: { activity: EntryActivity; claims: Claims; onUse: (dimension: Dimension, link: string) => void }) {
@@ -222,11 +222,11 @@ export function EntryWork({ work: { week, items, homework, activity }, claims, u
       </Box>
       {(activity.standups.length > 0 || activity.roles.length > 0) && (
         <Box title="Your team">
-          {activity.roles.length > 0 && <p>Your role this sprint: {new Intl.ListFormat("en").format(activity.roles)}.</p>}
+          {activity.roles.length > 0 && <p>{activity.sprint === 0 ? "Your role" : `Your role in Sprint ${activity.sprint}`}: {new Intl.ListFormat("en").format(activity.roles)}.</p>}
           {activity.standups.map((standup) => (
             <section key={`${standup.week} ${standup.team}`} aria-label={`Standup, Week ${standup.week}, ${standup.team}`} className="grid gap-1">
               <h4 className="font-medium">Standup, Week {standup.week}</h4>
-              <StandupToRead standup={standup} name="you" />
+              <StandupToRead standup={standup} name={null} />
             </section>
           ))}
         </Box>

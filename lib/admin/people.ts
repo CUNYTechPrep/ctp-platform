@@ -39,6 +39,7 @@ export async function listPeople(db: Db, input: { q?: string; /** From peopleWhe
         createdAt: true,
         profile: { select: { publicId: true } },
         sectionMemberships: MEMBER_ROWS,
+        authenticator: { select: { confirmedAt: true } },
         _count: { select: { routerKeys: true } },
         cohortMemberships: { orderBy: { createdAt: "asc" }, select: { droppedAt: true, cohort: { select: { name: true } } } },
       },
@@ -63,6 +64,8 @@ export async function listPeople(db: Db, input: { q?: string; /** From peopleWhe
       /** Only an Admin may change or remove this account. */
       adminsOnly: guarded.has(row.id),
       status: row.status,
+      /** They sign in by email with a code from an app. */
+      authenticator: Boolean(row.authenticator?.confirmedAt),
       createdAt: row.createdAt,
       publicId: row.profile?.publicId ?? null,
       keys: row._count.routerKeys,

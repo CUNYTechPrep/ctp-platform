@@ -1,5 +1,6 @@
 import { withPermission } from "@/lib/admin/staff-request";
 import { routerWith } from "@/lib/ai/create-router-key";
+import { endPartnerKeys } from "@/lib/ai/end-partner-keys";
 import { forgetRouter } from "@/lib/ai/router-answer";
 import { jsonResponse, readJson } from "@/lib/api/respond";
 import { cohortAnswer, wrong } from "@/lib/cohorts/answers";
@@ -19,6 +20,8 @@ export async function POST(request: Request) {
     if (!saved.ok || parsed.data.id === null) return cohortAnswer(saved);
     const resumed = await resumeAfterReopening(db, routerWith(await readRuntimeEnv(), "CLASSROOM_ROUTER_PAUSE_TOKEN"), { actorId, cohortId: parsed.data.id, now: new Date() });
     if (resumed.keys > 0) forgetRouter();
+    // Someone can have left a partner's project while the cohort was finished, and then that key stops for good.
+    await endPartnerKeys(db, actorId);
     return jsonResponse({ ...saved, ...resumed });
   });
 }

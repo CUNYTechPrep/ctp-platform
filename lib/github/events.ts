@@ -88,8 +88,20 @@ function revertOf(body: string | null | undefined, repoName: string): number | n
   return pull && (!repo || repo.toLowerCase() === repoName) ? Number(pull) : null;
 }
 
+/** Without the comments of a template. One that never ends is text, like on GitHub's own page. Someone else writes this, so it's read once and never again from the start. */
+function withoutComments(text: string): string {
+  let kept = "";
+  for (let at = 0; ; ) {
+    const start = text.indexOf("<!--", at);
+    const end = start < 0 ? -1 : text.indexOf("-->", start + 4);
+    if (end < 0) return kept + text.slice(at);
+    kept += text.slice(at, start);
+    at = end + 3;
+  }
+}
+
 /** Whether a pull request has one of the words that make GitHub close an issue when it merges, like "Closes #12". One that's linked by hand on GitHub isn't in the text. */
-const closesOne = (body: string | null | undefined): boolean => /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):?\s+(?:[\w.-]+\/[\w.-]+)?(?:#|https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/issues\/)\d{1,9}\b/i.test((body ?? "").replace(/<!--[\s\S]*?-->/g, ""));
+const closesOne = (body: string | null | undefined): boolean => /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):?\s+(?:[\w.-]+\/[\w.-]+)?(?:#|https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/issues\/)\d{1,9}\b/i.test(withoutComments(body ?? ""));
 
 function issueChange(action: string, from: z.infer<typeof issue>, pull: boolean, repoName: string, top: z.infer<typeof milestone> | null | undefined): Change {
   if (action === "deleted" || action === "transferred") return { is: "issue gone", number: from.number, leaves: from.milestone && milestoneOf(from.milestone) };

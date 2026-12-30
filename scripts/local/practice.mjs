@@ -9,7 +9,7 @@ export const practiceSettings = (port = PRACTICE_PORT, model = "stand-in") => ({
   CLASSROOM_ROUTER_KEY: WORD,
   CLASSROOM_ROUTER_MODEL: model,
   CLASSROOM_ROUTER_USAGE_URL: `http://127.0.0.1:${port}/admin/keys`,
-  ...Object.fromEntries(["USAGE", "CREATE", "PAUSE", "LIMITS", "BACKENDS", "VOICES", "SCOPES"].map((name) => [`CLASSROOM_ROUTER_${name}_TOKEN`, WORD])),
+  ...Object.fromEntries(["USAGE", "CREATE", "PAUSE", "LIMITS", "BACKENDS", "VOICES", "SCOPES", "BROUGHT"].map((name) => [`CLASSROOM_ROUTER_${name}_TOKEN`, WORD])),
 });
 
 /** These settings are the practice router's own, so `pnpm local` starts it. */

@@ -19,12 +19,9 @@ export function rolloutInWords(rollout: Rollout): string {
 }
 
 export const FLAG_KEY = /^[a-z][a-z0-9_]{2,59}$/;
-export const newFlagSchema = z
-  .object({
-    key: z.string().regex(FLAG_KEY, "Use small letters, digits and _, like events_waitlist."),
-    description: z.string().trim().min(1, "Say what it turns on.").max(200, "Keep it under 200 characters."),
-  })
-  .strict();
+
+/** When the setting that the page showed was made. Null when nobody has set the flag yet. */
+export const seenSchema = z.iso.datetime().nullable();
 
 /** Off needs only the key, so that nothing gets in its way. A rollout says which one the page showed, so nobody undoes a newer one. */
 export const flagChangeSchema = z.union([
@@ -34,7 +31,7 @@ export const flagChangeSchema = z.union([
       key: z.string().regex(FLAG_KEY),
       percent: z.number().int().min(1).max(100),
       roles: z.array(z.enum(ROLES)).max(ROLES.length).transform((roles) => ROLES.filter((role) => roles.includes(role))),
-      seen: z.iso.datetime(),
+      seen: seenSchema,
     })
     .strict(),
 ]);

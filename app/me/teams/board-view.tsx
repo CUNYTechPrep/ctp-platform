@@ -44,7 +44,7 @@ export function BoardView({ frame, places, work = false, board: { place, set, sp
               {top.map(({ place: at, team, badges }) => (
                 <li key={team.id} className="flex flex-wrap items-center gap-x-5 gap-y-3 py-4 first:pt-0 last:pb-0">
                   <span className="w-6 font-heading text-2xl font-semibold"><span className="sr-only">Place </span>{at}</span>
-                  <span className="min-w-32 flex-1 font-semibold break-words">{team.name} {team.yours && <Badge variant="secondary">Your team</Badge>}</span>
+                  <span className="min-w-32 flex-1 font-semibold break-words">{team.name} {team.yours && <Badge variant="secondary">Your team</Badge>}{team.noProject && <span className="block text-sm font-normal text-muted-foreground">No project, so homework badges only</span>}</span>
                   <BadgeRow set={set} badges={badges} label={`Badges of ${team.name} in Sprint ${sprint}`} />
                   <span className="w-20 text-sm sm:text-right">{badges.length} {badges.length === 1 ? "badge" : "badges"}</span>
                 </li>
@@ -57,10 +57,10 @@ export function BoardView({ frame, places, work = false, board: { place, set, sp
         <AdvancementCard id="moved-up" title={`Moved up after Sprint ${sprint}`}>
           <p>New levels on the Fellow Engineer ladder. Say congratulations.</p>
           <ul aria-label="Moved up" className="grid gap-4 sm:grid-cols-2">
-            {movedUp.map(({ name, image, profile, level, picture, team }) => (
+            {movedUp.map(({ name, image, profile, level, picture }) => (
               <li key={profile} className="flex min-w-0 items-center gap-3">
                 <span aria-hidden="true" className="flex shrink-0"><UserAvatar name={name} image={image} /></span>
-                <span className="min-w-0 flex-1 break-words"><AppLink href={profile!} className="font-medium text-link underline underline-offset-4">{name}</AppLink>{team && <span className="block text-sm text-muted-foreground">{team}</span>}</span>
+                <span className="min-w-0 flex-1 break-words"><AppLink href={profile!} className="font-medium text-link underline underline-offset-4">{name}</AppLink></span>
                 <img src={picture} alt={`${level} badge`} width={512} height={512} className="size-14 shrink-0 rounded-full" />
               </li>
             ))}
@@ -72,10 +72,11 @@ export function BoardView({ frame, places, work = false, board: { place, set, sp
       ) : (
         <AdvancementCard id="all" title="All the badges">
           <div className="grid gap-6 md:grid-cols-2">
-            {teams.map(({ id, name, project, yours, badges, streak }) => (
+            {teams.map(({ id, name, noProject, project, yours, badges, streak }) => (
               <article key={id} aria-labelledby={`team-${id}`} className="grid content-start gap-4 rounded-lg border border-border p-4">
                 <div>
                   <h3 id={`team-${id}`} className="font-heading text-lg font-semibold break-words">{name} {yours && <Badge variant="secondary">Your team</Badge>}</h3>
+                  {noProject && <p className="text-sm text-muted-foreground">No project. It earns badges for homework.</p>}
                   {project && <p className="text-sm break-words text-muted-foreground">{project}</p>}
                 </div>
                 {badges.length === 0 ? <p className="text-sm text-muted-foreground">No badges yet.</p> : <AllBadges set={set} team={name} badges={badges} streak={streak} size="sm" as="h4" />}

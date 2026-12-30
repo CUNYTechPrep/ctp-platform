@@ -25,6 +25,15 @@ const login = (name: string) => `${name.toLowerCase()}-${RUN}`;
 const viewer = (name: string) => loadHomeworkViewer(db, { id: ids[name]!, githubLogin: login(name) }, now);
 const placeOf = async (name: string) => fellowPlace(await viewer(name))!;
 const change = async (what: ClassChange, { by = "Ta", week = 3, at = now, section = "friday" } = {}) => changeClass(db, await viewer(by), classes[`${section} ${week}`]!, what, at);
+/** Goes on once something waits for a lock with this in its query. */
+async function untilItWaits(query: string) {
+  for (let tries = 0; tries < 80; tries++) {
+    const waiting = await db.$queryRaw<unknown[]>`SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock' AND query LIKE ${`%${query}%`}`;
+    if (waiting.length > 0) return;
+    await new Promise((done) => setTimeout(done, 25));
+  }
+  throw new Error(`Nothing waited for a lock with ${query}`);
+}
 const markOf = async (name: string, week = 3) => (await loadClass(db, await viewer("Teacher"), classes[`friday ${week}`]!, now))!.people.find(({ userId }) => userId === ids[name])!.mark;
 const markAll = async (state: "HERE" | "ABSENT" = "HERE") => {
   for (const name of ["Ana", "Bo", "Cy"]) await change({ do: "mark", userId: ids[name]!, state });
@@ -81,7 +90,7 @@ it("confirms a class only once every absence and camera has an answer", async ()
   await change({ do: "mark", userId: ids.Bo!, state: "ABSENT" });
   await change({ do: "camera", userId: ids.Cy!, off: true });
   expect((await markOf("Bo")).excused).toBeNull();
-  expect(await change({ do: "confirm" })).toEqual({ ok: false, status: 409, message: "1 absence needs Excused or Unexcused and 1 camera needs Excused or Unexcused." });
+  expect(await change({ do: "confirm" })).toMatchObject({ ok: false, status: 409, message: "1 absence needs Excused or Unexcused and 1 camera needs Excused or Unexcused." });
   await change({ do: "excuse", userId: ids.Bo!, excused: false });
   await change({ do: "camera-excuse", userId: ids.Cy!, excused: true });
   expect(await loadOutcomes(db, [ids.Bo!], await placeOf("Bo"))).toEqual(new Map());
@@ -166,11 +175,146 @@ it("lets a fellow ask afterwards, and a yes counts at once", async () => {
   expect((await markOf("Bo")).ask).toMatchObject({ status: "APPROVED", reason: "" });
 });
 
+it("closes a request that no longer counts once the class is confirmed again", async () => {
+  await markAll();
+  for (const name of ["Ana", "Bo", "Cy"]) {
+    await change({ do: "mark", userId: ids[name]!, state: "ABSENT" });
+    await change({ do: "excuse", userId: ids[name]!, excused: name === "Cy", reason: "A private reason" });
+  }
+  await change({ do: "confirm" });
+  const ask = async (name: string, reason: string | null) => askAboutClass(db, { userId: ids[name]!, place: await placeOf(name) }, classes["friday 3"]!, reason, now);
+  for (const name of ["Ana", "Bo"]) expect(await ask(name, "I was there, at the back")).toBe("asked");
+  const at = (await markOf("Bo")).ask!.at;
+  await change({ do: "open-again" });
+  // They can take it back while someone changes the marks, and can't ask then.
+  expect([await ask("Ana", null), await ask("Ana", "Once more")]).toEqual(["taken-back", "missing"]);
+  for (const name of ["Bo", "Cy"]) await change({ do: "mark", userId: ids[name]!, state: "HERE" });
+  expect(await change({ do: "answer", userId: ids.Bo!, approve: true, askedAt: at })).toMatchObject({ ok: false, status: 409 });
+  await change({ do: "confirm" });
+  for (const name of ["Bo", "Cy"]) expect(await markOf(name)).toMatchObject({ state: "HERE", excused: null, reason: "", cameraExcused: null, ask: null });
+  expect(await db.attendanceMark.findMany({ where: { userId: { in: [ids.Bo!, ids.Cy!] } }, select: { askReason: true, askedAt: true } })).toEqual([{ askReason: "", askedAt: null }, { askReason: "", askedAt: null }]);
+  expect(await change({ do: "answer", userId: ids.Bo!, approve: true, askedAt: at })).toMatchObject({ ok: false, status: 409 });
+  expect(await db.auditLog.count({ where: { targetId: ids.Bo!, action: { startsWith: "attendance." } } })).toBe(0);
+  expect(await askedIn(db, await viewer("Ta"))).toBe(0);
+});
+
+it("only decides about a camera that was off in this class", async () => {
+  await markAll();
+  await change({ do: "camera", userId: ids.Bo!, off: true });
+  await change({ do: "mark", userId: ids.Bo!, state: "ABSENT" });
+  await change({ do: "excuse", userId: ids.Bo!, excused: false });
+  await change({ do: "confirm" });
+  await askAboutClass(db, { userId: ids.Bo!, place: await placeOf("Bo") }, classes["friday 3"]!, "I was at the doctor", now);
+  // From a page that was opened before they were marked absent. It comes with the class as it is now.
+  expect(await change({ do: "camera-excuse", userId: ids.Bo!, excused: true })).toMatchObject({ ok: false, status: 409, sheet: { confirmed: {} } });
+  expect(await markOf("Bo")).toMatchObject({ excused: false, cameraExcused: null, ask: { status: "ASKED", reason: "I was at the doctor" } });
+  await change({ do: "open-again" });
+  await change({ do: "mark", userId: ids.Bo!, state: "HERE" });
+  // The other way around: an answer about an absence, for someone who was here.
+  expect(await change({ do: "excuse", userId: ids.Bo!, excused: true })).toMatchObject({ ok: false, status: 409 });
+  expect((await markOf("Bo")).ask).toMatchObject({ status: "ASKED", reason: "I was at the doctor" });
+  await change({ do: "in-person", inPerson: true });
+  expect(await change({ do: "camera-excuse", userId: ids.Bo!, excused: true })).toMatchObject({ ok: false, status: 409 });
+});
+
+it("answers a request only once", async () => {
+  await markAll();
+  await change({ do: "mark", userId: ids.Bo!, state: "ABSENT" });
+  await change({ do: "excuse", userId: ids.Bo!, excused: false });
+  await change({ do: "confirm" });
+  await askAboutClass(db, { userId: ids.Bo!, place: await placeOf("Bo") }, classes["friday 3"]!, "A reason", now);
+  const at = (await markOf("Bo")).ask!.at;
+  expect(await change({ do: "answer", userId: ids.Bo!, approve: false, askedAt: at })).toMatchObject({ ok: true });
+  expect(await change({ do: "answer", userId: ids.Bo!, approve: true, askedAt: at }, { by: "Teacher" })).toMatchObject({ ok: false, status: 409 });
+  // Excused by hand after all, so what they wrote goes away too.
+  await change({ do: "excuse", userId: ids.Bo!, excused: true });
+  expect((await markOf("Bo")).ask).toMatchObject({ status: "APPROVED", reason: "" });
+});
+
+it("goes on for a fellow who changes sections", async () => {
+  const move = (section: string) => db.sectionMember.updateMany({ where: { userId: ids.Bo! }, data: { sectionId: sections[section]! } });
+  const outcomes = async () => (await loadOutcomes(db, [ids.Bo!], await placeOf("Bo"))).get(ids.Bo!) ?? [];
+  const seen = async () => (await loadOwnClasses(db, ids.Bo!, await placeOf("Bo"))).flatMap(({ week, outcome }) => (outcome ? [{ week, outcome }] : []));
+  try {
+    for (const week of [2, 3]) {
+      for (const name of ["Ana", "Cy"]) await change({ do: "mark", userId: ids[name]!, state: "HERE" }, { week });
+      await change({ do: "mark", userId: ids.Bo!, state: "ABSENT" }, { week });
+    }
+    // Someone picked for Week 3 before they moved, and nobody did for Week 2.
+    await change({ do: "excuse", userId: ids.Bo!, excused: false });
+    await move("tuesday");
+    for (const week of [2, 3]) expect(await change({ do: "confirm" }, { week })).toMatchObject({ ok: true });
+    expect(await outcomes()).toEqual([{ week: 3, outcome: "unexcused" }]);
+    expect(await seen()).toEqual(await outcomes());
+
+    const place = await placeOf("Bo");
+    expect(await askAboutClass(db, { userId: ids.Bo!, place }, classes["friday 2"]!, "Nothing to ask about", now)).toBe("settled");
+    expect(await askAboutClass(db, { userId: ids.Bo!, place }, classes["friday 3"]!, "I was at the doctor", now)).toBe("asked");
+    expect([await askedIn(db, await viewer("Ta")), await askedIn(db, await viewer("Teacher")), await askedIn(db, await viewer("Other"))]).toEqual([1, 1, 0]);
+    expect((await listClasses(db, { id: sections.friday!, name: "friday", slug: "friday", ...place }, await viewer("Ta"))).find(({ week }) => week === 3)).toMatchObject({ asked: 1 });
+    const sheet = (await loadClass(db, await viewer("Ta"), classes["friday 3"]!, now))!;
+    expect(sheet.people.map(({ userId }) => userId)).not.toContain(ids.Bo);
+    expect(sheet.moved).toMatchObject([{ userId: ids.Bo, mark: { ask: { status: "ASKED", reason: "I was at the doctor" } } }]);
+    // Only the answer: their mark in this class stays as it is.
+    expect(await change({ do: "excuse", userId: ids.Bo!, excused: true })).toMatchObject({ ok: false, status: 409 });
+
+    // Week 3 in their new section counts over the one before they moved, on both pages.
+    await change({ do: "mark", userId: ids.Bo!, state: "LATE" }, { by: "Other", section: "tuesday" });
+    expect(await change({ do: "confirm" }, { by: "Other", section: "tuesday" })).toMatchObject({ ok: true });
+    expect(await outcomes()).toEqual([{ week: 3, outcome: "late" }]);
+    expect(await seen()).toEqual(await outcomes());
+
+    // From a page that was opened before: the class of the new section is the one that counts.
+    expect(await askAboutClass(db, { userId: ids.Bo!, place }, classes["friday 3"]!, "Once more", now)).toBe("settled");
+    expect(await change({ do: "answer", userId: ids.Bo!, approve: true, askedAt: sheet.moved[0]!.mark.ask!.at })).toMatchObject({ ok: true, sheet: { moved: [] } });
+    expect(await askedIn(db, await viewer("Ta"))).toBe(0);
+  } finally {
+    await move("friday");
+  }
+});
+
+it("gives nobody a mark once their account is being removed", async () => {
+  const { marked } = await db.$transaction(async (tx) => {
+    // What removing an account does, with the TA's change in the middle of it.
+    await tx.$queryRaw`SELECT id FROM users WHERE id = ${ids.Cy!} FOR UPDATE`;
+    const marked = change({ do: "mark", userId: ids.Cy!, state: "HERE" });
+    await untilItWaits("ORDER BY id FOR SHARE");
+    await tx.user.update({ where: { id: ids.Cy! }, data: { status: "CLOSED" } });
+    return { marked };
+  });
+  expect(await marked).toMatchObject({ ok: false });
+  expect(await db.attendanceMark.count({ where: { userId: ids.Cy! } })).toBe(0);
+  await db.user.update({ where: { id: ids.Cy! }, data: { status: "ACTIVE" } });
+});
+
+it("confirms nothing for a TA whose account is being removed", async () => {
+  await markAll();
+  const { confirmed } = await db.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM users WHERE id = ${ids.Ta!} FOR UPDATE`;
+    const confirmed = change({ do: "confirm" });
+    await untilItWaits("ORDER BY id FOR SHARE");
+    await tx.user.update({ where: { id: ids.Ta! }, data: { status: "CLOSED" } });
+    return { confirmed };
+  });
+  expect(await confirmed).toMatchObject({ ok: false, status: 404 });
+  expect(await db.classSession.findUniqueOrThrow({ where: { id: classes["friday 3"]! }, select: { confirmedAt: true } })).toEqual({ confirmedAt: null });
+  await db.user.update({ where: { id: ids.Ta! }, data: { status: "ACTIVE" } });
+});
+
 it("keeps a class with marks when a new file leaves it out", async () => {
   await change({ do: "mark", userId: ids.Ana!, state: "HERE" });
   const file = (weeks: { week: number; inPerson?: boolean }[]) => ({ semester: `${COHORT}-spring`, sections: [{ name: "friday", slug: "friday", track: "web-dev" as const, classes: weeks.map((one) => ({ ...one, startsAt: day(one.week).toISOString() })), members: ["Ana", "Bo", "Cy", "Ta"].map((name) => ({ github: login(name), role: name === "Ta" ? ("TA" as const) : ("FELLOW" as const) })) }] });
   const semester = await db.semester.findFirstOrThrow({ where: { cohortId: COHORT, term: "SPRING" }, select: { slug: true } });
-  expect(await saveSections(db, { ...file([{ week: 1 }, { week: 2, inPerson: true }, { week: 4 }, { week: 5 }]), semester: semester.slug })).toMatchObject({ ok: true });
+  const save = () => saveSections(db, { ...file([{ week: 1 }, { week: 2, inPerson: true }, { week: 4 }]), semester: semester.slug });
+  // The first mark of Week 5 is being saved while the file goes in.
+  let saving: ReturnType<typeof save> | undefined;
+  await db.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM class_sessions WHERE id = ${classes["friday 5"]!} FOR UPDATE`;
+    saving = save();
+    await new Promise((done) => setTimeout(done, 500));
+    await tx.attendanceMark.create({ data: { classSessionId: classes["friday 5"]!, userId: ids.Bo!, state: "HERE" } });
+  });
+  expect(await saving).toMatchObject({ ok: true });
   const weeks = await db.classSession.findMany({ where: { sectionId: sections.friday! }, orderBy: { week: "asc" }, select: { week: true, inPerson: true } });
   expect(weeks.map(({ week }) => week)).toEqual([1, 2, 3, 4, 5]);
   expect(weeks[1]!.inPerson).toBe(true);

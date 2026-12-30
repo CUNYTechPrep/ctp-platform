@@ -3,9 +3,14 @@
 // .dev.vars values. In Node (tests, scripts) that module does not exist, so we
 // fall back to process.env (filled from .env by dotenv).
 
+import { forThisRequest } from "./staging/samples";
+
 export type RuntimeEnv = Record<string, unknown>;
 
-export async function readRuntimeEnv(): Promise<RuntimeEnv> {
+/** On staging, a made-up person gets settings of their own (lib/staging/samples.ts). */
+export const readRuntimeEnv = async (): Promise<RuntimeEnv> => forThisRequest(await readAll());
+
+async function readAll(): Promise<RuntimeEnv> {
   try {
     const workers: { env?: unknown } = await import("cloudflare:workers");
     if (workers.env && typeof workers.env === "object") {

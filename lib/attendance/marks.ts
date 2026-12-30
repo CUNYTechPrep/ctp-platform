@@ -46,16 +46,27 @@ export function openInWords(marks: readonly Mark[], inPerson: boolean): string |
   return open.length === 0 ? null : `${new Intl.ListFormat("en").format(open)}.`;
 }
 
-/** What a class that's confirmed says about someone. */
+/** What a class that's confirmed says about someone. An absence says nothing until someone picks, and a camera isn't counted until then. */
 export type Outcome = "here" | "late" | "excused" | "unexcused" | "camera-excused" | "camera-unexcused";
 export function outcomeOf(mark: Mark, inPerson: boolean): Outcome | null {
-  if (mark.state === "ABSENT" || isExcusedAhead(mark)) return mark.excused ? "excused" : "unexcused";
+  if (mark.state === "ABSENT" || isExcusedAhead(mark)) return mark.excused === null ? null : mark.excused ? "excused" : "unexcused";
   if (mark.state === null) return null;
-  if (!inPerson && mark.cameraOff) return mark.cameraExcused ? "camera-excused" : "camera-unexcused";
+  if (!inPerson && mark.cameraOff && mark.cameraExcused !== null) return mark.cameraExcused ? "camera-excused" : "camera-unexcused";
   return mark.state === "LATE" ? "late" : "here";
 }
 /** Only these two stand in the way of a level, and only from a class that's confirmed. */
 export const isFlag = (outcome: Outcome | null) => outcome === "unexcused" || outcome === "camera-unexcused";
+
+/** One class a week, from classes in order: the one that says something about them, over the one of a section they weren't in yet. */
+export function onePerWeek<T extends { week: number; sectionId: string; outcome: Outcome | null }>(classes: readonly T[], sectionId: string): T[] {
+  const counts = (one: T) => (one.outcome === null ? 0 : 2) + (one.sectionId === sectionId ? 1 : 0);
+  const best = new Map<number, T>();
+  for (const one of classes) {
+    const there = best.get(one.week);
+    if (!there || counts(one) > counts(there)) best.set(one.week, one);
+  }
+  return [...best.values()];
+}
 
 /** What a fellow sees of one class. */
 export type OwnClass = { id: string; week: number; startsAt: Date; inPerson: boolean; /** Not marked until the class is confirmed. */ outcome: Outcome | null; /** They're excused, and the class isn't confirmed yet. */ excusedAhead: boolean; reason: string; ask: Mark["ask"] };
@@ -137,6 +148,8 @@ export type ClassSheet = {
   /** It can be confirmed once it started. */
   started: boolean;
   people: ClassPerson[];
+  /** They were in this class, moved to another section since, and wait for an answer about it. */
+  moved: Pick<ClassPerson, "userId" | "name" | "mark">[];
   /** In the section without an account yet, so there's nobody to mark. */
   notHereYet: string[];
   /** The last week with a class. */
