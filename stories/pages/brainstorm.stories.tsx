@@ -301,7 +301,13 @@ export const HelpAfterAnAnswer: Story = {
     await expect(calls("POST")).toEqual([{ teamId: "owls", sprint: 2, idea: "", wrote: "Something" }]);
   },
 };
-/** The note comes while a card's form is open. It has the keyboard once the form closes. */
+/** It isn't scrolled away, and nothing covers it. */
+function expectInSight(one: HTMLElement) {
+  const { left, top, width, height } = one.getBoundingClientRect();
+  const seen = document.elementFromPoint(left + width / 2, top + height / 2);
+  return expect(seen !== null && one.contains(seen)).toBe(true);
+}
+/** The note comes while a card's form is open. It's in the form too, where it can be seen, and what someone types there keeps the keyboard. Once the form closes, the one on the page has it. */
 export const HelpWhileAFormIsOpen: Story = {
   play: async ({ canvas }) => {
     let answer: (one: Response) => void = () => {};
@@ -313,11 +319,20 @@ export const HelpWhileAFormIsOpen: Story = {
     await waitFor(() => expect(canvas.getByRole("button", { name: "Change Colors for color-blind people" })).toBeEnabled());
     await userEvent.click(canvas.getByRole("button", { name: "Change Colors for color-blind people" }));
     const dialog = within(await within(document.body).findByRole("dialog"));
-    await userEvent.click(dialog.getByRole("textbox", { name: "Title" }));
+    await expect(dialog.queryByRole("group", { name: "Where to get help" })).toBeNull();
+    const title = dialog.getByRole("textbox", { name: "Title" });
+    await userEvent.click(title);
+    // At the end of a long form, so the note has to bring itself into sight.
+    const form = within(document.body).getByRole("dialog");
+    form.style.maxHeight = "240px";
+    form.scrollTop = form.scrollHeight;
     answer(reply({ is: "help", help: CARD_HELP_NOTE }));
-    await waitFor(() => expect(document.body).toHaveTextContent("What you wrote is on your team's board"));
-    await expect(dialog.getByRole("textbox", { name: "Title" })).toHaveFocus();
+    const inForm = await dialog.findByRole("group", { name: "Where to get help" });
+    await expect(within(inForm).getByRole("alert")).toHaveTextContent("What you wrote is on your team's board");
+    await waitFor(() => expectInSight(inForm));
+    await expect(title).toHaveFocus();
     await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(within(document.body).queryByRole("dialog")).toBeNull());
     await waitFor(() => expect(canvas.getByRole("group", { name: "Where to get help" })).toHaveFocus());
   },
 };

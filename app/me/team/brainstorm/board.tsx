@@ -308,7 +308,7 @@ export function Board({ first, canPublish }: { first: BoardPage; /** This site c
         </AdvancementCard>
       )}
 
-      {open !== null && <CardForm key={open} card={cards.find(({ key }) => key === open) ?? null} among={[...cards.map(({ key, title, url }) => ({ key, title, url, team: null, here: true })), ...page.others]} onStep={step} onClose={() => { if (next.current !== `${id}-help`) next.current = `${id}-move-${open}`; setOpen(null); }} />}
+      {open !== null && <CardForm key={open} card={cards.find(({ key }) => key === open) ?? null} among={[...cards.map(({ key, title, url }) => ({ key, title, url, team: null, here: true })), ...page.others]} help={help} onStep={step} onClose={() => { if (next.current !== `${id}-help`) next.current = `${id}-move-${open}`; setOpen(null); }} />}
     </div>
   );
 }
