@@ -35,9 +35,11 @@ What fellows read: [Your team](../content/docs/your-team.mdx). The record: [team
 | What a team planned, and who does what | `lib/team-badges/milestones.ts` |
 | Giving badges, the board, who moved up | `lib/team-badges/service.ts`, `lib/team-badges/board.ts` |
 | Who has which role each sprint | `lib/team-badges/roles.ts`, `/me/team/roles` |
+| What helps with a role | `lib/team-badges/role-helpers.ts`, the same pages |
 | What a role badge takes | `lib/team-badges/role-checks.ts`, `/me/team/roles/tpm` ([github-app.md](github-app.md#role-badges)) |
 | Who does what, for a track's teachers and staff | `lib/team-badges/work.ts`, `/me/teams/work` |
-| The notes of the standup in class | `lib/standup/service.ts`, `/me/team/standup` |
+| The team's plan by milestone and by week | `lib/team-plan`, `/me/team/plan`, `/me/teams/work/<team>` |
+| The notes of the standup in class | `lib/standup/service.ts`, `/me/team/plan?by=weeks` |
 | Tables | `team_badges`, `team_roles`, `standup_notes` |
 
 - **A track without a set has no team badges and none of these pages.** Another track can have badges, pictures and sprints of its own: add its
@@ -77,6 +79,7 @@ them on `/partner/teams`.
 - **What stays the same:** who owns a backend, who owns a key, and the total on `/partner`
 - **When it holds:** every request checks the role, the open account, the place in the cohort, and that the cohort isn't over
 - **When it ends:** with the place in the cohort, which ends with the role or the account. The database deletes the link then, so it doesn't come back with the place
+- **A repo that teams share:** nothing from GitHub is kept about it once one of its teams has a partner ([github-app.md](github-app.md)). The form says so before staff save
 - Fellows see the partner's name with their team, and what the partner sees
 - The audit log has `team.partner_added` and `team.partner_removed`
 

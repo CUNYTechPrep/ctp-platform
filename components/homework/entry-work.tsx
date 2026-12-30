@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, Lock } from "lucide-react";
+import { Check, CircleDashed, ExternalLink, GitMerge, GitPullRequest, GitPullRequestClosed, GitPullRequestDraft, Lock } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { AppLink } from "@/components/ctp/app-link";
@@ -10,14 +10,17 @@ import { ProgressBadge } from "@/components/homework/progress-badge";
 import { useKeptLogs } from "@/components/homework/use-kept-logs";
 import { KIND } from "@/components/homework/week-list";
 import { StandupToRead } from "@/components/standup/standup-to-read";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { pickedOf, sessionTurns, turnsOf, turnsToPick } from "@/lib/homework/agent-logs";
 import { DIMENSIONS, workLink, type Claims, type Dimension } from "@/lib/homework/entry";
-import type { EntryActivity } from "@/lib/homework/entry-activity";
+import type { EntryActivity, PullToUse } from "@/lib/homework/entry-activity";
 import type { EntryWorkFor, WorkItem } from "@/lib/homework/entry-work";
 
 /** Agents takes turns from a chat, and the other three take a link. */
 const LINKED = DIMENSIONS.filter(({ id }) => id !== "agents");
+
+const LINK = "text-link underline underline-offset-4";
 
 function Box({ title, note, children }: { title: string; note?: string; children: ReactNode }) {
   return (
@@ -37,16 +40,16 @@ const In = ({ children }: { children: ReactNode }) => (
   </p>
 );
 
-/** Something they can put in their entry by its link. Without a link it shows how it's going instead. */
-function Piece({ kind, title, href, link, state, claims, onUse }: { kind: string; title: string; /** Its page here, or on GitHub. */ href?: string | null; link: string | null; state?: ReactNode; claims: Claims; onUse: (dimension: Dimension, link: string) => void }) {
+/** Something they can put in their entry by its link. Without a link it shows how it's going instead. `href` is its page here, and `first` the part it fits best. */
+function Piece({ kind, title, href, link, state, first, claims, onUse }: { kind: ReactNode; title: string; href?: string | null; link: string | null; state?: ReactNode; first?: Dimension; claims: Claims; onUse: (dimension: Dimension, link: string) => void }) {
   const [open, setOpen] = useState(false);
   const usedIn = LINKED.filter(({ id }) => link !== null && claims[id].link.trim() === link);
   return (
     <li className="grid min-w-0 gap-2 py-3">
       <div className="flex min-w-0 flex-wrap items-start justify-between gap-2">
         <div className="min-w-0 flex-1 basis-40">
-          <p className="text-sm text-muted-foreground">{kind}</p>
-          <p className="font-medium break-words">{href?.startsWith("https://") ? <a href={href} target="_blank" rel="noopener noreferrer" className="text-link underline underline-offset-4">{title}</a> : href ? <AppLink href={href} className="text-link underline underline-offset-4">{title}</AppLink> : title}</p>
+          <div className="text-sm text-muted-foreground">{kind}</div>
+          <p className="font-medium break-words">{!href ? title : href.startsWith("/") ? <AppLink href={href} className={LINK}>{title}</AppLink> : <a href={href} target="_blank" rel="noopener noreferrer" className={LINK}>{title} <ExternalLink className="inline size-3.5" aria-hidden="true" /><span className="sr-only">(opens in a new tab)</span></a>}</p>
         </div>
         {link ? (
           <Button type="button" size="sm" variant="outline" aria-expanded={open} aria-label={`Use ${title}`} onClick={() => setOpen(!open)}>
@@ -60,7 +63,7 @@ function Piece({ kind, title, href, link, state, claims, onUse }: { kind: string
       {open && link && (
         <div role="group" aria-label={`Put ${title} in`} className="flex flex-wrap items-center gap-2 text-sm">
           <span>Put its link in:</span>
-          {LINKED.map(({ id, name }) => (
+          {[...LINKED].sort((a, b) => Number(b.id === first) - Number(a.id === first)).map(({ id, name }) => (
             <Button
               key={id}
               type="button"
@@ -82,18 +85,48 @@ function Piece({ kind, title, href, link, state, claims, onUse }: { kind: string
   );
 }
 
+const PULL = {
+  draft: { label: "Draft", Icon: GitPullRequestDraft },
+  open: { label: "Open", Icon: GitPullRequest },
+  merged: { label: "Merged", Icon: GitMerge },
+  closed: { label: "Closed, not merged", Icon: GitPullRequestClosed },
+  unknown: { label: "From before CTP's app", Icon: CircleDashed },
+};
+const GROUPS = [
+  { id: "created", name: "You opened" },
+  { id: "reviewed", name: "You reviewed", first: "collaboration" },
+  { id: "commented", name: "You commented on", first: "collaboration" },
+] as const;
+
+function Pull({ pull: { link, number, title, state, isPrivate }, first, claims, onUse }: { pull: PullToUse; first?: Dimension; claims: Claims; onUse: (dimension: Dimension, link: string) => void }) {
+  const { label, Icon } = PULL[state ?? "unknown"];
+  const about = (
+    <div className="mb-1 flex flex-wrap items-center gap-1.5">
+      <Badge variant="outline" className="gap-1">
+        <Icon className="size-3.5" aria-hidden="true" /> {label}
+      </Badge>
+      {isPrivate && "Private repo"}
+    </div>
+  );
+  return <Piece kind={about} title={`#${number} ${title}`} href={link} link={link} first={first} claims={claims} onUse={onUse} />;
+}
+
 function OnGitHub({ activity: { gitHub, without }, claims, onUse }: { activity: EntryActivity; claims: Claims; onUse: (dimension: Dimension, link: string) => void }) {
+  const groups = gitHub ? GROUPS.filter(({ id }) => gitHub[id].length > 0) : [];
   return (
     <Box title="On GitHub">
-      {gitHub && (gitHub.length > 0 ? (
-        <ul className="divide-y divide-border">
-          {gitHub.map(({ link, number, title, what }) => (
-            <Piece key={`${what} ${link}`} kind={what} title={`#${number} ${title}`} href={link} link={link} claims={claims} onUse={onUse} />
-          ))}
-        </ul>
-      ) : (
-        <p className="text-muted-foreground">No pull request or review of yours from this week.</p>
+      {gitHub && groups.map(({ id, name, ...group }) => (
+        <section key={id} aria-label={name}>
+          <h4 className="font-medium">{name}</h4>
+          <ul className="divide-y divide-border">
+            {gitHub[id].map((pull) => (
+              <Pull key={pull.link} pull={pull} first={"first" in group ? group.first : undefined} claims={claims} onUse={onUse} />
+            ))}
+          </ul>
+        </section>
       ))}
+      {gitHub && groups.length === 0 && <p className="text-muted-foreground">No pull request that you opened, reviewed or commented on this week.</p>}
+      {groups.some(({ id }) => gitHub![id].some(({ isPrivate }) => isPrivate)) && <p className="text-sm text-muted-foreground">Not everyone who reads your entry can open a private repo, so say what you did there.</p>}
       <p className={gitHub ? "text-sm text-muted-foreground" : undefined}>
         {without.length > 0 && `We can't see the repo of ${new Intl.ListFormat("en").format(without)}, because it doesn't have CTP's GitHub app. `}
         For {gitHub ? "anything else" : "a pull request, a review or an issue"}, paste its link in your entry.

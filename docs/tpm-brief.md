@@ -8,6 +8,11 @@ owns the plan.
 It reads the team's planned features on GitHub, where the milestone is the week
 each one is due ([github-workflow.md](github-workflow.md#planned-features)).
 
+It ends with a link to the team's plan on the platform (`/me/team/plan`), once `PLATFORM_URL` is set. That page has the whole plan by
+milestone and by week, the burndown and the standup notes. Both go by the same rules, in `lib/team-plan/rules.ts`. The page reads only what GitHub's
+events told the platform ([github-app.md](github-app.md)), so it doesn't have what moved to another week, how many comments are open, requested
+changes, new commits since a review, or failing checks. Notes of a standup never go to Slack.
+
 ## Try it
 
 Nothing to set up, with made-up issues:
@@ -69,6 +74,7 @@ And these in **Settings → Secrets and variables → Actions → Variables**:
 | `TPM_BRIEF` | Needed | `on`. The schedule does nothing without it, and stops when you take it away |
 | `CLASSROOM_ROUTER_URL` | Optional | The router's address up to `/v1` |
 | `CLASSROOM_ROUTER_MODEL` | Optional | `haiku` |
+| `PLATFORM_URL` | Optional | The platform's address, like `https://platform.example.com`. Then the message links to the plan |
 | `TPM_BRIEF_THREADS` | Optional | Each team's thread in the channel, see below |
 
 Then:
@@ -137,5 +143,6 @@ the ladder or in anyone's evaluation.
 The brief is part of Core. No fellow team owns it. Good next pieces:
 
 - Read features from the platform's own tables instead of GitHub's API.
-- Show the brief on the team's page, next to the board.
-- Draw the burndown over time. That needs a saved count per brief.
+- Use `scripts/tpm-brief/facts.mjs` as the start of the standup recap and the
+  TPM handoff notes. It's plain functions with tests, so it can move into `lib/`.
+- Keep when a feature moves to another week, so the page can say it too.

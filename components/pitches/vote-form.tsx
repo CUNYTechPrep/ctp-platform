@@ -54,7 +54,7 @@ export function VoteForm({ keptAs, keptUntil, vote, options, hasPitch, closed, o
   const needsSecond = !hasPitch && options.length > 1;
   // From a vote they saved, and not from a pick they just made.
   const gone = vote !== null && pickIsGone(vote, options.map(({ key }) => key), hasPitch);
-  // They withdrew their pitch, and their backup moved up.
+  // They withdrew their pitch and their backup moved up, or there was only one choice when they voted.
   const movedUp = vote !== null && !gone && needsSecond && vote.second === null;
 
   // They pitched after they voted for interview prep, so nobody asked them yet.
@@ -108,7 +108,7 @@ export function VoteForm({ keptAs, keptUntil, vote, options, hasPitch, closed, o
   return (
     <form noValidate onSubmit={submit} className="grid gap-5" aria-label="Your vote">
       {!closed && kept}
-      {movedUp && !closed && <p className="rounded-lg border border-border bg-muted px-4 py-3 text-sm">Your backup is your first choice now. Pick a second one{vote.reason === "" && ", say why,"} and save.</p>}
+      {movedUp && !closed && <p className="rounded-lg border border-border bg-muted px-4 py-3 text-sm">Your vote needs a second choice now. Pick one{vote.reason === "" && ", say why,"} and save.</p>}
       {gone && !closed && <p className="rounded-lg border border-border bg-muted px-4 py-3 text-sm">Something you picked isn&apos;t on the list anymore. Pick another one and save. Your homework still counts as turned in.</p>}
       {unasked && !closed && <p className="rounded-lg border border-border bg-muted px-4 py-3 text-sm">You have a pitch now, so say what you want to work on too.</p>}
       {picker("first", hasPitch ? "Your backup, in case your pitch isn't picked" : "Your first choice", first, options)}

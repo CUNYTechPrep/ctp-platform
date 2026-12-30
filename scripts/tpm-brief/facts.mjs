@@ -2,6 +2,7 @@
 // pull requests. Pure, so it is unit tested. It never looks at who opened, closed
 // or was assigned an issue: the brief is about a team's plan, not about a person.
 
+import { sortPlan } from "../../lib/team-plan/rules.ts";
 import { LAST_WEEK, nextClass, previousBrief, slot } from "./calendar.mjs";
 import { teamPullRequests } from "./pull-requests.mjs";
 import { FEATURE_LABEL } from "./teams.mjs";
@@ -67,10 +68,8 @@ export function teamFacts(team, { today, features, moves, pullRequests = [] }) {
   const since = previousBrief(team.section, today);
   // Each brief covers one scheduled time to the next, however late it runs, so nothing is new twice.
   const isRecent = (time) => since !== null && time > since && time <= slot(today);
-  const byWeek = (a, b) => (a.week ?? 99) - (b.week ?? 99) || a.number - b.number;
-  const mine = features.filter((feature) => feature.labels.some((label) => team.labels.includes(label))).sort(byWeek);
-  const open = mine.filter((feature) => feature.open);
-  const done = mine.filter((feature) => !feature.open);
+  const mine = features.filter((feature) => feature.labels.some((label) => team.labels.includes(label)));
+  const { total, done, late, dueNow, dueNext, noWeek, left } = sortPlan(mine, next.week);
 
   const moved = mine.flatMap((feature) => {
     const recent = (moves ?? []).filter((move) => move.number === feature.number && isRecent(move.at));
@@ -83,17 +82,17 @@ export function teamFacts(team, { today, features, moves, pullRequests = [] }) {
     team: team.name,
     today,
     next,
-    total: mine.length,
+    total,
     done,
     newlyDone: done.filter((feature) => feature.closedAt && isRecent(feature.closedAt)),
-    late: open.filter((feature) => feature.week !== null && feature.week < next.week),
-    dueNow: open.filter((feature) => feature.week === next.week),
-    dueNext: open.filter((feature) => feature.week === next.week + 1),
-    noWeek: open.filter((feature) => feature.week === null),
-    moved,
+    late,
+    dueNow,
+    dueNext,
+    noWeek,
+    moved: moved.sort((a, b) => (a.week ?? 99) - (b.week ?? 99) || a.number - b.number),
     movesUnknown: moves === null,
     pullRequests: teamPullRequests(team, pullRequests, isRecent),
-    left: open.length,
+    left,
     classesLeft: LAST_WEEK - next.week + 1,
   };
 }

@@ -5,11 +5,12 @@ import { expect, userEvent, waitFor, within } from "storybook/test";
 
 import { createFetchStub, jsonResponse } from "../../.storybook/mocks/fetch-stub";
 import { routerMock } from "../../.storybook/mocks/next-navigation";
-import { StandupView } from "../../app/me/team/standup/standup-view";
+import { OwnPlanView } from "../../app/me/team/plan/plan-view";
 import { Button } from "../../components/ui/button";
 import { Toaster } from "../../components/ui/sonner";
 import type { DashboardPages } from "../../lib/dashboard/pages";
 import type { TeamStandup } from "../../lib/standup/service";
+import type { OwnPlan } from "../../lib/team-plan/service";
 
 const put = createFetchStub(() => jsonResponse({ ok: true }));
 const sent = (at = 0) => JSON.parse(String((put.spy.mock.calls as unknown as [string, RequestInit][])[at]![1].body));
@@ -33,11 +34,14 @@ const owls: TeamStandup = {
   ],
 };
 
+/** A team without the app on its repo still has its standup. */
+const withNotes = (standup: TeamStandup): OwnPlan => ({ id: standup.id, name: standup.name, cohort: standup.cohort, repo: true, plan: null, weeks: standup.weeks, week: standup.week, work: null, standup });
+
 const meta = {
   title: "Pages/Standup",
-  component: StandupView,
-  args: { frame: { publicId: "5b0c6f0e-3d1a-4c57-9a52-0f6a2d7e8b11", pages, current: "/me/team" }, teams: [owls] },
-  parameters: { pathname: "/me/team/standup" },
+  component: OwnPlanView,
+  args: { frame: { publicId: "5b0c6f0e-3d1a-4c57-9a52-0f6a2d7e8b11", pages, current: "/me/team" }, tab: "weeks", teams: [withNotes(owls)] },
+  parameters: { pathname: "/me/team/plan" },
   decorators: [
     (Story) => (
       <>
@@ -51,7 +55,7 @@ const meta = {
     toast.dismiss();
     return put.install();
   },
-} satisfies Meta<typeof StandupView>;
+} satisfies Meta<typeof OwnPlanView>;
 
 export default meta;
 type Story = StoryObj<typeof meta>;
@@ -94,7 +98,7 @@ export const StandsIn: Story = {
 
 /** The TPM has boxes for everyone. */
 export const Tpm: Story = {
-  args: { teams: [{ ...owls, tpm: { name: "Maya Okafor", you: true }, people: owls.people.map((person) => (person.you ? { ...person, note: null } : person)) }] },
+  args: { teams: [withNotes({ ...owls, tpm: { name: "Maya Okafor", you: true }, people: owls.people.map((person) => (person.you ? { ...person, note: null } : person)) })] },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getAllByRole("form")).toHaveLength(3);
@@ -104,13 +108,13 @@ export const Tpm: Story = {
 };
 
 export const NobodyIsTpm: Story = {
-  args: { teams: [{ ...owls, tpm: null }] },
+  args: { teams: [withNotes({ ...owls, tpm: null })] },
   play: async ({ canvasElement }) => expect(within(canvasElement).getByText(/Nobody is TPM in Sprint 2, so anyone on the team can write these/)).toBeVisible(),
 };
 
 /** Saving empty boxes takes a note away. It says so, and Undo puts it back. */
 export const TakesANoteAway: Story = {
-  args: { teams: [{ ...owls, tpm: { name: "Maya Okafor", you: true }, people: owls.people.map((person) => (person.member === "ben" ? { ...person, note } : person)) }] },
+  args: { teams: [withNotes({ ...owls, tpm: { name: "Maya Okafor", you: true }, people: owls.people.map((person) => (person.member === "ben" ? { ...person, note } : person)) })] },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByText("You're the TPM in Sprint 2, so you write these.", { exact: false })).toBeVisible();
@@ -149,19 +153,19 @@ const opens = { week: 7, at: "2027-03-12T19:00:00.000Z", wait: 86_400_000 };
 
 /** Before the next class, it says when that week opens, and which week this is. */
 export const BeforeClass: Story = {
-  args: { teams: [{ ...owls, opens }] },
+  args: { teams: [withNotes({ ...owls, opens })] },
   play: async ({ canvasElement }) => expect(within(canvasElement).getByText("Week 7 opens Friday, March 12 at 2:00 PM. These are the notes from Week 6.")).toBeVisible(),
 };
 
 /** The new week opens by itself. */
 export const OpensByItself: Story = {
-  args: { teams: [{ ...owls, opens: { ...opens, wait: 0 } }] },
+  args: { teams: [withNotes({ ...owls, opens: { ...opens, wait: 0 } })] },
   play: async () => waitFor(() => expect(routerMock.refresh).toHaveBeenCalled(), { timeout: 4000 }),
 };
 
 /** Words that aren't saved keep the page on their week. */
 export const StaysWhileTheyWrite: Story = {
-  args: { teams: [{ ...owls, opens: { ...opens, wait: 1500 } }] },
+  args: { teams: [withNotes({ ...owls, opens: { ...opens, wait: 1500 } })] },
   beforeEach: () => {
     const { href } = window.location;
     return () => window.history.replaceState(window.history.state, "", href);
@@ -170,35 +174,22 @@ export const StaysWhileTheyWrite: Story = {
     const canvas = within(canvasElement);
     await userEvent.click(canvas.getByRole("button", { name: "Write your own version" }));
     await userEvent.type(canvas.getByRole("textbox", { name: "Did about you" }), "Search");
-    await expect(await canvas.findByRole("link", { name: "open Week 7" }, { timeout: 5000 })).toHaveAttribute("href", "/me/team/standup?week=7");
+    await expect(await canvas.findByRole("link", { name: "open Week 7" }, { timeout: 5000 })).toHaveAttribute("href", "/me/team/plan?by=weeks&week=7");
     await expect(canvas.getByRole("textbox", { name: "Did about you" })).toHaveValue("Search");
     await expect(routerMock.refresh).not.toHaveBeenCalled();
-    await expect(window.location.search).toBe("?week=6");
-  },
-};
-
-/** Two teams can be on different weeks, so the address keeps the one of each. */
-export const StaysOnEachTeamsWeek: Story = {
-  args: { teams: [{ ...owls, opens: { ...opens, wait: 1500 } }, { ...owls, id: "foxes", name: "Foxes", weeks: [5, 4, 3], week: 5, people: owls.people.map((person) => ({ ...person, member: `fox-${person.member}` })) }] },
-  beforeEach: StaysWhileTheyWrite.beforeEach,
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
-    await userEvent.click(canvas.getAllByRole("button", { name: "Write your own version" })[1]!);
-    await userEvent.type(canvas.getByRole("textbox", { name: "Did about you" }), "Search");
-    await canvas.findByRole("link", { name: "open Week 7" }, { timeout: 5000 });
-    await expect(window.location.search).toBe("?on=owls.6&on=foxes.5");
+    await expect(window.location.search).toBe("?by=weeks&week=6");
   },
 };
 
 const [LATER, LAST] = ["2027-03-05T20:20:00.000Z", "2027-03-05T20:21:00.000Z"];
 const withBen = (ben: TeamStandup["people"][number]["note"]): TeamStandup => ({ ...owls, tpm: { name: "Maya Okafor", you: true }, people: owls.people.map((person) => (person.member === "ben" ? { ...person, note: ben } : person)) });
-function LoadsAgain(args: ComponentProps<typeof StandupView>) {
+function LoadsAgain(args: ComponentProps<typeof OwnPlanView>) {
   const [times, setTimes] = useState(0);
   const versions = [note, { ...note, did: "Drew the tables with Cy.", at: LATER, by: "Cy Patel" }, { ...note, did: "Drew them again.", at: LAST, by: "Ana Lima" }];
   return (
     <>
       <Button onClick={() => setTimes(times + 1)}>Load again</Button>
-      <StandupView {...args} teams={[withBen(versions[times]!)]} />
+      <OwnPlanView {...args} teams={[withNotes(withBen(versions[times]!))]} />
     </>
   );
 }
@@ -223,12 +214,12 @@ export const SomeoneElseChangedIt: Story = {
   },
 };
 
-function GetsANote(args: ComponentProps<typeof StandupView>) {
+function GetsANote(args: ComponentProps<typeof OwnPlanView>) {
   const [mine, setMine] = useState<typeof note | null>(null);
   return (
     <>
       <Button onClick={() => setMine(note)}>Load again</Button>
-      <StandupView {...args} teams={[{ ...owls, people: owls.people.map((person) => (person.you ? { ...person, note: mine } : person)) }]} />
+      <OwnPlanView {...args} teams={[withNotes({ ...owls, people: owls.people.map((person) => (person.you ? { ...person, note: mine } : person)) })]} />
     </>
   );
 }
@@ -319,12 +310,7 @@ export const ShowsTheNewest: Story = {
   },
 };
 
-export const AnOlderWeek: Story = {
-  args: { teams: [{ ...owls, week: 5 }] },
-  play: async ({ canvasElement }) => expect(within(canvasElement).getByRole("link", { name: "Open Week 6" })).toHaveAttribute("href", "/me/team/standup?week=6"),
-};
-
-export const BeforeTheFirstClass: Story = {
-  args: { teams: [{ ...owls, weeks: [], week: null, sprint: 0, opens: { ...opens, week: 1 }, tpm: null }] },
-  play: async ({ canvasElement }) => expect(within(canvasElement).getByText("Week 1 opens Friday, March 12 at 2:00 PM.")).toBeVisible(),
+export const BeforeTheWeeksClass: Story = {
+  args: { teams: [{ ...withNotes(owls), standup: null }] },
+  play: async ({ canvasElement }) => expect(within(canvasElement).getByText("You can write it down from an hour before class.")).toBeVisible(),
 };

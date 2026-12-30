@@ -3,6 +3,7 @@ import Link from "next/link";
 
 import { AdvancementCard } from "@/components/advancement/card";
 import { AppLink } from "@/components/ctp/app-link";
+import { RoleHelp } from "@/components/team-plan/role-helper";
 import { Button } from "@/components/ui/button";
 import { ROLE_BADGES, roleBadgeLabel } from "@/lib/badges/badges";
 import { weeksInWords } from "@/lib/team-badges/board";
@@ -75,16 +76,16 @@ function pickedInWords({ sprint: { sprint, weeks, is }, holder, yours }: RolePag
   return `Your team picked you for ${when}. ${has ? "You have the badge already, and it stays yours." : "Hold these until it ends, and the badge is yours."}`;
 }
 
-/** One role badge: what it takes, and for the one who has the role, how it's going. */
+/** One role: what its badge takes, how that's going for the one who has it, and what helps with the role for the whole team. */
 export function RoleBadgeView({ frame, page: { role, name, has, teams } }: { frame: DashboardFrameProps; page: RolePage }) {
   const { about, goals } = ROLE_GOALS[role];
   return (
     <DashboardFrame
       {...frame}
-      title={`${name} badge`}
+      title={name}
       description={about}
       actions={<Button asChild variant="outline"><Link href="/me/team/roles">Who has which role</Link></Button>}
-      who="Your team sees who has the role. Only you see how yours is going."
+      who="Your team sees who has the role, and what helps with it. Only you see how your badge is going."
     >
       <Choice label="Role badges" of={ROLE_BADGES.map((one) => ({ href: `/me/team/roles/${one.toLowerCase()}`, text: roleBadgeLabel(one), here: one === role }))} />
       <div className="flex flex-wrap items-center gap-5">
@@ -92,7 +93,8 @@ export function RoleBadgeView({ frame, page: { role, name, has, teams } }: { fra
         <p className="max-w-prose min-w-0 flex-1 basis-60">{has ? <>You have this badge. <Link href="/me/advancement" className="text-link underline underline-offset-4">Choose whether others see it</Link>.</> : "It's counted from GitHub, and nobody grades it."}</p>
       </div>
       {teams.map((team) => (
-        <AdvancementCard key={team.id} id={`role-${team.id}`} title={team.name}>
+        <div key={team.id} className="grid gap-8">
+        <AdvancementCard id={`role-${team.id}`} title={team.name}>
           <p>{pickedInWords(team, has)}</p>
           {team.not && <p className="rounded-lg bg-muted p-4">{team.not}</p>}
           {team.progress ? <Progress progress={team.progress} /> : (
@@ -103,6 +105,12 @@ export function RoleBadgeView({ frame, page: { role, name, has, teams } }: { fra
           )}
           {team.before.length > 0 && <p className="text-muted-foreground">You had it before: {team.before.map(({ sprint, earned, late }) => `Sprint ${sprint}${earned ? ", earned" : late ? ", picked too late to earn it" : ""}`).join("; ")}.</p>}
         </AdvancementCard>
+        {team.helper && (
+          <AdvancementCard id={`helper-${team.id}`} title={`For whoever is on ${name}${teams.length > 1 ? `, ${team.name}` : ""}`} who="Everyone on the team">
+            <RoleHelp helper={team.helper} />
+          </AdvancementCard>
+        )}
+        </div>
       ))}
     </DashboardFrame>
   );

@@ -165,7 +165,8 @@ pnpm homework:sections ~/sections.json --save    # saves it to DATABASE_URL
 ```
 
 A fellow in it can have `"interviewPrep": true`. It's saved with their section and nothing goes by it anymore: who has to do
-an [Interview Prep Task](#interview-prep-tasks) goes by their team.
+an [Interview Prep Task](#interview-prep-tasks) goes by their team. So put a fellow who has it on a [team without a project](teams.md) too,
+before their first task is due: one that was due before they joined stays optional.
 A section is web dev unless it has `"track": "data-science"`, and keeps the track it was saved with.
 An older file that says `cohort` in place of `semester` still works.
 

@@ -15,7 +15,9 @@ const issue = z.object({
   labels: z.array(z.object({ name: z.string() })).default([]),
   milestone: milestone.nullable(),
   assignees: z.array(z.object({ id: gitHubId })).default([]),
+  created_at: time.nullish(),
   closed_at: time.nullable(),
+  draft: z.boolean().nullish(),
   state_reason: z.string().nullish(),
   updated_at: time,
   /** Only on a pull request. Before it's merged, the commit is one that GitHub made to try it. */
@@ -27,7 +29,7 @@ const issue = z.object({
   /** On an issue event about a pull request. */
   pull_request: z.unknown().optional(),
 });
-const repo = z.object({ id: gitHubId, full_name: z.string().transform((name) => name.toLowerCase()) });
+const repo = z.object({ id: gitHubId, full_name: z.string().transform((name) => name.toLowerCase()), private: z.boolean().optional() });
 const onMain = z.object({ repository: repo.extend({ default_branch: z.string() }) });
 const alert = z.object({ number, created_at: time, updated_at: time.nullish(), fixed_at: time.nullish(), dismissed_at: time.nullish(), auto_dismissed_at: time.nullish() });
 const about = z.object({ action: z.string(), installation: z.object({ id: gitHubId }), repository: repo });
@@ -37,6 +39,8 @@ const EVENTS = {
   pull_request: about.extend({ pull_request: issue, milestone: milestone.nullish() }),
   milestone: about.extend({ milestone }),
   pull_request_review: about.extend({ review: z.object({ id: gitHubId, state: z.string().nullish(), user: z.object({ id: gitHubId }).nullable(), submitted_at: time.nullish() }), pull_request: z.object({ number, user: z.object({ id: gitHubId }).nullable() }) }),
+  /** Not the title and not a word of the comment: only which pull request, whose it is, and when. */
+  issue_comment: about.extend({ issue: z.object({ number, user: z.object({ id: gitHubId }).nullable(), pull_request: z.unknown().optional() }), comment: z.object({ id: gitHubId, user: z.object({ id: gitHubId, type: z.string().nullish() }).nullable(), created_at: time }) }),
   workflow_run: about.extend({ ...onMain.shape, workflow_run: z.object({ id: gitHubId, workflow_id: gitHubId, run_attempt: number, name: z.string().nullish(), path: z.string().nullish(), event: z.string(), head_branch: z.string().nullable(), head_sha: z.string(), conclusion: z.string().nullable(), updated_at: time }) }),
   code_scanning_alert: about.extend({ ...onMain.shape, ref: z.string().nullish(), alert }),
   dependabot_alert: about.extend({ alert }),
@@ -46,8 +50,8 @@ const EVENTS = {
 
 export type Repo = z.infer<typeof repo>;
 export type Milestone = { number: number; week: number | null; issues: number; changedAt: Date };
-export type Issue = { number: number; pull: boolean; title: string; labels: string[]; milestone: number | null; assigneeIds: string[]; closedAt: Date | null; notPlanned: boolean; mergeSha?: string; authorId?: string; reverts?: number | null; closes?: boolean; changedAt: Date };
-export type Build = { id: string; attempt: number; workflow: string; sha: string; passed: boolean; scan: boolean; endedAt: Date };
+export type Issue = { number: number; pull: boolean; title: string; labels: string[]; milestone: number | null; assigneeIds: string[]; openedAt?: Date; closedAt: Date | null; draft?: boolean; notPlanned: boolean; mergeSha?: string; authorId?: string; reverts?: number | null; closes?: boolean; changedAt: Date };
+export type Build = { id: string; attempt: number; workflow: string; name: string | null; sha: string; passed: boolean; scan: boolean; endedAt: Date };
 
 export type Alert = { kind: "code" | "dependabot"; number: number; openedAt: Date; closedAt: Date | null; changedAt: Date };
 export type Change =
@@ -58,6 +62,8 @@ export type Change =
   | { is: "milestone gone"; number: number }
   | { is: "review"; id: string; pull: number; reviewerId: string; approved: boolean; submittedAt: Date }
   | { is: "review gone"; id: string }
+  | { is: "comment"; id: string; pull: number; authorId: string; at: Date }
+  | { is: "comment gone"; id: string }
   | { is: "build"; build: Build }
   /** `known` when it says nothing about the main branch, so it only changes one that is kept already. */
   | { is: "alert"; alert: Alert; known: boolean }
@@ -108,7 +114,9 @@ function issueChange(action: string, from: z.infer<typeof issue>, pull: boolean,
       labels: from.labels.map(({ name }) => name.toLowerCase()),
       milestone: from.milestone?.number ?? null,
       assigneeIds: from.assignees.map(({ id }) => id),
+      ...(from.created_at && { openedAt: from.created_at }),
       closedAt: from.closed_at,
+      ...(pull && typeof from.draft === "boolean" && { draft: from.draft }),
       notPlanned: from.closed_at !== null && ["not_planned", "duplicate"].includes(from.state_reason ?? ""),
       ...(from.merged_at && from.merge_commit_sha && { mergeSha: from.merge_commit_sha }),
       ...(pull && from.user && { authorId: from.user.id }),
@@ -128,7 +136,7 @@ function buildOf(run: z.infer<(typeof EVENTS)["workflow_run"]>["workflow_run"], 
   const passed = PASSED[run.conclusion ?? ""];
   const where = `${run.path ?? ""} ${run.name ?? ""}`;
   if (passed === undefined || run.head_branch !== main || run.event.startsWith("pull_request") || run.path?.startsWith("dynamic/dependabot")) return null;
-  return { id: run.id, attempt: run.run_attempt, workflow: run.workflow_id, sha: run.head_sha, passed, scan: /codeql/i.test(where), endedAt: run.updated_at };
+  return { id: run.id, attempt: run.run_attempt, workflow: run.workflow_id, name: run.name?.trim() || null, sha: run.head_sha, passed, scan: /codeql/i.test(where), endedAt: run.updated_at };
 }
 
 function alertOf(kind: Alert["kind"], action: string, { number: at, created_at, updated_at, fixed_at, dismissed_at, auto_dismissed_at }: z.infer<typeof alert>, known = false): Change {
@@ -156,6 +164,16 @@ export function readEvent(name: string, payload: unknown): GitHubEvent | null | 
     // Answering on your own pull request makes a review too, and that isn't one.
     if (action !== "submitted" || !review.user || !review.submitted_at || review.user.id === of.user?.id) return null;
     return inRepo(reviewed.data, { is: "review", id: review.id, pull: of.number, reviewerId: review.user.id, approved: review.state?.toLowerCase() === "approved", submittedAt: review.submitted_at });
+  }
+  const commented = read("issue_comment");
+  if (commented) {
+    if (!commented.success) return "unreadable";
+    const { action, issue: on, comment } = commented.data;
+    if (on.pull_request === undefined) return null;
+    if (action === "deleted") return inRepo(commented.data, { is: "comment gone", id: comment.id });
+    // Nothing for a bot, or for someone who writes on their own.
+    if (action !== "created" || !comment.user || comment.user.type === "Bot" || comment.user.id === on.user?.id) return null;
+    return inRepo(commented.data, { is: "comment", id: comment.id, pull: on.number, authorId: comment.user.id, at: comment.created_at });
   }
   const run = read("workflow_run");
   if (run) {

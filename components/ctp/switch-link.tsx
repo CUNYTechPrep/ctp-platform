@@ -5,8 +5,8 @@ import { useEffect, type ComponentProps } from "react";
 
 /** The page that room was kept for, with its query. */
 let keptFor: string | null = null;
-/** The link they used, until the page shows it: the label of its group, its words and what's read out. Not its address, because a page can pick another week for a section that doesn't have this one. */
-let used: { group: string; words: string; says: string } | null = null;
+/** The link they used, until the page shows it: the label of its group, its words, its address and what's read out. Its words or its address stay the same: a page can pick another week for a section that doesn't have this one, and a count in the words can change. */
+let used: { group: string; words: string; href: string; says: string } | null = null;
 
 const STATUS = "switch-status";
 
@@ -47,8 +47,8 @@ function startsFresh(gone: boolean) {
 export function SwitchLink({ href, onClick, "aria-current": current, says, ...props }: Omit<ComponentProps<typeof Link>, "href" | "scroll"> & { href: string; /** What it opens, when its words don't say it well, and the group with a link that's open after. */ says?: { words: string; group: string } }) {
   useEffect(() => {
     if (current !== "page" || !used) return;
-    const { group, words, says: opened } = used;
-    const link = [...document.querySelectorAll<HTMLElement>('a[data-switch][aria-current="page"]')].find((each) => wordsOf(each) === words && groupOf(each) === group);
+    const { group, words, href: address, says: opened } = used;
+    const link = [...document.querySelectorAll<HTMLElement>('a[data-switch][aria-current="page"]')].find((each) => (wordsOf(each) === words || each.getAttribute("href") === address) && groupOf(each) === group);
     if (!link) return;
     used = null;
     // Where it came out, which can be another address than the link had.
@@ -75,7 +75,7 @@ export function SwitchLink({ href, onClick, "aria-current": current, says, ...pr
         const link = event.currentTarget;
         const [group, words] = [says?.group ?? groupOf(link), wordsOf(link)];
         // "Week 2" says that it's a week already.
-        used = current === "page" ? null : { group, words, says: says || words.toLowerCase().startsWith(group.toLowerCase()) ? words : `${group}: ${words}` };
+        used = current === "page" ? null : { group, words, href, says: says || words.toLowerCase().startsWith(group.toLowerCase()) ? words : `${group}: ${words}` };
         main.style.minHeight = `${Math.ceil(window.innerHeight - main.getBoundingClientRect().top)}px`;
       }}
     />

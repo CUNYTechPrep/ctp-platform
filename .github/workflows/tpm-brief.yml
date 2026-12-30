@@ -46,6 +46,8 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           TPM_BRIEF_SLACK_WEBHOOK: ${{ secrets.TPM_BRIEF_SLACK_WEBHOOK }}
           TPM_BRIEF_THREADS: ${{ vars.TPM_BRIEF_THREADS }}
+          # The platform's address, so the message can link to the plan. Without it there's no link.
+          PLATFORM_URL: ${{ vars.PLATFORM_URL }}
           CLASSROOM_ROUTER_URL: ${{ vars.CLASSROOM_ROUTER_URL }}
           CLASSROOM_ROUTER_MODEL: ${{ vars.CLASSROOM_ROUTER_MODEL }}
           CLASSROOM_ROUTER_KEY: ${{ secrets.CLASSROOM_ROUTER_KEY }}

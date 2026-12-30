@@ -55,14 +55,14 @@ export function RolesView({ frame, teams }: { frame: DashboardFrameProps; teams:
       {teams.map((team) => (
         <AdvancementCard key={team.id} id={`roles-${team.id}`} title={team.name} who="Everyone on the team now">
           <p>
-            What each badge takes:{" "}
+            What helps with each role, and what its badge takes:{" "}
             {team.roles.map(({ id, name }, at) => (
               <span key={id}>
                 {at > 0 && ", "}
                 <Link href={`/me/team/roles/${id.toLowerCase()}`} className="text-link underline underline-offset-4">{name}</Link>
               </span>
             ))}
-            . The TPM also writes the <Link href="/me/team/standup" className="text-link underline underline-offset-4">standup notes</Link>.
+            . The TPM also writes the <Link href="/me/team/plan?by=weeks" className="text-link underline underline-offset-4">standup notes</Link>.
           </p>
           <ul className="divide-y divide-border">
             {team.sprints.map((sprint) => (

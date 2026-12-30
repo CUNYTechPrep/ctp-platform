@@ -6,6 +6,7 @@ import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
 
 import { createNodeClient } from "../db-node";
 import { twoSemesters, withTracks } from "../dev-data/test-cohort";
+import { loadOwnPlans, loadPlanToRead } from "../team-plan/service";
 import { loadEntryActivity } from "../homework/entry-activity";
 import { loadTeamWork } from "../team-badges/work";
 import { NO_STANDUP } from "./notes";
@@ -175,12 +176,40 @@ it("puts a week's standup, role and GitHub work next to their own entry", async 
   expect(await activity("Ana")).toMatchObject({ standups: [], sprint: 1, roles: ["TPM"] });
 
   const [ana, bo] = await Promise.all(["Ana", "Bo"].map(async (name) => (await db.account.findFirstOrThrow({ where: { userId: ids[name]! }, select: { accountId: true } })).accountId));
-  const pull = (number: number, title: string, authorId: string, closed: number | null, mergeSha: string | null = null) => ({ number, pull: true, title, labels: [], assigneeIds: [], authorId, closedAt: closed === null ? null : at(closed), mergeSha, changedAt: at(6) });
-  await db.gitHubRepo.create({ data: { id: REPO, installationId: REPO, fullName: `${REPO}/map`, issues: { create: [pull(1, "Before the week", bo!, 4, "a"), pull(2, "Search", bo!, 6, "b"), pull(3, "Quiet hours", bo!, null), pull(4, "The map", ana!, 7, "c")] }, reviews: { create: [[1, 4, 6], [2, 4, 7], [3, 2, 6], [4, 4, 4]].map(([n, number, day]) => ({ id: `${REPO}-${n}`, pull: number!, reviewerId: bo!, submittedAt: at(day!) })) } } });
-  const of = async (...asked: Parameters<typeof activity>) => (await activity(...asked)).gitHub?.map(({ number, title, what }) => `#${number} ${title}: ${what}`);
-  // Two reviews of one pull request are one, and a comment on their own isn't one.
-  expect(await of("Bo")).toEqual(["#3 Quiet hours: Pull request, open", "#2 Search: Pull request, merged", "#4 The map: Your review"]);
+  const pull = (number: number, title: string, authorId: string, closed: number | null, mergeSha: string | null = null, more = {}) => ({ number, pull: true, title, labels: [], assigneeIds: [], authorId, closedAt: closed === null ? null : at(closed), mergeSha, changedAt: at(6), ...more });
+  await db.gitHubRepo.create({ data: { id: REPO, installationId: REPO, fullName: `${REPO}/map`, private: true, issues: { create: [pull(1, "Before the week", bo!, 4, "a"), pull(2, "Search", bo!, 6, "b"), pull(3, "Quiet hours", bo!, null), pull(4, "The map", ana!, 7, "c"), pull(5, "A draft", bo!, null, null, { draft: true }), pull(6, "Given up", bo!, 6), pull(7, "Opened then", bo!, 12, "d", { openedAt: at(6) }), pull(8, "Colors", ana!, null)] }, comments: { create: [[1, 8, 6], [2, 8, 7], [3, 4, 6], [4, 9, 6], [5, 8, 4]].map(([n, number, day]) => ({ id: `${REPO}-${n}`, pull: number!, authorId: bo!, at: at(day!) })) }, reviews: { create: [[1, 4, 6], [2, 4, 7], [3, 2, 6], [4, 4, 4]].map(([n, number, day]) => ({ id: `${REPO}-${n}`, pull: number!, reviewerId: bo!, submittedAt: at(day!) })) } } });
+  const of = async (...asked: Parameters<typeof activity>) => {
+    const { gitHub } = await activity(...asked);
+    return Object.fromEntries(Object.entries(gitHub!).map(([group, pulls]) => [group, pulls.map(({ number, title, state }) => `#${number} ${title}: ${state}`)]));
+  };
+  const others = { reviewed: ["#4 The map: merged"], commented: ["#8 Colors: open", "#9 Pull request: null"] };
+  // Each pull request is there once: two reviews are one, and so are a review and a comment. A review on their own isn't one.
+  const mine = await of("Bo");
+  expect({ ...mine, commented: mine.commented!.sort() }).toEqual({ created: ["#7 Opened then: merged", "#6 Given up: closed", "#5 A draft: draft", "#3 Quiet hours: open", "#2 Search: merged"], ...others });
+  expect((await activity("Bo")).gitHub!.created[0]).toMatchObject({ isPrivate: true, link: `https://github.com/${REPO}/map/pull/7` });
   // Once the week is over, what's open now isn't from it.
-  expect(await of("Bo", 3, at(13))).toEqual(["#2 Search: Pull request, merged", "#4 The map: Your review"]);
-  expect(await of("Cy")).toEqual([]);
+  expect((await of("Bo", 3, at(13))).created).toEqual(["#7 Opened then: merged", "#6 Given up: closed", "#2 Search: merged"]);
+  expect(await of("Cy")).toEqual({ created: [], reviewed: [], commented: [] });
+});
+
+it("opens a team's plan for its own people, and for whoever may see who's doing what there", async () => {
+  await save("Ana", "Bo", "Search", { week: 4, now: at(12) });
+  const own = (who: string, week: number | null, now = at(12)) => loadOwnPlans(db, ids[who]!, week, now);
+  const [owls] = await own("Ana", 4);
+  expect(owls).toMatchObject({ name: "Owls", week: 4, work: { week: 4 }, standup: { week: 4 } });
+  // The plan itself never names anyone.
+  expect(JSON.stringify([owls!.plan, owls!.work])).not.toMatch(/Ana|"Bo"|assignee|author|reviewer/);
+  expect(owls!.standup!.people.find(({ name }) => name === "Bo")!.note).toMatchObject({ did: "Search" });
+  // A class that's still ahead has no boxes yet, and never those of another week.
+  expect((await own("Ana", null, at(2)))[0]!.standup).toBeNull();
+
+  const places = [{ semesterId: SEMESTER, track: "WEB_DEV" as const }];
+  const read = await loadPlanToRead(db, places, owls!.id, 4, at(12));
+  expect(read).toMatchObject({ name: "Owls", stoodUp: true });
+  expect(read!.people.find(({ name }) => name === "Bo")!.standup.note).toMatchObject({ did: "Search" });
+  for (const other of [[], [{ semesterId: `${SEMESTER}-other`, track: "WEB_DEV" as const }]]) expect(await loadPlanToRead(db, other, owls!.id, 4, at(12))).toBeNull();
+  // A team without a project plans nothing here.
+  await db.team.update({ where: { id: owls!.id }, data: { noProject: true, project: "", projectUrl: null, repoUrl: null } });
+  expect(await own("Bo", null)).toEqual([]);
+  expect(await loadPlanToRead(db, places, owls!.id, 4, at(12))).toBeNull();
 });

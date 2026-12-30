@@ -76,10 +76,16 @@ export function TeamView({ frame, teams }: { frame: DashboardFrameProps; teams: 
               , for every sprint of the semester.
             </p>
             <p>
-              <Link href="/me/team/standup" className="font-medium text-link underline underline-offset-4">
-                Standup notes{of}
+              <Link href="/me/team/plan" className="font-medium text-link underline underline-offset-4">
+                The plan{of}
               </Link>
-              , for every class.
+              : what&apos;s done, late and next, by milestone.
+            </p>
+            <p>
+              <Link href="/me/team/plan?by=weeks" className="font-medium text-link underline underline-offset-4">
+                Week by week{of}
+              </Link>
+              , with the standup notes of every class.
             </p></>}
             <AdvancementCard id={`badges-${team.id}`} title={`Team badges${of}`} who="Everyone who can open All teams">
               {team.badges.length === 0 ? <p className="text-muted-foreground">{team.noProject ? "None yet. The first one comes when everyone is done with a week's homework." : "None yet. The first one comes when the team finishes a week's milestone, or everyone is done with a week's homework."}</p> : <AllBadges set={TEAM_BADGES[team.track]!} team={team.name} badges={team.badges} streak={team.streak} />}

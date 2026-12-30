@@ -91,7 +91,21 @@ export const PAGES = {
   "/me/team/roles": { variants: [{ name: "who has which role", path: "/me/team/roles", matrix: ALL_COMBOS, expect: FELLOW_ONLY_PART }] },
   // Also for staff, and for TAs and instructors (lib/team-badges/service-db.test.ts).
   "/me/team/roles/[role]": { variants: ["tpm", "devops", "security", "platform"].map((role) => ({ name: `the ${role} badge`, path: `/me/team/roles/${role}`, matrix: role === "devops" ? ALL_COMBOS : ["desktop-light", "mobile-dark"], expect: FELLOW_ONLY_PART })) },
-  "/me/team/standup": { variants: [{ name: "the standup notes", path: "/me/team/standup", matrix: ALL_COMBOS, expect: FELLOW_ONLY_PART }] },
+  "/me/team/plan": {
+    variants: [
+      { name: "the team's plan", path: "/me/team/plan", matrix: ALL_COMBOS, expect: FELLOW_ONLY_PART },
+      { name: "a week of the team", path: "/me/team/plan?by=weeks", matrix: ALL_COMBOS, expect: FELLOW_ONLY_PART },
+    ],
+  },
+  // The notes moved to the plan. The address only sends everyone on, and the plan decides who may open it.
+  "/me/team/standup": { variants: [{ name: "the standup notes", path: "/me/team/standup", expect: { ...everyone(redirect("/me/team/plan")), "signed-out": redirect("/sign-in") } }] },
+  "/me/teams/work/[team]": {
+    variants: [
+      { name: "the plan of a team I look after", path: "/me/teams/work/seed-night-owls", matrix: ["desktop-light", "mobile-dark"], expect: { ...FELLOW_ONLY_PART, fellow: status(404), staff: page() } },
+      { name: "a week of a team I look after", path: "/me/teams/work/seed-night-owls?by=weeks", matrix: ["desktop-dark", "mobile-light"], expect: { ...FELLOW_ONLY_PART, fellow: status(404), staff: page() } },
+      { name: "the plan of no team", path: "/me/teams/work/gate-nothing", expect: { ...FELLOW_ONLY_PART, fellow: status(404), staff: status(404) } },
+    ],
+  },
   "/me/teams/work": { variants: [{ name: "who's doing what", path: "/me/teams/work", matrix: ALL_COMBOS, expect: { ...FELLOW_ONLY_PART, fellow: redirect("/me/teams"), staff: page() } }] },
   "/me/teams": { variants: [{ name: "every team's badges", path: "/me/teams", matrix: ALL_COMBOS, expect: { ...FELLOW_ONLY_PART, staff: page() } }] },
   "/me/teams/recap": { variants: [{ name: "the recap of a sprint", path: "/me/teams/recap", matrix: ["desktop-light", "mobile-dark"], expect: { ...FELLOW_ONLY_PART, staff: page() } }] },

@@ -725,11 +725,14 @@ model GitHubRepo {
   installationId String
   /// owner/name, lowercase.
   fullName       String   @unique
+  /// Null until an event says so.
+  private        Boolean?
   createdAt      DateTime @default(now())
 
   milestones GitHubMilestone[]
   issues     GitHubIssue[]
   reviews    GitHubReview[]
+  comments   GitHubComment[]
   builds     GitHubBuild[]
   alerts     GitHubAlert[]
 
@@ -765,8 +768,12 @@ model GitHubIssue {
   /// The number of its milestone.
   milestone   Int?
   assigneeIds String[]
+  /// Null for one from before we looked.
+  openedAt    DateTime?
   /// Null while it's open.
   closedAt    DateTime?
+  /// A pull request that isn't ready for a review yet.
+  draft       Boolean   @default(false)
   /// Closed as not planned or as a duplicate.
   notPlanned  Boolean   @default(false)
   /// The commit on main that a merged pull request became.
@@ -803,6 +810,22 @@ model GitHubReview {
   @@map("github_reviews")
 }
 
+/// That someone commented on another person's pull request, and nothing about what they said.
+/// @protected
+model GitHubComment {
+  /// GitHub's own number for it.
+  id       String   @id
+  repoId   String
+  pull     Int
+  authorId String
+  at       DateTime
+
+  repo GitHubRepo @relation(fields: [repoId], references: [id], onDelete: Cascade)
+
+  @@index([repoId, authorId])
+  @@map("github_comments")
+}
+
 /// One finished run of a workflow on the main branch. Running it again is another row.
 /// @protected
 model GitHubBuild {
@@ -811,6 +834,8 @@ model GitHubBuild {
   attempt  Int
   repoId   String
   workflow String
+  /// What the workflow is called, like "Tests".
+  name     String?
   sha      String
   passed   Boolean
   /// It's the one that scans the code for security problems.
