@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
+import { madeUpClassOn } from "@/lib/attendance/made-up-class";
 import { listClasses } from "@/lib/attendance/service";
+import { readRuntimeEnv } from "@/lib/env";
 import { reviewSections } from "@/lib/homework/access";
 import { firstOf, withHomeworkReader, type Search } from "@/lib/homework/page-access";
 
@@ -20,5 +22,5 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
     if (!section) notFound();
     return { sections: sections.map(({ slug, name }) => ({ slug, name })), section: { slug: section.slug, name: section.name }, classes: await listClasses(db, section, viewer) };
   });
-  return <ClassListView {...data} now={new Date()} />;
+  return <ClassListView {...data} now={new Date()} madeUp={madeUpClassOn(await readRuntimeEnv())} />;
 }
