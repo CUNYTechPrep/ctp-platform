@@ -1,6 +1,6 @@
 # Brainstorm stays in the browser
 
-- **Status:** Proposed
+- **Status:** Superseded by [Brainstorm is a board that the team shares](2026-12-30-brainstorm-is-a-team-board.md)
 - **Date:** 2026-12-29
 
 ## Context
