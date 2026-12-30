@@ -1,4 +1,4 @@
-import { Braces, CircleHelp, Flag, GitBranch, Lightbulb, ListChecks, Lock, Megaphone, PenLine } from "lucide-react";
+import { Braces, CircleHelp, Compass, Flag, GitBranch, Lightbulb, ListChecks, Lock, Megaphone, PenLine } from "lucide-react";
 
 import { AppLink } from "@/components/ctp/app-link";
 import { RouteList, RouteStop } from "@/components/ctp/route-list";
@@ -19,6 +19,7 @@ export const KIND: Record<HomeworkKindName, { label: string; icon: typeof Braces
   REPO: { label: "Interview Prep Task", icon: GitBranch },
   QUESTIONS: { label: "Questions", icon: CircleHelp },
   PITCH: { label: "Project", icon: Lightbulb },
+  TOUR: { label: "Tour", icon: Compass },
 };
 
 /** "Due Friday, February 5 at 3:00 PM. 1 of 3 turned in or excused." What's optional isn't counted. */
