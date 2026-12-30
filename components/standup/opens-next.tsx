@@ -20,7 +20,7 @@ export function OpensNext({ opens: { week, at, wait }, shown, stay }: { opens: N
     const timer = setTimeout(() => {
       if (!document.querySelector("[data-unsaved]")) return router.refresh();
       setOpen(true);
-      // Saving one note loads the page again. It stays on this week then, and the other boxes keep their words.
+      // Saving loads the page again. It stays on this week then, and boxes that didn't save keep their words.
       window.history.replaceState(window.history.state, "", stay);
     }, wait + 1000);
     return () => clearTimeout(timer);

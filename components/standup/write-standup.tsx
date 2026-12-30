@@ -1,93 +1,29 @@
 "use client";
 
-import { useRouter } from "next/navigation";
-import { useEffect, useId, useRef, useState, useTransition } from "react";
+import { useId } from "react";
 
+import { StandupToRead } from "@/components/standup/standup-to-read";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
-import { toast } from "@/components/ui/sonner";
 import { Textarea } from "@/components/ui/textarea";
-import { BOXES, isEmptyStandup, MAX_STANDUP, NO_STANDUP, wroteInWords, type StandupChange, type StandupNote, type StandupText } from "@/lib/standup/notes";
+import { BOXES, isEmptyStandup, MAX_STANDUP, NO_STANDUP, wroteInWords, type StandupNote, type StandupText } from "@/lib/standup/notes";
 
-const wordsOf = (note: StandupText | null): StandupText => (note ? { did: note.did, next: note.next, inTheWay: note.inTheWay } : NO_STANDUP);
-const sameWords = (one: StandupText, other: StandupText) => BOXES.every(({ id }) => one[id].trim() === other[id].trim());
+/** What someone typed about one person, and when the note was written that it started from. */
+export type StandupDraft = { text: StandupText; seen: string | null; problem?: string; /** It's saved, and the page doesn't have it yet. */ saved?: true };
 
-/**
- * The three boxes about one person. Emptying all of them takes the note away. When a newer version comes in from someone else, the words
- * they typed here stay, and they pick one.
- */
-export function WriteStandup({ teamId, week, member, about, saved, standIn, onType }: { teamId: string; week: number; member: string; /** For whoever can't see whose boxes these are: a name, or "you". */ about: string; saved: StandupNote | null; standIn: boolean; /** So whoever shows the boxes can keep them there. */ onType?: () => void }) {
-  const router = useRouter();
+export const textOf = (note: StandupNote | null): StandupText => (note ? { did: note.did, next: note.next, inTheWay: note.inTheWay } : NO_STANDUP);
+export const sameText = (a: StandupText, b: StandupText) => BOXES.every(({ id }) => a[id].trim() === b[id].trim());
+
+type WriteStandupProps = { /** For whoever can't see whose boxes these are: a name, or "you". */ about: string; saved: StandupNote | null; draft: StandupDraft | null; disabled: boolean; onChange: (draft: StandupDraft | null) => void };
+
+/** The three boxes about one person. Emptying all of them takes the note away. The page saves everyone's together. */
+export function WriteStandup({ about, saved, draft, disabled, onChange }: WriteStandupProps) {
   const id = useId();
-  const [text, setText] = useState<StandupText>(() => wordsOf(saved));
-  // The version that the boxes started from. A save names it, so it never goes over one they haven't seen.
-  const [base, setBase] = useState(saved);
-  const [last, setLast] = useState(saved);
-  // Goes up when the boxes move on to another version.
-  const [turn, setTurn] = useState(0);
-  // Undo is in a toast, and an answer can take a while, so either can come after the boxes moved on.
-  const turnNow = useRef(turn);
-  useEffect(() => {
-    turnNow.current = turn;
-  }, [turn]);
-  const [saving, setSaving] = useState(false);
-  // Until the page has what was saved, another save would name the version before it.
-  const [loading, startLoading] = useTransition();
-  // What was just saved, until the page has it. An answer that comes after the boxes moved on doesn't count.
-  const [kept, setKept] = useState<{ words: StandupText; turn: number } | null>(null);
-  const there = kept?.turn === turn ? kept.words : wordsOf(base);
-  const same = sameWords(text, there);
-  function moveOn() {
-    setBase(saved);
-    setTurn(turn + 1);
-  }
-  if (last?.at !== saved?.at) {
-    setLast(saved);
-    // It's what they just saved here, also when the page has it before the answer comes, or they typed nothing since the last one.
-    if (same || sameWords(wordsOf(saved), there) || sameWords(wordsOf(saved), text)) {
-      moveOn();
-      if (same) setText(wordsOf(saved));
-    }
-  }
-  const newer = last?.at === saved?.at && saved?.at !== base?.at;
-  const goes = !same && isEmptyStandup(text);
-
-  /** Taking a note away has an Undo, that puts the same words back. */
-  async function save(words: StandupText, seen: string | null, undo = false) {
-    setSaving(true);
-    const started = turnNow.current;
-    const change: StandupChange = { teamId, week, member, did: words.did, next: words.next, inTheWay: words.inTheWay, seen, standIn };
-    try {
-      const response = await fetch("/api/me/standup", { method: "PUT", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify(change) });
-      if (response.ok) {
-        setKept({ words, turn: started });
-        // Not before, because they can have typed something new since, and an Undo that isn't saved leaves that alone. So does one
-        // whose answer comes when the boxes already have a newer version.
-        if (undo && turnNow.current === started) setText(words);
-        if (isEmptyStandup(words) && base) toast.success("The note is gone", { action: { label: "Undo", onClick: () => void save(wordsOf(base), null, true) } });
-        else toast.success("Saved");
-      } else {
-        const body = (await response.json().catch(() => null)) as { message?: string } | null;
-        toast.error("Nothing was saved", { description: body?.message ?? "Try again in a moment." });
-      }
-      startLoading(() => router.refresh());
-    } catch {
-      toast.error("We couldn't tell if that was saved", { description: "Check your connection, then reload the page." });
-    } finally {
-      setSaving(false);
-    }
-  }
-
+  const text = draft?.text ?? textOf(saved);
+  const goes = saved !== null && draft !== null && !draft.saved && isEmptyStandup(text);
+  const newer = draft !== null && draft.seen !== (saved?.at ?? null);
   return (
-    <form
-      aria-label={`Standup note about ${about}`}
-      data-unsaved={same ? undefined : ""}
-      className="grid gap-3"
-      onSubmit={(event) => {
-        event.preventDefault();
-        void save(text, base?.at ?? null);
-      }}
-    >
+    <div role="group" aria-label={`Standup note about ${about}`} className="grid gap-3">
       <div className="grid gap-3 md:grid-cols-3">
         {BOXES.map((box) => (
           <div key={box.id} className="grid content-start gap-1.5">
@@ -95,67 +31,36 @@ export function WriteStandup({ teamId, week, member, about, saved, standIn, onTy
               {box.name}
               <span className="sr-only"> about {about}</span>
             </Label>
-            <Textarea
-              id={`${id}-${box.id}`}
-              rows={2}
-              maxLength={MAX_STANDUP}
-              value={text[box.id]}
-              readOnly={saving}
-              onChange={(event) => {
-                setText({ ...text, [box.id]: event.target.value });
-                onType?.();
-              }}
-            />
+            <Textarea id={`${id}-${box.id}`} rows={2} maxLength={MAX_STANDUP} value={text[box.id]} readOnly={disabled} onChange={(event) => onChange({ seen: saved?.at ?? null, ...draft, problem: undefined, saved: undefined, text: { ...text, [box.id]: event.target.value } })} />
           </div>
         ))}
       </div>
-      {newer && (
-        <div role="status" className="grid gap-2 rounded-lg border border-border bg-muted p-3 text-sm">
-          <p>
-            {about === "you" ? "You changed this in another tab or on another device" : saved ? `${saved.by ?? "Someone on the team"} changed this too` : "Someone on the team took this note away"}. What you typed is still here, and it isn&apos;t saved.
+      {draft?.problem && !newer && (
+        <p role="alert" className="text-sm font-medium text-destructive">
+          {draft.problem}
+        </p>
+      )}
+      {newer ? (
+        <div className="grid gap-2 rounded-md border border-border bg-muted p-3">
+          <p role="alert" className="text-sm font-medium">
+            {about === "you" ? `You changed this in another tab or on another device.${saved ? " It says now:" : ""}` : saved ? `${saved.by ?? "Someone"} changed this note while you were typing. It says now:` : "Someone took this note away while you were typing."}
           </p>
-          {saved && (
-            <dl className="grid gap-1">
-              {BOXES.filter((box) => saved[box.id]).map((box) => (
-                <div key={box.id} className="grid gap-x-3 sm:grid-cols-[6rem_1fr]">
-                  <dt className="font-medium">{box.name}</dt>
-                  <dd className="min-w-0 wrap-anywhere whitespace-pre-wrap">{saved[box.id]}</dd>
-                </div>
-              ))}
-            </dl>
-          )}
+          {saved && <StandupToRead standup={{ note: saved, own: null }} name={about === "you" ? null : about} />}
           <div className="flex flex-wrap gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={saving}
-              onClick={moveOn}
-            >
-              Keep what I typed
+            <Button type="button" size="sm" variant="outline" disabled={disabled} onClick={() => onChange({ text, seen: saved?.at ?? null })}>
+              Keep what I typed<span className="sr-only"> about {about}</span>
             </Button>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={saving}
-              onClick={() => {
-                moveOn();
-                setText(wordsOf(saved));
-              }}
-            >
-              Take the newest
+            <Button type="button" size="sm" variant="ghost" disabled={disabled} onClick={() => onChange(null)}>
+              {saved ? "Use the new one" : "Drop what I typed"}
+              <span className="sr-only"> about {about}</span>
             </Button>
           </div>
         </div>
+      ) : goes ? (
+        <p className="text-sm">Saving empty boxes takes the note away. You can undo that right after.</p>
+      ) : (
+        saved?.by && <p className="text-sm text-muted-foreground">{wroteInWords(saved.by, saved.at)}</p>
       )}
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <Button type="submit" size="sm" disabled={same || saving || loading || newer}>
-          Save
-          <span className="sr-only"> the note about {about}</span>
-        </Button>
-        {goes ? <p className="text-sm">Saving empty boxes takes the note away. You can undo that right after.</p> : saved?.by && <p className="text-sm text-muted-foreground">{wroteInWords(saved.by, saved.at)}</p>}
-      </div>
-    </form>
+    </div>
   );
 }

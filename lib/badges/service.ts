@@ -225,7 +225,7 @@ export async function loadBadgeHolder(db: Db, userId: string, asking: Asking): P
   // The note goes with the demo, a week before the sprint is over for a level.
   const last = place ? demosDone(place.track, classes, now).at(-1) : undefined;
   const sprints = place && TEAM_BADGES[place.track]?.sprints;
-  const write = place && sprints && toward && last ? { semesterId: place.semesterId, sprint: sprintOf(sprints, last.weeks[0]!), weeks: last.weeks, draft: draftNote({ toward, levelAt, last, entries }) } : null;
+  const write = place && sprints && toward && last ? { semesterId: place.semesterId, sprint: sprintOf(sprints, last.weeks[0]!), weeks: last.weeks, draft: draftNote({ toward, levelAt, last, entries }), level: levelLabel(toward.level), levelAt: levelAt?.toISOString() ?? null } : null;
   const teaches = manager.teaches.some((taught) => taught.semesterId === place?.semesterId && taught.track === place?.track);
   const checks = teaches ? checkIns({ toward, over, entries: entries.map(({ week, claims }) => ({ week, noOne: claims.kudos.noOne })) }) : [];
   return { ...person, toward, checkIns: checks, roleResults: roleResults.filter((one) => managesTeams(manager, one)), notes, write, unread: unreadParts(entries), standups, weeks, classes: toWeekClasses(classes, now), gave: place ? kudosBySprint(place.track, weeks, here.flatMap((semester) => semester.entries), now) : [], semesters, previous: neighbour(at - 1), next: neighbour(at + 1) };

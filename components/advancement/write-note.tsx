@@ -15,7 +15,7 @@ type OnPage = { text: string | null; at: string | null };
 
 /** The note after the last sprint. It starts from what was accepted, and the fellow sees nothing until someone sends it. */
 export function WriteNote({ userId, name, write, sent }: { userId: string; name: string; write: NoteToWrite; sent: PromotionNote | null }) {
-  const { semesterId, sprint, weeks, draft } = write;
+  const { semesterId, sprint, weeks, draft, level, levelAt } = write;
   const router = useRouter();
   const id = useId();
   // Null until someone types, so the first version goes along with what's accepted above.
@@ -24,6 +24,8 @@ export function WriteNote({ userId, name, write, sent }: { userId: string; name:
   const [base, setBase] = useState<string | null>(null);
   // What this page just sent or took back, until the page has it too. `over` and `page` are what the page had when it was sent.
   const [mine, setMine] = useState<(OnPage & { over: string | null; page: NoteToWrite }) | null>(null);
+  // The level then. The box can still name it after it changed.
+  const [levelThen, setLevelThen] = useState(level);
   const [busy, setBusy] = useState(false);
   const at = sent?.sentAt ?? null;
   // Undo is in a toast, so it can be pressed after the page has changed.
@@ -39,7 +41,10 @@ export function WriteNote({ userId, name, write, sent }: { userId: string; name:
   const clash = typed !== null && base !== current.at;
 
   function type(next: string) {
-    if (typed === null) setBase(current.at);
+    if (typed === null) {
+      setBase(current.at);
+      setLevelThen(level);
+    }
     setTyped(next);
   }
 
@@ -56,6 +61,8 @@ export function WriteNote({ userId, name, write, sent }: { userId: string; name:
       },
     });
   }
+
+  const moved = (typed !== null && levelThen !== level) || (current.at !== null && levelAt !== null && levelAt > current.at);
 
   /** The words stay in the box, and Undo puts the same note back. */
   async function takeBack() {
@@ -123,6 +130,9 @@ export function WriteNote({ userId, name, write, sent }: { userId: string; name:
         After Sprint {sprint}, {weeksInWords(weeks)}
       </Label>
       <Textarea id={id} rows={9} maxLength={MAX_PROMOTION_NOTE} value={text} disabled={busy} aria-describedby={`${id}-about`} onChange={(event) => type(event.target.value)} />
+      <p role="status" className="font-medium">
+        {moved && `${name} is at ${level} now. That changed after this note was ${typed !== null && current.text === null ? "started" : "written"}, so check what it says.`}
+      </p>
       <p id={`${id}-about`} className="text-sm text-muted-foreground">
         {current.text !== null ? `${name} has ${typed === null ? "this" : "a note"} on their page.` : `${name} sees nothing until you send it. It starts from the check marks and notes, so read it and change it.`} No email goes out.
       </p>

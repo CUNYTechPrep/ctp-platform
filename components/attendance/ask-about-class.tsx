@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -26,7 +26,14 @@ export function AskAboutClass({ classId, userId, startsAt, camera, ask }: { clas
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  const [said, setSaid] = useState("");
+  const answer = useRef<HTMLParagraphElement>(null);
+  const waits = ask?.status === "ASKED";
   const day = classDay(startsAt);
+  // The button that was pressed is gone by then.
+  useEffect(() => {
+    if (said) answer.current?.focus();
+  }, [said, waits]);
 
   async function go(what: string | null) {
     setBusy(true);
@@ -36,6 +43,7 @@ export function AskAboutClass({ classId, userId, startsAt, camera, ask }: { clas
     if (wrong) return;
     setOpen(false);
     setReason("");
+    setSaid(what === null ? "Your request is taken back." : "Your request is sent.");
     router.refresh();
   }
   const wentWrong = problem && (
@@ -44,10 +52,17 @@ export function AskAboutClass({ classId, userId, startsAt, camera, ask }: { clas
     </p>
   );
 
-  if (ask?.status === "ASKED")
+  const done = said && (
+    <p ref={answer} tabIndex={-1} role="status" className="font-medium outline-none">
+      {said}
+    </p>
+  );
+
+  if (waits)
     return (
       <div className="flex flex-wrap items-center gap-2 text-sm">
-        <span>You asked to be excused. The TA of that class or an instructor answers.</span>
+        {done}
+        <span>{!said && "You asked to be excused. "} The TA of that class or an instructor answers.</span>
         <Button variant="outline" size="sm" disabled={busy} onClick={() => void go(null)}>
           Take back my request<span className="sr-only"> for {day}</span>
         </Button>
@@ -56,7 +71,8 @@ export function AskAboutClass({ classId, userId, startsAt, camera, ask }: { clas
     );
   return (
     <div className="flex flex-wrap items-center gap-2 text-sm">
-      {ask?.status === "DECLINED" && <span>Your request wasn&apos;t approved.</span>}
+      {done}
+      {ask?.status === "DECLINED" && !said && <span>Your request wasn&apos;t approved.</span>}
       <Dialog
         open={open}
         onOpenChange={(next) => {

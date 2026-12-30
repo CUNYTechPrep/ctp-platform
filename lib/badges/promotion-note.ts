@@ -13,7 +13,7 @@ export const MAX_PROMOTION_NOTE = 2000;
 
 export type PromotionNote = { semesterId: string; sprint: number; weeks: number[]; text: string; sentAt: string };
 /** The sprint a note can be written for now, and the first version of it. */
-export type NoteToWrite = { semesterId: string; sprint: number; weeks: number[]; draft: string };
+export type NoteToWrite = { semesterId: string; sprint: number; weeks: number[]; draft: string; /** Their level now, and since when. */ level: string; levelAt: string | null };
 
 export const promotionNoteSchema = z.object({
   userId: z.string().min(1).max(64),

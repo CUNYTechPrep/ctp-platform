@@ -54,7 +54,7 @@ const maya: FellowToRead = {
   notes: [],
   standups: [{ semesterId: "spring", sprint: 1, weeks: [3, 4], notes: [{ week: 3, team: "Night Owls", open: true, note: { did: "Drew the tables.", next: "Search.", inTheWay: "", at: "2027-03-05T20:10:00.000Z", by: "Ana Lima" }, own: null }] }],
   unread: [],
-  write: { semesterId: "spring", sprint: 1, weeks: [3, 4], draft: "You're at FE1 after Weeks 3 and 4.\n\nStill needed for FE2: Agents, Ownership, and Collaboration." },
+  write: { semesterId: "spring", sprint: 1, weeks: [3, 4], draft: "You're at FE1 after Weeks 3 and 4.\n\nStill needed for FE2: Agents, Ownership, and Collaboration.", level: "FE1", levelAt: null },
   toward: { level: 1, next: 2, parts: [{ id: "agents", week: null }, { id: "execution", week: 1 }, { id: "ownership", week: null }, { id: "collaboration", week: null }], without: [], waits: false, noLevel: [] },
   classes: [{ week: 1, outcome: "here", over: true }, { week: 2, outcome: "excused", over: true }, { week: 3, outcome: "unexcused", over: true }, { week: 4, outcome: null, over: true }],
   gave: [{ sprint: 1, weeks: [3, 4], is: "given" }],
@@ -367,6 +367,15 @@ export const TwoWriteTheNote: Story = {
     await userEvent.click(canvas.getByRole("button", { name: "Send the change" }));
     await waitFor(() => expect(post.spy).toHaveBeenCalledOnce());
     await expect(sent()).toMatchObject({ text: "Break the next one into issues. And link the test.", seen: "2027-02-21T15:00:00.000Z" });
+  },
+};
+
+/** Sent as FE1, and the level changed after. The note doesn't change by itself. */
+export const TheLevelChangedSince: Story = {
+  args: { fellow: { ...maya, write: { ...maya.write!, level: "FE2", levelAt: "2027-02-27T15:00:00.000Z" }, notes: [{ semesterId: "spring", sprint: 1, weeks: [3, 4], text: "You're at FE1.", sentAt: "2027-02-26T15:00:00.000Z" }] } },
+  play: async ({ canvasElement }) => {
+    const said = within(canvasElement).getByText(/is at FE2 now\. That changed after this note was written, so check what it says\.$/);
+    await expect(said).toBeVisible();
   },
 };
 

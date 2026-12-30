@@ -1,14 +1,12 @@
 "use client";
 
-import { ArrowLeft } from "lucide-react";
-import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
-import { pickOne } from "@/lib/attendance/marks";
+import { firstNames, pickOne, yetToTakePart } from "@/lib/attendance/marks";
 import { cn } from "@/lib/utils";
 
-import { sendChange } from "../../send-change";
+import { readClass, sendChange } from "../../send-change";
 
 type Name = { userId: string; name: string };
 const SPIN_MS = 3500;
@@ -44,8 +42,19 @@ function Wheel({ people, turned, moving }: { people: Name[]; turned: number; mov
 }
 
 /** Picks who to call on, out of whoever's here and hasn't taken part. Each is as likely as the others. */
-export function WheelView({ classId, week, people: all, pick = pickOne }: { classId: string; week: number; people: Name[]; /** Stories pass their own. */ pick?: (count: number) => number }) {
-  const [people, setPeople] = useState(all);
+export function WheelView({ classId, week, people: first, pick = pickOne }: { classId: string; week: number; people: Name[]; /** Stories pass their own. */ pick?: (count: number) => number }) {
+  const [all, setAll] = useState(first);
+  /** Reads who's left. Offline or signed out, the wheel stays as it is. */
+  const load = useCallback(async () => {
+    const now = await readClass(classId);
+    if (now) setAll(firstNames(yetToTakePart(now.people)).sort((a, b) => a.name.localeCompare(b.name)));
+  }, [classId]);
+  /** Who's out of it since this tab opened. */
+  const [out, setOut] = useState<string[]>([]);
+  /** Who was on it when it started to turn. It doesn't change under the pointer. */
+  const [held, setHeld] = useState<Name[] | null>(null);
+  const left = all.filter(({ userId }) => !out.includes(userId));
+  const people = held ?? left;
   const [turned, setTurned] = useState(0);
   const [spinning, setSpinning] = useState(false);
   const [picked, setPicked] = useState<Name | null>(null);
@@ -53,8 +62,17 @@ export function WheelView({ classId, week, people: all, pick = pickOne }: { clas
   const [problem, setProblem] = useState<string | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
+  // The class is marked in another tab, so whoever took part or left there comes off here too.
+  useEffect(() => {
+    const back = () => document.visibilityState === "visible" && void load();
+    document.addEventListener("visibilitychange", back);
+    return () => document.removeEventListener("visibilitychange", back);
+  }, [load]);
 
   function spin() {
+    const people = left;
+    // Everyone took part in the other tab since the last time.
+    if (people.length === 0) return without(null);
     const index = pick(people.length);
     const size = 360 / people.length;
     const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -62,6 +80,9 @@ export function WheelView({ classId, week, people: all, pick = pickOne }: { clas
     const rest = (((360 - (index + 0.5) * size - turned) % 360) + 360) % 360;
     setProblem(null);
     setPicked(null);
+    setHeld(people);
+    // For the next time.
+    void load();
     setTurned(turned + rest + (still ? 0 : 5 * 360));
     if (still) return setPicked(people[index]!);
     setSpinning(true);
@@ -70,8 +91,9 @@ export function WheelView({ classId, week, people: all, pick = pickOne }: { clas
       setPicked(people[index]!);
     }, SPIN_MS);
   }
-  const without = ({ userId }: Name) => {
-    setPeople(people.filter((one) => one.userId !== userId));
+  const without = (person: Name | null) => {
+    if (person) setOut([...out, person.userId]);
+    setHeld(null);
     setPicked(null);
   };
   async function tookPart(person: Name) {
@@ -84,9 +106,8 @@ export function WheelView({ classId, week, people: all, pick = pickOne }: { clas
 
   return (
     <div className="grid justify-items-center gap-6 text-center">
-      <Link href={`/teaching/attendance/${classId}`} className="flex items-center gap-1 justify-self-start text-sm font-medium text-link hover:underline hover:underline-offset-4">
-        <ArrowLeft className="size-4" aria-hidden="true" /> Week {week}
-      </Link>
+      {/* No link back: that page has reasons on it, and this one is on a shared screen. */}
+      <p className="justify-self-start text-sm text-muted-foreground">Week {week}. Close this tab to go back to the class.</p>
       <h1 className="font-heading text-3xl font-semibold sm:text-4xl">Who&apos;s next?</h1>
       <p role="status" className="min-h-14 font-heading text-5xl font-semibold">
         {picked?.name}
