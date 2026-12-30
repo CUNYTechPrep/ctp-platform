@@ -248,6 +248,15 @@ describe("the board", () => {
     await step("larry", add("Readings"), later, "larks");
     expect(await db.sprintBoard.count({ where: { teamId: ids.owls! } })).toBe(0);
   });
+  it("counts a look by itself only for the team, and a question for the person too", async () => {
+    const quiet = new Date(now.getTime() + 30_000);
+    const tries = async () => (await db.aiTries.findUnique({ where: { userId: ids.ana! } }))?.tries ?? 0;
+    await step("ana", add("Search"));
+    await askAs("ana", router({ suggestions: [] }), "owls", quiet, "");
+    expect([await tries(), (await page("ana"))!.left]).toEqual([0, ASKS_A_DAY - 1]);
+    await askAs("ana", router(), "owls", quiet);
+    expect([await tries(), (await page("ana"))!.left]).toEqual([1, ASKS_A_DAY - 2]);
+  });
   it("is looked at by the AI once for each change, after a pause, and never with the team's last answers", async () => {
     const quiet = new Date(now.getTime() + 30_000);
     const looks = (when: Date, ask = router({ suggestions: [] })) => askAs("ana", ask, "owls", when, "");

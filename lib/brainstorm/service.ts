@@ -220,7 +220,8 @@ export async function askAboutBoard(db: Db, router: AskRouter | null, userId: st
       if (!row || row.reviewed >= row.version || now.getTime() - row.updatedAt.getTime() < PAUSE - 2_000 || ASKS_A_DAY - used <= KEPT_FOR_ASKING) return "read" as const;
       await tx.sprintBoard.update({ where: { teamId_sprint: { teamId, sprint } }, data: { reviewed: row.version, updatedAt: row.updatedAt } });
     }
-    if (used >= ASKS_A_DAY || !(await takeTry(tx, userId, now))) return null;
+    // A look by itself counts only for the team, so moving cards doesn't use up someone's own help with homework.
+    if (used >= ASKS_A_DAY || (idea && !(await takeTry(tx, userId, now)))) return null;
     return { id: (await tx.brainstormAsk.create({ data: { teamId, createdAt: now }, select: { id: true } })).id };
   });
   if (askId === "read") return { is: "same" };

@@ -5,9 +5,9 @@ import { z } from "zod";
 import { MAX_IDEA, stepSchema, type BoardView, type CardLink } from "./board";
 
 /** Answers of the AI for a whole team, from midnight to midnight in New York. */
-export const ASKS_A_DAY = 30;
+export const ASKS_A_DAY = 100;
 /** The AI only looks at the board by itself while there are more left than this, so the team always has some to ask with. */
-export const KEPT_FOR_ASKING = 10;
+export const KEPT_FOR_ASKING = 30;
 /** How long nobody changes the board before the AI looks at it. */
 export const PAUSE = 20_000;
 

@@ -50,7 +50,7 @@ While one is off, there's no button, and the page and the route answer 404.
 - **Issues by others stay out of the question.** The model gets only issues that someone on a team of that repo opened. The team sees them all
 - **No names go along,** and nothing about who a card is for. It gets how many people there are and how many points are planned, so it can suggest the Backlog. The model is asked not to write about people
 - **40 new cards and 12 suggestions** at once (`MAX_DRAFTS`, `MAX_SUGGESTIONS`). What the team skipped doesn't come back
-- **30 answers a day for a team** (`ASKS_A_DAY`), and each person's 150 tries with all AI help together. Looking by itself stops at the last 10 (`KEPT_FOR_ASKING`)
+- **100 answers a day for a team** (`ASKS_A_DAY`). What someone asks also counts toward their own 150 tries with all AI help. A look that the AI starts by itself counts only for the team, and stops at the last 30 (`KEPT_FOR_ASKING`)
 - **The other teams of the [same app](teams.md#connected-teams)** add their issue titles, when their repo is public or the same one. It stops when the sharing does. Teams that only help each other add nothing
 
 ## Publish
