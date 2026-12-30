@@ -52,7 +52,8 @@ export function navigationReasons(expect, obs) {
     case "redirect": {
       if (!redirectedTo) return [`expected a redirect to ${expect.to}, got HTTP ${seen}`];
       if (pathOf(redirectedTo) !== expect.to) return [`expected a redirect to ${expect.to}, got ${redirectedTo}`];
-      if (obs.finalStatus === null || obs.finalStatus >= 400) return [`redirect target ${expect.to} answered HTTP ${obs.finalStatus}`];
+      if (expect.code && obs.finalStatus !== expect.code) return [`expected HTTP ${expect.code} from redirect target ${expect.to}, got ${obs.finalStatus}`];
+      if (!expect.code && (obs.finalStatus === null || obs.finalStatus >= 400)) return [`redirect target ${expect.to} answered HTTP ${obs.finalStatus}`];
       return [];
     }
     default:
@@ -97,7 +98,7 @@ export function judgePage({ expect, scheme, obs }) {
 
   if (obs.dom) {
     if (obs.dom.errorBoundary) reasons.push("error boundary rendered ([data-error-boundary])");
-    const expectsNotFound = expect.kind === "status" && expect.code === 404;
+    const expectsNotFound = expect.code === 404;
     if (obs.dom.notFound && !expectsNotFound) {
       reasons.push("not-found page rendered ([data-not-found]) where a real page was expected");
     }
