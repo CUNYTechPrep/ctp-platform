@@ -136,8 +136,10 @@ function couldHave(team: TeamHere, { weeks, repos, classes }: Pick<Awaited<Retur
   });
   const plans = team.members.length > 0 ? [...(repos.get(team.id)?.plans ?? [])] : [];
   const planned = plans.filter(([week, { features, unseen }]) => features.length > 0 && !unseen && started.includes(week)).map(([week]) => week);
+  /** A team that's done early has its badge before the homework is due. Then the class total would have only that team. */
+  const early = ({ badge, week }: EarnedBadge) => badge === HOMEWORK && whoCounts(team, weeks, week, now).some(({ due }) => due === null || due > now);
   const could = [...homework.map((week) => ({ badge: HOMEWORK, week })), ...planned.map((week) => ({ badge: MILESTONE, week }))];
-  return [...could, ...team.badges.filter(({ badge, week }) => started.includes(week) && !could.some((one) => one.badge === badge && one.week === week))];
+  return [...could, ...team.badges.filter((had) => started.includes(had.week) && !early(had) && !could.some((one) => one.badge === had.badge && one.week === had.week))];
 }
 
 export type BoardTeam = { id: string; name: string; /** So it earns badges for homework only. */ noProject: boolean; project: string; yours: boolean; /** Of the sprint on the page, or all of them before the first sprint. */ badges: EarnedBadge[]; /** At the end of that sprint. */ streak: number };

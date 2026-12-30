@@ -119,11 +119,26 @@ it("brings back what to follow up until someone ticks it off", async () => {
   expect((await team("Teacher", 3)).followUps).toEqual([]);
   const [one] = (await team("Teacher")).followUps;
   expect(one).toMatchObject({ followUp: "Do they have the file?", by: "Ta" });
-  expect(await tickFollowUp(db, await reader("Data"), { id: one!.id, done: true }, NOW)).toMatchObject({ status: 404 });
-  expect(await tickFollowUp(db, await reader("Teacher"), { id: one!.id, done: true }, NOW)).toEqual({ ok: true });
+  expect(await tickFollowUp(db, await reader("Data"), { id: one!.id, done: true, seen: one!.at }, NOW)).toMatchObject({ status: 404 });
+  expect(await tickFollowUp(db, await reader("Teacher"), { id: one!.id, done: true, seen: one!.at }, NOW)).toEqual({ ok: true });
   expect(await team("Teacher")).toMatchObject({ followUps: [], before: [{ followedUp: true }] });
-  await tickFollowUp(db, await reader("Teacher"), { id: one!.id, done: false }, NOW);
+  await tickFollowUp(db, await reader("Teacher"), { id: one!.id, done: false, seen: one!.at }, NOW);
   expect((await team("Teacher")).followUps).toHaveLength(1);
+  // The TA asks something else, while the instructor's page still has the old question.
+  await save("Ta", { week: 3, followUp: "Who has the file?", seen: one!.at }, at(12, 22));
+  expect(await tickFollowUp(db, await reader("Teacher"), { id: one!.id, done: true, seen: one!.at }, NOW)).toMatchObject({ status: 409 });
+  expect((await team("Teacher")).followUps).toMatchObject([{ followUp: "Who has the file?" }]);
+});
+
+it("keeps nothing from an account that was removed while its note was on the way", async () => {
+  const before = await reader("Ta");
+  await db.user.update({ where: { id: ids.Ta! }, data: { status: "CLOSED" } });
+  try {
+    expect(await saveNote(db, before, { teamId: owls, week: 4, worry: 2, text: "Too late", followUp: "", seen: null }, NOW)).toMatchObject({ status: 404 });
+    expect(await db.teamNote.count({ where: { authorId: ids.Ta! } })).toBe(0);
+  } finally {
+    await db.user.update({ where: { id: ids.Ta! }, data: { status: "ACTIVE" } });
+  }
 });
 
 it("says who was away only once it's confirmed, and not to another section's TA", async () => {

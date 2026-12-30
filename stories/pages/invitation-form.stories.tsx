@@ -139,7 +139,7 @@ export const PartOfItWasSaved: Story = {
     await expect(said).toHaveTextContent("Saved: the role, what they teach.");
     await expect(said).toHaveTextContent("Not saved: what they can do as staff.");
     // The role that the last save gave them counts too.
-    await expect(screen.getByText(/alan@example\.org is .*Staff.*TA.* now/)).toBeVisible();
+    await waitFor(() => expect(screen.getByText(/alan@example\.org is .*Staff.*TA.* now/)).toBeVisible());
     await waitFor(() => expect(screen.getByText("Nothing was changed")).toBeVisible());
     await expect(dialog.queryByRole("button", { name: "Add Staff" })).toBeNull();
     await userEvent.click(dialog.getAllByRole("button", { name: "Close" })[0]!);

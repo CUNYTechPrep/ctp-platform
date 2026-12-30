@@ -50,7 +50,10 @@ export async function loadHelpUse(db: Db, reader: Reader | null, fellowId: strin
       // Each of them can work for other parts. One that's stopped spends nothing more.
       const counted = works(key, now) ? same.filter((other) => works(other, now)) : same;
       // Without the numbers of one of them the list isn't whole, and the page says that they aren't available.
-      return { ...key, name: same.map(({ name }) => name).join(", "), parts: counted.every(({ parts }) => parts) ? everyPart(counted) : undefined };
+      const parts = counted.every(({ parts }) => parts) ? everyPart(counted) : undefined;
+      // One that only makes images has no limit on a prompt. When they differ, the shortest is true for all of them.
+      const [prompt] = counted.flatMap(({ prompt }) => prompt ?? []).sort((a, b) => a.limit - b.limit);
+      return { ...key, name: same.map(({ name }) => name).join(", "), can: [...new Set(counted.flatMap(({ can }) => can ?? []))], parts, prompt };
     });
   };
   const found = use?.state === "ok" ? { code: own(use.keys), models: own(use.models) } : { code: [], models: [] };

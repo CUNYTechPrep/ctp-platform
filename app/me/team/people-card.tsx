@@ -27,7 +27,7 @@ export function PeopleCard({ team: { id, name, week, people, sprint, badges, mil
       {sprint && (
         <p>
           {sprint.nobody.length === 0 ? `Every role has someone in Sprint ${sprint.number}.` : `Nobody is ${or.format(sprint.nobody)} in Sprint ${sprint.number} yet.`}{" "}
-          <Link href="/me/team/plan" className="text-link underline underline-offset-4">{sprint.nobody.length === 0 ? "Change a role" : "Pick someone"}</Link>
+          <Link href={`/me/team/plan?sprint=${sprint.number}`} className="text-link underline underline-offset-4">{sprint.nobody.length === 0 ? "Change a role" : "Pick someone"}</Link>
         </p>
       )}
       <ul aria-label={`Who's on ${name}`} className="grid divide-y divide-border">

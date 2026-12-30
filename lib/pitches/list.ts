@@ -57,14 +57,13 @@ async function whoPicked(db: Db, { id, cohortId }: ReviewSection, itemId: string
   const pitched = new Set((await db.projectPitch.findMany({ where: { itemId, live: true, userId: { in: voters } }, select: { userId: true } })).map(({ userId }) => userId));
   const by = new Map<string, NonNullable<ListLine["pickedBy"]>>();
   for (const { userId, firstChoiceId, secondChoiceId, firstPrep, secondPrep, user } of votes) {
-    // They did both before that was the rule, and then their pitch counts.
-    if (pitched.has(userId)) continue;
     const [first, second] = [firstPrep ? PREP.key : firstChoiceId, secondPrep ? PREP.key : secondChoiceId];
     const person = { name: user.name.trim() || NO_NAME, away: !here.has(userId) };
+    // Their own pitch comes before it.
     // Someone who moved since has interview prep on their new section's list, not on this one.
     const counts = (key: string) => key !== PREP.key || here.has(userId);
-    if (first && counts(first)) by.set(first, [...(by.get(first) ?? []), { ...person, rank: 1 }]);
-    if (second && counts(second)) by.set(second, [...(by.get(second) ?? []), { ...person, rank: 2 }]);
+    if (first && counts(first)) by.set(first, [...(by.get(first) ?? []), { ...person, rank: pitched.has(userId) ? 2 : 1 }]);
+    if (second && counts(second) && !pitched.has(userId)) by.set(second, [...(by.get(second) ?? []), { ...person, rank: 2 }]);
   }
   for (const all of by.values()) all.sort((a, b) => a.rank - b.rank || a.name.localeCompare(b.name));
   return by;

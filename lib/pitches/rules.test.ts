@@ -27,11 +27,12 @@ describe("a pitch", () => {
 describe("a pick that's gone", () => {
   it("is one they have to replace", () => {
     const list: Picked[] = ["choice:b", "choice:c", "prep"];
-    expect(pickIsGone({ first: "choice:b", second: "prep" }, list)).toBe(false);
-    expect(pickIsGone({ first: "pitch:a", second: "prep" }, list)).toBe(true);
-    expect(pickIsGone({ first: "choice:b", second: "pitch:a" }, list)).toBe(true);
+    expect(pickIsGone({ first: "choice:b", second: "prep" }, list, false)).toBe(false);
+    expect(pickIsGone({ first: "pitch:a", second: "prep" }, list, false)).toBe(true);
+    expect(pickIsGone({ first: "choice:b", second: "pitch:a" }, list, false)).toBe(true);
+    expect(pickIsGone({ first: "choice:b", second: "pitch:a" }, list, true)).toBe(false);
     // They only have to add one, which is something else.
-    expect(pickIsGone({ first: "choice:b", second: null }, list)).toBe(false);
+    expect(pickIsGone({ first: "choice:b", second: null }, list, false)).toBe(false);
   });
 });
 
@@ -40,23 +41,30 @@ describe("a vote", () => {
   const vote = { first: "pitch:a", second: "choice:b", reason: "Because.", work: ["AI"] } as const;
 
   it("needs two different picks from the list and a reason", () => {
-    expect(voteProblem(vote, list)).toBeNull();
-    expect(voteProblem({ ...vote, second: null }, list)?.field).toBe("second");
-    expect(voteProblem({ ...vote, second: "pitch:a" }, list)?.field).toBe("second");
-    expect(voteProblem({ ...vote, first: "pitch:gone" }, list)?.field).toBe("first");
-    expect(voteProblem({ ...vote, second: "choice:gone" }, list)?.field).toBe("second");
-    expect(voteProblem({ ...vote, reason: "" }, list)?.field).toBe("reason");
+    expect(voteProblem(vote, list, false)).toBeNull();
+    expect(voteProblem({ ...vote, second: null }, list, false)?.field).toBe("second");
+    expect(voteProblem({ ...vote, second: "pitch:a" }, list, false)?.field).toBe("second");
+    expect(voteProblem({ ...vote, first: "pitch:gone" }, list, false)?.field).toBe("first");
+    expect(voteProblem({ ...vote, second: "choice:gone" }, list, false)?.field).toBe("second");
+    expect(voteProblem({ ...vote, reason: "" }, list, false)?.field).toBe("reason");
     // With one thing on the list, one is enough.
-    expect(voteProblem({ ...vote, second: null }, ["pitch:a"])).toBeNull();
+    expect(voteProblem({ ...vote, second: null }, ["pitch:a"], false)).toBeNull();
+  });
+
+  it("is one backup, without a reason if they like, for someone who pitched", () => {
+    expect(voteProblem({ ...vote, first: "choice:b", second: null, reason: "" }, list, true)).toBeNull();
+    expect(voteProblem(vote, list, true)?.field).toBe("second");
   });
 
   it("asks what they want to work on, unless interview prep is what they want most", () => {
     const withPrep: Picked[] = [...list, "prep"];
-    expect(voteProblem({ ...vote, work: [] }, withPrep)?.field).toBe("work");
-    expect(voteProblem({ ...vote, second: "prep", work: [] }, withPrep)?.field).toBe("work");
-    expect(voteProblem({ ...vote, first: "prep", work: [] }, withPrep)).toBeNull();
-    expect(voteProblem({ ...vote, first: "prep", second: "prep" }, withPrep)?.field).toBe("second");
-    expect([asksForProject("prep"), asksForProject("choice:b"), asksForProject(null)]).toEqual([false, true, true]);
+    expect(voteProblem({ ...vote, work: [] }, withPrep, false)?.field).toBe("work");
+    expect(voteProblem({ ...vote, second: "prep", work: [] }, withPrep, false)?.field).toBe("work");
+    expect(voteProblem({ ...vote, first: "prep", work: [] }, withPrep, false)).toBeNull();
+    expect(voteProblem({ ...vote, first: "prep", second: "prep" }, withPrep, false)?.field).toBe("second");
+    // Their own pitch is what they want most then.
+    expect(voteProblem({ ...vote, first: "prep", second: null, work: [] }, withPrep, true)?.field).toBe("work");
+    expect([asksForProject("prep", false), asksForProject("prep", true), asksForProject("choice:b", false), asksForProject(null, false)]).toEqual([false, true, true, true]);
   });
 
   it("flags interview prep next to class credit, as a first or a second choice", () => {
@@ -72,9 +80,9 @@ describe("a vote", () => {
     for (const wrong of [{ first: "b" }, { first: "team:b" }, { first: "prep:b" }, { credit: "MAYBE" }]) expect(voteSchema.safeParse({ ...rest, first: "choice:b", second: null, work: ["AI"], ...wrong }).success).toBe(false);
   });
 
-  it("doesn't count next to their own pitch", () => {
+  it("comes after their own pitch, and moves up without it", () => {
     const saved = { first: "choice:b", second: "choice:c" } as const;
-    expect(ranked("pitch:mine", saved)).toEqual(["pitch:mine", null]);
+    expect(ranked("pitch:mine", saved)).toEqual(["pitch:mine", "choice:b"]);
     expect(ranked(null, saved)).toEqual(["choice:b", "choice:c"]);
     expect(ranked("pitch:mine", null)).toEqual(["pitch:mine", null]);
     expect(ranked(null, null)).toEqual([null, null]);

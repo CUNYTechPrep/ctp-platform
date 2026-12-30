@@ -132,9 +132,9 @@ export async function loadTeamNotes(db: Db, reader: Reader, teamId: string, now:
 
 export type NoteAboutTheirTeam = TeamNote & { team: string };
 /** What was written about a fellow's teams while they were on them, since they last moved up. For whoever decides about their level, next to what they did. */
-export async function loadNotesSince(db: Db, reader: Reader, { userId, semesterId, since }: { userId: string; semesterId: string; since: Date | null }, now: Date): Promise<NoteAboutTheirTeam[]> {
+export async function loadNotesSince(db: Db, reader: Reader, { userId, semesterId, since }: { userId: string; /** Every semester that's on, for someone without a section. */ semesterId?: string; since: Date | null }, now: Date): Promise<NoteAboutTheirTeam[]> {
   if (userId === reader.viewer.userId) return [];
-  const teams = await db.team.findMany({ where: { AND: [{ semesterId, semester: semesterNow(now), members: { some: { userId } } }, notTheirs(reader)] }, select: { ...ONE_TEAM, members: { where: { userId }, select: { joinedAt: true, leftAt: true } }, notes: { ...(since && { where: { createdAt: { gt: since } } }), orderBy: NEWEST, select: NOTE } } });
+  const teams = await db.team.findMany({ where: { AND: [{ ...(semesterId !== undefined && { semesterId }), semester: semesterNow(now), members: { some: { userId } } }, notTheirs(reader)] }, select: { ...ONE_TEAM, members: { where: { userId }, select: { joinedAt: true, leftAt: true } }, notes: { ...(since && { where: { createdAt: { gt: since } } }), orderBy: NEWEST, select: NOTE } } });
   return teams
     .filter((team) => mayRead(reader, team))
     .flatMap(({ name, members, notes }) => notes.filter(({ createdAt }) => members.some(({ joinedAt, leftAt }) => joinedAt <= createdAt && (leftAt === null || createdAt <= leftAt))).map((row) => ({ ...toNote(reader, row), team: name })))
@@ -156,6 +156,8 @@ export async function saveNote(db: Db, reader: Reader, { teamId, week, seen, ...
   if (!place) return NOT_THERE;
   if (!openWeeks(await classesOf(db, place, place.sectionId), now).includes(week)) return no(409, "That class hasn't started yet.");
   return db.$transaction(async (tx): Promise<NoteResult> => {
+    // Removing an account takes its lock before the team's, so this does too. Nothing is written for one that was just removed.
+    if ((await tx.$queryRaw<unknown[]>`SELECT "id" FROM "users" WHERE "id" = ${actorId} AND "status" = 'ACTIVE' FOR SHARE`).length === 0) return NOT_THERE;
     // Two tabs can save at once. The second one waits here, and then sees what the first did.
     await tx.$queryRaw`SELECT "id" FROM "teams" WHERE "id" = ${teamId} FOR UPDATE`;
     const team = await findTeam(tx, reader, teamId, now);
@@ -177,6 +179,8 @@ export async function saveNote(db: Db, reader: Reader, { teamId, week, seen, ...
 export async function deleteNote(db: Db, reader: Reader, { id, seen }: { id: string; seen: string }, now = new Date()): Promise<NoteResult> {
   return db.$transaction(async (tx): Promise<NoteResult> => {
     const note = await tx.teamNote.findFirst({ where: { id, authorId: reader.viewer.userId }, select: { teamId: true, week: true } });
+    // Another tab can be saving it. Then this one waits, and sees that it changed.
+    if (note) await tx.$queryRaw`SELECT "id" FROM "teams" WHERE "id" = ${note.teamId} FOR UPDATE`;
     const team = note && (await findTeam(tx, reader, note.teamId, now));
     if (!note || !team) return NO_NOTE;
     const { count } = await tx.teamNote.deleteMany({ where: { id, writtenAt: new Date(seen) } });
@@ -187,9 +191,9 @@ export async function deleteNote(db: Db, reader: Reader, { id, seen }: { id: str
 }
 
 /** Ticks off what a note said to look at again, or puts it back. Anyone who takes notes on that team can. */
-export async function tickFollowUp(db: Db, reader: Reader, { id, done }: { id: string; done: boolean }, now = new Date()): Promise<NoteResult> {
+export async function tickFollowUp(db: Db, reader: Reader, { id, done, seen }: { id: string; done: boolean; seen: string }, now = new Date()): Promise<NoteResult> {
   const note = await db.teamNote.findUnique({ where: { id }, select: { teamId: true } });
   if (!note || !(await findTeam(db, reader, note.teamId, now))) return NO_NOTE;
-  const { count } = await db.teamNote.updateMany({ where: { id, followUp: { not: "" } }, data: { followedUpAt: done ? now : null, followedUpById: done ? reader.viewer.userId : null } });
-  return count > 0 ? { ok: true } : NO_NOTE;
+  const { count } = await db.teamNote.updateMany({ where: { id, followUp: { not: "" }, writtenAt: new Date(seen) }, data: { followedUpAt: done ? now : null, followedUpById: done ? reader.viewer.userId : null } });
+  return count > 0 ? { ok: true } : no(409, "This note was changed since you opened the page. It shows the latest now.");
 }

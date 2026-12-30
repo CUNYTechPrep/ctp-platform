@@ -190,6 +190,25 @@ export const CantStartAgain: Story = {
   },
 };
 
+/** Someone's chat or note from before is still in this browser, and starting again would delete it. */
+export const AsksBeforeItForgets: Story = {
+  beforeEach: () => {
+    localStorage.setItem("ctp-team-note:pat:owls:3", "{}");
+    return () => localStorage.removeItem("ctp-team-note:pat:owls:3");
+  },
+  play: async ({ canvasElement }) => {
+    const ask = spyOn(window, "confirm").mockReturnValue(false);
+    try {
+      await userEvent.click(within(canvasElement).getByRole("button", { name: "Start again with a new link" }));
+      await expect(ask).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(/^You have a note about a team that isn't saved/));
+      await expect(authClient.signOut).not.toHaveBeenCalled();
+      await expect(localStorage.getItem("ctp-team-note:pat:owls:3")).toBe("{}");
+    } finally {
+      ask.mockRestore();
+    }
+  },
+};
+
 export const TooManyWrongCodes: Story = {
   args: {},
   beforeEach: tooMany.install,

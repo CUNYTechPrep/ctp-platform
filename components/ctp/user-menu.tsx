@@ -16,12 +16,10 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { authClient } from "@/lib/auth/client";
-import { canUseBoth } from "@/lib/auth/policy";
-import { forgetChats, hasChats } from "@/lib/brainstorm/forget-chats";
+import { forgetAll, mayForget } from "@/lib/auth/kept-here";
 import { leaveWithoutAsking, maySignOut } from "@/lib/homework/ask-before-leaving";
 import type { Role } from "@/lib/roles";
 import { isOnStaff } from "@/lib/permissions";
-import { forgetDrafts, hasDrafts } from "@/lib/team-notes/forget-drafts";
 
 // Header menu for a signed-in user. The server passes the session, so the
 // client does not fetch it. Sign out clears the session cookie, then loads
@@ -50,16 +48,13 @@ export function UserMenu({
   async function signOut() {
     // Before, because nothing can be saved after.
     if (!maySignOut()) return;
-    // These stay when the tab closes, so nothing on the page asks about them.
-    if (hasChats() && !window.confirm("Signing out deletes your Brainstorm chat and drafts in this browser. Sign out anyway?")) return;
-    if (hasDrafts() && !window.confirm("You have a note about a team that isn't saved, and signing out deletes it from this browser. Sign out anyway?")) return;
+    if (!mayForget()) return;
     setSigningOut(true);
     setSignOutError(null);
     try {
       const { error } = await authClient.signOut();
       if (!error) {
-        forgetDrafts();
-        forgetChats();
+        forgetAll();
         leaveWithoutAsking();
         window.location.assign("/");
         return;

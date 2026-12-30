@@ -203,7 +203,7 @@ it("opens a team's plan for its own people, and for whoever may see who's doing 
   expect((await own("Ana", null, at(2)))[0]!.standup).toBeNull();
 
   const places = [{ semesterId: SEMESTER, track: "WEB_DEV" as const }];
-  const staff = { roles: ["STAFF" as const], staffRoles: ["WEB_DEV" as const], extraPermissions: [] };
+  const staff = { id: "staff", roles: ["STAFF" as const], staffRoles: ["WEB_DEV" as const], extraPermissions: [] };
   const read = await loadSprintToRead(db, places, staff, owls!.id, { sprint: null, week: 4 }, at(12));
   expect(read).toMatchObject({ name: "Owls", notes: [{ week: 4 }, { week: 3 }] });
   expect(read!.notes[0]!.people.find(({ name }) => name === "Bo")!.standup.note).toMatchObject({ did: "Search" });
