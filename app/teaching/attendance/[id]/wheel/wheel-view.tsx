@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
-import { firstNames, pickOne, yetToTakePart } from "@/lib/attendance/marks";
+import { onTheWheel, pickOne } from "@/lib/attendance/marks";
 import { cn } from "@/lib/utils";
 
 import { readClass, sendChange } from "../../send-change";
@@ -50,7 +50,7 @@ export function WheelView({ classId, week, people: first, pick = pickOne }: { cl
     const read = ++reads.current;
     const now = await readClass(classId);
     // An older answer can come after a newer one.
-    if (now && read === reads.current) setAll(firstNames(yetToTakePart(now.people)).sort((a, b) => a.name.localeCompare(b.name)));
+    if (now && read === reads.current) setAll(onTheWheel(now.people));
   }, [classId]);
   /** Who's out of it since this tab opened. */
   const [out, setOut] = useState<string[]>([]);
