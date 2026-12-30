@@ -34,7 +34,9 @@ export function clashLine(wait: Wait, you: string | null = null): Line | null {
   return { id: `${blocked.id}-${by.id}`, warn: true, parts: [...start, { text: by.teamId === you ? "you finish " : `${by.team} finishes ` }, { text: by.title, url: by.url }, { text: when }] };
 }
 
-export type PlanClash = { line: Line; /** To change the week of either one. */ blocked: string; by: string };
+/** One of the two features. `team` is null when it's the reader's own. */
+export type InTheWay = { title: string; url: string; team: string | null };
+export type PlanClash = { line: Line; /** What to change, and who to ask. */ blocked: InTheWay; by: InTheWay };
 /** What a sprint's plan says about features that wait. `waits` is for one of the team's that waits for something in a private repo: the platform can't tell when that's due. */
 export type PlanClashes = { clashes: PlanClash[]; waits: Line[] };
 
@@ -42,10 +44,11 @@ export type PlanClashes = { clashes: PlanClash[]; waits: Line[] };
 export function clashesOf(waits: readonly Wait[], team: { id: string; /** Null for someone who only reads it. */ you: boolean }, { from, until }: { from: Date; until: Date }): PlanClashes {
   const within = (at: Date | null) => at !== null && at > from && at <= until;
   const mine = waits.filter(({ blocked, by }) => (blocked.teamId === team.id && within(blocked.due)) || (by.is === "feature" && by.teamId === team.id && (within(by.due) || within(blocked.due))));
+  const whose = ({ title, url, teamId, team: name }: { title: string; url: string; teamId: string; team: string }): InTheWay => ({ title, url, team: teamId === team.id ? null : name });
   return {
     clashes: inOrder(mine).flatMap((wait) => {
       const line = clashLine(wait, team.you ? team.id : null);
-      return line && onFeature(wait) ? [{ line, blocked: wait.blocked.url, by: wait.by.url }] : [];
+      return line && onFeature(wait) ? [{ line, blocked: whose(wait.blocked), by: whose(wait.by) }] : [];
     }),
     waits: mine.flatMap(({ blocked, by }) => (by.is === "hidden" ? [{ id: `${blocked.id}-${by.team}`, warn: false, parts: [{ text: blocked.title, url: blocked.url }, { text: ` waits for something in the private repo of ${by.team}. The platform can't tell when that's due, so ask them.` }] }] : [])),
   };
