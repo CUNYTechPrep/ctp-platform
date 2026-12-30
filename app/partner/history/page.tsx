@@ -12,5 +12,5 @@ export default async function PartnerHistoryPage({ searchParams }: { searchParam
   const page = await openAccount("history", searchParams);
   const models = await openModels("/partner/history");
   const keys = await Promise.all((models.state === "ok" ? models.backends : []).map(async ({ short, name }) => ({ short, name, months: await openMonths(short) })));
-  return <PartnerHistoryView page={page} keys={keys} />;
+  return <PartnerHistoryView page={page} keys={keys} keysUnavailable={models.state === "unavailable"} />;
 }

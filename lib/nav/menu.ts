@@ -21,7 +21,7 @@ export type MenuFacts = {
   notes: boolean;
   /** An instructor of a semester that's running. */
   teaches: boolean;
-  /** A TA or an instructor of one. */
+  /** A TA or an instructor of a semester that isn't over. */
   looksAfter: boolean;
   /** They get a link to the class docs (linksToDocs). */
   docs: boolean;

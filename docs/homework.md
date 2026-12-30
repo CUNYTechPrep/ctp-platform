@@ -763,9 +763,9 @@ There's no code, no hints and no interviewer. A track has one `PITCH` item a sem
 - **What isn't saved** stays in the browser (`lib/pitches/kept-form.ts`), for each account, up to 30 days or until rankings close, and never goes to the platform by itself. The next homework that opens there deletes what's older (`dropOldForms()`). The form puts it back, unless something newer was saved since: then it asks
 - **The line at the top** says what's turned in and until when it can change (`standing()`)
 - **Two tabs:** each save names the one it builds on, like homework. An older tab gets a 409
-- **Drafting teams** runs in the browser of whoever presses it, with plain code. It costs more the further down someone's list they end up, and the cheapest draft in which every choice has enough people or none wins. Ties go by a hash of the section and the account, so not by name or by who was first
+- **Drafting teams** runs in the browser of whoever presses it, with plain code. It costs more the further down someone's list they end up, and the cheapest draft in which every choice has enough people or none wins. A fellow with a pitch for class credit has their place on it before anyone else gets one, unless staff keep them somewhere else. Ties go by a hash of the section and the account, so not by name or by who was first
 - **Sizes** come from `usualSizes()` until staff set others (`minPeople`, `maxPeople`, and `prepMin`, `prepMax` on the section)
-- **Saving a draft** (`saveTeams()`) is one transaction. It looks at everyone and every choice again, and saves nothing when one of them changed. A draft that isn't saved is nowhere on the server
+- **Saving a draft** (`saveTeams()`) is one transaction. It looks at everyone and every choice again, and saves nothing when one of them changed, or when someone in it changed their pitch or their ranking, or a pitch it uses changed, since the page was loaded (`asOf`). A draft that isn't saved is nowhere on the server
 - **One person at a time:** **Add** on the page with the picks uses `setTeamMember()` ([teams.md](teams.md)), with its rules and its lines in the audit log
 - **The audit log** has `project.dates_set` and `project.list_changed`, without any text. Nobody reads there who pitched or voted
 
@@ -806,7 +806,7 @@ page and route, for their own old work too. It doesn't hold for someone who is a
 at once. If they're a TA or an instructor they keep that, until their cohort's last day
 (`endsOn`, plus a day), or for fall until spring starts. An alum who helps out has both roles.
 
-Anyone else who isn't in a section, platform staff included, reads that on `/homework`, and gets a 404 everywhere else. `lib/homework/access.ts` has
+Anyone else who isn't in a section, platform staff included, reads that on `/homework`, and gets a 404 everywhere else. Staff without a section have no Homework link in the menu, because there's nothing for them there. `lib/homework/access.ts` has
 the rules, and every page and route asks it.
 
 **When staff remove an account**, it turns around: its work is for platform staff and nobody

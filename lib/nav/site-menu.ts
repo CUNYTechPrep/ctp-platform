@@ -6,6 +6,7 @@ import { teachingNow } from "../admin/managers";
 import { getSession, withViewer, type SessionUser } from "../auth/session";
 import type { Db } from "../auth/store";
 import { linksToDocs } from "../class-docs/access";
+import { teachesOrHelpsNow } from "../cohorts/dropped";
 import { loadDashboard } from "../dashboard/pages";
 import { hasHomework } from "../homework/access";
 import { loadReader, takesNotes } from "../team-notes/service";
@@ -16,12 +17,14 @@ import { menuFor } from "./menu";
 export async function loadSiteMenu(db: Db, user: SessionUser, now: Date): Promise<SiteMenu> {
   const { viewer, pages, boards } = await loadDashboard(db, user, now);
   const helps = user.roles.includes("INSTRUCTOR") || user.roles.includes("TA");
-  const [reader, teaching, teams] = await Promise.all([
+  const [reader, teaching, looksAfter, teams] = await Promise.all([
     loadReader(db, viewer),
     helps ? teachingNow(db, user.id, now) : [],
+    // The same question as the page asks (lib/platform/access.ts), so also before their semester starts.
+    helps && teachesOrHelpsNow(db, user.id, now),
     db.teamMember.count({ where: { userId: user.id } }),
   ]);
-  return menuFor({ who: user, viewer, own: pages, work: boards.some((place) => mayOpenWork(viewer, user, place)), notes: takesNotes(reader), teaches: teaching.some(({ role }) => role === "INSTRUCTOR"), looksAfter: teaching.length > 0, docs: linksToDocs(viewer, user, hasHomework(user.roles, viewer)), teams: teams > 0 });
+  return menuFor({ who: user, viewer, own: pages, work: boards.some((place) => mayOpenWork(viewer, user, place)), notes: takesNotes(reader), teaches: teaching.some(({ role }) => role === "INSTRUCTOR"), looksAfter, docs: linksToDocs(viewer, user, hasHomework(user.roles, viewer)), teams: teams > 0 });
 }
 
 export const siteMenu = cache(async (): Promise<SiteMenu> => {
