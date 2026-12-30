@@ -92,7 +92,7 @@ export function RankList({ id, picks, options, least, disabled, error, onChange 
       {rest.length > 0 && (
         <div className="grid gap-2">
           <h3 className="font-medium">{picks.length === 0 ? "Start with your first choice" : "Not in your ranking"}</h3>
-          {picks.length >= MOST_RANKED ? (
+          {picks.length >= MOST_RANKED && picks.every((key) => nameOf(key) !== null) ? (
             <p className="text-sm text-muted-foreground">You ranked {MOST_RANKED}, and that&apos;s the most. Take one out to add another.</p>
           ) : (
             <ul className="divide-y divide-border rounded-lg border border-border bg-card">

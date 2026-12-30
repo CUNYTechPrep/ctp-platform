@@ -24,6 +24,9 @@ it("has homework for a fellow and whoever looks after a section, and not for som
   expect(ROLES.filter((role) => hasHomework([role], { places: [] }))).toEqual(["FELLOW"]);
   expect(hasHomework(["FELLOW"], { places: [], droppedOut: true })).toBe(false);
   expect(hasHomework(["STAFF"], place("INSTRUCTOR"))).toBe(true);
+  // Dropped from the newest cohort, and done with one before. The pages show only the newest.
+  const [now] = place("FELLOW").places;
+  expect(hasHomework(["FELLOW"], { places: [{ ...now!, dropped: true }, { ...now!, sectionId: "old", cohortId: "old", semesterId: "old" }], droppedOut: true })).toBe(false);
   // Someone on staff who's still in a section as a fellow.
   expect(hasHomework(["STAFF"], place("FELLOW"))).toBe(true);
 });

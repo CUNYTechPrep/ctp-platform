@@ -850,7 +850,7 @@ page and route, for their own old work too. It doesn't hold for someone who is a
 at once. If they're a TA or an instructor they keep that, until their cohort's last day
 (`endsOn`, plus a day), or for fall until spring starts. An alum who helps out has both roles.
 
-Anyone else who isn't in a section, platform staff included, reads that on `/homework`, and gets a 404 everywhere else. `lib/homework/access.ts` has
+Anyone else who isn't in a section, platform staff included, reads that on `/homework`, and gets a 404 everywhere else. Staff without a section have no Homework link in the menu, because there's nothing for them there. `lib/homework/access.ts` has
 the rules, and every page and route asks it.
 
 **When staff remove an account**, it turns around: its work is for platform staff and nobody
