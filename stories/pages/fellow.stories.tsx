@@ -5,7 +5,7 @@ import { expect, fn, spyOn, userEvent, waitFor, within } from "storybook/test";
 
 import { createFetchStub, jsonResponse } from "../../.storybook/mocks/fetch-stub";
 import { routerMock } from "../../.storybook/mocks/next-navigation";
-import { FellowView } from "../../app/admin/badges/fellow-view";
+import { FellowView } from "../../app/fellows/[id]/fellow-view";
 import { Toaster } from "../../components/ui/sonner";
 import { NO_FILTERS } from "../../lib/badges/filters";
 import { NO_FEEDBACK } from "../../lib/badges/evidence";
@@ -76,10 +76,10 @@ const maya: FellowToRead = {
 };
 
 const meta = {
-  title: "Pages/Admin badges fellow",
+  title: "Pages/Fellow",
   component: FellowView,
-  args: { fellow: maya, filters: { ...NO_FILTERS, section: "friday" }, by: "part" },
-  parameters: { pathname: "/admin/badges/maya" },
+  args: { fellow: maya, filters: { ...NO_FILTERS, section: "friday" }, by: "part", now: new Date("2027-02-26T20:00:00Z") },
+  parameters: { pathname: "/fellows/maya" },
   decorators: [
     (Story) => (
       <>
@@ -111,8 +111,8 @@ export const ByPart: Story = {
     await expect(canvas.queryByRole("rowheader", { name: /^Kudos/ })).toBeNull();
     await expect(kudos.getByText(/doesn't see this one/)).toBeVisible();
     // The filters stay on the way through the list.
-    await expect(canvas.getByRole("link", { name: "Next: Omar Reyes" })).toHaveAttribute("href", "/admin/badges/omar?section=friday&by=part");
-    await expect(canvas.getByRole("link", { name: "Badges" })).toHaveAttribute("href", "/admin/badges?section=friday");
+    await expect(canvas.getByRole("link", { name: "Next: Omar Reyes" })).toHaveAttribute("href", "/fellows/omar?section=friday&by=part");
+    await expect(canvas.getByRole("link", { name: "Fellows" })).toHaveAttribute("href", "/fellows?section=friday&show=all");
   },
 };
 
@@ -121,7 +121,7 @@ export const StaffView: Story = {
   args: { by: "week" },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByText("You're looking at Maya Okafor's advancement page.")).toBeVisible();
+    await expect(canvas.getByText("You're looking at Maya Okafor's page.")).toBeVisible();
     const weeks = within(canvas.getByRole("region", { name: "Week by week" }));
     await expect(weeks.getAllByRole("rowheader")).toHaveLength(3);
     await expect(canvas.getByText(/^Something was late or missing in Week 2/)).toBeVisible();
@@ -306,7 +306,7 @@ export const WritesTheNote: Story = {
 
 /** Sent already, on an instructor's page with a reason to check in. */
 export const NoteIsSent: Story = {
-  args: { path: "/teaching/badges", fellow: { ...maya, checkIns: ["They wrote twice in a row that no one helped them."], notes: [{ semesterId: "spring", sprint: 1, weeks: [3, 4], text: "Break the next one into issues.", northStar: null, sentAt: "2027-02-20T15:00:00.000Z" }] } },
+  args: { fellow: { ...maya, checkIns: ["They wrote twice in a row that no one helped them."], notes: [{ semesterId: "spring", sprint: 1, weeks: [3, 4], text: "Break the next one into issues.", northStar: null, sentAt: "2027-02-20T15:00:00.000Z" }] } },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByRole("heading", { name: "Worth a check-in" })).toBeVisible();
@@ -507,7 +507,7 @@ export const NothingYet: Story = { args: { fellow: { ...maya, badges: { level: 4
 
 /** Someone who isn't a fellow anymore. Their level can only go back. */
 export const FormerFellow: Story = {
-  args: { path: "/teaching/badges", fellow: { ...maya, roles: ["ALUMNI"], badges: { level: 2, roles: [] }, entries: null, write: null, toward: null, weeks: [], gave: [], semesters: [] } },
+  args: { fellow: { ...maya, roles: ["ALUMNI"], badges: { level: 2, roles: [] }, entries: null, write: null, toward: null, weeks: [], gave: [], semesters: [] } },
   play: async ({ canvasElement }) => {
     await expect(within(canvasElement).queryByRole("button", { name: /^Move to/ })).toBeNull();
     await expect(within(canvasElement).getByRole("button", { name: "Change the badges of Maya Okafor" })).toBeVisible();
@@ -573,5 +573,24 @@ export const SaysNotThisTime: Story = {
     await waitFor(() => expect(dialog.getByText(/They don't see this/)).toBeVisible());
     await userEvent.click(dialog.getByRole("button", { name: "Not this time" }));
     await waitFor(() => expect(decided()[0]![1]).toMatchObject({ role: "TPM", give: false }));
+  },
+};
+
+/** For someone who also reads the homework and the AI help, everything about them is on this page. */
+export const WithHomeworkAndAiHelp: Story = {
+  args: {
+    profileId: "5b0c6f0e-3d1a-4c57-9a52-0f6a2d7e8b11",
+    parts: {
+      homework: { own: false, dropped: false, todo: [], items: [{ itemId: "a", week: 1, title: "The longest name on the list", kind: "CODE", state: "turned-in", startedLate: false, at: new Date("2027-02-03T17:00:00Z"), href: "/homework/review/1", shared: null }] },
+      helpUse: { own: false, limits: [], tokens: [], voice: [], code: null, models: null },
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(within(canvas.getByRole("navigation", { name: "On this page" })).getAllByRole("link").map(({ textContent }) => textContent)).toEqual(["Level", "Self-advocacy", "Homework", "AI help"]);
+    await expect(canvas.getByRole("heading", { level: 2, name: "Homework" })).toBeVisible();
+    await expect(canvas.getByRole("heading", { level: 2, name: "AI help" })).toBeVisible();
+    await expect(canvas.queryByText("Only TAs and instructors can open the homework itself.")).toBeNull();
+    await expect(canvas.getByRole("link", { name: "See their profile" })).toHaveAttribute("href", "/people/5b0c6f0e-3d1a-4c57-9a52-0f6a2d7e8b11");
   },
 };

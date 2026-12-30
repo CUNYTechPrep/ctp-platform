@@ -183,11 +183,10 @@ component with fixture data:
 | `app/teaching/projects`, `app/homework/week/[week]/[slug]` for a pitch | `projects-view.tsx`, `picks/[id]/picks-view.tsx`, `components/pitches/pitch-and-vote.tsx` | `pages/project-pitches` |
 | `app/projects/[id]` | `app/projects/[id]/project-view.tsx` | `pages/project` |
 | `app/people/[id]` | `app/people/[id]/profile-view.tsx` | `pages/public-profile` |
-| `app/people/[id]/private` | `app/people/[id]/private/private-view.tsx` | `pages/private-page` |
 | `app/directory` | `app/directory/directory-view.tsx` | `pages/directory` |
 | `app/admin/invitations` | `invite-view.tsx`, `sent/sent-view.tsx`, `invitation-form.tsx`, `import-form.tsx`, `email-invitations.tsx` | `pages/invitations-admin`, `pages/invitation-form`, `pages/invitation-import`, `pages/email-invitations` |
 | `app/admin/people` | `people-view.tsx`, `take-off-staff.tsx`, `closed/[id]/closed-account-view.tsx` | `pages/admin-people`, `pages/closed-account` |
-| `app/admin/badges` | `badges-view.tsx`, `fellow-view.tsx` | `pages/admin-badges`, `pages/admin-badges-fellow` |
+| `app/fellows`, `app/fellows/[id]` | `fellows-view.tsx`, `fellow-view.tsx`, `parts-view.tsx` | `pages/fellows`, `pages/fellow`, `pages/fellow-parts` |
 | `app/admin/tokens` | `overview-view.tsx`, `usage-view.tsx`, `code-use-view.tsx`, `limits-form.tsx`, `homework-use-view.tsx`, `voices/voices-view.tsx`, `backends/backends-view.tsx` | `pages/tokens-overview`, `pages/tokens-usage`, `pages/code-use`, `pages/router-limits`, `pages/token-use`, `pages/router-voices`, `pages/model-accounts` |
 | `app/platform` | `platform-frame.tsx`, `platform-view.tsx` | `pages/platform` |
 | `app/platform/flags` | `flags-view.tsx`, `flag-controls.tsx`, `test-controls.tsx`, `who-gets-it.tsx` | `pages/flags` |

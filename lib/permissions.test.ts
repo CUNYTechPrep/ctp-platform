@@ -26,6 +26,9 @@ describe("can", () => {
 describe("every admin page and route asks for a permission", () => {
   /** Homework is for the instructors of a cohort (lib/homework/access.ts), and problems come in with a token of their own. */
   const OTHER_CHECK: Record<string, RegExp> = {
+    // Only the way on to /fellows, which asks lib/badges/asking.ts.
+    "app/admin/badges/page.tsx": /await requireUser\("\/fellows"\);\s+redirect\(oldAddress\([^;]*\);\s+\}\s*$/,
+    "app/admin/badges/[userId]/page.tsx": /await requireUser\(to\);\s+redirect\(oldAddress\([^;]*\);\s+\}\s*$/,
     "app/admin/homework/page.tsx": /semestersToPlan\(db, viewer, now\);\s+if \(semesters\.length === 0\) notFound\(\)/,
     "app/admin/homework/[id]/page.tsx": /withHomeworkReader\([\s\S]*loadVersionPreview\(db, viewer, id/,
     "app/api/admin/homework/import/route.ts": /timingSafeEqual\(digest\(given\), digest\(token\)\)\) return errorResponse\(401/,

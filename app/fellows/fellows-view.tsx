@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { badgesForStaff, levelLabel, ROLE_BADGES, roleBadgeLabel } from "@/lib/badges/badges";
-import { badgesHref, fellowHref, NO_FILTERS, type BadgeFilters, type BadgesPath } from "@/lib/badges/filters";
+import { fellowHref, fellowsHref, NO_FILTERS, type BadgeFilters } from "@/lib/badges/filters";
 import { MOST_LATE } from "@/lib/badges/ready";
 import { entriesInWords } from "@/lib/badges/standing";
 import type { listBadgeHolders } from "@/lib/badges/service";
@@ -21,17 +21,17 @@ import { ChangeBadges } from "./change-badges";
 
 export type BadgeList = Awaited<ReturnType<typeof listBadgeHolders>>;
 
-export function BadgesView({ list, filters, pageCount, path = "/admin/badges" }: { path?: BadgesPath; list: BadgeList; filters: BadgeFilters; pageCount: number }) {
+export function FellowsView({ list, filters, pageCount, teaches = false }: { /** An instructor now, who also sees who's worth a check-in. */ teaches?: boolean; list: BadgeList; filters: BadgeFilters; pageCount: number }) {
   const { q, section, missing, ready, shown, check, noStar, role } = filters;
-  const to = (change: Partial<BadgeFilters>) => badgesHref({ ...filters, ...change }, 1, path);
+  const to = (change: Partial<BadgeFilters>) => fellowsHref({ ...filters, ...change }, 1);
   const isFiltered = q !== "" || section !== "" || missing || ready || check || noStar || role !== "";
   return (
     <div className="flex flex-col gap-8">
       <PageHeader
-        title="Badges"
-        description="Open a fellow to read their self-advocacy and move their level. Every fellow starts at FE1, and decides which badges their profile shows."
+        title="Fellows"
+        description="Open a fellow to read their entries and homework, and to move their level. Every fellow starts at FE1, and decides which badges their profile shows."
       />
-      <form method="get" action={path} role="search" className="flex flex-wrap items-end gap-3">
+      <form method="get" action="/fellows" role="search" className="flex flex-wrap items-end gap-3">
         <div className="flex w-full flex-col gap-2 sm:w-80">
           <Label htmlFor="badges-q">Name or GitHub login</Label>
           <Input id="badges-q" name="q" type="search" defaultValue={q} maxLength={80} />
@@ -57,7 +57,7 @@ export function BadgesView({ list, filters, pageCount, path = "/admin/badges" }:
               ...(list.sprints || ready ? [{ href: to({ missing: false, ready: true, shown: false, check: false, noStar: false, role: "" }), text: "Ready to review", current: ready && !shown }, { href: to({ missing: false, ready: true, shown: true, check: false, noStar: false, role: "" }), text: "Ready, with the evidence", current: shown }] : []),
               ...(list.sprints || role ? [{ href: to({ missing: false, ready: false, shown: false, check: false, noStar: false, role: "ANY" }), text: "Role badge to give", current: role !== "" }] : []),
               ...(list.sprints || noStar ? [{ href: to({ missing: false, ready: false, shown: false, check: false, noStar: true, role: "" }), text: "No North Star yet", current: noStar }] : []),
-              ...(path === "/teaching/badges" ? [{ href: to({ missing: false, ready: false, shown: false, check: true, noStar: false, role: "" }), text: "Worth a check-in", current: check }] : []),
+              ...(teaches ? [{ href: to({ missing: false, ready: false, shown: false, check: true, noStar: false, role: "" }), text: "Worth a check-in", current: check }] : []),
             ]}
           />
           {role && (
@@ -81,7 +81,7 @@ export function BadgesView({ list, filters, pageCount, path = "/admin/badges" }:
         <EmptyState
           title={q ? "Nobody by that name" : role ? "No role badge to give right now" : check ? "Nobody right now" : noStar ? "Everyone has a North Star" : missing ? "Nobody is missing an entry" : shown ? "Nobody has it all yet" : ready ? "Nobody to review right now" : isFiltered ? "Nobody here" : "No fellows yet"}
           body={q ? "Try a part of the name, or their GitHub login. The other filters count too." : role ? "Fellows are here once a sprint is over and they met everything that their role asks for." : check ? "Nothing stands out. You can still ask." : noStar ? "Each new note starts with the one from the note before." : missing ? "Every entry that's due is turned in or excused." : shown ? "Fellows are here once you or their TA accepted all four parts at the next level. Open Ready to review to read entries." : ready ? "Fellows are here once a sprint is over, everything that's due is in, and you haven't moved them up since." : isFiltered ? "Pick another class, or see all of them." : "Fellows are here once they have signed in."}
-          action={isFiltered ? <Button asChild variant="outline"><Link href={badgesHref(NO_FILTERS, 1, path)}>Show everyone</Link></Button> : undefined}
+          action={isFiltered ? <Button asChild variant="outline"><Link href={fellowsHref(NO_FILTERS, 1)}>Show everyone</Link></Button> : undefined}
         />
       ) : (
         <div className="overflow-x-auto rounded-lg border border-border">
@@ -105,7 +105,7 @@ export function BadgesView({ list, filters, pageCount, path = "/admin/badges" }:
                   <ListTableRow key={person.id}>
                     <ListTableRowHead place="first">
                       {person.mine ? (
-                        <Link href={fellowHref(person.id, filters, "week", path)} className={`text-link underline underline-offset-4 ${opensRow}`}>
+                        <Link href={fellowHref(person.id, filters, "week")} className={`text-link underline underline-offset-4 ${opensRow}`}>
                           {name}
                         </Link>
                       ) : (
@@ -148,7 +148,7 @@ export function BadgesView({ list, filters, pageCount, path = "/admin/badges" }:
         <nav aria-label="Pagination" className="flex items-center justify-between">
           {list.page > 1 ? (
             <Button asChild variant="outline">
-              <Link href={badgesHref(filters, list.page - 1, path)} rel="prev">
+              <Link href={fellowsHref(filters, list.page - 1)} rel="prev">
                 Previous
               </Link>
             </Button>
@@ -160,7 +160,7 @@ export function BadgesView({ list, filters, pageCount, path = "/admin/badges" }:
           </span>
           {list.page < pageCount ? (
             <Button asChild variant="outline">
-              <Link href={badgesHref(filters, list.page + 1, path)} rel="next">
+              <Link href={fellowsHref(filters, list.page + 1)} rel="next">
                 Next
               </Link>
             </Button>

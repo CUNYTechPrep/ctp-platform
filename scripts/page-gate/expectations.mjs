@@ -167,11 +167,26 @@ export const PAGES = {
       { name: "no such project", path: "/projects/gate-nobody", expect: everyone(status(404)) },
     ],
   },
-  "/people/[id]/private": {
-    // Staff see a fellow's AI help here, and the seeded staff account is also an instructor.
+  "/people/[id]/private": { variants: [{ name: "a fellow's homework and AI help, where they were", path: `/people/${PROFILES.maya}/private`, expect: { ...everyone(redirect(`/fellows/${PROFILES.maya}`)), "signed-out": redirect("/sign-in") } }] },
+  "/fellows": {
     variants: [
-      { name: "a fellow's homework and AI help", path: `/people/${PROFILES.maya}/private`, matrix: ALL_COMBOS, expect: { "signed-out": redirect("/sign-in"), fellow: redirect("/me"), partner: status(404), staff: page() } },
-      { name: "someone who isn't a fellow", path: `/people/${PROFILES.daniel}/private`, expect: NOBODY_FINDS_IT },
+      { name: "the fellows, on who's ready", path: "/fellows", matrix: ALL_COMBOS, expect: STAFF_ONLY },
+      { name: "everyone", path: "/fellows?show=all", matrix: ["desktop-dark", "mobile-light"], expect: STAFF_ONLY },
+      { name: "a fellow nobody has heard of", path: "/fellows?q=gate-nobody", expect: STAFF_ONLY },
+      { name: "who misses an entry", path: "/fellows?missing=1", expect: STAFF_ONLY },
+      { name: "who's ready with the evidence", path: "/fellows?ready=2", expect: STAFF_ONLY },
+      { name: "role badges to give", path: "/fellows?role=any", expect: STAFF_ONLY },
+      { name: "who's worth a check-in", path: "/fellows?check=1", matrix: ["desktop-light", "mobile-dark"], expect: STAFF_ONLY },
+      { name: "a page that isn't there", path: "/fellows?page=9000", expect: { ...STAFF_ONLY, staff: redirect("/fellows") } },
+    ],
+  },
+  "/fellows/[id]": {
+    // The seeded staff account is also an instructor, so it has every part.
+    variants: [
+      { name: "everything about a fellow", path: `/fellows/${PROFILES.maya}`, matrix: ALL_COMBOS, expect: { "signed-out": redirect("/sign-in"), fellow: redirect("/me"), partner: status(404), staff: page() } },
+      { name: "the same from the list, by part", path: "/fellows/{user:maya.okafor@example.com}?by=part", expect: { "signed-out": redirect("/sign-in"), fellow: redirect("/me"), partner: status(404), staff: page() } },
+      { name: "someone who isn't a fellow", path: `/fellows/${PROFILES.daniel}`, expect: NOBODY_FINDS_IT },
+      { name: "nobody", path: "/fellows/gate-nobody", expect: NOBODY_FINDS_IT },
     ],
   },
   "/directory": {
@@ -250,23 +265,9 @@ export const PAGES = {
       { name: "a track nobody has heard of", path: "/admin/tracks/gate-nothing", expect: { ...STAFF_ONLY, staff: status(404) } },
     ],
   },
-  "/admin/badges": {
-    variants: [
-      { name: "badges", path: "/admin/badges", matrix: ["desktop-dark", "mobile-light"], expect: STAFF_ONLY },
-      { name: "a fellow nobody has heard of", path: "/admin/badges?q=gate-nobody", expect: STAFF_ONLY },
-      { name: "who misses an entry", path: "/admin/badges?missing=1", expect: STAFF_ONLY },
-      { name: "who's ready to review", path: "/admin/badges?ready=1", matrix: ["desktop-light", "mobile-dark"], expect: STAFF_ONLY },
-      { name: "who's ready with the evidence", path: "/admin/badges?ready=2", expect: STAFF_ONLY },
-    ],
-  },
-  "/admin/badges/[userId]": {
-    variants: [
-      { name: "a fellow's level and entries", path: "/admin/badges/{user:maya.okafor@example.com}", matrix: ["desktop-light", "mobile-dark"], expect: STAFF_ONLY },
-      { name: "the same by week", path: "/admin/badges/{user:maya.okafor@example.com}?by=week", expect: STAFF_ONLY },
-      { name: "someone who isn't a fellow", path: "/admin/badges/{user:tomas.reyes@example.com}", expect: { ...STAFF_ONLY, staff: status(404) } },
-    ],
-  },
-  // The seeded staff account is the instructor. What a TA, and staff of the track, can open has database tests (lib/class-docs/service-db.test.ts).
+  // The levels are on /fellows now, and these send everyone on.
+  "/admin/badges": { variants: [{ name: "the list, where it was", path: "/admin/badges?ready=1", expect: { ...everyone(redirect("/fellows")), "signed-out": redirect("/sign-in") } }] },
+  "/admin/badges/[userId]": { variants: [{ name: "a fellow, where they were", path: "/admin/badges/gate-nobody?by=week", expect: { ...everyone(redirect("/fellows/gate-nobody")), "signed-out": redirect("/sign-in") } }] },
   "/class-docs": {
     variants: [
       { name: "the syllabus, this week", path: "/class-docs", matrix: ALL_COMBOS, expect: SECTION_ONLY },
@@ -320,21 +321,8 @@ export const PAGES = {
       { name: "no such section", path: "/teaching/projects/picks/gate-nothing", /* Not an address that a section can have, so it says that before anyone signs in. */ expect: { ...REVIEWERS_ONLY, "signed-out": status(404), staff: status(404) } },
     ],
   },
-  "/teaching/badges": {
-    variants: [
-      { name: "role badges to give", path: "/teaching/badges?role=any", expect: STAFF_ONLY },
-      { name: "badges of my fellows", path: "/teaching/badges", matrix: ["desktop-light", "mobile-dark"], expect: STAFF_ONLY },
-      { name: "who's ready to review", path: "/teaching/badges?ready=1", expect: STAFF_ONLY },
-      { name: "who's worth a check-in", path: "/teaching/badges?check=1", matrix: ["desktop-light", "mobile-dark"], expect: STAFF_ONLY },
-      { name: "a page that isn't there", path: "/teaching/badges?page=9000", expect: { ...STAFF_ONLY, staff: redirect("/teaching/badges") } },
-    ],
-  },
-  "/teaching/badges/[userId]": {
-    variants: [
-      { name: "a fellow I teach", path: "/teaching/badges/{user:maya.okafor@example.com}", matrix: ["desktop-dark", "mobile-light"], expect: STAFF_ONLY },
-      { name: "nobody", path: "/teaching/badges/gate-nobody", expect: { ...STAFF_ONLY, staff: status(404) } },
-    ],
-  },
+  "/teaching/badges": { variants: [{ name: "the list, where instructors had it", path: "/teaching/badges", expect: { ...everyone(redirect("/fellows")), "signed-out": redirect("/sign-in") } }] },
+  "/teaching/badges/[userId]": { variants: [{ name: "a fellow, where instructors had them", path: "/teaching/badges/gate-nobody", expect: { ...everyone(redirect("/fellows/gate-nobody")), "signed-out": redirect("/sign-in") } }] },
   "/teaching/teams": { variants: [{ name: "teams I teach", path: "/teaching/teams", matrix: ["desktop-dark", "mobile-light"], expect: STAFF_ONLY }] },
   "/admin/tokens": {
     variants: [

@@ -63,7 +63,7 @@ What fellows read: [Your team](../content/docs/your-team.mdx). The record: [team
 | Giving badges, the board, who moved up | `lib/team-badges/service.ts`, `lib/team-badges/board.ts` |
 | Who has which role each sprint | `lib/team-badges/roles.ts`, `/me/team` |
 | What helps with a role | `lib/team-badges/role-helpers.ts`, `/me/team/roles/<role>` |
-| Who met it, and giving the badge | `lib/team-badges/role-badges.ts`, `role-decision.ts`, `/admin/badges?role=any` |
+| Who met it, and giving the badge | `lib/team-badges/role-badges.ts`, `role-decision.ts`, `/fellows?role=any` |
 | What a role badge takes | `lib/team-badges/role-checks.ts`, `/me/team/roles/tpm` ([github-app.md](github-app.md#role-badges)) |
 | Who does what and the notes about each team, for a track's teachers and staff | `lib/team-badges/work.ts`, `lib/team-notes/week.ts`, `/me/teams/work` |
 | A team's sprint: planning, how it's going, finishing | `lib/team-plan/sprint.ts`, `lib/team-plan/sprints.ts`, `/me/team`, `/me/teams/work/<team>` |

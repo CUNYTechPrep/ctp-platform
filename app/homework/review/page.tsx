@@ -14,6 +14,7 @@ import { firstOf, withHomeworkReader, type Search } from "@/lib/homework/page-ac
 import { loadSectionGrid } from "@/lib/homework/review";
 import { countFlagged } from "@/lib/homework/share";
 import { weekParam } from "@/lib/homework/weeks";
+import { fellowAddresses } from "@/lib/people/private-page";
 
 export const metadata: Metadata = { title: "Who turned in what | CTP Engineering Platform" };
 
@@ -26,13 +27,16 @@ export default async function HomeworkReviewPage({ searchParams }: { searchParam
   const search = await searchParams;
   const picked = firstOf(search.week) ?? "";
   const wanted = picked === "all" ? picked : (weekParam(picked) ?? "this");
-  const { sections, grid, flagged } = await withHomeworkReader("/homework/review", async ({ viewer }, db) => {
+  const { sections, grid, flagged, pages } = await withHomeworkReader("/homework/review", async ({ session, viewer }, db) => {
     const sections = await reviewSections(db, viewer);
     const slug = firstOf(search.section);
     const section = slug === undefined ? sections[0] : sections.find((one) => one.slug === slug);
     if (!section) notFound();
     const [grid, flagged] = await Promise.all([loadSectionGrid(db, section, wanted === "all" ? null : wanted, new Date(), viewer), countFlagged(db, section)]);
-    return { sections, grid, flagged };
+    // Someone who left can be in another track now, so their name has no link.
+    const here = grid.rows.flatMap(({ memberId, userId, left }) => (userId && !left ? [{ memberId, userId }] : []));
+    const addresses = await fellowAddresses(db, session.user, here.map(({ userId }) => userId), new Date());
+    return { sections, grid, flagged, pages: new Map(here.flatMap(({ memberId, userId }) => { const to = addresses.get(userId); return to ? [[memberId, to] as const] : []; })) };
   });
   const { section, weeks, week, columns, rows, excuses } = grid;
   const fellows = rows.filter(({ left }) => !left).length;
@@ -41,7 +45,7 @@ export default async function HomeworkReviewPage({ searchParams }: { searchParam
     <div>
       <PageHeader
         title="Who turned in what"
-        description={`${section.name}: ${fellows} ${fellows === 1 ? "fellow" : "fellows"}. Open a cell to read the work.`}
+        description={`${section.name}: ${fellows} ${fellows === 1 ? "fellow" : "fellows"}. Open a cell to read the work, or a name for all of theirs.`}
         actions={
           <>
             <Button asChild variant="outline">
@@ -61,7 +65,7 @@ export default async function HomeworkReviewPage({ searchParams }: { searchParam
       {rows.length === 0 || columns.length === 0 ? (
         <EmptyState icon={<Users aria-hidden="true" />} title={rows.length === 0 ? "Nobody is in this section yet" : "Nothing is out for this week"} body={rows.length === 0 ? "Fellows show up here once they're added to the section." : "Homework shows up here once it's published."} />
       ) : (
-        <SectionGrid grid={grid} />
+        <SectionGrid grid={grid} pages={pages} />
       )}
     </div>
   );

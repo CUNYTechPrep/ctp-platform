@@ -60,7 +60,7 @@ export function menuFor({ who, viewer, own, work, notes, teaches, looksAfter, do
     can(who, "people.view") && { url: "/admin/people", title: "People", also: ["/admin/invitations", "/admin/tracks"] },
     hasPage(own, "/me/team") && { url: "/me/team", title: "Your team" },
     hasPage(own, "/me/advancement") && { url: "/me/advancement", title: "Advancement" },
-    staffFellows ? { url: "/admin/badges", title: "Fellows", also: ["/teaching/badges"] } : teaches && { url: "/teaching/badges", title: "Fellows" },
+    (staffFellows || teaches) && { url: "/fellows", title: "Fellows" },
     teams[0] && { url: teams[0].url, title: "Teams", also: teams.slice(1).map(({ url }) => url) },
     canAny(who, COHORT_PEOPLE) && { url: "/admin/cohorts", title: "Cohorts" },
     ai[0] && { url: ai[0].url, title: "AI", also: ["/admin/tokens"] },

@@ -30,7 +30,7 @@ const DONE = "min-w-28 bg-background md:sticky md:left-44 md:z-10";
 const whose = ({ interviewPrep }: GridColumn, { progress, optional }: GridCell) => (!interviewPrep || progress === null ? null : !optional ? "Required" : progress === "turned-in" ? "Chose to do it" : "Optional");
 
 /** Who turned in what: one row per fellow, one column per item, under its week. An item's name opens the item, and a cell with work in it opens the work, wherever it's clicked. */
-export function SectionGrid({ grid }: { grid: Grid }) {
+export function SectionGrid({ grid, pages }: { grid: Grid; /** Where the page of each fellow is, by member. Only the ones that the reader can open. */ pages?: ReadonlyMap<string, string> }) {
   const { columns, rows } = grid;
   /** A line down the table where a week starts. */
   const weekLine = (index: number) => columns[index]!.week !== columns[index - 1]?.week && "border-l border-border";
@@ -71,7 +71,7 @@ export function SectionGrid({ grid }: { grid: Grid }) {
           {rows.map((row) => (
             <TableRow key={row.memberId}>
               <th scope="row" className="sticky left-0 z-10 bg-background px-2 py-3 text-left align-middle font-medium">
-                {row.name}
+                {pages?.has(row.memberId) ? <AppLink href={`/fellows/${pages.get(row.memberId)}`} className="text-link underline underline-offset-4">{row.name}</AppLink> : row.name}
                 {/* Beside the name on a phone, where the next column doesn't stay. */}
                 {row.pastDue > 0 && <span className="block font-medium text-destructive md:hidden">{row.pastDue} past due</span>}
                 {row.left && <span className="block text-xs font-normal text-muted-foreground">Not in this section anymore</span>}

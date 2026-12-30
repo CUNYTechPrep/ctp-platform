@@ -110,7 +110,7 @@ async function showFirstLevel(db: Db, userId: string, shown: boolean): Promise<b
 }
 
 /** Who asks, and for which list. `taught` is for only the fellows they manage as an instructor. */
-type Asking = { filters?: Partial<BadgeFilters>; now?: Date; manager: Manager; taught?: boolean; /** The same person, for the notes about teams. */ reader?: Reader };
+export type Asking = { filters?: Partial<BadgeFilters>; now?: Date; manager: Manager; taught?: boolean; /** The same person, for the notes about teams. */ reader?: Reader };
 
 /** Every fellow, and whoever still has a badge from when they were one. */
 const holders = (manager: Manager, taught: boolean) =>

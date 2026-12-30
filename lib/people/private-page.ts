@@ -1,6 +1,6 @@
 // A fellow's homework and what they used of Claude's help are private, so they aren't on
 // their profile. The fellow has them on the dashboard, and the people who look after that
-// fellow have them at /people/[id]/private. Who sees what is decided in
+// fellow have them at /fellows/[id], with the level for whoever decides about it. Who sees what is decided in
 // lib/homework/access.ts and lib/ai/help-use.ts, for each part by itself.
 
 import type { Db } from "../auth/store";
@@ -9,8 +9,8 @@ import { hasHelpUse, loadHelpUse, type HelpUse } from "../ai/help-use";
 import { isHiddenByDrop } from "../cohorts/dropped";
 import { loadHomeworkViewer } from "../homework/access";
 import { hasHomeworkFeed, loadHomeworkFeed, type HomeworkFeed } from "../homework/feed";
-import { findProfile } from "../profiles/service";
-import { canViewProfile } from "../profiles/visibility";
+import { findProfile, isPublicId } from "../profiles/service";
+import { canViewProfile, visibleProfilesWhere } from "../profiles/visibility";
 import { isOnStaff, type Who } from "../permissions";
 
 export type Reader = { id: string; githubLogin: string | null; /** They were dropped: isHiddenByDrop(). */ dropped: boolean } & Who;
@@ -23,6 +23,18 @@ export async function openProfile(db: Db, reader: Reader | null, publicId: strin
   if (!canViewProfile(reader && { userId: reader.id, roles: reader.roles, dropped: reader.dropped }, { ...row, dropped })) return null;
   if (row.user.status !== "ACTIVE" && !isOnStaff(reader)) return null;
   return { ...row, dropped };
+}
+
+/** Whose page an address is: the profile's, or the account's for someone without a profile. Nothing about who may open it. */
+export async function findFellow(db: Db, id: string): Promise<{ userId: string; publicId: string | null }> {
+  const profile = await db.profile.findFirst({ where: isPublicId(id) ? { OR: [{ publicId: id }, { userId: id }] } : { userId: id }, select: { userId: true, publicId: true } });
+  return profile ?? { userId: id, publicId: null };
+}
+
+/** The addresses of these fellows' pages, for a reader of their homework. Without the ones whose profile the reader can't open. */
+export async function fellowAddresses(db: Db, reader: Reader, userIds: string[], now: Date): Promise<Map<string, string>> {
+  const rows = await db.profile.findMany({ where: { AND: [{ userId: { in: userIds, not: reader.id } }, visibleProfilesWhere({ userId: reader.id, roles: reader.roles, dropped: reader.dropped }, now), ...(isOnStaff(reader) ? [] : [{ user: { status: "ACTIVE" as const } }])] }, select: { userId: true, publicId: true } });
+  return new Map(rows.map(({ userId, publicId }) => [userId, publicId]));
 }
 
 /** Names the parts this reader finds there. Null without any. */
