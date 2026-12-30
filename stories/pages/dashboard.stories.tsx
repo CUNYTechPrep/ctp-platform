@@ -261,9 +261,9 @@ const advancement: OwnAdvancement = {
   level: 2,
   ladder: true,
   weeks: [
-    { week: 1, due: new Date("2027-02-05T20:00:00Z"), current: false, homework: cell("on-time"), entry: cell("on-time", 1), kudos: 0 },
-    { week: 2, due: new Date("2027-02-12T20:00:00Z"), current: false, homework: cell("late"), entry: cell("on-time", 1), kudos: 1 },
-    { week: 3, due: new Date("2027-02-19T20:00:00Z"), current: true, homework: cell("open", 3, 2), entry: cell("open", 1, 0), kudos: 0 },
+    { week: 1, due: new Date("2027-02-05T20:00:00Z"), current: false, homework: cell("on-time"), entry: cell("on-time", 1) },
+    { week: 2, due: new Date("2027-02-12T20:00:00Z"), current: false, homework: cell("late"), entry: cell("on-time", 1) },
+    { week: 3, due: new Date("2027-02-19T20:00:00Z"), current: true, homework: cell("open", 3, 2), entry: cell("open", 1, 0) },
   ],
   classes: [
     { id: "class-1", week: 1, startsAt: new Date("2027-01-29T20:00:00Z"), inPerson: false, outcome: "here", excusedAhead: false, reason: "", ask: null, confirmed: true, cameraShare: 86 },

@@ -22,18 +22,23 @@ function Rows({ kudos, about }: { kudos: Thanks[]; about?: string }) {
   );
 }
 
-/** What other fellows wrote about someone who helped them. `about` is that fellow's name, on a page for somebody else. */
+/** What other fellows wrote about someone who helped them. It never says how many there are: they're given unevenly, and it's no score. `about` is that fellow's name, on a page for somebody else. */
 export function KudosList({ kudos, about }: { kudos: Thanks[]; about?: string }) {
-  if (kudos.length === 0) return <p className="text-muted-foreground">{about ? "None yet." : "None yet. When a fellow picks your name as who helped them, what they wrote is here once their entry is turned in."}</p>;
-  const [who, whom] = about ? [about, "them"] : ["you", "them"];
+  const level = <p>Kudos are one way to show Collaboration for FE4. FE2 and FE3 don&apos;t go by them.</p>;
+  if (kudos.length === 0)
+    return (
+      <div className="grid gap-2">
+        {level}
+        <p className="text-muted-foreground">{about ? "None yet." : "None yet. When a fellow picks your name as who helped them, what they wrote is here once their entry is turned in."}</p>
+      </div>
+    );
   return (
     <div className="grid gap-2">
-      <p>
-        {kudos.length === 1 ? "Once" : `${kudos.length} times`}, a fellow wrote that {who} helped {whom}. Helping means explaining it or pairing on it, never handing over code.
-      </p>
+      {level}
+      <p>This is what fellows wrote about how {about ?? "you"} helped them. Helping means explaining it or pairing on it, never handing over code.</p>
       <Rows kudos={kudos.slice(0, FIRST)} about={about} />
       {kudos.length > FIRST && (
-        <More text={`See the other ${kudos.length - FIRST}`}>
+        <More text="See more kudos">
           <Rows kudos={kudos.slice(FIRST)} about={about} />
         </More>
       )}

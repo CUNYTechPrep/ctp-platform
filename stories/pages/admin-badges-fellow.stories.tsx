@@ -45,10 +45,10 @@ const maya: FellowToRead = {
   publicId: "5b0c6f0e-3d1a-4c57-9a52-0f6a2d7e8b11",
   entries: { of: 3, turnedIn: 2, missing: 1, excused: 1, section: "Friday 3:00 PM", last: 3 },
   weeks: [
-    { week: 1, due: new Date("2027-02-05T20:00:00Z"), current: false, homework: { state: "on-time", of: 3, done: 3, late: 0, missing: 0 }, entry: { state: "on-time", of: 1, done: 1, late: 0, missing: 0 }, kudos: 0 },
-    { week: 2, due: new Date("2027-02-12T20:00:00Z"), current: false, homework: { state: "late", of: 3, done: 3, late: 1, missing: 0 }, entry: { state: "missing", of: 1, done: 0, late: 0, missing: 1 }, kudos: 1 },
-    { week: 3, due: new Date("2027-02-19T20:00:00Z"), current: false, homework: { state: "on-time", of: 2, done: 2, late: 0, missing: 0 }, entry: { state: "on-time", of: 1, done: 1, late: 0, missing: 0 }, kudos: 0 },
-    { week: 4, due: new Date("2027-02-26T20:00:00Z"), current: true, homework: { state: "open", of: 3, done: 1, late: 0, missing: 0 }, entry: { state: "excused", of: 0, done: 0, late: 0, missing: 0 }, kudos: 0 },
+    { week: 1, due: new Date("2027-02-05T20:00:00Z"), current: false, homework: { state: "on-time", of: 3, done: 3, late: 0, missing: 0 }, entry: { state: "on-time", of: 1, done: 1, late: 0, missing: 0 } },
+    { week: 2, due: new Date("2027-02-12T20:00:00Z"), current: false, homework: { state: "late", of: 3, done: 3, late: 1, missing: 0 }, entry: { state: "missing", of: 1, done: 0, late: 0, missing: 1 } },
+    { week: 3, due: new Date("2027-02-19T20:00:00Z"), current: false, homework: { state: "on-time", of: 2, done: 2, late: 0, missing: 0 }, entry: { state: "on-time", of: 1, done: 1, late: 0, missing: 0 } },
+    { week: 4, due: new Date("2027-02-26T20:00:00Z"), current: true, homework: { state: "open", of: 3, done: 1, late: 0, missing: 0 }, entry: { state: "excused", of: 0, done: 0, late: 0, missing: 0 } },
   ],
   checkIns: [],
   teamNotes: [],
@@ -107,6 +107,8 @@ export const ByPart: Story = {
     await expect(canvas.getByText("2 of 3 turned in, 1 excused.")).toBeVisible();
     const kudos = within(canvas.getByRole("region", { name: "Kudos for helping" }));
     await expect(kudos.getByText("Omar Reyes")).toBeVisible();
+    await expect(kudos.getByText("Kudos are one way to show Collaboration for FE4. FE2 and FE3 don't go by them.")).toBeVisible();
+    await expect(canvas.queryByRole("rowheader", { name: /^Kudos/ })).toBeNull();
     await expect(kudos.getByText(/doesn't see this one/)).toBeVisible();
     // The filters stay on the way through the list.
     await expect(canvas.getByRole("link", { name: "Next: Omar Reyes" })).toHaveAttribute("href", "/admin/badges/omar?section=friday&by=part");
@@ -121,7 +123,7 @@ export const StaffView: Story = {
     const canvas = within(canvasElement);
     await expect(canvas.getByText("You're looking at Maya Okafor's advancement page.")).toBeVisible();
     const weeks = within(canvas.getByRole("region", { name: "Week by week" }));
-    await expect(weeks.getAllByRole("rowheader")).toHaveLength(4);
+    await expect(weeks.getAllByRole("rowheader")).toHaveLength(3);
     await expect(canvas.getByText(/^Something was late or missing in Week 2/)).toBeVisible();
     await expect(canvas.getByText("1 piece is missing, and 1 came in late.")).toBeVisible();
     await expect(canvas.getByText("From an interviewer chat, picked by Maya Okafor")).toBeVisible();
