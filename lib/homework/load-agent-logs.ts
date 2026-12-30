@@ -17,7 +17,7 @@ export function currentEntry({ todo, items }: Pick<HomeworkFeed, "todo" | "items
 /** What the list needs to know. Null for everyone but the fellow themselves. It only has homework from their own feed. */
 export async function loadAgentLogs(db: Db, feed: HomeworkFeed | null, userId: string, now: Date): Promise<AgentLogsFor | null> {
   if (!feed?.own || feed.dropped) return null;
-  const items = [...feed.todo, ...feed.items].filter(({ kind }) => kind !== "ENTRY" && kind !== "TICK");
+  const items = [...feed.todo, ...(feed.optional ?? []), ...feed.items].filter(({ kind }) => kind !== "ENTRY" && kind !== "TICK" && kind !== "PITCH");
   const rows = await db.homeworkItem.findMany({
     where: { id: { in: items.map(({ itemId }) => itemId) } },
     select: { id: true, diagrams: true },

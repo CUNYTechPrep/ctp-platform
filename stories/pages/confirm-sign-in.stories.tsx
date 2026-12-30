@@ -5,7 +5,7 @@ import { ConfirmView } from "../../app/sign-in/confirm/confirm-view";
 import { LinkOverView } from "../../app/sign-in/confirm/link-over-view";
 
 const meta = {
-  title: "Pages/Finish signing in",
+  title: "Pages/Continue signing in",
   component: ConfirmView,
   args: { link: { token: "madeUpToken", callbackURL: "/directory", errorCallbackURL: "/sign-in?next=%2Fdirectory" } },
   parameters: { pathname: "/sign-in/confirm" },
@@ -18,7 +18,7 @@ type Story = StoryObj<typeof meta>;
 export const Default: Story = {
   args: {},
   play: async ({ canvasElement }) => {
-    const button = within(canvasElement).getByRole<HTMLButtonElement>("button", { name: "Finish signing in" });
+    const button = within(canvasElement).getByRole<HTMLButtonElement>("button", { name: "Continue" });
     await expect(button.form).toHaveAttribute("method", "post");
     await expect(Object.fromEntries(new FormData(button.form!))).toEqual({ token: "madeUpToken", callbackURL: "/directory", errorCallbackURL: "/sign-in?next=%2Fdirectory" });
   },
@@ -36,7 +36,7 @@ export const DoubleClick: Story = {
     };
     window.addEventListener("submit", count);
     try {
-      await userEvent.dblClick(within(canvasElement).getByRole("button", { name: "Finish signing in" }));
+      await userEvent.dblClick(within(canvasElement).getByRole("button", { name: "Continue" }));
       await expect(sent).toEqual([true, false]);
     } finally {
       window.removeEventListener("submit", count);

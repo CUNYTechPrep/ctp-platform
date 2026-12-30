@@ -156,8 +156,8 @@ export function FellowView({ fellow, filters, by, path = "/admin/badges" }: { fe
             </div>
           </div>
         </div>
-        {ladder && <RubricRows level={fellow.badges.level} />}
         {isFellow && fellow.toward && <TowardNextLevel toward={fellow.toward} unread={fellow.unread} name={name} />}
+        {ladder && <RubricRows level={fellow.badges.level} />}
       </AdvancementCard>
 
       {fellow.roleResults.length > 0 && (

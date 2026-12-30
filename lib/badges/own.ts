@@ -33,10 +33,10 @@ export async function loadOwnAdvancement(db: Db, { viewer, userId, now }: { view
   const open = homework.filter(({ due }) => due === null || due > now).flatMap(({ week, items }) => items.filter(({ kind, progress }) => kind === "ENTRY" && (progress === "started" || progress === "not-started")).map(({ slug }) => `/homework/week/${week}/${slug}`));
   const here = semesters.filter(({ semesterId }) => semesterId === place?.semesterId);
   const weeks = toWeekCounts(homework, here.flatMap(({ thanks }) => thanks), now);
-  const [roles, teams] = await Promise.all([loadRoleResults(db, { userId, team: { semesterId: { in: semesterIds } } }, now), db.team.findMany({ where: onTeam(userId, now), select: { plansHere: true } })]);
+  const [roles, teams] = await Promise.all([loadRoleResults(db, { userId, team: { semesterId: { in: semesterIds } } }, now), db.team.findMany({ where: onTeam(userId, now), select: { plansHere: true, noProject: true } })]);
   return {
     roles: roles.map(({ declined: _declined, ...result }) => result),
-    hasRoles: teams.length === 0 || teams.some(({ plansHere }) => plansHere),
+    hasRoles: teams.length === 0 || teams.some(({ plansHere, noProject }) => plansHere && !noProject),
     section: place?.sectionName ?? null,
     level: badgesFrom(person.badges).level,
     ladder: usesLadder(place?.track),

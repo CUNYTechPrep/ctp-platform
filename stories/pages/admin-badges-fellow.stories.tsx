@@ -325,6 +325,30 @@ export const StartsOver: Story = {
   },
 };
 
+/** The page is loaded again without the note that was just sent, because someone took it back. */
+export const TakenBackByOthers: Story = {
+  tags: ["!design-system"],
+  render: function Render(args) {
+    const [again, setAgain] = useState(false);
+    return (
+      <>
+        <button type="button" onClick={() => setAgain(true)}>
+          Load the page again
+        </button>
+        <FellowView {...args} fellow={again ? { ...args.fellow, write: { ...args.fellow.write! } } : args.fellow} />
+      </>
+    );
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Send to their page" }));
+    await expect(await canvas.findByText(/has this on their page/)).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Load the page again" }));
+    await expect(await canvas.findByText(/sees nothing until you send it/)).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "Send to their page" })).toBeEnabled();
+  },
+};
+
 /** Someone else sends one while they write. They see it, and pick, before theirs can go out. */
 export const TwoWriteTheNote: Story = {
   args: NoteIsSent.args,

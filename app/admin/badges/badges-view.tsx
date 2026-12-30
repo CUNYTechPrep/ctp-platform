@@ -58,7 +58,7 @@ export function BadgesView({ list, filters, pageCount, path = "/admin/badges" }:
               ...(list.sprints || ready ? [{ href: to({ missing: false, ready: true, shown: false, check: false, noStar: false, role: "" }), text: "Ready to review", current: ready && !shown }, { href: to({ missing: false, ready: true, shown: true, check: false, noStar: false, role: "" }), text: "Ready, with the evidence", current: shown }] : []),
               ...(list.sprints || role ? [{ href: to({ missing: false, ready: false, shown: false, check: false, noStar: false, role: "ANY" }), text: "Role badge to give", current: role !== "" }] : []),
               ...(list.sprints || noStar ? [{ href: to({ missing: false, ready: false, shown: false, check: false, noStar: true, role: "" }), text: "No North Star yet", current: noStar }] : []),
-              ...(path === "/teaching/badges" && (list.sprints || check) ? [{ href: to({ missing: false, ready: false, shown: false, check: true, noStar: false, role: "" }), text: "Worth a check-in", current: check }] : []),
+              ...(path === "/teaching/badges" ? [{ href: to({ missing: false, ready: false, shown: false, check: true, noStar: false, role: "" }), text: "Worth a check-in", current: check }] : []),
             ]}
           />
           {role && (

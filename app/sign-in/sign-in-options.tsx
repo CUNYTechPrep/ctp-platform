@@ -137,7 +137,7 @@ export function SignInOptions({ next, errorMessage, turnstileSiteKey }: { next: 
           <CardHeader>
             <CardTitle>Partners, TAs, instructors, mentors and alumni</CardTitle>
             <CardDescription>
-              Use the email address CTP staff invited. We will email you a sign-in link. It works once and expires in 15 minutes.
+              Use the email address CTP staff invited. We will email you a sign-in link. It works once and expires in 15 minutes. You also type a code from an app on your phone.
             </CardDescription>
           </CardHeader>
           <form onSubmit={sendLink} noValidate>

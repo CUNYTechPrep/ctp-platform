@@ -22,7 +22,7 @@ export function TeamView({ frame, teams, brainstorm = false }: { frame: Dashboar
       title={only ? only.name : "Your teams"}
       description={only ? [only.project, only.cohort].filter(Boolean).join(". ") : undefined}
       actions={
-        teams.some(({ plansHere }) => plansHere) && (
+        teams.some(({ plansHere, noProject }) => plansHere && !noProject) && (
           <>
             <Button asChild variant="outline"><Link href="/me/team/plan">Team plan</Link></Button>
             {brainstorm && <Button asChild variant="outline"><Link href="/me/team/brainstorm">Brainstorm</Link></Button>}
@@ -47,7 +47,7 @@ export function TeamView({ frame, teams, brainstorm = false }: { frame: Dashboar
             <PeopleCard team={team} of={of} />
             <LinkedTeamsCard team={team} of={of} />
             <AdvancementCard id={`badges-${team.id}`} title={`Team badges${of}`} who="Everyone who can open All teams">
-              {team.badges.length === 0 ? <p className="text-muted-foreground">None yet. The first one comes when the team finishes a week&apos;s milestone, or everyone is done with a week&apos;s homework.</p> : <AllBadges set={TEAM_BADGES[team.track]!} team={team.name} badges={team.badges} streak={team.streak} />}
+              {team.badges.length === 0 ? <p className="text-muted-foreground">{team.noProject ? "None yet. The first one comes when everyone is done with a week's homework." : "None yet. The first one comes when the team finishes a week's milestone, or everyone is done with a week's homework."}</p> : <AllBadges set={TEAM_BADGES[team.track]!} team={team.name} badges={team.badges} streak={team.streak} />}
             </AdvancementCard>
           </>
         );

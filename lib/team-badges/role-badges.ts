@@ -82,7 +82,7 @@ export async function loadRoleResults(db: Db, where: Prisma.TeamRoleWhereInput, 
     select: {
       sprint: true, role: true, userId: true, pickedAt: true, earnedAt: true, declinedAt: true,
       user: { select: { accounts: GITHUB, badges: { select: { kind: true } } } },
-      team: { select: { id: true, name: true, repoUrl: true, repoLabels: true, plansHere: true, track: true, semesterId: true, sectionId: true, semester: { select: { startsOn: true } } } },
+      team: { select: { id: true, name: true, repoUrl: true, repoLabels: true, plansHere: true, noProject: true, track: true, semesterId: true, sectionId: true, semester: { select: { startsOn: true } } } },
     },
   });
   const teams = [...new Map(picks.flatMap(({ team }) => (team ? [[team.id, team] as const] : []))).values()].filter(({ track }) => TEAM_BADGES[track]);
@@ -94,8 +94,8 @@ export async function loadRoleResults(db: Db, where: Prisma.TeamRoleWhereInput, 
       const calendars = new Map(await Promise.all([...new Set(here.map(({ sectionId }) => sectionId))].map(async (id) => [id, await classesOf(db, here[0]!, id)] as const)));
       const repos = await loadRoleRepos(db, here, countsFrom(here[0]!.semester, [...calendars.values()].flat()));
       return picks.flatMap(({ team, sprint, role, userId, user, pickedAt, earnedAt, declinedAt }): RoleResult[] => {
-        // A team that stopped planning here has nothing to decide about. A badge that was given stays.
-        if (team && !team.plansHere && earnedAt === null) return [];
+        // A team that stopped planning here, or has no project now, has nothing to decide about. A badge that was given stays.
+        if (team && (!team.plansHere || team.noProject) && earnedAt === null) return [];
         if (!team || !user || !isRoleBadge(role) || !here.some(({ id }) => id === team.id)) return [];
         const dates = sprintDates(TEAM_BADGES[team.track]!.sprints, sprint, calendars.get(team.sectionId)!);
         if (!dates || dates.until > now) return [];
@@ -130,8 +130,8 @@ export async function loadRolePage(db: Db, userId: string, role: RoleBadgeKind, 
     name: roleBadgeLabel(role),
     has: badges > 0,
     teams: await Promise.all(
-      teams.map(async ({ id, name, sprints }) => {
-        const team = mine.find((one) => one.id === id)!;
+      // One that got a project a moment ago is on the page the next time.
+      teams.flatMap((one) => mine.filter(({ id }) => id === one.id).map((team) => ({ ...one, team }))).map(async ({ id, name, sprints, team }) => {
         const { holders, ...sprint } = sprints.find(({ is }) => is === "now") ?? sprints.filter(({ is }) => is === "over").at(-1) ?? sprints[0]!;
         const classes = await classesOf(db, team, team.sectionId);
         const dates = sprintDates(TEAM_BADGES[team.track]!.sprints, sprint.sprint, classes);

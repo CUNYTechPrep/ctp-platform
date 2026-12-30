@@ -75,6 +75,10 @@ export const PAGES = {
       { name: "finish signing in, without a token", path: "/sign-in/confirm", expect: { "signed-out": redirect("/sign-in"), fellow: redirect("/sign-in"), partner: redirect("/sign-in"), staff: redirect("/sign-in") } },
     ],
   },
+  "/sign-in/code": {
+    // Only someone who just used an email link gets the page itself. lib/auth/email-codes-db.test.ts and the stories have that.
+    variants: [{ name: "type your code, without a link", path: "/sign-in/code", expect: { ...everyone(redirect("/me")), "signed-out": redirect("/sign-in") } }],
+  },
   "/me": {
     variants: [{ name: "my dashboard", path: "/me", matrix: ALL_COMBOS, expect: SIGNED_IN_ONLY }],
   },
@@ -116,6 +120,8 @@ export const PAGES = {
   // The gate has no router, so nobody can make a key: the page for a new one goes back to the list, which says so.
   "/me/keys": { variants: [{ name: "my keys", path: "/me/keys", matrix: ALL_COMBOS, expect: { ...FELLOW_ONLY_PART, staff: page() } }] },
   "/me/keys/new": { variants: [{ name: "a new key", path: "/me/keys/new", expect: { ...FELLOW_ONLY_PART, fellow: redirect("/me/keys"), staff: redirect("/me/keys") } }] },
+  // Only for someone who can sign in with GitHub and with email links. Nobody here can do both, and the stories have it.
+  "/me/authenticator": { variants: [{ name: "my authenticator app", path: "/me/authenticator", expect: { ...everyone(redirect("/me")), "signed-out": redirect("/sign-in") } }] },
   "/me/profile": {
     variants: [{ name: "profile editor", path: "/me/profile", matrix: ["desktop-dark", "mobile-light"], expect: SIGNED_IN_ONLY }],
   },
@@ -249,6 +255,27 @@ export const PAGES = {
       { name: "someone who isn't a fellow", path: "/admin/badges/{user:tomas.reyes@example.com}", expect: { ...STAFF_ONLY, staff: status(404) } },
     ],
   },
+  // The seeded staff account is the instructor. What a TA, and staff of the track, can open has database tests (lib/class-docs/service-db.test.ts).
+  "/class-docs": {
+    variants: [
+      { name: "the syllabus, this week", path: "/class-docs", matrix: ALL_COMBOS, expect: SECTION_ONLY },
+      { name: "a week that's a draft, or not there for a fellow", path: "/class-docs?week=6", matrix: ["desktop-light", "mobile-dark"], expect: SECTION_ONLY },
+      { name: "a section that isn't theirs", path: "/class-docs?section=gate", expect: { ...SECTION_ONLY, fellow: status(404), staff: status(404) } },
+    ],
+  },
+  "/class-docs/show": {
+    variants: [
+      { name: "the syllabus on a screen in class", path: "/class-docs/show", matrix: ALL_COMBOS, expect: REVIEWERS_ONLY },
+      { name: "a week that isn't there", path: "/class-docs/show?week=gate", expect: { ...REVIEWERS_ONLY, "signed-out": status(404), staff: status(404) } },
+    ],
+  },
+  "/class-docs/[page]": {
+    variants: [
+      { name: "the homework guide", path: "/class-docs/homework-guide", matrix: ALL_COMBOS, expect: SECTION_ONLY },
+      { name: "the ladder, which nobody wrote yet", path: "/class-docs/ladder", matrix: ["desktop-light", "mobile-dark"], expect: SECTION_ONLY },
+      { name: "a page that isn't there", path: "/class-docs/gate-nothing", expect: { "signed-out": status(404), fellow: status(404), partner: status(404), staff: status(404) } },
+    ],
+  },
   "/teaching/attendance": {
     variants: [
       { name: "the classes of a section", path: "/teaching/attendance", matrix: ["desktop-light", "mobile-dark"], expect: REVIEWERS_ONLY },
@@ -277,6 +304,19 @@ export const PAGES = {
     variants: [
       { name: "every note about a team", path: "/teaching/team-notes/seed-night-owls", matrix: ["desktop-dark", "mobile-light"], expect: REVIEWERS_ONLY },
       { name: "notes about no team", path: "/teaching/team-notes/gate-nothing", expect: { ...REVIEWERS_ONLY, staff: status(404) } },
+    ],
+  },
+  "/teaching/projects": {
+    variants: [
+      { name: "a voting list with votes", path: "/teaching/projects", matrix: ALL_COMBOS, expect: REVIEWERS_ONLY },
+      { name: "a list that's still empty", path: "/teaching/projects?section=tuesday", expect: REVIEWERS_ONLY },
+      { name: "a section that isn't there", path: "/teaching/projects?section=gate", expect: { ...REVIEWERS_ONLY, staff: status(404) } },
+    ],
+  },
+  "/teaching/projects/picks/[id]": {
+    variants: [
+      { name: "what everyone picked", path: "/teaching/projects/picks/{section:friday}", matrix: ALL_COMBOS, expect: REVIEWERS_ONLY },
+      { name: "no such section", path: "/teaching/projects/picks/gate-nothing", /* Not an address that a section can have, so it says that before anyone signs in. */ expect: { ...REVIEWERS_ONLY, "signed-out": status(404), staff: status(404) } },
     ],
   },
   "/teaching/badges": {
@@ -387,6 +427,7 @@ export const PAGES = {
       { name: "a system design exercise", path: "/homework/week/2/photo-wall", matrix: ["desktop-light", "mobile-dark"], expect: SECTION_ONLY },
       { name: "a quiz", path: "/homework/week/2/park-quiz", matrix: ["desktop-light", "mobile-dark"], expect: SECTION_ONLY },
       { name: "a set of questions", path: "/homework/week/2/snack-bar-questions", matrix: ALL_COMBOS, expect: SECTION_ONLY },
+      { name: "project pitches and votes", path: "/homework/week/1/project-pitches", matrix: ALL_COMBOS, expect: SECTION_ONLY },
       { name: "a design exercise", path: "/homework/week/2/vet-office", matrix: ["desktop-dark", "mobile-light"], expect: SECTION_ONLY },
     ],
   },
@@ -487,6 +528,8 @@ export const APIS = [
   },
   // The gate sends no form, so this ends on the sign-in page, or on the dashboard for someone who's signed in.
   { route: "/api/sign-in-link", method: "POST", path: "/api/sign-in-link", expect: everyone(status(303)) },
+  // Nobody the gate signs in as is waiting for a code.
+  { route: "/api/sign-in/code", method: "POST", path: "/api/sign-in/code", expect: everyone(status(401)) },
   {
     route: "/api/dev/outbox",
     method: "GET",
@@ -603,6 +646,13 @@ export const APIS = [
     route: "/api/admin/people/remove",
     method: "POST",
     path: "/api/admin/people/remove",
+    expect: { "signed-out": status(401), fellow: status(403), partner: status(403), staff: status(422) },
+  },
+  {
+    // The gate sends no body, so nobody's app is reset.
+    route: "/api/admin/people/authenticator",
+    method: "POST",
+    path: "/api/admin/people/authenticator",
     expect: { "signed-out": status(401), fellow: status(403), partner: status(403), staff: status(422) },
   },
   {
@@ -832,9 +882,27 @@ export const APIS = [
     expect: { "signed-out": status(401), fellow: status(422), partner: status(404), staff: status(404) },
   },
   {
+    route: "/api/homework/items/[id]/pitch",
+    method: "POST",
+    path: "/api/homework/items/gate-nothing/pitch",
+    expect: { "signed-out": status(401), fellow: status(422), partner: status(404), staff: status(404) },
+  },
+  {
+    route: "/api/homework/items/[id]/vote",
+    method: "POST",
+    path: "/api/homework/items/gate-nothing/vote",
+    expect: { "signed-out": status(401), fellow: status(422), partner: status(404), staff: status(404) },
+  },
+  {
     route: "/api/homework/items/[id]/data/[name]",
     method: "GET",
     path: "/api/homework/items/gate-nothing/data/plants.csv",
+    expect: { "signed-out": status(401), fellow: status(404), partner: status(404), staff: status(404) },
+  },
+  {
+    route: "/api/homework/items/[id]/starter",
+    method: "GET",
+    path: "/api/homework/items/gate-nothing/starter",
     expect: { "signed-out": status(401), fellow: status(404), partner: status(404), staff: status(404) },
   },
   {
@@ -887,6 +955,12 @@ export const APIS = [
     expect: { "signed-out": status(401), fellow: status(404), partner: status(404), staff: status(422) },
   })),
   {
+    route: "/api/teaching/projects/[id]",
+    method: "POST",
+    path: "/api/teaching/projects/gate-nothing",
+    expect: { "signed-out": status(401), fellow: status(404), partner: status(404), staff: status(422) },
+  },
+  {
     route: "/api/me/attendance/[id]",
     method: "POST",
     path: "/api/me/attendance/gate-nothing",
@@ -930,6 +1004,7 @@ export const APIS = [
     path: "/api/admin/homework/quizzes/gate-nothing/close",
     expect: { "signed-out": status(401), fellow: status(404), partner: status(404), staff: status(404) },
   },
+  { route: "/api/me/authenticator", method: "POST", path: "/api/me/authenticator", expect: { ...everyone(status(403)), "signed-out": status(401) } },
   {
     route: "/api/me/profile",
     method: "PUT",

@@ -31,7 +31,7 @@ export type EntryActivity = {
 /** The week they write about goes from its class to the next one. */
 export async function loadEntryActivity(db: Db, { place: { sectionId, track: ownTrack }, userId, week, now }: { place: HomeworkPlace; userId: string; week: number; now: Date }): Promise<EntryActivity> {
   const [teams, classes, accounts] = await Promise.all([
-    db.team.findMany({ where: onTeam(userId, now), orderBy: { name: "asc" }, select: { id: true, name: true, plansHere: true, track: true, repoUrl: true, roles: { where: { userId }, select: { sprint: true, role: true } } } }),
+    db.team.findMany({ where: onTeam(userId, now), orderBy: { name: "asc" }, select: { id: true, name: true, plansHere: true, noProject: true, track: true, repoUrl: true, roles: { where: { userId }, select: { sprint: true, role: true } } } }),
     db.classSession.findMany({ where: { sectionId, week: { gte: week } }, orderBy: { startsAt: "asc" }, take: 2, select: { week: true, startsAt: true } }),
     db.account.findMany({ where: { userId, providerId: "github" }, select: { accountId: true } }),
   ]);
@@ -45,7 +45,7 @@ export async function loadEntryActivity(db: Db, { place: { sectionId, track: own
   const ids = accounts.map(({ accountId }) => accountId);
   const from = classes.find((one) => one.week === week)?.startsAt;
   const until = classes.find((one) => one.week > week)?.startsAt;
-  const roles = teams.filter(({ plansHere }) => plansHere).flatMap(({ track, roles: picks }) => {
+  const roles = teams.filter(({ plansHere, noProject }) => plansHere && !noProject).flatMap(({ track, roles: picks }) => {
     const { sprints, roles: all } = TEAM_BADGES[track]!;
     return all.filter(({ id }) => picks.some(({ role, sprint }) => role === id && sprint === sprintOf(sprints, week))).map(({ name }) => name);
   });

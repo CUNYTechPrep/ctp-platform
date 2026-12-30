@@ -1,5 +1,5 @@
 import { ArrowLeft } from "lucide-react";
-import type { ReactNode } from "react";
+import type { ReactNode, Ref } from "react";
 
 import { AppLink } from "@/components/ctp/app-link";
 import { cn } from "@/lib/utils";
@@ -14,6 +14,7 @@ export function PageHeader({
   note,
   actions,
   className,
+  titleRef,
 }: {
   /** The way back, above the title. Not for a page that nothing is above of, like the ones in the site's menu. */
   back?: BackTo;
@@ -24,12 +25,14 @@ export function PageHeader({
   /** Only what the page does. The way back goes in `back`. */
   actions?: ReactNode;
   className?: string;
+  /** To move the focus to the title, when a step replaces the one before it on the same page. */
+  titleRef?: Ref<HTMLHeadingElement>;
 }) {
   const header = (
     <header className={cn("flex flex-col gap-4 pb-6 sm:flex-row sm:items-end sm:justify-between", className)}>
       <div className="flex min-w-0 flex-col gap-2">
-        <h1 className="font-heading text-3xl font-semibold text-balance sm:text-4xl">{title}</h1>
-        {description ? <p className="max-w-2xl text-muted-foreground">{description}</p> : null}
+        <h1 ref={titleRef} tabIndex={titleRef ? -1 : undefined} className="font-heading text-3xl font-semibold text-balance wrap-anywhere outline-none sm:text-4xl">{title}</h1>
+        {description ? <p className="max-w-2xl wrap-anywhere text-muted-foreground">{description}</p> : null}
         {note}
       </div>
       {actions ? <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div> : null}

@@ -34,6 +34,7 @@ For a new semester, copy what you want to keep into a new repo and change `homew
 | --- | --- | --- |
 | `problem.md` | What fellows read, with its settings between two `---` lines | yes |
 | `starter.ts`, `starter.py` | The code they start from | yes, for code problems |
+| `starter.zip` | The repo an Interview Prep Task starts from ([below](#starter-code)) | yes, only for the first part of a `REPO` item |
 | `tests.json` | At least three test cases, the same for both languages | yes, for code problems |
 | `data/plants.csv` | A [dataset](#data-science). `.csv`, `.tsv`, `.json` or `.txt` | yes, and fellows can download it |
 | `map.json` | The app map: boxes and arrows, one marked `youAreHere` | yes, needed for code problems |
@@ -43,9 +44,9 @@ For a new semester, copy what you want to keep into a new repo and change `homew
 | `staff/solution.md` | How it can be solved and what to look for, in markdown. For any kind, and it may be left out | yes, to the same table |
 
 Settings in `problem.md`: `title`, `week`, `position`, `kind` (`CODE`, `WRITING`,
-`TICK`, `ENTRY`, `REPO` or `QUESTIONS`). The rest are optional: `hints` (`true` unless you write `false`),
+`TICK`, `ENTRY`, `REPO`, `QUESTIONS` or `PITCH`). The rest are optional: `hints` (`true` unless you write `false`),
 `interviewer` (`false` unless you write `true`), `diagrams` (`false`, `tables` for tables only, or `true` for every piece), `sheet`, the column heading in the backup sheet, `section`,
-when only one section has it, `track` and `packages`, for [data science](#data-science), and `interviewPrep` and `opensAfter`, for [small tasks](#small-tasks-in-two-parts). [Question sets](#question-sets) also have `quiz`.
+when only one section has it, `track` and `packages`, for [data science](#data-science), and `interviewPrep` and `opensAfter`, for [Interview Prep Tasks](#interview-prep-tasks), and `startsFrom`, for [project pitches](#project-pitches-and-votes). [Question sets](#question-sets) also have `quiz`.
 
 A hint is 70 words at most, asks a question, has no code block and uses nothing
 from its `neverSay` list (`lib/homework/hint-rules.ts`). "hash map" on the list
@@ -141,7 +142,7 @@ A new way in goes in there too.
 ## Sections and dates
 
 A week's homework is due when that section's next class starts
-(`lib/homework/weeks.ts`). So the class dates are the only dates to set. They
+(`lib/homework/weeks.ts`). So the class dates are the only dates to set, apart from the two of [project pitches](#project-pitches-and-votes). They
 come, with the members, from a JSON file that stays on an instructor's computer:
 
 ```json
@@ -163,7 +164,9 @@ pnpm homework:sections ~/sections.json           # says what it would set
 pnpm homework:sections ~/sections.json --save    # saves it to DATABASE_URL
 ```
 
-A fellow on interview prep also has `"interviewPrep": true`, and gets the small tasks.
+A fellow in it can have `"interviewPrep": true`. It's saved with their section and nothing goes by it anymore: who has to do
+an [Interview Prep Task](#interview-prep-tasks) goes by their team. So put a fellow who has it on a [team without a project](teams.md) too,
+before their first task is due: one that was due before they joined stays optional.
 A section is web dev unless it has `"track": "data-science"`, and keeps the track it was saved with.
 An older file that says `cohort` in place of `semester` still works.
 
@@ -229,6 +232,8 @@ Why: [a class counts once it's confirmed](adr/2026-12-29-a-class-counts-once-its
 | `/homework/review` | A section's grid: a row for each fellow, a column for each item |
 | `/homework/review/[id]` | One fellow's work, to read, and to flag for class. **Previous** and **Next** go through the same item in the section, by name, to the work that opens in the grid (`loadNeighbors`) |
 | `/homework/share` | The answers flagged to share in class |
+| `/teaching/projects` | A section's voting list, its pitches and the two dates |
+| `/teaching/projects/picks/[id]` | What everyone in a section picked, to put them on teams |
 | `/admin/homework` | When every item goes out in each section, and its drafts, for an instructor. Also the coming semester, when they teach in it |
 | `/admin/homework/[id]` | A version the way a fellow would see it, its hints, and **Publish now** |
 
@@ -238,7 +243,7 @@ A TA or an instructor sees the fellows' pages with a note that no work is saved.
 when the tab is hidden (`lib/homework/draft-saver.ts`). Until its scripts have loaded nothing
 could save, so the boxes don't take any typing yet and the page says so (`use-ready.ts`). If saving
 isn't working, the page asks before a link or the Back button takes them away from it
-(`ask-before-leaving.ts`). Safari and Firefox before 2026 can't ask on Back. Each save names the one
+(`ask-before-leaving.ts`). Signing out asks too, before it happens. Safari and Firefox before 2026 can't ask on Back. Each save names the one
 it builds on, so a tab that is behind gets a 409 and a message, and never writes
 over newer work. When the server refuses a save (a 422), the page shows the
 server's own reason. When an answer gets lost on bad wifi, the next try has the same
@@ -542,9 +547,10 @@ their answer.
 - After a no, the fellow can ask again or turn the work in late.
 - An answer is for the reason it was given to. When the fellow asked again since, the
   answer isn't saved and the page shows the new reason.
+- There's nothing to ask about an [Interview Prep Task](#interview-prep-tasks) that's optional for them, so the page doesn't offer it and the server refuses it.
 - Excused work is never late. When a fellow turns it in anyway, the excuse stays and
   only its reason goes away. Without a yes, turning the work in takes the request away.
-- A request can be taken back while it waits, and its reason goes with it. An approved one can't, also not through the API.
+- A request can be taken back while it waits, and its reason goes with it. An answered one can't, also not through the API.
 - A reason can be private. Only the fellow, their section's TA and the instructors
   read it. It never goes to Claude, a log, an export or an analytics view. An export
   can say Excused or Asked in the item's own column.
@@ -573,10 +579,12 @@ signed in yet have a row too. It opens on this week, or on the last one before i
 Every week together is `week=all` in the address. What's done and past due counts only the weeks that are shown.
 Only what needs someone keeps a filled pill (`quiet` on `ProgressBadge`): late, past due and asked to be excused.
 A weekly entry also says how far its feedback is, for whoever `canAnswerFor` lets answer it, like on the entry's own page.
+An [Interview Prep Task](#interview-prep-tasks) says for each of them if it's required,
+optional, or something they chose to do.
 
-## Small tasks in two parts
+## Interview Prep Tasks
 
-Fellows on interview prep also get small tasks: work in a repo of their own, in two
+An Interview Prep Task is work in a repo of the fellow's own, in two
 parts, a week each. Each part is an item of its own (`kind: REPO`), with its own week,
 due date and folder, and one `problem.md`. What a fellow turns in is the link to a
 pull request, one for each part. Turns from their agent log go in the weekly entry, so there's no second place for them.
@@ -584,7 +592,7 @@ pull request, one for each part. Turns from their agent log go in the weekly ent
 - The field takes `https://github.com/<owner>/<repo>/pull/<number>` and nothing else (`lib/homework/pull-link.ts`), and not a pull
   request they turned in for another part. We never ask GitHub if it's there. Once it's turned in, a link that doesn't fit isn't saved over the one
   their TA may be reading. Links to a repo that were turned in before stay as they are.
-- `interviewPrep: true` gives it only to fellows with `interviewPrep` in the sections file.
+- `interviewPrep: true` in `problem.md` puts it at the end of its week, and makes it optional for whoever has a project.
 - `opensAfter: tidy-notes`, in Part 2, names Part 1's folder without its number. A
   fellow gets Part 2 once their own Part 1 is turned in, late or not, in either section.
 
@@ -592,6 +600,33 @@ Until then the server sends nothing of Part 2, not even its title. The week says
 something opens there, and links to Part 1. Every page and route for fellows asks with
 `openTo` (`lib/homework/fellow.ts`), so a new one should too. Being excused from Part 1 doesn't open
 Part 2. On `/homework/review` it says “Opens after Part 1”, and it never counts as past due.
+
+**Who has to do it.** Every fellow of the track sees it, can download what's there, turn it in and use it as evidence. It's required
+only while someone is on a [team without a project](teams.md) (`teams.noProject`). `isRequiredOf()` in `lib/homework/required.ts` decides that, for every page and count.
+
+- It goes by the team they're on now. One that was due before they joined isn't required, so nothing is suddenly late. Going from one such
+  team to another within a day doesn't start over. What they turned in always stays.
+- When a team that had a project becomes one without, its people joined it before that. So the tasks that were due since they joined are required too, and staff can excuse them.
+- When it's optional it has no due date for them (`whatCounts()`). It's never late or missing, and it can change after it's turned in. It isn't in the grid's
+  counts, the weeks on Advancement, who's ready to move up, what's still to do, or the team's homework badge, also when they turn it in.
+- `withoutProject()` in `lib/homework/without-project.ts` asks about all the people of a page at once. Don't ask for each person or item.
+
+### Starter code
+
+The first part of an Interview Prep Task can have a `starter.zip`: a folder that's a git repo already. Fellows download it on the problem's page, push it to a repo of
+their own, and turn in a pull request. Later parts link to the part that has it.
+
+- **It stays byte for byte the same,** its `.git` folder too. `pnpm homework:import` prints its SHA-256, and a download has the same one
+- **Making one:** `git init -b main` in an empty folder, commit with a made-up name, add more branches if the task needs them, open `main` again, and zip the folder with its `.git`. The name
+  on the commits is what fellows see
+- **1 MB at most.** It's a row in Postgres, with the version. A changed zip makes a new version, and a fellow who has started keeps the one they started with
+- **The import looks through all of it,** every branch and the git history too (`lib/homework/starter-zip.ts`), and refuses names that look like staff files (`staff/`, `solution.ts`, `hints.md`,
+  `hints/`, `answers/`, `answer-key`, `hidden-tests/`), lines from `staff/solution.md`, `.env`, `node_modules`, hooks, links and settings of your own, such as a remote. It can't look into packed history, so don't run `git gc` first
+- **The names for staff count for branches, tags and commit messages too.** So a commit called "Add the solution" has to go, also when no branch has it anymore
+- **`.git` can only have what a new repo has,** and there's one repo in the zip. Zip the folder with plain letters in its names, or the import says that a file has two names
+- **Fellows open it on their own computer.** A page they open as a file can't load a script with `type="module"`, so use `defer`, or say how to start a server
+- **It can't know an answer by any other name.** Whoever makes the zip still has to look
+- `lib/homework/starter-repo.ts` is its one reader. Whoever has the problem on their page can download it, and it has no public address
 
 Two things only a person can do:
 
@@ -688,6 +723,60 @@ Once a fellow turns in a question set that isn't a quiz, the interviewer asks tw
 - Without AI there are two written questions that fit any function. With no code of their own there are none
 - They don't change what's turned in, so they stay open after the due date. A TA or an instructor who looks at the page doesn't see them
 
+## Project pitches and votes
+
+One item (`kind: PITCH`) where fellows pitch a project, vote for two, or do both. The rules and the boxes are in `lib/pitches/rules.ts`, the fellow's side in
+`lib/pitches/service.ts`, the voting list and the dates in `lib/pitches/list.ts`, and what everyone picked in `lib/pitches/picks.ts`.
+
+### The file
+
+```
+title: Pitch or vote for a project
+week: 1
+position: 7
+kind: PITCH
+startsFrom: your-idea
+```
+
+`startsFrom` is optional: the folder, without its number, of a `WRITING` item in the same track. What a fellow wrote there is in the box for the problem when they start a pitch.
+Once it's out, an import can't change it.
+There's no code, no hints and no interviewer. A track has one `PITCH` item a semester, because a section has one voting list.
+
+### How it works
+
+- **Two dates for each section** (`project_dates`), from an instructor on `/teaching/projects`. Pitches close at the first. The item is due at the second, everywhere
+  (`dueOf`). Without a row, both are the start of the next class. The server checks them with every save, by the time when it's that save's turn, and nothing can be saved late.
+  The homework list and the top of the page say both (`datesInWords()`).
+  In **Weeks** and for the next level, a vote counts as missing from the second date on, and not from the class
+- **Turned in** with a pitch or a vote. The submission has no text, so **Who turned in what** treats it like any other item. Withdrawing a pitch without having voted takes that back
+- **A pitch is the first choice of whoever wrote it.** What's `first` in their vote comes after it, so it's their backup, and it moves up by itself when they withdraw (`ranked()`)
+- **The voting list** (`project_choices`) is the instructor's, one for each section, and empty until they fill it or copy another section's.
+  A line with votes can be hidden or renamed, and not deleted
+- **Interview prep, no project** (`PREP`) is on every list, and it's the only choice in the code. It has no row: a vote says `firstPrep` or `secondPrep`, and the instructor's description is `prepAbout` on the section.
+  When it's someone's first choice, the server doesn't ask for teammates or kinds of work, and doesn't keep them. Next to class credit it's flagged for whoever makes the teams (`creditNeedsProject()`).
+  It changes nothing else: who has to do an [Interview Prep Task](#interview-prep-tasks) goes by their team, not by this pick
+- **What's on the list for a fellow** is worked out each time (`onTheList()`): interview prep, the lines that aren't hidden, and the pitches of the fellows who are in their section now. So a pitch goes along
+  when its writer changes sections, and it's off the list when they're dropped, closed or in no section
+- **A pick that's off the list** stays in the vote. The fellow reads that it's gone, in the homework list too (`pickIsGone()`), and picks another, staff see **Not on the list now**, and the homework still counts
+- **A withdrawn pitch** keeps its row without its words. A new one is a new row, so it never gets votes that were for another idea
+- **What isn't saved** stays in the browser (`lib/pitches/kept-form.ts`), for each account, up to 30 days or until votes close, and never goes to the platform by itself. The next homework that opens there deletes what's older (`dropOldForms()`). The form puts it back, unless something newer was saved since: then it asks
+- **The line at the top** says what's turned in and until when it can change (`standing()`)
+- **Two tabs:** each save names the one it builds on, like homework. An older tab gets a 409
+- **Teams:** nothing is assigned. **Add** on the page with the picks uses `setTeamMember()` ([teams.md](teams.md)), with its rules and its lines in the audit log
+- **The audit log** has `project.dates_set` and `project.list_changed`, without any text. Nobody reads there who pitched or voted
+
+### Who sees it
+
+| | The pitches | Who turned in | The votes, and how many |
+| --- | --- | --- | --- |
+| Fellow | of their section | | only their own |
+| TA | yes | yes | |
+| Instructor of the track | yes | yes | yes |
+| Staff of the track | yes, with the votes | | yes |
+
+The votes go by `managesTeams()`, so whoever may put people on a team of that track that semester reads them, and nobody else. `/teaching/projects/picks/[id]` is the only page that has them, with the number of votes also on the
+instructor's voting list. Why: [the record](adr/2026-12-29-votes-point-at-pitches-or-list.md).
+
 ## Who sees what
 
 | | Their own work | Read their section | Read every section of the track | Answer | Publish |
@@ -730,7 +819,7 @@ an instructor can still open that by its link.
 
 **The feed on a fellow's dashboard and private page** (`lib/homework/feed.ts`) has two lists for the
 running semester of their newest cohort: what's still to do (assigned, started or past due, the first one due first), and what they
-turned in or asked to be excused from, newest first. Homework that isn't open to them yet isn't there. The same rules decide who
+turned in or asked to be excused from, newest first. Homework that isn't open to them yet isn't there, and an Interview Prep Task that's optional for them is there once they turned it in. The same rules decide who
 gets it, item by item: the fellow, and the TAs and instructors of their track. For anyone else
 `loadHomeworkFeed` gives null and there's no page. The public profile never has it. It has titles, dates, where each one stands and the note on an answer that was
 picked for class. It never has the work, a draft, a hint or the reason for a request.

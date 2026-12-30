@@ -12,13 +12,13 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { TRACK_LABELS, type TrackName } from "@/lib/permissions";
 import { TERM_LABELS } from "@/lib/semesters";
 import type { TeamRow, TeamsPage } from "@/lib/teams/service";
-import { PARTNER_SEES, PUBLIC_SEES, teamSchema } from "@/lib/teams/teams";
+import { NO_PROJECT_HAS, PARTNER_SEES, PUBLIC_SEES, teamSchema, UNASSIGNED } from "@/lib/teams/teams";
 
 import { sendTeamChange } from "../../send";
 
 const NO_SECTION = "none";
-type Values = { name: string; track: TrackName | ""; sectionId: string; project: string; projectUrl: string; repoUrl: string; repoLabels: string; plansHere: boolean; brainstorms: boolean; partners: string[] };
-const valuesOf = (team: TeamRow | null, mine: TrackName[]): Values => ({ plansHere: team?.plansHere ?? true, brainstorms: team?.brainstorms ?? false, name: team?.name ?? "", track: team?.track ?? (mine.length === 1 ? mine[0]! : ""), sectionId: team?.section?.id ?? NO_SECTION, project: team?.project ?? "", projectUrl: team?.projectUrl ?? "", repoUrl: team?.repoUrl ?? "", repoLabels: team?.repoLabels.join(", ") ?? "", partners: team?.partners.map(({ id }) => id) ?? [] });
+type Values = { name: string; track: TrackName | ""; sectionId: string; noProject: boolean; project: string; projectUrl: string; repoUrl: string; repoLabels: string; plansHere: boolean; brainstorms: boolean; partners: string[] };
+const valuesOf = (team: TeamRow | null, mine: TrackName[]): Values => ({ plansHere: team?.plansHere ?? true, brainstorms: team?.brainstorms ?? false, name: team?.name ?? "", track: team?.track ?? (mine.length === 1 ? mine[0]! : ""), sectionId: team?.section?.id ?? NO_SECTION, noProject: team?.noProject ?? false, project: team?.project ?? "", projectUrl: team?.projectUrl ?? "", repoUrl: team?.repoUrl ?? "", repoLabels: team?.repoLabels.join(", ") ?? "", partners: team?.partners.map(({ id }) => id) ?? [] });
 
 /** Adds a team, or with one changes it. */
 export function TeamDialog({ page: { cohort, term, sections, mine, partners }, team }: { page: TeamsPage; team: TeamRow | null }) {
@@ -34,15 +34,22 @@ export function TeamDialog({ page: { cohort, term, sections, mine, partners }, t
   const pick = (partner: string, on: boolean) => set({ partners: on ? [...values.partners, partner] : values.partners.filter((one) => one !== partner), ...(on && values.partners.length === 0 && { plansHere: false }) });
 
   /** Why it can't have Brainstorm, or null. */
-  const noBrainstorm = values.partners.length > 0 ? "A team with an EPL partner can't have it." : !values.plansHere ? "Only a team that plans on the platform can have it." : null;
+  const noBrainstorm = values.noProject ? "Only a team with a project can have it." : values.partners.length > 0 ? "A team with an EPL partner can't have it." : !values.plansHere ? "Only a team that plans on the platform can have it." : null;
 
   async function save(event: FormEvent) {
     event.preventDefault();
-    const parsed = teamSchema.safeParse({ ...values, brainstorms: values.brainstorms && noBrainstorm === null, projectUrl: values.projectUrl.trim(), repoUrl: values.repoUrl.trim().replace(/(\.git)?\/?$/, ""), repoLabels: values.repoLabels.split(",").map((label) => label.trim()).filter(Boolean), sectionId: values.sectionId === NO_SECTION ? null : values.sectionId, id: team?.id ?? null, cohortId: cohort.id, term });
+    const parsed = teamSchema.safeParse({
+      ...values,
+      brainstorms: values.brainstorms && noBrainstorm === null,
+      ...(values.noProject
+        ? { project: "", projectUrl: "", repoUrl: "", repoLabels: [], partners: [] }
+        : { projectUrl: values.projectUrl.trim(), repoUrl: values.repoUrl.trim().replace(/(\.git)?\/?$/, ""), repoLabels: values.repoLabels.split(",").map((label) => label.trim()).filter(Boolean) }),
+      sectionId: values.sectionId === NO_SECTION ? null : values.sectionId, id: team?.id ?? null, cohortId: cohort.id, term,
+    });
     if (!parsed.success) return setProblems(Object.fromEntries(parsed.error.issues.map(({ path, message }) => [String(path[0]), message]).reverse()));
     setProblems({});
     setBusy(true);
-    const sent = await sendTeamChange("", parsed.data, team ? "The team was saved" : `${parsed.data.name} was added`);
+    const sent = await sendTeamChange("", parsed.data, team ? "The team was saved" : `${parsed.data.name || "The team"} was added`);
     setBusy(false);
     if (sent.ok) setOpen(false);
     if (sent.ok || sent.stale) router.refresh();
@@ -77,7 +84,7 @@ export function TeamDialog({ page: { cohort, term, sections, mine, partners }, t
           <DialogDescription>{team ? "Its fellows see this on their dashboard." : `It's for ${TERM_LABELS[term].toLowerCase()}. You add its fellows after this. Its track can't be changed later.`}</DialogDescription>
         </DialogHeader>
         <form noValidate onSubmit={(event) => void save(event)} className="grid gap-4">
-          {field("name", "Name", (props) => <Input {...props} value={values.name} onChange={(event) => set({ name: event.target.value })} />)}
+          {field("name", "Name", (props) => <Input {...props} value={values.name} placeholder={values.noProject ? UNASSIGNED : undefined} onChange={(event) => set({ name: event.target.value })} />)}
           {!team &&
             field("track", "Track", (props) => (
               <Select value={values.track} onValueChange={(track) => set({ track: track as TrackName })} disabled={busy}>
@@ -94,44 +101,59 @@ export function TeamDialog({ page: { cohort, term, sections, mine, partners }, t
               </SelectContent>
             </Select>
           ))}
-          {field("project", "Project, in a few words", (props) => <Input {...props} value={values.project} onChange={(event) => set({ project: event.target.value })} />)}
-          {field("projectUrl", "Link to the project, if there is one", (props) => <Input {...props} type="url" placeholder="https://" value={values.projectUrl} onChange={(event) => set({ projectUrl: event.target.value })} />)}
-          <div className="grid gap-2">
-            {field("repoUrl", "GitHub repo, if there is one", (props) => <Input {...props} type="url" placeholder="https://github.com/owner/name" value={values.repoUrl} onChange={(event) => set({ repoUrl: event.target.value })} />)}
-            <p className="text-sm text-muted-foreground">A private repo stays private. Only people GitHub lets in can open it, but its address is on the public page.</p>
+          <div className="flex items-start gap-2">
+            <Checkbox id={`${id}-noProject`} checked={values.noProject} onCheckedChange={(on) => set({ noProject: on === true })} disabled={busy} aria-describedby={`${id}-noProject-note`} className="mt-0.5" />
+            <div className="grid gap-1">
+              <Label htmlFor={`${id}-noProject`}>It has no project</Label>
+              <p id={`${id}-noProject-note`} className="text-sm text-muted-foreground">
+                For fellows who do interview prep instead. It has {NO_PROJECT_HAS}. Without a name it&apos;s called {UNASSIGNED}.
+                {team && !team.noProject && values.noProject && " Saving this takes its project, its links and its EPL partners off."}
+                {team && values.noProject && (team.keys?.length ?? 0) > 0 && " It keeps the CTP keys it has, and can't get new ones."}
+              </p>
+            </div>
           </div>
-          <div className="grid gap-2">
-            {field("repoLabels", "Its labels, if teams share that repo", (props) => <Input {...props} placeholder="module: admin" value={values.repoLabels} onChange={(event) => set({ repoLabels: event.target.value })} />)}
-            <p className="text-sm text-muted-foreground">Only issues with one of these count for its milestone badges. Put a comma between two.</p>
-          </div>
-          <p className="text-sm text-muted-foreground">The project has a public page. Anyone with its link sees {PUBLIC_SEES}.</p>
-          <fieldset className="grid gap-2" aria-describedby={`${id}-sees`} disabled={busy}>
-            <legend className="mb-2 text-sm font-medium">EPL partners who see it</legend>
-            {partners.map((partner) => (
-              <div key={partner.id} className="flex items-center gap-2">
-                <Checkbox id={`${id}-${partner.id}`} checked={values.partners.includes(partner.id)} onCheckedChange={(on) => pick(partner.id, on === true)} />
-                <Label htmlFor={`${id}-${partner.id}`} className="font-normal">{partner.name}</Label>
+          {!values.noProject && (
+            <>
+              {field("project", "Project, in a few words", (props) => <Input {...props} value={values.project} onChange={(event) => set({ project: event.target.value })} />)}
+              {field("projectUrl", "Link to the project, if there is one", (props) => <Input {...props} type="url" placeholder="https://" value={values.projectUrl} onChange={(event) => set({ projectUrl: event.target.value })} />)}
+              <div className="grid gap-2">
+                {field("repoUrl", "GitHub repo, if there is one", (props) => <Input {...props} type="url" placeholder="https://github.com/owner/name" value={values.repoUrl} onChange={(event) => set({ repoUrl: event.target.value })} />)}
+                <p className="text-sm text-muted-foreground">A private repo stays private. Only people GitHub lets in can open it, but its address is on the public page.</p>
               </div>
-            ))}
-            <p id={`${id}-sees`} className="text-sm text-muted-foreground">{partners.length === 0 ? "No EPL partner works with this cohort. Someone who manages cohorts adds them on the cohort's page." : `They see ${PARTNER_SEES}, until the cohort is over. No homework, AI use, emails or private profiles. It doesn't change who owns a key or a backend. The platform keeps nothing from GitHub about a partner's repo, so what it has from this team's repo is deleted.`}</p>
-            {problems.partners && <p className="text-sm text-destructive">{problems.partners}</p>}
-          </fieldset>
-          <div className="grid gap-2">
-            <div className="flex items-center gap-2">
-              <Checkbox id={`${id}-plans`} aria-describedby={`${id}-plans-hint`} checked={values.plansHere} onCheckedChange={(on) => set({ plansHere: on === true })} disabled={busy} />
-              <Label htmlFor={`${id}-plans`} className="font-normal">It plans on the platform</Label>
-            </div>
-            <p id={`${id}-plans-hint`} role="status" className="text-sm text-muted-foreground">
-              {values.plansHere ? "It has a sprint page here, with roles, standup notes and a North Star." : `${values.partners.length > 0 ? "A partner's team has its own ways, so this is off. Turn it on if this one plans here." : "It has no sprint page, roles or standup notes here."} What it wrote before is kept, and nobody is asked for it.`}
-            </p>
-          </div>
-          <div className="grid gap-2">
-            <div className="flex items-center gap-2">
-              <Checkbox id={`${id}-brainstorm`} aria-describedby={`${id}-brainstorm-hint`} checked={values.brainstorms && noBrainstorm === null} onCheckedChange={(on) => set({ brainstorms: on === true })} disabled={busy || noBrainstorm !== null} />
-              <Label htmlFor={`${id}-brainstorm`} className="font-normal">It has Brainstorm</Label>
-            </div>
-            <p id={`${id}-brainstorm-hint`} className="text-sm text-muted-foreground">{noBrainstorm ?? "Its fellows can work out new features with the AI, up to 30 answers a day for the team. CTP pays for it."}</p>
-          </div>
+              <div className="grid gap-2">
+                {field("repoLabels", "Its labels, if teams share that repo", (props) => <Input {...props} placeholder="module: admin" value={values.repoLabels} onChange={(event) => set({ repoLabels: event.target.value })} />)}
+                <p className="text-sm text-muted-foreground">Only issues with one of these count for its milestone badges. Put a comma between two.</p>
+              </div>
+              <p className="text-sm text-muted-foreground">The project has a public page. Anyone with its link sees {PUBLIC_SEES}.</p>
+              <fieldset className="grid gap-2" aria-describedby={`${id}-sees`} disabled={busy}>
+                <legend className="mb-2 text-sm font-medium">EPL partners who see it</legend>
+                {partners.map((partner) => (
+                  <div key={partner.id} className="flex items-center gap-2">
+                    <Checkbox id={`${id}-${partner.id}`} checked={values.partners.includes(partner.id)} onCheckedChange={(on) => pick(partner.id, on === true)} />
+                    <Label htmlFor={`${id}-${partner.id}`} className="font-normal">{partner.name}</Label>
+                  </div>
+                ))}
+                <p id={`${id}-sees`} className="text-sm text-muted-foreground">{partners.length === 0 ? "No EPL partner works with this cohort. Someone who manages cohorts adds them on the cohort's page." : `They see ${PARTNER_SEES}, until the cohort is over. No homework, AI use, emails or private profiles. It doesn't change who owns a key or a backend. The platform keeps nothing from GitHub about a partner's repo, so what it has from this team's repo is deleted.`}</p>
+                {problems.partners && <p className="text-sm text-destructive">{problems.partners}</p>}
+              </fieldset>
+              <div className="grid gap-2">
+                <div className="flex items-center gap-2">
+                  <Checkbox id={`${id}-plans`} aria-describedby={`${id}-plans-hint`} checked={values.plansHere} onCheckedChange={(on) => set({ plansHere: on === true })} disabled={busy} />
+                  <Label htmlFor={`${id}-plans`} className="font-normal">It plans on the platform</Label>
+                </div>
+                <p id={`${id}-plans-hint`} role="status" className="text-sm text-muted-foreground">
+                  {values.plansHere ? "It has a sprint page here, with roles, standup notes and a North Star." : `${values.partners.length > 0 ? "A partner's team has its own ways, so this is off. Turn it on if this one plans here." : "It has no sprint page, roles or standup notes here."} What it wrote before is kept, and nobody is asked for it.`}
+                </p>
+              </div>
+              <div className="grid gap-2">
+                <div className="flex items-center gap-2">
+                  <Checkbox id={`${id}-brainstorm`} aria-describedby={`${id}-brainstorm-hint`} checked={values.brainstorms && noBrainstorm === null} onCheckedChange={(on) => set({ brainstorms: on === true })} disabled={busy || noBrainstorm !== null} />
+                  <Label htmlFor={`${id}-brainstorm`} className="font-normal">It has Brainstorm</Label>
+                </div>
+                <p id={`${id}-brainstorm-hint`} className="text-sm text-muted-foreground">{noBrainstorm ?? "Its fellows can work out new features with the AI, up to 30 answers a day for the team. CTP pays for it."}</p>
+              </div>
+            </>
+          )}
           <DialogFooter className="gap-2">
             <Button type="button" variant="ghost" onClick={() => setOpen(false)} disabled={busy}>Cancel</Button>
             <Button type="submit" disabled={busy}>{busy ? "Saving..." : "Save"}</Button>
