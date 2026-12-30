@@ -6,6 +6,7 @@ import { NameNotice } from "@/components/ctp/name-notice";
 import { SampleNotice } from "@/components/ctp/sample-notice";
 import { SiteFooter } from "@/components/ctp/site-footer";
 import { SiteHeader } from "@/components/ctp/site-header";
+import { SwitchStatus } from "@/components/ctp/switch-link";
 import { UserMenu } from "@/components/ctp/user-menu";
 import { ThemeProvider } from "@/components/ctp/theme-provider";
 import { Toaster } from "@/components/ui/sonner";
@@ -57,6 +58,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
             <main id="main" className="container mx-auto flex-1 px-4 py-8 group-has-data-plain-screen/screen:max-w-none sm:px-6 lg:px-8">
               {children}
             </main>
+            <SwitchStatus />
             <div className="contents group-has-data-plain-screen/screen:hidden">
               <SiteFooter showDevHelp={showDevHelp} />
             </div>

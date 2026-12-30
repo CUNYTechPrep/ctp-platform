@@ -21,7 +21,7 @@ One Markdown file for each track. It has no components and no code, so it's fine
 Everything after these lines is the text of the week.
 ```
 
-- **Lines under a heading:** `Speaker`, `Note`, `Date`, `Link` and `Draft`. `Speaker` and `Note` can be for one section, by the first word of its name
+- **Lines under a heading:** `Speaker`, `Note`, `Date`, `Link` and `Draft`. `Speaker` and `Note` can be for one section, by the first word of its name. A short day, like `Tue`, works too. Then the section doesn't get everyone's speakers or notes
 - **Other pages:** `## Homework guide`, `## Fellow ladder` and `## Interview prep`
 - **Above the first of those** is for whoever edits the file. The platform doesn't show it
 - **Leave out** class dates, homework and sprints. The platform has them

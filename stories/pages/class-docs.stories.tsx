@@ -36,7 +36,7 @@ export const Syllabus: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByRole("heading", { name: "Week 3: Planning a lemonade stand" })).toBeVisible();
-    await expect(canvas.getByRole("link", { name: /Week 3.*You are here/ })).toHaveAttribute("aria-current", "step");
+    await expect(canvas.getByRole("link", { name: /Week 3.*You are here/ })).toHaveAttribute("aria-current", "page");
     await expect(canvas.getByRole("link", { name: /Week 5/ })).toHaveAttribute("href", "/class-docs?week=5");
     await expect(canvas.getByText(/^The next class is Week 4, .*, after 2 weeks off\.$/)).toBeVisible();
     await expect(canvas.getByText("Turned in")).toBeVisible();

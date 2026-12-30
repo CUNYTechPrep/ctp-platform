@@ -227,7 +227,10 @@ describe("a closed account", () => {
     const friday = await db.section.findFirstOrThrow({ where: { cohortId } });
     await db.cohortMembership.create({ data: { userId: ana, cohortId, role: "FELLOW" } });
     await db.badge.create({ data: { userId: ana, kind: "TPM", shown: true } });
+    const team = await db.team.create({ data: { ...inSemester(cohortId), track: "WEB_DEV", name: `Owls ${RUN}` } });
+    for (const [about, own] of [[ana, false], [ana, true], [ids.ben!, false]] as const) await db.standupNote.create({ data: { teamId: team.id, userId: about, week: 1, own, did: "The map", writtenById: ana, writtenAt: NOW } });
     await giveKeys("ana", "a1");
+    await db.authenticator.create({ data: { userId: ana, secret: "made-up", shownTo: "made-up", confirmedAt: new Date(), backupCodes: { create: { hash: "made-up" } } } });
     await db.session.create({ data: { userId: ana, token: randomUUID(), expiresAt: new Date(Date.now() + 86_400_000) } });
     await db.account.create({ data: { userId: ana, providerId: "github", accountId: RUN, accessToken: "made-up" } });
     // Two addresses that only differ in a letter that LIKE reads as "any".
@@ -260,13 +263,17 @@ describe("a closed account", () => {
     const userId = ids.ana!;
     const user = await db.user.findUniqueOrThrow({ where: { id: userId } });
     expect(user).toMatchObject({ name: `ana ${RUN}`, status: "CLOSED", image: null });
-    const left = await Promise.all([db.profile, db.badge, db.session, db.cohortMembership, db.sectionMember, db.organizationMembership].map((table) => (table as typeof db.session).count({ where: { userId } })));
-    expect(left).toEqual([0, 0, 0, 0, 0, 0]);
+    const left = await Promise.all([db.profile, db.badge, db.session, db.authenticator, db.backupCode, db.cohortMembership, db.sectionMember, db.organizationMembership].map((table) => (table as typeof db.session).count({ where: { userId } })));
+    expect(left).toEqual([0, 0, 0, 0, 0, 0, 0, 0]);
     expect(pictures.keys()).toEqual([]);
     expect(await db.account.findMany({ where: { userId }, select: { accessToken: true } })).toEqual([{ accessToken: null }]);
     const links = await db.verification.findMany({ where: { value: { contains: RUN } } });
     expect(links.map(({ value }) => (JSON.parse(value) as { email: string }).email)).toEqual([mail("ana").replace("-", "_")]);
     await db.verification.deleteMany({ where: { id: { in: links.map(({ id }) => id) } } });
+  });
+
+  it("has no standup notes, and isn't named under the ones they wrote for a teammate", async () => {
+    expect(await db.standupNote.findMany({ where: { team: { cohortId } }, select: { userId: true, did: true, writtenById: true } })).toEqual([{ userId: ids.ben, did: "The map", writtenById: null }]);
   });
 
   it("ends the invitations for them and the ones they sent, and no others", async () => {

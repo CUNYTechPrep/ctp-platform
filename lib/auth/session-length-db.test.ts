@@ -31,9 +31,9 @@ afterAll(async () => {
 });
 
 /** Someone who signed in and was last here on these days. */
-async function signedIn(from: Date, until: Date) {
+async function signedIn(from: Date, until: Date, needsCode = false) {
   const token = `${RUN}-${randomUUID()}`;
-  await db.session.create({ data: { userId: RUN, token, createdAt: from, expiresAt: until } });
+  await db.session.create({ data: { userId: RUN, token, createdAt: from, expiresAt: until, needsCode } });
   const headers = new Headers({ cookie: `better-auth.session_token=${encodeURIComponent(`${token}.${createHmac("sha256", config.secret).update(token).digest("base64")}`)}` });
   return {
     page: (with_ = auth) => loadSession(with_, db, headers),
@@ -54,6 +54,16 @@ it("goes on for someone who comes back, in the database and in the browser", asy
   expect(cookie).toContain(`Max-Age=${SESSION_DAYS * 86_400}`);
   near(await ana.ends(), days(SESSION_DAYS));
   expect((await ana.page())?.renews).toBe(false);
+});
+
+it("never goes on while it waits for a code, however old it is", async () => {
+  for (const from of [days(0), days(-28)]) {
+    const until = days(0.01);
+    const ana = await signedIn(from, until, true);
+    await ana.ask();
+    expect(await ana.ends()).toEqual(until);
+    expect(await ana.page()).toBeNull();
+  }
 });
 
 it("ends a month after signing in, however often they come back", async () => {

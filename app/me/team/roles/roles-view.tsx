@@ -62,7 +62,7 @@ export function RolesView({ frame, teams }: { frame: DashboardFrameProps; teams:
                 <Link href={`/me/team/roles/${id.toLowerCase()}`} className="text-link underline underline-offset-4">{name}</Link>
               </span>
             ))}
-            .
+            . The TPM also writes the <Link href="/me/team/standup" className="text-link underline underline-offset-4">standup notes</Link>.
           </p>
           <ul className="divide-y divide-border">
             {team.sprints.map((sprint) => (

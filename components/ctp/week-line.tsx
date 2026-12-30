@@ -3,6 +3,10 @@ import { Check } from "lucide-react";
 import { SwitchLink } from "@/components/ctp/switch-link";
 import { cn } from "@/lib/utils";
 
+const GROUP = "Weeks";
+/** For a link to a week, here or next to it, like Next. */
+export const weekSays = (week: number) => ({ words: `Week ${week}`, group: GROUP });
+
 export type WeekStop = {
   week: number;
   href: string;
@@ -42,7 +46,7 @@ function Dot({ is, large }: { is: WeekStop["is"]; large: boolean }) {
 export function WeekLine({ stops, opened, large = false, className }: { stops: readonly WeekStop[]; opened: number | null; /** For a projector. */ large?: boolean; className?: string }) {
   const track = cn("absolute bg-primary", large ? "top-6 h-2" : "top-4 h-1");
   return (
-    <nav aria-label="Weeks" className={className}>
+    <nav aria-label={GROUP} className={className}>
       <ol className={cn("grid", large ? "grid-cols-[repeat(auto-fit,minmax(6.5rem,1fr))] gap-y-6 text-xl" : "grid-cols-[repeat(auto-fit,minmax(4.25rem,1fr))] gap-y-4 text-sm")}>
         {stops.map(({ week, href, date, is, breakAfter, mark }, at) => {
           const last = at === stops.length - 1;
@@ -52,7 +56,8 @@ export function WeekLine({ stops, opened, large = false, className }: { stops: r
               {!last && <span aria-hidden="true" className={cn(track, "right-0 w-1/2")} />}
               <SwitchLink
                 href={href}
-                aria-current={week === opened ? "step" : undefined}
+                says={weekSays(week)}
+                aria-current={week === opened ? "page" : undefined}
                 className="group relative grid h-full content-start justify-items-center rounded-lg text-center outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
               >
                 <Dot is={is} large={large} />

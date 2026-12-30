@@ -1,7 +1,8 @@
 import { ArrowLeft, ArrowRight, X } from "lucide-react";
 import Link from "next/link";
 
-import { WeekLine } from "@/components/ctp/week-line";
+import { SwitchLink } from "@/components/ctp/switch-link";
+import { WeekLine, weekSays } from "@/components/ctp/week-line";
 import { KIND } from "@/components/homework/week-list";
 import { Button } from "@/components/ui/button";
 import type { ClassHomework, Syllabus } from "@/lib/class-docs/service";
@@ -38,16 +39,16 @@ export function ShowView({ sectionName, picks, syllabus: { line, open }, homewor
               <nav aria-label="Previous and next week" className="flex flex-wrap gap-3">
                 {before && (
                   <Button asChild size="lg" variant="outline">
-                    <Link href={hrefOf(before.week)}>
+                    <SwitchLink href={hrefOf(before.week)} says={weekSays(before.week)}>
                       <ArrowLeft aria-hidden="true" /> Week {before.week}
-                    </Link>
+                    </SwitchLink>
                   </Button>
                 )}
                 {after && (
                   <Button asChild size="lg" variant="outline">
-                    <Link href={hrefOf(after.week)}>
+                    <SwitchLink href={hrefOf(after.week)} says={weekSays(after.week)}>
                       Week {after.week} <ArrowRight aria-hidden="true" />
-                    </Link>
+                    </SwitchLink>
                   </Button>
                 )}
               </nav>
