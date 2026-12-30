@@ -96,13 +96,15 @@ export function SequenceEditor({ initial, label, title = label, onChange, onDesc
   /** Why the last thing they tried did nothing. */
   const [refused, setRefused] = useState("");
   const palette = useRef<HTMLDivElement>(null);
-  /** The buttons to go to after a move, the first one that can be pressed. */
+  const drawing = useRef<HTMLDivElement>(null);
+  /** The buttons to go to after a move, the first one that can be pressed. The drawing when none can, like while they look at the chat. */
   const focusOn = useRef<string[]>([]);
 
   useEffect(() => {
-    const next = focusOn.current.map((key) => palette.current?.querySelector<HTMLElement>(`[data-key="${CSS.escape(key)}"]`)).find((one) => one && !one.matches(":disabled"));
+    if (focusOn.current.length === 0) return;
+    const next = focusOn.current.map((key) => palette.current?.querySelector<HTMLElement>(`[data-key="${CSS.escape(key)}"]`)).find((one) => one && !one.matches(":disabled") && one.getClientRects().length > 0);
     focusOn.current = [];
-    next?.focus();
+    (next ?? drawing.current)?.focus();
   });
 
   const nameOf = (one: string) => nodes.find((node) => node.id === one)?.data.label ?? one;
@@ -317,7 +319,7 @@ export function SequenceEditor({ initial, label, title = label, onChange, onDesc
             </TabsContent>
           </Tabs>
         )}
-        <div role="group" aria-label={label} tabIndex={0} className={cn("max-h-144 min-h-56 min-w-0 overflow-auto rounded-lg border border-border bg-background", onDescribe && "lg:h-full")}>
+        <div ref={drawing} role="group" aria-label={label} tabIndex={0} className={cn("max-h-144 min-h-56 min-w-0 overflow-auto rounded-lg border border-border bg-background", onDescribe && "lg:h-full")}>
           <SequencePicture diagram={diagram} picked={open} onPick={({ type, id: one }) => pick(type, one)} />
           <SequenceInWords diagram={diagram} />
         </div>
@@ -333,7 +335,7 @@ export function SequenceEditor({ initial, label, title = label, onChange, onDesc
       ) : (
         !onDescribe && forms
       )}
-      <UndoNote said={said} onUndo={removed && (() => undoRemove(removed))} />
+      <UndoNote inSight said={said} onUndo={removed && (() => undoRemove(removed))} />
     </div>
   );
 }

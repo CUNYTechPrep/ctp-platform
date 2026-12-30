@@ -71,7 +71,7 @@ export function AdvancementView({ frame, badges, userId, now: at, own: { roles, 
       )}
       {section && (
         <AdvancementCard id="weeks" title="Week by week" wide>
-          <WeekTable weeks={weeks} />
+          <WeekTable weeks={weeks} own />
         </AdvancementCard>
       )}
       {classes.length > 0 && (
@@ -87,10 +87,8 @@ export function AdvancementView({ frame, badges, userId, now: at, own: { roles, 
       )}
       {standups.length > 0 && (
         <AdvancementCard id="standups" title="Standup notes" who="Your team sees these too">
-          <StandupsBySprint sprints={standups} name="you" />
-          <p>
-            Does something here not match? <Link href="/me/team/plan?by=weeks" className="text-link underline underline-offset-4">Write your own version</Link>. Both stay, and yours is first.
-          </p>
+          <StandupsBySprint sprints={standups} name={null} />
+          {standups.some(({ notes: all }) => all.some(({ open }) => open)) && <p>Does something here not match? Write your own version of that week. Both stay, and yours is first.</p>}
         </AdvancementCard>
       )}
       <AdvancementCard id="self-advocacy" title="Your self-advocacy" who="Staff see it once it's turned in">

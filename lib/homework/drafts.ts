@@ -12,7 +12,8 @@ import { loadOut } from "./out";
 import { pullProblem } from "./pull-link";
 import { isEarlierTry, SAVE_ID } from "./save-id";
 import { fitsQuestions, mergeReplies, repliesSchema, toQuestions, toReplies } from "./questions";
-import { dueOf } from "./weeks";
+import { datesIn, dueOf } from "./weeks";
+import { whatCountsFor } from "./without-project";
 
 export const MAX_ANSWER_CHARS = 50_000;
 const text = z.string().max(MAX_ANSWER_CHARS, "That's longer than the 50,000 characters that fit.");
@@ -53,7 +54,8 @@ export async function saveDraft(db: Db, { place, userId, itemId, input, now }: {
     select: {
       week: true,
       quiz: true,
-      closings: { where: { sectionId: place.sectionId }, select: { closedAt: true } },
+      interviewPrep: true,
+      ...datesIn(place.sectionId),
       kind: true,
       diagrams: true,
       submissions: { where: { userId }, select: { id: true, status: true, updatedAt: true, saveId: true, replies: true, version: { select: { questions: true } } } },
@@ -69,7 +71,8 @@ export async function saveDraft(db: Db, { place, userId, itemId, input, now }: {
   if (isQuizOver(item, out.has(itemId))) return { ok: false, reason: "closed" };
   if (existing?.status === "SUBMITTED") {
     const classes = await db.classSession.findMany({ where: { sectionId: place.sectionId }, select: { week: true, startsAt: true } });
-    if (!canStillChange(existing.status, dueOf(item, classes), now)) return { ok: false, reason: "closed" };
+    const { due } = await whatCountsFor(db, place, userId, { ...item, due: dueOf(item, classes) });
+    if (!canStillChange(existing.status, due, now)) return { ok: false, reason: "closed" };
     // Their TA may be reading it already, so a link that's half typed doesn't take its place.
     const problem = item.kind === "REPO" && input.body !== undefined ? await pullProblem(db, { userId, itemId, link: input.body }) : null;
     if (problem) return { ok: false, reason: "not-a-pull", message: `${problem} Until then, the link you turned in stays.` };
@@ -77,6 +80,8 @@ export async function saveDraft(db: Db, { place, userId, itemId, input, now }: {
 
   const answers = item.diagrams === "NONE" ? undefined : input.answers;
   // Words for a drawn exercise or an entry come from a page that is out of date. Saying "saved" would lose them.
+  // Pitches and votes are saved in lib/pitches.
+  if (item.kind === "PITCH") return { ok: false, reason: "wrong-kind" };
   if ((item.diagrams !== "NONE" || item.kind === "ENTRY" || item.kind === "QUESTIONS") && input.body !== undefined) return { ok: false, reason: "wrong-kind" };
   if (answers && !usesAllowedKinds(answers, item.diagrams)) return { ok: false, reason: "wrong-kind" };
 

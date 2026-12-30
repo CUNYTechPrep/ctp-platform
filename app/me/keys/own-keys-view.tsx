@@ -46,7 +46,7 @@ function WhoMayRead({ keys }: { keys: OwnKey[] }) {
     const uses = theirs.length < keys.length ? `${new Intl.ListFormat("en").format(theirs.map(({ name }) => name))} ${theirs.length === 1 ? "uses" : "use"}` : keys.length === 1 ? "this key uses" : "these keys use";
     return (
       <p key={owner} className="max-w-prose text-sm break-words">
-        {OWNER_IN_WORDS[owner]} owns the model backend {uses}. This platform doesn&apos;t show them what you write, {MAY_READ}{" "}
+        {OWNER_IN_WORDS[owner]} owns the model backend {uses}. {owner === "PARTNER" && "They see how much everyone on it uses together. "}This platform doesn&apos;t show them what you write, {MAY_READ}{" "}
         <Link href="/docs/token-use#when-someone-else-owns-the-backend" className="text-link underline underline-offset-4">What they can see</Link>
       </p>
     );
@@ -120,11 +120,12 @@ function PartnerKeys({ keys, backends }: { keys: OwnKey[]; backends: FellowBacke
       </div>
       {backends.length > 0 && (
         <ul aria-label="Partners' backends" className="divide-y divide-border rounded-lg border border-border">
-          {backends.map(({ short, name, partner, teams, models, whyNot }) => (
+          {backends.map(({ short, name, partner, teams, models, trouble, whyNot }) => (
             <li key={short} className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2 p-4">
               <div className="grid min-w-0 gap-1">
                 <p className="font-medium break-words">{name}</p>
                 <p className="text-sm text-muted-foreground">From {partner}, for {new Intl.ListFormat("en").format(teams.map(({ name }) => name))}. {models.length} {models.length === 1 ? "model" : "models"} to pick from.</p>
+                {trouble && <p className="max-w-prose text-sm font-medium">{trouble}</p>}
                 {whyNot && <p className="text-sm">{whyNot}</p>}
               </div>
               <div className="flex flex-wrap gap-2">

@@ -60,3 +60,27 @@ export const AnErrorStays: Story = {
     await expect(screen.getByRole("dialog")).toBeVisible();
   },
 };
+
+/** The same error twice is a new one the second time, so a second press doesn't look like nothing happened. */
+export const TheSameErrorTwice: Story = {
+  tags: ["!design-system"],
+  render: () => (
+    <>
+      <Button onClick={() => toast.error("Nothing was saved", { toasterId: "story", description: "The name is taken." })}>Save</Button>
+      <Button onClick={() => toast.error("Nothing was saved", { toasterId: "story" })}>Save again</Button>
+      <Toaster id="story" />
+    </>
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const screen = within(document.body);
+    await userEvent.click(canvas.getByRole("button", { name: "Save" }));
+    const first = (await screen.findByText("Nothing was saved")).closest("li")!;
+    await userEvent.click(canvas.getByRole("button", { name: "Save again" }));
+    await waitFor(() => expect(first.isConnected).toBe(false));
+    const second = screen.getByText("Nothing was saved");
+    await waitFor(() => expect(second).toBeVisible());
+    // Nothing of the first one is left on it.
+    await expect(screen.queryByText("The name is taken.")).toBeNull();
+  },
+};

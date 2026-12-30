@@ -1,7 +1,7 @@
 // Signing in as a made-up person, for a platform that runs on your own computer
 // or in your own GitHub Codespace. `pnpm local` turns it on (docs/local.md).
 //
-// Staging has a way of its own, further down: only for fellows, and with a database of made-up people (lib/staging/samples.ts).
+// Staging has a way of its own, further down: only for whoever signed in there with GitHub, and with a database of made-up people (lib/staging/samples.ts).
 //
 // The local one can't be on for a deployed Worker. Every one of these has to hold:
 // - LOCAL_SIGN_IN is 1. It isn't in any example file or in wrangler.jsonc.
@@ -70,7 +70,7 @@ async function sessionOf(db: Db, env: RuntimeEnv, email: string, { ends, userAge
   const user = await db.user.findUnique({ where: { email }, select: { id: true, status: true } });
   if (user?.status !== "ACTIVE") return null;
   const token = randomBytes(32).toString("base64url");
-  await db.session.create({ data: { id: randomUUID(), token, userId: user.id, expiresAt: ends, userAgent } });
+  await db.session.create({ data: { id: randomUUID(), token, userId: user.id, expiresAt: ends, userAgent, needsCode: false } });
   const signature = createHmac("sha256", stringVar(env, "BETTER_AUTH_SECRET") ?? "").update(token).digest("base64");
   return encodeURIComponent(`${token}.${signature}`);
 }

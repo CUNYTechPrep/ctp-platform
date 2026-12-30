@@ -11,7 +11,7 @@ live examples. A deployed platform doesn't have those pages, so run it on your o
 | --- | --- |
 | `app/globals.css` | All colour, radius and font tokens (light `:root`, dark `.dark`), `@theme inline` mapping to Tailwind, base styles |
 | `components/ui/` | shadcn/ui components. Generated code; change only what the build or the look needs |
-| `components/ctp/` | CTP components: `RoleBadge`, `PageHeader`, `EmptyState`, `UserAvatar`, `FellowBadges`, `RouteList`, `ProfileCard`, `PeopleList`, `Combobox`, `TagInput`, `StackedDays`, `QuotaGraph`, `KeyLimits`, `AppLink`, `NameNotice`, `WhoSeesIt`, `PartnerNotice`, `SiteHeader`, `SiteFooter`, `UserMenu`, `ThemeProvider`, `ThemeToggle` |
+| `components/ctp/` | CTP components: `RoleBadge`, `PageHeader`, `EmptyState`, `UserAvatar`, `FellowBadges`, `RouteList`, `WeekLine`, `ProfileCard`, `PeopleList`, `Combobox`, `TagInput`, `StackedDays`, `QuotaGraph`, `KeyLimits`, `AppLink`, `NameNotice`, `WhoSeesIt`, `PartnerNotice`, `SiteHeader`, `SiteFooter`, `UserMenu`, `ThemeProvider`, `ThemeToggle` |
 | `components/homework/` | The homework pieces: code editor, hints, interviewer chat, drawings, the TA's grid ([homework.md](homework.md)) |
 | `lib/roles.ts` | `Role` union, `ROLES`, `ROLE_LABELS`, `isRole()`. Plain TypeScript, no Prisma |
 | `lib/utils.ts` | `cn()` (clsx + tailwind-merge) |
@@ -103,6 +103,9 @@ are browser tests in both themes, with accessibility checks; see
 in a week. A stop fills in when `done` is set. The line and stops are decoration, so
 each row also says in words where it stands, usually with a badge.
 
+`WeekLine` is the subway line of the weeks of a semester, on the syllabus. Each stop is a
+link to its week. `large` is for a projector.
+
 ## Dark mode
 
 Class-based: `.dark` on `<html>`, with `@custom-variant dark (&:is(.dark *))`.
@@ -140,7 +143,7 @@ component to diff against upstream.
 - **Icons:** lucide-react. Mark decorative icons `aria-hidden="true"`. Give icon-only buttons an `aria-label`.
 - **Overlays:** dialog, sheet, dropdown and tooltip are shadcn primitives. Sheet and Dialog content need a title, even a visually hidden one.
 - **Work pages have the same sides.** What they read or talk to (the problem, the chat) is on the left and what they make (code, a drawing) is on the right. On a phone the left side comes first. The order in the page is the same, for the keyboard and screen readers.
-- **Toasts:** Sonner, through the `toast` and `Toaster` of `components/ui/sonner.tsx`. An error stays until someone closes it. The `Toaster` is in the root layout.
+- **Toasts:** Sonner, through the `toast` and `Toaster` of `components/ui/sonner.tsx`. An error stays until someone closes it, something works, or the page changes. Call `toast.clearError()` when they try again. The `Toaster` is in the root layout.
 - **Stop text where it's still easy to read.** Text and lists stop at `max-w-3xl` and a paragraph at `max-w-prose`. The dashboard's frame does it for every page on it (`READING` in `components/advancement/card.tsx`). A card
   with a column for each week says `wide`, and a page that's mostly tables gives its frame `wide`
 - **Say who sees a page once.** One quiet line under the title (`WhoSeesIt quiet`), and a card has its own only where the answer differs. Keep the full words where someone decides something, like turning on a badge or making a key

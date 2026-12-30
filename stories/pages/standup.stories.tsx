@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { useState } from "react";
+import { useState, type ComponentProps } from "react";
+import { toast } from "sonner";
 import { expect, spyOn, userEvent, waitFor, within } from "storybook/test";
 
 import { createFetchStub, jsonResponse } from "../../.storybook/mocks/fetch-stub";
@@ -23,6 +24,8 @@ const owls: TeamStandup = {
   weeks: [6, 5, 4, 3],
   week: 6,
   locked: false,
+  sprint: 2,
+  opens: null,
   tpm: { name: "Ana Lima", you: false },
   people: [
     { member: "ana", name: "Ana Lima", you: false, note: null, own: { did: "The map.", next: "Real spots.", inTheWay: "", at: AT, by: null } },
@@ -47,7 +50,11 @@ const meta = {
       </>
     ),
   ],
-  beforeEach: put.install,
+  beforeEach: () => {
+    // A toast stays for the next story, and its Undo too.
+    toast.dismiss();
+    return put.install();
+  },
 } satisfies Meta<typeof OwnPlanView>;
 
 export default meta;
@@ -57,7 +64,7 @@ type Story = StoryObj<typeof meta>;
 export const OnTheTeam: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByText(/Ana Lima is the TPM this sprint and writes these/)).toBeVisible();
+    await expect(canvas.getByText(/Ana Lima is the TPM in Sprint 2 and writes these/)).toBeVisible();
     await expect(canvas.getByText("Not filled in")).toBeVisible();
     await expect(canvas.queryByRole("group", { name: /^Standup note about/ })).toBeNull();
     await userEvent.click(canvas.getByRole("button", { name: "Write your own version" }));
@@ -94,7 +101,7 @@ export const Tpm: Story = {
     const canvas = within(canvasElement);
     await expect(canvas.getAllByRole("group", { name: /^Standup note about/ })).toHaveLength(3);
     // What Ana wrote about themselves stays above the boxes.
-    await expect(canvas.getByText("Ana Lima wrote this")).toBeVisible();
+    await expect(canvas.getByText("Ana Lima wrote this on March 5")).toBeVisible();
   },
 };
 
@@ -118,6 +125,43 @@ export const SavingAllOfThem: Story = {
     await expect(canvas.getByRole("textbox", { name: "Next about Ben Cole" })).toHaveValue("Search");
     await expect(canvas.getByRole("textbox", { name: "Did about Ana Lima" })).toHaveValue("The map");
     await expect(canvas.getByRole("status")).toHaveTextContent("1 note isn't saved yet.");
+  },
+};
+
+/** Emptying the boxes takes a note away, and Undo puts its words back. */
+export const TakesOneAway: Story = {
+  args: { teams: [withNotes({ ...asTpm, people: asTpm.people.map((person) => (person.member === "ben" ? { ...person, note: { ...note, next: "", inTheWay: "" } } : person)) })] },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.clear(canvas.getByRole("textbox", { name: "Did about Ben Cole" }));
+    await expect(canvas.getByText("Saving empty boxes takes the note away. You can undo that right after.")).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Save all notes" }));
+    await waitFor(() => expect(put.spy).toHaveBeenCalledOnce());
+    await expect(sent()).toMatchObject({ member: "ben", did: "", seen: AT });
+    await userEvent.click(await within(document.body).findByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(put.spy).toHaveBeenCalledTimes(2));
+    await expect(sent(1)).toMatchObject({ member: "ben", did: "Drew the tables.", seen: null });
+    await expect(await canvas.findByText("The note is back.")).toBeVisible();
+  },
+};
+
+/** The next week opens while someone types. The page stays on theirs, and says so. */
+export const TheNextWeekOpens: Story = {
+  args: { teams: [withNotes({ ...asTpm, opens: { week: 7, at: "2027-03-12T19:00:00.000Z", wait: 1500 } })] },
+  beforeEach: () => {
+    const [before, install] = [window.location.href, put.install()];
+    return () => {
+      window.history.replaceState(null, "", before);
+      if (typeof install === "function") (install as () => void)();
+    };
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText(/^Week 7 opens Friday, March 12/)).toBeVisible();
+    await userEvent.type(canvas.getByRole("textbox", { name: "Next about Ben Cole" }), "Search");
+    await expect(await canvas.findByRole("link", { name: "open Week 7" }, { timeout: 5000 })).toHaveAttribute("href", "/me/team/plan?by=weeks&week=7");
+    await expect(window.location.search).toBe("?by=weeks&week=6");
+    await expect(canvas.getByRole("textbox", { name: "Next about Ben Cole" })).toHaveValue("Search");
   },
 };
 
@@ -151,9 +195,46 @@ export const ChangedWhileTyping: Story = {
   },
 };
 
+const opens = { week: 7, at: "2027-03-12T19:00:00.000Z", wait: 86_400_000 };
+
+/** Before the next class, it says when that week opens, and which week this is. */
+export const BeforeClass: Story = {
+  args: { teams: [withNotes({ ...owls, opens })] },
+  play: async ({ canvasElement }) => expect(within(canvasElement).getByText("Week 7 opens Friday, March 12 at 2:00 PM. These are the notes from Week 6.")).toBeVisible(),
+};
+
+/** The new week opens by itself. */
+export const OpensByItself: Story = {
+  args: { teams: [withNotes({ ...owls, opens: { ...opens, wait: 0 } })] },
+  play: async () => waitFor(() => expect(routerMock.refresh).toHaveBeenCalled(), { timeout: 4000 }),
+};
+
+function GetsANote(args: ComponentProps<typeof OwnPlanView>) {
+  const [mine, setMine] = useState<typeof note | null>(null);
+  return (
+    <>
+      <button type="button" onClick={() => setMine(note)}>Load again</button>
+      <OwnPlanView {...args} teams={[withNotes({ ...owls, people: owls.people.map((person) => (person.you ? { ...person, note: mine } : person)) })]} />
+    </>
+  );
+}
+
+/** The team writes something about them while they type their own version. Their boxes stay open, with their words. */
+export const KeepsTheirOwnBoxes: Story = {
+  render: (args) => <GetsANote {...args} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.type(canvas.getByRole("textbox", { name: "Did about you" }), "Drew the tables, and wrote down why.");
+    await userEvent.click(canvas.getByRole("button", { name: "Load again" }));
+    await expect(await canvas.findByText("Both stay, and yours is first.")).toBeVisible();
+    await expect(canvas.getByText("Waits for a list of buildings.")).toBeVisible();
+    await expect(canvas.getByRole("textbox", { name: "Did about you" })).toHaveValue("Drew the tables, and wrote down why.");
+  },
+};
+
 export const NobodyIsTpm: Story = {
   args: { teams: [withNotes({ ...owls, tpm: null })] },
-  play: async ({ canvasElement }) => expect(within(canvasElement).getByText(/Nobody is TPM this sprint, so anyone on the team can write these/)).toBeVisible(),
+  play: async ({ canvasElement }) => expect(within(canvasElement).getByText(/Nobody is TPM in Sprint 2, so anyone on the team can write these/)).toBeVisible(),
 };
 
 /** The sprint is closed. Everyone reads, the TPM too. */

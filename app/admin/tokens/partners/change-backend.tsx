@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
 
 import { AskFirst } from "@/components/ctp/ask-first";
 import { limitsFrom, TokenLimits, typedLimits } from "@/components/ctp/token-limits";
@@ -18,7 +18,7 @@ const URL = "/api/admin/partner-backends";
 type Without<Change> = Change extends unknown ? Omit<Change, "note"> : never;
 
 /** One change to a partner's backend, after a question. */
-export function AskChange({ name, title, body, doIt, doing, done, why, quiet = false, button = false, change }: { name: string; title: string; body: string; doIt: string; doing: string; done: string; why: "needed" | "optional"; /** Takes nothing away. */ quiet?: boolean; /** A bigger button than one in a list. */ button?: boolean; change: Without<StaffChange> }) {
+export function AskChange({ name, title, body, doIt, doing, done, why, quiet = false, button = false, change }: { name: string; title: string; body: ReactNode; doIt: string; doing: string; done: string; why: "needed" | "optional"; /** Takes nothing away. */ quiet?: boolean; /** A bigger button than one in a list. */ button?: boolean; change: Without<StaffChange> }) {
   const router = useRouter();
   async function save(note: string) {
     const answer = await sendChange(URL, { ...change, ...(note.trim() ? { note } : {}) });
@@ -27,7 +27,7 @@ export function AskChange({ name, title, body, doIt, doing, done, why, quiet = f
     router.refresh();
     return answer.ok;
   }
-  return <AskFirst name={name} title={title} body={<p>{body}</p>} doIt={doIt} doing={doing} keep="Cancel" quiet={quiet} why={why} onYes={save} trigger={button ? <Button variant={quiet ? "default" : "outline"} size="sm">{doIt}<span className="sr-only"> {name}</span></Button> : undefined} />;
+  return <AskFirst name={name} title={title} body={typeof body === "string" ? <p>{body}</p> : body} doIt={doIt} doing={doing} keep="Cancel" quiet={quiet} why={why} onYes={save} trigger={button ? <Button variant={quiet ? "default" : "outline"} size="sm">{doIt}<span className="sr-only"> {name}</span></Button> : undefined} />;
 }
 
 /** CTP's limits for a partner's backend. The partner's own are apart, and the lower one holds. */

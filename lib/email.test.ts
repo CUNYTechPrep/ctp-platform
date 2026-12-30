@@ -39,6 +39,10 @@ describe("invitationMessage", () => {
     const { text, html } = invitationMessage({ ...invitation, link: "http://x/invite/abc" });
     for (const words of ["Your role: Mentor.", "http://x/invite/abc", "ana@example.com", "January 15, 2027", "http://x/sign-in"]) expect(text).toContain(words);
     expect(html).toContain('href="http://x/invite/abc"');
+    // What they need comes before the button.
+    expect(text.indexOf("You need your phone and about 5 minutes.")).toBeLessThan(text.indexOf("http://x/invite/abc"));
+    expect(text).toContain("You need your phone and about 5 minutes.");
+    expect(text).toContain("It works once, until January 15, 2027. If you stop halfway, ask for a new link on the sign-in page.");
   });
 
   it("sends someone who uses GitHub to the sign-in page, and names the account", () => {

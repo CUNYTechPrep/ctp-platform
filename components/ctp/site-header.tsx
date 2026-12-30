@@ -19,6 +19,9 @@ const DIRECTORY_NAV = { href: "/directory", label: "Directory" } as const;
 /** For fellows, staff, TAs and instructors (lib/auth/program.ts). Whoever isn't in a section yet reads there what to do about it. */
 const HOMEWORK_NAV = { href: "/homework", label: "Homework" } as const;
 
+/** For the same people: the syllabus, and what their instructors write (lib/class-docs/access.ts). */
+const CLASS_DOCS_NAV = { href: "/class-docs", label: "Class docs" } as const;
+
 /** For the program, and only when the platform runs on your own computer. A deployed platform doesn't have those pages. */
 const DEV_HELP_NAV = { href: "/dev-help", label: "Development help" } as const;
 
@@ -37,7 +40,7 @@ function isActive(pathname: string | null, href: string) {
 // "Sign in" button.
 export function SiteHeader({ userMenu, inProgram = false, showDevHelp = false, isMember = false, hasDirectory = isMember }: { userMenu?: ReactNode; inProgram?: boolean; showDevHelp?: boolean; /** Signed in. */ isMember?: boolean; /** Not for a fellow who was dropped. */ hasDirectory?: boolean }) {
   const pathname = usePathname();
-  const nav = [...(isMember ? [DASHBOARD_NAV] : []), ...(inProgram ? [HOMEWORK_NAV] : []), ...(hasDirectory ? [DIRECTORY_NAV] : []), ...(isMember ? [HELP_NAV] : []), ...(showDevHelp ? [DEV_HELP_NAV] : [])];
+  const nav = [...(isMember ? [DASHBOARD_NAV] : []), ...(inProgram ? [HOMEWORK_NAV, CLASS_DOCS_NAV] : []), ...(hasDirectory ? [DIRECTORY_NAV] : []), ...(isMember ? [HELP_NAV] : []), ...(showDevHelp ? [DEV_HELP_NAV] : [])];
 
   return (
     <header className="sticky top-0 z-40 border-b border-border bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80">
@@ -82,14 +85,14 @@ export function SiteHeader({ userMenu, inProgram = false, showDevHelp = false, i
         </Link>
 
         {nav.length > 0 && (
-          <nav aria-label="Main" className="hidden shrink-0 items-center gap-1 lg:flex">
+          <nav aria-label="Main" className="hidden shrink-0 items-center lg:flex xl:gap-1">
             {nav.map((item) => (
               <Link
                 key={item.href}
                 href={item.href}
                 aria-current={isActive(pathname, item.href) ? "page" : undefined}
                 className={cn(
-                  "rounded-md px-3 py-2 text-sm font-medium text-muted-foreground hover:bg-accent hover:text-accent-foreground",
+                  "rounded-md px-2 py-2 text-sm font-medium text-muted-foreground hover:bg-accent hover:text-accent-foreground xl:px-3",
                   isActive(pathname, item.href) && "text-foreground",
                 )}
               >

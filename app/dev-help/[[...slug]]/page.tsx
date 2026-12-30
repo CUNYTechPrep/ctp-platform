@@ -8,11 +8,13 @@ import { designComponents } from "@/components/dev-help/design-text";
 import { RecordsList } from "@/components/dev-help/records-list";
 import { DocsNav } from "@/components/docs/docs-nav";
 import { DocsSearch } from "@/components/docs/docs-search";
+import { DocsSwitch } from "@/components/docs/docs-switch";
 import { requireDevelopmentHelp } from "@/lib/auth/program";
 import { designSource } from "@/lib/dev-help/design";
 import { DEV_HELP } from "@/lib/dev-help/links";
 import { recordsOf } from "@/lib/dev-help/menu";
 import { DEV_MENU, DEV_PAGES, findPage, START, type DevHelpPage } from "@/lib/dev-help/pages";
+import { loadDocSets } from "@/lib/docs/sets";
 
 export const dynamic = "force-dynamic";
 
@@ -31,8 +33,11 @@ export default async function DevelopmentHelpPage({ params }: Props) {
   const page = findPage(slug);
   if (slug.length > 0 && !page) notFound();
   const design = slug[0] === "design";
+  const sets = await loadDocSets();
   const parts = page?.parts.filter(({ depth }) => depth === 2).map(({ id, title }) => ({ url: `#${id}`, title }));
   return (
+    <>
+    <DocsSwitch sets={sets} current="development" />
     <div className="grid gap-6 lg:grid-cols-[14rem_minmax(0,1fr)] lg:gap-10">
       <div className="grid content-start gap-5 lg:sticky lg:top-24 lg:max-h-[calc(100dvh-7rem)] lg:self-start lg:overflow-y-auto lg:p-1">
         <DocsSearch development />
@@ -42,6 +47,7 @@ export default async function DevelopmentHelpPage({ params }: Props) {
         {page ? design ? <DesignPage slug={slug.slice(1)} page={page} /> : <DocPage page={page} /> : <Start />}
       </article>
     </div>
+    </>
   );
 }
 

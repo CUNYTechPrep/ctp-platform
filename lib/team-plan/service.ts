@@ -7,7 +7,7 @@ import { NO_NAME } from "../profiles/name";
 import { SEMESTER_NAME, semesterName } from "../semesters";
 import type { Standup } from "../standup/notes";
 import { loadTeamStandups, standupsOf, type TeamStandup } from "../standup/service";
-import { onTeam, type Place } from "../team-badges/access";
+import { onProjectTeam, type Place } from "../team-badges/access";
 import { classesOf } from "../team-badges/classes";
 import { countsFrom, loadRepoWork } from "../team-badges/milestones";
 import { planOf, weekToOpen, weekWork, type Plan, type WeekWork } from "./plan";
@@ -30,18 +30,18 @@ async function toPlan(db: Db, team: Awaited<ReturnType<typeof teamsFor>>[number]
   return { id: team.id, name: team.name, cohort: semesterName(team.semester), repo: team.repoUrl !== null, plan: repo ? planOf(repo, classes, now) : null, weeks, week, work: repo && week !== null ? weekWork(repo, classes, week) : null };
 }
 
-/** The plan of every team someone is on now. */
+/** The plan of every team with a project that someone is on now. */
 export async function loadOwnPlans(db: Db, userId: string, asked: number | null, now: Date): Promise<OwnPlan[]> {
-  const plans = await Promise.all((await teamsFor(db, onTeam(userId, now))).map((team) => toPlan(db, team, asked, now)));
+  const plans = await Promise.all((await teamsFor(db, onProjectTeam(userId, now))).map((team) => toPlan(db, team, asked, now)));
   const standups = new Map<number, TeamStandup[]>();
   for (const { week } of plans) if (week !== null && !standups.has(week)) standups.set(week, await loadTeamStandups(db, userId, week, now));
   return plans.map((plan) => ({ ...plan, standup: (plan.week !== null && standups.get(plan.week)?.find(({ id, week }) => id === plan.id && week === plan.week)) || null }));
 }
 
-/** One team, for someone who may see who's doing what in these places (workPlaces). Null for any other team. */
+/** One team, for someone who may see who's doing what in these places (workPlaces). Null for any other team, and for one without a project. */
 export async function loadPlanToRead(db: Db, places: readonly Place[], teamId: string, asked: number | null, now: Date): Promise<PlanToRead | null> {
   if (places.length === 0) return null;
-  const [team] = await teamsFor(db, { id: teamId, OR: places.map(({ semesterId, track }) => ({ semesterId, track })) });
+  const [team] = await teamsFor(db, { id: teamId, noProject: false, OR: places.map(({ semesterId, track }) => ({ semesterId, track })) });
   if (!team) return null;
   const plan = await toPlan(db, team, asked, now);
   const [members, notes, classes] = await Promise.all([
