@@ -202,6 +202,8 @@ export type PersonsPicks = {
 /** `usual` is what the sizes are when nobody set them. `owner` is whoever pitched it for class credit, and they're always on it. */
 export type DraftOption = { key: Picked; title: string; by: string | null; sizes: { min: number; max: number }; usual: { min: number; max: number }; owner: string | null; /** Whoever pitched it to build it alone. */ alone: string | null };
 export type PicksPage = {
+  /** When it was loaded. A draft says so when it's saved, because it goes by what everyone wanted then. */
+  asOf: string;
   section: { id: string; name: string; slug: string };
   item: { title: string } | null;
   votesUntil: string | null;

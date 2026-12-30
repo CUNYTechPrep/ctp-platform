@@ -88,6 +88,7 @@ export async function loadPicks(db: Db, userId: string, sectionId: string, now: 
     { key: PREP.key, title: PREP.title, by: null, sizes: sizesOf(PREP.key, null, { min: section.prepMin, max: section.prepMax }), usual: usualSizes(PREP.key, null), owner: null, alone: null },
   ];
   return {
+    asOf: now.toISOString(),
     section: { id: section.id, name: section.name, slug: section.slug },
     item: item && { title: item.title },
     votesUntil: dates.votes?.toISOString() ?? null,
