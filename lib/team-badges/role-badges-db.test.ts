@@ -157,6 +157,8 @@ it("says whether the team's repo is missing, or only the app, and keeps the TPM'
   expect((await page("Ana", "DEVOPS", at(11))).teams[0]).toMatchObject({ not: expect.stringContaining("your repo doesn't have CTP's GitHub app"), helper: null });
   await db.team.update({ where: { id: teamId }, data: { repoUrl: null } });
   expect((await page("Ana", "DEVOPS", at(11))).teams[0]).toMatchObject({ not: expect.stringContaining("your team doesn't have a repo on the platform yet"), helper: null });
+  // Also for the one that's only for teams that share a repo.
+  expect((await page("Ana", "PLATFORM", at(11))).teams[0]!.not).toContain("your team doesn't have a repo");
   expect((await page("Bo", "TPM", at(11))).teams[0]!.helper).toEqual({ role: "TPM" });
 });
 

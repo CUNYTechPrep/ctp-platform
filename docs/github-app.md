@@ -28,7 +28,7 @@ People are GitHub's numbers for their accounts. The platform shows a name only f
 everything about it is deleted at once. When staff take the repo off its team, that happens with the next event. Badges stay.
 
 **A team with an EPL partner** has none of this. The app doesn't go on a partner's repo, and if it's on one anyway, the platform keeps nothing from it. That's so as
-soon as one team with that repo has a partner. When a team gets its partner later, what was kept goes with the next event.
+soon as one team with that repo has a partner. When a team gets its partner later, what was kept goes as soon as staff save it.
 
 ## What counts
 
