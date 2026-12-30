@@ -10,8 +10,8 @@ export const page = () => ({ kind: "page" });
 /** The first response is this status (a refusal, or a 404 for a hidden profile). */
 export const status = (code) => ({ kind: "status", code });
 
-/** The first response is a 3xx whose path is `to`, and the target then loads. */
-export const redirect = (to) => ({ kind: "redirect", to });
+/** The first response is a 3xx whose path is `to`, and the target then loads. With `code`, the target refuses this viewer with exactly that status. */
+export const redirect = (to, code = null) => ({ kind: "redirect", to, code });
 
 /** Not checked for this viewer. The reason is printed in the report. */
 export const skip = (reason) => ({ kind: "skip", reason });
