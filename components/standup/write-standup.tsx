@@ -9,7 +9,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { BOXES, isEmptyStandup, MAX_STANDUP, NO_STANDUP, wroteInWords, type StandupNote, type StandupText } from "@/lib/standup/notes";
 
 /** What someone typed about one person, and when the note was written that it started from. */
-export type StandupDraft = { text: StandupText; seen: string | null; problem?: string; /** It's saved, and the page doesn't have it yet. */ saved?: true };
+export type StandupDraft = { text: StandupText; seen: string | null; problem?: string; /** It's saved, and the page doesn't have it yet. */ saved?: true; /** They typed on after that. This is what was saved. */ kept?: StandupText; /** Undo couldn't put it back. When the note was written that's gone, which the page can still have. */ gone?: string };
 
 export const textOf = (note: StandupNote | null): StandupText => (note ? { did: note.did, next: note.next, inTheWay: note.inTheWay } : NO_STANDUP);
 export const sameText = (a: StandupText, b: StandupText) => BOXES.every(({ id }) => a[id].trim() === b[id].trim());
@@ -31,7 +31,7 @@ export function WriteStandup({ about, saved, draft, disabled, onChange }: WriteS
               {box.name}
               <span className="sr-only"> about {about}</span>
             </Label>
-            <Textarea id={`${id}-${box.id}`} rows={2} maxLength={MAX_STANDUP} value={text[box.id]} readOnly={disabled} onChange={(event) => onChange({ seen: saved?.at ?? null, ...draft, problem: undefined, saved: undefined, text: { ...text, [box.id]: event.target.value } })} />
+            <Textarea id={`${id}-${box.id}`} rows={2} maxLength={MAX_STANDUP} value={text[box.id]} readOnly={disabled} onChange={(event) => onChange({ seen: saved?.at ?? null, ...draft, problem: undefined, saved: undefined, kept: draft?.saved ? draft.text : draft?.kept, text: { ...text, [box.id]: event.target.value } })} />
           </div>
         ))}
       </div>
