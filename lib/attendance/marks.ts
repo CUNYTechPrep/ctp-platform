@@ -111,14 +111,14 @@ export function onePerWeek<T extends { week: number; sectionId: string; outcome:
 }
 
 /** What a fellow sees of one class. */
-export type OwnClass = { id: string; week: number; startsAt: Date; inPerson: boolean; /** Not marked until the class is confirmed. */ outcome: Outcome | null; /** They're excused, and the class isn't confirmed yet. */ excusedAhead: boolean; reason: string; ask: Mark["ask"]; /** Only once the class is confirmed. */ cameraShare: number | null };
+export type OwnClass = { id: string; week: number; startsAt: Date; inPerson: boolean; /** Not marked until the class is confirmed. */ outcome: Outcome | null; /** They're excused, and the class isn't confirmed yet. */ excusedAhead: boolean; reason: string; ask: Mark["ask"]; /** Without an outcome they weren't marked, and won't be by itself. */ confirmed: boolean; /** Only once the class is confirmed. */ cameraShare: number | null };
 
 const DAY = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", weekday: "long", month: "long", day: "numeric" });
 /** "Friday, February 5", always New York time. */
 export const classDay = (date: Date) => DAY.format(date);
 
 const OUTCOMES: Record<Outcome, string> = { here: "Here", late: "Late", excused: "Excused absence", unexcused: "Unexcused absence", "camera-excused": "Camera off, excused", "camera-unexcused": "Camera off, unexcused" };
-export const outcomeInWords = (own: Pick<OwnClass, "outcome" | "excusedAhead" | "startsAt">, now: Date) => (own.outcome ? OUTCOMES[own.outcome] : own.excusedAhead ? "Excused" : own.startsAt > now ? "Coming up" : "Not marked yet");
+export const outcomeInWords = (own: Pick<OwnClass, "outcome" | "excusedAhead" | "startsAt" | "confirmed">, now: Date) => (own.outcome ? OUTCOMES[own.outcome] : own.excusedAhead ? "Excused" : own.confirmed ? "No mark. Were you in this class? Tell your TA." : own.startsAt > now ? "Coming up" : "Not marked yet");
 
 /**
  * The classes a level that's given after `sprint` looks at: that sprint's. An absence can't be made up, so it holds up
@@ -143,11 +143,25 @@ export type InClass = { userId: string; name: string; mark: Mark; /** They aren'
 /** Who's here and hasn't taken part yet, whoever it's been longest for first. Never someone who's excused from speaking. */
 export const yetToTakePart = <T extends InClass>(people: readonly T[]): T[] => people.filter(({ mark, quiet }) => isInClass(mark) && !mark.tookPart && !quiet).sort((a, b) => (a.lastPart ?? 0) - (b.lastPart ?? 0) || a.name.localeCompare(b.name));
 
-/** First names for a screen that everyone sees. Two with the same one get the first letter of the rest too. */
+/** First names for a screen that everyone sees. Two with the same one get as much of the last word as it takes to tell them apart. */
 export function firstNames(people: readonly { userId: string; name: string }[]): { userId: string; name: string }[] {
   const parts = people.map(({ userId, name }) => ({ userId, words: name.trim().split(/\s+/) }));
-  const same = (word: string) => parts.filter(({ words }) => words[0]!.toLowerCase() === word.toLowerCase()).length > 1;
-  return parts.map(({ userId, words }) => ({ userId, name: same(words[0]!) && words.length > 1 ? `${words[0]} ${words.at(-1)![0]!.toUpperCase()}.` : words[0]! }));
+  const first = (words: string[]) => words[0]!.toLowerCase();
+  const last = (words: string[]) => (words.length > 1 ? [...words.at(-1)!] : []);
+  return parts.map(({ userId, words }) => {
+    const others = parts.filter((one) => one.userId !== userId && first(one.words) === first(words)).map((one) => last(one.words).join("").toLowerCase());
+    const mine = last(words);
+    if (others.length === 0 || mine.length === 0) return { userId, name: words[0]! };
+    const at = mine.findIndex((_, index) => !others.some((other) => other.startsWith(mine.slice(0, index + 1).join("").toLowerCase())));
+    const letters = at < 0 ? mine : mine.slice(0, at + 1);
+    return { userId, name: `${words[0]} ${letters[0]!.toUpperCase()}${letters.slice(1).join("")}${letters.length < mine.length ? "." : ""}` };
+  });
+}
+
+/** The first names on the wheel, from A to Z. They're told apart from everyone in the class, so nobody has the name of someone who isn't on it. */
+export function onTheWheel(people: readonly InClass[]): { userId: string; name: string }[] {
+  const on = new Set(yetToTakePart(people).map(({ userId }) => userId));
+  return firstNames(people).filter(({ userId }) => on.has(userId)).sort((a, b) => a.name.localeCompare(b.name));
 }
 
 /** One of them, each as likely as the others. */
@@ -233,6 +247,16 @@ export function withChange(sheet: ClassSheet, change: ClassChange): ClassSheet {
       return each(({ userId, mark }) => (userId === change.userId ? withoutMeeting(mark) : null));
     case "in-person":
       return { ...sheet, inPerson: change.inPerson };
+    case "exception":
+      return {
+        ...sheet,
+        people: sheet.people.map((person): ClassPerson => {
+          if (person.userId !== change.userId) return person;
+          if (change.kind === "SPEAKING") return { ...person, quiet: !change.off, quietUntil: change.untilWeek };
+          const { mark } = person;
+          return { ...person, cameraFree: !change.off, cameraUntil: change.untilWeek, mark: change.off ? mark : { ...mark, cameraShare: null, ...(mark.cameraOff && mark.cameraExcused === null && { cameraExcused: true }) } };
+        }),
+      };
     default:
       return sheet;
   }

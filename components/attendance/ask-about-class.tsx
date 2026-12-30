@@ -92,7 +92,7 @@ export function AskAboutClass({ classId, userId, startsAt, camera, ask }: { clas
           <DialogHeader>
             <DialogTitle>Ask to be excused?</DialogTitle>
             <DialogDescription>
-              {camera ? `Say why your camera was off on ${day}.` : `Say why you weren't in class on ${day}.`} The TA of that class and your instructors read it, and one line is enough. Leave out anything private.
+              {camera ? `Say why your camera was off on ${day}.` : `Say why you weren't in class on ${day}.`} The TAs of that class and your instructors can read it, and one line is enough. Leave out anything private.
               {!camera && " CTP's regular steps for missing a class still apply, so do those too."}
             </DialogDescription>
           </DialogHeader>

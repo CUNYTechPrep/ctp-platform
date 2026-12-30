@@ -3,7 +3,7 @@ import { expect, it } from "vitest";
 import { sprintsOver } from "../badges/ready";
 import { waitingFor } from "../badges/waiting";
 import type { HomeworkWeek, Progress } from "../homework/fellow";
-import { fromMeeting, meetingInWords, withoutMeeting, firstNames, NO_MARK, onePerWeek, openInWords, outcomeInWords, outcomeOf, pickOne, toWeekClasses, weeksThatMatter, withChange, yetToTakePart, type ClassPerson, type ClassSheet, type Mark, type OwnClass } from "./marks";
+import { fromMeeting, meetingInWords, onTheWheel, withoutMeeting, firstNames, NO_MARK, onePerWeek, openInWords, outcomeInWords, outcomeOf, pickOne, toWeekClasses, weeksThatMatter, withChange, yetToTakePart, type ClassPerson, type ClassSheet, type Mark, type OwnClass } from "./marks";
 
 const mark = (more: Partial<Mark> = {}): Mark => ({ ...NO_MARK, ...more });
 
@@ -37,11 +37,12 @@ it("counts one class a week for someone who changed sections", () => {
 });
 
 const day = (week: number, hours = 0) => new Date(Date.UTC(2027, 0, 29 + (week - 1) * 7, 20 + hours));
-const own = (week: number, more: Partial<OwnClass> = {}): OwnClass => ({ id: `class-${week}`, week, startsAt: day(week), inPerson: false, outcome: "here", excusedAhead: false, reason: "", ask: null, cameraShare: null, ...more });
+const own = (week: number, more: Partial<OwnClass> = {}): OwnClass => ({ id: `class-${week}`, week, startsAt: day(week), inPerson: false, outcome: "here", excusedAhead: false, reason: "", ask: null, confirmed: false, cameraShare: null, ...more });
 
 it("says that a class isn't marked, and never that someone missed it", () => {
   expect(outcomeInWords(own(2, { outcome: null }), day(3))).toBe("Not marked yet");
   expect(outcomeInWords(own(2, { outcome: null }), day(1))).toBe("Coming up");
+  expect(outcomeInWords(own(2, { outcome: null, confirmed: true }), day(3))).toBe("No mark. Were you in this class? Tell your TA.");
   expect(toWeekClasses([own(2, { outcome: null })], day(3))).toEqual([{ week: 2, outcome: null, over: true }]);
 });
 
@@ -79,6 +80,13 @@ it("has who's here and hasn't taken part, the longest ago first", () => {
 
 it("shows first names only, and tells two of the same apart", () => {
   expect(firstNames([person("Maya Okafor"), person("Omar Reyes"), person("maya Lee"), person("Zed")]).map(({ name }) => name)).toEqual(["Maya O.", "Omar", "maya L.", "Zed"]);
+  // As much of the last name as it takes.
+  const anas = ["Ana Lima", "Ana Lopez", "Ana Lo", "Ana"].map((name) => ({ userId: name, name }));
+  expect(firstNames(anas).map(({ name }) => name)).toEqual(["Ana Li.", "Ana Lop.", "Ana Lo", "Ana"]);
+});
+
+it("tells someone on the wheel apart from someone who isn't on it", () => {
+  expect(onTheWheel([person("Zed"), person("Alex Smith"), person("Alex Jones", { mark: mark({ state: "ABSENT" }) })]).map(({ name }) => name)).toEqual(["Alex S.", "Zed"]);
 });
 
 it("gives everyone on the wheel the same chance", () => {
@@ -95,6 +103,11 @@ it("shows a tap before the server answers", () => {
   expect(states(everyone)).toEqual(["HERE", null, "HERE"]);
   expect(states(withChange(everyone, { do: "undo-here", userIds: ["Ana"] }))).toEqual([null, null, "HERE"]);
   expect(withChange(sheet, { do: "camera", userId: "Cy", off: true }).people[2]!.mark).toMatchObject({ cameraOff: true, cameraExcused: true });
+  // What's picked for longer shows right away too, and a camera that waits for an answer has one then.
+  const { userId } = sheet.people[0]!;
+  const off = withChange(withChange(sheet, { do: "mark", userId, state: "HERE" }), { do: "camera", userId, off: true });
+  expect(withChange(off, { do: "exception", userId, kind: "CAMERA", off: false, untilWeek: 4 }).people[0]).toMatchObject({ cameraFree: true, cameraUntil: 4, mark: { cameraExcused: true } });
+  expect(withChange(sheet, { do: "exception", userId, kind: "SPEAKING", off: false, untilWeek: null }).people[0]).toMatchObject({ quiet: true, quietUntil: null });
 });
 
 it("takes from the meeting what nobody tapped, and says where a mark is from", () => {
