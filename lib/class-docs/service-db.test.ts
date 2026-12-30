@@ -8,7 +8,7 @@ import { createNodeClient } from "../db-node";
 import { inSemester, teaches, twoSemesters, withTracks } from "../dev-data/test-cohort";
 import { loadHomeworkViewer } from "../homework/access";
 import type { Who } from "../permissions";
-import { docsPlaces, inPlace, pickPlace, type DocsPlace } from "./access";
+import { docsPlaces, docsTracks, inPlace, pickPlace, type DocsPlace } from "./access";
 import { loadClassHomework, loadHomework, loadSyllabus, pageOf } from "./service";
 import { readSyllabus } from "./syllabus-file";
 
@@ -103,6 +103,15 @@ it("gives everyone only the sections that are theirs to read", async () => {
   expect(here(await placesOf("Both"))).toEqual(["friday FELLOW", "data TA"]);
   const [own, other] = await placesOf("Both");
   expect([own!.mayShow, own!.hasHomework, other!.mayShow, other!.hasHomework]).toEqual([false, true, true, false]);
+});
+
+it("knows someone's tracks for the menu", async () => {
+  const tracksOf = async (name: string, { who = NOBODY, at = now } = {}) => docsTracks(await viewer(name, at), who);
+  for (const name of ["Ana", "Ta", "Teacher"]) expect(await tracksOf(name), name).toEqual(["WEB_DEV"]);
+  for (const name of ["Dee", "Data"]) expect(await tracksOf(name), name).toEqual(["DATA_SCIENCE"]);
+  expect([...(await tracksOf("Both"))].sort()).toEqual(["DATA_SCIENCE", "WEB_DEV"]);
+  for (const name of ["Alone", "Dropped", "Staff"]) expect(await tracksOf(name), name).toEqual([]);
+  expect(await tracksOf("Staff", { who: WEB_STAFF })).toEqual(["WEB_DEV"]);
 });
 
 it("lets the staff of a track read what's published, without the homework, the drafts or the page for class", async () => {
