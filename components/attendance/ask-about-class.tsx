@@ -26,9 +26,11 @@ export function AskAboutClass({ classId, userId, startsAt, camera, ask }: { clas
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  const [said, setSaid] = useState("");
+  const [done, setDone] = useState<"sent" | "back" | null>(null);
   const answer = useRef<HTMLParagraphElement>(null);
   const waits = ask?.status === "ASKED";
+  // A no that came just before they took it back is what counts.
+  const said = done === "sent" ? "Your request is sent." : done === null ? "" : ask?.status === "DECLINED" ? "Your request wasn't approved." : "Your request is taken back.";
   const day = classDay(startsAt);
   // The button that was pressed is gone by then.
   useEffect(() => {
@@ -43,7 +45,7 @@ export function AskAboutClass({ classId, userId, startsAt, camera, ask }: { clas
     if (wrong) return;
     setOpen(false);
     setReason("");
-    setSaid(what === null ? "Your request is taken back." : "Your request is sent.");
+    setDone(what === null ? "back" : "sent");
     router.refresh();
   }
   const wentWrong = problem && (
@@ -52,7 +54,7 @@ export function AskAboutClass({ classId, userId, startsAt, camera, ask }: { clas
     </p>
   );
 
-  const done = said && (
+  const answered = said && (
     <p ref={answer} tabIndex={-1} role="status" className="font-medium outline-none">
       {said}
     </p>
@@ -61,7 +63,7 @@ export function AskAboutClass({ classId, userId, startsAt, camera, ask }: { clas
   if (waits)
     return (
       <div className="flex flex-wrap items-center gap-2 text-sm">
-        {done}
+        {answered}
         <span>{!said && "You asked to be excused. "} The TA of that class or an instructor answers.</span>
         <Button variant="outline" size="sm" disabled={busy} onClick={() => void go(null)}>
           Take back my request<span className="sr-only"> for {day}</span>
@@ -71,7 +73,7 @@ export function AskAboutClass({ classId, userId, startsAt, camera, ask }: { clas
     );
   return (
     <div className="flex flex-wrap items-center gap-2 text-sm">
-      {done}
+      {answered}
       {ask?.status === "DECLINED" && !said && <span>Your request wasn&apos;t approved.</span>}
       <Dialog
         open={open}
@@ -90,7 +92,7 @@ export function AskAboutClass({ classId, userId, startsAt, camera, ask }: { clas
           <DialogHeader>
             <DialogTitle>Ask to be excused?</DialogTitle>
             <DialogDescription>
-              {camera ? `Say why your camera was off on ${day}.` : `Say why you weren't in class on ${day}.`} The TA of that class and your instructors read it, and one line is enough. Leave out anything private.
+              {camera ? `Say why your camera was off on ${day}.` : `Say why you weren't in class on ${day}.`} The TAs of that class and your instructors can read it, and one line is enough. Leave out anything private.
               {!camera && " CTP's regular steps for missing a class still apply, so do those too."}
             </DialogDescription>
           </DialogHeader>

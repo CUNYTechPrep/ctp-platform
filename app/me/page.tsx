@@ -9,7 +9,7 @@ import { loadBackendNotices } from "@/lib/ai/partner-account";
 import { getBackends } from "@/lib/ai/router-backends";
 import { hasApp } from "@/lib/auth/authenticator";
 import { canUseBoth, signInWords } from "@/lib/auth/policy";
-import { askedIn } from "@/lib/attendance/service";
+import { askedIn, unconfirmedIn } from "@/lib/attendance/service";
 import { DASHBOARD } from "@/lib/auth/redirect";
 import { avatarSrc } from "@/lib/avatars/keys";
 import { oldParts } from "@/lib/dashboard/pages";
@@ -29,16 +29,17 @@ export const dynamic = "force-dynamic";
 
 // Everything private about the person who's signed in, and only ever theirs. What others see is on /people/[id] (docs/profiles.md).
 export default async function DashboardPage() {
-  const { user, profile, viewer, data: { flagged, manages, asked, connected, ...data }, frame } = await openPage(DASHBOARD, async (db, { viewer, seenBy, userId, now }) => {
-    const [teams, backendNotices, flagged, manages, asked, connected] = await Promise.all([
+  const { user, profile, viewer, data: { flagged, manages, asked, unconfirmed, connected, ...data }, frame } = await openPage(DASHBOARD, async (db, { viewer, seenBy, userId, now }) => {
+    const [teams, backendNotices, flagged, manages, asked, unconfirmed, connected] = await Promise.all([
       teamsOf(db, seenBy, getCodeUse, getBackends, now),
       loadBackendNotices(db, userId, getBackends, now),
       flaggedSections(db, viewer),
       teachesNow(db, userId, now),
       askedIn(db, viewer),
+      unconfirmedIn(db, viewer, now),
       hasApp(db, userId),
     ]);
-    return { teams, backendNotices, flagged, manages: manages.length > 0, asked, connected };
+    return { teams, backendNotices, flagged, manages: manages.length > 0, asked, unconfirmed, connected };
   });
   const canBeSomeoneElse = samplesOn(await readRuntimeEnv()) && mayBeSample(user);
   return (
@@ -51,7 +52,7 @@ export default async function DashboardPage() {
         roles={user.roles}
         signIn={signInWords(user.roles, user.githubLogin, connected)}
         app={canUseBoth(user.roles) ? (connected ? "connected" : "none") : undefined}
-        cards={roleCards(user.roles, viewer, flagged, manages, asked)}
+        cards={roleCards(user.roles, viewer, flagged, manages, asked, unconfirmed)}
         {...data}
       />
       {canBeSomeoneElse && <p className="text-sm">This is staging. To build or test what someone else sees, <Link href={SAMPLE_PAGE} className="text-link underline underline-offset-4">be a made-up person</Link>.</p>}
