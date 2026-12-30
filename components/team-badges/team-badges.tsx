@@ -33,12 +33,12 @@ export function BadgeRow({ set, badges, label, size = "sm" }: { set: TeamBadgeSe
   );
 }
 
-export function Streak({ kind, weeks }: { kind: TeamBadgeKind; weeks: number }) {
+export function Streak({ kind, weeks, size = "sm" }: { kind: TeamBadgeKind; weeks: number; /** Large says what it's for, where no title above does. */ size?: "sm" | "lg" }) {
   if (!kind.streak || weeks < 2) return null;
   return (
-    <p className="flex items-center gap-2 text-sm font-medium">
-      <img src={kind.streak} alt="" width={512} height={512} className="size-9 shrink-0 rounded-full" />
-      {weeks} weeks in a row
+    <p className={cn("flex items-center gap-2 font-medium", size === "lg" ? "text-2xl" : "text-sm")}>
+      <img src={kind.streak} alt="" width={512} height={512} className={cn("shrink-0 rounded-full", size === "lg" ? "size-14" : "size-9")} />
+      {size === "lg" && `${kind.name}, `}{weeks} weeks in a row
     </p>
   );
 }

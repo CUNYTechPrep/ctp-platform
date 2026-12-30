@@ -51,8 +51,8 @@ review each other's. The code and the tables call it a shared project. The recor
 
 ## Team badges
 
-Web dev teams earn badges together: `/me/team` is a team's own page, and `/me/teams` has every team's, with a recap for the projector.
-What fellows read: [Your team](../content/docs/your-team.mdx). The record: [team badges](adr/2026-12-28-team-badges.md).
+Web dev teams earn badges together: `/me/team` is a team's own page, and `/me/teams` has a recap of each sprint with every team's, also for the projector.
+What fellows read: [Your team](../content/docs/your-team.mdx). The record: [team badges](adr/2026-12-28-team-badges.md) and [a recap instead of a ranking](adr/2026-12-30-sprint-recap-instead-of-a-ranking.md).
 
 | Part | Where |
 | --- | --- |
@@ -78,7 +78,8 @@ What fellows read: [Your team](../content/docs/your-team.mdx). The record: [team
 - **Who's doing what is for the people on the team, and for the TAs, instructors and staff of the team's track.** It has the titles of issues, and those can come
   from a private repo. The board has only the badge
 - **Teammates see done or not yet, for this week only.** `doneWeeks()` returns nothing else, so a page can't show more by mistake
-- **The board ranks teams, and shows three places.** Never people, and it doesn't say who's last
+- **The board is a recap and ranks nobody.** Teams go from A to Z, with the badges of one sprint and the homework streak as it was at its end. Nothing says that a team has none, and the projector leaves
+  its name out. The projector has a total for the class (`together()`): teams with every badge they could get in the sprint so far, out of the ones that could get any (`couldHave()`). A kind that no team finished isn't on it
 - **Roles:** anyone on the team picks who has each role, in the plan of each sprint, also ahead. One person for each role, and someone can have two. Once a sprint's last
   class starts, an empty role can still be filled, and a pick can't be changed. Once the sprint is finished, nothing changes. Whoever was picked before that can earn its badge ([github-app.md](github-app.md#role-badges))
 - **Standup notes** (`lib/standup/`): one for each person and class, in three short boxes. The TPM of the sprint writes them. Someone else on the team can once they say

@@ -14,7 +14,7 @@ import { sharedWith, type SharedWith } from "../teams/shared-projects";
 import { onTeam, type BoardPlace, type Place } from "./access";
 import { classesOf } from "./classes";
 import { countsFrom, finishedWeeks, loadRepoWork, milestoneWeek, workOf, type PersonsWork, type RepoWork } from "./milestones";
-import { sprintOf, sprintWeeks, streakOf, topTeams, type EarnedBadge, type Placed } from "./board";
+import { badgesIn, sprintOf, sprintWeeks, streakAt, streakOf, together, type EarnedBadge, type Together } from "./board";
 import { sprintsNow } from "./roles";
 import { doneWeeks, type DoneWeek } from "./homework";
 import { HOMEWORK, MILESTONE, TEAM_BADGES, type TeamBadgeSet } from "./sets";
@@ -39,7 +39,7 @@ const wasOn = ({ joinedAt, leftAt }: { joinedAt: Date; leftAt: Date | null }, du
 function whoCounts({ members }: TeamHere, weeks: ReadonlyMap<string, DoneWeek[]>, week: number, now: Date) {
   return members.flatMap((member) => {
     const theirs = member.user.status === "ACTIVE" ? weeks.get(member.userId)?.find((one) => one.week === week) : undefined;
-    return theirs && wasOn(member, theirs.due, now) ? [{ userId: member.userId, done: theirs.done }] : [];
+    return theirs && wasOn(member, theirs.due, now) ? [{ userId: member.userId, due: theirs.due, done: theirs.done }] : [];
   });
 }
 
@@ -127,23 +127,37 @@ export async function loadOwnTeams(db: Db, viewer: NonNullable<Viewer>, now: Dat
   );
 }
 
-export type BoardTeam = { id: string; name: string; /** So it earns badges for homework only. */ noProject: boolean; project: string; yours: boolean; badges: EarnedBadge[]; streak: number };
+/** What a team could have a badge for by now: homework that's due, and a week with something planned whose class started. A badge it has for such a week counts too, also when the plan or the team changed since. */
+function couldHave(team: TeamHere, { weeks, repos, classes }: Pick<Awaited<ReturnType<typeof teamsWithBadges>>, "weeks" | "repos" | "classes">, now: Date): EarnedBadge[] {
+  const started = classes.filter(({ startsAt }) => startsAt <= now).map(({ week }) => week);
+  const homework = started.filter((week) => {
+    const people = whoCounts(team, weeks, week, now);
+    return people.length >= 2 && people.every(({ due }) => due !== null && due <= now);
+  });
+  const plans = team.members.length > 0 ? [...(repos.get(team.id)?.plans ?? [])] : [];
+  const planned = plans.filter(([week, { features, unseen }]) => features.length > 0 && !unseen && started.includes(week)).map(([week]) => week);
+  const could = [...homework.map((week) => ({ badge: HOMEWORK, week })), ...planned.map((week) => ({ badge: MILESTONE, week }))];
+  return [...could, ...team.badges.filter(({ badge, week }) => started.includes(week) && !could.some((one) => one.badge === badge && one.week === week))];
+}
+
+export type BoardTeam = { id: string; name: string; /** So it earns badges for homework only. */ noProject: boolean; project: string; yours: boolean; /** Of the sprint on the page, or all of them before the first sprint. */ badges: EarnedBadge[]; /** At the end of that sprint. */ streak: number };
 export type MovedUp = { name: string; image: string | null; profile: string | null; level: string; picture: string };
-export type TeamBoard = { place: BoardPlace; set: TeamBadgeSet; /** The ones there are by now. */ sprints: number[]; /** The one on the page. */ sprint: number; weeks: number[]; /** It's still going on. */ running: boolean; top: Placed<BoardTeam>[]; movedUp: MovedUp[]; teams: BoardTeam[] };
+export type TeamBoard = { place: BoardPlace; set: TeamBadgeSet; /** The ones there are by now. */ sprints: number[]; /** The one on the page. */ sprint: number; weeks: number[]; /** It's still going on. */ running: boolean; /** For the whole class, and never which teams. */ together: Together[]; movedUp: MovedUp[]; /** From A to Z. */ teams: BoardTeam[] };
 
 /** Every team's badges. Whoever calls it has the place from boardPlaces(). */
 export async function loadBoard(db: Db, place: BoardPlace, { userId, asked, now }: { userId: string; asked: number | null; now: Date }): Promise<TeamBoard> {
   const set = TEAM_BADGES[place.track]!;
-  const { teams: rows, classes } = await teamsWithBadges(db, place, now);
+  const found = await teamsWithBadges(db, place, now);
+  const { teams: rows, classes } = found;
   const week = currentWeek(classes, now);
-  const teams = rows.map(({ id, name, noProject, project, members, badges }): BoardTeam => ({ id, name, noProject, project, yours: members.some((member) => member.userId === userId && member.leftAt === null), badges, streak: streakOf(badges, HOMEWORK, week) }));
-  const newest = Math.max(week === null ? 0 : sprintOf(set.sprints, week), ...teams.flatMap(({ badges }) => badges.map((one) => sprintOf(set.sprints, one.week))));
+  const newest = Math.max(week === null ? 0 : sprintOf(set.sprints, week), ...rows.flatMap(({ badges }) => badges.map((one) => sprintOf(set.sprints, one.week))));
   const sprints = Array.from({ length: newest }, (_, at) => at + 1);
-  const has = (sprint: number) => topTeams(teams, sprintWeeks(set.sprints, sprint)).length > 0;
+  const has = (sprint: number) => rows.some(({ badges }) => badgesIn(badges, sprintWeeks(set.sprints, sprint)).length > 0);
   // One that just started is empty, so the one before is more to look at.
   const sprint = asked !== null && sprints.includes(asked) ? asked : (sprints.filter(has).at(-1) ?? newest);
   const weeks = sprint === 0 ? [] : sprintWeeks(set.sprints, sprint);
-  return { place, set, sprints, sprint, weeks, running: week !== null && weeks.includes(week), top: topTeams(teams, weeks), movedUp: await loadMovedUp(db, rows, set, sprint, classes, now), teams };
+  const teams = rows.map(({ id, name, noProject, project, members, badges }): BoardTeam => ({ id, name, noProject, project, yours: members.some((member) => member.userId === userId && member.leftAt === null), badges: sprint === 0 ? badges : badgesIn(badges, weeks), streak: streakAt(badges, HOMEWORK, weeks, week) })).sort((a, b) => a.name.localeCompare(b.name));
+  return { place, set, sprints, sprint, weeks, running: week !== null && weeks.includes(week), together: together(rows.map((team) => ({ badges: team.badges, could: couldHave(team, found, now) })), set.kinds.map(({ id }) => id), weeks), movedUp: await loadMovedUp(db, rows, set, sprint, classes, now), teams };
 }
 
 /** Whose level went up since the last class of a sprint, and before the last class of the next. Only who shows that badge, has a profile that members can open, and wasn't dropped from the cohort. Without their teams, because everyone in the track reads it, and a name without one would say who has no project. */

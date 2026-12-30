@@ -1,6 +1,6 @@
 # Team badges, and what teammates see of each other's homework
 
-- **Status:** Accepted
+- **Status:** Accepted. The ranking is replaced by [A sprint recap instead of a ranking](2026-12-30-sprint-recap-instead-of-a-ranking.md)
 - **Date:** 2026-12-28
 
 ## Context
