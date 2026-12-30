@@ -138,7 +138,7 @@ const settingsSchema = z
     /** For project pitches: the name of the folder, without its number, where they wrote about their idea. */
     startsFrom: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, "Write the name of the folder without its number, like your-idea.").optional(),
     /** For a TOUR item. Its steps are in lib/tours. */
-    tour: z.enum(Object.keys(TOUR_FILES) as [keyof typeof TOUR_FILES], { error: "Write platform." }).optional(),
+    tour: z.enum(Object.keys(TOUR_FILES) as [keyof typeof TOUR_FILES], { error: "Write platform or team." }).optional(),
     /** Everyone sees it, and it's only required on a team without a project. */
     interviewPrep: yesNo.default(false),
     /** A set of questions for in class. */
@@ -352,7 +352,7 @@ export function parseProblem({ folder, files, starterZip = null }: { starterZip?
   if (position !== Number(positionText)) errors.push(`problem.md says position ${position}, but the folder starts with ${positionText}.`);
   if (settings.data.opensAfter === slug) errors.push("It can't open after itself.");
   if (settings.data.startsFrom && kind !== "PITCH") errors.push("Only a PITCH item can start from something else.");
-  if ((kind === "TOUR") !== (settings.data.tour !== undefined)) errors.push("A TOUR item needs tour: platform, and nothing else has it.");
+  if ((kind === "TOUR") !== (settings.data.tour !== undefined)) errors.push("A TOUR item needs tour: platform or tour: team, and nothing else has it.");
   if (kind === "TOUR" && settings.data.track !== "WEB_DEV") errors.push("A tour is for web-dev.");
   if (problemFile.body === "") errors.push("problem.md has no text for fellows to read.");
 

@@ -1362,6 +1362,8 @@ enum HomeworkKind {
 enum TourName {
   /// The profile, the syllabus, a practice problem and the advancement page.
   PLATFORM
+  /// The team's page, its sprint, standup notes, Brainstorm and the recap. For whoever is on a team.
+  TEAM
 }
 
 enum DiagramPieces {

@@ -22,12 +22,12 @@ import { loadResults, type Results } from "./question-keys";
 import { toQuestions, type Question, type Replies } from "./questions";
 import { whatCounts } from "./required";
 import { currentWeek, datesIn, dueAt, dueOf, type ClassDate } from "./weeks";
-import { whatCountsFor, withoutProject } from "./without-project";
+import { onTeams, whatCountsFor } from "./on-teams";
 import { toWork, workSelect } from "./work";
 
 /** "past-due" is not turned in and not excused. Excused work is never "turned-in-late". */
 export type Progress = "not-started" | "started" | "turned-in" | "turned-in-late" | "excuse-asked" | "excused" | "past-due";
-export type WeekItem = { slug: string; title: string; kind: HomeworkKindName; quiz: boolean; progress: Progress; /** Past due with something saved. Its progress doesn't say that. */ startedLate?: true; /** Flagged to share in class. */ shared: boolean; /** An Interview Prep Task. */ interviewPrep: boolean; /** They may do it, and it counts for nothing (required.ts). Never for staff, who have no homework. */ optional: boolean; /** Only project pitches have these two. */ closes?: Dates; /** Something they voted for is off the list, and votes are still open. */ pickAgain?: boolean; /** A quiz they started in a section they were in before, and that isn't open in this one. */ notOut?: true };
+export type WeekItem = { slug: string; title: string; kind: HomeworkKindName; quiz: boolean; progress: Progress; /** Past due with something saved. Its progress doesn't say that. */ startedLate?: true; /** Flagged to share in class. */ shared: boolean; /** An Interview Prep Task. */ interviewPrep: boolean; /** They may do it, and it counts for nothing (required.ts). Never for staff, who have no homework. */ optional: boolean; /** Only project pitches have these two. */ closes?: Dates; /** Only the team tour has this one. Null while no class leaves enough time for it. */ ownDue?: Date | null; /** Something they voted for is off the list, and votes are still open. */ pickAgain?: boolean; /** A quiz they started in a section they were in before, and that isn't open in this one. */ notOut?: true };
 /** The Part 1 they still have to turn in. Nothing of Part 2 is in here, not even its name. */
 export type Waiting = { week: number; slug: string; title: string; /** Part 2 is optional for them. */ optional: boolean };
 export type HomeworkWeek = { week: number; due: Date | null; current: boolean; items: WeekItem[]; /** One for each item that isn't open to them yet. */ waiting: Waiting[] };
@@ -57,7 +57,14 @@ export const isQuizOver = ({ quiz, closings }: { quiz: boolean; closings: { clos
 export const outIn = (place: HomeworkPlace, out: Out) => ({ ...itemsOf(place), id: { in: [...out.keys()] } }) satisfies Prisma.HomeworkItemWhereInput;
 
 /** The same, and what this fellow already works on. Someone who moves to a section where it isn't out yet keeps it. */
-const outFor = (place: HomeworkPlace, userId: string, out: Out) => ({ AND: [itemsOf(place), { OR: [{ id: { in: [...out.keys()] } }, { submissions: { some: { userId } } }] }] }) satisfies Prisma.HomeworkItemWhereInput;
+const outFor = (place: HomeworkPlace, userId: string, out: Out) =>
+  ({
+    AND: [
+      itemsOf(place),
+      // The team tour is there while they're on a team.
+      { OR: [{ id: { in: [...out.keys()] }, OR: [{ tour: null }, { tour: { not: "TEAM" } }, { semester: { teams: { some: { track: place.track, members: { some: { userId, leftAt: null } } } } } }] }, { submissions: { some: { userId } } }] },
+    ],
+  }) satisfies Prisma.HomeworkItemWhereInput;
 
 /** Whose work goes on the page. Staff look at the homework, so no work is theirs there, also not from when they were a fellow. */
 const workOf = (userId: string, everything: boolean) => (everything ? { id: { in: [] } } : { userId });
@@ -86,7 +93,7 @@ export const IN_ORDER = [{ week: "asc" }, { interviewPrep: "asc" }, { position: 
 /** Every week that has something published, in order. `everything` is for staff, who read ahead. */
 export async function loadWeeks(db: Db, place: HomeworkPlace, userId: string, now: Date, everything = false): Promise<HomeworkWeek[]> {
   const out = await loadOut(db, place, now);
-  const [items, classes, without] = await Promise.all([
+  const [items, classes, teams] = await Promise.all([
     db.homeworkItem.findMany({
       where: everything ? outIn(place, out) : outFor(place, userId, out),
       orderBy: [...IN_ORDER],
@@ -98,13 +105,14 @@ export async function loadWeeks(db: Db, place: HomeworkPlace, userId: string, no
         quiz: true,
         ...datesIn(place.sectionId),
         interviewPrep: true,
+      tour: true,
         opensAfterId: true,
         submissions: { where: workOf(userId, everything), select: { status: true, submittedAt: true, version: { select: { title: true } }, shareFlag: { select: { id: true } } } },
         excuses: { where: workOf(userId, everything), select: { status: true } },
       },
     }),
     classDates(db, place),
-    everything ? new Map<string, Date>() : withoutProject(db, place, [userId]),
+    everything ? null : onTeams(db, place, [userId]),
   ]);
   const current = currentWeek(classes, now);
   const weeks = new Map<number, HomeworkWeek>();
@@ -116,7 +124,7 @@ export async function loadWeeks(db: Db, place: HomeworkPlace, userId: string, no
     const first = isOpen(item) ? null : byId.get(item.opensAfterId!);
     // With Part 1 closed too, this would give away its name.
     if (first === undefined || (first && !isOpen(first))) continue;
-    const { optional, due } = everything ? { optional: false, due: dueOf(item, classes) } : whatCounts({ ...item, due: dueOf(item, classes) }, without.get(userId) ?? null);
+    const { optional, due } = everything ? { optional: false, due: dueOf(item, classes) } : whatCounts({ ...item, due: dueOf(item, classes), classes }, teams?.get(userId));
     const week = weeks.get(item.week) ?? { week: item.week, due: dueAt(classes, item.week), current: item.week === current, items: [], waiting: [] };
     weeks.set(item.week, week);
     if (first) {
@@ -127,7 +135,7 @@ export async function loadWeeks(db: Db, place: HomeworkPlace, userId: string, no
     const closes = item.kind === "PITCH" ? datesOf(item.projectDates[0], dueAt(classes, item.week)) : null;
     const pickAgain = closes !== null && !everything && isOpenUntil(closes.votes, now) && (await hasToPickAgain(db, place, userId, item.id));
     const progress = progressOf({ submission, excuse: item.excuses[0], due, now });
-    week.items.push({ slug: item.slug, title: titleOf(item), interviewPrep: item.interviewPrep, optional, kind: item.kind, quiz: item.quiz, progress, ...(progress === "past-due" && submission ? { startedLate: true as const } : {}), shared: Boolean(submission?.shareFlag), ...(closes && { closes }), ...(pickAgain && { pickAgain }), ...(item.quiz && !out.has(item.id) && { notOut: true as const }) });
+    week.items.push({ slug: item.slug, title: titleOf(item), interviewPrep: item.interviewPrep, optional, kind: item.kind, quiz: item.quiz, progress, ...(progress === "past-due" && submission ? { startedLate: true as const } : {}), shared: Boolean(submission?.shareFlag), ...(closes && { closes }), ...(!everything && !optional && item.tour === "TEAM" && { ownDue: due }), ...(pickAgain && { pickAgain }), ...(item.quiz && !out.has(item.id) && { notOut: true as const }) });
   }
   return [...weeks.values()];
 }
@@ -287,6 +295,7 @@ export async function loadProblem(db: Db, place: HomeworkPlace, userId: string, 
       kind: true,
       quiz: true,
       interviewPrep: true,
+      tour: true,
       opensAfterId: true,
       ...datesIn(place.sectionId),
       diagrams: true,
@@ -306,7 +315,7 @@ export async function loadProblem(db: Db, place: HomeworkPlace, userId: string, 
   ]);
 
   const language = submission?.language ?? lastUsed?.language;
-  const { optional, due } = everything ? { optional: false, due: dueOf(item, classes) } : await whatCountsFor(db, place, userId, { ...item, due: dueOf(item, classes) });
+  const { optional, due } = everything ? { optional: false, due: dueOf(item, classes) } : await whatCountsFor(db, place, userId, { ...item, due: dueOf(item, classes), classes });
   const quizOver = isQuizOver(item, out.has(item.id));
   const questions = item.kind === "QUESTIONS" ? toQuestions(version.questions) : null;
   const work = submission && pickWork(submission, item.diagrams);
