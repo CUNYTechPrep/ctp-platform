@@ -39,6 +39,7 @@ export function PitchList({ pitches, note }: { pitches: (PitchToRead & { /** Onl
           <div>
             <h4 className="wrap-anywhere font-medium">{pitch.title}</h4>
             <p className="text-sm text-muted-foreground">Pitched by {pitch.by}</p>
+            {pitch.solo && <p className="text-sm">They want to build it alone.</p>}
             {pitch.credit !== undefined && <p className="text-sm">For class credit: {pitch.credit ? CREDIT[pitch.credit] : "didn't say"}</p>}
             {note?.(pitch.id) && <p className="text-sm font-medium">{note(pitch.id)}</p>}
           </div>
