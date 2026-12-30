@@ -25,7 +25,8 @@ export function OwnPlanView({ frame, teams }: { frame: DashboardFrameProps; team
       {teams.length === 1 && <Project team={teams[0]!} writes names={false} />}
       {teams[0] && <Sprints base="/me/team/plan" team={teams[0]} />}
       {teams.map((team) => (
-        <div key={team.id} className="grid gap-4">
+        // By sprint too, so what's typed about one never lands in the boxes of another.
+        <div key={`${team.id} ${team.sprint}`} className="grid gap-4">
           {teams.length > 1 && <Project team={team} writes names />}
           <SprintOfTeam team={team} own={{ people: team.people, standup: team.standup }} />
         </div>

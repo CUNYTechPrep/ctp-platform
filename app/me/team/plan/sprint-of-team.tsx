@@ -253,5 +253,5 @@ export function SprintOfTeam({ team, own, reopens = false }: { team: TeamSprintP
       )}
     </>
   );
-  return <section aria-label={name} className="grid gap-8"><Stages team={team} finishes={own !== undefined && stage === "progress"} />{own && stage !== "finished" ? <SprintDesk key={sprint} teamId={id} sprint={sprint} tpm={tpm}>{parts}</SprintDesk> : parts}</section>;
+  return <section aria-label={name} className="grid gap-8"><Stages team={team} finishes={own !== undefined && stage === "progress"} />{own ? <SprintDesk teamId={id} sprint={sprint} tpm={tpm} written={{ plan, retro }} open={open} finished={stage === "finished"}>{parts}</SprintDesk> : parts}</section>;
 }
