@@ -21,7 +21,8 @@ export function FollowUps({ team, followUps }: { team: string; followUps: TeamNo
     setBusy(null);
     if (!answer.ok) toast.error("That didn't change", { description: answer.message });
     else if (done) toast.success("Followed up", { action: { label: "Undo", onClick: () => void tick(id, false) } });
-    router.refresh();
+    // Offline or signed out there's nothing newer to show, and asking for it would replace the page.
+    if (answer.ok || answer.status === 404 || answer.status === 409) router.refresh();
   }
   return (
     <section aria-label={`To follow up with ${team}`} className="grid gap-2 rounded-lg border border-border bg-muted p-3">

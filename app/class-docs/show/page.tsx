@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 
 import { EARLY } from "@/lib/attendance/marks";
 import { inPlace, type DocsPlace } from "@/lib/class-docs/access";
-import { loadFile } from "@/lib/class-docs/files";
+import { fileOf } from "@/lib/class-docs/files";
 import { SHOW, SYLLABUS } from "@/lib/class-docs/parts";
 import { loadClassHomework, loadSyllabus } from "@/lib/class-docs/service";
 import { firstOf, type Search } from "@/lib/homework/page-access";
@@ -17,7 +17,7 @@ export const metadata: Metadata = { title: "Syllabus in class | CTP Engineering 
 
 export const dynamic = "force-dynamic";
 
-const canShow = ({ mayShow }: DocsPlace) => mayShow;
+const canShow = ({ mayShow, track }: DocsPlace) => mayShow && fileOf(track) !== null;
 
 /** For the TAs and instructors of the track, to put on a screen. It never has a draft, and nothing about any one fellow. It opens on the class that starts within the hour. */
 export default async function ShowPage({ searchParams }: { searchParams: Promise<Search> }) {
@@ -29,7 +29,7 @@ export default async function ShowPage({ searchParams }: { searchParams: Promise
     search,
     async ({ place, places, now }, db) => {
       if (!place) notFound();
-      const syllabus = await loadSyllabus(db, await loadFile(place.track), place, now, { wanted, drafts: false, early: EARLY });
+      const syllabus = await loadSyllabus(db, fileOf(place.track)!, place, now, { wanted, drafts: false, early: EARLY });
       return { place, places, line: syllabus.line, open: syllabus.open, homework: syllabus.open && (await loadClassHomework(db, place, syllabus.open.week, now)) };
     },
     canShow,
