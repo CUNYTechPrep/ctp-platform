@@ -267,7 +267,7 @@ async function save(tx: Tx, viewer: HomeworkViewer, row: ClassRow, change: Class
       // Like someone who was marked absent since: then a request is about the absence, and not about the camera.
       if (confirmed && change.excused === null) return no(CONFIRMED);
       if (row.inPerson || !isInClass(mark) || !mark.cameraOff) return no("Their camera isn't marked as off in this class. Look again first.");
-      await put(userId, { cameraExcused: change.excused, cameraBy: "HAND", ...settled(mark, change.excused) });
+      await put(userId, { cameraExcused: change.excused, ...settled(mark, change.excused) });
       if (confirmed && change.excused !== mark.cameraExcused) await audit(change.excused ? "attendance.excused" : "attendance.unexcused", { userId }, { about: "camera" });
       return null;
     case "took-part":
