@@ -91,7 +91,8 @@ What fellows read: [Your team](../content/docs/your-team.mdx). The record: [team
   from a private repo. The board has only the badge
 - **Teammates see done or not yet, for this week only.** `doneWeeks()` returns nothing else, so a page can't show more by mistake
 - **The board is a recap and ranks nobody.** Teams go from A to Z, with the badges of one sprint and the homework streak as it was at its end. Nothing says that a team has none, and the projector leaves
-  its name out. The projector has a total for the class (`together()`): teams with every badge they could get in the sprint so far, out of the ones that could get any (`couldHave()`). A kind that no team finished isn't on it
+  its name out. The projector has a total for the class (`together()`): teams with every badge they could get in the sprint so far, out of the ones that could get any (`couldHave()`). A kind that no team finished isn't on it.
+  An [app](#connected-teams) has a line of its own on both pages (`appsTogether()`): how many of its teams finished every milestone they could, and never which. It takes three teams that could, so the line says little about any one of them
 - **Roles:** anyone on the team picks who has each role, in the plan of each sprint, also ahead. One person for each role, and someone can have two. Once a sprint's last
   class starts, an empty role can still be filled, and a pick can't be changed. Once the sprint is finished, nothing changes. Whoever was picked before that can earn its badge ([github-app.md](github-app.md#role-badges))
 - **Standup notes** (`lib/standup/`): one for each person and class, in three short boxes. The TPM of the sprint writes them. Someone else on the team can once they say

@@ -14,7 +14,7 @@ import { sharedWith } from "../teams/shared-projects";
 import { onTeam, type BoardPlace, type Place } from "./access";
 import { classesOf } from "./classes";
 import { countsFrom, finishedWeeks, loadRepoWork, milestoneWeek, workOf, type PersonsWork, type RepoWork } from "./milestones";
-import { badgesIn, sprintOf, sprintWeeks, streakAt, streakOf, together, type EarnedBadge, type Together } from "./board";
+import { appsTogether, badgesIn, sprintOf, sprintWeeks, streakAt, streakOf, together, type AppTogether, type EarnedBadge, type Together } from "./board";
 import { sprintsNow } from "./roles";
 import { doneWeeks, type DoneWeek } from "./homework";
 import { HOMEWORK, MILESTONE, TEAM_BADGES, type TeamBadgeSet } from "./sets";
@@ -143,7 +143,7 @@ function couldHave(team: TeamHere, { weeks, repos, classes }: Pick<Awaited<Retur
 
 export type BoardTeam = { id: string; name: string; /** So it earns badges for homework only. */ noProject: boolean; project: string; yours: boolean; /** Of the sprint on the page, or all of them before the first sprint. */ badges: EarnedBadge[]; /** At the end of that sprint. */ streak: number };
 export type MovedUp = { name: string; image: string | null; profile: string | null; level: string; picture: string };
-export type TeamBoard = { place: BoardPlace; set: TeamBadgeSet; /** The ones there are by now. */ sprints: number[]; /** The one on the page. */ sprint: number; weeks: number[]; /** It's still going on. */ running: boolean; /** For the whole class, and never which teams. */ together: Together[]; movedUp: MovedUp[]; /** From A to Z. */ teams: BoardTeam[] };
+export type TeamBoard = { place: BoardPlace; set: TeamBadgeSet; /** The ones there are by now. */ sprints: number[]; /** The one on the page. */ sprint: number; weeks: number[]; /** It's still going on. */ running: boolean; /** For the whole class, and never which teams. */ together: Together[]; /** The same for each app that enough of its teams build. */ apps: AppTogether[]; movedUp: MovedUp[]; /** From A to Z. */ teams: BoardTeam[] };
 
 /** Every team's badges. Whoever calls it has the place from boardPlaces(). */
 export async function loadBoard(db: Db, place: BoardPlace, { userId, asked, now }: { userId: string; asked: number | null; now: Date }): Promise<TeamBoard> {
@@ -157,8 +157,11 @@ export async function loadBoard(db: Db, place: BoardPlace, { userId, asked, now 
   // One that just started is empty, so the one before is more to look at.
   const sprint = asked !== null && sprints.includes(asked) ? asked : (sprints.filter(has).at(-1) ?? newest);
   const weeks = sprint === 0 ? [] : sprintWeeks(set.sprints, sprint);
+  const counted = rows.map((team) => ({ id: team.id, badges: team.badges, could: couldHave(team, found, now) }));
+  const apps = new Map<string, Set<string>>();
+  for (const [id, { app }] of await sharedWith(db, rows.map((team) => team.id))) if (app) apps.set(app.name, (apps.get(app.name) ?? new Set()).add(id));
   const teams = rows.map(({ id, name, noProject, project, members, badges }): BoardTeam => ({ id, name, noProject, project, yours: members.some((member) => member.userId === userId && member.leftAt === null), badges: sprint === 0 ? badges : badgesIn(badges, weeks), streak: streakAt(badges, HOMEWORK, weeks, week) })).sort((a, b) => a.name.localeCompare(b.name));
-  return { place, set, sprints, sprint, weeks, running: week !== null && weeks.includes(week), together: together(rows.map((team) => ({ badges: team.badges, could: couldHave(team, found, now) })), set.kinds.map(({ id }) => id), weeks), movedUp: await loadMovedUp(db, rows, set, sprint, classes, now), teams };
+  return { place, set, sprints, sprint, weeks, running: week !== null && weeks.includes(week), together: together(counted, set.kinds.map(({ id }) => id), weeks), apps: appsTogether([...apps].map(([name, ids]) => ({ name, teams: counted.filter(({ id }) => ids.has(id)) })), MILESTONE, weeks), movedUp: await loadMovedUp(db, rows, set, sprint, classes, now), teams };
 }
 
 /** Whose level went up since the last class of a sprint, and before the last class of the next. Only who shows that badge, has a profile that members can open, and wasn't dropped from the cohort. Without their teams, because everyone in the track reads it, and a name without one would say who has no project. */
