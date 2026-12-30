@@ -80,6 +80,8 @@ export type BoardIssue = {
   due: Date | null;
   assigneeIds: string[];
   blockedBy: string[];
+  /** The sprint that its label "carried over: sprint 1" names. */
+  carried?: number | null;
 };
 export type Facts = {
   team: { id: string; name: string };
@@ -368,7 +370,7 @@ export function viewOf(before: Board, facts: Facts): BoardView {
         place: now.place,
         with: doers(issue, facts).filter(({ id: one }) => one !== now.place?.member && one !== gone).map(({ name }) => name),
         blockedBy: [...issue.blockedBy.map((by) => link(by, false)), ...(change?.blockedBy ?? []).map((by) => link(by, true))],
-        carried: issue.week !== null && issue.week < facts.weeks[0]!.week ? facts.sprintOf(issue.week) : null,
+        carried: issue.week !== null && issue.week < facts.weeks[0]!.week ? facts.sprintOf(issue.week) : (issue.carried ?? null),
         changes: change
           ? [
               change.close && "Close it as not planned",

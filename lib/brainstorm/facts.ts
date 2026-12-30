@@ -9,6 +9,7 @@ import type { TeamBadgeSet } from "../team-badges/sets";
 import { sizeOf } from "../team-plan/sizes";
 import type { TrackName } from "../permissions";
 import { TYPES, type BoardIssue, type Facts } from "./board";
+import { carriedFrom } from "./outgoing";
 
 export type FactTeam = RepoTeam & { name: string; track: TrackName; semesterId: string; sectionId: string | null };
 type Own = FactTeam & { cohortId: string; semester: { startsOn: Date | null } };
@@ -53,6 +54,7 @@ export async function loadFacts(db: Db, own: Own, others: readonly FactTeam[], s
         own: theirs?.id === own.id && (week !== null || TYPES.some((type) => labels.includes(type))),
         team: { id: team.id, name: team.name },
         size: sizeOf(labels),
+        carried: carriedFrom(labels),
         week,
         due: classes.get(team.id)?.find((one) => one.week === week)?.startsAt ?? null,
         assigneeIds,

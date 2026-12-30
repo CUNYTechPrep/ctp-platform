@@ -566,6 +566,8 @@ export const APIS = [
     path: "/api/me/standup",
     expect: { "signed-out": status(401), fellow: status(422), partner: status(422), staff: status(422) },
   },
+  // The gate has no GitHub app, so Publish is off.
+  ...["PUT", "POST"].map((method) => ({ route: "/api/me/brainstorm/publish", method, path: "/api/me/brainstorm/publish", expect: { "signed-out": status(401), fellow: status(404), partner: status(404), staff: status(404) } })),
   ...["GET", "PUT", "POST"].map((method) => ({ route: "/api/me/brainstorm", method, path: "/api/me/brainstorm", expect: { "signed-out": status(401), fellow: status(422), partner: status(422), staff: status(422) } })),
   ...["PUT", "PATCH", "POST"].map((method) => ({ route: "/api/me/team-sprint", method, path: "/api/me/team-sprint", expect: { "signed-out": status(401), fellow: status(422), partner: status(422), staff: status(422) } })),
   {

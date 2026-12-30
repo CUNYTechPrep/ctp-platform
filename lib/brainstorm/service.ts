@@ -21,23 +21,27 @@ import { sharedWith } from "../teams/shared-projects";
 import { askBoard } from "./ask";
 import { EMPTY, readBoard, suggest, takeStep, viewOf, type Board, type Refused, type Step } from "./board";
 import { loadFacts, type KnownFacts } from "./facts";
+import { readItems } from "./outgoing";
 import { ASKS_A_DAY, KEPT_FOR_ASKING, PAUSE, type AskedBoard, type BoardAnswer, type BoardPage } from "./shapes";
 
 const TEAM = { id: true, name: true, project: true, northStar: true, track: true, cohortId: true, semesterId: true, sectionId: true, repoUrl: true, repoLabels: true, semester: { select: { startsOn: true } } } as const;
 /** The teams someone is on whose staff turned it on. A partner's team never has it, also when it has a partner since then. */
 export const brainstormsOnTeam = (userId: string, now: Date) => ({ ...plansOnTeam(userId, now), brainstorms: true, partners: { none: {} } });
 const teamsFor = (db: Db, where: object) => db.team.findMany({ where, orderBy: { name: "asc" }, select: TEAM });
-type Team = Awaited<ReturnType<typeof teamsFor>>[number];
+export type Team = Awaited<ReturnType<typeof teamsFor>>[number];
 
 /** A board goes this long after its sprint's last class. */
 export const KEEP_DAYS = 30;
 const DAY_MS = 24 * 60 * 60 * 1000;
+/** A press of Publish that didn't say anything for this long has stopped. */
+export const SILENT = 90 * 1000;
+export const isGoing = (now: Date) => ({ startedAt: { not: null }, endedAt: null, beatAt: { gt: new Date(now.getTime() - SILENT) } });
 const asksToday = (db: Db | Tx, teamId: string, now: Date) => db.brainstormAsk.count({ where: { teamId, createdAt: { gte: startOfDayInNewYork(now) } } });
 
 /** Whether someone can open it, for the buttons that lead there. */
 export const canBrainstorm = async (db: Db, { userId, roles }: { userId: string; roles: readonly Role[] }, now: Date) => (await db.team.count({ where: brainstormsOnTeam(userId, now) })) > 0 && isFlagEnabled(db, "brainstorm", { personId: userId, roles });
 
-type About = { team: Team; userId: string; sprint: number; sprints: number[]; endsAt: Date; facts: KnownFacts; shares: string[]; members: { id: string; userId: string; name: string }[] };
+export type About = { team: Team; userId: string; sprint: number; sprints: number[]; endsAt: Date; facts: KnownFacts; shares: string[]; members: { id: string; userId: string; name: string }[] };
 /** What a board is about: the sprint they asked for, or the first one that can still be planned. Null when there's none left. */
 async function loadAbout(db: Db, team: Team, userId: string, asked: number | null, now: Date): Promise<About | null> {
   const set = TEAM_BADGES[team.track];
@@ -62,12 +66,18 @@ async function loadAbout(db: Db, team: Team, userId: string, asked: number | nul
 
 const ROW = { board: true, version: true, reviewed: true, updatedAt: true } as const;
 type Row = { board: unknown; version: number; reviewed: number; updatedAt: Date };
-const rowOf = (db: Db | Tx, teamId: string, sprint: number): Promise<Row | null> => db.sprintBoard.findUnique({ where: { teamId_sprint: { teamId, sprint } }, select: ROW });
+export const rowOf = (db: Db | Tx, teamId: string, sprint: number): Promise<Row | null> => db.sprintBoard.findUnique({ where: { teamId_sprint: { teamId, sprint } }, select: ROW });
 
-/** Something that changes with the board and with what GitHub said about the repos on it. */
-async function stampOf(db: Db, { team, sprint, facts }: Pick<About, "team" | "sprint" | "facts">, row: Row | null): Promise<string> {
+/** How far a teammate's press of Publish is. Null while nobody is at it. */
+async function publishingOf(db: Db, teamId: string, now: Date): Promise<BoardPage["publishing"]> {
+  const row = await db.boardPublish.findFirst({ where: { teamId, ...isGoing(now) }, orderBy: { startedAt: "desc" }, select: { items: true } });
+  const items = row ? readItems(row.items) : [];
+  return items.length > 0 ? { done: items.filter(({ result }) => !["waiting", "sending"].includes(result.is)).length, all: items.length } : null;
+}
+/** Something that changes with the board, with what GitHub said about the repos on it, and with a press of Publish. */
+async function stampOf(db: Db, { team, sprint, facts }: Pick<About, "team" | "sprint" | "facts">, row: Row | null, publishing: BoardPage["publishing"]): Promise<string> {
   const repoIds = [...new Set(facts.issues.map(({ key }) => key.slice(0, key.lastIndexOf("#"))))];
-  return [team.id, sprint, row?.version ?? 0, await latestOf(db, repoIds)].join(".");
+  return [team.id, sprint, row?.version ?? 0, await latestOf(db, repoIds), publishing ? `${publishing.done}-${publishing.all}` : ""].join(".");
 }
 async function latestOf(db: Db, repoIds: string[]): Promise<number> {
   if (repoIds.length === 0) return 0;
@@ -77,7 +87,8 @@ async function latestOf(db: Db, repoIds: string[]): Promise<number> {
 
 async function toPage(db: Db, about: About, row: Row | null, hasAi: boolean, now: Date): Promise<BoardPage> {
   const { team, userId, sprint, sprints, facts, shares, members } = about;
-  const [used, stamp] = await Promise.all([asksToday(db, team.id, now), stampOf(db, about, row)]);
+  const publishing = await publishingOf(db, team.id, now);
+  const [used, stamp] = await Promise.all([asksToday(db, team.id, now), stampOf(db, about, row, publishing)]);
   const left = hasAi ? Math.max(0, ASKS_A_DAY - used) : null;
   const view = viewOf(row ? readBoard(row.board) : EMPTY, facts);
   return {
@@ -96,14 +107,21 @@ async function toPage(db: Db, about: About, row: Row | null, hasAi: boolean, now
     shares,
     left,
     unread: left !== null && left > KEPT_FOR_ASKING && row !== null && row.version > row.reviewed && view.cards.length > 1,
+    publishing,
     stamp,
   };
 }
 const othersOf = ({ issues, team }: KnownFacts, cards: readonly { key: string }[]) =>
   issues.filter(({ key, open }) => open && !cards.some((card) => card.key === key)).map(({ key, title, url, team: whose }) => ({ key, title, url, team: whose.id === team.id ? null : whose.name, here: false }));
 
-const mine = async (db: Db, userId: string, teamId: string, now: Date) => (await teamsFor(db, { AND: [{ id: teamId }, brainstormsOnTeam(userId, now)] }))[0];
+/** One of their teams, while they're on it and it has Brainstorm. */
+export const mine = async (db: Db, userId: string, teamId: string, now: Date) => (await teamsFor(db, { AND: [{ id: teamId }, brainstormsOnTeam(userId, now)] }))[0];
 
+/** What the board of one of their teams is about. Null for someone else, and for a sprint that's over. */
+export async function openBoard(db: Db, userId: string, { teamId, sprint }: { teamId: string; sprint: number }, now: Date): Promise<About | null> {
+  const team = await mine(db, userId, teamId, now);
+  return team ? loadAbout(db, team, userId, sprint, now) : null;
+}
 /** The teams of someone that have it, and the board of the one they asked for, or of the first. */
 export async function loadBrainstorm(db: Db, userId: string, asked: { team: string | null; sprint: number | null }, hasAi: boolean, now: Date): Promise<{ teams: { id: string; name: string }[]; page: BoardPage | null }> {
   const teams = await teamsFor(db, brainstormsOnTeam(userId, now));
@@ -120,7 +138,7 @@ export async function lookAtBoard(db: Db, userId: string, asked: { teamId: strin
   const about = team && (await loadAbout(db, team, userId, asked.sprint, now));
   if (!about) return null;
   const row = await rowOf(db, about.team.id, about.sprint);
-  if ((await stampOf(db, about, row)) === asked.stamp) return { is: "same" };
+  if ((await stampOf(db, about, row, await publishingOf(db, about.team.id, now))) === asked.stamp) return { is: "same" };
   return { is: "board", page: await toPage(db, about, row, hasAi, now) };
 }
 
