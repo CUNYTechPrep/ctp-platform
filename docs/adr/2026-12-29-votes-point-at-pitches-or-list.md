@@ -1,6 +1,6 @@
 # A project vote points at a pitch or at a line of the section's list
 
-- **Status:** Accepted
+- **Status:** Accepted. [Fellows rank their choices, and staff draft teams from that](2026-12-30-ranked-choice-and-drafted-teams.md) changes how many picks there are, and what a pitch counts as
 - **Date:** 2026-12-29
 
 ## Context
