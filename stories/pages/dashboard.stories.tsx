@@ -167,6 +167,22 @@ export const QuizOfAnotherWeek: Story = {
   },
 };
 
+/** A quiz has no due date, so with nothing else left the week doesn't say one. A quiz that isn't open for them isn't something to do. */
+export const OnlyAQuizIsLeft: Story = {
+  tags: ["!design-system"],
+  render: () => (
+    <On page="/me">
+      <Overview {...maya} weeks={[{ ...weeks[1]!, waiting: [], items: [item("coat-check", "Coat check", "turned-in"), { ...item("warm-up", "Warm-up", "not-started"), kind: "QUESTIONS", quiz: true }, { ...item("other-quiz", "A quiz of their old section", "started"), kind: "QUESTIONS", quiz: true, notOut: true }] }]} />
+    </On>
+  ),
+  play: async ({ canvasElement }) => {
+    const due = within(within(canvasElement).getByRole("region", { name: "This week" }));
+    await expect(due.getByText(`Only the quiz is left for Week ${weeks[1]!.week}.`)).toBeVisible();
+    await expect(due.queryByText(/^Due /)).toBeNull();
+    await expect(due.getAllByRole("link").map((link) => link.textContent)).toEqual(["Warm-up"]);
+  },
+};
+
 /** Only Part 2 is left, and it's locked. That isn't everything. */
 export const OnlyPartTwoIsLeft: Story = {
   tags: ["!design-system"],
