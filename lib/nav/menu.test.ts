@@ -80,8 +80,8 @@ describe("the menu of each role", () => {
 
   it("keeps voting and placing about teams under one entry, and only what each may open", () => {
     const tabs = (more: object) => titles(menuFor(facts(["TA"], { viewer: viewer([["TA"]]), ...more })).teams);
-    expect(tabs(TEACHER)).toEqual(["Who's doing what", "Timeline", "Team notes", "Pitches"]);
-    expect(tabs({ ...TEACHER, teaches: true })).toEqual(["Who's doing what", "Timeline", "Team notes", "Pitches", "Placing"]);
+    expect(tabs(TEACHER)).toEqual(["This week", "Timeline", "Pitches"]);
+    expect(tabs({ ...TEACHER, teaches: true })).toEqual(["This week", "Timeline", "Pitches", "Placing"]);
   });
 });
 

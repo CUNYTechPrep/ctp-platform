@@ -4,7 +4,7 @@ import { expect, spyOn, userEvent, waitFor, within } from "storybook/test";
 
 import { createFetchStub, jsonResponse } from "../../.storybook/mocks/fetch-stub";
 import { routerMock } from "../../.storybook/mocks/next-navigation";
-import { PlanToReadView } from "../../app/me/team/plan/plan-view";
+import { TeamView } from "../../app/me/teams/work/[team]/team-view";
 import { OwnPlanView } from "../own-plan-view";
 import { Toaster } from "../../components/ui/sonner";
 import type { DashboardPages } from "../../lib/dashboard/pages";
@@ -427,7 +427,7 @@ export const NothingPlanned: Story = { args: { teams: [{ ...progress, work: spri
 
 /** For a TA, an instructor or staff: the same page, with nothing to change. */
 export const ForATeacher: Story = {
-  render: ({ frame }) => <PlanToReadView frame={frame} team={toRead(progress)} />,
+  render: () => <TeamView sprint={toRead(progress)} notes={{ id: "owls", name: "Night Owls", sectionId: "friday", notes: [] }} />,
   play: async ({ canvasElement }) => {
     await expect(within(canvasElement).getByText(STAR)).toBeVisible();
     await expect(within(canvasElement).queryByRole("button", { name: /North Star/ })).toBeNull();
@@ -447,7 +447,7 @@ export const ForATeacherWhoWasOnIt: Story = {
 };
 /** The staff of the track can open a finished one again. */
 export const ForStaff: Story = {
-  render: ({ frame }) => <PlanToReadView frame={frame} team={toRead(finished, true)} />,
+  render: () => <TeamView sprint={toRead(finished, true)} notes={null} />,
   play: async ({ canvasElement }) => {
     await userEvent.click(within(canvasElement).getByRole("button", { name: "Open Sprint 2 again" }));
     await waitFor(() => expect(sent()).toEqual([["/api/admin/teams/reopen-sprint", "POST", { teamId: "owls", sprint: 2 }]]));

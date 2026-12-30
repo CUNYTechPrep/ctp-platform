@@ -2,13 +2,11 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, within } from "storybook/test";
 
 import { RoleBadgeView } from "@/app/me/team/roles/[role]/role-badge-view";
-import { WorkView } from "@/app/me/teams/work/work-view";
 import { RoleHelp } from "@/components/team-plan/role-helper";
 import type { DashboardPages } from "@/lib/dashboard/pages";
 import type { RoleHelper } from "@/lib/team-badges/role-helpers";
 import type { RolePage } from "@/lib/team-badges/role-badges";
 import { notCounted, ROLE_GOALS, type MainDay } from "@/lib/team-badges/role-checks";
-import type { TeamWork } from "@/lib/team-badges/work";
 
 const meta = { title: "Pages/TeamGoals", parameters: { layout: "padded" } } satisfies Meta;
 export default meta;
@@ -16,7 +14,6 @@ type Story = StoryObj<typeof meta>;
 
 const pages: DashboardPages = [{ url: "/me", title: "Dashboard" }, { url: "/me/team", title: "Your team" }, { url: "/me/teams", title: "Sprint recap" }];
 const team = { publicId: "5b0c6f0e-3d1a-4c57-9a52-0f6a2d7e8b11", pages, current: "/me/team" as const };
-const teams = { ...team, current: "/me/teams" as const };
 const repo = "https://github.com/example-night-owls/study-map";
 const owls: RolePage["teams"][number] = { id: "owls", name: "Night Owls", sprint: { sprint: 2, weeks: [5, 6], is: "now" }, holder: "Maya Okafor", yours: true, not: null, progress: null, helper: null, before: [] };
 const march = (day: number, hour = 15) => new Date(Date.UTC(2027, 2, day, hour));
@@ -109,46 +106,3 @@ export const ALongWordOnAPhone: Story = {
 
 /** The team has a repo of its own. */
 export const NotCounted: Story = { render: () => <RoleBadgeView frame={team} page={{ role: "PLATFORM", name: "Platform", has: false, teams: [{ ...owls, not: notCounted("PLATFORM", false) }] }} /> };
-
-const work = (closed: number, sprint: number, open: string[], reviewed: number) => ({ closed: Array.from({ length: closed }, (_, at) => `Issue ${at}`), closedInSprint: sprint, open, reviewedInSprint: reviewed });
-const place = { id: "spring:WEB_DEV", name: "C12, Spring", semesterId: "spring", track: "WEB_DEV" } as TeamWork["place"];
-const board: TeamWork = {
-  place, sections: [{ id: "fri", name: "Friday" }, { id: "wed", name: "Wednesday" }], section: "fri", weeks: [6, 5, 4, 3], week: 6, homework: 5,
-  teams: [
-    { id: "owls", name: "Night Owls", noProject: false, plansHere: true, project: "A map of quiet places to study at night", hasRepo: true, plan: { done: 2, all: 3, finished: false }, standup: 5, people: [{ name: "Ana Lima", roles: ["TPM"], work: work(2, 5, ["Search by campus"], 1), homework: true, standup: { note: { did: "The map.", next: "Search.", inTheWay: "", at: "2027-03-05T20:10:00.000Z", by: "Ben Cole" }, own: null } }, { name: "Ben Cole", roles: ["DevOps", "Security"], work: work(0, 4, [], 3), homework: false, standup: { note: null, own: null } }, { name: "Gus Hale", roles: [], work: null, homework: null, standup: { note: null, own: null } }] },
-    { id: "boats", name: "Paper Boats", noProject: false, plansHere: false, project: "", hasRepo: false, plan: null, standup: null, people: [{ name: "Omar Haddad", roles: [], work: null, homework: true, standup: { note: null, own: null } }] },
-    { id: "un", name: "Unassigned", noProject: true, plansHere: true, project: "", hasRepo: false, plan: null, standup: null, people: [{ name: "Fay Reed", roles: [], work: null, homework: false, standup: { note: null, own: null } }] },
-  ],
-};
-
-export const WhoDoesWhat: Story = {
-  render: () => <WorkView frame={teams} places={[place]} work={board} />,
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
-    await expect(canvas.getByText("Week 6: 2 of 3 features done.")).toBeVisible();
-    await expect(canvas.getByText("It doesn't have a repo on the platform yet, so there's only homework here.")).toBeVisible();
-    const rows = within(canvas.getByRole("table", { name: "Who's doing what on Night Owls" })).getAllByRole("row");
-    await expect(rows.map((row) => [...row.children].map(({ textContent }) => textContent))).toEqual([
-      ["Fellow", "Closed this week", "Closed this sprint", "On now", "PRs reviewed", "Week 5 homework"],
-      ["Ana LimaTPM", "2", "5", "Search by campus", "1", "Complete"],
-      ["Ben ColeDevOpsSecurity", "Nothing yet", "4", "No open issue", "3", "Not yet"],
-      ["Gus Hale", "No GitHub account on the platform", "None"],
-    ]);
-    await expect(within(canvas.getByRole("table", { name: "Who's doing what on Paper Boats" })).getAllByRole("columnheader")).toHaveLength(2);
-    const standup = within(canvas.getByRole("region", { name: "Standup of Night Owls" }));
-    await expect(standup.getAllByRole("listitem").map(({ textContent }) => textContent)).toEqual(["Ana LimaDidThe map.NextSearch.Ben Cole wrote this on March 5", "Ben ColeNot filled in", "Gus HaleNot filled in"]);
-    await expect(canvas.queryByRole("region", { name: "Standup of Paper Boats" })).toBeNull();
-    await expect(canvas.getByRole("link", { name: "The plan of Night Owls" })).toBeVisible();
-    await expect(canvas.queryByRole("link", { name: "The plan of Paper Boats" })).toBeNull();
-    await expect(canvas.getByText("It doesn't plan on the platform.")).toBeVisible();
-  },
-};
-
-/** CTP staff who may not read the section's homework don't see that column. */
-export const WithoutHomework: Story = {
-  render: () => <WorkView frame={teams} places={[place]} work={{ ...board, homework: null }} />,
-  play: async ({ canvasElement }) => {
-    await expect(within(canvasElement).queryByRole("columnheader", { name: "Week 5 homework" })).toBeNull();
-    await expect(within(canvasElement).queryByRole("table", { name: "Who's doing what on Paper Boats" })).toBeNull();
-  },
-};

@@ -1,11 +1,12 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, waitFor, within } from "storybook/test";
 
-import { NotesView } from "@/app/teaching/team-notes/notes-view";
-import { OneTeamView } from "@/app/teaching/team-notes/one-team-view";
+import { TeamView } from "@/app/me/teams/work/[team]/team-view";
+import { WorkView } from "@/app/me/teams/work/work-view";
 import { Toaster } from "@/components/ui/sonner";
 import { tellSignedOut } from "@/lib/auth/signed-out";
 import { draftKey } from "@/lib/team-notes/drafts";
+import type { TeamWork } from "@/lib/team-badges/work";
 import type { TeamNote } from "@/lib/team-notes/notes";
 import type { NotesPage, TeamToNote } from "@/lib/team-notes/service";
 
@@ -16,24 +17,17 @@ const put = createFetchStub(() => jsonResponse({ ok: true }));
 const place = { semesterId: "spring", track: "WEB_DEV" as const, cohortId: "c12", semester: "C12, Spring" };
 const friday = { ...place, id: "friday", slug: "friday", name: "Friday 3:00 PM" };
 const note = (id: string, more: Partial<TeamNote>): TeamNote => ({ id, week: 5, worry: 2, text: "The map works.", followUp: "", followedUp: false, by: "Priya Nair", mine: false, at: "2027-03-19T20:10:00.000Z", changed: false, ...more });
-const team = (id: string, name: string, more: Partial<TeamToNote> = {}): TeamToNote => ({ id, name, project: "", plansHere: false, people: ["Ana Reyes", "Sam Lee"], notes: [], before: [], followUps: [], facts: { plan: null, roles: [], standupWeek: null, standups: [], away: null }, ...more });
+const team = (id: string, name: string, more: Partial<TeamToNote> = {}): TeamToNote => ({ id, name, project: "", people: ["Ana Reyes", "Sam Lee"], away: null, notes: [], before: [], followUps: [], ...more });
 
 const waits = note("w4", { week: 4, worry: 3, text: "They wait for a list of buildings.", followUp: "Do they have the list?" });
 const owls = team("owls", "Night Owls", {
   project: "A map of quiet places to study at night",
-  plansHere: true,
   before: [waits, note("w4b", { week: 4, worry: 4, by: "Daniel Park", text: "Nobody asked for the list yet." }), note("w3", { week: 3, worry: 1 })],
   followUps: [waits],
-  facts: {
-    plan: { done: 2, all: 3, finished: false },
-    roles: [{ role: "TPM", name: "Ana Reyes" }],
-    standupWeek: 5,
-    standups: [{ name: "Ana Reyes", did: "Drew the tables.", next: "Search.", inTheWay: "" }, { name: "Sam Lee", did: "The map.", next: "", inTheWay: "The list of buildings" }],
-    away: [{ name: "Sam Lee", excused: true }],
-  },
+  away: [{ name: "Sam Lee", excused: true }],
 });
 const makers = team("makers", "Badge Makers", { notes: [note("n1", { worry: 5, text: "Two people do all of the work." })] });
-const page: NotesPage = { sections: [friday, { ...friday, id: "tuesday", slug: "tuesday", name: "Tuesday 6:30 PM" }], section: friday, weeks: [5, 4, 3], week: 5, teams: [makers, owls, team("trains", "Slow Trains")] };
+const notes: NotesPage = { sections: [friday, { ...friday, id: "tuesday", slug: "tuesday", name: "Tuesday 6:30 PM" }], section: friday, weeks: [5, 4, 3], week: 5, teams: [makers, owls, team("trains", "Slow Trains")] };
 
 async function pick(form: ReturnType<typeof within>, worry: string) {
   await userEvent.click(form.getByRole("combobox", { name: "How worried are you?" }));
@@ -42,10 +36,11 @@ async function pick(form: ReturnType<typeof within>, worry: string) {
 }
 
 const meta = {
-  title: "Pages/Team notes",
-  component: NotesView,
-  args: { userId: "priya", by: "name", page },
-  parameters: { pathname: "/teaching/team-notes" },
+  title: "Pages/Teams this week",
+  component: WorkView,
+  // Without sprints on the platform there are only the notes, and here they start open.
+  args: { userId: "priya", by: "name", open: true, notes, work: null },
+  parameters: { pathname: "/me/teams/work" },
   decorators: [(Story) => (<><Story /><Toaster /></>)],
   beforeEach: () => {
     localStorage.clear();
@@ -55,7 +50,7 @@ const meta = {
       localStorage.clear();
     };
   },
-} satisfies Meta<typeof NotesView>;
+} satisfies Meta<typeof WorkView>;
 
 export default meta;
 type Story = StoryObj<typeof meta>;
@@ -65,6 +60,8 @@ export const AfterClass: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByText("No note for Week 5 yet: Night Owls and Slow Trains.")).toBeVisible();
+    await expect(canvas.getByText(/^Notes, Week 5: none yet, 1 to follow up/)).toBeVisible();
+    await expect(canvas.getByRole("link", { name: "Most worried first" })).toBeVisible();
     await expect(canvas.getByText("Week 4: 3 and 4")).toBeVisible();
     const form = within(canvas.getByRole("form", { name: "Your note about Night Owls" }));
     // Nothing is picked beforehand.
@@ -119,7 +116,7 @@ export const NotSaved: Story = {
 
 /** With the highest number on top. Someone who has a note reads it, and can change it. */
 export const MostWorriedFirst: Story = {
-  args: { by: "worried", page: { ...page, teams: [team("a", "Apples", { notes: [note("m", { mine: true, worry: 2, text: "Mine", changed: true })] }), makers] } },
+  args: { by: "worried", notes: { ...notes, teams: [team("a", "Apples", { notes: [note("m", { mine: true, worry: 2, text: "Mine", changed: true })] }), makers] } },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getAllByRole("heading", { level: 2 }).map(({ textContent }) => textContent)).toEqual(["Badge Makers", "Apples"]);
@@ -157,7 +154,7 @@ export const FollowUpWhileSignedOut: Story = {
 
 /** It was changed in another tab, so nothing is written over it without asking. */
 export const ChangedSomewhereElse: Story = {
-  args: { page: { ...page, teams: [team("a", "Apples", { notes: [note("m", { mine: true, text: "From my phone" })] })] } },
+  args: { notes: { ...notes, teams: [team("a", "Apples", { notes: [note("m", { mine: true, text: "From my phone" })] })] } },
   beforeEach: () => localStorage.setItem(draftKey("priya", "a", 5), JSON.stringify({ worry: 3, text: "From my laptop", followUp: "", seen: null, at: Date.now() })),
   play: async ({ canvasElement }) => {
     const form = within(within(canvasElement).getByRole("form", { name: "Your note about Apples" }));
@@ -169,16 +166,84 @@ export const ChangedSomewhereElse: Story = {
   },
 };
 
-export const NoClassYet: Story = { args: { page: { ...page, weeks: [], week: null, teams: [] } } };
-export const NoTeamsYet: Story = { args: { page: { ...page, teams: [] } } };
+export const NoClassYet: Story = { args: { notes: { ...notes, weeks: [], week: null, teams: [] } } };
+export const NoTeamsYet: Story = { args: { notes: { ...notes, teams: [] } } };
 
 /** Every week of one team. */
 export const OneTeam: Story = {
-  render: () => <OneTeamView team={{ id: "owls", name: "Night Owls", sectionId: "friday", notes: [...owls.before] }} />,
+  render: () => <TeamView sprint={null} notes={{ id: "owls", name: "Night Owls", sectionId: "friday", notes: [...owls.before] }} />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(within(canvas.getByRole("list", { name: "Weeks before, Night Owls" })).getAllByRole("listitem").map(({ textContent }) => textContent)).toEqual(["Week 3: 1", "Week 4: 3 and 4"]);
     await expect(canvas.getByText("Nobody asked for the list yet.")).toBeVisible();
   },
 };
-export const OneTeamWithoutNotes: Story = { render: () => <OneTeamView team={{ id: "owls", name: "Night Owls", sectionId: null, notes: [] }} /> };
+export const OneTeamWithoutNotes: Story = { render: () => <TeamView sprint={null} notes={{ id: "owls", name: "Night Owls", sectionId: null, notes: [] }} /> };
+
+const work = (closed: number, sprint: number, open: string[], reviewed: number) => ({ closed: Array.from({ length: closed }, (_, at) => `Issue ${at}`), closedInSprint: sprint, open, reviewedInSprint: reviewed });
+const boardPlace = { id: "spring:WEB_DEV", name: "C12, Spring", semesterId: "spring", track: "WEB_DEV" } as TeamWork["place"];
+const board: TeamWork = {
+  place: boardPlace, sections: [{ id: "fri", name: "Friday" }, { id: "wed", name: "Wednesday" }], section: "fri", weeks: [6, 5, 4, 3], week: 6, homework: 5,
+  teams: [
+    { id: "owls", name: "Night Owls", noProject: false, plansHere: true, project: "A map of quiet places to study at night", hasRepo: true, plan: { done: 2, all: 3, finished: false }, standup: 5, people: [{ name: "Ana Lima", roles: ["TPM"], work: work(2, 5, ["Search by campus"], 1), homework: true, standup: { note: { did: "The map.", next: "Search.", inTheWay: "", at: "2027-03-05T20:10:00.000Z", by: "Ben Cole" }, own: null } }, { name: "Ben Cole", roles: ["DevOps", "Security"], work: work(0, 4, [], 3), homework: false, standup: { note: null, own: null } }, { name: "Gus Hale", roles: [], work: null, homework: null, standup: { note: null, own: null } }] },
+    { id: "boats", name: "Paper Boats", noProject: false, plansHere: false, project: "", hasRepo: false, plan: null, standup: null, people: [{ name: "Omar Haddad", roles: [], work: null, homework: true, standup: { note: null, own: null } }] },
+    { id: "un", name: "Unassigned", noProject: true, plansHere: true, project: "", hasRepo: false, plan: null, standup: null, people: [{ name: "Fay Reed", roles: [], work: null, homework: false, standup: { note: null, own: null } }] },
+  ],
+};
+
+const withWork = { open: false, notes: { ...notes, teams: [owls] }, work: board };
+
+/** Who does what on each team, with the notes folded under it. The line of the notes says how many there are and not what's in them. */
+export const WhoDoesWhat: Story = {
+  args: withWork,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText("Week 6: 2 of 3 features done.")).toBeVisible();
+    await expect(canvas.getByText("It doesn't have a repo on the platform yet, so there's only homework here.")).toBeVisible();
+    const rows = within(canvas.getByRole("table", { name: "Who's doing what on Night Owls" })).getAllByRole("row");
+    await expect(rows.map((row) => [...row.children].map(({ textContent }) => textContent))).toEqual([
+      ["Fellow", "Closed this week", "Closed this sprint", "On now", "PRs reviewed", "Week 5 homework"],
+      ["Ana LimaTPM", "2", "5", "Search by campus", "1", "Complete"],
+      ["Ben ColeDevOpsSecurity", "Nothing yet", "4", "No open issue", "3", "Not yet"],
+      ["Gus Hale", "No GitHub account on the platform", "None"],
+    ]);
+    await expect(within(canvas.getByRole("table", { name: "Who's doing what on Paper Boats" })).getAllByRole("columnheader")).toHaveLength(2);
+    const standup = within(canvas.getByRole("region", { name: "Standup of Night Owls" }));
+    await expect(standup.getAllByRole("listitem").map(({ textContent }) => textContent)).toEqual(["Ana LimaDidThe map.NextSearch.Ben Cole wrote this on March 5", "Ben ColeNot filled in", "Gus HaleNot filled in"]);
+    await expect(canvas.queryByRole("region", { name: "Standup of Paper Boats" })).toBeNull();
+    await expect(canvas.getByRole("link", { name: "Everything about Night Owls" })).toHaveAttribute("href", "/me/teams/work/owls");
+    // Someone on a team sees its work here, and nothing of the notes.
+    await expect(canvas.queryByRole("link", { name: "Everything about Paper Boats" })).toBeNull();
+    await expect(canvas.queryByText(/^Notes, Week 5.*of Paper Boats$/)).toBeNull();
+    // Nor that something needs a look. The order would say who they worry about, so it's not there either.
+    const fold = canvas.getByText(/^Notes, Week 5: none yet/);
+    await expect(fold).not.toHaveTextContent("follow up");
+    await expect(canvas.queryByRole("link", { name: "Most worried first" })).toBeNull();
+    await expect(canvas.getByRole("link", { name: "Open" })).toHaveAttribute("href", "/me/teams/work?section=friday&week=6&notes=open");
+    await expect(fold.closest("details")).not.toHaveAttribute("open");
+    await userEvent.click(fold);
+    await expect(canvas.getByRole("region", { name: "To follow up with Night Owls" })).toBeVisible();
+    await expect(canvas.getByText("Sam Lee (excused)", { exact: false })).toBeVisible();
+    await expect(canvas.getByRole("form", { name: "Your note about Night Owls" })).toBeVisible();
+    await expect(canvas.getByText("It doesn't plan on the platform.")).toBeVisible();
+  },
+};
+
+/** An address with the order in it says nothing either while the notes are folded. */
+export const TheOrderWithTheNotesFolded: Story = {
+  args: { by: "worried", open: false, notes: { ...notes, teams: [team("a", "Apples"), makers] } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getAllByRole("heading", { level: 2 }).map(({ textContent }) => textContent)).toEqual(["Apples", "Badge Makers"]);
+    await expect(canvas.getByRole("link", { name: "Folded" })).toHaveAttribute("aria-current");
+  },
+};
+
+/** CTP staff who may not read the section's homework don't see that column. */
+export const WithoutHomework: Story = {
+  args: { ...withWork, work: { ...board, homework: null } },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).queryByRole("columnheader", { name: "Week 5 homework" })).toBeNull();
+    await expect(within(canvasElement).queryByRole("table", { name: "Who's doing what on Paper Boats" })).toBeNull();
+  },
+};
