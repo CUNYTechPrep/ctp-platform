@@ -11,11 +11,11 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { MAX_SPRINT_TEXT, SPRINT_PARTS, type SprintPart, type Written } from "@/lib/team-plan/sprint";
 
-type Desk = { teamId: string; sprint: number; standIn: boolean; /** They're the TPM, or do it for them. */ writes: boolean; typed: Record<SprintPart, Typed | null>; type: (part: SprintPart, typed: Typed | null) => void };
+type Desk = { teamId: string; sprint: number; standIn: boolean; /** They're the TPM, or do it for them. */ writes: boolean; typed: Record<SprintPart, Typed | null>; type: (part: SprintPart, typed: Typed | null) => void; /** This is saved now. Anything typed since stays as it is. */ keepSaved: (part: SprintPart, sent: Typed) => void };
 /** What someone typed, and when what it started from was written. */
 type Typed = { text: Record<string, string>; seen: string | null; /** It's saved, and the page doesn't have it yet. */ saved?: true };
 const NOTHING = { plan: null, retro: null };
-const DeskContext = createContext<Desk>({ teamId: "", sprint: 0, standIn: false, writes: false, typed: NOTHING, type: () => {} });
+const DeskContext = createContext<Desk>({ teamId: "", sprint: 0, standIn: false, writes: false, typed: NOTHING, type: () => {}, keepSaved: () => {} });
 
 const textOf = (part: SprintPart, written: Written | null) => Object.fromEntries(SPRINT_PARTS[part].map(({ id }) => [id, written?.text[id] ?? ""]));
 const isNewer = (typed: Typed, written: Written | null) => typed.seen !== (written?.at ?? null);
@@ -42,11 +42,12 @@ export function SprintDesk({ teamId, sprint, tpm, written, open, finished, child
   const writes = tpm === null || tpm.you || standIn;
   const typed = { plan: stillTyped("plan", all.plan, written.plan), retro: stillTyped("retro", all.retro, written.retro) };
   const type: Desk["type"] = (part, next) => setAll((now) => ({ ...now, [part]: next }));
+  const keepSaved: Desk["keepSaved"] = (part, sent) => setAll((now) => (now[part] === sent ? { ...now, [part]: { ...sent, saved: true } } : now));
   const unsaved = (["plan", "retro"] as const).filter((part) => typed[part] && !typed[part].saved);
   useAskBeforeLeaving(() => unsaved.length > 0, "What you typed about this sprint isn't saved yet, and leaving loses it. Leave anyway?");
   const tooLate = unsaved.filter((part) => finished || !open[part]).map((part) => <TooLate key={part} part={part} text={typed[part]!.text} onDrop={() => type(part, null)} />);
   return (
-    <DeskContext.Provider value={{ teamId, sprint, standIn, writes, typed, type }}>
+    <DeskContext.Provider value={{ teamId, sprint, standIn, writes, typed, type, keepSaved }}>
       {tooLate}
       {!finished && <div className="grid gap-2">
         <p>{tpm === null ? `Nobody is TPM of Sprint ${sprint}, so anyone on the team can write here.` : tpm.you ? `You're the TPM of Sprint ${sprint}. Go through this with your team.` : standIn ? `You're doing this for ${tpm.name}. Your name is next to what you write.` : `${tpm.name} is the TPM of Sprint ${sprint}, and leads this.`}</p>
@@ -133,12 +134,12 @@ export function SprintRead({ part, written }: { part: SprintPart; written: Writt
 
 /** What's typed in the boxes of one part, and saving it. */
 function useBoxes(part: SprintPart, written: Written | null) {
-  const { teamId, sprint, standIn, typed, type } = useContext(DeskContext);
+  const { teamId, sprint, standIn, typed, type, keepSaved } = useContext(DeskContext);
   const mine = typed[part];
   const text = mine?.text ?? textOf(part, written);
   const save = async () => {
     const went = await send("/api/me/team-sprint", "PUT", { teamId, sprint, part, text, seen: mine ? mine.seen : (written?.at ?? null), standIn });
-    if (went === "done" && mine) type(part, { ...mine, saved: true });
+    if (went === "done" && mine) keepSaved(part, mine);
     return went;
   };
   return {
