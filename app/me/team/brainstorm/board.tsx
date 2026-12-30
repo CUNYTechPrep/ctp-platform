@@ -9,7 +9,7 @@ import { Lines, Outside } from "@/components/team-plan/lines";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { MAX_IDEA, MAX_TITLE, type Card, type Place, type Step, type SuggestionView } from "@/lib/brainstorm/board";
+import { MAX_IDEA, MAX_TITLE, samePlace, spotOf, type Card, type Place, type Step, type SuggestionView } from "@/lib/brainstorm/board";
 import { adviceOn, formUrl } from "@/lib/brainstorm/draft";
 import { PAUSE, type BoardAnswer, type BoardPage } from "@/lib/brainstorm/shapes";
 import { cn } from "@/lib/utils";
@@ -28,6 +28,8 @@ const NO_ANSWER = {
   off: "The AI isn't there on this site. The board works without it.",
   same: "",
 } as const;
+/** So a long Backlog doesn't push the rest of the page away. */
+const SHORT = 8;
 const points = (count: number) => (count === 0 ? "Free" : count === 1 ? "1 point" : `${count} points`);
 
 /** The board. Everyone's page asks now and then whether something changed, and what someone is typing never does. */
@@ -44,6 +46,7 @@ export function Board({ first, canPublish }: { first: BoardPage; /** This site c
   /** The card under the mouse. The page stays as it is meanwhile, because the browser gives up when things move. */
   const [dragged, setDragged] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
+  const [allOfBacklog, setAllOfBacklog] = useState(false);
   /** How often this page changed the board itself. A look that began before that brings an older board. */
   const round = useRef(0);
   const [mine, setMine] = useState(false);
@@ -152,17 +155,18 @@ export function Board({ first, canPublish }: { first: BoardPage; /** This site c
   };
   const picked = cards.find(({ key }) => key === moving) ?? null;
   const held = cards.find(({ key }) => key === dragged) ?? picked;
-  const draw = (some: Card[], label: string) =>
+  const draw = (some: Card[], label: string, className?: string) =>
     some.length > 0 && (
-      <ul aria-label={label} className="grid min-w-0 gap-2">
+      <ul aria-label={label} className={cn("grid min-w-0 gap-2", className)}>
         {some.map((card) => <CardOnBoard key={card.key} card={card} moving={moving === card.key} busy={busy} onMove={() => setMoving(moving === card.key ? null : card.key)} onOpen={() => { setMoving(null); setOpen(card.key); }} onDrag={(on) => { setMoving(null); setDragged(on ? card.key : null); }} />)}
       </ul>
     );
   const spot = (place: Place, name: string, children: ReactNode, className?: string) => (
-    <Spot key={name} name={name} takes={held !== null && !(held.place?.member === place?.member && held.place?.week === place?.week)} asks={dragged === null} onPut={() => void put(place)} className={className}>{children}</Spot>
+    <Spot key={name} name={name} takes={held !== null && !samePlace(held.place, place) && (place !== null || held.unsorted)} asks={dragged === null} onPut={() => void put(place)} className={className}>{children}</Spot>
   );
   const lanes = [...members.map(({ id: member, name, you }) => ({ member: member as string | null, name: you ? `${name} (you)` : name, load: points(page.points[member] ?? 0) })), { member: null, name: "Nobody yet", load: "" }];
   const tray = cards.filter(({ place }) => place === null);
+  const backlog = cards.filter(({ place }) => place === "backlog");
   const waiting = cards.filter(({ url, changes }) => url === null || changes.length > 0);
   const last = weeks.at(-1)!;
 
@@ -200,21 +204,18 @@ export function Board({ first, canPublish }: { first: BoardPage; /** This site c
           <div role="group" aria-label="Cards in each other's way" className="grid gap-3 rounded-lg border-2 border-chart-2 p-4">
             <p className="flex items-start gap-2 font-medium"><AlertTriangle aria-hidden="true" className="mt-1 size-4 shrink-0 text-chart-2" />{page.warnings.length === 1 ? "One card can't be done in time like this" : `${page.warnings.length} cards can't be done in time like this`}</p>
             <Lines of={page.warnings.map((line) => ({ ...line, warn: false }))} />
-            <p className="text-sm">Do the first part early, agree on how the two fit together and use sample data, or move one to the next sprint.</p>
+            <p className="text-sm">Do the first part early, agree on how the two fit together and use sample data, or put one in the Backlog.</p>
           </div>
         )}
         <p role="status" className="font-medium empty:sr-only">{picked && `Where does “${picked.title}” go?`}</p>
         {spot(null, "No place yet", <>
           <h3 className="font-semibold">No place yet</h3>
-          {tray.length === 0 ? <p className="text-sm text-muted-foreground">Every card has a place.</p> : (
-            <ul aria-label="Cards without a place" className="grid min-w-0 gap-2 sm:grid-cols-2 xl:grid-cols-3">
-              {tray.map((card) => <CardOnBoard key={card.key} card={card} moving={moving === card.key} busy={busy} onMove={() => setMoving(moving === card.key ? null : card.key)} onOpen={() => { setMoving(null); setOpen(card.key); }} onDrag={(on) => { setMoving(null); setDragged(on ? card.key : null); }} />)}
-            </ul>
-          )}
+          {tray.length === 0 ? <p className="text-sm text-muted-foreground">Every card has a place.</p> : draw(tray, "Cards without a place", "sm:grid-cols-2 xl:grid-cols-3")}
         </>, "bg-muted/50 p-4")}
+        <div className="grid min-w-0 items-start gap-3 xl:grid-cols-[minmax(0,1fr)_18rem]">
         <div className="grid min-w-0 gap-3">
           {lanes.map(({ member, name, load }) => {
-            const here = cards.filter(({ place }) => place !== null && place.member === member);
+            const here = cards.filter(({ place }) => spotOf(place)?.member === member);
             const whole = here.filter((card) => card.whole);
             return (
               <div key={member ?? "nobody"} role="group" aria-label={name} className="grid min-w-0 gap-3 rounded-xl border border-border p-3 md:grid-cols-[9rem_1fr]">
@@ -224,13 +225,21 @@ export function Board({ first, canPublish }: { first: BoardPage; /** This site c
                   <div className={cn("grid min-w-0 gap-3", weeks.length === 2 && "sm:grid-cols-2", weeks.length > 2 && "sm:grid-cols-3")}>
                     {weeks.map(({ week, due }) => spot({ member, week }, `${name}, Week ${week}`, <>
                       <p className="text-sm text-muted-foreground">Week {week}, due {DAY.format(new Date(due))}</p>
-                      {draw(here.filter((card) => !card.whole && card.place!.week === week), `${name}, Week ${week}`)}
+                      {draw(here.filter((card) => !card.whole && spotOf(card.place)?.week === week), `${name}, Week ${week}`)}
                     </>, "p-2"))}
                   </div>
                 </div>
               </div>
             );
           })}
+        </div>
+        {spot("backlog", "Backlog", <>
+          <h3 className="font-semibold">Backlog</h3>
+          <p className="text-sm text-muted-foreground">For a later sprint, or until something else is done. These count for no points.</p>
+          {backlog.length === 0 && <p className="text-sm">Nothing here.</p>}
+          {draw(allOfBacklog ? backlog : backlog.slice(0, SHORT), "Backlog", "sm:grid-cols-2 xl:grid-cols-1")}
+          {backlog.length > SHORT && <Button type="button" size="sm" variant="outline" className="w-fit" aria-expanded={allOfBacklog} onClick={() => setAllOfBacklog(!allOfBacklog)}>{allOfBacklog ? "Show fewer" : `Show all ${backlog.length}`}</Button>}
+        </>, "bg-muted/50 p-4")}
         </div>
       </section>
 
@@ -253,7 +262,7 @@ export function Board({ first, canPublish }: { first: BoardPage; /** This site c
               );
             })}
           </ul>}
-          {waiting.length > 0 && <p className="text-sm text-muted-foreground">{canPublish && page.hasIssues && "You can also do one card at a time. "}GitHub&apos;s form opens filled in, and nothing is sent until you press the button there. Assign it there too, and pick the milestone if it&apos;s empty. The last class of this sprint is {DAY.format(new Date(last.due))}.</p>}
+          {waiting.length > 0 && <p className="text-sm text-muted-foreground">{canPublish && page.hasIssues && "You can also do one card at a time. "}GitHub&apos;s form opens filled in, and nothing is sent until you press the button there. Assign it there too, and pick the milestone if it&apos;s empty. One for the Backlog gets neither. The last class of this sprint is {DAY.format(new Date(last.due))}.</p>}
         </AdvancementCard>
       )}
 

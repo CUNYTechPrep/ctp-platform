@@ -8,7 +8,7 @@ import { acrossTeams, byWords, examplesSchema, score } from "./score";
 import examples from "../../examples/brainstorm/issues.json";
 
 const link = (number: number, title: string, team: string | null = null): CardLink => ({ key: `r#${number}`, title, url: `https://github.com/example/map/issues/${number}`, team, here: false });
-const card = (key: string, title: string, more: Partial<Card> = {}): Card => ({ key, title, url: null, number: null, text: "Someone types a campus and sees only its places.", type: "type: feature", size: null, place: { member: null, week: 5 }, whole: false, with: [], blockedBy: [], carried: null, changes: [], closes: false, clash: false, rev: 1, ...more });
+const card = (key: string, title: string, more: Partial<Card> = {}): Card => ({ key, title, url: null, number: null, text: "Someone types a campus and sees only its places.", type: "type: feature", size: null, place: { member: null, week: 5 }, whole: false, with: [], blockedBy: [], carried: null, changes: [], unsorted: true, closes: false, clash: false, rev: 1, ...more });
 
 describe("likeness", () => {
   it("goes by the words that say something, in any form", () => {
@@ -42,6 +42,7 @@ describe("a card in GitHub's form", () => {
     const url = new URL(formUrl("https://github.com/example/map/", one, ["team: owls"]));
     expect([url.origin, url.pathname]).toEqual(["https://github.com", "/example/map/issues/new"]);
     expect(Object.fromEntries(url.searchParams)).toEqual({ title: "Search & filter #1", body: issueBody(one), labels: "type: feature,size: small,team: owls", milestone: "Week 5" });
+    expect(new URL(formUrl("https://github.com/example/map", { ...one, place: "backlog" }, [])).searchParams.has("milestone")).toBe(false);
   });
   it("says what it waits for, in the way that GitHub links", () => {
     expect(issueBody(one)).toBe("## Done when\n\nSomeone types a campus and sees only its places.\n\nBlocked by example/map#3, \"Map tiles\"");
@@ -56,6 +57,7 @@ const question: Question = {
   others: [link(9, "Send readings", "Day\nLarks")],
   weeks: [5, 6],
   waiting: ["Photos"],
+  people: 3,
 };
 describe("what the AI gets", () => {
   const [system, user] = boardMessages(question);
@@ -63,6 +65,11 @@ describe("what the AI gets", () => {
     expect(user!.content).toContain("C1 (large; Week 5): Dark map. Someone types a campus and sees only its places.\nC2 (no size; no week; left from an earlier sprint; waits for I1): Campus list");
     expect(user!.content).toContain("I1 (from Day Larks): Send readings");
     expect(user!.content).not.toMatch(/r#|Maya/);
+  });
+  it("says how full the sprint is, and what's in the Backlog", () => {
+    expect(user!.content).toContain("The sprint is full at 12 points, and 4 are planned.");
+    expect(boardMessages({ ...question, cards: [card("d1", "Dark map", { place: "backlog", size: "large" })] })[1]!.content).toMatch(/and 0 are planned[^]*C1 \(large; in the Backlog\): Dark map/);
+    expect(readAnswer(answer(says({ week: 0 }), says({ kind: "change", about: "C2", field: "week", week: 0 })), question)).toMatchObject([{ kind: "card", week: 0 }, { kind: "change", field: "week", value: "0" }]);
   });
   it("keeps what people typed inside its tags", () => {
     expect(user!.content.match(/<\/north-star>/g)).toHaveLength(1);

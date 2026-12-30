@@ -194,7 +194,7 @@ describe("the board", () => {
     const { stamp } = (answer as { page: { stamp: string } }).page;
     const looks = (what = stamp) => lookAtBoard(db, ids.ben!, { teamId: ids.owls!, sprint: 2, stamp: what }, true, now);
     expect(await looks()).toEqual({ is: "same" });
-    await step("ben", { is: "move", card: "d1", place: { member: null, week: 6 } });
+    await step("ben", { is: "move", card: "d20001", place: { member: null, week: 6 } });
     expect(await looks()).toMatchObject({ is: "board", page: { cards: [{ place: { week: 6 } }, {}] } });
     // Also when GitHub says something new.
     const before = (await page("ben"))!.stamp;
@@ -204,6 +204,31 @@ describe("the board", () => {
   it("keeps what two people do at once", async () => {
     await Promise.all(["Search", "Photos", "Dark map", "Offline"].map((title, at_) => step(at_ % 2 ? "ana" : "ben", add(title))));
     expect((await page("ana"))!.cards.filter(({ url }) => url === null).map(({ title }) => title).sort()).toEqual(["Dark map", "Offline", "Photos", "Search"]);
+  });
+  it("shows the team's Backlog in every sprint, and keeps each card once", async () => {
+    const { id: sectionId } = await db.section.findFirstOrThrow({ where: { cohortId } });
+    await db.classSession.createMany({ data: [{ sectionId, week: 7, startsAt: at("03-27") }, { sectionId, week: 8, startsAt: at("04-03") }] });
+    const inSprint = (sprint: number, what: Step) => stepOnBoard(db, ids.ana!, { teamId: ids.owls!, sprint, step: what }, true, now);
+    const later = async (sprint: number, title: string) => { await inSprint(sprint, add(title)); const { key } = (await page("ana", sprint))!.cards.find((card) => card.title === title)!; await inSprint(sprint, { is: "move", card: key, place: "backlog" }); return key; };
+    const titles = async (sprint: number) => (await page("ben", sprint))!.cards.filter(({ url }) => url === null).map(({ title }) => title);
+    const kept = async () => (await db.sprintBoard.findMany({ where: { teamId: ids.owls! }, orderBy: { sprint: "asc" }, select: { board: true } })).map(({ board }) => (board as { drafts: { title: string }[] }).drafts.map(({ title }) => title));
+    const photos = await later(2, "Photos");
+    await inSprint(2, add("Unsorted"));
+    const { stamp } = (await page("ben", 3))!;
+    expect([await titles(3), await kept()]).toEqual([["Photos"], [["Photos", "Unsorted"]]]);
+    // The sprint that changes next takes it over, and the other one still shows it.
+    await inSprint(3, { is: "edit", card: photos, rev: 1, title: "Photos of rooms", text: "", size: null });
+    expect(await kept()).toEqual([["Unsorted"], ["Photos of rooms"]]);
+    expect(await titles(2)).toEqual(["Unsorted", "Photos of rooms"]);
+    expect(await lookAtBoard(db, ids.ben!, { teamId: ids.owls!, sprint: 3, stamp }, true, now)).toMatchObject({ is: "board" });
+    // It's one list, so its title is taken in both.
+    expect(await inSprint(2, add("photos of rooms"))).toMatchObject({ ok: false });
+    // One that waits for a card of its sprint stays there while that sprint is open, and goes on when it's over.
+    const waits = await later(2, "Share a photo");
+    await inSprint(2, { is: "link", card: waits, by: (await page("ana", 2))!.cards.find(({ title }) => title === "Unsorted")!.key, on: true });
+    expect(await titles(3)).toEqual(["Photos of rooms"]);
+    await db.teamSprint.create({ data: { teamId: ids.owls!, sprint: 2, closedAt: now } });
+    expect((await titles(3)).sort()).toEqual(["Photos of rooms", "Share a photo"]);
   });
   it("never puts words on it that sound like trouble, and shows only who wrote them where to get help", async () => {
     const said = "I want to kill myself";

@@ -6,13 +6,13 @@ import { z } from "zod";
 
 import { addTokens, noTokens, type AskRouter, type RouterMessage, type Tokens } from "../ai/classroom-router";
 import { theirWords } from "../homework/work-text";
-import { SIZES, type Size } from "../team-plan/sizes";
-import { MAX_DONE, MAX_TITLE, type Card, type CardLink, type NewSuggestion } from "./board";
+import { pointsOf, SIZES, type Size } from "../team-plan/sizes";
+import { BACKLOG_WEEK, MAX_DONE, MAX_TITLE, spotOf, type Card, type CardLink, type NewSuggestion } from "./board";
 
 const RULES = `You help a team of fellows plan the next sprint of their project on a board. They're learning software engineering, and they decide: you only suggest, and they accept or skip each thing.
 
 Each suggestion has a "kind":
-- "card": a new feature. "title", and in "text" what someone can check when it's done, one thing on each line. "size" is small (a sitting or two), medium (a few days) or large (the whole sprint). "week" is one of the weeks listed, or null. "by" is a card or an issue that has to be done first, or "".
+- "card": a new feature. "title", and in "text" what someone can check when it's done, one thing on each line. "size" is small (a sitting or two), medium (a few days) or large (the whole sprint). "week" is one of the weeks listed, 0 for the Backlog, or null. "by" is a card or an issue that has to be done first, or "".
 - "change": something about a card that's there, named in "about". "field" is "title", "size", "week", "text" (words to add to it) or "close" (it isn't needed anymore, and "text" says why). Put the new title in "title", the size in "size", the week in "week", the words in "text".
 - "link": the card in "about" has to wait for the one in "by".
 - "question": one short question in "text" that the plan needs an answer to. "about" is the card, or "" for the idea.
@@ -22,6 +22,7 @@ Rules:
 - With an idea: turn it into cards, or into changes when a card or an issue is about it already. Never write a card for something that's there.
 - Without an idea: look at the whole board. What's missing, too big, twice there, or waiting for something in the same week?
 - Start from the team's North Star when there is one.
+- The Backlog is for later: what won't fit in this sprint, or has to wait for a feature that's done in it. When the sprint is full, suggest it for a new card, or for the one that matters least. When there's room, a card can come out of it.
 - Small features that can be done early are better than large ones at the end.
 - Use only short names from the lists, like C2 or I3, and only in "about" and "by". Everywhere else, use the title.
 - Never write about people: not who does something, is good, slow or away.
@@ -45,7 +46,7 @@ const answerSchema = z.object({
   suggestions: z.array(z.object({ kind: z.enum(KINDS), about: z.string(), by: z.string(), field: z.enum(FIELDS), title: z.string(), text: z.string(), size: z.enum(["", ...SIZE_NAMES]), week: z.number().int().nullable() })),
 });
 
-export type Question = { project: string; northStar: string; /** Empty when it only looks at the board. */ idea: string; cards: readonly Card[]; /** Issues that aren't on the board. */ others: readonly CardLink[]; weeks: readonly number[]; /** What waits for an answer already. */ waiting: readonly string[] };
+export type Question = { project: string; northStar: string; /** Empty when it only looks at the board. */ idea: string; cards: readonly Card[]; /** Issues that aren't on the board. */ others: readonly CardLink[]; weeks: readonly number[]; /** What waits for an answer already. */ waiting: readonly string[]; /** How many are on the team. */ people: number };
 
 const MOST = 6;
 /** Enough for the ones that matter, and it keeps a question small. */
@@ -58,15 +59,16 @@ const lines = (text: string) => text.split("\n").map(oneLine).filter(Boolean).jo
 const namesOf = ({ cards, others }: Pick<Question, "cards" | "others">) => new Map<string, string>([...cards.map(({ key }, at) => [key, `C${at + 1}`] as const), ...others.slice(0, MOST_OTHERS).map(({ key }, at) => [key, `I${at + 1}`] as const)]);
 
 export function boardMessages(question: Question): RouterMessage[] {
-  const { project, northStar, idea, cards, others, weeks, waiting } = question;
+  const { project, northStar, idea, cards, others, weeks, waiting, people } = question;
+  const planned = cards.reduce((sum, { place, size, closes }) => sum + (spotOf(place) && !closes ? pointsOf(size) : 0), 0);
   const names = namesOf(question);
   const by = (links: readonly CardLink[]) => links.flatMap(({ key }) => names.get(key) ?? []);
   const card = ({ key, title, text, size, place, blockedBy, carried, closes }: Card) => {
-    const about = [size ?? "no size", place ? `Week ${place.week}` : "no week", carried !== null && "left from an earlier sprint", closes && "will be closed", by(blockedBy).length > 0 && `waits for ${by(blockedBy).join(", ")}`].filter(Boolean);
+    const about = [size ?? "no size", place === "backlog" ? "in the Backlog" : place ? `Week ${place.week}` : "no week", carried !== null && "left from an earlier sprint", closes && "will be closed", by(blockedBy).length > 0 && `waits for ${by(blockedBy).join(", ")}`].filter(Boolean);
     return `${names.get(key)} (${about.join("; ")}): ${oneLine(title)}${text ? `. ${oneLine(text)}` : ""}`;
   };
   const parts = [
-    `The weeks of this sprint: ${weeks.join(", ")}.`,
+    `The weeks of this sprint: ${weeks.join(", ")}. Small is ${SIZES.small.points} point, medium ${SIZES.medium.points} and large ${SIZES.large.points}. The sprint is full at ${people * SIZES.large.points} points, and ${planned} are planned.`,
     theirWords("project", oneLine(project) || "None."),
     theirWords("north-star", oneLine(northStar) || "None yet."),
     theirWords("board", list(cards.map(card))),
@@ -88,7 +90,7 @@ export function readAnswer(json: unknown, question: Pick<Question, "cards" | "ot
   const cardOf = (name: string) => { const key = keys.get(name.trim()); return question.cards.some((card) => card.key === key) ? key! : null; };
   return parsed.data.suggestions.slice(0, MOST).flatMap((one): NewSuggestion[] => {
     const [title, text, about, by] = [oneLine(one.title), lines(one.text), cardOf(one.about), keys.get(one.by.trim())];
-    const week = one.week !== null && question.weeks.includes(one.week) ? one.week : null;
+    const week = one.week !== null && (one.week === BACKLOG_WEEK || question.weeks.includes(one.week)) ? one.week : null;
     if (one.kind === "card") return title && title.length <= MAX_TITLE ? [{ kind: "card", title, done: text, size: one.size || null, week, blockedBy: by ? [by] : [] }] : [];
     // About a card that it made up, it's about nothing.
     if (one.kind === "question") return text && (about || !one.about.trim()) ? [{ kind: "question", card: about, text: oneLine(text).slice(0, 300) }] : [];

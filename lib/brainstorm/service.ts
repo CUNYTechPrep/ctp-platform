@@ -19,7 +19,8 @@ import { sprintsNow } from "../team-badges/roles";
 import { TEAM_BADGES } from "../team-badges/sets";
 import { sharedWith } from "../teams/shared-projects";
 import { askBoard } from "./ask";
-import { EMPTY, readBoard, suggest, takeStep, viewOf, type Board, type Refused, type Step } from "./board";
+import { withBacklog } from "./backlog";
+import { emptyBoard, readBoard, suggest, takeStep, viewOf, type Board, type Refused, type Step } from "./board";
 import { loadFacts, type KnownFacts } from "./facts";
 import { readItems } from "./outgoing";
 import { ASKS_A_DAY, KEPT_FOR_ASKING, PAUSE, type AskedBoard, type BoardAnswer, type BoardPage } from "./shapes";
@@ -64,9 +65,21 @@ async function loadAbout(db: Db, team: Team, userId: string, asked: number | nul
   return { team, userId, sprint: one.sprint, sprints: open.map(({ sprint }) => sprint), endsAt: one.lastClass!, facts: await loadFacts(db, team, others, set.sprints, weeks, members, now), shares: others.map(({ name }) => name), members };
 }
 
-const ROW = { board: true, version: true, reviewed: true, updatedAt: true } as const;
-type Row = { board: unknown; version: number; reviewed: number; updatedAt: Date };
-export const rowOf = (db: Db | Tx, teamId: string, sprint: number): Promise<Row | null> => db.sprintBoard.findUnique({ where: { teamId_sprint: { teamId, sprint } }, select: ROW });
+const ROW = { sprint: true, board: true, version: true, reviewed: true, updatedAt: true } as const;
+type Row = { sprint: number; board: unknown; version: number; reviewed: number; updatedAt: Date };
+const rowOf = (db: Db | Tx, teamId: string, sprint: number): Promise<Row | null> => db.sprintBoard.findUnique({ where: { teamId_sprint: { teamId, sprint } }, select: ROW });
+
+type Sprint = Pick<About, "sprint" | "sprints">;
+/** `row` is null before the first change. `board` has the team's whole Backlog, also what's still kept with other sprints. */
+type Shown = { row: Row | null; board: Board; gave: { row: Row; board: Board }[]; versions: string };
+function shownOf(rows: readonly Row[], { sprint, sprints }: Sprint): Shown {
+  const row = rows.find((one) => one.sprint === sprint) ?? null;
+  const others = rows.filter((one) => one !== row);
+  const { board, gave } = withBacklog(row ? readBoard(row.board) : emptyBoard(sprint), others.map((one) => ({ sprint: one.sprint, board: readBoard(one.board), over: !sprints.includes(one.sprint) })));
+  return { row, board, gave: gave.map((one) => ({ row: others.find((other) => other.sprint === one.sprint)!, board: one.board })), versions: rows.map((one) => `${one.sprint}-${one.version}`).join("_") };
+}
+const rowsOf = (db: Db | Tx, teamId: string): Promise<Row[]> => db.sprintBoard.findMany({ where: { teamId }, orderBy: { sprint: "asc" }, select: ROW });
+const showBoard = async (db: Db, { team, ...sprint }: About): Promise<Shown> => shownOf(await rowsOf(db, team.id), sprint);
 
 /** How far a teammate's press of Publish is. Null while nobody is at it. */
 async function publishingOf(db: Db, teamId: string, now: Date): Promise<BoardPage["publishing"]> {
@@ -75,9 +88,9 @@ async function publishingOf(db: Db, teamId: string, now: Date): Promise<BoardPag
   return items.length > 0 ? { done: items.filter(({ result }) => !["waiting", "sending"].includes(result.is)).length, all: items.length } : null;
 }
 /** Something that changes with the board, with what GitHub said about the repos on it, and with a press of Publish. */
-async function stampOf(db: Db, { team, sprint, facts }: Pick<About, "team" | "sprint" | "facts">, row: Row | null, publishing: BoardPage["publishing"]): Promise<string> {
+async function stampOf(db: Db, { team, sprint, facts }: Pick<About, "team" | "sprint" | "facts">, { versions }: Shown, publishing: BoardPage["publishing"]): Promise<string> {
   const repoIds = [...new Set(facts.issues.map(({ key }) => key.slice(0, key.lastIndexOf("#"))))];
-  return [team.id, sprint, row?.version ?? 0, await latestOf(db, repoIds), publishing ? `${publishing.done}-${publishing.all}` : ""].join(".");
+  return [team.id, sprint, versions, await latestOf(db, repoIds), publishing ? `${publishing.done}-${publishing.all}` : ""].join(".");
 }
 async function latestOf(db: Db, repoIds: string[]): Promise<number> {
   if (repoIds.length === 0) return 0;
@@ -85,12 +98,13 @@ async function latestOf(db: Db, repoIds: string[]): Promise<number> {
   return _max.changedAt?.getTime() ?? 0;
 }
 
-async function toPage(db: Db, about: About, row: Row | null, hasAi: boolean, now: Date): Promise<BoardPage> {
+async function toPage(db: Db, about: About, shown: Shown, hasAi: boolean, now: Date): Promise<BoardPage> {
   const { team, userId, sprint, sprints, facts, shares, members } = about;
   const publishing = await publishingOf(db, team.id, now);
-  const [used, stamp] = await Promise.all([asksToday(db, team.id, now), stampOf(db, about, row, publishing)]);
+  const [used, stamp] = await Promise.all([asksToday(db, team.id, now), stampOf(db, about, shown, publishing)]);
   const left = hasAi ? Math.max(0, ASKS_A_DAY - used) : null;
-  const view = viewOf(row ? readBoard(row.board) : EMPTY, facts);
+  const { row } = shown;
+  const view = viewOf(shown.board, facts);
   return {
     ...view,
     teamId: team.id,
@@ -129,7 +143,7 @@ export async function loadBrainstorm(db: Db, userId: string, asked: { team: stri
   const names = teams.map(({ id, name }) => ({ id, name }));
   if (!team) return { teams: names, page: null };
   const about = (await loadAbout(db, team, userId, asked.sprint, now)) ?? (asked.sprint === null ? null : await loadAbout(db, team, userId, null, now));
-  return { teams: names, page: about && (await toPage(db, about, await rowOf(db, team.id, about.sprint), hasAi, now)) };
+  return { teams: names, page: about && (await toPage(db, about, await showBoard(db, about), hasAi, now)) };
 }
 
 /** The board as it is now, or that it's still the same. Null for someone whose team doesn't have it, or for a sprint that's over. */
@@ -137,29 +151,39 @@ export async function lookAtBoard(db: Db, userId: string, asked: { teamId: strin
   const team = await mine(db, userId, asked.teamId, now);
   const about = team && (await loadAbout(db, team, userId, asked.sprint, now));
   if (!about) return null;
-  const row = await rowOf(db, about.team.id, about.sprint);
-  if ((await stampOf(db, about, row, await publishingOf(db, about.team.id, now))) === asked.stamp) return { is: "same" };
-  return { is: "board", page: await toPage(db, about, row, hasAi, now) };
+  const shown = await showBoard(db, about);
+  if ((await stampOf(db, about, shown, await publishingOf(db, about.team.id, now))) === asked.stamp) return { is: "same" };
+  return { is: "board", page: await toPage(db, about, shown, hasAi, now) };
 }
 
 /** Changes a board while nobody else can. Null when they left the team meanwhile, or it was turned off. */
-async function changeBoard<T extends { board: Board }>(db: Db, { team, userId, sprint, endsAt }: About, now: Date, change: (board: Board) => T | Refused, /** The version that the AI looked at. */ looked: number | null = null): Promise<T | Refused | null> {
+async function changeBoard<T extends { board: Board }>(db: Db, { team, userId, sprint, sprints, endsAt }: About, now: Date, change: (board: Board) => T | Refused, /** The version that the AI looked at. */ looked: number | null = null): Promise<T | Refused | null> {
   return db.$transaction(async (tx) => {
     await lockFellow(tx, userId);
     await tx.$executeRaw`SELECT 1 FROM "teams" WHERE "id" = ${team.id} FOR NO KEY UPDATE`;
     if ((await tx.team.count({ where: { AND: [{ id: team.id }, brainstormsOnTeam(userId, now)] } })) === 0) return null;
     const where = { teamId_sprint: { teamId: team.id, sprint } };
     if ((await tx.teamSprint.count({ where: { teamId: team.id, sprint, closedAt: { not: null } } })) > 0) return null;
+    const row = await tx.sprintBoard.upsert({ where, create: { teamId: team.id, sprint, board: emptyBoard(sprint), endsAt, updatedAt: now }, update: { endsAt }, select: ROW });
+    const { board, gave } = shownOf(await rowsOf(tx, team.id), { sprint, sprints });
+    const result = change(board);
+    if (!("board" in result)) return result;
+    // The Backlog is here now, so it isn't kept with the other sprints anymore. That's no news for the AI there.
+    for (const { row: other, board: left } of gave) await tx.sprintBoard.update({ where: { teamId_sprint: { teamId: team.id, sprint: other.sprint } }, data: { board: left as unknown as Prisma.InputJsonValue, version: { increment: 1 }, ...(other.reviewed === other.version && { reviewed: { increment: 1 } }) } });
     // Whoever writes also clears out what's too old, of any team.
     await tx.sprintBoard.deleteMany({ where: { endsAt: { lt: new Date(now.getTime() - KEEP_DAYS * DAY_MS) } } });
-    const row = await tx.sprintBoard.upsert({ where, create: { teamId: team.id, sprint, board: EMPTY, endsAt, updatedAt: now }, update: { endsAt }, select: ROW });
-    const result = change(readBoard(row.board));
-    if (!("board" in result)) return result;
     const version = row.version + 1;
     await tx.sprintBoard.update({ where, data: { board: result.board as unknown as Prisma.InputJsonValue, version, updatedAt: now, // What someone else changed meanwhile is still new to it.
       ...(looked === row.version && { reviewed: version }) } });
     return result;
   });
+}
+
+/** Keeps the team's whole Backlog with this board. Null when there's no board yet, and nothing to put on one. */
+export async function takeBacklog(db: Db, about: About, now: Date): Promise<{ board: Board; version: number } | null> {
+  if ((await showBoard(db, about)).gave.length > 0) await changeBoard(db, about, now, (board) => ({ board }));
+  const row = await rowOf(db, about.team.id, about.sprint);
+  return row && { board: readBoard(row.board), version: row.version };
 }
 
 /** Every word that a step would put on the board. */
@@ -173,7 +197,7 @@ export async function stepOnBoard(db: Db, userId: string, { teamId, sprint, step
   if (!about) return null;
   const result = await changeBoard(db, about, now, (board) => takeStep(board, step, about.facts));
   if (!result || !("board" in result)) return result;
-  return { is: "board", page: await toPage(db, about, await rowOf(db, teamId, sprint), hasAi, now) };
+  return { is: "board", page: await toPage(db, about, await showBoard(db, about), hasAi, now) };
 }
 
 /** Asks the AI about an idea, or about the whole board. What it says goes on the team's list of suggestions. */
@@ -202,14 +226,13 @@ export async function askAboutBoard(db: Db, router: AskRouter | null, userId: st
   if (askId === "read") return { is: "same" };
   if (askId === null) return { is: "out" };
 
-  const row = await rowOf(db, teamId, sprint);
-  const board = row ? readBoard(row.board) : EMPTY;
+  const { row, board } = await showBoard(db, about);
   const view = viewOf(board, facts);
   // Anyone can open an issue in a public repo, so the AI gets only the ones that someone on a team there opened. A new card is the team's own.
   const known = ({ key }: { key: string }) => key.startsWith("d") || facts.fromTeams.has(key);
   const asked = answers === undefined ? undefined : board.suggestions.find((one) => one.id === answers && one.kind === "question" && one.card === null);
   const words = asked?.kind === "question" ? `${asked.text} ${idea}` : idea;
-  const { answer, trouble, ...tokens } = await askBoard(router, { project: team.project, northStar: team.northStar, idea: words, cards: view.cards.filter(known), others: othersOf(facts, view.cards).filter(known), weeks: facts.weeks.map(({ week }) => week), waiting: view.suggestions.map(({ text }) => text) });
+  const { answer, trouble, ...tokens } = await askBoard(router, { project: team.project, northStar: team.northStar, idea: words, cards: view.cards.filter(known), others: othersOf(facts, view.cards).filter(known), weeks: facts.weeks.map(({ week }) => week), waiting: view.suggestions.map(({ text }) => text), people: about.members.length });
   // Nothing came back, so the team keeps this one. It still counts as one of the person's tries.
   if (answer || tokens.tokensIn + tokens.tokensOut > 0) await db.brainstormAsk.update({ where: { id: askId.id }, data: tokens });
   else await db.brainstormAsk.deleteMany({ where: { id: askId.id } });
@@ -222,5 +245,5 @@ export async function askAboutBoard(db: Db, router: AskRouter | null, userId: st
     return { board: next.board };
   }, row?.version ?? 0);
   if (!result || !("board" in result)) return result;
-  return { is: "board", page: await toPage(db, about, await rowOf(db, teamId, sprint), true, now), added };
+  return { is: "board", page: await toPage(db, about, await showBoard(db, about), true, now), added };
 }

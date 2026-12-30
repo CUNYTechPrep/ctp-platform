@@ -133,6 +133,39 @@ export const Moves: Story = {
   },
 };
 
+const someday = { ...facts, issues: [...facts.issues, ...["Offline map", "Open a place in Maps", "Say how loud it is", "Show the way there", "Save a place for later", "Places with outlets", "Spanish", "Opening hours in summer"].map((title, index) => issue(30 + index, title, { week: null, due: null, assigneeIds: [], size: null }))] };
+/** What's for a later sprint: open issues without a week, and new cards. A long one is short at first. */
+export const Backlog: Story = {
+  args: { page: pageOf(planned, {}, someday) },
+  beforeEach: () => {
+    platform.spy.mockImplementation((async (_path: string, { method, body }: RequestInit) => {
+      if (method === "GET") return reply({ is: "same" });
+      const next = takeStep(board, (JSON.parse(String(body)) as { step: Step }).step, someday);
+      if (!next.ok) return jsonResponse({ message: next.message }, 409);
+      ({ board } = next);
+      version += 1;
+      return reply({ is: "board", page: pageOf(board, {}, someday) });
+    }) as never);
+  },
+  play: async ({ canvas }) => {
+    await expect(cardsIn(canvas, "Backlog")).toHaveLength(8);
+    // Into the Backlog: no week and nobody on it, so no points.
+    await userEvent.click(canvas.getByRole("button", { name: "Move Place details #8" }));
+    // It's on GitHub, so it can't go back to the ones that nobody sorted.
+    await expect(canvas.queryByRole("button", { name: "Put it here No place yet" })).toBeNull();
+    await userEvent.click(canvas.getByRole("button", { name: "Put it here Backlog" }));
+    await waitFor(() => expect(within(canvas.getByRole("list", { name: "Changes to Place details" })).getByRole("listitem")).toHaveTextContent("Into the Backlog, without a week or a person"));
+    await expect(lane(canvas, "Maya Okafor (you)").getByText("2 points")).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Show all 9" }));
+    await expect(cardsIn(canvas, "Backlog")).toHaveLength(9);
+    // Out of it: the place says who and which week.
+    await userEvent.click(canvas.getByRole("button", { name: "Move Offline map #30" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Put it here Ana Lima, Week 6" }));
+    await waitFor(() => expect(cardsIn(canvas, "Ana Lima, Week 6")).toEqual(["Offline map, in a new tab"]));
+    await expect(calls("PUT").map(({ step }) => step.place)).toEqual(["backlog", { member: "ana", week: 6 }]);
+  },
+};
+
 /** What the AI suggests. Nothing changes before someone accepts it. */
 export const Suggests: Story = {
   args: { page: pageOf(suggest(planned, ideas, facts).board) },
@@ -247,7 +280,7 @@ const outgoing: Row[] = [
   row({ is: "change", title: "Place details", url: "https://github.com/example/map/issues/8", does: ["Assigned to Maya Okafor", "Adds words at the end"], before: "Someone opens a place and sees when it's open.", text: "## Added in the planning for Sprint 2\n\nIt says how loud it is." }),
   row({ is: "link", title: "Photos of a room", does: ["Blocked by “Place details”"] }),
 ];
-const list = { is: "list", id: "list-1", repo: "example/map", rows: outgoing, left: [{ title: "Colors for color-blind people", why: "It has no place yet. Give it a week first." }], people: ["Maya Okafor"] };
+const list = { is: "list", id: "list-1", repo: "example/map", rows: outgoing, left: [{ title: "Colors for color-blind people", why: "It has no place yet. Give it a week, or put it in the Backlog." }], people: ["Maya Okafor"] };
 const publishes = (answer: () => Response, listed: () => Response = () => jsonResponse(list)) =>
   platform.spy.mockImplementation((async (path: string, { method }: RequestInit) => (path.endsWith("/publish") ? (method === "POST" ? listed() : answer()) : reply(path.includes("stamp=&") || path.endsWith("stamp=") ? { is: "board", page: pageOf(EMPTY, { cards: [] }) } : { is: "same" }))) as never);
 

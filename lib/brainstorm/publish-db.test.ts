@@ -269,6 +269,31 @@ describe("what stays on the board", () => {
     expect(rows).toEqual([]);
     expect(left).toMatchObject([{ title: "Someday", why: expect.stringContaining("no place") }, { title: "Ask around", why: expect.stringContaining("@") }]);
   });
+  it("isn't the Backlog: that's an issue without a week or a person", async () => {
+    await db.gitHubIssue.updateMany({ where: { repoId: repo.id, number: 2 }, data: { assigneeIds: [account("ana"), account("ben")] } });
+    repo.issues[1]!.assignees = ["ana", "ben", "larry"].map((one) => ({ id: account(one), login: account(one) }));
+    await step({ is: "add", title: "Someday", done: "Later" });
+    await step({ is: "move", card: (await board()).cards.find(({ title }) => title === "Someday")!.key, place: "backlog" });
+    for (const number of [1, 2]) await step({ is: "move", card: keyOf(number), place: "backlog" });
+    const { rows, left, people } = await made();
+    expect([left, people]).toEqual([[], []]);
+    expect(rows.map(({ title, does }) => [title, does])).toEqual([["The label “carried over: sprint 1”", ["Makes it in the repo"]], ["Someday", ["In the Backlog, without a milestone", `Labels: ${FEATURE}, ${OWN}`]], ["Old work", ["No milestone, so it's in the Backlog", "Label: carried over: sprint 1", "For nobody yet"]], ["Place details", ["No milestone, so it's in the Backlog", "For nobody yet"]]]);
+    expect(said(await go()).map(([, is]) => is)).toEqual(Array(4).fill("done"));
+    expect(repo.issues.find(({ title }) => title === "Someday")).toMatchObject({ milestone: null, assignees: [], labels: [FEATURE, OWN] });
+    expect(repo.issues[0]).toMatchObject({ milestone: null, assignees: [] });
+    // Someone who isn't on the team stays.
+    expect(repo.issues[1]).toMatchObject({ milestone: null, assignees: [{ login: account("larry") }] });
+    expect((await board()).cards.map(({ title, place, changes }) => [title, place, changes]).sort()).toEqual([["Old work", "backlog", []], ["Place details", "backlog", []], ["Someday", "backlog", []]]);
+  });
+  it("sends a Backlog card that's kept with another sprint once", async () => {
+    const { id: sectionId } = await db.section.findFirstOrThrow({ where: { cohortId } });
+    await db.classSession.createMany({ data: [{ sectionId, week: 7, startsAt: at("03-27") }, { sectionId, week: 8, startsAt: at("04-03") }] });
+    await stepOnBoard(db, ids.ana!, { teamId: ids.owls!, sprint: 3, step: { is: "add", title: "Someday", done: "" } }, false, now);
+    await stepOnBoard(db, ids.ana!, { teamId: ids.owls!, sprint: 3, step: { is: "move", card: "d30001", place: "backlog" } }, false, now);
+    expect(said(await go())).toEqual([["Someday", "done"]]);
+    expect((await db.sprintBoard.findMany({ where: { teamId: ids.owls! }, orderBy: { sprint: "asc" }, select: { sprint: true, board: true } })).map(({ sprint, board: its }) => [sprint, (its as { drafts: unknown[] }).drafts.length])).toEqual([[2, 1], [3, 0]]);
+    expect((await made()).rows).toEqual([]);
+  });
   it("is what goes past a day's limit", async () => {
     await newCard();
     await db.boardPublish.create({ data: { teamId: ids.owls!, sprint: 2, repoId: repo.id, version: 0, items: [], sent: CHANGES_A_DAY, createdAt: now, endsAt: now } });

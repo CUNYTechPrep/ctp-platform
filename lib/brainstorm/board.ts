@@ -21,8 +21,10 @@ export const TYPES = ["type: feature", "type: bug", "type: chore", "type: docs"]
 /** "d3" is a new card, and "123#7" an issue: GitHub's number of the repo, and its own. */
 const ref = z.string().regex(/^(d\d{1,6}|[\w-]{1,60}#\d{1,9})$/);
 const size = z.enum(Object.keys(SIZES) as [Size, ...Size[]]).nullable();
-/** Who does it, by their place on the team, and the week it's due. */
-const place = z.strictObject({ member: z.string().min(1).max(64).nullable(), week: z.number().int().min(1).max(60) }).nullable();
+/** Who does it, by their place on the team, and the week it's due. The Backlog is for later, so it has neither. Null is a card that nobody sorted yet. */
+const place = z.union([z.strictObject({ member: z.string().min(1).max(64).nullable(), week: z.number().int().min(1).max(60) }), z.literal("backlog")]).nullable();
+/** Where the AI says a week, this is the Backlog. */
+export const BACKLOG_WEEK = 0;
 const title = z.string().trim().min(1, "Give it a title.").max(MAX_TITLE, `A title can have up to ${MAX_TITLE} characters.`);
 const text = z.string().trim().max(MAX_DONE, `This can have up to ${MAX_DONE} characters.`);
 const id = z.number().int().min(1);
@@ -47,6 +49,8 @@ type NoId<T> = T extends unknown ? Omit<T, "id"> : never;
 export type NewSuggestion = NoId<Suggestion>;
 export type ChangeField = z.infer<typeof fields>;
 
+/** Each sprint counts its cards from another number, so a card in the Backlog can go to another sprint's board and stay the same one. */
+export const emptyBoard = (sprint: number): Board => ({ ...EMPTY, next: sprint * 10_000 + 1 });
 export const EMPTY: Board = { next: 1, drafts: [], changes: {}, suggestions: [], skipped: [] };
 export const readBoard = (value: unknown): Board => boardSchema.safeParse(value).data ?? EMPTY;
 
@@ -95,19 +99,21 @@ export type Facts = {
 };
 
 const isDraft = (key: string) => key.startsWith("d");
-const draftKey = ({ id: one }: { id: number }) => `d${one}`;
+export const draftKey = ({ id: one }: { id: number }) => `d${one}`;
 const lastWeek = ({ weeks }: Facts) => weeks.at(-1)!.week;
 /** A large one takes the whole sprint, so it's due at its last class. */
-const fits = (at: Place, how: Size | null, facts: Facts): Place => (at && how === "large" ? { ...at, week: lastWeek(facts) } : at);
-const samePlace = (a: Place, b: Place) => a?.member === b?.member && a?.week === b?.week;
+const fits = (at: Place, how: Size | null, facts: Facts): Place => (at && at !== "backlog" && how === "large" ? { ...at, week: lastWeek(facts) } : at);
+/** Who and when. Null in the Backlog too. */
+export const spotOf = (at: Place) => (at === "backlog" ? null : at);
+export const samePlace = (a: Place, b: Place) => (a === "backlog") === (b === "backlog") && spotOf(a)?.member === spotOf(b)?.member && spotOf(a)?.week === spotOf(b)?.week;
 const sameTitle = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
 /** The people on the team that GitHub has on an issue. */
 const doers = ({ assigneeIds }: BoardIssue, { members }: Facts) => members.filter(({ gitHubIds }) => gitHubIds.some((one) => assigneeIds.includes(one)));
-/** Where GitHub says it goes in this sprint. */
-export const placeOnGitHub = (issue: BoardIssue, facts: Facts): Place => (facts.weeks.some(({ week }) => week === issue.week) ? { member: doers(issue, facts)[0]?.id ?? null, week: issue.week! } : null);
+/** Where GitHub says it goes. An issue without a week is in the Backlog, and one left from an earlier sprint has to be sorted. */
+export const placeOnGitHub = (issue: BoardIssue, facts: Facts): Place => (issue.week === null ? "backlog" : facts.weeks.some(({ week }) => week === issue.week) ? { member: doers(issue, facts)[0]?.id ?? null, week: issue.week! } : null);
 
-/** An open one of theirs that's in this sprint, left from an earlier one, or without a week. One for later isn't on the board. */
+/** An open one of theirs that's in this sprint, left from an earlier one, or in the Backlog. One with a later week isn't on the board. */
 function isOnBoard({ own, open, week }: BoardIssue, { weeks }: Facts): boolean {
   return own && open && (week === null || week <= weeks.at(-1)!.week);
 }
@@ -132,7 +138,7 @@ export function settle(board: Board, facts: Facts): Board {
     if (!issue) continue;
     const { title: name, size: how, place: at, blockedBy, add, close, rev } = change;
     const links = known(blockedBy ?? [], key).filter((by) => !issue.blockedBy.includes(by));
-    const placed = at && { ...at, member: facts.members.some(({ id: one }) => one === at.member) ? at.member : null };
+    const placed = at && at !== "backlog" ? { ...at, member: facts.members.some(({ id: one }) => one === at.member) ? at.member : null } : at;
     const left = {
       ...(name !== undefined && !sameTitle(name, issue.title) && { title: name }),
       ...(how !== undefined && how !== issue.size && { size: how }),
@@ -150,9 +156,10 @@ export function settle(board: Board, facts: Facts): Board {
     if (one.kind === "link") return there.has(now(one.by)) ? [{ ...one, card: now(one.card), by: now(one.by) }] : [];
     return [{ ...one, card: now(one.card!) } as Suggestion];
   });
+  const isMember = (member: string | null) => facts.members.some(({ id: one }) => one === member);
   return {
     ...board,
-    drafts: drafts.map((draft) => ({ ...draft, blockedBy: known(draft.blockedBy, draftKey(draft)), place: draft.place && { ...draft.place, member: facts.members.some(({ id: one }) => one === draft.place!.member) ? draft.place.member : null } })),
+    drafts: drafts.map((draft) => ({ ...draft, blockedBy: known(draft.blockedBy, draftKey(draft)), place: draft.place && draft.place !== "backlog" ? { ...draft.place, member: isMember(draft.place.member) ? draft.place.member : null } : draft.place })),
     changes,
     suggestions,
   };
@@ -174,7 +181,7 @@ function stepOf(one: Extract<Suggestion, { kind: "change" | "link" }>, facts: Fa
     case "size": return { ...base, size: one.value as Size };
     case "text": return { ...base, text: [card.text, one.value].filter(Boolean).join("\n").slice(0, MAX_DONE) };
     case "close": return { is: "close", card: one.card, on: true };
-    case "week": return { is: "move", card: one.card, place: { member: card.place?.member ?? null, week: Number(one.value) || lastWeek(facts) } };
+    case "week": return { is: "move", card: one.card, place: Number(one.value) === BACKLOG_WEEK ? "backlog" : { member: spotOf(card.place)?.member ?? null, week: Number(one.value) || lastWeek(facts) } };
   }
 }
 
@@ -229,6 +236,9 @@ export function takeStep(before: Board, step: Step, facts: Facts): { ok: true; b
     }
     case "move": {
       const { place: to } = step;
+      const issue = to === null && facts.issues.find(({ key }) => key === step.card);
+      if (issue && placeOnGitHub(issue, facts) !== null) return no("That one is on GitHub, so it has a week or it's in the Backlog.");
+      if (to === "backlog") return change(step.card, { place: to });
       if (to && !facts.weeks.some(({ week }) => week === to.week)) return no("That week isn't in this sprint.");
       if (to?.member && !facts.members.some(({ id: one }) => one === to.member)) return no("They aren't on the team anymore.");
       return change(step.card, { place: to });
@@ -254,7 +264,7 @@ export function takeStep(before: Board, step: Step, facts: Facts): { ok: true; b
       const one = board.suggestions.find(({ id: which }) => which === step.suggestion);
       if (!one) return no("Someone answered that already.", true);
       const rest = { suggestions: board.suggestions.filter((each) => each !== one) };
-      if (one.kind === "card") return add({ title: one.title, done: one.done, size: one.size, place: one.week !== null && facts.weeks.some(({ week }) => week === one.week) ? { member: null, week: one.week } : null, blockedBy: one.blockedBy }, rest);
+      if (one.kind === "card") return add({ title: one.title, done: one.done, size: one.size, place: one.week === BACKLOG_WEEK ? "backlog" : one.week !== null && facts.weeks.some(({ week }) => week === one.week) ? { member: null, week: one.week } : null, blockedBy: one.blockedBy }, rest);
       if (one.kind === "question") {
         if (!step.answer) return no("Write an answer first.");
         const card = one.card === null ? null : cardNow(board, facts, one.card);
@@ -324,6 +334,8 @@ export type Card = {
   type: Draft["type"] | null;
   size: Size | null;
   place: Place;
+  /** It can go back to the cards that nobody sorted yet. */
+  unsorted: boolean;
   /** It takes the whole sprint. */
   whole: boolean;
   /** Others on the team that GitHub has on it. */
@@ -353,12 +365,14 @@ export function viewOf(before: Board, facts: Facts): BoardView {
     return { key, title: titleOf(key), url: issue?.url ?? null, team: issue && issue.team.id !== facts.team.id ? issue.team.name : null, here };
   };
   const base = [
-    ...board.drafts.map((draft) => ({ key: draftKey(draft), title: draft.title, url: null, number: null, text: draft.done, type: draft.type, size: draft.size, place: draft.place, with: [] as string[], blockedBy: draft.blockedBy.map((by) => link(by, true)), carried: null, changes: [] as string[], closes: false, rev: draft.rev })),
+    ...board.drafts.map((draft) => ({ key: draftKey(draft), title: draft.title, url: null, number: null, text: draft.done, type: draft.type, size: draft.size, place: draft.place, unsorted: true, with: [] as string[], blockedBy: draft.blockedBy.map((by) => link(by, true)), carried: null, changes: [] as string[], closes: false, rev: draft.rev })),
     ...facts.issues.filter((issue) => isOnBoard(issue, facts)).map((issue) => {
       const change = board.changes[issue.key];
       const now = cardNow(board, facts, issue.key)!;
-      const was = placeOnGitHub(issue, facts);
-      const gone = change?.place !== undefined && now.place?.member !== was?.member && was?.member;
+      const home = placeOnGitHub(issue, facts);
+      const [at, was] = [spotOf(now.place), spotOf(home)];
+      const gone = change?.place !== undefined && at?.member !== was?.member && was?.member;
+      const toBacklog = change?.place === "backlog";
       return {
         key: issue.key,
         title: now.title,
@@ -368,7 +382,8 @@ export function viewOf(before: Board, facts: Facts): BoardView {
         type: null,
         size: now.size,
         place: now.place,
-        with: doers(issue, facts).filter(({ id: one }) => one !== now.place?.member && one !== gone).map(({ name }) => name),
+        unsorted: home === null,
+        with: toBacklog ? [] : doers(issue, facts).filter(({ id: one }) => one !== at?.member && one !== gone).map(({ name }) => name),
         blockedBy: [...issue.blockedBy.map((by) => link(by, false)), ...(change?.blockedBy ?? []).map((by) => link(by, true))],
         carried: issue.week !== null && issue.week < facts.weeks[0]!.week ? facts.sprintOf(issue.week) : (issue.carried ?? null),
         changes: change
@@ -376,8 +391,9 @@ export function viewOf(before: Board, facts: Facts): BoardView {
               change.close && "Close it as not planned",
               change.title !== undefined && `Title: it's “${issue.title}” now`,
               change.size !== undefined && `Size: from ${sizeName(issue.size)} to ${sizeName(change.size)}`,
-              change.place !== undefined && now.place?.week !== was?.week && (now.place ? `Week ${now.place.week}` : "Take it out of this sprint"),
-              change.place !== undefined && now.place && now.place.member !== (was?.member ?? doers(issue, facts)[0]?.id ?? null) && `For ${nameOf(now.place.member)}`,
+              toBacklog && "Into the Backlog, without a week or a person",
+              change.place !== undefined && at && at.week !== was?.week && `Week ${at.week}`,
+              change.place !== undefined && at && at.member !== (was?.member ?? doers(issue, facts)[0]?.id ?? null) && `For ${nameOf(at.member)}`,
               change.add !== undefined && "Add words at the end",
               ...(change.blockedBy ?? []).map((by) => `Blocked by “${titleOf(by)}”`),
             ].filter((one): one is string => typeof one === "string")
@@ -389,24 +405,27 @@ export function viewOf(before: Board, facts: Facts): BoardView {
   ];
 
   // The same rule as on the chart and on both teams' plans (lib/team-plan/clashes.ts).
-  const dueOf = (at: Place) => facts.weeks.find(({ week }) => week === at?.week)?.due ?? null;
+  const dueOf = (at: Place) => facts.weeks.find(({ week }) => week === spotOf(at)?.week)?.due ?? null;
   const waits = base.filter(({ closes }) => !closes).flatMap((card) => card.blockedBy.flatMap((by): Wait[] => {
     const other = base.find(({ key }) => key === by.key);
     if (other?.closes) return [];
     const issue = issueOf(by.key);
     const team = issue?.team ?? facts.team;
     // One left from before is late only while it stays there. On the board it can have a new week.
-    const due = other ? (dueOf(other.place) ?? (other.carried !== null ? (issue?.due ?? null) : null)) : (issue?.due ?? null);
+    const due = other?.place === "backlog" ? null : other ? (dueOf(other.place) ?? (other.carried !== null ? (issue?.due ?? null) : null)) : (issue?.due ?? null);
     return [{ blocked: { id: card.key, title: card.title, url: card.url ?? "", team: facts.team.name, teamId: facts.team.id, due: dueOf(card.place) }, by: { is: "feature", id: by.key, title: by.title, url: by.url ?? "", team: team.name, teamId: team.id, due, state: due && due <= facts.now ? "late" : "open" } }];
   }));
   const clashes = inOrder(waits).flatMap((wait) => { const line = clashLine(wait, facts.team.id); return line && onFeature(wait) ? [{ line: { ...line, parts: line.parts.map((part) => (part.url === "" ? { text: part.text } : part)) }, blocked: wait.blocked.id }] : []; });
   const inTheWay = new Set(clashes.map(({ blocked }) => blocked));
 
   const points: Record<string, number> = {};
-  for (const { place: at, size: how, closes } of base) if (at?.member && !closes) points[at.member] = (points[at.member] ?? 0) + pointsOf(how);
+  for (const { place, size: how, closes } of base) {
+    const member = spotOf(place)?.member;
+    if (member && !closes) points[member] = (points[member] ?? 0) + pointsOf(how);
+  }
   return {
     // What's left from before comes first, so nobody forgets it.
-    cards: base.map((card) => ({ ...card, whole: card.size === "large" && card.place?.week === last && facts.weeks.length > 1, clash: inTheWay.has(card.key) })).sort((a, b) => Number(b.carried !== null) - Number(a.carried !== null)),
+    cards: base.map((card) => ({ ...card, whole: card.size === "large" && spotOf(card.place)?.week === last && facts.weeks.length > 1, clash: inTheWay.has(card.key) })).sort((a, b) => Number(b.carried !== null) - Number(a.carried !== null)),
     suggestions: board.suggestions.map((one) => suggestionView(one, titleOf)),
     warnings: clashes.map(({ line }) => line),
     points,
@@ -417,14 +436,14 @@ export function viewOf(before: Board, facts: Facts): BoardView {
 function suggestionView(one: Suggestion, titleOf: (key: string) => string): SuggestionView {
   const { id: which, kind } = one;
   const view = (words: string, more: string, card: string | null) => ({ id: which, kind, text: words, more, card });
-  if (one.kind === "card") return view(one.title, [one.done, [one.size && SIZES[one.size].name, one.week !== null && `Week ${one.week}`, one.blockedBy.length > 0 && `Blocked by ${one.blockedBy.map((by) => `“${titleOf(by)}”`).join(", ")}`].filter(Boolean).join(" · ")].filter(Boolean).join("\n"), null);
+  if (one.kind === "card") return view(one.title, [one.done, [one.size && SIZES[one.size].name, one.week !== null && (one.week === BACKLOG_WEEK ? "Backlog" : `Week ${one.week}`), one.blockedBy.length > 0 && `Blocked by ${one.blockedBy.map((by) => `“${titleOf(by)}”`).join(", ")}`].filter(Boolean).join(" · ")].filter(Boolean).join("\n"), null);
   if (one.kind === "question") return view(one.text, "", one.card);
   if (one.kind === "link") return view(`“${titleOf(one.card)}” waits for “${titleOf(one.by)}”`, "", one.card);
   const name = `“${titleOf(one.card)}”`;
   const words = {
     title: () => `Call ${name} “${one.value}”`,
     size: () => `Make ${name} ${sizeName(one.value as Size)}`,
-    week: () => `Move ${name} to Week ${one.value}`,
+    week: () => (Number(one.value) === BACKLOG_WEEK ? `Move ${name} to the Backlog` : `Move ${name} to Week ${one.value}`),
     text: () => `Add to ${name}`,
     close: () => `Close ${name} as not planned`,
   }[one.field]();

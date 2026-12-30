@@ -28,6 +28,6 @@ export function issueBody({ text, blockedBy }: Pick<Card, "text" | "blockedBy">)
 /** GitHub's form for a new issue, filled in. Nothing is sent until someone presses the button there. */
 export function formUrl(repoUrl: string, card: Pick<Card, "title" | "text" | "blockedBy" | "type" | "size" | "place">, own: readonly string[]): string {
   const labels = [card.type, card.size && sizeLabel(card.size), ...own].filter(Boolean);
-  const fields = new URLSearchParams({ title: card.title, body: issueBody(card), ...(labels.length > 0 && { labels: labels.join(",") }), ...(card.place && { milestone: `Week ${card.place.week}` }) });
+  const fields = new URLSearchParams({ title: card.title, body: issueBody(card), ...(labels.length > 0 && { labels: labels.join(",") }), ...(card.place && card.place !== "backlog" && { milestone: `Week ${card.place.week}` }) });
   return `${repoUrl.replace(/\/+$/, "")}/issues/new?${fields}`;
 }
