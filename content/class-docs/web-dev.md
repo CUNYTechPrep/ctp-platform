@@ -26,8 +26,9 @@ You work on one thing all semester, for people who are going to use it. That mea
 You pick between Week 1 and Week 2, on the platform. It's one piece of your Week 1 homework, so think about it early.
 
 - Got an idea? Pitch it. Your whole section can read it, so it's also how you find a team.
-- Everyone votes for a first and a second choice. Did you pitch? Your own idea can be one of them. The pitches are there, right next to Enterprise Labs, a platform team, the platform data team, and interview prep with no project. Pick a platform team and I'll put you on one.
-- Your vote is an ask. I decide the teams, and you'll have yours before your Week 2 class.
+- Rank your choices, at least four. Did you pitch? Your own idea can be one of them. The pitches are there, right next to Enterprise Labs, a platform team, the platform data team, and interview prep with no project. Pick a platform team and I'll put you on one.
+- Pitching a project for class credit? Then you don't rank anything. You'll do your project, solo or with a team.
+- Your ranking is an ask. I decide the teams, and you'll have yours before your Week 2 class.
 
 ### What a class looks like
 
