@@ -60,7 +60,7 @@ What fellows read: [Your team](../content/docs/your-team.mdx). The record: [team
   them, and a missing one is only "Not filled in". It doesn't use attendance, so nothing there says why someone was away
 - **Sprints** (`lib/team-plan/sprints.ts`): the page has one sprint, in one of three stages (`stageOf()`): plan, in progress and finished. The TPM writes the plan and the retro, starts it and finishes it, or someone on the team who says that the TPM isn't there. The plan is
   open until the sprint's last class, for later sprints too. Nobody started it? Its first class does. The retro and finishing open an hour before the sprint's last class, and stay open. The features stay on GitHub. Finishing keeps how
-  many were done and the numbers of the ones that were left, never their titles, and locks what's written, with its roles and the standup notes of its weeks. The staff of the track can open it again
+  many were done and the numbers of the ones that were left, never their titles, and locks what's written, with its roles and the standup notes on its page (`sprintOfNotes`: Weeks 1 and 2 go with Sprint 1, and a class after the last sprint with that one). The staff of the track can open it again
   (`POST /api/admin/teams/reopen-sprint`). **Nothing else may go by whether a sprint is started or finished:** homework, levels, role badges and team badges go by the classes.
   The readers are the same as for the standup notes. The records: [closing a sprint](adr/2026-12-29-teams-close-their-sprints.md) and [three stages](adr/2026-12-29-a-sprint-has-three-stages.md)
 - **The burndown** (`burndownOf()`) is worked out each time from when features came in and were done. It names nobody and counts toward nothing

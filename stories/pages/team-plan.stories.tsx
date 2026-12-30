@@ -239,6 +239,57 @@ export const FinishedWhileTyping: Story = {
   },
 };
 
+const lockedNotes = { ...ending.standup!, locked: true, opens: null };
+/** Standup notes that aren't saved stay in their boxes when the sprint starts, and when someone finishes it. */
+export const NotesStayInTheirBoxes: Story = {
+  args: { teams: [{ ...planning, notes, standup: progress.standup }] },
+  render: function Render({ frame, teams }) {
+    const [now, setNow] = useState(teams);
+    return (
+      <>
+        <button type="button" onClick={() => setNow([ending])}>The sprint starts</button>
+        <button type="button" onClick={() => setNow([{ ...finished, standup: lockedNotes }])}>Someone finishes it</button>
+        <OwnPlanView frame={frame} teams={now} />
+      </>
+    );
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const box = () => canvas.getByRole("textbox", { name: "Did about Ben Cole" });
+    await userEvent.type(box(), "The search page");
+    await userEvent.click(canvas.getByRole("button", { name: "The sprint starts" }));
+    await expect(box()).toHaveValue("The search page");
+    // Finishing would lock them.
+    await userEvent.click(canvas.getByRole("button", { name: "Finish the sprint" }));
+    const dialog = within(await within(document.body).findByRole("dialog"));
+    await waitFor(() => expect(dialog.getByRole("heading", { name: "Save the standup notes first" })).toBeVisible());
+    await expect(dialog.queryByRole("button", { name: "Finish and lock it" })).toBeNull();
+    await userEvent.click(dialog.getByRole("button", { name: "Go back" }));
+    await waitFor(() => expect(within(document.body).queryByRole("dialog")).toBeNull());
+    // A teammate does it all the same.
+    await userEvent.click(canvas.getByRole("button", { name: "Someone finishes it" }));
+    await expect(canvas.getByRole("alert")).toHaveTextContent("Copy it from here");
+    await expect(box()).toHaveValue("The search page");
+    await expect(box()).toHaveAttribute("readonly");
+    await expect(canvas.queryByRole("button", { name: /^Save/ })).toBeNull();
+    await userEvent.click(canvas.getByRole("button", { name: "Drop what I typed" }));
+    await expect(canvas.queryByRole("textbox")).toBeNull();
+  },
+};
+
+/** The address keeps the sprint that's on the page, so it stays there once it's finished. */
+export const KeepsTheSprint: Story = {
+  tags: ["!design-system"],
+  beforeEach: () => {
+    const before = window.location.href;
+    window.history.replaceState(null, "", "/me/team/plan");
+    return () => window.history.replaceState(null, "", before);
+  },
+  play: async () => {
+    await waitFor(() => expect(window.location.search).toBe("?sprint=2"));
+  },
+};
+
 /** What's typed about one sprint stays out of the next one's boxes. */
 export const AnotherSprint: Story = {
   render: ({ frame, teams }) => <Newer frame={frame} teams={teams} next={{ ...planning, sprint: 3, weeks: [7, 8], plan: null }} />,

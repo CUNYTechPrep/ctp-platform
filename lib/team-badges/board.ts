@@ -13,6 +13,9 @@ export function sprintWeeks({ first, weeks, count, last }: Sprints, sprint: numb
 /** The sprint a week is in. 0 before the first one, and the last one for good after it. */
 export const sprintOf = ({ first, weeks, count }: Sprints, week: number): number => Math.min(count, Math.max(0, Math.floor((week - first) / weeks) + 1));
 
+/** The sprint that a week's standup notes belong to: the page they're on, and what locks them. The classes before the first sprint are with that one, and the ones after the last with the last. */
+export const sprintOfNotes = (sprints: Sprints, week: number): number => Math.max(1, sprintOf(sprints, week));
+
 export type Placed<T> = { place: number; team: T; badges: EarnedBadge[] };
 /** The three best places by badges earned in these weeks. A week without a badge counts as nothing. Teams with the same number share a place, and one without any has none. */
 export function topTeams<T extends { name: string; badges: readonly EarnedBadge[] }>(teams: readonly T[], weeks: readonly number[]): Placed<T>[] {

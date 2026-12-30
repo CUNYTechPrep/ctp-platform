@@ -311,7 +311,7 @@ export const Closed: Story = {
   args: { teams: [{ ...withNotes({ ...owls, locked: true, tpm: { name: "Maya Okafor", you: true } }), open: { plan: false, retro: false } }] },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByText(/This sprint is closed, so its notes can't change/)).toBeVisible();
+    await expect(canvas.getByText(/This sprint is finished, so its notes can't change/)).toBeVisible();
     await expect(canvas.getByText("Waits for a list of buildings.")).toBeVisible();
     await expect(canvas.getByText("Not filled in")).toBeVisible();
     await expect(canvas.queryByRole("group", { name: /^Standup note about/ })).toBeNull();
