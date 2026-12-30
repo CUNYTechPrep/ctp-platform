@@ -41,6 +41,8 @@ function hasIt(sheet: ClassSheet, change: ClassChange) {
 }
 /** The page only shows these once the server did them. */
 const deletedNote = (reason: string) => (reason ? " What they wrote is deleted." : "");
+/** It's about more than one fellow, so it keeps its place between the marks. */
+const isForMany = (change: ClassChange) => !("userId" in change);
 const isSlow = (change: ClassChange) => change.do === "confirm" || change.do === "open-again" || change.do === "answer";
 
 type Retry = { failures: Failure[]; tap: Tap; leave: (key: string) => void };
@@ -335,13 +337,17 @@ export function ClassView({ sheet: first, meeting, save = (change) => sendChange
   /** What isn't sent yet, in order. */
   const unsent = useRef<{ key: string; change: ClassChange; send: () => Promise<Sent> }[]>([]);
   /** What's on its way, by what it's about. */
-  const going = useRef(new Set<string>());
+  const going = useRef(new Map<string, ClassChange>());
 
   const following = useLive(meeting ?? null, sheet.people);
   const followed = following?.live;
   /** A mark from the meeting is on its way, or didn't save and waits for a while. */
   const feed = useRef({ busy: false, notBefore: 0, shares: 0 });
   const [unsaved, setUnsaved] = useState(false);
+  /** Looks again after a while, also when nothing more happens in the meeting. */
+  const [, lookAgain] = useState(0);
+  const retryAt = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(retryAt.current), []);
 
   /** Sends what the meeting says. It leaves alone what someone taps meanwhile, and what the line at the bottom says. */
   const sendMeeting = (people: Seen[]) => {
@@ -358,6 +364,8 @@ export function ClassView({ sheet: first, meeting, save = (change) => sendChange
       if (result.ok) behind.current.delete(MEETING);
       else behind.current.set(MEETING, change);
       feed.current = { ...feed.current, busy: false, notBefore: result.ok ? 0 : Date.now() + 15_000 };
+      clearTimeout(retryAt.current);
+      if (!result.ok) retryAt.current = setTimeout(() => lookAgain((times) => times + 1), 15_000);
       setUnsaved(!result.ok);
       if (number === taps.current) setSheet(saved.current.sheet);
     });
@@ -396,7 +404,7 @@ export function ClassView({ sheet: first, meeting, save = (change) => sendChange
       send: () => {
         drop();
         if (!sent) {
-          going.current.add(key);
+          going.current.set(key, change);
           sent = save(change).finally(() => going.current.delete(key));
         }
         return sent;
@@ -445,7 +453,8 @@ export function ClassView({ sheet: first, meeting, save = (change) => sendChange
   useEffect(() => {
     const send = () => {
       if (document.visibilityState !== "hidden") return;
-      const last = unsent.current.findIndex(({ change }) => isSlow(change));
+      if ([...going.current.values()].some(isForMany)) return;
+      const last = unsent.current.findIndex(({ change }) => isSlow(change) || isForMany(change));
       const now = last < 0 ? unsent.current : unsent.current.slice(0, last);
       // Two for the same thing could arrive the other way around, so those wait for their turn.
       const once = now.filter(({ key }) => !going.current.has(key) && now.filter((other) => other.key === key).length === 1);
@@ -456,15 +465,16 @@ export function ClassView({ sheet: first, meeting, save = (change) => sendChange
   }, []);
 
   // Someone who comes back to the page, from the wheel for example, sees the marks as they are then.
+  const reads = useRef(0);
   useEffect(() => {
     if (madeUp) return;
     const again = () => {
       if (document.visibilityState !== "visible") return;
+      const [read, number] = [++reads.current, taps.current];
       void queue.current.then(async () => {
-        const number = taps.current;
         const now = await readClass(first.id);
         // Offline or signed out, the page stays as it is. A tap since then brings the class by itself.
-        if (!now || number !== taps.current) return;
+        if (!now || number !== taps.current || read !== reads.current) return;
         saved.current = { number, sheet: now };
         setSheet(now);
         settle(now);

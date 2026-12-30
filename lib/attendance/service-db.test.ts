@@ -127,7 +127,11 @@ it("keeps an excuse from before the class, unless they come after all", async ()
 });
 
 it("has no cameras in person, and takes a camera that can be off as excused", async () => {
+  // A later class has how often it was on already.
+  await db.attendanceMark.createMany({ data: [4, 5].map((week) => ({ classSessionId: classes[`friday ${week}`]!, userId: ids.Ana!, state: "HERE" as const, cameraShare: 85 })) });
   await change({ do: "exception", userId: ids.Ana!, kind: "CAMERA", off: false, untilWeek: 4 });
+  expect([(await markOf("Ana", 4)).cameraShare, (await markOf("Ana", 5)).cameraShare]).toEqual([null, 85]);
+  await db.attendanceMark.deleteMany({ where: { userId: ids.Ana!, classSessionId: { in: [4, 5].map((week) => classes[`friday ${week}`]!) } } });
   await markAll();
   for (const name of ["Ana", "Bo"]) await change({ do: "camera", userId: ids[name]!, off: true });
   expect([(await markOf("Ana")).cameraExcused, (await markOf("Bo")).cameraExcused]).toEqual([true, null]);
