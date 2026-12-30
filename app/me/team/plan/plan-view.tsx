@@ -1,5 +1,7 @@
 import type { OwnSprint, SprintToRead, TeamSprintPage } from "@/lib/team-plan/sprints";
 
+import { KeepSprint } from "@/components/team-plan/sprint-writer";
+
 import { DashboardFrame, type DashboardFrameProps } from "../../dashboard-frame";
 import { Choice } from "../../teams/choice";
 import { SprintOfTeam } from "./sprint-of-team";
@@ -14,8 +16,10 @@ export function OwnPlanView({ frame, teams }: { frame: DashboardFrameProps; team
       title="Team plan"
       description="Plan the sprint with your team, see how it's going, and look back at the end. The TPM leads."
       back={{ href: "/me/team", text: "Your team" }}
-      who="Your team, and the TAs, instructors and staff of your track. It's about the team, and nobody gets a score from it."
+      who="Your team, and the TAs, instructors and staff of your track. It's about the team, and nobody gets a score from it. CTP staff can see in the audit log who changed a role, and who finished a sprint or opened it again."
     >
+      {/* One address is for every team on the page, so not when they're in different sprints. */}
+      {teams[0] && teams.every(({ sprint }) => sprint === teams[0]!.sprint) && <KeepSprint sprint={teams[0].sprint} />}
       {teams[0] && <Sprints base="/me/team/plan" team={teams[0]} />}
       {teams.map((team) => (
         // By sprint too, so what's typed about one never lands in the boxes of another.

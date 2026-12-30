@@ -206,6 +206,20 @@ export const ConnectTeams: Story = {
   },
 };
 
+/** The change says which teams were there, so it can't undo what someone else did in the meantime. */
+export const EditASharedProject: Story = {
+  tags: ["!design-system"],
+  render: () => <TeamsView page={{ ...page, teams: [larks, boats, makers], shared: [campus] }} actor={actor} />,
+  play: async ({ canvasElement }) => {
+    await userEvent.click(within(canvasElement).getByRole("button", { name: "Edit Quiet Campus" }));
+    const dialog = within(await within(document.body).findByRole("dialog", { name: "Edit Quiet Campus" }));
+    await userEvent.click(dialog.getByRole("checkbox", { name: "Badge Makers" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(sent()).toHaveLength(1));
+    await expect(sent()[0]).toEqual(["/api/admin/teams/shared", expect.objectContaining({ id: "campus", was: ["larks", "boats"], teams: expect.arrayContaining(["larks", "boats", "makers"]) })]);
+  },
+};
+
 export const SharedProjects: Story = {
   render: () => <TeamsView page={{ ...page, teams: [larks, boats, makers], shared: [campus, { ...campus, id: "old", name: "Old Map", teams: [], mine: true }, { ...campus, id: "both", name: "Two Tracks", mine: false, off: true }] }} actor={actor} />,
   play: async ({ canvasElement }) => {
@@ -217,6 +231,6 @@ export const SharedProjects: Story = {
     await userEvent.click(canvas.getByRole("button", { name: "Stop sharing Quiet Campus" }));
     const ask = within(await within(document.body).findByRole("dialog", { name: "Stop sharing Quiet Campus?" }));
     await userEvent.click(ask.getByRole("button", { name: "Stop sharing" }));
-    await waitFor(() => expect(sent()).toEqual([["/api/admin/teams/shared", { id: "campus", cohortId: "c12", term: "SPRING", name: "Quiet Campus", about: campus.about, teams: [] }]]));
+    await waitFor(() => expect(sent()).toEqual([["/api/admin/teams/shared", { id: "campus", cohortId: "c12", term: "SPRING", name: "Quiet Campus", about: campus.about, teams: [], stop: true }]]));
   },
 };

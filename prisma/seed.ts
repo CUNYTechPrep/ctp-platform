@@ -473,9 +473,11 @@ async function seedSharedProjects(cohortId: string, semesterId: string): Promise
   ];
   for (const { teams, ...project } of projects) {
     if ((await db.sharedProject.count({ where: { semesterId, name: project.name } })) > 0) continue;
+    // A partner's team only shares with teams of the same partner, and one team alone shares nothing.
+    const free = await db.team.findMany({ where: { semesterId, name: { in: teams }, sharedId: null, noProject: false, partners: { none: {} } }, select: { id: true } });
+    if (free.length < 2) continue;
     const { id: sharedId } = await db.sharedProject.create({ data: { cohortId, semesterId, ...project }, select: { id: true } });
-    // A partner's team only shares with teams of the same partner.
-    await db.team.updateMany({ where: { semesterId, name: { in: teams }, sharedId: null, partners: { none: {} } }, data: { sharedId } });
+    await db.team.updateMany({ where: { id: { in: free.map(({ id }) => id) } }, data: { sharedId } });
   }
 }
 

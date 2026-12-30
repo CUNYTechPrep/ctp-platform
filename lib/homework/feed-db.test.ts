@@ -8,7 +8,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createNodeClient } from "../db-node";
 import type { ExcuseStatus, HomeworkKind } from "../../generated/prisma/enums";
 import { loadHomeworkViewer } from "./access";
-import { hasHomeworkFeed, loadHomeworkFeed } from "./feed";
+import { hasHomeworkFeed, loadFromBefore, loadHomeworkFeed } from "./feed";
 import { loadEntryWork } from "./entry-work";
 import { loadAgentLogs } from "./load-agent-logs";
 import { loadProblem } from "./fellow";
@@ -260,6 +260,9 @@ describe("after a fellow moves to the other section", () => {
       // Their week page doesn't have the old section's homework anymore, and they don't see its flag.
       expect(own.map(({ href, shared }) => [href, shared])).toEqual([["/homework/week/1/code", null], [`/homework/review/${only}`, null]]);
       const ana = await viewer("ana");
+      // Their page about homework has it apart, and not what's for every section.
+      expect(await loadFromBefore(db, ana.places[0]!, ids.ana!)).toEqual([{ id: only, week: 1, title: expect.any(String), submittedAt: day(2) }]);
+      expect(await loadFromBefore(db, ana.places[0]!, ids.bo!)).toEqual([]);
       expect(await loadProblem(db, ana.places[0]!, ids.ana!, 1, "friday-only")).toBeNull();
       expect(await loadReviewedWork(db, ana, only, NOW)).not.toBeNull();
       expect(await loadReviewedWork(db, await viewer("frita"), code, NOW)).toMatchObject({ fellow: "ana", share: null });

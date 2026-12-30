@@ -127,11 +127,12 @@ export async function loadTeams(db: Db, manager: Manager, slug: string, asked: T
   };
 }
 
-/** The teams of what an instructor teaches now, a page for each cohort. The teams of another track aren't in it. */
+/** The teams of what an instructor teaches now, a page for each cohort. The teams of another track aren't in it, and neither are projects that only those build. */
 export async function loadTaughtTeams(db: Db, manager: Manager, readCodeUse: () => Promise<CodeUse>, at = new Date()): Promise<TeamsPage[]> {
   const semesters = await db.semester.findMany({ where: { id: { in: manager.teaches.map(({ semesterId }) => semesterId) } }, orderBy: [{ startsOn: "desc" }, { id: "asc" }], select: { term: true, cohort: { select: { slug: true } } } });
   const pages = await Promise.all(semesters.map(({ term, cohort }) => loadTeams(db, manager, cohort.slug, term, { at, readCodeUse })));
-  return pages.flatMap((page) => (page ? [{ ...page, teams: page.teams.filter(({ track }) => page.mine.includes(track)) }] : []));
+  const taught = <T extends { track: TrackName }>(page: TeamsPage, teams: readonly T[]) => teams.filter(({ track }) => page.mine.includes(track));
+  return pages.flatMap((page) => (page ? [{ ...page, teams: taught(page, page.teams), shared: page.shared.filter(({ teams }) => taught(page, teams).length > 0) }] : []));
 }
 
 /** Why this person may not give a key to that team, or null. */
