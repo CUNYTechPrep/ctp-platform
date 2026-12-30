@@ -5,6 +5,8 @@ import { TRACK_FELLOWS } from "@/lib/admin/scope";
 import { requirePermission, withViewer } from "@/lib/auth/session";
 import { readFilters, readOrder, type SearchParams } from "@/lib/badges/filters";
 import { loadBadgeHolder } from "@/lib/badges/service";
+import { loadHomeworkViewer } from "@/lib/homework/access";
+import { loadReader } from "@/lib/team-notes/service";
 
 import { FellowView } from "../fellow-view";
 
@@ -18,7 +20,7 @@ export default async function BadgeHolderPage({ params, searchParams }: { params
   const { user } = await requirePermission("/admin/badges", TRACK_FELLOWS);
   const [{ userId }, search] = await Promise.all([params, searchParams]);
   const { page: _page, ...filters } = readFilters(search);
-  const fellow = await withViewer((_session, db) => loadBadgeHolder(db, userId, { filters, manager: { ...user, teaches: [] } }));
+  const fellow = await withViewer(async (_session, db) => loadBadgeHolder(db, userId, { filters, manager: { ...user, teaches: [] }, reader: await loadReader(db, await loadHomeworkViewer(db, user)) }));
   if (!fellow) notFound();
   return <FellowView fellow={fellow} filters={filters} by={readOrder(search)} />;
 }

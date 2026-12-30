@@ -230,6 +230,7 @@ describe("a closed account", () => {
     await db.badge.create({ data: { userId: ana, kind: "TPM", shown: true } });
     const team = await db.team.create({ data: { ...inSemester(cohortId), track: "WEB_DEV", name: `Owls ${RUN}` } });
     for (const [about, own] of [[ana, false], [ana, true], [ids.ben!, false]] as const) await db.standupNote.create({ data: { teamId: team.id, userId: about, week: 1, own, did: "The map", writtenById: ana, writtenAt: NOW } });
+    await db.teamNote.create({ data: { teamId: team.id, week: 1, authorId: ana, followedUpById: ana, worry: 2, text: "Good start", writtenAt: NOW } });
     const by = (userId: string) => ({ plannedById: userId, plannedAt: NOW, retroById: userId, retroAt: NOW, closedById: userId, closedAt: NOW });
     await db.teamSprint.createMany({ data: [{ teamId: team.id, sprint: 1, goal: "The map works", ...by(ana) }, { teamId: team.id, sprint: 2, goal: "Search works", ...by(ids.ben!) }] });
     await giveKeys("ana", "a1");
@@ -282,6 +283,9 @@ describe("a closed account", () => {
     await db.verification.deleteMany({ where: { id: { in: links.map(({ id }) => id) } } });
   });
 
+  it("isn't named under the notes they took on a team", async () => {
+    expect(await db.teamNote.findMany({ where: { team: { cohortId } }, select: { text: true, authorId: true, followedUpById: true } })).toEqual([{ text: "Good start", authorId: null, followedUpById: null }]);
+  });
   it("has no standup notes, and isn't named under the ones they wrote for a teammate", async () => {
     expect(await db.standupNote.findMany({ where: { team: { cohortId } }, select: { userId: true, did: true, writtenById: true } })).toEqual([{ userId: ids.ben, did: "The map", writtenById: null }]);
   });

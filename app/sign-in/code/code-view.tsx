@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { authClient } from "@/lib/auth/client";
 import { timeOverHref } from "@/lib/auth/redirect";
 import { forgetChats } from "@/lib/brainstorm/forget-chats";
+import { forgetDrafts } from "@/lib/team-notes/forget-drafts";
 
 import { BackupCodes, CodeBox, ConnectSteps, keptAfterWrong, StepHeader, tooShort, useWaitForBackupCodes, type Connect, type Problem } from "./connect-app";
 
@@ -81,6 +82,7 @@ export function CodeView({ next, email, time, connect, locked: lockedBefore }: C
     const result = await authClient.signOut().catch(() => null);
     // The sign-in page would send them right back here.
     if (!result || result.error) return setProblem({ text: "We couldn't end this sign-in. Check your connection, then try again." });
+    forgetDrafts();
     forgetChats();
     window.location.assign("/sign-in");
   }

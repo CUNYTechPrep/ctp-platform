@@ -20,6 +20,7 @@ import { toWeekClasses, type WeekClass } from "../attendance/marks";
 import { loadOwnClasses } from "../attendance/service";
 import { loadStandups, type SprintStandups } from "../standup/service";
 import { sprintOf } from "../team-badges/board";
+import { loadNotesSince, type NoteAboutTheirTeam, type Reader } from "../team-notes/service";
 import { loadRoleResults, toDecide, type RoleResult } from "../team-badges/role-badges";
 import { TEAM_BADGES } from "../team-badges/sets";
 import { showsNext, towardNext, unreadParts, type Unread } from "./toward";
@@ -108,7 +109,7 @@ async function showFirstLevel(db: Db, userId: string, shown: boolean): Promise<b
 }
 
 /** Who asks, and for which list. `taught` is for only the fellows they manage as an instructor. */
-type Asking = { filters?: Partial<BadgeFilters>; now?: Date; manager: Manager; taught?: boolean };
+type Asking = { filters?: Partial<BadgeFilters>; now?: Date; manager: Manager; taught?: boolean; /** The same person, for the notes about teams. */ reader?: Reader };
 
 /** Every fellow, and whoever still has a badge from when they were one. */
 const holders = (manager: Manager, taught: boolean) =>
@@ -185,11 +186,11 @@ export async function listBadgeHolders(db: Db, { page: asked = 1, ...asking }: A
 }
 
 type Neighbour = { id: string; name: string } | null;
-export type FellowToRead = BadgeHolder & { /** This semester, as counts. Empty for someone without a section. */ weeks: WeekCount[]; /** How the classes went, without a reason. Empty on a track without the ladder. */ classes: WeekClass[]; /** Whether they gave one kudos each sprint. */ gave: SprintKudos[]; semesters: EntrySemester[]; /** What they said at their team's standups. */ standups: SprintStandups[]; /** The roles they had on their team in the sprints that are over. */ roleResults: RoleResult[]; /** What was sent to them after each sprint. */ notes: PromotionNote[]; /** The note to write now, for the sprint whose demo came last. Null before the first one. */ write: NoteToWrite | null; /** What nobody has given feedback on yet, this semester. */ unread: Unread[]; /** The ones before and after them in the same list. */ previous: Neighbour; next: Neighbour };
+export type FellowToRead = BadgeHolder & { /** What TAs, instructors and staff wrote about their team since they last moved up. The fellow never sees it. */ teamNotes: NoteAboutTheirTeam[]; /** This semester, as counts. Empty for someone without a section. */ weeks: WeekCount[]; /** How the classes went, without a reason. Empty on a track without the ladder. */ classes: WeekClass[]; /** Whether they gave one kudos each sprint. */ gave: SprintKudos[]; semesters: EntrySemester[]; /** What they said at their team's standups. */ standups: SprintStandups[]; /** The roles they had on their team in the sprints that are over. */ roleResults: RoleResult[]; /** What was sent to them after each sprint. */ notes: PromotionNote[]; /** The note to write now, for the sprint whose demo came last. Null before the first one. */ write: NoteToWrite | null; /** What nobody has given feedback on yet, this semester. */ unread: Unread[]; /** The ones before and after them in the same list. */ previous: Neighbour; next: Neighbour };
 
 /** One fellow with their entries. Null for a closed account, and for anyone whose badges the reader can't change. */
 export async function loadBadgeHolder(db: Db, userId: string, asking: Asking): Promise<FellowToRead | null> {
-  const { manager, taught = false, now = new Date() } = asking;
+  const { manager, taught = false, reader, now = new Date() } = asking;
   const row = await db.user.findFirst({ where: { AND: [holders(manager, taught), { id: userId, status: { not: "CLOSED" } }] }, select: HOLDER });
   if (!row) return null;
   const standings = await loadNow(db, asking, now, asking.filters?.ready || asking.filters?.check);
@@ -198,7 +199,8 @@ export async function loadBadgeHolder(db: Db, userId: string, asking: Asking): P
   const standing = standings.of.get(userId);
   const place = standing?.place;
   const over = standing?.over ?? [];
-  const [semesters, homework, list, classes, notes, roleResults] = await Promise.all([
+  const levelAt = row.badges.find(({ kind }) => kind === "LEVEL")?.levelAt ?? null;
+  const [semesters, homework, list, classes, notes, roleResults, teamNotes] = await Promise.all([
     loadEntrySemesters(db, manager, person, now),
     place ? loadWeeks(db, place, userId, now) : [],
     db.user.findMany({ where: { AND: [{ OR: [filtered(asking, standings, now), { id: userId }] }, { status: { not: "CLOSED" } }] }, orderBy: BY_NAME, select: HOLDER }),
@@ -206,6 +208,7 @@ export async function loadBadgeHolder(db: Db, userId: string, asking: Asking): P
     place ? loadNotes(db, userId, [place.semesterId], (note) => managesTeams(manager, note)) : [],
     // Also for someone on a team without a section, as in the list.
     loadRoleResults(db, { userId, team: place ? { semesterId: place.semesterId } : { semester: semesterNow(now) } }, now),
+    place && reader ? loadNotesSince(db, reader, { userId, semesterId: place.semesterId, since: levelAt }, now) : [],
   ]);
   // Also last semester's, like the entries above.
   const standups = await loadStandups(db, userId, [...new Set([...(place ? [place.semesterId] : []), ...semesters.map(({ semesterId }) => semesterId)])], (team) => managesTeams(manager, team), now);
@@ -220,7 +223,6 @@ export async function loadBadgeHolder(db: Db, userId: string, asking: Asking): P
   const weeks = toWeekCounts(homework, here.flatMap(({ thanks }) => thanks), now);
   // What counts for a level is from the track they're on now, as in the list.
   const entries = here.filter(({ track }) => place && track === TRACK_LABELS[place.track]).flatMap((semester) => semester.entries);
-  const levelAt = row.badges.find(({ kind }) => kind === "LEVEL")?.levelAt ?? null;
   const toward = place && TEAM_BADGES[place.track] ? towardNext({ level: person.badges.level, levelAt, entries, weeks, over }) : null;
   // The note goes with the demo, a week before the sprint is over for a level.
   const last = place ? demosDone(place.track, classes, now).at(-1) : undefined;
@@ -228,5 +230,5 @@ export async function loadBadgeHolder(db: Db, userId: string, asking: Asking): P
   const write = place && sprints && toward && last ? { semesterId: place.semesterId, sprint: sprintOf(sprints, last.weeks[0]!), weeks: last.weeks, draft: draftNote({ toward, levelAt, last, entries }), level: levelLabel(toward.level), levelAt: levelAt?.toISOString() ?? null } : null;
   const teaches = manager.teaches.some((taught) => taught.semesterId === place?.semesterId && taught.track === place?.track);
   const checks = teaches ? checkIns({ toward, over, entries: entries.map(({ week, claims }) => ({ week, noOne: claims.kudos.noOne })) }) : [];
-  return { ...person, toward, checkIns: checks, roleResults: roleResults.filter((one) => managesTeams(manager, one)), notes, write, unread: unreadParts(entries), standups, weeks, classes: toWeekClasses(classes, now), gave: place ? kudosBySprint(place.track, weeks, here.flatMap((semester) => semester.entries), now) : [], semesters, previous: neighbour(at - 1), next: neighbour(at + 1) };
+  return { ...person, toward, teamNotes, checkIns: checks, roleResults: roleResults.filter((one) => managesTeams(manager, one)), notes, write, unread: unreadParts(entries), standups, weeks, classes: toWeekClasses(classes, now), gave: place ? kudosBySprint(place.track, weeks, here.flatMap((semester) => semester.entries), now) : [], semesters, previous: neighbour(at - 1), next: neighbour(at + 1) };
 }
