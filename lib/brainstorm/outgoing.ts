@@ -25,7 +25,7 @@ export function newLabel(name: string): { name: string; color: string; descripti
 }
 
 const EMOJI = /\p{Extended_Pictographic}[\ufe0f\p{Emoji_Modifier}]*(?:\u200d\p{Extended_Pictographic}[\ufe0f\p{Emoji_Modifier}]*)*/gu;
-const UNSEEN = /[\p{Cc}\p{Cf}\u034f\u115f\u1160\u17b4\u17b5\u180b-\u180f\u3164\ufe00-\ufe0f\uffa0\u2028\u2029\u{e0100}-\u{e01ef}]/u;
+const UNSEEN = /[\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}\u2028\u2029]/u;
 /** Why some words can't go out, or null. They're plain text: whoever reads the preview has seen everything that's in the issue. */
 export function problemIn(words: string, isTitle = false): string | null {
   const text = words.replace(EMOJI, "").replaceAll("\r\n", "\n");
