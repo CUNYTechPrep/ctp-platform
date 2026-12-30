@@ -233,14 +233,16 @@ export function Answer({ title, itemId, versionId, userId, updatedAt, mode, code
     const submit = (row: Partial<Row>) => post(`${api}/submit`, { ...row, versionId, openedBy: userId, lateIsFine: turnIn.pastDue });
     const answer = draft.saver ? await draft.saver.inTurn(submit, (sent) => (sent?.status === 200 ? (sent.data as { updatedAt: string }).updatedAt : undefined)) : await submit({ expectedUpdatedAt: updatedAt });
     // It may be in now even without an answer, or have just gone past due.
-    router.refresh();
+    // Offline, signed out or after an error of ours, a new page would take away what they typed.
+    if (answer && answer.status !== 401 && answer.status < 500) router.refresh();
     if (!answer) return "The platform can't be reached right now. Your work is saved, so try again in a moment.";
     return answer.status === 200 ? null : ((answer.data as { message?: string }).message ?? "That didn't work. Try again in a moment.");
   }
 
   async function askExcuse(reason: string | null): Promise<string | null> {
     const answer = await post(`${api}/excuse`, { openedBy: userId, reason });
-    router.refresh();
+    // Offline, signed out or after an error of ours, a new page would take away what they typed.
+    if (answer && answer.status !== 401 && answer.status < 500) router.refresh();
     if (!answer) return "The platform can't be reached right now. Try again in a moment.";
     return answer.status === 200 ? null : ((answer.data as { message?: string }).message ?? "That didn't work. Try again in a moment.");
   }

@@ -17,14 +17,18 @@ export const sharedProjectSchema = z
     about: z.string().trim().min(1, "Say in one line what connects them.").max(200, "Keep it under 200 characters.").regex(/^[^\r\n]*$/, "Keep it to one line."),
     /** All of them. None ends the sharing. */
     teams: z.array(id).max(20, "Pick up to 20 teams.").transform((teams) => [...new Set(teams)]),
+    /** Only ends the sharing. The name and the line stay as they are by then, also when someone changed them since this page was opened. */
+    stop: z.literal(true).optional(),
+    /** Its teams when the window was opened, so an old window doesn't undo what someone else did. */
+    was: z.array(id).max(20).optional(),
   })
-  .refine(({ id, teams }) => teams.length >= 2 || (id !== null && teams.length === 0), { path: ["teams"], message: "Pick at least two teams." });
+  .refine(({ id, teams, stop }) => (stop && id !== null && teams.length === 0) || (!stop && (teams.length >= 2 || (id !== null && teams.length === 0))), { path: ["teams"], message: "Pick at least two teams." });
 export type SharedProjectInput = z.infer<typeof sharedProjectSchema>;
 
 /** What a team sees of the others. The staff's page, the form and the help say the same, and docs/privacy.md is where it's promised. */
-export const SHARED_SEES = "each other's names and projects, a link to each repo, its open pull requests with whether they're drafts or have a review, and a timeline of each team's features: what they're called, when they're due and whether they're done. Where a team has Brainstorm, the AI there also gets the titles of these teams' issues";
+export const SHARED_SEES = "each other's names and projects, a link to each repo, its open pull requests with whether they're drafts or have a review, and a timeline of each team's features: what they're called, when they're due and whether they're done. Where a team has Brainstorm, that team and the AI there also get the titles of these teams' issues";
 /** What stays with each team. */
-export const SHARED_KEEPS = "Of a private repo they see neither the link nor what's in it, unless the teams share that repo. Nobody's name is with a pull request or a feature. Each team keeps its people, homework, sprint goals, standup notes, badges and keys to itself.";
+export const SHARED_KEEPS = "What's in a private repo stays with its team, unless the teams share that repo. The link to it doesn't show either when the repo has CTP's GitHub app. Without the app we can't tell that it's private, so the link shows, and GitHub opens it only for people who may see it. Nobody's name is with a pull request or a feature. The other teams don't get a team's people, homework, plan, standup notes or keys. Web dev teams' badges are on All teams, connected or not.";
 
 export type TeamToShare = { name: string; /** The ids of the EPL partners who see it. */ partners: readonly string[] };
 
