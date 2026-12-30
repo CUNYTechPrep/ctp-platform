@@ -83,7 +83,7 @@ it("shows whoever looks after the track all of its teams, and leaves out a link 
   const place = { id: "x", name: "Spring", cohortId, semesterId: SPRING, track: "WEB_DEV" } as unknown as Parameters<typeof loadPlaceTimeline>[1];
   const load = async () => (await loadPlaceTimeline(db, place, null, now)).timeline;
   // One without a project has nothing to show here.
-  await db.team.create({ data: { cohortId, semesterId: SPRING, name: "resting", noProject: true } });
+  await db.team.create({ data: { cohortId, semesterId: SPRING, track: "WEB_DEV", name: "resting", noProject: true } });
   expect(Object.keys(names(await load()))).toEqual(["boats", "cats", "larks", "owls"]);
   expect(lines(await load())).toEqual(["cats 2 (cats) waits for boats 1 (boats). That's late: it was due Mar 6."]);
   await db.gitHubIssue.updateMany({ where: { repoId: repo("boats"), number: 1 }, data: { closedAt: now } });
