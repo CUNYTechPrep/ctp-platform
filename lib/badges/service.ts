@@ -5,6 +5,7 @@ import type { Db } from "../auth/store";
 import { isGoingOn } from "../going-on";
 import { PLACE_TRACKS, semesterNow, trackGroups, tracksOf } from "../semesters";
 import { managesFellow, managesTeams, type Manager } from "../admin/managers";
+import { fellowPlaces } from "../admin/scope";
 import { TRACK_LABELS } from "../permissions";
 import { hasRole, rolesOf } from "../roles";
 import { badgesFrom, isOnLadder, levelLabel, LEVELS, ROLE_BADGES, type BadgeChange } from "./badges";
@@ -60,9 +61,12 @@ export async function changeBadge(db: Db, { actorId, userId, change, note, forRo
     }
     const level = change.kind === "LEVEL" ? change.to : null;
     const levelAt = level !== null && gives ? new Date() : null;
-    if (level === null && !gives) await tx.badge.deleteMany({ where: { userId, kind } });
-    // Going up or down a level leaves their switch as it is. FE1 has a row only while it's shown.
-    else if (level === 1) {
+    if (level === null && !gives) {
+      await tx.badge.deleteMany({ where: { userId, kind } });
+      // The sprint it was for doesn't say that it's given anymore, and it isn't on the list to give again.
+      await tx.teamRole.updateMany({ where: { userId, role: kind, earnedAt: { not: null } }, data: { earnedAt: null, declinedAt: new Date() } });
+    } else if (level === 1) {
+      // Going up or down a level leaves their switch as it is. FE1 has a row only while it's shown.
       await tx.badge.deleteMany({ where: { userId, kind, shown: false } });
       await tx.badge.updateMany({ where: { userId, kind }, data: { level, levelAt } });
     } else await tx.badge.upsert({ where: { userId_kind: { userId, kind } }, update: { level, levelAt }, create: { userId, kind, level, levelAt } });
@@ -119,7 +123,11 @@ const holders = (manager: Manager, taught: boolean) =>
 type Now = Standings & { roles: Map<string, RoleResult[]>; /** Who has a North Star in their newest note, when the list was asked for the ones without. */ stars: Set<string> };
 async function loadNow(db: Db, { manager, filters }: Asking, now: Date, review: boolean | undefined): Promise<Now> {
   const [standings, results, noted] = await Promise.all([loadStandings(db, manager, now, review), filters?.role ? loadRoleResults(db, { team: { semester: semesterNow(now) } }, now) : [], filters?.noStar ? db.promotionNote.findMany({ where: { semester: semesterNow(now) }, orderBy: { sentAt: "desc" }, distinct: ["userId"], select: { userId: true, northStar: true } }) : []]);
-  const wanted = results.filter((one) => toDecide(one) && managesTeams(manager, one) && (filters?.role === "ANY" || filters?.role === one.role));
+  const waiting = results.filter((one) => toDecide(one) && managesTeams(manager, one) && (filters?.role === "ANY" || filters?.role === one.role));
+  // Someone who moved to another track is for the staff of that one, as when the badge is given.
+  const people = waiting.length === 0 ? [] : await db.user.findMany({ where: { id: { in: waiting.map(({ userId }) => userId) } }, select: { id: true, cohortMemberships: { ...fellowPlaces(now), select: { ...fellowPlaces(now).select, cohortId: true } } } });
+  const mine = new Set(people.filter(({ cohortMemberships }) => managesFellow(manager, cohortMemberships, now)).map(({ id }) => id));
+  const wanted = waiting.filter(({ userId }) => mine.has(userId));
   const roles = new Map<string, RoleResult[]>();
   for (const one of wanted) roles.set(one.userId, [...(roles.get(one.userId) ?? []), one]);
   return { ...standings, roles, stars: new Set(noted.filter(({ northStar }) => northStar !== null).map(({ userId }) => userId)) };
@@ -199,7 +207,8 @@ export async function loadBadgeHolder(db: Db, userId: string, asking: Asking): P
     db.user.findMany({ where: { AND: [{ OR: [filtered(asking, standings, now), { id: userId }] }, { status: { not: "CLOSED" } }] }, orderBy: BY_NAME, select: HOLDER }),
     place && TEAM_BADGES[place.track] ? loadOwnClasses(db, userId, place) : [],
     place ? loadNotes(db, userId, [place.semesterId], (note) => managesTeams(manager, note)) : [],
-    place ? loadRoleResults(db, { userId, team: { semesterId: place.semesterId } }, now) : [],
+    // Also for someone on a team without a section, as in the list.
+    loadRoleResults(db, { userId, team: place ? { semesterId: place.semesterId } : { semester: semesterNow(now) } }, now),
     place && reader ? loadNotesSince(db, reader, { userId, semesterId: place.semesterId, since: levelAt }, now) : [],
   ]);
   // Also last semester's, like the entries above.

@@ -489,6 +489,26 @@ export const GivesOneThatWasntMet: Story = {
   },
 };
 
+/** A click outside the window doesn't take the reason along, and Go back does. */
+export const KeepsTheReason: Story = {
+  beforeEach: roles.install,
+  play: async ({ canvasElement }) => {
+    const open = async () => {
+      await userEvent.click(within(canvasElement).getByRole("button", { name: "Not this time for Sprint 2" }));
+      return within(await within(document.body).findByRole("dialog"));
+    };
+    const gone = () => waitFor(() => expect(within(document.body).queryByRole("dialog")).toBeNull());
+    await userEvent.type((await open()).getByRole("textbox"), "Two reviews were late");
+    await userEvent.keyboard("{Escape}");
+    await gone();
+    const again = await open();
+    await expect(again.getByRole("textbox")).toHaveValue("Two reviews were late");
+    await userEvent.click(again.getByRole("button", { name: "Go back" }));
+    await gone();
+    await expect((await open()).getByRole("textbox")).toHaveValue("");
+  },
+};
+
 export const SaysNotThisTime: Story = {
   beforeEach: roles.install,
   play: async ({ canvasElement }) => {

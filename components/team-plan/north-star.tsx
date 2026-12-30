@@ -35,7 +35,8 @@ function StarForm({ teamId, star, done }: { teamId: string; star: Star; done: ()
       toast.success(typed ? "Your North Star is saved" : "Your North Star is gone");
       done();
     }
-    router.refresh();
+    // Without an answer or signed out, a new page would take what's typed along.
+    if (!problem || problem.stale) router.refresh();
   }
 
   return (
