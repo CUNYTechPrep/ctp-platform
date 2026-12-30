@@ -911,9 +911,9 @@ async function seedProjects(maya: string, madeUp: string[]): Promise<void> {
     const pitches: { id: string }[] = [];
     for (const [index, userId] of writers.entries()) pitches.push(await tx.projectPitch.create({ data: { itemId, userId, ...SEED_PITCHES[index]! }, select: { id: true } }));
     const choices = await tx.projectChoice.findMany({ where: { sectionId: friday.id }, orderBy: { position: "asc" }, select: { id: true } });
+    // Nobody does both, so whoever pitched has no vote.
     const vote = { teammates: "", second: {} };
     const votes = [
-      { ...vote, userId: others[0], firstChoiceId: choices[0]?.id, reason: "", work: ["FRONT_END" as const], credit: "NO" as const },
       { ...vote, userId: others[2], firstPitchId: pitches[0]?.id, second: { secondChoiceId: choices[1]?.id }, reason: "I see the same thing at my job every week.", work: ["BACK_END" as const], credit: "YES" as const },
       { ...vote, userId: others[3], firstChoiceId: choices[0]?.id, second: { secondPitchId: pitches[0]?.id }, reason: "I want to work on something people use already.", teammates: "Someone who has done a database before", work: ["FRONT_END" as const, "AI" as const], credit: "NOT_SURE" as const },
       // Class credit needs a project, so the page with everyone's picks points this one out.

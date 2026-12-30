@@ -35,11 +35,8 @@ export const picksOf = ({ pitches, lines }: { pitches: { id: string }[]; lines: 
 /** Whether this fellow has to pick again, because something they voted for isn't on their list anymore. */
 export async function hasToPickAgain(db: Db, place: SectionPlace, userId: string, itemId: string): Promise<boolean> {
   const vote = await db.projectVote.findUnique({ where: { itemId_userId: { itemId, userId } }, select: { firstPitchId: true, firstChoiceId: true, firstPrep: true, secondPitchId: true, secondChoiceId: true, secondPrep: true } });
-  if (!vote) return false;
-  const { pitches, lines } = await onTheList(db, place, itemId);
-  const others = pitches.filter((pitch) => pitch.userId !== userId);
-  const hasPitch = (await db.projectPitch.count({ where: { itemId, userId, live: true } })) > 0;
-  return pickIsGone({ first: fromColumns(vote.firstPitchId, vote.firstChoiceId, vote.firstPrep), second: fromColumns(vote.secondPitchId, vote.secondChoiceId, vote.secondPrep) }, picksOf({ pitches: others, lines }), hasPitch);
+  if (!vote || (await db.projectPitch.count({ where: { itemId, userId, live: true } })) > 0) return false;
+  return pickIsGone({ first: fromColumns(vote.firstPitchId, vote.firstChoiceId, vote.firstPrep), second: fromColumns(vote.secondPitchId, vote.secondChoiceId, vote.secondPrep) }, picksOf(await onTheList(db, place, itemId)));
 }
 
 /** The project homework of a section, also before it's out. A track has one in a semester. */

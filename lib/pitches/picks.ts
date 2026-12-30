@@ -52,8 +52,9 @@ export async function loadPicks(db: Db, userId: string, sectionId: string, now: 
   ]);
 
   const people = here.map(({ userId, name }): PersonsPicks => {
-    const vote = votes.find((one) => one.userId === userId);
     const own = pitches.find((pitch) => pitch.live && pitch.userId === userId);
+    // Each person does one of the two. Someone who did both before that was the rule has their pitch.
+    const vote = own ? undefined : votes.find((one) => one.userId === userId);
     const picks = ranked(own ? `pitch:${own.id}` : null, vote ? { first: fromColumns(vote.firstPitchId, vote.firstChoiceId, vote.firstPrep), second: fromColumns(vote.secondPitchId, vote.secondChoiceId, vote.secondPrep) } : null);
     return {
       userId,

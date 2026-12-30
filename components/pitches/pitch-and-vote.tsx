@@ -10,10 +10,10 @@ import { ExcuseBox } from "@/components/homework/excuse-box";
 import { Button } from "@/components/ui/button";
 import type { Excuse } from "@/lib/homework/excuse-state";
 import { dropOldWork } from "@/lib/homework/kept-work";
-import { dropOldForms, formKeeper, formKey, pitchBoxes, readForm } from "@/lib/pitches/kept-form";
+import { dropOldForms, formKeeper, formKey, pitchBoxes, readForm, voteBoxes } from "@/lib/pitches/kept-form";
 import { CREDIT, pickIsGone, PREP, WORK, type Picked, type PitchInput, type PitchPage, type VoteInput } from "@/lib/pitches/rules";
 
-import { standing, withdrawn } from "@/lib/pitches/standing";
+import { standing } from "@/lib/pitches/standing";
 
 import { PitchForm } from "./pitch-form";
 import { PitchList, PitchText } from "./pitch-text";
@@ -52,42 +52,75 @@ const OwnPitch = ({ own }: { own: NonNullable<PitchPage["own"]> }) => (
   </div>
 );
 
-const Elsewhere = ({ what }: { what: "pitch" | "vote" }) => <p role="status" className="text-sm">You changed your {what} in another tab or on another device. Reload the page to see the newest.</p>;
+type Way = "pitch" | "vote";
+/** What the page shows, and what the server had last. The forms keep to what they started from, so a save can't go over another tab's. */
+type Shown = PitchPage & { has: Way | null };
+const hasOf = ({ own, vote }: PitchPage): Way | null => (own ? "pitch" : vote ? "vote" : null);
 
-/**
- * What this page knows of the part that a save wasn't about. A newer one from another tab isn't in its form, so it stays out of the
- * page: the next save would go over it otherwise. With the same date the server's is right, because a withdrawal can empty parts of a vote.
- */
-const keep = <Part extends { updatedAt: string } | null>(mine: Part, server: Part): Part => (mine?.updatedAt === server?.updatedAt ? server : mine);
-const isNewer = (server: { updatedAt: string } | null, mine: { updatedAt: string } | null) => (server?.updatedAt ?? "") > (mine?.updatedAt ?? "");
+/** Nobody does both, so this comes before either form. Changing it takes nothing away: what they typed stays in the other form. */
+function PickAWay({ way, busy, onPick }: { way: Way | null; busy: boolean; onPick: (way: Way) => void }) {
+  const ways = [
+    { key: "pitch", name: "Pitch my own idea", about: "You write what you want to build, and your section reads it." },
+    { key: "vote", name: "Vote for two choices", about: "You pick from the pitches and your instructor's list." },
+  ] as const;
+  return (
+    <fieldset className="grid gap-3">
+      <legend className="mb-3">Pick one. You can&apos;t do both, and you can change your mind until pitches close.</legend>
+      <div className="grid gap-3 sm:grid-cols-2">
+        {ways.map(({ key, name, about }) => (
+          <label key={key} className="flex min-w-0 cursor-pointer items-start gap-3 rounded-lg border border-border bg-card p-4 has-checked:border-primary has-checked:ring-1 has-checked:ring-primary has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ring">
+            <input type="radio" name="pitch-or-vote" className="mt-1 size-4 shrink-0 accent-primary outline-none" checked={way === key} disabled={busy} onChange={() => onPick(key)} aria-describedby={`way-${key}`} />
+            <span className="grid gap-1">
+              <span className="font-medium">{name}</span>
+              <span id={`way-${key}`} className="text-sm text-muted-foreground">
+                {about}
+              </span>
+            </span>
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
 
-/** What the page shows, what the server had last, and which part another tab saved since. The forms keep to what they started from. */
-type Shown = PitchPage & { has: { pitch: boolean; vote: boolean }; elsewhere: "pitch" | "vote" | null };
-const hasOf = ({ own, vote }: PitchPage) => ({ pitch: own !== null, vote: vote !== null });
-
-/** The whole of a PITCH item: pitch, read what others pitched, and vote. */
+/** The whole of a PITCH item: pitch or vote, and read what others pitched. */
 export function PitchAndVote({ itemId, userId, first, excuse, looking = false }: { itemId: string; userId: string; first: PitchPage; excuse: Excuse | null; /** A TA or an instructor, who has nothing of their own here. */ looking?: boolean }) {
   const router = useRouter();
-  const [page, setPage] = useState<Shown>(() => ({ ...first, has: hasOf(first), elsewhere: null }));
+  const [page, setPage] = useState<Shown>(() => ({ ...first, has: hasOf(first) }));
   /** Whether they could still write when they opened it. A newer `first` doesn't take the form away, with what they typed. */
   const [opened] = useState({ pitches: first.pitches.open, votes: first.votes.open });
-  const [said, setSaid] = useState<{ about: "pitch" | "vote"; text: string } | null>(null);
+  const [said, setSaid] = useState<{ about: Way | "withdrawn"; text: string } | null>(null);
   const [notWithdrawn, setNotWithdrawn] = useState<string | null>(null);
-  /** The form of the pitch is long, so it opens when they press for it. */
+  /** A save is on its way, so they can't go to the other form until it's answered. */
+  const [sending, setSending] = useState(false);
+  /** Which of the two they're doing. Null until they pick. */
+  const [way, setWay] = useState<Way | null>(() => hasOf(first) ?? (first.pitches.open ? null : "vote"));
+  /** The form of the pitch is long, so with a pitch it opens when they press for it. */
   const [writing, setWriting] = useState(false);
   const pitchPart = useRef<HTMLDivElement>(null);
-  const pitchKey = formKey(userId, itemId, "pitch");
+  const top = useRef<HTMLHeadingElement>(null);
+  const [pitchKey, voteKey] = [formKey(userId, itemId, "pitch"), formKey(userId, itemId, "vote")];
+  const [atFirst] = useState(first);
   useEffect(() => {
     // They typed something before that isn't saved, so it's not something to go looking for.
-    if (first.pitches.open && !looking && readForm(formKeeper(pitchKey).read(), pitchBoxes, new Date())) setWriting(true);
-  }, [first, looking, pitchKey]);
+    if (looking) return;
+    const typed = (key: string, boxes: typeof pitchBoxes | typeof voteBoxes) => readForm<unknown>(formKeeper(key).read(), boxes, new Date()) !== null;
+    if (atFirst.pitches.open && !atFirst.vote && typed(pitchKey, pitchBoxes)) {
+      setWay("pitch");
+      setWriting(true);
+    } else if (!hasOf(atFirst) && atFirst.votes.open && typed(voteKey, voteBoxes)) setWay("vote");
+  }, [atFirst, looking, pitchKey, voteKey]);
   function write() {
+    setWay("pitch");
     setWriting(true);
     window.setTimeout(() => pitchPart.current?.querySelector("input")?.focus());
   }
-  /** How often each part was answered. The two forms can save at the same time, and then the last answer can know less than the page. */
-  const answered = useRef({ pitch: 0, vote: 0 });
-  const { pitches, votes, own, vote, others, lines, prepAbout, start, has, elsewhere } = page;
+  // The button they pressed is gone with the pitch, so they go on from the top, where they pick again.
+  const [withdrew, setWithdrew] = useState(0);
+  useEffect(() => {
+    if (withdrew > 0) window.setTimeout(() => top.current?.focus());
+  }, [withdrew]);
+  const { pitches, votes, own, vote, others, lines, prepAbout, start, has } = page;
   useEffect(() => {
     try {
       dropOldWork(localStorage, new Date());
@@ -101,41 +134,44 @@ export function PitchAndVote({ itemId, userId, first, excuse, looking = false }:
   const keys = options.map(({ key }) => key);
   const nameOf = (key: Picked | null) => options.find((option) => option.key === key)?.name ?? "Something that isn't on the list anymore";
 
+  /** What was kept of a form that's gone with its save. */
+  function forget(key: string) {
+    const keeper = formKeeper(key);
+    keeper.read();
+    keeper.drop();
+  }
   /** Null when it's saved. */
-  async function send(what: "pitch" | "vote", body: object, done: string): Promise<VoteRefused | null> {
+  async function send(what: Way, body: object, done: { about: Way | "withdrawn"; text: string }): Promise<VoteRefused | null> {
     setSaid(null);
-    const other = what === "pitch" ? "vote" : "pitch";
-    const before = answered.current[other];
+    setSending(true);
     const answer = await post(`${api}/${what}`, { ...body, openedBy: userId });
+    setSending(false);
     if (!answer) return { message: NO_ANSWER };
     const { page: next } = answer;
-    answered.current[what]++;
-    const otherIsNewer = answered.current[other] !== before;
-    // An answer that knows less than the page doesn't open a date again either.
-    const datesNow = (now: Shown, server: PitchPage) => (otherIsNewer ? { pitches: now.pitches, votes: now.votes } : { pitches: server.pitches, votes: server.votes });
-    const hasNow = (now: Shown, server: PitchPage) => (otherIsNewer ? { ...hasOf(server), [other]: now.has[other] } : hasOf(server));
     if (answer.ok && next) {
-      // By what the page knows when the answer comes, because the other form can be saved meanwhile.
-      if (what === "pitch") setPage((now) => ({ ...next, ...datesNow(now, next), vote: keep(now.vote, next.vote), has: hasNow(now, next), elsewhere: otherIsNewer ? now.elsewhere : isNewer(next.vote, now.vote) ? "vote" : null }));
-      else setPage((now) => ({ ...next, ...datesNow(now, next), own: keep(now.own, next.own), start: now.start, has: hasNow(now, next), elsewhere: otherIsNewer ? now.elsewhere : isNewer(next.own, now.own) ? "pitch" : null }));
-      setSaid({ about: what, text: done });
+      setPage({ ...next, has: hasOf(next) });
+      setSaid(done);
       router.refresh();
       return null;
     }
     // Their own pitch and vote stay as this page knows them. Otherwise the next save would go over what another tab saved.
-    if (next) setPage((now) => ({ ...next, ...datesNow(now, next), own: now.own, vote: now.vote, start: now.start, has: hasNow(now, next), elsewhere: now.elsewhere }));
+    if (next) setPage((now) => ({ ...next, own: now.own, vote: now.vote, start: now.start, has: hasOf(next) }));
     return { message: answer.message ?? TRY_AGAIN, field: answer.field };
   }
-  const savePitch = async (pitch: PitchInput) => (await send("pitch", { expected: own?.updatedAt ?? null, pitch }, "Your pitch is saved."))?.message ?? null;
-  const saveVote = (input: VoteInput) => send("vote", { expected: vote?.updatedAt ?? null, vote: input }, "Your vote is saved.");
+  async function savePitch(pitch: PitchInput) {
+    const wrong = await send("pitch", { expected: own?.updatedAt ?? null, replaces: vote?.updatedAt ?? null, pitch }, { about: "pitch", text: vote ? "Your pitch is saved, and your vote is deleted." : "Your pitch is saved." });
+    if (!wrong && vote) forget(voteKey);
+    return wrong?.message ?? null;
+  }
+  const saveVote = (input: VoteInput) => send("vote", { expected: vote?.updatedAt ?? null, vote: input }, { about: "vote", text: "Your vote is saved." });
   async function withdraw(): Promise<boolean> {
-    const wrong = await send("pitch", { expected: own?.updatedAt, pitch: null }, withdrawn(vote, keys));
+    const wrong = await send("pitch", { expected: own?.updatedAt, pitch: null }, { about: "withdrawn", text: "Your pitch is withdrawn, so nothing is turned in now. Vote, or write another pitch." });
     setNotWithdrawn(wrong?.message ?? null);
     if (!wrong) {
-      const keeper = formKeeper(pitchKey);
-      keeper.read();
-      keeper.drop();
+      forget(pitchKey);
       setWriting(false);
+      setWay(null);
+      setWithdrew((times) => times + 1);
     }
     return true;
   }
@@ -145,21 +181,34 @@ export function PitchAndVote({ itemId, userId, first, excuse, looking = false }:
     return !answer ? "The platform can't be reached right now. Try again in a moment." : answer.ok ? null : (answer.message ?? TRY_AGAIN);
   }
 
-  const turnedIn = has.pitch || has.vote;
+  const canPitch = pitches.open || opened.pitches;
+  const canVote = votes.open || opened.votes;
+  const doing = own ? "pitch" : way;
   return (
     <div className="grid gap-10">
       <section aria-labelledby="dates" className="grid gap-3">
-        <h2 id="dates" className="font-heading text-xl font-semibold">
-          Pitch, vote, or both
+        <h2 id="dates" ref={top} tabIndex={-1} className="scroll-mt-20 font-heading text-xl font-semibold">
+          Pitch or vote
         </h2>
         {!looking && (
           <p className="flex items-start gap-2 font-medium">
-            {turnedIn && <CircleCheck className="mt-0.5 size-5 shrink-0 text-success" aria-hidden="true" />}
-            <span>{standing({ pitches, votes }, has, { gone: vote !== null && pickIsGone(vote, keys, own !== null), excused: excuse !== null })}</span>
+            {has && <CircleCheck className="mt-0.5 size-5 shrink-0 text-success" aria-hidden="true" />}
+            <span>{standing({ pitches, votes }, has, { gone: vote !== null && pickIsGone(vote, keys), excused: excuse !== null })}</span>
           </p>
         )}
-        <p>A first choice isn&apos;t promised. Your instructor puts the teams together.</p>
-        {!looking && votes.open && (
+        {!looking && <Said>{said?.about === "withdrawn" ? said.text : null}</Said>}
+        <p>Nobody is promised what they pitch or pick. Your instructor puts the teams together.</p>
+        {!looking && !own && !vote && canPitch && canVote && (
+          <PickAWay
+            way={way}
+            busy={sending}
+            onPick={(next) => {
+              setWay(next);
+              setWriting(next === "pitch" || writing);
+            }}
+          />
+        )}
+        {!looking && doing === "vote" && votes.open && (
           <p>
             <a href="#vote" className="font-medium text-link underline underline-offset-4">
               Go to your vote
@@ -168,41 +217,49 @@ export function PitchAndVote({ itemId, userId, first, excuse, looking = false }:
         )}
       </section>
 
-      {!looking && (own || pitches.open || opened.pitches) && (
-        <section aria-labelledby="pitch" className="grid gap-4">
+      {/* A form they started stays on the page while they look at the other one, with what they typed. */}
+      {!looking && (own || (canPitch && writing)) && (
+        <section aria-labelledby="pitch" hidden={doing !== "pitch"} className="grid gap-4">
           <h2 id="pitch" className="font-heading text-xl font-semibold">
             Your pitch
           </h2>
-          {pitches.open || opened.pitches ? (
+          {canPitch ? (
             <>
-              <p>Have an idea you want to build? Pitch it, and it&apos;s your first choice.</p>
               <WhoSeesIt open>The fellows in your section read your pitch with your name, and so do your TA, your instructors and your track&apos;s staff.</WhoSeesIt>
+              {vote && (
+                <div className="grid justify-items-start gap-2 rounded-lg border border-border bg-muted px-4 py-3 text-sm">
+                  <p>Your vote still counts for now. When you turn in your pitch, we delete it.</p>
+                  <Button variant="outline" size="sm" disabled={sending} onClick={() => setWay("vote")}>
+                    Go back to my vote
+                  </Button>
+                </div>
+              )}
               {writing ? (
                 <div ref={pitchPart}>
-                  <PitchForm keptAs={pitchKey} keptUntil={votes.until} own={own} start={start} closed={!pitches.open} onSave={savePitch} />
+                  <PitchForm keptAs={pitchKey} keptUntil={votes.until} own={own} start={start} hasVote={vote !== null} closed={!pitches.open} onSave={savePitch} />
                 </div>
               ) : (
                 <>
                   {own && <OwnPitch own={own} />}
                   {pitches.open && (
                     <Button variant="outline" className="w-fit" onClick={write}>
-                      {own ? "Change my pitch" : "Write a pitch"}
+                      Change my pitch
                     </Button>
                   )}
                 </>
               )}
               <Said>{said?.about === "pitch" ? said.text : null}</Said>
-              {elsewhere === "pitch" && <Elsewhere what="pitch" />}
               {own && pitches.open && (
                 <div className="grid justify-items-start gap-2">
+                  <p className="text-sm">Rather vote? Withdraw your pitch first.</p>
                   <AskFirst
                     name="for this homework"
                     title="Withdraw your pitch?"
-                    body={<p>We delete what you wrote, and it goes off your section&apos;s list. Whoever voted for it can pick something else.{!vote && " You haven't voted, so this homework won't be turned in anymore."}</p>}
+                    body={<p>We delete what you wrote, and it goes off your section&apos;s list. This homework isn&apos;t turned in anymore until you vote or pitch again.</p>}
                     doIt="Withdraw my pitch"
                     doing="Withdrawing…"
                     keep="Keep my pitch"
-                    trigger={<Button variant="outline" size="sm">Withdraw my pitch</Button>}
+                    trigger={<Button variant="outline" size="sm" disabled={sending}>Withdraw my pitch</Button>}
                     onYes={withdraw}
                   />
                   {notWithdrawn && (
@@ -221,45 +278,65 @@ export function PitchAndVote({ itemId, userId, first, excuse, looking = false }:
 
       <section aria-labelledby="list" className="grid gap-5">
         <h2 id="list" className="font-heading text-xl font-semibold">
-          What you can vote for
+          {doing === "pitch" ? "What others pitched" : "What you can vote for"}
         </h2>
         {pitches.open && <p className="text-sm text-muted-foreground">More pitches can come in until pitches close.</p>}
         <div className="grid gap-3">
-          <h3 className="font-medium">{looking ? "Pitches" : "Pitches from your section"}</h3>
-          {others.length === 0 ? <p className="text-sm text-muted-foreground">{own ? "Nobody else pitched yet." : "Nobody pitched yet."}</p> : <PitchList pitches={others} note={(id) => (others.find((pitch) => pitch.id === id)?.changed ? "Changed since you voted for it" : null)} />}
+          {doing !== "pitch" && <h3 className="font-medium">{looking ? "Pitches" : "Pitches from your section"}</h3>}
+          {others.length === 0 ? <p className="text-sm text-muted-foreground">{own ? "Nobody else pitched yet." : "Nobody pitched yet."}</p> : <PitchList pitches={others} level={doing === "pitch" ? "h3" : "h4"} note={(id) => (others.find((pitch) => pitch.id === id)?.changed ? "Changed since you voted for it" : null)} />}
         </div>
-        <div className="grid gap-3">
-          <h3 className="font-medium">Other choices</h3>
-          <ul className="divide-y divide-border rounded-lg border border-border bg-card">
-            {[...lines, { ...PREP, id: PREP.key, about: prepAbout }].map(({ id, title, about }) => (
-              <li key={id} className="min-w-0 p-4">
-                <p className="wrap-anywhere font-medium">{title}</p>
-                {about && <p className="whitespace-pre-line wrap-anywhere text-sm">{about}</p>}
-              </li>
-            ))}
-          </ul>
-        </div>
+        {doing !== "pitch" && (
+          <div className="grid gap-3">
+            <h3 className="font-medium">Other choices</h3>
+            <ul className="divide-y divide-border rounded-lg border border-border bg-card">
+              {[...lines, { ...PREP, id: PREP.key, about: prepAbout }].map(({ id, title, about }) => (
+                <li key={id} className="min-w-0 p-4">
+                  <p className="wrap-anywhere font-medium">{title}</p>
+                  {about && <p className="whitespace-pre-line wrap-anywhere text-sm">{about}</p>}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
       </section>
 
-      {!looking && (vote || votes.open || opened.votes) && (
-        <section aria-labelledby="vote" className="grid gap-4">
+      {!looking && !own && (vote || canVote) && (
+        <section aria-labelledby="vote" hidden={doing !== "vote"} className="grid gap-4">
           <h2 id="vote" tabIndex={-1} className="scroll-mt-20 font-heading text-xl font-semibold">
             Your vote
           </h2>
           <WhoSeesIt>Only you, your instructors and your track&apos;s staff see your vote. Other fellows and your TA don&apos;t.</WhoSeesIt>
-          {votes.open || opened.votes ? (
+          {canVote ? (
             <>
-              <VoteForm keptAs={formKey(userId, itemId, "vote")} keptUntil={votes.until} vote={vote} options={options} hasPitch={own !== null} closed={!votes.open} onSave={saveVote} />
+              <VoteForm keptAs={voteKey} keptUntil={votes.until} vote={vote} options={options} closed={!votes.open} onSave={saveVote} />
               <Said>{said?.about === "vote" ? said.text : null}</Said>
-              {elsewhere === "vote" && <Elsewhere what="vote" />}
+              {vote && pitches.open && (
+                <div className="grid justify-items-start gap-2">
+                  <p className="text-sm">Have an idea of your own now?</p>
+                  <AskFirst
+                    quiet
+                    name="for this homework"
+                    title="Pitch instead of voting?"
+                    body={<p>You can&apos;t do both. Your vote stays while you write, and we delete it when you turn in your pitch.</p>}
+                    doIt="Write a pitch"
+                    doing="Opening…"
+                    keep="Keep my vote"
+                    trigger={<Button variant="outline" size="sm" disabled={sending}>Pitch instead</Button>}
+                    onYes={async () => {
+                      write();
+                      return true;
+                    }}
+                  />
+                </div>
+              )}
             </>
           ) : vote && (
             <dl className="grid gap-3 text-sm [&_dd]:wrap-anywhere [&_dt]:font-medium">
               <div>
-                <dt>{own ? "Your backup" : "Your first choice"}</dt>
+                <dt>Your first choice</dt>
                 <dd>{nameOf(vote.first)}</dd>
               </div>
-              {!own && vote.second && (
+              {vote.second && (
                 <div>
                   <dt>Your second choice</dt>
                   <dd>{nameOf(vote.second)}</dd>
@@ -292,7 +369,7 @@ export function PitchAndVote({ itemId, userId, first, excuse, looking = false }:
         </section>
       )}
 
-      {!looking && !turnedIn && <ExcuseBox excuse={excuse} closed={!votes.open} untilVotesClose onAsk={askExcuse} />}
+      {!looking && !has && <ExcuseBox excuse={excuse} closed={!votes.open} untilVotesClose onAsk={askExcuse} />}
     </div>
   );
 }

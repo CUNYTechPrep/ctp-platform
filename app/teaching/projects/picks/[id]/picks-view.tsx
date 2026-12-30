@@ -103,7 +103,7 @@ export function PicksView({ page }: { page: PicksPage }) {
       <Link href={listHref ?? teamsHref} className="mb-3 flex w-fit items-center gap-1 text-sm font-medium text-link hover:underline hover:underline-offset-4">
         <ArrowLeft className="size-4" aria-hidden="true" /> {listHref ? "Project pitches" : "Teams"}
       </Link>
-      <PageHeader title="What everyone picked" description={`${section.name}. ${!item ? "There's no homework to pitch and vote yet." : votesUntil ? `Votes ${votesOpen ? "close" : "closed"} ${formatClassTime(new Date(votesUntil))}.` : "Votes are open."}`} />
+      <PageHeader title="What everyone picked" description={`${section.name}. ${!item ? "There's no homework to pitch or vote yet." : votesUntil ? `Votes ${votesOpen ? "close" : "closed"} ${formatClassTime(new Date(votesUntil))}.` : "Votes are open."}`} />
       <div className="grid gap-10">
         <WhoSeesIt>Only the instructors and the staff of this track can open this page. Fellows, TAs and EPL partners can&apos;t.</WhoSeesIt>
         <section aria-labelledby="totals" className="grid gap-3">
@@ -225,7 +225,7 @@ function PersonCard({ person: { userId, name, picks, pitched, vote, creditNeedsP
             <div>
               <dt>Needs class credit</dt>
               <dd>
-                {vote ? CREDIT[vote.credit] : "Didn't say"}
+                {vote ? CREDIT[vote.credit] : "Ask them. A pitch doesn't say."}
                 {creditNeedsProject && (
                   <span className="mt-1 flex items-start gap-1.5 font-medium">
                     <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" /> Credit needs a project, and they picked interview prep
@@ -234,13 +234,15 @@ function PersonCard({ person: { userId, name, picks, pitched, vote, creditNeedsP
               </dd>
             </div>
             <div>
-              <dt>First choice{pitched && ", their own pitch"}</dt>
+              <dt>{pitched ? "Their own pitch" : "First choice"}</dt>
               <dd>{first ? <PickName pick={first} /> : "It's gone"}</dd>
             </div>
-            <div>
-              <dt>{pitched ? "Backup" : "Second choice"}</dt>
-              <dd>{second ? <PickName pick={second} /> : "None"}</dd>
-            </div>
+            {!pitched && (
+              <div>
+                <dt>Second choice</dt>
+                <dd>{second ? <PickName pick={second} /> : "None"}</dd>
+              </div>
+            )}
             {vote?.reason && (
               <div>
                 <dt>Why</dt>

@@ -22,7 +22,7 @@ export type VoteRefused = { message: string; field?: string };
 
 const EMPTY: Draft = { first: null, second: null, reason: "", teammates: "", work: [], credit: null };
 
-export function VoteForm({ keptAs, keptUntil, vote, options, hasPitch, closed, onSave }: { /** Where this browser keeps what isn't saved. */ keptAs: string; /** When votes close. */ keptUntil: string | null; vote: PitchPage["vote"]; options: Option[]; hasPitch: boolean; closed: boolean; onSave: (vote: VoteInput) => Promise<VoteRefused | null> }) {
+export function VoteForm({ keptAs, keptUntil, vote, options, closed, onSave }: { /** Where this browser keeps what isn't saved. */ keptAs: string; /** When votes close. */ keptUntil: string | null; vote: PitchPage["vote"]; options: Option[]; closed: boolean; onSave: (vote: VoteInput) => Promise<VoteRefused | null> }) {
   const id = useId();
   const [saved, setSaved] = useState<Draft>(() => (vote ? { first: vote.first, second: vote.second, reason: vote.reason, teammates: vote.teammates, work: vote.work, credit: vote.credit } : EMPTY));
   const [draft, setDraft] = useState(saved);
@@ -43,22 +43,19 @@ export function VoteForm({ keptAs, keptUntil, vote, options, hasPitch, closed, o
   const button = vote ? "Save my changes" : "Turn in my vote";
 
   const onTheList = (key: Picked | null) => (options.some((option) => option.key === key) ? key : null);
-  const [first, second] = [onTheList(draft.first), hasPitch ? null : onTheList(draft.second)];
+  const [first, second] = [onTheList(draft.first), onTheList(draft.second)];
   function choose(name: "first" | "second", next: Picked) {
     const swaps = name === "first" && next === second;
     setMoved(!swaps ? null : first ? "Your two choices switched places." : "That was your second choice, so pick another second one.");
     change(swaps ? { first: next, second: first } : { [name]: next });
   }
   /** Without a first choice they're asked already, so the page doesn't grow under them. */
-  const asks = asksForProject(first, hasPitch);
-  const needsSecond = !hasPitch && options.length > 1;
+  const asks = asksForProject(first);
+  const needsSecond = options.length > 1;
   // From a vote they saved, and not from a pick they just made.
-  const gone = vote !== null && pickIsGone(vote, options.map(({ key }) => key), hasPitch);
-  // They withdrew their pitch and their backup moved up, or there was only one choice when they voted.
-  const movedUp = vote !== null && !gone && needsSecond && vote.second === null;
-
-  // They pitched after they voted for interview prep, so nobody asked them yet.
-  const unasked = vote !== null && asksForProject(vote.first, hasPitch) && vote.work.length === 0;
+  const gone = vote !== null && pickIsGone(vote, options.map(({ key }) => key));
+  // There was only one choice when they voted.
+  const onlyOne = vote !== null && !gone && needsSecond && vote.second === null;
 
   function refuse(found: Record<string, string>) {
     setErrors(found);
@@ -70,7 +67,7 @@ export function VoteForm({ keptAs, keptUntil, vote, options, hasPitch, closed, o
     setProblem(null);
     setMoved(null);
     const { reason, teammates, work, credit } = draft;
-    const picked = first ? voteProblem({ first, second, reason: reason.trim(), work }, options.map(({ key }) => key), hasPitch) : { field: "first", message: "Pick one." };
+    const picked = first ? voteProblem({ first, second, reason: reason.trim(), work }, options.map(({ key }) => key)) : { field: "first", message: "Pick one." };
     const found = { ...(picked && { [picked.field]: picked.message }), ...(asks && work.length === 0 && { work: "Pick at least one." }), ...(credit === null && { credit: "Pick one." }) };
     if (!first || credit === null || Object.keys(found).length > 0) return refuse(found);
     setErrors({});
@@ -108,17 +105,16 @@ export function VoteForm({ keptAs, keptUntil, vote, options, hasPitch, closed, o
   return (
     <form noValidate onSubmit={submit} className="grid gap-5" aria-label="Your vote">
       {!closed && kept}
-      {movedUp && !closed && <p className="rounded-lg border border-border bg-muted px-4 py-3 text-sm">Your vote needs a second choice now. Pick one{vote.reason === "" && ", say why,"} and save.</p>}
+      {onlyOne && !closed && <p className="rounded-lg border border-border bg-muted px-4 py-3 text-sm">Your vote needs a second choice now. Pick one and save.</p>}
       {gone && !closed && <p className="rounded-lg border border-border bg-muted px-4 py-3 text-sm">Something you picked isn&apos;t on the list anymore. Pick another one and save. Your homework still counts as turned in.</p>}
-      {unasked && !closed && <p className="rounded-lg border border-border bg-muted px-4 py-3 text-sm">You have a pitch now, so say what you want to work on too.</p>}
-      {picker("first", hasPitch ? "Your backup, in case your pitch isn't picked" : "Your first choice", first, options)}
+      {picker("first", "Your first choice", first, options)}
       {needsSecond && picker("second", "Your second choice", second, options.filter(({ key }) => key !== first))}
       {needsSecond && (
         <p role="status" className={moved ? "text-sm" : "sr-only"}>
           {moved}
         </p>
       )}
-      <Field id={`${id}-reason`} label={hasPitch ? "Why this one? (optional)" : "Why your first choice?"} hint="One sentence is enough." required={!hasPitch} error={errors.reason}>
+      <Field id={`${id}-reason`} label="Why your first choice?" hint="One sentence is enough." required error={errors.reason}>
         {(wiring) => <Textarea {...wiring} rows={2} readOnly={off} maxLength={MAX.reason} value={draft.reason} onChange={({ target }) => change({ reason: target.value })} />}
       </Field>
       {asks && (
@@ -151,7 +147,7 @@ export function VoteForm({ keptAs, keptUntil, vote, options, hasPitch, closed, o
       </fieldset>
       <div className="grid gap-2">
         {!closed && (
-          <Button type="submit" className="w-fit" disabled={busy || (vote !== null && !dirty && !gone && !unasked && !movedUp)}>
+          <Button type="submit" className="w-fit" disabled={busy || (vote !== null && !dirty && !gone && !onlyOne)}>
             {busy ? "Saving…" : button}
           </Button>
         )}

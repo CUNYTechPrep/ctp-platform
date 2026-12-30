@@ -1,6 +1,6 @@
 # A project vote points at a pitch or at a line of the section's list
 
-- **Status:** Accepted
+- **Status:** Accepted. That a vote can come after a pitch is replaced by [A fellow pitches or votes, never both](2026-12-30-pitch-or-vote.md)
 - **Date:** 2026-12-29
 
 ## Context

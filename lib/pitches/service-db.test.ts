@@ -50,8 +50,8 @@ const who = async (name: string) => ({ place: fellowPlace(await viewer(name))!, 
 const page = async (name: string, when = now) => loadPitchPage(db, await who(name), when);
 const words = (title: string, more: Partial<PitchInput> = {}): PitchInput => ({ title, problem: "A secret problem", audience: "Everyone", canDo: ["One", "Two", "Three"], solo: false, lookingFor: "Anyone", ...more });
 const pitch = async (name: string, title = `${name}'s idea`, when = now) => {
-  const { own } = await page(name);
-  return savePitch(db, await who(name), words(title), own?.updatedAt ?? null, when);
+  const { own, vote: voted } = await page(name);
+  return savePitch(db, await who(name), { pitch: words(title), expected: own?.updatedAt ?? null, replaces: voted?.updatedAt ?? null }, when);
 };
 const withdraw = async (name: string, when = now) => withdrawPitch(db, await who(name), (await page(name)).own!.updatedAt, when);
 const ballot = (first: Picked, second: Picked | null, more: Partial<VoteInput> = {}): VoteInput => ({ first, second, reason: "A secret reason", teammates: "A secret friend", work: ["AI"], credit: "NO", ...more });
@@ -188,15 +188,15 @@ describe("two saves", () => {
     await pitch("Ana", "First");
     const old = (await page("Ana")).own!.updatedAt;
     await pitch("Ana", "Second");
-    expect(await savePitch(db, await who("Ana"), words("From the old tab"), old, now)).toMatchObject({ ok: false, status: 409, page: { own: { title: "Second" } } });
+    expect(await savePitch(db, await who("Ana"), { pitch: words("From the old tab"), expected: old, replaces: null }, now)).toMatchObject({ ok: false, status: 409, page: { own: { title: "Second" } } });
     // Its answer got lost, so it's sent again.
-    expect(await savePitch(db, await who("Ana"), words("Second"), old, now)).toMatchObject({ ok: true });
+    expect(await savePitch(db, await who("Ana"), { pitch: words("Second"), expected: old, replaces: null }, now)).toMatchObject({ ok: true });
     expect(await withdrawPitch(db, await who("Ana"), old, now)).toMatchObject({ ok: false, status: 409 });
 
-    const both = ballot(await line("Alpha"), null);
-    expect(await saveVote(db, await who("Ana"), both, null, now)).toMatchObject({ ok: true });
-    expect(await saveVote(db, await who("Ana"), both, null, now)).toMatchObject({ ok: true });
-    expect(await saveVote(db, await who("Ana"), { ...both, credit: "YES" }, null, now)).toMatchObject({ ok: false, status: 409 });
+    const both = ballot(await line("Alpha"), await line("Beta"));
+    expect(await saveVote(db, await who("Bo"), both, null, now)).toMatchObject({ ok: true });
+    expect(await saveVote(db, await who("Bo"), both, null, now)).toMatchObject({ ok: true });
+    expect(await saveVote(db, await who("Bo"), { ...both, credit: "YES" }, null, now)).toMatchObject({ ok: false, status: 409 });
   });
 
   it("goes by the time when it's their turn", async () => {
@@ -205,7 +205,7 @@ describe("two saves", () => {
     // Someone changes the list, and pitches close while this one waits.
     const { late } = await db.$transaction(async (tx) => {
       await lockSection(tx, sections.friday!);
-      const late = savePitch(db, mine, words("Waited"), null, () => time);
+      const late = savePitch(db, mine, { pitch: words("Waited"), expected: null, replaces: null }, () => time);
       await new Promise((done) => setTimeout(done, 200));
       time = at(4);
       return { late };
@@ -217,7 +217,7 @@ describe("two saves", () => {
   it("saves and shows nothing for someone who left the section, or whose account is gone", async () => {
     await pitch("Bo");
     const mine = await who("Ana");
-    const all = async () => [await savePitch(db, mine, words("Late"), null, now), await saveVote(db, mine, ballot(await line("Alpha"), await line("Beta")), null, now), await withdrawPitch(db, mine, now.toISOString(), now)];
+    const all = async () => [await savePitch(db, mine, { pitch: words("Late"), expected: null, replaces: null }, now), await saveVote(db, mine, ballot(await line("Alpha"), await line("Beta")), null, now), await withdrawPitch(db, mine, now.toISOString(), now)];
     const nothing = { ok: false, status: 404, message: "There's no homework here." };
     await db.sectionMember.updateMany({ where: { userId: ids.Ana! }, data: { sectionId: sections.tuesday! } });
     expect(await all()).toEqual([nothing, nothing, nothing]);
@@ -233,7 +233,7 @@ describe("two saves", () => {
 
   it("keeps one pitch when two are sent at once", async () => {
     const mine = await who("Ana");
-    const results = await Promise.all(["One", "Two"].map((title) => savePitch(db, mine, words(title), null, now)));
+    const results = await Promise.all(["One", "Two"].map((title) => savePitch(db, mine, { pitch: words(title), expected: null, replaces: null }, now)));
     expect(results.map(({ ok }) => ok).sort()).toEqual([false, true]);
     expect(await db.projectPitch.count({ where: { userId: ids.Ana! } })).toBe(1);
   });
@@ -245,6 +245,67 @@ describe("two saves", () => {
   });
 });
 
+describe("a pitch or a vote, never both", () => {
+  const rows = async (name: string) => [await db.projectPitch.count({ where: { userId: ids[name]!, live: true } }), await db.projectVote.count({ where: { userId: ids[name]! } })];
+  /** From before this was the rule. */
+  const both = async (name: string) => {
+    await vote(name, await line("Alpha"), await line("Beta"));
+    await db.projectPitch.create({ data: { itemId: items["project-pitches"]!, userId: ids[name]!, ...words(`${name}'s idea`) }, select: { id: true } });
+  };
+
+  it("refuses a vote from someone who pitched, until they withdraw", async () => {
+    await pitch("Ana");
+    expect(await vote("Ana", await line("Alpha"), await line("Beta"))).toMatchObject({ ok: false, status: 409, message: expect.stringMatching(/^You have a pitch/), page: { own: { title: "Ana's idea" }, vote: null } });
+    // Also once pitches are closed and votes aren't.
+    expect(await vote("Ana", await line("Alpha"), await line("Beta"), {}, at(5))).toMatchObject({ ok: false, status: 409 });
+    expect(await rows("Ana")).toEqual([1, 0]);
+    expect(await withdraw("Ana")).toMatchObject({ ok: true, page: { own: null, vote: null } });
+    expect(await status("Ana")).toBe("DRAFT");
+    expect(await vote("Ana", await line("Alpha"), await line("Beta"))).toMatchObject({ ok: true });
+    expect(await status("Ana")).toBe("SUBMITTED");
+  });
+
+  it("puts a new pitch in the place of the vote they know of, and stays turned in", async () => {
+    await vote("Ana", await line("Alpha"), await line("Beta"));
+    const mine = await who("Ana");
+    // This tab doesn't know that they voted in another one.
+    expect(await savePitch(db, mine, { pitch: words("Mine"), expected: null, replaces: null }, now)).toMatchObject({ ok: false, status: 409, message: expect.stringMatching(/^You voted in another tab/), page: { own: null, vote: { credit: "NO" } } });
+    const old = (await page("Ana")).vote!.updatedAt;
+    await vote("Ana", await line("Beta"), await line("Alpha"), {}, at(2, 21));
+    expect(await savePitch(db, mine, { pitch: words("Mine"), expected: null, replaces: old }, now)).toMatchObject({ ok: false, status: 409 });
+    expect(await rows("Ana")).toEqual([0, 1]);
+    expect(await pitch("Ana", "Mine")).toMatchObject({ ok: true, page: { own: { title: "Mine" }, vote: null } });
+    expect([await rows("Ana"), await status("Ana")]).toEqual([[1, 0], "SUBMITTED"]);
+    expect(await picksOf("Ana")).toEqual([["Mine", null], null]);
+  });
+
+  it("keeps the vote when the pitch comes too late", async () => {
+    await vote("Ana", await line("Alpha"), await line("Beta"));
+    expect(await pitch("Ana", "Too late", at(5))).toMatchObject({ ok: false, status: 409, message: expect.stringMatching(/^Pitches are closed/) });
+    expect(await rows("Ana")).toEqual([0, 1]);
+  });
+
+  it("takes one of the two when both are sent at once", async () => {
+    const [mine, choices] = [await who("Ana"), ballot(await line("Alpha"), await line("Beta"))];
+    const results = await Promise.all([savePitch(db, mine, { pitch: words("Mine"), expected: null, replaces: null }, now), saveVote(db, mine, choices, null, now)]);
+    expect(results.map(({ ok }) => ok).sort()).toEqual([false, true]);
+    expect((await rows("Ana")).sort()).toEqual([0, 1]);
+  });
+
+  it("goes by the pitch of someone who still has both, and drops the vote with their next save", async () => {
+    await both("Ana");
+    expect(await page("Ana")).toMatchObject({ own: { title: "Ana's idea" }, vote: null });
+    expect(await picksOf("Ana")).toEqual([["Ana's idea", null], null]);
+    expect((await picks()).people.find(({ userId }) => userId === ids.Ana)).toMatchObject({ pitched: true, vote: null });
+    expect((await projects("Teacher"))!.lines.map(({ pickedBy }) => pickedBy)).toEqual([[], [], []]);
+    expect(await pitch("Ana", "Changed")).toMatchObject({ ok: true });
+    expect(await rows("Ana")).toEqual([1, 0]);
+    await both("Bo");
+    expect(await withdraw("Bo")).toMatchObject({ ok: true, page: { own: null, vote: null } });
+    expect([await rows("Bo"), await status("Bo")]).toEqual([[0, 0], "DRAFT"]);
+  });
+});
+
 describe("what a vote can be for", () => {
   it("is another fellow's pitch or a line of the list, in their own section", async () => {
     await pitch("Ana");
@@ -253,21 +314,13 @@ describe("what a vote can be for", () => {
     expect(await vote("Bo", ana, null)).toMatchObject({ ok: false, status: 422, field: "second" });
     expect(await vote("Bo", ana, await line("Elsewhere", "tuesday"))).toMatchObject({ ok: false, status: 422, field: "second" });
     expect(await vote("Tim", ana, null)).toMatchObject({ ok: false, status: 422, field: "first" });
-    // Their own is their first choice already, so they vote for one backup.
-    expect(await vote("Ana", ana, null)).toMatchObject({ ok: false, status: 422, field: "first" });
-    expect(await vote("Ana", alpha, null, { reason: "" })).toMatchObject({ ok: true });
     expect(await vote("Bo", ana, alpha)).toMatchObject({ ok: true });
-    expect(await picksOf("Ana")).toEqual([["Ana's idea", null], ["Alpha", null]]);
     expect(await picksOf("Bo")).toEqual([["Ana's idea", null], ["Alpha", null]]);
   });
 
-  it("moves a backup up when they withdraw, and takes back a homework that has nothing else", async () => {
+  it("deletes the words of a pitch that's withdrawn", async () => {
     await pitch("Ana");
-    await vote("Ana", await line("Alpha"), null);
-    await pitch("Bo");
-    for (const name of ["Ana", "Bo"]) expect(await withdraw(name)).toMatchObject({ ok: true, page: { own: null } });
-    expect([await status("Ana"), await status("Bo")]).toEqual(["SUBMITTED", "DRAFT"]);
-    expect(await picksOf("Ana")).toEqual([["Alpha", null], null]);
+    expect(await withdraw("Ana")).toMatchObject({ ok: true, page: { own: null } });
     expect(await db.projectPitch.findMany({ where: { userId: ids.Ana! }, select: { live: true, title: true, problem: true, audience: true, canDo: true, lookingFor: true } })).toEqual([{ live: null, title: "", problem: "", audience: "", canDo: [], lookingFor: "" }]);
   });
 
@@ -302,7 +355,7 @@ describe("what a vote can be for", () => {
     await withdraw("Ana");
     expect(await again("Bo")).toBe(true);
     expect(await again("Bo", at(6))).toBeUndefined();
-    // With a pitch of their own, a second choice doesn't matter.
+    // With a pitch of their own there's nothing to pick.
     await pitch("Bo");
     expect(await again("Bo")).toBeUndefined();
   });
@@ -490,16 +543,6 @@ describe("interview prep, no project", () => {
     expect(await vote("Tim", "prep", null)).toMatchObject({ ok: true });
     expect((await projects("Teacher"))!.prep.pickedBy).toEqual([{ name: `Bo ${RUN}`, rank: 1, away: false }, { name: `Cy ${RUN}`, rank: 2, away: false }]);
     expect((await projects("Ta"))!.prep.pickedBy).toBeNull();
-  });
-
-  it("is a backup for someone who pitched, and their first choice once they withdraw", async () => {
-    await pitch("Ana");
-    expect(await vote("Ana", "prep", null)).toMatchObject({ ok: true, page: { vote: { work: ["AI"] } } });
-    const { updatedAt } = (await page("Ana")).vote!;
-    expect(await withdraw("Ana")).toMatchObject({ ok: true, page: { vote: { first: "prep", teammates: "", work: [] } } });
-    expect(await picksOf("Ana")).toEqual([[PREP.title, null], null]);
-    // The vote that was open next to it can still be saved.
-    expect((await page("Ana")).vote!.updatedAt).toBe(updatedAt);
   });
 
   it("tells whoever makes the teams when someone who picked it needs class credit", async () => {
