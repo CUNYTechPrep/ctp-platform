@@ -153,7 +153,7 @@ async function save(tx: Tx, viewer: HomeworkViewer, row: ClassRow, change: Class
   // an account that's gone. Confirming can change every mark.
   const everyone = async () => (await fellowsIn(tx, section, viewer)).flatMap(({ userId }) => userId ?? []);
   const marked = async () => (await tx.attendanceMark.findMany({ where: { classSessionId: row.id }, select: { userId: true } })).map(({ userId }) => userId);
-  const about = change.do === "everyone-here" ? await everyone() : change.do === "confirm" ? await marked() : "userIds" in change ? change.userIds : "userId" in change ? [change.userId] : [];
+  const about = change.do === "everyone-here" ? await everyone() : change.do === "confirm" ? await marked() : change.do === "meeting" ? change.people.map(({ userId }) => userId) : "userIds" in change ? change.userIds : "userId" in change ? [change.userId] : [];
   const accounts = await tx.$queryRaw<{ id: string; status: string }[]>`SELECT id, status::text AS status FROM users WHERE id = ANY(${[...new Set([viewer.userId, ...about])]}) ORDER BY id FOR SHARE`;
   if (!accounts.some(({ id, status }) => id === viewer.userId && status !== "CLOSED")) return no("There's no such class.", 404);
   const here = await everyone();
@@ -276,8 +276,9 @@ async function save(tx: Tx, viewer: HomeworkViewer, row: ClassRow, change: Class
       if (change.untilWeek !== null && change.untilWeek < week) return no("Pick a week from this one on.");
       const data = { fromWeek: week, untilWeek: change.untilWeek };
       await tx.attendanceException.upsert({ where: { sectionId_userId_kind: where }, update: data, create: { ...where, ...data } });
-      // Nobody needs to know how often their camera was on then.
-      if (change.kind === "CAMERA" && ((mark.cameraOff && mark.cameraExcused === null) || mark.cameraShare !== null)) await put(userId, { cameraShare: null, ...(mark.cameraOff && mark.cameraExcused === null && { cameraExcused: true }) });
+      // Nobody needs to know how often their camera was on then, in this class and in the later ones that it's for.
+      if (change.kind === "CAMERA") await tx.attendanceMark.updateMany({ where: { userId, cameraShare: { not: null }, classSession: { sectionId: section.id, week: { gte: week, ...(change.untilWeek !== null && { lte: change.untilWeek }) } } }, data: { cameraShare: null } });
+      if (change.kind === "CAMERA" && mark.cameraOff && mark.cameraExcused === null) await put(userId, { cameraExcused: true });
       return null;
     }
     case "answer": {

@@ -25,7 +25,7 @@ export function WriteNote({ userId, name, write, sent }: { userId: string; name:
   // What this page just sent or took back, until the page has it too. `over` and `page` are what the page had when it was sent.
   const [mine, setMine] = useState<(OnPage & { over: string | null; page: NoteToWrite }) | null>(null);
   // The level then. The box can still name it after it changed.
-  const [levelThen, setLevelThen] = useState(level);
+  const [levelThen, setLevelThen] = useState<string | null>(level);
   const [busy, setBusy] = useState(false);
   const at = sent?.sentAt ?? null;
   // Undo is in a toast, so it can be pressed after the page has changed.
@@ -49,13 +49,14 @@ export function WriteNote({ userId, name, write, sent }: { userId: string; name:
   }
 
   function startOver() {
-    const [was, from] = [typed, base];
+    const [was, from, then] = [typed, base, levelThen];
     setTyped(null);
     toast.success(current.text === null ? "Back to the first version" : "Back to what's on their page", {
       action: {
         label: "Undo",
         onClick: () => {
           setBase(from);
+          setLevelThen(then);
           setTyped(was);
         },
       },
@@ -70,6 +71,8 @@ export function WriteNote({ userId, name, write, sent }: { userId: string; name:
     if (words === null || !(await save("", seen, `It isn't on ${name}'s page anymore`, () => void save(words, null, `It's on ${name}'s page again`)))) return;
     setBase(null);
     setTyped(typed ?? words);
+    // The words can still name the level from before.
+    setLevelThen(moved ? null : level);
   }
 
   async function save(next: string, seen: string | null, done: string, undo?: () => void): Promise<boolean> {
