@@ -10,11 +10,11 @@ import { SprintOfTeam } from "./sprint-of-team";
 const Sprints = ({ base, team: { sprints, sprint } }: { base: string; team: TeamSprintPage }) => <Choice label="Sprints" of={sprints.map((one) => ({ href: `${base}?sprint=${one}`, text: `Sprint ${one}`, here: one === sprint }))} />;
 
 /** One sprint at a time, for everyone on the team: what they build, the form before the sprint, the work while it's on, and what's left of it after. */
-export const OwnSprintPart = ({ team: { projectUrl, repoUrl, ...team } }: { team: OwnSprint & { projectUrl: string | null; repoUrl: string | null } }) => (
+export const OwnSprintPart = ({ team: { projectUrl, repoUrl, repoLabels, ...team } }: { team: OwnSprint & { projectUrl: string | null; repoUrl: string | null; repoLabels?: string[] } }) => (
   <div className="grid gap-4">
     <NorthStar teamId={team.id} title={team.project || "Your project"} star={team.northStar} writes />
     <ProjectLinks team={team.name} projectUrl={projectUrl} repoUrl={repoUrl} />
-    <SprintOfTeam team={team} own={{ people: team.people, standup: team.standup }} />
+    <SprintOfTeam team={team} own={{ people: team.people, standup: team.standup, labels: repoLabels }} />
   </div>
 );
 

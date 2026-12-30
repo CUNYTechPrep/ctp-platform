@@ -122,7 +122,7 @@ it("waits for the account before it takes the team, so deleting a note and savin
   const { deleted } = await db.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT "id" FROM "users" WHERE "id" = ${ids.Ta!} FOR UPDATE`;
     const deleted = deleteNote(db, ta, { id: mine.id, seen: mine.at }, NOW);
-    await new Promise((done) => setTimeout(done, 200));
+    await expect.poll(async () => (await db.$queryRaw<{ waits: bigint }[]>`SELECT count(*) AS waits FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock' AND query LIKE '%FOR SHARE%'`)[0]!.waits > 0n).toBe(true);
     // Throws when the one above has the team already.
     await tx.$queryRaw`SELECT "id" FROM "teams" WHERE "id" = ${owls} FOR UPDATE NOWAIT`;
     return { deleted };

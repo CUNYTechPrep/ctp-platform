@@ -673,7 +673,7 @@ describe("teams from a draft", () => {
       await lockSection(tx, sections.friday!);
       await tx.projectPitch.update({ where: { id: ana.slice(6) }, data: { title: "Newer", updatedAt: at(3) } });
       const saved = saveSizes(db, { actorId: ids.Teacher!, sectionId: sections.friday!, sizes: [{ key: ana, sizes: { min: 2, max: 4 } }], now });
-      await new Promise((done) => setTimeout(done, 200));
+      await untilItWaits("FOR NO KEY UPDATE");
       return { saved };
     });
     expect(await saved).toEqual({ ok: true });
