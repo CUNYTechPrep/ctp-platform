@@ -397,6 +397,16 @@ describe("an EPL partner", () => {
     expect((await loadTeams(db, staff("COHORT_MANAGER"), slug, "SPRING"))!.partners).toEqual([]);
   });
 
+  it("ends what the platform kept from GitHub about the team's repo, as soon as staff save it", async () => {
+    const name = `made-up-${RUN}/map`;
+    const kept = () => db.gitHubRepo.count({ where: { fullName: name } });
+    await db.gitHubRepo.create({ data: { id: `teams-${RUN}`, installationId: "1", fullName: name } });
+    expect(await team({ id: teamId, repoUrl: `https://github.com/${name.toUpperCase()}` })).toEqual({ ok: true });
+    expect(await kept()).toBe(1);
+    expect(await follow("tomas")).toEqual({ ok: true });
+    expect(await kept()).toBe(0);
+  });
+
   it("stays linked when a change says nothing about partners, and goes when it's taken off", async () => {
     await follow("tomas");
     await team({ id: teamId, project: "Another map" });
