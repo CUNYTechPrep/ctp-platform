@@ -150,7 +150,8 @@ export function OwnSprintView({ frame, teams }: { frame: DashboardFrameProps; te
     >
       <Tabs base="/me/team/plan" tab="sprint" pick={sprintsOf(teams)} />
       {teams.map((team) => (
-        <div key={team.id} className="grid gap-4">
+        // By sprint too, so what's typed about one never lands in the boxes of another.
+        <div key={`${team.id} ${team.sprint}`} className="grid gap-4">
           {teams.length > 1 && <p className="font-heading text-xl font-semibold">{team.name}</p>}
           <SprintOfTeam team={team} />
         </div>
