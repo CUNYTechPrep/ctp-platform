@@ -295,7 +295,7 @@ it("saves what the meeting says, and never over what someone tapped", async () =
   expect(await markOf("Ana")).toMatchObject({ state: null, stateBy: null, cameraOff: false, cameraShare: null });
   // A tap on the camera is theirs, and the share goes on.
   await change({ do: "camera", userId: Ana!, off: true });
-  await meeting([{ userId: Ana!, cameraOff: false, cameraShare: 85 }]);
+  await meeting([{ userId: Ana!, state: "HERE", cameraOff: false, cameraShare: 85 }]);
   expect(await markOf("Ana")).toMatchObject({ cameraOff: true, cameraExcused: null, cameraShare: 85 });
 
   // Whoever's camera can be off: how often it was on isn't kept.
