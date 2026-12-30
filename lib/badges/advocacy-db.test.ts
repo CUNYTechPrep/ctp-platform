@@ -128,7 +128,7 @@ describe("a fellow's page", () => {
   it("has what they turned in, never a draft or why they were excused", async () => {
     const ana = (await open("Ana"))!;
     expect(ana.semesters.flatMap(({ entries }) => entries.map(({ week, claims: { agents } }) => [week, agents.text]))).toEqual([[1, "Ana's first"]]);
-    expect(ana.weeks.map(({ week, entry, homework, kudos }) => [week, entry?.state, homework, kudos])).toEqual([[1, "on-time", null, 0], [2, "missing", null, 2]]);
+    expect(ana.weeks.map(({ week, entry, homework }) => [week, entry?.state, homework])).toEqual([[1, "on-time", null], [2, "missing", null]]);
     expect(JSON.stringify([ana, await open("Bo")])).not.toMatch(/draft|private reason/i);
   });
 

@@ -10,6 +10,7 @@ export type OwnPages = { /** What they should know first, like that they aren't 
 
 const PLATFORM = { href: "/platform", text: "Platform dashboard" };
 const REVIEW = { href: "/homework/review", text: "Who turned in what" };
+const TEAM_NOTES = { href: "/teaching/team-notes", text: "Team notes" };
 const ATTENDANCE = { href: "/teaching/attendance", text: "Attendance" };
 const PROJECTS = { href: "/teaching/projects", text: "Project pitches" };
 
@@ -38,7 +39,7 @@ export function ownPages(roles: readonly Role[], viewer: HomeworkViewer, flagged
   const looksAfter = teaches || assists.length > 0;
   const notes: string[] = [];
   const links: PageLink[] = [];
-  if (looksAfter) links.push(REVIEW, ATTENDANCE, PROJECTS);
+  if (looksAfter) links.push(REVIEW, ATTENDANCE, PROJECTS, TEAM_NOTES);
   if (teaches) links.push({ href: "/admin/homework", text: "Publish homework" }, ...(manages ? [{ href: "/teaching/badges", text: "Badges" }, { href: "/teaching/teams", text: "Teams" }] : []));
   if (assists.length > 0) notes.push(`You're a TA for ${assists.map(({ sectionName }) => sectionName).join(" and ")}. You can read the work of the other sections too.`);
   if (!looksAfter && (roles.includes("INSTRUCTOR") || roles.includes("TA"))) notes.push(NO_SECTION);

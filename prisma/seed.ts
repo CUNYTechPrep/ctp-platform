@@ -439,11 +439,11 @@ async function seedTeams(cohortId: string, /** Follows the second team. */ partn
   const web = mayaFirst(inTrack("SPRING", "WEB_DEV"));
   const data = inTrack("SPRING", "DATA_SCIENCE");
   const teams = [
-    { id: "seed-night-owls", name: "Night Owls", term: "SPRING" as const, track: "WEB_DEV" as const, sectionId: section?.id ?? null, project: "A map of quiet places to study at night", projectUrl: "https://night-owls.example.com", repoUrl: "https://github.com/example-night-owls/study-map", people: web.slice(0, 5) },
-    { name: "Paper Boats", term: "SPRING" as const, track: "WEB_DEV" as const, sectionId: section?.id ?? null, project: "Swap textbooks with other students", projectUrl: null, people: web.slice(5, 9), partner: true },
+    { id: "seed-night-owls", name: "Night Owls", term: "SPRING" as const, track: "WEB_DEV" as const, sectionId: section?.id ?? null, project: "A map of quiet places to study at night", northStar: "Students without a quiet home find a place to study within ten minutes.", northStarAt: new Date(), projectUrl: "https://night-owls.example.com", repoUrl: "https://github.com/example-night-owls/study-map", people: web.slice(0, 5) },
+    { name: "Paper Boats", term: "SPRING" as const, track: "WEB_DEV" as const, sectionId: section?.id ?? null, project: "Swap textbooks with other students", projectUrl: null, people: web.slice(5, 9), partner: true, plansHere: false },
     { name: "Day Larks", term: "SPRING" as const, track: "WEB_DEV" as const, sectionId: section?.id ?? null, project: "Phones that measure how loud a room is", projectUrl: null, repoUrl: "https://github.com/example-day-larks/noise-meter", people: web.slice(9, 13) },
     // Two teams in one repo, told apart by their labels.
-    { id: "seed-badge-makers", name: "Badge Makers", term: "SPRING" as const, track: "WEB_DEV" as const, sectionId: section?.id ?? null, project: "Badges and profiles on the platform", projectUrl: null, repoUrl: "https://github.com/example-ctp/platform", repoLabels: ["module: badges"], people: web.slice(13, 17) },
+    { id: "seed-badge-makers", name: "Badge Makers", term: "SPRING" as const, track: "WEB_DEV" as const, sectionId: section?.id ?? null, project: "Badges and profiles on the platform", northStar: "Fellows can show an employer what they can do, with the work to prove it.", northStarAt: new Date(), projectUrl: null, repoUrl: "https://github.com/example-ctp/platform", repoLabels: ["module: badges"], people: web.slice(13, 17) },
     { name: "Homework Crew", term: "SPRING" as const, track: "WEB_DEV" as const, sectionId: section?.id ?? null, project: "Homework on the platform", projectUrl: null, repoUrl: "https://github.com/example-ctp/platform", repoLabels: ["module: homework"], people: web.slice(17, 21) },
     { name: "Unassigned", term: "SPRING" as const, track: "WEB_DEV" as const, sectionId: section?.id ?? null, noProject: true, project: "", projectUrl: null, people: web.slice(21, 24) },
     { name: "Slow Trains", term: "SPRING" as const, track: "DATA_SCIENCE" as const, sectionId: null, project: "Which subway delays cost students the most time", projectUrl: null, people: data.slice(0, 4) },
@@ -453,6 +453,7 @@ async function seedTeams(cohortId: string, /** Follows the second team. */ partn
   for (const { people, name, term, partner = false, ...team } of teams) {
     const semesterId = semesters.find((one) => one.term === term)!.id;
     const { id: teamId } = await db.team.upsert({ where: { semesterId_name: { semesterId, name } }, update: {}, create: { cohortId, semesterId, name, ...team } });
+    if ("northStar" in team) await db.team.updateMany({ where: { id: teamId, northStarAt: null }, data: { northStar: team.northStar, northStarAt: team.northStarAt } });
     if (partner) await db.teamPartner.upsert({ where: { teamId_userId: { teamId, userId: partnerId } }, update: {}, create: { teamId, userId: partnerId, cohortId } });
     if ((await db.teamMember.count({ where: { teamId } })) > 0) continue;
     await db.teamMember.createMany({ data: people.map(({ userId }, index) => ({ teamId, userId, joinedAt: day(20), leftAt: name === "Night Owls" && index === 4 ? day(6) : null })) });
@@ -461,10 +462,48 @@ async function seedTeams(cohortId: string, /** Follows the second team. */ partn
   await seedTeamBadges(cohortId);
   await seedTeamRoles(cohortId);
   await seedGitHub();
+  await seedOtherRepos();
+  await seedPullsToReview();
+  await seedBrainstorm();
+  await seedTeamNotes(cohortId);
   return teams.length;
 }
 
-/** Two projects that two teams each build together: one in a repo they share, and one in two repos. A team that staff put somewhere stays there. */
+/** The flag for Brainstorm, on, and what two teams used in it. */
+async function seedBrainstorm(): Promise<void> {
+  // Only the first time, so what someone switched off stays off.
+  if ((await db.featureFlag.count({ where: { key: "brainstorm" } })) === 0) {
+    await db.featureFlag.create({ data: { key: "brainstorm", description: FLAGS.brainstorm, enabled: true, rolloutPercent: 100, roles: [], setWhileLocked: true } });
+    await db.team.updateMany({ where: { id: { in: ["seed-night-owls", "seed-badge-makers"] } }, data: { brainstorms: true } });
+  }
+  if ((await db.brainstormAsk.count({ where: { teamId: { in: ["seed-night-owls", "seed-badge-makers"] } } })) > 0) return;
+  const hours = (ago: number) => new Date(Date.now() - ago * 60 * 60 * 1000);
+  const ask = (teamId: string, ago: number, tokensIn: number, tokensOut: number) => ({ teamId, createdAt: hours(ago), tokensIn, tokensOut, tokensCached: 600, tokensStored: 0 });
+  await db.brainstormAsk.createMany({ data: [ask("seed-night-owls", 240, 1_900, 260), ask("seed-night-owls", 239, 2_300, 310), ask("seed-badge-makers", 190, 2_100, 240), ask("seed-night-owls", 50, 2_600, 330)] });
+}
+
+/** What a TA and an instructor wrote about some teams after the first class. The rest has no note yet, and once there are notes nothing is added. */
+async function seedTeamNotes(cohortId: string): Promise<void> {
+  if ((await db.teamNote.count({ where: { team: { cohortId } } })) > 0) return;
+  const [teams, section] = await Promise.all([
+    db.team.findMany({ where: { cohortId, semester: { term: "SPRING" } }, select: { id: true, name: true } }),
+    db.section.findFirst({ where: { cohortId, slug: "friday" }, select: { members: { where: { role: { not: "FELLOW" }, userId: { not: null } }, orderBy: { role: "asc" }, select: { userId: true, role: true } } } }),
+  ]);
+  const by = (role: string) => section?.members.find((member) => member.role === role)?.userId;
+  const [ta, instructor] = [by("TA"), by("INSTRUCTOR")];
+  if (!ta || !instructor) return;
+  const note = (team: string, authorId: string, worry: number, text: string, followUp = "") => teams.filter(({ name }) => name === team).map(({ id: teamId }) => ({ teamId, week: 1, authorId, worry, text, followUp, writtenAt: new Date() }));
+  await db.teamNote.createMany({
+    data: [
+      ...note("Night Owls", ta, 2, "The map works. Two of them do most of the reviews.", "Ask who reviewed what."),
+      ...note("Night Owls", instructor, 3, "They wait for a list of buildings that nobody asked for yet."),
+      ...note("Badge Makers", instructor, 1, "Clear plan, and everyone could say what they do next."),
+      ...note("Slow Trains", instructor, 4, "They don't have their data yet.", "Do they have the file?"),
+    ],
+  });
+}
+
+/** Teams that are connected, for two projects: one in a repo they share, and one in two repos. A team that staff put somewhere stays there. */
 async function seedSharedProjects(cohortId: string, semesterId: string): Promise<void> {
   const projects = [
     { name: "CTP Platform", about: "The platform that you're looking at.", teams: ["Badge Makers", "Homework Crew"] },
@@ -553,6 +592,54 @@ async function seedGitHub(): Promise<void> {
       reviews: { create: [[0, 21], [1, 22], [1, 23], [3, 21], [3, 22], [3, 24]].flatMap(([person, pull], index) => (ids[person!] ? [{ id: `made-up-${index}`, pull: pull!, reviewerId: ids[person!]!, submittedAt: ago(0.2) }] : [])) },
     },
   });
+}
+
+/**
+ * The repos of the teams that share a project with another: the platform's, which two teams have together, and the one of the Day Larks.
+ * Some features wait for one of another team ("Blocked by" on GitHub). A repo that's there already stays as it is.
+ */
+async function seedOtherRepos(): Promise<void> {
+  const larks = await db.team.findFirst({ where: { name: "Day Larks", cohort: { slug: COHORT_SLUG } }, select: { semesterId: true } });
+  if (!larks || (await db.gitHubRepo.count({ where: { id: { in: ["made-up-platform", "made-up-meter"] } } })) > 0) return;
+  const next = await db.classSession.findFirst({ where: { section: { semesterId: larks.semesterId, slug: "friday" }, startsAt: { gt: new Date() } }, orderBy: { startsAt: "asc" }, select: { week: true } });
+  const week = next?.week ?? 3;
+  const ago = (days: number) => new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+  /** Title, weeks from the next class, whether it's done, and its team's label in the shared repo. */
+  type Row = [string, number, boolean, string?];
+  const repos: { id: string; fullName: string; issues: Row[] }[] = [
+    { id: "made-up-meter", fullName: "example-day-larks/noise-meter", issues: [["Measure for ten seconds", 0, true], ["Send readings to the map", 1, false], ["Ask before using the microphone", 2, false], ["Readings by room", 4, false]] },
+    { id: "made-up-platform", fullName: "example-ctp/platform", issues: [["Badge pages", 0, true, "module: badges"], ["Badges for a finished week", 1, false, "module: badges"], ["Share a badge", 3, false, "module: badges"], ["Week list", 0, true, "module: homework"], ["Tell when a week is done", 1, false, "module: homework"], ["Homework calendar", 3, false, "module: homework"]] },
+  ];
+  for (const { id, fullName, issues } of repos) {
+    const ahead = [...new Set(issues.map(([, at]) => at))];
+    await db.gitHubRepo.create({
+      data: {
+        id, installationId: "made-up", fullName, private: false,
+        milestones: { create: ahead.map((at) => ({ number: at + 1, week: week + at, issues: issues.filter((one) => one[1] === at).length, changedAt: ago(1) })) },
+        issues: { create: issues.map(([title, at, done, label], index) => ({ number: index + 1, pull: false, title, labels: ["type: feature", ...(label ? [label] : [])], milestone: at + 1, assigneeIds: [], openedAt: ago(6), closedAt: done ? ago(0.5) : null, changedAt: ago(0.5) })) },
+      },
+    });
+  }
+  // The badge waits for the homework, and two features of the map wait for the meter.
+  const blocks = [["made-up-platform", 2, "made-up-platform", 5], ["made-up", 8, "made-up-meter", 2], ["made-up", 3, "made-up-meter", 2]] as const;
+  if ((await db.gitHubRepo.count({ where: { id: "made-up" } })) > 0) await db.gitHubBlock.createMany({ data: blocks.map(([repoId, number, byRepoId, byNumber]) => ({ repoId, number, byRepoId, byNumber })), skipDuplicates: true });
+}
+
+/** Open pull requests of the connected teams: some without a review, some with one, and a draft. Maya reviewed one of the Day Larks. What's there already stays as it is. */
+async function seedPullsToReview(): Promise<void> {
+  const ago = (days: number) => new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+  const maya = await db.account.findFirst({ where: { providerId: "github", user: { githubLogin: "example-maya-okafor" } }, select: { accountId: true } });
+  const someone = "made-up-reviewer";
+  /** Its repo and number, title, its team's label in the shared repo, who reviewed it, and whether it's a draft. */
+  const PULLS: [string, number, string, string | null, string | null, boolean][] = [
+    ["made-up-meter", 21, "Show the level in words", null, null, false], ["made-up-meter", 22, "Measure for ten seconds, and say when it's done", null, maya?.accountId ?? someone, false], ["made-up-meter", 23, "Readings by room", null, null, true],
+    ["made-up-platform", 21, "Badges for a finished week", "module: badges", null, false], ["made-up-platform", 22, "Bigger badge pictures", "module: badges", someone, false],
+    ["made-up-platform", 23, "Tell when a week is done", "module: homework", null, false], ["made-up-platform", 24, "Shorter week list", "module: homework", someone, false],
+  ];
+  const there = (await db.gitHubRepo.findMany({ where: { id: { in: ["made-up-meter", "made-up-platform"] } }, select: { id: true } })).map(({ id }) => id);
+  const pulls = PULLS.filter(([repoId]) => there.includes(repoId));
+  await db.gitHubIssue.createMany({ data: pulls.map(([repoId, number, title, label, , draft]) => ({ repoId, number, pull: true, title, labels: label ? [label] : [], assigneeIds: [], authorId: "made-up-author", draft, openedAt: ago(2), changedAt: ago(1) })), skipDuplicates: true });
+  await db.gitHubReview.createMany({ data: pulls.flatMap(([repoId, pull, , , reviewerId]) => (reviewerId ? [{ id: `${repoId}-${pull}`, repoId, pull, reviewerId, submittedAt: ago(0.2) }] : [])), skipDuplicates: true });
 }
 
 /** Two keys for the models that only `pnpm homework:router` knows, for the hosted project of the Night Owls. */

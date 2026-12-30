@@ -7,9 +7,9 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
  * to tell apart in light and dark, also for people who don't see every color. The gray one is
  * for "everything else".
  */
-export const PART_COLORS = ["bg-chart-2", "bg-chart-1", "bg-chart-5", "bg-chart-4", "bg-chart-3", "bg-muted-foreground"] as const;
+export const PART_COLORS = ["bg-chart-2", "bg-chart-1", "bg-chart-5", "bg-chart-4", "bg-chart-3", "bg-muted-foreground", "bg-foreground"] as const;
 
-/** Up to six, always in the same order, also when one has nothing. Its place decides its color. */
+/** Up to seven, always in the same order, also when one has nothing. Its place decides its color. */
 export type Part = { id: string; name: string };
 export type Day = { /** Like 2027-03-01. */ day: string; values: Partial<Record<string, number>>; /** Something that happened that day, in a few words. Say what marks are with `markName`. */ mark?: string };
 

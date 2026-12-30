@@ -45,16 +45,17 @@ const maya: FellowToRead = {
   publicId: "5b0c6f0e-3d1a-4c57-9a52-0f6a2d7e8b11",
   entries: { of: 3, turnedIn: 2, missing: 1, excused: 1, section: "Friday 3:00 PM", last: 3 },
   weeks: [
-    { week: 1, due: new Date("2027-02-05T20:00:00Z"), current: false, homework: { state: "on-time", of: 3, done: 3, late: 0, missing: 0 }, entry: { state: "on-time", of: 1, done: 1, late: 0, missing: 0 }, kudos: 0 },
-    { week: 2, due: new Date("2027-02-12T20:00:00Z"), current: false, homework: { state: "late", of: 3, done: 3, late: 1, missing: 0 }, entry: { state: "missing", of: 1, done: 0, late: 0, missing: 1 }, kudos: 1 },
-    { week: 3, due: new Date("2027-02-19T20:00:00Z"), current: false, homework: { state: "on-time", of: 2, done: 2, late: 0, missing: 0 }, entry: { state: "on-time", of: 1, done: 1, late: 0, missing: 0 }, kudos: 0 },
-    { week: 4, due: new Date("2027-02-26T20:00:00Z"), current: true, homework: { state: "open", of: 3, done: 1, late: 0, missing: 0 }, entry: { state: "excused", of: 0, done: 0, late: 0, missing: 0 }, kudos: 0 },
+    { week: 1, due: new Date("2027-02-05T20:00:00Z"), current: false, homework: { state: "on-time", of: 3, done: 3, late: 0, missing: 0 }, entry: { state: "on-time", of: 1, done: 1, late: 0, missing: 0 } },
+    { week: 2, due: new Date("2027-02-12T20:00:00Z"), current: false, homework: { state: "late", of: 3, done: 3, late: 1, missing: 0 }, entry: { state: "missing", of: 1, done: 0, late: 0, missing: 1 } },
+    { week: 3, due: new Date("2027-02-19T20:00:00Z"), current: false, homework: { state: "on-time", of: 2, done: 2, late: 0, missing: 0 }, entry: { state: "on-time", of: 1, done: 1, late: 0, missing: 0 } },
+    { week: 4, due: new Date("2027-02-26T20:00:00Z"), current: true, homework: { state: "open", of: 3, done: 1, late: 0, missing: 0 }, entry: { state: "excused", of: 0, done: 0, late: 0, missing: 0 } },
   ],
   checkIns: [],
+  teamNotes: [],
   notes: [],
   standups: [{ semesterId: "spring", sprint: 1, weeks: [3, 4], notes: [{ week: 3, team: "Night Owls", open: true, note: { did: "Drew the tables.", next: "Search.", inTheWay: "", at: "2027-03-05T20:10:00.000Z", by: "Ana Lima" }, own: null }] }],
   unread: [],
-  write: { semesterId: "spring", sprint: 1, weeks: [3, 4], draft: "You're at FE1 after Weeks 3 and 4.\n\nStill needed for FE2: Agents, Ownership, and Collaboration.", level: "FE1", levelAt: null },
+  write: { semesterId: "spring", sprint: 1, weeks: [3, 4], draft: "You're at FE1 after Weeks 3 and 4.\n\nStill needed for FE2: Agents, Ownership, and Collaboration.", northStar: null, level: "FE1", levelAt: null },
   toward: { level: 1, next: 2, parts: [{ id: "agents", week: null }, { id: "execution", week: 1 }, { id: "ownership", week: null }, { id: "collaboration", week: null }], without: [], waits: false, noLevel: [] },
   classes: [{ week: 1, outcome: "here", over: true }, { week: 2, outcome: "excused", over: true }, { week: 3, outcome: "unexcused", over: true }, { week: 4, outcome: null, over: true }],
   gave: [{ sprint: 1, weeks: [3, 4], is: "given" }],
@@ -106,6 +107,8 @@ export const ByPart: Story = {
     await expect(canvas.getByText("2 of 3 turned in, 1 excused.")).toBeVisible();
     const kudos = within(canvas.getByRole("region", { name: "Kudos for helping" }));
     await expect(kudos.getByText("Omar Reyes")).toBeVisible();
+    await expect(kudos.getByText("Kudos are one way to show Collaboration for FE4. FE2 and FE3 don't go by them.")).toBeVisible();
+    await expect(canvas.queryByRole("rowheader", { name: /^Kudos/ })).toBeNull();
     await expect(kudos.getByText(/doesn't see this one/)).toBeVisible();
     // The filters stay on the way through the list.
     await expect(canvas.getByRole("link", { name: "Next: Omar Reyes" })).toHaveAttribute("href", "/admin/badges/omar?section=friday&by=part");
@@ -120,7 +123,7 @@ export const StaffView: Story = {
     const canvas = within(canvasElement);
     await expect(canvas.getByText("You're looking at Maya Okafor's advancement page.")).toBeVisible();
     const weeks = within(canvas.getByRole("region", { name: "Week by week" }));
-    await expect(weeks.getAllByRole("rowheader")).toHaveLength(4);
+    await expect(weeks.getAllByRole("rowheader")).toHaveLength(3);
     await expect(canvas.getByText(/^Something was late or missing in Week 2/)).toBeVisible();
     await expect(canvas.getByText("1 piece is missing, and 1 came in late.")).toBeVisible();
     await expect(canvas.getByText("From an interviewer chat, picked by Maya Okafor")).toBeVisible();
@@ -284,9 +287,15 @@ export const WritesTheNote: Story = {
     await expect(canvas.getByText(/sees nothing until you send it/)).toBeVisible();
     await userEvent.clear(box);
     await userEvent.type(box, "Your review was the strongest part.");
+    // It can go without one, and nobody makes one up.
+    const star = canvas.getByRole("textbox", { name: "Maya Okafor's North Star" });
+    await expect(star).toHaveValue("");
+    await expect(canvas.getByText(/There's none yet, and you can send the note without it/)).toBeVisible();
+    await expect(within(canvas.getByRole("region", { name: "FE4 in short" })).getByText("You mentor, and people come to you for input")).toBeVisible();
+    await userEvent.type(star, "Run the next planning.");
     await userEvent.click(canvas.getByRole("button", { name: "Send to their page" }));
     await waitFor(() => expect(post.spy).toHaveBeenCalledOnce());
-    await expect(sent()).toEqual({ userId: "maya", semesterId: "spring", sprint: 1, text: "Your review was the strongest part.", seen: null });
+    await expect(sent()).toEqual({ userId: "maya", semesterId: "spring", sprint: 1, text: "Your review was the strongest part.", northStar: "Run the next planning.", seen: null });
     await waitFor(() => expect(routerMock.refresh).toHaveBeenCalled());
     // The page doesn't have it yet, and the box doesn't go back to the first version.
     await expect(box).toHaveValue("Your review was the strongest part.");
@@ -297,7 +306,7 @@ export const WritesTheNote: Story = {
 
 /** Sent already, on an instructor's page with a reason to check in. */
 export const NoteIsSent: Story = {
-  args: { path: "/teaching/badges", fellow: { ...maya, checkIns: ["They wrote twice in a row that no one helped them."], notes: [{ semesterId: "spring", sprint: 1, weeks: [3, 4], text: "Break the next one into issues.", sentAt: "2027-02-20T15:00:00.000Z" }] } },
+  args: { path: "/teaching/badges", fellow: { ...maya, checkIns: ["They wrote twice in a row that no one helped them."], notes: [{ semesterId: "spring", sprint: 1, weeks: [3, 4], text: "Break the next one into issues.", northStar: null, sentAt: "2027-02-20T15:00:00.000Z" }] } },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByRole("heading", { name: "Worth a check-in" })).toBeVisible();
@@ -316,6 +325,23 @@ export const NoteIsSent: Story = {
   },
   beforeEach: () => {
     post.spy.mockImplementationOnce(async () => jsonResponse({ ok: true, sentAt: null }));
+  },
+};
+
+/** The one from the last note is there already. Changing only that is a change too. */
+export const KeepsTheNorthStar: Story = {
+  args: { fellow: { ...maya, write: { ...maya.write!, sprint: 2, weeks: [5, 6], northStar: "Start a review that the whole team uses." }, notes: [{ semesterId: "spring", sprint: 1, weeks: [3, 4], text: "Keep going.", northStar: "Start a review that the whole team uses.", sentAt: "2027-02-20T15:00:00.000Z" }] } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const star = canvas.getByRole("textbox", { name: "Maya Okafor's North Star" });
+    await expect(star).toHaveValue("Start a review that the whole team uses.");
+    await expect(canvas.getByText(/This is the one from the last note/)).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Send to their page" }));
+    await waitFor(() => expect(post.spy).toHaveBeenCalledOnce());
+    await expect(sent()).toMatchObject({ sprint: 2, northStar: "Start a review that the whole team uses." });
+    await waitFor(() => expect(canvas.getByRole("button", { name: "Send the change" })).toBeDisabled());
+    await userEvent.type(star, " Then hand it over.");
+    await expect(canvas.getByRole("button", { name: "Send the change" })).toBeEnabled();
   },
 };
 
@@ -426,7 +452,7 @@ export const TwoWriteTheNote: Story = {
 
 /** Sent as FE1, and the level changed after. The note doesn't change by itself. */
 export const TheLevelChangedSince: Story = {
-  args: { fellow: { ...maya, write: { ...maya.write!, level: "FE2", levelAt: "2027-02-27T15:00:00.000Z" }, notes: [{ semesterId: "spring", sprint: 1, weeks: [3, 4], text: "You're at FE1.", sentAt: "2027-02-26T15:00:00.000Z" }] } },
+  args: { fellow: { ...maya, write: { ...maya.write!, level: "FE2", levelAt: "2027-02-27T15:00:00.000Z" }, notes: [{ semesterId: "spring", sprint: 1, weeks: [3, 4], text: "You're at FE1.", northStar: null, sentAt: "2027-02-26T15:00:00.000Z" }] } },
   play: async ({ canvasElement }) => {
     const said = within(canvasElement).getByText(/is at FE2 now\. That changed after this note was written, so check what it says\.$/);
     await expect(said).toBeVisible();
@@ -446,6 +472,34 @@ export const WritesANote: Story = {
     await waitFor(() => expect(post.spy).toHaveBeenCalledOnce());
     await expect(sent()).toEqual({ submissionId: "e1", part: "execution", accepted: true, level: 2, note: "Link the test too.", seen: { words: "w1", at: "2027-02-08T15:00:00.000Z" } });
     await waitFor(() => expect(part.queryByRole("textbox")).toBeNull());
+  },
+};
+
+const teamNote = { followUp: "", followedUp: false, by: "Priya Nair", mine: false, changed: false, team: "Night Owls" };
+/** What staff wrote about the team is next to what the fellow did, for someone who can move up to FE4. */
+export const WithTeamNotes: Story = {
+  args: {
+    fellow: {
+      ...maya,
+      badges: { level: 3, roles: [] },
+      toward: null,
+      teamNotes: [
+        { ...teamNote, id: "n4", week: 6, worry: 4, text: "Two features are stuck in review.", at: "2027-03-26T20:00:00.000Z" },
+        { ...teamNote, id: "n3", week: 5, worry: 3, text: "They split the map in two.", at: "2027-03-19T20:00:00.000Z" },
+        { ...teamNote, id: "n2", week: 4, worry: 2, text: "Good demo.", at: "2027-03-12T20:00:00.000Z" },
+        { ...teamNote, id: "n1", week: 3, worry: 1, text: "Clear plan.", at: "2027-03-05T20:00:00.000Z" },
+      ],
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const card = within(canvas.getByRole("region", { name: "Their team lately" }));
+    await expect(card.getByText("4, Needs help this week")).toBeVisible();
+    await expect(card.getByText(/doesn't count for or against anyone's level/)).toBeVisible();
+    await expect(card.getByRole("link", { name: "what FE4 asks for" })).toHaveAttribute("href", "#what-levels-ask");
+    await expect(card.getByText("Clear plan.")).not.toBeVisible();
+    await userEvent.click(card.getByText("Show the one before"));
+    await expect(card.getByText("Clear plan.")).toBeVisible();
   },
 };
 

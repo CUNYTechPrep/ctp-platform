@@ -7,7 +7,7 @@ import { saveSharedProject } from "@/lib/teams/shared-projects";
 
 export const dynamic = "force-dynamic";
 
-// POST /api/admin/teams/shared: the staff of a track. Connects teams that build one project, or changes which ones. lib/teams/shared-projects.ts checks the track of each.
+// POST /api/admin/teams/shared: the staff of a track. Connects teams that build one project or review each other's, or changes which ones. lib/teams/shared-projects.ts checks the track of each.
 export async function POST(request: Request) {
   return withPermission(request, TRACK_FELLOWS, async ({ db, actorId }) => {
     const parsed = sharedProjectSchema.safeParse(await readJson(request));

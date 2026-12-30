@@ -6,7 +6,7 @@ import type { Db } from "../auth/store";
 import { ROLE_BADGES, roleBadgeLabel, type RoleBadgeKind } from "../badges/badges";
 import { repoOf } from "../github/store";
 import type { TrackName } from "../permissions";
-import { onProjectTeam } from "./access";
+import { plansOnTeam } from "./access";
 import { sprintWeeks } from "./board";
 import { countsFrom, loadRepoWork, type RepoTeam } from "./milestones";
 import { isEarned, notCounted, roleProgress, SHARED_CODE, type RoleCheck, type RoleProgress, type SprintDates } from "./role-checks";
@@ -84,7 +84,7 @@ export async function loadRoleResults(db: Db, where: Prisma.TeamRoleWhereInput, 
     select: {
       sprint: true, role: true, userId: true, pickedAt: true, earnedAt: true, declinedAt: true,
       user: { select: { accounts: GITHUB, badges: { select: { kind: true } } } },
-      team: { select: { id: true, name: true, repoUrl: true, repoLabels: true, track: true, semesterId: true, sectionId: true, semester: { select: { startsOn: true } } } },
+      team: { select: { id: true, name: true, repoUrl: true, repoLabels: true, plansHere: true, noProject: true, track: true, semesterId: true, sectionId: true, semester: { select: { startsOn: true } } } },
     },
   });
   const teams = [...new Map(picks.flatMap(({ team }) => (team ? [[team.id, team] as const] : []))).values()].filter(({ track }) => TEAM_BADGES[track]);
@@ -96,6 +96,8 @@ export async function loadRoleResults(db: Db, where: Prisma.TeamRoleWhereInput, 
       const calendars = new Map(await Promise.all([...new Set(here.map(({ sectionId }) => sectionId))].map(async (id) => [id, await classesOf(db, here[0]!, id)] as const)));
       const repos = await loadRoleRepos(db, here, countsFrom(here[0]!.semester, [...calendars.values()].flat()));
       return picks.flatMap(({ team, sprint, role, userId, user, pickedAt, earnedAt, declinedAt }): RoleResult[] => {
+        // A team that stopped planning here, or has no project now, has nothing to decide about. A badge that was given stays.
+        if (team && (!team.plansHere || team.noProject) && earnedAt === null) return [];
         if (!team || !user || !isRoleBadge(role) || !here.some(({ id }) => id === team.id)) return [];
         const dates = sprintDates(TEAM_BADGES[team.track]!.sprints, sprint, calendars.get(team.sectionId)!);
         if (!dates || dates.until > now) return [];
@@ -123,7 +125,7 @@ export type RolePage = {
 
 /** One role badge, for someone on a team: the sprint that's on now, or else the last one. The team sees what helps with the role, and only they see how their own is going. */
 export async function loadRolePage(db: Db, userId: string, role: RoleBadgeKind, now: Date): Promise<RolePage> {
-  const mine = await db.team.findMany({ where: onProjectTeam(userId, now), select: { id: true, name: true, repoUrl: true, repoLabels: true, track: true, semesterId: true, sectionId: true, semester: { select: { startsOn: true } }, roles: { where: { userId, role }, select: { sprint: true, pickedAt: true } } } });
+  const mine = await db.team.findMany({ where: plansOnTeam(userId, now), select: { id: true, name: true, repoUrl: true, repoLabels: true, track: true, semesterId: true, sectionId: true, semester: { select: { startsOn: true } }, roles: { where: { userId, role }, select: { sprint: true, pickedAt: true } } } });
   const [accounts, teams, badges, results] = await Promise.all([db.account.findMany({ ...GITHUB, where: { ...GITHUB.where, userId } }), loadTeamRoles(db, userId, now), db.badge.count({ where: { userId, kind: role } }), loadRoleResults(db, { userId, role, teamId: { in: mine.map(({ id }) => id) } }, now)]);
   return {
     role,

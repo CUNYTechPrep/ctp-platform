@@ -26,6 +26,17 @@ const milestone = { number: 3, title: "Week 5: sign in", open_issues: 2, closed_
 const issue = { number: 12, title: "Sign in", body: "a private note", user: { id: 5, login: "ana" }, labels: [{ name: "Type: Feature" }], milestone, assignees: [{ id: 5, login: "ana" }], closed_at: null, state_reason: null, updated_at: "2027-03-02T12:00:00Z" };
 
 describe("readEvent", () => {
+  it("knows from either side that an issue waits for another, and takes only the numbers", () => {
+    const sides = { blocked_issue: { number: 3, title: "a private title" }, blocking_issue: { number: 9, title: "a private title" } };
+    const change = (payload: object) => { const event = readEvent("issue_dependencies", { ...sides, ...about, ...payload }); return event && typeof event === "object" && "change" in event ? event.change : event; };
+    const waits = { is: "block", on: true, blocked: { repoId: "1", number: 3 }, by: { repoId: "2", number: 9 } };
+    expect(change({ action: "blocked_by_added", blocking_issue_repo: { id: 2, full_name: "a/b" } })).toEqual(waits);
+    expect(change({ action: "blocking_added", repository: { ...about.repository, id: 2 }, blocked_issue_repo: { id: 1 } })).toEqual(waits);
+    expect(change({ action: "blocked_by_removed", blocking_issue_repo: { id: 2 } })).toEqual({ ...waits, on: false });
+    expect(change({ action: "blocked_by_added" })).toEqual({ ...waits, by: { repoId: "1", number: 9 } });
+    expect(change({ action: "something_new" })).toBeNull();
+    expect(change({ action: "blocked_by_added", blocking_issue: {} })).toBe("unreadable");
+  });
   it("takes only what's needed from an issue", () => {
     const event = readEvent("issues", { action: "opened", issue, ...about, sender: { login: "ana" } });
     expect(event).toEqual({

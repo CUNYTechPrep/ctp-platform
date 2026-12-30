@@ -90,6 +90,8 @@ export const PAGES = {
   "/me/advancement": { variants: [{ name: "my advancement", path: "/me/advancement", matrix: ALL_COMBOS, expect: FELLOW_ONLY_PART }] },
   "/me/team": { variants: [{ name: "my team", path: "/me/team", matrix: ALL_COMBOS, expect: FELLOW_ONLY_PART }] },
   // The roles moved to the plan too.
+  "/me/team/brainstorm": { variants: [{ name: "brainstorm with my team", path: "/me/team/brainstorm", matrix: ALL_COMBOS, expect: FELLOW_ONLY_PART }] },
+  "/me/team/timeline": { variants: [{ name: "the timeline of my shared project", path: "/me/team/timeline?show=all", matrix: ALL_COMBOS, expect: FELLOW_ONLY_PART }] },
   "/me/team/roles": { variants: [{ name: "who has which role", path: "/me/team/roles", expect: { ...everyone(redirect("/me/team/plan")), "signed-out": redirect("/sign-in") } }] },
   // Also for staff, and for TAs and instructors (lib/team-badges/service-db.test.ts).
   "/me/team/roles/[role]": { variants: ["tpm", "devops", "security", "platform"].map((role) => ({ name: `the ${role} badge`, path: `/me/team/roles/${role}`, matrix: role === "devops" ? ALL_COMBOS : ["desktop-light", "mobile-dark"], expect: FELLOW_ONLY_PART })) },
@@ -110,6 +112,7 @@ export const PAGES = {
     ],
   },
   "/me/teams/work": { variants: [{ name: "who's doing what", path: "/me/teams/work", matrix: ALL_COMBOS, expect: { ...FELLOW_ONLY_PART, fellow: redirect("/me/teams"), staff: page() } }] },
+  "/me/teams/timeline": { variants: [{ name: "the timeline of every team", path: "/me/teams/timeline", matrix: ALL_COMBOS, expect: { ...FELLOW_ONLY_PART, fellow: redirect("/me/teams"), staff: page() } }] },
   "/me/teams": { variants: [{ name: "every team's badges", path: "/me/teams", matrix: ALL_COMBOS, expect: { ...FELLOW_ONLY_PART, staff: page() } }] },
   "/me/teams/recap": { variants: [{ name: "the recap of a sprint", path: "/me/teams/recap", matrix: ["desktop-light", "mobile-dark"], expect: { ...FELLOW_ONLY_PART, staff: page() } }] },
   // Badges had a page of their own before.
@@ -290,6 +293,19 @@ export const PAGES = {
   "/teaching/attendance/[id]/wheel": { variants: [{ name: "who's next", path: "/teaching/attendance/{class:friday 2}/wheel", matrix: ALL_COMBOS, expect: REVIEWERS_ONLY }] },
   // The gate's Worker is on this computer, so it's there. On production it never is (lib/attendance/made-up-class.test.ts).
   "/teaching/attendance/made-up": { variants: [{ name: "a made-up class", path: "/teaching/attendance/made-up", matrix: ALL_COMBOS, expect: REVIEWERS_ONLY }] },
+  "/teaching/team-notes": {
+    variants: [
+      { name: "notes about every team of a section", path: "/teaching/team-notes", matrix: ALL_COMBOS, expect: REVIEWERS_ONLY },
+      { name: "the most worried first", path: "/teaching/team-notes?week=1&by=worried", matrix: ["desktop-light", "mobile-dark"], expect: REVIEWERS_ONLY },
+      { name: "a section that isn't there", path: "/teaching/team-notes?section=gate", expect: { ...REVIEWERS_ONLY, staff: status(404) } },
+    ],
+  },
+  "/teaching/team-notes/[team]": {
+    variants: [
+      { name: "every note about a team", path: "/teaching/team-notes/seed-night-owls", matrix: ["desktop-dark", "mobile-light"], expect: REVIEWERS_ONLY },
+      { name: "notes about no team", path: "/teaching/team-notes/gate-nothing", expect: { ...REVIEWERS_ONLY, staff: status(404) } },
+    ],
+  },
   "/teaching/projects": {
     variants: [
       { name: "a voting list with votes", path: "/teaching/projects", matrix: ALL_COMBOS, expect: REVIEWERS_ONLY },
@@ -567,7 +583,8 @@ export const APIS = [
     path: "/api/me/standup",
     expect: { "signed-out": status(401), fellow: status(422), partner: status(422), staff: status(422) },
   },
-  ...["PUT", "POST"].map((method) => ({ route: "/api/me/team-sprint", method, path: "/api/me/team-sprint", expect: { "signed-out": status(401), fellow: status(422), partner: status(422), staff: status(422) } })),
+  { route: "/api/me/brainstorm", method: "POST", path: "/api/me/brainstorm", expect: { "signed-out": status(401), fellow: status(422), partner: status(422), staff: status(422) } },
+  ...["PUT", "PATCH", "POST"].map((method) => ({ route: "/api/me/team-sprint", method, path: "/api/me/team-sprint", expect: { "signed-out": status(401), fellow: status(422), partner: status(422), staff: status(422) } })),
   {
     // The gate sends no body, so no sprint opens again.
     route: "/api/admin/teams/reopen-sprint",
@@ -931,6 +948,12 @@ export const APIS = [
     path: "/api/teaching/attendance/rules",
     expect: { "signed-out": status(401), fellow: status(404), partner: status(404), staff: status(422) },
   },
+  ...["PUT", "PATCH", "DELETE"].map((method) => ({
+    route: "/api/teaching/team-notes",
+    method,
+    path: "/api/teaching/team-notes",
+    expect: { "signed-out": status(401), fellow: status(404), partner: status(404), staff: status(422) },
+  })),
   {
     route: "/api/teaching/projects/[id]",
     method: "POST",

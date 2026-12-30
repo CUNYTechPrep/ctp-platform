@@ -1,0 +1,30 @@
+{
+  "about": "Made-up issues of made-up teams, with the right answers. See docs/planning-chat.md. Never copy a real team's issues here.",
+  "issues": [
+    { "id": "owls-1", "team": "Night Owls", "title": "Search spots by campus", "done": "Someone types a campus and sees only its places." },
+    { "id": "owls-2", "team": "Night Owls", "title": "Find a place near your college", "done": "Picking a college leaves only the places around it on the map." },
+    { "id": "owls-3", "team": "Night Owls", "title": "Show how loud a place is now", "done": "A place on the map has the newest noise reading and its time." },
+    { "id": "owls-4", "team": "Night Owls", "title": "Log in with GitHub", "done": "A button takes someone to GitHub and back, and their name is at the top." },
+    { "id": "owls-5", "team": "Night Owls", "title": "Save a favorite spot", "done": "Someone who is signed in taps a heart, and the spot is on their list the next day." },
+    { "id": "owls-6", "team": "Night Owls", "title": "Dark colors at night", "done": "The map is dark when the phone is." },
+    { "id": "owls-7", "team": "Night Owls", "title": "Ask for the microphone", "done": "The map asks before it listens, and says why." },
+    { "id": "larks-1", "team": "Day Larks", "title": "Send noise readings to the map", "done": "Each reading reaches the map's server with its place and time." },
+    { "id": "larks-2", "team": "Day Larks", "title": "Measure for ten seconds", "done": "The phone listens for ten seconds and shows one number." },
+    { "id": "larks-3", "team": "Day Larks", "title": "Ask before using the microphone", "done": "The app says why it wants the microphone, and works without it." },
+    { "id": "larks-4", "team": "Day Larks", "title": "Sign in through a GitHub account", "done": "People use the account they have on GitHub, and don't make a password." },
+    { "id": "larks-5", "team": "Day Larks", "title": "Dark mode", "done": "Every screen follows the phone's setting." },
+    { "id": "makers-1", "team": "Badge Makers", "title": "Tell fellows about a new badge", "done": "Someone gets a message on the day they earn a badge." },
+    { "id": "makers-2", "team": "Badge Makers", "title": "Give a badge when a week is done", "done": "The badge is there a minute after the week counts as done." },
+    { "id": "makers-3", "team": "Badge Makers", "title": "Share a badge with a link", "done": "The link shows the badge to anyone, without the person's email." },
+    { "id": "makers-4", "team": "Badge Makers", "title": "Badge pictures load slowly", "done": "All pictures on a profile are there within a second on a phone." },
+    { "id": "makers-5", "team": "Badge Makers", "title": "Calendar of homework on the profile", "done": "A profile shows what is due this month." },
+    { "id": "crew-1", "team": "Homework Crew", "title": "Notifications", "done": "A fellow hears about something new on the platform without opening it." },
+    { "id": "crew-2", "team": "Homework Crew", "title": "Decide when a week counts as done", "done": "One function says whether someone finished a week, and every page asks it." },
+    { "id": "crew-3", "team": "Homework Crew", "title": "Homework calendar", "done": "Everything that's due is on a month, and a tap opens it." },
+    { "id": "crew-4", "team": "Homework Crew", "title": "Export deadlines to a phone's calendar", "done": "The due dates show up in the calendar app, and move when a date changes." },
+    { "id": "crew-5", "team": "Homework Crew", "title": "Upload a photo of a drawing", "done": "A photo up to 5 MB is part of the answer." },
+    { "id": "crew-6", "team": "Homework Crew", "title": "Share an answer in class", "done": "An instructor shows an answer on the screen without a name." }
+  ],
+  "same": [["owls-1", "owls-2"], ["owls-4", "larks-4"], ["owls-6", "larks-5"], ["makers-1", "crew-1"], ["makers-5", "crew-3"], ["owls-7", "larks-3"]],
+  "waits": [["owls-3", "larks-1"], ["larks-1", "larks-2"], ["owls-5", "owls-4"], ["makers-2", "crew-2"], ["larks-2", "larks-3"]]
+}

@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
 export async function POST(request: Request) {
   return withManager(request, async ({ db, actorId }) => {
     const parsed = promotionNoteSchema.safeParse(await readJson(request));
-    if (!parsed.success) return errorResponse(422, "validation", "Write the note, and keep it under 2,000 characters.");
+    if (!parsed.success) return errorResponse(422, "validation", "Write the note, and keep it under 2,000 characters, and the North Star under 240.");
     const result = await sendNote(db, { actorId, ...parsed.data });
     if (!result.ok) return errorResponse(result.status, result.status === 404 ? "not_found" : "conflict", result.message);
     return jsonResponse({ ok: true, sentAt: result.sentAt });

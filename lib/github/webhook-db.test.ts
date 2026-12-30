@@ -13,7 +13,7 @@ import { POST } from "@/app/api/github/webhook/route";
 import { createNodeClient } from "../db-node";
 import { twoSemesters, withTracks } from "../dev-data/test-cohort";
 import { loadOwnTeams } from "../team-badges/service";
-import { forgetRepo } from "./store";
+import { forgetRepos } from "./store";
 
 const url = process.env.DATABASE_URL;
 if (!url) throw new Error("DATABASE_URL is required for this test (see .env)");
@@ -147,7 +147,12 @@ it("forgets what a closed sprint said about the features, when the app leaves th
   await send("installation_repositories", { action: "removed", installation: { id: APP }, repositories_added: [], repositories_removed: [REPO] });
   expect(await said()).toEqual(nothing);
   await db.teamSprint.update({ where, data });
-  await db.$transaction((tx) => forgetRepo(tx, `https://github.com/${NAME}`));
+  // While it's still theirs and nobody's partner has it, nothing goes.
+  await db.$transaction((tx) => forgetRepos(tx, [`https://github.com/${NAME}`]));
+  expect(await said()).toMatchObject(data);
+  ids.Tess ??= (await db.user.create({ data: { name: "Tess", email: `Tess-${RUN}@ctp-test.example`, emailVerified: true, role: "EPL_PARTNER", partnerCohorts: { create: { cohortId } } } })).id;
+  await db.teamPartner.create({ data: { teamId, userId: ids.Tess, cohortId } });
+  await db.$transaction((tx) => forgetRepos(tx, [`https://github.com/${NAME}`]));
   expect(await said()).toEqual(nothing);
 });
 
@@ -184,6 +189,8 @@ it("doesn't hold a feature that moved to a later week against anyone", async () 
   const on = () => issue(2, { week: 6, count: 1, updated: "09T12:00:00Z", action: "milestoned" });
   await on();
   await off();
+  // The team sees that the week after has something planned.
+  expect((await team()).milestone).toMatchObject({ week: 5, ahead: [{ week: 6, url: `https://github.com/${NAME.toLowerCase()}/milestone/6`, features: 1 }] });
   expect(await db.gitHubIssue.findFirst({ where: { repoId: String(REPO.id), number: 2 }, select: { milestone: true } })).toEqual({ milestone: 6 });
   expect(await badges()).toEqual([5]);
   await db.teamBadge.deleteMany({ where: { teamId } });
@@ -266,4 +273,50 @@ it("knows that a pull request is ready now, and that its repo is private", async
   expect(await now()).toEqual({ draft: true, repo: { private: true } });
   await pull(false, 11);
   expect(await now()).toEqual({ draft: false, repo: { private: true } });
+});
+
+it("doesn't open a private repo for an old event from when it was public, and does once it's public again", async () => {
+  const event = (isPrivate: boolean, changed: string | null, hour: number, number = 20) => send("issues", { ...about({ ...REPO, private: isPrivate, ...(changed && { updated_at: `2094-03-${changed}` }) } as typeof REPO), action: "edited", issue: { number, title: "Search", milestone: null, closed_at: null, updated_at: `2094-03-09T${hour}:00:00Z` } });
+  const isPrivate = async () => (await db.gitHubRepo.findUniqueOrThrow({ where: { id: String(REPO.id) }, select: { private: true } })).private;
+  await event(false, "08T10:00:00Z", 10);
+  expect(await isPrivate()).toBe(false);
+  await event(true, "09T11:00:00Z", 12, 21);
+  expect(await isPrivate()).toBe(true);
+  // The first one again, and one that doesn't say when.
+  await event(false, "08T10:00:00Z", 10);
+  await event(false, null, 10);
+  expect(await isPrivate()).toBe(true);
+  await event(false, "09T13:00:00Z", 14);
+  expect(await isPrivate()).toBe(false);
+});
+
+it("keeps that one issue waits for another, also in another team's repo, until that ends", async () => {
+  const other = { id: REPO.id + 1, full_name: `Larks-${RUN}/meter` };
+  const link = (action: string, by = other.id) => send("issue_dependencies", { ...about(), action, blocked_issue: { number: 1 }, blocking_issue: { number: 2 }, blocking_issue_repo: { id: by } });
+  const kept = () => db.gitHubBlock.findMany({ where: { repoId: String(REPO.id) } });
+  await issue(1);
+  // Nothing about a repo that the platform doesn't know.
+  await link("blocked_by_added");
+  expect(await kept()).toEqual([]);
+  await db.team.create({ data: { cohortId, semesterId: `${COHORT}:spring`, track: "WEB_DEV", name: "Larks", sectionId, repoUrl: `https://github.com/${other.full_name}` } });
+  await issue(2, { repo: other });
+  await link("blocked_by_added");
+  await link("blocked_by_added");
+  expect(await kept()).toEqual([{ repoId: String(REPO.id), number: 1, byRepoId: String(other.id), byNumber: 2 }]);
+  await link("blocked_by_removed");
+  expect(await kept()).toEqual([]);
+  await link("blocked_by_added");
+  await issue(2, { repo: other, action: "deleted" });
+  expect(await kept()).toEqual([]);
+});
+
+it("keeps nothing of a partner's repo", async () => {
+  await issue(1);
+  expect(await db.gitHubRepo.count({ where: { id: String(REPO.id) } })).toBe(1);
+  const partner = await db.user.create({ data: { name: "Tomas", email: `tomas-${RUN}@ctp-test.example`, role: "EPL_PARTNER" } });
+  ids.Tomas = partner.id;
+  await db.partnerCohort.create({ data: { userId: partner.id, cohortId } });
+  await db.teamPartner.create({ data: { teamId, userId: partner.id, cohortId } });
+  expect((await issue(1)).status).toBe(200);
+  expect(await db.gitHubRepo.count({ where: { id: String(REPO.id) } })).toBe(0);
 });

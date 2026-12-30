@@ -49,6 +49,23 @@ export function PartAtEveryLevel({ part }: { part: Dimension }) {
   );
 }
 
+/** All four parts of one level, next to a box to write in. */
+export function PartsOf({ level }: { level: Level }) {
+  return (
+    <section aria-label={`${levelLabel(level)} in short`} className="rounded-lg bg-muted px-3 py-2 text-sm">
+      <p className="font-semibold">What {levelLabel(level)} is about</p>
+      <dl className="mt-1 grid gap-x-6 gap-y-1 sm:grid-cols-2">
+        {DIMENSIONS.map(({ id, name }) => (
+          <div key={id}>
+            <dt className="font-medium">{name}</dt>
+            <dd>{LADDER[level][id]}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  );
+}
+
 /** All four parts at someone's level and at the next one. */
 export function RubricRows({ level }: { level: Level }) {
   const [, next] = nowAndNext(level);

@@ -252,6 +252,7 @@ const claims: Claims = {
   kudos: { noOne: true, people: [] },
 };
 const advancement: OwnAdvancement = {
+  hasRoles: true,
   roles: [
     { userId: "maya", teamId: "owls", team: "Night Owls", semesterId: "spring", track: "WEB_DEV", sprint: 2, weeks: [5, 6], role: "TPM", is: "met", why: null, checks: [{ goal: "Your team finishes its Week 5 milestone", now: "3 of 3 features done.", is: "done" }], given: false, has: false },
     { userId: "maya", teamId: "owls", team: "Night Owls", semesterId: "spring", track: "WEB_DEV", sprint: 1, weeks: [3, 4], role: "PLATFORM", is: "not counted", why: "This one is for teams that share a repo. Yours has one of its own, so no other team uses the code in it.", checks: [], given: false, has: false },
@@ -260,9 +261,9 @@ const advancement: OwnAdvancement = {
   level: 2,
   ladder: true,
   weeks: [
-    { week: 1, due: new Date("2027-02-05T20:00:00Z"), current: false, homework: cell("on-time"), entry: cell("on-time", 1), kudos: 0 },
-    { week: 2, due: new Date("2027-02-12T20:00:00Z"), current: false, homework: cell("late"), entry: cell("on-time", 1), kudos: 1 },
-    { week: 3, due: new Date("2027-02-19T20:00:00Z"), current: true, homework: cell("open", 3, 2), entry: cell("open", 1, 0), kudos: 0 },
+    { week: 1, due: new Date("2027-02-05T20:00:00Z"), current: false, homework: cell("on-time"), entry: cell("on-time", 1) },
+    { week: 2, due: new Date("2027-02-12T20:00:00Z"), current: false, homework: cell("late"), entry: cell("on-time", 1) },
+    { week: 3, due: new Date("2027-02-19T20:00:00Z"), current: true, homework: cell("open", 3, 2), entry: cell("open", 1, 0) },
   ],
   classes: [
     { id: "class-1", week: 1, startsAt: new Date("2027-01-29T20:00:00Z"), inPerson: false, outcome: "here", excusedAhead: false, reason: "", ask: null, confirmed: true, cameraShare: 86 },
@@ -281,7 +282,7 @@ const advancement: OwnAdvancement = {
   ],
   entry: "/homework/week/3/self-advocacy",
   standups: [{ semesterId: "spring", sprint: 2, weeks: [5, 6], notes: [{ week: 6, team: "Night Owls", open: true, note: { did: "Drew the tables.", next: "Search.", inTheWay: "", at: "2027-03-05T20:10:00.000Z", by: "Ana Lima" }, own: { did: "Drew the tables, and wrote down why.", next: "Search.", inTheWay: "", at: "2027-03-05T21:10:00.000Z", by: null } }, { week: 5, team: "Night Owls", open: true, note: { did: "Drew the tables.", next: "Search.", inTheWay: "", at: "2027-03-05T20:10:00.000Z", by: "Ana Lima" }, own: null }] }, { semesterId: "spring", sprint: 0, weeks: [], notes: [{ week: 2, team: "Night Owls", open: true, note: null, own: { did: "Drew the tables, and wrote down why.", next: "Search.", inTheWay: "", at: "2027-03-05T21:10:00.000Z", by: null } }] }],
-  notes: [{ semesterId: "spring", sprint: 2, weeks: [5, 6], text: "You moved up to FE2.\n\nStill needed for FE3: Ownership.", sentAt: "2027-03-06T15:00:00.000Z" }, { semesterId: "spring", sprint: 1, weeks: [3, 4], text: "Keep going.", sentAt: "2027-02-20T15:00:00.000Z" }],
+  notes: [{ semesterId: "spring", sprint: 2, weeks: [5, 6], text: "You moved up to FE2.\n\nStill needed for FE3: Ownership.", northStar: "Start a review that your whole team uses.", sentAt: "2027-03-06T15:00:00.000Z" }, { semesterId: "spring", sprint: 1, weeks: [3, 4], text: "Keep going.", northStar: null, sentAt: "2027-02-20T15:00:00.000Z" }],
 };
 
 /** What whoever decides about their level sees, for the fellow themselves. */

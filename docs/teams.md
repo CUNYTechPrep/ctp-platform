@@ -6,7 +6,8 @@ fellows see their own on their dashboard. Why it works like this: [the record](a
 | Part | Where |
 | --- | --- |
 | Reading and changing teams | `lib/teams/service.ts` |
-| Projects that several teams build | `lib/teams/shared-projects.ts`, and what the browser may send in `lib/teams/shared.ts` |
+| Which teams are connected | `lib/teams/shared-projects.ts`, and what the browser may send in `lib/teams/shared.ts` |
+| What connected teams see of each other's pull requests | `lib/teams/linked-work.ts` |
 | What the browser may send | `lib/teams/teams.ts` |
 | Tables | `teams`, `shared_projects`, `team_members`, `team_partners`, `team_badges`, `router_keys.teamId`, `router_keys.environment` |
 
@@ -23,21 +24,35 @@ fellows see their own on their dashboard. Why it works like this: [the record](a
 - **History:** leaving sets `leftAt`, and coming back is a new row
 - **Dropped:** they stay in the list with a label for staff, and leave their teammates' dashboards. Undoing the drop brings them back
 
-## Shared projects
+## Connected teams
 
-Several teams of one semester can build one project. Staff connect them under **Shared projects** on the cohort's Teams page. The record: [teams can share a project](adr/2026-12-29-teams-share-a-project.md).
+Staff connect teams of one semester under **Connected teams** on the cohort's Teams page. There's one way to do it, for teams that build one project and for teams with projects of their own that
+review each other's. The code and the tables call it a shared project. The records: [teams can share a project](adr/2026-12-29-teams-share-a-project.md) and [connected teams review each other](adr/2026-12-29-linked-teams-review-each-other.md).
 
-- **One at most:** a team is in one shared project (`teams.sharedId`). Its teams can be of any section, and don't need to share a repo
+- **One at most:** a team is connected in one place (`teams.sharedId`). The teams can be of any section, and don't need to share a repo
 - **Who connects them:** the staff of the track. For teams of two tracks it takes someone who is staff of both. Instructors see it on the team's card
-- **What it turns on:** a team's page has the project's name and line, and the names of the other teams. Nothing else of a team is shared. Read it with `sharedWith()`, and check there what a new page may show
-- **EPL partners:** all its teams have the same partners, or none has one. That's checked when teams are connected and when a team's partners change. If it stops being true some other way, nothing is shared, and the staff's page says so
-- **Stopping** works at once and deletes nothing. The project stays in the list without teams
+- **What it turns on:** a team's page has the name and line that staff gave, the other teams with their projects, their repos and [their open pull requests](#pull-requests-of-connected-teams), and a timeline of their features (`/me/team/timeline`): titles, when they're due, and whether they're done. A private repo's features stay with its team, unless the teams share the repo. A team with [Brainstorm](brainstorm.md) gets their issue titles there too. Nothing else of a team is shared, and nothing there says who does something. Read it with `sharedWith()`, and check there what a new page may show
+- **EPL partners:** all the teams have the same partners, or none has one. That's checked when teams are connected and when a team's partners change. If it stops being true some other way, nothing is shared, and the staff's page says so
+- **Stopping** works at once and deletes nothing. The name stays in the list without teams
 - The audit log has `team.shared_created` and `team.shared_changed`
+
+### Pull requests of connected teams
+
+`loadLinkedTeams()` loads all connected teams of a page at once, from what the [GitHub app](github-app.md) told us.
+
+- **What's there:** each open pull request's title, a link, whether it's a draft and whether it has a review. Never who opened or reviewed it
+- **The order:** the ones without a review, then the ones with one, then drafts, with the oldest first. Ten at most, and a link to all on GitHub
+- **A private repo** stays with its team, unless the teams share it. The page says that it's private, and leaves the link out too. We only know that a repo is private when it has the app. Without it the link shows, and GitHub opens it only for people who may see it
+- **Without the app** there's only the link to the repo. That's also so for teams with an EPL partner, because we keep nothing about a partner's repo
+- **In a repo that teams share,** a pull request is the team's whose label it has. Without labels on the team, all of them are there
+- **A review there counts like one in the own team** in the weekly entry: it's in the fellow's own list next to it, with **Use** (`linkedRepos()`, [github-app.md](github-app.md#a-pull-request-in-a-weekly-entry)).
+  It's not in role badges, team badges, the board or the number of reviews on a team's page
+- **After the sharing stops,** the pull requests and those reviews leave both lists at once, also for earlier weeks. A link that's in an entry already stays, with the line that they reviewed it
 
 ## Team badges
 
-Web dev teams earn badges together: `/me/team` is a team's own page, and `/me/teams` has every team's, with a recap for the projector.
-What fellows read: [Your team](../content/docs/your-team.mdx). The record: [team badges](adr/2026-12-28-team-badges.md).
+Web dev teams earn badges together: `/me/team` is a team's own page, and `/me/teams` has a recap of each sprint with every team's, also for the projector.
+What fellows read: [Your team](../content/docs/your-team.mdx). The record: [team badges](adr/2026-12-28-team-badges.md) and [a recap instead of a ranking](adr/2026-12-30-sprint-recap-instead-of-a-ranking.md).
 
 | Part | Where |
 | --- | --- |
@@ -63,7 +78,8 @@ What fellows read: [Your team](../content/docs/your-team.mdx). The record: [team
 - **Who's doing what is for the people on the team, and for the TAs, instructors and staff of the team's track.** It has the titles of issues, and those can come
   from a private repo. The board has only the badge
 - **Teammates see done or not yet, for this week only.** `doneWeeks()` returns nothing else, so a page can't show more by mistake
-- **The board ranks teams, and shows three places.** Never people, and it doesn't say who's last
+- **The board is a recap and ranks nobody.** Teams go from A to Z, with the badges of one sprint and the homework streak as it was at its end. Nothing says that a team has none, and the projector leaves
+  its name out. The projector has a total for the class (`together()`): teams with every badge they could get in the sprint so far, out of the ones that could get any (`couldHave()`). A kind that no team finished isn't on it
 - **Roles:** anyone on the team picks who has each role, in the plan of each sprint, also ahead. One person for each role, and someone can have two. Once a sprint's last
   class starts, an empty role can still be filled, and a pick can't be changed. Once the sprint is finished, nothing changes. Whoever was picked before that can earn its badge ([github-app.md](github-app.md#role-badges))
 - **Standup notes** (`lib/standup/`): one for each person and class, in three short boxes. The TPM of the sprint writes them. Someone else on the team can once they say
@@ -76,8 +92,28 @@ What fellows read: [Your team](../content/docs/your-team.mdx). The record: [team
   (`POST /api/admin/teams/reopen-sprint`). **Nothing else may go by whether a sprint is started or finished:** homework, levels, role badges and team badges go by the classes.
   The readers are the same as for the standup notes. The records: [closing a sprint](adr/2026-12-29-teams-close-their-sprints.md) and [three stages](adr/2026-12-29-a-sprint-has-three-stages.md)
 - **The burndown** (`burndownOf()`) is worked out each time from when features came in and were done. It names nobody and counts toward nothing
-- **A partner's team has no repo with the app,** so its page leaves out the milestones and the chart, and doesn't say that something is missing
+- **Whether a team plans here** is a setting of the team (`teams.plansHere`), which its staff change in **Edit**. While it's off, the team has no sprints, roles, standup notes, timeline or North Star:
+  pages aren't there, the server refuses changes, and roles nobody gave a badge for aren't looked at. Anything new that's part of planning asks `plansOnTeam()` in `lib/team-badges/access.ts`, and never whether there's a partner.
+  Picking the first partner in the form turns it off, where whoever saves sees it ([record](adr/2026-12-29-some-teams-plan-somewhere-else.md))
+- **The North Star** (`teams.northStar`) is one line, only on the sprint page under what the team builds. Anyone on the team can change it, and it never stands in the way of a sprint
+- **A partner's team has no repo with the app,** so when one plans here, its page leaves out the milestones and the chart, and doesn't say that something is missing
 - **Moved up** needs all three: the level went up after the sprint's last class (`badges.levelAt`), its switch is on, and members can open the profile. Nobody who was dropped from the cohort is on it. The page never says that someone is missing
+
+
+## The staff's weekly notes
+
+`/teaching/team-notes` has every team of a section, to write a few words about each one after class. It works on every track, and for teams that plan somewhere else.
+
+- **What's in one:** a worry number from 1 to 5 and why, both needed, and what to follow up next week if there's something. The words for each number are in `lib/team-notes/notes.ts`. No number is picked beforehand
+- **Who writes and reads:** the TAs and instructors of the track, and staff who look after its fellows, while the semester is on. Never someone who is or was on that team. `lib/team-notes/service.ts` is the one place that reads the table
+- **Several people** can write about the same week. Everyone changes only their own, and two different numbers both show. Nothing is averaged
+- **To follow up** comes back on top of the team's next notes until anyone presses **Done**
+- **Next to it:** the milestone, roles and standup notes the platform has, and who was away once the class is confirmed. A TA of another section doesn't see who was away. What a team doesn't have is left out
+- **On the page about a fellow's level,** "Their team lately" has the notes since they last moved up. The number is about the team, so nothing counts or filters by it
+- **How long:** 90 days after the cohort's last day. The next saved note deletes them, because the platform has no job that runs by itself
+- **Not saved yet?** The browser keeps it, for a week at most. Signing out asks, and then clears it
+
+Who sees what is in [privacy.md](privacy.md#who-sees-a-fellows-work).
 
 ## The public page of a project
 

@@ -128,6 +128,10 @@ it("gives a fellow theirs by sprint, and leaves out a track that isn't the reade
   // Nobody filled in anything about Cy, who joined after the first class.
   await db.teamMember.update({ where: { id: stays.Cy! }, data: { joinedAt: at(6) } });
   expect(await loadStandups(db, ids.Cy!, [SEMESTER], undefined, at(12))).toMatchObject([{ sprint: 1, notes: [{ week: 4, team: "Owls", open: true, note: null, own: null }] }]);
+  // A team that plans somewhere else has no standups to write here. What was written stays to read.
+  await db.team.update({ where: { id: teamId }, data: { plansHere: false } });
+  expect([await open(), await loadStandups(db, ids.Cy!, [SEMESTER], undefined, at(12))]).toEqual([[false, false], []]);
+  await db.team.update({ where: { id: teamId }, data: { plansHere: true } });
   await db.teamMember.update({ where: { id: stays.Bo! }, data: { leftAt: at(11) } });
   expect(await open()).toEqual([false, false]);
   expect((await standupsOf(db, [teamId], 3))(teamId, ids.Bo!)).toMatchObject({ note: { did: "Search" }, own: null });

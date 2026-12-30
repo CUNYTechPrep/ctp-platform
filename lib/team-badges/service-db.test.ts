@@ -233,6 +233,11 @@ it("lets the people on a team pick who has a role, and nobody else", async () =>
   for (const wrong of [{ sprint: 6 }, { role: "BOSS" }]) expect(await pick("Ana", { member: ana, ...wrong })).toMatchObject({ ok: false, status: 404 });
   // The team's own page says who has which role now.
   expect((await mine("Ana"))!.people.map(({ name, roles: has }) => [name.split(" ")[0], has])).toContainEqual(["Bo", ["TPM"]]);
+  expect((await mine("Ana"))!.sprint).toEqual({ number: 1, nobody: ["DevOps", "Security", "Platform"] });
+  // A team that plans somewhere else has no roles here, and nothing says that they're missing.
+  await db.team.update({ where: { id: owls! }, data: { plansHere: false } });
+  expect(await mine("Ana")).toMatchObject({ sprint: null, people: expect.not.arrayContaining([expect.objectContaining({ roles: ["TPM"] })]) });
+  await db.team.update({ where: { id: owls! }, data: { plansHere: true } });
   // The page has no account ids and no email.
   expect(JSON.stringify(await roles("Ana"))).not.toMatch(new RegExp(`@|${ids.Ana}|${ids.Bo}`));
 });
@@ -268,14 +273,31 @@ it("says who had a role after they left, and lets the team pick again", async ()
   expect(await pick("Ana", { member: ana, seen: "left" })).toEqual({ ok: true });
 });
 
-it("shows the newest sprint with badges, or the one that's asked for", async () => {
-  expect(await board()).toMatchObject({ sprints: [], sprint: 0, top: [], teams: [{ name: "Foxes", yours: false }, { name: "Owls", yours: true }] });
+it("shows the newest sprint with badges, or the one that's asked for, with every team from A to Z", async () => {
+  expect(await board()).toMatchObject({ sprints: [], sprint: 0, together: [], teams: [{ name: "Foxes", yours: false }, { name: "Owls", yours: true }] });
   await db.teamBadge.createMany({ data: [{ teamId: owls!, badge: "HOMEWORK", week: 3 }, { teamId: owls!, badge: "MILESTONE", week: 3 }, { teamId: foxes!, badge: "HOMEWORK", week: 4 }] });
   // Sprint 2 is running and has none yet.
   const at = day("2093-04-04");
-  expect(await board(null, at)).toMatchObject({ sprints: [1, 2], sprint: 1, running: false, top: [{ place: 1, team: { name: "Owls" } }, { place: 2, team: { name: "Foxes" } }] });
-  expect(await board(2, at)).toMatchObject({ sprint: 2, running: true, top: [] });
+  expect(await board(null, at)).toMatchObject({ sprints: [1, 2], sprint: 1, running: false, teams: [{ name: "Foxes", badges: [{ week: 4 }] }, { name: "Owls", badges: [{ week: 3 }, { week: 3 }] }] });
+  // Only badges of that sprint, and nothing about a team that has none.
+  expect(await board(2, at)).toMatchObject({ sprint: 2, running: true, together: [], teams: [{ name: "Foxes", badges: [] }, { name: "Owls", badges: [] }] });
   expect(await board(9, at)).toMatchObject({ sprint: 1 });
+});
+
+it("counts for the class only teams that planned something for a week whose class started", async () => {
+  const [repoId, fullName] = [`${Date.now()}`, `example-${RUN}/owls`];
+  await db.team.update({ where: { id: owls! }, data: { repoUrl: `https://github.com/${fullName}` } });
+  const changedAt = day("2093-03-18");
+  const issue = (number: number, milestone: number, closedAt: Date | null) => ({ number, changedAt, pull: false, title: `Feature ${number}`, labels: ["type: feature"], milestone, openedAt: day("2093-03-14"), closedAt });
+  await db.gitHubRepo.create({ data: { id: repoId, installationId: repoId, fullName, milestones: { create: [{ number: 1, week: 3, issues: 1, changedAt }, { number: 2, week: 4, issues: 1, changedAt }] }, issues: { create: [issue(1, 1, day("2093-03-18")), issue(2, 2, null)] } } });
+  try {
+    // Week 4 is still ahead. Foxes have no repo, so they're in neither number.
+    expect((await board(1, day("2093-03-22"))).together).toEqual([{ kind: "MILESTONE", done: 1, of: 1 }]);
+    // Its class started and the feature is open.
+    expect((await board(1, day("2093-03-30"))).together).toEqual([]);
+  } finally {
+    await db.gitHubRepo.delete({ where: { id: repoId } });
+  }
 });
 
 it("lists who moved up only when they show it, with a profile that members can open", async () => {

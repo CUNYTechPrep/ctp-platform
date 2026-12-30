@@ -1,4 +1,4 @@
-// Sprints, places and streaks, from the badges that teams have. It ranks teams and never people. Pure.
+// Sprints, streaks and what a class did together, from the badges that teams have. It never ranks anyone. Pure.
 
 import type { TeamBadgeSet } from "./sets";
 
@@ -16,14 +16,17 @@ export const sprintOf = ({ first, weeks, count }: Sprints, week: number): number
 /** The sprint that a week's standup notes belong to: the page they're on, and what locks them. The classes before the first sprint are with that one, and the ones after the last with the last. */
 export const sprintOfNotes = (sprints: Sprints, week: number): number => Math.max(1, sprintOf(sprints, week));
 
-export type Placed<T> = { place: number; team: T; badges: EarnedBadge[] };
-/** The three best places by badges earned in these weeks. A week without a badge counts as nothing. Teams with the same number share a place, and one without any has none. */
-export function topTeams<T extends { name: string; badges: readonly EarnedBadge[] }>(teams: readonly T[], weeks: readonly number[]): Placed<T>[] {
-  const counted = teams.map((team) => ({ team, badges: team.badges.filter(({ week }) => weeks.includes(week)) })).filter(({ badges }) => badges.length > 0);
-  return counted
-    .map((one) => ({ ...one, place: 1 + counted.filter(({ badges }) => badges.length > one.badges.length).length }))
-    .filter(({ place }) => place <= 3)
-    .sort((a, b) => a.place - b.place || a.team.name.localeCompare(b.team.name));
+export const badgesIn = (badges: readonly EarnedBadge[], weeks: readonly number[]): EarnedBadge[] => badges.filter(({ week }) => weeks.includes(week));
+
+/** How many teams have every badge of a kind that they could get, out of the ones that could get any. */
+export type Together = { kind: string; done: number; of: number };
+/** What the class did together in these weeks. A team without a chance at a badge is in neither number. A kind that no team finished isn't in it, because this is something to cheer for. */
+export function together(teams: readonly { badges: readonly EarnedBadge[]; /** What it could have by now. */ could: readonly EarnedBadge[] }[], kinds: readonly string[], weeks: readonly number[]): Together[] {
+  return kinds.flatMap((kind) => {
+    const counted = teams.map(({ badges, could }) => [badgesIn(could, weeks).filter(({ badge }) => badge === kind), badges] as const).filter(([its]) => its.length > 0);
+    const done = counted.filter(([its, badges]) => its.every(({ week }) => badges.some((one) => one.badge === kind && one.week === week))).length;
+    return done > 0 ? [{ kind, done, of: counted.length }] : [];
+  });
 }
 
 /** How many weeks right after each other have this badge, up to now. The week that's running can still be open. */
@@ -34,6 +37,13 @@ export function streakOf(badges: readonly EarnedBadge[], kind: string, now: numb
   let count = 0;
   while (weeks.has(last)) [count, last] = [count + 1, last - 1];
   return count;
+}
+
+/** The streak as it was at the end of these weeks, or as it is now while they go on. */
+export function streakAt(badges: readonly EarnedBadge[], kind: string, weeks: readonly number[], now: number | null): number {
+  const last = weeks.at(-1);
+  if (now === null || last === undefined || now <= last) return streakOf(badges, kind, now);
+  return streakOf(badges.filter(({ week }) => week <= last), kind, last + 1);
 }
 
 export const weeksInWords = (weeks: readonly number[]) => `${weeks.length === 1 ? "Week" : "Weeks"} ${new Intl.ListFormat("en").format(weeks.map(String))}`;

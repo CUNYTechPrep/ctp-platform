@@ -11,13 +11,13 @@ import { NO_NAME } from "../profiles/name";
 import { SEMESTER_NAME, semesterName } from "../semesters";
 import { isFilledIn, type Standup } from "../standup/notes";
 import { loadTeamStandups, openWeeks, standupsOf, type TeamStandup } from "../standup/service";
-import { onProjectTeam, type Place } from "../team-badges/access";
+import { plansOnTeam, type Place } from "../team-badges/access";
 import { sprintOfNotes } from "../team-badges/board";
 import { classesOf } from "../team-badges/classes";
 import { countsFrom, loadRepoWork } from "../team-badges/milestones";
 import { sprintsNow, type RoleHolder, type RoleMember } from "../team-badges/roles";
 import { TEAM_BADGES } from "../team-badges/sets";
-import { askAtStandup, beforeClosing, featuresOf, SPRINT_CLOSED, sprintWork, stageOf, type SprintTextChange, type SprintWork, type Stage, type Written } from "./sprint";
+import { askAtStandup, beforeClosing, featuresOf, SPRINT_CLOSED, sprintWork, stageOf, type NorthStarChange, type SprintTextChange, type SprintWork, type Stage, type Written } from "./sprint";
 
 type When = Awaited<ReturnType<typeof sprintsNow>>[number];
 export type SprintClosed = { at: Date; by: string | null; /** Null without the GitHub app. */ features: { all: number; done: number; left: number[] } | null };
@@ -26,6 +26,10 @@ export type WeekNotes = { week: number; people: { name: string; standup: Standup
 export type TeamSprintPage = {
   id: string;
   name: string;
+  /** What they build, in the words of staff. */
+  project: string;
+  /** The team's own sentence. Empty without one. */
+  northStar: { text: string; at: string | null };
   cohort: string;
   /** Every sprint of the semester. */
   sprints: number[];
@@ -64,7 +68,7 @@ export type Asked = { sprint: number | null; week: number | null };
 
 const BY = { select: { name: true } } as const;
 const ROW = { sprint: true, goal: true, away: true, waitsOn: true, plannedAt: true, plannedBy: BY, startedAt: true, wentWell: true, change: true, tryNext: true, retroAt: true, retroBy: BY, closedAt: true, closedBy: BY, featuresAll: true, featuresDone: true, featuresLeft: true } as const;
-const TEAM = { id: true, name: true, track: true, semesterId: true, sectionId: true, cohortId: true, repoUrl: true, repoLabels: true, semester: { select: { startsOn: true, ...SEMESTER_NAME } } } as const;
+const TEAM = { id: true, name: true, project: true, plansHere: true, noProject: true, northStar: true, northStarAt: true, track: true, semesterId: true, sectionId: true, cohortId: true, repoUrl: true, repoLabels: true, semester: { select: { startsOn: true, ...SEMESTER_NAME } } } as const;
 const teamsFor = (db: Db, where: object) => db.team.findMany({ where, orderBy: { name: "asc" }, select: { ...TEAM, partners: { select: { userId: true }, take: 1 }, sprints: { select: ROW }, roles: { select: { sprint: true, role: true, userId: true, user: { select: { name: true } } } } } });
 type Team = Awaited<ReturnType<typeof teamsFor>>[number];
 
@@ -109,6 +113,8 @@ async function toPage(db: Db, team: Team, asked: Asked, userId: string | null, n
   return {
     id: team.id,
     name: team.name,
+    project: team.project,
+    northStar: { text: team.northStar, at: team.northStarAt?.toISOString() ?? null },
     cohort: semesterName(team.semester),
     sprints: all.map(({ sprint }) => sprint),
     sprint: one.sprint,
@@ -137,7 +143,7 @@ async function toPage(db: Db, team: Team, asked: Asked, userId: string | null, n
 
 /** A sprint of every team with a project that someone is on now. */
 export async function loadOwnSprints(db: Db, userId: string, asked: Asked, now: Date): Promise<OwnSprint[]> {
-  const pages = await Promise.all((await teamsFor(db, onProjectTeam(userId, now))).map((team) => toPage(db, team, asked, userId, now)));
+  const pages = await Promise.all((await teamsFor(db, plansOnTeam(userId, now))).map((team) => toPage(db, team, asked, userId, now)));
   const standups = new Map<number, TeamStandup[]>();
   const weekOf = ({ notes }: TeamSprintPage) => (notes.find(({ week }) => week === asked.week) ?? notes[0])?.week ?? null;
   for (const week of pages.map(weekOf)) if (week !== null && !standups.has(week)) standups.set(week, await loadTeamStandups(db, userId, week, now));
@@ -148,7 +154,7 @@ export type SprintToRead = TeamSprintPage & { /** They're staff of its track, so
 /** One team's, for someone who may see who's doing what in these places (workPlaces). Null for any other team, and for one without a project. */
 export async function loadSprintToRead(db: Db, places: readonly Place[], who: Who, teamId: string, asked: Asked, now: Date): Promise<SprintToRead | null> {
   if (places.length === 0) return null;
-  const [team] = await teamsFor(db, { id: teamId, noProject: false, OR: places.map(({ semesterId, track }) => ({ semesterId, track })) });
+  const [team] = await teamsFor(db, { id: teamId, plansHere: true, noProject: false, OR: places.map(({ semesterId, track }) => ({ semesterId, track })) });
   if (!team) return null;
   const { people: _pick, roles, ...page } = await toPage(db, team, asked, null, now);
   return { ...page, roles: roles.map((role) => ({ ...role, holder: role.holder && { ...role.holder, member: role.holder.member && "on the team" } })), reopens: can(who, fellowsOf(team.track)) };
@@ -161,7 +167,7 @@ const CLOSED = no(409, SPRINT_CLOSED);
 type ByTeam = { actorId: string; teamId: string; sprint: number; standIn: boolean };
 /** Checks that someone may write for this sprint now, and does it while nobody else can. */
 async function asTeam(db: Db, { actorId, teamId, sprint, standIn }: ByTeam, now: Date, write: (tx: Tx, about: { team: Pick<Team, "id" | "name" | "track" | "cohortId" | "semester">; one: When; open: ReturnType<typeof openNow>; work: SprintWork | null }) => Promise<SprintResult>, withWork = false): Promise<SprintResult> {
-  const team = await db.team.findFirst({ where: { AND: [{ id: teamId }, onProjectTeam(actorId, now)] }, select: TEAM });
+  const team = await db.team.findFirst({ where: { AND: [{ id: teamId }, plansOnTeam(actorId, now)] }, select: TEAM });
   if (!team) return no(404, "You aren't on that team now.");
   const all = await sprintsNow(db, team, now);
   const one = all.find((each) => each.sprint === sprint);
@@ -173,8 +179,8 @@ async function asTeam(db: Db, { actorId, teamId, sprint, standIn }: ByTeam, now:
     await tx.$queryRaw`SELECT "id" FROM "users" WHERE "id" = ${actorId} FOR SHARE`;
     // Two people can write at once. The second one waits here, and then sees what the first did.
     await tx.$queryRaw`SELECT "id" FROM "teams" WHERE "id" = ${teamId} FOR UPDATE`;
-    // Staff could have taken its project off while this waited.
-    if ((await tx.team.count({ where: { id: teamId, noProject: false } })) === 0) return no(404, "Your team has no project now, so it has no sprints.");
+    // Staff could have taken its project off, or said that it plans somewhere else, while this waited.
+    if ((await tx.team.count({ where: { id: teamId, plansHere: true, noProject: false } })) === 0) return no(404, "Your team doesn't plan on the platform now.");
     const members = await tx.teamMember.findMany({ where: { teamId, ...here(team.cohortId) }, select: { userId: true } });
     // They could have left while this waited.
     if (!members.some(({ userId }) => userId === actorId)) return no(404, "You aren't on that team now.");
@@ -184,6 +190,15 @@ async function asTeam(db: Db, { actorId, teamId, sprint, standIn }: ByTeam, now:
     if (row?.closedAt) return CLOSED;
     return write(tx, { team, one, open: openNow(one, false, now), work: repo ? sprintWork(repo, one.weeks, classes, now) : null });
   });
+}
+
+/** Saves the team's North Star. Anyone on the team can, whoever is TPM, and an empty one takes it away. */
+export async function saveNorthStar(db: Db, { actorId, teamId, text, seen }: NorthStarChange & { actorId: string }, now = new Date()): Promise<SprintResult> {
+  const theirs = { AND: [{ id: teamId }, plansOnTeam(actorId, now)] };
+  if (!(await db.team.findFirst({ where: theirs, select: { id: true } }))) return no(404, "You aren't on that team now.");
+  // Only over the version that was on their page. It looks at the team once more, because they could have left since.
+  const { count } = await db.team.updateMany({ where: { ...theirs, northStarAt: seen === null ? null : new Date(seen) }, data: { northStar: text, northStarAt: now } });
+  return count > 0 ? { ok: true } : no(409, "Someone else changed this since you opened the page. It shows the latest now.");
 }
 
 /** Saves the plan or the retro. With every box empty, it's as if nobody wrote it. */
@@ -233,7 +248,7 @@ export function closeSprint(db: Db, asked: ByTeam, now = new Date()): Promise<Sp
 /** Opens a finished sprint again. Only for the staff of the team's track. */
 export async function reopenSprint(db: Db, { actorId, who, teamId, sprint }: { actorId: string; who: Who; teamId: string; sprint: number }): Promise<SprintResult> {
   const team = await db.team.findUnique({ where: { id: teamId }, select: TEAM });
-  if (!team) return no(404, "That team isn't there anymore.");
+  if (!team?.plansHere || team.noProject) return no(404, "That team isn't there anymore, or it doesn't plan on the platform.");
   if (!can(who, fellowsOf(team.track))) return no(403, OTHER_TEAM);
   return db.$transaction(async (tx: Tx): Promise<SprintResult> => {
     const { count } = await tx.teamSprint.updateMany({ where: { teamId, sprint, closedAt: { not: null } }, data: { closedById: null, closedAt: null, featuresAll: null, featuresDone: null, featuresLeft: [] } });

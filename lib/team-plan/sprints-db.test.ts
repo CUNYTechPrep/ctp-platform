@@ -11,7 +11,7 @@ import { loadTeamRoles, pickRole } from "../team-badges/roles";
 import { NO_STANDUP } from "../standup/notes";
 import { loadStandups, loadTeamStandups, saveStandup } from "../standup/service";
 import { featuresOf, type SprintPart } from "./sprint";
-import { closeSprint, loadOwnSprints, loadSprintToRead, reopenSprint, saveSprintText, startSprint } from "./sprints";
+import { closeSprint, loadOwnSprints, loadSprintToRead, reopenSprint, saveNorthStar, saveSprintText, startSprint } from "./sprints";
 
 const url = process.env.DATABASE_URL;
 if (!url) throw new Error("DATABASE_URL is required for this test (see .env)");
@@ -246,4 +246,34 @@ it("changes nothing about roles, badges or levels", async () => {
   expect(await count()).toEqual(before);
   expect(await loadTeamRoles(db, ids.Ana!, at(22))).toEqual(roles);
   expect(JSON.stringify(roles)).not.toContain("lastClass");
+});
+
+it("keeps the team's North Star, from anyone on it, and never over a newer one", async () => {
+  const star = (who: string, text: string, seen: string | null, now = PLANNING) => saveNorthStar(db, { actorId: ids[who]!, teamId, text, seen }, now);
+  expect((await page("Bo"))!.northStar).toEqual({ text: "", at: null });
+  // Bo isn't the TPM.
+  expect(await star("Bo", "Nobody studies on the stairs.", null)).toEqual({ ok: true });
+  expect(await star("Ana", "Mine", null, at(9))).toMatchObject({ ok: false, status: 409 });
+  expect(await star("Ana", "Everyone has a desk.", PLANNING.toISOString(), at(9))).toEqual({ ok: true });
+  expect((await page("Bo"))!.northStar).toEqual({ text: "Everyone has a desk.", at: at(9).toISOString() });
+  expect((await loadSprintToRead(db, PLACE, STAFF, teamId, { sprint: 1, week: null }, PLANNING))!.northStar.text).toBe("Everyone has a desk.");
+  expect(await star("Out", "Hi", at(9).toISOString())).toMatchObject({ ok: false, status: 404 });
+});
+
+it("has nothing for a team that plans somewhere else, and keeps what it wrote", async () => {
+  expect(await save("Ana", "plan", "Search works")).toEqual({ ok: true });
+  await db.team.update({ where: { id: teamId }, data: { plansHere: false } });
+  expect(await page("Ana")).toBeUndefined();
+  expect(await loadSprintToRead(db, PLACE, STAFF, teamId, { sprint: 1, week: null }, PLANNING)).toBeNull();
+  expect(await loadTeamStandups(db, ids.Ana!, 4, LAST_CLASS)).toEqual([]);
+  expect(await loadTeamRoles(db, ids.Ana!, PLANNING)).toEqual([]);
+  const refused = { ok: false, status: 404 };
+  expect(await save("Ana", "plan", "More", { seen: PLANNING.toISOString() })).toMatchObject(refused);
+  expect(await startSprint(db, { actorId: ids.Ana!, teamId, sprint: 1, standIn: false }, PLANNING)).toMatchObject(refused);
+  expect(await close("Ana")).toMatchObject(refused);
+  expect(await reopenSprint(db, { actorId: ids.Staff!, who: STAFF, teamId, sprint: 1 })).toMatchObject(refused);
+  expect(await saveNorthStar(db, { actorId: ids.Ana!, teamId, text: "Hi", seen: null }, PLANNING)).toMatchObject(refused);
+  expect(await pickRole(db, { actorId: ids.Ana!, teamId, sprint: 1, role: "DEVOPS", member: null, seen: null }, PLANNING)).toMatchObject({ ok: false });
+  await db.team.update({ where: { id: teamId }, data: { plansHere: true } });
+  expect((await page("Ana"))!.plan).toMatchObject({ text: { goal: "Search works" } });
 });

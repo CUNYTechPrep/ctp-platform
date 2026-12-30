@@ -45,7 +45,9 @@ erDiagram
   teams ||--o{ standup_notes : "writes down"
   users ||--o{ standup_notes : "is about"
   teams ||--o{ team_sprints : "plans"
-  shared_projects |o--o{ teams : "is built by"
+  shared_projects |o--o{ teams : "connects"
+  teams ||--o{ team_notes : "is about"
+  users ||--o{ team_notes : "writes"
   teams ||--o{ team_partners : "is seen by"
   partner_cohorts ||--o{ team_partners : "has"
   teams |o--o{ router_keys : "owns"
@@ -147,11 +149,13 @@ erDiagram
 | `team_roles` | Who has a role on a team in one sprint, picked by the team, and when someone gave them its badge or decided not to. See [teams.md](teams.md#team-badges). Not in an analytics view. |
 | `standup_notes` | What someone said at their team's standup in class, by week. `own` is the fellow's own version. Protected, and deleted with the account. Not in an analytics view. See [teams.md](teams.md#team-badges) |
 | `team_sprints` | What a team wrote for one sprint: the goal, who's away and what it waits on, its retro, and when it closed the sprint with how many features done. Protected, and not in an analytics view. See [teams.md](teams.md#team-badges) |
-| `github_repos`, `github_milestones`, `github_issues`, `github_reviews`, `github_comments`, `github_builds`, `github_alerts` | What GitHub's events say about a team's repo. No text of an issue, a review or a comment, nothing about what an alert found, and people only as GitHub's numbers. See [github-app.md](github-app.md). Not in an analytics view. |
+| `team_notes` | What a TA, an instructor or staff wrote about a team after a week's class: a worry number from 1 to 5, why, and what to follow up. One for each writer, team and week. Protected, never for fellows, and not in an analytics view. Deleted with the team, and 90 days after the cohort's last day. See [teams.md](teams.md#the-staffs-weekly-notes) |
+| `github_repos`, `github_milestones`, `github_issues`, `github_blocks`, `github_reviews`, `github_comments`, `github_builds`, `github_alerts` | What GitHub's events say about a team's repo. No text of an issue, a review or a comment, nothing about what an alert found, and people only as GitHub's numbers. See [github-app.md](github-app.md). Not in an analytics view. |
 | `evidence_feedback` | What a TA, an instructor or the staff said about one part of a weekly entry: accepted or not, which level it shows, and a note. See [homework.md](homework.md#the-advancement-page). Not in an analytics view. |
-| `promotion_notes` | What whoever decides about a fellow's level wrote to them after a sprint. Protected, and deleted with the account. Not in an analytics view. |
+| `promotion_notes` | What whoever decides about a fellow's level wrote to them after a sprint, with their North Star. Protected, and deleted with the account. Not in an analytics view. |
 | `team_badges` | Something a team finished together in one week, by its id in `lib/team-badges/sets.ts`. See [teams.md](teams.md#team-badges). Not in an analytics view. |
-| `shared_projects` | A project that several teams of one semester build together ([teams.md](teams.md#shared-projects)): its name and a line about it. A team is in one at most (`teams.sharedId`). Not in an analytics view. |
+| `brainstorm_asks` | That a team got an answer in Brainstorm, and its tokens. What was said isn't saved, and neither is who asked ([brainstorm.md](brainstorm.md)). Not in an analytics view. |
+| `shared_projects` | Teams of one semester that staff connected, because they build one project or review each other's ([teams.md](teams.md#connected-teams)): a name and a line about it. A team is in one at most (`teams.sharedId`). Not in an analytics view. |
 | `team_partners` | Which EPL partners see which teams ([teams.md](teams.md#epl-partners-who-see-a-team)). Both sides have to be of one cohort. Not in an analytics view. |
 | `partner_cohorts` | Which EPL partners work with which cohorts. It decides whose names a partner sees, so only the Cohorts page writes it. See [cohorts.md](cohorts.md). |
 | `sections`, `section_members`, `class_sessions` | A class group of a semester and a track, who is in it and as what (fellow, TA, instructor), and when it meets. `section_members.interviewPrep` is read from the sections file and nothing goes by it. See [homework.md](homework.md). |

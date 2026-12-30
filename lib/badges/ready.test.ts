@@ -30,7 +30,7 @@ it("has a sprint for its note from the demo on, a week before it's over", () => 
 
 const cell = (more: Partial<Cell> = {}): Cell => ({ state: "on-time", of: 1, done: 1, late: 0, missing: 0, ...more });
 const EXCUSED = cell({ state: "excused", of: 0, done: 0 });
-const weeks = (change: Record<number, Partial<WeekCount>> = {}, until = 6): WeekCount[] => Array.from({ length: until }, (_, at) => ({ week: at + 1, due: day(at + 2), current: false, homework: cell(), entry: cell(), kudos: 0, ...change[at + 1] }));
+const weeks = (change: Record<number, Partial<WeekCount>> = {}, until = 6): WeekCount[] => Array.from({ length: until }, (_, at) => ({ week: at + 1, due: day(at + 2), current: false, homework: cell(), entry: cell(), ...change[at + 1] }));
 const ready = (more: Partial<Parameters<typeof isReady>[0]> = {}) => isReady({ level: 1, levelAt: null, weeks: weeks(), over: over(day(7)), ...more });
 
 it("needs everything that's due, and no more than two late in the last two sprints", () => {

@@ -4,7 +4,7 @@ import type { Db } from "../auth/store";
 import { writeAudit } from "../admin/write-audit";
 import { notDroppedFrom } from "../cohorts/dropped";
 import { SEMESTER_NAME, semesterName } from "../semesters";
-import { onProjectTeam, type Place } from "./access";
+import { plansOnTeam, type Place } from "./access";
 import { sprintWeeks } from "./board";
 import type { RolePick } from "./role-pick";
 import { classesOf } from "./classes";
@@ -40,7 +40,7 @@ const here = (cohortId: string) => ({ leftAt: null, user: { AND: [{ status: "ACT
 
 /** The roles of every team someone is on now. */
 export async function loadTeamRoles(db: Db, userId: string, now: Date): Promise<TeamRoles[]> {
-  const teams = await db.team.findMany({ where: onProjectTeam(userId, now), orderBy: { name: "asc" }, select: { id: true, name: true, track: true, semesterId: true, sectionId: true, cohortId: true, semester: { select: SEMESTER_NAME }, roles: { select: { sprint: true, role: true, userId: true, user: { select: { name: true } } } } } });
+  const teams = await db.team.findMany({ where: plansOnTeam(userId, now), orderBy: { name: "asc" }, select: { id: true, name: true, track: true, semesterId: true, sectionId: true, cohortId: true, semester: { select: SEMESTER_NAME }, roles: { select: { sprint: true, role: true, userId: true, user: { select: { name: true } } } } } });
   return Promise.all(
     teams.map(async ({ id, name, track, semesterId, sectionId, cohortId, semester, roles }) => {
       const [members, sprints] = await Promise.all([db.teamMember.findMany({ where: { teamId: id, ...here(cohortId) }, orderBy: { user: { name: "asc" } }, select: { id: true, userId: true, user: { select: { name: true } } } }), sprintsNow(db, { semesterId, track, sectionId }, now)]);
@@ -63,7 +63,7 @@ const CHANGED = no(409, "Someone on your team changed this meanwhile. The page s
 
 /** Picks who has a role, or nobody. Whoever asks has to be on the team now. */
 export async function pickRole(db: Db, { actorId, teamId, sprint, role, member, seen }: RolePick & { actorId: string }, now = new Date()): Promise<PickResult> {
-  const team = await db.team.findFirst({ where: { AND: [{ id: teamId }, onProjectTeam(actorId, now)] }, select: { name: true, track: true, semesterId: true, sectionId: true, cohortId: true, semester: { select: { term: true } } } });
+  const team = await db.team.findFirst({ where: { AND: [{ id: teamId }, plansOnTeam(actorId, now)] }, select: { name: true, track: true, semesterId: true, sectionId: true, cohortId: true, semester: { select: { term: true } } } });
   if (!team) return no(404, "You aren't on that team now.");
   const when = TEAM_BADGES[team.track]!.roles.some(({ id }) => id === role) ? (await sprintsNow(db, team, now)).find((one) => one.sprint === sprint) : undefined;
   if (!when) return no(404, "There's no such role or sprint.");
@@ -76,7 +76,7 @@ export async function pickRole(db: Db, { actorId, teamId, sprint, role, member, 
     // Finishing it takes the same lock.
     if ((await tx.teamSprint.findUnique({ where: { teamId_sprint: { teamId, sprint } }, select: { closedAt: true } }))?.closedAt) return no(409, SPRINT_CLOSED);
     // Or the team lost its project.
-    if ((await tx.team.count({ where: { id: teamId, noProject: false } })) === 0) return no(404, "Your team has no project now, so it has no roles.");
+    if ((await tx.team.count({ where: { id: teamId, plansHere: true, noProject: false } })) === 0) return no(404, "Your team has no roles on the platform now.");
     const where = { teamId_sprint_role: { teamId, sprint, role } };
     const before = await tx.teamRole.findUnique({ where, select: { userId: true } });
     const members = await tx.teamMember.findMany({ where: { teamId, ...here(team.cohortId) }, select: { id: true, userId: true } });

@@ -8,7 +8,7 @@ import { notDroppedFrom } from "../cohorts/dropped";
 import type { TrackName } from "../permissions";
 import { NO_NAME } from "../profiles/name";
 import { SEMESTER_NAME, semesterName } from "../semesters";
-import { onProjectTeam } from "../team-badges/access";
+import { plansOnTeam } from "../team-badges/access";
 import { sprintOf, sprintOfNotes, sprintWeeks } from "../team-badges/board";
 import { classesOf } from "../team-badges/classes";
 import { TEAM_BADGES } from "../team-badges/sets";
@@ -42,7 +42,7 @@ export type TeamStandup = { id: string; name: string; cohort: string; /** The on
 
 /** The standup of every team someone is on now. */
 export async function loadTeamStandups(db: Db, userId: string, asked: number | null, now: Date): Promise<TeamStandup[]> {
-  const teams = await db.team.findMany({ where: onProjectTeam(userId, now), orderBy: { name: "asc" }, select: { id: true, name: true, track: true, semesterId: true, sectionId: true, cohortId: true, semester: { select: SEMESTER_NAME }, roles: { select: { sprint: true, role: true, userId: true } }, sprints: { where: { closedAt: { not: null } }, select: { sprint: true } } } });
+  const teams = await db.team.findMany({ where: plansOnTeam(userId, now), orderBy: { name: "asc" }, select: { id: true, name: true, track: true, semesterId: true, sectionId: true, cohortId: true, semester: { select: SEMESTER_NAME }, roles: { select: { sprint: true, role: true, userId: true } }, sprints: { where: { closedAt: { not: null } }, select: { sprint: true } } } });
   return Promise.all(
     teams.map(async ({ id, name, track, semesterId, sectionId, cohortId, semester, roles, sprints: closed }) => {
       const { sprints, standupBy } = TEAM_BADGES[track]!;
@@ -69,7 +69,7 @@ const no = (status: 404 | 409, message: string) => ({ ok: false, status, message
 
 /** Saves someone's note, or takes it away when every box is empty. About yourself it's your own version, and the one the team wrote stays. */
 export async function saveStandup(db: Db, { actorId, teamId, week, member, seen, standIn, ...text }: StandupChange & { actorId: string }, now = new Date()): Promise<StandupResult> {
-  const team = await db.team.findFirst({ where: { AND: [{ id: teamId }, onProjectTeam(actorId, now)] }, select: { track: true, semesterId: true, sectionId: true, cohortId: true } });
+  const team = await db.team.findFirst({ where: { AND: [{ id: teamId }, plansOnTeam(actorId, now)] }, select: { track: true, semesterId: true, sectionId: true, cohortId: true } });
   if (!team) return no(404, "You aren't on that team now.");
   if (!openWeeks(await classesOf(db, team, team.sectionId), now).includes(week)) return no(409, "That class hasn't started yet.");
 
@@ -80,8 +80,8 @@ export async function saveStandup(db: Db, { actorId, teamId, week, member, seen,
     // Two people can fill in the same note. The second one waits here, and then sees that it's there.
     await tx.$queryRaw`SELECT "id" FROM "teams" WHERE "id" = ${teamId} FOR UPDATE`;
     const members = await tx.teamMember.findMany({ where: { teamId, ...here(team.cohortId) }, select: { id: true, userId: true } });
-    // They could have left while this waited, and staff could have taken its project off.
-    if (!members.some(({ userId }) => userId === actorId) || (await tx.team.count({ where: { id: teamId, noProject: false } })) === 0) return no(404, "You aren't on that team now.");
+    // They could have left while this waited, and staff could have taken its project or its plan off.
+    if (!members.some(({ userId }) => userId === actorId) || (await tx.team.count({ where: { id: teamId, plansHere: true, noProject: false } })) === 0) return no(404, "You aren't on that team now.");
     const { sprints, standupBy } = TEAM_BADGES[team.track]!;
     // Closing takes the same lock, so nothing is written after it.
     if ((await tx.teamSprint.findUnique({ where: { teamId_sprint: { teamId, sprint: sprintOfNotes(sprints, week) } }, select: { closedAt: true } }))?.closedAt) return no(409, SPRINT_CLOSED);
@@ -119,7 +119,7 @@ export type SprintStandups = { semesterId: string; sprint: number; weeks: number
 /** The notes about a fellow, by sprint, the newest first. On a team they're on now, also the weeks that nobody filled in since they joined. `reads` leaves out the tracks that aren't the reader's. */
 export async function loadStandups(db: Db, userId: string, semesterIds: string[], reads: (place: { semesterId: string; track: TrackName }) => boolean = () => true, now = new Date()): Promise<SprintStandups[]> {
   const rows = await db.standupNote.findMany({ where: { userId, team: { semesterId: { in: semesterIds } } }, select: { teamId: true, ...NOTE, team: { select: TEAM } } });
-  const current = await db.team.findMany({ where: { AND: [{ semesterId: { in: semesterIds } }, onProjectTeam(userId, now)] }, select: { id: true, ...TEAM, sectionId: true, sprints: { where: { closedAt: { not: null } }, select: { sprint: true } }, members: { where: { userId, leftAt: null }, select: { joinedAt: true } } } });
+  const current = await db.team.findMany({ where: { AND: [{ semesterId: { in: semesterIds } }, plansOnTeam(userId, now)] }, select: { id: true, ...TEAM, sectionId: true, sprints: { where: { closedAt: { not: null } }, select: { sprint: true } }, members: { where: { userId, leftAt: null }, select: { joinedAt: true } } } });
   const weeks = await Promise.all(
     current.map(async ({ id, sectionId, members, ...team }) => {
       const classes = (await classesOf(db, team, sectionId)).filter(({ startsAt }) => members.some(({ joinedAt }) => joinedAt <= startsAt));

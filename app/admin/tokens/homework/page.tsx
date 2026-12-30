@@ -9,7 +9,7 @@ import { can } from "@/lib/permissions";
 import { HomeworkUseView } from "../homework-use-view";
 import { TokensFrame } from "../tokens-frame";
 
-export const metadata: Metadata = { title: "Homework AI | AI | CTP Engineering Platform" };
+export const metadata: Metadata = { title: "Platform AI | AI | CTP Engineering Platform" };
 
 export const dynamic = "force-dynamic";
 
@@ -20,7 +20,7 @@ export default async function HomeworkTokensPage({ searchParams }: { searchParam
   const now = new Date();
   const [tokens, voice] = await withViewer((_session, db) => Promise.all([loadPlatformTokens(db, user, period, now), loadPlatformVoice(db, user, period, now)]));
   return (
-    <TokensFrame who={user} current="/admin/tokens/homework" title="Homework AI" description="What the help from Claude in the homework used. It counts tokens and voice, never what anyone wrote or said.">
+    <TokensFrame who={user} current="/admin/tokens/homework" title="Platform AI" description="What the platform's own AI used, in the homework and in Brainstorm. It counts tokens and voice, never what anyone wrote or said.">
       <HomeworkUseView tokens={tokens} voice={voice} period={period} all={can(user, "use.everyone")} />
     </TokensFrame>
   );

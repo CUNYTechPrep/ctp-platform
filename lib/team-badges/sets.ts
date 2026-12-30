@@ -14,6 +14,8 @@ export type TeamBadgeKind = {
   picture: string;
   /** What it's for, in one sentence. */
   about: string;
+  /** What teams did when they have every badge of a sprint, after "6 of 9 teams". */
+  together: string;
   /** Another picture for weeks right after each other. Without it there are no streaks. */
   streak?: string;
 };
@@ -33,8 +35,8 @@ export const MILESTONE = "MILESTONE";
 export const TEAM_BADGES: Partial<Record<TrackName, TeamBadgeSet>> = {
   WEB_DEV: {
     kinds: [
-      { id: MILESTONE, name: "Milestone", plural: "Milestones", picture: "/badges/milestone.webp", about: "The team finished everything it planned for the week." },
-      { id: HOMEWORK, name: "Homework", plural: "Homework", picture: "/badges/homework.webp", about: "Everyone on the team is done with the week's homework.", streak: "/badges/streak.webp" },
+      { id: MILESTONE, name: "Milestone", plural: "Milestones", picture: "/badges/milestone.webp", about: "The team finished everything it planned for the week.", together: "finished everything they planned" },
+      { id: HOMEWORK, name: "Homework", plural: "Homework", picture: "/badges/homework.webp", about: "Everyone on the team is done with the week's homework.", together: "finished all their homework", streak: "/badges/streak.webp" },
     ],
     sprints: { first: 3, weeks: 2, count: 5, last: 13 },
     roles: ROLE_BADGES.map((id) => ({ id, name: roleBadgeLabel(id) })),

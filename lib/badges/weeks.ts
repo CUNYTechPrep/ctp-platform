@@ -6,7 +6,7 @@ import type { HomeworkWeek, Progress, WeekItem } from "../homework/fellow";
 export type CellState = "on-time" | "late" | "missing" | "excused" | "open";
 /** Some homework of one week. `of` leaves out what's excused. */
 export type Cell = { state: CellState; of: number; done: number; late: number; missing: number };
-export type WeekCount = { week: number; due: Date | null; current: boolean; /** Null without any that week. */ homework: Cell | null; entry: Cell | null; kudos: number };
+export type WeekCount = { week: number; due: Date | null; current: boolean; /** Null without any that week. */ homework: Cell | null; entry: Cell | null };
 
 /** One piece of homework, and whether its own date is over. Project pitches have another date than the rest of their week. */
 type Piece = { progress: Progress; pastDue: boolean };
@@ -23,18 +23,18 @@ export function cellOf(all: readonly Piece[]): Cell | null {
 
 const isOver = (due: Date | null, now: Date) => due !== null && due <= now;
 
-export const toWeekCounts = (weeks: readonly HomeworkWeek[], kudos: readonly { week: number }[], now: Date): WeekCount[] =>
+export const toWeekCounts = (weeks: readonly HomeworkWeek[], now: Date): WeekCount[] =>
   weeks.map(({ week, due, current, items }) => {
     const part = (entry: boolean) => cellOf(items.filter(({ kind, optional }) => !optional && (kind === "ENTRY") === entry).map(({ progress, closes }) => ({ progress, pastDue: isOver(closes ? closes.votes : due, now) })));
-    return { week, due, current, homework: part(false), entry: part(true), kudos: kudos.filter((one) => one.week === week).length };
+    return { week, due, current, homework: part(false), entry: part(true) };
   });
 
-/** The same from a list of homework, for a whole class at once. Without kudos, and no week is the current one. */
+/** The same from a list of homework, for a whole class at once. No week is the current one. */
 export function countWeeks(all: readonly { week: number; /** The week's. */ due: Date | null; ownDue?: Date; kind: WeekItem["kind"]; progress: Progress }[], now: Date): WeekCount[] {
   const weeks = [...new Map(all.map(({ week, due }) => [week, due]))];
   return weeks.map(([week, due]) => {
     const part = (entry: boolean) => cellOf(all.filter((item) => item.week === week && (item.kind === "ENTRY") === entry).map(({ progress, ownDue }) => ({ progress, pastDue: isOver(ownDue ?? due, now) })));
-    return { week, due, current: false, homework: part(false), entry: part(true), kudos: 0 };
+    return { week, due, current: false, homework: part(false), entry: part(true) };
   });
 }
 

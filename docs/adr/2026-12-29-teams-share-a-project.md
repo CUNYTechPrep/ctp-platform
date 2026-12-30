@@ -10,7 +10,7 @@ Some projects are built by more than one team, in one repo or in several. The pl
 ## Decision
 
 - **Staff connect teams by hand** in a shared project: a name, one line, and its teams. A team is in one at most, and all of them are in one semester.
-- **It gives the teams only what we list:** the other teams' names for now. Anything more is added on purpose, and the window that connects teams says all of it before staff save.
+- **It gives the teams only what we list:** the other teams' names, and [a timeline of their features](2026-12-29-a-timeline-across-teams.md). Anything more is added on purpose, and the window that connects teams says all of it before staff save.
 - **It takes staff of each team's track.** Instructors can't connect teams.
 - **Teams with an EPL partner only share with teams of the same partner.** We check it when it's saved, and again each time something is shared.
 - **Stopping takes effect at once** and deletes nothing.
