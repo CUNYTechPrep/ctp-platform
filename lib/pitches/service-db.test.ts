@@ -616,17 +616,17 @@ describe("teams from a draft", () => {
     const alpha = await line("Alpha");
     const groups = [{ key: alpha, teamId: null, people: of("Bo", "Cy") }];
     const { updatedAt } = await db.projectChoice.findUniqueOrThrow({ where: { id: alpha.slice(7) }, select: { updatedAt: true } });
-    expect(await change({ do: "edit", id: alpha.slice(7), title: "Gamma", about: "", expected: updatedAt.toISOString() })).toMatchObject({ ok: true });
+    expect(await change({ do: "edit", id: alpha.slice(7), title: "Delta", about: "", expected: updatedAt.toISOString() })).toMatchObject({ ok: true });
     expect(await save(groups, { asOf: at(2, 19) })).toMatchObject({ ok: false, status: 409, message: expect.stringMatching(/^A choice in this draft was changed meanwhile/) });
     expect(await teams()).toEqual([]);
     expect(await save(groups)).toEqual({ ok: true });
-    expect(await teams()).toMatchObject([{ name: "Gamma" }]);
+    expect(await teams()).toMatchObject([{ name: "Delta" }]);
   });
 
   it("waits for a choice that gets another title right then", async () => {
     const alpha = await line("Alpha");
     const { saved } = await db.$transaction(async (tx) => {
-      await tx.projectChoice.update({ where: { id: alpha.slice(7) }, data: { title: "Gamma", updatedAt: at(3) } });
+      await tx.projectChoice.update({ where: { id: alpha.slice(7) }, data: { title: "Delta", updatedAt: at(3) } });
       const saved = save([{ key: alpha, teamId: null, people: of("Bo", "Cy") }]);
       await untilItWaits('FROM "project_choices"');
       return { saved };

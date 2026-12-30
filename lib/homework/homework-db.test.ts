@@ -228,13 +228,18 @@ describe("importing and publishing", () => {
   });
 
   it("keeps the tracks apart: two can share a spot, and a published one keeps its track", async () => {
-    const [one, two] = problems.filter(({ slug }) => slug !== "longest-name").slice(0, 2) as [ParsedProblem, ParsedProblem];
+    const [one, two] = problems.filter(({ slug, kind }) => slug !== "longest-name" && kind !== "TOUR").slice(0, 2) as [ParsedProblem, ParsedProblem];
     const track = async () => (await db.homeworkItem.findFirstOrThrow({ where: { cohortId, slug: one.slug }, select: { track: true } })).track;
     expect(await importProblems(db, [{ ...one, week: two.week, position: two.position, track: "DATA_SCIENCE" }])).toMatchObject({ ok: true });
     expect(await track()).toBe("DATA_SCIENCE");
     expect(await importProblems(db, [one])).toMatchObject({ ok: true });
     expect(await track()).toBe("WEB_DEV");
     expect(await importProblems(db, [{ ...problems.find(({ slug }) => slug === "longest-name")!, track: "DATA_SCIENCE" }])).toEqual({ ok: false, errors: [expect.stringContaining("track")] });
+  });
+
+  it("has tours for web dev only", async () => {
+    const tour = problems.find(({ kind }) => kind === "TOUR")!;
+    expect(await importProblems(db, [{ ...tour, track: "DATA_SCIENCE" }])).toEqual({ ok: false, errors: [expect.stringContaining("only for web dev")] });
   });
 
   it("saves nothing at all when one problem can't be saved", async () => {
