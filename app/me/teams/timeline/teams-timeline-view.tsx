@@ -17,7 +17,7 @@ export function TeamsTimelineView({ frame, places, of: { place, sections, sectio
       wide
       title="Timeline of the teams"
       description={`What the teams of ${place.name} plan, and what waits for what.`}
-      who="Only the TAs, instructors and staff of this track can open this page. Teams that share a project see each other's features, without what's in a private repo."
+      who="Only the TAs, instructors and staff of this track can open this page. Teams that share a project see each other's features, without what's in a private repo, unless they share that repo."
     >
       {places.length > 1 && <Choice label="Cohort and track" of={places.map((one) => ({ href: address(one, null, span), text: one.name, here: one.id === place.id }))} />}
       {sections.length > 1 && <Choice label="Section" of={[{ id: null, name: "All sections" }, ...sections].map(({ id, name }) => ({ href: address(place, id, span), text: name, here: id === section }))} />}

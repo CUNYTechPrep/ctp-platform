@@ -651,6 +651,7 @@ model Team {
   /// Its fellows can open Brainstorm, which asks the AI. Its staff turn it on.
   brainstorms Boolean   @default(false)
   /// One sentence of the team: who their project helps, and what gets better.
+  /// @protected
   northStar   String    @default("")
   /// When someone last changed it.
   northStarAt DateTime?
@@ -842,6 +843,8 @@ model GitHubRepo {
   fullName       String   @unique
   /// Null until an event says so.
   private        Boolean?
+  /// GitHub's time for the repo at the event that `private` is from. The two are only ever set together.
+  privateAsOf    DateTime?
   createdAt      DateTime @default(now())
 
   milestones GitHubMilestone[]

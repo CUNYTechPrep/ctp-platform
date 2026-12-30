@@ -2,6 +2,7 @@
 
 import { AlertTriangle, Check } from "lucide-react";
 
+import { AskFirst } from "@/components/ctp/ask-first";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/sonner";
@@ -38,10 +39,17 @@ function Details({ draft, page }: { draft: OnPage; page: Brainstorm }) {
   );
 }
 
-/** The drafts of this chat. They're only here until someone opens them on GitHub or copies them. */
-export function Drafts({ page, drafts, form, onChange, onForm }: { page: Brainstorm; drafts: OnPage[]; form: Chat["form"]; onChange: (drafts: OnPage[]) => void; onForm: (form: Chat["form"]) => void }) {
-  const change = (id: number, more: Partial<OnPage>) => onChange(drafts.map((one) => (one.id === id ? { ...one, ...more } : one)));
+/** The drafts of this chat. They're only here until someone opens them on GitHub or copies them. Every change is to the drafts as they are
+    by then, because the AI or another tab can add one meanwhile. */
+export function Drafts({ page, drafts, form, onChange, onForm }: { page: Brainstorm; drafts: OnPage[]; form: Chat["form"]; onChange: (change: (now: OnPage[]) => OnPage[]) => void; onForm: (form: Chat["form"]) => void }) {
+  const change = (id: number, more: Partial<OnPage>) => onChange((now) => now.map((one) => (one.id === id ? { ...one, ...more } : one)));
   const close = () => onForm(null);
+  function add(draft: NonNullable<Chat["form"]>["draft"]) {
+    // The AI can have filled the page while they were writing. The form stays then.
+    if (drafts.length >= MAX_DRAFTS) return void toast.error("There's no room for this draft", { description: `You can have ${MAX_DRAFTS} here. Remove one, then press Done again.` });
+    onChange((now) => [...now, { ...draft, id: Math.max(0, ...now.map(({ id }) => id)) + 1, used: false }]);
+    close();
+  }
   async function copy(draft: OnPage) {
     try {
       await navigator.clipboard.writeText(issueText(draft));
@@ -74,7 +82,7 @@ export function Drafts({ page, drafts, form, onChange, onForm }: { page: Brainst
                   )}
                   <Button size="sm" variant="outline" onClick={() => void copy(draft)}>Copy{about}</Button>
                   <Button size="sm" variant="outline" disabled={form !== null} onClick={() => onForm({ id: draft.id, draft: { title: draft.title, done: draft.done, week: draft.week, labels: draft.labels, blockedBy: draft.blockedBy } })}>Change{about}</Button>
-                  <Button size="sm" variant="ghost" onClick={() => onChange(drafts.filter(({ id }) => id !== draft.id))}>Remove{about}</Button>
+                  <AskFirst name={draft.title} title="Remove this draft?" body={draft.used ? "It goes away here. An issue you made from it stays on GitHub." : "It isn't on GitHub, and nobody can get it back."} doIt="Remove" doing="Removing…" onYes={async () => { onChange((now) => now.filter(({ id }) => id !== draft.id)); return true; }} />
                 </div>
               </li>
             );
@@ -82,11 +90,11 @@ export function Drafts({ page, drafts, form, onChange, onForm }: { page: Brainst
         </ul>
       )}
       {form?.id === "new" ? (
-        <DraftForm page={page} isNew draft={form.draft} onChange={(now) => onForm({ id: "new", draft: now })} onCancel={close} onDone={(draft) => { onChange([...drafts, { ...draft, id: Math.max(0, ...drafts.map(({ id }) => id)) + 1, used: false }]); close(); }} />
+        <DraftForm page={page} isNew draft={form.draft} onChange={(now) => onForm({ id: "new", draft: now })} onCancel={close} onDone={add} />
       ) : (
         <Button size="sm" variant="outline" className="w-fit" disabled={form !== null || drafts.length >= MAX_DRAFTS} onClick={() => onForm({ id: "new", draft: blank(page.labels) })}>Write a draft</Button>
       )}
-      {drafts.length > 0 && <p className="text-sm text-muted-foreground">GitHub&apos;s form opens filled in, and nothing is sent until you press the button there.{!page.repoUrl && " Your team has no repo on the platform yet, so copy it instead."}</p>}
+      {drafts.length > 0 && <p className="text-sm text-muted-foreground">GitHub&apos;s form opens filled in, and nothing is sent until you press the button there. Check the milestone before you do. Your team sees a draft once it&apos;s an issue.{!page.repoUrl && " Your team has no repo on the platform yet, so copy it instead."}</p>}
     </div>
   );
 }

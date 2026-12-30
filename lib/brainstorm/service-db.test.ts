@@ -7,6 +7,9 @@ import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AskRouter, RouterRequest } from "../ai/classroom-router";
 import { createNodeClient } from "../db-node";
 import { twoSemesters, withTracks } from "../dev-data/test-cohort";
+import { BRAINSTORM_HELP_NOTE } from "../homework/help-note";
+import { lockFellow } from "../homework/hints";
+import { soundsLikeTrouble } from "../homework/reply-rules";
 import { ASKS_A_DAY, type Said } from "./shapes";
 import { askWithTeam, loadBrainstorm } from "./service";
 
@@ -48,7 +51,7 @@ afterAll(async () => {
   await db.$disconnect();
 });
 
-const router = (json: object = { say: "Start small.", drafts: [] }, tokens = 100) => vi.fn<AskRouter>(async () => ({ ok: true, json, tokensIn: tokens, tokensOut: tokens / 5 }));
+const router = (json: object = { say: "Start small.", drafts: [] }, tokens = 100) => vi.fn<AskRouter>(async () => ({ ok: true, json: { in_trouble: false, ...json }, tokensIn: tokens, tokensOut: tokens / 5 }));
 const sent = (ask: ReturnType<typeof router>) => (ask.mock.calls.at(-1)![0] as RouterRequest).messages.map(({ content }) => content).join("\n");
 const hello: Said[] = [{ fromAi: false, text: "What about search?" }];
 const askAs = (who: string, ask: AskRouter | null = router(), team = "owls", when = now, messages = hello) => askWithTeam(db, ask, { userId: ids[who]!, teamId: ids[team]!, messages, drafts: [] }, when);
@@ -84,9 +87,37 @@ describe("who has it", () => {
 describe("a question", () => {
   it("goes to the AI with the North Star and the issues, and without a name", async () => {
     const ask = router();
-    expect(await askAs("ana", ask)).toEqual({ ai: "answered", say: "Start small.", drafts: [], left: ASKS_A_DAY - 1 });
+    expect(await askAs("ana", ask)).toEqual({ ai: "answered", say: "Start small.", drafts: [], leftOut: 0, left: ASKS_A_DAY - 1 });
     for (const part of ["owls star", "owls issue", "(from larks): larks issue", "What about search?"]) expect(sent(ask)).toContain(part);
     for (const never of ["ana", ids.ana!, "@", "cats issue", "larks star"]) expect(sent(ask)).not.toContain(never);
+  });
+  it("shows where to get help when the AI notices what the word list doesn't", async () => {
+    const said = "I don't see the point of being here anymore";
+    expect(soundsLikeTrouble(said)).toBe(false);
+    const ask = router({ in_trouble: true, say: "Which part of the map?", drafts: [] });
+    expect(await askAs("ana", ask, "owls", now, [{ fromAi: false, text: said }])).toEqual({ ai: "help", help: BRAINSTORM_HELP_NOTE });
+    expect(BRAINSTORM_HELP_NOTE).toContain("988");
+    // Only the tokens stay, like after any answer.
+    expect(await db.brainstormAsk.findMany({ where: { teamId: ids.owls! }, select: { tokensIn: true } })).toEqual([{ tokensIn: 100 }]);
+  });
+  it("takes someone's account before their team, so it can't get stuck with what else locks both", async () => {
+    let hold = () => {};
+    const held = new Promise<void>((done) => (hold = done));
+    let locked = () => {};
+    const ready = new Promise<void>((done) => (locked = done));
+    const other = db.$transaction(async (tx) => {
+      await lockFellow(tx, ids.ana!);
+      locked();
+      await held;
+      // It would wait forever if the question had the team already.
+      await tx.$executeRaw`SELECT 1 FROM "teams" WHERE "id" = ${ids.owls!} FOR UPDATE`;
+    });
+    await ready;
+    const answer = askAs("ana");
+    await vi.waitFor(async () => expect(await db.$queryRaw`SELECT 1 FROM "pg_locks" WHERE NOT "granted"`).not.toEqual([]));
+    hold();
+    await other;
+    expect(await answer).toMatchObject({ ai: "answered" });
   });
   it("leaves nothing but the tokens, and not whose they are", async () => {
     await askAs("ana");
@@ -114,6 +145,8 @@ describe("a question", () => {
   it("doesn't cost the team one when no answer came", async () => {
     expect(await askAs("ana", vi.fn<AskRouter>(async () => ({ ok: false, reason: "unavailable" }) as never))).toEqual({ ai: "no answer", left: ASKS_A_DAY });
     expect(await askAs("ana", router({ nonsense: true }))).toEqual({ ai: "no answer", left: ASKS_A_DAY - 1 });
+    // An answer that came without a count of its tokens is one too.
+    expect(await askAs("ana", router(undefined, 0))).toMatchObject({ ai: "answered", left: ASKS_A_DAY - 2 });
     expect(await askAs("ana", null)).toEqual({ ai: "off", left: null });
   });
   it("stops at the team's limit, also when two take the last one, and starts over the next day", async () => {

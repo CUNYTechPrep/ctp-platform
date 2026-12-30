@@ -31,7 +31,7 @@ review each other's. The code and the tables call it a shared project. The recor
 
 - **One at most:** a team is connected in one place (`teams.sharedId`). The teams can be of any section, and don't need to share a repo
 - **Who connects them:** the staff of the track. For teams of two tracks it takes someone who is staff of both. Instructors see it on the team's card
-- **What it turns on:** a team's page has the name and line that staff gave, the other teams with their projects, their repos and [their open pull requests](#pull-requests-of-connected-teams), and a timeline of their features (`/me/team/timeline`): titles, when they're due, and whether they're done. A private repo's features stay with its team, unless the teams share the repo. Nothing else of a team is shared, and nothing there says who does something. Read it with `sharedWith()`, and check there what a new page may show
+- **What it turns on:** a team's page has the name and line that staff gave, the other teams with their projects, their repos and [their open pull requests](#pull-requests-of-connected-teams), and a timeline of their features (`/me/team/timeline`): titles, when they're due, and whether they're done. A private repo's features stay with its team, unless the teams share the repo. A team with [Brainstorm](brainstorm.md) gets their issue titles there too. Nothing else of a team is shared, and nothing there says who does something. Read it with `sharedWith()`, and check there what a new page may show
 - **EPL partners:** all the teams have the same partners, or none has one. That's checked when teams are connected and when a team's partners change. If it stops being true some other way, nothing is shared, and the staff's page says so
 - **Stopping** works at once and deletes nothing. The name stays in the list without teams
 - The audit log has `team.shared_created` and `team.shared_changed`
@@ -42,7 +42,7 @@ review each other's. The code and the tables call it a shared project. The recor
 
 - **What's there:** each open pull request's title, a link, whether it's a draft and whether it has a review. Never who opened or reviewed it
 - **The order:** the ones without a review, then the ones with one, then drafts, with the oldest first. Ten at most, and a link to all on GitHub
-- **A private repo** stays with its team, unless the teams share it. The page says that it's private, and leaves the link out too
+- **A private repo** stays with its team, unless the teams share it. The page says that it's private, and leaves the link out too. We only know that a repo is private when it has the app. Without it the link shows, and GitHub opens it only for people who may see it
 - **Without the app** there's only the link to the repo. That's also so for teams with an EPL partner, because we keep nothing about a partner's repo
 - **In a repo that teams share,** a pull request is the team's whose label it has. Without labels on the team, all of them are there
 - **A review there counts like one in the own team** in the weekly entry: it's in the fellow's own list next to it, with **Use** (`linkedRepos()`, [github-app.md](github-app.md#a-pull-request-in-a-weekly-entry)).
@@ -111,7 +111,7 @@ What fellows read: [Your team](../content/docs/your-team.mdx). The record: [team
 - **Next to it:** the milestone, roles and standup notes the platform has, and who was away once the class is confirmed. A TA of another section doesn't see who was away. What a team doesn't have is left out
 - **On the page about a fellow's level,** "Their team lately" has the notes since they last moved up. The number is about the team, so nothing counts or filters by it
 - **How long:** 90 days after the cohort's last day. The next saved note deletes them, because the platform has no job that runs by itself
-- **Not saved yet?** The browser keeps it, for a week at most, and signing out clears it
+- **Not saved yet?** The browser keeps it for a week. Signing out asks, and then clears it. An older one never shows, and the next form that opens deletes it
 
 Who sees what is in [privacy.md](privacy.md#who-sees-a-fellows-work).
 

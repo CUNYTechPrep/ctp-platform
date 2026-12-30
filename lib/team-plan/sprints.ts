@@ -150,14 +150,14 @@ export async function loadOwnSprints(db: Db, userId: string, asked: Asked, now: 
   return pages.map((page) => ({ ...page, standup: standups.get(weekOf(page) ?? 0)?.find(({ id, week }) => id === page.id && week === weekOf(page)) ?? null }));
 }
 
-export type SprintToRead = TeamSprintPage & { /** They're staff of its track, so they can open a closed one again. */ reopens: boolean };
+export type SprintToRead = TeamSprintPage & { /** They're staff of its track, so they can open a closed one again. */ reopens: boolean; /** They may read the staff's notes about it. Nobody who is or was on the team can. */ notesHere: boolean };
 /** One team's, for someone who may see who's doing what in these places (workPlaces). Null for any other team, and for one without a project. */
-export async function loadSprintToRead(db: Db, places: readonly Place[], who: Who, teamId: string, asked: Asked, now: Date): Promise<SprintToRead | null> {
+export async function loadSprintToRead(db: Db, places: readonly Place[], who: Who & { id: string }, teamId: string, asked: Asked, now: Date): Promise<SprintToRead | null> {
   if (places.length === 0) return null;
   const [team] = await teamsFor(db, { id: teamId, plansHere: true, noProject: false, OR: places.map(({ semesterId, track }) => ({ semesterId, track })) });
   if (!team) return null;
-  const { people: _pick, roles, ...page } = await toPage(db, team, asked, null, now);
-  return { ...page, roles: roles.map((role) => ({ ...role, holder: role.holder && { ...role.holder, member: role.holder.member && "on the team" } })), reopens: can(who, fellowsOf(team.track)) };
+  const [{ people: _pick, roles, ...page }, own] = await Promise.all([toPage(db, team, asked, null, now), db.teamMember.count({ where: { teamId, userId: who.id } })]);
+  return { ...page, roles: roles.map((role) => ({ ...role, holder: role.holder && { ...role.holder, member: role.holder.member && "on the team" } })), reopens: can(who, fellowsOf(team.track)), notesHere: own === 0 };
 }
 
 export type SprintResult = { ok: true } | { ok: false; status: 403 | 404 | 409; message: string };
@@ -194,9 +194,10 @@ async function asTeam(db: Db, { actorId, teamId, sprint, standIn }: ByTeam, now:
 
 /** Saves the team's North Star. Anyone on the team can, whoever is TPM, and an empty one takes it away. */
 export async function saveNorthStar(db: Db, { actorId, teamId, text, seen }: NorthStarChange & { actorId: string }, now = new Date()): Promise<SprintResult> {
-  if (!(await db.team.findFirst({ where: { AND: [{ id: teamId }, plansOnTeam(actorId, now)] }, select: { id: true } }))) return no(404, "You aren't on that team now.");
-  // Only over the version that was on their page.
-  const { count } = await db.team.updateMany({ where: { id: teamId, northStarAt: seen === null ? null : new Date(seen) }, data: { northStar: text, northStarAt: now } });
+  const theirs = { AND: [{ id: teamId }, plansOnTeam(actorId, now)] };
+  if (!(await db.team.findFirst({ where: theirs, select: { id: true } }))) return no(404, "You aren't on that team now.");
+  // Only over the version that was on their page. It looks at the team once more, because they could have left since.
+  const { count } = await db.team.updateMany({ where: { ...theirs, northStarAt: seen === null ? null : new Date(seen) }, data: { northStar: text, northStarAt: now } });
   return count > 0 ? { ok: true } : no(409, "Someone else changed this since you opened the page. It shows the latest now.");
 }
 
@@ -250,7 +251,7 @@ export async function reopenSprint(db: Db, { actorId, who, teamId, sprint }: { a
   if (!team?.plansHere || team.noProject) return no(404, "That team isn't there anymore, or it doesn't plan on the platform.");
   if (!can(who, fellowsOf(team.track))) return no(403, OTHER_TEAM);
   return db.$transaction(async (tx: Tx): Promise<SprintResult> => {
-    const { count } = await tx.teamSprint.updateMany({ where: { teamId, sprint, closedAt: { not: null } }, data: { closedById: null, closedAt: null, featuresAll: null, featuresDone: null, featuresLeft: [] } });
+    const { count } = await tx.teamSprint.updateMany({ where: { teamId, sprint, closedAt: { not: null }, team: { plansHere: true, noProject: false } }, data: { closedById: null, closedAt: null, featuresAll: null, featuresDone: null, featuresLeft: [] } });
     if (count === 0) return no(409, "This sprint isn't finished.");
     await writeAudit(tx, { actorId, action: "team.sprint_reopened", targetType: "team", targetId: teamId, metadata: audited(team, sprint) });
     return { ok: true };

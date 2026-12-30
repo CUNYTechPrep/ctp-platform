@@ -1,5 +1,5 @@
 {
-  "about": "Made-up issues of made-up teams, with the right answers. See docs/planning-chat.md. Never copy a real team's issues here.",
+  "about": "Made-up issues of made-up teams, with the right answers. See docs/brainstorm.md. Never copy a real team's issues here.",
   "issues": [
     { "id": "owls-1", "team": "Night Owls", "title": "Search spots by campus", "done": "Someone types a campus and sees only its places." },
     { "id": "owls-2", "team": "Night Owls", "title": "Find a place near your college", "done": "Picking a college leaves only the places around it on the map." },

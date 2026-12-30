@@ -47,7 +47,7 @@ const progress: OwnSprint = {
 };
 const ending: OwnSprint = { ...progress, open: { plan: false, retro: true }, over: true, ask: null, work: sprintWork(repo, [5, 6], classes, day(29)), before: beforeClosing({ left: 3, unwritten: [5], retro: false, next: { sprint: 3, goal: false, tpm: false } }) };
 const finished: OwnSprint = { ...ending, stage: "finished", standup: null, open: { plan: false, retro: false }, retro: { text: { wentWell: "Pairing on search.", change: "Reviews waited too long.", tryNext: "Ask for a review in standup." }, at: AT, by: "Ana Lima" }, closed: { at: day(28), by: "Ana Lima", features: { all: 5, done: 2, left: [5, 7, 9] } } };
-const toRead = ({ people: _people, standup: _standup, ...team }: OwnSprint, reopens = false): SprintToRead => ({ ...team, reopens });
+const toRead = ({ people: _people, standup: _standup, ...team }: OwnSprint, reopens = false): SprintToRead => ({ ...team, reopens, notesHere: true });
 
 const post = createFetchStub(() => jsonResponse({ ok: true }));
 const late = createFetchStub(() => jsonResponse({ error: "conflict", message: "Someone else changed this since you opened the page. It shows the latest now." }, 409));
@@ -101,6 +101,35 @@ export const ChangingTheNorthStar: Story = {
   },
 };
 
+/** A teammate saves another one while someone types. Theirs shows up, and what's typed stays. */
+export const TheNorthStarChangesMeanwhile: Story = {
+  render: function Meanwhile(args) {
+    const [star, setStar] = useState(planning.northStar);
+    return (
+      <>
+        <button type="button" onClick={() => setStar({ text: "Theirs", at: "2027-03-02T21:00:00.000Z" })}>A teammate saves</button>
+        <OwnPlanView {...args} teams={[{ ...planning, northStar: star }]} />
+      </>
+    );
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Change the North Star" }));
+    const box = canvas.getByRole("textbox", { name: "Your North Star" });
+    await userEvent.clear(box);
+    await userEvent.type(box, "Mine");
+    // The page doesn't open the next standup by itself then.
+    await expect(canvasElement.querySelector("[data-unsaved-sprint]")).not.toBeNull();
+    await userEvent.click(canvas.getByRole("button", { name: "A teammate saves" }));
+    await expect(await canvas.findByText(/It says now: “Theirs”/)).toBeVisible();
+    await expect(box).toHaveValue("Mine");
+    await userEvent.click(canvas.getByRole("button", { name: "Save the North Star" }));
+    await waitFor(() => expect(sent()).toEqual([["/api/me/team-sprint", "PATCH", { teamId: "owls", text: "Mine", seen: "2027-03-02T21:00:00.000Z" }]]));
+    // The form is gone, and the button that opened it has the focus.
+    await waitFor(() => expect(canvas.getByRole("button", { name: "Change the North Star" })).toHaveFocus());
+  },
+};
+
 /** Before it starts there's one form, with the roles and how much is in each week. Starting saves what's typed first. */
 export const Planning: Story = {
   play: async ({ canvasElement }) => {
@@ -112,7 +141,7 @@ export const Planning: Story = {
     await expect(canvas.getAllByRole("combobox")).toHaveLength(4);
     await expect(within(canvas.getByRole("list", { name: "Milestones" })).getByText("Week 5: 2 features")).toBeVisible();
     await expect(canvas.getByText(/1 without a week/)).toBeVisible();
-    await expect(canvas.queryByText(/steady pace/)).toBeNull();
+    await expect(canvas.queryByText(/On pace to finish/)).toBeNull();
     await userEvent.type(canvas.getByRole("textbox", { name: "Waiting on another team" }), "The buildings");
     await userEvent.click(canvas.getByRole("button", { name: "Start the sprint" }));
     await waitFor(() => expect(sent()).toEqual([
@@ -218,6 +247,20 @@ export const NotSaved: Story = {
     await waitFor(() => expect(canvas.getByRole("button", { name: "Save the retro" })).toBeEnabled());
     await expect(canvas.getByRole("textbox", { name: "What went well" })).toHaveValue("Pairing");
     await expect(routerMock.refresh).not.toHaveBeenCalled();
+  },
+};
+
+/** The plan is saved and the start isn't, so the page gets the saved plan. The next save would clash with it otherwise. */
+export const SavedAndNotStarted: Story = {
+  tags: ["!design-system"],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    routerMock.refresh.mockClear();
+    post.spy.mockImplementation(async (_input, init) => (init?.method === "POST" ? jsonResponse({}, 503) : jsonResponse({ ok: true })));
+    await userEvent.type(canvas.getByRole("textbox", { name: "Waiting on another team" }), "The buildings");
+    await userEvent.click(canvas.getByRole("button", { name: "Start the sprint" }));
+    await waitFor(() => expect(sent().map(([, method]) => method)).toEqual(["PUT", "POST"]));
+    await waitFor(() => expect(routerMock.refresh).toHaveBeenCalled());
   },
 };
 

@@ -26,9 +26,9 @@ export const sharedProjectSchema = z
 export type SharedProjectInput = z.infer<typeof sharedProjectSchema>;
 
 /** What a team sees of the others. The staff's page, the form and the help say the same, and docs/privacy.md is where it's promised. */
-export const SHARED_SEES = "each other's names and projects, a link to each repo, its open pull requests with whether they're drafts or have a review, and a timeline of each team's features: what they're called, when they're due and whether they're done. Where a team has Brainstorm, the AI there also gets the titles of these teams' issues";
+export const SHARED_SEES = "each other's names and projects, a link to each repo, its open pull requests with whether they're drafts or have a review, and a timeline of each team's features: what they're called, when they're due, whether they're done, and the title of an issue that one waits for. Where a team has Brainstorm, that team and the AI there also get the titles of these teams' issues";
 /** What stays with each team. */
-export const SHARED_KEEPS = "Of a private repo they see neither the link nor what's in it, unless the teams share that repo. Nobody's name is with a pull request or a feature. The other teams don't get a team's people, homework, plan, standup notes or keys. Web dev teams' badges are on All teams, connected or not.";
+export const SHARED_KEEPS = "What's in a private repo stays with its team, unless the teams share that repo. The link to it doesn't show either when the repo has CTP's GitHub app. Without the app we can't tell that it's private, so the link shows, and GitHub opens it only for people who may see it. Of a team with an EPL partner only the project and that link show, and no pull requests or features. Nobody's name is with a pull request or a feature. The other teams don't get a team's people, homework, plan, standup notes or keys. Web dev teams' badges are on Sprint recap, connected or not.";
 
 export type TeamToShare = { name: string; /** The ids of the EPL partners who see it. */ partners: readonly string[] };
 

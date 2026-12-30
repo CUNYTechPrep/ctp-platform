@@ -17,11 +17,10 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { authClient } from "@/lib/auth/client";
 import { canUseBoth } from "@/lib/auth/policy";
-import { forgetChats } from "@/lib/brainstorm/forget-chats";
+import { forgetAll, mayForget } from "@/lib/auth/kept-here";
 import { leaveWithoutAsking, maySignOut } from "@/lib/homework/ask-before-leaving";
 import type { Role } from "@/lib/roles";
 import { isOnStaff } from "@/lib/permissions";
-import { forgetDrafts } from "@/lib/team-notes/forget-drafts";
 
 // Header menu for a signed-in user. The server passes the session, so the
 // client does not fetch it. Sign out clears the session cookie, then loads
@@ -50,13 +49,13 @@ export function UserMenu({
   async function signOut() {
     // Before, because nothing can be saved after.
     if (!maySignOut()) return;
+    if (!mayForget()) return;
     setSigningOut(true);
     setSignOutError(null);
     try {
       const { error } = await authClient.signOut();
       if (!error) {
-        forgetDrafts();
-        forgetChats();
+        forgetAll();
         leaveWithoutAsking();
         window.location.assign("/");
         return;

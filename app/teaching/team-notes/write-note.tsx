@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useId, useState, useSyncExternalStore } from "react";
 
 import { AskFirst } from "@/components/ctp/ask-first";
+import { useAskBeforeLeaving } from "@/components/ctp/use-ask-before-leaving";
 import { NoteToRead } from "@/components/team-notes/notes-to-read";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -11,6 +12,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "@/components/ui/sonner";
 import { Textarea } from "@/components/ui/textarea";
+import { onSignedOut } from "@/lib/auth/signed-out";
 import { draftKey, dropOldDrafts, readDraft, type Draft } from "@/lib/team-notes/drafts";
 import { MAX_FOLLOW_UP, MAX_NOTE, WORRIES, worryInWords, type TeamNote } from "@/lib/team-notes/notes";
 
@@ -58,6 +60,11 @@ export function WriteNote({ userId, team, week, mine, others }: Props) {
     } catch {
       // This browser keeps none.
     }
+    // They signed out in another tab, and what they typed here goes too.
+    return onSignedOut(() => {
+      setTyped("none");
+      setOpen(false);
+    });
   }, []);
 
   const draft = typed === "none" ? null : (typed ?? readDraft(keptText));
@@ -65,6 +72,8 @@ export function WriteNote({ userId, team, week, mine, others }: Props) {
   const words: Words = draft ?? saved;
   const isSame = words.worry === saved.worry && words.text.trim() === saved.text && words.followUp.trim() === saved.followUp;
   // Someone who already has a note, or whose colleague wrote one, has a shorter page until they ask for the form.
+  // Nothing else has these words when the browser refuses to keep them.
+  useAskBeforeLeaving(() => !safe && draft !== null && !isSame, "Your browser doesn't keep what you wrote here. Leave anyway?");
   const showsForm = open || draft !== null || (!mine && others === 0);
 
   function change(next: Partial<Words>) {
@@ -77,6 +86,7 @@ export function WriteNote({ userId, team, week, mine, others }: Props) {
   function forget() {
     store(key, null);
     setTyped("none");
+    setSafe(true);
     setOpen(false);
     setProblem(null);
   }
@@ -104,7 +114,7 @@ export function WriteNote({ userId, team, week, mine, others }: Props) {
       forget();
       toast.success(`Deleted your note about ${team.name}`);
     }
-    router.refresh();
+    if (answer.ok || answer.status === 404 || answer.status === 409) router.refresh();
     return true;
   }
 

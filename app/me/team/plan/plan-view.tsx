@@ -39,7 +39,7 @@ export function PlanToReadView({ frame, team }: { frame: DashboardFrameProps; te
       title={`Plan of ${team.name}`}
       description={team.cohort}
       back={{ href: "/me/teams/work", text: "Who's doing what" }}
-      actions={<Button asChild variant="outline"><Link href={`/teaching/team-notes/${encodeURIComponent(team.id)}`}>Notes about the team</Link></Button>}
+      actions={team.notesHere && <Button asChild variant="outline"><Link href={`/teaching/team-notes/${encodeURIComponent(team.id)}`}>Notes about the team</Link></Button>}
       who="The team sees the same page, and so do the TAs, instructors and staff of its track."
     >
       {/* A project that nobody named yet goes by the team. */}

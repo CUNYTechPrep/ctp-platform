@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { likeness, mostAlike } from "./alike";
-import { brainstormMessages, readAnswer, type Question } from "./ask";
+import { askBrainstorm, brainstormMessages, readAnswer, REPLY, type Question } from "./ask";
 import { adviceOn, formUrl, issueBody, issueText } from "./draft";
 import type { KnownIssue } from "./issues";
 import { acrossTeams, byWords, examplesSchema, score } from "./score";
@@ -80,21 +80,38 @@ describe("what the AI gets", () => {
 
 describe("what comes back", () => {
   const one = (more: object = {}) => ({ title: "Search by campus", done: "It works", week: 5, label: "type: feature", blockedBy: [], sameAs: "", ...more });
-  const answer = (...drafts: object[]) => ({ say: "Start small.", drafts });
+  const answer = (...drafts: object[]) => ({ in_trouble: false, say: "Start small.", drafts });
   it("is nothing in another form", () => {
-    for (const json of [null, "text", {}, { say: " ", drafts: [] }, answer(one({ label: "admin" }))]) expect(readAnswer(json, question)).toBeNull();
+    for (const json of [null, "text", {}, { in_trouble: false, say: " ", drafts: [] }, answer(one({ label: "admin" })), { ...answer(), in_trouble: undefined }, { ...answer(), in_trouble: "no" }]) expect(readAnswer(json, question)).toBeNull();
   });
   it("can only name issues that it got, and weeks that are ahead", () => {
     expect(readAnswer(answer(one({ blockedBy: ["I1", "I99", "r#7", "I0", "I1"], week: 12 })), question)!.drafts).toMatchObject([{ blockedBy: [{ number: 7 }], week: null, labels: ["type: feature"] }]);
   });
   it("leaves out a draft that's on the page, twice there, or an open issue", () => {
     const drafts = [one({ title: "dark map" }), one({ title: "Campus list", sameAs: "I1" }), one({ title: "Search again", sameAs: "I2" })];
-    expect(readAnswer(answer(...drafts), question)!.drafts.map(({ title }) => title)).toEqual(["Search again"]);
-    expect(readAnswer(answer(one(), one()), question)!.drafts).toHaveLength(1);
+    const read = readAnswer(answer(...drafts), question)!;
+    expect([read.drafts.map(({ title }) => title), read.leftOut]).toEqual([["Search again"], 2]);
+    expect(readAnswer(answer(one(), one()), question)).toMatchObject({ drafts: [{}], leftOut: 1 });
+    expect(readAnswer(answer(one()), question)!.leftOut).toBe(0);
+    // The AI didn't say that these are the same. One that's done can come back.
+    expect(readAnswer(answer(one({ title: "campus list" }), one({ title: "Old search" })), question)).toMatchObject({ drafts: [{ title: "Old search" }], leftOut: 1 });
   });
   it("is never long", () => {
-    const read = readAnswer({ say: "a".repeat(9_000), drafts: ["map", "login", "colors", "photos"].map((title) => one({ title, done: "b".repeat(9_000) })) }, question)!;
+    const read = readAnswer({ in_trouble: false, say: "a".repeat(9_000), drafts: ["map", "login", "colors", "photos"].map((title) => one({ title, done: "b".repeat(9_000) })) }, question)!;
     expect([read.say.length, read.drafts.length, read.drafts[0]!.done.length]).toEqual([MAX_MESSAGE, 3, 800]);
+  });
+});
+
+describe("someone who may need a person", () => {
+  const ask = (json: object) => askBrainstorm(async () => ({ ok: true, json, tokensIn: 10, tokensOut: 1 }), question);
+  it("is what the AI is told to look for, also when it's only a hint, and always has to answer", () => {
+    expect(brainstormMessages(question)[0]!.content).toMatch(/be here anymore.*set in_trouble to true.*only hint at it/);
+    expect(REPLY.schema.required).toContain("in_trouble");
+  });
+  it("counts whatever else is in the answer, and then none of it is used", async () => {
+    for (const more of [{}, { say: "" }, { say: "Go on", drafts: [{ title: "Search by campus", done: "It works", week: 5, label: "type: feature", blockedBy: [], sameAs: "" }] }]) expect(await ask({ in_trouble: true, ...more })).toMatchObject({ trouble: true, answer: null, tokensIn: 10 });
+    expect(await ask({ in_trouble: "True", say: "Go on", drafts: [] })).toMatchObject({ trouble: true, answer: null });
+    expect(await ask({ in_trouble: false, say: "Go on", drafts: [] })).toMatchObject({ trouble: false, answer: { say: "Go on" } });
   });
 });
 
