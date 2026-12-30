@@ -4,6 +4,7 @@ import "dotenv/config";
 import { randomInt, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
 
+import type { Tx } from "../auth/store";
 import { createNodeClient } from "../db-node";
 import { twoSemesters, withTracks } from "../dev-data/test-cohort";
 import { loadTeamRoles, pickRole } from "../team-badges/roles";
@@ -209,6 +210,28 @@ it("isn't there for a team without a project", async () => {
   expect(await page("Ana")).toBeUndefined();
   expect(await loadSprintToRead(db, PLACE, STAFF, teamId, { sprint: 1, week: null }, PLANNING)).toBeNull();
   expect(await closeSprint(db, { actorId: ids.Ana!, teamId, sprint: 1, standIn: false }, at(20))).toMatchObject({ ok: false, status: 404 });
+});
+
+/** Starts a save that has to wait for a change, and gives what the save says once that change is in. */
+async function savingDuring(change: (tx: Tx) => Promise<unknown>) {
+  const { saving } = await db.$transaction(async (tx) => {
+    await change(tx);
+    const saving = save("Ana", "plan", "Too late");
+    await new Promise((done) => setTimeout(done, 500));
+    return { saving };
+  });
+  return saving;
+}
+
+it("keeps nothing that waited while the project was taken off, or while the account was closed", async () => {
+  expect(await savingDuring((tx) => tx.team.update({ where: { id: teamId }, data: { noProject: true, project: "", projectUrl: null, repoUrl: null } }))).toMatchObject({ ok: false, status: 404 });
+  await db.team.update({ where: { id: teamId }, data: { noProject: false } });
+  try {
+    expect(await savingDuring((tx) => tx.user.update({ where: { id: ids.Ana! }, data: { status: "CLOSED" } }))).toMatchObject({ ok: false, status: 404 });
+  } finally {
+    await db.user.update({ where: { id: ids.Ana! }, data: { status: "ACTIVE" } });
+  }
+  expect(await db.teamSprint.count({ where: { teamId } })).toBe(0);
 });
 
 it("changes nothing about roles, badges or levels", async () => {

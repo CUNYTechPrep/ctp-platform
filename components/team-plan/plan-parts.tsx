@@ -7,7 +7,7 @@ export function Row({ url, number, title, note, end }: { url: string; number?: n
   return (
     <li className="flex items-start gap-3 py-3 first:pt-0 last:pb-0">
       <span className="grid min-w-0 flex-1 gap-0.5">
-        <AppLink href={url} className="w-fit max-w-full text-link underline underline-offset-4 break-words">
+        <AppLink href={url} className="w-fit max-w-full text-link underline underline-offset-4 wrap-anywhere">
           {title}
           {number !== undefined && <span className="text-muted-foreground"> #{number}</span>}
         </AppLink>

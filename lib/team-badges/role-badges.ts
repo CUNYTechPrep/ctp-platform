@@ -33,7 +33,7 @@ async function loadRoleRepos(db: Db, teams: readonly RepoTeam[], since: Date): P
   const linked = teams.filter(({ id }) => work.has(id));
   if (linked.length === 0) return new Map();
   const names = [...new Set(linked.map(({ repoUrl }) => repoOf(repoUrl!)))];
-  const repos = await db.gitHubRepo.findMany({ where: { fullName: { in: names } }, select: { fullName: true, builds: { where: { endedAt: { gte: since } }, select: { id: true, workflow: true, sha: true, passed: true, scan: true, endedAt: true } }, alerts: { select: { kind: true, openedAt: true, closedAt: true } }, reviews: { where: { submittedAt: { gte: since } }, select: { pull: true, reviewerId: true, approved: true, submittedAt: true } }, issues: { where: { pull: true }, select: { number: true, title: true, draft: true, labels: true, mergeSha: true, closedAt: true, authorId: true, reverts: true } } } });
+  const repos = await db.gitHubRepo.findMany({ where: { fullName: { in: names } }, select: { fullName: true, builds: { where: { endedAt: { gte: since } }, select: { id: true, workflow: true, name: true, sha: true, passed: true, scan: true, endedAt: true } }, alerts: { select: { kind: true, openedAt: true, closedAt: true } }, reviews: { where: { submittedAt: { gte: since } }, select: { pull: true, reviewerId: true, approved: true, submittedAt: true } }, issues: { where: { pull: true }, select: { number: true, title: true, draft: true, labels: true, mergeSha: true, closedAt: true, authorId: true, reverts: true } } } });
   return new Map(
     linked.flatMap(({ id, repoUrl, repoLabels }) => {
       const repo = repos.find(({ fullName }) => fullName === repoOf(repoUrl!));
@@ -49,7 +49,7 @@ async function loadRoleRepos(db: Db, teams: readonly RepoTeam[], since: Date): P
 const isRoleBadge = (role: string): role is RoleBadgeKind => ROLE_BADGES.some((one) => one === role);
 
 const PICKED_LATE = "Your team picked you after the sprint's last class, so this one isn't counted.";
-const NO_APP = "The platform can't count this yet, because your repo doesn't have CTP's GitHub app.";
+const cantSee = ({ repoUrl }: { repoUrl: string | null }) => `The platform can't count this yet, because your ${repoUrl ? "repo doesn't have CTP's GitHub app" : "team doesn't have a repo on the platform yet"}.`;
 
 /** The team picked them before the sprint's last class. An empty role can be filled later too, and that only says who it was. */
 const inTime = (pickedAt: Date, dates: SprintDates | null) => dates !== null && pickedAt < dates.until;
@@ -100,7 +100,7 @@ export async function loadRoleResults(db: Db, where: Prisma.TeamRoleWhereInput, 
         const dates = sprintDates(TEAM_BADGES[team.track]!.sprints, sprint, calendars.get(team.sectionId)!);
         if (!dates || dates.until > now) return [];
         const repo = repos.get(team.id);
-        const why = !inTime(pickedAt, dates) ? PICKED_LATE : (notCounted(role, team.repoLabels.length > 0) ?? (repo ? null : NO_APP));
+        const why = !inTime(pickedAt, dates) ? PICKED_LATE : (notCounted(role, team.repoLabels.length > 0) ?? (repo ? null : cantSee(team)));
         const progress = why === null && repo ? roleProgress(role, repo, dates, now, user.accounts.map(({ accountId }) => accountId)) : null;
         const is = progress === null ? "not counted" : isEarned(progress, dates, now) ? "met" : "not met";
         return [{ userId, teamId: team.id, team: team.name, semesterId: team.semesterId, track: team.track, sprint, weeks: dates.weeks, role, is, why, checks: progress?.checks ?? [], given: earnedAt !== null, declined: declinedAt !== null, has: user.badges.some(({ kind }) => kind === role) }];
@@ -118,7 +118,7 @@ export type RolePage = {
   name: string;
   /** They have the badge, from whichever sprint. */
   has: boolean;
-  teams: { id: string; name: string; sprint: Pick<RoleSprint, "sprint" | "weeks" | "is">; /** Who has the role in it. */ holder: string | null; /** Whoever looks has it. */ yours: boolean; /** Why it can't be counted for this team now. */ not: string | null; /** Only for the one who has the role. */ progress: RoleProgress | null; /** What helps with the role, for the whole team. Null without the app on its repo. */ helper: RoleHelper | null; /** Their sprints before this one. */ before: Pick<RoleResult, "sprint" | "is" | "given">[] }[];
+  teams: { id: string; name: string; sprint: Pick<RoleSprint, "sprint" | "weeks" | "is">; /** Who has the role in it. */ holder: string | null; /** Whoever looks has it. */ yours: boolean; /** Why it can't be counted for this team now. */ not: string | null; /** Only for the one who has the role. */ progress: RoleProgress | null; /** What helps with the role, for the whole team. Without the app on its repo, only the TPM's links. */ helper: RoleHelper | null; /** Their sprints before this one. */ before: Pick<RoleResult, "sprint" | "is" | "given">[] }[];
 };
 
 /** One role badge, for someone on a team: the sprint that's on now, or else the last one. The team sees what helps with the role, and only they see how their own is going. */
@@ -139,9 +139,9 @@ export async function loadRolePage(db: Db, userId: string, role: RoleBadgeKind, 
         const yours = pick !== undefined;
         const repo = (await loadRoleRepos(db, [team], countsFrom(team.semester, classes))).get(id);
         const late = pick && dates && !inTime(pick.pickedAt, dates) ? PICKED_LATE : null;
-        const not = late ?? notCounted(role, team.repoLabels.length > 0) ?? (repo ? null : NO_APP);
+        const not = late ?? notCounted(role, team.repoLabels.length > 0) ?? (repo ? null : cantSee(team));
         const before = results.filter((one) => one.teamId === id && one.sprint < sprint.sprint).map((one) => ({ sprint: one.sprint, is: one.is, given: one.given })).reverse();
-        return { id, name, sprint, holder: holders[role]?.name ?? null, yours, not, progress: yours && not === null && repo && dates && sprint.is !== "ahead" ? roleProgress(role, repo, dates, now, accounts.map(({ accountId }) => accountId)) : null, helper: repo ? roleHelper(role, repo, dates && dates.from < now ? dates.from : new Date(now.getTime() - TWO_WEEKS), now) : null, before };
+        return { id, name, sprint, holder: holders[role]?.name ?? null, yours, not, progress: yours && not === null && repo && dates && sprint.is !== "ahead" ? roleProgress(role, repo, dates, now, accounts.map(({ accountId }) => accountId)) : null, helper: role === "TPM" ? { role } : repo ? roleHelper(role, repo, dates && dates.from < now ? dates.from : new Date(now.getTime() - TWO_WEEKS), now) : null, before };
       }),
     ),
   };

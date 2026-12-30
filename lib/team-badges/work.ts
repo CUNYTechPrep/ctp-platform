@@ -24,7 +24,7 @@ export async function workPlaces(db: Db, viewer: HomeworkViewer, who: Parameters
 }
 
 export type WorkRow = { name: string; roles: string[]; /** Null when nothing says which GitHub account is theirs. */ work: PersonsWork | null; /** Whether they're done with that week's homework. Null without any, or for someone who may not read it. */ homework: boolean | null; /** What they said at the team's standup. */ standup: Standup };
-export type WorkTeam = { id: string; name: string; noProject: boolean; /** It has a plan here to open. */ plansHere: boolean; project: string; /** Null without the app on its repo. */ plan: { done: number; all: number; finished: boolean } | null; /** The week of the standup below: this week's, or the one before until an hour before its class. Null before the first. */ standup: number | null; people: WorkRow[] };
+export type WorkTeam = { id: string; name: string; noProject: boolean; /** It has a plan here to open. */ plansHere: boolean; project: string; hasRepo: boolean; /** Null without the app on its repo. */ plan: { done: number; all: number; finished: boolean } | null; /** The week of the standup below: this week's, or the one before until an hour before its class. Null before the first. */ standup: number | null; people: WorkRow[] };
 export type TeamWork = { place: BoardPlace; sections: { id: string; name: string }[]; section: string | null; /** The weeks to look at, the one that's on now first. */ weeks: number[]; week: number | null; /** The week whose homework is due by this week's class. Null without one, or for someone who may not read the section's homework. */ homework: number | null; teams: WorkTeam[] };
 
 /** Whoever calls it has the place from workPlaces(). */
@@ -67,7 +67,7 @@ export async function loadTeamWork(db: Db, place: BoardPlace, { viewer, section:
     weeks,
     week,
     homework,
-    teams: teams.map(({ id, sectionId, name, noProject, plansHere, project, members, roles: picks }) => {
+    teams: teams.map(({ id, sectionId, name, noProject, plansHere, project, repoUrl, members, roles: picks }) => {
       const repo = repos.get(id);
       const plan = week === null ? undefined : repo?.plans.get(week);
       return {
@@ -76,6 +76,7 @@ export async function loadTeamWork(db: Db, place: BoardPlace, { viewer, section:
         noProject,
         plansHere,
         project,
+        hasRepo: repoUrl !== null,
         plan: repo ? { done: plan?.features.filter((feature) => feature.done).length ?? 0, all: plan?.features.length ?? 0, finished: isFinished(plan) } : null,
         standup: noProject || !plansHere ? null : sectionId === null ? byTrack : bySection,
         people: members
