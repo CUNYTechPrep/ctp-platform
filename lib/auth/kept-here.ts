@@ -3,6 +3,7 @@
 
 import { forgetChats, hasChats } from "../brainstorm/forget-chats";
 import { forgetDrafts, hasDrafts } from "../team-notes/forget-drafts";
+import { tellSignedOut } from "./signed-out";
 
 /** Asks first when there's something to lose. True when they may go on. These stay when a tab closes, so nothing else asks about them. */
 export function mayForget(ask: (question: string) => boolean = (question) => window.confirm(question)): boolean {
@@ -13,4 +14,5 @@ export function mayForget(ask: (question: string) => boolean = (question) => win
 export function forgetAll() {
   forgetDrafts();
   forgetChats();
+  tellSignedOut();
 }

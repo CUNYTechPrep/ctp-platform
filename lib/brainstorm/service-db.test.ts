@@ -51,7 +51,7 @@ afterAll(async () => {
   await db.$disconnect();
 });
 
-const router = (json: object = { say: "Start small.", drafts: [] }, tokens = 100) => vi.fn<AskRouter>(async () => ({ ok: true, json, tokensIn: tokens, tokensOut: tokens / 5 }));
+const router = (json: object = { say: "Start small.", drafts: [] }, tokens = 100) => vi.fn<AskRouter>(async () => ({ ok: true, json: { in_trouble: false, ...json }, tokensIn: tokens, tokensOut: tokens / 5 }));
 const sent = (ask: ReturnType<typeof router>) => (ask.mock.calls.at(-1)![0] as RouterRequest).messages.map(({ content }) => content).join("\n");
 const hello: Said[] = [{ fromAi: false, text: "What about search?" }];
 const askAs = (who: string, ask: AskRouter | null = router(), team = "owls", when = now, messages = hello) => askWithTeam(db, ask, { userId: ids[who]!, teamId: ids[team]!, messages, drafts: [] }, when);
@@ -145,6 +145,8 @@ describe("a question", () => {
   it("doesn't cost the team one when no answer came", async () => {
     expect(await askAs("ana", vi.fn<AskRouter>(async () => ({ ok: false, reason: "unavailable" }) as never))).toEqual({ ai: "no answer", left: ASKS_A_DAY });
     expect(await askAs("ana", router({ nonsense: true }))).toEqual({ ai: "no answer", left: ASKS_A_DAY - 1 });
+    // An answer that came without a count of its tokens is one too.
+    expect(await askAs("ana", router(undefined, 0))).toMatchObject({ ai: "answered", left: ASKS_A_DAY - 2 });
     expect(await askAs("ana", null)).toEqual({ ai: "off", left: null });
   });
   it("stops at the team's limit, also when two take the last one, and starts over the next day", async () => {
