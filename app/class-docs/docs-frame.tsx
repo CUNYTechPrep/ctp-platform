@@ -1,4 +1,4 @@
-import { BookOpen } from "lucide-react";
+import { BookOpen, ExternalLink } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { EmptyState } from "@/components/ctp/empty-state";
@@ -6,10 +6,11 @@ import { MenuFrame } from "@/components/ctp/menu-frame";
 import { PageHeader } from "@/components/ctp/page-header";
 import { DocsSwitch } from "@/components/docs/docs-switch";
 import { FilterLinks } from "@/components/homework/filter-links";
+import { Button } from "@/components/ui/button";
 import { inPlace, type DocsPlace } from "@/lib/class-docs/access";
 import { CLASS_PAGES, SYLLABUS } from "@/lib/class-docs/parts";
 import type { DocSet } from "@/lib/docs/sets";
-import { TRACK_LABELS } from "@/lib/permissions";
+import { TRACK_LABELS, type TrackName } from "@/lib/permissions";
 
 export type Picks = { label: string; options: { href: string; text: string; current: boolean }[] }[];
 
@@ -58,17 +59,41 @@ export function DocsFrame({ sets, inSection, picks, current, title, description,
   );
 }
 
-/** For a fellow or someone on staff without a section to read the docs of. */
-export function NoPlace({ sets, droppedOut = false }: { sets: readonly DocSet[]; droppedOut?: boolean }) {
+/** For a track whose syllabus is a document somewhere else. It has no other pages here. */
+export function Elsewhere({ sets, picks, track, link }: Pick<FrameProps, "sets" | "picks"> & { track: TrackName; link: string }) {
+  return (
+    <>
+      <DocsSwitch sets={sets} current="class" />
+      <PageHeader title="Syllabus" />
+      <Picked picks={picks} />
+      <EmptyState
+        icon={<BookOpen aria-hidden="true" />}
+        title={`The ${TRACK_LABELS[track].toLowerCase()} syllabus is a document of its own`}
+        body="It opens in a new tab."
+        action={
+          <Button asChild>
+            <a href={link} target="_blank" rel="noreferrer">
+              Open the syllabus <ExternalLink aria-hidden="true" />
+            </a>
+          </Button>
+        }
+      />
+    </>
+  );
+}
+
+/** For a fellow or someone on staff without a section to read the docs of, or whose track has no syllabus yet. */
+export function NoPlace({ sets, droppedOut = false, noneYet = false }: { sets: readonly DocSet[]; droppedOut?: boolean; noneYet?: boolean }) {
+  const [title, body] = noneYet
+    ? ["There's no syllabus for your track yet", "It shows up here once there is one."]
+    : droppedOut
+      ? ["You're not in a cohort right now", "The class docs are for the people in a section."]
+      : ["You're not in a section yet", "The syllabus and the other class docs show up here once you're in a section."];
   return (
     <>
       <DocsSwitch sets={sets} current="class" />
       <PageHeader title="Class docs" />
-      <EmptyState
-        icon={<BookOpen aria-hidden="true" />}
-        title={droppedOut ? "You're not in a cohort right now" : "You're not in a section yet"}
-        body={droppedOut ? "The class docs are for the people in a section." : "The syllabus and the other class docs show up here once you're in a section."}
-      />
+      <EmptyState icon={<BookOpen aria-hidden="true" />} title={title} body={body} />
     </>
   );
 }
