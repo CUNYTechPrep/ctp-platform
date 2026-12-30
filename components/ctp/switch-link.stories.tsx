@@ -69,6 +69,78 @@ export const ReadOut: Story = {
   },
 };
 
+/** Tuesday has no Week 5, so its page opens another one, and its link has another address by then. It's read out all the same. */
+export const AnotherWeekThere: Story = {
+  render: function Work() {
+    const [section, setSection] = useState("Friday");
+    const week = section === "Friday" ? 5 : 4;
+    return (
+      <div id="main" className="grid content-start gap-4" onClick={(event) => event.preventDefault()}>
+        <nav aria-label="Section" className="flex gap-2">
+          {["Friday", "Tuesday"].map((one) => {
+            const href = `?section=${one}&week=${week}`;
+            return <SwitchLink key={href} href={href} aria-current={one === section ? "page" : undefined} className="rounded-full border border-border px-3 py-1" onClick={() => setSection(one)}>{one}</SwitchLink>;
+          })}
+        </nav>
+        <p>Week {week}</p>
+        <SwitchStatus />
+      </div>
+    );
+  },
+  tags: ["!design-system"],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("link", { name: "Tuesday" }));
+    await waitFor(() => expect(canvas.getByRole("status")).toHaveTextContent("Section: Tuesday is shown."));
+    await expect(canvas.getByRole("link", { name: "Tuesday" })).toHaveFocus();
+  },
+};
+
+/** A link that isn't a switch, like the next page of a list, starts with its own height again. */
+export const AnotherList: Story = {
+  render: function List() {
+    const [open, setOpen] = useState("Sent");
+    const [page, setPage] = useState(1);
+    return (
+      <div id="main" className="grid content-start gap-4" onClick={(event) => event.preventDefault()}>
+        <nav aria-label="Status" className="flex gap-2">
+          {["Sent", "Accepted"].map((one) => (
+            <SwitchLink key={one} href={`?status=${one}`} aria-current={one === open ? "page" : undefined} className="rounded-full border border-border px-3 py-1" onClick={() => setOpen(one)}>
+              {one}
+            </SwitchLink>
+          ))}
+        </nav>
+        <p>
+          {open}, page {page}
+        </p>
+        <button
+          type="button"
+          onClick={() => {
+            window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}&page=2`);
+            setPage(2);
+          }}
+        >
+          Next page
+        </button>
+        <SwitchStatus />
+      </div>
+    );
+  },
+  tags: ["!design-system"],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const main = canvasElement.querySelector<HTMLElement>("#main")!;
+    const address = window.location.href;
+    await userEvent.click(canvas.getByRole("link", { name: "Accepted" }));
+    await waitFor(() => expect(canvas.getByRole("status")).toHaveTextContent("Status: Accepted is shown."));
+    await expect(main.style.minHeight).not.toBe("");
+    await userEvent.click(canvas.getByRole("button", { name: "Next page" }));
+    await waitFor(() => expect(main.style.minHeight).toBe(""));
+    await expect(canvas.getByRole("status")).toBeEmptyDOMElement();
+    window.history.replaceState(null, "", address);
+  },
+};
+
 /** With two groups, the links that are open now have the same address. It says the one that was used, with the name of its group. */
 export const TwoGroups: Story = {
   render: function Work() {

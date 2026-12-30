@@ -33,6 +33,14 @@ describe("the line of a semester", () => {
     expect(lineOf(classes, [], day(49))).toMatchObject({ phase: "over", opensOn: 5 });
   });
 
+  it("goes by the dates when a week moved to after the next one", () => {
+    const moved = [{ week: 1, startsAt: day(9) }, { week: 2, startsAt: day(7) }];
+    expect(lineOf(moved, [], day(6)).phase).toBe("before");
+    expect(lineOf(moved, [], day(8))).toMatchObject({ phase: "running", opensOn: 2 });
+    expect(lineOf(moved, [], day(15)).phase).toBe("running");
+    expect(lineOf(moved, [], day(17)).phase).toBe("over");
+  });
+
   it("moves on a little before class for the screen in class", () => {
     expect(lineOf(classes, [], day(7, -0.5)).opensOn).toBe(1);
     expect(lineOf(classes, [], day(7, -0.5), 60 * 60 * 1000).opensOn).toBe(2);

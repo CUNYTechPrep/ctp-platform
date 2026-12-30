@@ -279,6 +279,10 @@ describe("the starter code", () => {
     // The next part names the version that's on the fellow's own page, and its preview names the draft.
     expect((await problem("cy", "two-notebooks"))?.startsFrom).toMatchObject({ title: "Notes that go missing" });
     expect((await loadVersionPreview(db, await viewerOf("teacher"), await versionId("two-notebooks")))?.startsFrom).toMatchObject({ title: "A newer title", versionId: draft });
+    // A draft that takes the zip out has nothing to go on with.
+    expect(await importProblems(db, [{ ...named("tidy-notes"), title: "Without code", starterZip: null }])).toMatchObject({ problems: [{ change: "changed" }] });
+    expect((await loadVersionPreview(db, await viewerOf("teacher"), await versionId("two-notebooks")))?.startsFrom).toBeNull();
+    await db.homeworkVersion.delete({ where: { id: await versionId("tidy-notes") } });
     await db.homeworkVersion.delete({ where: { id: draft } });
   });
 });

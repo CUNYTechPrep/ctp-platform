@@ -15,8 +15,8 @@ import { loadHomeworkTokens, loadPlatformTokens } from "../ai/token-use";
 import { screenMagicLinkEmail, screenSessionCreate, validateUserInfoHook, type HookDeps } from "../auth/hooks";
 import { memoryAvatarStore, type AvatarStore } from "../avatars/store";
 import { changeBadge, listBadgeHolders } from "../badges/service";
-import { loadHomeworkViewer, reviewSections } from "../homework/access";
-import { answerExcuse } from "../homework/excuses";
+import { fellowPlace, loadHomeworkViewer, reviewSections, type HomeworkPlace } from "../homework/access";
+import { answerExcuse, askToBeExcused } from "../homework/excuses";
 import { loadHomeworkFeed } from "../homework/feed";
 import { loadHelpers } from "../homework/fellow";
 import { loadReviewedWork, loadSectionGrid } from "../homework/review";
@@ -202,6 +202,7 @@ describe("a closed account", () => {
   const totals = async () => ({ platform: await loadPlatformTokens(db, ADMIN, 7, LATER), homework: await loadHomeworkTokens(db, [{ semesterId: inSemester(cohortId).semesterId, track: "WEB_DEV" }]) });
   let before: Awaited<ReturnType<typeof totals>>;
   let publicId = "";
+  let place: HomeworkPlace;
   const sectionsFile = () =>
     sectionsSchema.parse({
       cohort: COHORT,
@@ -260,6 +261,7 @@ describe("a closed account", () => {
     await db.drawingAsk.create({ data: { itemId: items.code!.id, userId: ana, tokensIn: 7, tokensOut: 3, createdAt: LATER } });
     await db.logRead.create({ data: { itemId: items["entry-1"]!.id, userId: ana, tokensIn: 5, tokensOut: 5, createdAt: LATER } });
     before = await totals();
+    place = fellowPlace(await viewer("ana"))!;
 
     vi.spyOn(console, "error").mockImplementation(() => {});
     expect(await remove("ana", { pictures, fetcher: works() })).toEqual({ ok: true, pictureLeft: false });
@@ -289,6 +291,9 @@ describe("a closed account", () => {
     const excuses = await db.excuseRequest.findMany({ where, select: { userId: true, reason: true, status: true } });
     expect(excuses).toHaveLength(2);
     expect(excuses).toEqual(expect.arrayContaining([{ userId: ids.ana, reason: "", status: "ASKED" }, { userId: ids.ben, reason: "Another reason", status: "DECLINED" }]));
+    // A request that was on its way when the account was closed.
+    expect(await askToBeExcused(db, { place, userId: ids.ana!, itemId: items.excused!.id }, "One more reason", NOW)).toBe("missing");
+    expect(await db.excuseRequest.count({ where: { userId: ids.ana!, reason: { not: "" } } })).toBe(0);
   });
 
   it("ends the invitations for them and the ones they sent, and no others", async () => {

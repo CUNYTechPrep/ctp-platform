@@ -20,7 +20,7 @@ under it, and then ordinary text. The platform makes `/class-docs` from that sam
 
 - **The file never repeats what the platform knows.** Class dates, homework, due dates and sprints are read when the page opens.
 - `lib/class-docs/syllabus-file.ts` reads it. A line it can't read never takes the page down: instructors see its number and what's wrong.
-- `lib/class-docs/files.ts` is the only place that knows where a file comes from. The one in this repo is made up, and shows on your own computer, on previews and on staging.
+- `lib/class-docs/files.ts` is the only place that knows where a file comes from. The one in this repo is made up, and shows on your own computer, on previews, and on staging while you're one of its made-up people.
 - The view for class (`/class-docs/show`) loads nothing about any fellow, so it can't show it by mistake.
 - Who reads what is decided in one place, `lib/class-docs/access.ts`.
 

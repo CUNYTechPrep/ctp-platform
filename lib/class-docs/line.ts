@@ -32,7 +32,9 @@ export function lineOf(classes: readonly ClassDate[], others: readonly number[],
   const dated = [...classes].sort((a, b) => a.week - b.week);
   const dateOf = new Map(dated.map(({ week, startsAt }) => [week, startsAt]));
   const weeks = [...new Set([...dateOf.keys(), ...others])].sort((a, b) => a - b);
-  const [first, last] = [dated[0], dated.at(-1)];
+  // A class can move to after the one of the next week.
+  const byDate = [...dated].sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime());
+  const [first, last] = [byDate[0], byDate.at(-1)];
   const phase = !first || !last ? "none" : at < first.startsAt ? "before" : now.getTime() >= last.startsAt.getTime() + WEEK_MS ? "over" : "running";
   const here = phase === "running" ? currentWeek(dated, at) : null;
   const stateOf = (week: number): Stop["is"] => (phase === "over" ? "past" : here === null || week > here ? "coming" : week === here ? "here" : "past");

@@ -36,7 +36,8 @@ function unpack(zip: Buffer): Map<string, Buffer> {
   // The end of the list of files, with nothing after it but its own comment. Programs differ in which one they use when there are two.
   let end = zip.length - 22;
   while (end >= 0 && !(zip.readUInt32LE(end) === 0x06054b50 && end + 22 + zip.readUInt16LE(end + 20) === zip.length)) end--;
-  if (end < 0 || zip.lastIndexOf(Buffer.from([0x50, 0x4b, 5, 6])) !== end) throw new Refused(NOT_A_ZIP);
+  const mark = Buffer.from([0x50, 0x4b, 5, 6]);
+  if (end < 0 || zip.indexOf(mark) !== end || zip.lastIndexOf(mark) !== end) throw new Refused(NOT_A_ZIP);
   const count = zip.readUInt16LE(end + 10);
   if (count === 0 || count > MAX_ENTRIES) throw new Refused(count === 0 ? NOT_A_ZIP : `${STARTER_ZIP} has more than ${MAX_ENTRIES.toLocaleString("en-US")} files.`);
   const files = new Map<string, Buffer>();
@@ -58,6 +59,8 @@ function unpack(zip: Buffer): Map<string, Buffer> {
     const [ownLength, ownExtra] = [zip.readUInt16LE(header + 26), zip.readUInt16LE(header + 28)];
     others.push(zip.subarray(header + 30 + ownLength, header + 30 + ownLength + ownExtra));
     if (!listed.equals(zip.subarray(header + 30, header + 30 + ownLength)) || others.some(hasOtherName)) throw new Refused(`${STARTER_ZIP} has two names for ${name}. Zip the folder again, with plain letters in the names.`);
+    // How it's packed is in there twice too.
+    if (zip.readUInt16LE(header + 8) !== method || (zip.readUInt16LE(header + 6) & 1) !== (flags & 1)) throw new Refused(NOT_A_ZIP);
     if (kind === 0xa) throw new Refused(`${STARTER_ZIP} has a link to another file. Put the file itself in.`);
     if (name.endsWith("/")) continue;
     if (files.has(name)) throw new Refused(`${STARTER_ZIP} has ${name} twice.`);
@@ -115,6 +118,25 @@ function readHistory(objects: Map<string, Buffer>): History {
   return history;
 }
 
+/** The paths in `.git/index`: what was staged, also when no commit has it. Null when it can't be read. Git writes version 2, and 3 with a file that's only announced. */
+function stagedIn(index: Buffer): string[] | null {
+  if (index.length < 32 || index.toString("latin1", 0, 4) !== "DIRC" || ![2, 3].includes(index.readUInt32BE(4))) return null;
+  const paths: string[] = [];
+  const end = index.length - 20;
+  let at = 12;
+  for (let left = index.readUInt32BE(8); left > 0; left--) {
+    if (at + 62 > end) return null;
+    const flags = index.readUInt16BE(at + 60);
+    const from = at + (flags & 0x4000 ? 64 : 62);
+    const zero = index.indexOf(0, from);
+    if (zero <= from || zero >= end) return null;
+    paths.push(utf8.decode(index.subarray(from, zero)));
+    // Each one is filled up with one to eight zeros.
+    at += Math.floor((zero - at) / 8) * 8 + 8;
+  }
+  return paths;
+}
+
 /** The names of branches and tags, also of a branch that's gone and only in the log. */
 function refsIn(files: Map<string, Buffer>, git: string): { refs: string[]; others: string[] } {
   const packed = [...(files.get(`${git}packed-refs`)?.toString() ?? "").matchAll(/^[0-9a-f]{40} (.+)$/gm)].map(([, ref]) => ref!);
@@ -156,8 +178,11 @@ export function starterZipProblems(zip: Uint8Array, secrets: readonly string[] =
 
     const own = paths.filter((path) => !path.startsWith(git));
     if (history.names.length === 0 || own.length === 0) errors.push(`The repo in ${STARTER_ZIP} is empty.`);
+    const index = files.get(`${git}index`);
+    const staged = index ? stagedIn(index) : [];
+    if (!staged) errors.push(`.git/index in ${STARTER_ZIP} can't be read. Make the repo new.`);
     const inFiles = new Set(own.flatMap((path) => path.slice(top.length).split("/")));
-    for (const [names, where] of [[inFiles, "is"], [new Set(history.names.filter((name) => !inFiles.has(name))), "is on a branch or in the git history"]] as const) {
+    for (const [names, where] of [[inFiles, "is"], [new Set(history.names.filter((name) => !inFiles.has(name))), "is on a branch or in the git history"], [new Set((staged ?? []).flatMap((path) => path.split("/")).filter((name) => !inFiles.has(name) && !history.names.includes(name))), "is staged in the git repo"]] as const) {
       for (const name of names) {
         if (FOR_STAFF.test(name)) errors.push(`${name} ${where} in ${STARTER_ZIP}, and it looks like something for staff only.`.replace("history in", "history of"));
         else if (NOT_IN_A_REPO.test(name)) errors.push(`${name} ${where} in ${STARTER_ZIP}. Leave it out.`.replace("history in", "history of"));

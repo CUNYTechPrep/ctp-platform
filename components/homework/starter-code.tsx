@@ -5,7 +5,7 @@ import type { Problem } from "@/lib/homework/fellow";
 
 const size = (bytes: number) => (bytes < 1024 ? `${bytes} bytes` : `${Math.round(bytes / 1024).toLocaleString("en-US")} KB`);
 
-const Command = ({ children }: { children: string }) => <code className="mt-1 block overflow-x-auto rounded-md bg-muted px-3 py-2 font-mono text-sm whitespace-pre" tabIndex={0}>{children}</code>;
+const Command = ({ children }: { children: string }) => <code className="mt-1 block overflow-x-auto rounded-md bg-muted px-3 py-2 font-mono text-sm whitespace-pre" role="region" aria-label="Commands to run" tabIndex={0}>{children}</code>;
 
 export type StarterCodeProps = Pick<Problem, "itemId" | "slug" | "starterRepo" | "startsFrom"> & { /** For the preview of a draft. */ versionId?: string; /** "?section=…", for staff with more than one. */ inSection?: string };
 
@@ -19,7 +19,7 @@ export function StarterCode({ itemId, slug, starterRepo, startsFrom, versionId, 
         <>
           <p className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <a href={`/api/homework/items/${encodeURIComponent(itemId)}/starter${versionId ? `?version=${encodeURIComponent(versionId)}` : inSection}`} download={`${slug}.zip`} className="inline-flex min-w-0 items-center gap-2 font-medium text-link hover:underline hover:underline-offset-4">
-              <Download className="size-4 shrink-0" aria-hidden="true" /> <span className="break-all">{slug}.zip</span>
+              <Download className="size-4 shrink-0" aria-hidden="true" /> <span className="break-all">Download {slug}.zip</span>
             </a>
             <span className="text-sm text-muted-foreground">{size(starterRepo.bytes)}</span>
           </p>

@@ -31,7 +31,7 @@ Everything after these lines is the text of the week.
 - **A draft** is any line with the word "draft" in the first list under the heading. `- Draft` is the way to write it, and instructors get a message about the others
 
 `lib/class-docs/syllabus-file.ts` reads it, and `lib/class-docs/files.ts` is the only place that knows where it comes from. The made-up
-file shows on your own computer, on previews and on staging. **Production shows no text yet:** where the real file lives isn't decided.
+file shows on your own computer, on previews, and on staging while you're one of its made-up people. **Production shows no text yet:** where the real file lives isn't decided.
 
 ## The pages
 

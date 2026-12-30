@@ -29,10 +29,11 @@ const UNDERLINE = /^\s*(?:=+|-{2,})\s*$/;
 const WEEK = /^week\s+(\d+)(?!\d|\s*[.\-\u2013\u2014]\s*\d)(?=[\s:.\-\u2013\u2014]|$)\s*[:.\-\u2013\u2014]?\s*(.*)$/i;
 const TAG = /^\s*(?:[-*]\s+)?(speaker|note|date|link)\s*(?:\(([^)]+)\))?\s*:\s*(.*)$/i;
 /** With or without a reason, so an unfinished week never shows because of how it's written. */
-const DRAFT = /^\s*(?:[-*+\u2022\u2013\u2014]\s+)?draft\s*(?:[:(.,-]|$)/i;
-const A_BULLET = /^\s*[-*+\u2022\u2013\u2014]\s/;
-const SAYS_DRAFT = /(?<![\p{L}\p{N}])draft(?![\p{L}\p{N}])/iu;
-const onlySaysDraft = (line: string) => line.replace(/[^\p{L}\p{N}]/gu, "").toLowerCase() === "draft";
+const DRAFT = /^\s*(?:(?:[-*+\u2022\u2013\u2014]|\d+[.)])\s+)?drafts?\s*(?:[:(.,-]|week\b|$)/i;
+const A_BULLET = /^\s*(?:[-*+\u2022\u2013\u2014]|\d+[.)])\s/;
+const DRAFT_WEEK = /^\s*drafts?\s+week\b/i;
+const SAYS_DRAFT = /(?<![\p{L}\p{N}])drafts?(?![\p{L}\p{N}])/iu;
+const onlySaysDraft = (line: string) => /^drafts?$/i.test(line.replace(/[^\p{L}\p{N}]/gu, ""));
 /** A line of a list, or more of the one before it. */
 const IN_A_LIST = /^(?:\s*[-*+\u2022\u2013\u2014]\s|\s+\S)/;
 /** Looks like a tag, and isn't one we know. In a list right under a heading that's most likely a typo. */
@@ -42,19 +43,59 @@ const LINK = /^\[([^\]]+)\]\((https:\/\/[^\s)\\]+|\/(?!\/)[^\s)\\]*)\)$/;
 const FENCE = /^\s*(`{3,}(?=[^`]*$)|~{3,})/;
 const endsFence = (line: string, fence: string) => line.trim().length >= fence.length && line.trim() === fence[0]!.repeat(line.trim().length);
 
+const indentOf = (line: string) => /^\s*/.exec(line)![0].replaceAll("\t", "    ").length;
+
+/** Every line stays, and what's in a comment goes. In a code block it's part of the code. */
+function withoutComments(lines: readonly string[], noEnd: (at: number) => void): string[] {
+  let fence: string | null = null;
+  let from: number | null = null;
+  const kept = lines.map((line, at) => {
+    if (fence !== null) {
+      if (endsFence(line, fence)) fence = null;
+      return line;
+    }
+    let [out, rest] = ["", line];
+    if (from !== null || !FENCE.test(line)) {
+      for (;;) {
+        if (from !== null) {
+          const end = rest.indexOf("-->");
+          if (end < 0) {
+            rest = "";
+            break;
+          }
+          rest = rest.slice(end + 3);
+          from = null;
+        }
+        const start = rest.indexOf("<!--");
+        if (start < 0) break;
+        out += rest.slice(0, start);
+        rest = rest.slice(start + 4);
+        from = at;
+      }
+    }
+    out += rest;
+    fence = FENCE.exec(out)?.[1] ?? null;
+    return out;
+  });
+  if (from !== null) noEnd(from);
+  return kept;
+}
+
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
 export function readSyllabus(source: string): SyllabusFile {
   const file: SyllabusFile = { weeks: [], pages: [], problems: [] };
   const say = (at: number, message: string) => file.problems.push({ line: at + 1, message });
   // A comment is for whoever edits the file. Its lines stay, so the numbers are still right.
-  const lines = source
-    .replace(/<!--[\s\S]*?(?:-->|$)/g, (comment, at: number) => {
-      if (!comment.endsWith("-->")) say(source.slice(0, at).split("\n").length - 1, "This comment has no end, so nobody sees what comes after it. End it with -->.");
-      return comment.replace(/[^\n]/g, "");
-    })
-    .split(/\r?\n/);
-  type Open = { is: FileWeek | SyllabusFile["pages"][number]; body: string[]; /** Still in the list right under the heading, also after a line that isn't one we know. */ tags: boolean };
+  const lines = withoutComments(source.split(/\r?\n/), (at) => say(at, "This comment has no end, so nobody sees what comes after it. End it with -->."));
+  type Open = {
+    is: FileWeek | SyllabusFile["pages"][number];
+    body: string[];
+    /** Still in the list right under the heading, also after a line that isn't one we know. */
+    tags: boolean;
+    /** The line we know that came last, and what it said. Whatever is further in belongs to it. */
+    under: { indent: number; said: Said | null } | null;
+  };
   let open: Open | null = null;
   /** Something was opened before. What's above the first heading is for whoever edits the file. */
   let began = false;
@@ -73,7 +114,8 @@ export function readSyllabus(source: string): SyllabusFile {
   lines.forEach((line, at) => {
     if (code) {
       code.lines.push(line);
-      if (LIKE_A_WEEK.test(line) || isPage(HEADING.exec(line)?.[1] ?? "")) code.hasWeek = true;
+      const inCode = HEADING.exec(line)?.[1] ?? "";
+      if (LIKE_A_WEEK.test(line) || WEEK.test(inCode) || isPage(inCode)) code.hasWeek = true;
       if (!endsFence(line, code.fence)) return;
       if (open && code.hasWeek) {
         // Most likely it was left open, and this is where another one starts.
@@ -98,7 +140,11 @@ export function readSyllabus(source: string): SyllabusFile {
       const number = Number(week[1]);
       close();
       const is: FileWeek = { week: number, title: week[2]?.trim() ?? "", body: "", speakers: [], notes: [], dates: [], links: [], draft: false };
-      open = { is, body: [], tags: true };
+      if (SAYS_DRAFT.test(is.title)) {
+        is.draft = true;
+        say(at, 'This heading says "draft", so only instructors see this week. Write that as "- Draft" under it. If the week is ready, use another word here.');
+      }
+      open = { is, body: [], tags: true, under: null };
       began = true;
       if (number < 1 || number > LAST_WEEK) say(at, `Weeks go from 1 to ${LAST_WEEK}, so nobody sees this one.`);
       else if (file.weeks.some((one) => one.week === number)) say(at, `Week ${number} is in the file twice. Only the first one shows.`);
@@ -108,7 +154,7 @@ export function readSyllabus(source: string): SyllabusFile {
     if (page) {
       close();
       const is = { slug: page.slug, body: "", draft: false };
-      open = { is, body: [], tags: true };
+      open = { is, body: [], tags: true, under: null };
       began = true;
       if (file.pages.some(({ slug }) => slug === page.slug)) say(at, `"${page.title}" is in the file twice. Only the first one shows.`);
       else file.pages.push(is);
@@ -131,22 +177,34 @@ export function readSyllabus(source: string): SyllabusFile {
     const it = "week" in open.is ? "week" : "page";
     // Bold around the name is fine too.
     const plain = line.replace(/\*\*/g, "");
-    if (onlySaysDraft(line) || (DRAFT.test(plain) && (open.tags || A_BULLET.test(line)))) {
+    if (onlySaysDraft(line) || (DRAFT.test(plain) && (open.tags || A_BULLET.test(line) || DRAFT_WEEK.test(plain)))) {
       open.is.draft = true;
       if (!open.tags) say(at, `This line says "Draft", so only instructors see this ${it}. Put it right under the heading. If the ${it} is ready, use another word here.`);
       return;
     }
     if (open.tags && line.trim() !== "") {
       const tag = TAG.exec(plain);
+      const more = !tag && open.under && indentOf(line) > open.under.indent ? open.under : null;
       if (!tag && !IN_A_LIST.test(line)) open.tags = false;
       else if (SAYS_DRAFT.test(line)) {
         open.is.draft = true;
         say(at, `This line says "draft", so only instructors see this ${it}. Write that as "- Draft". If the ${it} is ready, use another word here, or put the line below the text.`);
-      } else if (!tag) {
+      } else if (!tag && !more) {
         const almost = ALMOST.exec(plain)?.[1];
         if (almost) say(at, `"${almost}:" isn't a line we know, so it's part of the text. These are: Speaker, Note, Date, Link and Draft.`);
       }
-      if (tag) return readTag(open.is, tag, at);
+      if (tag) {
+        open.under = { indent: indentOf(line), said: readTag(open.is, tag, at) };
+        return;
+      }
+      // It isn't for everyone when the line above it is for one section.
+      if (more) {
+        const { said } = more;
+        if (said && !A_BULLET.test(line)) said.text += ` ${plain.trim()}`;
+        else say(at, "This belongs to the line above it, so nobody sees it. Put it all on one line.");
+        return;
+      }
+      open.under = null;
     }
     // Not the empty lines before there's any text.
     if (line.trim() !== "" || open.body.length > 0) open.body.push(line);
@@ -156,19 +214,28 @@ export function readSyllabus(source: string): SyllabusFile {
   file.weeks.sort((a, b) => a.week - b.week);
   return file;
 
-  function readTag(is: FileWeek | SyllabusFile["pages"][number], [, name, section, rest]: RegExpExecArray, at: number) {
+  function readTag(is: FileWeek | SyllabusFile["pages"][number], [, name, section, rest]: RegExpExecArray, at: number): Said | null {
     const tag = name!.toLowerCase();
     const text = rest!.trim();
-    if (!("week" in is)) return void say(at, `"${name}:" is only for a week.`);
-    if (text === "") return void say(at, `There's nothing after "${name}:".`);
-    if (section !== undefined && tag !== "speaker" && tag !== "note") return void say(at, `Only Speaker and Note can be for one section. This one shows for nobody.`);
-    if (tag === "speaker" || tag === "note") is[tag === "speaker" ? "speakers" : "notes"].push({ section: section?.trim() ?? null, text, line: at + 1 });
-    else if (tag === "date") is.dates.push(text);
+    const no = (message: string) => {
+      say(at, message);
+      return null;
+    };
+    if (!("week" in is)) return no(`"${name}:" is only for a week.`);
+    if (text === "") return no(`There's nothing after "${name}:".`);
+    if (section !== undefined && tag !== "speaker" && tag !== "note") return no(`Only Speaker and Note can be for one section. This one shows for nobody.`);
+    if (tag === "speaker" || tag === "note") {
+      const said: Said = { section: section?.trim() ?? null, text, line: at + 1 };
+      is[tag === "speaker" ? "speakers" : "notes"].push(said);
+      return said;
+    }
+    if (tag === "date") is.dates.push(text);
     else {
       const link = LINK.exec(text);
       if (link) is.links.push({ text: link[1]!, href: link[2]! });
       else say(at, "A link looks like this: [Slides](https://example.com/slides). It starts with https:// or, for a page here, with /, and has no \\ in it.");
     }
+    return null;
   }
 }
 
