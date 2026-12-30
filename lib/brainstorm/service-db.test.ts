@@ -7,6 +7,9 @@ import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AskRouter, RouterRequest } from "../ai/classroom-router";
 import { createNodeClient } from "../db-node";
 import { twoSemesters, withTracks } from "../dev-data/test-cohort";
+import { BRAINSTORM_HELP_NOTE } from "../homework/help-note";
+import { lockFellow } from "../homework/hints";
+import { soundsLikeTrouble } from "../homework/reply-rules";
 import { ASKS_A_DAY, type Said } from "./shapes";
 import { askWithTeam, loadBrainstorm } from "./service";
 
@@ -84,9 +87,37 @@ describe("who has it", () => {
 describe("a question", () => {
   it("goes to the AI with the North Star and the issues, and without a name", async () => {
     const ask = router();
-    expect(await askAs("ana", ask)).toEqual({ ai: "answered", say: "Start small.", drafts: [], left: ASKS_A_DAY - 1 });
+    expect(await askAs("ana", ask)).toEqual({ ai: "answered", say: "Start small.", drafts: [], leftOut: 0, left: ASKS_A_DAY - 1 });
     for (const part of ["owls star", "owls issue", "(from larks): larks issue", "What about search?"]) expect(sent(ask)).toContain(part);
     for (const never of ["ana", ids.ana!, "@", "cats issue", "larks star"]) expect(sent(ask)).not.toContain(never);
+  });
+  it("shows where to get help when the AI notices what the word list doesn't", async () => {
+    const said = "I don't see the point of being here anymore";
+    expect(soundsLikeTrouble(said)).toBe(false);
+    const ask = router({ in_trouble: true, say: "Which part of the map?", drafts: [] });
+    expect(await askAs("ana", ask, "owls", now, [{ fromAi: false, text: said }])).toEqual({ ai: "help", help: BRAINSTORM_HELP_NOTE });
+    expect(BRAINSTORM_HELP_NOTE).toContain("988");
+    // Only the tokens stay, like after any answer.
+    expect(await db.brainstormAsk.findMany({ where: { teamId: ids.owls! }, select: { tokensIn: true } })).toEqual([{ tokensIn: 100 }]);
+  });
+  it("takes someone's account before their team, so it can't get stuck with what else locks both", async () => {
+    let hold = () => {};
+    const held = new Promise<void>((done) => (hold = done));
+    let locked = () => {};
+    const ready = new Promise<void>((done) => (locked = done));
+    const other = db.$transaction(async (tx) => {
+      await lockFellow(tx, ids.ana!);
+      locked();
+      await held;
+      // It would wait forever if the question had the team already.
+      await tx.$executeRaw`SELECT 1 FROM "teams" WHERE "id" = ${ids.owls!} FOR UPDATE`;
+    });
+    await ready;
+    const answer = askAs("ana");
+    await vi.waitFor(async () => expect(await db.$queryRaw`SELECT 1 FROM "pg_locks" WHERE NOT "granted"`).not.toEqual([]));
+    hold();
+    await other;
+    expect(await answer).toMatchObject({ ai: "answered" });
   });
   it("leaves nothing but the tokens, and not whose they are", async () => {
     await askAs("ana");

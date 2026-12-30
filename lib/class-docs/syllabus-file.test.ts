@@ -1,7 +1,8 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
-import { fileFor } from "./files";
+import { fileOf, hasSyllabus, inMenu, linkOf } from "./files";
+import { CLASS_PAGES } from "./parts";
 import { readSyllabus, saidTo, sectionProblems } from "./syllabus-file";
 
 describe("a syllabus file", () => {
@@ -159,15 +160,23 @@ Open it.
   });
 });
 
-describe("the file in this repo", () => {
-  const LOCAL = { BETTER_AUTH_URL: "http://localhost:3000", DATABASE_URL: "postgresql://ctp@localhost:5432/ctp" };
-  it("is made up, has nothing wrong, and never shows in production", () => {
-    const made = readSyllabus(readFileSync("examples/class-docs/web-dev.md", "utf8"));
-    expect(made.problems).toEqual([]);
-    expect(made.weeks.map(({ week }) => week)).toEqual([1, 2, 3, 4, 5, 6]);
-    expect(fileFor("WEB_DEV", LOCAL)).toEqual(made);
-    expect(fileFor("WEB_DEV", { IS_SAMPLE: "1" })).toEqual(made);
-    expect(fileFor("DATA_SCIENCE", LOCAL).weeks).toEqual([]);
-    expect(fileFor("WEB_DEV", { BETTER_AUTH_URL: "https://platform.example", DATABASE_URL: "postgresql://ctp@db.example/ctp" })).toEqual({ weeks: [], pages: [], problems: [] });
+describe("the web dev file", () => {
+  const file = readSyllabus(readFileSync("content/class-docs/web-dev.md", "utf8"));
+  it("has nothing wrong, and has every week and page", () => {
+    expect(file.problems).toEqual([]);
+    expect(file.weeks.map(({ week }) => week)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]);
+    expect(file.pages.map(({ slug }) => slug)).toEqual(CLASS_PAGES.map(({ slug }) => slug));
+    expect(fileOf("WEB_DEV")).toEqual(file);
   });
+  it("has no name of a speaker, because anyone can read it", () => {
+    expect(file.weeks.flatMap(({ speakers }) => speakers).filter(({ text }) => text !== "Speaker")).toEqual([]);
+  });
+});
+
+it("gives no link to someone whose only track has no syllabus yet", () => {
+  expect([hasSyllabus("DATA_SCIENCE"), fileOf("DATA_SCIENCE"), linkOf("DATA_SCIENCE"), linkOf("WEB_DEV")]).toEqual([false, null, null, null]);
+  expect(inMenu(["DATA_SCIENCE"])).toBe(false);
+  expect(inMenu(["WEB_DEV", "DATA_SCIENCE"])).toBe(true);
+  // They get a page that says what's missing.
+  expect(inMenu([])).toBe(true);
 });
