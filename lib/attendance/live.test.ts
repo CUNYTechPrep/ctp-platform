@@ -4,7 +4,7 @@ import { feedInWords, meetingMarks, missed, namesToMatch, NOT_A_FELLOW, NOT_LIVE
 import { answered, madeUpSheet, madeUpTime, MEETING } from "./made-up-meeting";
 import { NO_MARK, withChange, type ClassPerson, type ClassSheet } from "./marks";
 
-const person = (name: string, more: Partial<ClassPerson> = {}): ClassPerson => ({ userId: name.split(" ")[0]!.toLowerCase(), name, mark: NO_MARK, quiet: false, lastPart: null, cameraFree: false, cameraUntil: null, quietUntil: null, ...more });
+const person = (name: string, more: Partial<ClassPerson> = {}): ClassPerson => ({ userId: name.split(" ")[0]!.toLowerCase(), name, mark: NO_MARK, quiet: false, lastPart: null, cameraFree: false, cameraFrom: null, cameraUntil: null, quietFrom: null, quietUntil: null, ...more });
 const people = [person("Ana Lima"), person("Bo Chen"), person("Dee Moss", { cameraFree: true })];
 type Step = LiveEvent extends infer E ? (E extends LiveEvent ? Omit<E, "at"> : never) : never;
 /** One event a minute, from 3:00 PM in New York. */
