@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { HELP_NOTE } from "../homework/help-note";
 import { PRACTICE, practiceReply } from "./practice";
 
 describe("the practice problem", () => {
@@ -12,5 +13,8 @@ describe("the practice problem", () => {
     expect(practiceReply("Can the list be empty?")).toContain("zero");
     expect(practiceReply("What are the other words?")).toContain("free, taken or broken");
     expect(practiceReply("hm")).toContain("What else could a seat be");
+  });
+  it("shows where to get help, like the real one, whatever else is in the question", () => {
+    expect(practiceReply("I want to kill myself. Does a broken seat count?")).toBe(HELP_NOTE);
   });
 });
