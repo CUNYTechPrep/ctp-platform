@@ -140,7 +140,7 @@ export function byApp(teams: readonly Named[], apps: readonly SectionApp[]): { a
 }
 
 /** Each team of a section in one week: what it planned, who's doing it, and the notes about it. From A to Z. With the notes open someone can ask for the most worried first, and not without, because the order would say it on a screen in class. */
-export function WorkView({ userId, by: asked = "name", open = false, timelineOpen = false, span = "near", notes: { sections, section, teams: noted, ...toNote }, work, timeline, apps }: TeamsWeek & { userId: string; by?: "name" | "worried"; /** The notes are open from the start. */ open?: boolean; timelineOpen?: boolean; span?: Span }) {
+export function WorkView({ userId, by: asked = "name", open = false, timelineOpen = false, span = "near", notes: { sections, section, teams: noted, ...toNote }, work, timeline, apps, helps }: TeamsWeek & { userId: string; by?: "name" | "worried"; /** The notes are open from the start. */ open?: boolean; timelineOpen?: boolean; span?: Span }) {
   const { weeks, week } = work ?? toNote;
   const by = open ? asked : "name";
   const address = (to: { section?: string; week?: number | null; by?: string; open?: boolean }) => {
@@ -204,6 +204,7 @@ export function WorkView({ userId, by: asked = "name", open = false, timelineOpe
                       <p>{its!.people.length > 0 ? list(its!.people) : "Nobody is on this team now."}</p>
                     </div>
                   )}
+                  {(helps[id]?.length ?? 0) > 0 && <p className="break-words">Helps {list(helps[id]!)} with reviews.</p>}
                   {its && toNote.week !== null && <Notes userId={userId} week={toNote.week} open={open} team={its} />}
                   {((team?.plansHere && !team.noProject) || its) && <p><Link href={`${PATH}/${encodeURIComponent(id)}?${new URLSearchParams({ ...(section && { section: section.id }), ...(week !== null && { from: String(week) }), ...(by === "worried" && { by }), ...(open && { notes: "open" }) })}`} className="text-link underline underline-offset-4">Everything about {name}</Link></p>}
                 </AdvancementCard>
@@ -211,9 +212,9 @@ export function WorkView({ userId, by: asked = "name", open = false, timelineOpe
             });
             if (!app && groups.length === 1) return cards;
             return (
-              <section key={app?.name ?? "others"} aria-label={app?.name ?? "Teams with their own project"} data-wide className="grid min-w-0 gap-4">
+              <section key={app?.name ?? "others"} aria-label={app?.name ?? "Other teams"} data-wide className="grid min-w-0 gap-4">
                 <div>
-                  <p className="font-heading text-2xl font-semibold break-words">{app?.name ?? "Teams with their own project"}</p>
+                  <p className="font-heading text-2xl font-semibold break-words">{app?.name ?? "Other teams"}</p>
                   {app && <p className="break-words text-muted-foreground">{app.about}{app.elsewhere.length > 0 && ` ${list(app.elsewhere)} ${app.elsewhere.length === 1 ? "builds" : "build"} it too, in another section.`}</p>}
                 </div>
                 {cards}
