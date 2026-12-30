@@ -259,8 +259,8 @@ async function save(tx: Tx, viewer: HomeworkViewer, row: ClassRow, change: Class
       // From a page that still has them absent. A request can be about their camera now, and this would answer it.
       if (isInClass(mark) && change.excused) return no("They're marked as in class now. Look again first.");
       await put(userId, { excused: change.excused, reason: change.excused ? (change.reason ?? mark.reason) : "", ...settled(mark, change.excused) });
-      // A new reason isn't a new answer.
-      if (confirmed && change.excused !== mark.excused) await audit(change.excused ? "attendance.excused" : "attendance.unexcused", { userId }, { about: "class" });
+      // A new reason isn't a new answer. Picking the same one again is, for a request that waits.
+      if (confirmed && (change.excused !== mark.excused || answers(mark, change.excused))) await audit(change.excused ? "attendance.excused" : "attendance.unexcused", { userId }, { about: "class", ...(answers(mark, change.excused) && { asked: true }) });
       return null;
     }
     case "camera-excuse":
@@ -268,7 +268,7 @@ async function save(tx: Tx, viewer: HomeworkViewer, row: ClassRow, change: Class
       if (confirmed && change.excused === null) return no(CONFIRMED);
       if (row.inPerson || !isInClass(mark) || !mark.cameraOff) return no("Their camera isn't marked as off in this class. Look again first.");
       await put(userId, { cameraExcused: change.excused, ...settled(mark, change.excused) });
-      if (confirmed && change.excused !== mark.cameraExcused) await audit(change.excused ? "attendance.excused" : "attendance.unexcused", { userId }, { about: "camera" });
+      if (confirmed && (change.excused !== mark.cameraExcused || answers(mark, change.excused))) await audit(change.excused ? "attendance.excused" : "attendance.unexcused", { userId }, { about: "camera", ...(answers(mark, change.excused) && { asked: true }) });
       return null;
     case "took-part":
       await put(userId, { tookPart: change.tookPart, partBy: "HAND" });
@@ -281,6 +281,8 @@ async function save(tx: Tx, viewer: HomeworkViewer, row: ClassRow, change: Class
     }
     case "exception": {
       const where = { sectionId: section.id, userId, kind: change.kind };
+      // It's for more classes than this one, and each of them has a lock of its own.
+      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${`attendance-exception:${section.id}:${userId}`}))::text`;
       if (change.off) {
         await tx.attendanceException.deleteMany({ where });
         return null;
@@ -306,6 +308,9 @@ async function save(tx: Tx, viewer: HomeworkViewer, row: ClassRow, change: Class
     }
   }
 }
+
+/** Whether picking "Excused" or "Unexcused" by hand answers a request that waits. */
+const answers = ({ ask }: Mark, excused: boolean | null) => ask?.status === "ASKED" && excused !== null;
 
 /** What picking "Excused" or "Unexcused" by hand does to a request. */
 const settled = ({ ask }: Mark, excused: boolean | null) => (ask === null || excused === null ? {} : excused ? ({ ask: "APPROVED", askReason: "" } as const) : ask.status === "ASKED" ? ({ ask: "DECLINED" } as const) : {});
