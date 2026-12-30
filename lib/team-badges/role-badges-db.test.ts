@@ -96,6 +96,11 @@ it("gives it once, with who decided", async () => {
   // One that's taken away doesn't come back on the list by itself.
   expect(await changeBadge(db, { actorId: ids.Staff!, userId: ids.Ana!, change: { kind: "DEVOPS", give: false } })).toEqual({ ok: true });
   expect((await results("Ana")).filter(toDecide).map(({ role }) => role)).not.toContain("DEVOPS");
+  // It doesn't say that it's given either, and staff can give it again.
+  const devOps = async () => (await results("Ana")).find(({ role }) => role === "DEVOPS");
+  expect(await devOps()).toMatchObject({ given: false, declined: true, has: false });
+  expect(await decide("Ana")).toEqual({ ok: true });
+  expect(await devOps()).toMatchObject({ given: true, declined: false, has: true });
 });
 
 it("takes a few words for one that wasn't met", async () => {

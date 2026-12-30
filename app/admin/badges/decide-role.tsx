@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { toast } from "sonner";
+import { toast } from "@/components/ui/sonner";
 
 import { WhyBox } from "@/components/ctp/why-box";
 import { Button } from "@/components/ui/button";

@@ -58,9 +58,12 @@ export async function changeBadge(db: Db, { actorId, userId, change, note, forRo
     }
     const level = change.kind === "LEVEL" ? change.to : null;
     const levelAt = level !== null && gives ? new Date() : null;
-    if (level === null && !gives) await tx.badge.deleteMany({ where: { userId, kind } });
-    // Going up or down a level leaves their switch as it is. FE1 has a row only while it's shown.
-    else if (level === 1) {
+    if (level === null && !gives) {
+      await tx.badge.deleteMany({ where: { userId, kind } });
+      // The sprint it was for doesn't say that it's given anymore, and it isn't on the list to give again.
+      await tx.teamRole.updateMany({ where: { userId, role: kind, earnedAt: { not: null } }, data: { earnedAt: null, declinedAt: new Date() } });
+    } else if (level === 1) {
+      // Going up or down a level leaves their switch as it is. FE1 has a row only while it's shown.
       await tx.badge.deleteMany({ where: { userId, kind, shown: false } });
       await tx.badge.updateMany({ where: { userId, kind }, data: { level, levelAt } });
     } else await tx.badge.upsert({ where: { userId_kind: { userId, kind } }, update: { level, levelAt }, create: { userId, kind, level, levelAt } });
