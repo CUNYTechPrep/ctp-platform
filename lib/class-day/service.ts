@@ -31,7 +31,7 @@ export async function loadClassDay(db: Db, viewer: HomeworkViewer, who: Who, now
     const attendance = { href: `/teaching/attendance/${id}`, text: over ? "Confirm attendance" : confirmed ? "Attendance" : "Mark attendance" };
     const hasTeams = teams.some((team) => team.semesterId === section.semesterId && team.track === section.track && (team.sectionId === null || team.sectionId === sectionId));
     const links = over
-      ? [...(confirmed ? [] : [attendance]), ...(hasTeams ? [{ href: `/teaching/team-notes?${new URLSearchParams({ section: sectionId, week: String(week) })}`, text: "Write team notes" }] : [])]
+      ? [...(confirmed ? [] : [attendance]), ...(hasTeams ? [{ href: `/me/teams/work?${new URLSearchParams({ section: sectionId, week: String(week), notes: "open" })}`, text: "Write team notes" }] : [])]
       : [attendance, ...(place ? [{ href: `${SHOW}?${new URLSearchParams({ semester: place.semesterSlug, section: place.sectionSlug, week: String(week) })}`, text: "Show the syllabus" }] : []), ...quizzes.filter((quiz) => quiz.sectionId === sectionId && quiz.week === week).map(({ href, text }) => ({ href, text }))];
     return { id, week, section: section.name, startsAt, over, confirmed, links };
   }).filter(({ links }) => links.length > 0);

@@ -1,18 +1,30 @@
 import Link from "next/link";
 
-import { AdvancementCard } from "@/components/advancement/card";
+import { AdvancementCard, More } from "@/components/advancement/card";
 import { EmptyState } from "@/components/ctp/empty-state";
+import { FilterLinks } from "@/components/homework/filter-links";
 import { StandupToRead } from "@/components/standup/standup-to-read";
+import { FollowUps } from "@/components/team-notes/follow-ups";
+import { NoteToRead, WorryLine } from "@/components/team-notes/notes-to-read";
+import { WriteNote } from "@/components/team-notes/write-note";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import type { BoardPlace } from "@/lib/team-badges/access";
-import type { TeamWork, WorkRow, WorkTeam } from "@/lib/team-badges/work";
+import { TRACK_LABELS } from "@/lib/permissions";
+import type { WorkRow, WorkTeam } from "@/lib/team-badges/work";
+import { mostWorried } from "@/lib/team-notes/notes";
+import type { NoteSection, TeamToNote } from "@/lib/team-notes/service";
+import type { TeamsWeek } from "@/lib/team-notes/week";
 
-import { DashboardFrame, type DashboardFrameProps } from "../../dashboard-frame";
-import { Choice } from "../choice";
+import { DashboardFrame } from "../../dashboard-frame";
 
 const PATH = "/me/teams/work";
-const address = (place: BoardPlace, section: string | null, week: number | null) => `${PATH}?${new URLSearchParams({ board: place.id, ...(section && { section }), ...(week !== null && { week: String(week) }) })}`;
+const list = (names: string[]) => new Intl.ListFormat("en").format(names);
+
+/** The track and the semester are only there when someone has more than one. */
+function sectionInWords(section: NoteSection, all: NoteSection[]) {
+  const more = [...(new Set(all.map(({ track }) => track)).size > 1 ? [TRACK_LABELS[section.track]] : []), ...(new Set(all.map(({ semesterId }) => semesterId)).size > 1 ? [section.semester] : [])];
+  return [section.name, ...more].join(", ");
+}
 
 function planInWords(week: number, { plan, noProject, hasRepo }: WorkTeam): string {
   if (noProject) return "This team has no project, so there's only homework here.";
@@ -44,70 +56,132 @@ function Person({ row: { name, roles, work, homework }, gitHub, showHomework }: 
   );
 }
 
-/** Each team of a section: what it planned for the week, and who's doing it. From A to Z, without a ranking. */
-export function WorkView({ frame, places, work: { place, sections, section, weeks, week, homework, teams } }: { frame: DashboardFrameProps; places: BoardPlace[]; work: TeamWork }) {
+const Team = ({ week, homework, team }: { week: number; homework: number | null; team: WorkTeam }) => (
+  <>
+    <div>
+      {team.project && <p className="break-words text-muted-foreground">{team.project}</p>}
+      <p className="font-medium">{planInWords(week, team)}</p>
+      {!team.noProject && !team.plansHere && <p>It doesn&apos;t plan on the platform.</p>}
+    </div>
+    {team.people.length === 0 ? (
+      <p className="text-muted-foreground">Nobody is on this team now.</p>
+    ) : !team.plan && homework === null ? (
+      <p>{list(team.people.map(({ name }) => name))}</p>
+    ) : (
+      <Table aria-label={`Who's doing what on ${team.name}`}>
+        <TableHeader>
+          <TableRow>
+            <TableHead scope="col">Fellow</TableHead>
+            {team.plan && (
+              <>
+                <TableHead scope="col" className="text-right">Closed this week</TableHead>
+                <TableHead scope="col" className="text-right">Closed this sprint</TableHead>
+                <TableHead scope="col">On now</TableHead>
+                <TableHead scope="col" className="text-right">PRs reviewed</TableHead>
+              </>
+            )}
+            {homework !== null && <TableHead scope="col">Week {homework} homework</TableHead>}
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {team.people.map((row, index) => <Person key={index} row={row} gitHub={team.plan !== null} showHomework={homework !== null} />)}
+        </TableBody>
+      </Table>
+    )}
+    {team.standup !== null && team.people.length > 0 && (
+      <section aria-label={`Standup of ${team.name}`} className="grid gap-1">
+        <h3 className="font-heading text-lg font-semibold">Standup, Week {team.standup}</h3>
+        <ul className="divide-y divide-border">
+          {team.people.map(({ name, standup }, index) => (
+            <li key={index} className="grid gap-1 py-3 sm:grid-cols-[9rem_1fr] sm:gap-4">
+              <p className="font-medium break-words">{name}</p>
+              <StandupToRead standup={standup} name={name} />
+            </li>
+          ))}
+        </ul>
+      </section>
+    )}
+  </>
+);
+
+/** Folded, because this page can be on a screen in class. The line says how many there are, and not what's in them. */
+function Notes({ userId, week, open, team: { id, name, away, notes, before, followUps } }: { userId: string; week: number; open: boolean; team: TeamToNote }) {
+  const mine = notes.find((note) => note.mine) ?? null;
+  const others = notes.filter((note) => !note.mine);
+  const last = before.filter((note) => note.week === before[0]?.week);
+  const counts = [notes.length > 0 ? `${notes.length} written` : "none yet", ...(followUps.length > 0 ? [`${followUps.length} to follow up`] : [])];
+  return (
+    <More text={`Notes, Week ${week}: ${counts.join(", ")}`} of={name} open={open}>
+      <WorryLine notes={before} team={name} />
+      <FollowUps team={name} followUps={followUps} />
+      {away && <p><span className="font-medium">Away in Week {week}:</span> {away.length > 0 ? list(away.map((one) => (one.excused ? `${one.name} (excused)` : one.name))) : "nobody"}</p>}
+      {others.map((note) => <NoteToRead key={note.id} note={note} />)}
+      <WriteNote key={`${id} ${week} ${mine?.at ?? ""}`} userId={userId} team={{ id, name }} week={week} mine={mine} others={others.length} />
+      {last.length > 0 && (
+        <More text={`What Week ${last[0]!.week} said`} of={name}>
+          {last.map((note) => <NoteToRead key={note.id} note={note} />)}
+        </More>
+      )}
+    </More>
+  );
+}
+
+/** Each team of a section in one week: what it planned, who's doing it, and the notes about it. From A to Z, unless someone asks for the most worried first. */
+export function WorkView({ userId, by = "name", open = false, notes: { sections, section, teams: noted, ...toNote }, work }: TeamsWeek & { userId: string; by?: "name" | "worried"; /** The notes are open from the start. */ open?: boolean }) {
+  const { weeks, week } = work ?? toNote;
+  const address = (to: { section?: string; week?: number | null; by?: string }) => {
+    const { section: toSection, week: toWeek, by: toBy } = { section: section?.id, week, by, ...to };
+    return `${PATH}?${new URLSearchParams({ ...(toSection && { section: toSection }), ...(toWeek != null && { week: String(toWeek) }), ...(toBy === "worried" && { by: "worried" }), ...(open && { notes: "open" }) })}`;
+  };
+  const about = new Map(noted.map((team) => [team.id, team]));
+  const named = work ? work.teams.map(({ id, name }) => ({ id, name })) : noted;
+  const order = by === "worried" ? mostWorried(noted).map(({ id }) => id) : [];
+  // A team they're on has no notes here, so it's under the others.
+  const teams = by === "worried" ? [...order.map((id) => named.find((team) => team.id === id)!), ...named.filter(({ id }) => !order.includes(id))].filter(Boolean) : named;
+  const missing = noted.filter((team) => team.notes.length === 0);
   return (
     <DashboardFrame
-      {...frame}
-      title="Who's doing what"
-      description={`The teams of ${place.name}. An issue counts for whoever it's assigned to on GitHub.`}
-      who="Only the TAs, instructors and staff of this track can open this page. Fellows see this for their own team."
+      pages={[]}
+      current="/me/teams"
+      title="Teams this week"
+      description="What each team planned, who's doing it, and your notes. An issue counts for whoever it's assigned to on GitHub."
+      who="Only the TAs, instructors and staff of this track can open this page. Fellows see their own team's work, and never the notes. Notes aren't sent to any AI."
     >
-      {places.length > 1 && <Choice label="Cohort and track" of={places.map((one) => ({ href: address(one, null, null), text: one.name, here: one.id === place.id }))} />}
-      {sections.length > 1 && <Choice label="Section" of={sections.map(({ id, name }) => ({ href: address(place, id, week), text: name, here: id === section }))} />}
-      {weeks.length > 1 && <Choice label="Week" of={weeks.map((one, at) => ({ href: address(place, section, one), text: at === 0 ? `Week ${one}, now` : `Week ${one}`, here: one === week }))} />}
-      {teams.length === 0 || week === null ? (
-        <EmptyState title="No teams yet" body="They're here once this section has teams and classes." />
+      {section && (
+        <div className="grid gap-3">
+          {sections.length > 1 && <FilterLinks label="Section" options={sections.map((one) => ({ href: address({ section: one.id, week: null }), text: sectionInWords(one, sections), current: one.id === section.id }))} />}
+          {weeks.length > 1 && <FilterLinks label="Week" options={weeks.map((one, at) => ({ href: address({ week: one }), text: at === 0 ? `${one}, now` : String(one), current: one === week }))} />}
+          {teams.length > 1 && <FilterLinks label="Order" options={[{ href: address({ by: "name" }), text: "A to Z", current: by === "name" }, { href: address({ by: "worried" }), text: "Most worried first", current: by === "worried" }]} />}
+        </div>
+      )}
+      {!section ? (
+        <EmptyState title="No sections yet" body="Teams are here once their semester has a section with classes." />
+      ) : week === null ? (
+        <EmptyState title="No class yet" body="This page starts with the section's first class." />
+      ) : teams.length === 0 ? (
+        <EmptyState title="No teams yet" body="They're here once this section has teams." />
       ) : (
-        teams.map((team) => (
-          <AdvancementCard key={team.id} id={`team-${team.id}`} title={team.name} wide>
-            <div>
-              {team.project && <p className="break-words text-muted-foreground">{team.project}</p>}
-              <p className="font-medium">{planInWords(week, team)}</p>
-              {team.noProject ? null : team.plansHere ? (
-                <p>
-                  <Link href={`${PATH}/${team.id}`} className="text-link underline underline-offset-4">The plan of {team.name}</Link>, by milestone and by week.
-                </p>
-              ) : <p>It doesn&apos;t plan on the platform.</p>}
-            </div>
-            {team.people.length === 0 ? (
-              <p className="text-muted-foreground">Nobody is on this team now.</p>
-            ) : (team.plan || homework !== null) && (
-              <Table aria-label={`Who's doing what on ${team.name}`}>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead scope="col">Fellow</TableHead>
-                    {team.plan && (
-                      <>
-                        <TableHead scope="col" className="text-right">Closed this week</TableHead>
-                        <TableHead scope="col" className="text-right">Closed this sprint</TableHead>
-                        <TableHead scope="col">On now</TableHead>
-                        <TableHead scope="col" className="text-right">PRs reviewed</TableHead>
-                      </>
-                    )}
-                    {homework !== null && <TableHead scope="col">Week {homework} homework</TableHead>}
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {team.people.map((row, index) => <Person key={index} row={row} gitHub={team.plan !== null} showHomework={homework !== null} />)}
-                </TableBody>
-              </Table>
-            )}
-            {team.standup !== null && team.people.length > 0 && (
-              <section aria-label={`Standup of ${team.name}`} className="grid gap-1">
-                <h3 className="font-heading text-lg font-semibold">Standup, Week {team.standup}</h3>
-                <ul className="divide-y divide-border">
-                  {team.people.map(({ name, standup }, index) => (
-                    <li key={index} className="grid gap-1 py-3 sm:grid-cols-[9rem_1fr] sm:gap-4">
-                      <p className="font-medium break-words">{name}</p>
-                      <StandupToRead standup={standup} name={name} />
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            )}
-          </AdvancementCard>
-        ))
+        <>
+          {toNote.week !== null && noted.length > 0 && <p role="status" className="font-medium">{missing.length === 0 ? `Every team has a note for Week ${toNote.week}.` : `No note for Week ${toNote.week} yet: ${list(missing.map(({ name }) => name))}.`}</p>}
+          {teams.map(({ id, name }) => {
+            const team = work?.teams.find((one) => one.id === id);
+            const its = about.get(id);
+            return (
+              <AdvancementCard key={id} id={`team-${id}`} title={name} wide>
+                {team ? (
+                  <Team week={week} homework={work!.homework} team={team} />
+                ) : (
+                  <div>
+                    {its!.project && <p className="break-words text-muted-foreground">{its!.project}</p>}
+                    <p>{its!.people.length > 0 ? list(its!.people) : "Nobody is on this team now."}</p>
+                  </div>
+                )}
+                {its && toNote.week !== null && <Notes userId={userId} week={toNote.week} open={open} team={its} />}
+                {((team?.plansHere && !team.noProject) || its) && <p><Link href={`${PATH}/${encodeURIComponent(id)}`} className="text-link underline underline-offset-4">Everything about {name}</Link></p>}
+              </AdvancementCard>
+            );
+          })}
+        </>
       )}
     </DashboardFrame>
   );

@@ -8,6 +8,7 @@ import { createNodeClient } from "../db-node";
 import { inSemester, teaches, twoSemesters, withTracks } from "../dev-data/test-cohort";
 import { loadHomeworkViewer } from "../homework/access";
 import { KEEP_DAYS, type NoteChange } from "./notes";
+import { loadTeamsWeek } from "./week";
 import { deleteNote, loadNotesPage, loadNotesSince, loadReader, loadTeamNotes, saveNote, takesNotes, tickFollowUp } from "./service";
 
 const url = process.env.DATABASE_URL;
@@ -92,7 +93,7 @@ it("opens on the last class that started, their own section first", async () => 
 it("works on a track without sprints, for a team that plans somewhere else", async () => {
   expect(await save("Data", { teamId: boats, worry: 5 })).toEqual({ ok: true });
   const { teams } = (await page("Data"))!;
-  expect(teams).toMatchObject([{ name: "Boats", plansHere: false, notes: [{ worry: 5 }], facts: { plan: null, roles: [], standupWeek: null, standups: [], away: null } }]);
+  expect(teams).toMatchObject([{ name: "Boats", notes: [{ worry: 5 }], away: null }]);
   expect((await page("Data"))!.section!.id).toBe(data);
 });
 
@@ -129,10 +130,10 @@ it("brings back what to follow up until someone ticks it off", async () => {
 it("says who was away only once it's confirmed, and not to another section's TA", async () => {
   const { id } = await db.classSession.findFirstOrThrow({ where: { sectionId: friday, week: 4 }, select: { id: true } });
   await db.attendanceMark.createMany({ data: [{ classSessionId: id, userId: ids.Ana!, state: "ABSENT", excused: true }, { classSessionId: id, userId: ids.Bo!, state: "HERE" }] });
-  expect((await team("Ta")).facts.away).toBeNull();
+  expect((await team("Ta")).away).toBeNull();
   await db.classSession.update({ where: { id }, data: { confirmedAt: NOW } });
-  for (const name of ["Ta", "Teacher", "Staff"]) expect((await team(name)).facts.away, name).toEqual([{ name: "Ana", excused: true }]);
-  expect((await team("Other")).facts.away).toBeNull();
+  for (const name of ["Ta", "Teacher", "Staff"]) expect((await team(name)).away, name).toEqual([{ name: "Ana", excused: true }]);
+  expect((await team("Other")).away).toBeNull();
 });
 
 it("goes next to a fellow's own work since they moved up, for the time they were on the team", async () => {
@@ -156,4 +157,19 @@ it("deletes the notes of a cohort that's long over with the next one that's save
   };
   expect(await gone(KEEP_DAYS - 1)).toBe(false);
   expect(await gone(KEEP_DAYS + 1)).toBe(true);
+});
+
+it("puts the notes beside who's doing what, and each part keeps its own check", async () => {
+  await save("Ta");
+  const week = async (name: string, asked: { section?: string; week?: number } = {}, now = NOW) => loadTeamsWeek(db, await reader(name), { section: asked.section ?? null, week: asked.week ?? null }, now);
+  for (const name of ["Ta", "Teacher", "Staff"]) expect(await week(name, { section: friday }), name).toMatchObject({ notes: { teams: [{ name: "Owls", notes: [{ worry: 2 }] }] }, work: { section: friday, teams: [{ name: "Owls" }] } });
+  for (const name of ["Data", "Ana", "Helper", "Partner"]) expect(await week(name, { section: friday }), name).toBeNull();
+  // The work goes on to the week ahead right after a class, and the notes stay with that class.
+  expect(await week("Ta")).toMatchObject({ notes: { week: 4 }, work: { week: 5 } });
+  expect(await week("Ta", { week: 3 })).toMatchObject({ notes: { week: 3 }, work: { week: 3 } });
+  // A track without sprints here has the notes alone.
+  expect(await week("Data")).toMatchObject({ notes: { section: { id: data }, teams: [{ name: "Boats" }] }, work: null });
+  // Someone who's on the team reads its work and not its notes.
+  await db.teamMember.create({ data: { teamId: owls, userId: ids.Ta!, joinedAt: at(1) } });
+  expect(await week("Ta", { section: friday })).toMatchObject({ notes: { teams: [] }, work: { teams: [{ name: "Owls" }] } });
 });

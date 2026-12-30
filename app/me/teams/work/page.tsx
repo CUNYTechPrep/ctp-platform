@@ -1,31 +1,31 @@
 import type { Metadata } from "next";
-import { redirect } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 
 import { TeamsTabs } from "@/app/teaching/teams-tabs";
-import { loadTeamWork, workPlaces } from "@/lib/team-badges/work";
+import { firstOf, type Search } from "@/lib/homework/page-access";
+import { loadTeamsWeek } from "@/lib/team-notes/week";
+import { takesNotes } from "@/lib/team-notes/service";
 
-import { openPage } from "../../open-page";
+import { openNotes } from "./open-notes";
 import { WorkView } from "./work-view";
 
-export const metadata: Metadata = { title: "Who's doing what | Your dashboard | CTP Engineering Platform" };
+export const metadata: Metadata = { title: "Teams this week | CTP Engineering Platform" };
 
 export const dynamic = "force-dynamic";
 
-type Search = Promise<Record<string, string | string[] | undefined>>;
-
-/** For the TAs, instructors and staff of a track. A fellow goes to the badges, which they may see. */
-export default async function TeamWorkPage({ searchParams }: { searchParams: Search }) {
-  const { board, section, week } = await searchParams;
-  const { data, frame } = await openPage("/me/teams", async (db, { viewer, reader, now }) => {
-    const places = await workPlaces(db, viewer, reader, now);
-    const place = places.find(({ id }) => id === board) ?? places[0];
-    return place ? { places, work: await loadTeamWork(db, place, { viewer, section: typeof section === "string" ? section : null, week: typeof week === "string" && /^\d{1,2}$/.test(week) ? Number(week) : null, now }) } : null;
-  });
+/** For the TAs, instructors and staff of a track: who's doing what, with the notes about each team. A fellow goes to the badges, which they may see. */
+export default async function TeamsWeekPage({ searchParams }: { searchParams: Promise<Search> }) {
+  const search = await searchParams;
+  const week = firstOf(search.week);
+  const { data, userId } = await openNotes("/me/teams/work", async (db, reader, now) =>
+    takesNotes(reader) ? { page: await loadTeamsWeek(db, reader, { section: firstOf(search.section) ?? null, week: week && /^\d{1,2}$/.test(week) ? Number(week) : null }, now) } : null,
+  );
   if (!data) redirect("/me/teams");
+  if (!data.page) notFound();
   return (
     <>
       <TeamsTabs current="/me/teams/work" />
-      <WorkView frame={frame} {...data} />
+      <WorkView userId={userId} by={firstOf(search.by) === "worried" ? "worried" : "name"} open={firstOf(search.notes) === "open"} {...data.page} />
     </>
   );
 }
