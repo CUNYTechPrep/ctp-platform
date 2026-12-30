@@ -31,7 +31,7 @@ export function BoardView({ frame, places, work = false, board: { place, set, sp
           {sprint > 0 && any && <Button asChild variant="outline"><Link href={address(`${TEAMS}/recap`, place, sprint)}>Show on a projector</Link></Button>}
         </>
       }
-      who={<>Fellows, TAs, instructors and CTP staff can open this page. It doesn&apos;t say who has or hasn&apos;t turned in homework. <Link href="/docs/your-team#all-teams" className="text-link underline underline-offset-4">How it works</Link></>}
+      who={<>Fellows, TAs, instructors and CTP staff can open this page. It doesn&apos;t say who has or hasn&apos;t turned in homework. <Link href="/docs/your-team#sprint-recap" className="text-link underline underline-offset-4">How it works</Link></>}
     >
       {places.length > 1 && <Choice label="Cohort and track" of={places.map((one) => ({ href: `${TEAMS}?board=${encodeURIComponent(one.id)}`, text: one.name, here: one.id === place.id }))} />}
       {sprints.length > 1 && <Choice label="Sprint" of={sprints.map((one) => ({ href: address(TEAMS, place, one), text: `Sprint ${one}`, here: one === sprint }))} />}

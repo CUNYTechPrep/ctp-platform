@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useId, useState, type FormEvent } from "react";
 
+import { HelpIcon } from "@/components/ctp/help-icon";
 import { TOTAL } from "@/components/ctp/partner-notice";
 import { useAskBeforeLeaving } from "@/components/ctp/use-ask-before-leaving";
 import { Button } from "@/components/ui/button";
@@ -87,6 +88,7 @@ export function NewPartnerKey({ backend: { short, name: backend, partner, teams,
         <div className="flex flex-wrap gap-2">
           <Button type="submit" disabled={busy}>{busy ? "Making the key..." : "Make the key"}</Button>
           {busy ? <Button type="button" variant="outline" disabled>Cancel</Button> : <Button asChild variant="outline"><Link href="/me/keys">Cancel</Link></Button>}
+          <HelpIcon about={"keys for a partner's project"} className="-ml-1" />
         </div>
       </form>
     </section>

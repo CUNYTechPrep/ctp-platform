@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 
 import { AdvancementCard, More } from "@/components/advancement/card";
 import { AppLink } from "@/components/ctp/app-link";
+import { HelpIcon } from "@/components/ctp/help-icon";
 import { LineStop, RouteLine } from "@/components/ctp/route-line";
 import { OpensNext } from "@/components/standup/opens-next";
 import { StandupToRead } from "@/components/standup/standup-to-read";
@@ -91,7 +92,7 @@ const RolesInWords = ({ roles, links }: { roles: TeamSprintPage["roles"]; links:
 );
 
 /** Without the app there's nothing from GitHub. A partner's repo never has it, so its team doesn't hear that something is missing. */
-const NoApp = ({ team: { partner } }: { team: TeamSprintPage }) => (partner ? null : <p className="rounded-lg bg-muted p-4">Your milestones show up here once the team&apos;s repo has CTP&apos;s GitHub app. <AppLink href="/docs/your-team#your-milestone" className={LINK}>How to add it</AppLink></p>);
+const NoApp = ({ team: { partner } }: { team: TeamSprintPage }) => (partner ? null : <p className="rounded-lg bg-muted p-4">Your milestones show up here once the team&apos;s repo has CTP&apos;s GitHub app. Ask CTP staff how to add it, and pick only this repo. Do it before you plan your first week. <AppLink href="/docs/your-team#your-milestone" className={LINK}>More about milestones</AppLink></p>);
 
 /** For the plan: how much is in each week, and where to change it. */
 function Milestones({ work: { url, weeks, also } }: { work: SprintWork }) {
@@ -144,11 +145,11 @@ const FeaturesByWeek = ({ work: { url, weeks, unseen }, over = false }: { work: 
   </>
 );
 
-function Work({ team: { id, work } }: { team: TeamSprintPage }) {
+function Work({ team: { id, work }, own }: { team: TeamSprintPage; own: boolean }) {
   if (!work) return null;
   const { also, burndown } = work;
   return (
-    <AdvancementCard id={`work-${id}`} title="Milestones">
+    <AdvancementCard id={`work-${id}`} title="Milestones" help={own && <HelpIcon about="your milestone" />}>
       {burndown ? <Burndown data={burndown} /> : <p>{featuresOf(work).length > 0 ? "Every feature of this sprint was done before it started." : "No feature is planned for this sprint, so there's no chart yet."}</p>}
       <FeaturesByWeek work={work} />
       {also.length > 0 && (
@@ -227,7 +228,7 @@ export function SprintOfTeam({ team, own, reopens = false }: { team: TeamSprintP
               <More text="The whole plan">{tryNow && <TryNow text={tryNow} />}<SprintRead part="plan" written={plan} /></More>
             )}
           </AdvancementCard>
-          <Work team={team} />
+          <Work team={team} own={own !== undefined} />
         </>
       )}
       {stage === "finished" && closed && (

@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 
 import { AmountBox, amountProblem } from "@/app/admin/tokens/amount-box";
+import { HelpIcon } from "@/components/ctp/help-icon";
 import { useAskBeforeLeaving } from "@/components/ctp/use-ask-before-leaving";
 import { WhyBox } from "@/components/ctp/why-box";
 import { firstPicks, ModelPicks } from "@/components/ctp/model-picks";
@@ -78,7 +79,7 @@ export function NewKey({ team, may, mixes, canShare, own, lastDay, address }: Ne
     }
   }
 
-  if (made) return <ShownKey made={made} team={team?.name ?? null} models={models} address={address} />;
+  if (made) return <ShownKey made={made} team={team?.name ?? null} models={models} address={address} own={!team} />;
   return (
     <section aria-labelledby={`${id}-title`} className="grid max-w-xl gap-6">
       <div>
@@ -110,6 +111,7 @@ export function NewKey({ team, may, mixes, canShare, own, lastDay, address }: Ne
         <div className="flex flex-wrap gap-2">
           <Button type="submit" disabled={busy}>{busy ? "Making the key..." : "Make the key"}</Button>
           {busy ? <Button type="button" variant="outline" disabled>Cancel</Button> : <Button asChild variant="outline"><Link href="/me/keys">Cancel</Link></Button>}
+          <HelpIcon about={team ? "keys for a team" : "making a key"} className="-ml-1" />
         </div>
       </form>
     </section>
@@ -134,8 +136,29 @@ export function Choice<Value extends string>({ label, options, value, onPick, bu
   );
 }
 
+/** What this repo's opencode.json reads (docs/opencode.md). */
+const openCodeLines = (address: string, key: string) => `export CTP_CODING_URL="${address}"\nexport CTP_CODING_KEY="${key}"`;
+
+function OpenCodeSettings({ lines }: { lines: string }) {
+  const [said, setSaid] = useState<"copied" | "failed" | null>(null);
+  return (
+    <div className="grid gap-2">
+      <h3 className="font-heading text-base font-semibold">In OpenCode, for work on the platform</h3>
+      <p>Put these two lines in the settings file of your shell, like <code className="font-mono">~/.bashrc</code> or <code className="font-mono">~/.zshrc</code>, and never in a file of the repo. Then open a new terminal in the repo and type <code className="font-mono">opencode</code>.</p>
+      <pre className="rounded-lg bg-muted p-3 font-mono text-xs break-all whitespace-pre-wrap">{lines}</pre>
+      <div className="flex flex-wrap items-center gap-3">
+        <Button type="button" size="sm" variant="outline" onClick={() => void copyText(lines).then((worked) => setSaid(worked ? "copied" : "failed"))}>
+          {said === "copied" ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
+          Copy both lines
+        </Button>
+        <p role="status" className="text-muted-foreground">{said === "copied" ? "Copied" : said === "failed" ? "Your browser didn't let us copy. Select the lines instead." : ""}</p>
+      </div>
+    </div>
+  );
+}
+
 /** The key, until they say that they saved it. Leaving in any other way asks first. */
-export function ShownKey({ made: { value, name, expires }, team, models, address }: Address & { made: Made; /** By the names that a tool sends. */ models: readonly string[]; /** Whose it is. Null for their own. */ team: string | null }) {
+export function ShownKey({ made: { value, name, expires }, team, models, address, own = false }: Address & { /** One of their own from CTP, and not a partner's or the team's. */ own?: boolean; made: Made; /** By the names that a tool sends. */ models: readonly string[]; /** Whose it is. Null for their own. */ team: string | null }) {
   const router = useRouter();
   const [said, setSaid] = useState<"copied" | "failed" | null>(null);
   const saved = useRef(false);
@@ -176,6 +199,7 @@ export function ShownKey({ made: { value, name, expires }, team, models, address
           <div><dt className="text-muted-foreground">Address, often called the base URL</dt><dd>{address ? <code className="font-mono break-all select-all">{address}</code> : "Ask staff for it."}</dd></div>
           <div><dt className="text-muted-foreground">{models.length === 1 ? "Name of the model" : "Names of the models"}</dt><dd className="flex flex-wrap gap-x-4 gap-y-1">{models.map((model) => <code key={model} className="font-mono break-all select-all">{model}</code>)}</dd></div>
         </dl>
+        {own && address && models.includes("code") && <OpenCodeSettings lines={openCodeLines(address, value)} />}
       </div>
       <ul className="list-disc space-y-1 pl-5 text-sm">
         <li>Never put it in your code, a chat or an email.</li>

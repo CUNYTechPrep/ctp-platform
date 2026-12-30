@@ -21,8 +21,12 @@ one MDX file each. Why it's built this way:
 | `instructors` | Instructors |
 | `staff` | CTP staff |
 
+A page for two of them names both: `for: [staff, instructors]`.
+
 This is a filter and not a lock. The files are public, and a link to a page opens for
 anyone signed in. Never put a real person, a real homework problem, a hint or a secret in one.
+The help icon next to a key action (`components/ctp/help-icon.tsx`) goes to the part named in `lib/docs/help-for.ts`. Change it there when you change a heading.
+
 Link only to pages that the same readers have in their menu. A test checks that.
 
 Running text is `max-w-reading` wide (`app/globals.css`), about 68 characters a line. Demos and examples get the whole column.

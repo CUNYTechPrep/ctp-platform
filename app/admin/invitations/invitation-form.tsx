@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 
+import { HelpIcon } from "@/components/ctp/help-icon";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Form, FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
@@ -166,9 +167,12 @@ export function InvitationForm({ cohorts, organizations, gives = ROLES, actor }:
         ) : null}
         <div className="grid gap-2 md:col-span-2">
           {refusal && <p role="status" className="text-sm">{refusal}</p>}
-          <Button type="submit" className="w-fit" disabled={blocked}>
-            {submitting ? "Creating..." : "Create invitation"}
-          </Button>
+          <div className="flex flex-wrap items-center gap-1">
+            <Button type="submit" className="w-fit" disabled={blocked}>
+              {submitting ? "Creating..." : "Create invitation"}
+            </Button>
+            <HelpIcon about="inviting people" />
+          </div>
         </div>
       </form>
       {roleToAdd ? (

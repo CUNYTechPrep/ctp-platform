@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useId, useState, type FormEvent, type ReactNode } from "react";
 
+import { HelpIcon } from "@/components/ctp/help-icon";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -139,7 +140,7 @@ export function KeyForm({ replace }: { /** Puts it in place of the one of this b
         </p>
       )}
       {error && <p role="alert" className="text-sm font-medium">{error}</p>}
-      <div><Button type="submit" disabled={busy}>{busy ? "Checking the key..." : replace ? "Check and use this key" : "Check and connect"}</Button></div>
+      <div className="flex items-center gap-1"><Button type="submit" disabled={busy}>{busy ? "Checking the key..." : replace ? "Check and use this key" : "Check and connect"}</Button><HelpIcon about="connecting a key" /></div>
     </form>
   );
 }

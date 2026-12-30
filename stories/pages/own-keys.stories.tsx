@@ -145,6 +145,9 @@ export const MakingOne: Story = {
     await expect(await canvas.findByRole("textbox", { name: "The key" })).toHaveValue("sk-made-up-1");
     await expect(fetcher).toHaveBeenLastCalledWith("/api/me/keys", expect.objectContaining({ body: JSON.stringify({ name: "Laptop", models: ["code"] }) }));
     await expect(canvas.getByText("It works until May 15, 2027.")).toBeVisible();
+    // The two settings for OpenCode are filled in already.
+    await expect(canvas.getByText(/^export CTP_CODING_URL=/)).toHaveTextContent('export CTP_CODING_KEY="sk-made-up-1"');
+    await expect(canvas.getByRole("button", { name: "Copy both lines" })).toBeVisible();
     // The key was in the page's memory only, so it's not in the address or kept in the browser.
     await expect(window.location.href + JSON.stringify([{ ...localStorage }, { ...sessionStorage }])).not.toContain("sk-made-up");
     await userEvent.click(canvas.getByRole("button", { name: "I've saved it" }));
@@ -259,6 +262,7 @@ export const ForATeam: Story = {
     await userEvent.click(await screen.findByRole("option", { name: "Production" }));
     await userEvent.click(await canvas.findByRole("button", { name: "Make the key" }));
     await expect(await canvas.findByText(/settings of the project of Night Owls/)).toBeVisible();
+    await expect(canvas.queryByRole("button", { name: "Copy both lines" })).toBeNull();
     await expect(fetcher).toHaveBeenLastCalledWith("/api/me/keys", expect.objectContaining({ body: JSON.stringify({ name: "Vercel", models: ["generate", "summarize"], team: { id: "owls", environment: "PRODUCTION" } }) }));
     await userEvent.click(canvas.getByRole("button", { name: "I've saved it" }));
   },

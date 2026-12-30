@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useId, useRef, useState } from "react";
 
+import { HelpIcon } from "@/components/ctp/help-icon";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -127,6 +128,7 @@ export function ModelPicker({ short, canOffer, offered }: { short: string; canOf
       {error && <p role="alert" className="text-sm font-medium">{error}</p>}
       <div className="flex flex-wrap items-center gap-3">
         <Button ref={saveButton} type="button" onClick={() => void save()} disabled={busy || same}>{busy ? "Saving..." : "Save"}</Button>
+        <HelpIcon about="picking models" className="-ml-2" />
         {!same && !busy && <p className="text-sm text-muted-foreground">Not saved yet.</p>}
       </div>
       <Dialog open={asking} onOpenChange={(open) => { if (!open && !busy) setAsking(false); }}>

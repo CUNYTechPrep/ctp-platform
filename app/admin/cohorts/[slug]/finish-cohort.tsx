@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useId, useState } from "react";
 
+import { HelpIcon } from "@/components/ctp/help-icon";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -52,6 +53,7 @@ export function FinishCohort({ cohort: { id, name, endsOn, canFinish, members },
   }
 
   return (
+    <div className="flex items-center gap-1">
     <Dialog
       open={open}
       onOpenChange={(next) => {
@@ -128,6 +130,8 @@ export function FinishCohort({ cohort: { id, name, endsOn, canFinish, members },
         </DialogFooter>
       </DialogContent>
     </Dialog>
+      <HelpIcon about="finishing a cohort" />
+    </div>
   );
 }
 

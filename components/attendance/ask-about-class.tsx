@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
 
+import { HelpIcon } from "@/components/ctp/help-icon";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
@@ -75,6 +76,7 @@ export function AskAboutClass({ classId, userId, startsAt, camera, ask }: { clas
     <div className="flex flex-wrap items-center gap-2 text-sm">
       {answered}
       {ask?.status === "DECLINED" && !said && <span>Your request wasn&apos;t approved.</span>}
+      <div className="flex items-center gap-1">
       <Dialog
         open={open}
         onOpenChange={(next) => {
@@ -111,6 +113,8 @@ export function AskAboutClass({ classId, userId, startsAt, camera, ask }: { clas
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      <HelpIcon about="asking about a class" />
+      </div>
     </div>
   );
 }

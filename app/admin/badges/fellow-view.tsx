@@ -11,6 +11,7 @@ import { KudosGiven } from "@/components/advancement/evidence";
 import { KudosList } from "@/components/advancement/kudos-list";
 import { eachPart, PartAtLevels, PartsOf, RubricRows } from "@/components/advancement/rubric";
 import { WeekTable } from "@/components/advancement/week-table";
+import { HelpIcon } from "@/components/ctp/help-icon";
 import { RoleResults } from "@/components/team-plan/role-results";
 import { StandupsBySprint } from "@/components/standup/standup-to-read";
 import { NoteList } from "@/components/team-notes/notes-to-read";
@@ -153,6 +154,7 @@ export function FellowView({ fellow, filters, by, path = "/admin/badges" }: { fe
             <div className="flex flex-wrap items-center gap-2">
               {isFellow && up && <ChangeBadges userId={fellow.id} name={name} badges={fellow.badges} isFellow moveTo={up} />}
               <ChangeBadges userId={fellow.id} name={name} badges={fellow.badges} isFellow={isFellow} />
+              <HelpIcon about="reviewing a promotion" />
             </div>
           </div>
         </div>
@@ -254,7 +256,7 @@ export function FellowView({ fellow, filters, by, path = "/admin/badges" }: { fe
             <FilterLinks label="Entries" options={[{ href: fellowHref(fellow.id, filters, "part", path), text: "By part", current: by === "part" }, { href: fellowHref(fellow.id, filters, "week", path), text: "By week", current: by === "week" }]} />
           )}
         </div>
-        {written.length > 0 && <p className="text-muted-foreground">Pick the level a part shows to accept it as evidence. {name} sees a check mark there and your notes, and not the level.</p>}
+        {written.length > 0 && <div className="flex items-start gap-1 text-muted-foreground"><p>Pick the level a part shows to accept it as evidence. {name} sees a check mark there and your notes, and not the level.</p><HelpIcon about="what counts for a level" className="-mt-1.5" /></div>}
         {written.length === 0 && fellow.entries && <p className="text-muted-foreground">What they turn in as self-advocacy goes here.</p>}
         {written.map(({ semesterId, name: semester, track, entries }) => (
           <section key={`${semesterId} ${track}`} aria-label={`Self-advocacy, ${semester}`} className="grid gap-4">

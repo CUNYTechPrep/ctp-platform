@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 
+import { HelpIcon } from "@/components/ctp/help-icon";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
@@ -62,6 +63,7 @@ export function ExcuseBox({ excuse, closed = false, untilVotesClose = false, onA
     <div className="grid justify-items-start gap-2">
       {excuse && <p ref={stands} role="status" tabIndex={-1} className="outline-none">{!closed && untilVotesClose && excuse.status === "DECLINED" ? DECLINED_UNTIL_VOTES_CLOSE : (closed ? STANDS_CLOSED : STANDS)[excuse.status]}</p>}
       {(!excuse || excuse.status === "DECLINED") && (
+        <div className="flex items-center gap-1">
         <Dialog
           open={open}
           onOpenChange={(next) => {
@@ -92,6 +94,8 @@ export function ExcuseBox({ excuse, closed = false, untilVotesClose = false, onA
             </DialogFooter>
           </DialogContent>
         </Dialog>
+        <HelpIcon about="asking to be excused" />
+        </div>
       )}
       {excuse?.status === "ASKED" && (
         <Button variant="outline" size="sm" disabled={busy} onClick={() => void send(null)}>

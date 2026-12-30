@@ -26,6 +26,7 @@
     "marking-attendance",
     "team-notes",
     "placing-teams",
+    "giving-badges",
     "publishing-homework",
     "writing-class-docs",
     "---CTP staff---",
@@ -34,7 +35,6 @@
     "cohorts",
     "staff-roles",
     "removing-accounts",
-    "giving-badges",
     "tokens",
     "model-accounts",
     "audit-log"

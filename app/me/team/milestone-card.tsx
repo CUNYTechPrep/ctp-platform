@@ -2,6 +2,7 @@ import { Circle, CircleCheck, Flag } from "lucide-react";
 
 import { AdvancementCard } from "@/components/advancement/card";
 import { AppLink } from "@/components/ctp/app-link";
+import { HelpIcon } from "@/components/ctp/help-icon";
 import { formatClassTime } from "@/lib/homework/weeks";
 import type { EarnedBadge } from "@/lib/team-badges/board";
 import type { TeamProgress } from "@/lib/team-badges/service";
@@ -18,7 +19,7 @@ export function MilestoneCard({ team: { id, name, repoUrl, badges, milestone }, 
   const { week, due, url, features, unseen, behind, ahead } = milestone;
   const done = features.filter((feature) => feature.done).length;
   return (
-    <AdvancementCard id={`milestone-${id}`} title={`Week ${week} milestone${of}`}>
+    <AdvancementCard id={`milestone-${id}`} title={`Week ${week} milestone${of}`} help={<HelpIcon about="your milestone" />}>
       {behind && (
         <div className="grid gap-1 rounded-lg border border-border bg-muted p-4">
           <p className="flex items-center gap-2 font-medium"><Flag className="size-4 shrink-0" aria-hidden="true" />{behind.features.length === 1 ? "One feature" : `${behind.features.length} features`} of Week {behind.week} {behind.features.length === 1 ? "is" : "are"} still open</p>

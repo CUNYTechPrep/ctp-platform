@@ -2,6 +2,7 @@ import { TriangleAlert } from "lucide-react";
 import { Fragment } from "react";
 
 import { ChangeMenu } from "@/components/ctp/change-menu";
+import { HelpIcon } from "@/components/ctp/help-icon";
 import { claudeNote, KeyUse } from "@/components/ctp/key-limits";
 import { ListTable, ListTableBody, ListTableCell, ListTableHead, ListTableHeader, ListTableRow, ListTableRowHead } from "@/components/ctp/list-table";
 import { QuotaGraph } from "@/components/ctp/quota-graph";
@@ -37,7 +38,7 @@ export function CodeUseView({ use, people, all = true, called = "the keys you ma
                   : "In dollars, for each key. It can be a minute behind."}
           </p>
         </div>
-        {canCreate && <CreateKey people={people.filter((person) => person.as !== null && person.mine)} now={now} checks={checks} mixes={mixes} room={room} />}
+        {canCreate && <div className="flex items-center gap-1"><CreateKey people={people.filter((person) => person.as !== null && person.mine)} now={now} checks={checks} mixes={mixes} room={room} /><HelpIcon about="keys that staff make" /></div>}
       </div>
       {use.state === "ok" && use.keys.length > 0 && <Keys keys={use.keys} others={use.models} people={people} all={all} now={now} canStop={canStop} nobodys={nobodys} prompt={prompt} limits={limits} />}
       {use.state === "ok" && use.models.length > 0 && <ModelKeys keys={use.models} all={[...use.keys, ...use.models]} people={people} now={now} canStop={canStop} nobodys={nobodys} prompt={prompt} limits={limits} />}
