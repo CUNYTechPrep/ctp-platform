@@ -9,24 +9,25 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { pitchBoxes } from "@/lib/pitches/kept-form";
-import { MAX, pitchSchema, THINGS, type PitchInput, type PitchPage } from "@/lib/pitches/rules";
+import { MAX, pitchSchema, THINGS, type Credit, type PitchInput, type PitchPage, type PitchWords } from "@/lib/pitches/rules";
 
-import { Field, focusOn, NotSaved } from "./field";
+import { CreditQuestion, Field, focusOn, NotSaved } from "./field";
 import { useKeptForm } from "./use-kept-form";
 
-const ORDER = ["title", "problem", "audience", ...Array.from({ length: THINGS }, (_, index) => `canDo.${index}`), "lookingFor"];
+const ORDER = ["title", "problem", "audience", ...Array.from({ length: THINGS }, (_, index) => `canDo.${index}`), "lookingFor", "credit"];
+type Draft = PitchWords & { credit: Credit | null };
 export const UNSAVED = "What you changed here isn't saved. Leave anyway?";
 
 /** Says what's wrong, or null when it's saved. */
-export function PitchForm({ keptAs, keptUntil, own, start, closed, onSave }: { /** Where this browser keeps what isn't saved. */ keptAs: string; /** When votes close. */ keptUntil: string | null; own: PitchPage["own"]; start: PitchPage["start"]; /** It closed while they were writing. */ closed: boolean; onSave: (pitch: PitchInput) => Promise<string | null> }) {
+export function PitchForm({ keptAs, keptUntil, own, start, closed, onSave }: { /** Where this browser keeps what isn't saved. */ keptAs: string; /** When rankings close. */ keptUntil: string | null; own: PitchPage["own"]; start: PitchPage["start"]; /** It closed while they were writing. */ closed: boolean; onSave: (pitch: PitchInput) => Promise<string | null> }) {
   const id = useId();
-  const [saved, setSaved] = useState<PitchInput>(() => (own ? { title: own.title, problem: own.problem, audience: own.audience, canDo: own.canDo, solo: own.solo, lookingFor: own.lookingFor } : { title: "", problem: start?.body ?? "", audience: "", canDo: Array<string>(THINGS).fill(""), solo: false, lookingFor: "" }));
+  const [saved, setSaved] = useState<Draft>(() => (own ? { title: own.title, problem: own.problem, audience: own.audience, canDo: own.canDo, solo: own.solo, lookingFor: own.lookingFor, credit: own.credit } : { title: "", problem: start?.body ?? "", audience: "", canDo: Array<string>(THINGS).fill(""), solo: false, lookingFor: "", credit: null }));
   const [pitch, setPitch] = useState(saved);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   /** What was wrong with a box isn't true anymore once they change it. */
-  function change(some: Partial<PitchInput>, field = Object.keys(some)[0]!) {
+  function change(some: Partial<Draft>, field = Object.keys(some)[0]!) {
     setPitch((before) => ({ ...before, ...some }));
     setErrors((before) => Object.fromEntries(Object.entries(before).filter(([name]) => name !== field)));
     setProblem(null);
@@ -89,6 +90,13 @@ export function PitchForm({ keptAs, keptUntil, own, start, closed, onSave }: { /
           {(wiring) => <Input {...wiring} {...box} maxLength={MAX.lookingFor} value={pitch.lookingFor} onChange={({ target }) => change({ lookingFor: target.value })} />}
         </Field>
       )}
+      <CreditQuestion id={`${id}-credit`} question="Would you use this project for class credit?" value={pitch.credit} disabled={busy || closed} error={errors.credit} onChange={(credit) => change({ credit })}>
+        <p className="text-sm text-muted-foreground">Only you, your instructors and your track&apos;s staff see your answer. Your section and your TA don&apos;t.</p>
+        <p role="status" className="text-sm empty:sr-only">
+          {pitch.credit === "YES" && "Then this is your project, alone or with a team, and you don't rank anything."}
+          {(pitch.credit === "NO" || pitch.credit === "NOT_SURE") && "Then rank your choices too. Your own pitch can be one of them."}
+        </p>
+      </CreditQuestion>
       <div className="grid gap-2">
         {!closed && (
           <Button type="submit" className="w-fit" disabled={busy || (own !== null && !dirty)}>

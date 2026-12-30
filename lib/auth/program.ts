@@ -7,7 +7,6 @@ import { cache } from "react";
 import { forbidden, notFound } from "next/navigation";
 
 import { linksToDocs } from "@/lib/class-docs/access";
-import { isDroppedOut } from "@/lib/cohorts/dropped";
 import { readRuntimeEnv } from "@/lib/env";
 import { hasHomework, inProgram, loadHomeworkViewer } from "@/lib/homework/access";
 import { isOnStaff } from "@/lib/permissions";
@@ -15,30 +14,26 @@ import { runnerChecksOn } from "./runner-checks";
 import { getSession, requireUser, withViewer } from "./session";
 import { runsLocally } from "./sign-in-options";
 
-/** The person who's asking. Once for each request, because the menu and the page both need it. */
-export const isInProgram = cache(async (): Promise<boolean> => {
-  const session = await getSession();
-  if (!session) return false;
-  if (isOnStaff(session.user)) return true;
-  return withViewer(async (viewer, db) => {
-    if (!viewer) return false;
-    if (viewer.user.roles.includes("FELLOW") && !(await isDroppedOut(db, viewer.user.id))) return true;
-    return inProgram(viewer.user.roles, await loadHomeworkViewer(db, viewer.user));
-  });
-});
+const NOBODY = { inProgram: false, homework: false, docs: false };
 
-/** Which of the class pages someone gets a link to: the ones that have something for them, or that say when they will. Once for each request. */
-export const classPages = cache(async (): Promise<{ homework: boolean; docs: boolean }> => {
+/** The person who's asking. Once for each request, because the menu and the page both need it. One read for all of it: when a whole class opens a page at once, a connection more for each of them is too many for the database. */
+const loadProgram = cache(async (): Promise<typeof NOBODY> => {
   const session = await getSession();
-  if (!session) return { homework: false, docs: false };
+  if (!session) return NOBODY;
   return withViewer(async (current, db) => {
-    if (!current) return { homework: false, docs: false };
+    if (!current) return { ...NOBODY, inProgram: isOnStaff(session.user) };
     const viewer = await loadHomeworkViewer(db, current.user);
     const homework = hasHomework(current.user.roles, viewer);
     // The staff of a track read the class docs of its sections, also without a section of their own.
-    return { homework, docs: linksToDocs(viewer, current.user, homework) };
+    return { inProgram: isOnStaff(current.user) || inProgram(current.user.roles, viewer), homework, docs: linksToDocs(viewer, current.user, homework) };
   });
 });
+export const isInProgram = async (): Promise<boolean> => (await loadProgram()).inProgram;
+/** Which of the class pages someone gets a link to: the ones that have something for them, or that say when they will. */
+export const classPages = async (): Promise<{ homework: boolean; docs: boolean }> => {
+  const { homework, docs } = await loadProgram();
+  return { homework, docs };
+};
 
 /**
  * For the development help and the design system: not found unless the platform runs on

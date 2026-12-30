@@ -417,7 +417,7 @@ export const PAGES = {
       { name: "a system design exercise", path: "/homework/week/2/photo-wall", matrix: ["desktop-light", "mobile-dark"], expect: SECTION_ONLY },
       { name: "a quiz", path: "/homework/week/2/park-quiz", matrix: ["desktop-light", "mobile-dark"], expect: SECTION_ONLY },
       { name: "a set of questions", path: "/homework/week/2/snack-bar-questions", matrix: ALL_COMBOS, expect: SECTION_ONLY },
-      { name: "project pitches and votes", path: "/homework/week/1/project-pitches", matrix: ALL_COMBOS, expect: SECTION_ONLY },
+      { name: "project pitches and ranking", path: "/homework/week/1/project-pitches", matrix: ALL_COMBOS, expect: SECTION_ONLY },
       { name: "a design exercise", path: "/homework/week/2/vet-office", matrix: ["desktop-dark", "mobile-light"], expect: SECTION_ONLY },
     ],
   },
@@ -707,6 +707,18 @@ export const APIS = [
     route: "/api/admin/teams/members",
     method: "POST",
     path: "/api/admin/teams/members",
+    expect: { "signed-out": status(401), fellow: status(403), partner: status(403), staff: status(422) },
+  },
+  {
+    route: "/api/admin/teams/draft",
+    method: "POST",
+    path: "/api/admin/teams/draft",
+    expect: { "signed-out": status(401), fellow: status(403), partner: status(403), staff: status(422) },
+  },
+  {
+    route: "/api/admin/teams/sizes",
+    method: "POST",
+    path: "/api/admin/teams/sizes",
     expect: { "signed-out": status(401), fellow: status(403), partner: status(403), staff: status(422) },
   },
   {

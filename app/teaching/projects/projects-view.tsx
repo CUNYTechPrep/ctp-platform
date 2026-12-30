@@ -15,7 +15,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { formatClassTime, fromNewYorkClock } from "@/lib/homework/weeks";
-import { MAX, PREP, type ListChange, type ListLine, type PickedBy, type ProjectsPage } from "@/lib/pitches/rules";
+import { MAX, placeInWords, PREP, type ListChange, type ListLine, type PickedBy, type ProjectsPage } from "@/lib/pitches/rules";
 
 type Clocks = ProjectsPage["dates"]["clocks"];
 type Named = { slug: string; name: string };
@@ -54,7 +54,7 @@ export function ProjectsView({ sections, first }: { sections: Named[]; first: Pr
   };
   return (
     <div className="max-w-3xl">
-      <PageHeader title="Project pitches" description={`${section.name}. What its fellows can vote for, and until when.`} />
+      <PageHeader title="Project pitches" description={`${section.name}. What its fellows can rank, and until when.`} />
       {sections.length > 1 && (
         <div className="mb-6">
           <FilterLinks label="Section" options={sections.map(({ slug, name }) => ({ href: `/teaching/projects?section=${slug}`, text: name, current: slug === section.slug }))} />
@@ -71,7 +71,7 @@ export function ProjectsView({ sections, first }: { sections: Named[]; first: Pr
               in week {item.week}.{!item.out && " Fellows can't see it yet."}
             </p>
           ) : (
-            <p>There&apos;s no homework to pitch and vote yet. You can fill the list already, and set the dates once the homework is imported.</p>
+            <p>There&apos;s no homework to pitch and rank projects yet. You can fill the list already, and set the dates once the homework is imported.</p>
           )}
           <p className="flex flex-wrap gap-x-6 gap-y-2">
             {picksHref && (
@@ -83,7 +83,7 @@ export function ProjectsView({ sections, first }: { sections: Named[]; first: Pr
               Who turned in what
             </Link>
           </p>
-          {!mayChange && <p className="text-sm text-muted-foreground">The instructors of your track change the list and the dates, and only they and the track&apos;s staff see the votes.</p>}
+          {!mayChange && <p className="text-sm text-muted-foreground">The instructors of your track change the list and the dates, and only they and the track&apos;s staff see the rankings.</p>}
           <p role="status" className={said ? "font-medium" : "sr-only"}>
             {said}
           </p>
@@ -94,7 +94,7 @@ export function ProjectsView({ sections, first }: { sections: Named[]; first: Pr
           <h2 id="pitches" className="font-heading text-xl font-semibold">
             Pitches
           </h2>
-          <p>They&apos;re on the list by themselves. A pitch counts as its fellow&apos;s first choice.</p>
+          <p>They&apos;re on the list by themselves, and everyone in the section can rank them.{picksHref && " Whoever pitched for class credit gets their own project, and doesn't rank anything. The section doesn't see that."}</p>
           {pitches.length === 0 ? (
             <p className="text-sm text-muted-foreground">Nobody pitched yet.</p>
           ) : (
@@ -126,11 +126,12 @@ function DatesPart({ dates, mayChange, send }: { dates: ProjectsPage["dates"]; m
   const type = (some: Partial<Clocks>) => setDraft((before) => before && { ...before, clocks: { ...before.clocks, ...some } });
   const inWords = (name: "pitches" | "votes") => `${dates.open[name] ? "close" : "closed"} ${dates[name] ? formatClassTime(new Date(dates[name])) : "when the next class starts, which has no date yet"}`;
   /** A new date that's over already. Only the votes' date says who's late, because the homework is due then. */
+  const NAMES = { pitches: "pitches", votes: "rankings" };
   const isOver = (name: "pitches" | "votes") => {
     const at = !draft || draft.clocks[name] === dates.clocks[name] ? null : fromNewYorkClock(draft.clocks[name]);
     return at !== null && at <= new Date();
   };
-  const closes = (name: "pitches" | "votes") => (dates.open[name] ? `${name} close as soon as you save` : `${name} stay closed`);
+  const closes = (name: "pitches" | "votes") => (dates.open[name] ? `${NAMES[name]} close as soon as you save` : `${NAMES[name]} stay closed`);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -151,7 +152,7 @@ function DatesPart({ dates, mayChange, send }: { dates: ProjectsPage["dates"]; m
       <ul className="grid list-disc gap-1 pl-5">
         <li>Pitches {inWords("pitches")}.</li>
         <li>
-          Votes {inWords("votes")}. The homework {dates.open.votes ? "is" : "was"} due then.
+          Rankings {inWords("votes")}. The homework {dates.open.votes ? "is" : "was"} due then.
         </li>
       </ul>
       {!dates.set && <p className="text-sm text-muted-foreground">{mayChange ? "You haven't set these yet" : "Nobody set these yet"}, so both are when the next class starts.</p>}
@@ -166,11 +167,11 @@ function DatesPart({ dates, mayChange, send }: { dates: ProjectsPage["dates"]; m
             <Field id={`${id}-pitches`} label="Pitches close" required>
               {(wiring) => <Input {...wiring} type="datetime-local" value={draft.clocks.pitches} disabled={busy} onChange={({ target }) => type({ pitches: target.value })} />}
             </Field>
-            <Field id={`${id}-votes`} label="Votes close" required>
+            <Field id={`${id}-votes`} label="Rankings close" required>
               {(wiring) => <Input {...wiring} type="datetime-local" value={draft.clocks.votes} disabled={busy} onChange={({ target }) => type({ votes: target.value })} />}
             </Field>
           </div>
-          <p className="text-sm text-muted-foreground">In New York time. After these, nobody can pitch or vote anymore. A later date opens it again.</p>
+          <p className="text-sm text-muted-foreground">In New York time. After these, nobody can pitch or rank anymore. A later date opens it again.</p>
           <div role="status" className="grid gap-2 text-sm font-medium empty:sr-only">
             {isOver("pitches") && <p>That&apos;s in the past, so {closes("pitches")}. The pitches that are in stay on the list.</p>}
             {isOver("votes") && <p>That&apos;s in the past, so {closes("votes")}. Whoever turned it in after that time shows as late.</p>}
@@ -208,7 +209,7 @@ function ListPart({ page: { lines, prep, mayChange, copyFrom, section, dates }, 
       <h2 id="list" className="font-heading text-xl font-semibold">
         Voting list
       </h2>
-      <p>{mayChange ? "Everything fellows can vote for besides their pitches. Only this section has this list." : "What fellows can vote for besides the pitches."}</p>
+      <p>{mayChange ? "Everything fellows can rank besides their pitches. Only this section has this list." : "What fellows can rank besides the pitches."}</p>
       {lines.length === 0 ? (
         <p className="text-sm text-muted-foreground">{mayChange ? "You haven't added anything yet." : "Nothing is added yet."}</p>
       ) : (
@@ -309,7 +310,6 @@ function LineForm({ label, save, title, fixedTitle = false, about, another = fal
   );
 }
 
-const RANKS = { 1: "First choice", 2: "Second choice" } as const;
 const names = (all: PickedBy[]) => all.map(({ name, away }) => (away ? `${name} (not in this section now)` : name)).join(", ");
 
 /** Nothing for a TA. */
@@ -318,11 +318,12 @@ function WhoPicked({ pickedBy }: { pickedBy: PickedBy[] | null }) {
   return (
     <div className="text-sm text-muted-foreground">
       {pickedBy.length === 0 ? (
-        <p>Nobody picked this.</p>
+        <p>Nobody ranked this.</p>
       ) : (
-        ([1, 2] as const).map((rank) => {
+        [...new Set(pickedBy.map(({ rank }) => rank))].map((rank) => {
           const all = pickedBy.filter((one) => one.rank === rank);
-          return all.length > 0 && <p key={rank} className="break-words">{`${RANKS[rank]} of ${all.length}: ${names(all)}`}</p>;
+          const words = placeInWords(rank);
+          return <p key={rank} className="break-words">{`${words.charAt(0).toUpperCase()}${words.slice(1)} choice of ${all.length}: ${names(all)}`}</p>;
         })
       )}
     </div>
@@ -440,7 +441,7 @@ function LineRow({ line, place, count, moved, onMoved, mayChange, votesOpen, sen
               title={`Hide ${title}?`}
               body={
                 <p>
-                  {new Intl.ListFormat("en", { type: "conjunction" }).format(lose)} picked it. {votesOpen ? "They have to pick again, and the platform doesn't tell them." : "Votes are closed, so they can't pick again, and the platform doesn't tell them."}
+                  {new Intl.ListFormat("en", { type: "conjunction" }).format(lose)} ranked it. {votesOpen ? "They have to change their ranking, and the platform doesn't tell them." : "Rankings are closed, so they can't change their ranking, and the platform doesn't tell them."}
                 </p>
               }
               doIt="Hide it"
@@ -462,7 +463,7 @@ function LineRow({ line, place, count, moved, onMoved, mayChange, votesOpen, sen
             <AskFirst
               name={title}
               title={`Delete ${title}?`}
-              body={<p>Nobody picked it, so nothing else changes.</p>}
+              body={<p>Nobody ranked it, so nothing else changes.</p>}
               doIt="Delete"
               doing="Deleting…"
               onYes={async () => {

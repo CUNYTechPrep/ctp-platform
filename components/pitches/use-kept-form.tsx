@@ -13,7 +13,7 @@ type Found<Boxes> = { is: "back" | "older"; kept: KeptForm<Boxes> };
  * Keeps what's in a form in this browser until it's saved, and puts it back when they come back. What was typed before
  * a newer save waits for them to say, because using it would go over that save.
  */
-export function useKeptForm<Boxes>({ name, until, schema, saved, now, from, use }: { name: string; /** When votes close. */ until: string | null; schema: z.ZodType<Boxes>; saved: Boxes; now: Boxes; /** The save the form builds on. */ from: string | null; use: (boxes: Boxes) => void }) {
+export function useKeptForm<Boxes>({ name, until, schema, saved, now, from, use }: { name: string; /** When rankings close. */ until: string | null; schema: z.ZodType<Boxes>; saved: Boxes; now: Boxes; /** The save the form builds on. */ from: string | null; use: (boxes: Boxes) => void }) {
   const [keeper] = useState(() => formKeeper(name));
   const [found, setFound] = useState<Found<Boxes> | null>(null);
   /** The copy they came back to. It keeps its date for as long as nothing else is typed. */
