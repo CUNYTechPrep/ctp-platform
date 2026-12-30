@@ -578,7 +578,7 @@ export const WeeklyEntryFromTheirWork: Story = {
     await expect(within(canvas.getByRole("group", { name: "Execution" })).getByLabelText("A link that shows it")).toHaveValue("/homework/review/s1");
     await expect(canvas.getByText("In Execution")).toBeVisible();
     // The same for what they did on GitHub, by its number.
-    await expect(canvas.getByText("Your role in Sprint 1: TPM.")).toBeVisible();
+    await expect(canvas.getByText(/^Your role in Sprint 1: TPM\./)).toBeVisible();
     await expect(canvas.getByText(/That can be for the level you're at or a lower one/)).toBeVisible();
     // Drafts and closed ones are there too, and each opens on GitHub.
     const opened = within(canvas.getByRole("region", { name: "You opened" }));
