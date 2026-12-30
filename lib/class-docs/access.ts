@@ -71,7 +71,7 @@ export async function docsPlaces(db: Pick<Db, "section">, viewer: HomeworkViewer
 /** The tracks someone reads the class docs of. For the menu, so it doesn't look up any section. */
 export function docsTracks(viewer: HomeworkViewer, who: Who): TrackName[] {
   const shown = viewer.places[0]?.semesterId;
-  const places = viewer.places.filter(({ role, semesterId, dropped }) => !dropped && (role === "INSTRUCTOR" || semesterId === shown));
+  const places = viewer.places.filter(({ role, semesterId, dropped, past }) => !dropped && (semesterId === shown || (role === "INSTRUCTOR" && !past)));
   return TRACKS.filter((track) => can(who, fellowsOf(track)) || places.some((place) => place.track === track));
 }
 

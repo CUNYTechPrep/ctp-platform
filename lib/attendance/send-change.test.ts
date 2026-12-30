@@ -43,3 +43,10 @@ it("sends an answer, an excuse, a confirmation, opening again and what the serve
   expect(await sendChange("c", { do: "everyone-here" })).toMatchObject({ ok: false });
   expect(fetcher).toHaveBeenCalledTimes(1);
 });
+
+it("gives the class along when the second try is refused, so the page can see if the first one was saved", async () => {
+  const sheet = { id: "c" };
+  const fetcher = vi.fn().mockResolvedValueOnce(new Response("{}", { status: 503 })).mockResolvedValueOnce(new Response(JSON.stringify({ message: "This class is confirmed.", sheet }), { status: 409 }));
+  vi.stubGlobal("fetch", fetcher);
+  expect(await sendChange("c", { do: "everyone-here" })).toMatchObject({ ok: false, lost: true, sheet });
+});
