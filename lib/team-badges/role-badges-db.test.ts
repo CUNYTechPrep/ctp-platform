@@ -161,12 +161,33 @@ it("doesn't count a role that was filled after the sprint's last class", async (
   expect(await met("Bo", "DEVOPS")).toBe(true);
 });
 
+it("has the sprint that's on only for their own page", async () => {
+  await built(1, "success");
+  const own = async (now: Date) => (await loadRoleResults(db, { userId: ids.Ana!, teamId }, now, { alsoNow: true })).find(({ role }) => role === "DEVOPS");
+  expect(await own(at(4))).toMatchObject({ is: "on now", going: "You can still earn it. One good week is enough." });
+  expect(await own(at(6))).toMatchObject({ is: "on now", going: "You have your good week." });
+  expect(await own(OVER)).toMatchObject({ is: "met", going: null });
+  expect(await results("Ana", at(6))).toEqual([]);
+  // Not before it starts.
+  expect(await own(new Date("2094-02-20T20:00:00Z"))).toBeUndefined();
+});
+
+it("waits for the next sprint's first class when only one was left", async () => {
+  await built(10, "failure");
+  await db.teamRole.updateMany({ where: { teamId, role: "DEVOPS" }, data: { pickedAt: at(6) } });
+  const outcome = async (now: Date) => (await results("Ana", now)).find(({ role }) => role === "DEVOPS")!;
+  expect(await outcome(at(13))).toMatchObject({ is: "waiting", checks: [{ is: "missed" }, { is: "open" }] });
+  expect(toDecide(await outcome(at(13)))).toBe(false);
+  await built(18, "success", { workflow_id: 7 });
+  expect(await outcome(at(20))).toMatchObject({ is: "met", checks: [{ is: "missed" }, { is: "done" }] });
+});
+
 it("counts what's there when the semester has no dates yet", async () => {
   await built(1, "success");
   const dates = await db.semester.findUniqueOrThrow({ where: { id: SEMESTER }, select: { startsOn: true, endsOn: true } });
   await db.semester.update({ where: { id: SEMESTER }, data: { startsOn: null, endsOn: null } });
   try {
-    expect((await page("Ana", "DEVOPS", at(11))).teams[0]!.progress!.days![0]).toEqual({ day: "2094-03-01", is: "green" });
+    expect((await page("Ana", "DEVOPS", at(11))).teams[0]!.progress!.checks[0]).toMatchObject({ is: "done" });
   } finally {
     await db.semester.update({ where: { id: SEMESTER }, data: dates });
   }
@@ -184,8 +205,9 @@ it("counts only runs of main itself that ended", async () => {
 
 it("takes a second try of a red run as the fix", async () => {
   await built(1, "failure", { id: 900 });
+  expect((await page("Ana", "DEVOPS", at(4))).teams[0]!.progress!.checks[0]).toMatchObject({ is: "open" });
   await built(1, "success", { id: 900, run_attempt: 2, updated_at: at(1, 16).toISOString() });
-  expect((await page("Ana", "DEVOPS", at(11))).teams[0]!.progress!.days![0]).toEqual({ day: "2094-03-01", is: "fixed" });
+  expect((await page("Ana", "DEVOPS", at(4))).teams[0]!.progress!.checks[0]).toMatchObject({ is: "so far" });
 });
 
 it("counts Security with a scan and no open alerts, and leaves alerts of other branches out", async () => {
@@ -229,7 +251,7 @@ it("counts Platform for reviews of shared code, by the labels on the pull reques
   await pull(21, ["module: admin"], 9);
   expect(await met("Ana", "PLATFORM")).toBe(false);
   await review(1, 20, 8);
-  expect((await page("Ana", "PLATFORM", at(11))).teams[0]!.progress!.checks.map(({ is }) => is)).toEqual(["so far", "so far"]);
+  expect((await page("Ana", "PLATFORM", at(11))).teams[0]!.progress!.checks.map(({ is }) => is)).toEqual(["missed", "so far"]);
   await pull(22, [], 10, { body: `Reverts ${NAME}#20` });
   expect(await met("Ana", "PLATFORM")).toBe(false);
   await pull(22, [], 10, { body: "Something else", updated_at: at(11).toISOString() });

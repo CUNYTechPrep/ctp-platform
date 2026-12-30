@@ -11,7 +11,7 @@ export type OpenPull = Link & { waits: string; /** Null in a repo of the team's 
 export type RedTime = { workflow: string; url: string; from: Date; /** Null while it's still red. */ fixed: Date | null; /** Came from a pull request of the team's. Null in a repo of the team's own. */ own: boolean | null };
 export type RoleHelper =
   | { role: "TPM" }
-  | { role: "DEVOPS"; url: string; main: "green" | "red" | "unknown"; since: Date; red: RedTime[]; latest: { workflow: string; passed: boolean; at: Date; url: string }[] }
+  | { role: "DEVOPS"; url: string; main: "green" | "red" | "unknown"; /** When the team's next class starts. */ nextClass: Date | null; since: Date; red: RedTime[]; latest: { workflow: string; passed: boolean; at: Date; url: string }[] }
   | { role: "SECURITY"; url: string; scan: { at: Date; passed: boolean } | null; /** Null in a repo that teams share. */ alerts: { kind: "code" | "dependencies"; open: number; since: Date }[] | null; pulls: OpenPull[] | null }
   | { role: "PLATFORM"; url: string; since: Date; open: OpenPull[]; merged: (Link & { at: Date })[] };
 
@@ -48,7 +48,7 @@ function openPulls({ pulls, reviews, shared, url }: HelperRepo): OpenPull[] {
 }
 
 /** `from` is the start of the sprint that the page is about. Null for Platform in a repo of the team's own, where no other team uses the code. */
-export function roleHelper(role: RoleBadgeKind, repo: HelperRepo, from: Date, now: Date): RoleHelper | null {
+export function roleHelper(role: RoleBadgeKind, repo: HelperRepo, from: Date, now: Date, nextClass: Date | null = null): RoleHelper | null {
   const { url, shared } = repo;
   if (role === "TPM") return { role };
   if (role === "PLATFORM") {
@@ -68,7 +68,7 @@ export function roleHelper(role: RoleBadgeKind, repo: HelperRepo, from: Date, no
   }
   const red = redTimes(repo, now);
   return {
-    role, url, since: from,
+    role, url, nextClass, since: from,
     main: builds.length === 0 ? "unknown" : red.some(({ fixed }) => fixed === null) ? "red" : "green",
     red: red.filter(({ from: at, fixed }) => at > from || fixed === null || fixed > from).sort((a, b) => b.from.getTime() - a.from.getTime()),
     latest: builds.slice(0, LATEST).map(({ id, name, passed, endedAt }) => ({ workflow: nameOf({ name }), passed, at: endedAt, url: `${url}/actions/runs/${id}` })),

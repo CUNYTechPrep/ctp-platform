@@ -72,7 +72,7 @@ export function AdvancementView({ frame, badges, userId, now: at, own: { hasRole
             </p>
             <RoleLine stops={roleStops(badges, roles)} />
             {roles.length > 0 && (
-              <More text="The roles you had, by sprint">
+              <More text="Your roles, by sprint">
                 <RoleResults results={roles} />
               </More>
             )}
