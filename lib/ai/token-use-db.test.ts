@@ -17,7 +17,7 @@ const RUN = randomUUID().slice(0, 8);
 const prisma = createNodeClient(process.env.DATABASE_URL!);
 const db = prisma;
 const NOW = new Date("2090-03-20T16:00:00Z");
-const ids = { cohort: "", other: "", item: "", otherItem: "", ana: "", ben: "", tia: "" };
+const ids = { cohort: "", other: "", item: "", otherItem: "", ana: "", ben: "", tia: "", team: "" };
 
 beforeAll(async () => {
   for (const name of ["ana", "ben", "tia"] as const) ids[name] = (await prisma.user.create({ data: { name, email: `${name}-${RUN}@example.com` } })).id;
@@ -46,6 +46,8 @@ beforeAll(async () => {
     ],
   });
   await prisma.drawingAsk.create({ data: { itemId: ids.item, userId: ids.ben, tokensIn: 300, tokensOut: 30, tokensCached: 75, tokensStored: 0, createdAt: NOW } });
+  const team = (name: string, cohort: string) => prisma.team.create({ data: { ...inSemester(cohort), track: "WEB_DEV", name, brainstormAsks: { create: [{ tokensIn: 700, tokensOut: 70, createdAt: NOW }, { createdAt: NOW }] } } });
+  ids.team = (await team("Owls", ids.cohort)).id;
   await prisma.logRead.create({ data: { itemId: ids.item, userId: ids.ben, tokensIn: 400, tokensOut: 40, createdAt: NOW } });
 });
 
@@ -61,20 +63,20 @@ describe("tokens on the whole platform", () => {
   it("counts each request once, for each kind of help", async () => {
     const { all, features } = await loadPlatformTokens(db, ADMIN, 7, NOW);
     expect(Object.fromEntries(features.map(({ feature, used }) => [feature, [used.requests, used.tokensIn, used.tokensOut, used.people]]))).toEqual({
-      INTERVIEWER: [2, 5200, 40, 2], LOG: [1, 400, 40, 1], DRAWING: [1, 300, 30, 1], FEEDBACK: [1, 200, 20, 1], TRYING: [1, 200, 20, 1], HINTS: [1, 100, 10, 1],
+      INTERVIEWER: [2, 5200, 40, 2], LOG: [1, 400, 40, 1], DRAWING: [1, 300, 30, 1], FEEDBACK: [1, 200, 20, 1], TRYING: [1, 200, 20, 1], HINTS: [1, 100, 10, 1], BRAINSTORM: [1, 700, 70, 0],
     });
-    expect(all).toEqual({ requests: 7, tokensIn: 6400, tokensOut: 160, tokensCached: 75, tokensStored: 0, cachedOf: 300, people: 3 });
+    expect(all).toEqual({ requests: 8, tokensIn: 7100, tokensOut: 230, tokensCached: 75, tokensStored: 0, cachedOf: 300, people: 3 });
     expect(features[0]!.feature).toBe("INTERVIEWER");
   });
 
   it("has every day, by the clock in New York", async () => {
     const { days } = await loadPlatformTokens(db, ADMIN, 7, NOW);
-    expect(days.map(({ day, used }) => [day, used.requests])).toEqual([["2090-03-14", 0], ["2090-03-15", 0], ["2090-03-16", 0], ["2090-03-17", 0], ["2090-03-18", 0], ["2090-03-19", 1], ["2090-03-20", 6]]);
+    expect(days.map(({ day, used }) => [day, used.requests])).toEqual([["2090-03-14", 0], ["2090-03-15", 0], ["2090-03-16", 0], ["2090-03-17", 0], ["2090-03-18", 0], ["2090-03-19", 1], ["2090-03-20", 7]]);
   });
 
   it("splits each day and each piece of homework by kind of help", async () => {
     const { days, items } = await loadPlatformTokens(db, ADMIN, 7, NOW);
-    expect(days.slice(-3).map(({ features }) => features)).toEqual([{}, { INTERVIEWER: 220 }, { INTERVIEWER: 5020, FEEDBACK: 220, HINTS: 110, DRAWING: 330, LOG: 440, TRYING: 220 }]);
+    expect(days.slice(-3).map(({ features }) => features)).toEqual([{}, { INTERVIEWER: 220 }, { INTERVIEWER: 5020, FEEDBACK: 220, HINTS: 110, DRAWING: 330, LOG: 440, TRYING: 220, BRAINSTORM: 770 }]);
     for (const { used, features } of [...days, ...items]) expect(Object.values(features).reduce((sum, part) => sum + part, 0)).toBe(used.tokensIn + used.tokensOut);
   });
 
@@ -82,6 +84,15 @@ describe("tokens on the whole platform", () => {
     const { items, people } = await loadPlatformTokens(db, ADMIN, 30, NOW);
     expect(items.map(({ title, week }) => [title, week])).toEqual([["Title of otherItem", 3], ["Title of item", 3]]);
     expect(people.map(({ name }) => name)).toEqual(["ben", "ana", "tia"]);
+  });
+
+  it("has Brainstorm by team and week, and only for the tracks someone looks after", async () => {
+    const all = await loadPlatformTokens(db, ADMIN, 7, NOW);
+    expect(all.brainstorms).toEqual([{ from: "2090-03-20", teamId: ids.team, team: "Owls", used: expect.objectContaining({ requests: 1, tokensIn: 700, tokensOut: 70 }) }]);
+    // Nobody is named for it, and it isn't a piece of homework.
+    expect([all.people.length, all.items.length]).toEqual([3, 2]);
+    const other = await loadPlatformTokens(db, { roles: ["STAFF"], staffRoles: ["DATA_SCIENCE"], extraPermissions: [] }, 7, NOW);
+    expect([other.brainstorms, other.all.requests]).toEqual([[], 8]);
   });
 
   it("is empty when nothing was used", async () => {

@@ -1,4 +1,7 @@
+import Link from "next/link";
+
 import { NorthStar } from "@/components/team-plan/north-star";
+import { Button } from "@/components/ui/button";
 import type { OwnSprint, SprintToRead, TeamSprintPage } from "@/lib/team-plan/sprints";
 
 import { KeepSprint } from "@/components/team-plan/sprint-writer";
@@ -15,13 +18,14 @@ const Project = ({ team: { id, name, project, northStar }, writes, names }: { te
 );
 
 /** One sprint at a time, for everyone on the team: the form before it, the work while it's on, and what's left of it after. */
-export function OwnPlanView({ frame, teams }: { frame: DashboardFrameProps; teams: OwnSprint[] }) {
+export function OwnPlanView({ frame, teams, brainstorm = false }: { frame: DashboardFrameProps; teams: OwnSprint[]; /** One of them has Brainstorm. */ brainstorm?: boolean }) {
   return (
     <DashboardFrame
       {...frame}
       title="Team plan"
       description="Plan the sprint with your team, see how it's going, and look back at the end. The TPM leads."
       back={{ href: "/me/team", text: "Your team" }}
+      actions={brainstorm && <Button asChild variant="outline"><Link href="/me/team/brainstorm">Brainstorm</Link></Button>}
       who="Your team, and the TAs, instructors and staff of your track. It's about the team, and nobody gets a score from it. CTP staff can see in the audit log who changed a role, and who finished a sprint or opened it again."
     >
       {teams.length === 1 && <Project team={teams[0]!} writes names={false} />}

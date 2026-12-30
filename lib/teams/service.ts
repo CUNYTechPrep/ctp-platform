@@ -59,6 +59,7 @@ export type TeamRow = {
   repoUrl: string | null;
   /** It plans its sprints here, with roles and standup notes. */
   plansHere: boolean;
+  brainstorms: boolean;
   /** The ones that make an issue theirs, in a repo that teams share. */
   repoLabels: string[];
   members: TeamPerson[];
@@ -89,7 +90,7 @@ export async function loadTeams(db: Db, manager: Manager, slug: string, asked: T
       where: { semesterId },
       orderBy: byName,
       select: {
-        id: true, name: true, track: true, noProject: true, plansHere: true, project: true, projectUrl: true, repoUrl: true, repoLabels: true,
+        id: true, name: true, track: true, noProject: true, plansHere: true, brainstorms: true, project: true, projectUrl: true, repoUrl: true, repoLabels: true,
         section: { select: { id: true, name: true } },
         members: { orderBy: [{ user: { name: "asc" } }, { joinedAt: "asc" }], select: { id: true, joinedAt: true, leftAt: true, user: { select: { id: true, name: true, email: true, role: true, extraRoles: true, cohortMemberships: { where: { cohortId: cohort.id }, select: { droppedAt: true } } } } } },
         partners: { orderBy: { place: { user: { name: "asc" } } }, select: { place: { select: { user: { select: { id: true, name: true, email: true } } } } } },
@@ -257,9 +258,11 @@ export async function saveTeam(db: Db, { actorId, id, cohortId, term, track, nam
     const partners = noProject ? [] : input.partners;
     const data = { name, sectionId, noProject, ...about, ...(input.plansHere !== undefined && { plansHere: input.plansHere }) };
     if (await tx.team.findFirst({ where: { semesterId, name: { equals: name, mode: "insensitive" }, ...(id === null ? {} : { id: { not: id } }) }, select: { id: true } })) return no(409, "This semester has a team with that name already.");
-    const team = id === null ? await tx.team.create({ data: { ...data, cohortId, semesterId, track }, select: { id: true, repoUrl: true } }) : await tx.team.update({ where: { id }, data, select: { id: true, repoUrl: true } });
-    const words = (one: { name: string; noProject: boolean; project: string; projectUrl: string | null; repoUrl: string | null; repoLabels: string[]; plansHere: boolean }, where: string | undefined) => ({ name: one.name, section: where ?? null, ...(one.noProject && { noProject: "no project" }), project: one.project, projectUrl: one.projectUrl, repoUrl: one.repoUrl, repoLabels: one.repoLabels.join(", ") || null, ...(!one.noProject && { plans: one.plansHere ? "plans on the platform" : "doesn't plan on the platform" }) });
-    await writeAudit(tx, { actorId, action: before ? "team.changed" : "team.created", targetType: "team", targetId: team.id, metadata: { cohortId, term, track, team: before?.name ?? name, ...(before ? { from: words(before, before.section?.name) } : {}), to: words({ repoUrl: before?.repoUrl ?? null, repoLabels: before?.repoLabels ?? [], plansHere: before?.plansHere ?? true, ...data }, section?.name) } });
+    const followed = (partners?.length ?? (id === null ? 0 : await tx.teamPartner.count({ where: { teamId: id } }))) > 0;
+    const brainstorms = (input.brainstorms ?? before?.brainstorms ?? false) && (input.plansHere ?? before?.plansHere ?? true) && !noProject && !followed;
+    const team = id === null ? await tx.team.create({ data: { ...data, brainstorms, cohortId, semesterId, track }, select: { id: true, repoUrl: true } }) : await tx.team.update({ where: { id }, data: { ...data, brainstorms }, select: { id: true, repoUrl: true } });
+    const words = (one: { name: string; noProject: boolean; project: string; projectUrl: string | null; repoUrl: string | null; repoLabels: string[]; plansHere: boolean; brainstorms: boolean }, where: string | undefined) => ({ name: one.name, section: where ?? null, ...(one.noProject && { noProject: "no project" }), project: one.project, projectUrl: one.projectUrl, repoUrl: one.repoUrl, repoLabels: one.repoLabels.join(", ") || null, ...(!one.noProject && { plans: one.plansHere ? "plans on the platform" : "doesn't plan on the platform" }), brainstorm: one.brainstorms ? "has Brainstorm" : null });
+    await writeAudit(tx, { actorId, action: before ? "team.changed" : "team.created", targetType: "team", targetId: team.id, metadata: { cohortId, term, track, team: before?.name ?? name, ...(before ? { from: words(before, before.section?.name) } : {}), to: words({ repoUrl: before?.repoUrl ?? null, repoLabels: before?.repoLabels ?? [], plansHere: before?.plansHere ?? true, ...data, brainstorms }, section?.name) } });
     if (partners) {
       const linked = (await tx.teamPartner.findMany({ where: { teamId: team.id }, select: { userId: true } })).map(({ userId }) => userId);
       const [added, gone] = [[...new Set(partners)].filter((userId) => !linked.includes(userId)), linked.filter((userId) => !partners.includes(userId))];

@@ -194,9 +194,10 @@ async function asTeam(db: Db, { actorId, teamId, sprint, standIn }: ByTeam, now:
 
 /** Saves the team's North Star. Anyone on the team can, whoever is TPM, and an empty one takes it away. */
 export async function saveNorthStar(db: Db, { actorId, teamId, text, seen }: NorthStarChange & { actorId: string }, now = new Date()): Promise<SprintResult> {
-  if (!(await db.team.findFirst({ where: { AND: [{ id: teamId }, plansOnTeam(actorId, now)] }, select: { id: true } }))) return no(404, "You aren't on that team now.");
-  // Only over the version that was on their page.
-  const { count } = await db.team.updateMany({ where: { id: teamId, northStarAt: seen === null ? null : new Date(seen) }, data: { northStar: text, northStarAt: now } });
+  const theirs = { AND: [{ id: teamId }, plansOnTeam(actorId, now)] };
+  if (!(await db.team.findFirst({ where: theirs, select: { id: true } }))) return no(404, "You aren't on that team now.");
+  // Only over the version that was on their page. It looks at the team once more, because they could have left since.
+  const { count } = await db.team.updateMany({ where: { ...theirs, northStarAt: seen === null ? null : new Date(seen) }, data: { northStar: text, northStarAt: now } });
   return count > 0 ? { ok: true } : no(409, "Someone else changed this since you opened the page. It shows the latest now.");
 }
 

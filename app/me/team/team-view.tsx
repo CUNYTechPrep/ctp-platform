@@ -13,7 +13,7 @@ import { PeopleCard } from "./people-card";
 import { SharedLine } from "./shared-line";
 
 /** The teams someone is on, for the people on them: what's planned, who does what, and what the team earned. */
-export function TeamView({ frame, teams }: { frame: DashboardFrameProps; teams: TeamProgress[] }) {
+export function TeamView({ frame, teams, brainstorm = false }: { frame: DashboardFrameProps; teams: TeamProgress[]; /** One of them has Brainstorm. */ brainstorm?: boolean }) {
   const only = teams.length === 1 ? teams[0]! : null;
   return (
     <DashboardFrame
@@ -22,9 +22,10 @@ export function TeamView({ frame, teams }: { frame: DashboardFrameProps; teams: 
       description={only ? [only.project, only.cohort].filter(Boolean).join(". ") : undefined}
       actions={
         teams.some(({ plansHere, noProject }) => plansHere && !noProject) && (
-          <Button asChild variant="outline">
-            <Link href="/me/team/plan">Team plan</Link>
-          </Button>
+          <>
+            <Button asChild variant="outline"><Link href="/me/team/plan">Team plan</Link></Button>
+            {brainstorm && <Button asChild variant="outline"><Link href="/me/team/brainstorm">Brainstorm</Link></Button>}
+          </>
         )
       }
       who={

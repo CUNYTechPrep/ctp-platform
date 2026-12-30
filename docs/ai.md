@@ -124,7 +124,7 @@ and tries once more. After that the fellow gets the written version. A message, 
 Fellows see their daily limits on their dashboard (`lib/homework/limits-today.ts`), counted with the
 same filters that enforce them. `lib/homework/quota.ts` has the projection and when it warns.
 
-`lib/ai/token-use.ts` adds up the saved tokens. Staff see the whole platform at `/admin/tokens/homework`,
+`lib/ai/token-use.ts` adds up the saved tokens. Staff see the whole platform at `/admin/tokens/homework`, with [Brainstorm](brainstorm.md) by team and week,
 and instructors see each piece of homework at the bottom of `/homework`. A fellow sees
 only their own, on their dashboard, and staff see it on that fellow's private page (`lib/ai/help-use.ts`). A hint from the
 interviewer is saved twice, as a hint and as a line of the chat, and counts once. A message that

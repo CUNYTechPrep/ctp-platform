@@ -16,6 +16,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { authClient } from "@/lib/auth/client";
+import { forgetChats, hasChats } from "@/lib/brainstorm/forget-chats";
 import { leaveWithoutAsking, maySignOut } from "@/lib/homework/ask-before-leaving";
 import type { Role } from "@/lib/roles";
 import { isOnStaff } from "@/lib/permissions";
@@ -44,11 +45,13 @@ export function UserMenu({
   async function signOut() {
     // Before, because nothing can be saved after.
     if (!maySignOut()) return;
+    if (hasChats() && !window.confirm("Signing out deletes your Brainstorm chat and drafts in this browser. Sign out anyway?")) return;
     setSigningOut(true);
     setSignOutError(null);
     try {
       const { error } = await authClient.signOut();
       if (!error) {
+        forgetChats();
         leaveWithoutAsking();
         window.location.assign("/");
         return;
