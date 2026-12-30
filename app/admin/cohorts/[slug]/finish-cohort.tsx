@@ -140,7 +140,7 @@ function Keys({ title, keys, empty }: { title: string; keys: ClosingKey[]; empty
       <ul aria-labelledby={id} tabIndex={0} className="max-h-56 divide-y divide-border overflow-y-auto rounded-lg border border-border">
         {keys.map(({ routerId, userId, name, owner, kind, stays }) => (
           <li key={routerId} className="px-3 py-2 break-words">
-            {userId === null ? `The team ${owner}` : owner} <span className="text-muted-foreground">{kind === "CODE" ? "Claude Code" : "Models"} key {name}{stays === "still" && `, ${STILL}`}</span>
+            {userId === null ? `The team ${owner}` : owner} <span className="text-muted-foreground">{kind === "CODE" ? "Coding" : "Models"} key {name}{stays === "still" && `, ${STILL}`}</span>
           </li>
         ))}
       </ul>

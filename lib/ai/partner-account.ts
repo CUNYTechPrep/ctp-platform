@@ -32,6 +32,8 @@ export type PartnerTeamKey = PartnerFellow & { /** Its cohort and semester. */ c
 export type PartnerParts = {
   account: {
     used: MonthSoFar;
+    /** They became the owner during this month, so `used` also has what was used before that. */
+    newThisMonth: boolean;
     ctpLimit: number | null;
     ownLimit: number | null;
     holds: number | null;
@@ -81,7 +83,7 @@ type Sources = { /** With the token for the accounts. */ router: Router | null; 
 type About = { backend: Backend; since: Date; partnerId: string; /** The picked kind of changes. */ kind: ChangeKind | null } & Omit<Sources, "router">;
 
 const PARTS: { [Part in PartnerPart]: (db: Db, about: About) => Promise<PartnerParts[Part]> } = {
-  account: async (_db, { backend: { id, limit: ctpLimit, ownerLimit: ownLimit, holds, over }, usage, now, fetcher }) => ({ used: await loadThisMonth(usage, { backend: id, now }, fetcher), ctpLimit, ownLimit, holds, tooLow: over > 0 }),
+  account: async (_db, { backend: { id, limit: ctpLimit, ownerLimit: ownLimit, holds, over }, since, usage, now, fetcher }) => ({ used: await loadThisMonth(usage, { backend: id, now }, fetcher), newThisMonth: since.getTime() > Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1), ctpLimit, ownLimit, holds, tooLow: over > 0 }),
   months: async (_db, { backend, since, usage, now, fetcher }) => ({ months: await loadMonths(usage, { backend: backend.id, since, now }, fetcher) }),
   fellows: loadFellows,
   changes: async (db, about) => {

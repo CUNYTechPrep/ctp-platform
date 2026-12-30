@@ -38,12 +38,18 @@ This is for fellows, and for TAs and instructors who try the chats themselves.
 
 What a browser keeps goes by account, so the page doesn't show it to the next person who signs in. It's still on that computer until someone
 clears it, and the help pages say that too. [Homework that isn't saved yet](../content/docs/homework.mdx#saving) is kept there as well, for
-up to 30 days.
+up to 30 days, and so are a [project pitch and a vote](../content/docs/project-pitches.mdx) that aren't saved. Those two only stay until votes close, if that's earlier. What's past its time is deleted when someone next opens homework in that browser.
 
 ## Who sees a fellow's work
 
 - **Homework,** drafts included, is for the fellow and the TAs and instructors of their track. The staff of the track also read the weekly
-  entries that were turned in, with the chat turns the fellow picked for them. Another fellow never sees any of it, also not as a developer, apart from the kudos and whether they're done, below ([homework.md](homework.md#who-sees-what))
+  entries that were turned in, with the chat turns the fellow picked for them. Another fellow never sees any of it, also not as a developer, apart from a project pitch, the kudos and whether they're done, below ([homework.md](homework.md#who-sees-what))
+- **A project pitch** is for the fellows of the section its writer is in now, with the writer's name, and for the TAs and instructors of the track and the staff of the track who
+  put teams together. The page says so above the boxes. When a pitch is withdrawn we delete its words, and when its writer is dropped or changes sections, that section doesn't see it anymore
+  ([homework.md](homework.md#project-pitches-and-votes), [pitching and voting](../content/docs/project-pitches.mdx))
+- **What someone voted for,** why, who they'd like on their team, what they want to work on and whether they need the project for a class are for them, the instructors
+  of their track, and the staff of the track. TAs see that something was turned in, and not what. No other fellow, no partner and nobody else sees a vote or a count of them. None of it
+  goes to an AI model, a log, the audit log, an export or an analytics view ([homework.md](homework.md#project-pitches-and-votes), [pitching and voting](../content/docs/project-pitches.mdx))
 - **Whether they're done with this week's homework** is for the people on their team too: Complete or Not yet, and not that it was late or excused
   ([teams.md](teams.md#team-badges), [your team](../content/docs/your-team.mdx))
 - **Notes of the standup in class** are for the people on their team, and for the TAs, instructors and staff of their track: what they did, what's next and what's in the way.
@@ -80,6 +86,9 @@ up to 30 days.
   instructors of their track. For someone whose camera can be off there's none ([homework.md](homework.md#attendance), [class attendance](../content/docs/class-attendance.mdx))
 - **Whether someone spoke up in class, or is excused from speaking,** is only for their own TA and the instructors of their track, to know who to call on. It counts for nothing, no reason is asked for, and
   it's not in the audit log ([homework.md](homework.md#attendance))
+- **The class docs** are for the fellows, TAs, instructors and staff of the track. A draft is only for its instructors. The view for a screen in class has nothing about
+  any one fellow, not even how many turned something in. A note for a section is read by that whole section, so it isn't the place to write about someone.
+  Production shows none of its text until it's decided where the real file lives, only the dates and homework, because this repo is public ([class-docs.md](class-docs.md))
 - **A note on an answer that's picked for class** is for that fellow, their TA and their instructors ([homework.md](homework.md#the-pages))
 - **What they used of Claude's help** is for them, the staff of their track and Admins. It's numbers, and never what they wrote
   ([permissions.md](permissions.md), [your token use](../content/docs/token-use.mdx))
@@ -95,6 +104,8 @@ This one is for everyone with an account.
 - **The dashboard is theirs alone.** Anything new that's private goes there, and never on the profile
   ([profiles.md](profiles.md#dashboard-me))
 - **A new badge is hidden** until they show it. Staff see all of them ([profiles.md](profiles.md#badges))
+- **What makes their sign-in codes is encrypted,** and backup codes are kept only as a hash. Nobody can look them up, staff included. Staff see that someone has an app
+  connected, and an Admin can reset it ([auth.md](auth.md#the-code-after-an-email-link), [the code from your app](../content/docs/your-account.mdx#the-code-from-your-app))
 - **We take the place, the time and the camera out of a picture** before we store it ([profiles.md](profiles.md#avatars))
 - **A team's project has a public page.** It has only the people whose profile is Public, and never says that someone isn't on it
   ([teams.md](teams.md#the-public-page-of-a-project))
@@ -107,7 +118,7 @@ This one is for everyone with an account.
 - **Of fellows whose key uses their AI account:** the names of the ones in their own cohorts, and since when. They
   always see the total that everyone on it used, this month and in the months before, also when only one or two people use it. Then it can show
   roughly what each of them used, and fellows read that before they make a key for a partner's project. The platform never shows them an email, a split by person,
-  or what someone wrote ([the record](adr/2026-12-29-partners-see-the-whole-total.md))
+  or what someone wrote ([the record](adr/2026-12-29-partners-see-whole-total.md))
 - **What we don't show, they may still be able to read.** Whoever owns the account may be able to read the prompts and the answers
   through their AI provider. That depends on the provider and on the account's settings, and we can't see those. An earlier owner may still have the earlier
   prompts. The same goes for a backend of someone on staff. The dashboard, the team's card and Keys say that they may be able to
@@ -135,8 +146,8 @@ This protects everyone on the platform from the people who build it, us included
 
 ## What stays
 
-- **When staff remove an account,** its profile, picture and badges are deleted. The name, email, GitHub login, homework, hints and token
-  use stay, and only staff who may open removed accounts can open them. Requests to be excused, flags on answers, team history, product
+- **When staff remove an account,** its profile, picture, badges, attendance and authenticator app are deleted. The name, email, GitHub login, homework, hints and token
+  use stay, and only staff who may open removed accounts can open them. Requests to be excused from homework stay without the reason. Flags on answers, team history, product
   events and the audit log stay too, so other staff can still come across the name in an entry they may read
   ([auth.md](auth.md#removing-an-account), [when you leave](../content/docs/your-account.mdx#when-you-leave))
 - **The audit log** has who changed what. It never has homework, a chat, a key, the note on an answer or why someone asked to be excused

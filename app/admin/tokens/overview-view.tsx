@@ -47,7 +47,7 @@ export function OverviewView({ usage, use, seen = use, all: everyKey = true, cal
         ) : (
           <>
             <dl className="grid grid-cols-2 gap-4 lg:grid-cols-3">
-              <Tile label="Claude Code" value={dollars(code.reduce((sum, { used }) => sum + used, 0))} more={`of ${dollars(code.reduce((sum, key) => sum + (works(key, now) ? key.limit : key.used), 0))} for all keys`} />
+              <Tile label="Coding" value={dollars(code.reduce((sum, { used }) => sum + used, 0))} more={`of ${dollars(code.reduce((sum, key) => sum + (works(key, now) ? key.limit : key.used), 0))} for all keys`} />
               <Tile label="Keys that work" value={number([...code, ...use.models].filter((key) => works(key, now)).length)} />
             </dl>
             <h3 className="mt-3 font-heading text-base font-semibold">Keys close to a limit</h3>

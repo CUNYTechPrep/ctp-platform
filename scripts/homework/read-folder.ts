@@ -4,7 +4,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import type { ProblemFolder } from "../../lib/homework/problem-files";
-import { findProblems, readSemesterFile, SEMESTER_FILE } from "../../lib/homework/repo-files";
+import { findProblems, readProblem, readSemesterFile, SEMESTER_FILE } from "../../lib/homework/repo-files";
 
 export function readProblemFolders(root: string): ProblemFolder[] {
   const paths: string[] = [];
@@ -19,5 +19,5 @@ export function readProblemFolders(root: string): ProblemFolder[] {
   const file = join(root, SEMESTER_FILE);
   const semester = existsSync(file) ? readSemesterFile(readFileSync(file, "utf8")) : null;
   if (semester === null && existsSync(file)) throw new Error(`${SEMESTER_FILE} should look like { "semester": "spring-2027" }.`);
-  return findProblems(paths, semester).map(({ folder, files }) => ({ folder, files: Object.fromEntries(files.map(({ name, path }) => [name, readFileSync(join(root, path), "utf8")])) }));
+  return findProblems(paths, semester).map((found) => readProblem(found, (path) => readFileSync(join(root, path))));
 }

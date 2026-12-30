@@ -5,7 +5,7 @@ import { SectionGrid } from "@/components/homework/section-grid";
 import type { GridCell, SectionGrid as Grid } from "@/lib/homework/review";
 
 const due = new Date("2027-02-05T20:00:00Z");
-const cell = (progress: GridCell["progress"], id: string | null = null): GridCell => ({ progress, submissionId: id, submittedAt: null, score: null, noOneHelped: false, flagged: false });
+const cell = (progress: GridCell["progress"], id: string | null = null): GridCell => ({ progress, optional: false, submissionId: id, submittedAt: null, score: null, noOneHelped: false, flagged: false });
 
 const grid: Grid = {
   section: { id: "s", name: "Friday 3:00 PM", slug: "friday", cohortId: "c", semesterId: "c", track: "WEB_DEV", mayAnswer: true },
@@ -67,18 +67,19 @@ export const SomeoneMoved: StoryObj<typeof meta> = {
   },
 };
 
-/** Maya turned in Part 1, Theo hasn't yet, and Ana isn't on interview prep. Only Part 1 can be past due for Theo. */
+/** Maya and Theo are on a team without a project, so they have to do it. Ana chose to, and Sam didn't. */
 export const TwoParts: StoryObj<typeof meta> = {
   args: {
     grid: {
       ...grid,
       weeks: [1, 2],
       columns: [
-        { itemId: "p1", slug: "item-p1", week: 1, quiz: false, title: "Notes that go missing", interviewPrep: true, sheetHeading: "W1 Small task: Notes that go missing", due },
-        { itemId: "p2", slug: "item-p2", week: 2, title: "Two notebooks", quiz: false, interviewPrep: true, sheetHeading: "W2 Small task: Two notebooks", due },
+        { itemId: "p1", slug: "item-p1", week: 1, quiz: false, title: "Notes that go missing", interviewPrep: true, sheetHeading: "W1 Interview Prep Task: Notes that go missing", due },
+        { itemId: "p2", slug: "item-p2", week: 2, title: "Two notebooks", quiz: false, interviewPrep: true, sheetHeading: "W2 Interview Prep Task: Two notebooks", due },
       ],
       rows: [
-        { memberId: "0", noOneTwice: false, name: "Ana Reyes", signedIn: true, left: false, settled: 0, open: 0, pastDue: 0, cells: [cell(null), cell(null)] },
+        { memberId: "0", noOneTwice: false, name: "Ana Reyes", signedIn: true, left: false, settled: 0, open: 0, pastDue: 0, cells: [{ ...cell("turned-in", "0a"), optional: true }, { ...cell("not-started"), optional: true }] },
+        { memberId: "2", noOneTwice: false, name: "Sam Lee", signedIn: true, left: false, settled: 0, open: 0, pastDue: 0, cells: [{ ...cell("not-started"), optional: true }, { ...cell("waiting"), optional: true }] },
         { memberId: "1", noOneTwice: false, name: "Maya Okafor", signedIn: true, left: false, settled: 1, open: 2, pastDue: 0, cells: [cell("turned-in", "1a"), cell("not-started")] },
         { memberId: "3", noOneTwice: false, name: "Theo Brandt", signedIn: true, left: false, settled: 0, open: 1, pastDue: 1, cells: [cell("past-due"), cell("waiting")] },
       ],
@@ -87,7 +88,12 @@ export const TwoParts: StoryObj<typeof meta> = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getAllByRole("columnheader").slice(0, 4).map((heading) => heading.textContent)).toEqual(["Fellow", expect.stringMatching(/^Week 1/), expect.stringMatching(/^Week 2/), "Turned in or excused"]);
-    await expect(canvas.getAllByText("Not on interview prep")).toHaveLength(2);
+    const row = (name: RegExp) => within(canvas.getByRole("row", { name }));
+    await expect(row(/Ana Reyes/).getByRole("link", { name: /Turned in, chose to do it/ })).toBeVisible();
+    await expect(row(/Ana Reyes/).getByText("Optional")).toBeVisible();
+    await expect(row(/Sam Lee/).getAllByText("Optional")).toHaveLength(2);
+    await expect(row(/Sam Lee/).queryByText(/Not started|Opens after/)).toBeNull();
+    await expect(row(/Theo Brandt/).getAllByText("Required")).toHaveLength(2);
     await expect(canvas.getByText("Opens after Part 1")).toBeVisible();
     await expect(canvas.getByText("0 of 1")).toBeVisible();
     await expect(canvas.getByText("1 past due")).toBeVisible();

@@ -15,7 +15,7 @@ export const Default: Story = {
   render: () => (
     <Card className="max-w-md">
       <CardHeader>
-        <CardTitle>Fellows, staff, mentors and alumni</CardTitle>
+        <CardTitle>Fellows, TAs, instructors, staff, mentors and alumni</CardTitle>
         <CardDescription>Sign in with your GitHub account.</CardDescription>
       </CardHeader>
       <CardContent>

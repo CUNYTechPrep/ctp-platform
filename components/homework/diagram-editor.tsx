@@ -7,9 +7,10 @@ import { Background, ConnectionLineType, ConnectionMode, Controls, ReactFlow, Re
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { useEffect, useId, useImperativeHandle, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 
-import { DescribeDrawing, type AskToDraw } from "@/components/homework/describe-drawing";
+import { DescribeDrawing, putBack, type AskToDraw } from "@/components/homework/describe-drawing";
 import { diagramEdgeTypes } from "@/components/homework/diagram-edge";
 import { diagramNodeTypes, type DiagramFlowNode } from "@/components/homework/diagram-node";
+import { UndoNote } from "@/components/homework/undo-note";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -333,9 +334,12 @@ function Editor({ initial, kinds, label, title = label, onChange, onDescribe, ke
   const [said, setSaid] = useState("");
   /** Why the last thing they tried did nothing. */
   const [refused, setRefused] = useState("");
-  const say = (text: string) => {
+  /** The drawing before they took something out, until the next change. */
+  const [removed, setRemoved] = useState<Diagram | null>(null);
+  const say = (text: string, before: Diagram | null = null) => {
     setSaid(text);
     setRefused("");
+    setRemoved(before);
   };
   const flow = useReactFlow();
   const report = useRef(onChange);
@@ -356,13 +360,18 @@ function Editor({ initial, kinds, label, title = label, onChange, onDescribe, ke
   }, [nodes, edges]);
 
   const canvas = useRef<HTMLDivElement>(null);
+  const list = useRef<HTMLUListElement>(null);
+  /** For when the button they pressed is gone. The list isn't there without a piece, or while they look at the chat. */
+  const toList = (pieces: number) => (pieces > 0 && list.current?.checkVisibility() ? list : canvas).current?.focus({ preventScroll: true });
   async function deleteWithKey(event: KeyboardEvent<HTMLElement>) {
     if (event.key !== "Delete" && event.key !== "Backspace") return;
     if ((event.target as HTMLElement).closest("button, input, textarea")) return;
     const picked = { nodes: nodes.filter(({ selected }) => selected), edges: edges.filter(({ selected }) => selected) };
     if (picked.nodes.length + picked.edges.length === 0) return;
     event.preventDefault();
+    const before = fromFlow(nodes, edges);
     await flow.deleteElements(picked);
+    setRemoved(before);
     // What had the focus is gone now.
     canvas.current?.focus();
   }
@@ -456,14 +465,25 @@ function Editor({ initial, kinds, label, title = label, onChange, onDescribe, ke
     return true;
   }
 
-  /** Puts in a whole drawing, from what they described or from Undo. */
-  function replaceWith(diagram: Diagram, text: string) {
+  function put(diagram: Diagram, text: string) {
     const next = toFlow(onGrid(diagram));
     setNodes(next.nodes);
     setEdges(next.edges);
-    setPicked(null);
     say(text);
     setTimeout(() => void flow.fitView({ padding: 0.2, maxZoom: 1 }), 50);
+  }
+
+  /** Puts in a whole drawing, from what they described or from Undo in the chat. */
+  function replaceWith(diagram: Diagram, text: string) {
+    put(diagram, text);
+    setPicked(null);
+  }
+
+  /** What they moved since stays where they put it, and a form that's open stays open. */
+  function undoRemove(before: Diagram) {
+    put(putBack(before, fromFlow(nodes, edges)), "It's back in the drawing.");
+    select(picked);
+    toList(nodes.length);
   }
 
   useEffect(() => {
@@ -471,14 +491,14 @@ function Editor({ initial, kinds, label, title = label, onChange, onDescribe, ke
   });
 
   function removePiece(id: string) {
-    say(`Removed ${nameOf(id)}.`);
+    say(`Removed ${nameOf(id)}.`, fromFlow(nodes, edges));
     setNodes((all) => all.filter((node) => node.id !== id));
     setEdges((all) => all.filter((edge) => edge.source !== id && edge.target !== id));
   }
 
   function removeArrow(id: string, name: string) {
     setEdges((all) => all.filter((edge) => edge.id !== id));
-    say(`Removed the arrow ${name}.`);
+    say(`Removed the arrow ${name}.`, fromFlow(nodes, edges));
   }
 
   /** What an arrow connects, without a column that has been taken out of its table since, like the drawing itself. */
@@ -519,7 +539,7 @@ function Editor({ initial, kinds, label, title = label, onChange, onDescribe, ke
         <ArrowForm drawing={label} nodes={nodes} onSubmit={addArrow} />
       </div>
       {nodes.length > 0 && (
-        <ul className="divide-y divide-border rounded-lg border border-border" aria-label="Everything in the diagram">
+        <ul ref={list} tabIndex={-1} className="divide-y divide-border rounded-lg border border-border outline-none" aria-label="Everything in the diagram">
           {nodes.map((node) => (
             <li key={node.id} className="flex items-center gap-2 px-4 py-2">
               <span className="min-w-0 flex-1 break-words">
@@ -531,7 +551,10 @@ function Editor({ initial, kinds, label, title = label, onChange, onDescribe, ke
                 </span>
               </span>
               {rowButton("Change", node.data.label, <Pencil aria-hidden="true" />, () => open({ type: "piece", id: node.id, focus: true }))}
-              {rowButton("Remove", node.data.label, <Trash2 aria-hidden="true" />, () => removePiece(node.id))}
+              {rowButton("Remove", node.data.label, <Trash2 aria-hidden="true" />, () => {
+                removePiece(node.id);
+                toList(nodes.length - 1);
+              })}
             </li>
           ))}
           {edges.map((edge) => {
@@ -543,7 +566,10 @@ function Editor({ initial, kinds, label, title = label, onChange, onDescribe, ke
                   <span className="text-sm text-muted-foreground"> arrow{typeof edge.label === "string" && edge.label ? `, “${edge.label}”` : ""}</span>
                 </span>
                 {rowButton("Change", `the arrow ${name}`, <Pencil aria-hidden="true" />, () => open({ type: "arrow", id: edge.id, focus: true }))}
-                {rowButton("Remove", `the arrow ${name}`, <Trash2 aria-hidden="true" />, () => removeArrow(edge.id, name))}
+                {rowButton("Remove", `the arrow ${name}`, <Trash2 aria-hidden="true" />, () => {
+                  removeArrow(edge.id, name);
+                  toList(nodes.length);
+                })}
               </li>
             );
           })}
@@ -628,9 +654,7 @@ function Editor({ initial, kinds, label, title = label, onChange, onDescribe, ke
         </p>
       )}
       {onDescribe ? tab === "chat" && <DrawingInWords diagram={fromFlow(nodes, edges)} /> : onReady ? <div className="grid gap-4"><h3 className="font-semibold">Palette</h3>{forms}</div> : forms}
-      <p role="status" className="sr-only">
-        {said}
-      </p>
+      <UndoNote inSight said={said} onUndo={removed && (() => undoRemove(removed))} />
     </div>
   );
 }
