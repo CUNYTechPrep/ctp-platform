@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { createContext, useContext, useId, useState, type ReactNode } from "react";
-import { toast } from "sonner";
+import { toast } from "@/components/ui/sonner";
 
 import { useAskBeforeLeaving } from "@/components/ctp/use-ask-before-leaving";
 import { Button } from "@/components/ui/button";

@@ -129,6 +129,59 @@ it("has none for a team where nobody has homework", async () => {
   expect(await badges(foxes!)).toEqual([]);
 });
 
+it("gives a team without a project its homework badges, and no roles", async () => {
+  await db.team.update({ where: { id: owls! }, data: { noProject: true, project: "", projectUrl: null, repoUrl: null } });
+  await turnIn("Ana", 1);
+  await turnIn("Bo", 1);
+  const [team] = (await board()).teams.filter(({ id }) => id === owls);
+  expect(team).toMatchObject({ noProject: true, badges: [{ badge: "HOMEWORK", week: 1 }] });
+  expect(await mine("Ana")).toMatchObject({ noProject: true, milestone: null });
+  expect(await loadTeamRoles(db, ids.Ana!, now)).toEqual([]);
+  expect(await pickRole(db, { actorId: ids.Ana!, teamId: owls!, sprint: 1, role: "TPM", member: null, seen: null }, now)).toMatchObject({ ok: false, status: 404 });
+});
+
+it("counts an Interview Prep Task only for a team without a project", async () => {
+  const task = await db.homeworkItem.create({ data: { cohortId: cohortId!, semesterId: `${COHORT}:spring`, track: "WEB_DEV", week: 1, position: 90, slug: "task", kind: "REPO", interviewPrep: true, sheetHeading: "task", versions: { create: { number: 1, title: "task", prompt: "Say it", contentHash: "task", publishedAt: day("2093-03-01") } } }, include: { versions: true } });
+  try {
+    await turnIn("Ana", 1);
+    await turnIn("Bo", 1);
+    await db.team.update({ where: { id: owls! }, data: { noProject: true } });
+    await board();
+    expect(await badges(owls!)).toEqual([]);
+    // With a project, not doing it takes nothing away.
+    await db.team.update({ where: { id: owls! }, data: { noProject: false } });
+    await board();
+    expect(await badges(owls!)).toEqual(["HOMEWORK 1"]);
+    await db.teamBadge.deleteMany({ where: { teamId: owls! } });
+    // And doing it gives nothing for homework that's missing.
+    await db.submission.deleteMany({ where: { userId: ids.Bo!, itemId: { not: task.id } } });
+    await db.submission.create({ data: { userId: ids.Bo!, itemId: task.id, versionId: task.versions[0]!.id, status: "SUBMITTED", submittedAt: day("2093-03-12") } });
+    await board();
+    expect(await badges(owls!)).toEqual([]);
+  } finally {
+    await db.submission.deleteMany({ where: { itemId: task.id } });
+    await db.homeworkItem.delete({ where: { id: task.id } });
+  }
+});
+
+it("goes by a task's own date when someone joins a team without a project after it", async () => {
+  const section = await db.section.findFirstOrThrow({ where: { cohortId, slug: "friday" }, select: { id: true } });
+  const task = await db.homeworkItem.create({ data: { cohortId: cohortId!, semesterId: `${COHORT}:spring`, track: "WEB_DEV", week: 1, position: 90, slug: "dated", kind: "REPO", interviewPrep: true, sheetHeading: "dated", versions: { create: { number: 1, title: "dated", prompt: "Say it", contentHash: "dated", publishedAt: day("2093-03-01") } } } });
+  try {
+    await turnIn("Ana", 1);
+    await turnIn("Bo", 1);
+    await db.team.update({ where: { id: owls! }, data: { noProject: true, members: { updateMany: { where: {}, data: { joinedAt: day("2093-03-11") } } } } });
+    // It's due at the next class, on March 13, so it's theirs to do.
+    await board();
+    expect(await badges(owls!)).toEqual([]);
+    await db.projectDates.create({ data: { itemId: task.id, sectionId: section.id, pitchesDueAt: day("2093-03-09"), votesDueAt: day("2093-03-10") } });
+    await board();
+    expect(await badges(owls!)).toEqual(["HOMEWORK 1"]);
+  } finally {
+    await db.homeworkItem.delete({ where: { id: task.id } });
+  }
+});
+
 it("tells teammates only who is done with this week", async () => {
   await db.excuseRequest.create({ data: { itemId: items[1]!.id, userId: ids.Bo!, reason: "A private reason", status: "APPROVED" } });
   expect(await doneBy("Ana")).toEqual({ Ana: false, Bo: true });
@@ -225,14 +278,20 @@ it("shows the newest sprint with badges, or the one that's asked for", async () 
 
 it("lists who moved up only when they show it, with a profile that members can open", async () => {
   const at = day("2093-03-30");
-  const up = async (sprint = 1) => (await board(sprint, at)).movedUp.map(({ name, level, team }) => [name.split(" ")[0], level, team]);
+  const up = async (sprint = 1) => (await board(sprint, at)).movedUp.map(({ name, level }) => [name.split(" ")[0], level]);
   await db.teamBadge.create({ data: { teamId: owls!, badge: "HOMEWORK", week: 3 } });
   await db.badge.create({ data: { userId: ids.Ana!, kind: "LEVEL", level: 2, levelAt: day("2093-03-28") } });
   await db.profile.create({ data: { userId: ids.Ana!, visibility: "PLATFORM" } });
   const set = (data: object) => db.badge.updateMany({ where: { userId: ids.Ana! }, data });
   expect(await up()).toEqual([]);
   await set({ shown: true });
-  expect(await up()).toEqual([["Ana", "FE2", "Owls"]]);
+  expect(await up()).toEqual([["Ana", "FE2"]]);
+  // It names nobody's team, because a name without one would say who has no project.
+  const same = (await board(1, at)).movedUp;
+  expect(JSON.stringify(same)).not.toContain("Owls");
+  await db.team.update({ where: { id: owls! }, data: { noProject: true, project: "", projectUrl: null, repoUrl: null } });
+  expect((await board(1, at)).movedUp).toEqual(same);
+  await db.team.update({ where: { id: owls! }, data: { noProject: false } });
   await db.profile.update({ where: { userId: ids.Ana! }, data: { visibility: "PRIVATE" } });
   expect(await up()).toEqual([]);
   await db.profile.update({ where: { userId: ids.Ana! }, data: { visibility: "PUBLIC" } });

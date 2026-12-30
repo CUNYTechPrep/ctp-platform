@@ -26,7 +26,7 @@ export function GiveKey({ backend, name, keys }: { backend: string; name: string
       onOpen={() => setText("")}
       link={false}
     >
-      {(busy) => <Combobox label="Key" placeholder="Type a name" value={text} onChange={setText} options={keys.map((one) => ({ value: keyText(one), hint: one.code ? "Claude Code" : "Models" }))} noMatch="No key by that name." readOnly={busy} />}
+      {(busy) => <Combobox label="Key" placeholder="Type a name" value={text} onChange={setText} options={keys.map((one) => ({ value: keyText(one), hint: one.code ? "Coding" : "Models" }))} noMatch="No key by that name." readOnly={busy} />}
     </ChangeDialog>
   );
 }

@@ -7,7 +7,8 @@ import { teachesNow } from "@/lib/admin/managers";
 import { getCodeUse } from "@/lib/ai/classroom-router-usage";
 import { loadBackendNotices } from "@/lib/ai/partner-account";
 import { getBackends } from "@/lib/ai/router-backends";
-import { signInWords } from "@/lib/auth/policy";
+import { hasApp } from "@/lib/auth/authenticator";
+import { canUseBoth, signInWords } from "@/lib/auth/policy";
 import { askedIn } from "@/lib/attendance/service";
 import { DASHBOARD } from "@/lib/auth/redirect";
 import { avatarSrc } from "@/lib/avatars/keys";
@@ -28,15 +29,16 @@ export const dynamic = "force-dynamic";
 
 // Everything private about the person who's signed in, and only ever theirs. What others see is on /people/[id] (docs/profiles.md).
 export default async function DashboardPage() {
-  const { user, profile, viewer, data: { flagged, manages, asked, ...data }, frame } = await openPage(DASHBOARD, async (db, { viewer, seenBy, userId, now }) => {
-    const [teams, backendNotices, flagged, manages, asked] = await Promise.all([
+  const { user, profile, viewer, data: { flagged, manages, asked, connected, ...data }, frame } = await openPage(DASHBOARD, async (db, { viewer, seenBy, userId, now }) => {
+    const [teams, backendNotices, flagged, manages, asked, connected] = await Promise.all([
       teamsOf(db, seenBy, getCodeUse, getBackends, now),
       loadBackendNotices(db, userId, getBackends, now),
       flaggedSections(db, viewer),
       teachesNow(db, userId, now),
       askedIn(db, viewer),
+      hasApp(db, userId),
     ]);
-    return { teams, backendNotices, flagged, manages: manages.length > 0, asked };
+    return { teams, backendNotices, flagged, manages: manages.length > 0, asked, connected };
   });
   const canBeSomeoneElse = samplesOn(await readRuntimeEnv()) && mayBeSample(user);
   return (
@@ -47,7 +49,8 @@ export default async function DashboardPage() {
         email={user.email}
         avatarSrc={avatarSrc({ avatarKey: profile.avatarKey }, user.image)}
         roles={user.roles}
-        signIn={signInWords(user.roles, user.githubLogin)}
+        signIn={signInWords(user.roles, user.githubLogin, connected)}
+        app={canUseBoth(user.roles) ? (connected ? "connected" : "none") : undefined}
         cards={roleCards(user.roles, viewer, flagged, manages, asked)}
         {...data}
       />

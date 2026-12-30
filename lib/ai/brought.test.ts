@@ -60,7 +60,7 @@ describe("an address", () => {
 
 describe("whether CTP has to approve it again", () => {
   const before = { format: "openai" as "openai" | "anthropic", address: "https://llm.example.com/v1", extras: { headers: ["x-team"], query: ["api-version"] }, waits: false };
-  const next = { known: false, address: before.address, extras: { headers: ["X-Team "], query: ["api-version"] } };
+  const next = { address: before.address, extras: { headers: ["X-Team "], query: ["api-version"] } };
   it.each<[string, Partial<typeof before>, Partial<typeof next>, ReturnType<typeof asksAgain>]>([
     ["with the same names, only the router can tell", {}, {}, "values"],
     ["without extras there's nothing to compare", { extras: { headers: [], query: [] } }, { extras: { headers: [], query: [] } }, null],
@@ -72,7 +72,9 @@ describe("whether CTP has to approve it again", () => {
     ["one more header", {}, { extras: { headers: ["x-team", "x-route"], query: ["api-version"] } }, "yes"],
     ["one value less in the address", {}, { extras: { headers: ["x-team"], query: [] } }, "yes"],
     ["a value in the address with other capitals", {}, { extras: { headers: ["x-team"], query: ["API-version"] } }, "yes"],
-    ["a provider that needs no approval", {}, { known: true, address: "https://api.openai.com/v1" }, null],
+    ["a /v1 more than the router keeps", { format: "anthropic" }, {}, "yes"],
+    ["a provider that needs no approval", {}, { address: "https://api.openai.com/v1" }, null],
+    ["a provider in the other format", {}, { address: "https://api.anthropic.com" }, "yes"],
     ["one that waits already", { waits: true }, { address: "https://other.example.com" }, null],
   ])("%s", (_what, one, other, asks) => {
     expect(asksAgain({ ...before, ...one }, { ...next, ...other })).toBe(asks);

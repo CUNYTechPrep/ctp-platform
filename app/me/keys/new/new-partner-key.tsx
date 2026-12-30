@@ -13,14 +13,14 @@ import { shortModel } from "@/lib/ai/brought";
 import type { FellowBackend } from "@/lib/ai/brought-keys";
 import { ENVIRONMENT_LABELS, KEY_NAME_MAX, type KeyEnvironment } from "@/lib/ai/key-owner";
 
-import { Choice, ShownKey, SITES, type Made } from "./new-key";
+import { Choice, ShownKey, SITES, type Address, type Made } from "./new-key";
 
 const LIST = new Intl.ListFormat("en");
 const SEARCH_FROM = 9;
 const UNCLEAR = "We couldn't tell if the key was made. If it's in the list of keys, turn it off there and make a new one.";
 
 /** A key for the backend of a partner whose project they work on: their own, or the one that their team's hosted project uses. */
-export function NewPartnerKey({ backend: { short, name: backend, partner, teams, models: offered, lastDay: ownLastDay }, team = null }: { backend: FellowBackend; /** Null for a key of their own. */ team?: Pick<FellowBackend["teams"][number], "id" | "name" | "lastDay"> | null }) {
+export function NewPartnerKey({ backend: { short, name: backend, partner, teams, models: offered, lastDay: ownLastDay }, team = null, address }: Address & { backend: FellowBackend; /** Null for a key of their own. */ team?: Pick<FellowBackend["teams"][number], "id" | "name" | "lastDay"> | null }) {
   const lastDay = team?.lastDay ?? ownLastDay;
   const [environment, setEnvironment] = useState<KeyEnvironment | null>(null);
   const [name, setName] = useState("");
@@ -54,7 +54,7 @@ export function NewPartnerKey({ backend: { short, name: backend, partner, teams,
     }
   }
 
-  if (made) return <ShownKey made={made} team={team?.name ?? null} />;
+  if (made) return <ShownKey made={made} team={team?.name ?? null} models={models} address={address} />;
   return (
     <section aria-labelledby={`${id}-title`} className="grid max-w-xl gap-6">
       <div className="grid gap-2">
@@ -71,7 +71,7 @@ export function NewPartnerKey({ backend: { short, name: backend, partner, teams,
         {team && <Choice label="What the team uses it for" options={(Object.keys(SITES) as KeyEnvironment[]).map((value) => ({ value, name: ENVIRONMENT_LABELS[value], about: SITES[value] }))} value={environment} onPick={setEnvironment} busy={busy} />}
         <fieldset className="grid gap-3" disabled={busy}>
           <legend className="mb-2 text-sm font-medium">Models</legend>
-          {offered.length >= SEARCH_FROM && <Input type="search" aria-label="Search the models" autoComplete="off" value={search} onChange={(event) => setSearch(event.target.value)} />}
+          {offered.length >= SEARCH_FROM && <Input type="search" aria-label="Search the models" autoComplete="off" value={search} onChange={(event) => setSearch(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") event.preventDefault(); }} />}
           <div className="grid max-h-80 gap-2 overflow-y-auto">
             {shown.map((scope) => (
               <div key={scope} className="flex items-center gap-2">

@@ -46,6 +46,7 @@ export const SignedIn: Story = {
     await expect(within(canvasElement).getByRole("link", { name: "CUNY Tech Prep Platform" })).toHaveAttribute("href", "/me");
     await expect(within(canvasElement).getByRole("link", { name: "Dashboard" })).toHaveAttribute("href", "/me");
     await expect(within(canvasElement).getByRole("link", { name: "Homework" })).toHaveAttribute("href", "/homework");
+    await expect(within(canvasElement).getByRole("link", { name: "Class docs" })).toHaveAttribute("href", "/class-docs");
     // The current section is marked for assistive tech.
     await expect(within(canvasElement).getByRole("link", { name: "Directory" })).toHaveAttribute("aria-current", "page");
     // A deployed platform doesn't have the development help.

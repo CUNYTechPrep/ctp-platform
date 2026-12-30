@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, waitFor, within } from "storybook/test";
 
+import { Toaster } from "../../components/ui/sonner";
 import { ImportForm } from "../../app/admin/invitations/import-form";
 import type { ImportRow } from "../../lib/invitations/import-rows";
 import { createFetchStub, jsonResponse } from "../../.storybook/mocks/fetch-stub";
@@ -144,5 +145,27 @@ export const FellowsUseGitHub: Story = {
     const canvas = within(canvasElement);
     await chooseRole(canvas, "Fellow");
     await expect(await canvas.findByText("Fellow accounts sign in with GitHub")).toBeVisible();
+  },
+};
+
+/** An error from the last try goes away when they start again. */
+export const StartingAgain: Story = {
+  render: (args) => (
+    <>
+      <ImportForm {...args} />
+      <Toaster />
+    </>
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const screen = within(document.body);
+    upload.spy.mockImplementation(async () => jsonResponse({ message: "Try again in a moment." }, 500));
+    await choose(canvas, "Email\nada@example.org\n");
+    await chooseRole(canvas, "Mentor");
+    await userEvent.click(await canvas.findByRole("button", { name: "Check 1 person" }));
+    await waitFor(() => expect(screen.getByText("We couldn't check this file")).toBeVisible());
+    upload.spy.mockImplementation(() => new Promise<Response>(() => undefined));
+    await userEvent.click(canvas.getByRole("button", { name: "Check 1 person" }));
+    await waitFor(() => expect(screen.queryByText("We couldn't check this file")).toBeNull());
   },
 };

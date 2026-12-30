@@ -4,8 +4,8 @@
 // Data teams may run any experiment they design: A/B, A/B/n, parameter tests
 // (each variant carries config), holdouts, staged ramps by traffic share. To
 // add one, add an entry here with a hypothesis, a primary metric from the event
-// catalog, and an end date, and get the module's staff stakeholder to approve
-// the PR. Assignments are stored (experiment_assignments), so changing weights
+// catalog, and an end date, and get the platform owner to approve the PR.
+// Assignments are stored (experiment_assignments), so changing weights
 // later never moves someone who was already assigned.
 
 import type { Role } from "../roles";

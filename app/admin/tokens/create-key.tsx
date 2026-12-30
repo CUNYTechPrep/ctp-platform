@@ -12,7 +12,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { Fit } from "@/lib/ai/backends";
-import { ENVIRONMENT_LABELS, isTeam, type KeyEnvironment, type KeyHolder } from "@/lib/ai/key-owner";
+import { ENVIRONMENT_LABELS, isTeam, TEAM_WITHOUT_PROJECT, type KeyEnvironment, type KeyHolder } from "@/lib/ai/key-owner";
 import { kindOf, type ModelName } from "@/lib/ai/models";
 import type { KeyKind } from "@/lib/ai/router-keys";
 import { dayInNewYork, latestDay, nextMiddleOfMay, standing } from "@/lib/ai/key-dates";
@@ -27,7 +27,7 @@ const URL = "/api/admin/router-keys/create";
 type Made = { key: string; linked: boolean; recorded: boolean; /** Null for a person. */ team: KeyEnvironment | null; name: string; until: string | null; /** They picked a last day and the router didn't take it. */ noEnd: boolean };
 
 /** Makes a key for a person or a team and shows it once. It's only in this dialog, and gone when the dialog closes. */
-export function CreateKey({ people, now, checks = false, mixes = false, room = {} }: { /** One key can be for Claude Code and other models. */ mixes?: boolean; /** And teams. */ people: KeyHolder[]; now: Date; /** The router can say if one more key fits in what there is. */ checks?: boolean; /** What a new key of each kind can still take, in words. */ room?: Partial<Record<KeyKind, string>> }) {
+export function CreateKey({ people, now, checks = false, mixes = false, room = {} }: { /** One key can be for coding and other models. */ mixes?: boolean; /** And teams. */ people: KeyHolder[]; now: Date; /** The router can say if one more key fits in what there is. */ checks?: boolean; /** What a new key of each kind can still take, in words. */ room?: Partial<Record<KeyKind, string>> }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
@@ -47,7 +47,8 @@ export function CreateKey({ people, now, checks = false, mixes = false, room = {
 
   const picked = ownerIn(people, text);
   const team = picked && isTeam(picked) ? picked : null;
-  const may = picked?.may ?? [];
+  // It stays in the list, so whoever looks for it reads why.
+  const may = picked?.noProject ? [] : (picked?.may ?? []);
   const models = picks ?? firstPicks(may);
   const kind = kindOf(models);
   const answer = fits?.of === models.join() ? fits.answer : null;
@@ -162,10 +163,11 @@ export function CreateKey({ people, now, checks = false, mixes = false, room = {
             const owner = ownerIn(people, next);
             if (owner?.id === picked?.id) return;
             setPicks(null);
-            if (owner) void look(firstPicks(owner.may ?? []));
+            if (owner && !owner.noProject) void look(firstPicks(owner.may ?? []));
           }} />
-          {team && <EnvironmentBox value={environment} onPick={setEnvironment} busy={busy} />}
-          {picked && may.length === 0 && <p className="text-sm">There&apos;s nothing {picked.name} may use yet. Change that {team ? "on the page with the teams" : "on People"} first.</p>}
+          {team && !team.noProject && <EnvironmentBox value={environment} onPick={setEnvironment} busy={busy} />}
+          {picked?.noProject && <p role="status" className="text-sm">{TEAM_WITHOUT_PROJECT}</p>}
+          {picked && !picked.noProject && may.length === 0 && <p className="text-sm">There&apos;s nothing {picked.name} may use yet. Change that {team ? "on the page with the teams" : "on People"} first.</p>}
           {picked && may.length > 0 && <ModelPicks may={may} mixes={mixes} picked={models} onPick={(next) => { setPicks(next); void look(next); }} busy={busy} />}
           {picked && models.length > 0 && room[kind] && <p className="text-sm text-muted-foreground">{room[kind]}</p>}
           <div className="grid gap-1.5">

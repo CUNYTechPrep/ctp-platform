@@ -17,7 +17,7 @@ export function nearLimits(use: CodeUse, now: Date): NearLimit[] {
     const says = paceInWords(monthQuota(key, now));
     return says ? [{ id: `${key.id} code`, keyId: key.id, keyName: key.name, part: LIMIT_NAMES.code, amount: `${dollars(key.used)} of ${dollars(key.limit)} ${PERIODS.month}`, says, share: Math.min(key.used / key.limit, 1) }] : [];
   });
-  // The budget for Claude Code is one of the parts too.
+  // The budget for coding is one of the parts too.
   const parts = [...codes.map((key) => ({ ...key, parts: key.parts?.filter(({ name }) => name !== "code") })), ...models].filter((key) => works(key, now)).flatMap((key) =>
     (key.parts ?? []).flatMap((part): NearLimit[] => {
       const says = warningOf(part);
