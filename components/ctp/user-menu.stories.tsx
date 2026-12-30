@@ -65,6 +65,30 @@ export const Staff: Story = {
   },
 };
 
+/** Signing out deletes what Brainstorm keeps in this browser, so it asks first. */
+export const SigningOutWithAChat: Story = {
+  tags: ["!design-system"],
+  beforeEach: () => {
+    localStorage.setItem("ctp-brainstorm:maya:owls", "{}");
+    return () => localStorage.removeItem("ctp-brainstorm:maya:owls");
+  },
+  play: async ({ canvasElement }) => {
+    const screen = within(document.body);
+    const ask = spyOn(window, "confirm").mockReturnValue(false);
+    try {
+      await userEvent.click(within(canvasElement).getByRole("button", { name: /^Account menu/ }));
+      await userEvent.click(await screen.findByRole("menuitem", { name: "Sign out" }));
+      await expect(ask).toHaveBeenCalledExactlyOnceWith("Signing out deletes your Brainstorm chat and drafts in this browser. Sign out anyway?");
+      await expect(authClient.signOut).not.toHaveBeenCalled();
+      await expect(localStorage.getItem("ctp-brainstorm:maya:owls")).toBe("{}");
+    } finally {
+      ask.mockRestore();
+    }
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+  },
+};
+
 let unsaved = false;
 function Unsaved() {
   useAskBeforeLeaving(() => unsaved);

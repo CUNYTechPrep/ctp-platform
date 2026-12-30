@@ -18,7 +18,7 @@ export function StopSharing({ page: { cohort, term }, project: { id, name, about
       title={`Stop sharing ${name}?`}
       body={<p>Its teams stop seeing each other right away. Nothing of a team is deleted, and you can connect them again.</p>}
       onYes={async () => {
-        const sent = await sendTeamChange("/shared", { id, cohortId: cohort.id, term, name, about, teams: [] }, `The teams of ${name} aren't connected anymore`);
+        const sent = await sendTeamChange("/shared", { id, cohortId: cohort.id, term, name, about, teams: [], stop: true }, `The teams of ${name} aren't connected anymore`);
         if (sent.ok || sent.stale) router.refresh();
         return sent.ok;
       }}
