@@ -50,7 +50,7 @@ export default async function AdminHomeworkPreviewPage({ params }: { params: Pro
           {solution && (solution.solution || !version.questions) && <SolutionBox {...solution} />}
         </div>
         <div className="grid min-w-0 content-start gap-8">
-          {version.kind !== "TICK" && (
+          {version.kind !== "TICK" && version.kind !== "PITCH" && (
             <Answer
               key={version.versionId}
               title={version.title}

@@ -15,7 +15,7 @@ import type { HomeworkPlace } from "../homework/access";
 import { kudoSentence, namedKudos, toClaims, type Claims, type Kudo } from "../homework/entry";
 import { isSettled, progressOf } from "../homework/fellow";
 import { itemsOf, loadOut } from "../homework/out";
-import { dueAt, dueOf } from "../homework/weeks";
+import { datesIn, dueAt, dueOf } from "../homework/weeks";
 import { TRACK_LABELS, type TrackName } from "../permissions";
 import { runningTerm, SEMESTER_NAME, semesterName, semesterNow } from "../semesters";
 import { TEAM_BADGES } from "../team-badges/sets";
@@ -61,7 +61,7 @@ export async function loadStandings(db: Db, manager: Manager, now: Date, review 
         // As on their own page (loadWeeks): what's out here, and what someone who moved here brought along.
         where: { AND: [itemsOf(place), wanted, { OR: [{ id: { in: [...out.keys()] } }, ...(review ? [{ submissions: { some: theirs } }] : [])] }] },
         orderBy: [{ week: "asc" }, { position: "asc" }],
-        select: { id: true, week: true, kind: true, quiz: true, closings: { where: { sectionId: id }, select: { closedAt: true } }, opensAfterId: true, interviewPrep: true },
+        select: { id: true, week: true, kind: true, quiz: true, ...datesIn(id), opensAfterId: true, interviewPrep: true },
       });
       // Also what something opens after, or an entry that waits for other homework never opens here.
       const about = { itemId: { in: items.flatMap(({ id, opensAfterId }) => (opensAfterId ? [id, opensAfterId] : [id])) }, ...theirs };
@@ -83,7 +83,7 @@ export async function loadStandings(db: Db, manager: Manager, now: Date, review 
             const due = dueOf(item, classSessions);
             const progress = progressOf({ submission: workOn(item.id), excuse: asked.get(key({ itemId: item.id, userId })), due, now });
             // A quiz can be over before the rest of its week is due.
-            return { kind: item.kind, week: item.week, due: dueAt(classSessions, item.week), progress, open: due === null || due > now || isSettled(progress) };
+            return { kind: item.kind, week: item.week, due: dueAt(classSessions, item.week), ownDue: item.projectDates[0]?.votesDueAt, progress, open: due === null || due > now || isSettled(progress) };
           });
         const weeks = all.filter(({ kind }) => kind === "ENTRY").map(({ week, due, progress }) => ({ week, due, progress }));
         const [badge] = user!.badges;

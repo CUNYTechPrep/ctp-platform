@@ -44,10 +44,11 @@ export function roleCards(roles: readonly Role[], viewer: HomeworkViewer, flagge
   const toShare = flagged.map(({ slug, name, count }) => ({ href: `/homework/share?section=${encodeURIComponent(slug)}`, text: `Flagged to share, ${name} (${count})` }));
   const review = { href: "/homework/review", text: "Who turned in what" };
   const attendance = { href: "/teaching/attendance", text: asked > 0 ? `Attendance (${asked} asked to be excused)` : "Attendance" };
+  const projects = { href: "/teaching/projects", text: "Project pitches" };
   const cardOf = (role: Role): Omit<RoleCard, "key" | "title"> => {
     if (role === "FELLOW" && viewer.droppedOut) return DROPPED;
-    if (role === "INSTRUCTOR" && teaches) return { about: "Every section of your track.", links: [review, attendance, ...toShare, { href: "/admin/homework", text: "Publish homework" }, ...(manages ? [{ href: "/teaching/badges", text: "Badges" }, { href: "/teaching/teams", text: "Teams" }] : []), PLATFORM] };
-    if (role === "TA" && assists.length > 0) return { about: `The fellows in ${assists.map(({ sectionName }) => sectionName).join(" and ")}. You can read the work of the other sections too.`, links: [review, ...(teaches ? [] : [attendance, ...toShare, PLATFORM])] };
+    if (role === "INSTRUCTOR" && teaches) return { about: "Every section of your track.", links: [review, attendance, projects, ...toShare, { href: "/admin/homework", text: "Publish homework" }, ...(manages ? [{ href: "/teaching/badges", text: "Badges" }, { href: "/teaching/teams", text: "Teams" }] : []), PLATFORM] };
+    if (role === "TA" && assists.length > 0) return { about: `The fellows in ${assists.map(({ sectionName }) => sectionName).join(" and ")}. You can read the work of the other sections too.`, links: [review, ...(teaches ? [] : [attendance, projects, ...toShare, PLATFORM])] };
     return CARDS[role];
   };
   return roles.map((role) => ({ key: role, title: ROLE_LABELS[role], ...cardOf(role) }));

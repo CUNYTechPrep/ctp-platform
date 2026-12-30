@@ -17,8 +17,15 @@ const STANDS: Record<Excuse["status"], string> = {
   DECLINED: "Your request to be excused wasn't approved. You can still turn this in, and late work counts.",
 };
 
+/** The same, when it can't be turned in anymore. */
+const STANDS_CLOSED: Record<Excuse["status"], string> = {
+  ASKED: "You asked to be excused from this one. It's waiting for an answer from your TA or instructor.",
+  APPROVED: "You're excused from this one.",
+  DECLINED: "Your request to be excused wasn't approved, and this one is closed. Talk to your TA or instructor.",
+};
+
 /** The other choice beside turning it in: asking to be excused, with a reason. */
-export function ExcuseBox({ excuse, onAsk }: { excuse: Excuse | null; onAsk: AskExcuse }) {
+export function ExcuseBox({ excuse, closed = false, onAsk }: { excuse: Excuse | null; /** Nothing can be turned in anymore, also not late. */ closed?: boolean; onAsk: AskExcuse }) {
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
@@ -50,7 +57,7 @@ export function ExcuseBox({ excuse, onAsk }: { excuse: Excuse | null; onAsk: Ask
 
   return (
     <div className="grid justify-items-start gap-2">
-      {excuse && <p ref={stands} role="status" tabIndex={-1} className="outline-none">{STANDS[excuse.status]}</p>}
+      {excuse && <p ref={stands} role="status" tabIndex={-1} className="outline-none">{(closed ? STANDS_CLOSED : STANDS)[excuse.status]}</p>}
       {(!excuse || excuse.status === "DECLINED") && (
         <Dialog
           open={open}

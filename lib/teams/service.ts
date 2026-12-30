@@ -64,10 +64,10 @@ export type TeamRow = {
   /** What it may make a key for. Only for whoever handles its keys. */
   may?: ModelName[];
 };
-export type TeamsPage = { cohort: { id: string; slug: string; name: string }; /** The semester whose teams these are. */ term: TermName; running: TermName | null; teams: TeamRow[]; sections: { id: string; name: string }[]; /** The ones whose teams the reader may change. */ mine: TrackName[]; /** Who can be put on a team, by track. */ people: Partial<Record<TrackName, CohortPerson[]>>; /** The EPL partners of the cohort, for whoever may change a team. */ partners: CohortPerson[] };
+export type TeamsPage = { cohort: { id: string; slug: string; name: string }; /** The semester whose teams these are. */ term: TermName; running: TermName | null; teams: TeamRow[]; sections: { id: string; name: string; track: TrackName }[]; /** The ones whose teams the reader may change. */ mine: TrackName[]; /** Who can be put on a team, by track. */ people: Partial<Record<TrackName, CohortPerson[]>>; /** The EPL partners of the cohort, for whoever may change a team. */ partners: CohortPerson[] };
 
 export async function loadTeams(db: Db, manager: Manager, slug: string, asked: TermName | null, { at = new Date(), readCodeUse }: { at?: Date; /** Asks the router, for someone who sees only whether a key works. */ readCodeUse?: () => Promise<CodeUse> } = {}): Promise<TeamsPage | null> {
-  const cohort = await db.cohort.findUnique({ where: { slug }, select: { id: true, slug: true, name: true, semesters: { select: { id: true, term: true, startsOn: true, sections: { orderBy: byName, select: { id: true, name: true } } } } } });
+  const cohort = await db.cohort.findUnique({ where: { slug }, select: { id: true, slug: true, name: true, semesters: { select: { id: true, term: true, startsOn: true, sections: { orderBy: byName, select: { id: true, name: true, track: true } } } } } });
   if (!cohort) return null;
   const { semesters, ...about } = cohort;
   const term = asked ?? termToShow(semesters, at);

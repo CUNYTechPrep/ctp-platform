@@ -596,6 +596,7 @@ async function seedHomework(): Promise<number> {
 
   await seedSubmissions(maya, madeUp);
   await seedAttendance(madeUp);
+  await seedProjects(maya, madeUp);
   await seedVoice();
   return result.problems.length;
 }
@@ -738,6 +739,68 @@ async function seedAttendance(madeUp: string[]): Promise<void> {
     await db.attendanceMark.createMany({ data: week === 3 ? ahead : marks });
     if (week === 1) await db.classSession.update({ where: { id: classSessionId }, data: { confirmedAt: new Date(startsAt.getTime() + 2 * 60 * 60 * 1000) } });
   }
+}
+
+const SEED_CHOICES = [
+  { title: "Platform team", about: "Build a part of this platform with staff and other fellows." },
+  { title: "Garden map", about: "A made-up nonprofit wants a map of community gardens with room for volunteers." },
+  { title: "Bike shop calendar", about: "" },
+];
+const SEED_PITCHES = [
+  { title: "Leftover lunch", problem: "My office throws food away after every meeting, and people one floor up buy lunch.", audience: "Anyone who works in a big building", canDo: ["Post what's left, with a photo", "See what's near them now", "Say that it's gone"], solo: false, lookingFor: "Two people, and one who likes design" },
+  { title: "Laundry line", problem: "Nobody in my building knows when a machine is free, so we all walk down three times.", audience: "Neighbors who share a laundry room", canDo: ["See which machines are free", "Get a message when theirs is done", "Report a broken one"], solo: true, lookingFor: "" },
+];
+
+/**
+ * Pitches, votes and a voting list in the Friday section. Maya wrote about her idea and has done neither, so there's
+ * something to try. Tuesday's list is empty, to copy one. What someone did by hand stays, apart from dates that are over.
+ */
+async function seedProjects(maya: string, madeUp: string[]): Promise<void> {
+  const semester = { slug: HOMEWORK_SEMESTER_SLUG };
+  const newest = { where: { publishedAt: { not: null } }, orderBy: { number: "desc" }, take: 1, select: { id: true } } as const;
+  const [item, idea, sections, members] = await Promise.all([
+    db.homeworkItem.findFirst({ where: { semester, kind: "PITCH" }, select: { id: true, versions: newest } }),
+    db.homeworkItem.findFirst({ where: { semester, slug: "your-idea" }, select: { id: true, versions: newest } }),
+    db.section.findMany({ where: { semester, slug: { in: ["friday", "tuesday"] } }, orderBy: { slug: "asc" }, select: { id: true, slug: true, _count: { select: { projects: true } } } }),
+    db.sectionMember.findMany({ where: { role: "FELLOW", userId: { not: null }, githubLogin: { in: madeUp }, section: { slug: "friday", semester } }, orderBy: { githubLogin: "asc" }, select: { userId: true, githubLogin: true } }),
+  ]);
+  const friday = sections.find(({ slug }) => slug === "friday");
+  if (!item?.versions[0] || !friday) return;
+  const itemId = item.id;
+  const now = new Date();
+  const inDays = (days: number) => new Date(new Date(now.getTime() + days * 24 * 60 * 60 * 1000).setUTCHours(22, 0, 0, 0));
+  for (const { id: sectionId, slug } of sections) {
+    const dates = slug === "friday" ? { pitchesDueAt: inDays(3), votesDueAt: inDays(5) } : { pitchesDueAt: inDays(7), votesDueAt: inDays(9) };
+    await db.projectDates.createMany({ data: { itemId, sectionId, ...dates }, skipDuplicates: true });
+    await db.projectDates.updateMany({ where: { itemId, sectionId, votesDueAt: { lt: now } }, data: dates });
+  }
+  if (friday._count.projects === 0) await db.projectChoice.createMany({ data: SEED_CHOICES.map((choice, index) => ({ ...choice, sectionId: friday.id, position: index + 1 })) });
+
+  const mayaId = members.find(({ githubLogin }) => githubLogin === maya)?.userId;
+  const at = new Date(now.getTime() - 24 * 60 * 60 * 1000);
+  const turnedIn = (userId: string) => ({ itemId, userId, versionId: item.versions[0]!.id, status: "SUBMITTED" as const, submittedAt: at });
+  if (mayaId && idea?.versions[0]) await db.submission.createMany({ data: { itemId: idea.id, userId: mayaId, versionId: idea.versions[0].id, status: "SUBMITTED", submittedAt: at, body: "My aunt runs a small repair shop and writes every job on paper. When someone calls to ask if their toaster is done, she looks through a whole box of notes." }, skipDuplicates: true });
+
+  const others = members.filter(({ githubLogin }) => githubLogin !== maya).map(({ userId }) => userId!);
+  // All of it or none, so a seed that stopped in between starts again here.
+  await db.$transaction(async (tx) => {
+    if ((await tx.projectPitch.count({ where: { itemId } })) + (await tx.projectVote.count({ where: { itemId } })) > 0) return;
+    const writers = others.slice(0, SEED_PITCHES.length);
+    const pitches: { id: string }[] = [];
+    for (const [index, userId] of writers.entries()) pitches.push(await tx.projectPitch.create({ data: { itemId, userId, ...SEED_PITCHES[index]! }, select: { id: true } }));
+    const choices = await tx.projectChoice.findMany({ where: { sectionId: friday.id }, orderBy: { position: "asc" }, select: { id: true } });
+    const vote = { teammates: "", second: {} };
+    const votes = [
+      { ...vote, userId: others[0], firstChoiceId: choices[0]?.id, reason: "", work: ["FRONT_END" as const], credit: "NO" as const },
+      { ...vote, userId: others[2], firstPitchId: pitches[0]?.id, second: { secondChoiceId: choices[1]?.id }, reason: "I see the same thing at my job every week.", work: ["BACK_END" as const], credit: "YES" as const },
+      { ...vote, userId: others[3], firstChoiceId: choices[0]?.id, second: { secondPitchId: pitches[0]?.id }, reason: "I want to work on something people use already.", teammates: "Someone who has done a database before", work: ["FRONT_END" as const, "AI" as const], credit: "NOT_SURE" as const },
+      // Class credit needs a project, so the page with everyone's picks points this one out.
+      { ...vote, userId: others[4], firstPrep: true, second: { secondChoiceId: choices[0]?.id }, reason: "I have three interviews in March.", work: [], credit: "YES" as const },
+      { ...vote, userId: others[5], firstChoiceId: choices[1]?.id, second: { secondPrep: true }, reason: "My block has two of these gardens.", work: ["FRONT_END" as const], credit: "NO" as const },
+    ].flatMap(({ userId, second, ...rest }) => (userId ? [{ itemId, userId, ...rest, ...second }] : []));
+    await tx.projectVote.createMany({ data: votes });
+    await tx.submission.createMany({ data: [...new Set([...writers, ...votes.map(({ userId }) => userId)])].map(turnedIn), skipDuplicates: true });
+  });
 }
 
 /** Made-up counts for the voice part of the Homework AI page. Always in the last days, so there's something to see. */
