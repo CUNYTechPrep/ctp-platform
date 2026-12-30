@@ -25,7 +25,7 @@ one permission to write, and never share a secret between them.
 | `github_alerts` | That code scanning or Dependabot has an alert, and when it opened and closed. Never what or where it is |
 
 People are GitHub's numbers for their accounts. The platform shows a name only for someone who's on the team. When the app leaves a repo,
-everything about it is deleted at once, with the numbers of its features that closed sprints kept. When staff take the repo off its team, that happens with the next event. Badges stay.
+everything about it is deleted at once, with the numbers of its features that closed sprints kept. When staff take the repo off its team, its features' numbers go at once and the rest with the next event. Badges stay.
 
 **A team with an EPL partner** has none of this. The app doesn't go on a partner's repo, and if it's on one anyway, the platform keeps nothing from it. That's so as
 soon as one team with that repo has a partner. When a team gets its partner later, what was kept goes as soon as staff save it, closed sprints' numbers too.
