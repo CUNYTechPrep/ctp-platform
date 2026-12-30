@@ -776,6 +776,24 @@ export const CopyingAList: StoryObj = {
   },
 };
 
+/** Someone else filled this list meanwhile, so nothing is left to copy. The page still says why it wasn't copied. */
+export const CopyingAListTooLate: StoryObj = {
+  render: CopyingAList.render,
+  beforeEach: () => {
+    const stop = api.install();
+    api.spy.mockImplementation(async () => jsonResponse({ error: "conflict", message: "This list isn't empty anymore, so nothing was copied.", page: projects }, 409));
+    return stop;
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Copy a list: Tuesday 6:00 PM" }));
+    await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Copy it" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await expect(await canvas.findByText("This list isn't empty anymore, so nothing was copied.")).toBeVisible();
+    await expect(canvas.queryByRole("button", { name: "Copy a list: Tuesday 6:00 PM" })).toBeNull();
+  },
+};
+
 /** A TA reads the list, and gets no votes and nothing to change. */
 export const TheListForATa: StoryObj = {
   render: () => <ProjectsView sections={sections.slice(0, 1)} first={{ ...projects, mayChange: false, picksHref: null, lines: projects.lines.map((line) => ({ ...line, pickedBy: null })), prep: { ...projects.prep, pickedBy: null } }} />,
