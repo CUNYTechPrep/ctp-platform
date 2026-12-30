@@ -21,8 +21,9 @@ export function DecideRole({ userId, name, teamId, sprint, role, met, declined }
   const badge = roleBadgeLabel(role);
   const needed = give && !met;
   const ask = (next: boolean) => {
+    // A click outside the window can close it by accident, so what they wrote is still there for the same question.
+    if (next !== give) setWhy("");
     setGive(next);
-    setWhy("");
     setOpen(true);
   };
 
@@ -37,6 +38,7 @@ export function DecideRole({ userId, name, teamId, sprint, role, met, declined }
         if (response.status !== 409) return;
       }
       setOpen(false);
+      setWhy("");
       router.refresh();
     } catch {
       toast.error("We couldn't tell if that was saved", { description: "Check your connection, then reload the page to see their badges." });
@@ -60,7 +62,7 @@ export function DecideRole({ userId, name, teamId, sprint, role, met, declined }
           </DialogHeader>
           <WhyBox value={why} onChange={setWhy} needed={needed} disabled={busy} />
           <DialogFooter className="gap-2">
-            <Button variant="ghost" onClick={() => setOpen(false)} disabled={busy}>Go back</Button>
+            <Button variant="ghost" onClick={() => (setOpen(false), setWhy(""))} disabled={busy}>Go back</Button>
             <Button onClick={() => void save()} disabled={busy || !saysWhy(why, needed)}>{busy ? "Saving..." : give ? `Give ${badge}` : "Not this time"}</Button>
           </DialogFooter>
         </DialogContent>

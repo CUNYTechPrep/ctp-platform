@@ -1,5 +1,4 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { useState } from "react";
 import { expect, spyOn, userEvent, waitFor, within } from "storybook/test";
 
 import { createFetchStub, jsonResponse } from "../../.storybook/mocks/fetch-stub";
@@ -33,11 +32,15 @@ const sheet: ClassSheet = {
 // Answers like the server does: with the class as it is now.
 let now = sheet;
 const save = createFetchStub(() => jsonResponse({ sheet: now }));
-const sent = () => (save.spy.mock.calls as unknown as [string, RequestInit][]).map(([, init]) => JSON.parse(String(init.body)) as ClassChange);
+const sent = () => (save.spy.mock.calls as unknown as [string, RequestInit][]).flatMap(([, init]) => (init.body ? [JSON.parse(String(init.body)) as ClassChange] : []));
+/** Someone comes back to this tab. */
+const comeBack = () => document.dispatchEvent(new Event("visibilitychange"));
 const start = (first: ClassSheet) => () => {
   now = first;
   const stop = save.install();
   save.spy.mockImplementation(async (_input, init) => {
+    // The page reads the class again by itself. A story that's about that says what comes back.
+    if (!init?.body) return jsonResponse({}, 503);
     const change = JSON.parse(String(init?.body)) as ClassChange;
     now = change.do === "confirm" ? { ...now, confirmed: { at: "2027-02-12T22:00:00.000Z", by: "Priya Nair" } } : change.do === "open-again" ? { ...now, confirmed: null } : withChange(now, change);
     return jsonResponse({ sheet: now });
@@ -132,7 +135,10 @@ export const ADoubleTapOnTookPart: Story = {
 export const TwoPeopleMarking: Story = {
   args: { every: 200, sheet: { ...sheet, people: [person("Cy Patel", { state: "ABSENT", excused: true })] } },
   play: async ({ canvasElement }) => {
-    const looks = () => routerMock.refresh.mock.calls.length;
+    const looks = () => save.spy.mock.calls.length;
+    // Someone else marked Bo meanwhile.
+    save.spy.mockImplementation(async () => jsonResponse({ sheet: { ...sheet, people: [person("Bo Chen", { state: "HERE" }), person("Cy Patel", { state: "ABSENT", excused: true })] } }));
+    await waitFor(() => expect(within(canvasElement).getByRole("button", { name: "Here for Bo Chen" })).toHaveAttribute("aria-pressed", "true"));
     await waitFor(() => expect(looks()).toBeGreaterThan(2));
     await userEvent.click(within(canvasElement).getByRole("textbox", { name: "Reason for Cy Patel (optional)" }));
     const before = looks();
@@ -379,24 +385,26 @@ export const GettingAReasonBack: Story = {
   },
 };
 
-/** Coming back to the page brings the marks as they are then, unless someone tapped since. */
+/** Coming back to the page brings the marks as they are then. Offline or signed out it stays as it is, with what isn't saved. */
 export const ComingBack: Story = {
-  render: function Back(args) {
-    const [later, setLater] = useState(args.sheet);
-    return (
-      <>
-        <button type="button" onClick={() => setLater({ ...args.sheet, people: args.sheet.people.map((one) => ({ ...one, mark: { ...one.mark, state: "LATE" as const } })) })}>
-          The marks come in
-        </button>
-        <ClassView {...args} sheet={later} />
-      </>
-    );
-  },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await waitFor(() => expect(routerMock.refresh).toHaveBeenCalled());
-    await userEvent.click(canvas.getByRole("button", { name: "The marks come in" }));
-    await expect(canvas.getByRole("button", { name: "Late for Ana Lima" })).toHaveAttribute("aria-pressed", "true");
+    const late = { ...sheet, people: sheet.people.map((one) => ({ ...one, mark: { ...one.mark, state: "LATE" as const } })) };
+    save.spy.mockImplementation(async (_input, init) => (init?.body ? jsonResponse({}, 401) : jsonResponse({ sheet: late })));
+    comeBack();
+    await waitFor(() => expect(canvas.getByRole("button", { name: "Late for Ana Lima" })).toHaveAttribute("aria-pressed", "true"));
+    await userEvent.click(canvas.getByRole("button", { name: "Absent for Bo Chen" }));
+    await expect(await canvas.findByRole("alert")).toHaveTextContent("You're signed out, so that wasn't saved.");
+    for (const answer of [async () => jsonResponse({}, 401), async () => Promise.reject(new TypeError("offline"))]) {
+      save.spy.mockClear();
+      save.spy.mockImplementation(answer);
+      comeBack();
+      await waitFor(() => expect(save.spy).toHaveBeenCalledOnce());
+      await expect(canvas.getByRole("alert")).toHaveTextContent("You're signed out, so that wasn't saved.");
+      await expect(canvas.getByRole("button", { name: "Late for Ana Lima" })).toHaveAttribute("aria-pressed", "true");
+    }
+    // Loading the whole page again would take all of it away then.
+    await expect(routerMock.refresh).not.toHaveBeenCalled();
   },
 };
 
@@ -610,6 +618,22 @@ export const SpinningAgain: Story = {
     await userEvent.click(canvas.getByRole("button", { name: "Spin" }));
     await waitFor(() => expect(canvas.getByRole("status")).toHaveTextContent("Ana"), { timeout: 6000 });
     await expect(canvas.queryByRole("button", { name: "Spin again" })).toBeNull();
+  },
+};
+
+/** Whoever took part in the class's own tab comes off the wheel. Offline it stays as it is, and still spins. */
+export const TheWheelComesBack: Story = {
+  render: () => <WheelView classId="class-3" week={3} people={["Ana", "Bo", "Cy"].map((name) => ({ userId: name.toLowerCase(), name }))} pick={() => 1} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const here = (name: string, tookPart = false) => person(name, { state: "HERE", tookPart });
+    save.spy.mockImplementation(async () => jsonResponse({ sheet: { ...sheet, people: [here("Ana Lima", true), here("Bo Chen"), here("Cy Patel")] } }));
+    comeBack();
+    await waitFor(() => expect(canvas.getByText("On the wheel: Bo, Cy.")).toBeInTheDocument());
+    save.spy.mockImplementation(async () => Promise.reject(new TypeError("offline")));
+    await userEvent.click(canvas.getByRole("button", { name: "Spin" }));
+    await waitFor(() => expect(canvas.getByRole("status")).toHaveTextContent("Cy"), { timeout: 6000 });
+    await expect(routerMock.refresh).not.toHaveBeenCalled();
   },
 };
 

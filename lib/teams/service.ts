@@ -17,7 +17,7 @@ import type { KeyPart } from "../ai/limit-names";
 import type { Db, Tx } from "../auth/store";
 import { lockCohort, type CohortPerson, type CohortResult } from "../cohorts/service";
 import { isPartner } from "../cohorts/partners";
-import { forgetRepos } from "../github/store";
+import { forgetFeaturesOf, forgetRepos, repoOf } from "../github/store";
 import { goingOn } from "../going-on";
 import { profilesToShow, type PersonToShow } from "../profiles/people-to-show";
 import type { Viewer } from "../profiles/visibility";
@@ -254,7 +254,7 @@ export async function saveTeam(db: Db, { actorId, id, cohortId, term, track, nam
     const partners = noProject ? [] : input.partners;
     const data = { name, sectionId, noProject, ...about };
     if (await tx.team.findFirst({ where: { semesterId, name: { equals: name, mode: "insensitive" }, ...(id === null ? {} : { id: { not: id } }) }, select: { id: true } })) return no(409, "This semester has a team with that name already.");
-    const team = id === null ? await tx.team.create({ data: { ...data, cohortId, semesterId, track }, select: { id: true } }) : await tx.team.update({ where: { id }, data, select: { id: true } });
+    const team = id === null ? await tx.team.create({ data: { ...data, cohortId, semesterId, track }, select: { id: true, repoUrl: true } }) : await tx.team.update({ where: { id }, data, select: { id: true, repoUrl: true } });
     const words = (one: { name: string; noProject: boolean; project: string; projectUrl: string | null; repoUrl: string | null; repoLabels: string[] }, where: string | undefined) => ({ name: one.name, section: where ?? null, ...(one.noProject && { noProject: "no project" }), project: one.project, projectUrl: one.projectUrl, repoUrl: one.repoUrl, repoLabels: one.repoLabels.join(", ") || null });
     await writeAudit(tx, { actorId, action: before ? "team.changed" : "team.created", targetType: "team", targetId: team.id, metadata: { cohortId, term, track, team: before?.name ?? name, ...(before ? { from: words(before, before.section?.name) } : {}), to: words({ repoUrl: before?.repoUrl ?? null, repoLabels: before?.repoLabels ?? [], ...data }, section?.name) } });
     if (partners) {
@@ -270,7 +270,9 @@ export async function saveTeam(db: Db, { actorId, id, cohortId, term, track, nam
       const entry = (action: string) => (userId: string) => ({ actorId, action, targetType: "user", targetId: userId, metadata: { teamId: team.id, team: name, cohortId, term, track } });
       await writeAudits(tx, [...added.map(entry("team.partner_added")), ...gone.map(entry("team.partner_removed"))]);
     }
-    await forgetRepos(tx, [before?.repoUrl, data.repoUrl]);
+    // Closed sprints have numbers from the repo it had.
+    if (before?.repoUrl && (!team.repoUrl || repoOf(team.repoUrl) !== repoOf(before.repoUrl))) await forgetFeaturesOf(tx, [team.id]);
+    await forgetRepos(tx, [before?.repoUrl, team.repoUrl]);
     return { ok: true };
   }).catch((error: unknown) => {
     if (error instanceof NotAPartner) return no(409, "Only an EPL partner of this cohort can see one of its teams. The page shows the latest now, so look again.");
