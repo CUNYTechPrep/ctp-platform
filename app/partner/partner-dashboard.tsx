@@ -130,8 +130,9 @@ export function PartnerDashboard({ page, models, teams }: PartnerDashboardProps)
       {account && <ThisMonth account={account} />}
       {page.state === "unavailable" && <Section id="account" title="Your AI account"><p>We can&apos;t reach it right now. If you have one, its limits still hold. Try again in a minute.</p></Section>}
       {backends.length > 0 && <OwnKeys backends={backends} />}
+      {models.state === "unavailable" && <Section id="own-keys" title="Your own AI keys"><p>We can&apos;t reach them right now. If you connected one, it still works the way you set it. Try again in a minute.</p></Section>}
       {teams.length > 0 ? <Teams teams={teams} /> : <Section id="your-teams" title="Your teams"><p>You don&apos;t have a team yet. It&apos;s here once CTP links you to one.</p></Section>}
-      {page.state === "none" && backends.length === 0 && (
+      {page.state === "none" && models.state !== "unavailable" && backends.length === 0 && (
         <Section id="account" title="Your AI account">
           <p className="max-w-prose">You don&apos;t have one here yet. To let fellows use your models, connect a key on <Link href={MODELS} className="text-link underline underline-offset-4">Your models</Link>. If you gave CTP a key already, ask them to add you as its owner.</p>
         </Section>

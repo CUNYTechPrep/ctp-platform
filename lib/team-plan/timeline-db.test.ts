@@ -97,5 +97,6 @@ it("shows whoever looks after the track all of its teams, and leaves out a link 
   const { timeline } = await loadPlaceTimeline(db, place, tuesday.id, now);
   expect(Object.keys(names(timeline))).toEqual(["yaks"]);
   expect(timeline.sprints[0]!.until).toEqual(at("03-03"));
-  expect(timeline.waits).toHaveLength(1);
+  // And its own days, also in what waits for them.
+  expect(lines(timeline)).toEqual(["cats 2 (cats) waits for boats 1 (yaks). That's late: it was due Mar 3."]);
 });

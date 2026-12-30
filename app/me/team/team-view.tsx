@@ -55,7 +55,7 @@ export function TeamView({ frame, teams, sprints = [], brainstorm = false }: { f
             {sprint ? <OwnSprintPart key={`${sprint.id} ${sprint.sprint}`} team={{ ...sprint, projectUrl: team.projectUrl, repoUrl: team.repoUrl }} /> : <ProjectLinks team={team.name} projectUrl={team.projectUrl} repoUrl={team.repoUrl} />}
             {!sprint && (team.noProject ? <p>There&apos;s no sprint plan here, because this team isn&apos;t building a project.</p> : !team.plansHere && <p>This team plans its sprints somewhere else, so there&apos;s no plan here.</p>)}
             {!above && <MilestoneCard team={team} of={of} />}
-            <PeopleCard team={team} of={of} />
+            <PeopleCard team={team} of={of} besideAnother={sprint !== undefined && sprint.stage !== "progress"} />
             {team.shared && <SharedLine shared={team.shared} />}
             <LinkedTeamsCard team={team} of={of} />
             <AdvancementCard id={`badges-${team.id}`} title={`Team badges${of}`} who="Everyone who can open Sprint recap">

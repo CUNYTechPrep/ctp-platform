@@ -25,7 +25,7 @@ export default async function TeamsTimelinePage({ searchParams }: { searchParams
   if (!data) redirect("/me/teams");
   return (
     <>
-      <TeamsTabs current="/me/teams/timeline" />
+      <TeamsTabs current="/me/teams/timeline" board={data.of.place.id} section={data.of.section} />
       <TeamsTimelineView frame={frame} {...data} span={show === "all" ? "all" : "near"} />
     </>
   );
