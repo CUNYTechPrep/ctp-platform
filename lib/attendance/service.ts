@@ -290,7 +290,7 @@ async function save(tx: Tx, viewer: HomeworkViewer, row: ClassRow, change: Class
       const data = weeksAfter(there, week, change.untilWeek);
       await tx.attendanceException.upsert({ where: { sectionId_userId_kind: where }, update: data, create: { ...where, ...data } });
       // Nobody needs to know how often their camera was on then, in this class and in the later ones that it's for.
-      if (change.kind === "CAMERA") await tx.attendanceMark.updateMany({ where: { userId, cameraShare: { not: null }, classSession: { sectionId: section.id, week: { gte: week, ...(change.untilWeek !== null && { lte: change.untilWeek }) } } }, data: { cameraShare: null } });
+      if (change.kind === "CAMERA") await tx.attendanceMark.updateMany({ where: { userId, cameraShare: { not: null }, classSession: { sectionId: section.id, week: { gte: week, ...(data.untilWeek !== null && { lte: data.untilWeek }) } } }, data: { cameraShare: null } });
       if (change.kind === "CAMERA" && mark.cameraOff && mark.cameraExcused === null) await put(userId, { cameraExcused: true });
       return null;
     }

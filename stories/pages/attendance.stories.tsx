@@ -130,6 +130,11 @@ export const ADoubleTapOnTookPart: Story = {
     await userEvent.click(list.getByRole("button", { name: "Undo for Bo Chen" }));
     await expect(list.getByRole("button", { name: "Took part for Bo Chen" })).not.toHaveAttribute("aria-disabled");
     await waitFor(() => expect(sent().at(-1)).toEqual({ do: "took-part", userId: "bo", tookPart: false }));
+    // Pressed again, the row stays its whole time. The first press doesn't cut it short.
+    await new Promise((done) => setTimeout(done, 1200));
+    await userEvent.click(list.getByRole("button", { name: "Took part for Bo Chen" }));
+    await new Promise((done) => setTimeout(done, 1200));
+    await expect(list.getByRole("button", { name: "Undo for Bo Chen" })).toBeVisible();
   },
 };
 
