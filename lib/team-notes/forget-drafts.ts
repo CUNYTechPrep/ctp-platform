@@ -14,3 +14,12 @@ export function forgetDrafts(store: () => Store = () => localStorage) {
     // Then there are none.
   }
 }
+
+/** Whether signing out would lose a note that someone typed and didn't save. */
+export function hasDrafts(store: () => Store = () => localStorage): boolean {
+  try {
+    return draftKeys(store()).length > 0;
+  } catch {
+    return false;
+  }
+}

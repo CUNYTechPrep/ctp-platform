@@ -278,7 +278,7 @@ export const PAGES = {
   "/class-docs": {
     variants: [
       { name: "the syllabus, this week", path: "/class-docs", matrix: ALL_COMBOS, expect: SECTION_ONLY },
-      { name: "a week that's a draft, or not there for a fellow", path: "/class-docs?week=6", matrix: ["desktop-light", "mobile-dark"], expect: SECTION_ONLY },
+      { name: "another week", path: "/class-docs?week=6", matrix: ["desktop-light", "mobile-dark"], expect: SECTION_ONLY },
       { name: "a section that isn't theirs", path: "/class-docs?section=gate", expect: { ...SECTION_ONLY, fellow: status(404), staff: status(404) } },
     ],
   },
@@ -291,7 +291,7 @@ export const PAGES = {
   "/class-docs/[page]": {
     variants: [
       { name: "the homework guide", path: "/class-docs/homework-guide", matrix: ALL_COMBOS, expect: SECTION_ONLY },
-      { name: "the ladder, which nobody wrote yet", path: "/class-docs/ladder", matrix: ["desktop-light", "mobile-dark"], expect: SECTION_ONLY },
+      { name: "the ladder", path: "/class-docs/ladder", matrix: ["desktop-light", "mobile-dark"], expect: SECTION_ONLY },
       { name: "a page that isn't there", path: "/class-docs/gate-nothing", expect: { "signed-out": status(404), fellow: status(404), partner: status(404), staff: status(404) } },
     ],
   },

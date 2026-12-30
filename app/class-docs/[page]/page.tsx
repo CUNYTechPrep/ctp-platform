@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
 import { inPlace } from "@/lib/class-docs/access";
-import { loadFile } from "@/lib/class-docs/files";
+import { fileOf } from "@/lib/class-docs/files";
 import { pageFrom, SYLLABUS } from "@/lib/class-docs/parts";
 import { pageOf } from "@/lib/class-docs/service";
 import { loadDocSets } from "@/lib/docs/sets";
@@ -24,15 +24,15 @@ export default async function ClassDocsPage({ params, searchParams }: Props) {
   const page = pageFrom((await params).page) ?? notFound();
   const path = `${SYLLABUS}/${page.slug}`;
   const sets = await loadDocSets();
-  const { place, places, viewer, text } = await withClassDocs(path, await searchParams, async ({ place, places, viewer }) => ({ place, places, viewer, text: place && pageOf(await loadFile(place.track), page.slug, place.seesDrafts) }));
-  if (!place) return <NoPlace sets={sets} droppedOut={viewer.droppedOut} />;
+  const { place, places, viewer, noneYet } = await withClassDocs(path, await searchParams, async (reader) => reader, ({ track }) => fileOf(track) !== null);
+  if (!place) return <NoPlace sets={sets} droppedOut={viewer.droppedOut} noneYet={noneYet} />;
   const inSection = inPlace(places, place);
   return (
     <ClassPageView
       frame={{ sets, inSection, picks: picksOf(path, places, place, { byTrack: true }) }}
       page={page}
       description={aboutTrack(place)}
-      text={text}
+      text={pageOf(fileOf(place.track)!, page.slug, place.seesDrafts)}
       ownLevel={place.as === "FELLOW"}
     />
   );
