@@ -765,7 +765,7 @@ There's no code, no hints and no interviewer. A track has one `PITCH` item a sem
 - **Two tabs:** each save names the one it builds on, like homework. An older tab gets a 409
 - **Drafting teams** runs in the browser of whoever presses it, with plain code. It costs more the further down someone's list they end up, and the cheapest draft in which every choice has enough people or none wins. A fellow with a pitch for class credit has their place on it before anyone else gets one, unless staff keep them somewhere else. Ties go by a hash of the section and the account, so not by name or by who was first
 - **Sizes** come from `usualSizes()` until staff set others (`minPeople`, `maxPeople`, and `prepMin`, `prepMax` on the section)
-- **Saving a draft** (`saveTeams()`) is one transaction. It looks at everyone and every choice again, and saves nothing when one of them changed, or when someone in it changed their pitch or their ranking since the page was loaded (`asOf`). A draft that isn't saved is nowhere on the server
+- **Saving a draft** (`saveTeams()`) is one transaction. It looks at everyone and every choice again, and saves nothing when one of them changed, or when someone in it changed their pitch or their ranking, or a pitch it uses changed, since the page was loaded (`asOf`). A draft that isn't saved is nowhere on the server
 - **One person at a time:** **Add** on the page with the picks uses `setTeamMember()` ([teams.md](teams.md)), with its rules and its lines in the audit log
 - **The audit log** has `project.dates_set` and `project.list_changed`, without any text. Nobody reads there who pitched or voted
 

@@ -39,6 +39,7 @@ const no = (status: 403 | 404 | 409, message: string) => ({ ok: false, status, m
 const NO_SECTION = no(404, "There's no such section.");
 const OFF_THE_LIST = no(409, "A choice in this draft isn't on the list anymore. The page shows the latest now, so draft again.");
 const OLDER = no(409, "Someone in this draft changed their pitch or their ranking meanwhile. The page shows the latest now, so draft again.");
+const CHANGED_PITCH = no(409, "A pitch in this draft was changed meanwhile. The page shows the latest now, so draft again.");
 const LONGEST_NAME = 60;
 
 type Section = { id: string; name: string; cohortId: string; semesterId: string; track: "WEB_DEV" | "DATA_SCIENCE"; semester: { term: "FALL" | "SPRING" } };
@@ -79,9 +80,13 @@ export async function saveTeams(db: Db, { actorId, sectionId, asOf, groups, now 
     // Their accounts are locked, so none of them can change it from here on.
     const newer = { userId: { in: people }, updatedAt: { gt: new Date(asOf) }, item: { semesterId, track } };
     if ((await tx.projectPitch.count({ where: newer })) + (await tx.projectVote.count({ where: newer })) > 0) return OLDER;
-    // Someone who isn't in the draft can withdraw a pitch that others are drafted for. That waits, or goes first.
+    // Someone who isn't in the draft can change or withdraw a pitch that others are drafted for. That waits, or goes first. It can be
+    // theirs for class credit by now.
     const used = groups.flatMap(({ key }) => toColumns(key).pitchId ?? []);
-    if (used.length > 0) await tx.$queryRaw`SELECT "id" FROM "project_pitches" WHERE "id" = ANY(${used}) ORDER BY "id" FOR SHARE`;
+    if (used.length > 0) {
+      await tx.$queryRaw`SELECT "id" FROM "project_pitches" WHERE "id" = ANY(${used}) ORDER BY "id" FOR SHARE`;
+      if ((await tx.projectPitch.count({ where: { id: { in: used }, live: true, updatedAt: { gt: new Date(asOf) } } })) > 0) return CHANGED_PITCH;
+    }
     const { pitches, lines } = await onTheListNow(tx, section, now);
     const titleOf = (key: Picked) => {
       const { pitchId, choiceId } = toColumns(key);
