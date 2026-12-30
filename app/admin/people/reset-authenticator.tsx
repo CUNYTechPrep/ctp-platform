@@ -51,7 +51,7 @@ export function ResetAuthenticator({ person: { id, name } }: { person: { id: str
           Reset app<span className="sr-only"> for signing in, of {name}</span>
         </Button>
       </WindowTrigger>
-      <DialogContent onCloseAutoFocus={onCloseAutoFocus}>
+      <DialogContent onCloseAutoFocus={onCloseAutoFocus} className="max-h-[calc(100dvh-2rem)] grid-cols-1 overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Reset the authenticator app of {name}?</DialogTitle>
           <DialogDescription>First make sure that it&apos;s really them who asks, for example on a call. If they never used GitHub here, whoever can open their email can connect an app after this.</DialogDescription>
