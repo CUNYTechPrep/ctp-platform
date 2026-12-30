@@ -33,7 +33,7 @@ const Part = ({ title, children }: { title: string; children: ReactNode }) => (
 );
 const None = ({ children }: { children: ReactNode }) => <p className="text-muted-foreground">{children}</p>;
 
-const redInWords = ({ from, fixed, own }: RedTime) => `${WHEN.format(from)}. ${fixed ? `Fixed in ${howLong(from, fixed)}` : "Still red"}.${own === null ? "" : own ? " From your team's pull request." : " From another team's change."}`;
+const redInWords = ({ from, fixed, own }: RedTime) => `${WHEN.format(from)}. ${fixed ? `Fixed in ${howLong(from, fixed)}` : "Still red"}.${own === null ? "" : own ? " From your team's pull request." : " Not from a pull request with your team's label."}`;
 
 const Pulls = ({ label, of }: { label: string; of: OpenPull[] }) => (
   <Rows label={label}>
