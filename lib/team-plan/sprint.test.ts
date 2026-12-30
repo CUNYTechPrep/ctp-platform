@@ -34,6 +34,10 @@ describe("the work of a sprint", () => {
     // It never says whose anything is.
     expect(JSON.stringify(work)).not.toMatch(/assignee|reviewer|author/i);
   });
+  it("keeps a pull request that's still open when its feature is done", () => {
+    const { also } = sprintWork(repo([feature(3, 2, { closed: day(6) })], [{ ...PULL, number: 20, closing: [3] }]), [2, 3], classes, day(8));
+    expect(also.map(({ number, is }) => [number, is])).toEqual([[20, "pull"]]);
+  });
   it("doesn't call a week that's still ahead open from before", () => {
     expect(sprintWork(repo([feature(1, 2)]), [3, 4], classes, day(1)).also).toEqual([]);
   });
