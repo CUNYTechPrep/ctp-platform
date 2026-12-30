@@ -3,13 +3,13 @@ import Link from "next/link";
 
 import { UserAvatar } from "@/components/ctp/user-avatar";
 import { BadgeRow, Streak } from "@/components/team-badges/team-badges";
-import { weeksInWords } from "@/lib/team-badges/board";
+import { appInWords, weeksInWords } from "@/lib/team-badges/board";
 import type { TeamBoard } from "@/lib/team-badges/service";
 
 const TITLE = "font-heading text-3xl font-semibold";
 
 /** One sprint in big letters, for the start of class. It has the same as the board, and nothing that only staff may see. */
-export function RecapView({ board: { place, set, sprint, weeks, running, together, movedUp, teams } }: { board: TeamBoard }) {
+export function RecapView({ board: { place, set, sprint, weeks, running, together, apps, movedUp, teams } }: { board: TeamBoard }) {
   // A name with nothing next to it would point at a team, so it isn't here.
   const withAny = sprint === 0 ? [] : teams.filter(({ badges }) => badges.length > 0);
   return (
@@ -39,6 +39,7 @@ export function RecapView({ board: { place, set, sprint, weeks, running, togethe
                   );
                 })}
               </ul>
+              {apps.length > 0 && <ul aria-label="For each app" className="grid gap-3 text-2xl">{apps.map((app) => <li key={app.name} className="break-words">{appInWords(app, running)}</li>)}</ul>}
             </section>
           )}
           {movedUp.length > 0 && (

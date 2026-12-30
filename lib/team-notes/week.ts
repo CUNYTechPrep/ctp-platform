@@ -3,12 +3,26 @@
 
 import type { Db } from "../auth/store";
 import { loadTeamWork, workPlaces, type TeamWork } from "../team-badges/work";
+import { sharedWith } from "../teams/shared-projects";
+import { loadPlaceTimeline } from "../team-plan/load-timeline";
+import type { Timeline } from "../team-plan/timeline";
 import { loadNotesPage, type NotesPage, type Reader } from "./service";
 
 /** The boards where someone sees who does what. */
 export const readerPlaces = async (db: Db, { viewer, who }: Reader, now: Date) => (who ? workPlaces(db, viewer, who, now) : []);
 
-export type TeamsWeek = { notes: NotesPage; /** Null on a track without sprints here. */ work: TeamWork | null };
+/** Teams of the section that build one app with others. `elsewhere` has the names of the ones in another section. */
+export type SectionApp = { name: string; about: string; teams: string[]; elsewhere: string[] };
+export type TeamsWeek = { notes: NotesPage; /** Null on a track without sprints here. */ work: TeamWork | null; /** What the section's teams plan. Null like the work. */ timeline: Timeline | null; /** From A to Z. */ apps: SectionApp[] };
+
+async function appsOf(db: Db, ids: readonly string[]): Promise<SectionApp[]> {
+  const apps = new Map<string, SectionApp>();
+  for (const [id, { app }] of await sharedWith(db, ids)) {
+    // One semester has each name once, whatever its capitals are.
+    if (app && !apps.has(app.name)) apps.set(app.name, { name: app.name, about: app.about, teams: [id, ...app.others.map((one) => one.id).filter((one) => ids.includes(one))], elsewhere: app.others.filter((one) => !ids.includes(one.id)).map(({ name }) => name) });
+  }
+  return [...apps.values()].sort((a, b) => a.name.localeCompare(b.name));
+}
 
 /** Null for a section that isn't theirs to look after. */
 export async function loadTeamsWeek(db: Db, reader: Reader, asked: { section: string | null; week: number | null }, now: Date): Promise<TeamsWeek | null> {
@@ -17,5 +31,7 @@ export async function loadTeamsWeek(db: Db, reader: Reader, asked: { section: st
   if (!notes) return null;
   const { section } = notes;
   const place = section && places.find(({ semesterId, track }) => semesterId === section.semesterId && track === section.track);
-  return { notes, work: place && section ? await loadTeamWork(db, place, { viewer: reader.viewer, section: section.id, week: asked.week, now }) : null };
+  const [work, plans] = place && section ? await Promise.all([loadTeamWork(db, place, { viewer: reader.viewer, section: section.id, week: asked.week, now }), loadPlaceTimeline(db, place, section.id, now)]) : [null, null];
+  const ids = [...new Set([...(work?.teams ?? []), ...notes.teams].map(({ id }) => id))];
+  return { notes, work, timeline: plans?.timeline ?? null, apps: ids.length === 0 ? [] : await appsOf(db, ids) };
 }

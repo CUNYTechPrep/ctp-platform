@@ -505,19 +505,20 @@ async function seedTeamNotes(cohortId: string): Promise<void> {
   });
 }
 
-/** Teams that are connected, for two projects: one in a repo they share, and one in two repos. A team that staff put somewhere stays there. */
+/** Teams that are connected: an app in a repo they share, an app in two repos, and two teams that help each other and are each in an app too. A team that staff put in an app stays there. */
 async function seedSharedProjects(cohortId: string, semesterId: string): Promise<void> {
-  const projects = [
-    { name: "CTP Platform", about: "The platform that you're looking at.", teams: ["Badge Makers", "Homework Crew"] },
-    { name: "Quiet Campus", about: "A map of quiet places, with the noise that phones measure there.", teams: ["Night Owls", "Day Larks"] },
+  const projects: { kind: "APP" | "HELP"; name: string; about: string; teams: string[] }[] = [
+    { kind: "APP", name: "CTP Platform", about: "The platform that you're looking at.", teams: ["Badge Makers", "Homework Crew"] },
+    { kind: "APP", name: "Quiet Campus", about: "A map of quiet places, with the noise that phones measure there.", teams: ["Night Owls", "Day Larks"] },
+    { kind: "HELP", name: "Review buddies", about: "They review each other's pull requests.", teams: ["Night Owls", "Badge Makers"] },
   ];
   for (const { teams, ...project } of projects) {
     if ((await db.sharedProject.count({ where: { semesterId, name: project.name } })) > 0) continue;
     // A partner's team only shares with teams of the same partner, and one team alone shares nothing.
-    const free = await db.team.findMany({ where: { semesterId, name: { in: teams }, sharedId: null, noProject: false, partners: { none: {} } }, select: { id: true } });
+    const free = await db.team.findMany({ where: { semesterId, name: { in: teams }, ...(project.kind === "APP" && { shared: { none: { app: true } } }), noProject: false, partners: { none: {} } }, select: { id: true } });
     if (free.length < 2) continue;
     const { id: sharedId } = await db.sharedProject.create({ data: { cohortId, semesterId, ...project }, select: { id: true } });
-    await db.team.updateMany({ where: { id: { in: free.map(({ id }) => id) } }, data: { sharedId } });
+    await db.sharedProjectTeam.createMany({ data: free.map(({ id: teamId }) => ({ sharedId, teamId, semesterId, app: project.kind === "APP" ? true : null })) });
   }
 }
 

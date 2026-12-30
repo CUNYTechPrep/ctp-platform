@@ -39,7 +39,7 @@ const meta = {
   title: "Pages/Teams this week",
   component: WorkView,
   // Without sprints on the platform there are only the notes, and here they start open.
-  args: { userId: "priya", by: "name", open: true, notes, work: null },
+  args: { userId: "priya", by: "name", open: true, notes, work: null, timeline: null, apps: [] },
   parameters: { pathname: "/me/teams/work" },
   decorators: [(Story) => (<><Story /><Toaster /></>)],
   beforeEach: () => {
@@ -196,6 +196,18 @@ const board: TeamWork = {
 };
 
 const withWork = { open: false, notes: { ...notes, teams: [owls] }, work: board };
+
+/** The teams that build one app are together, under its name. With the most worried first there are no groups. */
+export const TeamsUnderTheirApp: Story = {
+  args: { ...withWork, timelineOpen: true, apps: [{ name: "Quiet Campus", about: "A map of quiet places.", teams: ["owls"], elsewhere: ["Day Larks"] }], timeline: { sprints: [], now: new Date("2027-03-08T15:00:00Z"), waits: [], teams: [{ id: "owls", name: "Night Owls", is: "shown", features: [], unplaced: 0 }] } },
+  play: async ({ canvas }) => {
+    const app = canvas.getByRole("region", { name: "Quiet Campus" });
+    await expect(app).toHaveTextContent("A map of quiet places. Day Larks builds it too, in another section.");
+    await expect(within(app).getAllByRole("region").map((one) => one.getAttribute("aria-labelledby")).filter(Boolean)).toEqual(["team-owls"]);
+    await expect(within(canvas.getByRole("region", { name: "Teams with their own project" })).getByRole("heading", { name: "Paper Boats" })).toBeVisible();
+    await expect(canvas.getByRole("link", { name: "The whole semester" })).toHaveAttribute("href", "/me/teams/work?section=friday&week=6&timeline=open&show=all");
+  },
+};
 
 /** Who does what on each team, with the notes folded under it. The line of the notes says how many there are and not what's in them. */
 export const WhoDoesWhat: Story = {

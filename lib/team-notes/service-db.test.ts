@@ -203,3 +203,16 @@ it("puts the notes beside who's doing what, and each part keeps its own check", 
   await db.teamMember.create({ data: { teamId: owls, userId: ids.Ta!, joinedAt: at(1) } });
   expect(await week("Ta", { section: friday })).toMatchObject({ notes: { teams: [] }, work: { teams: [{ name: "Owls" }] } });
 });
+
+it("puts the section's teams under the app that they build, and says who builds it in another section", async () => {
+  const { semesterId, cohortId } = await db.team.findUniqueOrThrow({ where: { id: owls }, select: { semesterId: true, cohortId: true } });
+  const other = await db.team.create({ data: { cohortId, semesterId, track: "WEB_DEV", sectionId: tuesday, name: "Foxes" } });
+  const link = (name: string, kind: "APP" | "HELP") => db.sharedProject.create({ data: { cohortId, semesterId, kind, name, about: "One map", teams: { create: [owls, other.id].map((teamId) => ({ teamId, app: kind === "APP" ? true : null })) } } });
+  const apps = async () => (await loadTeamsWeek(db, await reader("Teacher"), { section: friday, week: null }, NOW))!.apps;
+  await link("Buddies", "HELP");
+  expect(await apps()).toEqual([]);
+  await link("Campus", "APP");
+  expect(await apps()).toEqual([{ name: "Campus", about: "One map", teams: [owls], elsewhere: ["Foxes"] }]);
+  await db.sharedProject.deleteMany({ where: { semesterId } });
+  await db.team.delete({ where: { id: other.id } });
+});

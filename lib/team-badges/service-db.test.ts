@@ -298,6 +298,24 @@ it("counts homework for the class once it's due, also when a team is done early"
   }
 });
 
+it("has a line for an app that three teams build, and none for teams that help each other", async () => {
+  const at = { cohortId: cohortId!, semesterId: `${COHORT}:spring` };
+  const third = await db.team.create({ data: { ...at, track: "WEB_DEV", name: "Larks" } });
+  const ids = [owls!, foxes!, third.id];
+  const link = (name: string, kind: "APP" | "HELP") => db.sharedProject.create({ data: { ...at, name, about: "One map", kind, teams: { create: ids.map((teamId) => ({ teamId, app: kind === "APP" ? true : null })) } } });
+  try {
+    await db.teamBadge.createMany({ data: ids.map((teamId) => ({ teamId, badge: "MILESTONE", week: 3 })) });
+    await link("Buddies", "HELP");
+    expect((await board(1, day("2093-04-04"))).apps).toEqual([]);
+    await link("Campus", "APP");
+    const { apps } = await board(1, day("2093-04-04"));
+    expect(apps).toEqual([{ name: "Campus", done: 3, of: 3 }]);
+  } finally {
+    await db.sharedProject.deleteMany({ where: at });
+    await db.team.delete({ where: { id: third.id } });
+  }
+});
+
 it("counts for the class only teams that planned something for a week whose class started", async () => {
   const [repoId, fullName] = [`${Date.now()}`, `example-${RUN}/owls`];
   await db.team.update({ where: { id: owls! }, data: { repoUrl: `https://github.com/${fullName}` } });

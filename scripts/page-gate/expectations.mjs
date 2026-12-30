@@ -98,11 +98,12 @@ export const PAGES = {
   "/me/team": {
     variants: [
       { name: "my team, with its sprint", path: "/me/team", matrix: ALL_COMBOS, expect: FELLOW_ONLY_PART },
+      { name: "my team, with the app it's part of open", path: "/me/team?timeline=open&show=all", matrix: ALL_COMBOS, expect: FELLOW_ONLY_PART },
       { name: "a later sprint of my team", path: "/me/team?sprint=4", matrix: ALL_COMBOS, expect: FELLOW_ONLY_PART },
     ],
   },
   "/me/team/brainstorm": { variants: [{ name: "brainstorm with my team", path: "/me/team/brainstorm", matrix: ALL_COMBOS, expect: FELLOW_ONLY_PART }] },
-  "/me/team/timeline": { variants: [{ name: "the timeline of my shared project", path: "/me/team/timeline?show=all", matrix: ALL_COMBOS, expect: FELLOW_ONLY_PART }] },
+  "/me/team/timeline": { variants: [{ name: "the timeline of my app, where it was", path: "/me/team/timeline?show=all", expect: { ...everyone(redirect("/me/team")), "signed-out": redirect("/sign-in") } }] },
   "/me/team/roles": { variants: [{ name: "who has which role", path: "/me/team/roles", expect: { ...everyone(redirect("/me/team")), "signed-out": redirect("/sign-in") } }] },
   // Also for staff, and for TAs and instructors (lib/team-badges/service-db.test.ts).
   "/me/team/roles/[role]": { variants: ["tpm", "devops", "security", "platform"].map((role) => ({ name: `the ${role} badge`, path: `/me/team/roles/${role}`, matrix: role === "devops" ? ALL_COMBOS : ["desktop-light", "mobile-dark"], expect: FELLOW_ONLY_PART })) },
@@ -122,10 +123,11 @@ export const PAGES = {
     variants: [
       { name: "every team this week", path: "/me/teams/work", matrix: ALL_COMBOS, expect: TEAMS_ONLY },
       { name: "with the notes open, the most worried first", path: "/me/teams/work?week=1&by=worried&notes=open", matrix: ["desktop-light", "mobile-dark"], expect: TEAMS_ONLY },
+      { name: "with the timeline open", path: "/me/teams/work?timeline=open&show=all", matrix: ALL_COMBOS, expect: TEAMS_ONLY },
       { name: "a section that isn't there", path: "/me/teams/work?section=gate", expect: { ...TEAMS_ONLY, staff: status(404) } },
     ],
   },
-  "/me/teams/timeline": { variants: [{ name: "the timeline of every team", path: "/me/teams/timeline", matrix: ALL_COMBOS, expect: { ...FELLOW_ONLY_PART, fellow: redirect("/me/teams"), staff: page() } }] },
+  "/me/teams/timeline": { variants: [{ name: "the timeline of every team, where it was", path: "/me/teams/timeline", expect: { ...everyone(redirect("/me/teams/work")), "signed-out": redirect("/sign-in") } }] },
   "/me/teams": { variants: [{ name: "every team's badges", path: "/me/teams", matrix: ALL_COMBOS, expect: { ...FELLOW_ONLY_PART, staff: page() } }] },
   "/me/teams/recap": { variants: [{ name: "the recap of a sprint", path: "/me/teams/recap", matrix: ["desktop-light", "mobile-dark"], expect: { ...FELLOW_ONLY_PART, staff: page() } }] },
   // Badges had a page of their own before.

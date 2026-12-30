@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useId, useRef, useState, type FormEvent } from "react";
 
 import { AskFirst } from "@/components/ctp/ask-first";
+import { HelpIcon } from "@/components/ctp/help-icon";
 import { useAskBeforeLeaving } from "@/components/ctp/use-ask-before-leaving";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -128,9 +129,12 @@ export function DraftTeams({ page }: { page: PicksPage }) {
 
   return (
     <section aria-labelledby="draft" className="grid gap-4">
-      <h2 id="draft" className="font-heading text-xl font-semibold">
-        Draft teams
-      </h2>
+      <div className="flex items-center gap-1">
+        <h2 id="draft" className="font-heading text-xl font-semibold">
+          Draft teams
+        </h2>
+        <HelpIcon about="drafting teams" />
+      </div>
       <p>The platform works out teams from what everyone ranked, with as many people as high on their lists as it can. Fellows see nothing until you save.</p>
       <SizesForm sectionId={section.id} options={options} />
       {(nothing.length > 0 || placed.length > 0) && (

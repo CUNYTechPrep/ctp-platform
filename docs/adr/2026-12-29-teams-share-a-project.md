@@ -1,6 +1,6 @@
 # Teams can share a project
 
-- **Status:** Proposed
+- **Status:** Proposed. [Two kinds of connected teams](2026-12-30-two-kinds-of-connected-teams.md) changed that a team is connected in one place at most
 - **Date:** 2026-12-29
 
 ## Context
