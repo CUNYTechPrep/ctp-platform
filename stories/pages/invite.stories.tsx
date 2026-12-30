@@ -18,6 +18,7 @@ export const Default: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByText(/This invitation is for ada@example.org/)).toBeVisible();
+    await expect(canvas.getByText(/You need your phone and about 5 minutes/)).toBeVisible();
     const form = canvas.getByRole("button", { name: "Sign in" }).closest("form");
     await expect(form).toHaveFormValues({ token: "abc-123" });
     await expect(form).toHaveAttribute("method", "post");

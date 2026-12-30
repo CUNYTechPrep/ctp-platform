@@ -5,13 +5,14 @@ import { ProgressBadge } from "@/components/homework/progress-badge";
 import type { HomeworkWeek } from "@/lib/homework/fellow";
 import { isSettled, missedQuiz, stillOpen } from "@/lib/homework/progress";
 import { shortClassTime } from "@/lib/homework/weeks";
+import { datesInWords } from "@/lib/pitches/rules";
 
 const SHOWN = 5;
 
-/** What a fellow still has to do for this week, and how much is left from before. The full list is on Homework. */
-export function ThisWeek({ weeks }: { weeks: HomeworkWeek[] }) {
+/** What a fellow still has to do for this week, without what's optional, and how much is left from before. The full list is on Homework. */
+export function ThisWeek({ weeks, now = new Date() }: { weeks: HomeworkWeek[]; now?: Date }) {
   const week = weeks.find(({ current }) => current);
-  const open = week?.items.filter((item) => !isSettled(item.progress) && !missedQuiz(item)) ?? [];
+  const open = week?.items.filter((item) => !item.optional && !isSettled(item.progress) && !missedQuiz(item)) ?? [];
   const before = stillOpen(weeks).filter((one) => one.week !== week?.week);
   const from = new Intl.ListFormat("en").format([...new Set(before.map((one) => `Week ${one.week}`))]);
   return (
@@ -28,9 +29,12 @@ export function ThisWeek({ weeks }: { weeks: HomeworkWeek[] }) {
         <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card text-card-foreground">
           {open.slice(0, SHOWN).map((item) => (
             <li key={item.slug} className="relative flex flex-wrap items-center justify-between gap-x-4 gap-y-2 p-4 hover:bg-muted/60">
-              <AppLink href={`/homework/week/${week.week}/${item.slug}`} className="min-w-0 font-medium break-words after:absolute after:inset-0 hover:underline hover:underline-offset-4">
-                {item.title}
-              </AppLink>
+              <div className="min-w-0">
+                <AppLink href={`/homework/week/${week.week}/${item.slug}`} className="font-medium break-words after:absolute after:inset-0 hover:underline hover:underline-offset-4">
+                  {item.title}
+                </AppLink>
+                {item.closes && <p className="text-sm text-muted-foreground">{datesInWords(item.closes, now)}</p>}
+              </div>
               <ProgressBadge progress={item.progress} />
             </li>
           ))}

@@ -13,19 +13,19 @@ const hrefs = (...input: Parameters<typeof ownPages>) => ownPages(...input).link
 describe("what a dashboard has for someone's roles", () => {
   it("has each page once, also for someone with several roles, and none that the header has", () => {
     const all = hrefs(["STAFF", "INSTRUCTOR", "TA"], viewer(["INSTRUCTOR", "Friday"], ["TA", "Tuesday"]), [], true);
-    expect(all).toEqual(["/homework/review", "/teaching/attendance", "/admin/homework", "/teaching/badges", "/teaching/teams", "/admin/people", "/admin/invitations", "/admin/tokens", "/admin", "/platform"]);
+    expect(all).toEqual(["/homework/review", "/teaching/attendance", "/teaching/projects", "/admin/homework", "/teaching/badges", "/teaching/teams", "/admin/people", "/admin/invitations", "/admin/tokens", "/admin", "/platform"]);
     for (const role of ROLES) for (const href of ["/homework", "/directory", "/docs", "/me"]) expect(hrefs([role], viewer())).not.toContain(href);
   });
 
   it("goes by the newest cohort of a TA", () => {
     const ta = ownPages(["ALUMNI", "TA"], viewer(["TA", "Friday"], ["TA", "Tuesday"], ["FELLOW", "Monday", "before"]));
-    expect(ta).toMatchObject({ notes: ["You're a TA for Friday and Tuesday. You can read the work of the other sections too."], links: [{ href: "/homework/review" }, { href: "/teaching/attendance" }, { href: "/platform" }] });
+    expect(ta).toMatchObject({ notes: ["You're a TA for Friday and Tuesday. You can read the work of the other sections too."], links: [{ href: "/homework/review" }, { href: "/teaching/attendance" }, { href: "/teaching/projects" }, { href: "/platform" }] });
     expect(ownPages(["TA"], viewer(["FELLOW", "Friday"], ["TA", "Tuesday", "before"]))).toEqual({ notes: [NO_SECTION], waiting: [], links: [] });
   });
 
   it("links an instructor of the semester that's running to badges and teams", () => {
-    expect(hrefs(["INSTRUCTOR"], viewer(["INSTRUCTOR", "Friday"]))).toEqual(["/homework/review", "/teaching/attendance", "/admin/homework", "/platform"]);
-    expect(hrefs(["TA"], viewer(["TA", "Friday"]), [], true)).toEqual(["/homework/review", "/teaching/attendance", "/platform"]);
+    expect(hrefs(["INSTRUCTOR"], viewer(["INSTRUCTOR", "Friday"]))).toEqual(["/homework/review", "/teaching/attendance", "/teaching/projects", "/admin/homework", "/platform"]);
+    expect(hrefs(["TA"], viewer(["TA", "Friday"]), [], true)).toEqual(["/homework/review", "/teaching/attendance", "/teaching/projects", "/platform"]);
     expect(hrefs(["FELLOW"], viewer(["FELLOW", "Friday"]), [], true)).toEqual(["/platform"]);
   });
 

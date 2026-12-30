@@ -55,6 +55,7 @@ const OTHER_MESSAGES: Record<string, string> = {
   INVALID_TOKEN: "This sign-in link was already used or is too old. Ask for a new one below.",
   invitation_ended:
     "That invitation link has ended or was already used. If you have an account, sign in below. If not, ask CTP staff for a new invitation.",
+  code_time_over: "You ran out of time to type your code. Ask for a new link below.",
   token_expired: "This sign-in link is too old. Ask for a new one below.",
 };
 

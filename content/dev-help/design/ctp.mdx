@@ -39,6 +39,12 @@ Something long that belongs first beside other columns, and would push the rest 
 
 <Stories of="fold-on-phone" />
 
+## Week line
+
+The weeks of a semester as a subway line, on the syllabus. A done week has a check, this week says "You are here", and a coming one is an open ring, so nothing depends on the color alone. Each stop is a link. The line goes on in the next row on a phone, and a break between two classes has its own mark.
+
+<Stories of="week-line" />
+
 ## Role badge
 
 Someone's role, in that role's colour. Always use it instead of writing the role yourself. A person can have several roles, and the main one comes first.
@@ -126,6 +132,12 @@ For a few short words, like skills. Enter or a comma adds one, and Backspace in 
 Asks someone who signed in by email to add their name. The layout shows it on every page, except the one where they add it.
 
 <Stories of="name-notice" />
+
+## Link that switches what's shown
+
+`SwitchLink` is for a link that opens the same page with another section, week, sprint or filter. The page stays where it is, and it keeps its height when there's less to show. `FilterLinks` and `Choice` use it. After a switch, a screen reader hears what's shown now, like "Section: Friday is shown.", and the keyboard focus stays on the link. For that, give the link that's open now `aria-current="page"`, and put each group in a `nav` with a label. A link to another page, or to the next page of a long list, is an ordinary `Link` and starts at the top. When its words don't read well by themselves, or it's one like "Next", say it with `says`.
+
+<Stories of="switch-link" />
 
 ## Graph for each day
 

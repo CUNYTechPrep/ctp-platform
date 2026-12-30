@@ -1,6 +1,7 @@
 import Link from "next/link";
 
 import { RoleBadge } from "@/components/ctp/role-badge";
+import { SwitchLink } from "@/components/ctp/switch-link";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -53,11 +54,11 @@ export function SentView({ status, list, pageCount, actor }: SentViewProps) {
       <div className="flex min-w-0 flex-col gap-4">
         <nav aria-label="Filter by status" className="flex flex-wrap gap-2">
           <Button asChild size="sm" variant={status ? "outline" : "secondary"} aria-current={status ? undefined : "page"}>
-            <Link href={invitationsHref(undefined)}>All</Link>
+            <SwitchLink href={invitationsHref(undefined)}>All</SwitchLink>
           </Button>
           {INVITATION_STATUSES.map((value) => (
             <Button key={value} asChild size="sm" variant={status === value ? "secondary" : "outline"} aria-current={status === value ? "page" : undefined}>
-              <Link href={invitationsHref(value)}>{STATUS_LABELS[value]}</Link>
+              <SwitchLink href={invitationsHref(value)}>{STATUS_LABELS[value]}</SwitchLink>
             </Button>
           ))}
         </nav>

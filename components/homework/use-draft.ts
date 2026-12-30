@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 
-import { askBeforeLeaving } from "@/lib/homework/ask-before-leaving";
+import { agreedToLeave, askBeforeLeaving } from "@/lib/homework/ask-before-leaving";
 import { createDraftSaver, type DraftSaver, type SaveState, type Send } from "@/lib/homework/draft-saver";
 import { workKeeper, workKey, type Copy } from "@/lib/homework/kept-work";
 import { leftWork } from "@/lib/homework/last-saved";
@@ -57,7 +57,7 @@ export function useDraft({ itemId, versionId, userId, updatedAt, enabled, send, 
     };
     // The browser's own "leave this page?" question, only while something isn't saved and this browser didn't keep it.
     const onLeave = (event: BeforeUnloadEvent) => {
-      if (made.unsaved && !made.kept) event.preventDefault();
+      if (!agreedToLeave() && made.unsaved && !made.kept) event.preventDefault();
     };
     const stopAsking = askBeforeLeaving(() => made.stuck && !made.kept);
     document.addEventListener("visibilitychange", onHide);

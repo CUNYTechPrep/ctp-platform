@@ -1,6 +1,7 @@
 // Saving and reading the notes after a promotion call. Whoever decides about a fellow's level sends them, and the fellow reads them on their
 // advancement page. Nothing is emailed.
 
+import { loadOwnClasses } from "../attendance/service";
 import { lockManager, managesFellow, managesTeams } from "../admin/managers";
 import { fellowPlaces } from "../admin/scope";
 import { writeAudit } from "../admin/write-audit";
@@ -25,11 +26,13 @@ export async function sendNote(db: Db, { actorId, userId, semesterId, sprint, te
     const places = fellowPlaces(now);
     const person = await tx.user.findUnique({ where: { id: userId }, select: { status: true, cohortMemberships: { ...places, select: { ...places.select, cohortId: true } } } });
     if (!person || person.status === "CLOSED" || !managesFellow(manager, person.cohortMemberships, now)) return NOT_THERE;
-    const section = await tx.section.findFirst({ where: { semesterId, members: { some: { userId, role: "FELLOW" } } }, select: { track: true, classSessions: { select: { week: true, startsAt: true } } } });
+    const section = await tx.section.findFirst({ where: { semesterId, members: { some: { userId, role: "FELLOW" } } }, select: { id: true, track: true } });
     const sprints = section && TEAM_BADGES[section.track]?.sprints;
     if (!section || !sprints || !managesTeams(manager, { semesterId, track: section.track })) return NOT_THERE;
     const last = sprintWeeks(sprints, sprint).at(-1);
-    if (sprint > sprints.count || !demosDone(section.track, section.classSessions, now).some(({ weeks }) => weeks.at(-1) === last)) return { ok: false, status: 409, message: "That sprint's demo hasn't happened yet." };
+    // The classes they went to, as on the page that offers the note. Someone who changed sections can have had their demo in the other one.
+    const classes = await loadOwnClasses(tx, userId, { semesterId, track: section.track, sectionId: section.id });
+    if (sprint > sprints.count || !demosDone(section.track, classes, now).some(({ weeks }) => weeks.at(-1) === last)) return { ok: false, status: 409, message: "That sprint's demo hasn't happened yet." };
 
     const where = { userId_semesterId_sprint: { userId, semesterId, sprint } };
     const before = await tx.promotionNote.findUnique({ where, select: { sentAt: true, text: true } });

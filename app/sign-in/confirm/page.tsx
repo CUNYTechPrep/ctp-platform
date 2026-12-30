@@ -9,7 +9,7 @@ import { ConfirmView } from "./confirm-view";
 import { LinkOverView } from "./link-over-view";
 
 export const metadata: Metadata = {
-  title: "Finish signing in | CTP Engineering Platform",
+  title: "Continue signing in | CTP Engineering Platform",
   robots: { index: false },
 };
 

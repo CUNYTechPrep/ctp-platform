@@ -73,7 +73,8 @@ export function partFor({ language, code, body, claims, answers, replies }: Draf
   return body === undefined ? null : { body };
 }
 
-const keysIn = (store: Store) => Array.from({ length: store.length }, (_, index) => store.key(index)).filter((key) => key?.startsWith(PREFIX)) as string[];
+export const keysWith = (store: Store, prefix: string) => Array.from({ length: store.length }, (_, index) => store.key(index)).filter((key) => key?.startsWith(prefix)) as string[];
+const keysIn = (store: Store) => keysWith(store, PREFIX);
 
 /** Every copy this browser has for one fellow and problem, the newest first. Two tabs can each have one. */
 export function copiesOf(store: Store, userId: string, itemId: string): Copy[] {

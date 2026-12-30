@@ -131,6 +131,18 @@ export async function fillClasses(client, jobs) {
   return jobs.map((job) => ({ ...job, path: job.path.replace(/\{class:([^}]+)\}/g, (_match, name) => found.get(name)) }));
 }
 
+/** Puts the ids of seeded sections into the paths, from their address: {section:friday}. */
+export async function fillSections(client, jobs) {
+  const wanted = [...new Set(jobs.flatMap(({ path }) => [...path.matchAll(/\{section:([^}]+)\}/g)].map((match) => match[1])))];
+  const found = new Map();
+  for (const slug of wanted) {
+    const { rows } = await client.query('select s.id from sections s join semesters t on t.id = s."semesterId" where s.slug = $1 order by t."startsOn" desc limit 1', [slug]);
+    if (!rows[0]) throw new Error(`The seed data the page-error gate needs is missing: the section ${slug}. Run pnpm db:seed.`);
+    found.set(slug, rows[0].id);
+  }
+  return jobs.map((job) => ({ ...job, path: job.path.replace(/\{section:([^}]+)\}/g, (_match, slug) => found.get(slug)) }));
+}
+
 /** Puts the ids of seeded accounts into the paths, from their email: {user:someone@example.com}. */
 export async function fillUsers(client, jobs) {
   const emailsIn = (path) => [...path.matchAll(/\{user:([^}]+)\}/g)].map((match) => match[1]);
@@ -173,7 +185,7 @@ export async function openSessions(client, viewers, users, secret, userAgent) {
       const user = users.get(viewer.email);
       const token = randomBytes(32).toString("base64url");
       await client.query(
-        'insert into sessions (id, token, "userId", "expiresAt", "userAgent", "updatedAt") values ($1, $2, $3, $4, $5, now())',
+        'insert into sessions (id, token, "userId", "expiresAt", "userAgent", "needsCode", "updatedAt") values ($1, $2, $3, $4, $5, false, now())',
         [randomUUID(), token, user.id, new Date(Date.now() + SESSION_LIFETIME_MS), userAgent],
       );
       sessions.set(viewer.id, { token, cookieName: SESSION_COOKIE, cookieValue: signedSessionCookie(token, secret) });

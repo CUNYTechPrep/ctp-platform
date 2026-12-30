@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 
 import type { HomeworkWeek, Progress } from "../homework/fellow";
-import { cellInWords, cellOf, pauseNote, semesterInWords, soFar, toWeekCounts } from "./weeks";
+import { cellInWords, cellOf as cellOfPieces, pauseNote, semesterInWords, soFar, toWeekCounts } from "./weeks";
 
 const now = new Date("2027-02-20T12:00:00Z");
+const cellOf = (all: Progress[], pastDue: boolean) => cellOfPieces(all.map((progress) => ({ progress, pastDue })));
 const DUE = ["2027-02-05T20:00:00Z", "2027-02-12T20:00:00Z", "2027-02-19T20:00:00Z", "2027-02-26T20:00:00Z"];
 const week = (number: number, homework: Progress[], entry: Progress | null): HomeworkWeek =>
   ({ week: number, due: new Date(DUE[number - 1]!), current: number === 4, waiting: [], items: [...homework.map((progress) => ({ kind: "CODE", progress, title: "A private title", slug: "a" })), ...(entry ? [{ kind: "ENTRY", progress: entry, title: "Entry", slug: "e" }] : [])] }) as unknown as HomeworkWeek;
@@ -31,11 +32,27 @@ describe("one week", () => {
 describe("a semester", () => {
   const weeks = toWeekCounts([week(1, ["turned-in"], "turned-in"), week(2, ["turned-in-late"], "turned-in"), week(3, ["turned-in"], "turned-in"), week(4, ["started"], "not-started")], [{ week: 2 }, { week: 2 }], now);
 
+  it("goes by a vote's own date, before and after the class", () => {
+    const withVote = (votes: Date, progress: Progress) => {
+      const one = week(3, ["turned-in"], "turned-in");
+      return toWeekCounts([{ ...one, items: [...one.items, { ...one.items[0]!, kind: "PITCH", progress, closes: { pitches: votes, votes } }] }], [], now)[0]!.homework;
+    };
+    const [later, earlier] = [new Date("2027-02-22T20:00:00Z"), new Date("2027-02-18T20:00:00Z")];
+    expect(withVote(later, "not-started")).toMatchObject({ state: "open", of: 2, done: 1, missing: 0 });
+    expect(withVote(earlier, "past-due")).toMatchObject({ state: "missing", missing: 1 });
+    expect(withVote(earlier, "excused")).toMatchObject({ state: "on-time", of: 1, missing: 0 });
+  });
+
   it("counts, and has no titles", () => {
     expect(JSON.stringify(weeks)).not.toMatch(/private|title/);
     expect(weeks.map(({ kudos }) => kudos)).toEqual([0, 2, 0, 0]);
     expect(semesterInWords(weeks)).toBe("Everything that's due is turned in, and 1 came in late.");
     expect(semesterInWords([])).toBe("Nothing is turned in or due yet.");
+  });
+
+  it("leaves out what's optional", () => {
+    const [one] = toWeekCounts([{ ...week(1, ["turned-in"], "turned-in"), items: [...week(1, ["turned-in"], "turned-in").items, { slug: "o", title: "O", kind: "REPO", quiz: false, progress: "not-started", shared: false, interviewPrep: true, optional: true }] }], [], now);
+    expect(cellInWords(one!.homework!)).toBe("1 of 1");
   });
 
   it("pauses at a late week, and doesn't start again from zero", () => {

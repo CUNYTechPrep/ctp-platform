@@ -13,7 +13,9 @@ but the cookie in the browser didn't: pages are server components, and those can
 - A sign-in ends a week after someone's last visit.
 - It ends 30 days after signing in, however often they come back.
 - A page never moves the end. When it can be moved by a day or more, the layout has the browser ask `/api/auth/get-session`, and
-  that answer sets the cookie. So the database and the browser always agree.
+  that answer sets the cookie. A tab that stays open asks again once a day, when they open another page or come back to it.
+- The database decides. The cookie always gets a week, so close to the 30 days it can outlast the sign-in. The server refuses it
+  then, and they sign in again.
 
 ## Consequences
 
