@@ -165,8 +165,20 @@ describe("a team", () => {
     expect(await team({ id: teamId, repoUrl: "https://github.com/example-owls/map" })).toEqual({ ok: true });
     expect(await team({ id: teamId, project: "Another map" })).toEqual({ ok: true });
     expect(await repo()).toBe("https://github.com/example-owls/map");
+    // A closed sprint has numbers from the repo. They stay with the same one, in another way to write it, and go with the repo.
+    const where = { teamId_sprint: { teamId, sprint: 1 } };
+    const numbers = { featuresAll: 3, featuresDone: 2, featuresLeft: [7] };
+    const closed = () => db.teamSprint.findUnique({ where, select: { goal: true, featuresAll: true, featuresDone: true, featuresLeft: true } });
+    await db.teamSprint.create({ data: { teamId, sprint: 1, goal: "A map", closedAt: now, ...numbers } });
+    expect(await team({ id: teamId, repoUrl: "https://github.com/Example-Owls/map.git" })).toEqual({ ok: true });
+    expect(await closed()).toEqual({ goal: "A map", ...numbers });
+    const nothing = { goal: "A map", featuresAll: null, featuresDone: null, featuresLeft: [] };
+    expect(await team({ id: teamId, repoUrl: "https://github.com/example-owls/atlas" })).toEqual({ ok: true });
+    expect(await closed()).toEqual(nothing);
+    await db.teamSprint.update({ where, data: numbers });
     expect(await team({ id: teamId, repoUrl: "" })).toEqual({ ok: true });
     expect(await repo()).toBeNull();
+    expect(await closed()).toEqual(nothing);
   });
 
   it("remembers who was on it, also when they come back", async () => {

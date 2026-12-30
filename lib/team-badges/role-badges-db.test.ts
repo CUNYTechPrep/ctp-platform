@@ -118,6 +118,12 @@ it("leaves the list when it isn't for this sprint, and can still be given", asyn
   expect(await waiting()).toContain("DEVOPS");
   expect(await listed("DEVOPS")).toEqual(["DEVOPS"]);
   expect(await listed("TPM")).toEqual([]);
+  // In another track by now, they're for the staff of that one.
+  const move = (track: "WEB_DEV" | "DATA_SCIENCE") => db.semesterTrack.updateMany({ where: { membership: { userId: ids.Ana! } }, data: { track } });
+  await move("DATA_SCIENCE");
+  const whileAway = await listed("DEVOPS");
+  await move("WEB_DEV");
+  expect(whileAway).toEqual([]);
   expect(await decide("Ana", { give: false })).toEqual({ ok: true });
   expect(await decide("Ana", { give: false })).toMatchObject({ status: 409 });
   expect(await waiting()).not.toContain("DEVOPS");

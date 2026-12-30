@@ -81,6 +81,10 @@ describe("the made-up class", () => {
     const off = answered(answered(sheet, { do: "mark", userId: "bo", state: "HERE" }), { do: "camera", userId: "bo", off: true });
     const free = answered(off, { do: "exception", userId: "bo", kind: "CAMERA", off: false, untilWeek: 5 }).people.find(({ userId }) => userId === "bo");
     expect(free).toMatchObject({ cameraFree: true, cameraUntil: 5, mark: { cameraOff: true, cameraExcused: true } });
+    const unexcused = answered(answered(off, { do: "camera-excuse", userId: "bo", excused: false }), { do: "exception", userId: "bo", kind: "CAMERA", off: false, untilWeek: 5 });
+    expect(unexcused.people.find(({ userId }) => userId === "bo")!.mark.cameraExcused).toBe(false);
+    // Whoever said ahead that they can't come is absent once it's confirmed.
+    expect(answered(sheet, { do: "confirm" }, at).people.find(({ userId }) => userId === "cy")!.mark).toMatchObject({ state: "ABSENT", excused: true });
     expect(answered(sheet, { do: "exception", userId: "fay", kind: "SPEAKING", off: true, untilWeek: null }).people.find(({ userId }) => userId === "fay")!.quiet).toBe(false);
   });
 });
