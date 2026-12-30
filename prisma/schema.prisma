@@ -842,6 +842,8 @@ model GitHubRepo {
   fullName       String   @unique
   /// Null until an event says so.
   private        Boolean?
+  /// GitHub's time for the repo at the event that `private` is from. The two are only ever set together.
+  privateAsOf    DateTime?
   createdAt      DateTime @default(now())
 
   milestones GitHubMilestone[]
