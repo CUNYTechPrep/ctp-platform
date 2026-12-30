@@ -2224,6 +2224,7 @@ model ProjectPitch {
   lookingFor String       @default("")
   /// Whether they'd use it for class credit. YES means that it's their project, and that they rank nothing. Null from before
   /// the form asked. Like a vote, only they, the instructors and the staff of the track read it, and never the section or a TA.
+  /// @protected
   credit     ClassCredit?
   /// The smallest and the largest team for it. Staff set them, and null is for the usual ones (lib/pitches/sizes.ts).
   minPeople  Int?

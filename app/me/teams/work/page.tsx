@@ -24,7 +24,7 @@ export default async function TeamsWeekPage({ searchParams }: { searchParams: Pr
   if (!data.page) notFound();
   return (
     <>
-      <TeamsTabs current="/me/teams/work" />
+      <TeamsTabs current="/me/teams/work" board={data.page.work?.place.id} section={data.page.notes.section?.id} />
       <WorkView userId={userId} by={firstOf(search.by) === "worried" ? "worried" : "name"} open={firstOf(search.notes) === "open"} timelineOpen={firstOf(search.timeline) === "open"} span={firstOf(search.show) === "all" ? "all" : "near"} {...data.page} />
     </>
   );
