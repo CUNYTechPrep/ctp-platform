@@ -11,7 +11,7 @@ live examples. A deployed platform doesn't have those pages, so run it on your o
 | --- | --- |
 | `app/globals.css` | All colour, radius and font tokens (light `:root`, dark `.dark`), `@theme inline` mapping to Tailwind, base styles |
 | `components/ui/` | shadcn/ui components. Generated code; change only what the build or the look needs |
-| `components/ctp/` | CTP components: `RoleBadge`, `PageHeader`, `EmptyState`, `UserAvatar`, `FellowBadges`, `RouteList`, `ProfileCard`, `PeopleList`, `Combobox`, `TagInput`, `StackedDays`, `QuotaGraph`, `KeyLimits`, `ChangeMenu`, `ListTable`, `PreviousNext`, `FoldOnPhone`, `AppLink`, `NameNotice`, `WhoSeesIt`, `PartnerNotice`, `SiteHeader`, `SiteFooter`, `UserMenu`, `ThemeProvider`, `ThemeToggle` |
+| `components/ctp/` | CTP components: `RoleBadge`, `PageHeader`, `EmptyState`, `UserAvatar`, `FellowBadges`, `RouteList`, `WeekLine`, `ProfileCard`, `PeopleList`, `Combobox`, `TagInput`, `StackedDays`, `QuotaGraph`, `KeyLimits`, `ChangeMenu`, `ListTable`, `PreviousNext`, `FoldOnPhone`, `AppLink`, `NameNotice`, `WhoSeesIt`, `PartnerNotice`, `SiteHeader`, `SiteFooter`, `UserMenu`, `ThemeProvider`, `ThemeToggle` |
 | `components/homework/` | The homework pieces: code editor, hints, interviewer chat, drawings, the TA's grid ([homework.md](homework.md)) |
 | `lib/roles.ts` | `Role` union, `ROLES`, `ROLE_LABELS`, `isRole()`. Plain TypeScript, no Prisma |
 | `lib/utils.ts` | `cn()` (clsx + tailwind-merge) |
@@ -103,6 +103,9 @@ are browser tests in both themes, with accessibility checks; see
 in a week. A stop fills in when `done` is set. The line and stops are decoration, so
 each row also says in words where it stands, usually with a badge.
 
+`WeekLine` is the subway line of the weeks of a semester, on the syllabus. Each stop is a
+link to its week. `large` is for a projector.
+
 ## Dark mode
 
 Class-based: `.dark` on `<html>`, with `@custom-variant dark (&:is(.dark *))`.
@@ -141,4 +144,4 @@ component to diff against upstream.
 - **Overlays:** dialog, sheet, dropdown and tooltip are shadcn primitives. Sheet and Dialog content need a title, even a visually hidden one.
 - **Work pages have the same sides.** What they read or talk to (the problem, the chat) is on the left and what they make (code, a drawing) is on the right. On a phone the left side comes first. The order in the page is the same, for the keyboard and screen readers.
 - **On a phone, a table of people is a list.** Use `ListTable` (`components/ctp/list-table.tsx`) for rows that open something, like people, keys or homework. Each row is a block: the name and how it stands on the first line, gray details under it, and the whole block opens the person. It's one table with another look, never a second copy, and every part has its table role written out, because some browsers stop reading a table as one when its display changes. The columns go in the order that the block reads. A grid that people compare across, like who turned in what, stays a table and scrolls sideways.
-- **Toasts:** Sonner, through the `toast` and `Toaster` of `components/ui/sonner.tsx`. An error stays until someone closes it. The `Toaster` is in the root layout.
+- **Toasts:** Sonner, through the `toast` and `Toaster` of `components/ui/sonner.tsx`. An error stays until someone closes it, something works, or the page changes. Call `toast.clearError()` when they try again. The `Toaster` is in the root layout.

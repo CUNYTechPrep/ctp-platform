@@ -108,6 +108,11 @@ export function useChatDrawing(desk: Desk | null, { lines, kept, userId, itemId 
       if (moved.length + seen.length + again.length > 0) kept.add([...moved, ...seen, ...again], true);
     };
   });
+  const cleared = kept.lines.length === 0;
+  useEffect(() => {
+    // New lines get the same places again, so what was kept about the old ones would end up under them.
+    if (cleared) removed.current.clear();
+  }, [cleared]);
   const allKeys = keys.join(" ");
   useEffect(() => {
     const before = newestKeys.current;

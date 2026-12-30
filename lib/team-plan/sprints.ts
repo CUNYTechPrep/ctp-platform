@@ -10,7 +10,7 @@ import { can, fellowsOf, type Who } from "../permissions";
 import { NO_NAME } from "../profiles/name";
 import { SEMESTER_NAME, semesterName } from "../semesters";
 import { openWeeks } from "../standup/service";
-import { onTeam, type Place } from "../team-badges/access";
+import { onProjectTeam, type Place } from "../team-badges/access";
 import { classesOf } from "../team-badges/classes";
 import { countsFrom, loadRepoWork } from "../team-badges/milestones";
 import { sprintsNow } from "../team-badges/roles";
@@ -103,16 +103,16 @@ async function toPage(db: Db, team: Team, asked: number | null, userId: string |
   };
 }
 
-/** A sprint of every team someone is on now. */
+/** A sprint of every team with a project that someone is on now. */
 export async function loadOwnSprints(db: Db, userId: string, asked: number | null, now: Date): Promise<TeamSprintPage[]> {
-  return Promise.all((await teamsFor(db, onTeam(userId, now))).map((team) => toPage(db, team, asked, userId, now)));
+  return Promise.all((await teamsFor(db, onProjectTeam(userId, now))).map((team) => toPage(db, team, asked, userId, now)));
 }
 
 export type SprintToRead = TeamSprintPage & { /** They're staff of its track, so they can open a closed one again. */ reopens: boolean };
-/** One team's, for someone who may see who's doing what in these places (workPlaces). Null for any other team. */
+/** One team's, for someone who may see who's doing what in these places (workPlaces). Null for any other team, and for one without a project. */
 export async function loadSprintToRead(db: Db, places: readonly Place[], who: Who, teamId: string, asked: number | null, now: Date): Promise<SprintToRead | null> {
   if (places.length === 0) return null;
-  const [team] = await teamsFor(db, { id: teamId, OR: places.map(({ semesterId, track }) => ({ semesterId, track })) });
+  const [team] = await teamsFor(db, { id: teamId, noProject: false, OR: places.map(({ semesterId, track }) => ({ semesterId, track })) });
   return team ? { ...(await toPage(db, team, asked, null, now)), reopens: can(who, fellowsOf(team.track)) } : null;
 }
 
@@ -123,13 +123,15 @@ const CLOSED = no(409, SPRINT_CLOSED);
 type Asked = { actorId: string; teamId: string; sprint: number; standIn: boolean };
 /** Checks that someone may write for this sprint now, and does it while nobody else can. */
 async function asTeam(db: Db, { actorId, teamId, sprint, standIn }: Asked, now: Date, write: (tx: Tx, about: { team: Pick<Team, "id" | "name" | "track" | "cohortId" | "semester">; open: ReturnType<typeof openNow>; work: SprintWork | null }) => Promise<SprintResult>, withWork = false): Promise<SprintResult> {
-  const team = await db.team.findFirst({ where: { AND: [{ id: teamId }, onTeam(actorId, now)] }, select: TEAM });
+  const team = await db.team.findFirst({ where: { AND: [{ id: teamId }, onProjectTeam(actorId, now)] }, select: TEAM });
   if (!team) return no(404, "You aren't on that team now.");
   const all = await sprintsNow(db, team, now);
   const one = all.find((each) => each.sprint === sprint);
   if (!one) return no(404, "There's no such sprint.");
   const repo = withWork ? (await loadRepoWork(db, [team], countsFrom(team.semester, await classesOf(db, team, team.sectionId)))).get(team.id) : undefined;
   return db.$transaction(async (tx: Tx): Promise<SprintResult> => {
+    // Removing an account takes its lock before the team's, so this does too.
+    await tx.$queryRaw`SELECT "id" FROM "users" WHERE "id" = ${actorId} FOR SHARE`;
     // Two people can write at once. The second one waits here, and then sees what the first did.
     await tx.$queryRaw`SELECT "id" FROM "teams" WHERE "id" = ${teamId} FOR UPDATE`;
     const members = await tx.teamMember.findMany({ where: { teamId, ...here(team.cohortId) }, select: { userId: true } });

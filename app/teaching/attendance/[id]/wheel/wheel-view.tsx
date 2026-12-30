@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -43,7 +44,13 @@ function Wheel({ people, turned, moving }: { people: Name[]; turned: number; mov
 
 /** Picks who to call on, out of whoever's here and hasn't taken part. Each is as likely as the others. */
 export function WheelView({ classId, week, people: all, pick = pickOne }: { classId: string; week: number; people: Name[]; /** Stories pass their own. */ pick?: (count: number) => number }) {
-  const [people, setPeople] = useState(all);
+  /** Who's out of it since this tab opened. */
+  const [out, setOut] = useState<string[]>([]);
+  /** Who was on it when it started to turn. It doesn't change under the pointer. */
+  const [held, setHeld] = useState<Name[] | null>(null);
+  const left = all.filter(({ userId }) => !out.includes(userId));
+  const people = held ?? left;
+  const router = useRouter();
   const [turned, setTurned] = useState(0);
   const [spinning, setSpinning] = useState(false);
   const [picked, setPicked] = useState<Name | null>(null);
@@ -51,8 +58,17 @@ export function WheelView({ classId, week, people: all, pick = pickOne }: { clas
   const [problem, setProblem] = useState<string | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
+  // The class is marked in another tab, so whoever took part or left there comes off here too.
+  useEffect(() => {
+    const load = () => document.visibilityState === "visible" && router.refresh();
+    document.addEventListener("visibilitychange", load);
+    return () => document.removeEventListener("visibilitychange", load);
+  }, [router]);
 
   function spin() {
+    const people = left;
+    // Everyone took part in the other tab since the last time.
+    if (people.length === 0) return without(null);
     const index = pick(people.length);
     const size = 360 / people.length;
     const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -60,6 +76,9 @@ export function WheelView({ classId, week, people: all, pick = pickOne }: { clas
     const rest = (((360 - (index + 0.5) * size - turned) % 360) + 360) % 360;
     setProblem(null);
     setPicked(null);
+    setHeld(people);
+    // For the next time.
+    router.refresh();
     setTurned(turned + rest + (still ? 0 : 5 * 360));
     if (still) return setPicked(people[index]!);
     setSpinning(true);
@@ -68,8 +87,9 @@ export function WheelView({ classId, week, people: all, pick = pickOne }: { clas
       setPicked(people[index]!);
     }, SPIN_MS);
   }
-  const without = ({ userId }: Name) => {
-    setPeople(people.filter((one) => one.userId !== userId));
+  const without = (person: Name | null) => {
+    if (person) setOut([...out, person.userId]);
+    setHeld(null);
     setPicked(null);
   };
   async function tookPart(person: Name) {

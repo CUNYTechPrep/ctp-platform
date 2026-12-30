@@ -102,6 +102,6 @@ it("links homework they turned in here, and only that page", () => {
   expect(safeLink(workLink("abc-1"))).toBe("/homework/review/abc-1");
   for (const text of ["/admin", "//evil.example/homework/review/a", "/homework/review/a/../../admin", "/homework/review/a?x=1"]) expect(isWorkLink(text) || safeLink(text) !== null).toBe(false);
   expect(unfinishedEntry({ ...full, execution: { text: "I did it.", link: workLink("abc") } })).toBeNull();
-  // A part of a small task is turned in as the link to its pull request.
+  // A part of an Interview Prep Task is turned in as the link to its pull request.
   expect(unfinishedPull(workLink("abc"))).not.toBeNull();
 });

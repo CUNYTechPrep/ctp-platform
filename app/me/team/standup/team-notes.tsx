@@ -2,12 +2,13 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { toast } from "@/components/ui/sonner";
 
 import { useAskBeforeLeaving } from "@/components/ctp/use-ask-before-leaving";
 import { StandupToRead } from "@/components/standup/standup-to-read";
 import { sameText, textOf, WriteStandup, type StandupDraft } from "@/components/standup/write-standup";
 import { Button } from "@/components/ui/button";
-import type { StandupChange } from "@/lib/standup/notes";
+import { isEmptyStandup, type StandupChange, type StandupText } from "@/lib/standup/notes";
 import type { StandupPerson, TeamStandup } from "@/lib/standup/service";
 
 /** Your own version, or what the team wrote about someone else. */
@@ -21,7 +22,7 @@ function stillTyped(draft: StandupDraft | undefined, person: StandupPerson): Sta
 
 /** Saves one note. Says what's wrong, or null when it's saved. */
 async function send(change: StandupChange): Promise<string | null> {
-  const response = await fetch("/api/me/standup", { method: "PUT", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify(change) }).catch(() => null);
+  const response = await fetch("/api/me/standup", { method: "PUT", signal: AbortSignal.timeout(10_000), headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify(change) }).catch(() => null);
   if (response?.ok) return null;
   if (!response) return "We couldn't tell if that was saved. Check your connection, then save again.";
   return `Not saved. ${((await response.json().catch(() => null)) as { message?: string } | null)?.message ?? "Try again in a moment."}`;
@@ -40,7 +41,7 @@ function Person({ person, locked, writes, draft, saving, onChange, onOpen, opene
         {you && <span className="font-sans text-base font-normal text-muted-foreground"> (you)</span>}
       </h3>
       {/* What's in the boxes isn't repeated above them. */}
-      {(!open || (you ? note : own)) && <StandupToRead standup={{ note: open && !you ? null : note, own: open && you ? null : own }} name={name} />}
+      {(!open || (you ? note : own)) && <StandupToRead standup={{ note: open && !you ? null : note, own: open && you ? null : own }} name={you ? null : name} />}
       {open && <WriteStandup about={you ? "you" : name} saved={savedOf(person)} draft={draft} disabled={saving} onChange={onChange} />}
       {you && !open && !locked && (
         <Button type="button" variant="outline" size="sm" className="w-fit" onClick={onOpen}>
@@ -61,7 +62,7 @@ export function TeamNotes({ team, week }: { team: TeamStandup; week: number }) {
   const [drafts, setDrafts] = useState<Record<string, StandupDraft>>({});
   const [saving, setSaving] = useState(false);
   const [said, setSaid] = useState("");
-  const { tpm, people, locked } = team;
+  const { tpm, people, locked, sprint } = team;
   const writes = tpm === null || tpm.you || standIn;
   const others = people.some(({ you }) => !you);
 
@@ -82,13 +83,33 @@ export function TeamNotes({ team, week }: { team: TeamStandup; week: number }) {
     setSaving(true);
     setSaid("");
     let done = 0;
+    const gone: { member: string; text: StandupText }[] = [];
     // One after the other, because each waits for the team's lock.
     for (const { member, draft } of ready) {
       const problem = await send({ teamId: team.id, week, member, ...draft.text, seen: draft.seen, standIn });
+      const before = people.find((person) => person.member === member);
+      const old = before ? savedOf(before) : null;
       if (problem === null) done++;
+      if (problem === null && old && isEmptyStandup(draft.text)) gone.push({ member, text: textOf(old) });
       put(member, problem === null ? { ...draft, problem: undefined, saved: true } : { ...draft, problem });
     }
     if (done > 0) setSaid(done === 1 ? "The note is saved." : `${done} notes are saved.`);
+    setSaving(false);
+    if (gone.length > 0) toast.success(gone.length === 1 ? "The note is gone" : `${gone.length} notes are gone`, { action: { label: "Undo", onClick: () => void putBack(gone) } });
+    router.refresh();
+  }
+
+  /** Puts back the words of notes that were taken away. What doesn't go back stays in its boxes, to save again. */
+  async function putBack(gone: { member: string; text: StandupText }[]) {
+    setSaving(true);
+    setSaid("");
+    let failed = 0;
+    for (const { member, text } of gone) {
+      const problem = await send({ teamId: team.id, week, member, ...text, seen: null, standIn });
+      if (problem !== null) failed++;
+      put(member, problem === null ? { text, seen: null, saved: true } : { text, seen: null, problem });
+    }
+    if (failed === 0) setSaid(gone.length === 1 ? "The note is back." : "The notes are back.");
     setSaving(false);
     router.refresh();
   }
@@ -97,6 +118,7 @@ export function TeamNotes({ team, week }: { team: TeamStandup; week: number }) {
     <form
       aria-label={`Standup notes of ${team.name}`}
       className="grid gap-4"
+      data-unsaved={changed.length > 0 ? "" : undefined}
       onSubmit={(event) => {
         event.preventDefault();
         void save();
@@ -106,7 +128,7 @@ export function TeamNotes({ team, week }: { team: TeamStandup; week: number }) {
       {others && !locked && (
         <div className="grid gap-2">
           <p>
-            {tpm === null ? "Nobody is TPM this sprint, so anyone on the team can write these." : tpm.you ? "You're the TPM this sprint, so you write these." : standIn ? `You're writing for ${tpm.name}. Your name is next to what you write.` : `${tpm.name} is the TPM this sprint and writes these.`}{" "}
+            {tpm === null ? `Nobody is TPM ${sprint === 0 ? "before Sprint 1" : `in Sprint ${sprint}`}, so anyone on the team can write these.` : tpm.you ? `You're the TPM in Sprint ${sprint}, so you write these.` : standIn ? `You're writing for ${tpm.name}. Your name is next to what you write.` : `${tpm.name} is the TPM in Sprint ${sprint} and writes these.`}{" "}
             Keep it about the work, and leave out why someone isn&apos;t there.
           </p>
           {!writes && (

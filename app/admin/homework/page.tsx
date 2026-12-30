@@ -105,7 +105,7 @@ function ItemsTable({ items, title }: { items: ManagedItem[]; title: string }) {
                     <span className="block text-sm font-normal text-muted-foreground">
                       {item.sheetHeading}
                       {item.section && `, only ${item.section}`}
-                      {item.interviewPrep && ", only interview prep"}
+                      {item.interviewPrep && ", only required on a team without a project"}
                       {item.opensAfter && `. Opens after “${item.opensAfter}” is turned in`}
                     </span>
                   </ListTableRowHead>

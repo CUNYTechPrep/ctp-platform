@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 
 import { AdvancementCard } from "@/components/advancement/card";
+import { OpensNext } from "@/components/standup/opens-next";
 import { StandupToRead } from "@/components/standup/standup-to-read";
 import { AskAtStandup, Milestones, PlanNow, WeekOfWork } from "@/components/team-plan/plan-parts";
 import { SprintOfTeam } from "@/components/team-plan/sprint-parts";
@@ -22,6 +23,7 @@ function OwnStandup({ team: { id, week, standup }, of }: { team: OwnPlan; of: st
   if (week === null) return null;
   return (
     <AdvancementCard id={`standup-${id}`} title={`Standup, Week ${week}${of}`} who={NOTES}>
+      {standup?.opens && <OpensNext key={standup.opens.week} opens={standup.opens} shown={week} stay={`/me/team/plan?by=weeks&week=${week}`} />}
       {standup ? <TeamNotes key={week} team={standup} week={week} /> : <p className="text-muted-foreground">You can write it down from an hour before class.</p>}
       <p className="text-sm text-muted-foreground">
         The notes about you are on your advancement page too. <Link href="/docs/your-team#standup-notes" className={LINK}>About standup notes</Link>
@@ -148,7 +150,8 @@ export function OwnSprintView({ frame, teams }: { frame: DashboardFrameProps; te
     >
       <Tabs base="/me/team/plan" tab="sprint" pick={sprintsOf(teams)} />
       {teams.map((team) => (
-        <div key={team.id} className="grid gap-4">
+        // By sprint too, so what's typed about one never lands in the boxes of another.
+        <div key={`${team.id} ${team.sprint}`} className="grid gap-4">
           {teams.length > 1 && <p className="font-heading text-xl font-semibold">{team.name}</p>}
           <SprintOfTeam team={team} />
         </div>

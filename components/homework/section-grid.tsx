@@ -5,7 +5,7 @@ import { PROGRESS, ProgressBadge } from "@/components/homework/progress-badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import type { FeedbackStanding } from "@/lib/badges/evidence";
 import { scoreInWords } from "@/lib/homework/questions";
-import type { GridColumn, SectionGrid as Grid } from "@/lib/homework/review";
+import type { GridCell, GridColumn, SectionGrid as Grid } from "@/lib/homework/review";
 import { formatClassTime } from "@/lib/homework/weeks";
 import { cn } from "@/lib/utils";
 
@@ -15,8 +15,8 @@ function byWeek(columns: GridColumn[]) {
   for (const column of columns) {
     if (weeks.at(-1)?.week !== column.week) weeks.push({ week: column.week, due: null, columns: [] });
     const week = weeks.at(-1)!;
-    // A quiz is over when it's closed, which isn't when the week is due.
-    if (!column.quiz) week.due ??= column.due;
+    // A quiz is over when it's closed, and project votes have a date of their own.
+    if (!column.quiz && !column.ownDate) week.due ??= column.due;
     week.columns.push(column);
   }
   return weeks;
@@ -26,6 +26,8 @@ const feedbackInWords = (standing: FeedbackStanding) => (standing.is === "none" 
 
 /** Beside the names while the weeks are scrolled past. On a phone there's only room for the names. */
 const DONE = "min-w-28 bg-background md:sticky md:left-44 md:z-10";
+/** For an Interview Prep Task: who has to do it, and who chose to. */
+const whose = ({ interviewPrep }: GridColumn, { progress, optional }: GridCell) => (!interviewPrep || progress === null ? null : !optional ? "Required" : progress === "turned-in" ? "Chose to do it" : "Optional");
 
 /** Who turned in what: one row per fellow, one column per item, under its week. An item's name opens the item, and a cell with work in it opens the work, wherever it's clicked. */
 export function SectionGrid({ grid }: { grid: Grid }) {
@@ -59,7 +61,8 @@ export function SectionGrid({ grid }: { grid: Grid }) {
                 <AppLink href={`/homework/week/${column.week}/${encodeURIComponent(column.slug)}?section=${encodeURIComponent(grid.section.slug)}`} className="block w-fit text-primary underline underline-offset-4">
                   {column.title}
                 </AppLink>
-                {column.interviewPrep && <span className="block text-xs font-normal">Interview prep only</span>}
+                {column.ownDate && column.due && <span className="block text-xs font-normal">Due {formatClassTime(column.due)}</span>}
+                {column.interviewPrep && <span className="block text-xs font-normal">Optional, except on a team without a project</span>}
               </TableHead>
             ))}
           </TableRow>
@@ -79,17 +82,19 @@ export function SectionGrid({ grid }: { grid: Grid }) {
                 <span className="font-semibold">{`${row.settled} of ${row.open}`}</span>
                 {row.pastDue > 0 && <span className="hidden font-medium text-destructive md:block">{row.pastDue} past due</span>}
               </TableCell>
-              {row.cells.map((cell, index) => (
+              {row.cells.map((cell, index) => {
+                const about = whose(columns[index]!, cell);
+                return (
                 <TableCell key={columns[index]!.itemId} className={cn("relative", weekLine(index), cell.submissionId && "hover:bg-accent")}>
                   {cell.progress === null ? (
                     <span className="text-muted-foreground">
                       <span aria-hidden="true">–</span>
-                      <span className="sr-only">{row.left ? "Nothing here from them" : "Not on interview prep"}</span>
+                      <span className="sr-only">Nothing here from them</span>
                     </span>
-                  ) : cell.progress === "waiting" ? (
+                  ) : cell.optional && (cell.progress === "waiting" || cell.progress === "not-started") ? null : cell.progress === "waiting" ? (
                     <span className="text-sm text-muted-foreground">Opens after Part 1</span>
                   ) : cell.submissionId ? (
-                    <AppLink href={`/homework/review/${cell.submissionId}`} className="flex items-center gap-1 after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring" aria-label={`${row.name}, ${columns[index]!.title}: ${PROGRESS[cell.progress].label}${cell.flagged ? ", flagged to share in class" : ""}`}>
+                    <AppLink href={`/homework/review/${cell.submissionId}`} className="flex items-center gap-1 after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring" aria-label={`${row.name}, ${columns[index]!.title}: ${PROGRESS[cell.progress].label}${about ? `, ${about.toLowerCase()}` : ""}${cell.flagged ? ", flagged to share in class" : ""}`}>
                       <ProgressBadge quiet progress={cell.progress} />
                       {cell.flagged && <Flag className="size-4 text-primary" aria-hidden="true" />}
                       <ChevronRight className="size-4 text-muted-foreground" aria-hidden="true" />
@@ -97,11 +102,13 @@ export function SectionGrid({ grid }: { grid: Grid }) {
                   ) : (
                     <ProgressBadge quiet progress={cell.progress} />
                   )}
+                  {about && <span className="mt-1 block text-xs text-muted-foreground">{about}</span>}
                   {cell.score && <span className="mt-1 block text-xs text-muted-foreground">{scoreInWords(cell.score)}</span>}
                   {cell.feedback && <span className="mt-1 block text-xs text-muted-foreground">{feedbackInWords(cell.feedback)}</span>}
                   {cell.noOneHelped && <span className="mt-1 block text-xs text-muted-foreground">No one helped</span>}
                 </TableCell>
-              ))}
+                );
+              })}
             </TableRow>
           ))}
         </TableBody>

@@ -17,6 +17,7 @@ import { QuestionSet } from "@/components/homework/question-set";
 import { ReadCode } from "@/components/homework/read-code";
 import { ShareFlag } from "@/components/homework/share-flag";
 import { SolutionBox } from "@/components/homework/solution-box";
+import { PitchText } from "@/components/pitches/pitch-text";
 import { DIMENSIONS } from "@/lib/homework/entry";
 import type { Solution } from "@/lib/homework/problem-files";
 import { scoreInWords, scoreOf } from "@/lib/homework/questions";
@@ -33,11 +34,33 @@ type Props = {
   keep?: string;
 };
 
+function PitchedWork({ work: { pitch, own, picksHref } }: { work: Pick<ReviewedWork, "pitch" | "own" | "picksHref"> }) {
+  return (
+    <>
+      {pitch ? (
+        <div className="grid gap-3 rounded-lg border border-border bg-card p-4">
+          <h3 className="break-words font-medium">{pitch.title}</h3>
+          <PitchText {...pitch} />
+        </div>
+      ) : (
+        <p>There&apos;s no pitch from {own ? "you" : "them"} now.</p>
+      )}
+      {!own && <p className="text-sm text-muted-foreground">What someone voted for is only for the instructors and the staff of the track.</p>}
+      {picksHref && (
+        <Link href={picksHref} className="w-fit font-medium text-link underline underline-offset-4">
+          What everyone picked
+        </Link>
+      )}
+    </>
+  );
+}
+
 function TheirWork({ submissionId, work }: Pick<Props, "submissionId" | "work">) {
   const { kind, questions, feedback } = work;
   if (questions) return <QuestionSet questions={questions.questions} replies={questions.replies} answerKey={questions.key} readOnly />;
   if (kind === "CODE") return <ReadCode drafts={work.code} />;
   if (work.drawn) return <DesignAnswerView answers={work.answers} />;
+  if (kind === "PITCH") return <PitchedWork work={work} />;
   if (kind === "TICK") return <p>Nothing to read. They tick this one off.</p>;
   if (kind === "REPO") return <ClaimLink link={work.body} />;
   if (kind !== "ENTRY") return <p className="whitespace-pre-wrap rounded-lg border border-border bg-card p-4">{work.body || "Nothing written yet."}</p>;
@@ -101,7 +124,7 @@ export function WorkView({ submissionId, work, solution, back, keep = "" }: Prop
           <ArrowLeft className="size-4" aria-hidden="true" /> {back.text}
         </Link>
       )}
-      <PageHeader title={work.fellow} description={`${work.title}. ${when}${due}`} actions={<ProgressBadge progress={work.progress} />} />
+      <PageHeader title={work.fellow} description={`${work.title}. ${when}${work.optional ? " It's optional for them." : ""}${due}`} actions={<ProgressBadge progress={work.progress} />} />
       <div className={isEntry ? "grid max-w-3xl gap-6" : "grid gap-6"}>
         {others("Other fellows")}
         {isEntry ? (

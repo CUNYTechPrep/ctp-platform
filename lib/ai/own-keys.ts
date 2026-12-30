@@ -12,12 +12,12 @@ import { answersTo, createRouterKey, notNow, ofOwner, SHARING_UNKNOWN, sharesWit
 import { lastDay, nextMiddleOfMay, stopped, works } from "./key-dates";
 import type { Backends, ToldOwner } from "./backends";
 import { isBroughtModel } from "./brought";
-import { KEY_NAME_MAX, MOST_KEYS, type KeyEnvironment } from "./key-owner";
+import { KEY_NAME_MAX, MOST_KEYS, TEAM_WITHOUT_PROJECT, type KeyEnvironment } from "./key-owner";
 import { canCheck, LIMIT_ORDER, partsOf, type KeyPart, type LimitName, type RouterLimit, type RouterLimits } from "./limit-names";
 import { modelsOf, modelsRefusal } from "./model-grants";
 import { isMix, isModel, keyModelsSchema, type ModelName } from "./models";
 import type { Refused } from "./router-change";
-import { onTeam, refusalFor, teamKeySchema, type KeyKind, type Refusal } from "./router-keys";
+import { NO_PROJECT, onTeam, refusalFor, teamKeySchema, type KeyKind, type Refusal } from "./router-keys";
 import type { KeyUse30 } from "./router-usage";
 import { readRouterLimits, saveKeyLimits } from "./router-limits";
 import { setKeyState } from "./stop-router-key";
@@ -58,7 +58,9 @@ const MOST = `That's ${MOST_KEYS} working keys, and there can't be more. Turn of
 async function mayMake(db: Reads, userId: string, teamId: string | null): Promise<Refusal | null> {
   const refusal = await refusalFor(db, userId);
   if (refusal) return refusal.status === 409 ? { ...refusal, message: teamId ? "Only fellows who are in a cohort now can make a key for their team. Ask staff." : "You can't make a key right now. Ask staff if you think you should." } : refusal;
-  return teamId === null || (await db.team.findFirst({ where: { id: teamId, ...onTeam(userId) }, select: { id: true } })) ? null : NOT_ON_TEAM;
+  if (teamId === null) return null;
+  const team = await db.team.findFirst({ where: { id: teamId, ...onTeam(userId) }, select: { noProject: true } });
+  return !team ? NOT_ON_TEAM : team.noProject ? NO_PROJECT : null;
 }
 
 type Row = { routerId: string };
@@ -238,7 +240,7 @@ export type OwnKeys = { /** Null for their own. */ team: { id: string; name: str
 /** What they call a key, or what it's for when nobody gave it a name. */
 const nameOf = (name: string | null, kind: KeyKind) => name ?? (kind === "CODE" ? "Coding" : "Models");
 const KEYS = { orderBy: [{ createdAt: "asc" as const }, { id: "asc" as const }], select: { id: true, routerId: true, name: true, kind: true, environment: true, createdAt: true } };
-const theirs = (userId: string) => ({ where: onTeam(userId), orderBy: [{ cohort: { startsOn: { sort: "desc" as const, nulls: "last" as const } } }, { name: "asc" as const }], select: { id: true, name: true, semester: { select: SEMESTER_NAME }, keys: KEYS } });
+const theirs = (userId: string) => ({ where: onTeam(userId), orderBy: [{ cohort: { startsOn: { sort: "desc" as const, nulls: "last" as const } } }, { name: "asc" as const }], select: { id: true, name: true, noProject: true, semester: { select: SEMESTER_NAME }, keys: KEYS } });
 
 /** For staff: why they can't make one more in either way, or null. */
 const whyNot = (rows: readonly (Row & { createdAt: Date })[], use: CodeUse, now: Date, amounts: boolean) => (whyNoMore(rows, use, now) === null ? null : (whyNoMore(rows, use, now, true) ?? (amounts ? null : whyNoMoreLimits(rows, use, now))));
@@ -257,7 +259,7 @@ export async function loadOwnKeys(db: Db, userId: string, { readUse, readBackend
     const key = known.get(routerId);
     return { id, name: nameOf(name, kind), kind, models: key?.can?.filter((model) => (partner ? isBroughtModel(model) : isModel(model))) ?? null, environment, stopped: key ? stopped(key, now) : null, canTurnOff: canTurnOff && (key ? works(key, now) : use.state === "ok"), lastDay: key ? lastDay(key.expires) : null, use: used.get(routerId) ?? null, owner: partner ? "PARTNER" : (owners.get(routerId)?.owner ?? null) };
   };
-  const toKeys = (all: typeof mine, team: OwnKeys["team"], may: ModelName[]): OwnKeys => {
+  const toKeys = (all: typeof mine, team: OwnKeys["team"], may: ModelName[], noProject = false): OwnKeys => {
     // One for a partner's backend has limits of its own, and doesn't count for how many there can be.
     const rows = all.filter(({ routerId }) => ours.has(routerId));
     return {
@@ -265,12 +267,12 @@ export async function loadOwnKeys(db: Db, userId: string, { readUse, readBackend
       may,
       keys: all.map(toKey),
       limits: limitsFor(rows.flatMap(({ routerId, name, kind }) => { const key = known.get(routerId); return key && works(key, now) ? [{ ...key, name: nameOf(name, kind) }] : []; })),
-      whyNot: refusal ? (team ? "Only fellows who are in a cohort now can make one for the team. Ask staff." : refusal.message) : !canMake ? NOT_SET_UP : may.length === 0 ? NOTHING : team === null && staff.own ? whyNot(rows, use, now, staff.amounts) : whyNoMore(rows, use, now),
+      whyNot: noProject ? TEAM_WITHOUT_PROJECT : refusal ? (team ? "Only fellows who are in a cohort now can make one for the team. Ask staff." : refusal.message) : !canMake ? NOT_SET_UP : may.length === 0 ? NOTHING : team === null && staff.own ? whyNot(rows, use, now, staff.amounts) : whyNoMore(rows, use, now),
       ...(team === null && staff.own ? { ownLimits: true as const } : {}),
     };
   };
   const [may, ...theirsMay] = await Promise.all([modelsOf(db, { userId }), ...teams.map(({ id }) => modelsOf(db, { teamId: id }))]);
-  return { own: toKeys(mine, null, may), partners: every.filter(({ routerId }) => !ours.has(routerId)).map(toKey), teams: teams.map(({ keys, semester, ...team }, index) => toKeys(keys, { ...team, cohort: semesterName(semester) }, theirsMay[index]!)) };
+  return { own: toKeys(mine, null, may), partners: every.filter(({ routerId }) => !ours.has(routerId)).map(toKey), teams: teams.map(({ keys, semester, noProject, ...team }, index) => toKeys(keys, { ...team, cohort: semesterName(semester) }, theirsMay[index]!, noProject)) };
 }
 
 /** Keys that share their limits are one line, with every part that any of them works for. */

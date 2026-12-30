@@ -48,7 +48,8 @@ const isMessage = (value: unknown): value is DrawMessage => isObject(value) && i
 const isPlace = (value: unknown) => value === null || (Number.isInteger(value) && (value as number) >= 0);
 /** The same, for what a line in the chat with the interviewer has under it. */
 export const isDrawnHere = (value: unknown): value is DrawnHere => isOutcome(value) && isPlace((value as DrawnHere).drawing);
-export const pageClosed = { problem: "The page closed before there was an answer. Say it again if you still want it." };
+/** For a message whose answer never came, because the page closed or the drawing was removed. */
+export const pageClosed = { problem: "This stopped before there was an answer. Say it again if you still want it." };
 
 /** The chats in the order of the drawings. Leaves out whatever isn't a message, because anything can be in a browser's storage. */
 export function readDrawChats(stored: string | null): DrawMessage[][] {

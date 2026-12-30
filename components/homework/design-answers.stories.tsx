@@ -214,6 +214,22 @@ export const PuttingBackInASequence: Story = {
   },
 };
 
+/** Undo is still there when they go to the chat. The list isn't, so the drawing gets the focus. */
+export const PuttingBackFromTheChat: Story = {
+  tags: ["!design-system"],
+  args: { type: "sequence", initial: [photo], onDescribe: drawsInTurn([]) },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("tab", { name: "Palette" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Remove Server" }));
+    await userEvent.click(canvas.getByRole("tab", { name: "Chat" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Undo" }));
+    await expect(onChange.mock.lastCall![0][0]!.diagram).toEqual(photo.diagram);
+    await expect(document.activeElement).toHaveAttribute("role", "group");
+    await expect(document.activeElement).toBeVisible();
+  },
+};
+
 /** Saying it in the chat, and taking it back. */
 export const ASequenceByChat: Story = {
   tags: ["!design-system"],

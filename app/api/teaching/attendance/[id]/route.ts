@@ -1,11 +1,20 @@
 import { errorResponse, jsonResponse, readJson } from "@/lib/api/respond";
 import { changeSchema } from "@/lib/attendance/marks";
-import { changeClass } from "@/lib/attendance/service";
-import { withReviewer } from "@/lib/homework/reviewer-request";
+import { changeClass, loadClass } from "@/lib/attendance/service";
+import { asReviewer, withReviewer } from "@/lib/homework/reviewer-request";
 
 export const dynamic = "force-dynamic";
 
 const CODES = { 404: "not_found", 409: "conflict" } as const;
+
+// GET /api/teaching/attendance/[id]: the class as it is now, for a page that lost an answer.
+export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  return asReviewer(request, async ({ db, viewer }) => {
+    const sheet = await loadClass(db, viewer, id, new Date());
+    return sheet ? jsonResponse({ sheet }) : errorResponse(404, "not_found", "There's no such class.");
+  });
+}
 
 // POST /api/teaching/attendance/[id]: the section's TA or an instructor marks someone, or confirms the class. It answers with the class as it is now.
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
