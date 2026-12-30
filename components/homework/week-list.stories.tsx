@@ -108,6 +108,10 @@ export const OptionalTask: Story = {
     await expect(canvas.getAllByText("Optional")).toHaveLength(2);
     await expect(canvas.queryByText("Not started")).toBeNull();
     await expect(weekSummary(optionalWeek, true)).toBe("Everything here is optional.");
+    // Also when all there is doesn't open yet, and not when there's nothing.
+    const waiting = [{ week: 1, slug: "tidy-notes", title: "Notes that go missing", optional: true }];
+    await expect(weekSummary({ ...optionalWeek, items: [], waiting }, true)).toBe("Everything here is optional.");
+    await expect(weekSummary({ ...optionalWeek, items: [], waiting: [] }, true)).toMatch(/^Due /);
     await expect(weekSummary({ ...optionalWeek, items: [...optionalWeek.items, ...meta.args.week.items] }, true)).toMatch(/2 of 4 turned in or excused/);
   },
 };
