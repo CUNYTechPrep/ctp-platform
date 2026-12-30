@@ -84,11 +84,12 @@ export function OwnTeams({ teams, past = false, hasPage = false }: { teams: OwnT
     <section aria-labelledby={id} className="grid gap-3">
       <h2 id={id} className="scroll-mt-20 font-heading text-xl font-semibold">{past ? pastTitle(teams) : teams.length === 1 ? "Your team" : "Your teams"}</h2>
       <ul className="divide-y divide-border rounded-xl border border-border bg-card text-card-foreground">
-        {teams.map(({ id, name, cohort, section, project, projectUrl, repoUrl, others, partners, keys }) => (
+        {teams.map(({ id, name, cohort, section, project, projectUrl, repoUrl, others, partners, keys, plans }) => (
           <li key={id} className="grid gap-2 p-4 text-sm">
             <h3 className="text-base font-semibold break-words">{hasPage && !past ? <Link href="/me/team" className="text-link underline underline-offset-4">{name}</Link> : name}</h3>
             <p className="text-muted-foreground">{[cohort, section].filter(Boolean).join(", ")}</p>
             {!past && <p className="break-words">{others.length === 0 ? "Nobody else is on it yet." : `With ${new Intl.ListFormat("en").format(others.map((person) => person.name))}`}</p>}
+            {hasPage && !past && plans && <p><Link href="/me/team" className="text-link underline underline-offset-4">Sprint plan and standup notes<span className="sr-only"> of {name}</span></Link></p>}
             {!past && <KeysToWatch keys={keys} />}
             <More text={`Project${keys.length > 0 ? ", people and keys" : " and people"}`} of={name}>
               <div className="grid gap-2">

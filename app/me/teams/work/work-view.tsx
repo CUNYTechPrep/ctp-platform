@@ -5,6 +5,8 @@ import { EmptyState } from "@/components/ctp/empty-state";
 import { FilterLinks } from "@/components/homework/filter-links";
 import { StandupToRead } from "@/components/standup/standup-to-read";
 import { FollowUps } from "@/components/team-notes/follow-ups";
+import { NotesFold } from "@/components/team-notes/notes-fold";
+import { NotesSwitch } from "@/components/team-notes/notes-switch";
 import { NoteToRead, WorryLine } from "@/components/team-notes/notes-to-read";
 import { WriteNote } from "@/components/team-notes/write-note";
 import { Badge } from "@/components/ui/badge";
@@ -104,14 +106,14 @@ const Team = ({ week, homework, team }: { week: number; homework: number | null;
   </>
 );
 
-/** Folded, because this page can be on a screen in class. The line says how many there are, and not what's in them. */
+/** Folded, because this page can be on a screen in class. The line says how many there are, and not what's in them or that something needs a look. */
 function Notes({ userId, week, open, team: { id, name, away, notes, before, followUps } }: { userId: string; week: number; open: boolean; team: TeamToNote }) {
   const mine = notes.find((note) => note.mine) ?? null;
   const others = notes.filter((note) => !note.mine);
   const last = before.filter((note) => note.week === before[0]?.week);
-  const counts = [notes.length > 0 ? `${notes.length} written` : "none yet", ...(followUps.length > 0 ? [`${followUps.length} to follow up`] : [])];
+  const counts = [notes.length > 0 ? `${notes.length} written` : "none yet", ...(open && followUps.length > 0 ? [`${followUps.length} to follow up`] : [])];
   return (
-    <More text={`Notes, Week ${week}: ${counts.join(", ")}`} of={name} open={open}>
+    <NotesFold userId={userId} team={{ id, name }} week={week} text={`Notes, Week ${week}: ${counts.join(", ")}`} open={open}>
       <WorryLine notes={before} team={name} />
       <FollowUps team={name} followUps={followUps} />
       {away && <p><span className="font-medium">Away in Week {week}:</span> {away.length > 0 ? list(away.map((one) => (one.excused ? `${one.name} (excused)` : one.name))) : "nobody"}</p>}
@@ -122,16 +124,17 @@ function Notes({ userId, week, open, team: { id, name, away, notes, before, foll
           {last.map((note) => <NoteToRead key={note.id} note={note} />)}
         </More>
       )}
-    </More>
+    </NotesFold>
   );
 }
 
-/** Each team of a section in one week: what it planned, who's doing it, and the notes about it. From A to Z, unless someone asks for the most worried first. */
-export function WorkView({ userId, by = "name", open = false, notes: { sections, section, teams: noted, ...toNote }, work }: TeamsWeek & { userId: string; by?: "name" | "worried"; /** The notes are open from the start. */ open?: boolean }) {
+/** Each team of a section in one week: what it planned, who's doing it, and the notes about it. From A to Z. With the notes open someone can ask for the most worried first, and not without, because the order would say it on a screen in class. */
+export function WorkView({ userId, by: asked = "name", open = false, notes: { sections, section, teams: noted, ...toNote }, work }: TeamsWeek & { userId: string; by?: "name" | "worried"; /** The notes are open from the start. */ open?: boolean }) {
   const { weeks, week } = work ?? toNote;
-  const address = (to: { section?: string; week?: number | null; by?: string }) => {
-    const { section: toSection, week: toWeek, by: toBy } = { section: section?.id, week, by, ...to };
-    return `${PATH}?${new URLSearchParams({ ...(toSection && { section: toSection }), ...(toWeek != null && { week: String(toWeek) }), ...(toBy === "worried" && { by: "worried" }), ...(open && { notes: "open" }) })}`;
+  const by = open ? asked : "name";
+  const address = (to: { section?: string; week?: number | null; by?: string; open?: boolean }) => {
+    const { section: toSection, week: toWeek, by: toBy, open: toOpen } = { section: section?.id, week, by, open, ...to };
+    return `${PATH}?${new URLSearchParams({ ...(toSection && { section: toSection }), ...(toWeek != null && { week: String(toWeek) }), ...(toOpen && toBy === "worried" && { by: "worried" }), ...(toOpen && { notes: "open" }) })}`;
   };
   const about = new Map(noted.map((team) => [team.id, team]));
   const named = work ? work.teams.map(({ id, name }) => ({ id, name })) : noted;
@@ -151,7 +154,8 @@ export function WorkView({ userId, by = "name", open = false, notes: { sections,
         <div className="grid gap-3">
           {sections.length > 1 && <FilterLinks label="Section" options={sections.map((one) => ({ href: address({ section: one.id, week: null }), text: sectionInWords(one, sections), current: one.id === section.id }))} />}
           {weeks.length > 1 && <FilterLinks label="Week" options={weeks.map((one, at) => ({ href: address({ week: one }), text: at === 0 ? `${one}, now` : String(one), current: one === week }))} />}
-          {teams.length > 1 && <FilterLinks label="Order" options={[{ href: address({ by: "name" }), text: "A to Z", current: by === "name" }, { href: address({ by: "worried" }), text: "Most worried first", current: by === "worried" }]} />}
+          {toNote.week !== null && noted.length > 0 && <NotesSwitch folded={address({ open: false })} opened={address({ open: true })} open={open} />}
+          {open && teams.length > 1 && <FilterLinks label="Order" options={[{ href: address({ by: "name" }), text: "A to Z", current: by === "name" }, { href: address({ by: "worried" }), text: "Most worried first", current: by === "worried" }]} />}
         </div>
       )}
       {!section ? (
@@ -177,7 +181,7 @@ export function WorkView({ userId, by = "name", open = false, notes: { sections,
                   </div>
                 )}
                 {its && toNote.week !== null && <Notes userId={userId} week={toNote.week} open={open} team={its} />}
-                {((team?.plansHere && !team.noProject) || its) && <p><Link href={`${PATH}/${encodeURIComponent(id)}`} className="text-link underline underline-offset-4">Everything about {name}</Link></p>}
+                {((team?.plansHere && !team.noProject) || its) && <p><Link href={`${PATH}/${encodeURIComponent(id)}?${new URLSearchParams({ ...(week !== null && { from: String(week) }), ...(by === "worried" && { by }), ...(open && { notes: "open" }) })}`} className="text-link underline underline-offset-4">Everything about {name}</Link></p>}
               </AdvancementCard>
             );
           })}
