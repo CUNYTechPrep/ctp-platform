@@ -28,8 +28,8 @@ export const Limits: Story = {
       await expect(save).toBeDisabled();
       await expect(box("Making images")).toHaveValue("4");
       await expect(box("Making images")).toHaveAccessibleDescription("dollars a month $4.00 a month Set by staff. The default is $3.00 a month.");
-      await expect(box("Claude Code")).toHaveValue("");
-      await expect(box("Claude Code")).toHaveAccessibleDescription("dollars a month $10.00 a month The default");
+      await expect(box("Coding")).toHaveValue("");
+      await expect(box("Coding")).toHaveAccessibleDescription("dollars a month $10.00 a month The default");
       await userEvent.type(box("Speech"), "10.5");
       await expect(box("Speech")).toHaveAccessibleDescription("credits a month 4,000 credits a month The default Type a whole number.");
       await userEvent.clear(box("Speech"));
@@ -38,12 +38,12 @@ export const Limits: Story = {
       await expect(canvas.getByText("Type a number from 1,000 to 12,000.")).toBeVisible();
       await expect(save).toBeDisabled();
       await userEvent.clear(box("A reply in text"));
-      await userEvent.type(box("Claude Code"), "0");
+      await userEvent.type(box("Coding"), "0");
       await userEvent.clear(box("Making images"));
-      await userEvent.type(box("A reply in Claude Code"), "4000");
+      await userEvent.type(box("A reply in coding"), "4000");
       await userEvent.click(save);
       const dialog = within(await screen.findByRole("dialog", { name: "Change these 3 limits?" }));
-      await expect(dialog.getAllByRole("listitem").map(({ textContent }) => textContent)).toEqual(["Claude Code$10.00 a monthchanges toTurned off", "Making images$4.00 a monthchanges to$3.00 a month, the default", "A reply in Claude Code1,500 tokenschanges to4,000 tokens"]);
+      await expect(dialog.getAllByRole("listitem").map(({ textContent }) => textContent)).toEqual(["Coding$10.00 a monthchanges toTurned off", "Making images$4.00 a monthchanges to$3.00 a month, the default", "A reply in coding1,500 tokenschanges to4,000 tokens"]);
       await expect(send).not.toHaveBeenCalled();
       await userEvent.click(dialog.getByRole("button", { name: "Back" }));
       await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
@@ -87,7 +87,7 @@ export const Now: Story = {
   render: () => <LimitsView use={{ state: "ok", limits: [limit("code", { value: 8, standard: 8 }), limit("claude", { value: 0.8, standard: 0.8, period: "hour" }), limit("vision", { value: null, standard: null }), limit("image", { value: 4, standard: 3, set: true }), limit("embed", { value: 0, standard: 1.5, set: true })] }} />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(rowsIn(canvas, "What a key can spend")).toEqual(["Claude Code$8.00 a monthThe defaultdollars a month", "Claude models, all together$0.80 an hourThe defaultdollars an hour", "Looking at imagesNo limit of its ownThe defaultdollars a month", "Making images$4.00 a monthSet by staff. The default is $3.00 a month.dollars a month", "EmbeddingsTurned offSet by staff. The default is $1.50 a month.dollars a month"]);
+    await expect(rowsIn(canvas, "What a key can spend")).toEqual(["Coding$8.00 a monthThe defaultdollars a month", "Claude models, all together$0.80 an hourThe defaultdollars an hour", "Looking at imagesNo limit of its ownThe defaultdollars a month", "Making images$4.00 a monthSet by staff. The default is $3.00 a month.dollars a month", "EmbeddingsTurned offSet by staff. The default is $1.50 a month.dollars a month"]);
     await expect(canvas.getByText(/still stop at the hourly limit/)).toBeVisible();
     await expect(canvas.queryByRole("list", { name: "Tokens in one request" })).toBeNull();
   },
@@ -96,7 +96,7 @@ export const Now: Story = {
 const keyParts: KeyPart[] = [{ name: "vision", used: 0, limit: null, unit: "usd", period: "month" }, { name: "code", used: 1, limit: 10, unit: "usd", period: "month" }, { name: "code", used: 2, limit: 10, unit: "usd", period: "month" }];
 const withoutBoxes: Story["play"] = async ({ canvasElement }) => {
   const canvas = within(canvasElement);
-  await expect(rowsIn(canvas, "What a key can spend")).toEqual(["Claude Code$10.00 a month", "Looking at imagesNo limit of its own"]);
+  await expect(rowsIn(canvas, "What a key can spend")).toEqual(["Coding$10.00 a month", "Looking at imagesNo limit of its own"]);
   await expect(canvas.queryByRole("textbox")).toBeNull();
   await expect(canvas.queryByRole("button")).toBeNull();
 };
@@ -115,7 +115,7 @@ export const TooMuch: Story = {
     const canvas = within(canvasElement);
     const screen = within(document.body);
     try {
-      await userEvent.type(canvas.getByRole("textbox", { name: "Claude Code" }), "40");
+      await userEvent.type(canvas.getByRole("textbox", { name: "Coding" }), "40");
       await userEvent.click(canvas.getByRole("button", { name: "Save limits" }));
       await expect(await screen.findByRole("alert")).toHaveTextContent("so that's $20.00 too much");
       await expect(screen.getByRole("link", { name: "See the backends and their limits" })).toHaveAttribute("href", "/admin/tokens/backends");

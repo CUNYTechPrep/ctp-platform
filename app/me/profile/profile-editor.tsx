@@ -5,18 +5,21 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
-import { toast } from "sonner";
 
 import { TagInput } from "@/components/ctp/tag-input";
+import { useAskBeforeLeaving } from "@/components/ctp/use-ask-before-leaving";
 import { Button } from "@/components/ui/button";
 import { Form, FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { toast } from "@/components/ui/sonner";
 import { Textarea } from "@/components/ui/textarea";
 import { LIMITS, profileSchema, type ProfileInput } from "@/lib/profiles/validation";
 import { PROFILE_VISIBILITIES, VISIBILITY_LABELS, type ProfileVisibility } from "@/lib/profiles/visibility";
 
 export type ProfileEditorValues = ProfileInput;
+
+const sameDetails = (saved: ProfileEditorValues, known: object | undefined) => (Object.keys(saved) as (keyof ProfileEditorValues)[]).every((key) => JSON.stringify(saved[key]) === JSON.stringify((known as Partial<ProfileEditorValues> | undefined)?.[key]));
 
 // The profile form. The same zod schema runs here and in PUT /api/me/profile.
 // Server field errors are shown on the field.
@@ -27,21 +30,25 @@ export function ProfileEditor({ initial, publicId, updatedAt }: { initial: Profi
   const router = useRouter();
   const [version, setVersion] = useState(updatedAt);
 
-  // The page refreshes after a picture change, which also changes updatedAt. An untouched
-  // form takes the fresh values and version. A form with edits keeps them, so its next
-  // save is refused (409) instead of overwriting a change it has not seen.
-  useEffect(() => {
-    if (form.formState.isDirty) return;
-    form.reset(initial);
-    setVersion(updatedAt);
-    // Only the version identifies new server state; `initial` is a fresh object on every render.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [updatedAt]);
   const form = useForm<ProfileInput>({
     resolver: zodResolver(profileSchema),
     defaultValues: initial,
     mode: "onTouched",
   });
+  const { isDirty } = form.formState;
+  useAskBeforeLeaving(() => isDirty);
+
+  // The page refreshes after a picture change, which also changes updatedAt. An untouched
+  // form takes the fresh values and version. A form with edits keeps them, and takes the
+  // version only when the saved details are still the ones it started from. Otherwise its
+  // next save is refused (409) instead of overwriting a change it has not seen.
+  useEffect(() => {
+    if (!isDirty) form.reset(initial);
+    else if (!sameDetails(initial, form.formState.defaultValues)) return;
+    setVersion(updatedAt);
+    // Only the version identifies new server state; `initial` is a fresh object on every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [updatedAt]);
 
   async function onSubmit(values: ProfileInput) {
     // A network failure keeps the entered values: the form is not reset, and the user can press Save again.
@@ -82,7 +89,7 @@ export function ProfileEditor({ initial, publicId, updatedAt }: { initial: Profi
 
   return (
     <Form {...form}>
-      <form onSubmit={form.handleSubmit(onSubmit)} className="grid gap-6 md:grid-cols-2" noValidate>
+      <form onSubmit={form.handleSubmit(onSubmit)} className="grid grid-cols-1 gap-6 md:grid-cols-2" noValidate>
         {/* Fields are locked while a save is pending, so edits typed during it cannot be lost by the reset after the save. */}
         <fieldset disabled={form.formState.isSubmitting} className="contents">
         <FormField
@@ -220,11 +227,11 @@ export function ProfileEditor({ initial, publicId, updatedAt }: { initial: Profi
               <FormLabel>Who can see your profile</FormLabel>
               <Select onValueChange={field.onChange} value={field.value}>
                 <FormControl>
-                  <SelectTrigger className="w-full md:max-w-lg">
+                  <SelectTrigger className="h-auto min-h-9 w-full whitespace-normal text-left md:max-w-lg [&>span]:line-clamp-none">
                     <SelectValue placeholder="Choose who can see this profile" />
                   </SelectTrigger>
                 </FormControl>
-                <SelectContent>
+                <SelectContent className="max-w-[var(--radix-select-trigger-width)]">
                   {PROFILE_VISIBILITIES.map((option) => (
                     <SelectItem key={option} value={option}>
                       {VISIBILITY_LABELS[option]}

@@ -8,7 +8,7 @@ const every = (name: KeyPart["name"], value: number | null): RouterLimit => ({ n
 describe("ownLimits", () => {
   it("has only the ones that aren't like every key's", () => {
     const parts = [part("code", 25, { own: true }), part("image", 1.5), part("speak", 10, { own: true }), part("vision", 0, { own: true }), part("generate", null, { own: true })];
-    expect(ownLimits({ parts, prompt: { limit: 90_000, own: 90_000 } }, [every("code", 10), every("speak", 10), every("vision", 1), every("generate", 2)])).toEqual(["Claude Code $25.00 a month", "Looking at images turned off", "Text without a limit", "prompts up to 90,000 tokens"]);
+    expect(ownLimits({ parts, prompt: { limit: 90_000, own: 90_000 } }, [every("code", 10), every("speak", 10), every("vision", 1), every("generate", 2)])).toEqual(["Coding $25.00 a month", "Looking at images turned off", "Text without a limit", "prompts up to 90,000 tokens"]);
   });
 
   it("goes by the key alone when the limits for every key aren't known", () => {

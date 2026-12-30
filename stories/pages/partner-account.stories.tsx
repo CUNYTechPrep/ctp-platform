@@ -15,7 +15,7 @@ type Story = StoryObj<typeof meta>;
 
 const base = { id: "anthropic:abc", name: "Example partner" };
 const accounts = [base];
-const account = { ...base, used: { state: "ok" as const, usd: 31.25, tokensIn: 12_345_678, tokensOut: 910_111 }, ctpLimit: 60, ownLimit: 40, holds: 40, tooLow: false };
+const account = { ...base, used: { state: "ok" as const, usd: 31.25, tokensIn: 12_345_678, tokensOut: 910_111 }, newThisMonth: false, ctpLimit: 60, ownLimit: 40, holds: 40, tooLow: false };
 const page = { state: "ok" as const, account, accounts };
 const people = { ...base, others: 1, cohorts: ["C12"], fellows: [{ name: "Ana Ruiz", since: "2027-03-02" }, { name: "Ben Cole", since: null }], teams: [{ name: "Night Owls", cohort: "C12, Spring", since: "2027-03-10" }] };
 const changes: AccountChange[] = [{ day: "2027-03-11", kind: "fellows", text: "CTP removed Cy Park" }, { day: "2027-03-09", kind: "limits", text: "You set the owner's limit to $40.00 a month" }, { day: "2027-03-03", kind: "fellows", text: "CTP added Cy Park" }, { day: "2027-03-01", kind: "owners", text: "CTP made you the owner" }];
@@ -137,6 +137,16 @@ export const LittleUse: Story = {
   render: () => <PartnerView page={{ ...page, account: { ...account, used: { state: "ok", usd: 0.02, tokensIn: 1234, tokensOut: 56 } } }} />,
   play: async ({ canvasElement }) => {
     await expect(within(canvasElement).getByText("Used this month").parentElement).toHaveTextContent("Used this month$0.021,234 tokens in, 56 out");
+  },
+};
+
+/** They became the owner during the month, and the router only knows what it cost. */
+export const NewOwner: Story = {
+  render: () => <PartnerView page={{ ...page, account: { ...account, used: { state: "ok", usd: 12.5, tokensIn: null, tokensOut: null }, newThisMonth: true } }} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText("Used this month").parentElement).toHaveTextContent("Used this month$12.50Tokens aren't available for this month");
+    await expect(canvas.getByText(/What was used on it before that counts too/)).toBeVisible();
   },
 };
 

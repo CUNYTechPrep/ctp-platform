@@ -35,6 +35,15 @@ const sections: Record<string, string> = {};
 const items: Record<string, string> = {};
 let problems: ParsedProblem[] = [];
 
+/** Goes on once something waits for a lock with this in its query. */
+async function untilItWaits(query: string) {
+  for (let tries = 0; tries < 80; tries++) {
+    const waiting = await db.$queryRaw<unknown[]>`SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock' AND query LIKE ${`%${query}%`}`;
+    if (waiting.length > 0) return;
+    await new Promise((done) => setTimeout(done, 25));
+  }
+  throw new Error(`Nothing waited for a lock with ${query}`);
+}
 const login = (name: string) => `${name.toLowerCase()}-${RUN}`;
 const viewer = (name: string) => loadHomeworkViewer(db, { id: ids[name]!, githubLogin: login(name) }, now);
 const who = async (name: string) => ({ place: fellowPlace(await viewer(name))!, userId: ids[name]!, itemId: items["project-pitches"]! });
@@ -544,7 +553,7 @@ describe("importing it", () => {
     const { set } = await db.$transaction(async (tx) => {
       await tx.homeworkItem.update({ where: { id }, data: { kind: "WRITING" } });
       const set = change({ do: "dates", pitches: "2095-02-05T17:00", votes: "2095-02-06T17:00" }, { by: "Data", section: "data" });
-      await new Promise((done) => setTimeout(done, 200));
+      await untilItWaits('FROM "homework_items" WHERE "id" = $1 FOR NO KEY UPDATE');
       return { set };
     });
     expect(await set).toMatchObject({ ok: false, status: 409 });

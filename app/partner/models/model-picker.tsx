@@ -1,13 +1,14 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useId, useState } from "react";
-import { toast } from "sonner";
+import { useId, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { toast } from "@/components/ui/sonner";
 import { MOST_MODELS, nameForModel, providerModelSchema, readTokens } from "@/lib/ai/brought";
 import type { PartnerModel } from "@/lib/ai/partner-models";
 
@@ -25,6 +26,10 @@ export function ModelPicker({ short, canOffer, offered }: { short: string; canOf
   const [typed, setTyped] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [asking, setAsking] = useState(false);
+  /** What a save would take away. Keys go by the name, so one that comes back with another name is gone for them too. */
+  const [gone, setGone] = useState<string[]>([]);
+  const saveButton = useRef<HTMLButtonElement>(null);
   const start = JSON.stringify(offered.map(toPicked));
   const same = JSON.stringify(picked) === start;
   const words = search.toLowerCase().split(/\s+/).filter(Boolean);
@@ -45,13 +50,20 @@ export function ModelPicker({ short, canOffer, offered }: { short: string; canOf
     setTyped("");
   }
 
-  async function save() {
+  async function save(sure = false) {
     const offers = picked.map(({ limit, ...one }) => ({ ...one, limit: readTokens(limit) }));
     if (offers.some(({ limit }) => limit === undefined)) return setError("A limit is a whole number of tokens. Leave it empty for no limit.");
+    const taken = offered.filter(({ model, name }) => !picked.some((one) => one.model === model && one.name === name)).map(({ name }) => `${short}/${name}`);
+    if (taken.length > 0 && !sure) {
+      setError(null);
+      setGone(taken);
+      return setAsking(true);
+    }
     setBusy(true);
     setError(null);
     const saved = await send("/api/partner/backends", "PUT", { short, offers });
     setBusy(false);
+    setAsking(false);
     if (saved.ok) toast.success("Saved", { description: "It can take a minute until every key follows." });
     else setError(saved.message);
     router.refresh();
@@ -114,9 +126,22 @@ export function ModelPicker({ short, canOffer, offered }: { short: string; canOf
       </div>
       {error && <p role="alert" className="text-sm font-medium">{error}</p>}
       <div className="flex flex-wrap items-center gap-3">
-        <Button type="button" onClick={() => void save()} disabled={busy || same}>{busy ? "Saving..." : "Save"}</Button>
+        <Button ref={saveButton} type="button" onClick={() => void save()} disabled={busy || same}>{busy ? "Saving..." : "Save"}</Button>
         {!same && !busy && <p className="text-sm text-muted-foreground">Not saved yet.</p>}
       </div>
+      <Dialog open={asking} onOpenChange={(open) => { if (!open && !busy) setAsking(false); }}>
+        <DialogContent className="max-h-[calc(100dvh-2rem)] grid-cols-1 overflow-y-auto" onCloseAutoFocus={(event) => { event.preventDefault(); saveButton.current?.focus(); }}>
+          <DialogHeader>
+            <DialogTitle>{gone.length === 1 ? "Take this model away?" : "Take these models away?"}</DialogTitle>
+            <DialogDescription>{gone.length === 1 ? "It stops" : "They stop"} working for every fellow and team who uses {gone.length === 1 ? "it" : "them"}.</DialogDescription>
+          </DialogHeader>
+          <ul aria-label="Models you take away" className="grid gap-1 text-sm font-medium break-all">{gone.map((name) => <li key={name}>{name}</li>)}</ul>
+          <DialogFooter className="gap-2">
+            <Button type="button" variant="ghost" onClick={() => setAsking(false)} disabled={busy}>Go back</Button>
+            <Button type="button" variant="destructive" onClick={() => void save(true)} disabled={busy}>{busy ? "Saving..." : "Take away and save"}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

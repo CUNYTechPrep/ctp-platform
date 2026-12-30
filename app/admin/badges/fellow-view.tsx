@@ -11,6 +11,7 @@ import { KudosGiven } from "@/components/advancement/evidence";
 import { KudosList } from "@/components/advancement/kudos-list";
 import { eachPart, PartAtLevels, RubricRows } from "@/components/advancement/rubric";
 import { WeekTable } from "@/components/advancement/week-table";
+import { StandupsBySprint } from "@/components/standup/standup-to-read";
 import { FellowBadges } from "@/components/ctp/fellow-badges";
 import { PageHeader } from "@/components/ctp/page-header";
 import { WhoSeesIt } from "@/components/ctp/who-sees-it";
@@ -72,8 +73,8 @@ function Part({ title, children }: { title: string; children: ReactNode }) {
 }
 
 /** The buttons under one part of an entry. */
-const feedbackOn = ({ submissionId, week, claims, feedback }: EntrySemester["entries"][number], { id, name }: { id: Dimension; name: string }) => (
-  <GiveFeedback key={id} submissionId={submissionId} part={id} about={`${name}, Week ${week}`} empty={claims[id].text.trim() === ""} state={feedback[id]} />
+const feedbackOn = ({ submissionId, week, claims, feedback, checks }: EntrySemester["entries"][number], { id, name }: { id: Dimension; name: string }) => (
+  <GiveFeedback key={id} submissionId={submissionId} part={id} about={`${name}, Week ${week}`} empty={claims[id].text.trim() === ""} check={checks?.[id]} state={feedback[id]} />
 );
 
 function Entries({ entries, by, name, level }: { entries: EntrySemester["entries"]; by: EntryOrder; name: string; /** Their level, on a track that has the ladder. */ level: Level | null }) {
@@ -183,6 +184,12 @@ export function FellowView({ fellow, filters, by, path = "/admin/badges" }: { fe
               )}
             </span>
           </p>
+        </AdvancementCard>
+      )}
+
+      {fellow.standups.length > 0 && (
+        <AdvancementCard id="standups" title="Standup notes" who={`${name}, their team, their TAs and instructors, and staff`}>
+          <StandupsBySprint sprints={fellow.standups} name={name} />
         </AdvancementCard>
       )}
 

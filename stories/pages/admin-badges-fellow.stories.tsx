@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
 import { toast } from "sonner";
-import { expect, userEvent, waitFor, within } from "storybook/test";
+import { expect, fn, spyOn, userEvent, waitFor, within } from "storybook/test";
 
 import { createFetchStub, jsonResponse } from "../../.storybook/mocks/fetch-stub";
 import { routerMock } from "../../.storybook/mocks/next-navigation";
@@ -43,6 +43,7 @@ const maya: FellowToRead = {
   ],
   checkIns: [],
   notes: [],
+  standups: [{ semesterId: "spring", sprint: 1, weeks: [3, 4], notes: [{ week: 3, team: "Night Owls", open: true, note: { did: "Drew the tables.", next: "Search.", inTheWay: "", at: "2027-03-05T20:10:00.000Z", by: "Ana Lima" }, own: null }] }],
   unread: [],
   write: { semesterId: "spring", sprint: 1, weeks: [3, 4], draft: "You're at FE1 after Weeks 3 and 4.\n\nStill needed for FE2: Agents, Ownership, and Collaboration." },
   toward: { level: 1, next: 2, parts: [{ id: "agents", week: null }, { id: "execution", week: 1 }, { id: "ownership", week: null }, { id: "collaboration", week: null }], without: [], waits: false, noLevel: [] },
@@ -54,7 +55,7 @@ const maya: FellowToRead = {
       name: "C12, Spring",
       track: "Web development",
       entries: [
-        { submissionId: "e3", week: 3, claims: third, feedback: { ...NO_FEEDBACK, execution: { words: "w3", feedback: null }, ownership: { words: "w", feedback: { accepted: false, level: null, note: "Say what you'd do sooner next time.", at: "2027-02-20T15:00:00.000Z", changed: true } } } },
+        { submissionId: "e3", week: 3, claims: third, checks: { execution: { theirs: true, reviewed: false, state: "merged", closes: true }, collaboration: "unknown" }, feedback: { ...NO_FEEDBACK, execution: { words: "w3", feedback: null }, ownership: { words: "w", feedback: { accepted: false, level: null, note: "Say what you'd do sooner next time.", at: "2027-02-20T15:00:00.000Z", changed: true } } } },
         { submissionId: "e1", week: 1, claims: first, feedback: { ...NO_FEEDBACK, execution: { words: "w1", feedback: { accepted: true, level: 2, note: "The empty list test is what makes this strong.", at: "2027-02-08T15:00:00.000Z", changed: false } } } },
       ],
       thanks: [{ submissionId: "o2", from: "Omar Reyes", week: 2, text: "Maya Okafor helped me with reading a failing test, and now I start from the first red line.", seen: false }],
@@ -148,16 +149,64 @@ export const MovesUpALevel: Story = {
 
 const sent = (at = 0) => JSON.parse(String((post.spy.mock.calls as unknown as [string, RequestInit][])[at]![1].body)) as unknown;
 
+/** A link asks before it takes notes away that aren't saved, once for all of them. */
+export const LeavingWithNotes: Story = {
+  play: async ({ canvasElement }) => {
+    const ask = spyOn(window, "confirm").mockReturnValue(false);
+    const canvas = within(canvasElement);
+    const part = (name: string) => within(canvas.getByRole("group", { name: `Feedback on ${name}, Week 3` }));
+    const away = canvas.getByRole("link", { name: "Next: Omar Reyes" });
+    const left = fn();
+    away.addEventListener("click", (event) => (event.preventDefault(), left()));
+    await userEvent.click(part("Execution").getByRole("button", { name: "Write a note" }));
+    await userEvent.click(away);
+    await expect(ask).not.toHaveBeenCalled();
+    await userEvent.type(part("Execution").getByRole("textbox"), "Clear");
+    await userEvent.click(part("Ownership").getByRole("button", { name: "Change the note" }));
+    await userEvent.type(part("Ownership").getByRole("textbox"), " Well done.");
+    await userEvent.click(away);
+    await expect(ask).toHaveBeenCalledTimes(1);
+    await expect(left).toHaveBeenCalledTimes(1);
+    ask.mockReturnValue(true);
+    await userEvent.click(away);
+    await expect(ask).toHaveBeenCalledTimes(2);
+    await expect(left).toHaveBeenCalledTimes(2);
+    // Not once they're saved or given up.
+    await userEvent.click(part("Execution").getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(part("Execution").queryByRole("textbox")).toBeNull());
+    await userEvent.click(part("Ownership").getByRole("button", { name: "Cancel" }));
+    await userEvent.click(away);
+    await expect(ask).toHaveBeenCalledTimes(2);
+    ask.mockRestore();
+  },
+};
+
 /** One press on a level accepts a part, and says which words were on the page. */
 export const AcceptsEvidence: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByText("Accepted as evidence")).toBeVisible();
+    await expect(canvas.getByText("Ana Lima wrote this on March 5")).toBeVisible();
+    // Only the fellow writes their own version.
+    await expect(canvas.queryByRole("link", { name: /your own version/ })).toBeNull();
+    // Something to look at, and it blocks nothing: the levels are there either way.
+    await expect(canvas.getByText("Their own pull request. Merged. It says it closes an issue.")).toBeVisible();
+    await expect(canvas.getByText(/^We can't check this pull request/)).toBeVisible();
     await expect(canvas.getByText(/changed after the feedback/)).toBeVisible();
     await userEvent.click(within(canvas.getByRole("group", { name: "Feedback on Execution, Week 3" })).getByRole("button", { name: "FE2" }));
     await waitFor(() => expect(post.spy).toHaveBeenCalledOnce());
     await expect(sent()).toEqual({ submissionId: "e3", part: "execution", accepted: true, level: 2, note: "", seen: { words: "w3", at: null } });
     await waitFor(() => expect(routerMock.refresh).toHaveBeenCalled());
+  },
+};
+
+/** A review they gave is theirs, also when someone else opened the pull request. Without one, it only says what we have. */
+export const LinksAReview: Story = {
+  args: { fellow: { ...maya, semesters: maya.semesters.map((one) => ({ ...one, entries: one.entries.map((entry) => ({ ...entry, checks: { collaboration: { theirs: false, reviewed: entry.week === 3, state: "merged" as const, closes: true } } })) })) } },
+  play: async ({ canvasElement }) => {
+    const group = (week: number) => within(within(canvasElement).getByRole("group", { name: `Feedback on Collaboration, Week ${week}` }));
+    await expect(group(3).getByText("They reviewed this pull request, and someone else opened it. Merged. It says it closes an issue.")).toBeVisible();
+    await expect(group(1).getByText(/^Someone else opened this pull request, and we don't have a review of theirs on it\./)).toBeVisible();
   },
 };
 

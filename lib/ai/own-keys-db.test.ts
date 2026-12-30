@@ -121,8 +121,8 @@ describe("making a key", () => {
     for (const name of ["Laptop", "Desktop"]) expect(await make(router, "ana", name)).toMatchObject({ ok: true });
     expect(router.asked.map(({ body }) => body.shares_with)).toEqual([undefined, first, first]);
     const { own } = await loadOwnKeys(db, people.ana, { readUse: router.use, readBackends: noBackends, readKeyUse: async () => null, canMake: true, canTurnOff: true });
-    expect(own.keys.map(({ name }) => name)).toEqual(["Claude Code", "Laptop", "Desktop"]);
-    expect(own.limits).toEqual([{ names: ["Claude Code", "Laptop", "Desktop"], parts: [expect.objectContaining({ name: "code" })] }]);
+    expect(own.keys.map(({ name }) => name)).toEqual(["Coding", "Laptop", "Desktop"]);
+    expect(own.limits).toEqual([{ names: ["Coding", "Laptop", "Desktop"], parts: [expect.objectContaining({ name: "code" })] }]);
     // One that shares can't go to someone else.
     expect(await sharedRefusal(db, { routerId: first, userId: people.ben }, router.use)).toContain("shares its limits");
     expect(await sharedRefusal(db, { routerId: first, userId: people.ana }, router.use)).toBeNull();

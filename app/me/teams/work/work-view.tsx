@@ -2,6 +2,7 @@ import Link from "next/link";
 
 import { AdvancementCard } from "@/components/advancement/card";
 import { EmptyState } from "@/components/ctp/empty-state";
+import { StandupToRead } from "@/components/standup/standup-to-read";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -88,6 +89,19 @@ export function WorkView({ frame, places, work: { place, sections, section, week
                   {team.people.map((row, index) => <Person key={index} row={row} gitHub={team.plan !== null} showHomework={homework !== null} />)}
                 </TableBody>
               </Table>
+            )}
+            {team.standup !== null && team.people.length > 0 && (
+              <section aria-label={`Standup of ${team.name}`} className="grid gap-1">
+                <h3 className="font-heading text-lg font-semibold">Standup, Week {team.standup}</h3>
+                <ul className="divide-y divide-border">
+                  {team.people.map(({ name, standup }, index) => (
+                    <li key={index} className="grid gap-1 py-3 sm:grid-cols-[9rem_1fr] sm:gap-4">
+                      <p className="font-medium break-words">{name}</p>
+                      <StandupToRead standup={standup} name={name} />
+                    </li>
+                  ))}
+                </ul>
+              </section>
             )}
           </AdvancementCard>
         ))
