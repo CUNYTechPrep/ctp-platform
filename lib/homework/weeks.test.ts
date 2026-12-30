@@ -20,6 +20,15 @@ describe("currentWeek", () => {
     expect(currentWeek(friday, new Date("2027-02-05T14:59:00-05:00"))).toBe(1);
     expect(currentWeek(friday, new Date("2027-02-05T15:00:00-05:00"))).toBe(2);
   });
+  it("goes by the date of a class that moved to after the next one", () => {
+    const moved = [{ week: 1, startsAt: new Date("2027-02-08T15:00:00-05:00") }, { week: 2, startsAt: new Date("2027-02-05T15:00:00-05:00") }];
+    expect(currentWeek(moved, new Date("2027-02-06T12:00:00-05:00"))).toBe(2);
+    expect(currentWeek(moved, new Date("2027-02-09T12:00:00-05:00"))).toBe(1);
+  });
+  it("is the later week when two classes are at the same time, in any order", () => {
+    const same = [2, 1].map((week) => ({ week, startsAt: new Date("2027-02-05T15:00:00-05:00") }));
+    for (const classes of [same, [...same].reverse()]) expect(currentWeek(classes, new Date("2027-02-06T12:00:00-05:00"))).toBe(2);
+  });
   it("is the first week before the first class, and null with no dates", () => {
     expect(currentWeek(friday, new Date("2027-01-01T00:00:00Z"))).toBe(1);
     expect(currentWeek([], new Date())).toBeNull();

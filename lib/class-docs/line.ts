@@ -37,7 +37,14 @@ export function lineOf(classes: readonly ClassDate[], others: readonly number[],
   const [first, last] = [byDate[0], byDate.at(-1)];
   const phase = !first || !last ? "none" : at < first.startsAt ? "before" : now.getTime() >= last.startsAt.getTime() + WEEK_MS ? "over" : "running";
   const here = phase === "running" ? currentWeek(dated, at) : null;
-  const stateOf = (week: number): Stop["is"] => (phase === "over" ? "past" : here === null || week > here ? "coming" : week === here ? "here" : "past");
+  const stateOf = (week: number): Stop["is"] => {
+    if (phase === "over") return "past";
+    if (here === null) return "coming";
+    if (week === here) return "here";
+    const [mine, current] = [dateOf.get(week), dateOf.get(here)];
+    // A week without a class goes by its number.
+    return (mine && current ? mine > current : week > here) ? "coming" : "past";
+  };
   const stops = weeks.map((week): Stop => {
     const mine = dateOf.get(week);
     const next = dated.find((one) => one.week > week);

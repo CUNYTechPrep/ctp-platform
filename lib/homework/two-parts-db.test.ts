@@ -213,7 +213,7 @@ describe("who it's for", () => {
       expect((await first(name)).items.at(-1)).toMatchObject({ slug: "tidy-notes", interviewPrep: true, optional });
       expect((await first(name)).items.filter((item) => item.optional)).toHaveLength(optional ? 1 : 0);
     }
-    expect((await weeks("dee")).find(({ week }) => week === 2)!.waiting.every(({ optional }) => optional)).toBe(true);
+    expect((await weeks("dee")).find(({ week }) => week === 2)!.waiting.map(({ optional }) => optional)).toEqual(SECRETS.map(() => true));
     expect(await problem("dee", "tidy-notes", 1)).toMatchObject({ optional: true, due: null });
     expect(await problem("ana", "tidy-notes", 1)).toMatchObject({ optional: false, due: new Date(CLASSES[1]!.startsAt) });
     expect(await problem("dee", "two-notebooks")).toBeNull();

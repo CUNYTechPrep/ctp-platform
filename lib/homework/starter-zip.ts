@@ -180,7 +180,7 @@ export function starterZipProblems(zip: Uint8Array, secrets: readonly string[] =
     if (history.names.length === 0 || own.length === 0) errors.push(`The repo in ${STARTER_ZIP} is empty.`);
     const index = files.get(`${git}index`);
     const staged = index ? stagedIn(index) : [];
-    if (!staged) errors.push(`.git/index in ${STARTER_ZIP} can't be read. Make the repo new.`);
+    if (!staged) errors.push(`.git/index in ${STARTER_ZIP} can't be read. Run git update-index --index-version 2 in the repo, or make it new, and zip it again.`);
     const inFiles = new Set(own.flatMap((path) => path.slice(top.length).split("/")));
     for (const [names, where] of [[inFiles, "is"], [new Set(history.names.filter((name) => !inFiles.has(name))), "is on a branch or in the git history"], [new Set((staged ?? []).flatMap((path) => path.split("/")).filter((name) => !inFiles.has(name) && !history.names.includes(name))), "is staged in the git repo"]] as const) {
       for (const name of names) {

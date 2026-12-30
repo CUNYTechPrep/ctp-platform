@@ -81,7 +81,7 @@ export async function loadTeamWork(db: Db, place: BoardPlace, { viewer, section:
           .filter(({ userId }) => here.some((one) => one.id === userId))
           .map(({ userId, user }) => ({
             name: user.name.trim() || NO_NAME,
-            roles: roles.filter((role) => picks.some((pick) => pick.userId === userId && pick.sprint === sprint && pick.role === role.id)).map((role) => role.name),
+            roles: noProject ? [] : roles.filter((role) => picks.some((pick) => pick.userId === userId && pick.sprint === sprint && pick.role === role.id)).map((role) => role.name),
             work: repo && week !== null && user.accounts.length > 0 ? workOf(repo, user.accounts.map(({ accountId }) => accountId), { classes, week, sprintFrom, ...(classTime && classTime <= now && { until: classTime }) }) : null,
             homework: done.get(userId)?.find((one) => one.week === homework)?.done ?? null,
             standup: (sectionId === null ? trackStandup : ourStandup)(id, userId),
