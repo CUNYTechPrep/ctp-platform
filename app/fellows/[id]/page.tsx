@@ -35,10 +35,10 @@ export default async function FellowPage({ params, searchParams }: { params: Pro
     const profile = publicId ? await openProfile(db, user, publicId) : null;
     const isOwn = userId === user.id;
     const parts = profile && !isOwn ? await loadPrivatePage(db, user, userId, now, getCodeUse) : null;
-    return { fellow, profile, isOwn, parts };
+    return { fellow, profile, isOwn, parts, hidden: profile === null && asking !== null && asking.taught };
   });
-  const { fellow, profile, isOwn, parts } = found;
-  if (fellow) return <FellowView fellow={fellow} filters={filters} by={readOrder(search)} profileId={profile?.publicId ?? null} parts={parts} now={now} />;
+  const { fellow, profile, isOwn, parts, hidden } = found;
+  if (fellow) return <FellowView fellow={fellow} filters={filters} by={readOrder(search)} profileId={profile?.publicId ?? null} parts={parts} hidden={hidden} now={now} />;
   if (isOwn) redirect(DASHBOARD);
   if (!profile || !parts) notFound();
   return <PartsView name={profile.user.name.trim() || NO_NAME} publicId={profile.publicId} label={privatePageLabel({ homework: parts.homework !== null, helpUse: parts.helpUse !== null })!} parts={parts} now={now} />;
