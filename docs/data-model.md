@@ -60,8 +60,9 @@ erDiagram
   homework_items ||--o{ project_pitches : "gets"
   users ||--o{ project_pitches : "pitches"
   users ||--o{ project_votes : "votes"
-  project_pitches ||--o{ project_votes : "is picked in"
-  project_choices ||--o{ project_votes : "is picked in"
+  project_votes ||--o{ project_ranks : "has in order"
+  project_pitches ||--o{ project_ranks : "is picked in"
+  project_choices ||--o{ project_ranks : "is picked in"
   users ||--o{ attendance_marks : "was there"
   sections ||--o{ attendance_exceptions : "has"
   semesters ||--o{ homework_items : "gets"
@@ -160,7 +161,7 @@ erDiagram
 | `partner_cohorts` | Which EPL partners work with which cohorts. It decides whose names a partner sees, so only the Cohorts page writes it. See [cohorts.md](cohorts.md). |
 | `sections`, `section_members`, `class_sessions` | A class group of a semester and a track, who is in it and as what (fellow, TA, instructor), and when it meets. `section_members.interviewPrep` is read from the sections file and nothing goes by it. See [homework.md](homework.md). |
 | `attendance_marks`, `attendance_exceptions` | How a class went for a fellow, whether they were excused, how much of the time their camera was on, who set each part of a mark, and until when their camera can be off or they aren't called on. Protected. See [homework.md](homework.md#attendance). |
-| `project_pitches`, `project_votes` | What fellows pitched, and what they'd like to work on. Votes are only for whoever puts the teams together. Protected. See [homework.md](homework.md#project-pitches-and-votes). |
+| `project_pitches`, `project_votes`, `project_ranks` | What fellows pitched, and what they'd like to work on, in order. Votes, ranks and a pitch's answer about class credit are only for whoever puts the teams together. Protected. See [homework.md](homework.md#project-pitches-and-rankings). |
 | `project_choices`, `project_dates` | A section's own voting list (interview prep is on every one, without a row), and until when it can pitch and vote. |
 | `homework_items`, `homework_versions`, `starter_codes`, `test_cases` | One thing to do in a week of a semester, and what it says. Text changes make a new version. `opensAfterId` holds Part 2 back until a fellow's own Part 1 is turned in. |
 | `homework_data_files` | The datasets of a version, as text. Read through `lib/homework/data-files.ts`, for whoever sees the problem. See [homework.md](homework.md#data-science). |
