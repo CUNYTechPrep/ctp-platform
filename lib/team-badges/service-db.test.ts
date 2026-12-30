@@ -294,6 +294,7 @@ it("counts homework for the class once it's due, also when a team is done early"
     expect(await badges(owls!)).toEqual(["HOMEWORK 3"]);
     expect((await board(1, day("2093-03-28"))).together).toEqual([{ kind: "HOMEWORK", done: 1, of: 1 }]);
   } finally {
+    await db.submission.deleteMany({ where: { itemId: task.id } });
     await db.homeworkItem.delete({ where: { id: task.id } });
   }
 });
