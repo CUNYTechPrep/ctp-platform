@@ -163,7 +163,7 @@ async function save(tx: Tx, viewer: HomeworkViewer, row: ClassRow, change: Class
   // an account that's gone. Confirming can change every mark.
   const everyone = async () => (await fellowsIn(tx, section, viewer)).flatMap(({ userId }) => userId ?? []);
   const marked = async () => (await tx.attendanceMark.findMany({ where: { classSessionId: row.id }, select: { userId: true } })).map(({ userId }) => userId);
-  const about = change.do === "everyone-here" ? await everyone() : change.do === "confirm" ? await marked() : "userIds" in change ? change.userIds : "userId" in change ? [change.userId] : [];
+  const about = change.do === "everyone-here" ? await everyone() : change.do === "confirm" ? await marked() : change.do === "meeting" ? change.people.map(({ userId }) => userId) : "userIds" in change ? change.userIds : "userId" in change ? [change.userId] : [];
   const accounts = await tx.$queryRaw<{ id: string; status: string }[]>`SELECT id, status::text AS status FROM users WHERE id = ANY(${[...new Set([viewer.userId, ...about])]}) ORDER BY id FOR SHARE`;
   if (!accounts.some(({ id, status }) => id === viewer.userId && status !== "CLOSED")) return no("There's no such class.", 404);
   const here = await everyone();
@@ -259,8 +259,8 @@ async function save(tx: Tx, viewer: HomeworkViewer, row: ClassRow, change: Class
       // From a page that still has them absent. A request can be about their camera now, and this would answer it.
       if (isInClass(mark) && change.excused) return no("They're marked as in class now. Look again first.");
       await put(userId, { excused: change.excused, reason: change.excused ? (change.reason ?? mark.reason) : "", ...settled(mark, change.excused) });
-      // A new reason isn't a new answer.
-      if (confirmed && change.excused !== mark.excused) await audit(change.excused ? "attendance.excused" : "attendance.unexcused", { userId }, { about: "class" });
+      // A new reason isn't a new answer. Picking the same one again is, for a request that waits.
+      if (confirmed && (change.excused !== mark.excused || answers(mark, change.excused))) await audit(change.excused ? "attendance.excused" : "attendance.unexcused", { userId }, { about: "class", ...(answers(mark, change.excused) && { asked: true }) });
       return null;
     }
     case "camera-excuse":
@@ -268,7 +268,7 @@ async function save(tx: Tx, viewer: HomeworkViewer, row: ClassRow, change: Class
       if (confirmed && change.excused === null) return no(CONFIRMED);
       if (row.inPerson || !isInClass(mark) || !mark.cameraOff) return no("Their camera isn't marked as off in this class. Look again first.");
       await put(userId, { cameraExcused: change.excused, ...settled(mark, change.excused) });
-      if (confirmed && change.excused !== mark.cameraExcused) await audit(change.excused ? "attendance.excused" : "attendance.unexcused", { userId }, { about: "camera" });
+      if (confirmed && (change.excused !== mark.cameraExcused || answers(mark, change.excused))) await audit(change.excused ? "attendance.excused" : "attendance.unexcused", { userId }, { about: "camera", ...(answers(mark, change.excused) && { asked: true }) });
       return null;
     case "took-part":
       await put(userId, { tookPart: change.tookPart, partBy: "HAND" });
@@ -281,6 +281,8 @@ async function save(tx: Tx, viewer: HomeworkViewer, row: ClassRow, change: Class
     }
     case "exception": {
       const where = { sectionId: section.id, userId, kind: change.kind };
+      // It's for more classes than this one, and each of them has a lock of its own.
+      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${`attendance-exception:${section.id}:${userId}`}))::text`;
       if (change.off) {
         await tx.attendanceException.deleteMany({ where });
         return null;
@@ -289,8 +291,9 @@ async function save(tx: Tx, viewer: HomeworkViewer, row: ClassRow, change: Class
       const there = await tx.attendanceException.findUnique({ where: { sectionId_userId_kind: where }, select: { fromWeek: true, untilWeek: true } });
       const data = weeksAfter(there, week, change.untilWeek);
       await tx.attendanceException.upsert({ where: { sectionId_userId_kind: where }, update: data, create: { ...where, ...data } });
-      // Nobody needs to know how often their camera was on then.
-      if (change.kind === "CAMERA" && ((mark.cameraOff && mark.cameraExcused === null) || mark.cameraShare !== null)) await put(userId, { cameraShare: null, ...(mark.cameraOff && mark.cameraExcused === null && { cameraExcused: true }) });
+      // Nobody needs to know how often their camera was on then, in this class and in the later ones that it's for.
+      if (change.kind === "CAMERA") await tx.attendanceMark.updateMany({ where: { userId, cameraShare: { not: null }, classSession: { sectionId: section.id, week: { gte: week, ...(data.untilWeek !== null && { lte: data.untilWeek }) } } }, data: { cameraShare: null } });
+      if (change.kind === "CAMERA" && mark.cameraOff && mark.cameraExcused === null) await put(userId, { cameraExcused: true });
       return null;
     }
     case "answer": {
@@ -305,6 +308,9 @@ async function save(tx: Tx, viewer: HomeworkViewer, row: ClassRow, change: Class
     }
   }
 }
+
+/** Whether picking "Excused" or "Unexcused" by hand answers a request that waits. */
+const answers = ({ ask }: Mark, excused: boolean | null) => ask?.status === "ASKED" && excused !== null;
 
 /** What picking "Excused" or "Unexcused" by hand does to a request. */
 const settled = ({ ask }: Mark, excused: boolean | null) => (ask === null || excused === null ? {} : excused ? ({ ask: "APPROVED", askReason: "" } as const) : ask.status === "ASKED" ? ({ ask: "DECLINED" } as const) : {});

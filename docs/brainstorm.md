@@ -15,7 +15,7 @@ While one is off, there's no button, and the page and the route answer 404.
 ## How it works
 
 1. The messages and drafts live in the page, and the browser keeps them for next time. Each question brings the newest 20 messages along to `POST /api/me/brainstorm`
-2. The server adds the project, the team's North Star and the titles of issues, and asks the model through [the classroom router](ai.md#the-classroom-router)
+2. The titles of the drafts on the page go along, so the model doesn't write one again. The server adds the project, the team's North Star and the titles of issues, and asks the model through [the classroom router](ai.md#the-classroom-router)
 3. The answer has one fixed form: a reply and drafts. `lib/brainstorm/ask.ts` checks every part and leaves out what doesn't fit
 4. A draft opens GitHub's own form, filled in, or gets copied. Then it's an issue, and the whole team's chats start from it
 
@@ -31,12 +31,15 @@ While one is off, there's no button, and the page and the route answer 404.
 
 ## Rules
 
-- **Never save or log what's said.** Only the person's own browser has it, under `ctp-brainstorm:<account>:<team>`. Signing out deletes it (`forgetChats`), and so does **Start over**. After 30 days it's gone the next time anyone opens Brainstorm there. A message that sounds like trouble isn't kept
+- **Never save or log what's said.** Only the person's own browser has it, under `ctp-brainstorm:<account>:<team>`. Signing out asks, and then deletes it (`forgetChats`), and so does **Start over**. An answer that comes after that is dropped. After 30 days it's gone the next time anyone opens Brainstorm there. A message that sounds like trouble isn't kept
 - **200,000 characters at most** (`MAX_CHAT`). The oldest messages go first, and the page says so. Drafts stay
+- **Someone in trouble gets the help note,** and none of the answer (`BRAINSTORM_HELP_NOTE`). Words we know never go to the model (`soundsLikeTrouble`). For the rest the model has to say `in_trouble` in every answer
+- **Never say that only they can see it.** The platform shows a chat to nobody else, but whoever owns the account of the model may be able to read what it got
 - **On the server:** `brainstorm_asks` has the team, the time and the tokens, for the limit and the costs. It doesn't have who asked
 - **Read-only on GitHub.** The platform opens GitHub's form with a draft in it, and never sends one
 - **What people type is text to read,** for the model too, and so are issue titles. It has no tools, and it can name issues only by the short names we gave it. An unknown one is dropped
 - **No names go along.** The model is asked not to write about people
+- **20 drafts on the page** (`MAX_DRAFTS`). Past that a new one isn't added, and the page says so. A draft that's there never goes by itself
 - **30 answers a day for a team** (`ASKS_A_DAY`), and each person's 150 tries with all AI help together
 - **A shared project** adds the issue titles of its other teams, when their repo is public or the same one. It stops when the sharing does
 

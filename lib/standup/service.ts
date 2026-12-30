@@ -9,7 +9,7 @@ import type { TrackName } from "../permissions";
 import { NO_NAME } from "../profiles/name";
 import { SEMESTER_NAME, semesterName } from "../semesters";
 import { plansOnTeam } from "../team-badges/access";
-import { sprintOf, sprintWeeks } from "../team-badges/board";
+import { sprintOf, sprintOfNotes, sprintWeeks } from "../team-badges/board";
 import { classesOf } from "../team-badges/classes";
 import { TEAM_BADGES } from "../team-badges/sets";
 import { SPRINT_CLOSED } from "../team-plan/sprint";
@@ -35,9 +35,6 @@ export const standupIsOpen = (one: { startsAt: Date }, now: Date) => opensAt(one
 /** The newest first. */
 export const openWeeks = (classes: readonly { week: number; startsAt: Date }[], now: Date) => classes.filter((one) => standupIsOpen(one, now)).map(({ week }) => week).reverse();
 
-/** The sprint whose closing locks a week's notes. A class after the last sprint's weeks has none. */
-const lockedBy = (sprints: Parameters<typeof sprintOf>[0], week: number) => (week > sprints.last ? 0 : sprintOf(sprints, week));
-
 export type StandupPerson = Standup & { member: string; name: string; you: boolean };
 /** The week after the newest one: when it opens, and how many milliseconds that is from now. */
 export type NextStandup = { week: number; at: string; wait: number };
@@ -62,7 +59,7 @@ export async function loadTeamStandups(db: Db, userId: string, asked: number | n
       const opens = ahead ? { week: ahead.week, at: new Date(opensAt(ahead)).toISOString(), wait: opensAt(ahead) - now.getTime() } : null;
       const picked = week === null ? undefined : roles.find((one) => one.sprint === sprint && one.role === standupBy)?.userId;
       const tpm = people.find((one) => one.userId === picked);
-      return { id, name, cohort: semesterName(semester), weeks, week, locked: week !== null && closed.some((one) => one.sprint === lockedBy(sprints, week)), sprint, opens, tpm: tpm ? { name: tpm.name, you: tpm.you } : null, people: people.map(({ userId: _account, ...person }) => person) };
+      return { id, name, cohort: semesterName(semester), weeks, week, locked: week !== null && closed.some((one) => one.sprint === sprintOfNotes(sprints, week)), sprint, opens, tpm: tpm ? { name: tpm.name, you: tpm.you } : null, people: people.map(({ userId: _account, ...person }) => person) };
     }),
   );
 }
@@ -83,11 +80,11 @@ export async function saveStandup(db: Db, { actorId, teamId, week, member, seen,
     // Two people can fill in the same note. The second one waits here, and then sees that it's there.
     await tx.$queryRaw`SELECT "id" FROM "teams" WHERE "id" = ${teamId} FOR UPDATE`;
     const members = await tx.teamMember.findMany({ where: { teamId, ...here(team.cohortId) }, select: { id: true, userId: true } });
-    // They could have left while this waited.
-    if (!members.some(({ userId }) => userId === actorId)) return no(404, "You aren't on that team now.");
+    // They could have left while this waited, and staff could have taken its project or its plan off.
+    if (!members.some(({ userId }) => userId === actorId) || (await tx.team.count({ where: { id: teamId, plansHere: true, noProject: false } })) === 0) return no(404, "You aren't on that team now.");
     const { sprints, standupBy } = TEAM_BADGES[team.track]!;
     // Closing takes the same lock, so nothing is written after it.
-    if ((await tx.teamSprint.findUnique({ where: { teamId_sprint: { teamId, sprint: lockedBy(sprints, week) } }, select: { closedAt: true } }))?.closedAt) return no(409, SPRINT_CLOSED);
+    if ((await tx.teamSprint.findUnique({ where: { teamId_sprint: { teamId, sprint: sprintOfNotes(sprints, week) } }, select: { closedAt: true } }))?.closedAt) return no(409, SPRINT_CLOSED);
     const about = members.find(({ id }) => id === member)?.userId;
     if (!about) return no(409, "They aren't on the team anymore. The page shows who is now.");
     const own = about === actorId;
@@ -137,7 +134,7 @@ export async function loadStandups(db: Db, userId: string, semesterIds: string[]
     const sprint = sprintOf(sprints, week);
     let group = found.find((one) => one.semesterId === team.semesterId && one.sprint === sprint);
     if (!group) found.push((group = { semesterId: team.semesterId, sprint, weeks: sprint === 0 ? [] : sprintWeeks(sprints, sprint), notes: [] }));
-    if (!group.notes.some((one) => one.week === week && one.team === team.name)) group.notes.push({ week, team: team.name, open: current.some((one) => one.id === teamId && !one.sprints.some((closed) => closed.sprint === lockedBy(sprints, week))), ...toStandup(rows.filter((row) => row.teamId === teamId && row.week === week)) });
+    if (!group.notes.some((one) => one.week === week && one.team === team.name)) group.notes.push({ week, team: team.name, open: current.some((one) => one.id === teamId && !one.sprints.some((closed) => closed.sprint === sprintOfNotes(sprints, week))), ...toStandup(rows.filter((row) => row.teamId === teamId && row.week === week)) });
   }
   return found.sort((a, b) => semesterIds.indexOf(a.semesterId) - semesterIds.indexOf(b.semesterId));
 }
