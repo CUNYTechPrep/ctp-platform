@@ -156,8 +156,8 @@ describe("signing in as one", () => {
 
   it("ends after eight hours, however often they come back", async () => {
     const email = "daniel.park@example.com";
-    // The seed makes this person too, in a database that has it.
-    await db.user.upsert({ where: { email }, update: {}, create: { email, name: "Daniel Park", emailVerified: true, role: "FELLOW" }, select: { id: true } });
+    // The seed makes this person too, and the test of the seed can do that at the same moment.
+    await db.user.createMany({ data: [{ email, name: "Daniel Park", emailVerified: true, role: "FELLOW" }], skipDuplicates: true });
     const cookie = (await signInOnStaging(STAGING, email, { open }))!;
     const token = /session_token=([\w-]+)\./.exec(cookie)![1]!;
     const ends = () => db.session.findUniqueOrThrow({ where: { token }, select: { expiresAt: true } });
