@@ -1,22 +1,37 @@
 // Keeps what GitHub's events say about the repos of teams. Anyone can install the app, so a repo that staff didn't put on a team
 // is left out, and what was kept about it goes. The same for a repo of a team with an EPL partner. Server only.
 
-import type { Db } from "../auth/store";
+import type { Db, Tx } from "../auth/store";
 import type { Change, GitHubEvent, Milestone, Repo } from "./events";
 
 const ADDRESS = "https://github.com/";
 /** owner/name in lowercase, from the address on a team. */
 export const repoOf = (repoUrl: string): string => repoUrl.trim().slice(ADDRESS.length).replace(/\.git$/i, "").toLowerCase();
 
+async function teamsWith(db: Db | Tx, names: readonly string[]) {
+  if (names.length === 0) return [];
+  const addresses = names.flatMap((name) => [`${ADDRESS}${name}`, `${ADDRESS}${name}.git`]);
+  const teams = await db.team.findMany({ where: { OR: addresses.map((repoUrl) => ({ repoUrl: { equals: repoUrl, mode: "insensitive" as const } })) }, select: { id: true, repoUrl: true, partners: { take: 1, select: { userId: true } } } });
+  // An underscore can stand for any letter in a search like that, so it's compared once more.
+  return teams.map(({ id, repoUrl, partners }) => ({ id, repo: repoOf(repoUrl!), partner: partners.length > 0 })).filter(({ repo }) => names.includes(repo));
+}
+
 /** The ones that staff put on a team. Not one that a team with an EPL partner has, also when another team shares it. */
 async function onATeam(db: Db, repos: readonly Repo[]): Promise<Repo[]> {
-  if (repos.length === 0) return [];
-  const addresses = repos.flatMap(({ full_name: name }) => [`${ADDRESS}${name}`, `${ADDRESS}${name}.git`]);
-  const teams = await db.team.findMany({ where: { OR: addresses.map((repoUrl) => ({ repoUrl: { equals: repoUrl, mode: "insensitive" as const } })) }, select: { repoUrl: true, partners: { take: 1, select: { userId: true } } } });
-  // An underscore can stand for any letter in a search like that, so it's compared once more.
-  const namesOf = (some: typeof teams) => new Set(some.map(({ repoUrl }) => repoOf(repoUrl!)));
-  const [names, partners] = [namesOf(teams), namesOf(teams.filter((team) => team.partners.length > 0))];
-  return repos.filter(({ full_name: name }) => names.has(name) && !partners.has(name));
+  const teams = await teamsWith(db, repos.map(({ full_name: name }) => name));
+  return repos.filter(({ full_name: name }) => teams.some(({ repo }) => repo === name) && !teams.some(({ repo, partner }) => repo === name && partner));
+}
+
+/** What closed sprints say about the features in these repos. The sprints stay closed. */
+async function forgetFeatures(db: Db | Tx, names: readonly string[]): Promise<void> {
+  const teams = await teamsWith(db, names);
+  if (teams.length > 0) await db.teamSprint.updateMany({ where: { teamId: { in: teams.map(({ id }) => id) }, featuresAll: { not: null } }, data: { featuresAll: null, featuresDone: null, featuresLeft: [] } });
+}
+
+/** What was kept about a repo goes, for when staff link its team to an EPL partner. */
+export async function forgetRepo(tx: Tx, repoUrl: string): Promise<void> {
+  await tx.gitHubRepo.deleteMany({ where: { fullName: repoOf(repoUrl) } });
+  await forgetFeatures(tx, [repoOf(repoUrl)]);
 }
 
 /** GitHub can send two at once, so nothing here goes wrong when a row is there already. */
@@ -96,15 +111,20 @@ export async function keepEvent(db: Db, event: GitHubEvent): Promise<void> {
   const { installationId } = event;
   if (event.of === "app") {
     const { added, removed } = event;
-    await db.gitHubRepo.deleteMany({ where: { installationId, ...(removed !== "all" && { id: { in: removed.map(({ id }) => id) } }) } });
+    const left = { installationId, ...(removed !== "all" && { id: { in: removed.map(({ id }) => id) } }) };
+    await forgetFeatures(db, (await db.gitHubRepo.findMany({ where: left, select: { fullName: true } })).map(({ fullName }) => fullName));
+    await db.gitHubRepo.deleteMany({ where: left });
     const kept = await onATeam(db, added);
-    await db.gitHubRepo.deleteMany({ where: { id: { in: added.filter((repo) => !kept.includes(repo)).map(({ id }) => id) } } });
+    // By the name too, because an old event sent again can have the name from before, of a repo that's still on a team.
+    await db.gitHubRepo.deleteMany({ where: { OR: added.filter((repo) => !kept.includes(repo)).map(({ id, full_name: fullName }) => ({ id, fullName })) } });
+    await forgetFeatures(db, added.filter((repo) => !kept.includes(repo)).map(({ full_name: name }) => name));
     for (const repo of kept) await keepRepo(db, repo, installationId);
     return;
   }
   const { repo, change } = event;
   if ((await onATeam(db, [repo])).length === 0) {
     await db.gitHubRepo.deleteMany({ where: { id: repo.id } });
+    await forgetFeatures(db, [repo.full_name]);
     return;
   }
   await keepRepo(db, repo, installationId);
