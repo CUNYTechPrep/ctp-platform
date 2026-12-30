@@ -283,6 +283,21 @@ it("shows the newest sprint with badges, or the one that's asked for, with every
   expect(await board(9, at)).toMatchObject({ sprint: 1 });
 });
 
+it("counts homework for the class once it's due, also when a team is done early", async () => {
+  const task = await db.homeworkItem.create({ data: { cohortId: cohortId!, semesterId: `${COHORT}:spring`, track: "WEB_DEV", week: 3, position: 90, slug: "early", kind: "REPO", interviewPrep: true, sheetHeading: "early", versions: { create: { number: 1, title: "early", prompt: "Say it", contentHash: "early", publishedAt: day("2093-03-01") } } }, select: { id: true, versions: { select: { id: true } } } });
+  try {
+    await db.team.update({ where: { id: owls! }, data: { noProject: true } });
+    for (const name of ["Ana", "Bo"]) await db.submission.create({ data: { userId: ids[name]!, itemId: task.id, versionId: task.versions[0]!.id, status: "SUBMITTED", claims: NO_CLAIMS, submittedAt: day("2093-03-21") } });
+    // It's due at the next class, on March 27. The badge is there already.
+    expect((await board(1, day("2093-03-22"))).together).toEqual([]);
+    expect(await badges(owls!)).toEqual(["HOMEWORK 3"]);
+    expect((await board(1, day("2093-03-28"))).together).toEqual([{ kind: "HOMEWORK", done: 1, of: 1 }]);
+  } finally {
+    await db.submission.deleteMany({ where: { itemId: task.id } });
+    await db.homeworkItem.delete({ where: { id: task.id } });
+  }
+});
+
 it("counts for the class only teams that planned something for a week whose class started", async () => {
   const [repoId, fullName] = [`${Date.now()}`, `example-${RUN}/owls`];
   await db.team.update({ where: { id: owls! }, data: { repoUrl: `https://github.com/${fullName}` } });

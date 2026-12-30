@@ -5,6 +5,7 @@ import { expect, spyOn, userEvent, waitFor, within } from "storybook/test";
 import { createFetchStub, jsonResponse } from "../../.storybook/mocks/fetch-stub";
 import { BrainstormView } from "../../app/me/team/brainstorm/brainstorm-view";
 import { Toaster } from "../../components/ui/sonner";
+import { tellSignedOut } from "../../lib/auth/signed-out";
 import { forgetChats } from "../../lib/brainstorm/forget-chats";
 import { chatKeeper, chatKey, NO_CHAT } from "../../lib/brainstorm/kept-chat";
 import { MAX_DRAFTS, type Brainstorm, type DraftIssue, type Issue, type Reply } from "../../lib/brainstorm/shapes";
@@ -148,6 +149,27 @@ export const TwoTabs: Story = {
     window.dispatchEvent(new StorageEvent("storage", { key, newValue: null }));
     await waitFor(() => expect(canvas.queryByText("Colors at night")).toBeNull());
     await expect(localStorage.getItem(key)).toBeNull();
+  },
+};
+/** The other tab talked on while the AI was answering here. The two aren't mixed, and the message stays in the box. */
+export const TalkedOnElsewhere: Story = {
+  play: async ({ canvas }) => {
+    let come: (answer: Response) => void = () => {};
+    send.spy.mockImplementation(() => new Promise<Response>((done) => (come = done)));
+    await say(canvas, "Colors at night");
+    await waitFor(() => expect(calls()).toHaveLength(1));
+    const key = Object.keys(localStorage).find((one) => one.startsWith("ctp-brainstorm:"))!;
+    const other = JSON.stringify({ ...JSON.parse(localStorage.getItem(key)!), text: "", messages: [{ fromAi: false, text: "Bigger buttons" }] });
+    localStorage.setItem(key, other);
+    window.dispatchEvent(new StorageEvent("storage", { key, newValue: other }));
+    await expect(await canvas.findByText("Bigger buttons")).toBeVisible();
+    come(jsonResponse(answered([draft("Dark map")])));
+    await expect(await canvas.findByText(/This chat went on in another tab/)).toBeVisible();
+    await expect(canvas.queryByRole("heading", { name: "Dark map" })).toBeNull();
+    await expect(canvas.getByRole("textbox", { name: "Your message" })).toHaveValue("Colors at night");
+    // And they signed out over there.
+    tellSignedOut();
+    await waitFor(() => expect(canvas.getByRole("textbox", { name: "Your message" })).toHaveValue(""));
   },
 };
 /** Signing out in this tab while the AI is answering. The answer comes too late, and nothing is left in the browser. */

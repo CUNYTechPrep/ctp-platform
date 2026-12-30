@@ -27,7 +27,7 @@ import { NO_TEACHING, placesThatCount, storedTeaching, TEACHING, type Teaching }
 /** The section somebody sees homework as. */
 export type HomeworkPlace = { sectionId: string; sectionName: string; sectionSlug: string; cohortId: string; semesterId: string; track: TrackName };
 /** `places` starts with the newest cohort, and in it with the semester that's running, then the one before and the one that comes. */
-export type HomeworkViewer = { userId: string; places: (HomeworkPlace & { role: SectionRole; /** They were dropped from this cohort. It opens only what they turned in. */ dropped?: boolean })[]; /** Dropped, and not a fellow anywhere else. */ droppedOut?: boolean; /** Neither a fellow nor staff. Their own old work isn't theirs to open either. */ onlyReviews?: boolean; /** May read what's kept of closed accounts (`people.closed`). It opens nothing else. */ isStaff?: boolean };
+export type HomeworkViewer = { userId: string; places: (HomeworkPlace & { role: SectionRole; /** They were dropped from this cohort. It opens only what they turned in. */ dropped?: boolean; /** The semester is over. */ past?: boolean })[]; /** Dropped, and not a fellow anywhere else. */ droppedOut?: boolean; /** Neither a fellow nor staff. Their own old work isn't theirs to open either. */ onlyReviews?: boolean; /** May read what's kept of closed accounts (`people.closed`). It opens nothing else. */ isStaff?: boolean };
 
 const ONLY_REVIEW: readonly Role[] = ["ALUMNI", "MENTOR", "EPL_PARTNER", "INSTRUCTOR", "TA"];
 
@@ -69,7 +69,7 @@ export function viewerFrom(userId: string, roles: readonly Role[] | null, rows: 
   return {
     userId,
     onlyReviews,
-    places: [...theirs].sort((a, b) => order(a) - order(b)).map(({ role, section }) => ({ role, sectionId: section.id, sectionName: section.name, sectionSlug: section.slug, cohortId: section.cohortId, semesterId: section.semesterId, track: section.track, ...(role === "FELLOW" && section.cohort.memberships.some((dropped) => dropped.userId === userId) ? { dropped: true } : {}) })),
+    places: [...theirs].sort((a, b) => order(a) - order(b)).map(({ role, section }) => ({ role, sectionId: section.id, sectionName: section.name, sectionSlug: section.slug, cohortId: section.cohortId, semesterId: section.semesterId, track: section.track, ...(role === "FELLOW" && section.cohort.memberships.some((dropped) => dropped.userId === userId) ? { dropped: true } : {}), ...(!isGoingOn(section.cohort, now) || isPast(section.semester.term, section.cohort.semesters, now) ? { past: true } : {}) })),
   };
 }
 

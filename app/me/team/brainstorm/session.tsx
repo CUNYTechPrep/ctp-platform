@@ -9,6 +9,7 @@ import { EnterNote, enterSends } from "@/components/homework/enter-sends";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { onSignedOut } from "@/lib/auth/signed-out";
 import { chatKey, chatKeeper, fitting, NO_CHAT, type Chat } from "@/lib/brainstorm/kept-chat";
 import { MAX_DRAFTS, MAX_MESSAGE, MESSAGES_SENT, type Brainstorm, type Said } from "@/lib/brainstorm/shapes";
 import { cn } from "@/lib/utils";
@@ -42,10 +43,16 @@ function Round({ page, name, left, onLeft, onStartOver }: { page: Brainstorm; /*
   /** The chat just came from another tab. */
   const adopted = useRef(false);
   const { messages, cut, drafts, text, form } = chat ?? NO_CHAT;
-  const put = (more: Partial<Chat> | ((now: Chat) => Partial<Chat>)) => setChat((now) => ({ ...(now ?? NO_CHAT), ...(typeof more === "function" ? more(now ?? NO_CHAT) : more) }));
+  /** The chat as it is right now, for an answer that comes later than the page was drawn. */
+  const latest = useRef(NO_CHAT);
+  const take = (next: Chat) => {
+    latest.current = next;
+    setChat(next);
+  };
+  const put = (more: Partial<Chat>) => take({ ...latest.current, ...more });
 
   useEffect(() => {
-    setChat(keeper.read());
+    take(keeper.read());
     // Another tab went on with it or started over, or someone signed out, here or there. An answer that's on its way is dropped then. What's typed here and not sent stays, unless all of it is gone.
     const follow = (event: StorageEvent) => {
       if (event.key !== name) return;
@@ -53,15 +60,18 @@ function Round({ page, name, left, onLeft, onStartOver }: { page: Brainstorm; /*
       const theirs = keeper.read();
       // It came from the browser, so it isn't written back. Two tabs would answer each other forever.
       adopted.current = true;
-      setChat((now) => {
-        const { text: mine, form: writing } = now ?? NO_CHAT;
-        // A draft that's gone over there is a new one here.
-        const there = writing && (writing.id === "new" || theirs.drafts.some(({ id: one }) => one === writing.id));
-        return { ...theirs, text: mine, form: writing && !there ? { ...writing, id: "new" } : writing };
-      });
+      const { text: mine, form: writing } = latest.current;
+      // A draft that's gone over there is a new one here.
+      const there = writing && (writing.id === "new" || theirs.drafts.some(({ id: one }) => one === writing.id));
+      take({ ...theirs, text: mine, form: writing && !there ? { ...writing, id: "new" } : writing });
     };
     window.addEventListener("storage", follow);
-    return () => window.removeEventListener("storage", follow);
+    // Also when the browser didn't keep the chat, and so has nothing to delete that this tab would hear of.
+    const stop = onSignedOut(onStartOver);
+    return () => {
+      window.removeEventListener("storage", follow);
+      stop();
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once for each round, which has one name
   }, [keeper, name]);
   useEffect(() => {
@@ -90,15 +100,15 @@ function Round({ page, name, left, onLeft, onStartOver }: { page: Brainstorm; /*
     }
     onLeft(answer.left);
     if (answer.ai !== "answered") return setSays(NO_ANSWER[answer.ai]);
-    // They may have changed the drafts while the AI was answering.
-    put((now) => {
-      const said = [...now.messages, asked, { fromAi: true, text: answer.say }];
-      const newest = fitting(said);
-      const next = Math.max(0, ...now.drafts.map(({ id: one }) => one)) + 1;
-      const all = [...now.drafts, ...answer.drafts.map((draft, at) => ({ ...draft, labels: [...new Set([...draft.labels, ...page.labels])], id: next + at, used: false }))].slice(0, Math.max(MAX_DRAFTS, now.drafts.length));
-      return { text: "", messages: newest, cut: now.cut || newest.length < said.length, drafts: all };
-    });
-    const added = Math.max(0, Math.min(answer.drafts.length, MAX_DRAFTS - drafts.length));
+    // They may have changed the drafts while the AI was answering, or talked on in another tab.
+    const now = latest.current;
+    if (JSON.stringify(now.messages) !== JSON.stringify(messages)) return setSays("This chat went on in another tab, so the answer to this message isn't here. Your message is still in the box.");
+    const said = [...now.messages, asked, { fromAi: true, text: answer.say }];
+    const newest = fitting(said);
+    const next = Math.max(0, ...now.drafts.map(({ id: one }) => one)) + 1;
+    const added = Math.max(0, Math.min(answer.drafts.length, MAX_DRAFTS - now.drafts.length));
+    const more = answer.drafts.slice(0, added).map((draft, at) => ({ ...draft, labels: [...new Set([...draft.labels, ...page.labels])], id: next + at, used: false }));
+    put({ text: "", messages: newest, cut: now.cut || newest.length < said.length, drafts: [...now.drafts, ...more] });
     setSays(
       [
         added === 1 ? "There's a new draft under Drafts." : added > 1 ? `There are ${added} new drafts under Drafts.` : "",
@@ -150,7 +160,7 @@ function Round({ page, name, left, onLeft, onStartOver }: { page: Brainstorm; /*
         </div>
       </AdvancementCard>
       <AdvancementCard id="drafts" title="Drafts" wide>
-        <Drafts page={page} drafts={drafts} form={form} onChange={(now) => put({ drafts: now })} onForm={(now) => put({ form: now })} />
+        <Drafts page={page} drafts={drafts} form={form} onChange={(change) => put({ drafts: change(latest.current.drafts) })} onForm={(now) => put({ form: now })} />
       </AdvancementCard>
     </div>
   );

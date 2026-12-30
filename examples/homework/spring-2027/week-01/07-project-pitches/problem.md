@@ -7,7 +7,7 @@ startsFrom: your-idea
 ---
 A made-up version of how teams pick their projects.
 
-- **Have an idea you want to build?** Pitch it.
+- **Have an idea you want to build?** Pitch it. That's your first choice then.
 - **Rather join someone else's?** Vote for a first and a second choice.
 
-Pick one of the two. You can't do both.
+One of the two is enough, and you can do both.
