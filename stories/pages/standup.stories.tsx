@@ -234,6 +234,28 @@ export const TheNextWeekOpens: Story = {
   },
 };
 
+/** The address keeps the sprint that's on the page. So when a teammate finishes it, a note that didn't save stays in its boxes. */
+export const KeepsTheSprint: Story = {
+  tags: ["!design-system"],
+  args: { teams: [withNotes(asTpm)] },
+  beforeEach: () => {
+    const before = window.location.href;
+    window.history.replaceState(null, "", "/me/team/standup");
+    return () => window.history.replaceState(null, "", before);
+  },
+  play: async ({ canvasElement }) => {
+    await waitFor(() => expect(window.location.search).toBe("?sprint=2"));
+    const canvas = within(canvasElement);
+    await userEvent.type(canvas.getByRole("textbox", { name: "Next about Ben Cole" }), "Search");
+    put.spy.mockImplementationOnce(async () => jsonResponse({ message: "The sprint is finished, so its notes stay as they are." }, 409));
+    await userEvent.click(canvas.getByRole("button", { name: "Save all notes" }));
+    await expect(await canvas.findByRole("alert")).toHaveTextContent("Not saved. The sprint is finished");
+    // The page loads again with this address, so it opens the same sprint.
+    await expect(window.location.search).toBe("?sprint=2");
+    await expect(canvas.getByRole("textbox", { name: "Next about Ben Cole" })).toHaveValue("Search");
+  },
+};
+
 /** A teammate saved the same note in between. Both are there until someone picks. */
 export const ChangedWhileTyping: Story = {
   render: function Changed(args) {

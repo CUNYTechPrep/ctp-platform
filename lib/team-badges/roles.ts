@@ -23,7 +23,7 @@ export type TeamRoles = { id: string; name: string; cohort: string; roles: TeamB
 
 /**
  * Over from the start of its last class, when the team shows its work. A team plans one sprint at a time (docs/adr/2026-12-31-teams-plan-one-sprint.md):
- * `plans` is true from an hour before the class where it starts, which is the last one before its weeks, until its own last class.
+ * `plans` is true from an hour before the class where it starts, which is the last one before its weeks, until its own last class. Once all of them are over, none is planned.
  */
 export async function sprintsNow(db: Db, place: Place & { sectionId: string | null }, now: Date) {
   const { sprints } = TEAM_BADGES[place.track]!;
@@ -42,7 +42,7 @@ export async function sprintsNow(db: Db, place: Place & { sectionId: string | nu
     const opens = classes.filter(({ week }) => week < one.weeks[0]!).at(-1)?.startsAt ?? null;
     const is = over ? ("over" as const) : at === next && started ? ("now" as const) : ("ahead" as const);
     // Without a class before it nobody can say when it starts, so then it's the next one.
-    return { ...one, is, /** The class where the team plans it. */ opens, plans: is === "now" || (at === coming && (opens === null || opens.getTime() - EARLY <= now.getTime())) };
+    return { ...one, is, /** The class where the team plans it. */ opens, plans: is === "now" || (is === "ahead" && at === coming && (opens === null || opens.getTime() - EARLY <= now.getTime())) };
   });
 }
 

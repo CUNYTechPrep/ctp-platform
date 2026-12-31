@@ -114,6 +114,16 @@ it("opens each part at its time", async () => {
   expect(await save("Bo", "retro", "Later", { seen: at(19, 19).toISOString(), standIn: true, now: at(25) })).toEqual({ ok: true });
 });
 
+it("plans nothing anymore once every sprint is over, not even one that nobody finished", async () => {
+  const { id } = await db.section.create({ data: { cohortId, semesterId: SEMESTER, track: "WEB_DEV", name: "To the end", slug: "to-the-end", classSessions: { create: Array.from({ length: 12 }, (_, week) => ({ week: week + 2, startsAt: at(5 + week * 7) })) } }, select: { id: true } });
+  await db.team.update({ where: { id: teamId }, data: { sectionId: id } });
+  // It has Weeks 11 to 13.
+  expect(await save("Bo", "plan", "The last one", { sprint: 5, now: at(82, 19) })).toEqual({ ok: true });
+  for (const now of [at(82), at(84)]) for (const [who, sprint, seen] of [["Ana", 1, null], ["Bo", 2, null], ["Bo", 5, at(82, 19).toISOString()]] as const) expect(await save(who, "plan", "After all", { sprint, seen, now })).toMatchObject({ ok: false, status: 409, message: expect.stringContaining("over") });
+  expect(await page("Ana", at(84), 1)).toMatchObject({ sprint: 1, over: true, open: { plan: false, retro: true } });
+  await db.section.delete({ where: { id } });
+});
+
 it("shows a sprint that nobody plans yet with what was written before, and its features in the Backlog", async () => {
   await withRepo();
   await db.gitHubMilestone.create({ data: { repoId: REPO, number: 5, week: 5, issues: 1, changedAt: at(1) } });

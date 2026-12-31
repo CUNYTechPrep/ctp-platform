@@ -9,6 +9,7 @@ import { TeamFromCard } from "@/components/pitches/team-from";
 import { AllBadges } from "@/components/team-badges/team-badges";
 import { BacklogTable } from "@/components/team-plan/issues-card";
 import { SharedBacklog } from "@/components/team-plan/shared-backlog";
+import { KeepSprint } from "@/components/team-plan/sprint-writer";
 import { TakenCard } from "@/components/team-plan/taken-card";
 import { Button } from "@/components/ui/button";
 import { formUrl } from "@/lib/brainstorm/draft";
@@ -147,6 +148,7 @@ export function StandupPage({ sprint, ...page }: TeamPageProps & { sprint: OwnSp
   const several = page.teams.length > 1;
   return (
     <TeamFrame {...page} page="standup" who={`${TRACK_SEES} Nobody gets a score from it.`}>
+      <KeepSprint key={sprint.id} sprint={sprint.sprint} />
       <Sprints base="/me/team/standup" team={sprint} kept={several ? { team: sprint.id } : {}} />
       <Standups key={`${sprint.id} ${sprint.sprint}`} team={sprint} own={{ standup: sprint.standup, several }} />
     </TeamFrame>
