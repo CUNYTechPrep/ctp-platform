@@ -2244,6 +2244,8 @@ model ProjectPitch {
   /// The smallest and the largest team for it. Staff set them, and null is for the usual ones (lib/pitches/sizes.ts).
   minPeople  Int?
   maxPeople  Int?
+  /// When an instructor took it off the section's list. Its writer keeps it, and so do the rankings with it.
+  offAt      DateTime?
   createdAt  DateTime     @default(now())
   updatedAt  DateTime     @updatedAt
 
