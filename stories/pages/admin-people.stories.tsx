@@ -73,7 +73,7 @@ export const Everyone: Story = {
     await expect(canvas.queryByText("Active")).toBeNull();
     await expect(canvas.getByText("Suspended")).toBeVisible();
     // Only a fellow has a private page.
-    await expect(canvas.getAllByRole("link", { name: /^AI help/ }).map((link) => link.getAttribute("href"))).toEqual(["/people/maya/private"]);
+    await expect(canvas.getAllByRole("link", { name: /^AI help/ }).map((link) => link.getAttribute("href"))).toEqual(["/fellows/maya"]);
   },
 };
 

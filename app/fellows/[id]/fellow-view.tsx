@@ -20,22 +20,25 @@ import { PageHeader } from "@/components/ctp/page-header";
 import { WhoSeesIt } from "@/components/ctp/who-sees-it";
 import { ClaimList, ClaimToRead } from "@/components/homework/entry-box";
 import { FilterLinks } from "@/components/homework/filter-links";
+import { HelpUseSection } from "@/components/homework/help-use";
+import { HomeworkFeed } from "@/components/homework/homework-feed";
 import { KudosToRead } from "@/components/homework/kudos-box";
 import { Button } from "@/components/ui/button";
 import type { EntrySemester } from "@/lib/badges/advocacy";
 import { badgesForStaff, LEVELS, type Level } from "@/lib/badges/badges";
-import { badgesHref, fellowHref, type BadgeFilters, type BadgesPath, type EntryOrder } from "@/lib/badges/filters";
+import { fellowHref, fellowsHref, type BadgeFilters, type EntryOrder } from "@/lib/badges/filters";
 import { usesLadder } from "@/lib/badges/ladder";
 import type { FellowToRead } from "@/lib/badges/service";
 import { entriesInWords } from "@/lib/badges/standing";
 import { semesterInWords } from "@/lib/badges/weeks";
 import { DIMENSIONS, type Dimension } from "@/lib/homework/entry";
+import type { PrivateParts } from "@/lib/people/private-page";
 import { TRACK_LABELS } from "@/lib/permissions";
 import { NO_NAME } from "@/lib/profiles/name";
 import { cn } from "@/lib/utils";
 
-import { ChangeBadges } from "./change-badges";
-import { DecideRole } from "./decide-role";
+import { ChangeBadges } from "../change-badges";
+import { DecideRole } from "../decide-role";
 
 type Row = { id: string; week: number; children: ReactNode };
 
@@ -112,7 +115,7 @@ function Entries({ entries, by, name, level }: { entries: EntrySemester["entries
 }
 
 /** A fellow's advancement page, for whoever decides about their level. It shows what they wrote and counts what came in, and scores nothing. */
-export function FellowView({ fellow, filters, by, path = "/admin/badges" }: { fellow: FellowToRead; filters: BadgeFilters; by: EntryOrder; path?: BadgesPath }) {
+export function FellowView({ fellow, filters, by, profileId = null, parts = null, hidden = false, now }: { fellow: FellowToRead; filters: BadgeFilters; by: EntryOrder; /** Of a profile that the reader can open. */ profileId?: string | null; /** Their homework and AI help, each only for someone it's for. */ parts?: PrivateParts | null; /** Their instructor is looking, and their profile is private. */ hidden?: boolean; now: Date }) {
   const name = fellow.name.trim() || fellow.githubLogin || NO_NAME;
   const isFellow = fellow.roles.includes("FELLOW");
   const ladder = isFellow && fellow.tracks.some(usesLadder);
@@ -126,15 +129,21 @@ export function FellowView({ fellow, filters, by, path = "/admin/badges" }: { fe
       <p className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl bg-foreground px-5 py-3 text-background">
         <Eye className="size-5 shrink-0" aria-hidden="true" />
         <strong className="font-heading text-lg font-semibold">Staff view</strong>
-        <span>You&apos;re looking at {name}&apos;s advancement page.</span>
+        <span>You&apos;re looking at {name}&apos;s page.</span>
       </p>
       <PageHeader
         title={name}
         description={about.join(" · ")}
         className="pb-0"
-        back={{ href: badgesHref(filters, 1, path), text: "Badges" }}
+        back={{ href: fellowsHref(filters), text: "Fellows" }}
+        actions={profileId && <Button asChild variant="outline"><Link href={`/people/${profileId}`}>See their profile</Link></Button>}
       />
       <WhoSeesIt open quiet>{name} has these parts on their own page too{fellow.teamNotes.length > 0 && ", apart from Their team lately"}. Their AI chats aren&apos;t here, only the turns they picked for an entry.</WhoSeesIt>
+      {parts && (
+        <nav aria-label="On this page" className="flex flex-wrap gap-x-4 gap-y-1">
+          {[["level", "Level"], ["self-advocacy", "Self-advocacy"], ...(parts.homework ? [["homework-feed", "Homework"]] : []), ...(parts.helpUse ? [["ai-help", "AI help"]] : [])].map(([to, text]) => <a key={to} href={`#${to}`} className="text-link underline underline-offset-4">{text}</a>)}
+        </nav>
+      )}
 
       {fellow.checkIns.length > 0 && (
         <AdvancementCard id="check-in" title="Worth a check-in" who="Only instructors of this track">
@@ -221,20 +230,12 @@ export function FellowView({ fellow, filters, by, path = "/admin/badges" }: { fe
         <AdvancementCard id="weeks" title="Week by week" wide>
           <WeekTable weeks={fellow.weeks} classes={fellow.classes} />
           <p>{semesterInWords(fellow.weeks)}</p>
-          <p className="flex items-start gap-1.5 text-sm text-muted-foreground">
-            <Lock className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-            <span>
-              Only TAs and instructors can open the homework itself.
-              {path === "/teaching/badges" && (
-                <>
-                  {" "}
-                  <Link href="/homework/review" className="text-link underline underline-offset-4">
-                    See who turned in what
-                  </Link>
-                </>
-              )}
-            </span>
-          </p>
+          {!parts?.homework && (
+            <p className="flex items-start gap-1.5 text-sm text-muted-foreground">
+              <Lock className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+              <span>{hidden ? <>Their profile is private, so their homework isn&apos;t on this page. It&apos;s in <Link href="/homework/review" className="text-link underline underline-offset-4">Who turned in what</Link>.</> : "Only TAs and instructors can open the homework itself."}</span>
+            </p>
+          )}
         </AdvancementCard>
       )}
 
@@ -253,7 +254,7 @@ export function FellowView({ fellow, filters, by, path = "/admin/badges" }: { fe
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p>{fellow.entries ? `${entriesInWords(fellow.entries)}.` : written.length === 0 ? "Nothing is turned in." : ""}</p>
           {written.length > 0 && (
-            <FilterLinks label="Entries" options={[{ href: fellowHref(fellow.id, filters, "part", path), text: "By part", current: by === "part" }, { href: fellowHref(fellow.id, filters, "week", path), text: "By week", current: by === "week" }]} />
+            <FilterLinks label="Entries" options={[{ href: fellowHref(fellow.id, filters, "part"), text: "By part", current: by === "part" }, { href: fellowHref(fellow.id, filters, "week"), text: "By week", current: by === "week" }]} />
           )}
         </div>
         {written.length > 0 && <div className="flex items-start gap-1 text-muted-foreground"><p>Pick the level a part shows to accept it as evidence. {name} sees a check mark there and your notes, and not the level.</p><HelpIcon about="what counts for a level" className="-mt-1.5" /></div>}
@@ -269,11 +270,14 @@ export function FellowView({ fellow, filters, by, path = "/admin/badges" }: { fe
         ))}
       </AdvancementCard>
 
+      {parts?.homework && <HomeworkFeed feed={parts.homework} />}
+      {parts?.helpUse && <HelpUseSection use={parts.helpUse} now={now} />}
+
       {(fellow.previous || fellow.next) && (
         <nav aria-label="Other fellows" className="flex flex-wrap items-center justify-between gap-3">
           {fellow.previous ? (
             <Button asChild variant="outline">
-              <Link href={fellowHref(fellow.previous.id, filters, by, path)} rel="prev">
+              <Link href={fellowHref(fellow.previous.id, filters, by)} rel="prev">
                 Previous: {fellow.previous.name}
               </Link>
             </Button>
@@ -282,7 +286,7 @@ export function FellowView({ fellow, filters, by, path = "/admin/badges" }: { fe
           )}
           {fellow.next && (
             <Button asChild variant="outline">
-              <Link href={fellowHref(fellow.next.id, filters, by, path)} rel="next">
+              <Link href={fellowHref(fellow.next.id, filters, by)} rel="next">
                 Next: {fellow.next.name}
               </Link>
             </Button>
