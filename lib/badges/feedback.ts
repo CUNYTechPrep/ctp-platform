@@ -8,29 +8,41 @@ import { lockManager, managesFellow, managesTeams } from "../admin/managers";
 import { fellowPlaces } from "../admin/scope";
 import type { Db, Tx } from "../auth/store";
 import { canAnswerFor, type HomeworkViewer } from "../homework/access";
-import { toClaims, DIMENSIONS, type Claims, type Dimension } from "../homework/entry";
+import { toClaims, DIMENSIONS, type Claim, type Claims, type Dimension } from "../homework/entry";
 import type { TrackName } from "../permissions";
 import { LEVELS, levelLabel } from "./badges";
-import type { EntryFeedback, FeedbackChange } from "./evidence";
+import type { EntryFeedback, FeedbackChange, Rounds } from "./evidence";
 
 /** Stands for the words, the link and the turns of one part. */
 export const wordsOf = (claims: Claims, part: Dimension) => createHash("sha256").update(JSON.stringify(claims[part], ["text", "link", "turns", "picked", "from", "who", "gap"])).digest("hex");
 
-type Row = { part: string; accepted: boolean; level: number | null; note: string; words: string; at: Date };
+/** What the pages need to know how far an entry is. What each part said at an answer is more to read, so only a page with one fellow asks for it. */
+export const FEEDBACK = { part: true, accepted: true, notYet: true, level: true, note: true, words: true, at: true } as const;
+export const FEEDBACK_AND_ROUNDS = { ...FEEDBACK, claim: true, resentAt: true } as const;
+type Row = { part: string; accepted: boolean; notYet: boolean; level: number | null; note: string; words: string; at: Date };
+type RoundRow = Row & { claim: unknown; resentAt: Date | null };
 
+/** The answers to one part, the first one first. */
+const inOrder = <R extends Row>(rows: readonly R[], part: Dimension) => rows.filter((row) => row.part === part).sort((a, b) => a.at.getTime() - b.at.getTime());
+const levelOf = ({ accepted, level }: Row) => (accepted ? (LEVELS.find((one) => one === level) ?? null) : null);
+
+/** What the newest answer to each part says now. */
 export function feedbackOn(claims: Claims, rows: readonly Row[]): EntryFeedback {
   const on = (part: Dimension) => {
     const words = wordsOf(claims, part);
-    const row = rows.find((one) => one.part === part);
+    const row = inOrder(rows, part).at(-1);
     const changed = row !== undefined && row.words !== words;
-    return { words, feedback: row ? { accepted: row.accepted && !changed, level: row.accepted && !changed ? (LEVELS.find((level) => level === row.level) ?? null) : null, note: row.note, at: row.at.toISOString(), changed } : null };
+    return { words, feedback: row ? { accepted: row.accepted && !changed, notYet: row.notYet, level: changed ? null : levelOf(row), note: row.note, at: row.at.toISOString(), changed } : null };
   };
   return Object.fromEntries(DIMENSIONS.map(({ id }) => [id, on(id)])) as EntryFeedback;
 }
 
-/** For the fellow who wrote it. Which level each part shows is for whoever decides, and the fellow hears that from them. */
-export const forTheFellow = (feedback: EntryFeedback) =>
-  Object.fromEntries(Object.entries(feedback).map(([part, one]) => [part, one.feedback ? { ...one, feedback: { ...one.feedback, level: null } } : one])) as EntryFeedback;
+/** Every answer to each part, with what the part said then. For the same people as the feedback, and nobody else. The fellow is one of them, and reads the level too. */
+export function roundsOn(claims: Claims, rows: readonly RoundRow[]): Rounds {
+  const claimAt = (part: Dimension, { claim, words }: RoundRow): Claim | null => (claim !== null ? toClaims({ [part]: claim })[part] : words === wordsOf(claims, part) ? claims[part] : null);
+  const on = (part: Dimension) => inOrder(rows, part).map((row) => ({ claim: claimAt(part, row), accepted: row.accepted, notYet: row.notYet, level: levelOf(row), note: row.note, at: row.at.toISOString(), resentAt: row.resentAt?.toISOString() ?? null }));
+  return Object.fromEntries(DIMENSIONS.map(({ id }) => [id, on(id)])) as Rounds;
+}
 
 export type FeedbackResult = { ok: true } | { ok: false; status: 404 | 409; message: string };
 
@@ -80,22 +92,40 @@ export async function giveFeedbackAsReviewer(db: Db, viewer: HomeworkViewer, cha
 
 type EntryToAnswer = { userId: string; claims: unknown; item: { week: number; track: TrackName } };
 
-async function save(tx: Tx, actorId: string, entry: EntryToAnswer, { submissionId, part, accepted, level = null, note = "", seen }: FeedbackChange, now: Date): Promise<FeedbackResult> {
+const no = (message: string) => ({ ok: false, status: 409, message }) as const;
+
+async function save(tx: Tx, actorId: string, entry: EntryToAnswer, { submissionId, part, says, level = null, note = "", seen }: FeedbackChange, now: Date): Promise<FeedbackResult> {
   const claims = toClaims(entry.claims);
   const words = wordsOf(claims, part);
-  const before = await tx.evidenceFeedback.findUnique({ where: { submissionId_part: { submissionId, part } } });
+  const before = await tx.evidenceFeedback.findFirst({ where: { submissionId, part }, orderBy: { at: "desc" }, select: FEEDBACK });
   if (words !== seen.words || (before?.at.toISOString() ?? null) !== seen.at) return CHANGED;
-  if (accepted && claims[part].text.trim() === "") return { ok: false, status: 409, message: "There's nothing written in this part." };
-  const was = before?.accepted === true && before.words === words;
+  /** The last answer is about what the part says now. */
+  const same = before !== null && before.words === words;
+  const was = same && before.accepted;
+  const [accepted, notYet] = [says === "accepted", says === "not-yet"];
+  if (accepted && claims[part].text.trim() === "") return no("There's nothing written in this part.");
   // Only a note on something that was accepted before there were levels goes without one.
-  if (accepted && level === null && !(was && before.level === null)) return { ok: false, status: 409, message: "Pick the level it shows." };
+  if (accepted && level === null && !(was && before.level === null)) return no("Pick the level it shows.");
+  if (notYet && !note) return no("Say what's missing, so they know what to change.");
+  if (says === "note" && !note) return no("Write a note first.");
+  // It stays open until it's accepted, so a note alone can't close it.
+  if (says === "note" && before?.notYet) return no("They're still working on this part. Accept it, or say what's still missing.");
+  if (says === "taken-back" && before && !same) return no("They changed this part since that answer. Say what you think of it now.");
   const shows = accepted ? level : null;
 
-  const where = { submissionId_part: { submissionId, part } };
-  if (accepted || note) await tx.evidenceFeedback.upsert({ where, update: { accepted, level: shows, note, words, at: now }, create: { submissionId, part, accepted, level: shows, note, words, at: now } });
-  else if (before) await tx.evidenceFeedback.delete({ where });
-  else return { ok: true };
+  // Always later than the last answer, because the newest one counts.
+  const at = before && now <= before.at ? new Date(before.at.getTime() + 1) : now;
+  const last = before && { submissionId_part_at: { submissionId, part, at: before.at } };
+  if (says === "taken-back") {
+    if (!last) return { ok: true };
+    await tx.evidenceFeedback.delete({ where: last });
+  } else if (last && same && before.accepted === accepted && before.notYet === notYet) {
+    // The same answer to the same words, with another note or level, is that answer put right.
+    await tx.evidenceFeedback.update({ where: last, data: { level: shows, note, at } });
+  } else await tx.evidenceFeedback.create({ data: { submissionId, part, accepted, notYet, level: shows, note, words, claim: claims[part], at } });
 
-  await writeAudit(tx, { actorId, action: accepted === was && shows === (was ? before.level : null) ? "evidence.note_changed" : accepted ? "evidence.accepted" : "evidence.taken_back", targetType: "user", targetId: entry.userId, metadata: { part, week: entry.item.week, track: entry.item.track, ...(shows ? { level: levelLabel(shows) } : {}) } });
+  const [isNew, named] = accepted ? [!(was && before.level === shows), "evidence.accepted"] : notYet ? [!(same && before.notYet), "evidence.not_yet"] : [was, "evidence.taken_back"];
+  const action = isNew ? named : "evidence.note_changed";
+  await writeAudit(tx, { actorId, action, targetType: "user", targetId: entry.userId, metadata: { part, week: entry.item.week, track: entry.item.track, ...(shows ? { level: levelLabel(shows) } : {}) } });
   return { ok: true };
 }

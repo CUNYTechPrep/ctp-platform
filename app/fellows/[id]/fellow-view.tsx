@@ -256,7 +256,7 @@ export function FellowView({ fellow, filters, by, profileId = null, parts = null
             <FilterLinks label="Entries" options={[{ href: fellowHref(fellow.id, filters, "part"), text: "By part", current: by === "part" }, { href: fellowHref(fellow.id, filters, "week"), text: "By week", current: by === "week" }]} />
           )}
         </div>
-        {written.length > 0 && <div className="flex items-start gap-1 text-muted-foreground"><p>Pick the level a part shows to accept it as evidence. {name} sees a check mark there and your notes, and not the level.</p><HelpIcon about="what counts for a level" className="-mt-1.5" /></div>}
+        {written.length > 0 && <div className="flex items-start gap-1 text-muted-foreground"><p>Pick the level a part shows to accept it as evidence. {name} sees a check mark there and your notes.</p><HelpIcon about="what counts for a level" className="-mt-1.5" /></div>}
         {written.length === 0 && fellow.entries && <p className="text-muted-foreground">What they turn in as self-advocacy goes here.</p>}
         {written.map(({ semesterId, name: semester, track, entries }) => (
           <section key={`${semesterId} ${track}`} aria-label={`Self-advocacy, ${semester}`} className="grid gap-4">
