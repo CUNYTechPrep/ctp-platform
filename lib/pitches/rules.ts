@@ -129,7 +129,10 @@ export type Line = { id: string; title: string; about: string };
 /** What a team was drafted for, as that says now. */
 export type TeamFrom = { title: string; /** Who pitched it. Null for a choice of the list. */ by: string | null; /** What the list says about a choice. */ about: string; pitch: PitchWords | null };
 /** The same for whoever changes the team, with what its form starts with. */
-export type StaffTeamFrom = TeamFrom & { /** Nobody saved the team's form yet, so it starts with these. */ fresh: boolean; /** Empty is none. */ repoUrl: string; repoLabels: string[]; /** By id. */ partners: string[] };
+export type StaffTeamFrom = TeamFrom & { key: Picked; /** Nobody saved the team's form yet, so it starts with these. */ fresh: boolean; /** Empty is none. */ repoUrl: string; repoLabels: string[]; /** By id. */ partners: string[] };
+
+/** What staff can say that a team is for: what's on the lists of its track now. */
+export type TeamChoice = Omit<StaffTeamFrom, "fresh"> & { track: TrackName; sectionId: string };
 
 /** All that a fellow sees. Nothing in it says how others voted. */
 export type PitchPage = {
@@ -158,7 +161,7 @@ export type LineStarts = { sizes: { min: number; max: number }; /** Empty is non
 export type ListLine = Line & { hidden: boolean; updatedAt: string; /** Null for a TA. */ pickedBy: PickedBy[] | null; /** Only for whoever changes the list. */ starts?: LineStarts };
 
 /** A pitch of the section, also one that an instructor took off the list. */
-export type ListedPitch = PitchToRead & { off: boolean; credit?: Credit | null; /** Null for a TA. */ pickedBy: PickedBy[] | null };
+export type ListedPitch = PitchToRead & { off: boolean; /** The teams that were put together for it, for whoever may take it off. */ teams?: string[]; credit?: Credit | null; /** Null for a TA. */ pickedBy: PickedBy[] | null };
 
 /** A section's side of it, for its TA and its instructors. */
 export type ProjectsPage = {
@@ -214,7 +217,7 @@ export type PicksPage = {
   totals: (PickToRead & { places: number[] })[];
   /** What teams can be drafted for: everything that's on the list now. */
   options: DraftOption[];
-  teams: { id: string; name: string; members: number; noProject: boolean }[];
+  teams: { id: string; name: string; members: number; noProject: boolean; /** What it was put together for. */ for?: Picked | null }[];
   /** This section's team for fellows without a project. Null until someone adds it. */
   unassigned: { name: string; members: number } | null;
   /** What a new team needs. */

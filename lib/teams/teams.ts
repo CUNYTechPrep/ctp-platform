@@ -3,6 +3,7 @@
 import { z } from "zod";
 
 import { TRACKS } from "../permissions";
+import { pickSchema, PREP } from "../pitches/rules";
 import { TERMS } from "../semesters";
 
 /** More people than this get a note, and nothing stops it. */
@@ -43,6 +44,8 @@ const teamFields = z.strictObject({
   plansHere: z.boolean().optional(),
   /** Its fellows can open Brainstorm. Only for a team that plans here and has no partner. Left out, it stays as it is. */
   brainstorms: z.boolean().optional(),
+  /** The pitch or the choice that it's for, so its fellows can read it. Null for nothing. Left out, it stays as it is. */
+  madeFor: pickSchema.refine((key) => key !== PREP.key, "Pick a project.").nullable().optional(),
   /** Left out, it stays as it is. */
   repoUrl: repoUrlSchema.optional(),
   /** For a repo that several teams share. Left out, they stay as they are. */

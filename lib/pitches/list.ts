@@ -30,6 +30,7 @@ export async function loadProjects(db: Db, viewer: HomeworkViewer, section: Revi
   const off = item ? await takenOff(db, place, item.id) : [];
   const pitches = [...onList, ...off].sort((a, b) => a.title.localeCompare(b.title) || a.id.localeCompare(b.id));
   const lines = await db.projectChoice.findMany({ where: { sectionId: section.id }, orderBy: [{ position: "asc" }, { id: "asc" }], select: { id: true, title: true, about: true, hiddenAt: true, updatedAt: true, ...STARTS } });
+  const built = mayChange ? await db.team.findMany({ where: { pitchId: { in: pitches.map(({ id }) => id) }, members: { some: { leftAt: null } } }, orderBy: { name: "asc" }, select: { name: true, pitchId: true } }) : [];
   const partners = mayChange ? await db.partnerCohort.findMany({ where: { cohortId: section.cohortId, user: isPartner() }, orderBy: { user: { name: "asc" } }, select: { user: { select: { id: true, name: true } } } }) : [];
   const { prepAbout } = await db.section.findUniqueOrThrow({ where: { id: section.id }, select: { prepAbout: true } });
   const credits = seesVotes && item ? new Map((await db.projectPitch.findMany({ where: { id: { in: pitches.map(({ id }) => id) } }, select: { id: true, credit: true } })).map(({ id, credit }) => [id, credit])) : null;
@@ -51,7 +52,7 @@ export async function loadProjects(db: Db, viewer: HomeworkViewer, section: Revi
     lines: lines.map(({ id, title, about, hiddenAt, updatedAt, ...has }): ListLine => ({ id, title, about, hidden: hiddenAt !== null, updatedAt: updatedAt.toISOString(), pickedBy: seesVotes ? (pickedBy?.get(id) ?? []) : null, ...(mayChange && { starts: startsOf(id, has) }) })),
     ...(mayChange && { partners: partners.map(({ user }) => ({ id: user.id, name: user.name.trim() || NO_NAME })) }),
     prep: { about: prepAbout ?? PREP.about, saved: prepAbout, pickedBy: seesVotes ? (pickedBy?.get(PREP.key) ?? []) : null },
-    pitches: pitches.map(({ userId: _writer, updatedAt: _at, ...pitch }) => ({ ...pitch, off: off.some(({ id }) => id === pitch.id), ...(credits && { credit: credits.get(pitch.id) ?? null }), pickedBy: seesVotes ? (pickedBy?.get(pitch.id) ?? []) : null })),
+    pitches: pitches.map(({ userId: _writer, updatedAt: _at, ...pitch }) => ({ ...pitch, ...(mayChange && { teams: built.filter(({ pitchId }) => pitchId === pitch.id).map(({ name }) => name) }), off: off.some(({ id }) => id === pitch.id), ...(credits && { credit: credits.get(pitch.id) ?? null }), pickedBy: seesVotes ? (pickedBy?.get(pitch.id) ?? []) : null })),
     copyFrom: others.flatMap(({ id, name }) => counts.filter(({ sectionId }) => sectionId === id).map(({ _count }) => ({ id, name, count: _count }))),
   };
 }

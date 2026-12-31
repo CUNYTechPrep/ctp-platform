@@ -14,7 +14,7 @@ withdraw it, and only their section reads it.
 
 ## Decision
 
-A new team remembers the pitch or the choice it came from (`teams.pitchId`, `teams.choiceId`), and nothing of it is copied.
+A new team remembers the pitch or the choice it came from (`teams.pitchId`, `teams.choiceId`), and nothing of it is copied. Staff can pick one for a team they added by hand.
 
 - **Its fellows read it through that link** (`lib/pitches/team-from.ts`), with the readers a pitch always has: a teammate who isn't in the writer's section now doesn't get it, and nobody does once it's withdrawn or off the list
 - **The team's form starts with it.** Staff look at it and press **Save**, and only then the team has a project, a repo and a partner. After the first save the form has only what the team has, so what staff emptied stays empty

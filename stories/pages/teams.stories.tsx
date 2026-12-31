@@ -111,7 +111,7 @@ export const GivesBrainstorm: Story = {
   },
 };
 
-const drafted: TeamRow = { ...owls, id: "map", name: "Garden map", project: "", projectUrl: null, repoUrl: null, partners: [], plansHere: false, keys: [], from: { title: "Garden map", by: null, about: "A map of every community garden.", pitch: null, fresh: true, repoUrl: "https://github.com/example/garden-map", repoLabels: ["module: map"], partners: ["tomas", "left"] } };
+const drafted: TeamRow = { ...owls, id: "map", name: "Garden map", project: "", projectUrl: null, repoUrl: null, partners: [], plansHere: false, keys: [], from: { key: "choice:map", title: "Garden map", by: null, about: "A map of every community garden.", pitch: null, fresh: true, repoUrl: "https://github.com/example/garden-map", repoLabels: ["module: map"], partners: ["tomas", "left"] } };
 /** A new team's form starts with what its choice says. Nothing of it is saved before they press Save. */
 export const ADraftedTeam: Story = {
   render: () => <TeamsView page={{ ...page, teams: [drafted] }} actor={actor} />,
@@ -120,8 +120,8 @@ export const ADraftedTeam: Story = {
     await expect(canvas.getByText("Friday 3:00 PM. No project yet")).toBeVisible();
     await userEvent.click(canvas.getByRole("button", { name: "Edit Garden map" }));
     const dialog = within(await within(document.body).findByRole("dialog"));
-    await waitFor(() => expect(dialog.getByText("Drafted for Garden map")).toBeVisible());
-    await expect(dialog.getByText("A map of every community garden.")).toBeVisible();
+    await waitFor(() => expect(dialog.getByText(/A map of every community garden/)).toBeVisible());
+    await expect(dialog.getByRole("combobox", { name: "What it's for" })).toHaveTextContent("Garden map");
     await expect(dialog.getByRole("checkbox", { name: "Tomas Reyes" })).toBeChecked();
     await expect(dialog.getByRole("checkbox", { name: "It plans on the platform" })).not.toBeChecked();
     await expect(sent()).toEqual([]);
@@ -137,11 +137,43 @@ export const ADraftedTeamSavedEmpty: Story = {
   play: async ({ canvasElement }) => {
     await userEvent.click(within(canvasElement).getByRole("button", { name: "Edit Garden map" }));
     const dialog = within(await within(document.body).findByRole("dialog"));
-    await waitFor(() => expect(dialog.getByText("Drafted for Garden map")).toBeVisible());
+    await waitFor(() => expect(dialog.getByText(/A map of every community garden/)).toBeVisible());
     await expect(dialog.getByRole("textbox", { name: "Project, in a few words" })).toHaveValue("");
     await expect(dialog.getByRole("textbox", { name: "GitHub repo, if there is one" })).toHaveValue("");
     await expect(dialog.getByRole("checkbox", { name: "Tomas Reyes" })).not.toBeChecked();
     await expect(dialog.queryByText(/is filled in below/)).toBeNull();
+  },
+};
+
+const plain = { by: null, about: "", pitch: null, repoUrl: "", repoLabels: [], partners: [], track: "WEB_DEV" } as const;
+const choices: NonNullable<TeamsPage["choices"]> = [
+  { ...plain, repoLabels: [], partners: [], key: "pitch:lunch", title: "Leftover lunch", by: "Ana Lima", pitch: { title: "Leftover lunch", problem: "My office throws food away after every meeting.", audience: "Anyone who works in a big building", canDo: ["Post what's left", "Claim a portion", "See what was saved"], solo: false, lookingFor: "" }, sectionId: "friday" },
+  { ...plain, key: "choice:map", title: "Garden map", about: "A map of every community garden.", repoUrl: "https://github.com/example/garden-map", repoLabels: ["module: map"], partners: ["tomas"], sectionId: "friday" },
+  { ...plain, repoLabels: [], partners: [], key: "choice:other", title: "Of another section", sectionId: "tuesday" },
+];
+/** A team that staff add by hand can be for a pitch or a choice too, so its fellows read what it's for. Another pick takes along what the first one filled in. */
+export const PickingWhatATeamIsFor: Story = {
+  render: () => <TeamsView page={{ ...page, choices, teams: [{ ...drafted, from: undefined, name: "Late Trains", plansHere: true }] }} actor={actor} />,
+  play: async ({ canvasElement }) => {
+    await userEvent.click(within(canvasElement).getByRole("button", { name: "Edit Late Trains" }));
+    const body = within(document.body);
+    const dialog = within(await body.findByRole("dialog"));
+    const project = dialog.getByRole("textbox", { name: "Project, in a few words" });
+    await userEvent.click(dialog.getByRole("combobox", { name: "What it's for" }));
+    // Only what's on the list of its own section.
+    await waitFor(() => expect(body.getAllByRole("option").map(({ textContent }) => textContent)).toEqual(["Nothing on the list", "Leftover lunch, pitched by Ana Lima", "Garden map"]));
+    await userEvent.click(body.getByRole("option", { name: "Garden map" }));
+    await waitFor(() => expect(project).toHaveValue("Garden map"));
+    await expect(dialog.getByRole("checkbox", { name: "Tomas Reyes" })).toBeChecked();
+    await expect(dialog.getByRole("checkbox", { name: "It plans on the platform" })).not.toBeChecked();
+    await userEvent.click(dialog.getByRole("combobox", { name: "What it's for" }));
+    await userEvent.click(await body.findByRole("option", { name: "Leftover lunch, pitched by Ana Lima" }));
+    await waitFor(() => expect(project).toHaveValue("Leftover lunch"));
+    await expect(dialog.getByText("My office throws food away after every meeting.")).toBeVisible();
+    await expect(dialog.getByRole("textbox", { name: "GitHub repo, if there is one" })).toHaveValue("");
+    await expect(dialog.getByRole("checkbox", { name: "Tomas Reyes" })).not.toBeChecked();
+    await userEvent.click(dialog.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(sent()).toEqual([["/api/admin/teams", expect.objectContaining({ madeFor: "pitch:lunch", name: "Late Trains", project: "Leftover lunch", repoUrl: "", partners: [], plansHere: true })]]));
   },
 };
 

@@ -440,7 +440,7 @@ const inOneLine = (all: string[]) => new Intl.ListFormat("en", { type: "conjunct
 const whoRanked = (all: string[]) => (all.length > 4 ? `${all.length} fellows` : inOneLine(all));
 
 /** Who ranked a pitch, and taking it off the list. Its writer and whoever ranked it read on their own page that it's gone. */
-function PitchRow({ pitch: { id, title, by, off, credit, pickedBy }, mayChange, votesOpen, send }: { pitch: ListedPitch; mayChange: boolean; votesOpen: boolean; send: Send }) {
+function PitchRow({ pitch: { id, title, by, off, credit, pickedBy, teams = [] }, mayChange, votesOpen, send }: { pitch: ListedPitch; mayChange: boolean; votesOpen: boolean; send: Send }) {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const button = useRef<HTMLDivElement>(null);
@@ -478,7 +478,8 @@ function PitchRow({ pitch: { id, title, by, off, credit, pickedBy }, mayChange, 
                   <p>
                     The section can&apos;t see it or rank it anymore. {by} keeps what they wrote, and their homework page says that an instructor took it off. You can put it back.
                   </p>
-                  {credit === "YES" && <p>It&apos;s their project for class credit, so they {votesOpen ? "have to rank their choices then" : "need another one. Rankings are closed, so put them on a team yourself"}.</p>}
+                  {teams.length > 0 && <p>{inOneLine(teams)} {teams.length === 1 ? "was" : "were"} put together for it. {teams.length === 1 ? "The team stays" : "The teams stay"} as {teams.length === 1 ? "it is" : "they are"}, but its fellows can&apos;t read the pitch on their team&apos;s page anymore.</p>}
+                  {credit === "YES" && teams.length === 0 && <p>It&apos;s their project for class credit, so they {votesOpen ? "have to rank their choices then" : "need another one. Rankings are closed, so put them on a team yourself"}.</p>}
                   {lose.length > 0 && <p>{whoRanked(lose)} ranked it. {votesOpen ? "Their homework list says that it's gone, and they can rank their choices again." : "Rankings are closed, so they can't change their ranking."}</p>}
                 </>
               }

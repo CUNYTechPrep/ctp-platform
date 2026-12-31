@@ -769,6 +769,38 @@ describe("teams from a draft", () => {
     }
   });
 
+  it("can be for a pitch or a choice too when staff add them by hand, while it's on a list of their track", async () => {
+    await pitch("Ana", "Lost umbrellas");
+    const [ana, alpha] = [await pitchOf("Ana"), await line("Alpha")];
+    const page = async () => (await loadTeams(db, (await loadManager(db, ids.Teacher!, now))!, COHORT, "SPRING", { at: now }))!;
+    expect((await page()).choices!.map(({ key, title, sectionId }) => [key, title, sectionId]).slice(0, 2)).toEqual([[ana, "Lost umbrellas", sections.friday], [alpha, "Alpha", sections.friday]]);
+    // Not for whoever can't change those teams.
+    expect((await loadTeams(db, (await loadManager(db, ids.Data!, now))!, COHORT, "SPRING", { at: now }))!.choices).toEqual([]);
+    const byHand = (id: string | null, madeFor?: Picked | null, more: object = {}) => saveTeam(db, { actorId: ids.Teacher!, id, cohortId: COHORT, term: "SPRING", track: "WEB_DEV", name: "By hand", sectionId: sections.friday!, project: "", projectUrl: "", ...(madeFor !== undefined && { madeFor }), ...more });
+    expect(await byHand(null, ana)).toEqual({ ok: true });
+    const { id } = (await teams())[0]!;
+    await db.teamMember.create({ data: { teamId: id, userId: ids.Bo!, joinedAt: now } });
+    expect(await reads("Bo")).toMatchObject({ from: { title: "Lost umbrellas" } });
+    // The instructor reads which team it is before taking the pitch off.
+    expect((await projects("Teacher"))!.pitches).toMatchObject([{ teams: ["By hand"] }]);
+    expect((await projects("Ta"))!.pitches[0]).not.toHaveProperty("teams");
+    expect((await picks()).teams).toMatchObject([{ name: "By hand", for: ana }]);
+    // Left out it stays, also once it's off the list. Nobody can pick it anymore then.
+    await change({ do: "pitch", id: ana.slice(6), off: true });
+    const forWhat = () => db.team.findUniqueOrThrow({ where: { id }, select: { pitchId: true, choiceId: true } });
+    expect(await byHand(id)).toEqual({ ok: true });
+    expect(await forWhat()).toEqual({ pitchId: ana.slice(6), choiceId: null });
+    expect(await byHand(id, alpha)).toEqual({ ok: true });
+    expect(await forWhat()).toEqual({ pitchId: null, choiceId: alpha.slice(7) });
+    for (const wrong of [ana, "choice:nothing"] as const) expect(await byHand(id, wrong), wrong).toMatchObject({ ok: false, status: 409, message: expect.stringMatching(/^What you picked for this team/) });
+    expect(await byHand(id, undefined, { noProject: true })).toEqual({ ok: true });
+    expect(await forWhat()).toEqual({ pitchId: null, choiceId: null });
+    const entries = await db.auditLog.findMany({ where: { targetId: id }, orderBy: { createdAt: "asc" }, select: { metadata: true } });
+    expect(entries.map(({ metadata }) => (metadata as { to: { madeFor?: string } }).to.madeFor)).toEqual(["for a pitch", "for a pitch", "for a choice of the voting list", undefined]);
+    expect(JSON.stringify(entries)).not.toMatch(/umbrellas|Alpha/);
+    await db.auditLog.deleteMany({ where: { targetId: id } });
+  });
+
   it("isn't saved once someone in it changed their pitch or their ranking", async () => {
     await pitch("Ana", "Lost umbrellas", now);
     const alpha = await line("Alpha");

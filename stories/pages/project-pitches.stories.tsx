@@ -755,6 +755,19 @@ export const TakingAPitchOff: StoryObj = {
   },
 };
 
+/** A team was put together for it already, so the question is about the team. */
+export const TakingOffAPitchWithATeam: StoryObj = {
+  render: () => <ProjectsView sections={sections} first={{ ...projects, pitches: projects.pitches.map((pitch) => ({ ...pitch, teams: pitch.id === "lunch" ? ["Night Owls"] : [] })) }} />,
+  play: async ({ canvasElement }) => {
+    await userEvent.click(within(canvasElement).getByRole("button", { name: "Take it off the list Leftover lunch" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    await waitFor(() => expect(dialog.getByText("Night Owls was put together for it. The team stays as it is, but its fellows can't read the pitch on their team's page anymore.")).toBeVisible());
+    await expect(dialog.queryByText(/project for class credit/)).toBeNull();
+    await userEvent.click(dialog.getByRole("button", { name: "Keep it on the list" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  },
+};
+
 export const TakingAPitchOffAfterRankingsClosed: StoryObj = {
   render: () => <ProjectsView sections={sections} first={{ ...projects, dates: { ...projects.dates, open: { pitches: false, votes: false } } }} />,
   beforeEach: api.install,
@@ -1196,6 +1209,24 @@ export const DraftingTeams: StoryObj = {
         },
       },
     ]);
+  },
+};
+
+/** Staff gave the choice's team another name after an earlier draft. The next draft still finds it. */
+export const ADraftedTeamWithANewName: StoryObj = {
+  render: () => <PicksView page={{ ...toDraft, teams: [...picks.teams, { id: "crew", name: "Platform Crew", members: 0, noProject: false, for: "choice:platform" }] }} />,
+  beforeEach: picksChange,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Draft teams for 7 people" }));
+    await expect(group(canvas, "Platform team").getByRole("combobox", { name: "Team for Platform team" })).toHaveTextContent("Platform Crew");
+    await userEvent.click(canvas.getByRole("button", { name: "Save these teams" }));
+    await userEvent.click(await within(await screen.findByRole("dialog")).findByRole("button", { name: "Save these teams" }));
+    // What's next is under the answer, and the focus is on the answer.
+    const said = await canvas.findByText("Saved. 7 people have a team now, and can see it.");
+    await waitFor(() => expect(said).toHaveFocus());
+    await expect(canvas.getByRole("link", { name: "Go to the Teams page" })).toHaveAttribute("href", "/teaching/teams");
+    await expect(calls()[0]!.body).toMatchObject({ groups: [{ key: "pitch:lunch", teamId: null }, { key: "choice:platform", teamId: "crew" }, { key: "prep", teamId: null }] });
   },
 };
 

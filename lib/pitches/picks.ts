@@ -8,7 +8,7 @@ import { can, fellowsOf } from "../permissions";
 import { NO_NAME } from "../profiles/name";
 import { TERM_SLUGS } from "../semesters";
 import { loadDates, OWN_PITCH, pitchItemOf, RANKS, toOwnPitch, toPicks } from "./on-the-list";
-import { creditNeedsProject, creditOrder, isOpen, isTheirProject, PREP, type DraftOption, type Off, type PersonsPicks, type Picked, type PicksPage, type PickToRead } from "./rules";
+import { creditNeedsProject, creditOrder, fromColumns, isOpen, isTheirProject, PREP, type DraftOption, type Off, type PersonsPicks, type Picked, type PicksPage, type PickToRead } from "./rules";
 import { sizesOf, usualSizes } from "./sizes";
 
 const PITCHED = { id: true, live: true, title: true, userId: true, solo: true, ...OWN_PITCH, minPeople: true, maxPeople: true, user: { select: { name: true, status: true } } } as const;
@@ -33,7 +33,7 @@ export async function loadPicks(db: Db, userId: string, sectionId: string, now: 
   const pitches = item ? await db.projectPitch.findMany({ where: { itemId: item.id, OR: [{ live: true, userId: { in: ids } }, { id: { in: voted } }] }, orderBy: [{ title: "asc" }, { id: "asc" }], select: PITCHED }) : [];
   const listed = votes.flatMap(({ ranks }) => ranks.flatMap(({ choiceId }) => choiceId ?? []));
   const lines = await db.projectChoice.findMany({ where: { OR: [{ sectionId }, { id: { in: listed } }] }, orderBy: [{ position: "asc" }, { id: "asc" }], select: LISTED });
-  const teams = await db.team.findMany({ where: { semesterId, track, OR: [{ sectionId }, { sectionId: null }] }, orderBy: { name: "asc" }, select: { id: true, name: true, noProject: true, sectionId: true, _count: { select: { members: { where: { leftAt: null } } } } } });
+  const teams = await db.team.findMany({ where: { semesterId, track, OR: [{ sectionId }, { sectionId: null }] }, orderBy: { name: "asc" }, select: { id: true, name: true, noProject: true, sectionId: true, pitchId: true, choiceId: true, _count: { select: { members: { where: { leftAt: null } } } } } });
   const onTeams = await db.teamMember.findMany({ where: { userId: { in: ids }, leftAt: null, team: { semesterId, track } }, orderBy: { team: { name: "asc" } }, select: { userId: true, team: { select: { name: true } } } });
   const { dates } = item ? await loadDates(db, sectionId, item) : { dates: { votes: null } };
 
@@ -97,7 +97,7 @@ export async function loadPicks(db: Db, userId: string, sectionId: string, now: 
     people,
     totals: [...all.values()].map((pick) => ({ ...pick, places: placesOf(pick.key) })).filter(({ off, places }) => off === null || places.some((count) => count > 0)),
     options,
-    teams: teams.map(({ id, name, noProject, _count }) => ({ id, name, members: _count.members, noProject })),
+    teams: teams.map(({ id, name, noProject, pitchId, choiceId, _count }) => ({ id, name, members: _count.members, noProject, for: fromColumns(pitchId, choiceId, false) })),
     unassigned: teams.filter((team) => team.noProject && team.sectionId === sectionId).map(({ name, _count }) => ({ name, members: _count.members }))[0] ?? null,
     place: { cohortId, term: section.semester.term, track },
     teamsHref: can(manager, fellowsOf(track)) ? `/admin/cohorts/${section.cohort.slug}/teams?semester=${TERM_SLUGS[section.semester.term]}` : "/teaching/teams",
