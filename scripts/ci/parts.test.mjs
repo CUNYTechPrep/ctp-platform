@@ -34,11 +34,15 @@ describe("the parts of the checks", () => {
     ["code", "pnpm test"],
     ["stories", 'pnpm test:stories --shard "$PART"'],
     ["stories", "pnpm build-storybook"],
+    ["smoke", "pnpm build:bundle"],
+    ["smoke", "pnpm smoke"],
     ["pages", "pnpm build:bundle"],
     ["pages", 'pnpm verify:pages --part "$PART"'],
     ["selftest", "pnpm verify:pages:selftest"],
   ])("%s runs %s", (run, command) => {
     const step = steps.find((step) => step.includes(`run: ${command}\n`));
     expect(runsOf(step ?? "")).toContain(run);
+    // A step for one part of a split check goes by "1/", so it's still there when there are more parts.
+    expect(step).not.toMatch(/if: .*matrix\.part ==/);
   });
 });
