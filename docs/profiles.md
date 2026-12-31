@@ -151,6 +151,8 @@ Everyone who's signed in sees every profile the rule allows, ordered by name,
 24 per page. Filters: name (case-insensitive substring), role and cohort. They
 are a plain GET form, so the page works without JavaScript. Parameters that do
 not parse are dropped rather than producing an error (`lib/profiles/directory-params.ts`).
+The number in the bar is how many people this viewer can see before any filter. `listDirectory()` counts it with the same rule as the
+list, so it never says that there's somebody they can't see. With a filter, the page also says how many were found.
 Someone with no name isn't listed, and a line under the header asks them to add one.
 
 ## Avatars
@@ -323,6 +325,7 @@ is a second layer.
 | Visibility rule and its query | `lib/profiles/visibility.test.ts` | unit |
 | Profile input rules | `lib/profiles/validation.test.ts` | unit |
 | Directory parameters | `lib/profiles/directory-params.test.ts` | unit |
+| The count before the filters | `lib/profiles/directory-count.test.ts` | unit |
 | What each reader gets on the profile, the dashboard and the private page | `lib/people/person-pages-db.test.ts` | integration (local Postgres) |
 | Avatar magic bytes, size, keys | `lib/avatars/validate.test.ts` | unit |
 | Invitation policy, schema, status | `lib/invitations/*.test.ts` | unit |
