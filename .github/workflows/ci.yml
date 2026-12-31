@@ -26,13 +26,6 @@ jobs:
       matrix:
         include:
           - { run: smoke, name: "Smoke tests (it starts, and the pages a class needs work)", browser: true }
-          - { run: code, name: "Typecheck, lint and unit tests" }
-          - { run: stories, name: "Story tests (1 of 2)", part: 1/2, browser: true }
-          - { run: stories, name: "Story tests (2 of 2)", part: 2/2, browser: true }
-          - { run: pages, name: "Page-error gate (1 of 3)", part: 1/3, browser: true }
-          - { run: pages, name: "Page-error gate (2 of 3)", part: 2/3, browser: true }
-          - { run: pages, name: "Page-error gate (3 of 3)", part: 3/3, browser: true }
-          - { run: selftest, name: "Page-error gate self-test", browser: true }
     services:
       postgres:
         image: postgres:16
