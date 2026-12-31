@@ -804,6 +804,9 @@ There's no code, no hints and no interviewer. A track has one `PITCH` item a sem
   It changes nothing else: who has to do an [Interview Prep Task](#interview-prep-tasks) goes by their team, not by this pick
 - **What's on the list for a fellow** is worked out each time (`onTheList()`): interview prep, the lines that aren't hidden, and the pitches of the fellows who are in their section now. So a pitch goes along
   when its writer changes sections, and it's off the list when they're dropped, closed or in no section
+- **An instructor can take a pitch off the list** (`offAt`) and put it back, on `/teaching/projects`, with the same rules as hiding a line. The fellows of the section don't get it anymore, nobody can rank it, and a draft or `saveTeams()` won't use it.
+  Its writer keeps it and reads on the page that an instructor took it off. For class credit it isn't their project while it's off, so they rank like everyone else, and the homework list asks them to.
+  What they turned in stays turned in, because it wasn't them who changed something. The pitch keeps its `updatedAt` too. Someone who withdraws and pitches again has a new pitch, and that one is on the list
 - **A pick that's off the list** keeps its place in the ranking. The fellow reads that it's gone, in the homework list too (`pickIsGone()`), and picks another, staff see **Not on the list now**, and the homework still counts
 - **A withdrawn pitch** keeps its row without its words. A new one is a new row, so it never gets votes that were for another idea
 - **What isn't saved** stays in the browser (`lib/pitches/kept-form.ts`), for each account, up to 30 days or until rankings close, and never goes to the platform by itself. The next homework that opens there deletes what's older (`dropOldForms()`). The form puts it back, unless something newer was saved since: then it asks
@@ -813,7 +816,7 @@ There's no code, no hints and no interviewer. A track has one `PITCH` item a sem
 - **Sizes** come from `usualSizes()` until staff set others (`minPeople`, `maxPeople`, and `prepMin`, `prepMax` on the section)
 - **Saving a draft** (`saveTeams()`) is one transaction. It looks at everyone and every choice again, and saves nothing when one of them changed, or when someone in it changed their pitch or their ranking, or a pitch or a line of the list it uses changed, since the page was loaded (`asOf`). A draft that isn't saved is nowhere on the server
 - **One person at a time:** **Add** on the page with the picks uses `setTeamMember()` ([teams.md](teams.md)), with its rules and its lines in the audit log
-- **The audit log** has `project.dates_set` and `project.list_changed`, without any text. Nobody reads there who pitched or voted
+- **The audit log** has `project.dates_set` and `project.list_changed`, without any text. Taking a pitch off is in there too, without whose it was. Nobody reads there who pitched or voted
 
 ### Who sees it
 
