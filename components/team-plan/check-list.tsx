@@ -6,7 +6,7 @@ const IS: Record<RoleCheck["is"], { text: string; Icon: typeof Circle; color: st
   done: { text: "Done", Icon: CircleCheck, color: "text-primary" },
   "so far": { text: "So far, so good", Icon: CircleDashed, color: "text-primary" },
   open: { text: "Still open", Icon: Circle, color: "text-muted-foreground" },
-  missed: { text: "Not this sprint", Icon: CircleX, color: "text-muted-foreground" },
+  missed: { text: "Not this week", Icon: CircleX, color: "text-muted-foreground" },
 };
 
 /** What a role asks for, and how each part went. `over` is for a sprint that's over, where nothing is open anymore. */

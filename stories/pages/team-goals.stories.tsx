@@ -6,7 +6,7 @@ import { RoleHelp } from "@/components/team-plan/role-helper";
 import type { DashboardPages } from "@/lib/dashboard/pages";
 import type { RoleHelper } from "@/lib/team-badges/role-helpers";
 import type { RolePage } from "@/lib/team-badges/role-badges";
-import { notCounted, ROLE_GOALS, type MainDay } from "@/lib/team-badges/role-checks";
+import { notCounted, type RoleCheck } from "@/lib/team-badges/role-checks";
 
 const meta = { title: "Pages/TeamGoals", parameters: { layout: "padded" } } satisfies Meta;
 export default meta;
@@ -18,37 +18,36 @@ const repo = "https://github.com/example-night-owls/study-map";
 const owls: RolePage["teams"][number] = { id: "owls", name: "Night Owls", sprint: { sprint: 2, weeks: [5, 6], is: "now" }, holder: "Maya Okafor", yours: true, not: null, progress: null, helper: null, before: [] };
 const march = (day: number, hour = 15) => new Date(Date.UTC(2027, 2, day, hour));
 const builds = [{ workflow: "Tests", passed: true, at: 9 }, { workflow: "CodeQL", passed: true, at: 9 }, { workflow: "Tests", passed: false, at: 8 }].map(({ at, ...build }, index) => ({ ...build, at: march(at), url: `${repo}/actions/runs/${index}` }));
-const devOps: RoleHelper = { role: "DEVOPS", url: repo, main: "red", since: march(1), latest: builds, red: [{ workflow: "Deploy", url: `${repo}/actions/runs/9`, from: march(10), fixed: null, own: true }, { workflow: "Tests", url: `${repo}/actions/runs/5`, from: march(3, 15), fixed: march(3, 18), own: false }] };
+const devOps: RoleHelper = { role: "DEVOPS", url: repo, main: "red", nextClass: march(12, 20), since: march(1), latest: builds, red: [{ workflow: "Deploy", url: `${repo}/actions/runs/9`, from: march(10), fixed: null, own: true }, { workflow: "Tests", url: `${repo}/actions/runs/5`, from: march(3, 15), fixed: march(3, 18), own: false }] };
 const waiting = [{ number: 31, title: "Sessions end on every device", url: `${repo}/pull/31`, waits: "no review yet", own: true }, { number: 28, title: "A date in the events table", url: `${repo}/pull/28`, waits: "reviewed, and not approved yet", own: false }];
-const days: MainDay[] = (["green", "green", "fixed", "green", "green", "green", "green", "red now", "ahead", "ahead"] as const).map((is, at) => ({ day: `2027-03-${String([1, 2, 3, 4, 5, 8, 9, 10, 11, 12][at]).padStart(2, "0")}`, is }));
 
 export const Tpm: Story = {
   render: () => (
     <RoleBadgeView
       frame={team}
-      page={{ role: "TPM", name: "TPM", has: false, teams: [{ ...owls, progress: { link: { text: "Open your team's repo on GitHub", href: repo }, checks: [{ goal: "Your team finishes its Week 5 milestone", now: "3 of 3 features done.", is: "done" }, { goal: "Your team finishes its Week 6 milestone", now: "2 of 3 features done. It's due by class on Friday, March 12 at 3:00 PM.", is: "so far" }] } }] }}
+      page={{ role: "TPM", name: "TPM", has: false, teams: [{ ...owls, progress: { good: "good", link: { text: "Open your team's repo on GitHub", href: repo }, checks: [{ goal: "Your team finishes its Week 5 milestone", now: "3 of 3 features done.", is: "done" }, { goal: "Your team finishes its Week 6 milestone", now: "2 of 3 features done. It's due by class on Friday, March 12 at 3:00 PM.", is: "so far" }] } }] }}
     />
   ),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByText("Your team picked you for Sprint 2, Weeks 5 and 6. Hold these until it ends, and you've met what the badge asks for.")).toBeVisible();
-    await expect(within(canvas.getByRole("list", { name: "How you earn it" })).getAllByRole("listitem").map(({ textContent }) => textContent)).toEqual(["Your team finishes its Week 5 milestone3 of 3 features done.Done", "Your team finishes its Week 6 milestone2 of 3 features done. It's due by class on Friday, March 12 at 3:00 PM.So far, so good"]);
+    await expect(canvas.getByText("Your team picked you for Sprint 2, Weeks 5 and 6. One good week in it is what the badge asks for.")).toBeVisible();
+    await expect(within(canvas.getByRole("list", { name: "Your weeks" })).getAllByRole("listitem").map(({ textContent }) => textContent)).toEqual(["Your team finishes its Week 5 milestone3 of 3 features done.Done", "Your team finishes its Week 6 milestone2 of 3 features done. It's due by class on Friday, March 12 at 3:00 PM.So far, so good"]);
     await expect(canvas.getByRole("link", { name: "TPM" })).toHaveAttribute("aria-current", "page");
   },
 };
 
-/** Main is red today, which can still be fixed. */
+/** One class went by with main red, and the next one can still be the good week. */
 export const DevOps: Story = {
   render: () => (
     <RoleBadgeView
       frame={team}
-      page={{ role: "DEVOPS", name: "DevOps", has: true, teams: [{ ...owls, helper: devOps, before: [{ sprint: 1, is: "met", given: true }], progress: { days, link: { text: "See the builds on GitHub", href: `${repo}/actions` }, checks: [{ goal: "Main is green at the end of every weekday", now: "7 of 7 days so far, 3 to go.", is: "open" }, { goal: "A red build gets fixed the same day", now: "Main is red now. Fix it today, and it counts as fixed.", is: "open" }] } }] }}
+      page={{ role: "DEVOPS", name: "DevOps", has: true, teams: [{ ...owls, helper: devOps, before: [{ sprint: 1, is: "met", given: true }], progress: { good: "can", link: { text: "See the builds on GitHub", href: `${repo}/actions` }, checks: [{ goal: "Main is green when your Week 5 class starts", now: "It was red.", is: "missed" }, { goal: "Main is green when your Week 6 class starts", now: "Main is red now. Get it green before class on Friday.", is: "open" }] } }] }}
     />
   ),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByText("Mar 3").closest("li")).toHaveTextContent("Mar 3Fixed");
-    await expect(canvas.getByText("Mar 10").closest("li")).toHaveTextContent("Mar 10Red now");
+    await expect(canvas.getByText("You can still earn it. One good week is enough.")).toBeVisible();
+    await expect(canvas.getAllByText("Main is red now. Get it green before class on Friday.")).toHaveLength(2);
     await expect(canvas.getByText("You had it before: Sprint 1, badge given.", { exact: false })).toBeVisible();
     const red = within(canvas.getByRole("list", { name: "Times main was red" }));
     await expect(red.getByText(/Still red\. From your team's pull request\./)).toBeVisible();
@@ -62,22 +61,28 @@ export const SomebodyElses: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByText("Your team picked Omar Haddad for Sprint 2, Weeks 5 and 6.")).toBeVisible();
-    await expect(canvas.queryByRole("list", { name: "How you earn it" })).toBeNull();
-    await expect(canvas.getByText("Each week ends with no open alerts")).toBeVisible();
+    await expect(canvas.queryByRole("list", { name: "Your weeks" })).toBeNull();
+    await expect(canvas.getByText("The week ends with no open alerts")).toBeVisible();
     await expect(canvas.getByText("The oldest is from March 2.")).toBeVisible();
   },
 };
 
+const platform: RoleCheck[] = [
+  { goal: "In Week 5, you review your team's shared code before it merges, and it stays merged", now: "You reviewed 3. It counts unless something you approved gets reverted before the sprint ends.", is: "so far" },
+  { goal: "In Week 6, you review your team's shared code before it merges, and it stays merged", now: "1 pull request merged without your review.", is: "missed" },
+];
+
+/** The bad second week takes nothing away from the first. */
 export const Platform: Story = {
   render: () => (
     <RoleBadgeView
       frame={team}
-      page={{ role: "PLATFORM", name: "Platform", has: false, teams: [{ ...owls, helper: { role: "PLATFORM", url: repo, since: march(1), open: waiting, merged: [{ number: 25, title: "One place for dates", url: `${repo}/pull/25`, at: march(5) }] }, progress: { link: { text: "See the pull requests on GitHub", href: `${repo}/pulls` }, checks: [{ goal: ROLE_GOALS.PLATFORM.goals[0]!, now: "You reviewed 3. 1 is waiting for you.", is: "open" }, { goal: ROLE_GOALS.PLATFORM.goals[1]!, now: "Nothing was reverted.", is: "so far" }] } }] }}
+      page={{ role: "PLATFORM", name: "Platform", has: false, teams: [{ ...owls, helper: { role: "PLATFORM", url: repo, since: march(1), open: waiting, merged: [{ number: 25, title: "One place for dates", url: `${repo}/pull/25`, at: march(5) }] }, progress: { link: { text: "See the pull requests on GitHub", href: `${repo}/pulls` }, good: "holds", checks: platform } }] }}
     />
   ),
   play: async ({ canvasElement }) => {
-    const list = within(canvasElement).getByRole("list", { name: "How you earn it" });
-    await expect(within(list).getAllByRole("listitem").map(({ textContent }) => textContent)).toEqual(["You review your team's pull requests that touch shared code, before they mergeYou reviewed 3. 1 is waiting for you.Still open", "Nothing you approved gets revertedNothing was reverted.So far, so good"]);
+    await expect(within(canvasElement).getByText("You have your good week, as long as nothing you approved in it gets reverted before the sprint ends.")).toBeVisible();
+    await expect(within(within(canvasElement).getByRole("list", { name: "Your weeks" })).getAllByRole("listitem")).toHaveLength(2);
   },
 };
 

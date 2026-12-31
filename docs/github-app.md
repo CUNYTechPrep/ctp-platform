@@ -71,23 +71,25 @@ closes an issue (`lib/github/pull-checks.ts`). For someone else's it says whethe
 ## Role badges
 
 `lib/team-badges/role-checks.ts` has the rules, and `/me/team/roles/devops` and its neighbors show them. For the fellow who
-the team picked, the platform counts whether all of it held once the sprint is over. Staff and instructors give the badge ([record](adr/2026-12-29-staff-give-role-badges.md)).
+the team picked, the platform counts whether the sprint had one good week ([record](adr/2026-12-30-one-good-week-for-a-role-badge.md)). A bad week never undoes a good one. Once the sprint is over, staff and instructors give the badge ([record](adr/2026-12-29-staff-give-role-badges.md)).
 
-| Badge | What holds |
+| Badge | A good week |
 | --- | --- |
-| TPM | Each week's milestone in the sprint is finished. Something has to be planned for it |
-| DevOps | Main is green at the end of every weekday, in New York. A red build that's fixed the same day is fine |
-| Security | A CodeQL run on main in the sprint, and no open alerts when each week's class starts |
-| Platform | They reviewed at least one pull request that touches shared code, and every one of their team's before it merged. Nothing they approved in the sprint was reverted in it |
+| TPM | That week's milestone is finished. Something has to be planned for it |
+| DevOps | Main is green when the class of the team's own section starts. What happens between two classes doesn't count |
+| Security | No open alerts when the week's class starts. A CodeQL run on main in the sprint is needed too, in either week |
+| Platform | They reviewed every one of their team's pull requests that touch shared code and merged that week, before it merged. Nothing they approved that week was reverted before the sprint ended |
 
 - **The pick has to be from before the sprint's last class.** An empty role can still be filled after it, and that isn't counted (`team_roles.pickedAt`)
+- **Two chances for DevOps.** A class from before the pick doesn't count. When that leaves one, the next sprint's first class counts too, and the outcome says that one more class counts
+- **A week** goes from the class before it to its own class, so one without a class makes the next one longer
 - **A sprint** goes from the last class of the one before to its own last class
 - **Every workflow counts by its newest run** on main. Runs of pull requests, and ones that were skipped or stopped, don't
 - **Teams that share a repo:** a red build counts for the team whose label is on the pull request it came from. Security isn't counted for them yet
 - **Shared code** is any file with an owner in [`CODEOWNERS`](../.github/CODEOWNERS): the shared part and the protected one. GitHub's events don't say which files
   changed, so the **Protected code** check puts the label `shared code` on the pull request, and the app hears about the label. Nobody sets it by hand
-- **Platform is for teams that share a repo.** Any review counts, also one that asks for changes. Their own pull requests don't. When the team has none, one of
-  another team's is enough
+- **Platform is for teams that share a repo.** Any review counts, also one that asks for changes. Their own pull requests don't. In a week where none of the
+  team's merged, one review of shared code is enough, also of another team's
 - **Reverted** means that a pull request from GitHub's **Revert** button merged. The platform reads the number on its first line and keeps nothing else of the text
 - **Once for each sprint.** `team_roles.earnedAt` is when someone gave the badge for it, and `declinedAt` when they said that this sprint doesn't, or took the badge away. Nothing is written down by itself
 - **We can't see whether Dependabot is on.** That needs a permission to read a repo's settings. Its open alerts do count

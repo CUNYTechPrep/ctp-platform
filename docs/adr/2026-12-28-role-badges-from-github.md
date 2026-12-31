@@ -1,6 +1,6 @@
 # Role badges are counted from GitHub
 
-- **Status:** Accepted. Who gives the badge changed: [staff do](2026-12-29-staff-give-role-badges.md)
+- **Status:** Accepted. Who gives the badge changed: [staff do](2026-12-29-staff-give-role-badges.md). What it takes changed too: [one good week](2026-12-30-one-good-week-for-a-role-badge.md)
 - **Date:** 2026-12-28
 
 ## Context

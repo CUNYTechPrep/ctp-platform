@@ -24,11 +24,11 @@ const first: Claims = {
 };
 const third: Claims = { ...first, agents: { text: "I asked before I built anything, and it changed my plan.", link: "", picked: [{ from: "interview", turns: [{ who: "You", text: "Do two people with the same name count as one?" }, { who: "Interviewer", text: "Good question. They don't." }, { who: "You", text: "Then I'll go by their id.", gap: true }] }] }, execution: { text: "Search works, and I wrote down what I left out.", link: "https://example.com/pulls/21" }, kudos: { noOne: false, people: [{ who: "Omar Reyes", helpedWith: "naming tables", now: "they say what they hold" }] } };
 
-const role = { userId: "maya", teamId: "owls", team: "Night Owls", semesterId: "spring", track: "WEB_DEV" as const, why: null, given: false, declined: false, has: false };
+const role = { userId: "maya", teamId: "owls", team: "Night Owls", semesterId: "spring", track: "WEB_DEV" as const, why: null, going: null, given: false, declined: false, has: false };
 const roleResults: FellowToRead["roleResults"] = [
   { ...role, sprint: 2, weeks: [5, 6], role: "TPM", is: "met", checks: [{ goal: "Your team finishes its Week 5 milestone", now: "3 of 3 features done.", is: "done" }, { goal: "Your team finishes its Week 6 milestone", now: "2 of 2 features done.", is: "done" }] },
-  { ...role, sprint: 2, weeks: [5, 6], role: "SECURITY", is: "not met", checks: [{ goal: "Code scanning runs on main", now: "It ran in this sprint.", is: "done" }, { goal: "Week 6 ends with no open alerts", now: "It ended with 1 open alert.", is: "missed" }] },
-  { ...role, sprint: 1, weeks: [3, 4], role: "DEVOPS", is: "met", given: true, has: true, checks: [{ goal: "Main is green at the end of every weekday", now: "10 of 10 days.", is: "done" }] },
+  { ...role, sprint: 2, weeks: [5, 6], role: "SECURITY", is: "not met", checks: [{ goal: "Code scanning runs on main in the sprint", now: "It ran in this sprint.", is: "done" }, { goal: "Week 5 ends with no open alerts", now: "It ended with 2 open alerts.", is: "missed" }, { goal: "Week 6 ends with no open alerts", now: "It ended with 1 open alert.", is: "missed" }] },
+  { ...role, sprint: 1, weeks: [3, 4], role: "DEVOPS", is: "met", given: true, has: true, checks: [{ goal: "Main is green when your Week 3 class starts", now: "It was red.", is: "missed" }, { goal: "Main is green when your Week 4 class starts", now: "It was green.", is: "done" }] },
 ];
 
 const maya: FellowToRead = {

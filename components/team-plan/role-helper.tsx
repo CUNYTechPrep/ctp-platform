@@ -12,6 +12,7 @@ const WHEN = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", mo
 const DAY = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", month: "long", day: "numeric" });
 const some = (count: number, one: string) => `${count} ${one}${count === 1 ? "" : "s"}`;
 
+const WEEKDAY = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", weekday: "long" });
 /** "40 minutes", "3 hours", "2 days". */
 export function howLong(from: Date, until: Date): string {
   const minutes = Math.max(1, Math.round((until.getTime() - from.getTime()) / 60_000));
@@ -43,10 +44,10 @@ const Pulls = ({ label, of }: { label: string; of: OpenPull[] }) => (
   </Rows>
 );
 
-function DevOps({ helper: { url, main, since, red, latest } }: { helper: Extract<RoleHelper, { role: "DEVOPS" }> }) {
+function DevOps({ helper: { url, main, since, red, latest, nextClass } }: { helper: Extract<RoleHelper, { role: "DEVOPS" }> }) {
   return (
     <>
-      <p className="font-medium">{main === "unknown" ? "There's no build of main yet that the platform knows of." : main === "green" ? "Main is green now." : "Main is red now."}</p>
+      <p className="font-medium">{main === "unknown" ? "There's no build of main yet that the platform knows of." : main === "green" ? "Main is green now." : `Main is red now.${nextClass ? ` Get it green before class on ${WEEKDAY.format(nextClass)}.` : ""}`}</p>
       <Part title={`Times it was red since ${DAY.format(since)}`}>
         {red.length === 0 ? <None>Main didn&apos;t go red.</None> : (
           <Rows label="Times main was red">
