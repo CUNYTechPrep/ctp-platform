@@ -15,9 +15,6 @@ export const dynamic = "force-dynamic";
 export default async function TeachingTeamsPage() {
   const pages = await openTeaching("/teaching/teams", (db, manager) => loadTaughtTeams(db, manager, getCodeUse));
   return (
-    <>
-      <TeamsTabs current="/teaching/teams" />
-      <TaughtTeamsView pages={pages} />
-    </>
+    <TaughtTeamsView tabs={<TeamsTabs current="/teaching/teams" />} pages={pages} />
   );
 }

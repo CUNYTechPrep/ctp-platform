@@ -41,20 +41,18 @@ export type FrameProps = { sets: readonly DocSet[]; /** What keeps the section i
 /** What the pages of the class docs have around them. `current` is the address of the page, without the section. */
 export function DocsFrame({ sets, inSection, picks, current, title, description, actions, children }: FrameProps & { current: string; title: string; description?: string; actions?: ReactNode; children: ReactNode }) {
   return (
-    <>
-      <DocsSwitch sets={sets} current="class" />
-      <PagesFrame
-        label="Class docs"
-        pages={[{ url: `${SYLLABUS}${inSection}`, title: "Syllabus" }, ...CLASS_PAGES.map(({ slug, title: name }) => ({ url: `${SYLLABUS}/${slug}${inSection}`, title: name }))]}
-        current={`${current}${inSection}`}
-        title={title}
-        description={description}
-        actions={actions}
-      >
-        <Picked picks={picks} />
-        {children}
-      </PagesFrame>
-    </>
+    <PagesFrame
+      label="Class docs"
+      pages={[{ url: `${SYLLABUS}${inSection}`, title: "Syllabus" }, ...CLASS_PAGES.map(({ slug, title: name }) => ({ url: `${SYLLABUS}/${slug}${inSection}`, title: name }))]}
+      current={`${current}${inSection}`}
+      title={title}
+      description={description}
+      actions={actions}
+      over={sets.length > 1 && <div className="pb-2"><DocsSwitch sets={sets} current="class" /></div>}
+    >
+      <Picked picks={picks} />
+      {children}
+    </PagesFrame>
   );
 }
 
@@ -62,8 +60,8 @@ export function DocsFrame({ sets, inSection, picks, current, title, description,
 export function Elsewhere({ sets, picks, track, link }: Pick<FrameProps, "sets" | "picks"> & { track: TrackName; link: string }) {
   return (
     <>
-      <DocsSwitch sets={sets} current="class" />
       <PageHeader title="Syllabus" />
+      <DocsSwitch sets={sets} current="class" />
       <Picked picks={picks} />
       <EmptyState
         icon={<BookOpen aria-hidden="true" />}
@@ -90,8 +88,8 @@ export function NoPlace({ sets, droppedOut = false, noneYet = false }: { sets: r
       : ["You're not in a section yet", "The syllabus and the other class docs show up here once you're in a section."];
   return (
     <>
-      <DocsSwitch sets={sets} current="class" />
       <PageHeader title="Class docs" />
+      <DocsSwitch sets={sets} current="class" />
       <EmptyState icon={<BookOpen aria-hidden="true" />} title={title} body={body} />
     </>
   );

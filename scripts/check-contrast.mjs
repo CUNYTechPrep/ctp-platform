@@ -116,11 +116,24 @@ const pairs = [
   ["info", "background", TEXT],
   ["info", "card", TEXT],
   ["info-foreground", "info", TEXT],
+  ["attention", "background", TEXT],
+  ["attention", "card", TEXT],
+  ["attention", "muted", TEXT],
   ...roles.map((r) => [`role-${r}-foreground`, `role-${r}`, TEXT]),
   // Input borders (Input, Textarea, SelectTrigger) against their surfaces.
   ["input", "background", NON_TEXT],
   ["input", "card", NON_TEXT],
   ...[1, 2, 3, 4, 5].map((n) => [`chart-${n}`, "card", NON_TEXT]),
+];
+
+// The bar on top of a page. It has its own background in each theme, and always the dark theme's colours in it.
+const onBar = [
+  ["foreground", TEXT],
+  ["muted-foreground", TEXT],
+  ["primary", TEXT],
+  ["attention", NON_TEXT],
+  ["highlight", NON_TEXT],
+  ["input", NON_TEXT],
 ];
 
 let failures = 0;
@@ -137,6 +150,17 @@ for (const mode of [":root", ".dark"]) {
     const ok = r >= min;
     if (!ok) failures++;
     console.log(`  ${ok ? "ok  " : "FAIL"} ${fg.padEnd(28)} on ${bg.padEnd(20)} ${r.toFixed(2)}:1 (min ${min}:1)`);
+  }
+}
+
+for (const mode of [":root", ".dark"]) {
+  const { bar } = block(mode);
+  const vars = block(".dark");
+  console.log(`\nOn the bar, ${mode === ":root" ? "light" : "dark"} mode`);
+  for (const [fg, min] of onBar) {
+    const r = bar && vars[fg] ? ratio(vars[fg], bar) : 0;
+    if (r < min) failures++;
+    console.log(`  ${r >= min ? "ok  " : "FAIL"} ${fg.padEnd(28)} on ${"bar".padEnd(20)} ${r.toFixed(2)}:1 (min ${min}:1)`);
   }
 }
 

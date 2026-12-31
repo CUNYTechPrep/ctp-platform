@@ -33,6 +33,11 @@ export const WithAWayBack: Story = {
   args: { back: { href: "/admin", text: "Admin" }, title: "Cohorts", description: "When each cohort runs, and who is in it." },
 };
 
+/** A word next to the title. */
+export const WithFacts: Story = {
+  args: { title: "Your advancement", facts: "Friday section, Week 5 of 13", description: undefined, actions: <Button size="sm">Write this week&apos;s entry</Button> },
+};
+
 export const WithActions: Story = {
   args: {
     title: "Edit your profile",

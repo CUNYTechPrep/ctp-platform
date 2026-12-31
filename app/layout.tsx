@@ -56,7 +56,8 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
             </div>
             {isSample(await readRuntimeEnv()) && <SampleNotice name={session?.user.name ?? null} />}
             <div className="contents group-has-data-plain-screen/screen:hidden">{session && !session.user.name.trim() && <NameNotice />}</div>
-            <div className="container mx-auto flex flex-1 gap-10 px-4 py-8 group-has-data-plain-screen/screen:max-w-none sm:px-6 lg:px-8">
+            {/* A page with the dark bar has data-top-bar, and the bar starts right under the header (components/ctp/top-bar.tsx). */}
+            <div className="container mx-auto flex flex-1 gap-10 px-4 py-8 group-has-data-plain-screen/screen:max-w-none group-has-data-top-bar/screen:pt-0 sm:px-6 lg:px-8">
               {/* A page that needs the width, or has a menu of its own, has data-folds-menu. Then this one is behind the button in the top bar. */}
               {menu && (
                 <div className="hidden w-44 shrink-0 lg:block lg:group-has-data-folds-menu/screen:hidden lg:group-has-data-plain-screen/screen:hidden">

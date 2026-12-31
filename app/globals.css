@@ -12,6 +12,9 @@
  */
 @custom-variant dark (&:is(.dark *));
 
+/* On a page, and not in an example on the design system pages. For the bar on top, which goes from edge to edge of the screen. */
+@custom-variant on-page (&:is(#main *):not(:is([data-stories] *)));
+
 /*
  * The Five Boroughs Line look, expressed as shadcn/ui CSS variables.
  * Contrast of every text/background pair is checked by
@@ -52,6 +55,10 @@
   --warning-foreground: #1a1400;
   --info: #0b6e99;
   --info-foreground: #ffffff;
+  /* Words that say something is late, blocked or waits for them. The warning yellow can't be read as text. */
+  --attention: #b84c0b;
+  /* The bar on top of a page (components/ctp/top-bar.tsx). What's in it has the dark theme, in both themes. */
+  --bar: #111418;
 
   --border: #e3e6ea;
   --input: #8a919c;
@@ -119,6 +126,8 @@
   --warning-foreground: #1a1400;
   --info: #5cc8f0;
   --info-foreground: #04182e;
+  --attention: #ff9a57;
+  --bar: #1a212b;
 
   --border: #2a313b;
   --input: #6b7584;
@@ -159,6 +168,7 @@
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) + 4px);
+  --radius-2xl: calc(var(--radius) + 6px);
 
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -185,6 +195,8 @@
   --color-warning-foreground: var(--warning-foreground);
   --color-info: var(--info);
   --color-info-foreground: var(--info-foreground);
+  --color-attention: var(--attention);
+  --color-bar: var(--bar);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
@@ -210,6 +222,14 @@
   --color-role-instructor-foreground: var(--role-instructor-foreground);
   --color-role-ta: var(--role-ta);
   --color-role-ta-foreground: var(--role-ta-foreground);
+}
+
+/* Stripes for a part of a sprint: nobody works on it, or it's past the day it was due. Words on them say which. */
+@utility stripes-away {
+  background-image: repeating-linear-gradient(135deg, var(--border) 0 6px, var(--muted) 6px 12px);
+}
+@utility stripes-late {
+  background-image: repeating-linear-gradient(135deg, color-mix(in srgb, var(--destructive) 26%, var(--card)) 0 6px, color-mix(in srgb, var(--destructive) 14%, var(--card)) 6px 12px);
 }
 
 /* Printing a page with a [data-print-alone] part prints that part and nothing else, black on white. */

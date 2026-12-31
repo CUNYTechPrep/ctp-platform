@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 
 import { AskFirst } from "@/components/ctp/ask-first";
 import { PageHeader } from "@/components/ctp/page-header";
@@ -37,7 +37,7 @@ async function post(sectionId: string, change: ListChange): Promise<{ page?: Pro
 }
 
 /** A section's voting list, pitches and dates. A TA reads them, and an instructor changes them. */
-export function ProjectsView({ sections, first }: { sections: Named[]; first: ProjectsPage }) {
+export function ProjectsView({ sections, first, tabs }: { sections: Named[]; first: ProjectsPage; /** The row of pages about teams. */ tabs?: ReactNode }) {
   const [page, setPage] = useState(first);
   const [said, setSaid] = useState<string | null>(null);
   /** One change after the other, so an older page never comes after a newer one. */
@@ -55,6 +55,7 @@ export function ProjectsView({ sections, first }: { sections: Named[]; first: Pr
   return (
     <div className="max-w-3xl">
       <PageHeader title="Project pitches" description={`${section.name}. What its fellows can rank, and until when.`} />
+      {tabs}
       {sections.length > 1 && (
         <div className="mb-6">
           <FilterLinks label="Section" options={sections.map(({ slug, name }) => ({ href: `/teaching/projects?section=${slug}`, text: name, current: slug === section.slug }))} />

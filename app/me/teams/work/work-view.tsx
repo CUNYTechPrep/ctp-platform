@@ -1,4 +1,5 @@
 import Link from "next/link";
+import type { ReactNode } from "react";
 
 import { AdvancementCard, More } from "@/components/advancement/card";
 import { EmptyState } from "@/components/ctp/empty-state";
@@ -141,7 +142,7 @@ export function byApp(teams: readonly Named[], apps: readonly SectionApp[]): { a
 }
 
 /** Each team of a section in one week: what it planned, who's doing it, and the notes about it. From A to Z. With the notes open someone can ask for the most worried first, and not without, because the order would say it on a screen in class. */
-export function WorkView({ userId, by: asked = "name", open = false, timelineOpen = false, span = "near", notes: { sections, section, teams: noted, ...toNote }, work, timeline, apps, helps }: TeamsWeek & { userId: string; by?: "name" | "worried"; /** The notes are open from the start. */ open?: boolean; timelineOpen?: boolean; span?: Span }) {
+export function WorkView({ userId, tabs, by: asked = "name", open = false, timelineOpen = false, span = "near", notes: { sections, section, teams: noted, ...toNote }, work, timeline, apps, helps }: TeamsWeek & { userId: string; /** The row of pages about teams. */ tabs?: ReactNode; by?: "name" | "worried"; /** The notes are open from the start. */ open?: boolean; timelineOpen?: boolean; span?: Span }) {
   const { weeks, week } = work ?? toNote;
   const by = open ? asked : "name";
   const address = (to: { section?: string; week?: number | null; by?: string; open?: boolean; /** Null while the timeline is closed. */ span?: Span | null }) => {
@@ -160,6 +161,7 @@ export function WorkView({ userId, by: asked = "name", open = false, timelineOpe
     <DashboardFrame
       pages={[]}
       current="/me/teams"
+      tabs={tabs}
       title="Teams this week"
       description="What each team planned, who's doing it, and your notes. An issue counts for whoever it's assigned to on GitHub."
       who="Only the TAs, instructors and staff of this track can open this page. Fellows see their own team's work, and never the notes. Notes aren't sent to any AI."
