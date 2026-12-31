@@ -55,8 +55,10 @@ export type SprintFeature = PlanFeature & { week: number; size: Size | null; lat
 export type SprintWork = {
   url: string;
   weeks: { week: number; due: Date | null; /** Its milestone on GitHub. Null while nobody made it there. */ url: string | null; features: SprintFeature[] }[];
-  /** What has no place in the sprint: open from a week before it, without a week, or a pull request that closes none of its features. */
-  also: { number: number; title: string; url: string; note: string; is: "before" | "no week" | "pull" }[];
+  /** What has no place in the sprint: open from a week before it, or a pull request that closes none of its features. */
+  also: { number: number; title: string; url: string; note: string; is: "before" | "pull" }[];
+  /** What the team may do later: open and without a week, or with one that nobody plans yet. */
+  backlog: PlanFeature[];
   burndown: Burndown | null;
   /** GitHub has issues in these weeks that the platform can't see yet. */
   unseen: boolean;
@@ -65,8 +67,8 @@ export type SprintWork = {
 const upper = (words: string) => `${words[0]!.toUpperCase()}${words.slice(1)}`;
 const show = ({ number, title, url, done }: PlanFeature): PlanFeature => ({ number, title, url, done });
 
-/** What the repo says about the weeks of a sprint. `kept` has the sizes from when it was finished. */
-export function sprintWork({ url, plans, features, pulls }: RepoWork, weeks: readonly number[], classes: Classes, now: Date, kept: ReadonlyMap<number, Size | null> = new Map()): SprintWork {
+/** What the repo says about the weeks of a sprint. `kept` has the sizes from when it was finished. `upTo` is the last week that's planned now: someone can set a later one on GitHub, and here it's in the Backlog. */
+export function sprintWork({ url, plans, features, pulls }: RepoWork, weeks: readonly number[], classes: Classes, now: Date, kept: ReadonlyMap<number, Size | null> = new Map(), upTo: number = weeks.at(-1)!): SprintWork {
   const startOf = (week: number) => classes.find((one) => one.week === week)?.startsAt ?? null;
   const isLate = (week: number) => (startOf(week) ?? now) < now;
   const open = pulls.filter(({ closed }) => closed === null);
@@ -87,9 +89,10 @@ export function sprintWork({ url, plans, features, pulls }: RepoWork, weeks: rea
     weeks: its,
     also: [
       ...before.map(({ number, title, url: at, week }) => ({ number, title, url: at, note: `Still open from Week ${week}`, is: "before" as const })),
-      ...features.filter(({ week, done }) => week === null && !done).map(({ number, title, url: at }) => ({ number, title, url: at, note: "Has no week yet", is: "no week" as const })),
       ...open.filter(({ closing }) => !closing.some((number) => shown.has(number))).sort((a, b) => a.number - b.number).map((pull) => ({ number: pull.number, title: pull.title, url: pull.url, note: `Pull request. ${waits(pull)}`, is: "pull" as const })),
     ],
+    // One that has a week comes first, because someone thought about when.
+    backlog: features.filter(({ week, done }) => !done && (week === null || week > upTo)).sort((a, b) => (a.week ?? 99) - (b.week ?? 99) || a.number - b.number).map(show),
     burndown: burndownOf(features.filter(({ week }) => week !== null && weeks.includes(week)).map((one) => ({ ...one, size: sizeOf(one) })), sprintDates(weeks, classes), now),
     unseen: weeks.some((week) => plans.get(week)?.unseen),
   };
@@ -161,11 +164,11 @@ export function burndownWords({ left, total, features, behind }: Burndown): stri
 export const largeIn = (work: SprintWork): SprintFeature[] => featuresOf(work).filter(({ size, done }) => size === "large" && !done);
 
 const WEEKDAY = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", weekday: "long" });
-/** One question for the next standup, about the whole plan. The same as in Slack, unless AI wrote that one. Null once the classes are over. */
-export function askAtStandup({ features, pulls }: RepoWork, classes: Classes, now: Date): string | null {
+/** One question for the next standup, about what's planned. Never about the Backlog: `upTo` is the last week that's planned now. Null once the classes are over. */
+export function askAtStandup({ features, pulls }: RepoWork, classes: Classes, now: Date, upTo = Infinity): string | null {
   const next = classes.find(({ startsAt }) => startsAt > now);
   if (!next) return null;
-  const sorted = sortPlan(features.map((feature) => ({ ...feature, open: !feature.done })), next.week);
+  const sorted = sortPlan(features.filter(({ week }) => week !== null && week <= upTo).map((feature) => ({ ...feature, open: !feature.done })), next.week);
   const pullRequests = pulls.filter(({ closed }) => closed === null).sort((a, b) => a.number - b.number);
   return standupWords({ ...sorted, pullRequests }, { isToday: NEW_YORK_DAY.format(next.startsAt) === NEW_YORK_DAY.format(now), weekday: WEEKDAY.format(next.startsAt) }).question;
 }
@@ -173,7 +176,7 @@ export function askAtStandup({ features, pulls }: RepoWork, classes: Classes, no
 /** What to look at before a sprint is finished. None of it has to be done first. `unwritten` has the weeks where someone has no standup note. */
 export function beforeClosing({ left, retro, unwritten, next }: { left: number; retro: boolean; unwritten: number[]; next: { sprint: number; goal: boolean; tpm: boolean } | null }): string[] {
   return [
-    ...(left > 0 ? [`${left === 1 ? "1 feature isn't" : `${left} features aren't`} done. Move ${left === 1 ? "it" : "each"} to a later week on GitHub, or close it there.`] : []),
+    ...(left > 0 ? [`${left === 1 ? "1 feature isn't" : `${left} features aren't`} done. On GitHub, ${next ? `give ${left === 1 ? "it" : "each"} a week of Sprint ${next.sprint}, ` : ""}take off its milestone so it goes to the Backlog, or close it.`] : []),
     ...(retro ? [] : ["The retro is empty, and you can't write it once the sprint is finished."]),
     ...unwritten.map((week) => `Someone has no standup note for Week ${week}, and nobody can write one once the sprint is finished.`),
     ...(next && !next.tpm ? [`Nobody is TPM of Sprint ${next.sprint} yet.`] : []),

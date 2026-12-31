@@ -88,7 +88,9 @@ function milestoneOf({ plans, ...repo }: RepoWork, people: readonly { name: stri
   if (week === null) return null;
   const [plan, last] = [plans.get(week), plans.get(week - 1)];
   const open = last?.features.filter(({ done }) => !done) ?? [];
-  const sprintFrom = sprintWeeks(sprints, Math.max(1, sprintOf(sprints, week)))[0]!;
+  const its = sprintWeeks(sprints, Math.max(1, sprintOf(sprints, week)));
+  // Only the sprint that week is in is planned. A later week that someone set on GitHub is in the Backlog of the plan.
+  const lastWeek = week < sprints.first ? sprints.first - 1 : its.at(-1)!;
   return {
     week,
     due: classes.find((one) => one.week === week)!.startsAt,
@@ -96,8 +98,8 @@ function milestoneOf({ plans, ...repo }: RepoWork, people: readonly { name: stri
     features: (plan?.features ?? []).map(({ assigneeIds, ...feature }) => ({ ...feature, people: people.filter(({ gitHubIds }) => gitHubIds.some((id) => assigneeIds.includes(id))).map(({ name }) => name) })),
     unseen: plan?.unseen ?? false,
     behind: last && open.length > 0 ? { week: week - 1, url: last.url, features: open.map(({ title }) => title) } : null,
-    ahead: [...plans].filter(([other, { features }]) => other > week && features.length > 0).sort(([a], [b]) => a - b).map(([other, { url, features }]) => ({ week: other, url, features: features.length })),
-    work: people.map(({ gitHubIds }) => workOf({ plans, ...repo }, gitHubIds, { classes, week, sprintFrom })),
+    ahead: [...plans].filter(([other, { features }]) => other > week && other <= lastWeek && features.length > 0).sort(([a], [b]) => a - b).map(([other, { url, features }]) => ({ week: other, url, features: features.length })),
+    work: people.map(({ gitHubIds }) => workOf({ plans, ...repo }, gitHubIds, { classes, week, sprintFrom: its[0]! })),
   };
 }
 

@@ -39,15 +39,15 @@ const Part = ({ title, children }: { title: string; children: ReactNode }) => (
 );
 
 /** The three stages of a sprint, and where it is now. */
-function Stages({ team: { stage, starts, ends, open }, finishes }: { team: TeamSprintPage; finishes: boolean }) {
+function Stages({ team: { stage, starts, ends, open, coming }, finishes }: { team: TeamSprintPage; finishes: boolean }) {
   const at = ["plan", "progress", "finished"].indexOf(stage);
-  const is = (stop: number) => (stop < at || stage === "finished" ? "done" : stop === at ? "here" : "ahead");
-  const Says = ({ stop, ahead }: { stop: number; ahead: string }) => <p className="text-sm text-muted-foreground">{stop < at ? "Done" : stop === at ? (stage === "finished" ? "Locked" : "Now") : ahead}</p>;
+  const is = (stop: number) => (stop < at || stage === "finished" ? "done" : stop === at && !coming ? "here" : "ahead");
+  const Says = ({ stop, ahead }: { stop: number; ahead: string }) => <p className="text-sm text-muted-foreground">{stop < at ? "Done" : stop === at && !coming ? (stage === "finished" ? "Locked" : "Now") : ahead}</p>;
   return (
     <RouteLine label="Stages of the sprint">
       <LineStop is={is(0)}>
         <p className="font-semibold">Plan</p>
-        <Says stop={0} ahead="" />
+        <Says stop={0} ahead={coming?.opens ? `In class on ${SHORT_DAY.format(coming.opens)}` : "Later"} />
       </LineStop>
       <LineStop is={is(1)}>
         <p className="font-semibold">In progress</p>
@@ -61,7 +61,7 @@ function Stages({ team: { stage, starts, ends, open }, finishes }: { team: TeamS
   );
 }
 
-const PickRoles = ({ team: { id, sprint, roles, over }, people }: { team: TeamSprintPage; people: Own["people"] }) => (
+const PickRoles = ({ team: { id, sprint, roles, over, later }, people }: { team: TeamSprintPage; people: Own["people"] }) => (
   <Part title="Roles">
     <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
       {roles.map(({ holder, ...role }) =>
@@ -79,8 +79,25 @@ const PickRoles = ({ team: { id, sprint, roles, over }, people }: { team: TeamSp
       Anyone on the team can pick, and it saves right away. A role that&apos;s filled in after the last class earns no badge. What helps with each:{" "}
       {roles.map(({ id: role, name }, at) => <span key={role}>{at > 0 && ", "}<Link href={roleLink(role)} className={LINK}>{name}</Link></span>)}
     </p>
+    {later.length > 0 && (
+      <p className="text-sm text-muted-foreground">
+        You can pick roles for later too:{" "}
+        {later.map(({ sprint: other }, at) => <span key={other}>{at > 0 && ", "}<Link href={`/me/team?sprint=${other}`} className={LINK}>Sprint {other}</Link></span>)}
+      </p>
+    )}
   </Part>
 );
+
+const FIRST = 5;
+/** What the team may do later. The first few, so a long one doesn't push the sprint away. */
+const Backlog = ({ work: { backlog }, plans }: { work: SprintWork; /** The reader is on the team, and a sprint is open to plan. */ plans: boolean }) =>
+  backlog.length > 0 && (
+    <Part title="Backlog">
+      <p className="text-sm text-muted-foreground">For later, so nobody has to say when.{plans && " To do one in this sprint, give it the milestone of one of its weeks on GitHub."}</p>
+      <Rows label="Backlog">{backlog.slice(0, FIRST).map((one) => <Row key={one.number} {...one} />)}</Rows>
+      {backlog.length > FIRST && <More text={`Show the ${backlog.length - FIRST} others`}><Rows label="The rest of the Backlog">{backlog.slice(FIRST).map((one) => <Row key={one.number} {...one} />)}</Rows></More>}
+    </Part>
+  );
 
 /** Who has each role, on one line where there's room. Only the team can open the pages that help with one. */
 const RolesInWords = ({ roles, links }: { roles: TeamSprintPage["roles"]; links: boolean }) => (
@@ -99,7 +116,7 @@ const NoApp = ({ team: { partner } }: { team: TeamSprintPage }) => (partner ? nu
 
 /** For the plan: how much is in each week, and where to change it. */
 function Milestones({ work: { url, weeks, also } }: { work: SprintWork }) {
-  const [before, without] = (["before", "no week"] as const).map((is) => also.filter((one) => one.is === is).length) as [number, number];
+  const before = also.filter(({ is }) => is === "before").length;
   return (
     <Part title="Milestones">
       <Rows label="Milestones">
@@ -111,7 +128,7 @@ function Milestones({ work: { url, weeks, also } }: { work: SprintWork }) {
         ))}
       </Rows>
       <SizeKey />
-      {before + without > 0 && <p>Also on GitHub: {[before > 0 && `${some(before, "feature")} still open from an earlier week`, without > 0 && `${without} without a week`].filter(Boolean).join(", and ")}. <AppLink href={`${url}/milestones`} className={LINK}>Give each one a week</AppLink></p>}
+      {before > 0 && <p>Also on GitHub: {some(before, "feature")} still open from an earlier week. <AppLink href={`${url}/milestones`} className={LINK}>Give {before === 1 ? "it" : "each one"} a week of this sprint</AppLink>, or take off the milestone so it goes to the Backlog.</p>}
     </Part>
   );
 }
@@ -150,7 +167,7 @@ const FeaturesByWeek = ({ work: { url, weeks, unseen }, over = false }: { work: 
   </>
 );
 
-function Work({ team: { id, work, waits }, own }: { team: TeamSprintPage; own?: Own }) {
+function Work({ team: { id, work, waits, open, stage }, own }: { team: TeamSprintPage; own?: Own }) {
   if (!work) return null;
   const { also, burndown } = work;
   return (
@@ -164,6 +181,7 @@ function Work({ team: { id, work, waits }, own }: { team: TeamSprintPage; own?: 
           <Rows label="Not in this sprint's milestones">{also.map((one) => <Row key={`${one.is} ${one.number}`} {...one} />)}</Rows>
         </Part>
       )}
+      {stage !== "finished" && <Backlog work={work} plans={own !== undefined && open.plan} />}
     </AdvancementCard>
   );
 }
@@ -206,14 +224,22 @@ const TryNow = ({ text }: { text: string }) => <p className="rounded-lg bg-muted
 
 /** One sprint of one team, and only the stage it's in. Without `own` someone only reads it. */
 export function SprintOfTeam({ team, own, reopens = false }: { team: TeamSprintPage; own?: Own; /** They're staff of its track. */ reopens?: boolean }) {
-  const { id, name, sprint, weeks, stage, tpm, roles, plan, retro, tryNow, work, closed, open, before, notes, canStart, starts } = team;
+  const { id, name, sprint, weeks, stage, tpm, roles, plan, retro, tryNow, work, closed, open, before, notes, canStart, starts, coming } = team;
   const title = `Sprint ${sprint}, ${weeksInWords(weeks)}`;
   const planning = own && <PickRoles team={team} people={own.people} />;
   const warnings = <PlanWarnings waits={team.waits} writes={own !== undefined} />;
-  const github = work ? <><Milestones work={work} />{stage === "plan" && largeIn(work).length > 0 && <SplitLarge features={largeIn(work)} />}{team.nudge && <PlanNudge nudge={team.nudge} />}{warnings}</> : <NoApp team={team} />;
+  const github = work ? <><Milestones work={work} />{stage === "plan" && largeIn(work).length > 0 && <SplitLarge features={largeIn(work)} />}{team.nudge && <PlanNudge nudge={team.nudge} />}{warnings}<Backlog work={work} plans={own !== undefined} /></> : <NoApp team={team} />;
   const parts = (
     <>
-      {stage === "plan" && (
+      {coming && (
+        <AdvancementCard id={`plan-${id}`} title={title}>
+          <p>{own ? "You plan" : "The team plans"} this sprint in class{coming.opens && ` on ${SHORT_DAY.format(coming.opens)}`}. Until then, ideas go in the Backlog.</p>
+          {plan && <><p>Someone wrote this down before.{own && " It stays, and it's in the boxes once you plan."}</p><SprintRead part="plan" written={plan} /></>}
+          {planning ?? <Part title="Roles"><RolesInWords roles={roles} links={false} /></Part>}
+          {work ? <Backlog work={work} plans={false} /> : <NoApp team={team} />}
+        </AdvancementCard>
+      )}
+      {stage === "plan" && !coming && (
         <AdvancementCard id={`plan-${id}`} title={`Plan ${title}`}>
           {own && <p>{team.northStar.text ? "Look at your North Star at the top again. Is it still true?" : "You don't have a North Star yet. Write it at the top of this page, or start without one."}</p>}
           {tryNow && <TryNow text={tryNow} />}

@@ -45,7 +45,7 @@ const notes = [5].map((week) => ({ week, people: people.map(({ name }, at) => ({
 
 const STAR = "Students without a quiet home find a place to study within ten minutes.";
 const planning: OwnSprint = {
-  id: "owls", name: "Night Owls", project: "A map of quiet places to study at night", northStar: { text: STAR, at: AT }, cohort: "C12, Spring", sprints: [1, 2, 3, 4, 5], sprint: 2, weeks: [5, 6], stage: "plan", starts: classes[4]!.startsAt, ends: classes[5]!.startsAt, over: false, canStart: true,
+  id: "owls", name: "Night Owls", project: "A map of quiet places to study at night", northStar: { text: STAR, at: AT }, cohort: "C12, Spring", sprints: [1, 2], later: [3, 4, 5].map((sprint) => ({ sprint, written: false })), coming: null, sprint: 2, weeks: [5, 6], stage: "plan", starts: classes[4]!.startsAt, ends: classes[5]!.startsAt, over: false, canStart: true,
   tpm: { name: "Ana Lima", you: true }, people,
   roles: [held("TPM", "TPM", "ana"), held("DEVOPS", "DevOps", "ben"), held("SECURITY", "Security", "ana"), held("PLATFORM", "Platform", null)],
   plan: { text: { goal: "Search works for every campus.", away: "Ben on Tuesday", waitsOn: "" }, at: AT, by: "Ana Lima" }, retro: null, tryNow: "Smaller pull requests, a review within a day.",
@@ -55,7 +55,8 @@ const progress: OwnSprint = {
   ...planning, stage: "progress", work: sprintWork(repo, [5, 6], classes, NOW), ask: askAtStandup(repo, classes, NOW), notes,
   standup: { id: "owls", name: "Night Owls", cohort: "C12, Spring", weeks: [5], week: 5, sprint: 2, opens: { week: 6, at: "2027-03-12T19:00:00.000Z", wait: 2 * 86_400_000 }, locked: false, tpm: planning.tpm, people: people.map((person, at) => ({ ...person, note: at === 0 ? note : null, own: null })) },
 };
-const ending: OwnSprint = { ...progress, open: { plan: false, retro: true }, over: true, ask: null, work: sprintWork(repo, [5, 6], classes, day(29)), before: beforeClosing({ left: 3, unwritten: [5], retro: false, next: { sprint: 3, goal: false, tpm: false } }) };
+/** The last class, where the team plans the next one too. */
+const ending: OwnSprint = { ...progress, sprints: [1, 2, 3], later: planning.later.slice(1), open: { plan: false, retro: true }, over: true, ask: null, work: sprintWork(repo, [5, 6], classes, day(29)), before: beforeClosing({ left: 3, unwritten: [5], retro: false, next: { sprint: 3, goal: false, tpm: false } }) };
 const finished: OwnSprint = { ...ending, stage: "finished", standup: null, open: { plan: false, retro: false }, retro: { text: { wentWell: "Pairing on search.", change: "Reviews waited too long.", tryNext: "Ask for a review in standup." }, at: AT, by: "Ana Lima" }, closed: { at: day(28), by: "Ana Lima", features: { all: 5, done: 2, left: [5, 7, 9] } } };
 const toRead = ({ people: _people, standup: _standup, ...team }: OwnSprint, reopens = false): SprintToRead => ({ ...team, reopens, notesHere: true });
 
@@ -87,7 +88,7 @@ export const FeaturesInTheWay: Story = {
     await expect(box.getByText("2 features can't be done in time like this")).toBeVisible();
     await expect(box.getAllByRole("listitem")[0]).toHaveTextContent("Day Larks can't start Readings by room until you finish Rooms by floor, and both are due Mar 12.");
     await userEvent.click(box.getAllByText("Three ways out")[0]!);
-    await expect(box.getByText(/^Ask Day Larks to move/)).toHaveTextContent("Ask Day Larks to move Readings by room to a milestone of the next sprint.");
+    await expect(box.getByText(/^Ask Day Larks to leave/)).toHaveTextContent("Ask Day Larks to leave Readings by room for later: take off its milestone on GitHub, and it goes to the Backlog. ");
     // One is large, and it asks whether it can be two.
     await expect(canvas.getByText("One feature is large. Can you split it?")).toBeVisible();
     await expect(canvas.getByRole("button", { name: "Start the sprint" })).toBeEnabled();
@@ -163,14 +164,16 @@ export const TheNorthStarChangesMeanwhile: Story = {
 export const Planning: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(within(canvas.getByRole("navigation", { name: "Sprints" })).getAllByRole("link")).toHaveLength(5);
+    await expect(within(canvas.getByRole("navigation", { name: "Sprints" })).getAllByRole("link").map((link) => link.textContent)).toEqual(["Sprint 1", "Sprint 2"]);
+    await expect(canvas.getByText(/^You can pick roles for later too:/)).toHaveTextContent("Sprint 3, Sprint 4, Sprint 5");
     await expect(stages(canvas).map((stop) => stop.getAttribute("aria-current"))).toEqual(["step", null, null]);
     await expect(canvas.getByText(/Smaller pull requests/)).toBeVisible();
     await expect(canvas.getByText(/Is it still true\?/)).toBeVisible();
     await expect(canvas.getAllByRole("combobox")).toHaveLength(4);
     await expect(within(canvas.getByRole("list", { name: "Milestones" })).getByText("Week 5: 2 features, 3 points")).toBeVisible();
     await expect(canvas.getByText(/^A small feature is 1 point/)).toBeVisible();
-    await expect(canvas.getByText(/1 without a week/)).toBeVisible();
+    await expect(canvas.getByText(/^Also on GitHub: 1 feature still open from an earlier week/)).toBeVisible();
+    await expect(within(canvas.getByRole("list", { name: "Backlog" })).getByRole("link", { name: /Photos of a room/ })).toBeVisible();
     await expect(canvas.queryByText(/On pace to finish/)).toBeNull();
     await userEvent.type(canvas.getByRole("textbox", { name: "Waiting on another team" }), "The buildings");
     await userEvent.click(canvas.getByRole("button", { name: "Start the sprint" }));
@@ -181,14 +184,25 @@ export const Planning: Story = {
   },
 };
 
-/** A later sprint can be planned, and not started. */
-export const PlanningAhead: Story = {
-  args: { teams: [{ ...planning, sprint: 4, weeks: [9, 10], starts: classes[8]!.startsAt, canStart: false, plan: null, tryNow: null, work: sprintWork(repo, [9, 10], classes, NOW) }] },
+const [LATER, ...MORE] = ["Photos of a room", "Dark map", "Save a favorite spot", "Hours on holidays", "A list next to the map", "Walking time", "Share a spot"].map((title, at) => feature(30 + at, title, at === 0 ? 9 : null));
+const comingWork = sprintWork(repoOf([...features.slice(0, 6), LATER!, ...MORE]), [7, 8], classes, NOW, undefined, 6);
+/** Nobody plans it yet, so there's no form. It says when, and it has the roles, what someone wrote before, and the Backlog. */
+export const NextSprint: Story = {
+  args: { teams: [{ ...planning, sprint: 3, sprints: [1, 2, 3], later: planning.later.slice(1), coming: { opens: classes[5]!.startsAt }, weeks: [7, 8], starts: classes[6]!.startsAt, ends: classes[7]!.startsAt, canStart: false, tryNow: null, open: { plan: false, retro: false }, work: comingWork }] },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.queryByRole("button", { name: "Start the sprint" })).toBeNull();
-    await expect(canvas.getByRole("button", { name: "Save the plan" })).toBeDisabled();
-    await expect(canvas.getByText(/It starts by itself at class on Fri, Apr 2/)).toBeVisible();
+    await expect(canvas.getByText("You plan this sprint in class on Fri, Mar 12. Until then, ideas go in the Backlog.")).toBeVisible();
+    await expect(stages(canvas).map((stop) => stop.getAttribute("aria-current"))).toEqual([null, null, null]);
+    await expect(canvas.getByText("Search works for every campus.")).toBeVisible();
+    await expect(canvas.queryByRole("textbox", { name: "Goal" })).toBeNull();
+    await expect(canvas.queryByRole("button", { name: /^Start|^Save the plan/ })).toBeNull();
+    // Roles can be picked for every sprint.
+    await expect(canvas.getAllByRole("combobox")).toHaveLength(4);
+    // One with a week that nobody plans yet comes first. The rest of a long list opens.
+    await expect(within(canvas.getByRole("list", { name: "Backlog" })).getAllByRole("listitem")).toHaveLength(5);
+    await expect(within(canvas.getByRole("list", { name: "Backlog" })).getAllByRole("listitem")[0]).toHaveTextContent("Photos of a room #30");
+    await userEvent.click(canvas.getByText("Show the 2 others"));
+    await expect(within(canvas.getByRole("list", { name: "The rest of the Backlog" })).getAllByRole("listitem")).toHaveLength(2);
   },
 };
 
@@ -215,7 +229,7 @@ export const InProgress: Story = {
     const week5 = within(canvas.getByRole("list", { name: "Features of Week 5" }));
     await expect(week5.getAllByRole("listitem").map((row) => row.textContent)).toEqual(["Search by name #4SmallDone", expect.stringContaining("No size, so it counts as mediumPull request #21: no review yetLate")]);
     await expect(within(canvas.getByRole("list", { name: "Features of Week 6" })).getByText("Nobody has it yet")).toBeVisible();
-    await expect(within(canvas.getByRole("list", { name: "Not in this sprint's milestones" })).getAllByRole("listitem").map((row) => row.textContent)).toEqual(["Quiet hours filter #3Still open from Week 4", "Photos of a room #8Has no week yet", "Colors #22Pull request. Draft"]);
+    await expect(within(canvas.getByRole("list", { name: "Not in this sprint's milestones" })).getAllByRole("listitem").map((row) => row.textContent)).toEqual(["Quiet hours filter #3Still open from Week 4", "Colors #22Pull request. Draft"]);
     for (const { title } of features) await expect(canvas.getAllByText(title, { exact: false }).filter((one) => one.tagName === "A").length).toBeLessThanOrEqual(title === "Sign-in errors" ? 2 : 1);
     await expect(within(canvas.getByRole("list", { name: "Points left at the end of each day" })).getAllByRole("listitem").length).toBeGreaterThan(5);
     await expect(canvas.getByText(/Ask at standup:/)).toBeVisible();
@@ -418,7 +432,7 @@ export const KeepsTheSprint: Story = {
 
 /** What's typed about one sprint stays out of the next one's boxes. */
 export const AnotherSprint: Story = {
-  render: ({ frame, teams }) => <Newer frame={frame} teams={teams} next={{ ...planning, sprint: 3, weeks: [7, 8], plan: null }} />,
+  render: ({ frame, teams }) => <Newer frame={frame} teams={teams} next={{ ...planning, sprint: 3, weeks: [7, 8], sprints: [1, 2, 3], plan: null }} />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await userEvent.type(canvas.getByRole("textbox", { name: "Waiting on another team" }), "The buildings");
@@ -474,6 +488,15 @@ export const ForATeacher: Story = {
     const canvas = within(within(canvasElement).getByRole("region", { name: "Night Owls" }));
     await expect(canvas.getAllByText("Not filled in")).toHaveLength(2);
     for (const role of ["textbox", "combobox", "button"] as const) await expect(canvas.queryByRole(role)).toBeNull();
+  },
+};
+/** What the team wrote for later, from when it could plan further ahead, is still there to read. */
+export const ForATeacherWithLaterPlans: Story = {
+  render: () => <TeamView sprint={toRead({ ...progress, later: [{ sprint: 3, written: true }, { sprint: 4, written: false }] })} notes={null} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText(/^The team wrote something for later:/)).toHaveTextContent("The team wrote something for later: Sprint 3");
+    await expect(canvas.getByRole("link", { name: "Sprint 3" })).toHaveAttribute("href", "/me/teams/work/owls?sprint=3");
   },
 };
 /** Someone who was on the team can't read the notes about it, so nothing about them is there. */

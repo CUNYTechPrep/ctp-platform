@@ -24,7 +24,7 @@ export function MilestoneCard({ team: { id, name, repoUrl, repoLabels = [], badg
       {behind && (
         <div className="grid gap-1 rounded-lg border border-border bg-muted p-4">
           <p className="flex items-center gap-2 font-medium"><Flag className="size-4 shrink-0" aria-hidden="true" />{behind.features.length === 1 ? "One feature" : `${behind.features.length} features`} of Week {behind.week} {behind.features.length === 1 ? "is" : "are"} still open</p>
-          <p className="break-words">{and.format(behind.features)}. Finish {behind.features.length === 1 ? "it" : "them"}, or your TPM can move {behind.features.length === 1 ? "it" : "them"} to a later week on GitHub. The badges you have stay yours.</p>
+          <p className="break-words">{and.format(behind.features)}. Finish {behind.features.length === 1 ? "it" : "them"}, or your TPM can give {behind.features.length === 1 ? "it" : "them"} another week of this sprint on GitHub, or take off the milestone. The badges you have stay yours.</p>
           <AppLink href={behind.url} className={`${LINK} w-fit`}>Open Week {behind.week} on GitHub</AppLink>
         </div>
       )}

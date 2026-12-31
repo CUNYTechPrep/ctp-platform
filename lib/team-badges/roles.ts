@@ -1,5 +1,6 @@
 // Who has which role on a team, each sprint of the semester. The people on the team pick it, and nobody else opens the page. Server only.
 
+import { EARLY } from "../attendance/marks";
 import type { Db } from "../auth/store";
 import { writeAudit } from "../admin/write-audit";
 import { notDroppedFrom } from "../cohorts/dropped";
@@ -19,7 +20,10 @@ export type RoleHolder = { /** Null once they aren't on the team anymore. */ mem
 export type RoleSprint = { sprint: number; weeks: number[]; is: "over" | "now" | "ahead"; /** By the id of the role. */ holders: Record<string, RoleHolder> };
 export type TeamRoles = { id: string; name: string; cohort: string; roles: TeamBadgeSet["roles"]; people: RoleMember[]; sprints: RoleSprint[] };
 
-/** Over from the start of its last class, when the team shows its work. */
+/**
+ * Over from the start of its last class, when the team shows its work. A team plans one sprint at a time (docs/adr/2026-12-31-teams-plan-one-sprint.md):
+ * `plans` is true from an hour before the class where it starts, which is the last one before its weeks, until its own last class.
+ */
 export async function sprintsNow(db: Db, place: Place & { sectionId: string | null }, now: Date) {
   const { sprints } = TEAM_BADGES[place.track]!;
   const classes = await classesOf(db, place, place.sectionId);
@@ -32,7 +36,13 @@ export async function sprintsNow(db: Db, place: Place & { sectionId: string | nu
   const next = all.findIndex(({ over }) => !over);
   const before = classes.filter(({ week }) => week < sprints.first).at(-1) ?? classes[0];
   const started = next > 0 || (before !== undefined && before.startsAt <= now);
-  return all.map(({ over, ...one }, at) => ({ ...one, is: over ? ("over" as const) : at === next && started ? ("now" as const) : ("ahead" as const) }));
+  const coming = started ? next + 1 : next;
+  return all.map(({ over, ...one }, at) => {
+    const opens = classes.filter(({ week }) => week < one.weeks[0]!).at(-1)?.startsAt ?? null;
+    const is = over ? ("over" as const) : at === next && started ? ("now" as const) : ("ahead" as const);
+    // Without a class before it nobody can say when it starts, so then it's the next one.
+    return { ...one, is, /** The class where the team plans it. */ opens, plans: is === "now" || (at === coming && (opens === null || opens.getTime() - EARLY <= now.getTime())) };
+  });
 }
 
 /** Who can be picked: the people on the team now, without anyone who was dropped or whose account is closed. */
@@ -51,7 +61,7 @@ export async function loadTeamRoles(db: Db, userId: string, now: Date): Promise<
         cohort: semesterName(semester),
         roles: TEAM_BADGES[track]!.roles,
         people: members.map((one) => ({ member: one.id, name: one.user.name.trim() || NO_NAME, you: one.userId === userId })),
-        sprints: sprints.map(({ firstClass: _starts, lastClass: _ends, ...one }) => ({ ...one, holders: Object.fromEntries(roles.filter(({ sprint }) => sprint === one.sprint).map((row) => [row.role, holderOf(row)])) })),
+        sprints: sprints.map(({ firstClass: _starts, lastClass: _ends, opens: _opens, plans: _plans, ...one }) => ({ ...one, holders: Object.fromEntries(roles.filter(({ sprint }) => sprint === one.sprint).map((row) => [row.role, holderOf(row)])) })),
       };
     }),
   );

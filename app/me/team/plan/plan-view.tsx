@@ -1,3 +1,5 @@
+import Link from "next/link";
+
 import { ProjectLinks } from "@/components/ctp/project-links";
 import { NorthStar } from "@/components/team-plan/north-star";
 import type { OwnSprint, SprintToRead, TeamSprintPage } from "@/lib/team-plan/sprints";
@@ -33,6 +35,12 @@ export const PlanToRead = ({ team, kept }: { team: SprintToRead; /** Of the page
     {/* A project that nobody named yet goes by the team. */}
     <NorthStar teamId={team.id} title={team.project || team.name} star={team.northStar} />
     <Sprints base={`/me/teams/work/${team.id}`} team={team} kept={kept} />
+    {team.later.some(({ written }) => written) && (
+      <p className="text-sm text-muted-foreground">
+        The team wrote something for later:{" "}
+        {team.later.filter(({ written }) => written).map(({ sprint }, at) => <span key={sprint}>{at > 0 && ", "}<Link href={`/me/teams/work/${team.id}?${new URLSearchParams({ sprint: String(sprint), ...kept })}`} className="text-link underline underline-offset-4">Sprint {sprint}</Link></span>)}
+      </p>
+    )}
     <SprintOfTeam team={team} reopens={team.reopens} />
   </>
 );

@@ -35,8 +35,12 @@ export type TeamSprintPage = {
   /** The team's own sentence. Empty without one. */
   northStar: { text: string; at: string | null };
   cohort: string;
-  /** Every sprint of the semester. */
+  /** The ones to pick from: finished, on now, or open to plan. And the one on the page. */
   sprints: number[];
+  /** The rest. Nobody plans them yet, but the team can pick who has which role. */
+  later: { sprint: number; /** Someone wrote a plan for it, from when a team could plan further ahead. */ written: boolean }[];
+  /** The one on the page is one of those. `opens` is the class where the team plans it, or null when nobody knows yet. */
+  coming: { opens: Date | null } | null;
   sprint: number;
   weeks: number[];
   stage: Stage;
@@ -83,9 +87,9 @@ type Team = Awaited<ReturnType<typeof teamsFor>>[number];
 const nameOf = (by: { name: string } | null) => (by ? by.name.trim() || NO_NAME : null);
 const here = (cohortId: string) => ({ leftAt: null, user: { AND: [{ status: "ACTIVE" as const }, notDroppedFrom(cohortId)] } });
 
-/** The plan is open until the sprint's last class, for the ones that are ahead too. The retro and finishing open an hour before that class, and stay open until someone finishes it. */
+/** The plan is open from the class where the sprint starts to its last class (sprintsNow). The retro and finishing open an hour before that class, and stay open until someone finishes it. */
 function openNow(one: When, closed: boolean, now: Date) {
-  return { plan: !closed && one.is !== "over", retro: !closed && one.lastClass !== null && one.lastClass.getTime() - EARLY <= now.getTime() };
+  return { plan: !closed && one.plans, retro: !closed && one.lastClass !== null && one.lastClass.getTime() - EARLY <= now.getTime() };
 }
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -104,11 +108,14 @@ async function toPage(db: Db, team: Team, asked: Asked, userId: string | null, n
   const wanted = asked.sprint ?? (asked.week === null ? null : sprintOfWeek(asked.week));
   const one = all.find(({ sprint }) => sprint === wanted) ?? sprintToOpen(all, isClosed, now);
   const row = rowOf(one.sprint);
+  /** Nobody plans it yet. It has who has which role, and what someone wrote before a team planned one sprint at a time. */
+  const coming = one.is === "ahead" && !one.plans;
+  const upTo = all.filter(({ is, plans }) => is !== "ahead" || plans).at(-1)?.weeks.at(-1) ?? sprints.first - 1;
   const repo = (await loadRepoWork(db, [team], countsFrom(team.semester, classes))).get(team.id);
-  const work = repo ? sprintWork(repo, one.weeks, classes, now, row?.closedAt ? keptSizes(row.featureSizes) : undefined) : null;
+  const work = repo ? sprintWork(repo, one.weeks, classes, now, row?.closedAt ? keptSizes(row.featureSizes) : undefined, upTo) : null;
   const stage = stageOf({ startedAt: row?.startedAt ?? null, closedAt: row?.closedAt ?? null }, one.firstClass, now);
   const dates = sprintDates(one.weeks, classes);
-  const waits = repo && dates && stage !== "finished" ? await loadTeamWaits(db, team.id, now) : [];
+  const waits = repo && dates && stage !== "finished" && !coming ? await loadTeamWaits(db, team.id, now) : [];
   const stoodUp = openWeeks(classes, now).filter((week) => sprintOfWeek(week) === one.sprint);
   const notes = await Promise.all(stoodUp.map(async (week): Promise<WeekNotes> => {
     const of = await standupsOf(db, [team.id], week);
@@ -127,7 +134,9 @@ async function toPage(db: Db, team: Team, asked: Asked, userId: string | null, n
     project: team.project,
     northStar: { text: team.northStar, at: team.northStarAt?.toISOString() ?? null },
     cohort: semesterName(team.semester),
-    sprints: all.map(({ sprint }) => sprint),
+    sprints: all.filter(({ sprint, is, plans }) => is !== "ahead" || plans || sprint === one.sprint).map(({ sprint }) => sprint),
+    later: all.filter(({ sprint, is, plans }) => is === "ahead" && !plans && sprint !== one.sprint).map(({ sprint }) => ({ sprint, written: Boolean(rowOf(sprint)?.plannedAt) })),
+    coming: coming ? { opens: one.opens } : null,
     sprint: one.sprint,
     weeks: one.weeks,
     stage,
@@ -144,9 +153,9 @@ async function toPage(db: Db, team: Team, asked: Asked, userId: string | null, n
     tryNow: rowOf(one.sprint - 1)?.tryNext || null,
     work,
     waits: dates ? clashesOf(waits, { id: team.id, you: userId !== null }, dates) : { clashes: [], waits: [] },
-    nudge: work && stage === "plan" ? nudgeOf(work.weeks, waits, team.id) : null,
+    nudge: work && stage === "plan" && !coming ? nudgeOf(work.weeks, waits, team.id) : null,
     partner: team.partners.length > 0,
-    ask: repo && one.is === "now" ? askAtStandup(repo, classes, now) : null,
+    ask: repo && one.is === "now" ? askAtStandup(repo, classes, now, upTo) : null,
     notes,
     closed: row?.closedAt ? { at: row.closedAt, by: nameOf(row.closedBy), features: row.featuresAll === null ? null : { all: row.featuresAll, done: row.featuresDone ?? 0, left: row.featuresLeft } } : null,
     open: openNow(one, isClosed(one.sprint), now),
@@ -217,8 +226,8 @@ export async function saveNorthStar(db: Db, { actorId, teamId, text, seen }: Nor
 /** Saves the plan or the retro. With every box empty, it's as if nobody wrote it. */
 export function saveSprintText(db: Db, change: SprintTextChange & { actorId: string }, now = new Date()): Promise<SprintResult> {
   const { teamId, sprint, actorId, seen } = change;
-  return asTeam(db, change, now, async (tx, { open }) => {
-    if (!open[change.part]) return no(409, change.part === "plan" ? "This sprint is over, so its plan stays as it is." : "The retro opens an hour before the sprint's last class.");
+  return asTeam(db, change, now, async (tx, { one, open }) => {
+    if (!open[change.part]) return no(409, change.part === "plan" ? (one.is === "ahead" ? "You plan this sprint in the class where it starts. Until then, ideas go in the Backlog." : "This sprint is over, so its plan stays as it is.") : "The retro opens an hour before the sprint's last class.");
     const where = { teamId_sprint: { teamId, sprint } };
     const before = await tx.teamSprint.findUnique({ where, select: { plannedAt: true, retroAt: true } });
     const saved = change.part === "plan" ? before?.plannedAt : before?.retroAt;
