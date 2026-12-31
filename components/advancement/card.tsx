@@ -1,6 +1,8 @@
 import { Eye } from "lucide-react";
 import type { ReactNode } from "react";
 
+export { More } from "@/components/ctp/more";
+
 /** Where text and lists stop, so a line stays easy to read. A part with a table that needs the width says data-wide. */
 export const READING = "*:not-data-wide:max-w-3xl [&_p]:max-w-prose";
 
@@ -27,15 +29,5 @@ export function AdvancementCard({ id, title, help, who, wide = false, children }
       </div>
       {children}
     </section>
-  );
-}
-
-/** Something longer that opens under a line that looks like a link. */
-export function More({ text, of, open, children }: { text: string; /** What it's about, for a screen reader, when a page has the same line more than once. */ of?: string; /** From the start. */ open?: boolean; children: ReactNode }) {
-  return (
-    <details className="group" open={open}>
-      <summary className="w-fit cursor-pointer font-medium text-link underline underline-offset-4">{text}{of && <span className="sr-only"> of {of}</span>}</summary>
-      <div className="mt-4 grid gap-4">{children}</div>
-    </details>
   );
 }
