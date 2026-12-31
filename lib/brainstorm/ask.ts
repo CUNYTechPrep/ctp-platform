@@ -44,7 +44,7 @@ const answerSchema = z.object({
   suggestions: z.array(z.object({ kind: z.enum(KINDS), about: z.string(), by: z.string(), field: z.enum(FIELDS), title: z.string(), text: z.string(), size: z.enum(["", ...SIZE_NAMES]), week: z.number().int().nullable() })),
 });
 
-export type Question = { project: string; northStar: string; /** Empty when it only looks at the board. */ idea: string; cards: readonly Card[]; /** Issues that aren't on the board. */ others: readonly CardLink[]; weeks: readonly number[]; /** What waits for an answer already. */ waiting: readonly string[]; /** How many are on the team. */ people: number };
+export type Question = { project: string; northStar: string; /** Empty when it only looks at the board. */ idea: string; cards: readonly Card[]; /** Issues that aren't on the board. */ others: readonly CardLink[]; weeks: readonly number[]; /** What waits for an answer already. */ waiting: readonly string[]; /** How many are on the team. */ people: number; /** The points of the whole board, also of cards that the AI doesn't get. */ planned: number };
 
 const MOST = 6;
 /** Enough for the ones that matter, and it keeps a question small. */
@@ -56,9 +56,10 @@ const lines = (text: string) => cut(text.split("\n").map(oneLine).filter(Boolean
 
 const namesOf = ({ cards, others }: Pick<Question, "cards" | "others">) => new Map<string, string>([...cards.map(({ key }, at) => [key, `C${at + 1}`] as const), ...others.slice(0, MOST_OTHERS).map(({ key }, at) => [key, `I${at + 1}`] as const)]);
 
+export const plannedOn = (cards: readonly Pick<Card, "place" | "size" | "closes">[]) => cards.reduce((sum, { place, size, closes }) => sum + (spotOf(place) && !closes ? pointsOf(size) : 0), 0);
+
 export function boardMessages(question: Question): RouterMessage[] {
-  const { project, northStar, idea, cards, others, weeks, waiting, people } = question;
-  const planned = cards.reduce((sum, { place, size, closes }) => sum + (spotOf(place) && !closes ? pointsOf(size) : 0), 0);
+  const { project, northStar, idea, cards, others, weeks, waiting, people, planned } = question;
   const names = namesOf(question);
   const by = (links: readonly CardLink[]) => links.flatMap(({ key }) => names.get(key) ?? []);
   const card = ({ key, title, text, size, place, blockedBy, carried, closes }: Card) => {

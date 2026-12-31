@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { RouterRequest } from "../ai/classroom-router";
 import { likeness, mostAlike } from "./alike";
-import { askBoard, askTrouble, boardMessages, readAnswer, REPLY, TROUBLE_REPLY, type Question } from "./ask";
+import { askBoard, askTrouble, boardMessages, plannedOn, readAnswer, REPLY, TROUBLE_REPLY, type Question } from "./ask";
 import type { Card, CardLink } from "./board";
 import { adviceOn, formUrl, issueBody } from "./draft";
 import { acrossTeams, byWords, examplesSchema, score } from "./score";
@@ -59,6 +59,7 @@ const question: Question = {
   weeks: [5, 6],
   waiting: ["Photos"],
   people: 3,
+  planned: 4,
 };
 describe("what the AI gets", () => {
   const [system, user] = boardMessages(question);
@@ -69,7 +70,9 @@ describe("what the AI gets", () => {
   });
   it("says how full the sprint is, and what's in the Backlog", () => {
     expect(user!.content).toContain("The sprint is full at 12 points, and 4 are planned.");
-    expect(boardMessages({ ...question, cards: [card("d1", "Dark map", { place: "backlog", size: "large" })] })[1]!.content).toMatch(/and 0 are planned[^]*C1 \(large; in the Backlog\): Dark map/);
+    const later = [card("d1", "Dark map", { place: "backlog", size: "large" })];
+    expect([question.cards, later, [card("d2", "Old map", { size: "large", closes: true })]].map(plannedOn)).toEqual([4, 0, 0]);
+    expect(boardMessages({ ...question, cards: later, planned: 2 })[1]!.content).toMatch(/and 2 are planned[^]*C1 \(large; in the Backlog\): Dark map/);
     expect(readAnswer(answer(says({ week: 0 }), says({ kind: "change", about: "C2", field: "week", week: 0 })), question)).toMatchObject([{ kind: "card", week: 0 }, { kind: "change", field: "week", value: "0" }]);
   });
   it("keeps what people typed inside its tags", () => {

@@ -205,6 +205,8 @@ export function Board({ first, canPublish }: { first: BoardPage; /** This site c
     drag(null);
     if (!card) return;
     if (dragged === null) next.current = `${id}-move-${card}`;
+    // The one they just moved can be past the first few, and it has to be there to see.
+    if (place === "backlog" && backlog.length >= SHORT) setAllOfBacklog(true);
     await say({ is: "move", card, place }, `“${cards.find(({ key }) => key === card)?.title}” is now under ${name}.`);
   };
   const picked = cards.find(({ key }) => key === moving) ?? null;

@@ -18,7 +18,7 @@ import { classesOf } from "../team-badges/classes";
 import { sprintsNow } from "../team-badges/roles";
 import { TEAM_BADGES } from "../team-badges/sets";
 import { sharedWith } from "../teams/shared-projects";
-import { askBoard, askTrouble } from "./ask";
+import { askBoard, askTrouble, plannedOn } from "./ask";
 import { withBacklog } from "./backlog";
 import { digest, emptyBoard, readBoard, suggest, takeStep, viewOf, type Board, type Refused, type Step } from "./board";
 import { loadFacts, type KnownFacts } from "./facts";
@@ -258,7 +258,7 @@ export async function askAboutBoard(db: Db, router: AskRouter | null, userId: st
   const known = ({ key }: { key: string }) => key.startsWith("d") || facts.fromTeams.has(key);
   const asked = answers === undefined ? undefined : board.suggestions.find((one) => one.id === answers && one.kind === "question" && one.card === null);
   const words = asked?.kind === "question" ? `${asked.text} ${idea}` : idea;
-  const question = askBoard(router, { project: team.project, northStar: team.northStar, idea: words, cards: view.cards.filter(known), others: othersOf(facts, view.cards).filter(known), weeks: facts.weeks.map(({ week }) => week), waiting: view.suggestions.map(({ text }) => text), people: about.members.length });
+  const question = askBoard(router, { project: team.project, northStar: team.northStar, idea: words, cards: view.cards.filter(known), others: othersOf(facts, view.cards).filter(known), weeks: facts.weeks.map(({ week }) => week), waiting: view.suggestions.map(({ text }) => text), people: about.members.length, planned: plannedOn(view.cards) });
   // Whether someone needs a person goes by their own words alone. What a teammate wrote on the board is never held against them.
   const [{ answer, ...tokens }, own] = await Promise.all([question, idea ? askTrouble(router, idea) : null]);
   if (own) addTokens(tokens, own);

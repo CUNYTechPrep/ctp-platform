@@ -19,7 +19,7 @@
 ### Positive
 
 - An idea for later isn't lost when the sprint ends, and the next planning starts with it
-- An issue that someone makes on GitHub without a milestone shows up by itself
+- An issue that someone makes on GitHub with a `type:` label and without a week's milestone shows up by itself
 
 ### Negative
 

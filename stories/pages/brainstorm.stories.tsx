@@ -188,8 +188,12 @@ export const Backlog: Story = {
     await userEvent.click(canvas.getByRole("button", { name: "Put it here Backlog" }));
     await waitFor(() => expect(within(canvas.getByRole("list", { name: "Changes to Place details" })).getByRole("listitem")).toHaveTextContent("Into the Backlog, without a week or a person"));
     await expect(lane(canvas, "Maya Okafor (you)").getByText("2 points, and on 1 card with someone")).toBeVisible();
-    await userEvent.click(canvas.getByRole("button", { name: "Show all 9" }));
+    // The whole Backlog opens, so the card that just moved is there.
     await expect(cardsIn(canvas, "Backlog")).toHaveLength(9);
+    await waitFor(() => expect(canvas.getByRole("button", { name: "Move Place details #8" })).toHaveFocus());
+    await userEvent.click(canvas.getByRole("button", { name: "Show fewer" }));
+    await expect(cardsIn(canvas, "Backlog")).toHaveLength(8);
+    await userEvent.click(canvas.getByRole("button", { name: "Show all 9" }));
     // Out of it: the place says who and which week.
     await userEvent.click(canvas.getByRole("button", { name: "Move Offline map #30" }));
     await userEvent.click(canvas.getByRole("button", { name: "Put it here Ana Lima, Week 6" }));
