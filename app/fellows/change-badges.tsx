@@ -109,7 +109,7 @@ export function ChangeBadges({ userId, name, badges, isFellow, moveTo }: { userI
               <div className="flex flex-wrap gap-2">
                 {LEVELS.map((level) =>
                   level === badges.level ? (
-                    <span key={level} className="inline-flex h-9 items-center rounded-full bg-primary px-4 text-sm font-medium text-primary-foreground">
+                    <span key={level} className="inline-flex h-10 items-center rounded-full bg-primary px-4 text-sm font-medium text-primary-foreground">
                       {levelLabel(level)}
                       <span className="sr-only"> is their level now</span>
                     </span>

@@ -10,7 +10,7 @@ import type { AuditArea, AuditFilters, AuditPage } from "@/lib/admin/audit-log";
 import { cn } from "@/lib/utils";
 import { AUDIT_KINDS, auditTime, type AuditEntry, type AuditKind, type AuditOutcome } from "@/lib/admin/audit-words";
 
-const selectClass = "h-9 w-full rounded-md border border-input bg-background px-3 text-sm shadow-xs outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50";
+const selectClass = "h-10 w-full rounded-md border border-input bg-background px-3 text-sm shadow-xs outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50";
 
 export function auditHref(filters: Partial<AuditFilters>): string {
   const params = new URLSearchParams(Object.entries(filters).flatMap(([name, value]) => (value ? [[name, value]] : [])));
