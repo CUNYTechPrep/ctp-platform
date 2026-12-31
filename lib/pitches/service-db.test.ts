@@ -279,7 +279,7 @@ describe("what a vote can be for", () => {
   it("is any pitch or line of the list in their own section, their own pitch too", async () => {
     await pitch("Ana");
     await db.projectChoice.create({ data: { sectionId: sections.tuesday!, title: "Elsewhere", position: 1 } });
-    const [ana, alpha] = [`pitch:${(await pitchOf("Ana")).slice(6)}`, `choice:${(await line("Alpha")).slice(7)}`] as const;
+    const [ana, alpha] = [await pitchOf("Ana"), await line("Alpha")];
     expect(await saveVote(db, await who("Bo"), { ...(await ballot("Bo", [ana])), picks: [ana, alpha] }, null, now)).toMatchObject({ ok: false, status: 422, field: "picks" });
     expect(await vote("Bo", [ana, await line("Elsewhere", "tuesday")])).toMatchObject({ ok: false, status: 422, field: "picks" });
     expect(await vote("Tim", [ana])).toMatchObject({ ok: false, status: 422, field: "picks" });
