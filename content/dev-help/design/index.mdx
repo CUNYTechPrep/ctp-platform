@@ -19,11 +19,12 @@ If you need something new, add it here first, and then use it on your page.
 
 We should generally prefer more focused pages, that reveal more detail as needed.
 
-- A page has one main job. If its title and one line can't say what it's for, it may be two pages.
-- What someone needs now stays in view, near the top: what's past due, an error, work that isn't saved, or a question that waits for their answer.
+- A page has one main job. If its title and one line can't say what it's for, fold what's extra, or give it a page of its own.
+- What someone needs now stays in view. What's past due, or a question that waits for their answer, goes near the top. An error, or work that isn't saved, goes right where it happened.
 - What they need now and then opens on a tap, like older weeks or the numbers behind a total.
 - The line that opens it says what's inside, like "Show the 3 weeks before". If something in there starts to need them, the line says so, or it's open from the start. Where a class can see the screen, keep private things out of that line.
-- Something gets a page of its own when it has its own job, when people would send a link to it, or when not everyone may see it. Link to it from the page it came from, and give it a `back` in its [page header](/dev-help/design/ctp#page-header).
+- Something gets a page of its own when it has its own job, when people would send a link to it, or when most people on the first page may not see it. Link to it from the page it came from, and give it a `back` in its [page header](/dev-help/design/ctp#page-header).
+- A part that only some people may see can stay, with a line that says who sees it. Leave it out on the server for everyone else, because what's folded is still sent to the browser.
 
 What to use:
 
@@ -34,12 +35,13 @@ What to use:
 Folded parts have to work for everyone:
 
 - `More` and `FoldOnPhone` open with the keyboard, and a screen reader says if they're open or closed. If you need your own, use `<details>`, or a button with `aria-expanded`. Never a `div` with a click on it.
+- Never fold a field that has to be filled in. The form can refuse to send, and nobody sees why.
 - If a page has the same line more than once, give each `More` an `of`, so a screen reader hears which one it is.
 
 Two places that do it well:
 
-- `/homework`, as a fellow. Past due work is above the weeks, a week with nothing left to do is one line that says how much was turned in, and each problem has its own page (`components/homework/own-weeks.tsx`).
-- The box above a weekly entry. It's one line, like "2 things hold up a promotion", and it's open from the start while a class needs the fellow's word or an answer (`components/attendance/waiting-box.tsx`).
+- `/homework`, as a fellow. Past due work is above the weeks, a week with nothing left to do is one line that says how much was turned in, and each problem has its own page. [A fellow's own weeks](/dev-help/design/homework#a-fellows-own-weeks) shows it with a finished week.
+- The box above a weekly entry, like `/homework/week/2/self-advocacy-2`. It's one line, like "2 things hold up a promotion", and it's open from the start while a class needs the fellow's word or an answer (`components/attendance/waiting-box.tsx`).
 
 ## Colours
 
