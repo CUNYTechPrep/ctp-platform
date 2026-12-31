@@ -42,8 +42,8 @@ const asksToday = (db: Db | Tx, teamId: string, now: Date, forHelp = false) => d
 /** Whether someone can open it, for the buttons that lead there. */
 export const canBrainstorm = async (db: Db, { userId, roles }: { userId: string; roles: readonly Role[] }, now: Date) => (await db.team.count({ where: brainstormsOnTeam(userId, now) })) > 0 && isFlagEnabled(db, "brainstorm", { personId: userId, roles });
 
-export type About = { team: Team; userId: string; sprint: number; sprints: number[]; endsAt: Date; facts: KnownFacts; /** Asks again what GitHub says, for example once nobody else can change the board. */ look: (db: Db | Tx) => Promise<KnownFacts>; shares: string[]; members: { id: string; userId: string; name: string }[] };
-/** What a board is about: the sprint they asked for, or the first one that can still be planned. Null when there's none left. */
+export type About = { team: Team; userId: string; sprint: number; /** The ones open to plan. */ sprints: number[]; /** The ones that nobody plans yet. */ later: number[]; endsAt: Date; facts: KnownFacts; /** Asks again what GitHub says, for example once nobody else can change the board. */ look: (db: Db | Tx) => Promise<KnownFacts>; shares: string[]; members: { id: string; userId: string; name: string }[] };
+/** What a board is about: the sprint they asked for, or the first one that can be planned now. Null when there's none. A sprint opens in the class where it starts (sprintsNow). */
 async function loadAbout(db: Db, team: Team, userId: string, asked: number | null, now: Date): Promise<About | null> {
   const set = TEAM_BADGES[team.track];
   if (!set) return null;
@@ -54,7 +54,7 @@ async function loadAbout(db: Db, team: Team, userId: string, asked: number | nul
     db.teamMember.findMany({ where: { teamId: team.id, leftAt: null, user: { AND: [{ status: "ACTIVE" as const }, notDroppedFrom(team.cohortId)] } }, orderBy: { user: { name: "asc" } }, select: { id: true, userId: true, user: { select: { name: true } } } }),
     sharedWith(db, [team.id]),
   ]);
-  const open = all.filter(({ sprint, is, lastClass }) => is !== "over" && lastClass !== null && !closed.some((one) => one.sprint === sprint));
+  const open = all.filter(({ sprint, plans, lastClass }) => plans && lastClass !== null && !closed.some((one) => one.sprint === sprint));
   const one = open.find(({ sprint }) => sprint === asked) ?? (asked === null ? open[0] : undefined);
   if (!one) return null;
   const weeks = one.weeks.flatMap((week) => { const due = classes.find((each) => each.week === week)?.startsAt; return due ? [{ week, due }] : []; });
@@ -63,20 +63,20 @@ async function loadAbout(db: Db, team: Team, userId: string, asked: number | nul
   const others = ids.length === 0 ? [] : await teamsFor(db, { id: { in: ids } });
   const members = rows.map(({ id, userId: who, user }) => ({ id, userId: who, name: user.name.trim() || NO_NAME }));
   const look = (at: Db | Tx) => loadFacts(at as Db, team, others, set.sprints, weeks, members, now);
-  return { team, userId, sprint: one.sprint, sprints: open.map(({ sprint }) => sprint), endsAt: one.lastClass!, facts: await look(db), look, shares: others.map(({ name }) => name), members };
+  return { team, userId, sprint: one.sprint, sprints: open.map(({ sprint }) => sprint), later: all.flatMap(({ sprint, is, plans }) => (is === "ahead" && !plans ? [sprint] : [])), endsAt: one.lastClass!, facts: await look(db), look, shares: others.map(({ name }) => name), members };
 }
 
 const ROW = { sprint: true, board: true, version: true, reviewed: true, updatedAt: true } as const;
 type Row = { sprint: number; board: unknown; version: number; reviewed: number; updatedAt: Date };
 const rowOf = (db: Db | Tx, teamId: string, sprint: number): Promise<Row | null> => db.sprintBoard.findUnique({ where: { teamId_sprint: { teamId, sprint } }, select: ROW });
 
-type Sprint = Pick<About, "sprint" | "sprints">;
+type Sprint = Pick<About, "sprint" | "sprints" | "later">;
 /** `row` is null before the first change. `board` has the team's whole Backlog, also what's still kept with other sprints. */
 type Shown = { row: Row | null; board: Board; gave: { row: Row; board: Board }[]; versions: string };
-function shownOf(rows: readonly Row[], { sprint, sprints }: Sprint): Shown {
+function shownOf(rows: readonly Row[], { sprint, sprints, later }: Sprint): Shown {
   const row = rows.find((one) => one.sprint === sprint) ?? null;
   const others = rows.filter((one) => one !== row);
-  const { board, gave } = withBacklog(row ? readBoard(row.board) : emptyBoard(sprint), others.map((one) => ({ sprint: one.sprint, board: readBoard(one.board), over: !sprints.includes(one.sprint) })));
+  const { board, gave } = withBacklog(row ? readBoard(row.board) : emptyBoard(sprint), others.map((one) => ({ sprint: one.sprint, board: readBoard(one.board), is: later.includes(one.sprint) ? ("later" as const) : sprints.includes(one.sprint) ? ("open" as const) : ("over" as const) })));
   return { row, board, gave: gave.map((one) => ({ row: others.find((other) => other.sprint === one.sprint)!, board: one.board })), versions: rows.map((one) => `${one.sprint}-${one.version}`).join("_") };
 }
 const rowsOf = (db: Db | Tx, teamId: string): Promise<Row[]> => db.sprintBoard.findMany({ where: { teamId }, orderBy: { sprint: "asc" }, select: ROW });
@@ -160,7 +160,7 @@ export async function lookAtBoard(db: Db, userId: string, asked: { teamId: strin
 }
 
 /** Changes a board while nobody else can. Null when they left the team meanwhile, or it was turned off. `change` gets what GitHub says by then, because a card can have become an issue while this waited. */
-async function changeBoard<T extends { board: Board }>(db: Db, { team, userId, sprint, sprints, endsAt, look }: About, now: Date, change: (board: Board, facts: KnownFacts) => T | Refused, /** The version that the AI looked at. */ looked: number | null = null): Promise<T | Refused | null> {
+async function changeBoard<T extends { board: Board }>(db: Db, { team, userId, sprint, sprints, later, endsAt, look }: About, now: Date, change: (board: Board, facts: KnownFacts) => T | Refused, /** The version that the AI looked at. */ looked: number | null = null): Promise<T | Refused | null> {
   return db.$transaction(async (tx) => {
     await lockFellow(tx, userId);
     await tx.$executeRaw`SELECT 1 FROM "teams" WHERE "id" = ${team.id} FOR NO KEY UPDATE`;
@@ -168,7 +168,7 @@ async function changeBoard<T extends { board: Board }>(db: Db, { team, userId, s
     const where = { teamId_sprint: { teamId: team.id, sprint } };
     if ((await tx.teamSprint.count({ where: { teamId: team.id, sprint, closedAt: { not: null } } })) > 0) return null;
     const row = await tx.sprintBoard.upsert({ where, create: { teamId: team.id, sprint, board: emptyBoard(sprint), endsAt, updatedAt: now }, update: { endsAt }, select: ROW });
-    const { board, gave } = shownOf(await rowsOf(tx, team.id), { sprint, sprints });
+    const { board, gave } = shownOf(await rowsOf(tx, team.id), { sprint, sprints, later });
     const result = change(board, await look(tx));
     if (!("board" in result)) return result;
     // The Backlog is here now, so it isn't kept with the other sprints anymore. That's no news for the AI there.

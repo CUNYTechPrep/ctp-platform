@@ -3,12 +3,15 @@
 
 import { draftKey, type Board, type Draft } from "./board";
 
-export type Shelf = { sprint: number; board: Board; /** The sprint is over, so nobody can change this board anymore. */ over: boolean };
+export type Shelf = { sprint: number; board: Board; /** Nobody can change the board of a sprint that's over, or of one that nobody plans yet. */ is: "open" | "over" | "later" };
 
-/** New cards in the Backlog of a board. One that's tied to a new card with a week stays with it, until GitHub has that one. */
-function movable({ board, over }: Shelf): Draft[] {
-  let some = board.drafts.filter(({ place }) => place === "backlog");
-  if (over) return some;
+/**
+ * New cards that go in the Backlog from this board. One that's tied to a new card with a week stays with it, until GitHub has that one. From the board
+ * of a later sprint every new card goes: a team plans one sprint at a time, so there it has no week and no person.
+ */
+function movable({ board, is }: Shelf): Draft[] {
+  let some = board.drafts.filter(({ place }) => is === "later" || place === "backlog");
+  if (is === "over") return some;
   for (;;) {
     const goes = new Set(some.map(draftKey));
     const stays = new Set(board.drafts.map(draftKey).filter((key) => !goes.has(key)));
@@ -26,7 +29,7 @@ export function withBacklog(own: Board, others: readonly Shelf[]): { board: Boar
   for (const other of others) {
     const cards = movable(other).filter((card) => !board.drafts.some(({ id }) => id === card.id));
     if (cards.length === 0) continue;
-    board = { ...board, drafts: [...board.drafts, ...cards] };
+    board = { ...board, drafts: [...board.drafts, ...cards.map((card) => ({ ...card, place: "backlog" as const }))] };
     gave.push({ sprint: other.sprint, board: { ...other.board, drafts: other.board.drafts.filter((card) => !cards.includes(card)) } });
   }
   return { board, gave };
