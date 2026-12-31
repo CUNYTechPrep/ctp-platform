@@ -24,6 +24,7 @@ import type { Viewer } from "../profiles/visibility";
 import { can, fellowsOf, keysFor, TRACKS, type TrackName, type Who } from "../permissions";
 import { rolesOf } from "../roles";
 import { runningTerm, SEMESTER_NAME, semesterName, termToShow, type TermName, semesterNow } from "../semesters";
+import { TRACKS_WITH_BADGES } from "../team-badges/sets";
 import { samePartners } from "./shared";
 import { loadSharedProjects, type SharedRow } from "./shared-projects";
 import { hasProject, unassignedName, type TeamInput, type teamMemberSchema } from "./teams";
@@ -164,7 +165,7 @@ export async function teamsOf(db: Db, viewer: SignedIn, readCodeUse: () => Promi
   const rows = await db.teamMember.findMany({
     where: { userId, leftAt: null, team: { cohort: { memberships: { some: { userId, droppedAt: null } } } } },
     orderBy: [{ team: { cohort: { startsOn: { sort: "desc", nulls: "last" } } } }, { team: { semester: { term: "desc" } } }, { team: { name: "asc" } }],
-    select: { team: { select: { id: true, name: true, cohortId: true, keys: { orderBy: [{ environment: "desc" }, { createdAt: "asc" }], select: { routerId: true, environment: true, name: true } }, project: true, projectUrl: true, repoUrl: true, noProject: true, plansHere: true, semester: { select: SEMESTER_NAME }, section: { select: { name: true } }, partners: { where: { place: seesTeams(now) }, orderBy: { place: { user: { name: "asc" } } }, select: { place: { select: { user: { select: { name: true } } } } } }, members: { where: { leftAt: null, userId: { not: userId }, user: { status: { not: "CLOSED" } } }, orderBy: { user: { name: "asc" } }, select: { userId: true, user: { select: { name: true, cohortMemberships: { select: { cohortId: true, droppedAt: true } } } } } } } } },
+    select: { team: { select: { id: true, name: true, cohortId: true, keys: { orderBy: [{ environment: "desc" }, { createdAt: "asc" }], select: { routerId: true, environment: true, name: true } }, project: true, projectUrl: true, repoUrl: true, noProject: true, plansHere: true, track: true, semester: { select: SEMESTER_NAME }, section: { select: { name: true } }, partners: { where: { place: seesTeams(now) }, orderBy: { place: { user: { name: "asc" } } }, select: { place: { select: { user: { select: { name: true } } } } } }, members: { where: { leftAt: null, userId: { not: userId }, user: { status: { not: "CLOSED" } } }, orderBy: { user: { name: "asc" } }, select: { userId: true, user: { select: { name: true, cohortMemberships: { select: { cohortId: true, droppedAt: true } } } } } } } } },
   });
   const people = await profilesToShow(db, viewer, rows.flatMap(({ team }) => team.members.map((member) => member.userId)), now);
   const running = rows.length > 0 ? await db.team.findMany({ where: { id: { in: rows.map(({ team }) => team.id) }, semester: semesterNow(now) }, select: { id: true } }) : [];
@@ -173,9 +174,10 @@ export async function teamsOf(db: Db, viewer: SignedIn, readCodeUse: () => Promi
   const known = new Map(use?.state === "ok" ? [...use.keys, ...use.models].map((key) => [key.id, key]) : []);
   const owners = await ownersToTell(db, userId, rows.flatMap(({ team }) => team.keys.map(({ routerId }) => routerId)), readBackends);
   const ours = new Set((await withoutBrought(db, rows.flatMap(({ team }) => team.keys))).map(({ routerId }) => routerId));
-  return rows.map(({ team: { semester, section, members, partners, cohortId, keys, noProject, plansHere, ...team } }) => ({
+  return rows.map(({ team: { semester, section, members, partners, cohortId, keys, noProject, plansHere, track, ...team } }) => ({
     ...team,
-    ...(plansHere && !noProject && { plans: true as const }),
+    // Only these tracks have the page with the plan.
+    ...(plansHere && !noProject && TRACKS_WITH_BADGES.includes(track) && { plans: true as const }),
     // The ones that are off are on their page about keys.
     keys: withEnvironment(keys, new Set()).filter(({ routerId }) => known.get(routerId)?.state !== "off").map(({ routerId, environment }, index, all): OwnTeamKey => {
       const key = known.get(routerId);
@@ -260,7 +262,8 @@ export async function saveTeam(db: Db, { actorId, id, cohortId, term, track, nam
     const partners = noProject ? [] : input.partners;
     // An issue's label says whose it is, so in one repo each team needs its own.
     const [repo, labels] = [about.repoUrl === undefined ? before?.repoUrl : about.repoUrl, about.repoLabels ?? before?.repoLabels ?? []];
-    if (repo && labels.length > 0) {
+    // A team of an older semester keeps its repo and its label, also when a team has them now.
+    if (repo && labels.length > 0 && (id === null || (await tx.semester.count({ where: { AND: [{ id: semesterId }, semesterNow(new Date())] } })) > 0)) {
       const sharing = (await tx.team.findMany({ where: { semester: semesterNow(new Date()), repoUrl: { not: null }, ...(id === null ? {} : { id: { not: id } }) }, select: { name: true, repoUrl: true, repoLabels: true } })).filter((one) => repoOf(one.repoUrl!) === repoOf(repo));
       const same = sharing.find((one) => one.repoLabels.some((label) => labels.includes(label.toLowerCase())));
       if (same) return no(409, `${same.name} has the same label in this repo. Each team needs its own there.`);

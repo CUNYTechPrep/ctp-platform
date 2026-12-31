@@ -10,7 +10,7 @@ import { twoSemesters, withTracks } from "../dev-data/test-cohort";
 import { BRAINSTORM_HELP_NOTE, CARD_HELP_NOTE } from "../homework/help-note";
 import { lockFellow } from "../homework/hints";
 import { soundsLikeTrouble } from "../homework/reply-rules";
-import type { Step } from "./board";
+import { becomesIssue, readBoard, type Step } from "./board";
 import { askAboutBoard, checkWritten, KEEP_DAYS, loadBrainstorm, lookAtBoard, stepOnBoard } from "./service";
 import { ASKS_A_DAY, CHECKS_A_DAY, KEPT_FOR_ASKING } from "./shapes";
 
@@ -197,6 +197,10 @@ describe("a question", () => {
     // An answer that came without a count of its tokens is one too.
     expect(await askAs("ana", router(undefined, 0))).toMatchObject({ is: "board", page: { left: ASKS_A_DAY - 2 } });
     expect(await askAs("ana", null)).toEqual({ is: "off" });
+    // And so is one that only says whether someone needs a person.
+    const half = vi.fn<AskRouter>(async ({ reply }) => (reply.name === "brainstorm" ? { ok: false, reason: "unavailable", tokensIn: 0, tokensOut: 0 } : { ok: true, json: { in_trouble: false }, tokensIn: 0, tokensOut: 0 }) as never);
+    expect(await askAs("ana", half)).toEqual({ is: "no answer" });
+    expect((await page("ana"))!.left).toBe(ASKS_A_DAY - 3);
   });
   it("stops at the team's limit, also when two take the last one, and starts over the next day", async () => {
     await db.brainstormAsk.createMany({ data: Array.from({ length: ASKS_A_DAY - 1 }, () => ({ teamId: ids.owls!, tokensIn: 1, createdAt: now })) });
@@ -240,6 +244,31 @@ describe("the board", () => {
   it("keeps what two people do at once", async () => {
     await Promise.all(["Search", "Photos", "Dark map", "Offline"].map((title, at_) => step(at_ % 2 ? "ana" : "ben", add(title))));
     expect((await page("ana"))!.cards.filter(({ url }) => url === null).map(({ title }) => title).sort()).toEqual(["Dark map", "Offline", "Photos", "Search"]);
+  });
+  it("keeps a card's new words when it became an issue while someone waited for the board", async () => {
+    await step("ana", add("Pictures"));
+    const where = { teamId_sprint: { teamId: ids.owls!, sprint: 2 } };
+    let hold = () => {};
+    const held = new Promise<void>((done) => (hold = done));
+    let locked = () => {};
+    const ready = new Promise<void>((done) => (locked = done));
+    const publish = db.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT 1 FROM "teams" WHERE "id" = ${ids.owls!} FOR NO KEY UPDATE`;
+      locked();
+      await held;
+      const board = readBoard((await tx.sprintBoard.findUniqueOrThrow({ where })).board);
+      await tx.sprintBoard.update({ where, data: { board: JSON.parse(JSON.stringify(becomesIssue(board, "d20001", { key: `${repoId("owls")}#9`, body: "", sized: false }))) } });
+    });
+    await ready;
+    const answer = step("ben", add("Search"));
+    await vi.waitFor(async () => expect(await db.$queryRaw`SELECT 1 FROM "pg_locks" WHERE NOT "granted"`).not.toEqual([]));
+    // The issue got the title from before.
+    await db.gitHubIssue.create({ data: { repoId: repoId("owls"), number: 9, pull: false, title: "Photos", labels: ["type: feature"], changedAt: now } });
+    hold();
+    await publish;
+    const { cards } = ((await answer) as { page: NonNullable<Awaited<ReturnType<typeof page>>> }).page;
+    expect(cards.map(({ title, number }) => [title, number])).toEqual(expect.arrayContaining([["Pictures", 9], ["Search", null]]));
+    expect((await page("ana"))!.cards.map(({ title }) => title)).toContain("Pictures");
   });
   it("shows the team's Backlog in every sprint, and keeps each card once", async () => {
     const { id: sectionId } = await db.section.findFirstOrThrow({ where: { cohortId } });

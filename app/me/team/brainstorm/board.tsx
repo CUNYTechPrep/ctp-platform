@@ -54,11 +54,18 @@ export function Board({ first, canPublish }: { first: BoardPage; /** This site c
   const [moving, setMoving] = useState<string | null>(null);
   /** The card under the mouse. The page stays as it is meanwhile, because the browser gives up when things move. */
   const [dragged, setDragged] = useState<string | null>(null);
+  const dragging = useRef(false);
+  const drag = (card: string | null) => {
+    dragging.current = card !== null;
+    setDragged(card);
+  };
   const [open, setOpen] = useState<string | null>(null);
   const [allOfBacklog, setAllOfBacklog] = useState(false);
   /** How often this page changed the board itself. A look that began before that brings an older board. */
   const round = useRef(0);
   const [mine, setMine] = useState(false);
+  /** How many steps this person took. */
+  const steps = useRef(0);
   /** Someone pressed Publish here. What became of it stays on the page, also when no card is left. */
   const [pressed, setPressed] = useState(false);
   const { cards, suggestions, weeks, members, left } = page;
@@ -87,12 +94,12 @@ export function Board({ first, canPublish }: { first: BoardPage; /** This site c
     let stopped = false;
     let waiting = false;
     const check = async () => {
-      if (waiting || document.visibilityState !== "visible") return;
+      if (waiting || dragging.current || document.visibilityState !== "visible") return;
       waiting = true;
       const began = round.current;
       const answer = await look({ teamId, sprint, stamp });
       waiting = false;
-      if (stopped || began !== round.current) return;
+      if (stopped || dragging.current || began !== round.current) return;
       if (typeof answer === "string") return setTrouble(answer);
       setTrouble("");
       if (answer.is !== "board") return;
@@ -125,11 +132,13 @@ export function Board({ first, canPublish }: { first: BoardPage; /** This site c
   }
   /** After someone published, so the board shows what GitHub has now. */
   async function again() {
+    const began = round.current;
     const answer = await look({ teamId, sprint, stamp: "" });
-    if (typeof answer !== "string" && answer.is === "board") take(answer);
+    if (began === round.current && typeof answer !== "string" && answer.is === "board") take(answer);
   }
   async function step(what: Step): Promise<string | null> {
     setBusy(true);
+    steps.current += 1;
     helped.current = false;
     const wrote = writtenIn(what, "card" in what ? (cards.find(({ key }) => key === what.card) ?? null) : null).trim();
     const answer = await sendStep(page, what);
@@ -148,6 +157,7 @@ export function Board({ first, canPublish }: { first: BoardPage; /** This site c
   async function ask(text: string, answers?: number): Promise<boolean> {
     if (asking) return false;
     setAsking(true);
+    const began = steps.current;
     // When it looks by itself, a note about where to get help stays.
     if (text) {
       setHelp(null);
@@ -157,8 +167,10 @@ export function Board({ first, canPublish }: { first: BoardPage; /** This site c
     const answer = await askAi({ teamId, sprint, idea: text, ...(answers !== undefined && { answers }) });
     const why = take(answer);
     setAsking(false);
-    setMine(false);
-    if (text) setSays(why ?? (typeof answer !== "string" && answer.is === "board" ? (answer.added ? `${answer.added === 1 ? "There's 1 new suggestion" : `There are ${answer.added} new suggestions`} below.` : answers !== undefined ? "The AI has nothing to add." : "The AI has nothing to add. You can still add it as a card.") : ""));
+    // What they changed while it was reading is still new to it.
+    if (steps.current === began) setMine(false);
+    // A check of a card can bring the help note meanwhile, and no line says that something worked next to it.
+    if (text) setSays(why ?? (helped.current ? "" : typeof answer !== "string" && answer.is === "board" ? (answer.added ? `${answer.added === 1 ? "There's 1 new suggestion" : `There are ${answer.added} new suggestions`} below.` : answers !== undefined ? "The AI has nothing to add." : "The AI has nothing to add. You can still add it as a card.") : ""));
     return typeof answer !== "string" && (answer.is === "board" || answer.is === "help");
   }
   // After a pause, the AI looks at what this person changed.
@@ -177,7 +189,7 @@ export function Board({ first, canPublish }: { first: BoardPage; /** This site c
     const [title, ...rest] = idea.trim().split("\n");
     if (!title || busy) return;
     if (title.length > MAX_TITLE) return setSays(`The first line is the card's title, and that can have up to ${MAX_TITLE} characters.`);
-    if (await say({ is: "add", title: title.trim(), done: rest.join("\n").trim() })) setIdea("");
+    if (await say({ is: "add", title: title.trim(), done: rest.join("\n").trim() })) setIdea((now) => (now === idea ? "" : now));
   }
   const canAsk = left !== null && left > 0;
   /** To the list of what's left, or to the board after the last one. */
@@ -191,9 +203,11 @@ export function Board({ first, canPublish }: { first: BoardPage; /** This site c
   const put = async (place: Place, name: string) => {
     const card = dragged ?? moving;
     setMoving(null);
-    setDragged(null);
+    drag(null);
     if (!card) return;
     if (dragged === null) next.current = `${id}-move-${card}`;
+    // The one they just moved can be past the first few, and it has to be there to see.
+    if (place === "backlog" && backlog.length >= SHORT) setAllOfBacklog(true);
     await say({ is: "move", card, place }, `“${cards.find(({ key }) => key === card)?.title}” is now under ${name}.`);
   };
   const picked = cards.find(({ key }) => key === moving) ?? null;
@@ -201,7 +215,7 @@ export function Board({ first, canPublish }: { first: BoardPage; /** This site c
   const draw = (some: Card[], label: string, className?: string) =>
     some.length > 0 && (
       <ul aria-label={label} className={cn("grid min-w-0 gap-2", className)}>
-        {some.map((card) => <CardOnBoard key={card.key} id={`${id}-move-${card.key}`} card={card} moving={moving === card.key} busy={busy} onMove={() => setMoving(moving === card.key ? null : card.key)} onOpen={() => { setMoving(null); setOpen(card.key); }} onDrag={(on) => { setMoving(null); setDragged(on ? card.key : null); }} />)}
+        {some.map((card) => <CardOnBoard key={card.key} id={`${id}-move-${card.key}`} card={card} moving={moving === card.key} busy={busy} onMove={() => setMoving(moving === card.key ? null : card.key)} onOpen={() => { setMoving(null); setOpen(card.key); }} onDrag={(on) => { setMoving(null); drag(on ? card.key : null); }} />)}
       </ul>
     );
   const spot = (place: Place, name: string, children: ReactNode, className?: string) => (

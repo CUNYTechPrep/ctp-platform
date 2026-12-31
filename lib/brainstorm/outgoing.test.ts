@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { bodyWith, carriedFrom, isMade, newLabel, problemIn, writeOf, type ChangeItem } from "./outgoing";
+import { bodyWith, carriedFrom, isMade, newLabel, problemIn, rowsOf, writeOf, type ChangeItem } from "./outgoing";
 import type { IssueNow } from "../github/write";
 
 describe("the words that go out", () => {
@@ -33,6 +33,17 @@ describe("what a change sends", () => {
     const write = writeOf(item({ title: "New map", add: "More" }), issue, to);
     expect(isMade(write, issue)).toBe(false);
     expect(isMade(write, { ...issue, title: "New map", body: bodyWith(issue.body, 2, "More") })).toBe(true);
+  });
+  it("isn't done when someone closed the issue as finished", () => {
+    const write = writeOf(item({ close: true }), issue, to);
+    expect(isMade(write, { ...issue, state: "closed", state_reason: "completed" })).toBe(false);
+    expect(isMade(write, { ...issue, state: "closed", state_reason: "not_planned" })).toBe(true);
+  });
+  it("says every word and every person of it before", () => {
+    const does = (one: Parameters<typeof rowsOf>[0][number]) => rowsOf([one], 2, "")[0]!.does;
+    expect(does(item({ instead: ["1"], off: ["Ana"], who: null }))).toEqual(["Takes Ana off it", "For nobody yet"]);
+    expect(does(item({ instead: ["1"], off: ["Ana"] }))).toEqual(["Takes Ana off it"]);
+    expect(does({ is: "label", name: "size: small", result: { is: "waiting" } })).toEqual(["Makes it in the repo, and says about it: “1 point”"]);
   });
   it("makes labels from its own list only", () => {
     expect([newLabel("size: small")?.name, newLabel("carried over: sprint 2")?.name, newLabel("module: owls"), newLabel("priority: high")]).toEqual(["size: small", "carried over: sprint 2", null, null]);

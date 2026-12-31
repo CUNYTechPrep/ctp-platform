@@ -576,6 +576,15 @@ export const SaysNotThisTime: Story = {
   },
 };
 
+/** Their instructor is looking. The homework is in the table of the section. */
+export const WithAPrivateProfile: Story = {
+  args: { hidden: true },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByText(/^Their profile is private, so their homework isn't on this page/)).toBeVisible();
+    await expect(within(canvasElement).getByRole("link", { name: "Who turned in what" })).toHaveAttribute("href", "/homework/review");
+  },
+};
+
 /** For someone who also reads the homework and the AI help, everything about them is on this page. */
 export const WithHomeworkAndAiHelp: Story = {
   args: {

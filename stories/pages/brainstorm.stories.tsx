@@ -102,6 +102,31 @@ export const Planning: Story = {
 };
 export const EmptyBoard: Story = { args: { page: pageOf(EMPTY, { cards: [], warnings: [], points: {}, done: 0, northStar: "", hasIssues: false, repoUrl: null, others: [], shares: [], sprints: [2] }) } };
 export const NoSprintLeft: Story = { args: { page: null } };
+/** Another team of theirs can still have one, so the way there stays. */
+export const NoSprintLeftOnThisTeam: Story = {
+  args: { page: null, here: "owls", teams: [{ id: "owls", name: "Night Owls" }, { id: "larks", name: "Larks" }] },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText("Night Owls has no sprint left to plan.")).toBeVisible();
+    await expect(canvas.getByRole("link", { name: "Night Owls" })).toHaveAttribute("aria-current", "page");
+    await expect(canvas.getByRole("link", { name: "Larks" })).toHaveAttribute("href", "/me/team/brainstorm?team=larks");
+  },
+};
+/** What someone types while the last one is on its way stays. */
+export const KeepsTheNextIdea: Story = {
+  play: async ({ canvas }) => {
+    let answer: () => void = () => {};
+    const save = platform.spy.getMockImplementation()! as unknown as (path: string, init: RequestInit) => Promise<Response>;
+    platform.spy.mockImplementation((async (path: string, init: RequestInit) => { if (init.method === "PUT") await new Promise<void>((resolve) => { answer = resolve; }); return save(path, init); }) as never);
+    const idea = canvas.getByRole("textbox", { name: "Your next idea" });
+    await userEvent.type(idea, "Offline map");
+    await userEvent.click(canvas.getByRole("button", { name: "Add as a card" }));
+    await waitFor(() => expect(calls("PUT")).toHaveLength(1));
+    await userEvent.type(idea, " and tiles");
+    answer();
+    await waitFor(() => expect(cardsIn(canvas, "Cards without a place")).toContain("Offline map"));
+    await expect(idea).toHaveValue("Offline map and tiles");
+  },
+};
 /** The board does everything without the AI too. */
 export const WithoutTheAi: Story = {
   args: { page: pageOf(planned, { left: null }) },
@@ -163,6 +188,11 @@ export const Backlog: Story = {
     await userEvent.click(canvas.getByRole("button", { name: "Put it here Backlog" }));
     await waitFor(() => expect(within(canvas.getByRole("list", { name: "Changes to Place details" })).getByRole("listitem")).toHaveTextContent("Into the Backlog, without a week or a person"));
     await expect(lane(canvas, "Maya Okafor (you)").getByText("2 points, and on 1 card with someone")).toBeVisible();
+    // The whole Backlog opens, so the card that just moved is there.
+    await expect(cardsIn(canvas, "Backlog")).toHaveLength(9);
+    await waitFor(() => expect(canvas.getByRole("button", { name: "Move Place details #8" })).toHaveFocus());
+    await userEvent.click(canvas.getByRole("button", { name: "Show fewer" }));
+    await expect(cardsIn(canvas, "Backlog")).toHaveLength(8);
     await userEvent.click(canvas.getByRole("button", { name: "Show all 9" }));
     await expect(cardsIn(canvas, "Backlog")).toHaveLength(9);
     // Out of it: the place says who and which week.
@@ -301,6 +331,27 @@ export const HelpAfterAnAnswer: Story = {
     await expect(calls("POST")).toEqual([{ teamId: "owls", sprint: 2, idea: "", wrote: "Something" }]);
   },
 };
+/** The note comes while the AI still reads the next idea. Its answer is there afterwards, and no line about it next to the note. */
+export const HelpWhileTheAiReads: Story = {
+  play: async ({ canvas }) => {
+    const waiting: Record<"wrote" | "idea", (one: Response) => void> = { wrote: () => {}, idea: () => {} };
+    const save = platform.spy.getMockImplementation()! as unknown as (path: string, init: RequestInit) => Promise<Response>;
+    platform.spy.mockImplementation((async (path: string, init: RequestInit) => (init.method === "POST" ? new Promise<Response>((resolve) => { waiting[(JSON.parse(String(init.body)) as { wrote?: string }).wrote ? "wrote" : "idea"] = resolve; }) : save(path, init))) as never);
+    const idea = canvas.getByRole("textbox", { name: "Your next idea" });
+    await userEvent.type(idea, "Something");
+    await userEvent.click(canvas.getByRole("button", { name: "Add as a card" }));
+    await waitFor(() => expect(idea).toHaveValue(""));
+    await userEvent.type(idea, "Search by campus");
+    await userEvent.click(canvas.getByRole("button", { name: "Ask the AI" }));
+    await waitFor(() => expect(calls("POST")).toHaveLength(2));
+    waiting.wrote(reply({ is: "help", help: CARD_HELP_NOTE }));
+    await helpNote(canvas);
+    waiting.idea(reply({ is: "board", page: pageOf(board), added: 1 }));
+    await waitFor(() => expect(idea).toHaveValue(""));
+    await expect(canvas.getByRole("group", { name: "Where to get help" })).toBeVisible();
+    await expect(canvas.queryByText("There's 1 new suggestion below.")).toBeNull();
+  },
+};
 /** It isn't scrolled away, and nothing covers it. */
 function expectInSight(one: HTMLElement) {
   const { left, top, width, height } = one.getBoundingClientRect();
@@ -351,7 +402,7 @@ export const ChangesACard: Story = {
     await waitFor(() => expect(within(dialog.getByRole("list", { name: "Waits for" })).getByText("Send readings to the map (Day Larks)")).toBeVisible());
     // The link was saved at once, and what's typed is still there.
     await expect(dialog.getByRole("textbox", { name: "Done when" })).toHaveValue("Four people check it");
-    await expect(dialog.queryByText(/A teammate changed this card/)).toBeNull();
+    await expect(dialog.queryByText(/Someone changed this card/)).toBeNull();
     await userEvent.click(dialog.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(within(document.body).queryByRole("dialog")).toBeNull());
     await expect(calls("PUT").at(-1).step).toMatchObject({ is: "edit", card: "d2", text: "Four people check it", size: "small" });
@@ -433,6 +484,17 @@ export const CannotPublish: Story = {
     await expect(await box.findByRole("alert")).toHaveTextContent("The board changed since you looked at the list, so nothing was sent.");
     await expect(box.queryByRole("list", { name: "What goes to GitHub" })).toBeNull();
     await waitFor(() => expect(box.getByRole("button", { name: "See what goes to GitHub" })).toHaveFocus());
+  },
+};
+/** Nobody can say what became of it, so the page doesn't say that it didn't work. */
+export const LostWhilePublishing: Story = {
+  args: { canPublish: true },
+  beforeEach: () => { publishes(() => { throw new TypeError("no network"); }); },
+  play: async ({ canvas }) => {
+    const box = within(canvas.getByRole("group", { name: "Publish the board" }));
+    await userEvent.click(box.getByRole("button", { name: "See what goes to GitHub" }));
+    await userEvent.click(await box.findByRole("button", { name: "Publish 4 changes" }));
+    await expect(await box.findByRole("alert")).toHaveTextContent("We lost the connection, so we can't say what was published.");
   },
 };
 /** A teammate pressed it. */

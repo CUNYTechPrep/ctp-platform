@@ -76,7 +76,7 @@ A team whose repo has the [GitHub app](github-app.md) earns a badge for each wee
 
 ### What the TPM keeps current
 
-- Every open issue for the team is in its Project with Module and Size, and every planned feature has a milestone.
+- Every open issue for the team is in its Project with Module and Size, and every planned feature has a milestone and a size label. The sprint counts the label, not the Project's Size.
 - Status matches reality by the end of each class.
 - Blocked items have `status: blocked` and a comment saying what they wait on.
 - Anything that touches another team gets `cross-team` before the TPM sync.

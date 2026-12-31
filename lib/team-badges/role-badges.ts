@@ -24,8 +24,11 @@ const GITHUB = { where: { providerId: "github" }, select: { accountId: true } } 
 export function sprintDates(sprints: TeamBadgeSet["sprints"], sprint: number, classes: Classes): SprintDates | null {
   const weeks = sprintWeeks(sprints, sprint);
   const until = classes.find(({ week }) => week === weeks.at(-1))?.startsAt;
-  return until ? { weeks, from: classes.find(({ week }) => week === weeks[0]! - 1)?.startsAt ?? new Date(until.getTime() - weeks.length * 7 * 24 * 60 * 60 * 1000), until, classes } : null;
+  return until ? { weeks, from: classes.filter(({ week }) => week < weeks[0]!).at(-1)?.startsAt ?? new Date(until.getTime() - weeks.length * 7 * 24 * 60 * 60 * 1000), until, classes } : null;
 }
+
+/** By the day, because a class can move behind the one of the week after. */
+const nextClass = (classes: Classes, now: Date) => classes.map(({ startsAt }) => startsAt).filter((at) => at > now).sort((a, b) => a.getTime() - b.getTime())[0] ?? null;
 
 /** What the checks read of each team's repo. A team without the app on its repo isn't in it. */
 async function loadRoleRepos(db: Db, teams: readonly RepoTeam[], since: Date): Promise<Map<string, HelperRepo>> {
@@ -147,7 +150,7 @@ export async function loadRolePage(db: Db, userId: string, role: RoleBadgeKind, 
         const late = pick && dates && !inTime(pick.pickedAt, dates) ? PICKED_LATE : null;
         const not = late ?? whyNot(role, team, repo !== undefined);
         const before = results.filter((one) => one.teamId === id && one.sprint < sprint.sprint).map((one) => ({ sprint: one.sprint, is: one.is, given: one.given })).reverse();
-        return { id, name, sprint, holder: holders[role]?.name ?? null, yours, not, progress: yours && not === null && repo && dates && sprint.is !== "ahead" ? roleProgress(role, repo, dates, now, { gitHubIds: accounts.map(({ accountId }) => accountId), pickedAt: pick?.pickedAt ?? null }) : null, helper: role === "TPM" ? { role } : repo ? roleHelper(role, repo, dates && dates.from < now ? dates.from : new Date(now.getTime() - TWO_WEEKS), now, classes.find(({ startsAt }) => startsAt > now)?.startsAt ?? null) : null, before };
+        return { id, name, sprint, holder: holders[role]?.name ?? null, yours, not, progress: yours && not === null && repo && dates && sprint.is !== "ahead" ? roleProgress(role, repo, dates, now, { gitHubIds: accounts.map(({ accountId }) => accountId), pickedAt: pick?.pickedAt ?? null }) : null, helper: role === "TPM" ? { role } : repo ? roleHelper(role, repo, dates && dates.from < now ? dates.from : new Date(now.getTime() - TWO_WEEKS), now, nextClass(classes, now)) : null, before };
       }),
     ),
   };

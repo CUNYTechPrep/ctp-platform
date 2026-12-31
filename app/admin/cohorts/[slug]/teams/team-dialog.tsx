@@ -161,7 +161,7 @@ export function TeamDialog({ page: { cohort, term, sections, mine, partners, tea
                   <Checkbox id={`${id}-brainstorm`} aria-describedby={`${id}-brainstorm-hint`} checked={values.brainstorms && noBrainstorm === null} onCheckedChange={(on) => set({ brainstorms: on === true })} disabled={busy || noBrainstorm !== null} />
                   <Label htmlFor={`${id}-brainstorm`} className="font-normal">It has Brainstorm</Label>
                 </div>
-                <p id={`${id}-brainstorm-hint`} className="text-sm text-muted-foreground">{noBrainstorm ?? "Its fellows can work out new features with the AI, up to 100 answers a day for the team. CTP pays for it."}</p>
+                <p id={`${id}-brainstorm-hint`} className="text-sm text-muted-foreground">{noBrainstorm ?? "Its fellows can work out new features with the AI, up to 100 answers a day for the team. The AI also reads what they write on cards, up to 100 times a day, to see whether someone may be in danger. CTP pays for both."}</p>
               </div>
             </>
           )}

@@ -85,7 +85,7 @@ afterAll(async () => {
 
 const open = async (url: string) => {
   const { default: Page } = (await import(/* @vite-ignore */ new URL(`../../app${url}/page.tsx`, import.meta.url).pathname)) as { default: (props: object) => Promise<unknown> };
-  return Page({ searchParams: Promise.resolve({}), params: Promise.resolve({}) }).then(() => "open", (error: Error) => error.message);
+  return Page({ searchParams: Promise.resolve({}), params: Promise.resolve({}) }).then((page) => ((page as { type?: { name?: string } } | null)?.type?.name === "DirectoryClosed" ? "closed for them" : "open"), (error: Error) => error.message);
 };
 
 describe("every entry of the menu opens", () => {

@@ -82,6 +82,7 @@ const newCard = async (title = "Photos", done = "It shows a photo", who: string 
   return key;
 };
 const keyOf = (number: number) => `${repo.id}#${number}`;
+const revOf = async (card: string) => (await board()).cards.find(({ key }) => key === card)!.rev;
 
 describe("a press", () => {
   it("sends the list that they saw: new issues, changes, and what waits for what", async () => {
@@ -110,7 +111,7 @@ describe("a press", () => {
   });
   it("leaves one line in the audit log, without a word of the cards, and nothing of them in its own row", async () => {
     await newCard("Secret plan", "Very own words");
-    await step({ is: "edit", card: keyOf(2), rev: 0, title: "Place details", text: "Added words", size: null });
+    await step({ is: "edit", card: keyOf(2), rev: await revOf(keyOf(2)), title: "Place details", text: "Added words", size: null });
     const log = vi.spyOn(console, "log");
     const error = vi.spyOn(console, "error");
     await go();
@@ -125,6 +126,13 @@ describe("a press", () => {
     expect(repo.issues[1]!.body).toBe("Words of Place details\n\n## Added in the planning for Sprint 2\n\nAdded words");
     // The words aren't added a second time.
     expect((await made()).rows).toEqual([]);
+  });
+  it("keeps no words of an earlier list, also when there's nothing to publish anymore", async () => {
+    const card = await newCard();
+    const { id } = await made();
+    await step({ is: "undo", card });
+    expect((await made()).rows).toEqual([]);
+    expect(await db.boardPublish.findUniqueOrThrow({ where: { id }, select: { items: true } })).toEqual({ items: [] });
   });
   it("leaves its list only as long as the board is there", async () => {
     await newCard();
@@ -193,7 +201,7 @@ describe("what ends it before the next change", () => {
 });
 
 describe("whose issue it is", () => {
-  const change = (number: number) => step({ is: "edit", card: keyOf(number), rev: 0, title: "New title", text: "", size: null });
+  const change = async (number: number) => step({ is: "edit", card: keyOf(number), rev: await revOf(keyOf(number)), title: "New title", text: "", size: null });
   it.each([
     ["has only another team's label", ["type: feature", "module: larks"]],
     ["has both teams' labels", [FEATURE, OWN, "module: larks"]],
@@ -212,8 +220,8 @@ describe("whose issue it is", () => {
     expect(hub.changes()).toEqual([]);
   });
   it("keeps what a teammate changes on GitHub in the second between two changes", async () => {
-    await step({ is: "edit", card: keyOf(1), rev: 0, title: "First", text: "", size: null });
-    await step({ is: "edit", card: keyOf(2), rev: 0, title: "Place details", text: "More", size: null });
+    await step({ is: "edit", card: keyOf(1), rev: await revOf(keyOf(1)), title: "First", text: "", size: null });
+    await step({ is: "edit", card: keyOf(2), rev: await revOf(keyOf(2)), title: "Place details", text: "More", size: null });
     const { id } = await made();
     wait.mockImplementationOnce(async () => { repo.issues[1]!.body = "A teammate's new words"; });
     expect(said((await press(id)) as Published).map(([, is]) => is)).toEqual(["done", "skipped"]);
@@ -290,9 +298,30 @@ describe("an answer that gets lost", () => {
     expect((await board()).cards.find(({ title }) => title === "Photos")!.url).toContain("/issues/5");
   });
   it("on a change is settled by looking at the issue", async () => {
-    await step({ is: "edit", card: keyOf(2), rev: 0, title: "New title", text: "", size: null });
+    await step({ is: "edit", card: keyOf(2), rev: await revOf(keyOf(2)), title: "New title", text: "", size: null });
     hub.state.before = () => { hub.state.before = null; return { lose: true }; };
     expect(said(await go())).toEqual([["Place details", "done"]]);
+  });
+  it("on added words is settled too, so they're never there twice", async () => {
+    await step({ is: "edit", card: keyOf(2), rev: await revOf(keyOf(2)), title: "Place details", text: "Also at night", size: null });
+    hub.state.before = () => { hub.state.before = null; return { lose: true }; };
+    expect(said(await go())).toEqual([["Place details", "done"]]);
+    expect((await made()).rows).toEqual([]);
+    expect(repo.issues[1]!.body.match(/Also at night/g)).toHaveLength(1);
+    // The same words once more don't go out, and what the card waits for still does.
+    await step({ is: "edit", card: keyOf(2), rev: await revOf(keyOf(2)), title: "Place details", text: "Also at night", size: null });
+    await step({ is: "link", card: keyOf(2), by: keyOf(1), on: true });
+    const { rows, left } = await made();
+    expect([rows.map(({ is }) => is), left.map(({ title }) => title)]).toEqual([["link"], ["Place details"]]);
+  });
+  it("on a move keeps the place that a teammate gave it meanwhile", async () => {
+    const place = { member: await member("ana"), week: 5 };
+    await step({ is: "move", card: keyOf(2), place });
+    const { id } = await made();
+    hub.state.before = () => { hub.state.before = null; return { lose: true }; };
+    wait.mockImplementationOnce(async () => void (await step({ is: "move", card: keyOf(2), place: { ...place, week: 6 } }, "ben")));
+    expect(said((await press(id)) as Published)).toEqual([["Place details", "done"]]);
+    expect((await board()).cards.find(({ key }) => key === keyOf(2))).toMatchObject({ place: { ...place, week: 6 } });
   });
 });
 
@@ -312,7 +341,7 @@ describe("what stays on the board", () => {
     for (const number of [1, 2]) await step({ is: "move", card: keyOf(number), place: "backlog" });
     const { rows, left, people } = await made();
     expect([left, people]).toEqual([[], []]);
-    expect(rows.map(({ title, does }) => [title, does])).toEqual([["The label “carried over: sprint 1”", ["Makes it in the repo"]], ["Someday", ["In the Backlog, without a milestone", `Labels: ${FEATURE}, ${OWN}`]], ["Old work", ["No milestone, so it's in the Backlog", "Label: carried over: sprint 1", "For nobody yet"]], ["Place details", ["No milestone, so it's in the Backlog", "For nobody yet"]]]);
+    expect(rows.map(({ title, does }) => [title, does])).toEqual([["The label “carried over: sprint 1”", ["Makes it in the repo, and says about it: “Planned for that sprint and not done in it”"]], ["Someday", ["In the Backlog, without a milestone", `Labels: ${FEATURE}, ${OWN}`]], ["Old work", ["No milestone, so it's in the Backlog", "Label: carried over: sprint 1", "Takes ben off it", "For nobody yet"]], ["Place details", ["No milestone, so it's in the Backlog", "Takes ana and ben off it", "For nobody yet"]]]);
     expect(said(await go()).map(([, is]) => is)).toEqual(Array(4).fill("done"));
     expect(repo.issues.find(({ title }) => title === "Someday")).toMatchObject({ milestone: null, assignees: [], labels: [FEATURE, OWN] });
     expect(repo.issues[0]).toMatchObject({ milestone: null, assignees: [] });
@@ -331,7 +360,7 @@ describe("what stays on the board", () => {
   });
   it("is what goes past a day's limit", async () => {
     await newCard();
-    await db.boardPublish.create({ data: { teamId: ids.owls!, sprint: 2, repoId: repo.id, version: 0, items: [], sent: CHANGES_A_DAY, createdAt: now, endsAt: now } });
+    await db.boardPublish.create({ data: { teamId: ids.owls!, sprint: 2, repoId: repo.id, version: 0, items: [], sent: CHANGES_A_DAY, createdAt: now, startedAt: now, endedAt: now, endsAt: now } });
     expect(await list()).toMatchObject({ ok: false, message: expect.stringContaining("today") });
   });
   it("says when GitHub doesn't assign someone, and keeps asking", async () => {

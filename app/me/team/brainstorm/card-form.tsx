@@ -65,7 +65,7 @@ export function CardForm({ card, among, help, onStep, onClose }: { /** As it is 
         )}
         {theirs && (
           <div role="status" className="grid gap-1 rounded-lg border-2 border-chart-2 p-3">
-            <p className="font-medium">A teammate changed this card. It says now:</p>
+            <p className="font-medium">Someone changed this card. It says now:</p>
             <p className="wrap-anywhere">{theirs.title}</p>
             {theirs.text && <p className="text-sm wrap-anywhere whitespace-pre-wrap">{theirs.text}</p>}
             <p className="text-sm">Size: {theirs.size ? SIZES[theirs.size].name : "none"}</p>
@@ -85,17 +85,17 @@ export function CardForm({ card, among, help, onStep, onClose }: { /** As it is 
         >
           <div className="grid gap-1.5">
             <Label htmlFor={`${id}-title`}>Title</Label>
-            <Input id={`${id}-title`} value={title} maxLength={MAX_TITLE} onChange={(event) => setTitle(event.target.value)} />
+            <Input id={`${id}-title`} value={title} maxLength={MAX_TITLE} readOnly={busy} onChange={(event) => setTitle(event.target.value)} />
           </div>
           <div className="grid gap-1.5">
             <Label htmlFor={`${id}-text`}>{isNew ? "Done when" : "Add at the end"}</Label>
-            <Textarea id={`${id}-text`} rows={4} value={text} maxLength={MAX_DONE} aria-describedby={`${id}-help`} onChange={(event) => setText(event.target.value)} />
+            <Textarea id={`${id}-text`} rows={4} value={text} maxLength={MAX_DONE} readOnly={busy} aria-describedby={`${id}-help`} onChange={(event) => setText(event.target.value)} />
             <p id={`${id}-help`} className="text-sm text-muted-foreground">{isNew ? "What someone can check, one thing on each line." : "What's on GitHub already stays as it is."}</p>
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="grid content-start gap-1.5">
               <Label htmlFor={`${id}-size`}>Size</Label>
-              <select id={`${id}-size`} className={SELECT} value={size ?? ""} onChange={(event) => setSize((event.target.value || null) as Size | null)}>
+              <select id={`${id}-size`} className={SELECT} value={size ?? ""} disabled={busy} onChange={(event) => setSize((event.target.value || null) as Size | null)}>
                 <option value="">No size yet</option>
                 {Object.entries(SIZES).map(([key, { name, points }]) => <option key={key} value={key}>{name}, {points} {points === 1 ? "point" : "points"}</option>)}
               </select>
@@ -103,7 +103,7 @@ export function CardForm({ card, among, help, onStep, onClose }: { /** As it is 
             {type && (
               <div className="grid content-start gap-1.5">
                 <Label htmlFor={`${id}-type`}>Kind</Label>
-                <select id={`${id}-type`} className={SELECT} value={type} onChange={(event) => setType(event.target.value as typeof type)}>
+                <select id={`${id}-type`} className={SELECT} value={type} disabled={busy} onChange={(event) => setType(event.target.value as typeof type)}>
                   {TYPES.map((one) => <option key={one} value={one}>{one.slice("type: ".length)}</option>)}
                 </select>
               </div>

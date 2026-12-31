@@ -42,7 +42,8 @@ export type PlanClashes = { clashes: PlanClash[]; waits: Line[] };
 
 /** For the team that waits and for the one it waits for, in the sprint that either feature is due in. */
 export function clashesOf(waits: readonly Wait[], team: { id: string; /** Null for someone who only reads it. */ you: boolean }, { from, until }: { from: Date; until: Date }): PlanClashes {
-  const within = (at: Date | null) => at !== null && at > from && at <= until;
+  // By the day, because the other team's section can have its class at another time.
+  const within = (at: Date | null) => at !== null && ((at > from && at <= until) || sameDay(at, until)) && !sameDay(at, from);
   const mine = waits.filter(({ blocked, by }) => (blocked.teamId === team.id && within(blocked.due)) || (by.is === "feature" && by.teamId === team.id && (within(by.due) || within(blocked.due))));
   const whose = ({ title, url, teamId, team: name }: { title: string; url: string; teamId: string; team: string }): InTheWay => ({ title, url, team: teamId === team.id ? null : name });
   return {
@@ -98,7 +99,7 @@ export function placed(features: readonly TimelineFeature[], waits: readonly Wai
   const starts = startsOf(waits);
   return features.map((feature) => {
     const start = starts.get(feature.id);
-    const tight = start !== undefined && start.at >= feature.due;
+    const tight = start !== undefined && (start.at >= feature.due || sameDay(start.at, feature.due));
     return { ...feature, from: start && !tight && start.at > feature.from ? start.at : feature.from, clash: start?.clash ?? false, tight };
   });
 }

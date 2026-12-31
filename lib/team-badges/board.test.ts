@@ -24,19 +24,21 @@ it("counts the teams that have every badge they could get in a sprint, and leave
   expect(count(one([5], [5, 6]), one([], [5]))).toEqual([]);
 });
 
-it("counts the teams of each app that could finish a milestone, and leaves out an app with fewer than three", () => {
+it("counts the teams of each app that could finish a milestone, and leaves out one that would say which team didn't", () => {
   const week = (badge: string) => (one: number) => ({ badge, week: one });
   const one = (had: number[], could: number[]) => ({ badges: had.map(week("MILESTONE")), could: could.map(week("MILESTONE")) });
   const all = one([5, 6], [5, 6]);
   const apps = [
     { name: "Two", teams: [all, all, one([], [])] },
-    { name: "Platform", teams: [all, all, all, one([5], [5, 6])] },
-    { name: "Campus", teams: [all, one([], [5]), one([], [6])] },
+    { name: "Platform", teams: [all, all, all, all, one([5], [5, 6])] },
+    { name: "Four", teams: [all, all, all, one([5], [5, 6])] },
+    { name: "Campus", teams: [all, all, all, one([], [])] },
+    { name: "Two of three", teams: [all, all, one([], [6])] },
     { name: "Nobody yet", teams: [one([], [5]), one([], [5]), one([], [5])] },
   ];
-  expect(appsTogether(apps, "MILESTONE", [5, 6])).toEqual([{ name: "Campus", done: 1, of: 3 }, { name: "Platform", done: 3, of: 4 }]);
-  expect(appInWords({ name: "CTP Platform", done: 3, of: 4 }, false)).toBe("CTP Platform: 3 of 4 teams finished their milestones.");
-  expect(appInWords({ name: "CTP Platform", done: 3, of: 4 }, true)).toBe("CTP Platform: 3 of 4 teams finished their milestones so far.");
+  expect(appsTogether(apps, "MILESTONE", [5, 6])).toEqual([{ name: "Campus", done: 3, of: 3 }, { name: "Platform", done: 4, of: 5 }]);
+  expect(appInWords({ name: "CTP Platform", done: 4, of: 5 }, false)).toBe("CTP Platform: 4 of 5 teams finished everything they planned.");
+  expect(appInWords({ name: "CTP Platform", done: 4, of: 5 }, true)).toBe("CTP Platform: 4 of 5 teams finished everything they planned so far.");
 });
 
 it("shows a streak as it was when the sprint ended", () => {

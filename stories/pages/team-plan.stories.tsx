@@ -169,6 +169,7 @@ export const Planning: Story = {
     await expect(canvas.getByText(/Is it still true\?/)).toBeVisible();
     await expect(canvas.getAllByRole("combobox")).toHaveLength(4);
     await expect(within(canvas.getByRole("list", { name: "Milestones" })).getByText("Week 5: 2 features, 3 points")).toBeVisible();
+    await expect(canvas.getByText(/^A small feature is 1 point/)).toBeVisible();
     await expect(canvas.getByText(/1 without a week/)).toBeVisible();
     await expect(canvas.queryByText(/On pace to finish/)).toBeNull();
     await userEvent.type(canvas.getByRole("textbox", { name: "Waiting on another team" }), "The buildings");
@@ -452,6 +453,15 @@ export const PartnersTeam: Story = {
 };
 export const PartnersTeamPlans: Story = { args: { teams: [{ ...planning, partner: true, work: null }] } };
 export const WithoutTheApp: Story = { args: { teams: [{ ...planning, tpm: null, plan: null, tryNow: null, work: null, roles: planning.roles.map((role) => ({ ...role, holder: null })) }] } };
+/** In a repo with other teams, an issue is the team's by its label. And nobody finished this sprint, so the roles further down can be another one's. */
+export const InASharedRepo: Story = {
+  args: { teams: [ending], more: { repoLabels: ["module: map"], people: [{ name: "Ana Lima", profile: null, image: null, you: true, done: null, roles: ["TPM"] }] } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText(/^Something missing\?/)).toHaveTextContent("Your team shares its repo, so a feature needs your team's label module: map too.");
+    await expect(canvas.getByText("The roles here are for the sprint that's on now.")).toBeVisible();
+  },
+};
 export const NothingPlanned: Story = { args: { teams: [{ ...progress, work: sprintWork(repoOf([]), [5, 6], classes, NOW), ask: null }] } };
 
 /** For a TA, an instructor or staff: the same page, with nothing to change. */

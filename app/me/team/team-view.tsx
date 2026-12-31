@@ -50,10 +50,10 @@ export function TeamView({ frame, teams, sprints = [], timelines = [], timeline 
           <>
             {team.app && <AppPart id={team.id} app={team.app} timeline={timelines.find(({ teamId }) => teamId === team.id)} shown={timeline} only={only !== null} />}
             {/* By sprint too, so what's typed about one never lands in the boxes of another. */}
-            {sprint ? <OwnSprintPart key={`${sprint.id} ${sprint.sprint}`} team={{ ...sprint, projectUrl: team.projectUrl, repoUrl: team.repoUrl }} /> : <ProjectLinks team={team.name} projectUrl={team.projectUrl} repoUrl={team.repoUrl} />}
+            {sprint ? <OwnSprintPart key={`${sprint.id} ${sprint.sprint}`} team={{ ...sprint, projectUrl: team.projectUrl, repoUrl: team.repoUrl, repoLabels: team.repoLabels }} /> : <ProjectLinks team={team.name} projectUrl={team.projectUrl} repoUrl={team.repoUrl} />}
             {!sprint && (team.noProject ? <p>There&apos;s no sprint plan here, because this team isn&apos;t building a project.</p> : !team.plansHere && <p>This team plans its sprints somewhere else, so there&apos;s no plan here.</p>)}
             {!above && <MilestoneCard team={team} of={of} />}
-            <PeopleCard team={team} of={of} besideAnother={sprint !== undefined && sprint.stage !== "progress"} />
+            <PeopleCard team={team} of={of} besideAnother={sprint !== undefined && (sprint.stage !== "progress" || sprint.over)} />
             <HelpPart team={team} of={of} />
             <AdvancementCard id={`badges-${team.id}`} title={`Team badges${of}`} who="Everyone who can open Sprint recap">
               {team.badges.length === 0 ? <p className="text-muted-foreground">{team.noProject ? "None yet. The first one comes when everyone is done with a week's homework." : "None yet. The first one comes when the team finishes a week's milestone, or everyone is done with a week's homework."}</p> : <AllBadges set={TEAM_BADGES[team.track]!} team={team.name} badges={team.badges} streak={team.streak} />}

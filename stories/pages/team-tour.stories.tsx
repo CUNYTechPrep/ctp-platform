@@ -23,14 +23,15 @@ const meta = {
   component: Tour,
   args: { itemId: "tour", userId: "maya", first: page, excuse: null },
   parameters: { pathname: "/homework/week/2/team-tour" },
-  beforeEach: () => {
-    let done: StepId[] = [];
+  beforeEach: ({ args }) => {
+    const { first } = args;
+    let done: StepId[] = first.done;
     const stop = api.install();
     api.spy.mockImplementation(async (_url, init) => {
       const { step, answer } = JSON.parse(String(init?.body)) as { step: StepId; answer?: string };
       if (!done.includes(step) && RIGHT[step] !== answer) return jsonResponse({ error: "validation", message: "Not quite. Open Sprint recap and look at the order of the teams." }, 422);
-      done = [...done, step];
-      return jsonResponse({ page: { ...page, done, turnedIn: done.length === TEAM_STEPS.length ? "Friday, February 12 at 1:00 PM" : null } });
+      done = [...new Set([...done, step])];
+      return jsonResponse({ page: { ...first, done, turnedIn: first.steps.every((one) => done.includes(one)) ? "Friday, February 12 at 1:00 PM" : null } });
     });
     return stop;
   },
@@ -67,7 +68,26 @@ export const NothingLeft: Story = {
   args: { first: { ...page, steps: ["people", "recap"], done: ["people", "recap"], sprint: null } },
   play: async ({ canvas }) => {
     await userEvent.click(canvas.getByRole("button", { name: "Turn in the tour" }));
-    await waitFor(() => expect(api.spy).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(canvas.getByText(/^That's the whole tour\./)).toBeVisible());
+    await expect(canvas.queryByRole("button", { name: "Turn in the tour" })).toBeNull();
+  },
+};
+/** The connection is gone when they turn it in. */
+export const NotTurnedIn: Story = {
+  args: NothingLeft.args,
+  play: async ({ canvas }) => {
+    api.spy.mockRejectedValueOnce(new TypeError("no network"));
+    await userEvent.click(canvas.getByRole("button", { name: "Turn in the tour" }));
+    await expect(await canvas.findByRole("alert")).toHaveTextContent("The platform can't be reached right now.");
+    await expect(canvas.getByRole("button", { name: "Turn in the tour" })).toBeVisible();
+  },
+};
+/** Someone turned it in on a team with two stops, and is on one with more now. */
+export const MoreStopsLater: Story = {
+  args: { first: { ...page, done: ["people", "recap"], turnedIn: "Friday, February 12 at 1:00 PM" } },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole("region", { name: "Brainstorm" })).toBeVisible();
+    await expect(canvas.queryByRole("radio")).toBeNull();
   },
 };
 /** What a TA or an instructor sees. */

@@ -101,6 +101,17 @@ export const NoAnswer: Story = {
     await expect(canvas.getByRole("button", { name: "It's how I want it, without a picture" })).toHaveAttribute("aria-disabled", "false");
   },
 };
+/** The hint is open already, so there's another button to save that. */
+export const HintNotSaved: Story = {
+  play: async ({ canvas }) => {
+    api.spy.mockImplementationOnce(async () => jsonResponse({ message: "The platform can't be reached right now." }, 503));
+    await userEvent.click(canvas.getByRole("button", { name: "Give me a hint" }));
+    await userEvent.click(await canvas.findByRole("button", { name: "Save that I opened it" }));
+    await expect(await canvas.findByText("1 of 6 done. It saves as you go, and the last one turns it in.")).toBeVisible();
+    await expect(canvas.queryByRole("button", { name: "Save that I opened it" })).toBeNull();
+    await expect(calls().map(({ step }) => step)).toEqual(["hint", "hint"]);
+  },
+};
 export const AllDone: Story = {
   args: { first: { ...page, done: [...PLATFORM_STEPS], turnedIn: "Saturday, January 30 at 1:00 PM", profile: { picture: true, visibility: "PUBLIC" } } },
   // Nothing takes the keyboard when the page opens.

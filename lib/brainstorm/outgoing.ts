@@ -48,7 +48,7 @@ const itemSchema = z.discriminatedUnion("is", [
   z.object({ is: z.literal("new"), card: z.string(), title: z.string(), body: z.string(), mark: z.string(), labels: z.array(z.string()), /** Null in the Backlog. */ week: z.number().nullable(), who: person.nullable(), result }),
   z.object({
     is: z.literal("change"), card: z.string(), number: z.number(), title: z.string(), seen,
-    set: z.object({ title: z.string().optional(), size: z.enum(["small", "medium", "large"]).nullable().optional(), week: z.number().nullable().optional(), who: person.nullable().optional(), /** Who on the team doesn't have it anymore. */ instead: z.array(z.string()).optional(), add: z.string().optional(), carried: z.number().optional(), close: z.literal(true).optional() }),
+    set: z.object({ title: z.string().optional(), size: z.enum(["small", "medium", "large"]).nullable().optional(), week: z.number().nullable().optional(), who: person.nullable().optional(), /** Who on the team doesn't have it anymore, by GitHub's number for them. */ instead: z.array(z.string()).optional(), /** Their names. */ off: z.array(z.string()).optional(), add: z.string().optional(), carried: z.number().optional(), close: z.literal(true).optional() }),
     result,
   }),
   z.object({ is: z.literal("link"), card: z.string(), title: z.string(), on: target, by: target, byTitle: z.string(), result }),
@@ -105,10 +105,10 @@ export function writeOf({ set }: ChangeItem, issue: IssueNow, { sprint, mileston
 /** Whether an issue is the way that a change would have made it, for when GitHub's answer got lost. */
 export function isMade(write: IssueWrite, issue: IssueNow): boolean {
   const same = (a: readonly string[], b: readonly string[]) => JSON.stringify(lower(a)) === JSON.stringify(lower(b));
-  return (write.state === undefined || issue.state === write.state) && (write.title === undefined || issue.title === write.title) && (write.body === undefined || issue.body === write.body) && (write.labels === undefined || same(write.labels, issue.labels)) && (write.milestone === undefined || issue.milestone === write.milestone) && (write.assignees === undefined || same(write.assignees, issue.assignees.map(({ login }) => login)));
+  return (write.state === undefined || issue.state === write.state) && (write.state_reason === undefined || !issue.state_reason || issue.state_reason === write.state_reason) && (write.title === undefined || issue.title === write.title) && (write.body === undefined || issue.body === write.body) && (write.labels === undefined || same(write.labels, issue.labels)) && (write.milestone === undefined || issue.milestone === write.milestone) && (write.assignees === undefined || same(write.assignees, issue.assignees.map(({ login }) => login)));
 }
 
-export type OnGitHub = { issues: ReadonlyMap<number, IssueNow | null>; labels: readonly string[]; milestones: readonly { week: number }[] };
+export type OnGitHub = { issues: ReadonlyMap<number, IssueNow | null>; labels: readonly string[]; milestones: readonly { number: number; week: number }[] };
 export type LeftOut = { title: string; why: string };
 type Team = { /** Its labels in a repo that teams share. */ own: readonly string[]; others: readonly string[]; repoId: string; /** The labels of this repo come from a file, so Publish makes none there. */ fixedLabels: boolean };
 
@@ -121,6 +121,8 @@ export const toLookAt = (board: Board, facts: Facts): number[] => Object.keys(bo
 /** Everything on the board that GitHub doesn't have, as single changes in the order they're made, and what stays on the board with the reason. */
 export function makeList(board: Board, facts: Facts, sprint: number, team: Team, gitHub: OnGitHub, newMark: () => string): { items: Item[]; left: LeftOut[] } {
   const left: LeftOut[] = [];
+  /** Cards that something is wrong with, so nothing of them goes out. */
+  const stays = new Set<string>();
   const there = new Set(lower(gitHub.labels));
   const [labels, weeks] = [new Set<string>(), new Set<number>()];
   const cards: (NewItem | ChangeItem)[] = [];
@@ -138,7 +140,7 @@ export function makeList(board: Board, facts: Facts, sprint: number, team: Team,
   for (const draft of board.drafts) {
     const names = [draft.type, ...(draft.size ? [sizeLabel(draft.size)] : []), ...team.own];
     const why = draft.place === null ? "It has no place yet. Give it a week, or put it in the Backlog." : (problemIn(draft.title, true) ?? problemIn(draft.done) ?? missing(names));
-    if (why !== null) { left.push({ title: draft.title, why }); continue; }
+    if (why !== null) { left.push({ title: draft.title, why }); stays.add(`d${draft.id}`); continue; }
     const at = spotOf(draft.place);
     need(names, at?.week);
     const mark = newMark();
@@ -147,11 +149,14 @@ export function makeList(board: Board, facts: Facts, sprint: number, team: Team,
   for (const [key, change] of Object.entries(board.changes)) {
     const issue = facts.issues.find((one) => one.key === key)!;
     const now = gitHub.issues.get(issue.number) ?? null;
-    const set = setOf(change, issue, facts, now);
-    if (Object.keys(set).length === 0) continue;
+    const set = setOf(change, issue, facts, sprint, now, gitHub.milestones);
+    if (Object.keys(set).length === 0) {
+      if (change.add) left.push({ title: issue.title, why: "GitHub has the words you added already. Undo the changes on the card." });
+      continue;
+    }
     const names = set.close ? [] : [...(set.size ? [sizeLabel(set.size)] : []), ...(set.carried !== undefined ? [carriedLabel(set.carried)] : [])];
     const why = now === null ? "We can't find it on GitHub now." : (notTheirs(now, team.own, team.others) ?? (set.title !== undefined ? problemIn(set.title, true) : null) ?? (set.add !== undefined ? problemIn(set.add) : null) ?? missing(names) ?? (set.add !== undefined && bodyWith(now.body, sprint, set.add).length > MAX_BODY ? "Its text on GitHub is too long to add something." : null));
-    if (why !== null) { left.push({ title: issue.title, why }); continue; }
+    if (why !== null) { left.push({ title: issue.title, why }); stays.add(key); continue; }
     need(names, set.week);
     cards.push({ is: "change", card: key, number: issue.number, title: issue.title, seen: seenOf(now!), set, result: WAITING });
   }
@@ -164,7 +169,7 @@ export function makeList(board: Board, facts: Facts, sprint: number, team: Team,
     };
     const [on, waitsFor] = [at(card), at(by)];
     // It stays on the board with the card that stays there.
-    if (!on || !waitsFor || left.some((one) => one.title === title)) return [];
+    if (!on || !waitsFor || stays.has(card)) return [];
     return [{ is: "link", card, title, on, by: waitsFor, byTitle: board.drafts.find(({ id }) => `d${id}` === by)?.title ?? facts.issues.find(({ key }) => key === by)!.title, result: WAITING }];
   }));
   const items: Item[] = [...[...labels].map((name): Item => ({ is: "label", name, result: WAITING })), ...[...weeks].sort((a, b) => a - b).map((week): Item => ({ is: "milestone", week, result: WAITING })), ...cards, ...links];
@@ -173,7 +178,7 @@ export function makeList(board: Board, facts: Facts, sprint: number, team: Team,
 }
 
 /** What's different from the issue as GitHub has it now. */
-function setOf({ title, size, place, add, close }: Board["changes"][string], issue: BoardIssue, facts: Facts, now: IssueNow | null): ChangeItem["set"] {
+function setOf({ title, size, place, add, close }: Board["changes"][string], issue: BoardIssue, facts: Facts, sprint: number, now: IssueNow | null, milestones: OnGitHub["milestones"]): ChangeItem["set"] {
   if (close) return { close: true };
   const on = facts.members.filter(({ gitHubIds }) => gitHubIds.some((id) => (now ? now.assignees.map((one) => one.id) : issue.assigneeIds).includes(id)));
   // Where the card was, the way the board says it (placeOnGitHub).
@@ -181,18 +186,22 @@ function setOf({ title, size, place, add, close }: Board["changes"][string], iss
   const at = spotOf(place ?? null);
   const next = at ? (facts.members.find(({ id }) => id === at.member) ?? null) : null;
   // Nobody on the team does what's in the Backlog.
-  const gone = (place === "backlog" ? on : at && was && was !== next ? [was] : []).flatMap(({ gitHubIds }) => gitHubIds).filter((id) => (now ? now.assignees.some((one) => one.id === id) : issue.assigneeIds.includes(id)));
+  const off = place === "backlog" ? on : at && was && was !== next ? [was] : [];
+  const gone = off.flatMap(({ gitHubIds }) => gitHubIds).filter((id) => (now ? now.assignees.some((one) => one.id === id) : issue.assigneeIds.includes(id)));
+  // The milestone it has on GitHub right now, which we may not have heard of yet.
+  const week = now === null ? issue.week : now.milestone === null ? null : milestones.find(({ number }) => number === now.milestone)?.week;
+  const hasWords = add !== undefined && now !== null && now.body.replaceAll("\r\n", "\n").includes(addition(sprint, add));
   const from = facts.weeks[0]!.week;
   return {
     ...(title !== undefined && { title }),
     ...(size !== undefined && { size: size as Size | null }),
     ...(place !== undefined && {
-      ...((at?.week ?? null) !== issue.week && { week: at?.week ?? null }),
+      ...((at?.week ?? null) !== week && { week: at?.week ?? null }),
       ...(next && !on.includes(next) && { who: { member: next.id, name: next.name, accountId: next.gitHubIds[0] ?? null } }),
-      ...(gone.length > 0 && { instead: gone, ...(!next && { who: null }) }),
+      ...(gone.length > 0 && { instead: gone, off: off.map(({ name }) => name), ...(!next && { who: null }) }),
       ...(place && issue.week !== null && issue.week < from && { carried: facts.sprintOf(issue.week) }),
     }),
-    ...(add && { add }),
+    ...(add && !hasWords && { add }),
   };
 }
 
@@ -205,7 +214,7 @@ export function rowsOf(items: readonly Item[], sprint: number, repoUrl: string, 
     const base = { is: item.is, url: item.result.url ?? null, text: null, before: null, result: item.result };
     const whom = (who: { name: string; accountId: string | null } | null) => (who === null ? "For nobody yet" : who.accountId === null ? `For ${who.name}, who has no GitHub account here, so nobody gets assigned` : `Assigned to ${who.name}`);
     switch (item.is) {
-      case "label": return { ...base, title: `The label “${item.name}”`, does: ["Makes it in the repo"] };
+      case "label": return { ...base, title: `The label “${item.name}”`, does: [`Makes it in the repo, and says about it: “${newLabel(item.name)?.description ?? ""}”`] };
       case "milestone": return { ...base, title: `The milestone “Week ${item.week}”`, does: ["Makes it in the repo"] };
       case "new": return { ...base, title: item.title, does: [...(item.week === null ? ["In the Backlog, without a milestone"] : [`Milestone: Week ${item.week}`, whom(item.who)]), `Labels: ${item.labels.join(", ")}`], text: item.body };
       case "link": return { ...base, title: item.title, does: [`Blocked by “${item.byTitle}”`] };
@@ -213,7 +222,7 @@ export function rowsOf(items: readonly Item[], sprint: number, repoUrl: string, 
         const { set, number } = item;
         return {
           ...base, title: item.title, url: `${repoUrl}/issues/${number}`,
-          does: [set.close && "Closes it as not planned", set.title !== undefined && `New title: “${set.title}”`, set.size !== undefined && (set.size ? `Label: ${sizeLabel(set.size)}` : "No size label"), set.week !== undefined && (set.week === null ? "No milestone, so it's in the Backlog" : `Milestone: Week ${set.week}`), set.carried !== undefined && `Label: ${carriedLabel(set.carried)}`, set.who !== undefined && whom(set.who), set.add !== undefined && "Adds words at the end"].filter((one): one is string => typeof one === "string"),
+          does: [set.close && "Closes it as not planned", set.title !== undefined && `New title: “${set.title}”`, set.size !== undefined && (set.size ? `Label: ${sizeLabel(set.size)}` : "No size label"), set.week !== undefined && (set.week === null ? "No milestone, so it's in the Backlog" : `Milestone: Week ${set.week}`), set.carried !== undefined && `Label: ${carriedLabel(set.carried)}`, set.off !== undefined && `Takes ${new Intl.ListFormat("en-US").format(set.off)} off it`, set.who !== undefined && whom(set.who), set.add !== undefined && "Adds words at the end"].filter((one): one is string => typeof one === "string"),
           text: set.add === undefined ? null : addition(sprint, set.add), before: set.add === undefined ? null : (bodies.get(number) ?? null),
         };
       }

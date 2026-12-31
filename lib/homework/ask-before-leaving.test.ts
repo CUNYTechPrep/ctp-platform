@@ -17,6 +17,7 @@ it.each([
   ["the middle button", { ...click, button: 1 }, link],
   ["a link that opens its own tab", click, { ...link, target: "_blank" }],
   ["a download", click, { ...link, download: "work.txt" }],
+  ["a link that keeps what they typed", click, { ...link, href: "/homework/week/1/pets?tab=b", dataset: { keepsWork: "" } }],
   ["a place on this page", click, { ...link, href: `${here}#answer` }],
   ["another site, where the browser asks", click, { ...link, href: "https://github.com/example" }],
 ])("isn't for %s", (_, event, to) => expect(opensAnotherPage(event, to, here)).toBe(false));

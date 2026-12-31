@@ -43,7 +43,7 @@ and [two kinds of connected teams](adr/2026-12-30-two-kinds-of-connected-teams.m
 - **A team that's connected both ways** has its pull requests on the page once, under the app
 - **Who connects them:** the staff of the track. For teams of two tracks it takes someone who is staff of both. Instructors see it on the team's card. The teams can be of any section, and don't need to share a repo
 - **A private repo's** features and titles stay with its team, unless the teams share the repo. Nothing else of a team is shared, and nothing there says who does something
-- **For TAs, instructors and staff,** `/me/teams/work` puts a section's teams under their app, with the ones that have their own project after them, and says what's blocked between the teams of an app. The timeline of the section opens there
+- **For TAs, instructors and staff,** `/me/teams/work` puts a section's teams under their app, with the other teams after them, and names the teams that each one helps. It says what's blocked between the teams of an app. The timeline of the section opens there
 - **EPL partners:** all the teams have the same partners, or none has one. That's checked when teams are connected and when a team's partners change. If it stops being true some other way, nothing is shared, and the staff's page says so
 - **Stopping** works at once and deletes nothing. The name stays in the list without teams
 - The audit log has `team.shared_created` and `team.shared_changed`
@@ -92,7 +92,8 @@ What fellows read: [Your team](../content/docs/your-team.mdx). The record: [team
 - **Teammates see done or not yet, for this week only.** `doneWeeks()` returns nothing else, so a page can't show more by mistake
 - **The board is a recap and ranks nobody.** Teams go from A to Z, with the badges of one sprint and the homework streak as it was at its end. Nothing says that a team has none, and the projector leaves
   its name out. The projector has a total for the class (`together()`): teams with every badge they could get in the sprint so far, out of the ones that could get any (`couldHave()`). A kind that no team finished isn't on it.
-  An [app](#connected-teams) has a line of its own on both pages (`appsTogether()`): how many of its teams finished every milestone they could, and never which. It takes three teams that could, so the line says little about any one of them
+  An [app](#connected-teams) has a line of its own on both pages (`appsTogether()`): how many of its teams finished every milestone they could, and never which. It takes five teams that could.
+  With three or four the line waits until all of them did, because each team's badges are next to it, and "2 of 3" would say which one didn't
 - **Roles:** anyone on the team picks who has each role, in the plan of each sprint, also ahead. One person for each role, and someone can have two. Once a sprint's last
   class starts, an empty role can still be filled, and a pick can't be changed. Once the sprint is finished, nothing changes. Whoever was picked before that can earn its badge ([github-app.md](github-app.md#role-badges))
 - **Standup notes** (`lib/standup/`): one for each person and class, in three short boxes. The TPM of the sprint writes them. Someone else on the team can once they say
@@ -166,7 +167,7 @@ for one of its project's sites, `STAGING` or `PRODUCTION` (`router_keys.environm
 - **What it used counts for the team** in every table and warning, also what it used before it was the team's. The router keeps use by key, so we can't split it. The audit log keeps who had it
 - **It stays on** when its cohort is finished, and when someone on the team is dropped or their account is removed. Its own last day still ends it
 - **Who changes it:** the staff of the team's track, also after the semester. A team can only add one and turn one off. The audit log has `router_key.given`, `router_key.taken_off` and `router_key.environment_set`, about the team
-- **What the team sees**, for as long as they're on it: `/me/ai` has which site it's for, the last day and whether it's stopped. AI help has what it used of each limit this month. Keys that are off are only on `/me/keys`.
+- **What the team sees**, for as long as they're on it: `/me/ai` has which site it's for, the last day and whether it's stopped. AI help, on the same page, has what it used of each limit this month. Keys that are off are only in its list of keys.
   `teamsOf()` never returns the key, its id, its name in the router or a teammate's own keys
 - **On a partner's account:** the partner sees the team's name, and only when the team is of one of their cohorts. Staff can't put another team's key on it. What the team uses is
   in the total that the partner sees, and not on its own. The team's card says that a partner owns the backend, for the team and for staff

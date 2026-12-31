@@ -612,6 +612,40 @@ describe("teams from a draft", () => {
     expect(await save(groups, { asOf: at(2, 21) })).toEqual({ ok: true });
   });
 
+  it("isn't saved on a choice that got another title, because a team is named after it", async () => {
+    const alpha = await line("Alpha");
+    const groups = [{ key: alpha, teamId: null, people: of("Bo", "Cy") }];
+    const { updatedAt } = await db.projectChoice.findUniqueOrThrow({ where: { id: alpha.slice(7) }, select: { updatedAt: true } });
+    expect(await change({ do: "edit", id: alpha.slice(7), title: "Delta", about: "", expected: updatedAt.toISOString() })).toMatchObject({ ok: true });
+    expect(await save(groups, { asOf: at(2, 19) })).toMatchObject({ ok: false, status: 409, message: expect.stringMatching(/^A choice in this draft was changed meanwhile/) });
+    expect(await teams()).toEqual([]);
+    expect(await save(groups)).toEqual({ ok: true });
+    expect(await teams()).toMatchObject([{ name: "Delta" }]);
+  });
+
+  it("waits for a choice that gets another title right then", async () => {
+    const alpha = await line("Alpha");
+    const { saved } = await db.$transaction(async (tx) => {
+      await tx.projectChoice.update({ where: { id: alpha.slice(7) }, data: { title: "Delta", updatedAt: at(3) } });
+      const saved = save([{ key: alpha, teamId: null, people: of("Bo", "Cy") }]);
+      await untilItWaits('FROM "project_choices"');
+      return { saved };
+    });
+    expect(await saved).toMatchObject({ ok: false, status: 409, message: expect.stringMatching(/^A choice in this draft was changed meanwhile/) });
+    expect(await teams()).toEqual([]);
+  });
+
+  it("goes on while someone saves their own ranking, because that waits for their account", async () => {
+    const alpha = await line("Alpha");
+    // Their own save holds the section first, and then waits for their account.
+    const { saved } = await db.$transaction(async (tx) => {
+      await lockSection(tx, sections.friday!);
+      return { saved: await save([{ key: alpha, teamId: null, people: of("Bo", "Cy") }]) };
+    });
+    expect(saved).toEqual({ ok: true });
+    expect(await teams()).toMatchObject([{ name: "Alpha" }]);
+  });
+
   it("isn't saved for a pitch that's withdrawn right then", async () => {
     await pitch("Ana", "Lost umbrellas", now);
     const ana = await pitchOf("Ana");
@@ -651,7 +685,8 @@ describe("teams from a draft", () => {
     // Our own size isn't kept as theirs.
     await set([{ key: alpha, sizes: { min: 3, max: 5 } }]);
     expect(await db.projectChoice.findUniqueOrThrow({ where: { id: alpha.slice(7) }, select: { minPeople: true, maxPeople: true } })).toEqual({ minPeople: null, maxPeople: null });
-    expect(await set([{ key: "choice:nothing", sizes: { min: 1, max: 2 } }])).toMatchObject({ ok: false, status: 409 });
+    // Also with the id of something on the list, when it says that a pitch is a choice or the other way around.
+    for (const key of ["choice:nothing", `pitch:${alpha.slice(7)}`, `choice:${ana.slice(6)}`] as const) expect(await set([{ key, sizes: { min: 1, max: 2 } }]), key).toMatchObject({ ok: false, status: 409 });
   });
 
   it("sets a size after a pitch that's being saved, so the pitch keeps its new date", async () => {
@@ -661,7 +696,7 @@ describe("teams from a draft", () => {
       await lockSection(tx, sections.friday!);
       await tx.projectPitch.update({ where: { id: ana.slice(6) }, data: { title: "Newer", updatedAt: at(3) } });
       const saved = saveSizes(db, { actorId: ids.Teacher!, sectionId: sections.friday!, sizes: [{ key: ana, sizes: { min: 2, max: 4 } }], now });
-      await new Promise((done) => setTimeout(done, 200));
+      await untilItWaits("FOR NO KEY UPDATE");
       return { saved };
     });
     expect(await saved).toEqual({ ok: true });

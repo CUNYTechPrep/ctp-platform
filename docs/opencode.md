@@ -7,7 +7,7 @@ This repo is set up for [OpenCode](https://opencode.ai), a coding agent for the 
 1. Install OpenCode 2. Version 1 has other settings and can't read ours.
    - Mac, Linux and WSL: `curl -fsSL https://opencode.ai/v2/install | bash`
    - Or with npm: `npm install -g @opencode/cli`
-2. On **Keys** on your dashboard, make a key for **Coding** ([how](../content/docs/token-use.mdx#your-keys)). You see it once.
+2. On **Your AI**, in the menu, make a key for **Coding** ([how](../content/docs/token-use.mdx#your-keys)). You see it once.
 3. Copy the address of the classroom router too. It's under **How to use it**, below the key, and starts with `https://`. Or press **Copy both lines** there, and paste them in step 4. If you don't have that page open anymore, ask staff for it. It isn't in this repo, because the repo is public.
 4. Put both in your shell's own settings file, like `~/.bashrc` or `~/.zshrc`, and never in a file of this repo:
 

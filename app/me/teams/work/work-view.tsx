@@ -117,7 +117,7 @@ function Notes({ userId, week, open, team: { id, name, away, notes, before, foll
   const last = before.filter((note) => note.week === before[0]?.week);
   const counts = [notes.length > 0 ? `${notes.length} written` : "none yet", ...(open && followUps.length > 0 ? [`${followUps.length} to follow up`] : [])];
   return (
-    <NotesFold userId={userId} team={{ id, name }} week={week} text={`Notes, Week ${week}: ${counts.join(", ")}`} open={open}>
+    <NotesFold team={{ id, name }} text={`Notes, Week ${week}: ${counts.join(", ")}`} open={open}>
       <WorryLine notes={before} team={name} />
       <FollowUps team={name} followUps={followUps} />
       {away && <p><span className="font-medium">Away in Week {week}:</span> {away.length > 0 ? list(away.map((one) => (one.excused ? `${one.name} (excused)` : one.name))) : "nobody"}</p>}
@@ -141,14 +141,13 @@ export function byApp(teams: readonly Named[], apps: readonly SectionApp[]): { a
 }
 
 /** Each team of a section in one week: what it planned, who's doing it, and the notes about it. From A to Z. With the notes open someone can ask for the most worried first, and not without, because the order would say it on a screen in class. */
-export function WorkView({ userId, by: asked = "name", open = false, timelineOpen = false, span = "near", notes: { sections, section, teams: noted, ...toNote }, work, timeline, apps }: TeamsWeek & { userId: string; by?: "name" | "worried"; /** The notes are open from the start. */ open?: boolean; timelineOpen?: boolean; span?: Span }) {
+export function WorkView({ userId, by: asked = "name", open = false, timelineOpen = false, span = "near", notes: { sections, section, teams: noted, ...toNote }, work, timeline, apps, helps }: TeamsWeek & { userId: string; by?: "name" | "worried"; /** The notes are open from the start. */ open?: boolean; timelineOpen?: boolean; span?: Span }) {
   const { weeks, week } = work ?? toNote;
   const by = open ? asked : "name";
-  const address = (to: { section?: string; week?: number | null; by?: string; open?: boolean }) => {
-    const { section: toSection, week: toWeek, by: toBy, open: toOpen } = { section: section?.id, week, by, open, ...to };
-    return `${PATH}?${new URLSearchParams({ ...(toSection && { section: toSection }), ...(toWeek != null && { week: String(toWeek) }), ...(toOpen && toBy === "worried" && { by: "worried" }), ...(toOpen && { notes: "open" }) })}`;
+  const address = (to: { section?: string; week?: number | null; by?: string; open?: boolean; /** Null while the timeline is closed. */ span?: Span | null }) => {
+    const { section: toSection, week: toWeek, by: toBy, open: toOpen, span: toSpan } = { section: section?.id, week, by, open, span: timelineOpen ? span : null, ...to };
+    return `${PATH}?${new URLSearchParams({ ...(toSection && { section: toSection }), ...(toWeek != null && { week: String(toWeek) }), ...(toOpen && toBy === "worried" && { by: "worried" }), ...(toOpen && { notes: "open" }), ...(toSpan && { timeline: "open" }), ...(toSpan === "all" && { show: "all" }) })}`;
   };
-  const timelineAt = (to: Span) => `${address({})}&timeline=open${to === "all" ? "&show=all" : ""}`;
   const about = new Map(noted.map((team) => [team.id, team]));
   const named = work ? work.teams.map(({ id, name }) => ({ id, name })) : noted;
   const order = by === "worried" ? mostWorried(noted).map(({ id }) => id) : [];
@@ -186,7 +185,7 @@ export function WorkView({ userId, by: asked = "name", open = false, timelineOpe
             <div data-wide className="min-w-0">
               <More text="Timeline of these teams" open={timelineOpen}>
                 <p>What each team plans, and what waits for what. Teams don&apos;t see each other&apos;s features unless they build one app.</p>
-                <TimelineSpan span={span} address={timelineAt} />
+                <TimelineSpan span={span} address={(to) => address({ span: to })} />
                 <Timeline id="timeline" data={timeline} span={span} />
               </More>
             </div>
@@ -205,16 +204,17 @@ export function WorkView({ userId, by: asked = "name", open = false, timelineOpe
                       <p>{its!.people.length > 0 ? list(its!.people) : "Nobody is on this team now."}</p>
                     </div>
                   )}
+                  {(helps[id]?.length ?? 0) > 0 && <p className="break-words">Helps {list(helps[id]!)} with reviews.</p>}
                   {its && toNote.week !== null && <Notes userId={userId} week={toNote.week} open={open} team={its} />}
-                  {((team?.plansHere && !team.noProject) || its) && <p><Link href={`${PATH}/${encodeURIComponent(id)}?${new URLSearchParams({ ...(week !== null && { from: String(week) }), ...(by === "worried" && { by }), ...(open && { notes: "open" }) })}`} className="text-link underline underline-offset-4">Everything about {name}</Link></p>}
+                  {((team?.plansHere && !team.noProject) || its) && <p><Link href={`${PATH}/${encodeURIComponent(id)}?${new URLSearchParams({ ...(section && { section: section.id }), ...(week !== null && { from: String(week) }), ...(by === "worried" && { by }), ...(open && { notes: "open" }) })}`} className="text-link underline underline-offset-4">Everything about {name}</Link></p>}
                 </AdvancementCard>
               );
             });
             if (!app && groups.length === 1) return cards;
             return (
-              <section key={app?.name ?? "others"} aria-label={app?.name ?? "Teams with their own project"} data-wide className="grid min-w-0 gap-4">
+              <section key={app?.name ?? "others"} aria-label={app?.name ?? "Other teams"} data-wide className="grid min-w-0 gap-4">
                 <div>
-                  <p className="font-heading text-2xl font-semibold break-words">{app?.name ?? "Teams with their own project"}</p>
+                  <p className="font-heading text-2xl font-semibold break-words">{app?.name ?? "Other teams"}</p>
                   {app && <p className="break-words text-muted-foreground">{app.about}{app.elsewhere.length > 0 && ` ${list(app.elsewhere)} ${app.elsewhere.length === 1 ? "builds" : "build"} it too, in another section.`}</p>}
                   {app?.blocked && (app.blocked.length === 0 ? <p className="mt-1">Nothing is blocked between its teams.</p> : <div className="mt-2"><Lines label={`Blocked between the teams of ${app.name}`} of={app.blocked} /></div>)}
                 </div>

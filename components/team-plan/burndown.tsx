@@ -3,6 +3,8 @@ import { burndownWords, type Burndown as Data } from "@/lib/team-plan/sprint";
 const DAY = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", month: "short", day: "numeric" });
 const [WIDTH, HEIGHT] = [100, 40];
 
+/** What a point is, next to every total of points. */
+export const SizeKey = () => <p className="text-sm text-muted-foreground">A small feature is 1 point, a medium one 2 and a large one 4. Without a size label it counts as medium.</p>;
 /** Points left in a sprint, next to a straight line from all of them to none. The sentence above it says the same. */
 export function Burndown({ data }: { data: Data }) {
   const { from, until, to, total, steps, days, left } = data;
@@ -38,7 +40,7 @@ export function Burndown({ data }: { data: Data }) {
         <span className="flex items-center gap-2"><span className="h-0.5 w-6 bg-chart-1" /> Points left</span>
         <span className="flex items-center gap-2"><span className="w-6 border-t-2 border-dashed border-muted-foreground" /> On pace to finish</span>
       </p>
-      <p className="text-sm text-muted-foreground">A small feature is 1 point, a medium one 2 and a large one 4. Without a size label it counts as medium.</p>
+      <SizeKey />
       <ol className="sr-only" aria-label="Points left at the end of each day">
         {days.map(({ at, left: then }) => <li key={at.getTime()}>{DAY.format(at)}: {then}</li>)}
       </ol>

@@ -35,7 +35,7 @@ The Backlog is for ideas that don't fit in this sprint, or that have to wait for
 
 - A card there has no week and no person, and it counts for no points. An issue that has someone on GitHub keeps them until you move it.
 - Every sprint's board shows the same Backlog, so the next time you plan, it's there.
-- Open issues of your team without a milestone are there too.
+- Open issues of your team that aren't in a week's milestone are there too. They need one of these labels: `type: feature`, `type: bug`, `type: chore` or `type: docs`.
 - To take one out, move it to a week in someone's lane.
 - When a card in this sprint waits for one in the Backlog, the board says so.
 
@@ -57,7 +57,7 @@ Each change says whether it's done. When someone changed an issue on GitHub afte
 - A card in the Backlog becomes an issue without a milestone, and nobody gets assigned. Moving an issue there takes off its milestone and whoever of you is on it.
 - If the board changes after you looked, nothing is sent. Look at the list again.
 - It adds words at the end of an issue, and never changes what's there. It can close an issue as not planned when you pressed **We don't need it**, and never as done.
-- A feature that wasn't done in its week gets the label `carried over: sprint 1`. That week's milestone badge doesn't come from moving it.
+- A feature from an earlier sprint gets a label that says which one, like `carried over: sprint 1`. That week's milestone badge doesn't come from moving it.
 - When GitHub can't assign someone, they aren't in your repo yet. Invite them there.
 
 ### One at a time
@@ -77,14 +77,19 @@ A card leaves the list once GitHub has it. For that your repo needs CTP's [GitHu
 
 ## The limit
 
-Your team has **100 answers a day** together, also for when the AI looks by itself. That stops when 30 are left. Reading what you write on a card, to see whether you need help, takes none of them. That has its own 100 a day for your team. When nothing comes back from the AI, it doesn't count for your team. An answer that the page can't use usually does. What you ask also counts toward [your own 150 a day](/docs/ai-limits#all-of-it-together). When the AI looks by itself, it doesn't. Without the AI, the board does all the rest.
+- **100 answers a day** for the whole team. When the AI looks by itself, that's one too, and it stops doing that when 30 are left.
+- **100 checks a day** for the whole team, apart from the answers. That's the AI reading what you write on a card, to see whether [you may be in danger](#who-sees-it). It goes on when the answers are used up. After the 100, only the words we know are caught until midnight, New York time.
+- What you ask also counts toward [your own 150 a day](/docs/ai-limits#all-of-it-together). When the AI looks by itself, it doesn't.
+- When nothing comes back from the AI, it doesn't count for your team. An answer that the page can't use usually does.
+
+Without the AI, the board does all the rest.
 
 ## Who sees it
 
 - **Everyone on your team** sees the board, with the suggestions and your answers. TAs, instructors and staff have no page with it. They see your plan once it's on GitHub. CTP staff can see who pressed **Publish**, and when.
 - **Your idea isn't saved.** It goes to the AI, and what the team makes of it stays.
 - The AI is run by a company, and CTP owns the account it goes through and may be able to read it there. So don't write about people, and leave out anything private.
-- We delete the board 30 days after the sprint's last class, the next time a team writes on theirs. What's in the Backlog goes on to the next sprint your team plans. We count how many tokens your team used, and not who asked.
+- We delete the board 30 days after the sprint's last class, the next time a team writes on theirs. What's in the Backlog goes on to the next sprint your team plans. We count how many tokens your team used, also for the checks, and not who asked.
 - If you write that you may be in danger, you see where to get help, and only you do. Nobody at CTP is told.
   - Some words we know. Those don't go on the board, and nothing is saved.
   - For other words, we ask the AI. If you wrote them on a card, the card is on your team's board by then, and your team can read it. You can change it or take it off.

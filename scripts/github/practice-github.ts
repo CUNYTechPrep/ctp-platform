@@ -13,6 +13,7 @@ export function practiceGitHub(repos: PracticeRepo[], people: Person[] = []) {
   /** Every request that got here, and what was in it. */
   const calls: { method: string; path: string; body: Record<string, unknown> | null; token: string }[] = [];
   const tokens = new Map<string, { repo: string; issues: string }>();
+  let given = 0;
   let clock = Date.now();
   /** What happens before the next answer to a change: `answer` replaces it, and `lose` does the change and gives no answer. */
   const state: { before: ((call: (typeof calls)[number]) => { answer?: Response; lose?: boolean } | void) | null } = { before: null };
@@ -44,7 +45,7 @@ export function practiceGitHub(repos: PracticeRepo[], people: Person[] = []) {
     if (app && method === "POST") {
       const repo = repos.find(({ id }) => id === String((body?.repository_ids as unknown[])?.[0]));
       if (!repo) return json({ message: "Not Found" }, 404);
-      const word = `practice-${tokens.size + 1}`;
+      const word = `practice-${(given += 1)}`;
       const issues = String((body?.permissions as Record<string, string>)?.issues);
       tokens.set(word, { repo: repo.id, issues });
       return json({ token: word, permissions: { issues, metadata: "read" }, repositories: [{ id: repo.id }] }, 201);

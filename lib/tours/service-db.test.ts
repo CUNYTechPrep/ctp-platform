@@ -187,6 +187,16 @@ describe("the team tour", () => {
       expect(await did(name, "recap", "abc")).toMatchObject({ ok: true, page: { turnedIn: expect.any(String) } });
     }
   });
+  it("counts everyone who's on the team's page, also someone who can't sign in for now", async () => {
+    await team(["Ana", "Bo"]);
+    await db.user.update({ where: { id: ids.Bo! }, data: { status: "SUSPENDED" } });
+    try {
+      expect(await did("Ana", "people", "1")).toMatchObject({ ok: false, status: 422 });
+      expect(await did("Ana", "people", "2")).toMatchObject({ ok: true });
+    } finally {
+      await db.user.update({ where: { id: ids.Bo! }, data: { status: "ACTIVE" } });
+    }
+  });
   it("is due a class later for whoever joined just before one", async () => {
     await team(["Ana"], {}, at(13));
     expect((await inList("Ana"))!.ownDue).toEqual(at(22));

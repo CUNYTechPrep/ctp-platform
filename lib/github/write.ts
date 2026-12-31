@@ -13,7 +13,7 @@ const GITHUB = "https://api.github.com";
 const TIMEOUT_MS = 10_000;
 /** GitHub asks for a break this long when it doesn't say how long. */
 const BREAK_MS = 60_000;
-const MAX_PAGES = 5;
+const MAX_PAGES = 10;
 
 type Settings = { base: string; /** Null with the practice GitHub, which takes any word. */ app: { appId: string; privateKey: string } | null };
 
@@ -55,6 +55,7 @@ const issueAnswer = z.object({
   title: z.string(),
   body: z.string().nullish().transform((text) => text ?? ""),
   state: z.string(),
+  state_reason: z.string().nullish(),
   labels: z.array(z.union([z.string(), z.object({ name: z.string() }).transform(({ name }) => name)])),
   milestone: z.object({ number: z.number() }).nullish().transform((one) => one?.number ?? null),
   assignees: z.array(z.object({ id, login: z.string() })).nullish().transform((all) => all ?? []),
@@ -116,9 +117,10 @@ function repoWith(settings: Settings, token: string, repo: RepoRef, fetcher: typ
     for (let page = 1; page <= MAX_PAGES; page++) {
       const some = await read(schema, `${path}${path.includes("?") ? "&" : "?"}per_page=100&page=${page}`);
       found.push(...some);
-      if (some.length < 100) break;
+      if (some.length < 100) return found;
     }
-    return found;
+    // What isn't on a part of a list could still be there, so a part is no answer.
+    throw new NotDone();
   }
   async function save(path: string, method: "POST" | "PATCH", body: IssueWrite): Promise<Saved> {
     const raw = await read(z.unknown(), path, { method, body });

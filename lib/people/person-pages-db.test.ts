@@ -200,7 +200,7 @@ describe("a fellow's page", () => {
   it("has the keys of this fellow only, and never a token", async () => {
     const seen = await fellowPage("staff");
     for (const theirs of [`${KEY}"`, `${KEY}-models"`]) expect(seen).toContain(theirs);
-    expect(seen).not.toContain(`${RUN}-ben-models`);
+    for (const other of [`${RUN}-ben"`, `${RUN}-ben-models"`]) expect(seen).not.toContain(other);
     expect(seen).not.toMatch(/token["_ ]*:|authorization|admin\/keys/i);
   });
 

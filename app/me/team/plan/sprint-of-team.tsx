@@ -8,7 +8,8 @@ import { HelpIcon } from "@/components/ctp/help-icon";
 import { LineStop, RouteLine } from "@/components/ctp/route-line";
 import { OpensNext } from "@/components/standup/opens-next";
 import { StandupToRead } from "@/components/standup/standup-to-read";
-import { Burndown } from "@/components/team-plan/burndown";
+import { TeamLabels } from "@/components/team-badges/team-labels";
+import { Burndown, SizeKey } from "@/components/team-plan/burndown";
 import { PickRole } from "@/components/team-plan/pick-role";
 import { Row, Rows } from "@/components/team-plan/plan-parts";
 import { PlanNudge, PlanWarnings, SplitLarge } from "@/components/team-plan/plan-warnings";
@@ -27,7 +28,7 @@ const DAY = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", mon
 const SHORT_DAY = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", weekday: "short", month: "short", day: "numeric" });
 const some = (count: number, one: string) => `${count} ${one}${count === 1 ? "" : "s"}`;
 /** What someone on the team has that a reader doesn't. */
-type Own = Pick<OwnSprint, "people" | "standup">;
+type Own = Pick<OwnSprint, "people" | "standup"> & { /** Of the team, in a repo that it shares. */ labels?: string[] };
 const roleLink = (id: string) => `/me/team/roles/${id.toLowerCase()}`;
 
 const Part = ({ title, children }: { title: string; children: ReactNode }) => (
@@ -109,6 +110,7 @@ function Milestones({ work: { url, weeks, also } }: { work: SprintWork }) {
           </li>
         ))}
       </Rows>
+      <SizeKey />
       {before + without > 0 && <p>Also on GitHub: {[before > 0 && `${some(before, "feature")} still open from an earlier week`, without > 0 && `${without} without a week`].filter(Boolean).join(", and ")}. <AppLink href={`${url}/milestones`} className={LINK}>Give each one a week</AppLink></p>}
     </Part>
   );
@@ -148,14 +150,15 @@ const FeaturesByWeek = ({ work: { url, weeks, unseen }, over = false }: { work: 
   </>
 );
 
-function Work({ team: { id, work, waits }, own }: { team: TeamSprintPage; own: boolean }) {
+function Work({ team: { id, work, waits }, own }: { team: TeamSprintPage; own?: Own }) {
   if (!work) return null;
   const { also, burndown } = work;
   return (
     <AdvancementCard id={`work-${id}`} title="Milestones" help={own && <HelpIcon about="your milestone" />}>
       {burndown ? <Burndown data={burndown} /> : <p>{featuresOf(work).length > 0 ? "Every feature of this sprint was done before it started." : "No feature is planned for this sprint, so there's no chart yet."}</p>}
-      <PlanWarnings waits={waits} writes={own} />
+      <PlanWarnings waits={waits} writes={own !== undefined} />
       <FeaturesByWeek work={work} />
+      {own?.labels && own.labels.length > 0 && <p className="text-sm text-muted-foreground">Something missing? Your team shares its repo, so a feature needs <TeamLabels labels={own.labels} /> too.</p>}
       {also.length > 0 && (
         <Part title="Not in this sprint's milestones">
           <Rows label="Not in this sprint's milestones">{also.map((one) => <Row key={`${one.is} ${one.number}`} {...one} />)}</Rows>
@@ -233,7 +236,7 @@ export function SprintOfTeam({ team, own, reopens = false }: { team: TeamSprintP
               <More text="The whole plan">{tryNow && <TryNow text={tryNow} />}<SprintRead part="plan" written={plan} /></More>
             )}
           </AdvancementCard>
-          <Work team={team} own={own !== undefined} />
+          <Work team={team} own={own} />
         </>
       )}
       {stage === "finished" && closed && (

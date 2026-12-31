@@ -18,10 +18,10 @@ export const dynamic = "force-dynamic";
 export default async function TeamToReadPage({ params, searchParams }: { params: Promise<{ team: string }>; searchParams: PlanSearch }) {
   const { team } = await params;
   const asked = await planSearch(searchParams);
-  const { notes: shown, from, by } = await searchParams;
+  const { notes: shown, section, from, by } = await searchParams;
   const { data } = await openNotes(`/me/teams/work/${encodeURIComponent(team)}`, async (db, reader, now) => ({
     sprint: reader.who && (await loadSprintToRead(db, await readerPlaces(db, reader, now), { ...reader.who, id: reader.viewer.userId }, team, asked, now)),
     notes: await loadTeamNotes(db, reader, team, now),
   }));
-  return data && (data.sprint || data.notes) ? <TeamView {...data} from={/^\d{1,2}$/.test(firstOf(from) ?? "") ? firstOf(from) : undefined} worried={firstOf(by) === "worried"} open={firstOf(shown) === "open"} /> : notFound();
+  return data && (data.sprint || data.notes) ? <TeamView {...data} section={firstOf(section)} from={/^\d{1,2}$/.test(firstOf(from) ?? "") ? firstOf(from) : undefined} worried={firstOf(by) === "worried"} open={firstOf(shown) === "open"} /> : notFound();
 }

@@ -8,9 +8,11 @@ import { Lines, LineText, Outside } from "./lines";
 /** Two features that can't both be done in time, and three ways out. It stops nobody. */
 export function PlanWarnings({ waits: { clashes, waits }, writes }: { waits: PlanClashes; /** The reader is on the team, so the advice is for them. */ writes: boolean }) {
   if (clashes.length === 0) return waits.length === 0 ? null : <Lines label="What waits for another team" of={waits} />;
+  // One can wait for two others.
+  const late = new Set(clashes.map(({ blocked }) => blocked.url)).size;
   return (
     <div role="group" aria-label="Features in each other's way" className="grid gap-3 rounded-lg border-2 border-chart-2 p-4">
-      <p className="flex items-start gap-2 font-medium"><TriangleAlert aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-chart-2" />{clashes.length === 1 ? "One feature can't be done in time like this" : `${clashes.length} features can't be done in time like this`}</p>
+      <p className="flex items-start gap-2 font-medium"><TriangleAlert aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-chart-2" />{late === 1 ? "One feature can't be done in time like this" : `${late} features can't be done in time like this`}</p>
       <ul className="grid gap-3">
         {clashes.map(({ line, blocked, by }) => (
           <li key={line.id} className="grid gap-1 wrap-anywhere">

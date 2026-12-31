@@ -42,6 +42,7 @@ export function ThisWeek({ weeks, now = new Date() }: { weeks: HomeworkWeek[]; n
                 {item.quiz && <p className="text-sm text-muted-foreground">Quiz{of !== week?.week && ` from Week ${of}`}. Open until your instructor closes it.</p>}
                 {item.closes && <p className="text-sm text-muted-foreground">{of !== week?.week && `From Week ${of}. `}{datesInWords(item.closes, now)}</p>}
                 {item.ownDue && item.ownDue.getTime() !== week?.due?.getTime() && <p className="text-sm text-muted-foreground">Due {shortClassTime(item.ownDue)}</p>}
+                {item.ownDue === null && week?.due && <p className="text-sm text-muted-foreground">No due date yet</p>}
                 {item.pickAgain && <p className="text-sm font-medium">Something you picked isn&apos;t on the list anymore. Pick again.</p>}
               </div>
               <ProgressBadge progress={item.progress} />

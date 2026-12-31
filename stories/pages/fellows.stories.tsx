@@ -59,6 +59,21 @@ export const Everyone: Story = {
   },
 };
 
+/** The page opened on who's ready by itself. A search from there is for everyone, and not when they picked it. */
+export const SearchesEveryone: Story = {
+  args: { filters: { ...NO_FILTERS, ready: true }, byItself: true },
+  play: async ({ canvasElement }) => {
+    await expect(canvasElement.querySelector('input[name="ready"]')).toBeNull();
+    await expect(within(canvasElement).getByRole("link", { name: "Ready to review" })).toHaveAttribute("aria-current");
+  },
+};
+export const SearchesWhoIsReady: Story = {
+  args: { filters: { ...NO_FILTERS, ready: true } },
+  play: async ({ canvasElement }) => {
+    await expect(canvasElement.querySelector('input[name="ready"]')).toHaveValue("1");
+  },
+};
+
 /** Each fellow is a block, and still a row of the table for a screen reader. */
 export const OnAPhone: Story = {
   globals: { viewport: { value: "mobile1" } },
