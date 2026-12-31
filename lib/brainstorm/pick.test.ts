@@ -27,6 +27,9 @@ describe("the work on the plan", () => {
     expect(rows(EMPTY)).toEqual([[1, { member: "ana", week: 5 }, false], [2, null, false], [3, null, false]]);
     expect(pickOf(EMPTY, about).cards).toMatchObject([{ number: 3, with: ["Ben"], left: 1 }, { number: 1, with: ["Ben"], left: null }, { number: 2, with: [], left: null }]);
   });
+  it("says what it is when it isn't a feature", () => {
+    expect(pickOf(EMPTY, facts(issue(1, "Map"), issue(2, "Broken link", { kind: "bug" }))).cards.map(({ kind }) => kind)).toEqual([undefined, "bug"]);
+  });
   it("goes in and out with a tick, and what's like on GitHub again isn't a change", () => {
     expect(rows(after(into("r#2", "ben", 6)))).toContainEqual([2, { member: "ben", week: 6 }, true]);
     expect(rows(after(into("r#2"), { is: "move", card: "r#2", place: "backlog" }))).toContainEqual([2, null, false]);
