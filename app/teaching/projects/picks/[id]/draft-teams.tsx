@@ -1,8 +1,9 @@
 "use client";
 
 import { TriangleAlert } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useId, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 
 import { AskFirst } from "@/components/ctp/ask-first";
 import { HelpIcon } from "@/components/ctp/help-icon";
@@ -32,12 +33,14 @@ async function post(url: string, body: object): Promise<{ wrong: string | null; 
 /** Who can be drafted: whoever ranked something or has their own project, and isn't on a team yet. */
 export const canBeDrafted = ({ teams, theirs, vote }: PersonsPicks) => teams.length === 0 && (theirs || vote !== null);
 
-/** The team this choice had from an earlier draft, by its name. None when two choices would have the same name, because it can be either one's. */
+/** The team that was put together for this choice, also when it has another name by now. Otherwise one with its name. None when two choices would have the same name, because it can be either one's. */
 function teamThere(option: DraftOption, { options, teams }: PicksPage): string {
   const prep = option.key === PREP.key;
+  const its = teams.filter((team) => team.for === option.key && !team.noProject);
+  if (its.length > 0) return its.length === 1 ? its[0]!.id : "";
   const nameOf = ({ title }: DraftOption) => title.slice(0, 60).trim().toLowerCase();
   if (!prep && options.filter((one) => one.key !== PREP.key && nameOf(one) === nameOf(option)).length > 1) return "";
-  return teams.find((team) => team.noProject === prep && (prep || team.name.toLowerCase() === nameOf(option)))?.id ?? "";
+  return teams.find((team) => !team.for && team.noProject === prep && (prep || team.name.toLowerCase() === nameOf(option)))?.id ?? "";
 }
 
 const moveId = (userId: string) => `move-${userId}`;
@@ -45,7 +48,7 @@ type Shown = { /** Of the page that it goes by. */ asOf: string; places: Map<str
 
 /** Works out teams from the rankings. Nothing leaves this page before they press Save. */
 export function DraftTeams({ page }: { page: PicksPage }) {
-  const { section, options, teams, people: everyone } = page;
+  const { section, options, teams, people: everyone, teamsHref } = page;
   const router = useRouter();
   const [draft, setDraft] = useState<Shown | null>(null);
   const [none, setNone] = useState<InTheWay | null>(null);
@@ -58,6 +61,13 @@ export function DraftTeams({ page }: { page: PicksPage }) {
   /** Who went where. They can see it. */
   const [moved, setMoved] = useState<string | null>(null);
   const result = useRef<HTMLHeadingElement>(null);
+  const saved = useRef<HTMLParagraphElement>(null);
+  // The question and its button are gone by then, so the focus goes to what it says.
+  useEffect(() => {
+    if (!said) return;
+    const timer = window.setTimeout(() => saved.current?.focus(), 50);
+    return () => window.clearTimeout(timer);
+  }, [said]);
   useAskBeforeLeaving(() => draft !== null, "This draft isn't saved. Leave anyway?");
 
   const drafted = everyone.filter(canBeDrafted);
@@ -125,6 +135,8 @@ export function DraftTeams({ page }: { page: PicksPage }) {
   const inPlaces = drafted.filter((person) => placeOf(person.userId) !== null);
   const unranked = inPlaces.filter((person) => rankOf(person) === null);
   const counts = Array.from({ length: Math.max(0, ...inPlaces.map((person) => (rankOf(person) ?? -1) + 1)) }, (_, place) => inPlaces.filter((person) => rankOf(person) === place).length);
+  const sizeOf = (option: DraftOption) => at(option.key).length + already(option);
+  const [tooSmall, tooBig] = [running.filter((option) => sizeOf(option) < option.sizes.min), running.filter((option) => sizeOf(option) > option.sizes.max)];
   const chosen = drafted.length > 0 ? `Draft teams for ${people(drafted.length)}` : "Draft teams";
 
   return (
@@ -147,9 +159,14 @@ export function DraftTeams({ page }: { page: PicksPage }) {
         {draft ? "Draft again" : chosen}
       </Button>
       {drafted.length === 0 && <p className="text-sm text-muted-foreground">There&apos;s nobody to draft right now.</p>}
-      <p role="status" className={said ? "font-medium" : "sr-only"}>
+      <p ref={saved} tabIndex={-1} role="status" className={said ? "font-medium outline-none" : "sr-only"}>
         {said}
       </p>
+      {said && (
+        <p>
+          Next, give each new team its project and repo. <Link href={teamsHref} className="font-medium text-link underline underline-offset-4">Go to the Teams page</Link>
+        </p>
+      )}
       <p role="status" className="sr-only">
         {moved}
       </p>
@@ -195,7 +212,13 @@ export function DraftTeams({ page }: { page: PicksPage }) {
               <AskFirst
                 name={section.name}
                 title={`Put ${people(inPlaces.length)} on ${running.length === 1 ? "a team" : `${running.length} teams`}?`}
-                body={<p>They see their team as soon as you save.{without.length > 0 && ` ${upper(people(without.length))} without a place ${without.length === 1 ? "stays" : "stay"} without a team.`}</p>}
+                body={
+                  <>
+                    {tooSmall.map((option) => <p key={option.key} className="wrap-anywhere"><span className="font-medium">{option.title} is under its smallest size.</span> It has {people(sizeOf(option))}, and it takes {sizeInWords(option)}.</p>)}
+                    {tooBig.map((option) => <p key={option.key} className="wrap-anywhere"><span className="font-medium">{option.title} is over its largest size.</span> It has {people(sizeOf(option))}, and it takes {sizeInWords(option)}.</p>)}
+                    <p>They see their team as soon as you save.{without.length > 0 && ` ${upper(people(without.length))} without a place ${without.length === 1 ? "stays" : "stay"} without a team.`}</p>
+                  </>
+                }
                 doIt="Save these teams"
                 doing="Saving…"
                 keep="Not yet"

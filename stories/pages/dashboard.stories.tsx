@@ -99,6 +99,23 @@ export const OnATeam: Story = {
   },
 };
 
+const newTeam = { cohort: "C12, Spring", section: "Friday 3:00 PM", project: "", projectUrl: null, repoUrl: null, others: [{ name: "Ana Lima", profile: null, image: null }], partners: [], keys: [] };
+/** What a new team builds and does next, before anyone typed a project. */
+export const OnANewTeam: Story = {
+  render: () => (
+    <On page="/me">
+      <Overview {...maya} hasTeamPage teams={[{ ...newTeam, id: "lunch", name: "Leftover lunch", plans: true, next: "roles", from: { title: "Leftover lunch", by: "Ana Lima", about: "", pitch: null } }, { ...newTeam, id: "map", name: "Garden map", next: "meet", from: { title: "Garden map", by: null, about: "A map of every community garden.", pitch: null } }, { ...newTeam, id: "un", name: "Unassigned", next: "prep" }]} />
+    </On>
+  ),
+  play: async ({ canvasElement }) => {
+    const teams = within(within(canvasElement).getByRole("region", { name: "Your teams" })).getAllByRole("listitem").filter((item) => within(item).queryByRole("heading", { level: 3 }));
+    await expect(teams[0]).toHaveTextContent("You're building Leftover lunch, pitched by Ana Lima.Next: pick your roles in class, and plan your first sprint together.");
+    await expect(teams[1]).toHaveTextContent("You're building Garden map.Next: meet your team in class");
+    await expect(teams[2]).toHaveTextContent("Next: the Interview Prep Tasks in your homework.");
+    await expect(teams[2]).not.toHaveTextContent("You're building");
+  },
+};
+
 export const Fellow: Story = {
   render: () => (
     <On page="/me">
@@ -312,7 +329,7 @@ const advancement: OwnAdvancement = {
       semesterId: "spring",
       name: "C12, Spring",
       track: "Web development",
-      entries: [{ submissionId: "e2", week: 2, claims, feedback: { ...NO_FEEDBACK, execution: { words: "", feedback: { accepted: true, level: null, note: "You found it before it went out, and the link shows how.", at: "2027-02-13T15:00:00.000Z", changed: false } }, collaboration: { words: "", feedback: { accepted: false, level: null, note: "Link a review you gave.", at: "2027-02-13T15:00:00.000Z", changed: false } } } }, { submissionId: "e1", week: 1, claims: { ...claims, collaboration: { text: "My review found a button that did nothing on a phone.", link: "" } }, feedback: NO_FEEDBACK }],
+      entries: [{ submissionId: "e2", week: 2, claims, feedback: { ...NO_FEEDBACK, execution: { words: "", feedback: { accepted: true, notYet: false, level: null, note: "You found it before it went out, and the link shows how.", at: "2027-02-13T15:00:00.000Z", changed: false } }, collaboration: { words: "", feedback: { accepted: false, notYet: false, level: null, note: "Link a review you gave.", at: "2027-02-13T15:00:00.000Z", changed: false } } } }, { submissionId: "e1", week: 1, claims: { ...claims, collaboration: { text: "My review found a button that did nothing on a phone.", link: "" } }, feedback: NO_FEEDBACK }],
       thanks: [{ submissionId: "k1", from: "Omar Reyes", week: 2, text: "Maya Okafor helped me with reading a failing test, and now I start from the first red line.", seen: true }],
     },
   ],
