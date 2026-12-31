@@ -1,7 +1,7 @@
 "use client";
 
 import { Check, CircleHelp, Minus } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 
 import { useAskBeforeLeaving } from "@/components/ctp/use-ask-before-leaving";
 import { Outside } from "@/components/team-plan/lines";
@@ -77,7 +77,8 @@ export function Publish({ publishing, ask, send, words = BOARD, asked = 0, pendi
     onDone(typeof answer === "string" ? null : answer.rows);
   }
   const isOpen = list !== null;
-  useEffect(() => onOpen?.(isOpen), [isOpen, onOpen]);
+  // Before anything is drawn, so its buttons and the ones they take the place of are never there together.
+  useLayoutEffect(() => onOpen?.(isOpen), [isOpen, onOpen]);
   const seen = useRef(asked);
   useEffect(() => {
     if (seen.current === asked) return;
