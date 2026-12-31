@@ -480,8 +480,8 @@ its instructors, for whoever may change that fellow's badges (`managesFellow`).
 | Feedback on each part | A check mark on what's accepted, and the notes | The same with the level each part shows, and they give it. TAs of the fellow's section give it in `/homework/review/[id]` | `lib/badges/feedback.ts` |
 
 **Ready to review** on the Badges page (`?ready=1`) lists who can be looked at for the next level (`lib/badges/ready.ts`): below FE4, everything that's due
-is in or excused, at most two late in the last two sprints, and a sprint is over since `badges.levelAt` with an entry turned in. A level given from the
-last class of a sprint on is for that sprint. It never looks at what an entry says. In the last sprint that's over, a confirmed
+is in or excused, at most two late in the last two sprints, and a sprint is over since `badges.levelAt` with an entry turned in. A sprint is over once
+everything of its last week is due. A level given from then on is for that sprint, until the next one is over, so whoever moves up at the Week 6 call is back on the list for the one in Week 8. It never looks at what an entry says. In the last sprint that's over, a confirmed
 class can't have an unexcused absence or camera. A track without sprints
 in `lib/team-badges/sets.ts` doesn't have this list.
 
@@ -499,7 +499,7 @@ in `lib/team-badges/sets.ts` doesn't have this list.
   count. The fellow never gets the level (`forTheFellow()`)
 - **What it adds up to** is in `lib/badges/toward.ts`: the next level needs all four parts, and earlier sprints count. After moving up, a sprint without an accepted
   claim at their level makes the next move wait until there's one again. Parts without feedback are counted apart (`unreadParts()`), and the page and the note don't say that something is missing while there are any. `?ready=2` lists who is ready and has all of that. Nothing here moves anyone
-- **The note after a sprint** (`promotion_notes`, `lib/badges/promotion-notes.ts`) starts from the check marks, the levels and the notes, in `draftNote()`. The fellow's North Star is in the same row (`northStar`): only what a person wrote, carried over from the note before, and the newest note's is the one that counts (`northStarNow()`). It's for the last sprint whose demo has happened (`demosDone()`), which can be a week before that sprint is over for a level. No AI is
+- **The note after a sprint** (`promotion_notes`, `lib/badges/promotion-notes.ts`) starts from the check marks, the levels and the notes, in `draftNote()`. The fellow's North Star is in the same row (`northStar`): only what a person wrote, carried over from the note before, and the newest note's is the one that counts (`northStarNow()`). It's for the last sprint whose demo has happened (`demosDone()`). Teams demo a sprint in the last week of the next one, as in the syllabus, so the calls are in Weeks 6, 8, 10, 12 and 13. No AI is
   involved. The first version is only on the screen of whoever writes it. What they send is saved, and the fellow reads it on this page. The audit log has who sent it, without the words
 - **Worth a check-in** (`lib/badges/check-in.ts`) is for whoever teaches the fellow, on `/fellows`. It's worked out when the page opens and saved nowhere. Staff
   don't get it, and it's in nothing the fellow can open. A TA sees "No one helped, twice in a row" in the grid of their own section

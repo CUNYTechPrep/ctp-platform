@@ -5,7 +5,7 @@ import { levelLabel } from "./badges";
 import type { SprintOver } from "./ready";
 import type { TowardNext } from "./toward";
 
-/** The week whose demo is the last one to expect a move from the first level at. */
+/** The week of the last call to expect a move from the first level at. It says so from the class after it. */
 const LAST_AT_FIRST = 10;
 
 /** Someone who wrote twice running that no one helped them. `entries` are the ones they turned in. */

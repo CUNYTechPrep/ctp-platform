@@ -51,7 +51,7 @@ export function towardNext({ level, levelAt, entries, weeks, over }: Asked): Tow
     .sort((a, b) => b.week - a.week);
   const strong = accepted.filter(({ shows }) => shows !== null && shows >= level).map(({ week }) => week);
   const without = over
-    .filter(({ demo }) => levelAt === null || demo > levelAt)
+    .filter((sprint) => levelAt === null || sprint.over > levelAt)
     .map(({ weeks: its }) => its)
     // A sprint they were excused from the whole time asks for nothing.
     .filter((its) => weeks.some(({ week, entry }) => its.includes(week) && entry !== null && entry.state !== "excused") && !strong.some((week) => its.includes(week)));

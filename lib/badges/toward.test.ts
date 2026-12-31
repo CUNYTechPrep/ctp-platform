@@ -6,7 +6,7 @@ import { showsNext, towardNext, unreadInWords, unreadParts } from "./toward";
 import type { WeekCount } from "./weeks";
 
 const day = (week: number) => new Date(Date.UTC(2027, 0, 29 + (week - 1) * 7, 20));
-const over = [[3, 4], [5, 6], [7, 8]].map((weeks) => ({ weeks, demo: day(weeks[1]!) }));
+const over = [[3, 4], [5, 6], [7, 8]].map((weeks) => ({ weeks, over: day(weeks[1]! + 1) }));
 const PARTS = ["agents", "execution", "ownership", "collaboration"] as const;
 const entry = (week: number, shows: Partial<Record<(typeof PARTS)[number], Level | null>>) => ({
   week,
