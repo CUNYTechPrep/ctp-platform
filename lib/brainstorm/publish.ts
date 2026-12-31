@@ -172,7 +172,7 @@ async function stillMay(db: Db, { userId, sessionId, roles }: Presser, teamId: s
     db.session.count({ where: { id: sessionId, userId, expiresAt: { gt: now }, user: { status: "ACTIVE" } } }),
     mineFor(db, userId, teamId, now, way),
     db.teamSprint.count({ where: { teamId, sprint, closedAt: { not: null } } }),
-    isFlagEnabled(db, way === "BOARD" ? "brainstorm" : "pick_work", { personId: userId, roles }),
+    way === "BOARD" ? isFlagEnabled(db, "brainstorm", { personId: userId, roles }) : isFlagEnabled(db, "pick_work", { personId: userId, roles }),
   ]);
   if (session === 0) return "You signed out.";
   if (!team || !on || closed > 0) return ENDED[way];
