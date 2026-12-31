@@ -52,5 +52,5 @@ export const CHECKS = [
 /** The one that changes something: a fellow writes code, tests it, comes back to it and turns it in. */
 export const HOMEWORK = { who: "doer", route: "/homework/week/[week]/[slug]", path: "/homework/week/2/coat-check", slug: "coat-check", expect: page(), sees: [heading("Coat check"), doHomework] };
 
-/** Then the TA opens what was just turned in. */
-export const readingIt = (name, id) => ({ who: "ta", route: "/homework/review/[id]", path: `/homework/review/${id}`, expect: page(), sees: [heading(name), (tab) => tab.getByText(OWN_LINE).first().waitFor()] });
+/** Then the TA opens what was just turned in. The solution is folded on the same page, and a folded part has no role. */
+export const readingIt = (name, id) => ({ who: "ta", route: "/homework/review/[id]", path: `/homework/review/${id}`, expect: page(), sees: [heading(name), (tab) => tab.getByRole("region", { name: "TypeScript code" }).filter({ hasText: OWN_LINE }).first().waitFor()] });

@@ -125,7 +125,7 @@ jobs:
         run: pnpm test:stories --shard "$PART"
 
       - name: Build Storybook (catches story build errors)
-        if: matrix.run == 'stories' && matrix.part == '1/2'
+        if: matrix.run == 'stories' && startsWith(matrix.part, '1/')
         run: pnpm build-storybook
 
       - name: Build
