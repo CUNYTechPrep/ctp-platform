@@ -268,10 +268,13 @@ export async function saveTeam(db: Db, { actorId, id, cohortId, term, track, nam
       const same = sharing.find((one) => one.repoLabels.some((label) => labels.includes(label.toLowerCase())));
       if (same) return no(409, `${same.name} has the same label in this repo. Each team needs its own there.`);
     }
-    const data = { name, sectionId, noProject, ...about, ...(input.plansHere !== undefined && { plansHere: input.plansHere }) };
+    const had = id === null ? 0 : await tx.teamPartner.count({ where: { teamId: id } });
+    const followed = (partners?.length ?? had) > 0;
+    // A partner has its own ways, so with its first one a team plans here only when whoever saves says so.
+    const plansHere = input.plansHere ?? (followed && had === 0 ? false : undefined);
+    const data = { name, sectionId, noProject, ...about, ...(plansHere !== undefined && { plansHere }) };
     if (await tx.team.findFirst({ where: { semesterId, name: { equals: name, mode: "insensitive" }, ...(id === null ? {} : { id: { not: id } }) }, select: { id: true } })) return no(409, "This semester has a team with that name already.");
-    const followed = (partners?.length ?? (id === null ? 0 : await tx.teamPartner.count({ where: { teamId: id } }))) > 0;
-    const brainstorms = (input.brainstorms ?? before?.brainstorms ?? false) && (input.plansHere ?? before?.plansHere ?? true) && !noProject && !followed;
+    const brainstorms = (input.brainstorms ?? before?.brainstorms ?? false) && (plansHere ?? before?.plansHere ?? true) && !noProject && !followed;
     const team = id === null ? await tx.team.create({ data: { ...data, brainstorms, cohortId, semesterId, track }, select: { id: true, repoUrl: true } }) : await tx.team.update({ where: { id }, data: { ...data, brainstorms }, select: { id: true, repoUrl: true } });
     const words = (one: { name: string; noProject: boolean; project: string; projectUrl: string | null; repoUrl: string | null; repoLabels: string[]; plansHere: boolean; brainstorms: boolean }, where: string | undefined) => ({ name: one.name, section: where ?? null, ...(one.noProject && { noProject: "no project" }), project: one.project, projectUrl: one.projectUrl, repoUrl: one.repoUrl, repoLabels: one.repoLabels.join(", ") || null, ...(!one.noProject && { plans: one.plansHere ? "plans on the platform" : "doesn't plan on the platform" }), brainstorm: one.brainstorms ? "has Brainstorm" : null });
     await writeAudit(tx, { actorId, action: before ? "team.changed" : "team.created", targetType: "team", targetId: team.id, metadata: { cohortId, term, track, team: before?.name ?? name, ...(before ? { from: words(before, before.section?.name) } : {}), to: words({ repoUrl: before?.repoUrl ?? null, repoLabels: before?.repoLabels ?? [], plansHere: before?.plansHere ?? true, ...data, brainstorms }, section?.name) } });

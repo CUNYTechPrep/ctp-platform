@@ -347,6 +347,35 @@ it("keeps the team's North Star, from anyone on it, and never over a newer one",
   expect(await star("Out", "Hi", at(9).toISOString())).toMatchObject({ ok: false, status: 404 });
 });
 
+it("finishes one sprint and starts the next in the same class", async () => {
+  await Promise.all([fill(1, ["Ana", "Ana", "Bo", "Bo"]), fill(2, ["Bo", "Bo", "Ana", "Ana"])]);
+  expect(await save("Ana", "retro", "Pairing", { now: LAST_CLASS })).toEqual({ ok: true });
+  expect(await page("Ana", LAST_CLASS)).toMatchObject({ sprint: 1, sprints: [1, 2] });
+  expect(await close("Ana")).toEqual({ ok: true });
+  // The page goes on with the next one, with what they wanted to try.
+  expect(await page("Bo", LAST_CLASS)).toMatchObject({ sprint: 2, stage: "plan", coming: null, canStart: true, needs: null, tryNow: "Pairing", open: { plan: true, retro: false } });
+  expect(await save("Bo", "plan", "Photos", { sprint: 2, now: LAST_CLASS })).toEqual({ ok: true });
+  expect(await startSprint(db, { actorId: ids.Bo!, teamId, sprint: 2, standIn: false }, LAST_CLASS)).toEqual({ ok: true });
+  expect(await page("Bo", LAST_CLASS)).toMatchObject({ sprint: 2, stage: "progress", plan: { text: { goal: "Photos" } } });
+});
+
+it("has the whole sprint for a team with a partner, and nothing from GitHub", async () => {
+  const { id: partner } = await db.user.create({ data: { name: "Tomas", email: `tomas-${randomUUID()}@ctp-test.example`, emailVerified: true, role: "EPL_PARTNER", partnerCohorts: { create: { cohortId } } } });
+  try {
+    await db.teamPartner.create({ data: { teamId, userId: partner, cohortId } });
+    await fill(1, ["Ana", "Ana", "Bo", "Bo"]);
+    expect(await save("Ana", "plan", "Search works")).toEqual({ ok: true });
+    expect(await startSprint(db, { actorId: ids.Ana!, teamId, sprint: 1, standIn: false }, PLANNING)).toEqual({ ok: true });
+    expect(await page("Ana", at(13))).toMatchObject({ partner: true, stage: "progress", plan: { text: { goal: "Search works" } }, tpm: { name: "Ana" }, work: null, nudge: null, ask: null, waits: { clashes: [], waits: [] }, standup: { week: 3 } });
+    expect(await save("Ana", "retro", "Pairing", { now: LAST_CLASS })).toEqual({ ok: true });
+    expect((await page("Ana", LAST_CLASS))!.before.join(" ")).not.toMatch(/GitHub|Backlog/);
+    expect(await close("Ana")).toEqual({ ok: true });
+    expect(await page("Ana", at(22), 1)).toMatchObject({ stage: "finished", retro: { text: { wentWell: "Pairing" } }, closed: { features: null } });
+  } finally {
+    await db.user.delete({ where: { id: partner } });
+  }
+});
+
 it("has nothing for a team that plans somewhere else, and keeps what it wrote", async () => {
   expect(await save("Ana", "plan", "Search works")).toEqual({ ok: true });
   await db.team.update({ where: { id: teamId }, data: { plansHere: false } });

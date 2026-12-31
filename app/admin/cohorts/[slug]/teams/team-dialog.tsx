@@ -153,7 +153,7 @@ export function TeamDialog({ page: { cohort, term, sections, mine, partners, tea
                   <Label htmlFor={`${id}-plans`} className="font-normal">It plans on the platform</Label>
                 </div>
                 <p id={`${id}-plans-hint`} role="status" className="text-sm text-muted-foreground">
-                  {values.plansHere ? "It has a sprint page here, with roles, standup notes and a North Star." : `${values.partners.length > 0 ? "A partner's team has its own ways, so this is off. Turn it on if this one plans here." : "It has no sprint page, roles or standup notes here."} What it wrote before is kept, and nobody is asked for it.`}
+                  {values.plansHere ? (values.partners.length > 0 ? "It has a sprint page here, with a goal, roles, standup notes and a retro. Nothing on it is from GitHub, so it has no milestones and no Backlog. Turn it off again whenever the partner wants, and nothing is deleted." : "It has a sprint page here, with roles, standup notes and a North Star.") : `${values.partners.length > 0 ? "A partner's team has its own ways, so this is off. Turn it on if this one plans here." : "It has no sprint page, roles or standup notes here."} What it wrote before is kept, and nobody is asked for it.`}
                 </p>
               </div>
               <div className="grid gap-2">

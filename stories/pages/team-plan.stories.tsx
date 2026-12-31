@@ -473,7 +473,24 @@ export const PartnersTeam: Story = {
     await expect(canvas.queryByRole("heading", { name: "Milestones" })).toBeNull();
   },
 };
-export const PartnersTeamPlans: Story = { args: { teams: [{ ...planning, partner: true, work: null }] } };
+export const PartnersTeamPlans: Story = {
+  args: { teams: [{ ...planning, partner: true, work: null }] },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole("textbox", { name: "Goal" })).toBeVisible();
+    await expect(canvas.getAllByRole("combobox")).toHaveLength(4);
+    await expect(canvas.getByRole("region", { name: "Night Owls" })).not.toHaveTextContent(/GitHub|Backlog|[Mm]ilestone/);
+  },
+};
+/** The next one says when it's planned, and no word about a Backlog that the team doesn't have. */
+export const PartnersNextSprint: Story = {
+  args: { teams: [{ ...planning, partner: true, sprint: 3, sprints: [1, 2, 3], later: planning.later.slice(1), coming: { opens: classes[5]!.startsAt }, weeks: [7, 8], starts: classes[6]!.startsAt, ends: classes[7]!.startsAt, canStart: false, tryNow: null, open: { plan: false, retro: false }, work: null }] },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText("You plan this sprint in class on Fri, Mar 12.")).toBeVisible();
+    await expect(canvas.getByRole("region", { name: "Night Owls" })).not.toHaveTextContent(/GitHub|Backlog|[Mm]ilestone/);
+  },
+};
 export const WithoutTheApp: Story = { args: { teams: [{ ...planning, tpm: null, plan: null, tryNow: null, work: null, roles: planning.roles.map((role) => ({ ...role, holder: null })) }] } };
 /** In a repo with other teams, an issue is the team's by its label. And nobody finished this sprint, so the roles further down can be another one's. */
 export const InASharedRepo: Story = {
