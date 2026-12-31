@@ -120,7 +120,7 @@ export function BacklogPage({ sprint, adds = false, shares = false, ...page }: T
         <AdvancementCard id="backlog" title="Backlog" help={<HelpIcon about="the Backlog" />} action={<Button asChild>{add}</Button>}>
           {count === 0 ? <p className="text-muted-foreground">It&apos;s empty. Press New issue to add the first one. A feature, bug, chore or docs from GitHub without a week&apos;s milestone shows up here too.</p> : (
             <>
-              <p>{count === 1 ? "1 issue" : `${count} issues`}{!planned && last ? ". The last sprint is finished, so there's no next one to plan." : <>, {planned ? <>for this sprint or a later one. <Link href={addressOf("/me/team/plan", page.team.id, several)} className={LINK}>Pick the work</Link> on the plan.</> : "for when you plan the next sprint."}</>} What&apos;s left from an earlier sprint is on top.</p>
+              <p>{count === 1 ? "1 issue" : `${count} issues`}{!planned && last ? ". The last sprint is over, so there's no next one to plan." : <>, {planned ? <>for this sprint or a later one. <Link href={addressOf("/me/team/plan", page.team.id, several)} className={LINK}>Pick the work</Link> on the plan.</> : "for when you plan the next sprint."}</>} What&apos;s left from an earlier sprint is on top.</p>
               <BacklogTable work={work} />
             </>
           )}

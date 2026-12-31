@@ -190,7 +190,7 @@ export const TheBacklogAfterTheLastSprint: Story = {
   tags: ["!design-system"],
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByText(/^\d+ issues?\. The last sprint is finished, so there's no next one to plan\./)).toBeVisible();
+    await expect(canvas.getByText(/^\d+ issues?\. The last sprint is over, so there's no next one to plan\./)).toBeVisible();
     await expect(canvas.queryByText(/for when you plan the next sprint/)).toBeNull();
   },
 };

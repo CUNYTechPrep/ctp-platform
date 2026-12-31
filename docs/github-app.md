@@ -159,6 +159,7 @@ Then:
 2. Under **Private keys**, press **Generate a private key**. Put it and the app's ID on the production Worker as `GITHUB_APP_PRIVATE_KEY` and `GITHUB_APP_ID`, and delete the file. GitHub's file works as it is. Until then there's no **Publish**, and everything else works
 3. Install it with **Only select repositories**, and pick `CUNYTechPrep/ctp-platform`. Never pick **All repositories**. A team with a project of its own does the same with its one repo once this is live. Never install it on a partner's repo
 4. Put each team's repo on its form, and for the platform teams their labels too
+5. Add one issue with **New issue** in a throwaway repo that only one team has, a team without labels. In its Backlog it can't say "From outside your team", also after you change a label on it on GitHub. That's how you see that GitHub sends the app's ID with an issue
 
 One app has one webhook address. To try it on staging, register a second one with its own secret and key.
 
