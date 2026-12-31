@@ -174,7 +174,8 @@ export const ChangeAndSendAgain: Story = {
     await userEvent.click(canvas.getByRole("button", { name: "Send it again" }));
     await waitFor(() => expect(routerMock.push).toHaveBeenCalledWith(sending.back));
     await expect(post).toHaveBeenLastCalledWith("/api/homework/items/entry-4/claim", { openedBy: WHO, part: "collaboration", claim: better, seen: { words: "c", at: "2027-03-08T15:00:00.000Z" } });
-    await expect(await within(document.body).findByText("Sent again")).toBeVisible();
+    // The message fades in.
+    await waitFor(() => expect(within(document.body).getByText("Sent again")).toBeVisible());
     // It's on the platform now, so this browser doesn't need it.
     await expect(Object.keys(localStorage).filter((key) => key.includes(WHO))).toEqual([]);
   },
