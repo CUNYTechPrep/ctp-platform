@@ -4,6 +4,7 @@ import "dotenv/config";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { Prisma } from "../../generated/prisma/client";
 import type { AskRouter, RouterRequest } from "../ai/classroom-router";
 import { createNodeClient } from "../db-node";
 import { twoSemesters, withTracks } from "../dev-data/test-cohort";
@@ -302,7 +303,7 @@ describe("the board", () => {
     await db.classSession.create({ data: { sectionId, week: 7, startsAt: at("03-27") } });
     const draft = (id: number, title: string, place: { member: null; week: number } | null, blockedBy: string[] = []) => ({ id, title, done: "", size: null, type: "type: feature" as const, place, blockedBy, rev: 1 });
     // From when a team could plan every sprint.
-    await db.sprintBoard.create({ data: { teamId: ids.owls!, sprint: 3, endsAt: at("03-27"), board: { ...emptyBoard(3), drafts: [draft(30001, "Photos", { member: null, week: 7 }), draft(30002, "Videos", null, ["d30001"])] } } });
+    await db.sprintBoard.create({ data: { teamId: ids.owls!, sprint: 3, endsAt: at("03-27"), board: { ...emptyBoard(3), drafts: [draft(30001, "Photos", { member: null, week: 7 }), draft(30002, "Videos", null, ["d30001"])] } as unknown as Prisma.InputJsonValue } });
     const board = (await page("ana", 3))!;
     expect(board).toMatchObject({ sprint: 2, sprints: [2] });
     expect(board.cards.filter(({ url }) => url === null).map(({ title, place }) => [title, place])).toEqual([["Photos", "backlog"], ["Videos", "backlog"]]);
