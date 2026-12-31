@@ -55,7 +55,7 @@ const notNow = ({ sprint, stage, open, ends }: OwnSprint) =>
 
 /** The end of a sprint: what's done, what isn't, the retro, and the button that locks it. */
 export function FinishPage({ frame, team, teams }: PlanPageProps) {
-  const { id, name, sprint, weeks, stage, ends, tpm, plan, retro, open, before } = team;
+  const { id, name, sprint, weeks, ends, tpm, plan, retro, open, before } = team;
   const several = teams.length > 1;
   const query = (of: string, more: Record<string, string> = {}) => new URLSearchParams({ ...more, ...(several && { team: of }) });
   const not = notNow(team);
