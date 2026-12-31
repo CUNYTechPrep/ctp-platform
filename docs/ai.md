@@ -364,7 +364,7 @@ says that it isn't set up, and everything else works as before.
   an Admin can only turn it off or give it an owner. Several rows for one account are from before there was one owner, and stay until staff pick one
 - **`backend_keys`** has from when to when a key used an account, and which person or team had the key. The router says which key uses which account now.
   The dates are only here, so a change made in the router itself has none
-- **An owner's pages** are their dashboard (`/me`) and `/partner/history`, and each loads only its part. `lib/ai/partner-account.ts` decides what goes there, and `lib/ai/account-changes.ts` which changes from the audit log do: the account's limits, the names of the
+- **An owner's pages** are their dashboard (`/me`), `/partner/limit` and `/partner/history`, and each loads only its part. The one for the limit has nobody's name. `lib/ai/partner-account.ts` decides what goes there, and `lib/ai/account-changes.ts` which changes from the audit log do: the account's limits, the names of the
   fellows and teams of their cohorts who use it ([cohorts.md](cohorts.md)), and from `backend_keys` the days on which they were added and removed. That and the past usage start when
   they became the owner (`backend_owners.created_at`). Never an email, a key, what one fellow
   spends or could spend, or anything from the audit log. A test holds the exact list of fields. Someone else's account is a
@@ -373,7 +373,7 @@ says that it isn't set up, and everything else works as before.
   It's the total of everyone on the account, also when that's one fellow. This month is in dollars and in tokens, until now. A month that's over is in tokens
   in and out. Tokens in have what was read from the cache too. The platform asks the router for the total only, never by key or person. Without the
   usage database it says that the numbers aren't available. Nothing reads `backend_shares` anymore
-- An owner can change one thing, their own limit (`PUT /api/partner/limit`). It's saved also when all keys together could use more, and
+- An owner can change one thing, their own limit (`/partner/limit`, which sends `PUT /api/partner/limit`). It's saved also when all keys together could use more, and
   then the page tells them to contact CTP. The backends page shows staff how far over it is
 - **A fellow whose key uses a partner's account** is told so on their own dashboard (`components/ctp/partner-notice.tsx`), with
   the same rule as the partner's list. It says that the partner sees their name only when they do

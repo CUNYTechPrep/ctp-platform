@@ -94,7 +94,7 @@ Everything private to the person who's signed in. There's no id in the address, 
 
 | Page | Has | For |
 | --- | --- | --- |
-| `/me` | What needs them first: on the day of class, the class for whoever teaches it (`lib/class-day`), then this week's homework and what waits for them. Then their teams, or for an EPL partner their account, keys and teams (`app/partner/partner-dashboard.tsx`), a short note when an EPL partner or someone on staff owns the backend their key uses. On a phone it has the pages of the menu too | Everyone, except a mentor or an alum who has nothing on it yet. They start on `/directory` |
+| `/me` | What needs them first: on the day of class, the class for whoever teaches it (`lib/class-day`), then this week's homework and what waits for them. Then their teams, or for an EPL partner their account, teams and keys (`app/partner/partner-dashboard.tsx`). When that's their only role, the bar says how much of the limit is used (`app/partner/partner-bar.tsx`). Then a short note when an EPL partner or someone on staff owns the backend their key uses. On a phone it has the pages of the menu too | Everyone, except a mentor or an alum who has nothing on it yet. They start on `/directory` |
 | `/me/homework` | What they turned in, to read. A fellow in a section goes on to `/homework`, which has it all | A fellow who isn't in a section now, also one who was dropped |
 | `/me/ai` | What they used of Claude's help and what's left, the limits of their teams' keys, and the chats and logs their browser keeps | A fellow in a section |
 | `/me/ai` | Their router keys and those of their teams, with a line of its own that says who sees them | Whoever has a key or could have one |
