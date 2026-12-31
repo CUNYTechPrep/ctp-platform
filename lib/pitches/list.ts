@@ -4,12 +4,18 @@
 import { loadManager, lockManager, managesTeams } from "../admin/managers";
 import { writeAudit } from "../admin/write-audit";
 import type { Db, Tx } from "../auth/store";
+import { isPartner } from "../cohorts/partners";
 import { canPublish, canReviewSection, placeOf, reviewSections, type HomeworkViewer, type ReviewSection } from "../homework/access";
 import { nextUpdate } from "../homework/drafts";
 import { fromNewYorkClock, toNewYorkClock } from "../homework/weeks";
 import { NO_NAME } from "../profiles/name";
-import { loadDates, lockSection, onTheList, pitchesHere, pitchItemOf } from "./on-the-list";
-import { isOpen, isTheirProject, MAX_CHOICES, PREP, type ListChange, type ListLine, type ProjectsPage } from "./rules";
+import { loadDates, lockSection, onTheList, OWN_PITCH, pitchesHere, pitchItemOf, takenOff, toOwnPitch } from "./on-the-list";
+import type { ListChange } from "./list-change";
+import { isOpen, isTheirProject, MAX_CHOICES, PREP, type LineStarts, type ListLine, type ProjectsPage } from "./rules";
+import { sizesOf, usualSizes } from "./sizes";
+
+/** What a line has for its team. Its partners are the ones who have the role now. */
+const STARTS = { minPeople: true, maxPeople: true, repoUrl: true, repoLabels: true, partners: { where: { place: { user: isPartner() } }, select: { userId: true } } } as const;
 
 /** Null for someone who doesn't look after this section. */
 export async function loadProjects(db: Db, viewer: HomeworkViewer, section: ReviewSection, now: Date): Promise<ProjectsPage | null> {
@@ -20,11 +26,15 @@ export async function loadProjects(db: Db, viewer: HomeworkViewer, section: Revi
   const seesVotes = manager !== null && managesTeams(manager, section);
   const item = await pitchItemOf(db, place, now);
   const { dates, set } = item ? await loadDates(db, section.id, item) : { dates: { pitches: null, votes: null }, set: false };
-  const pitches = item ? (await onTheList(db, place, item.id)).pitches : [];
-  const lines = await db.projectChoice.findMany({ where: { sectionId: section.id }, orderBy: [{ position: "asc" }, { id: "asc" }], select: { id: true, title: true, about: true, hiddenAt: true, updatedAt: true } });
+  const onList = item ? (await onTheList(db, place, item.id)).pitches : [];
+  const off = item ? await takenOff(db, place, item.id) : [];
+  const pitches = [...onList, ...off].sort((a, b) => a.title.localeCompare(b.title) || a.id.localeCompare(b.id));
+  const lines = await db.projectChoice.findMany({ where: { sectionId: section.id }, orderBy: [{ position: "asc" }, { id: "asc" }], select: { id: true, title: true, about: true, hiddenAt: true, updatedAt: true, ...STARTS } });
+  const built = mayChange ? await db.team.findMany({ where: { pitchId: { in: pitches.map(({ id }) => id) }, members: { some: { leftAt: null } } }, orderBy: { name: "asc" }, select: { name: true, pitchId: true } }) : [];
+  const partners = mayChange ? await db.partnerCohort.findMany({ where: { cohortId: section.cohortId, user: isPartner() }, orderBy: { user: { name: "asc" } }, select: { user: { select: { id: true, name: true } } } }) : [];
   const { prepAbout } = await db.section.findUniqueOrThrow({ where: { id: section.id }, select: { prepAbout: true } });
   const credits = seesVotes && item ? new Map((await db.projectPitch.findMany({ where: { id: { in: pitches.map(({ id }) => id) } }, select: { id: true, credit: true } })).map(({ id, credit }) => [id, credit])) : null;
-  const pickedBy = seesVotes && item ? await whoPicked(db, section, item.id) : null;
+  const pickedBy = seesVotes && item ? await whoPicked(db, section, item.id, pitches.map(({ id }) => id)) : null;
   const others = mayChange && lines.length === 0 ? (await reviewSections(db, viewer)).filter((other) => other.id !== section.id && canPublish(viewer, other)) : [];
   const counts = others.length > 0 ? await db.projectChoice.groupBy({ by: ["sectionId"], where: { sectionId: { in: others.map(({ id }) => id) }, hiddenAt: null }, _count: true }) : [];
   return {
@@ -39,30 +49,34 @@ export async function loadProjects(db: Db, viewer: HomeworkViewer, section: Revi
       set,
       clocks: { pitches: dates.pitches ? toNewYorkClock(dates.pitches) : "", votes: dates.votes ? toNewYorkClock(dates.votes) : "" },
     },
-    lines: lines.map(({ hiddenAt, updatedAt, ...line }): ListLine => ({ ...line, hidden: hiddenAt !== null, updatedAt: updatedAt.toISOString(), pickedBy: seesVotes ? (pickedBy?.get(line.id) ?? []) : null })),
+    lines: lines.map(({ id, title, about, hiddenAt, updatedAt, ...has }): ListLine => ({ id, title, about, hidden: hiddenAt !== null, updatedAt: updatedAt.toISOString(), pickedBy: seesVotes ? (pickedBy?.get(id) ?? []) : null, ...(mayChange && { starts: startsOf(id, has) }) })),
+    ...(mayChange && { partners: partners.map(({ user }) => ({ id: user.id, name: user.name.trim() || NO_NAME })) }),
     prep: { about: prepAbout ?? PREP.about, saved: prepAbout, pickedBy: seesVotes ? (pickedBy?.get(PREP.key) ?? []) : null },
-    pitches: pitches.map(({ userId: _writer, updatedAt: _at, ...pitch }) => ({ ...pitch, ...(credits && { credit: credits.get(pitch.id) ?? null }) })),
+    pitches: pitches.map(({ userId: _writer, updatedAt: _at, ...pitch }) => ({ ...pitch, ...(mayChange && { teams: built.filter(({ pitchId }) => pitchId === pitch.id).map(({ name }) => name) }), off: off.some(({ id }) => id === pitch.id), ...(credits && { credit: credits.get(pitch.id) ?? null }), pickedBy: seesVotes ? (pickedBy?.get(pitch.id) ?? []) : null })),
     copyFrom: others.flatMap(({ id, name }) => counts.filter(({ sectionId }) => sectionId === id).map(({ _count }) => ({ id, name, count: _count }))),
   };
 }
 
-/** Everyone whose vote has a line of this section, by name. Also who left since, because their vote is why a line can't be deleted. */
-async function whoPicked(db: Db, { id, cohortId }: ReviewSection, itemId: string): Promise<Map<string, NonNullable<ListLine["pickedBy"]>>> {
+type Has = { minPeople: number | null; maxPeople: number | null; repoUrl: string | null; repoLabels: string[]; partners: { userId: string }[] };
+const startsOf = (id: string, { minPeople, maxPeople, repoUrl, repoLabels, partners }: Has): LineStarts => ({ sizes: sizesOf(`choice:${id}`, null, { min: minPeople, max: maxPeople }), repoUrl: repoUrl ?? "", repoLabels, partners: partners.map(({ userId }) => userId) });
+
+/** Everyone whose vote has a line or a pitch of this section, by name. Also who left since, because their vote is why a line can't be deleted. */
+async function whoPicked(db: Db, { id, cohortId }: ReviewSection, itemId: string, pitchIds: string[]): Promise<Map<string, NonNullable<ListLine["pickedBy"]>>> {
   const votes = await db.projectVote.findMany({
     // Interview prep is on every list, so there it's only whoever is a fellow of this section.
-    where: { itemId, OR: [{ ranks: { some: { choice: { sectionId: id } } } }, { AND: [{ ranks: { some: { prep: true } } }, { user: pitchesHere({ sectionId: id, cohortId }) }] }] },
-    select: { userId: true, ranks: { select: { place: true, choiceId: true, prep: true } }, user: { select: { name: true } } },
+    where: { itemId, OR: [{ ranks: { some: { choice: { sectionId: id } } } }, { ranks: { some: { pitchId: { in: pitchIds } } } }, { AND: [{ ranks: { some: { prep: true } } }, { user: pitchesHere({ sectionId: id, cohortId }) }] }] },
+    select: { userId: true, ranks: { select: { place: true, pitchId: true, choiceId: true, prep: true } }, user: { select: { name: true } } },
   });
   const voters = votes.map(({ userId }) => userId);
   const here = new Set((await db.user.findMany({ where: { id: { in: voters }, ...pitchesHere({ sectionId: id, cohortId }) }, select: { id: true } })).map((user) => user.id));
   // Whoever has a project already has no ranking that counts.
-  const settled = new Set((await db.projectPitch.findMany({ where: { itemId, live: true, userId: { in: voters } }, select: { userId: true, credit: true } })).filter(isTheirProject).map(({ userId }) => userId));
+  const settled = new Set((await db.projectPitch.findMany({ where: { itemId, live: true, userId: { in: voters } }, select: { userId: true, ...OWN_PITCH } })).filter((pitch) => isTheirProject(toOwnPitch(pitch))).map(({ userId }) => userId));
   const by = new Map<string, NonNullable<ListLine["pickedBy"]>>();
   for (const { userId, ranks, user } of votes) {
     if (settled.has(userId)) continue;
     const person = { name: user.name.trim() || NO_NAME, away: !here.has(userId) };
-    for (const { place, choiceId, prep } of ranks) {
-      const key = prep ? PREP.key : choiceId;
+    for (const { place, pitchId, choiceId, prep } of ranks) {
+      const key = prep ? PREP.key : (choiceId ?? pitchId);
       // Someone who moved since has interview prep on their new section's list, not on this one.
       if (key && (key !== PREP.key || here.has(userId))) by.set(key, [...(by.get(key) ?? []), { ...person, rank: place }]);
     }
@@ -81,7 +95,7 @@ export async function changeList(db: Db, viewer: HomeworkViewer, sectionId: stri
   if (!section || !canPublish(viewer, section)) return { ok: false, ...NOT_THEIRS };
   const refused = await db.$transaction(async (tx) => {
     // They can have stopped teaching it since the request came in. Whoever changes that waits for this lock.
-    const manager = await lockManager(tx, viewer.userId, [], now);
+    const manager = await lockManager(tx, viewer.userId, ("partners" in change && change.partners) || [], now);
     if (!manager?.teaches.some(({ semesterId, track }) => semesterId === section.semesterId && track === section.track)) return NOT_THEIRS;
     await lockSection(tx, sectionId);
     return apply(tx, viewer, section, change, now);
@@ -91,6 +105,14 @@ export async function changeList(db: Db, viewer: HomeworkViewer, sectionId: stri
   if (refused) return { ok: false, ...refused, page };
   return page ? { ok: true, page } : { ok: false, status: 404, message: "This section isn't yours anymore." };
 }
+
+/** What a change says about its team, as the line has it. The usual size is saved as none. */
+function toStarts({ sizes, repoUrl, repoLabels }: Extract<ListChange, { do: "add" | "edit" }>) {
+  const usual = usualSizes("choice:", null);
+  const own = sizes && (sizes.min !== usual.min || sizes.max !== usual.max);
+  return { ...(sizes && { minPeople: own ? sizes.min : null, maxPeople: own ? sizes.max : null }), ...(repoUrl !== undefined && { repoUrl: repoUrl || null }), ...(repoLabels && { repoLabels }) };
+}
+const NOT_A_PARTNER: Refused = { status: 409, message: "Only an EPL partner of this cohort can be on a choice. The page shows the newest list now." };
 
 async function apply(tx: Tx, viewer: HomeworkViewer, section: ReviewSection, change: ListChange, now: Date): Promise<Refused | null> {
   const sectionId = section.id;
@@ -126,15 +148,29 @@ async function apply(tx: Tx, viewer: HomeworkViewer, section: ReviewSection, cha
     return null;
   }
 
-  const lines = await tx.projectChoice.findMany({ where: { sectionId }, orderBy: [{ position: "asc" }, { id: "asc" }], select: { id: true, title: true, about: true, position: true, hiddenAt: true, updatedAt: true } });
+  if (change.do === "pitch") {
+    const item = await pitchItemOf(tx, placeOf(section), now);
+    const pitch = item && (await tx.projectPitch.findFirst({ where: { id: change.id, itemId: item.id, live: true, user: pitchesHere({ sectionId, cohortId: section.cohortId }) }, select: { id: true, offAt: true, updatedAt: true } }));
+    if (!pitch) return { status: 409, message: "That pitch isn't in this section anymore. The page shows the newest list now." };
+    if ((pitch.offAt !== null) === change.off) return null;
+    // Its writer changed nothing, so the date stays, and a form that's open can still be saved.
+    await tx.projectPitch.update({ where: { id: pitch.id }, data: { offAt: change.off ? now : null, updatedAt: pitch.updatedAt }, select: { id: true } });
+    await note(change.off ? "pitch_hidden" : "pitch_shown");
+    return null;
+  }
+
+  const lines = await tx.projectChoice.findMany({ where: { sectionId }, orderBy: [{ position: "asc" }, { id: "asc" }], select: { id: true, title: true, about: true, position: true, hiddenAt: true, updatedAt: true, ...STARTS } });
   const taken = (title: string, but?: string) => title.toLowerCase() === PREP.title.toLowerCase() || lines.some((line) => line.id !== but && line.title.toLowerCase() === title.toLowerCase());
   const TAKEN: Refused = { status: 409, message: "The list has a choice with that title already." };
   const last = lines.at(-1)?.position ?? 0;
+  if ((change.do === "add" || change.do === "edit") && change.partners && (await tx.partnerCohort.count({ where: { cohortId: section.cohortId, userId: { in: change.partners }, user: isPartner() } })) !== new Set(change.partners).size) return NOT_A_PARTNER;
+  const link = (choiceId: string, ids: readonly string[]) => tx.projectChoicePartner.createMany({ data: [...new Set(ids)].map((userId) => ({ choiceId, userId, cohortId: section.cohortId })), skipDuplicates: true });
 
   if (change.do === "add") {
     if (lines.length >= MAX_CHOICES) return { status: 409, message: `A list has at most ${MAX_CHOICES} choices.` };
     if (taken(change.title)) return TAKEN;
-    await tx.projectChoice.create({ data: { sectionId, title: change.title, about: change.about, position: last + 1 }, select: { id: true } });
+    const { id } = await tx.projectChoice.create({ data: { sectionId, title: change.title, about: change.about, position: last + 1, ...toStarts(change) }, select: { id: true } });
+    await link(id, change.partners ?? []);
     await note("added");
     return null;
   }
@@ -142,9 +178,13 @@ async function apply(tx: Tx, viewer: HomeworkViewer, section: ReviewSection, cha
     const from = change.from === sectionId ? undefined : await tx.section.findFirst({ where: { id: change.from, semesterId: section.semesterId, track: section.track }, select: { id: true, semesterId: true, track: true } });
     if (!from || !canPublish(viewer, from)) return { status: 404, message: "That section's list isn't yours to copy." };
     if (lines.length > 0) return { status: 409, message: "This list isn't empty anymore. The page shows it now." };
-    const theirs = await tx.projectChoice.findMany({ where: { sectionId: from.id, hiddenAt: null }, orderBy: [{ position: "asc" }, { id: "asc" }], select: { title: true, about: true } });
+    const theirs = await tx.projectChoice.findMany({ where: { sectionId: from.id, hiddenAt: null }, orderBy: [{ position: "asc" }, { id: "asc" }], select: { title: true, about: true, minPeople: true, maxPeople: true, repoUrl: true, partners: STARTS.partners } });
     if (theirs.length === 0) return { status: 409, message: "That section's list is empty now." };
-    await tx.projectChoice.createMany({ data: theirs.map((line, index) => ({ ...line, sectionId, position: index + 1 })) });
+    // Not the labels: two teams in one repo each need their own.
+    for (const [index, { partners, ...line }] of theirs.entries()) {
+      const { id } = await tx.projectChoice.create({ data: { ...line, sectionId, position: index + 1 }, select: { id: true } });
+      await link(id, partners.map(({ userId }) => userId));
+    }
     await note("copied", { count: theirs.length });
     return null;
   }
@@ -154,10 +194,18 @@ async function apply(tx: Tx, viewer: HomeworkViewer, section: ReviewSection, cha
   if (!line) return GONE;
   const where = { id: line.id };
   if (change.do === "edit") {
-    if (line.title === change.title && line.about === change.about) return null;
+    const set = toStarts(change);
+    const partners = change.partners && [...new Set(change.partners)].sort();
+    const samePartners = !partners || partners.join() === line.partners.map(({ userId }) => userId).sort().join();
+    const sameStarts = (Object.keys(set) as (keyof typeof set)[]).every((key) => JSON.stringify(set[key]) === JSON.stringify(line[key]));
+    if (line.title === change.title && line.about === change.about && sameStarts && samePartners) return null;
     if (line.updatedAt.toISOString() !== change.expected) return { status: 409, message: "Someone else changed this choice meanwhile. Look at it again before you save." };
     if (taken(change.title, line.id)) return TAKEN;
-    await tx.projectChoice.update({ where, data: { title: change.title, about: change.about, updatedAt: nextUpdate(line.updatedAt, now) }, select: { id: true } });
+    await tx.projectChoice.update({ where, data: { title: change.title, about: change.about, ...set, updatedAt: nextUpdate(line.updatedAt, now) }, select: { id: true } });
+    if (partners && !samePartners) {
+      await tx.projectChoicePartner.deleteMany({ where: { choiceId: line.id, userId: { notIn: partners } } });
+      await link(line.id, partners);
+    }
     await note("edited");
   } else if (change.do === "hide") {
     if ((line.hiddenAt !== null) === change.hidden) return null;
