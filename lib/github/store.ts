@@ -4,18 +4,10 @@
 import { Prisma } from "../../generated/prisma/client";
 import type { Db, Tx } from "../auth/store";
 import type { Change, GitHubEvent, Milestone, Repo } from "./events";
-import { ADDRESS, repoOf } from "./repo-name";
+import { repoOf } from "./repo-name";
+import { teamsWith } from "./repo-teams";
 
-export { repoOf };
-
-/** The teams that have one of these repos, of any semester, and whether an EPL partner follows them. */
-export async function teamsWith(db: Db | Tx, names: readonly string[]) {
-  if (names.length === 0) return [];
-  const addresses = names.flatMap((name) => [`${ADDRESS}${name}`, `${ADDRESS}${name}.git`]);
-  const teams = await db.team.findMany({ where: { OR: addresses.map((repoUrl) => ({ repoUrl: { equals: repoUrl, mode: "insensitive" as const } })) }, select: { id: true, repoUrl: true, partners: { take: 1, select: { userId: true } } } });
-  // An underscore can stand for any letter in a search like that, so it's compared once more.
-  return teams.map(({ id, repoUrl, partners }) => ({ id, repo: repoOf(repoUrl!), partner: partners.length > 0 })).filter(({ repo }) => names.includes(repo));
-}
+export { repoOf, teamsWith };
 
 /** The ones that staff put on a team. Not one that a team with an EPL partner has, also when another team shares it. */
 async function onATeam<T extends Pick<Repo, "full_name">>(db: Db | Tx, repos: readonly T[]): Promise<T[]> {

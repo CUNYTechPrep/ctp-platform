@@ -4,7 +4,7 @@
 
 import type { Db } from "../auth/store";
 import { repoOf } from "../github/repo-name";
-import { teamsWith } from "../github/store";
+import { teamsWith } from "../github/repo-teams";
 import { sizeOf, type Size } from "../team-plan/sizes";
 
 const FEATURE = "type: feature";
