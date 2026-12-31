@@ -143,14 +143,9 @@ export type DirectoryFilters = {
 
 export const DIRECTORY_PAGE_SIZE = 24;
 
-/**
- * One page of the directory for a viewer: profiles the viewer may see (the same
- * rule as canViewProfile), owners that are ACTIVE and have a name, optionally filtered by name,
- * role and cohort. Ordered by name.
- */
-export async function listDirectory(db: Db, viewer: Viewer, filters: DirectoryFilters, now = new Date()) {
-  const page = Math.max(1, filters.page ?? 1);
-  const where: Prisma.ProfileWhereInput = {
+/** Who the directory has for a viewer. The list, its total and the count before filters all read it from here, so none of them counts somebody the viewer may not see. */
+function directoryWhere(viewer: Viewer, filters: DirectoryFilters, now: Date): Prisma.ProfileWhereInput {
+  return {
     AND: [
       visibleProfilesWhere(viewer, now),
       {
@@ -168,8 +163,20 @@ export async function listDirectory(db: Db, viewer: Viewer, filters: DirectoryFi
       },
     ],
   };
-  const [total, rows] = await Promise.all([
+}
+
+/**
+ * One page of the directory for a viewer: profiles the viewer may see (the same
+ * rule as canViewProfile), owners that are ACTIVE and have a name, optionally filtered by name,
+ * role and cohort. Ordered by name. `everyone` is how many there are for this viewer before the filters.
+ */
+export async function listDirectory(db: Db, viewer: Viewer, filters: DirectoryFilters, now = new Date()) {
+  const page = Math.max(1, filters.page ?? 1);
+  const where = directoryWhere(viewer, filters, now);
+  const filtered = Boolean(filters.q || filters.role || filters.cohort);
+  const [total, unfiltered, rows] = await Promise.all([
     db.profile.count({ where }),
+    filtered ? db.profile.count({ where: directoryWhere(viewer, {}, now) }) : null,
     db.profile.findMany({
       where,
       orderBy: [{ user: { name: "asc" } }, { id: "asc" }],
@@ -189,5 +196,5 @@ export async function listDirectory(db: Db, viewer: Viewer, filters: DirectoryFi
   ]);
   // The names come from a second query, so an account that was removed in between has none.
   type Person = (typeof rows)[number]["user"] | null;
-  return { total, page, pageSize: DIRECTORY_PAGE_SIZE, rows: rows.flatMap(({ user, ...row }) => ((user as Person) ? [{ ...row, user: { name: user.name, roles: rolesOf(user) } }] : [])) };
+  return { total, everyone: unfiltered ?? total, page, pageSize: DIRECTORY_PAGE_SIZE, rows: rows.flatMap(({ user, ...row }) => ((user as Person) ? [{ ...row, user: { name: user.name, roles: rolesOf(user) } }] : [])) };
 }
