@@ -34,19 +34,21 @@ function filledIn(values: Values, from: Omit<StaffTeamFrom, "fresh">, partners: 
     plansHere: values.plansHere && (values.partners.length > 0 || linked.length === 0),
   };
 }
-/** Back to what's saved, in each box that still has what an earlier pick says. So a repo or a partner that the team had already stays. */
-const without = (values: Values, from: Omit<StaffTeamFrom, "fresh">, saved: Values): Values => ({
-  ...values,
-  ...(saved.name === "" && values.name === from.title.slice(0, 60).trim() && { name: "" }),
-  ...(values.project === from.title && { project: saved.project }),
-  ...(from.repoUrl !== "" && values.repoUrl === from.repoUrl && { repoUrl: saved.repoUrl }),
-  ...(from.repoLabels.length > 0 && values.repoLabels === from.repoLabels.join(", ") && { repoLabels: saved.repoLabels }),
-  ...(values.partners.length > 0 && values.partners.every((id) => from.partners.includes(id)) && { partners: saved.partners, plansHere: saved.plansHere }),
-});
+/** The form right before a pick filled in some boxes, and right after. */
+type Filled = { before: Values; after: Values };
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+/** Takes back what a pick filled in, as far as nobody changed it since. What the team had, and what staff typed, stays. */
+function without(values: Values, { before, after }: Filled): Values {
+  const back = <Key extends "name" | "project" | "repoUrl" | "repoLabels" | "partners" | "plansHere">(key: Key): Values[Key] => (same(values[key], after[key]) ? before[key] : values[key]);
+  // Planning went along with the partners, so it only goes back with them.
+  const plansHere = same(values.partners, after.partners) ? back("plansHere") : values.plansHere;
+  return { ...values, name: back("name"), project: back("project"), repoUrl: back("repoUrl"), repoLabels: back("repoLabels"), partners: back("partners"), plansHere };
+}
 function startOf(team: TeamRow | null, mine: TrackName[], partners: TeamsPage["partners"]): Values {
   const [values, from] = [valuesOf(team, mine), startsWith(team)];
   return from ? filledIn(values, from, partners) : values;
 }
+const filledAtStart = (team: TeamRow | null, mine: TrackName[], partners: TeamsPage["partners"]): Filled | null => (startsWith(team) ? { before: valuesOf(team, mine), after: startOf(team, mine, partners) } : null);
 
 const repoIn = (address: string) => address.trim().replace(/(\.git)?\/?$/i, "").toLowerCase();
 
@@ -57,6 +59,7 @@ export function TeamDialog({ page: { cohort, term, sections, mine, partners, tea
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [values, setValues] = useState(() => startOf(team, mine, partners));
+  const [filled, setFilled] = useState(() => filledAtStart(team, mine, partners));
   /** What's on the list of its section, or on every list of the track. */
   const offered = choices.filter(({ track, sectionId }) => track === values.track && (values.sectionId === NO_SECTION || sectionId === values.sectionId));
   const madeFor = values.madeFor === undefined ? (team?.noProject ? null : (team?.from?.key ?? null)) : values.madeFor;
@@ -67,8 +70,15 @@ export function TeamDialog({ page: { cohort, term, sections, mine, partners, tea
   const prefilled = startsWith(team) !== null || Boolean(values.madeFor);
   const pickFor = (key: string) => {
     const picked = options.find((one) => one.key === key);
-    const bare = from && prefilled ? without(values, from, valuesOf(team, mine)) : values;
-    set({ ...(picked ? filledIn(bare, picked, partners) : bare), madeFor: picked?.key ?? null });
+    const before = filled ? without(values, filled) : values;
+    const after = picked ? filledIn(before, picked, partners) : before;
+    setFilled(picked ? { before, after } : null);
+    set({ ...after, madeFor: picked?.key ?? null });
+  };
+  /** Another track has other choices, so what the first one filled in goes too. */
+  const changeTrack = (track: TrackName) => {
+    set({ ...(filled && without(values, filled)), track, madeFor: undefined });
+    setFilled(null);
   };
   const [problems, setProblems] = useState<Partial<Record<string, string>>>({});
   const repo = repoIn(values.repoUrl);
@@ -115,6 +125,7 @@ export function TeamDialog({ page: { cohort, term, sections, mine, partners, tea
         if (busy) return;
         if (next) {
           setValues(startOf(team, mine, partners));
+          setFilled(filledAtStart(team, mine, partners));
           setProblems({});
         }
         setOpen(next);
@@ -132,7 +143,7 @@ export function TeamDialog({ page: { cohort, term, sections, mine, partners, tea
           {field("name", "Name", (props) => <Input {...props} value={values.name} placeholder={values.noProject ? UNASSIGNED : undefined} onChange={(event) => set({ name: event.target.value })} />)}
           {!team &&
             field("track", "Track", (props) => (
-              <Select value={values.track} onValueChange={(track) => set({ track: track as TrackName, madeFor: undefined })} disabled={busy}>
+              <Select value={values.track} onValueChange={(track) => changeTrack(track as TrackName)} disabled={busy}>
                 <SelectTrigger {...props} className="w-full"><SelectValue placeholder="Choose a track" /></SelectTrigger>
                 <SelectContent>{mine.map((track) => <SelectItem key={track} value={track}>{TRACK_LABELS[track]}</SelectItem>)}</SelectContent>
               </Select>
