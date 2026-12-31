@@ -757,7 +757,7 @@ describe("teams from a draft", () => {
       expect(first).toMatchObject({ plansHere: false, partners: [], repoUrl: null, from: { fresh: true, partners: [ids.Partner], repoUrl: "https://github.com/example/map", repoLabels: ["module: map"] } });
       expect(second).toMatchObject({ plansHere: true, from: { partners: [], repoUrl: "" } });
       // Once someone saved the form, what they left empty doesn't come back in it.
-      expect(await saveTeam(db, { actorId: ids.Teacher!, id: first.id, cohortId: COHORT, term: "SPRING", track: "WEB_DEV", name: "Alpha", sectionId: sections.friday!, project: "", projectUrl: "", repoUrl: "", repoLabels: [], partners: [] })).toEqual({ ok: true });
+      expect(await saveTeam(db, { actorId: ids.Teacher!, now, id: first.id, cohortId: COHORT, term: "SPRING", track: "WEB_DEV", name: "Alpha", sectionId: sections.friday!, project: "", projectUrl: "", repoUrl: "", repoLabels: [], partners: [] })).toEqual({ ok: true });
       expect((await staffSee()).map(({ name, from }) => [name, from?.fresh])).toEqual(expect.arrayContaining([["Alpha", false], ["Beta", true]]));
       // Two weeks later nobody is new, and a team that never picked roles still has to.
       expect([(await reads("Bo", at(18))).next, (await reads("Cy", at(18))).next]).toEqual([null, "roles"]);
@@ -776,7 +776,7 @@ describe("teams from a draft", () => {
     expect((await page()).choices!.map(({ key, title, sectionId }) => [key, title, sectionId]).slice(0, 2)).toEqual([[ana, "Lost umbrellas", sections.friday], [alpha, "Alpha", sections.friday]]);
     // Not for whoever can't change those teams.
     expect((await loadTeams(db, (await loadManager(db, ids.Data!, now))!, COHORT, "SPRING", { at: now }))!.choices).toEqual([]);
-    const byHand = (id: string | null, madeFor?: Exclude<Picked, "prep"> | null, more: object = {}) => saveTeam(db, { actorId: ids.Teacher!, id, cohortId: COHORT, term: "SPRING", track: "WEB_DEV", name: "By hand", sectionId: sections.friday!, project: "", projectUrl: "", ...(madeFor !== undefined && { madeFor }), ...more });
+    const byHand = (id: string | null, madeFor?: Exclude<Picked, "prep"> | null, more: object = {}) => saveTeam(db, { actorId: ids.Teacher!, now, id, cohortId: COHORT, term: "SPRING", track: "WEB_DEV", name: "By hand", sectionId: sections.friday!, project: "", projectUrl: "", ...(madeFor !== undefined && { madeFor }), ...more });
     expect(await byHand(null, ana)).toEqual({ ok: true });
     const { id } = (await teams())[0]!;
     await db.teamMember.create({ data: { teamId: id, userId: ids.Bo!, joinedAt: now } });

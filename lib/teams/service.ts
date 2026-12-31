@@ -257,9 +257,9 @@ class NotAPartner extends Error {}
 class SharesWithOthers extends Error {}
 
 /** Adds a team, or changes its name, section, project and who follows it. */
-export async function saveTeam(db: Db, { actorId, id, cohortId, term, track, name: asked, sectionId, ...input }: By<TeamInput>): Promise<CohortResult> {
+export async function saveTeam(db: Db, { actorId, now = new Date(), id, cohortId, term, track, name: asked, sectionId, ...input }: By<TeamInput>): Promise<CohortResult> {
   return db.$transaction(async (tx): Promise<CohortResult> => {
-    const manager = await lockManager(tx, actorId, input.partners ?? []);
+    const manager = await lockManager(tx, actorId, input.partners ?? [], now);
     if (!manager) return NOT_YOURS;
     // So two teams don't get one name.
     await lockCohort(tx, cohortId);
@@ -282,8 +282,8 @@ export async function saveTeam(db: Db, { actorId, id, cohortId, term, track, nam
     // An issue's label says whose it is, so in one repo each team needs its own.
     const [repo, labels] = [about.repoUrl === undefined ? before?.repoUrl : about.repoUrl, about.repoLabels ?? before?.repoLabels ?? []];
     // A team of an older semester keeps its repo and its label, also when a team has them now.
-    if (repo && labels.length > 0 && (id === null || (await tx.semester.count({ where: { AND: [{ id: semesterId }, semesterNow(new Date())] } })) > 0)) {
-      const sharing = (await tx.team.findMany({ where: { semester: semesterNow(new Date()), repoUrl: { not: null }, ...(id === null ? {} : { id: { not: id } }) }, select: { name: true, repoUrl: true, repoLabels: true } })).filter((one) => repoOf(one.repoUrl!) === repoOf(repo));
+    if (repo && labels.length > 0 && (id === null || (await tx.semester.count({ where: { AND: [{ id: semesterId }, semesterNow(now)] } })) > 0)) {
+      const sharing = (await tx.team.findMany({ where: { semester: semesterNow(now), repoUrl: { not: null }, ...(id === null ? {} : { id: { not: id } }) }, select: { name: true, repoUrl: true, repoLabels: true } })).filter((one) => repoOf(one.repoUrl!) === repoOf(repo));
       const same = sharing.find((one) => one.repoLabels.some((label) => labels.includes(label.toLowerCase())));
       if (same) return no(409, `${same.name} has the same label in this repo. Each team needs its own there.`);
     }
