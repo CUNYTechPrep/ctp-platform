@@ -66,7 +66,7 @@ export function IssuesTable({ issues, label, notes, columns = COLUMNS, isDue = t
               {/* On a phone who has it goes between the title and what's in the way. */}
               <div role="rowheader" className="contents md:grid md:gap-0.5">
                 <span className="order-1 min-w-0 wrap-anywhere"><AppLink href={issue.url} className={LINK}>{issue.title}</AppLink> <span className="text-muted-foreground">#{issue.number}</span></span>
-                {lines.length > 0 && <span className="order-4 col-span-2 grid gap-0.5 text-sm text-muted-foreground wrap-anywhere">{lines}</span>}
+                {lines.length > 0 && <span className="order-4 col-span-2 grid gap-0.5 text-sm text-muted-foreground wrap-anywhere md:col-span-1">{lines}</span>}
               </div>
               <div className="order-3 col-span-2 flex flex-wrap gap-x-1.5 text-sm text-muted-foreground md:contents md:text-base">
                 <span role="cell" className="min-w-0 wrap-anywhere md:text-foreground">{who(issue)}</span>
@@ -101,7 +101,7 @@ export function BacklogTable({ work: { backlog } }: { work: SprintWork }) {
 }
 
 /** The work of a sprint: how much is done, what needs someone, and every issue with who has it. */
-export function IssuesCard({ team: { id, work, waits, stage }, people, labels, several = false }: { team: TeamSprintPage; /** For someone on the team: who they are, so it can call them by their first name. Without it someone only reads. */ people?: readonly { member: string; name: string }[]; /** Of the team, in a repo that it shares. */ labels?: string[]; /** They plan with more than one team. */ several?: boolean }) {
+export function IssuesCard({ team: { id, work, waits, stage }, people, labels, pick }: { team: TeamSprintPage; /** Where they pick its work, while the plan can change. */ pick?: string; /** For someone on the team: who they are, so it can call them by their first name. Without it someone only reads. */ people?: readonly { member: string; name: string }[]; /** Of the team, in a repo that it shares. */ labels?: string[] }) {
   if (!work) return null;
   const { url, weeks, also, unseen } = work;
   const { issues, rest } = issuesOf(work, waits);
@@ -111,7 +111,7 @@ export function IssuesCard({ team: { id, work, waits, stage }, people, labels, s
   return (
     <AdvancementCard id={`issues-${id}`} title="Issues" wide help={people && <HelpIcon about="the issues of a sprint" />}>
       {issues.length === 0 ? (
-        <p className="text-muted-foreground">{over ? "Nothing was planned." : people ? <>Nothing is planned yet. <Link href={`/me/team/plan${several ? `?${new URLSearchParams({ team: id })}` : ""}`} className={LINK}>Pick the work</Link>.</> : "Nothing is planned yet."}</p>
+        <p className="text-muted-foreground">{over ? "Nothing was planned." : pick ? <>Nothing is planned yet. <Link href={pick} className={LINK}>Pick the work</Link>.</> : "Nothing is planned."}</p>
       ) : (
         <>
           <p>{issues.filter(({ is }) => is === "done").length} of {issues.length} done.{needs && <> {needs.start && <strong className="font-semibold">{needs.start}</strong>}{needs.rest}</>}</p>

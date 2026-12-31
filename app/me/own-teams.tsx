@@ -80,16 +80,18 @@ function pastTitle(teams: OwnTeam[]): string {
 /** The teams of whoever looks: the name and who else is on it, and the rest under a line that opens. Staff change them. */
 export function OwnTeams({ teams, past = false, hasPage = false }: { teams: OwnTeam[]; /** From a semester before this one. */ past?: boolean; /** They have the page about their team now. */ hasPage?: boolean }) {
   const id = past ? "teams-before" : "teams";
+  /** A page of that team. With more than one, the address says which. */
+  const at = (path: string, team: string) => (teams.length > 1 ? `${path}?${new URLSearchParams({ team })}` : path);
   return (
     <section aria-labelledby={id} className="grid gap-3">
       <h2 id={id} className="scroll-mt-20 font-heading text-xl font-semibold">{past ? pastTitle(teams) : teams.length === 1 ? "Your team" : "Your teams"}</h2>
       <ul className="divide-y divide-border rounded-xl border border-border bg-card text-card-foreground">
         {teams.map(({ id, name, cohort, section, project, projectUrl, repoUrl, others, partners, keys, plans }) => (
           <li key={id} className="grid gap-2 p-4 text-sm">
-            <h3 className="text-base font-semibold break-words">{hasPage && !past ? <Link href="/me/team" className="text-link underline underline-offset-4">{name}</Link> : name}</h3>
+            <h3 className="text-base font-semibold break-words">{hasPage && !past ? <Link href={at("/me/team", id)} className="text-link underline underline-offset-4">{name}</Link> : name}</h3>
             <p className="text-muted-foreground">{[cohort, section].filter(Boolean).join(", ")}</p>
             {!past && <p className="break-words">{others.length === 0 ? "Nobody else is on it yet." : `With ${new Intl.ListFormat("en").format(others.map((person) => person.name))}`}</p>}
-            {hasPage && !past && plans && <p><Link href="/me/team" className="text-link underline underline-offset-4">Sprint plan and standup notes<span className="sr-only"> of {name}</span></Link></p>}
+            {hasPage && !past && plans && <p className="flex flex-wrap gap-x-4 gap-y-1"><Link href={at("/me/team", id)} className="text-link underline underline-offset-4">This sprint<span className="sr-only"> of {name}</span></Link><Link href={at("/me/team/standup", id)} className="text-link underline underline-offset-4">Standup notes<span className="sr-only"> of {name}</span></Link></p>}
             {!past && <KeysToWatch keys={keys} />}
             <More text={`Project${keys.length > 0 ? ", people and keys" : " and people"}`} of={name}>
               <div className="grid gap-2">

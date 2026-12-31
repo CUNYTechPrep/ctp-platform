@@ -122,7 +122,7 @@ What fellows read: [Your team](../content/docs/your-team.mdx). The record: [team
 
 | Page | What's on it |
 | --- | --- |
-| `/me/team` | One sprint: what they build, the roles and its issues. A team that plans somewhere else has its milestone here |
+| `/me/team` | One sprint: what they build, the roles and its issues. A team that plans somewhere else, or has no project, has its milestone, people and badges here, and none of the next three |
 | `/me/team/backlog` | What's open and in no sprint, for a repo with the [GitHub app](github-app.md) |
 | `/me/team/standup` | The notes of each class |
 | `/me/team/people` | Who's on it, who does what, and the team's badges |
