@@ -263,6 +263,7 @@ describe("a closed account", () => {
     await db.chatMessage.create({ data: { itemId: items.code!.id, userId: ana, position: 1, kind: "ANSWER", tokensIn: 40, tokensOut: 4, createdAt: LATER } });
     await db.drawingAsk.create({ data: { itemId: items.code!.id, userId: ana, tokensIn: 7, tokensOut: 3, createdAt: LATER } });
     await db.logRead.create({ data: { itemId: items["entry-1"]!.id, userId: ana, tokensIn: 5, tokensOut: 5, createdAt: LATER } });
+    await db.evidenceFeedback.create({ data: { submissionId: work["entry-1"]!, part: "agents", accepted: false, notYet: true, note: "What did you ask?", words: "", claim: { text: "Earlier words", link: "" }, at: NOW } });
     before = await totals();
     place = fellowPlace(await viewer("ana"))!;
 
@@ -301,6 +302,8 @@ describe("a closed account", () => {
   it("has no attendance and no reason on an excuse, and a classmate keeps both", async () => {
     const where = { userId: { in: [ids.ana!, ids.ben!] } };
     expect(await db.attendanceMark.findMany({ where, select: { userId: true } })).toEqual([{ userId: ids.ben }]);
+    // With the words they had changed since. The entry itself stays.
+    expect(await db.evidenceFeedback.count({ where: { submissionId: work["entry-1"]! } })).toBe(0);
     expect(await db.attendanceException.findMany({ where, select: { userId: true } })).toEqual([{ userId: ids.ben }]);
     const excuses = await db.excuseRequest.findMany({ where, select: { userId: true, reason: true, status: true } });
     expect(excuses).toHaveLength(2);

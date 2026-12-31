@@ -7,7 +7,7 @@ import { ProjectLinks } from "@/components/ctp/project-links";
 import { MAY_READ, OWNER_IN_WORDS } from "@/lib/ai/backends";
 import { ENVIRONMENT_LABELS } from "@/lib/ai/key-owner";
 import { LIMIT_NAMES, limitAmount, warningOf, type KeyPart } from "@/lib/ai/limit-names";
-import type { OwnTeam, OwnTeamKey } from "@/lib/teams/service";
+import type { NextStep, OwnTeam, OwnTeamKey } from "@/lib/teams/service";
 import { hasProject, PARTNER_SEES, projectPage, PUBLIC_SEES } from "@/lib/teams/teams";
 
 /** What the project's keys used, for everyone on the team. The key itself isn't here: whoever made it saw it once. */
@@ -69,6 +69,12 @@ function KeysToWatch({ keys }: { keys: OwnTeamKey[] }) {
   );
 }
 
+const NEXT: Record<NextStep, string> = {
+  roles: "Next: pick your roles in class, and plan your first sprint together.",
+  meet: "Next: meet your team in class, and agree on how you work together.",
+  prep: "Next: the Interview Prep Tasks in your homework. On this team you have to do them.",
+};
+
 const TERM = / (Fall|Spring)$/;
 /** "From the fall", when that's true for all of them. */
 function pastTitle(teams: OwnTeam[]): string {
@@ -84,11 +90,13 @@ export function OwnTeams({ teams, past = false, hasPage = false }: { teams: OwnT
     <section aria-labelledby={id} className="grid gap-3">
       <h2 id={id} className="scroll-mt-20 font-heading text-xl font-semibold">{past ? pastTitle(teams) : teams.length === 1 ? "Your team" : "Your teams"}</h2>
       <ul className="divide-y divide-border rounded-xl border border-border bg-card text-card-foreground">
-        {teams.map(({ id, name, cohort, section, project, projectUrl, repoUrl, others, partners, keys, plans }) => (
+        {teams.map(({ id, name, cohort, section, project, projectUrl, repoUrl, others, partners, keys, plans, from, next }) => (
           <li key={id} className="grid gap-2 p-4 text-sm">
             <h3 className="text-base font-semibold break-words">{hasPage && !past ? <Link href="/me/team" className="text-link underline underline-offset-4">{name}</Link> : name}</h3>
             <p className="text-muted-foreground">{[cohort, section].filter(Boolean).join(", ")}</p>
             {!past && <p className="break-words">{others.length === 0 ? "Nobody else is on it yet." : `With ${new Intl.ListFormat("en").format(others.map((person) => person.name))}`}</p>}
+            {!past && !project && from && <p className="wrap-anywhere">You&apos;re building <span className="font-medium">{from.title}</span>{from.by && `, pitched by ${from.by}`}.</p>}
+            {!past && next && <p>{NEXT[next]}</p>}
             {hasPage && !past && plans && <p><Link href="/me/team" className="text-link underline underline-offset-4">Sprint plan and standup notes<span className="sr-only"> of {name}</span></Link></p>}
             {!past && <KeysToWatch keys={keys} />}
             <More text={`Project${keys.length > 0 ? ", people and keys" : " and people"}`} of={name}>

@@ -259,7 +259,7 @@ const flagState = (value: unknown): string | null => {
   const fields = fieldsOf(value);
   return typeof fields.enabled === "boolean" ? rolloutInWords({ enabled: fields.enabled, percent: numberIn(fields, "percent") ?? 0, roles: textsIn(fields, "roles").filter(isRole) }) : null;
 };
-const LIST_CHANGES = { added: "Added a choice", edited: "Changed a choice", hidden: "Hid a choice", shown: "Showed a choice again", deleted: "Deleted a choice", copied: "Copied another section's list", sizes: "Set team sizes" };
+const LIST_CHANGES = { added: "Added a choice", edited: "Changed a choice", hidden: "Hid a choice", shown: "Showed a choice again", deleted: "Deleted a choice", copied: "Copied another section's list", sizes: "Set team sizes", pitch_hidden: "Took a pitch off the list", pitch_shown: "Put a pitch back on the list" };
 const classTime = (when: string | null) => (when && !Number.isNaN(Date.parse(when)) ? formatClassTime(new Date(when)) : null);
 const did = (words: string): Words["say"] => ({ target }) => [` ${words} `, target];
 
@@ -270,7 +270,7 @@ const meetingRules = (value: unknown): string | null => {
 
 const semester = ({ fields }: About) => detail("Semester", wordFrom(TERM_LABELS, textIn(fields, "term")));
 const teamIn = (fields: Fields) => textIn(fields, "team") ?? "without a name";
-const teamAs = (fields: Fields, name: string) => ["name", "section", "noProject", "project", "projectUrl", "repoUrl", "repoLabels", "plans", "brainstorm"].flatMap((each) => textIn(fieldsOf(fields[name]), each) ?? []).join(", ") || null;
+const teamAs = (fields: Fields, name: string) => ["name", "section", "noProject", "madeFor", "project", "projectUrl", "repoUrl", "repoLabels", "plans", "brainstorm"].flatMap((each) => textIn(fieldsOf(fields[name]), each) ?? []).join(", ") || null;
 const teamDetails = (about: About) => [...detail("As", teamAs(about.fields, "to")), ...detail("Track", track(about.fields, "track")), ...semester(about), ...places(about)];
 const sharedAs = (fields: Fields, name: string) => {
   const about = fieldsOf(fields[name]);
@@ -323,6 +323,7 @@ const WORDS: Record<string, Words> = {
   "badge.not_given": { say: (about) => [` decided that a sprint doesn't give `, about.target, badge(about) ? ` the ${badge(about)} badge` : " a badge"], details: (about) => [...detail("Team", textIn(about.fields, "team")), ...detail("Sprint", numberIn(about.fields, "sprint")?.toString())] },
   "badge.taken_away": { say: (about) => (isLevel(about) ? [" moved ", about.target, " down a level"] : [` took ${badge(about) ? `the ${badge(about)} badge` : "a badge"} from `, about.target]), details: levels },
   "evidence.accepted": { say: ({ target }) => [" accepted evidence of ", target], details: evidence },
+  "evidence.not_yet": { say: ({ target }) => [" said that evidence of ", target, " doesn't count yet"], details: evidence },
   "evidence.taken_back": { say: ({ target }) => [" took back that evidence of ", target, " was accepted"], details: evidence },
   "evidence.summary_sent": { say: ({ target }) => [" sent ", target, " a note about a sprint"], details: teamRole },
   "evidence.summary_changed": { say: ({ target }) => [" changed the note about a sprint for ", target], details: teamRole },

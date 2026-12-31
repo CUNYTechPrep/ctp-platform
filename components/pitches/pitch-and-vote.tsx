@@ -55,6 +55,12 @@ const OwnPitch = ({ own }: { own: NonNullable<PitchPage["own"]> }) => (
   </div>
 );
 
+const OffTheList = () => (
+  <p className="rounded-lg border border-border bg-muted px-4 py-3 text-sm">
+    <span className="font-medium">An instructor took your pitch off the list.</span> Your section can&apos;t see it or rank it. Talk to your instructor about it.
+  </p>
+);
+
 const Elsewhere = ({ what }: { what: "pitch" | "vote" }) => <p role="status" className="text-sm">You changed your {what === "vote" ? "ranking" : "pitch"} in another tab or on another device. Reload the page to see the newest.</p>;
 
 /**
@@ -66,7 +72,7 @@ const isNewer = (server: { updatedAt: string } | null, mine: { updatedAt: string
 
 /** What the page shows, what the server had last, and which part another tab saved since. The forms keep to what they started from. */
 type Shown = PitchPage & { has: Has; elsewhere: "pitch" | "vote" | null };
-const hasOf = ({ own, vote }: PitchPage): Has => ({ pitch: own !== null, theirs: isTheirProject(own), vote: vote !== null });
+const hasOf = ({ own, vote }: PitchPage): Has => ({ pitch: own !== null && !own.off, off: own?.off ?? false, theirs: isTheirProject(own), vote: vote !== null });
 
 /** The whole of a PITCH item: pitch, read what others pitched, and rank them. */
 export function PitchAndVote({ itemId, userId, first, excuse, looking = false }: { itemId: string; userId: string; first: PitchPage; excuse: Excuse | null; /** A TA or an instructor, who has nothing of their own here. */ looking?: boolean }) {
@@ -117,7 +123,7 @@ export function PitchAndVote({ itemId, userId, first, excuse, looking = false }:
     const otherIsNewer = answered.current[other] !== before;
     // An answer that knows less than the page doesn't open a date again either.
     const datesNow = (now: Shown, server: PitchPage) => (otherIsNewer ? { pitches: now.pitches, votes: now.votes } : { pitches: server.pitches, votes: server.votes });
-    const hasNow = (now: Shown, server: PitchPage): Has => (!otherIsNewer ? hasOf(server) : other === "vote" ? { ...hasOf(server), vote: now.has.vote } : { ...hasOf(server), pitch: now.has.pitch, theirs: now.has.theirs });
+    const hasNow = (now: Shown, server: PitchPage): Has => (!otherIsNewer ? hasOf(server) : other === "vote" ? { ...hasOf(server), vote: now.has.vote } : { ...now.has, vote: server.vote !== null });
     if (answer.ok && next) {
       // By what the page knows when the answer comes, because the other form can be saved meanwhile.
       if (what === "pitch") setPage((now) => ({ ...next, ...datesNow(now, next), vote: keep(now.vote, next.vote), has: hasNow(now, next), elsewhere: otherIsNewer ? now.elsewhere : isNewer(next.vote, now.vote) ? "vote" : null }));
@@ -130,7 +136,7 @@ export function PitchAndVote({ itemId, userId, first, excuse, looking = false }:
     if (next) setPage((now) => ({ ...next, ...datesNow(now, next), own: now.own, vote: now.vote, start: now.start, has: hasNow(now, next), elsewhere: now.elsewhere }));
     return { message: answer.message ?? TRY_AGAIN, field: answer.field };
   }
-  const savePitch = async (pitch: PitchInput) => (await send("pitch", { expected: own?.updatedAt ?? null, pitch }, pitchSaved(isTheirProject(pitch), vote !== null)))?.message ?? null;
+  const savePitch = async (pitch: PitchInput) => (await send("pitch", { expected: own?.updatedAt ?? null, pitch }, pitchSaved(pitch.credit === "YES", vote !== null, has.off)))?.message ?? null;
   const saveVote = (input: VoteInput) => send("vote", { expected: vote?.updatedAt ?? null, vote: input }, "Your ranking is saved.");
   async function withdraw(): Promise<boolean> {
     const wrong = await send("pitch", { expected: own?.updatedAt, pitch: null }, withdrawn(vote !== null, vote !== null && own !== null && vote.picks.includes(`pitch:${own.id}`)));
@@ -151,6 +157,8 @@ export function PitchAndVote({ itemId, userId, first, excuse, looking = false }:
   }
 
   const turnedIn = has.theirs || has.vote;
+  // A pitch for class credit was turned in, and it stays that way when an instructor takes it off the list.
+  const mayAsk = !turnedIn && !(own?.off && own.credit === "YES");
   return (
     <div className="grid gap-10">
       <section aria-labelledby="dates" className="grid gap-3">
@@ -181,7 +189,8 @@ export function PitchAndVote({ itemId, userId, first, excuse, looking = false }:
           {pitches.open || opened.pitches ? (
             <>
               <p>Have an idea you want to build? Pitch it, and your section can rank it too. This part is up to you.</p>
-              <WhoSeesIt open>The fellows in your section read your pitch with your name, and so do your TA, your instructors and your track&apos;s staff.</WhoSeesIt>
+              {has.off && <OffTheList />}
+              <WhoSeesIt open>{has.off ? <>Your TA, your instructors and your track&apos;s staff read your pitch with your name. The fellows in your section don&apos;t while it&apos;s off the list.</> : <>The fellows in your section read your pitch with your name, and so do your TA, your instructors and your track&apos;s staff.</>}</WhoSeesIt>
               {writing ? (
                 <div ref={pitchPart}>
                   <PitchForm keptAs={pitchKey} keptUntil={votes.until} own={own} start={start} closed={!pitches.open} onSave={savePitch} />
@@ -203,7 +212,7 @@ export function PitchAndVote({ itemId, userId, first, excuse, looking = false }:
                   <AskFirst
                     name="for this homework"
                     title="Withdraw your pitch?"
-                    body={<p>We delete what you wrote, and it goes off your section&apos;s list. Whoever ranked it can pick something else.{has.theirs && !vote && " You have to rank your choices then, because this homework won't be turned in anymore."}</p>}
+                    body={<p>We delete what you wrote, and it goes off your section&apos;s list. Whoever ranked it can pick something else.{own.credit === "YES" && !vote && " You have to rank your choices then, because this homework won't be turned in anymore."}</p>}
                     doIt="Withdraw my pitch"
                     doing="Withdrawing…"
                     keep="Keep my pitch"
@@ -219,7 +228,12 @@ export function PitchAndVote({ itemId, userId, first, excuse, looking = false }:
               )}
             </>
           ) : (
-            own && <OwnPitch own={own} />
+            own && (
+              <>
+                {has.off && <OffTheList />}
+                <OwnPitch own={own} />
+              </>
+            )
           )}
         </section>
       )}
@@ -297,7 +311,7 @@ export function PitchAndVote({ itemId, userId, first, excuse, looking = false }:
         </section>
       )}
 
-      {!looking && !turnedIn && <ExcuseBox excuse={excuse} closed={!votes.open} untilVotesClose onAsk={askExcuse} />}
+      {!looking && mayAsk && <ExcuseBox excuse={excuse} closed={!votes.open} untilVotesClose onAsk={askExcuse} />}
     </div>
   );
 }

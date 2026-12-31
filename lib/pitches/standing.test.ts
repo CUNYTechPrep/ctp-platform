@@ -6,7 +6,7 @@ const both = { pitches: { until: "2027-02-01T22:00:00Z", open: true }, votes: { 
 const onlyVotes = { ...both, pitches: { ...both.pitches, open: false } };
 const closed = { ...onlyVotes, votes: { ...both.votes, open: false } };
 const fine = { gone: false, excused: false };
-const nothing = { pitch: false, theirs: false, vote: false };
+const nothing = { pitch: false, off: false, theirs: false, vote: false };
 const [pitched, voted, theirs] = [{ ...nothing, pitch: true }, { ...nothing, vote: true }, { ...nothing, pitch: true, theirs: true }];
 
 describe("the line at the top", () => {
@@ -20,6 +20,12 @@ describe("the line at the top", () => {
     expect(standing(both, pitched, fine)).toMatch(/^Your pitch is on the list\. Now rank your choices, .* You can do that until Wednesday, February 3 at 5:00 PM\.$/);
     expect(standing(both, theirs, fine)).toMatch(/^Your pitch is turned in\. .* it's your project, alone or with a team, .* You can change your pitch until Monday/);
     expect(standing(closed, theirs, fine)).toMatch(/you don't rank anything\.$/);
+  });
+
+  it("says that an instructor took their pitch off the list, while they can still rank", () => {
+    expect(standing(both, { ...nothing, off: true }, fine)).toBe("An instructor took your pitch off the list, so now rank your choices. You can do that until Wednesday, February 3 at 5:00 PM.");
+    expect(standing(both, { ...voted, off: true }, fine)).toMatch(/^Your ranking is turned in\. You can change it until Wednesday/);
+    expect(standing(closed, { ...nothing, off: true }, fine)).toMatch(/^Rankings are closed/);
   });
 
   it("asks for a change when something is gone, only while votes are open", () => {
@@ -40,6 +46,7 @@ it("says what's next once a pitch is saved or withdrawn", () => {
   expect(pitchSaved(true, false)).toMatch(/it's your project\.$/);
   expect(pitchSaved(false, false)).toMatch(/Now rank your choices\.$/);
   expect(pitchSaved(false, true)).toBe("Your pitch is saved.");
+  expect(pitchSaved(true, false, true)).toMatch(/still off the list/);
   expect(withdrawn(false, false)).toMatch(/Rank your choices to turn this homework in\.$/);
   expect(withdrawn(true, true)).toMatch(/leaves an empty place in your ranking/);
   expect(withdrawn(true, false)).toMatch(/Your ranking still counts\.$/);
