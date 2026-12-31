@@ -54,6 +54,7 @@ pnpm start          run the built Worker locally (wrangler dev)
 pnpm typecheck      tsc --noEmit
 pnpm lint           oxlint
 pnpm test           vitest
+pnpm smoke          the pages a class needs, in under two minutes (after pnpm build:bundle; docs/tests.md)
 pnpm test:stories   every story as a browser test, in light and dark
 pnpm check:policies  our rules for wrangler.jsonc and the workflows (needs Conftest or Docker)
 pnpm check:runner   check the code runner in Chrome, Firefox and Safari (after pnpm build:bundle)
