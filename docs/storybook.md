@@ -207,12 +207,10 @@ unit tests cover those pages.
 
 ## CI
 
-`.github/workflows/ci.yml` runs, after the unit tests and the Chromium install:
+Two parts of the checks are for the stories ([tests.md](tests.md#on-github)):
 
-1. `pnpm test:stories`: every story, both themes, with axe and the interactions.
-2. `pnpm build-storybook`: the static build, so a story that does not compile fails.
-
-The [page-error gate](page-error-gate.md) runs after these.
+- `pnpm test:stories --shard 1/2` and `2/2`: every story, both themes, with axe and the interactions.
+- `pnpm build-storybook`: the static build, so a story that does not compile fails.
 
 ## Evidence (how the checks were shown to fail)
 
