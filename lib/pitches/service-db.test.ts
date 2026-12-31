@@ -594,6 +594,7 @@ describe("a pitch that an instructor takes off the list", () => {
     await db.team.create({ data: { ...inSemester(COHORT), name: `Owls ${RUN}`, track: "WEB_DEV", members: { create: ["Ana", "Bo"].map((name) => ({ userId: ids[name]!, joinedAt: now })) } } });
     await take("Ana");
     expect([await again("Ana"), await again("Bo")]).toEqual([undefined, undefined]);
+    expect([(await page("Ana")).onTeam, (await page("Cy")).onTeam]).toEqual([true, false]);
     await db.teamMember.updateMany({ where: { userId: ids.Bo! }, data: { leftAt: now } });
     expect([await again("Ana"), await again("Bo")]).toEqual([undefined, true]);
   });
@@ -619,6 +620,35 @@ describe("a pitch that an instructor takes off the list", () => {
     expect(await saveSizes(db, { actorId: ids.Teacher!, sectionId: sections.friday!, sizes: [{ key: ana, sizes: { min: 1, max: 2 } }], now })).toMatchObject({ ok: false, status: 409 });
     await take("Ana", false);
     expect(await save()).toEqual({ ok: true });
+  });
+
+  it("isn't left out of a draft that was open while it came back", async () => {
+    await pitch("Ana", "Lost umbrellas", at(2, 18), { credit: "YES" });
+    const id = (await pitchOf("Ana")).slice(6);
+    const { updatedAt } = await db.projectPitch.findUniqueOrThrow({ where: { id }, select: { updatedAt: true } });
+    await db.projectPitch.update({ where: { id }, data: { offAt: at(2, 18), offChangedAt: at(2, 18), updatedAt } });
+    const alpha = await line("Alpha");
+    const save = (asOf: Date) => saveTeams(db, { actorId: ids.Teacher!, sectionId: sections.friday!, asOf: asOf.toISOString(), groups: [{ key: alpha, teamId: null, people: [ids.Ana!] }], now });
+    // The draft has Ana on another project, from when their own was off the list. Then someone puts that back.
+    expect(await take("Ana", false)).toMatchObject({ ok: true });
+    expect(await save(at(2, 19))).toMatchObject({ ok: false, status: 409, message: expect.stringMatching(/off the list or put it back meanwhile/) });
+    expect(await db.teamMember.count({ where: { userId: ids.Ana! } })).toBe(0);
+    // Whoever saw that it's back can still put them there.
+    expect(await save(at(2, 23))).toEqual({ ok: true });
+  });
+
+  it("waits with the teams while an instructor puts one back right then", async () => {
+    await pitch("Ana", "Lost umbrellas", at(2, 18), { credit: "YES" });
+    const id = (await pitchOf("Ana")).slice(6);
+    const alpha = await line("Alpha");
+    const { saved } = await db.$transaction(async (tx) => {
+      const { updatedAt } = await tx.projectPitch.findUniqueOrThrow({ where: { id }, select: { updatedAt: true } });
+      await tx.projectPitch.update({ where: { id }, data: { offAt: null, offChangedAt: now, updatedAt } });
+      const saved = saveTeams(db, { actorId: ids.Teacher!, sectionId: sections.friday!, asOf: at(2, 19).toISOString(), groups: [{ key: alpha, teamId: null, people: [ids.Ana!] }], now });
+      await untilItWaits("project_pitches");
+      return { saved };
+    });
+    expect(await saved).toMatchObject({ ok: false, status: 409 });
   });
 });
 

@@ -2294,6 +2294,8 @@ model ProjectPitch {
   maxPeople  Int?
   /// When an instructor took it off the section's list. Its writer keeps it, and so do the rankings with it.
   offAt      DateTime?
+  /// When an instructor last took it off the list or put it back. Its writer changed nothing then, so `updatedAt` stays.
+  offChangedAt DateTime?
   createdAt  DateTime     @default(now())
   updatedAt  DateTime     @updatedAt
 

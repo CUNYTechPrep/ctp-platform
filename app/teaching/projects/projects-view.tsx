@@ -285,6 +285,7 @@ function LineForm({ label, save, title, fixedTitle = false, about, team, another
   const [words, setWords] = useState({ title, about });
   const [before] = useState(() => typedOf(team?.starts ?? NEW_STARTS));
   const [typed, setTyped] = useState(before);
+  const more = useRef<HTMLDetailsElement>(null);
   const [wrongTeam, setWrongTeam] = useState<Partial<Record<"sizes" | "repoUrl" | "repoLabels", string>>>({});
   const [busy, setBusy] = useState(false);
   const [missing, setMissing] = useState(false);
@@ -300,6 +301,8 @@ function LineForm({ label, save, title, fixedTitle = false, about, team, another
     if (sent.title === "") return document.getElementById(`${id}-title`)?.focus();
     if (checked?.ok === false) {
       const { sizes, repoUrl } = checked.wrong;
+      // They can have closed it over what's wrong.
+      if (more.current && (repoUrl || checked.wrong.repoLabels)) more.current.open = true;
       return document.getElementById(`${id}-${sizes ? "min" : repoUrl ? "repo" : "labels"}`)?.focus();
     }
     setBusy(true);
@@ -339,7 +342,7 @@ function LineForm({ label, save, title, fixedTitle = false, about, team, another
             {wrongTeam.sizes && <p id={`${id}-sizes-error`} role="alert" className="text-sm text-destructive">{wrongTeam.sizes}</p>}
           </fieldset>
           {/* Open when there's something in it, so nothing that's set is out of sight. */}
-          <details open={before.partners.length > 0 || before.repoUrl !== "" || before.repoLabels !== "" || undefined}>
+          <details ref={more} open={before.partners.length > 0 || before.repoUrl !== "" || before.repoLabels !== "" || undefined}>
             <summary className="w-fit cursor-pointer text-sm font-medium">Its partner, repo and labels (optional)</summary>
             <div className="mt-3 grid gap-4">
               <p className="text-sm text-muted-foreground">The team&apos;s form starts with these, so nobody types them twice. Fellows don&apos;t see them here, and a partner sees nothing until you save the team with them.</p>
@@ -449,6 +452,9 @@ function PitchRow({ pitch: { id, title, by, off, credit, pickedBy, teams = [] },
   useEffect(() => {
     if (!changed || busy) return;
     setChanged(false);
+    // They can be in another box by now, when it was slow. The question before it takes the focus with it when it closes.
+    const at = document.activeElement;
+    if (at && at !== document.body && !button.current?.contains(at) && !at.closest('[role="dialog"]')) return;
     button.current?.querySelector("button")?.focus();
   }, [changed, busy]);
   async function change(next: boolean) {
@@ -479,8 +485,8 @@ function PitchRow({ pitch: { id, title, by, off, credit, pickedBy, teams = [] },
                     The section can&apos;t see it or rank it anymore. {by} keeps what they wrote, and their homework page says that an instructor took it off. You can put it back.
                   </p>
                   {teams.length > 0 && <p>{inOneLine(teams)} {teams.length === 1 ? "was" : "were"} put together for it. {teams.length === 1 ? "The team stays" : "The teams stay"} as {teams.length === 1 ? "it is" : "they are"}, but its fellows can&apos;t read the pitch on their team&apos;s page anymore.</p>}
-                  {credit === "YES" && teams.length === 0 && <p>It&apos;s their project for class credit, so they {votesOpen ? "have to rank their choices then" : "need another one. Rankings are closed, so put them on a team yourself"}.</p>}
-                  {lose.length > 0 && <p>{whoRanked(lose)} ranked it. {votesOpen ? "Their homework list says that it's gone, and they can rank their choices again." : "Rankings are closed, so they can't change their ranking."}</p>}
+                  {credit === "YES" && teams.length === 0 && <p>It&apos;s their project for class credit, so without a team they {votesOpen ? "have to rank their choices then" : "need another one. Rankings are closed, so put them on a team yourself"}.</p>}
+                  {lose.length > 0 && <p>{whoRanked(lose)} ranked it. {votesOpen ? "Whoever isn't on a team yet reads that in their homework list, and can rank again." : "Rankings are closed, so they can't change their ranking."}</p>}
                 </>
               }
               doIt="Take it off the list"
@@ -590,7 +596,7 @@ function LineRow({ line, place, count, moved, onMoved, mayChange, votesOpen, par
               title={`Hide ${title}?`}
               body={
                 <p>
-                  {whoRanked(lose)} ranked it. {votesOpen ? "Their homework list says that it's gone, and they can rank their choices again." : "Rankings are closed, so they can't change their ranking."}
+                  {whoRanked(lose)} ranked it. {votesOpen ? "Whoever isn't on a team yet reads that in their homework list, and can rank again." : "Rankings are closed, so they can't change their ranking."}
                 </p>
               }
               doIt="Hide it"
@@ -612,7 +618,7 @@ function LineRow({ line, place, count, moved, onMoved, mayChange, votesOpen, par
             <AskFirst
               name={title}
               title={`Delete ${title}?`}
-              body={<p>Nobody ranked it, so nothing else changes.</p>}
+              body={<p>Nobody ranked it. If a team was put together for it, the team stays, but its page doesn&apos;t say anymore what it&apos;s for.</p>}
               doIt="Delete"
               doing="Deleting…"
               onYes={async () => {
