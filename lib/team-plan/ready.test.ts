@@ -6,7 +6,7 @@ import type { SprintFeature, SprintWork } from "./sprint";
 const people = ["Ana Lima", "Ben Cole", "Leo Park"].map((name, at) => ({ member: name.slice(0, 3).toLowerCase(), name, you: at === 0, linked: true }));
 const held = (name: string, who: string | null) => ({ id: name.toUpperCase(), name, not: [], holder: who === null ? null : { member: who.slice(0, 3).toLowerCase(), name: who } });
 const feature = (number: number, who: string[], more: Partial<SprintFeature> = {}): SprintFeature => ({ number, title: `Feature ${number}`, url: `https://github.com/a/b/issues/${number}`, done: false, late: false, nobody: who.length === 0, size: "small", pulls: [], who: who.map((name) => ({ member: people.find((one) => one.name === name)?.member ?? null, name })), ...more }) as SprintFeature;
-const workOf = (features: SprintFeature[]) => ({ weeks: [{ week: 5, due: null, url: null, features }] }) as unknown as SprintWork;
+const workOf = (features: SprintFeature[]) => ({ weeks: [{ week: 5, due: null, url: null, features, others: [] }] }) as unknown as SprintWork;
 const team = { plan: { text: { goal: "Search works.", away: "", waitsOn: "" }, at: "2027-03-01T21:00:00.000Z", by: null }, work: workOf([feature(1, ["Ana Lima"]), feature(2, ["Ben Cole"]), feature(3, ["Leo Park"])]), roles: [held("TPM", "Ana Lima"), held("DevOps", "Ben Cole")], out: [{ id: "SITS_OUT", holder: { member: "leo", name: "Leo Park" }, byItself: true, not: [] }], people };
 const says = (more: object) => readyToStart({ ...team, ...more } as unknown as Parameters<typeof readyToStart>[0]).map(({ name, done, says: words }) => [name, done, words]);
 

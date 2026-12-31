@@ -6,7 +6,7 @@ import type { SprintFeature, SprintWork } from "./sprint";
 
 const day = (date: number) => new Date(Date.UTC(2027, 0, date, 20));
 const feature = (number: number, week: number, more: Partial<SprintFeature> = {}): SprintFeature => ({ number, title: `Issue ${number}`, url: `#${number}`, week, size: null, done: false, late: false, nobody: false, who: [], pulls: [], ...more });
-const work = (...features: SprintFeature[]): SprintWork => ({ url: "", weeks: [2, 3].map((week) => ({ week, due: day(1 + (week - 1) * 7), url: null, features: features.filter((one) => one.week === week) })), also: [], backlog: [], burndown: null, unseen: false });
+const work = (...features: SprintFeature[]): SprintWork => ({ url: "", weeks: [2, 3].map((week) => ({ week, due: day(1 + (week - 1) * 7), url: null, others: [], features: features.filter((one) => one.week === week) })), also: [], backlog: [], burndown: null, unseen: false });
 const clash = (blocked: [string, string | null], by: [string, string | null]): PlanClash => ({ line: { id: `${blocked[0]}-${by[0]}`, warn: true, parts: [] }, is: "same day", due: day(8), blocked: { title: blocked[0], url: blocked[0], team: blocked[1] }, by: { title: by[0], url: by[0], team: by[1] } });
 const none = { clashes: [], waits: [] };
 

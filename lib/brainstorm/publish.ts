@@ -29,6 +29,8 @@ export const CHANGES_A_DAY = 120;
 export const LISTS_A_DAY = 60;
 /** After this, a list is too old to press. */
 export const GOOD_FOR = 15 * 60 * 1000;
+/** For this long, the same title is the same issue. */
+const SAME_TITLE_FOR = 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** This repo's labels come from .github/labels.json. */
 export const OWN_REPO = "cunytechprep/ctp-platform";
@@ -117,6 +119,11 @@ export async function makePublish(db: Db, publisher: Publisher, userId: string, 
     about = await openBoard(db, userId, asked, now, way);
     if (!about) return null;
     const { facts } = about;
+    if (issue) {
+      // Their own connection can get lost during the press, and then they'd send the same words again.
+      const same = await db.gitHubIssue.findFirst({ where: { repoId: where.repo.id, pull: false, closedAt: null, title: issue.title, openedAt: { gte: new Date(now.getTime() - SAME_TITLE_FOR) }, ...(where.own.length > 0 && { labels: { hasSome: [...where.own] } }) }, select: { number: true } });
+      if (same) return no(`It's on GitHub already, as #${same.number}.`);
+    }
     if (issue?.waitsFor.some((by) => !facts.issues.some(({ key, open }) => key === by && open))) return no("One that it waits for isn't open anymore. Pick another one, or none.");
     // The list is of one saved board, so the Backlog has to be on it.
     const saved = issue ? { board: boardOf(issue), version: 0 } : await takeBacklog(db, about, now);

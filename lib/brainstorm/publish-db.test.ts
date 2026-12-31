@@ -563,6 +563,17 @@ describe("a new issue for the Backlog", () => {
     expect(await ask({ done: "I want to kill myself" })).toMatchObject({ is: "help" });
     expect(await db.boardPublish.count({ where: { teamId: ids.owls! } })).toBe(0);
   });
+  it("isn't made twice when they send the same words again within the hour", async () => {
+    await press((await listed()).id);
+    const made = await db.gitHubIssue.findFirstOrThrow({ where: { repoId: repo.id, title: "Free outlets" } });
+    const opened = (minutes: number) => db.gitHubIssue.update({ where: { repoId_number: { repoId: repo.id, number: made.number } }, data: { openedAt: new Date(now.getTime() - minutes * 60_000) } });
+    await opened(5);
+    expect(await ask()).toEqual({ ok: false, gone: false, message: `It's on GitHub already, as #${made.number}.` });
+    expect(await ask({ title: "Free outlets here" })).toMatchObject({ is: "list" });
+    await opened(61);
+    expect(await ask()).toMatchObject({ is: "list" });
+    expect(repo.issues.filter(({ title }) => title === "Free outlets")).toHaveLength(1);
+  });
   it("is made once, also when GitHub's answer got lost", async () => {
     hub.state.before = () => { hub.state.before = null; return { lose: true }; };
     const issues = repo.issues;

@@ -21,7 +21,7 @@ import { TEAM_BADGES } from "../team-badges/sets";
 import { clashesOf, nudgeOf, type Nudge, type PlanClashes } from "./clashes";
 import { loadTeamWaits } from "./load-timeline";
 import { keptSizes, sizesToKeep } from "./sizes";
-import { askAtStandup, beforeClosing, featuresOf, SPRINT_CLOSED, sprintDates, sprintWork, stageOf, type Doer, type NorthStarChange, type SprintFeature, type SprintTextChange, type SprintWork, type Stage, type Written } from "./sprint";
+import { allOf, askAtStandup, beforeClosing, featuresOf, SPRINT_CLOSED, sprintDates, sprintWork, stageOf, type Doer, type NorthStarChange, type SprintFeature, type SprintTextChange, type SprintWork, type Stage, type Written } from "./sprint";
 
 type When = Awaited<ReturnType<typeof sprintsNow>>[number];
 export type SprintClosed = { at: Date; by: string | null; /** Null without the GitHub app. */ features: { all: number; done: number; left: number[] } | null };
@@ -184,7 +184,7 @@ async function toPage(db: Db, team: Team, asked: Asked, userId: string | null, n
     notes,
     closed: row?.closedAt ? { at: row.closedAt, by: nameOf(row.closedBy), features: row.featuresAll === null ? null : { all: row.featuresAll, done: row.featuresDone ?? 0, left: row.featuresLeft } } : null,
     open: openNow(one, isClosed(one.sprint), now),
-    before: beforeClosing({ left: work ? featuresOf(work).filter(({ done }) => !done).length : 0, retro: Boolean(row?.retroAt), unwritten: notes.filter(({ week, people }) => one.weeks.includes(week) && people.some(({ standup }) => !isFilledIn(standup))).map(({ week }) => week).reverse(), next: after ? { sprint: after.sprint, goal: Boolean(rowOf(after.sprint)?.goal), tpm: Boolean(holder(after.sprint, standupBy)?.member) } : null }),
+    before: beforeClosing({ left: work ? allOf(work).filter(({ done }) => !done).length : 0, retro: Boolean(row?.retroAt), unwritten: notes.filter(({ week, people }) => one.weeks.includes(week) && people.some(({ standup }) => !isFilledIn(standup))).map(({ week }) => week).reverse(), next: after ? { sprint: after.sprint, goal: Boolean(rowOf(after.sprint)?.goal), tpm: Boolean(holder(after.sprint, standupBy)?.member) } : null }),
   };
 }
 
@@ -207,7 +207,7 @@ export async function loadSprintToRead(db: Db, places: readonly Place[], who: Wh
   if (!team) return null;
   const [{ people: _pick, roles, out, work, ...page }, own] = await Promise.all([toPage(db, team, asked, null, now), db.teamMember.count({ where: { teamId, userId: who.id } })]);
   const hideWho = ({ who: on, ...feature }: SprintFeature): SprintFeature => ({ ...feature, who: on.map((one) => ({ ...one, member: null })) });
-  return { ...page, work: work && { ...work, weeks: work.weeks.map((week) => ({ ...week, features: week.features.map(hideWho) })), also: work.also.map((one) => ({ ...one, by: one.by && { ...one.by, member: null } })) }, roles: roles.map((role) => ({ ...role, not: [], holder: hideMember(role.holder) })), out: out.map((seat) => ({ ...seat, not: [], holder: hideMember(seat.holder) })), reopens: can(who, fellowsOf(team.track)), notesHere: own === 0 };
+  return { ...page, work: work && { ...work, weeks: work.weeks.map((week) => ({ ...week, features: week.features.map(hideWho), others: week.others.map(hideWho) })), also: work.also.map((one) => ({ ...one, by: one.by && { ...one.by, member: null } })) }, roles: roles.map((role) => ({ ...role, not: [], holder: hideMember(role.holder) })), out: out.map((seat) => ({ ...seat, not: [], holder: hideMember(seat.holder) })), reopens: can(who, fellowsOf(team.track)), notesHere: own === 0 };
 }
 
 export type SprintResult = { ok: true } | { ok: false; status: 403 | 404 | 409; message: string };

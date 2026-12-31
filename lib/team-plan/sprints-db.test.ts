@@ -271,7 +271,7 @@ it("shows what GitHub says, and keeps only counts and numbers when it's closed",
   expect(featuresOf(before)).toMatchObject([{ number: 2, week: 3, done: true, nobody: false }, { number: 3, week: 4, done: false, nobody: true }]);
   expect([before.also, before.backlog.map(({ number, note }) => [number, note])]).toEqual([[], [[1, "Left from Week 2"], [4, null]]]);
   expect(JSON.stringify(before)).not.toContain("assignee");
-  expect((await page("Ana", LAST_CLASS))!.before).toEqual(["1 feature isn't done. It goes back to the Backlog, and nothing changes on GitHub.", "The retro is empty, and you can't write it once the sprint is finished.", ...[3, 4].map((week) => `Someone has no standup note for Week ${week}, and nobody can write one once the sprint is finished.`), "Nobody is TPM of Sprint 2 yet.", "Sprint 2 has no goal yet."]);
+  expect((await page("Ana", LAST_CLASS))!.before).toEqual(["1 issue isn't done. It goes back to the Backlog, and nothing changes on GitHub.", "The retro is empty, and you can't write it once the sprint is finished.", ...[3, 4].map((week) => `Someone has no standup note for Week ${week}, and nobody can write one once the sprint is finished.`), "Nobody is TPM of Sprint 2 yet.", "Sprint 2 has no goal yet."]);
   expect(await close("Bo")).toMatchObject({ ok: false, status: 409 });
   expect(await close("Ana")).toEqual({ ok: true });
   // What's done later doesn't change it.

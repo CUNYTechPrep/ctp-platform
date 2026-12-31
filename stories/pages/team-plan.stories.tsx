@@ -164,8 +164,9 @@ export const NextSprint: Story = {
 /** With the app's key they add an issue here, and otherwise on GitHub. */
 export const AddsToTheBacklog: Story = {
   tags: ["!design-system"],
-  args: { on: "backlog", teams: [planning], adds: true },
+  args: { on: "backlog", teams: [{ ...planning, work: { ...planning.work!, backlog: [...planning.work!.backlog, { number: 41, title: "Broken link on the help page", url: "https://github.com/example-night-owls/study-map/issues/41", done: false, size: "small", note: null, kind: "bug" }] } }], adds: true },
   play: async ({ canvasElement }) => {
+    await expect(rowsOf(within(canvasElement), "Backlog").at(-1)).toBe("Broken link on the help page #41, bugSmall");
     await expect(within(canvasElement).getByRole("link", { name: "New issue" })).toHaveAttribute("href", "/me/team/backlog/new");
   },
 };
@@ -235,7 +236,7 @@ export const Finishing: Story = {
     await expect(canvas.getByText("3 of 11 points.")).toBeVisible();
     await userEvent.click(canvas.getByRole("button", { name: "Finish the sprint" }));
     const dialog = within(await within(document.body).findByRole("dialog"));
-    await waitFor(() => expect(dialog.getByText(/3 features aren't done/)).toBeVisible());
+    await waitFor(() => expect(dialog.getByText(/3 issues aren't done/)).toBeVisible());
     await expect(dialog.getByText(/The retro is empty/)).toBeVisible();
     await expect(post.spy).not.toHaveBeenCalled();
     await userEvent.click(dialog.getByRole("button", { name: "Finish and lock it" }));
@@ -254,7 +255,7 @@ export const FinishingWithTheRetro: Story = {
     await userEvent.type(canvas.getByRole("textbox", { name: "What went well" }), "Pairing");
     await userEvent.click(canvas.getByRole("button", { name: "Finish the sprint" }));
     const dialog = within(await within(document.body).findByRole("dialog"));
-    await waitFor(() => expect(dialog.getByText(/3 features aren't done/)).toBeVisible());
+    await waitFor(() => expect(dialog.getByText(/3 issues aren't done/)).toBeVisible());
     await expect(dialog.queryByText(/The retro is empty/)).toBeNull();
     await userEvent.click(dialog.getByRole("button", { name: "Save, finish and lock it" }));
     await waitFor(() => expect(sent().map(([, method, body]) => [method, (body as { step?: string }).step ?? null])).toEqual([["PUT", null], ["POST", "finish"]]));
