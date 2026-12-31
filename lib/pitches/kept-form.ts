@@ -16,7 +16,11 @@ const picked = z.custom<Picked>((value) => typeof value === "string" && value.le
 const credit = z.enum(CREDITS as [(typeof CREDITS)[number]]).nullable();
 /** What's in the boxes, so half of it can be missing. */
 export const pitchBoxes = z.strictObject({ title: words, problem: words, audience: words, canDo: z.array(words).length(3), solo: z.boolean(), lookingFor: words, credit });
-export const voteBoxes = z.strictObject({ picks: z.array(picked).max(MOST_RANKED), reason: words, teammates: words, work: z.array(z.enum(WORKS as [(typeof WORKS)[number]])), credit });
+export const voteBoxes = z
+  .strictObject({ picks: z.array(picked).max(MOST_RANKED), reason: words, teammates: words.optional(), work: z.array(z.enum(WORKS as [(typeof WORKS)[number]])), credit })
+  // What someone typed there before the question went away has no box anymore.
+  .transform(({ teammates: _gone, ...boxes }) => boxes);
+export type VoteBoxes = z.output<typeof voteBoxes>;
 
 /** `from` is the save it builds on, or null when nothing was saved yet. `until` is when rankings close, or null without a date. */
 export type KeptForm<Boxes> = { at: string; from: string | null; until: string | null; boxes: Boxes };
@@ -51,32 +55,38 @@ export const sameWords = (a: unknown, b: unknown) => {
   return text(a) === text(b);
 };
 
-/** This page's copy. A browser can refuse to keep it, and then it's only on the page. */
+/** What a browser refused to keep, for as long as the tab is open. So the next step of a ranking still has it. */
+const onlyHere = new Map<string, string>();
+
+/** This page's copy. A browser can refuse to keep it, and then it's gone once the tab closes. */
 export function formKeeper(key: string, store: () => Store = () => localStorage) {
   let ours: string | null = null;
   return {
     read: () => {
       try {
-        ours = store().getItem(key);
-        return ours;
+        ours = onlyHere.get(key) ?? store().getItem(key);
       } catch {
-        return null;
+        ours = null;
       }
+      return ours;
     },
     keep(kept: KeptForm<unknown>) {
+      const text = JSON.stringify(kept);
+      ours = text;
       try {
-        const text = JSON.stringify(kept);
         store().setItem(key, text);
-        ours = text;
+        onlyHere.delete(key);
       } catch {
-        // It's still on the page.
+        onlyHere.set(key, text);
       }
     },
     /** Leaves what another tab wrote there since. */
     drop() {
+      const mine = ours;
+      ours = null;
+      onlyHere.delete(key);
       try {
-        if (ours !== null && store().getItem(key) === ours) store().removeItem(key);
-        ours = null;
+        if (mine !== null && store().getItem(key) === mine) store().removeItem(key);
       } catch {
         // It isn't there either, then.
       }

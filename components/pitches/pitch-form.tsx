@@ -35,7 +35,7 @@ export function PitchForm({ keptAs, keptUntil, own, start, closed, onSave }: { /
   }
   const dirty = JSON.stringify(pitch) !== JSON.stringify(saved);
   useAskBeforeLeaving(() => dirty, UNSAVED);
-  const kept = useKeptForm({ name: keptAs, until: keptUntil, schema: pitchBoxes, saved, now: pitch, from: own?.updatedAt ?? null, use: setPitch });
+  const { box: kept } = useKeptForm({ name: keptAs, until: keptUntil, schema: pitchBoxes, saved, now: pitch, from: own?.updatedAt ?? null, use: setPitch });
   const button = own ? "Save my changes" : "Turn in my pitch";
 
   async function submit(event: FormEvent) {

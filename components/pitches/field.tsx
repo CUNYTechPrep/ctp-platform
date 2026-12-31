@@ -6,11 +6,11 @@ import { CREDIT, CREDITS, type Credit } from "@/lib/pitches/rules";
 type Wiring = { id: string; "aria-required": true | undefined; "aria-invalid": boolean; "aria-describedby": string | undefined };
 
 /** A label, its box, and right under it what's wrong with it. */
-export function Field({ id, label, hint, error, required, children }: { id: string; label: string; hint?: string; error?: string; required?: boolean; children: (wiring: Wiring) => ReactNode }) {
+export function Field({ id, label, hint, error, required, large = false, children }: { id: string; label: string; hint?: string; error?: string; required?: boolean; /** Like the questions with cards beside it. */ large?: boolean; children: (wiring: Wiring) => ReactNode }) {
   const about = [hint && `${id}-hint`, error && `${id}-error`].filter(Boolean).join(" ");
   return (
     <div className="grid min-w-0 gap-1.5">
-      <Label htmlFor={id}>{label}</Label>
+      <Label htmlFor={id} className={large ? "font-heading text-lg font-semibold" : undefined}>{label}</Label>
       {hint && (
         <p id={`${id}-hint`} className="text-sm text-muted-foreground">
           {hint}
@@ -32,6 +32,9 @@ export function FieldError({ id, error }: { id: string; error?: string }) {
 
 /** Next to the button that saves it. */
 export const NotSaved = ({ button }: { button: string }) => <p className="text-sm text-muted-foreground">This isn&apos;t saved yet. Press {button} to save it.</p>;
+
+/** Something about it that they have to do. */
+export const Note = ({ children }: { children: ReactNode }) => <p className="rounded-lg border border-border bg-muted px-4 py-3 text-sm">{children}</p>;
 
 /** After the errors are on the page. */
 export const focusOn = (id: string) => window.setTimeout(() => document.getElementById(id)?.focus());

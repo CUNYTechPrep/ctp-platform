@@ -1,9 +1,10 @@
 import { CREDIT, type Credit, type PitchToRead, type PitchWords } from "@/lib/pitches/rules";
+import { cn } from "@/lib/utils";
 
 /** What a pitch says, for whoever reads it. Its title is above it. */
-export function PitchText({ problem, audience, canDo, solo, lookingFor }: PitchWords) {
+export function PitchText({ problem, audience, canDo, solo, lookingFor, large = false }: PitchWords & { /** Where it's the one thing on the page. */ large?: boolean }) {
   return (
-    <dl className="grid gap-3 text-sm [&_dd]:whitespace-pre-line [&_dd]:wrap-anywhere [&_dt]:font-medium">
+    <dl className={cn("grid gap-3 [&_dd]:max-w-prose [&_dd]:whitespace-pre-line [&_dd]:wrap-anywhere", large ? "gap-4 [&_dt]:font-heading [&_dt]:text-lg [&_dt]:font-semibold" : "text-sm [&_dt]:font-medium")}>
       <div>
         <dt>The problem</dt>
         <dd>{problem}</dd>
@@ -30,8 +31,8 @@ export function PitchText({ problem, audience, canDo, solo, lookingFor }: PitchW
   );
 }
 
-/** The pitches of a section, with who wrote them. The long part is folded, so there can be many. */
-export function PitchList({ pitches, note }: { pitches: (PitchToRead & { /** Only for whoever reads votes. */ credit?: Credit | null })[]; /** Goes next to a pitch, like that it changed. */ note?: (id: string) => string | null }) {
+/** The pitches of a section, with who wrote them, for its TA and its instructors. The long part is folded, so there can be many. */
+export function PitchList({ pitches }: { pitches: (PitchToRead & { /** Only for whoever reads votes. */ credit?: Credit | null })[] }) {
   return (
     <ul className="grid gap-4">
       {pitches.map((pitch) => (
@@ -41,7 +42,6 @@ export function PitchList({ pitches, note }: { pitches: (PitchToRead & { /** Onl
             <p className="text-sm text-muted-foreground">Pitched by {pitch.by}</p>
             {pitch.solo && <p className="text-sm">They want to build it alone.</p>}
             {pitch.credit !== undefined && <p className="text-sm">For class credit: {pitch.credit ? CREDIT[pitch.credit] : "didn't say"}</p>}
-            {note?.(pitch.id) && <p className="text-sm font-medium">{note(pitch.id)}</p>}
           </div>
           <p className="line-clamp-2 text-sm wrap-anywhere">{pitch.problem}</p>
           <details>

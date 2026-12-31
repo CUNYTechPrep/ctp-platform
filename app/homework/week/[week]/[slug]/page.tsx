@@ -13,7 +13,7 @@ import { ProgressBadge } from "@/components/homework/progress-badge";
 import { SharedNotice } from "@/components/homework/shared-notice";
 import { StarterCode } from "@/components/homework/starter-code";
 import { SolutionBox } from "@/components/homework/solution-box";
-import { PitchAndVote } from "@/components/pitches/pitch-and-vote";
+import { PitchStep } from "@/components/pitches/pitch-step";
 import { Tour } from "@/components/tours/tour";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -31,10 +31,11 @@ import { firstOf, withHomeworkReader, type Search } from "@/lib/homework/page-ac
 import { loadKey } from "@/lib/homework/question-keys";
 import { loadSolution } from "@/lib/homework/solutions";
 import { formatClassTime, weekParam, weekHref } from "@/lib/homework/weeks";
-import { datesInWords, untilOf } from "@/lib/pitches/rules";
 import { loadPitchPage } from "@/lib/pitches/service";
 import { loadTour } from "@/lib/tours/service";
 import { cn } from "@/lib/utils";
+
+import { LooksAt, stepProps } from "./open-step";
 
 export const metadata: Metadata = { title: "Homework | CTP Engineering Platform" };
 
@@ -81,16 +82,7 @@ export default async function HomeworkProblemPage({ params, searchParams }: { pa
   );
   const drawn = ownType(problem.diagrams);
   const besideAnswer = code !== null || problem.diagrams !== "NONE" || interview !== null;
-  const answer = pitchPage ? (
-    <div className="max-w-3xl">
-      {pitchPage.mayOpenList && (
-        <Link href={`/teaching/projects${inSection}`} className="mb-6 block w-fit font-medium text-link underline underline-offset-4">
-          The voting list and the dates of this section
-        </Link>
-      )}
-      <PitchAndVote key={`${userId} ${problem.itemId}`} itemId={problem.itemId} userId={userId} first={pitchPage.first} excuse={problem.excuse} looking={!canWork} />
-    </div>
-  ) : tour ? (
+  const answer = tour ? (
     <div className="max-w-3xl">
       <Tour key={`${userId} ${problem.itemId}`} itemId={problem.itemId} userId={userId} first={tour} excuse={problem.excuse} looking={!canWork} />
     </div>
@@ -134,13 +126,44 @@ export default async function HomeworkProblemPage({ params, searchParams }: { pa
     />
   );
 
+  const looks = !canWork && <LooksAt sectionName={sectionName}>{interview && " The chat with the interviewer is your own."}</LooksAt>;
+  const stands = canWork && (
+    <>
+      {problem.optional && <Badge variant="outline">Optional</Badge>}
+      <ProgressBadge progress={progressOf({ submission: work, excuse: problem.excuse, due, now })} />
+    </>
+  );
+
+  if (pitchPage)
+    return (
+      <div data-folds-menu>
+        <PitchStep
+          key={`${userId} ${problem.itemId}`}
+          {...stepProps({ problem, first: pitchPage.first, userId, inSection, pickedSection, canWork }, now)}
+          excuse={problem.excuse}
+          facts={stands}
+          over={
+            <>
+              {looks}
+              {problem.shared && <SharedNotice shared={problem.shared} />}
+              {pitchPage.mayOpenList && (
+                <Link href={`/teaching/projects${inSection}`} className="w-fit font-medium text-link underline underline-offset-4">
+                  The voting list and the dates of this section
+                </Link>
+              )}
+            </>
+          }
+          about={text}
+        />
+      </div>
+    );
   return (
     <div data-folds-menu>
-      {!pitchPage && !tour && <DropOldDrafts />}
+      {!tour && <DropOldDrafts />}
       <PageHeader
         back={{ href: weekHref(week, pickedSection), text: `Week ${week}` }}
         title={problem.title}
-        description={pitchPage ? datesInWords(untilOf(pitchPage.first), now) : problem.quiz ? (due ? `Closed ${formatClassTime(due)}.` : problem.quizOver ? "This quiz isn't open in your section." : "It's open until your instructor closes it.") : problem.optional ? "This one is optional for you." : due ? `Due ${formatClassTime(due)}.` : "No due date yet."}
+        description={problem.quiz ? (due ? `Closed ${formatClassTime(due)}.` : problem.quizOver ? "This quiz isn't open in your section." : "It's open until your instructor closes it.") : problem.optional ? "This one is optional for you." : due ? `Due ${formatClassTime(due)}.` : "No due date yet."}
         actions={
           canWork ? (
             <>
@@ -149,17 +172,12 @@ export default async function HomeworkProblemPage({ params, searchParams }: { pa
                   Your advancement
                 </Link>
               )}
-              {problem.optional && <Badge variant="outline">Optional</Badge>}
-              <ProgressBadge progress={progressOf({ submission: work, excuse: problem.excuse, due, now })} />
+              {stands}
             </>
           ) : undefined
         }
       />
-      {!canWork && (
-        <Alert className="mb-6">
-          <AlertDescription>This is what the {sectionName} section sees. You can try things out, and no work is saved.{interview && " The chat with the interviewer is your own."}</AlertDescription>
-        </Alert>
-      )}
+      {looks && <div className="mb-6">{looks}</div>}
       {problem.shared && <SharedNotice shared={problem.shared} />}
       {waiting && <WaitingBox waiting={waiting} userId={userId} now={now} />}
       {besideAnswer ? (

@@ -1,13 +1,18 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { page as browser } from "vitest/browser";
 import { expect, fireEvent, screen, spyOn, userEvent, waitFor, within } from "storybook/test";
 
 import { createFetchStub, jsonResponse } from "../../.storybook/mocks/fetch-stub";
 import { ProjectsView } from "../../app/teaching/projects/projects-view";
 import { PicksView } from "../../app/teaching/projects/picks/[id]/picks-view";
-import { PitchAndVote } from "../../components/pitches/pitch-and-vote";
+import { routerMock } from "../../.storybook/mocks/next-navigation";
+import { AboutStep } from "../../components/pitches/about-step";
+import { PitchStep } from "../../components/pitches/pitch-step";
+import { RankStep } from "../../components/pitches/rank-step";
+import { ReadStep } from "../../components/pitches/read-step";
 import { PREP, type ListChange, type PersonsPicks, type PicksPage, type PitchPage, type ProjectsPage } from "../../lib/pitches/rules";
+import { stepHref, type Flow } from "../../lib/pitches/steps";
 
 const PITCHES = "2027-02-01T22:00:00.000Z";
 const VOTES = "2027-02-03T22:00:00.000Z";
@@ -20,30 +25,39 @@ const vote: NonNullable<PitchPage["vote"]> = { picks: ["pitch:lunch", "choice:ga
 const { by: _by, ...ownWords } = laundry;
 const own: NonNullable<PitchPage["own"]> = { ...ownWords, credit: "NO", updatedAt: SAVED };
 const LUNCH = "Leftover lunch, by Ana Lima";
-const LAUNDRY = "Laundry line, by Bo Chen, who wants to build it alone";
+const LAUNDRY = "Laundry line, by Bo Chen";
 
 const api = createFetchStub(() => jsonResponse({}));
 const calls = () => (api.spy.mock.calls as unknown as [string, RequestInit][]).map(([url, init]) => ({ url, body: JSON.parse(String(init.body)) as Record<string, unknown> }));
-/** Answers like the server does: with the page as it is now. */
 /** What a story typed and didn't save is kept in the browser, so each one starts and ends without it. */
 const forgetTyped = () => {
   for (const key of Object.keys(localStorage)) if (key.startsWith("ctp-pitch:")) localStorage.removeItem(key);
 };
 
+/** What the server has, for the steps after a save. */
+let now: PitchPage = page;
+/** Answers like the server does: with the page as it is now. */
 const saving = (first: PitchPage) => () => {
   forgetTyped();
-  let now = first;
+  now = first;
   const stop = api.install();
   api.spy.mockImplementation(async (url, init) => {
     const body = JSON.parse(String(init?.body)) as { pitch?: object | null; vote?: object };
     if (String(url).endsWith("/pitch")) now = { ...now, own: body.pitch ? ({ ...body.pitch, id: "mine", updatedAt: SAVED } as PitchPage["own"]) : null };
-    else now = { ...now, vote: { ...body.vote, updatedAt: SAVED } as PitchPage["vote"] };
+    else now = { ...now, vote: { teammates: "", ...body.vote, updatedAt: SAVED } as PitchPage["vote"] };
     return jsonResponse({ page: now });
   });
-  return stop;
+  return () => {
+    stop();
+    forgetTyped();
+  };
 };
 
-const meta = { title: "Pages/Project pitches", component: PitchAndVote, args: { itemId: "projects", userId: "maya", first: page, excuse: null }, parameters: { pathname: "/homework/week/1/project-pitches" }, beforeEach: saving(page) } satisfies Meta<typeof PitchAndVote>;
+const flow: Flow = { week: 1, slug: "project-pitches", inSection: "" };
+const about = { flow, title: "Pitch and rank projects", itemId: "projects", userId: "maya", first: page, dates: { both: "Pitches close Monday at 5:00 PM. Rankings close Wednesday at 5:00 PM.", votes: "Rankings close Wednesday at 5:00 PM." }, weekHref: "/homework?week=1#week-1" };
+const START = stepHref(flow, "pitch");
+
+const meta = { title: "Pages/Project pitches", component: PitchStep, args: { ...about, excuse: null }, parameters: { pathname: START }, beforeEach: saving(page) } satisfies Meta<typeof PitchStep>;
 export default meta;
 type Story = StoryObj<typeof meta>;
 
@@ -58,90 +72,320 @@ async function pick(canvas: ReturnType<typeof within>, label: string | RegExp, o
 async function rank(canvas: ReturnType<typeof within>, ...names: string[]) {
   for (const name of names) await userEvent.click(canvas.getByRole("button", { name: `Add ${name}` }));
 }
-const ranking = (canvas: ReturnType<typeof within>) => within(canvas.getByRole("group", { name: "Your ranking" })).getAllByRole("list")[0]!;
-const inOrder = (canvas: ReturnType<typeof within>) => within(ranking(canvas)).getAllByRole("listitem").map((item) => item.textContent?.replace(/^\d+/, ""));
-
-/** Interview prep first: nobody asks about teammates or what to work on, and class credit gets a note. */
-export const VotingForInterviewPrep: Story = {
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
-    await userEvent.type(canvas.getByRole("textbox", { name: /Who you'd like on your team/ }), "Ana");
-    await userEvent.click(canvas.getByRole("checkbox", { name: "Front end" }));
-    await rank(canvas, PREP.title);
-    await expect(canvas.queryByRole("textbox", { name: /Who you'd like on your team/ })).toBeNull();
-    await expect(canvas.queryByRole("group", { name: "What you want to work on" })).toBeNull();
-    await rank(canvas, "Platform team", "Garden map", LUNCH);
-    await userEvent.type(canvas.getByRole("textbox", { name: "Why your first choice?" }), "Interviews in March.");
-    await userEvent.click(canvas.getByRole("radio", { name: "Yes" }));
-    await expect(canvas.getByText(/Class credit needs a project/)).toBeVisible();
-    await userEvent.click(canvas.getByRole("button", { name: "Turn in my ranking" }));
-    await expect(await canvas.findByText("Your ranking is saved.")).toBeVisible();
-    await expect(calls()[0]!.body.vote).toEqual({ picks: ["prep", "choice:platform", "choice:garden", "pitch:lunch"], reason: "Interviews in March.", teammates: "", work: [], credit: "YES" });
-  },
+const ranking = (canvas: ReturnType<typeof within>) => within(canvas.getByRole("group", { name: "Your ranking" })).getByRole("list");
+/** What's in it, by the button that every place has. */
+const inOrder = (canvas: ReturnType<typeof within>) => within(ranking(canvas)).getAllByRole("button", { name: /^Take out / }).map((button) => button.getAttribute("aria-label")!.replace("Take out ", ""));
+const line = (canvas: ReturnType<typeof within>) => within(canvas.getByRole("navigation", { name: about.title }));
+const keep = (part: "pitch" | "vote", from: string | null, boxes: object) => localStorage.setItem(`ctp-pitch:maya:projects:${part}`, JSON.stringify({ at: new Date().toISOString(), from, until: null, boxes }));
+const kept = (part: "pitch" | "vote") => localStorage.getItem(`ctp-pitch:maya:projects:${part}`);
+/** With something this browser still has from before. */
+const having = (first: PitchPage, ...rest: Parameters<typeof keep>) => () => {
+  const stop = saving(first)();
+  keep(...rest);
+  return stop;
 };
+const FOUR = ["pitch:lunch", "choice:platform", "prep", "choice:garden"];
+/** They ranked four, and haven't said anything about themselves. */
+const ranked = { picks: FOUR, reason: "", work: [], credit: null };
+/** Everything is filled in, and nothing is turned in. */
+const filled = { picks: FOUR, reason: "It happens at my job.", work: ["FRONT_END"], credit: "NO" };
+const closed = { pitches: { until: PITCHES, open: false }, votes: { until: VOTES, open: false } };
 
-/** Someone who hasn't done either. Each thing that's missing is named under its own box. */
-export const Voting: Story = {
+/** Goes from step to step like the platform does: each one opens with what the server has by then. */
+function Steps({ from = "read" }: { from?: string }) {
+  const [at, setAt] = useState(stepHref(flow, "pitch") + (from ? `/${from}` : ""));
+  useEffect(() => {
+    routerMock.push.mockImplementation((href: string) => setAt(href));
+    const follow = (event: MouseEvent) => {
+      const href = (event.target as Element).closest("a")?.getAttribute("href");
+      if (!href?.startsWith(START)) return;
+      event.preventDefault();
+      setAt(href);
+    };
+    document.addEventListener("click", follow);
+    return () => {
+      document.removeEventListener("click", follow);
+      routerMock.push.mockReset();
+    };
+  }, []);
+  const { pathname, searchParams } = new URL(at, "https://ctp.example");
+  const props = { ...about, first: now, excused: false };
+  if (pathname.endsWith("/read")) return <ReadStep {...props} show={searchParams.get("show") ?? undefined} />;
+  if (pathname.endsWith("/rank")) return <RankStep {...props} />;
+  return pathname.endsWith("/about-you") ? <AboutStep {...props} /> : <PitchStep {...about} first={now} excuse={null} />;
+}
+
+/** Someone who hasn't done anything yet, from the first pitch they read to a ranking that's turned in. Until then nothing goes to the platform. */
+export const AllTheSteps: StoryObj = {
+  render: () => <Steps />,
+  beforeEach: saving(page),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByText(/A first choice isn't promised/)).toBeVisible();
-    await expect(canvas.getByText("Pitched by Ana Lima")).toBeVisible();
-    await expect(canvas.getByRole("button", { name: "Ask to be excused" })).toBeVisible();
-    await userEvent.click(canvas.getByRole("button", { name: "Turn in my ranking" }));
+    await expect(canvas.getByRole("heading", { level: 1 })).toHaveTextContent("Read what you can rank.");
+    await expect(line(canvas).getByRole("link", { current: "step" })).toHaveAccessibleName("Read");
+    await expect(line(canvas).getByRole("link", { name: "Rank (coming up)" })).toHaveAttribute("href", `${START}/rank`);
+    // Nobody can answer the questions before they ranked, so that step isn't a link yet. And their team is nowhere here.
+    await expect(line(canvas).queryByRole("link", { name: /About you|Your team/ })).toBeNull();
+    await userEvent.click(canvas.getByRole("button", { name: "Add to my ranking" }));
+    await expect(canvas.getByText(`${LUNCH} is your first choice now.`)).toBeInTheDocument();
+    await waitFor(() => expect(canvas.getByRole("link", { name: "Change the order" })).toHaveFocus());
+
+    await userEvent.click(line(canvas).getByRole("link", { name: /^Rank/ }));
+    await expect(canvas.getByRole("heading", { level: 1 })).toHaveTextContent("Rank at least four choices.");
+    await expect(inOrder(canvas)).toEqual([LUNCH]);
+    await expect(canvas.getByText(/^You filled this in on .* It isn't turned in yet\.$/)).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Next: about you" }));
     await expect(canvas.getByRole("group", { name: "Your ranking" })).toHaveAccessibleDescription(/Rank at least 4 choices\.$/);
     await waitFor(() => expect(canvas.getByRole("group", { name: "Your ranking" })).toHaveFocus());
-    await expect(canvas.getByText("Pick at least one.")).toBeVisible();
-    await expect(canvas.getByRole("checkbox", { name: "Front end" })).toHaveAccessibleDescription("Pick at least one.");
-    await expect(canvas.getByRole("radiogroup", { name: "Do you need a project for class credit?" })).toHaveAccessibleDescription("Pick one.");
-
-    await rank(canvas, LUNCH, "Platform team", PREP.title);
+    await rank(canvas, "Platform team", PREP.title);
     // What's ranked can't be added again.
     await expect(canvas.queryByRole("button", { name: `Add ${LUNCH}` })).toBeNull();
-    await userEvent.click(canvas.getByRole("button", { name: "Turn in my ranking" }));
-    await expect(canvas.getByText("Rank at least 4 choices.")).toBeVisible();
+    await expect(canvas.getByRole("link", { name: "Add one more from the list" })).toBeVisible();
+    await expect(line(canvas).queryByRole("link", { name: /About you/ })).toBeNull();
     await rank(canvas, "Garden map");
+    await expect(line(canvas).getByRole("link", { name: "About you (coming up)" })).toBeVisible();
     await expect(canvas.queryByText("Rank at least 4 choices.")).toBeNull();
-    await userEvent.type(canvas.getByRole("textbox", { name: "Why your first choice?" }), "It happens at my job.");
+    await userEvent.click(canvas.getByRole("button", { name: "Next: about you" }));
+
+    await expect(canvas.getByRole("heading", { level: 1 })).toHaveTextContent("Three short questions about you.");
+    await expect(line(canvas).getByRole("link", { name: "Rank (done)" })).toBeVisible();
+    await expect(canvas.queryByRole("textbox", { name: /on your team/ })).toBeNull();
+    await userEvent.click(canvas.getByRole("button", { name: "Turn in my ranking" }));
+    const why = canvas.getByRole("textbox", { name: "Why your first choice?" });
+    await waitFor(() => expect(why).toHaveFocus());
+    await expect(why).toHaveAccessibleDescription(/Say why, in a sentence\.$/);
+    await expect(canvas.getByRole("group", { name: "What you want to work on" })).toHaveAccessibleDescription(/Pick at least one\. Pick at least one\.$/);
+    await expect(canvas.getByRole("group", { name: "Do you need a project for class credit?" })).toHaveAccessibleDescription("Pick one.");
+    await userEvent.type(why, "It happens at my job.");
+    await userEvent.click(canvas.getByRole("button", { name: "Turn in my ranking" }));
+    await waitFor(() => expect(canvas.getByRole("checkbox", { name: "Front end" })).toHaveFocus());
     await userEvent.click(canvas.getByRole("checkbox", { name: "Front end" }));
     await userEvent.click(canvas.getByRole("radio", { name: "Not sure yet" }));
+    await expect(calls()).toEqual([]);
+
     await userEvent.click(canvas.getByRole("button", { name: "Turn in my ranking" }));
     await expect(await canvas.findByText("Your ranking is saved.")).toBeVisible();
-    await expect(canvas.getByText("Your ranking is turned in. You can change it until Wednesday, February 3 at 5:00 PM.")).toBeVisible();
-    await expect(canvas.queryByRole("button", { name: "Ask to be excused" })).toBeNull();
-    await expect(calls()).toEqual([{ url: "/api/homework/items/projects/vote", body: { openedBy: "maya", expected: null, vote: { picks: ["pitch:lunch", "choice:platform", "prep", "choice:garden"], reason: "It happens at my job.", teammates: "", work: ["FRONT_END"], credit: "NOT_SURE" } } }]);
+    await expect(canvas.getByText("Your ranking is turned in. You can change it until Wednesday, February 3 at 5:00 PM.", { exact: false })).toBeVisible();
+    await expect(calls()).toEqual([{ url: "/api/homework/items/projects/vote", body: { openedBy: "maya", expected: null, vote: { picks: FOUR, reason: "It happens at my job.", work: ["FRONT_END"], credit: "NOT_SURE" } } }]);
+    await waitFor(() => expect(kept("vote")).toBeNull());
+    await userEvent.click(line(canvas).getByRole("link", { name: "Rank (done)" }));
+    await expect(canvas.getByText("This is the ranking you turned in.")).toBeVisible();
   },
 };
 
-/** The buttons work by keyboard, and say where a choice is now. The one they pressed keeps the focus for as long as it's there. */
-export const ChangingTheOrder: Story = {
-  args: { first: { ...page, vote } },
+/** The browser refuses to keep anything. What they fill in still goes along to the next step, for as long as the tab is open. */
+export const ABrowserThatKeepsNothing: StoryObj = {
+  tags: ["!design-system"],
+  render: () => <Steps from="rank" />,
+  beforeEach: () => {
+    const stop = saving(page)();
+    const refuse = spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("full");
+    });
+    return () => {
+      refuse.mockRestore();
+      stop();
+    };
+  },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
+    await rank(canvas, "Garden map", "Platform team", LUNCH, PREP.title);
+    await userEvent.click(canvas.getByRole("button", { name: "Next: about you" }));
+    await userEvent.type(canvas.getByRole("textbox", { name: "Why your first choice?" }), "I like maps.");
+    await userEvent.click(canvas.getByRole("link", { name: "Change it" }));
+    await expect(inOrder(canvas)).toEqual(["Garden map", "Platform team", LUNCH, PREP.title]);
+    await userEvent.click(canvas.getByRole("button", { name: "Next: about you" }));
+    await expect(canvas.getByRole("textbox", { name: "Why your first choice?" })).toHaveValue("I like maps.");
+    // Nothing of it stays for the next story.
+    await userEvent.click(canvas.getByRole("button", { name: "Start over" }));
+  },
+};
+
+// --- Read ----------------------------------------------------------------------------
+
+/** One at a time, with what they ranked so far. Each has its own address, and the last one is interview prep. */
+export const Reading: StoryObj = {
+  render: () => <Steps from="read?show=pitch%3Alaundry" />,
+  beforeEach: having({ ...page, own: { ...own, id: "mine", title: "Repair shop" } }, "vote", null, ranked),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole("heading", { name: "Laundry line", level: 2 })).toBeVisible();
+    await expect(canvas.getByText("Nobody knows when a machine is free.")).toBeVisible();
+    await expect(canvas.getByText("Nobody. They want to build it alone.")).toBeVisible();
+    const pitches = within(canvas.getByRole("region", { name: "Pitches from your section" }));
+    await expect(pitches.getAllByRole("link").map((link) => link.textContent)).toEqual(["Repair shop", "Leftover lunch", "Laundry line"]);
+    await expect(pitches.getByRole("link", { current: "page" })).toHaveTextContent("Laundry line");
+    await expect(pitches.getByText("Your first choice")).toBeVisible();
+    await expect(within(canvas.getByRole("region", { name: "Other choices" })).getByText("Your fourth choice")).toBeVisible();
+    await userEvent.click(canvas.getByRole("link", { name: "Next: Platform team" }));
+    await waitFor(() => expect(canvas.getByRole("heading", { name: "Platform team", level: 2 })).toHaveFocus());
+    await expect(canvas.getByText("Build a part of this platform.")).toBeVisible();
+    await expect(canvas.getByText(/^It's your second choice\./)).toBeVisible();
+    await userEvent.click(canvas.getByRole("link", { name: PREP.title }));
+    await expect(canvas.getByRole("heading", { name: PREP.title, level: 2 })).toBeVisible();
+    await expect(canvas.queryByRole("link", { name: /^Next: / })).toBeNull();
+  },
+};
+
+/** A pitch they ranked changed, and an address goes to one that isn't on the list anymore. */
+export const ReadingWhatChanged: StoryObj = {
+  render: () => <ReadStep {...about} excused={false} show="pitch:withdrawn" first={{ ...page, vote, others: [{ ...lunch, changed: true }, { ...laundry, changed: false }] }} />,
+  beforeEach: saving(page),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText(/^That one isn't on the list anymore\./)).toBeVisible();
+    await expect(canvas.getByRole("heading", { name: "Leftover lunch", level: 2 })).toBeVisible();
+    await expect(canvas.getByText("Changed since you ranked it")).toBeVisible();
+    await expect(canvas.getByText("Pitched by Ana Lima. Changed since you ranked it")).toBeVisible();
+    await expect(canvas.getByText("Pitched by Bo Chen. They want to build it alone")).toBeVisible();
+  },
+};
+
+/** Before anyone pitched, and before the instructor filled the list. */
+export const NothingYet: StoryObj = {
+  render: () => <ReadStep {...about} excused={false} first={{ ...page, others: [], lines: [], pitches: { until: null, open: true }, votes: { until: null, open: true } }} />,
+  beforeEach: saving(page),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText("Nobody pitched yet.")).toBeVisible();
+    await expect(canvas.getByRole("heading", { name: PREP.title, level: 2 })).toBeVisible();
+    await expect(canvas.getByText(/More pitches can come in until pitches close\./)).toBeVisible();
+  },
+};
+
+/** Staff read the same. They have nothing to rank, so there's no step for it. */
+export const ForATa: StoryObj = {
+  render: () => <ReadStep {...about} excused={false} looking />,
+  beforeEach: saving(page),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(line(canvas).getAllByRole("link").map((link) => link.textContent)).toEqual(["Pitch (done)", "Read"]);
+    await expect(canvas.queryByRole("button")).toBeNull();
+  },
+};
+export const FirstStepForATa: Story = {
+  args: { looking: true },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.queryByRole("heading", { name: "Your pitch" })).toBeNull();
+    await expect(canvas.queryByRole("button")).toBeNull();
+    await expect(canvas.getByRole("link", { name: "What fellows can rank" })).toHaveAttribute("href", `${START}/read`);
+  },
+};
+
+// --- Rank ----------------------------------------------------------------------------
+
+/** The buttons work by keyboard, and say where a choice is now. The one they pressed keeps the focus for as long as it's there. */
+export const ChangingTheOrder: StoryObj = {
+  render: () => <RankStep {...about} excused={false} first={{ ...page, vote }} />,
+  beforeEach: saving({ ...page, vote }),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText("This is the ranking you turned in.")).toBeVisible();
     await expect(canvas.queryByRole("button", { name: `Move up ${LUNCH}` })).toBeNull();
     canvas.getByRole("button", { name: "Move up Platform team" }).focus();
     await userEvent.keyboard("{Enter}");
-    await expect(await canvas.findByText("Platform team is your second choice now.")).toBeInTheDocument();
+    await expect(await canvas.findByText("Platform team is your second choice now.")).toBeVisible();
     await waitFor(() => expect(canvas.getByRole("button", { name: "Move up Platform team" })).toHaveFocus());
     await userEvent.keyboard("{Enter}");
     // At the top there's no way up, so it's on the other button of the same choice.
     await waitFor(() => expect(canvas.getByRole("button", { name: "Move down Platform team" })).toHaveFocus());
     await expect(inOrder(canvas)).toEqual(["Platform team", LUNCH, "Garden map", PREP.title]);
+    await userEvent.keyboard("{Enter}");
+    await expect(await canvas.findByText("Platform team is your second choice now.")).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Move up Platform team" }));
     await userEvent.click(canvas.getByRole("button", { name: "Take out Garden map" }));
-    await expect(await canvas.findByText("Garden map isn't in your ranking anymore.")).toBeInTheDocument();
+    await expect(await canvas.findByText("Garden map isn't in your ranking anymore.")).toBeVisible();
     await waitFor(() => expect(canvas.getByRole("button", { name: `Take out ${PREP.title}` })).toHaveFocus());
     await rank(canvas, LAUNDRY);
     await waitFor(() => expect(canvas.getByRole("button", { name: "Add Garden map" })).toHaveFocus());
-    await userEvent.click(canvas.getByRole("button", { name: "Save my changes" }));
-    await expect(await canvas.findByText("Your ranking is saved.")).toBeVisible();
-    await expect(calls()[0]!.body.vote).toMatchObject({ picks: ["choice:platform", "pitch:lunch", "prep", "pitch:laundry"] });
+    await expect(canvas.getByText("This isn't saved yet. You do that on the next step.")).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Next: about you" }));
+    await expect(routerMock.push).toHaveBeenCalledWith(`${START}/about-you`);
+    // It's only in this browser, and the page never asked the platform to save it.
+    await expect(JSON.parse(kept("vote")!)).toMatchObject({ from: SAVED, boxes: { picks: ["choice:platform", "pitch:lunch", "prep", "pitch:laundry"], reason: vote.reason } });
+    await expect(calls()).toEqual([]);
+  },
+};
+
+/** Going to another step keeps what they filled in, so nobody asks. Leaving for another page asks first. */
+export const LeavingTheSteps: StoryObj = {
+  tags: ["!design-system"],
+  render: () => <RankStep {...about} excused={false} />,
+  beforeEach: () => {
+    const stop = saving(page)();
+    const ask = spyOn(window, "confirm").mockReturnValue(false);
+    const stay = (event: Event) => event.preventDefault();
+    document.addEventListener("click", stay);
+    return () => {
+      document.removeEventListener("click", stay);
+      ask.mockRestore();
+      stop();
+    };
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("link", { name: "Back to Week 1" }));
+    await expect(window.confirm).not.toHaveBeenCalled();
+    await rank(canvas, "Garden map");
+    await userEvent.click(line(canvas).getByRole("link", { name: /^Read/ }));
+    await expect(window.confirm).not.toHaveBeenCalled();
+    await userEvent.click(canvas.getByRole("link", { name: "Back to Week 1" }));
+    await expect(window.confirm).toHaveBeenCalledWith("Your ranking isn't turned in yet. Leave anyway?");
+  },
+};
+
+/** Their second choice is gone. Its place is empty, and they can fill it or take it out. */
+export const PickIsGone: StoryObj = {
+  render: () => <RankStep {...about} excused={false} first={{ ...page, vote: { ...vote, picks: ["pitch:lunch", null, "choice:garden", "prep"] }, others: [{ ...lunch, changed: true }] }} />,
+  beforeEach: saving(page),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(within(ranking(canvas)).getByText("Changed since you ranked it")).toBeVisible();
+    await expect(canvas.getByText(/^Something you ranked isn't on the list anymore\. Put another/)).toBeVisible();
+    await expect(within(ranking(canvas)).getAllByRole("listitem")[1]).toHaveTextContent(/Not on the list anymore\. Add another choice/);
+    await userEvent.click(canvas.getByRole("button", { name: "Next: about you" }));
+    await expect(canvas.getByRole("group", { name: "Your ranking" })).toHaveAccessibleDescription(/Take it out, or put something else there\.$/);
+    await userEvent.click(canvas.getByRole("button", { name: "Take out your second choice, which is empty" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Next: about you" }));
+    await expect(canvas.getByRole("group", { name: "Your ranking" })).toHaveAccessibleDescription(/Rank all 4 choices\.$/);
+    await rank(canvas, "Platform team");
+    await userEvent.click(canvas.getByRole("button", { name: "Next: about you" }));
+    await expect(routerMock.push).toHaveBeenCalledTimes(1);
+  },
+};
+
+const many = Array.from({ length: 11 }, (_, index) => ({ id: `line-${index}`, title: `Idea ${index + 1}`, about: "" }));
+/** They ranked as many as they can, and one of those is gone. Another one still fits in its place. */
+export const AFullRankingWithAnEmptyPlace: StoryObj = {
+  render: () => <RankStep {...about} excused={false} first={{ ...page, others: [], lines: many, vote: { ...vote, picks: [...many.slice(0, 4).map(({ id }) => `choice:${id}` as const), null, ...many.slice(4, 9).map(({ id }) => `choice:${id}` as const)] } }} />,
+  beforeEach: saving(page),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await rank(canvas, "Idea 11");
+    await expect(inOrder(canvas)[4]).toBe("Idea 11");
+    await expect(inOrder(canvas)).toHaveLength(10);
+    await expect(canvas.getByText(/^You ranked 10, and that's the most\./)).toBeVisible();
+  },
+};
+
+/** The list was short when they ranked it, and it's longer now. */
+export const TheListIsLonger: StoryObj = {
+  render: () => <RankStep {...about} excused={false} first={{ ...page, vote: { ...vote, picks: ["choice:garden", "prep"] } }} />,
+  beforeEach: saving(page),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText(/^The list is longer now\. Rank at least 4, and save it on the next step\./)).toBeVisible();
+    await expect(canvas.getByRole("link", { name: "Add 2 more from the list" })).toBeVisible();
   },
 };
 
 const LONG = "A map of every community garden with room for volunteers, and what grows there";
 const NO_SPACES = "NeighborhoodgardenvolunteeringcalendarandmapforeveryoneinthewholecityofNewYorkok";
 /** The longest titles on a phone. They wrap, and nothing goes past the screen. */
-export const LongTitlesOnAPhone: Story = {
-  args: { first: { ...page, lines: [{ id: "garden", title: LONG, about: "" }, { id: "word", title: NO_SPACES, about: "" }], vote: { ...vote, picks: ["choice:garden", "pitch:lunch", "prep"] } } },
+export const LongTitlesOnAPhone: StoryObj = {
+  render: () => <RankStep {...about} excused={false} first={{ ...page, lines: [{ id: "garden", title: LONG, about: "" }, { id: "word", title: NO_SPACES, about: "" }], vote: { ...vote, picks: ["choice:garden", "choice:word", "pitch:lunch"] } }} />,
+  beforeEach: saving(page),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const { innerWidth, innerHeight } = window;
@@ -153,7 +397,7 @@ export const LongTitlesOnAPhone: Story = {
         return left >= 0 && right <= 375;
       };
       const fits = (element: Element) => onScreen(element) && element.scrollWidth <= element.clientWidth;
-      for (const item of canvas.getByRole("group", { name: "Your ranking" }).querySelectorAll("li")) {
+      for (const item of canvas.getAllByRole("listitem").filter((one) => !one.closest("nav"))) {
         await expect(fits(item)).toBe(true);
         for (const button of within(item).getAllByRole("button")) await expect(onScreen(button)).toBe(true);
       }
@@ -164,10 +408,81 @@ export const LongTitlesOnAPhone: Story = {
   },
 };
 
+/** They withdrew the pitch that was their first choice. The next one they add goes there. */
+export const RankingAfterWithdrawing: StoryObj = {
+  render: () => <RankStep {...about} excused={false} first={{ ...page, vote: { ...vote, picks: [null, "pitch:lunch", "choice:garden", "prep"] } }} />,
+  beforeEach: saving(page),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await rank(canvas, "Platform team");
+    await expect(inOrder(canvas)).toEqual(["Platform team", LUNCH, "Garden map", PREP.title]);
+  },
+};
+
+export const RankingsAreClosed: StoryObj = {
+  render: () => <RankStep {...about} excused={false} first={{ ...page, ...closed, vote }} />,
+  beforeEach: saving(page),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText("Your ranking is turned in. Rankings are closed, so nothing can change anymore.")).toBeVisible();
+    await expect(canvas.getAllByRole("listitem").map((item) => item.textContent)).toEqual(expect.arrayContaining([`1${LUNCH}`, "2Garden map"]));
+    await expect(canvas.queryByRole("button")).toBeNull();
+  },
+};
+
+/** They'd use their own pitch for class credit. An address of this step they kept still says how it stands. */
+export const NothingToRank: StoryObj = {
+  render: () => <RankStep {...about} excused={false} first={{ ...page, own: { ...own, credit: "YES" } }} />,
+  beforeEach: having(page, "vote", null, ranked),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole("heading", { level: 1 })).toHaveTextContent("There's nothing to rank.");
+    await expect(canvas.getByText(/^Your pitch is turned in\. .*it's your project/)).toBeVisible();
+    await expect(canvas.queryByRole("button")).toBeNull();
+    // What they filled in before stays where it is, in case they change that answer.
+    await expect(kept("vote")).not.toBeNull();
+  },
+};
+
+// --- About you -------------------------------------------------------------------------
+
+/** They have the address, and didn't rank anything yet. What they wrote here before isn't lost. */
+export const TheQuestionsTooEarly: StoryObj = {
+  render: () => <AboutStep {...about} excused={false} />,
+  beforeEach: having(page, "vote", null, { ...ranked, picks: ["prep"], reason: "I have interviews in March." }),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByText("Rank your choices first.")).toBeVisible();
+    await expect(canvas.getByText("Rank at least 4 choices.")).toBeVisible();
+    await expect(canvas.getByText(/^What you wrote on this page is still here\./)).toBeVisible();
+    await expect(canvas.queryByRole("form")).toBeNull();
+    await expect(kept("vote")).toContain("I have interviews in March.");
+  },
+};
+
+/** Interview prep first: nobody asks what to work on, and class credit gets a note. */
+export const InterviewPrepFirst: StoryObj = {
+  render: () => <AboutStep {...about} excused={false} />,
+  beforeEach: having(page, "vote", null, { ...ranked, picks: ["prep", "choice:platform", "choice:garden", "pitch:lunch"], work: ["AI"] }),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole("heading", { level: 1 })).toHaveTextContent("Two short questions about you.");
+    await expect(canvas.queryByRole("group", { name: "What you want to work on" })).toBeNull();
+    await userEvent.type(canvas.getByRole("textbox", { name: "Why your first choice?" }), "Interviews in March.");
+    await userEvent.click(canvas.getByRole("radio", { name: "Yes" }));
+    await expect(canvas.getByText(/Class credit needs a project/)).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Turn in my ranking" }));
+    await expect(await canvas.findByText("Your ranking is saved.")).toBeVisible();
+    await expect(calls()[0]!.body.vote).toEqual({ picks: ["prep", "choice:platform", "choice:garden", "pitch:lunch"], reason: "Interviews in March.", work: [], credit: "YES" });
+  },
+};
+
 /** No answer comes, like on bad wifi. After 15 seconds the form can be used again, with everything still in it. */
-export const NoAnswer: Story = {
+export const NoAnswer: StoryObj = {
+  tags: ["!design-system"],
+  render: () => <AboutStep {...about} excused={false} />,
   beforeEach: () => {
-    const stop = api.install();
+    const stop = having(page, "vote", null, ranked)();
     const timeout = AbortSignal.timeout.bind(AbortSignal);
     const limit = spyOn(AbortSignal, "timeout").mockImplementation((ms) => timeout(ms / 100));
     api.spy.mockImplementation((_url, init) => new Promise((_resolve, reject) => init!.signal!.addEventListener("abort", () => reject(init!.signal!.reason))));
@@ -179,19 +494,173 @@ export const NoAnswer: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const why = canvas.getByRole("textbox", { name: "Why your first choice?" });
-    await expect(canvas.queryByText(/This isn't saved yet/)).toBeNull();
     await userEvent.type(why, "It happens at my job.");
-    await expect(canvas.getByText("This isn't saved yet. Press Turn in my ranking to save it.")).toBeVisible();
-    await rank(canvas, "Platform team", "Garden map", LUNCH, PREP.title);
     await userEvent.click(canvas.getByRole("checkbox", { name: "Front end" }));
     await userEvent.click(canvas.getByRole("radio", { name: "No" }));
     await userEvent.click(canvas.getByRole("button", { name: "Turn in my ranking" }));
     await expect(await canvas.findByRole("alert")).toHaveTextContent("this may not be saved. What you wrote is still here.");
     await expect(AbortSignal.timeout).toHaveBeenCalledWith(15_000);
-    await expect(canvas.queryByText(/This isn't saved yet/)).toBeNull();
     await expect(why).toHaveValue("It happens at my job.");
     await expect(why).not.toHaveAttribute("readonly");
     await expect(canvas.getByRole("button", { name: "Turn in my ranking" })).toBeEnabled();
+    await expect(kept("vote")).toContain("It happens at my job.");
+  },
+};
+
+/** They typed something, and then saved another version somewhere else. What's saved stays in the boxes until they ask. */
+export const TypedBeforeANewerSave: StoryObj = {
+  render: () => <AboutStep {...about} excused={false} first={{ ...page, vote }} />,
+  // From when the form still asked who they'd like on their team.
+  beforeEach: having({ ...page, vote }, "vote", null, { picks: vote.picks, reason: "An older reason.", teammates: "Ana", work: vote.work, credit: vote.credit }),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const why = canvas.getByRole("textbox", { name: "Why your first choice?" });
+    await expect(await canvas.findByText(/^This browser still has something you typed on/)).toBeVisible();
+    await expect(why).toHaveValue(vote.reason);
+    await userEvent.click(canvas.getByRole("button", { name: "Look at what I typed" }));
+    await expect(why).toHaveValue("An older reason.");
+    await expect(canvas.getByText(/^You changed your ranking on .* It isn't saved yet\.$/)).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Save my changes" }));
+    await expect(await canvas.findByText("Your ranking is saved.")).toBeVisible();
+    await expect(calls()[0]!.body.vote).not.toHaveProperty("teammates");
+    await waitFor(() => expect(kept("vote")).toBeNull());
+    await expect(canvas.queryByText(/It isn't saved yet/)).toBeNull();
+  },
+};
+
+/** Another tab saved a newer ranking. What they have here stays, so they can copy it. */
+export const TwoTabs: StoryObj = {
+  render: () => <AboutStep {...about} excused={false} first={{ ...page, vote }} />,
+  beforeEach: saving({ ...page, vote }),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const message = "You changed this in another tab or on another device. Copy what you wrote here, and reload the page to see the newest.";
+    api.spy.mockImplementation(async () => jsonResponse({ error: "conflict", message, page: { ...page, vote: { ...vote, reason: "From the other tab", updatedAt: VOTES } } }, 409));
+    const why = canvas.getByRole("textbox", { name: "Why your first choice?" });
+    await expect(canvas.getByRole("button", { name: "Save my changes" })).toBeDisabled();
+    await userEvent.type(why, " Really.");
+    await expect(canvas.getByText("This isn't saved yet. Press Save my changes to save it.")).toBeVisible();
+    for (const time of [1, 2]) {
+      await userEvent.click(canvas.getByRole("button", { name: "Save my changes" }));
+      await waitFor(() => expect(calls()).toHaveLength(time));
+      await expect(await canvas.findByRole("alert")).toHaveTextContent(message);
+    }
+    await expect(why).toHaveValue("I see this at my job every week. Really.");
+    // Trying again doesn't save over the other tab.
+    await expect(calls().map(({ body }) => body.expected)).toEqual([SAVED, SAVED]);
+  },
+};
+
+/** Something they ranked was taken off the list while they answered. They're sent back to rank, and keep their answers. */
+export const GoneWhileAnswering: StoryObj = {
+  render: () => <AboutStep {...about} excused={false} />,
+  beforeEach: having(page, "vote", null, filled),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const message = "Something you ranked isn't on the list anymore. Take it out, or put something else there.";
+    api.spy.mockImplementation(async () => jsonResponse({ error: "validation", message, field: "picks", page: { ...page, lines: [...page.lines.slice(1), { id: "new", title: "Bike shop", about: "" }] } }, 422));
+    await userEvent.click(canvas.getByRole("button", { name: "Turn in my ranking" }));
+    await expect(await canvas.findByRole("alert")).toHaveTextContent(message);
+    await waitFor(() => expect(canvas.getByRole("heading", { level: 1 })).toHaveFocus());
+    await expect(canvas.getByRole("heading", { level: 1 })).toHaveTextContent("Rank your choices first.");
+    await expect(kept("vote")).toContain("It happens at my job.");
+  },
+};
+
+/** The first answer got lost, so they don't know that their pitch for class credit arrived. By the next try pitches are closed, and the page says that it's in. */
+export const ItWasSavedAfterAll: StoryObj = {
+  render: () => <AboutStep {...about} excused={false} />,
+  beforeEach: having(page, "vote", null, filled),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    api.spy.mockImplementation(async () => jsonResponse({ error: "conflict", message: "Rankings are closed in your section now, so this wasn't saved.", page: { ...page, own: { ...own, credit: "YES" }, ...closed } }, 409));
+    await userEvent.click(canvas.getByRole("button", { name: "Turn in my ranking" }));
+    await expect(await canvas.findByText(/^Your pitch is turned in\. .*it's your project/)).toBeVisible();
+    await expect(canvas.queryByText(/didn't rank any/)).toBeNull();
+  },
+};
+
+/** Rankings closed while the page was open. What they typed can still be copied. */
+export const ClosingWhileOpen: StoryObj = {
+  render: () => <AboutStep {...about} excused={false} />,
+  beforeEach: having(page, "vote", null, filled),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    api.spy.mockImplementation(async () => jsonResponse({ error: "conflict", message: "Rankings are closed in your section now, so this wasn't saved.", page: { ...page, ...closed } }, 409));
+    await userEvent.click(canvas.getByRole("button", { name: "Turn in my ranking" }));
+    await expect(await canvas.findByRole("alert")).toHaveTextContent("Rankings are closed");
+    await expect(canvas.getByRole("textbox", { name: "Why your first choice?" })).toHaveValue("It happens at my job.");
+    await expect(canvas.getByRole("textbox", { name: "Why your first choice?" })).toHaveAttribute("readonly");
+    await expect(canvas.queryByRole("button", { name: "Turn in my ranking" })).toBeNull();
+  },
+};
+
+/** The first ranking starts with what they said on their pitch. Someone who ranked before we stopped asking for teammates still sees what they wrote. */
+export const FromBefore: StoryObj = {
+  render: () => <AboutStep {...about} excused={false} first={{ ...page, own: { ...own, credit: "NOT_SURE" }, vote: { ...vote, teammates: "Ana, from my other class" } }} />,
+  beforeEach: saving(page),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole("group", { name: "Who you'd like on your team" })).toHaveTextContent("Ana, from my other class");
+    await expect(canvas.queryByRole("textbox", { name: /on your team/ })).toBeNull();
+    await expect(canvas.getByRole("radio", { name: "Yes" })).toBeChecked();
+  },
+};
+export const StartsWithTheAnswerOnTheirPitch: StoryObj = {
+  render: () => <AboutStep {...about} excused={false} first={{ ...page, own: { ...own, credit: "NOT_SURE" } }} />,
+  beforeEach: having(page, "vote", null, ranked),
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByRole("radio", { name: "Not sure yet" })).toBeChecked();
+  },
+};
+
+export const AnswersAfterRankingsClose: StoryObj = {
+  render: () => <AboutStep {...about} excused={false} first={{ ...page, ...closed, vote: { ...vote, teammates: "Ana" } }} />,
+  beforeEach: saving(page),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText(vote.reason)).toBeVisible();
+    await expect(canvas.getByText("Back end")).toBeVisible();
+    await expect(canvas.queryByRole("textbox")).toBeNull();
+    await expect(canvas.getByRole("group", { name: "Who you'd like on your team" })).toHaveTextContent("Ana");
+  },
+};
+
+// --- Pitch -----------------------------------------------------------------------------
+
+/** The page of the homework: how it stands, and what's next. */
+export const FirstStep: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole("heading", { level: 1 })).toHaveTextContent("Pitch and rank projects");
+    await expect(canvas.getByText(/^Nothing is turned in yet\. You can pitch until/)).toBeVisible();
+    await expect(canvas.getByText(/^Pitches close Monday at 5:00 PM\. Rankings close Wednesday at 5:00 PM\. A first choice isn't promised/)).toBeVisible();
+    await expect(canvas.getByRole("link", { name: "Read the pitches" })).toHaveAttribute("href", `${START}/read`);
+    await expect(canvas.getByRole("button", { name: "Ask to be excused" })).toBeVisible();
+  },
+};
+export const FirstStepOnceItsTurnedIn: Story = {
+  args: { first: { ...page, vote } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole("link", { name: "Your ranking" })).toHaveAttribute("href", `${START}/rank`);
+    await expect(line(canvas).getByRole("link", { name: "About you (done)" })).toBeVisible();
+    await expect(canvas.queryByRole("button", { name: "Ask to be excused" })).toBeNull();
+  },
+};
+/** An old link to the ranking on this page goes on to the step that has it now. */
+export const OldLink: Story = {
+  tags: ["!design-system"],
+  beforeEach: () => {
+    const stop = saving(page)();
+    window.location.hash = "#vote";
+    return () => {
+      window.history.replaceState(null, "", window.location.pathname + window.location.search);
+      stop();
+    };
+  },
+  play: async () => {
+    await waitFor(() => expect(routerMock.replace).toHaveBeenCalledWith(`${START}/rank`));
   },
 };
 
@@ -228,9 +697,6 @@ export const Pitching: Story = {
     await expect(form.getByText("Then rank your choices too. Your own pitch can be one of them.")).toBeVisible();
     await userEvent.click(form.getByRole("button", { name: "Turn in my pitch" }));
     await expect(await canvas.findByText("Your pitch is saved. Now rank your choices.")).toBeVisible();
-    await expect(canvas.getByRole("button", { name: "Add Repair shop, your pitch" })).toBeVisible();
-    // The same question for the ranking starts with that answer.
-    await expect(within(canvas.getByRole("radiogroup", { name: "Do you need a project for class credit?" })).getByRole("radio", { name: "Not sure yet" })).toBeChecked();
     await expect(form.getByRole("button", { name: "Save my changes" })).toBeDisabled();
     await expect(calls()[0]!.body).toMatchObject({ expected: null, pitch: { title: "Repair shop", credit: "NOT_SURE", solo: true, lookingFor: "", canDo: ["Add a job", "Look one up", "Say it's done"] } });
   },
@@ -244,7 +710,8 @@ export const PitchedForClassCredit: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByText(/^Your pitch is turned in\. .*it's your project, alone or with a team/)).toBeVisible();
-    await expect(canvas.queryByRole("form", { name: "Your ranking" })).toBeNull();
+    await expect(line(canvas).queryByText(/Rank/)).toBeNull();
+    await expect(canvas.queryByText(/A first choice isn't promised/)).toBeNull();
     await expect(canvas.queryByRole("button", { name: "Ask to be excused" })).toBeNull();
     await userEvent.click(canvas.getByRole("button", { name: "Change my pitch" }));
     const form = within(canvas.getByRole("form", { name: "Your pitch" }));
@@ -253,7 +720,7 @@ export const PitchedForClassCredit: Story = {
     await userEvent.click(form.getByRole("button", { name: "Save my changes" }));
     await expect(await canvas.findByText("Your pitch is saved. Now rank your choices.")).toBeVisible();
     await expect(canvas.getByText(/^Your pitch is on the list\. Now rank your choices/)).toBeVisible();
-    await expect(canvas.getByRole("form", { name: "Your ranking" })).toBeVisible();
+    await expect(line(canvas).getByRole("link", { name: "Rank (coming up)" })).toBeVisible();
   },
 };
 
@@ -274,193 +741,57 @@ export const Withdrawing: Story = {
 };
 
 const rankedOwn: PitchPage = { ...page, own, others: page.others.slice(0, 1), vote: { ...vote, picks: ["pitch:laundry", "pitch:lunch", "choice:garden", "prep"] } };
-/** What was theirs leaves an empty place, and the next choice they add goes there. */
+/** What was theirs leaves an empty place in their ranking. */
 export const WithdrawingWhatTheyRanked: Story = {
   args: { first: rankedOwn },
   beforeEach: saving(rankedOwn),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(inOrder(canvas)[0]).toBe("Laundry line, your pitch");
     await userEvent.click(canvas.getByRole("button", { name: "Withdraw my pitch" }));
     await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Withdraw my pitch" }));
     await expect(await canvas.findByText("Your pitch is withdrawn. It leaves an empty place in your ranking, so change that and save.")).toBeVisible();
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    await expect(canvas.getByText(/Something you ranked isn't on the list anymore\. Put another choice there/)).toBeVisible();
-    await userEvent.click(canvas.getByRole("button", { name: "Save my changes" }));
-    await expect(canvas.getByRole("group", { name: "Your ranking" })).toHaveAccessibleDescription(/Take it out, or put something else there\.$/);
-    await rank(canvas, "Platform team");
-    await expect(inOrder(canvas)).toEqual(["Platform team", LUNCH, "Garden map", PREP.title]);
+    await expect(canvas.getByText(/^Your ranking is turned in, but something in it isn't on the list anymore\./)).toBeVisible();
+    await expect(canvas.getByRole("link", { name: "Your ranking" })).toHaveAttribute("href", `${START}/rank`);
   },
 };
 
 const typedPitch = { title: "Bike repair", problem: "Every shop is full.", audience: "", canDo: ["", "", ""], solo: false, lookingFor: "", credit: null };
-const keep = (part: "pitch" | "vote", from: string | null, boxes: object) => localStorage.setItem(`ctp-pitch:maya:projects:${part}`, JSON.stringify({ at: new Date().toISOString(), from, until: null, boxes }));
-
 /** They typed half a pitch and closed the tab. It's back in the boxes, and still not saved. */
 export const TypedBefore: Story = {
-  beforeEach: () => {
-    const stop = saving(page)();
-    keep("pitch", null, typedPitch);
-    return () => {
-      stop();
-      forgetTyped();
-    };
-  },
+  beforeEach: having(page, "pitch", null, typedPitch),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(await canvas.findByText(/^We put back what you typed here on .* It isn't saved yet\.$/)).toBeVisible();
     const title = canvas.getByRole("textbox", { name: "Title" });
     await expect(title).toHaveValue("Bike repair");
     await userEvent.type(title, " club");
-    await waitFor(() => expect(localStorage.getItem("ctp-pitch:maya:projects:pitch")).toContain("Bike repair club"));
+    await waitFor(() => expect(kept("pitch")).toContain("Bike repair club"));
     await userEvent.click(canvas.getByRole("button", { name: "Start over" }));
     await expect(title).toHaveValue("");
-    await waitFor(() => expect(localStorage.getItem("ctp-pitch:maya:projects:pitch")).toBeNull());
+    await waitFor(() => expect(kept("pitch")).toBeNull());
     await expect(calls()).toEqual([]);
   },
 };
 
-/** They typed something, and then saved another version somewhere else. What's saved stays in the boxes until they ask. */
-export const TypedBeforeANewerSave: Story = {
-  args: { first: { ...page, vote } },
-  beforeEach: () => {
-    const stop = saving({ ...page, vote })();
-    const { updatedAt: _at, ...boxes } = vote;
-    keep("vote", null, { ...boxes, reason: "An older reason." });
-    return () => {
-      stop();
-      forgetTyped();
-    };
-  },
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
-    const why = canvas.getByRole("textbox", { name: "Why your first choice?" });
-    await expect(await canvas.findByText(/^This browser still has something you typed on/)).toBeVisible();
-    await expect(why).toHaveValue(vote.reason);
-    await userEvent.click(canvas.getByRole("button", { name: "Look at what I typed" }));
-    await expect(why).toHaveValue("An older reason.");
-    await userEvent.click(canvas.getByRole("button", { name: "Save my changes" }));
-    await expect(await canvas.findByText("Your ranking is saved.")).toBeVisible();
-    await waitFor(() => expect(localStorage.getItem("ctp-pitch:maya:projects:vote")).toBeNull());
-    await expect(canvas.queryByText(/We put back/)).toBeNull();
-  },
-};
-
-/** A pitch they ranked changed, and their second choice is gone. */
-export const PickIsGone: Story = {
-  args: { first: { ...page, vote: { ...vote, picks: ["pitch:lunch", null, "choice:garden", "prep"] }, others: [{ ...lunch, changed: true }] } },
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
-    await expect(canvas.getByText("Changed since you ranked it")).toBeVisible();
-    await expect(canvas.getByText(/^Something you ranked isn't on the list anymore\. Put another/)).toBeVisible();
-    await expect(inOrder(canvas)[1]).toMatch(/^Not on the list anymore/);
-    await userEvent.click(canvas.getByRole("button", { name: "Take out your second choice, which is empty" }));
-    await userEvent.click(canvas.getByRole("button", { name: "Save my changes" }));
-    await expect(canvas.getByText("Rank all 4 choices.")).toBeVisible();
-  },
-};
-
-const many = Array.from({ length: 11 }, (_, index) => ({ id: `line-${index}`, title: `Idea ${index + 1}`, about: "" }));
-/** They ranked as many as they can, and one of those is gone. Another one still fits in its place. */
-export const AFullRankingWithAnEmptyPlace: Story = {
-  args: { first: { ...page, others: [], lines: many, vote: { ...vote, picks: [...many.slice(0, 4).map(({ id }) => `choice:${id}` as const), null, ...many.slice(4, 9).map(({ id }) => `choice:${id}` as const)] } } },
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
-    await rank(canvas, "Idea 11");
-    await expect(inOrder(canvas)[4]).toBe("Idea 11");
-    await expect(inOrder(canvas)).toHaveLength(10);
-    await expect(canvas.getByText(/^You ranked 10, and that's the most\./)).toBeVisible();
-  },
-};
-
-/** The list was short when they ranked it, and it's longer now. */
-export const TheListIsLonger: Story = {
-  args: { first: { ...page, vote: { ...vote, picks: ["choice:garden", "prep"] } } },
-  play: async ({ canvasElement }) => {
-    await expect(within(canvasElement).getByText(/^The list is longer now\. Rank at least 4 and save/)).toBeVisible();
-  },
-};
-
-/** Another tab saved a newer vote. What they have here stays, so they can copy it. */
-export const TwoTabs: Story = {
-  args: { first: { ...page, vote } },
+/** Another tab saved a newer pitch. What they have here stays, and saving it can't go over the new one. */
+export const APitchFromAnotherTab: Story = {
+  args: { first: { ...page, own } },
+  beforeEach: saving({ ...page, own }),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const message = "You changed this in another tab or on another device. Copy what you wrote here, and reload the page to see the newest.";
-    api.spy.mockImplementation(async () => jsonResponse({ error: "conflict", message, page: { ...page, vote: { ...vote, reason: "From the other tab", updatedAt: VOTES } } }, 409));
-    const why = canvas.getByRole("textbox", { name: "Why your first choice?" });
-    await userEvent.type(why, " Really.");
-    await expect(canvas.getByText("This isn't saved yet. Press Save my changes to save it.")).toBeVisible();
-    for (const time of [1, 2]) {
-      await userEvent.click(canvas.getByRole("button", { name: "Save my changes" }));
-      await waitFor(() => expect(calls()).toHaveLength(time));
-      await expect(await canvas.findByRole("alert")).toHaveTextContent(message);
-    }
-    await expect(why).toHaveValue("I see this at my job every week. Really.");
-    // Trying again doesn't save over the other tab.
-    await expect(calls().map(({ body }) => body.expected)).toEqual([SAVED, SAVED]);
-  },
-};
-
-/** Another tab saved a newer pitch while they vote here. The form of the pitch still has the old words, so saving it can't go over the new ones. */
-export const OnePartFromAnotherTab: Story = {
-  args: { first: { ...page, own, vote: { ...vote } } },
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
+    api.spy.mockImplementation(async () => jsonResponse({ error: "conflict", message, page: { ...page, own: { ...own, title: "From the other tab", updatedAt: VOTES } } }, 409));
     await userEvent.click(canvas.getByRole("button", { name: "Change my pitch" }));
-    api.spy.mockImplementation(async () => jsonResponse({ page: { ...page, own: { ...own, title: "From the other tab", updatedAt: VOTES }, vote: { ...vote, reason: "I live there.", updatedAt: PITCHES } } }));
-    const why = canvas.getByRole("textbox", { name: "Why your first choice?" });
-    await userEvent.clear(why);
-    await userEvent.type(why, "I live there.");
-    await userEvent.click(within(canvas.getByRole("form", { name: "Your ranking" })).getByRole("button", { name: "Save my changes" }));
-    await expect(await canvas.findByText("Your ranking is saved.")).toBeVisible();
-    await expect(canvas.getByText("You changed your pitch in another tab or on another device. Reload the page to see the newest.")).toBeVisible();
     const form = within(canvas.getByRole("form", { name: "Your pitch" }));
-    await expect(form.getByRole("textbox", { name: "Title" })).toHaveValue("Laundry line");
     await userEvent.type(form.getByRole("textbox", { name: "Title" }), " two");
-    await userEvent.click(form.getByRole("button", { name: "Save my changes" }));
-    await waitFor(() => expect(calls()).toHaveLength(2));
-    await expect(calls()[1]!.body.expected).toBe(SAVED);
-  },
-};
-
-/** They withdraw their pitch while their vote is still being saved. The answer about the vote comes last, and is from before the withdrawal. */
-export const AnOlderAnswerComesLast: Story = {
-  args: { first: { ...page, own, vote: { ...vote } } },
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
-    let answerVote = () => {};
-    api.spy.mockImplementation((url) => {
-      if (String(url).endsWith("/pitch")) return Promise.resolve(jsonResponse({ page: { ...page, own: null, vote: { ...vote } } }));
-      return new Promise((resolve) => (answerVote = () => resolve(jsonResponse({ page: { ...page, own, vote: { ...vote, reason: "I live there.", updatedAt: PITCHES } } }))));
-    });
-    const why = canvas.getByRole("textbox", { name: "Why your first choice?" });
-    await userEvent.clear(why);
-    await userEvent.type(why, "I live there.");
-    await userEvent.click(within(canvas.getByRole("form", { name: "Your ranking" })).getByRole("button", { name: "Save my changes" }));
-    await userEvent.click(canvas.getByRole("button", { name: "Withdraw my pitch" }));
-    const dialog = within(await screen.findByRole("dialog", { name: "Withdraw your pitch?" }));
-    await userEvent.click(await dialog.findByRole("button", { name: "Withdraw my pitch" }));
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    answerVote();
-    await expect(await canvas.findByText("Your ranking is saved.")).toBeVisible();
-    await expect(canvas.getByText(/^Your ranking is turned in/)).toBeVisible();
-    await expect(canvas.queryByText(/in another tab/)).toBeNull();
-  },
-};
-
-/** The first answer got lost, so they don't know that their pitch for class credit arrived. By the next try pitches are closed, and the page says that it's in. */
-export const ItWasSavedAfterAll: Story = {
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
-    api.spy.mockImplementation(async () => jsonResponse({ error: "conflict", message: "Rankings are closed in your section now, so this wasn't saved.", page: { ...page, own: { ...own, credit: "YES" }, pitches: { until: PITCHES, open: false }, votes: { until: VOTES, open: false } } }, 409));
-    await rank(canvas, "Platform team", "Garden map", LUNCH, PREP.title);
-    await userEvent.type(canvas.getByRole("textbox", { name: "Why your first choice?" }), "I like it.");
-    await userEvent.click(canvas.getByRole("checkbox", { name: "AI features" }));
-    await userEvent.click(canvas.getByRole("radio", { name: "No" }));
-    await userEvent.click(canvas.getByRole("button", { name: "Turn in my ranking" }));
-    await expect(await canvas.findByText(/^Your pitch is turned in\. .*it's your project/)).toBeVisible();
-    await expect(canvas.queryByText(/didn't rank any/)).toBeNull();
+    for (const time of [1, 2]) {
+      await userEvent.click(form.getByRole("button", { name: "Save my changes" }));
+      await waitFor(() => expect(calls()).toHaveLength(time));
+      await expect(await form.findByRole("alert")).toHaveTextContent(message);
+    }
+    await expect(form.getByRole("textbox", { name: "Title" })).toHaveValue("Laundry line two");
+    await expect(calls().map(({ body }) => body.expected)).toEqual([SAVED, SAVED]);
   },
 };
 
@@ -470,30 +801,18 @@ export const OnlyVotesOpen: Story = {
     const canvas = within(canvasElement);
     await expect(canvas.queryByRole("form", { name: "Your pitch" })).toBeNull();
     await expect(canvas.getByRole("heading", { name: "Laundry line", level: 3 })).toBeVisible();
-    await expect(canvas.getByRole("form", { name: "Your ranking" })).toBeVisible();
     await expect(canvas.getByText(/^Your pitch is on the list\. Now rank your choices/)).toBeVisible();
   },
 };
 
-/** Rankings closed while the page was open. What they typed can still be copied. */
-export const ClosingWhileOpen: Story = {
+export const ClosedWithNothing: Story = {
+  args: { first: { ...page, ...closed } },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    const closed = { ...page, pitches: { until: PITCHES, open: false }, votes: { until: VOTES, open: false } };
-    api.spy.mockImplementation(async () => jsonResponse({ error: "conflict", message: "Rankings are closed in your section now, so this wasn't saved.", page: closed }, 409));
-    await rank(canvas, "Platform team", "Garden map", LUNCH, PREP.title);
-    await userEvent.type(canvas.getByRole("textbox", { name: "Why your first choice?" }), "I like it.");
-    await userEvent.click(canvas.getByRole("checkbox", { name: "AI features" }));
-    await userEvent.click(canvas.getByRole("radio", { name: "No" }));
-    await userEvent.click(canvas.getByRole("button", { name: "Turn in my ranking" }));
-    await expect(await canvas.findByRole("alert")).toHaveTextContent("Rankings are closed");
-    await expect(canvas.getByRole("textbox", { name: "Why your first choice?" })).toHaveValue("I like it.");
-    await expect(canvas.queryByRole("button", { name: "Turn in my ranking" })).toBeNull();
+    await expect(canvas.getByText("Rankings are closed, and you didn't rank any projects. Talk to your TA or instructor.")).toBeVisible();
+    await expect(line(canvas).queryByText(/Rank/)).toBeNull();
   },
 };
-
-export const Closed: Story = { args: { first: { ...page, pitches: { until: PITCHES, open: false }, votes: { until: VOTES, open: false }, vote } } };
-export const ClosedWithNothing: Story = { args: { first: { ...page, pitches: { until: PITCHES, open: false }, votes: { until: VOTES, open: false } } } };
 /** They asked to be excused, and the answer was no. It's closed, so late work isn't possible. */
 export const ClosedAndNotExcused: Story = {
   args: { ...ClosedWithNothing.args, excuse: { status: "DECLINED", reason: "I was away." } },
@@ -518,18 +837,6 @@ export const OpenAndNotExcused: Story = {
   args: { excuse: { status: "DECLINED", reason: "I was away." } },
   play: async ({ canvasElement }) => {
     await expect(within(canvasElement).getByText(/You can still turn this in until rankings close/)).toBeVisible();
-  },
-};
-
-/** Before anyone pitched, and before the instructor filled the list. */
-export const NothingYet: Story = { args: { first: { ...page, others: [], lines: [], pitches: { until: null, open: true }, votes: { until: null, open: true } } } };
-
-export const ForATa: Story = {
-  args: { looking: true },
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
-    await expect(canvas.queryByRole("form")).toBeNull();
-    await expect(canvas.queryByRole("heading", { name: "Your choices" })).toBeNull();
   },
 };
 

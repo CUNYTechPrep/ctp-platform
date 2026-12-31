@@ -412,8 +412,29 @@ export const PAGES = {
       { name: "a set of questions", path: "/homework/week/2/snack-bar-questions", matrix: ALL_COMBOS, expect: SECTION_ONLY },
       { name: "the platform tour", path: "/homework/week/1/platform-tour", matrix: ALL_COMBOS, expect: SECTION_ONLY },
       { name: "the team tour", path: "/homework/week/2/team-tour", matrix: ALL_COMBOS, expect: SECTION_ONLY },
-      { name: "project pitches and ranking", path: "/homework/week/1/project-pitches", matrix: ALL_COMBOS, expect: SECTION_ONLY },
+      { name: "project pitches and ranking, the first step", path: "/homework/week/1/project-pitches", matrix: ALL_COMBOS, expect: SECTION_ONLY },
       { name: "a design exercise", path: "/homework/week/2/vet-office", matrix: ["desktop-dark", "mobile-light"], expect: SECTION_ONLY },
+    ],
+  },
+  // The steps after the first one of pitching and ranking. Staff have nothing to rank, so they go to what fellows can read.
+  "/homework/week/[week]/[slug]/read": {
+    variants: [
+      { name: "reading the pitches", path: "/homework/week/1/project-pitches/read", matrix: ALL_COMBOS, expect: SECTION_ONLY },
+      { name: "reading one of them", path: "/homework/week/1/project-pitches/read?show=prep", matrix: ["desktop-light", "mobile-dark"], expect: SECTION_ONLY },
+      { name: "a pitch that isn't there", path: "/homework/week/1/project-pitches/read?show=pitch%3Agate-nothing", expect: SECTION_ONLY },
+      { name: "homework without steps", path: "/homework/week/1/longest-name/read", expect: NOBODY_FINDS_IT },
+    ],
+  },
+  "/homework/week/[week]/[slug]/rank": {
+    variants: [
+      { name: "ranking", path: "/homework/week/1/project-pitches/rank", matrix: ALL_COMBOS, expect: { ...SECTION_ONLY, staff: redirect("/homework/week/1/project-pitches/read") } },
+      { name: "homework without steps", path: "/homework/week/1/longest-name/rank", expect: NOBODY_FINDS_IT },
+    ],
+  },
+  "/homework/week/[week]/[slug]/about-you": {
+    variants: [
+      { name: "the questions that go with a ranking", path: "/homework/week/1/project-pitches/about-you", matrix: ALL_COMBOS, expect: { ...SECTION_ONLY, staff: redirect("/homework/week/1/project-pitches/read") } },
+      { name: "homework without steps", path: "/homework/week/1/longest-name/about-you", expect: NOBODY_FINDS_IT },
     ],
   },
   "/homework/review": {

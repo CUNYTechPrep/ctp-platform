@@ -16,8 +16,12 @@ describe("what's kept of a form", () => {
     formKeeper(key, () => browser).keep(kept);
     expect(readForm(formKeeper(key, () => browser).read(), pitchBoxes, now)).toEqual(kept);
     for (const other of [formKey("bo", "projects", "pitch"), formKey("maya", "projects", "vote")]) expect(formKeeper(other, () => browser).read()).toBeNull();
-    const vote = { picks: ["pitch:a", null], reason: "", teammates: "", work: ["AI"], credit: null };
+    const vote = { picks: ["pitch:a", null], reason: "", work: ["AI"], credit: null };
     expect(readForm(JSON.stringify({ ...kept, boxes: vote }), voteBoxes, now)?.boxes).toEqual(vote);
+    // From when the form still asked who they'd like on their team. The rest comes back, and it counts as the same.
+    const before = readForm(JSON.stringify({ ...kept, boxes: { picks: vote.picks, reason: "", teammates: "Ana", work: ["AI"], credit: null } }), voteBoxes, now)?.boxes;
+    expect(before).toEqual(vote);
+    expect(sameWords(before, vote)).toBe(true);
   });
 
   it("is nothing when it's too old, or anything else", () => {
@@ -25,7 +29,7 @@ describe("what's kept of a form", () => {
   });
 
   it("is deleted for everyone once it's too old, can't be read, or rankings closed", () => {
-    const vote = { picks: [], reason: "Mine", teammates: "", work: [], credit: null };
+    const vote = { picks: [], reason: "Mine", work: [], credit: null };
     const all: Record<string, string> = {
       [formKey("maya", "projects", "pitch")]: JSON.stringify(kept),
       [formKey("bo", "projects", "vote")]: JSON.stringify({ ...kept, boxes: vote }),
@@ -61,10 +65,31 @@ describe("what's kept of a form", () => {
     expect(browser.length).toBe(0);
   });
 
-  it("does nothing in a browser that refuses", () => {
-    const keeper = formKeeper("x", () => store(true));
-    keeper.keep(kept);
-    expect(keeper.read()).toBeNull();
+  it("stays for as long as the tab is open in a browser that refuses", () => {
+    const [browser, key] = [store(true), formKey("maya", "refused", "vote")];
+    formKeeper(key, () => browser).keep(kept);
+    expect(browser.length).toBe(0);
+    // The next step reads it with a keeper of its own. Nobody else's page does.
+    const next = formKeeper(key, () => browser);
+    expect(readForm(next.read(), pitchBoxes, now)).toEqual(kept);
+    expect(formKeeper(formKey("bo", "refused", "vote"), () => browser).read()).toBeNull();
+    next.drop();
+    expect(formKeeper(key, () => browser).read()).toBeNull();
+  });
+
+  it("is the newest one, also when the browser was full by then", () => {
+    let full = false;
+    const [browser, key] = [store(), formKey("maya", "full", "pitch")];
+    const setItem = browser.setItem;
+    browser.setItem = (name, value) => { if (full) throw new Error("full"); setItem(name, value); };
+    formKeeper(key, () => browser).keep(kept);
+    full = true;
+    const newer = { ...kept, boxes: { ...boxes, title: "Newer" } };
+    formKeeper(key, () => browser).keep(newer);
+    expect(readForm(formKeeper(key, () => browser).read(), pitchBoxes, now)).toEqual(newer);
+    full = false;
+    formKeeper(key, () => browser).keep(kept);
+    expect(readForm(formKeeper(key, () => browser).read(), pitchBoxes, now)).toEqual(kept);
   });
 
   it("doesn't count spaces around words as a change", () => {
