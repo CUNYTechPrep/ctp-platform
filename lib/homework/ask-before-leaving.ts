@@ -16,7 +16,7 @@ export function opensAnotherPage(event: Pick<MouseEvent, "button" | "metaKey" | 
 }
 
 /** The part of the browser's Navigation API that this needs. Its types aren't in the DOM's yet. */
-type Navigate = Event & { navigationType: string; hashChange: boolean };
+type Navigate = Event & { navigationType: string; hashChange: boolean; destination?: { url: string } };
 type Navigation = Pick<EventTarget, "removeEventListener"> & { addEventListener(type: "navigate", listener: (event: Navigate) => void): void };
 
 /** Asks before signing out, when something on the page would keep the tab from closing. True when they may go on. */
@@ -36,8 +36,8 @@ export const agreedToLeave = () => agreed;
 /** Several things on a page can ask, like a note on each part of an entry. One answer is for all of them. */
 const asked = new WeakSet<Event>();
 
-/** Asks for as long as `losing` says that something would be lost. Returns how to stop. */
-export function askBeforeLeaving(losing: () => boolean, ask: (question: string) => boolean = (question) => window.confirm(question), question = QUESTION): () => void {
+/** Asks for as long as `losing` says that something would be lost. `keeps` is for a page that has what they typed too, like the next step. Returns how to stop. */
+export function askBeforeLeaving(losing: () => boolean, ask: (question: string) => boolean = (question) => window.confirm(question), question = QUESTION, keeps: (to: URL) => boolean = () => false): () => void {
   /** True when they'd lose something and want to stay. */
   const stays = (event: Event) => {
     if (asked.has(event) || !losing()) return false;
@@ -46,13 +46,13 @@ export function askBeforeLeaving(losing: () => boolean, ask: (question: string) 
   };
   const onClick = (event: MouseEvent) => {
     const link = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>("a[href]") : null;
-    if (!link || !opensAnotherPage(event, link, window.location.href) || !stays(event)) return;
+    if (!link || !opensAnotherPage(event, link, window.location.href) || keeps(new URL(link.href)) || !stays(event)) return;
     event.preventDefault();
     event.stopPropagation();
   };
   // Back and Forward can only be stopped where the browser has the Navigation API. A Back that follows no click on the page can't be.
   const onNavigate = (event: Navigate) => {
-    if (event.navigationType !== "traverse" || !event.cancelable || event.hashChange || !stays(event)) return;
+    if (event.navigationType !== "traverse" || !event.cancelable || event.hashChange || (event.destination && keeps(new URL(event.destination.url))) || !stays(event)) return;
     event.preventDefault();
   };
   const { navigation } = window as { navigation?: Navigation };
