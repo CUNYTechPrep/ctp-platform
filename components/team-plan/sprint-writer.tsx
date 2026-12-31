@@ -13,7 +13,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
-import { MAX_SPRINT_TEXT, SPRINT_PARTS, type SprintPart, type Written } from "@/lib/team-plan/sprint";
+import { MAX_SPRINT_TEXT, RETRO_EMPTY, SPRINT_PARTS, type SprintPart, type Written } from "@/lib/team-plan/sprint";
 
 import { sendSprint } from "./send";
 
@@ -324,10 +324,14 @@ function Retro({ written, before }: { written: Written | null; before: string[] 
   const boxes = useBoxes("retro", written);
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
+  const finish = useRef<HTMLButtonElement>(null);
+  // What they typed is saved with the same press.
+  const first = before.filter((one) => !boxes.changed || one !== RETRO_EMPTY);
 
   async function run(finishes: boolean) {
     setBusy(true);
-    const went = finishes ? await send("/api/me/team-sprint", "POST", { teamId, sprint, standIn, step: "finish" }, `Sprint ${sprint} is finished`) : await boxes.save();
+    const saved: Went = finishes && !boxes.changed ? "done" : await boxes.save();
+    const went: Went = saved === "done" && finishes ? await send("/api/me/team-sprint", "POST", { teamId, sprint, standIn, step: "finish" }, `Sprint ${sprint} is finished`, boxes.changed ? "The retro is saved, and the sprint isn't finished" : undefined) : saved;
     if (went === "done" && !finishes) toast.success("The retro is saved");
     setAsking(false);
     setBusy(false);
@@ -336,7 +340,8 @@ function Retro({ written, before }: { written: Written | null; before: string[] 
       const team = new URLSearchParams(window.location.search).get("team");
       return router.push(`/me/team?${new URLSearchParams({ sprint: String(sprint), ...(team && { team }) })}`);
     }
-    showAgain(went);
+    // The retro can be saved without the finish. The page has to know, or the next save looks like someone else's came first.
+    showAgain(went ?? (finishes && boxes.changed && saved === "done" ? "done" : null));
   }
 
   return (
@@ -355,22 +360,22 @@ function Retro({ written, before }: { written: Written | null; before: string[] 
       </RetroCard>
       <div className="grid gap-2">
         <div className="flex flex-wrap gap-3">
-          <Button type="button" disabled={busy} onClick={() => setAsking(true)}>Finish the sprint</Button>
+          <Button ref={finish} type="button" disabled={busy} onClick={() => setAsking(true)}>Finish the sprint</Button>
           <Button type="submit" variant="outline" disabled={!boxes.changed || boxes.newer || busy}>Save the retro</Button>
           <HelpIcon about="finishing a sprint" className="-ml-2" />
         </div>
         <p className="text-sm text-muted-foreground">It asks once more, and then locks the plan, the roles, the retro and the standup notes.</p>
       </div>
       <Dialog open={asking} onOpenChange={(next) => !busy && setAsking(next)}>
-        <DialogContent>
+        <DialogContent onCloseAutoFocus={(event) => { event.preventDefault(); finish.current?.focus(); }}>
           <DialogHeader>
-            <DialogTitle>{boxes.changed ? "Save the retro first" : `Finish Sprint ${sprint}?`}</DialogTitle>
-            <DialogDescription>{boxes.changed ? "What you typed in the retro isn't saved yet, and nothing can change once the sprint is finished." : "It locks the plan, the roles, the retro and the standup notes. Only CTP staff can open it again. It changes nothing about homework, levels or badges."}</DialogDescription>
+            <DialogTitle>{boxes.newer ? "Look at the retro first" : `Finish Sprint ${sprint}?`}</DialogTitle>
+            <DialogDescription>{boxes.newer ? "Someone else saved the retro while you typed, and nothing can change once the sprint is finished." : `${boxes.changed ? "It saves the retro you typed, and then locks the plan, the roles, the retro and the standup notes." : "It locks the plan, the roles, the retro and the standup notes."} Only CTP staff can open it again. It changes nothing about homework, levels or badges.`}</DialogDescription>
           </DialogHeader>
-          {!boxes.changed && before.length > 0 && <><p>Look at these first. None of them stops you.</p><ul className="list-disc pl-5">{before.map((one) => <li key={one}>{one}</li>)}</ul></>}
+          {!boxes.newer && first.length > 0 && <><p>Look at these first. None of them stops you.</p><ul className="list-disc pl-5">{first.map((one) => <li key={one}>{one}</li>)}</ul></>}
           <DialogFooter className="gap-2">
             <Button type="button" variant="ghost" onClick={() => setAsking(false)} disabled={busy}>Go back</Button>
-            {!boxes.changed && <Button type="button" onClick={() => void run(true)} disabled={busy}>{busy ? "Finishing…" : "Finish and lock it"}</Button>}
+            {!boxes.newer && <Button type="button" onClick={() => void run(true)} disabled={busy}>{busy ? "Finishing…" : boxes.changed ? "Save, finish and lock it" : "Finish and lock it"}</Button>}
           </DialogFooter>
         </DialogContent>
       </Dialog>

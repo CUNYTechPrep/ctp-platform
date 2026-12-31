@@ -19,8 +19,9 @@ const issuesIn = (count: number) => `${count} ${count === 1 ? "issue" : "issues"
 
 /** Why it isn't done, as far as GitHub says. */
 function whyNot(issue: SprintIssue): ReactNode[] {
-  const notes = notesOf(issue, false);
-  return notes.length > 0 ? notes : [<span key="nothing">No pull request closes it yet</span>];
+  // Another team that waits for it doesn't say why it isn't done.
+  const known = issue.pulls.length > 0 || issue.waitsFor.length > 0;
+  return [...(known ? [] : [<span key="nothing">No pull request closes it yet</span>]), ...notesOf(issue, false)];
 }
 
 /** What isn't done and what is, each in a list. */
@@ -32,12 +33,12 @@ function Work({ team: { sprint, work, waits } }: { team: OwnSprint }) {
   return (
     <>
       {left.length > 0 && (
-        <AdvancementCard id="left" title={`Goes back to the Backlog, ${issuesIn(left.length)}`} wide>
+        <AdvancementCard id="left" title={`Goes back to the Backlog, ${issuesIn(left.length)}`}>
           <IssuesTable label="Goes back to the Backlog" issues={left} notes={whyNot} columns={COLUMNS} isDue={false} />
           <p className="rounded-lg bg-muted p-4">{left.length === 1 ? "It leaves this sprint when you finish it. Its size and who has it stay, and the Backlog says that it's" : "They leave this sprint when you finish it. Their size and who has them stay, and the Backlog says that they're"} left from Sprint {sprint}. Nothing changes on GitHub.</p>
         </AdvancementCard>
       )}
-      <AdvancementCard id="done" title={`Done, ${done.length} of ${issuesIn(issues.length)}`} wide>
+      <AdvancementCard id="done" title={`Done, ${done.length} of ${issuesIn(issues.length)}`}>
         <p>{pointsIn(done)} of {pointsIn(issues)} points.</p>
         {done.length > 0 && <IssuesTable label="Done" issues={done} notes={() => []} columns={COLUMNS} isDue={false} />}
       </AdvancementCard>

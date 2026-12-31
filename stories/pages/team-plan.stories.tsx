@@ -236,6 +236,23 @@ export const Finishing: Story = {
   },
 };
 
+/** What they typed in the retro is saved with the same press, before it locks. */
+export const FinishingWithTheRetro: Story = {
+  tags: ["!design-system"],
+  args: { on: "finish", teams: [ending] },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.type(canvas.getByRole("textbox", { name: "What went well" }), "Pairing");
+    await userEvent.click(canvas.getByRole("button", { name: "Finish the sprint" }));
+    const dialog = within(await within(document.body).findByRole("dialog"));
+    await waitFor(() => expect(dialog.getByText(/3 features aren't done/)).toBeVisible());
+    await expect(dialog.queryByText(/The retro is empty/)).toBeNull();
+    await userEvent.click(dialog.getByRole("button", { name: "Save, finish and lock it" }));
+    await waitFor(() => expect(sent().map(([, method, body]) => [method, (body as { step?: string }).step ?? null])).toEqual([["PUT", null], ["POST", "finish"]]));
+    await waitFor(() => expect(routerMock.push).toHaveBeenCalledWith("/me/team?sprint=2"));
+  },
+};
+
 /** From an hour before the last class, the team's page has the way there. */
 export const ReadyToFinish: Story = {
   args: { teams: [ending] },
@@ -348,8 +365,8 @@ export const TypedAndNotSaved: Story = {
     ask.mockRestore();
     await userEvent.click(canvas.getByRole("button", { name: "Finish the sprint" }));
     const dialog = within(await within(document.body).findByRole("dialog"));
-    await waitFor(() => expect(dialog.getByRole("heading", { name: "Save the retro first" })).toBeVisible());
-    await expect(dialog.queryByRole("button", { name: "Finish and lock it" })).toBeNull();
+    await waitFor(() => expect(dialog.getByText(/^It saves the retro you typed, and then locks/)).toBeVisible());
+    await expect(dialog.getByRole("button", { name: "Save, finish and lock it" })).toBeVisible();
     await userEvent.click(dialog.getByRole("button", { name: "Go back" }));
     await waitFor(() => expect(within(document.body).queryByRole("dialog")).toBeNull());
     await userEvent.click(canvas.getByRole("button", { name: "The page gets newer" }));
