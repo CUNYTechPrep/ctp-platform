@@ -126,6 +126,19 @@ export const Fellow: Story = {
 };
 
 const classNow = { id: "c3", week: 3, section: "Friday 3:00 PM", startsAt: new Date("2027-02-10T20:30:00Z"), over: false, confirmed: false, links: [{ href: "/teaching/attendance/c3", text: "Mark attendance" }, { href: "/class-docs/show?section=friday&week=3", text: "Show the syllabus" }, { href: "/admin/homework/quiz", text: "Open the quiz" }] };
+/** A claim that got "not yet" waits on the dashboard until they send it again. */
+export const ClaimGotNotYet: Story = {
+  render: () => (
+    <On page="/me">
+      <Overview {...maya} own={{ notes: [], waiting: [{ href: "/homework/week/1/self-advocacy-1", text: "Your Collaboration claim from Week 1 got “Not yet”", about: "Read the note, change the claim and send it again. It has no due date." }] }} />
+    </On>
+  ),
+  play: async ({ canvasElement }) => {
+    const link = within(canvasElement).getByRole("link", { name: "Your Collaboration claim from Week 1 got “Not yet”" });
+    await expect(link).toHaveAttribute("href", "/homework/week/1/self-advocacy-1");
+    await expect(link.closest("li")).toHaveTextContent("It has no due date.");
+  },
+};
 /** On the day of class, what an instructor does then is on top. A TA doesn't have the quiz. */
 export const ClassDay: Story = {
   render: () => (
@@ -349,9 +362,9 @@ export const Advancement: Story = {
     await expect(canvas.getByText("Camera 86%")).toBeVisible();
     await expect(within(canvas.getByRole("region", { name: "Classes you missed, and excuses" })).getAllByRole("listitem")).toHaveLength(1);
     await expect(canvas.getAllByRole("button", { name: /^Ask to be excused/ })).toHaveLength(1);
-    await expect(canvas.getAllByText("Accepted as evidence")[0]).toBeVisible();
+    await expect(canvas.getAllByText(/^Accepted as evidence/)[0]).toBeVisible();
     await expect(canvas.getByText("2 claims, 1 accepted")).toBeVisible();
-    await expect(canvas.getByText(/It can be for the level you're at or a lower one, so ask your TA or instructor which one\.$/)).toBeVisible();
+    await expect(canvas.getByText(/^The newest claim you made for each part\. .*says for which level\.$/)).toBeVisible();
     await expect(canvas.getByText("Pull requests, reviews and issues don't count here. Link the ones that matter in your entry.")).toBeVisible();
     await expect(canvas.getAllByText("Link a review you gave.")[0]).toBeVisible();
     await expect(canvas.getByText("Weeks 3 and 4. Given")).toBeVisible();

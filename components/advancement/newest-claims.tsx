@@ -1,9 +1,9 @@
 import { MessagesSquare } from "lucide-react";
 
 import { More } from "@/components/advancement/card";
-import { FeedbackToRead, feedbackToRead } from "@/components/advancement/evidence";
+import { OwnFeedback } from "@/components/advancement/evidence";
 import { ClaimLink, ClaimList } from "@/components/homework/entry-box";
-import { pickedInWords } from "@/components/homework/picked-turns";
+import { hasTurns, turnsInWords } from "@/components/homework/picked-turns";
 import type { EntrySemester } from "@/lib/badges/advocacy";
 import { DIMENSIONS, type Claims } from "@/lib/homework/entry";
 
@@ -15,7 +15,7 @@ export function NewestClaims({ semesters }: { semesters: EntrySemester[] }) {
   const total = written.reduce((sum, { entries }) => sum + entries.length, 0);
   return (
     <div className="grid gap-4">
-      <p>The newest claim you made for each part. This is what your instructor and the CTP staff go by. A check mark means that they accepted it as evidence. It can be for the level you&apos;re at or a lower one, so ask your TA or instructor which one.</p>
+      <p>The newest claim you made for each part. This is what your instructor and the CTP staff go by. A check mark means that they accepted it as evidence, and says for which level.</p>
       <ul className="divide-y divide-border border-y border-border">
         {DIMENSIONS.map(({ id, name }) => {
           const made = newest.entries.filter(({ claims }) => claims[id].text.trim() !== "");
@@ -30,10 +30,10 @@ export function NewestClaims({ semesters }: { semesters: EntrySemester[] }) {
               {claim && (
                 <div className="grid min-w-0 content-start gap-1">
                   <p className="break-words whitespace-pre-wrap">{claim.text}</p>
-                  {claim.picked?.length || claim.turns?.trim() ? (
+                  {hasTurns(claim) ? (
                     <p className="flex items-center gap-1.5 text-sm">
                       <MessagesSquare className="size-4 shrink-0 text-primary" aria-hidden="true" />
-                      {claim.picked?.length ? `A few turns from ${pickedInWords(claim.picked[0]!.from)}` : "A few turns you pasted"}, Week {made[0]!.week}
+                      {turnsInWords(claim)}, Week {made[0]!.week}
                     </p>
                   ) : (
                     claim.link && (
@@ -42,7 +42,7 @@ export function NewestClaims({ semesters }: { semesters: EntrySemester[] }) {
                       </p>
                     )
                   )}
-                  <FeedbackToRead feedback={made[0]!.feedback[id].feedback} />
+                  <OwnFeedback submissionId={made[0]!.submissionId} week={made[0]!.week} part={id} state={made[0]!.feedback[id]} />
                 </div>
               )}
             </li>
@@ -61,7 +61,7 @@ export function NewestClaims({ semesters }: { semesters: EntrySemester[] }) {
               {entries.map(({ submissionId, week, claims, feedback }) => (
                 <li key={submissionId} className="grid gap-3 p-4">
                   <p className="font-semibold">Week {week}</p>
-                  <ClaimList claims={claims} by="you" feedback={feedbackToRead(feedback)} />
+                  <ClaimList claims={claims} by="you" feedback={Object.fromEntries(DIMENSIONS.map(({ id }) => [id, <OwnFeedback key={id} submissionId={submissionId} week={week} part={id} state={feedback[id]} />]))} />
                 </li>
               ))}
             </ul>

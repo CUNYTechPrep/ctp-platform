@@ -19,6 +19,7 @@ import { loadHelpers, loadProblem, loadWeeks } from "./fellow";
 import { HINTS_A_DAY, lockFellow, nextHint } from "./hints";
 import { answerExcuse, askToBeExcused, takeBackExcuse } from "./excuses";
 import { importProblems } from "./import";
+import { loadOpenClaims, loadOwnEntry } from "./own-claims";
 import { lockCohort } from "./long-write";
 import { semestersToPublish, loadManagedItems, loadVersionPreview } from "./publishing";
 import { LOGS_A_DAY, readLog } from "./read-log";
@@ -782,6 +783,21 @@ describe("a claim that got “not yet”", () => {
     ]);
     expect(feedback!.collaboration.feedback).toMatchObject({ accepted: true, notYet: false, note: "", changed: false });
     expect(JSON.stringify(rounds)).not.toContain("Nobody reads");
+  });
+
+  it("waits for the fellow until they send it again, and nobody else reads it as theirs", async () => {
+    const open = async (who = "cy") => (await loadOpenClaims(db, people[who]!.place, people[who]!.id, day(1))).map(({ part, week, slug }) => [part, week, slug]);
+    expect(await open()).toEqual([["collaboration", 1, SLUG]]);
+    expect(await open("ana")).toEqual([]);
+    const own = (await loadOwnEntry(db, people.cy!.id, { itemId: await itemId(SLUG) }))!;
+    expect(own.feedback.collaboration.feedback).toMatchObject({ notYet: true, note: "What did your review change?" });
+    expect(await loadOwnEntry(db, people.cy!.id, { submissionId: own.submissionId })).toEqual(own);
+    expect(await loadOwnEntry(db, people.ana!.id, { submissionId: own.submissionId })).toBeNull();
+    await send("My review caught a bug.", day(1));
+    // Now someone else has to look.
+    expect(await open()).toEqual([]);
+    await answer("collaboration", "not-yet", "Link the comment.", day(2));
+    expect(await open()).toEqual([["collaboration", 1, SLUG]]);
   });
 
   it("closes again when the answer is taken back", async () => {

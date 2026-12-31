@@ -43,7 +43,7 @@ This is for fellows, and for TAs and instructors who try the chats themselves.
 
 What a browser keeps goes by account, so the page doesn't show it to the next person who signs in. It's still on that computer until someone
 clears it, and the help pages say that too. [Homework that isn't saved yet](../content/docs/homework.mdx#saving) is kept there as well, for
-up to 30 days, and so are a [project pitch and a vote](../content/docs/project-pitches.mdx) that aren't saved. Those two only stay until rankings close, if that's earlier. What's past its time is deleted when someone next opens homework in that browser.
+up to 30 days, and so are a [claim that they're changing to send again](../content/docs/self-advocacy.mdx#when-a-part-gets-not-yet) and a [project pitch and a vote](../content/docs/project-pitches.mdx) that aren't saved. A pitch and a vote only stay until rankings close, if that's earlier. What's past its time is deleted when someone next opens homework in that browser.
 
 ## Who sees a fellow's work
 

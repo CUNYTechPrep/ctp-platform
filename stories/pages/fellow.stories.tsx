@@ -197,7 +197,7 @@ export const LeavingWithNotes: Story = {
 export const AcceptsEvidence: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByText("Accepted as evidence")).toBeVisible();
+    await expect(canvas.getByText("Accepted as evidence for FE2")).toBeVisible();
     await expect(canvas.getByText("Ana Lima wrote this on March 5")).toBeVisible();
     // Only the fellow writes their own version.
     await expect(canvas.queryByRole("link", { name: /your own version/ })).toBeNull();
@@ -496,7 +496,7 @@ export const AcceptsAfterNotYet: Story = {
   args: { fellow: answered({ changed: true }) },
   play: async ({ canvasElement }) => {
     const part = within(within(canvasElement).getByRole("group", { name: "Feedback on Execution, Week 3" }));
-    await expect(part.getByText("Not accepted yet")).toBeVisible();
+    await expect(part.getByText("Not yet", { selector: "p" })).toBeVisible();
     await expect(part.getByText(/changed after the feedback/)).toBeVisible();
     // It's still open, so a note alone isn't an answer.
     await expect(part.queryByRole("button", { name: /note/ })).toBeNull();

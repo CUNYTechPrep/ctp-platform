@@ -188,16 +188,18 @@ function AgentTurns({ id, example, claim: { turns, link, picked = [] }, readOnly
   );
 }
 
-function ClaimBox({ dimension, name, example, level, claim, readOnly, picking, onChange }: { dimension: Dimension; name: string; level: Level | null; example: string; claim: Claims[Dimension]; readOnly: boolean; picking?: ReactNode; onChange: (patch: Partial<Claims["agents"]>) => void }) {
+/** The boxes for one part. */
+export function ClaimBox({ dimension, level, claim, readOnly = false, startsFocused = false, picking, onChange }: { dimension: Dimension; level: Level | null; claim: Claims[Dimension]; readOnly?: boolean; /** They just pressed a button to change it. */ startsFocused?: boolean; picking?: ReactNode; onChange: (patch: Partial<Claims["agents"]>) => void }) {
   const id = useId();
   const { text, link } = claim;
+  const { name, example } = DIMENSIONS.find((one) => one.id === dimension)!;
   return (
     <fieldset className="grid gap-4 rounded-lg border border-border bg-card p-4">
       <legend className="px-1 font-heading text-lg font-semibold">{name}</legend>
       {level && <PartAtLevels part={dimension} level={level} />}
       <div className="grid gap-2">
         <Label htmlFor={`${id}-text`}>What you did, and why it&apos;s strong</Label>
-        <Textarea id={`${id}-text`} rows={3} value={text} maxLength={MAX_CLAIM_CHARS} readOnly={readOnly} onChange={(event) => onChange({ text: event.target.value })} />
+        <Textarea id={`${id}-text`} rows={3} autoFocus={startsFocused} value={text} maxLength={MAX_CLAIM_CHARS} readOnly={readOnly} onChange={(event) => onChange({ text: event.target.value })} />
       </div>
       {dimension === "agents" ? (
         <AgentTurns id={id} example={example} claim={claim} readOnly={readOnly} picking={picking} onChange={onChange} />
@@ -222,8 +224,8 @@ export function EntryBox({ claims, level = null, helpers, readOnly, picking, onC
         <p>TAs and instructors can open drafts, and CTP staff read it once it&apos;s in. They decide what counts as evidence. That can be for the level you&apos;re at or a lower one, so ask your TA or instructor which one.</p>
         <p>Nothing strong in one of them? Say what you did and what&apos;s next. You can leave out the link or the turns then.</p>
       </div>
-      {DIMENSIONS.map(({ id, name, example }) => (
-        <ClaimBox key={id} dimension={id} name={name} example={example} level={level} claim={claims[id]} readOnly={readOnly} picking={id === "agents" ? picking : undefined} onChange={(patch) => onChange({ ...claims, [id]: { ...claims[id], ...patch } })} />
+      {DIMENSIONS.map(({ id }) => (
+        <ClaimBox key={id} dimension={id} level={level} claim={claims[id]} readOnly={readOnly} picking={id === "agents" ? picking : undefined} onChange={(patch) => onChange({ ...claims, [id]: { ...claims[id], ...patch } })} />
       ))}
       <KudosBox kudos={claims.kudos} helpers={helpers} readOnly={readOnly} onChange={(kudos) => onChange({ ...claims, kudos })} />
     </div>

@@ -1,8 +1,11 @@
-import type { PickedFrom, PickedTurns } from "@/lib/homework/entry";
+import type { Claim, PickedFrom, PickedTurns } from "@/lib/homework/entry";
 import { cn } from "@/lib/utils";
 
 const FROM: Record<PickedFrom, string> = { session: "a coding session", interview: "an interviewer chat", drawing: "a drawing chat" };
 export const pickedInWords = (from: PickedFrom) => FROM[from];
+/** Whether a claim shows turns from a chat, and not a link. */
+export const hasTurns = ({ picked, turns }: Claim) => Boolean(picked?.length || turns?.trim());
+export const turnsInWords = ({ picked }: Claim) => (picked?.length ? `A few turns from ${pickedInWords(picked[0]!.from)}` : "A few turns you pasted");
 
 /** Turns a fellow picked from a chat, the way everyone who reads the entry sees them. `by` is who picked them: "you", or a name. */
 export function PickedTurnsToRead({ picked: { from, turns }, by, className }: { picked: PickedTurns; by: string; className?: string }) {

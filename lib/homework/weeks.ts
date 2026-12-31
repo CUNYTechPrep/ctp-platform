@@ -73,6 +73,15 @@ export function weekParam(value: string): number | null {
 /** That week on the page with all of them, open there also when it's done. `section` is for staff, who can pick one. */
 export const weekHref = (week: number, section?: string) => `/homework?${section ? `section=${encodeURIComponent(section)}&` : ""}week=${week}#week-${week}`;
 
+/** Where a fellow changes one part of an entry that got "not yet", with the part at the end. */
+export const claimPage = (week: number, slug: string) => `/homework/week/${week}/${slug}/claim`;
+
+const LONG_DAY = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", weekday: "long", month: "long", day: "numeric" });
+const SHORT_DAY = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", weekday: "short", month: "short", day: "numeric" });
+/** "Thursday, March 4" and "Thu, Mar 4", for something that matters by its day. */
+export const longDay = (date: Date) => LONG_DAY.format(date);
+export const shortDay = (date: Date) => SHORT_DAY.format(date);
+
 const NEW_YORK = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hourCycle: "h23", year: "numeric", month: "numeric", day: "numeric", hour: "numeric" });
 
 /** The last midnight in New York. The clocks change at 2 AM, so midnight can be on the other side of that. */

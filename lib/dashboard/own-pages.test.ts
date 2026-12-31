@@ -26,6 +26,14 @@ describe("what a dashboard says for someone's roles", () => {
     expect(ownPages(["FELLOW"], viewer(["FELLOW", "Friday"]), flagged, [needs(4, 3)]).waiting).toEqual([]);
   });
 
+  it("says which of a fellow's claims got “not yet”, and goes to one page when there are many", () => {
+    const claim = (week: number) => ({ part: "collaboration" as const, name: "Collaboration", week, slug: `entry-${week}` });
+    const waiting = (...weeks: number[]) => ownPages(["FELLOW"], viewer(["FELLOW", "Friday"]), [], [], [], weeks.map(claim)).waiting;
+    expect(waiting(4)).toEqual([{ href: "/homework/week/4/entry-4", text: "Your Collaboration claim from Week 4 got “Not yet”", about: "Read the note, change the claim and send it again. It has no due date." }]);
+    expect(waiting(1, 2, 3)).toHaveLength(3);
+    expect(waiting(1, 2, 3, 4)).toEqual([{ href: "/me/advancement#self-advocacy", text: "4 of your claims got “Not yet”", about: expect.stringContaining("no due date") }]);
+  });
+
   it("goes to the class itself, and to the list when there are many", () => {
     const waiting = (...unconfirmed: ReturnType<typeof needs>[]) => ownPages(["TA"], viewer(["TA", "Friday"]), [], [], unconfirmed).waiting;
     expect(waiting()).toEqual([]);

@@ -228,6 +228,7 @@ Why: [a class counts once it's confirmed](adr/2026-12-29-a-class-counts-once-its
 | --- | --- |
 | `/homework` | Every week that is out, the current one first. A finished one is folded, and `weekHref()` opens it |
 | `/homework/week/[week]/[slug]` | One problem: the text, the app map and the place to answer |
+| `/homework/week/[week]/[slug]/claim/[part]` | One part of a weekly entry that got "not yet", to change and send again |
 | `/homework/review` | A section's grid: a row for each fellow, a column for each item |
 | `/homework/review/[id]` | One fellow's work, to read, and to flag for class. **Previous** and **Next** go through the same item in the section, by name, to the work that opens in the grid (`loadNeighbors`) |
 | `/homework/share` | The answers flagged to share in class |
@@ -462,6 +463,8 @@ While a fellow can still change their entry, its page has two sides (`components
 - **Your entry** is what others read.
 - **Pick a part** (`pick-turns.tsx`) shows a chat turn by turn, already without what looks like a secret. What they check shows next to it the way staff
   will read it, and goes in Agents only when they press the button.
+- **Once it's turned in** (`turned-in-entry.tsx`), the page shows each part with its feedback instead of the boxes. Until the entry is due, **Change it** opens the box of one part, and asks first when that part was accepted.
+  After that, only a part with "not yet" can change, and it comes first.
 - The entry keeps the words of those turns, who said them, which kind of chat it was, and where something in between is left out. It has
   no date, title or id, so nothing leads back to the rest of the chat.
 
@@ -498,10 +501,10 @@ in `lib/team-badges/sets.ts` doesn't have this list.
 - **An answer is "accepted", "not yet" or only a note.** "Not yet" needs a note, and it stands until someone accepts that part, also while the fellow changes it. A note alone isn't an answer to a part that's still open
 - **Every answer is kept, and the newest counts.** Each is a row with what the part said then (`claim`), the first one first (`roundsOn()`). The same answer to the same words changes the row, so a typo in a note doesn't become a second
   one. **Take back** deletes the last answer, and then the one before it counts again. What a fellow changed and nobody answered isn't kept, so they can still fix something they didn't mean to share.
-  `rounds` comes with `feedback` and never without it (`loadReviewedWork()`, `lib/badges/advocacy.ts`), because the same people read both. The section grid and the lists don't load the earlier words
+  `/me/advancement/claims/[id]/[part]` has all of it in order for the fellow who wrote it (`lib/badges/claim-history.ts`), and finds it only for them. `rounds` comes with `feedback` and never without it (`loadReviewedWork()`, `lib/badges/advocacy.ts`), because the same people read both. The section grid and the lists don't load the earlier words
 - **A part that got "not yet" can be sent again** after its week is due ([below](#a-claim-that-got-not-yet)). `resentAt` on the answer says when
 - **Accepting says which level it shows** (`evidence_feedback.level`). What was accepted before that has none. The page asks for it, and until then it doesn't
-  count. The fellow gets the level too. The pages don't show it to them yet
+  count. The fellow sees the level too
 - **What it adds up to** is in `lib/badges/toward.ts`: the next level needs all four parts, and earlier sprints count. After moving up, a sprint without an accepted
   claim at their level makes the next move wait until there's one again. Parts without feedback are counted apart (`unreadParts()`), and the page and the note don't say that something is missing while there are any. `?ready=2` lists who is ready and has all of that. Nothing here moves anyone
 - **The note after a sprint** (`promotion_notes`, `lib/badges/promotion-notes.ts`) starts from the check marks, the levels and the notes, in `draftNote()`. The fellow's North Star is in the same row (`northStar`): only what a person wrote, carried over from the note before, and the newest note's is the one that counts (`northStarNow()`). It's for the last sprint whose demo has happened (`demosDone()`), which can be a week before that sprint is over for a level. No AI is
@@ -598,8 +601,9 @@ has only a note, or that nobody answered. `sendClaim()` (`lib/homework/send-clai
 - The words that got the answer are kept with it. A version that nobody answered is gone once they send another
 - The page says which words and which answer it showed. When either changed since, it gets a 409. The same words sent twice are fine, because the first answer can get lost
 - Before the due date the entry's own page saves that part with the rest, as they type
-
-No page sends a claim yet.
+- `/homework/week/[week]/[slug]/claim/[part]` is the page for it, with the note, the claim and what got that answer. It opens only while the newest answer is "not yet". What they type stays in this browser until
+  they send it (`lib/homework/kept-work.ts`), because nobody should read half a claim
+- `loadOpenClaims()` (`lib/homework/own-claims.ts`) is what waits for the fellow, on `/me`. One that waits for another look isn't there
 
 ## Interview Prep Tasks
 

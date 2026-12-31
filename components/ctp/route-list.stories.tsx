@@ -39,3 +39,24 @@ export const Default: Story = {
 };
 
 export const OneStop: Story = { args: { children: <RouteStop>Watch the talk. Not started.</RouteStop> } };
+
+/** A row with more in it has its stop next to the first line. */
+export const LongRows: Story = {
+  args: {
+    children: ["You turned it in", "Not yet", "You sent it again"].map((title) => (
+      <RouteStop key={title} done atTop>
+        <div className="grid gap-2">
+          <h2 className="font-semibold">{title}</h2>
+          <p>I reviewed Ben&apos;s pull request. I caught that rooms closing at midnight showed as open, and Ben fixed it before we merged.</p>
+        </div>
+      </RouteStop>
+    )),
+  },
+  play: async ({ canvasElement }) => {
+    const items = within(canvasElement).getAllByRole("listitem");
+    for (const item of items) await expect(item.querySelector('[data-slot="route-stop"]')!.getBoundingClientRect().top - item.getBoundingClientRect().top).toBeLessThan(20);
+    // The line ends at the last stop, and not under it.
+    const { height } = getComputedStyle(items[2]!, "::before");
+    await expect(parseFloat(height)).toBeLessThan(items[2]!.getBoundingClientRect().height / 2);
+  },
+};
