@@ -11,7 +11,7 @@ const last = { weeks: [3, 4], demo };
 const toward = (more: Partial<TowardNext> = {}): TowardNext => ({ level: 2, next: 3, parts: [{ id: "agents", week: 4 }, { id: "execution", week: 3 }, { id: "ownership", week: null }, { id: "collaboration", week: null }], without: [], waits: false, noLevel: [], ...more });
 const NONE = { agents: { text: "" }, execution: { text: "" }, ownership: { text: "" }, collaboration: { text: "" } };
 /** Only what someone answered. */
-const entry = (week: number, part: Dimension, note: string) => ({ week, claims: NONE, feedback: { ...NO_FEEDBACK, [part]: { words: "", feedback: { accepted: false, level: null, note, at: "", changed: false } } } });
+const entry = (week: number, part: Dimension, note: string) => ({ week, claims: NONE, feedback: { ...NO_FEEDBACK, [part]: { words: "", feedback: { accepted: false, notYet: false, level: null, note, at: "", changed: false } } } });
 
 it("says what moved and what's needed, from the check marks and notes", () => {
   const entries = [entry(3, "ownership", "An older note"), entry(4, "ownership", "Break the next one into issues."), entry(4, "agents", "Strong"), entry(5, "collaboration", "From after the sprint")];
