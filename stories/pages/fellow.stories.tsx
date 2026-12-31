@@ -8,7 +8,7 @@ import { routerMock } from "../../.storybook/mocks/next-navigation";
 import { FellowView } from "../../app/fellows/[id]/fellow-view";
 import { Toaster } from "../../components/ui/sonner";
 import { NO_FILTERS } from "../../lib/badges/filters";
-import { NO_FEEDBACK } from "../../lib/badges/evidence";
+import { NO_FEEDBACK, NO_ROUNDS, type Rounds } from "../../lib/badges/evidence";
 import type { FellowToRead } from "../../lib/badges/service";
 import type { Claims } from "../../lib/homework/entry";
 
@@ -65,7 +65,7 @@ const maya: FellowToRead = {
       name: "C12, Spring",
       track: "Web development",
       entries: [
-        { submissionId: "e3", week: 3, claims: third, checks: { execution: { theirs: true, state: "merged", reviewed: false, commented: false, isPrivate: true, closes: true }, collaboration: "unknown" }, feedback: { ...NO_FEEDBACK, execution: { words: "w3", feedback: null }, ownership: { words: "w", feedback: { accepted: false, notYet: false, level: null, note: "Say what you'd do sooner next time.", at: "2027-02-20T15:00:00.000Z", changed: true } } } },
+        { submissionId: "e3", week: 3, claims: third, checks: { execution: { theirs: true, state: "merged", reviewed: false, commented: false, isPrivate: true, closes: true }, collaboration: "unknown" }, feedback: { ...NO_FEEDBACK, execution: { words: "w3", feedback: null }, ownership: { words: "w", feedback: { accepted: false, notYet: false, level: null, note: "Say what you'd do sooner next time.", at: "2027-02-20T15:00:00.000Z", changed: true } } }, rounds: { ...NO_ROUNDS, ownership: [{ claim: { text: "We asked for more time.", link: "" }, accepted: false, notYet: false, level: null, note: "Say what you'd do sooner next time.", at: "2027-02-20T15:00:00.000Z", resentAt: null }] } },
         { submissionId: "e1", week: 1, claims: first, feedback: { ...NO_FEEDBACK, execution: { words: "w1", feedback: { accepted: true, notYet: false, level: 2, note: "The empty list test is what makes this strong.", at: "2027-02-08T15:00:00.000Z", changed: false } } } },
       ],
       thanks: [{ submissionId: "o2", from: "Omar Reyes", week: 2, text: "Maya Okafor helped me with reading a failing test, and now I start from the first red line.", seen: false }],
@@ -174,8 +174,8 @@ export const LeavingWithNotes: Story = {
     await userEvent.click(away);
     await expect(ask).not.toHaveBeenCalled();
     await userEvent.type(part("Execution").getByRole("textbox"), "Clear");
-    await userEvent.click(part("Ownership").getByRole("button", { name: "Write a note" }));
-    await userEvent.type(part("Ownership").getByRole("textbox"), " Well done.");
+    await userEvent.click(part("Agents").getByRole("button", { name: "Write a note" }));
+    await userEvent.type(part("Agents").getByRole("textbox"), " Well done.");
     await userEvent.click(away);
     await expect(ask).toHaveBeenCalledTimes(1);
     await expect(left).toHaveBeenCalledTimes(1);
@@ -186,7 +186,7 @@ export const LeavingWithNotes: Story = {
     // Not once they're saved or given up.
     await userEvent.click(part("Execution").getByRole("button", { name: "Save" }));
     await waitFor(() => expect(part("Execution").queryByRole("textbox")).toBeNull());
-    await userEvent.click(part("Ownership").getByRole("button", { name: "Cancel" }));
+    await userEvent.click(part("Agents").getByRole("button", { name: "Cancel" }));
     await userEvent.click(away);
     await expect(ask).toHaveBeenCalledTimes(2);
     ask.mockRestore();
@@ -205,7 +205,7 @@ export const AcceptsEvidence: Story = {
     // Something to look at, and it blocks nothing: the button is there either way.
     await expect(canvas.getByText("Their own pull request. Merged. It says it closes an issue. Its repo is private, so you may not be able to open it.")).toBeVisible();
     await expect(canvas.getByText(/^We can't check this pull request/)).toBeVisible();
-    await expect(canvas.getByText(/changed after the feedback/)).toBeVisible();
+    await expect(canvas.getByText("Changed after the last answer. What's new is underlined.")).toBeVisible();
     await userEvent.click(within(canvas.getByRole("group", { name: "Feedback on Execution, Week 3" })).getByRole("button", { name: "Accept for FE2" }));
     await waitFor(() => expect(post.spy).toHaveBeenCalledOnce());
     await expect(sent()).toEqual({ submissionId: "e3", part: "execution", says: "accepted", note: "", seen: { words: "w3", at: null, goesFor: 2 } });
@@ -490,14 +490,18 @@ export const SaysNotYet: Story = {
   },
 };
 
-const answered = (more: object) => ({ ...maya, semesters: maya.semesters.map((one) => ({ ...one, entries: one.entries.map((entry) => (entry.submissionId === "e3" ? { ...entry, feedback: { ...entry.feedback, execution: { words: "w3", feedback: { accepted: false, notYet: true, level: null, note: "Link the test.", at: "2027-02-20T15:00:00.000Z", changed: false, ...more } } } } : entry)) })) });
+const answered = (more: object, rounds: Partial<Rounds> = {}) => ({ ...maya, semesters: maya.semesters.map((one) => ({ ...one, entries: one.entries.map((entry) => (entry.submissionId === "e3" ? { ...entry, rounds: { ...NO_ROUNDS, ...rounds }, feedback: { ...entry.feedback, execution: { words: "w3", feedback: { accepted: false, notYet: true, level: null, note: "Link the test.", at: "2027-02-20T15:00:00.000Z", changed: false, ...more } } } } : entry)) })) });
 /** The last answer was "not yet". Accepting it starts without that note, or the fellow reads both. */
 export const AcceptsAfterNotYet: Story = {
-  args: { fellow: answered({ changed: true }) },
+  args: { fellow: answered({ changed: true }, { execution: [{ claim: { text: "Search works, and I wrote it down.", link: "https://example.com/pulls/21" }, accepted: false, notYet: true, level: null, note: "Link the test.", at: "2027-02-20T15:00:00.000Z", resentAt: "2027-02-23T15:00:00.000Z" }] }) },
   play: async ({ canvasElement }) => {
     const part = within(within(canvasElement).getByRole("group", { name: "Feedback on Execution, Week 3" }));
     await expect(part.getByText("Not yet", { selector: "p" })).toBeVisible();
-    await expect(part.getByText(/changed after the feedback/)).toBeVisible();
+    // Their new words are marked, and the ones from before are under the note.
+    await expect(within(canvasElement).getByText("down what I left out.", { selector: "ins" })).toBeVisible();
+    await expect(part.getByText("Sent again on Tuesday, February 23. What's new is underlined.")).toBeVisible();
+    await expect(part.getByText("Search works, and I wrote it down.")).toBeVisible();
+    await expect(part.getByRole("button", { name: "Not yet" })).toBeDisabled();
     // It's still open, so a note alone isn't an answer.
     await expect(part.queryByRole("button", { name: /note/ })).toBeNull();
     await userEvent.click(part.getByRole("button", { name: "Accept for FE2" }));

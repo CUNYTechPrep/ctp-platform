@@ -5,6 +5,7 @@ import Link from "next/link";
 import { NotesToRead } from "@/components/advancement/notes-to-read";
 import { WriteNote } from "@/components/advancement/write-note";
 import { TowardNextLevel } from "@/components/advancement/toward-next";
+import { VersionBefore } from "@/components/advancement/changed-claim";
 import { GiveFeedback } from "@/components/advancement/give-feedback";
 import { AdvancementCard, More, READING } from "@/components/advancement/card";
 import { KudosGiven } from "@/components/advancement/evidence";
@@ -26,6 +27,8 @@ import { HomeworkFeed } from "@/components/homework/homework-feed";
 import { KudosToRead } from "@/components/homework/kudos-box";
 import { Button } from "@/components/ui/button";
 import type { EntrySemester } from "@/lib/badges/advocacy";
+import { answeredVersion } from "@/lib/badges/claim-history";
+import { changeInWords } from "@/lib/badges/new-words";
 import { badgesForStaff, goesFor, levelLabel, LEVELS, type Level } from "@/lib/badges/badges";
 import { fellowHref, fellowsHref, type BadgeFilters, type EntryOrder } from "@/lib/badges/filters";
 import { usesLadder } from "@/lib/badges/ladder";
@@ -40,6 +43,7 @@ import { cn } from "@/lib/utils";
 
 import { ChangeBadges } from "../change-badges";
 import { DecideRole } from "../decide-role";
+import { longDay } from "@/lib/homework/weeks";
 
 type Row = { id: string; week: number; children: ReactNode };
 
@@ -82,13 +86,23 @@ function Part({ title, children }: { title: string; children: ReactNode }) {
 }
 
 /** The buttons under one part of an entry. */
-const feedbackOn = ({ submissionId, week, claims, feedback, checks }: EntrySemester["entries"][number], { id, name }: { id: Dimension; name: string }, who: string, at: Level) => (
-  <GiveFeedback key={id} submissionId={submissionId} who={who} part={id} about={`${name}, Week ${week}`} goesFor={goesFor(at)} empty={claims[id].text.trim() === ""} check={checks?.[id]} state={feedback[id]} />
-);
+const feedbackOn = (entry: EntrySemester["entries"][number], { id, name }: { id: Dimension; name: string }, who: string, at: Level) => {
+  const { submissionId, week, claims, feedback, checks } = entry;
+  const last = answerBefore(entry, id);
+  const before = last && (
+    <>
+      <p className="text-sm text-muted-foreground">{changeInWords(last, claims[id], longDay)}</p>
+      <VersionBefore claims={claims} part={id} by={who} version={answeredVersion(entry.rounds![id], null)} />
+    </>
+  );
+  return <GiveFeedback key={id} submissionId={submissionId} who={who} part={id} about={`${name}, Week ${week}`} goesFor={goesFor(at)} empty={claims[id].text.trim() === ""} check={checks?.[id]} before={before} state={feedback[id]} />;
+};
+/** The last answer to a part that changed since. Null when there's nothing to compare. */
+const answerBefore = ({ feedback, rounds }: EntrySemester["entries"][number], id: Dimension) => (feedback[id].feedback?.changed ? (rounds?.[id].at(-1) ?? null) : null);
 
 function Entries({ entries, by, name, level, ladder }: { entries: EntrySemester["entries"]; by: EntryOrder; name: string; level: Level; /** Their track has the ladder. */ ladder: boolean }) {
   const asks = !ladder ? undefined : eachPart((part) => <PartAtLevels part={part} level={level} />);
-  if (by === "week") return <NewestFirst rows={entries.map((entry) => ({ id: entry.submissionId, week: entry.week, children: <ClaimList claims={entry.claims} by={name} asks={asks} feedback={Object.fromEntries(DIMENSIONS.map((part) => [part.id, feedbackOn(entry, part, name, level)]))} /> }))} />;
+  if (by === "week") return <NewestFirst rows={entries.map((entry) => ({ id: entry.submissionId, week: entry.week, children: <ClaimList claims={entry.claims} by={name} asks={asks} before={Object.fromEntries(DIMENSIONS.map(({ id }) => [id, answerBefore(entry, id)?.claim]))} feedback={Object.fromEntries(DIMENSIONS.map((part) => [part.id, feedbackOn(entry, part, name, level)]))} /> }))} />;
   return (
     <>
       {DIMENSIONS.map(({ id, name: part }) => (
@@ -100,7 +114,7 @@ function Entries({ entries, by, name, level, ladder }: { entries: EntrySemester[
               week: entry.week,
               children: (
                 <div className="grid gap-2">
-                  <ClaimToRead claims={entry.claims} dimension={id} by={name} />
+                  <ClaimToRead claims={entry.claims} dimension={id} by={name} before={answerBefore(entry, id)?.claim} />
                   {feedbackOn(entry, { id, name: part }, name, level)}
                 </div>
               ),

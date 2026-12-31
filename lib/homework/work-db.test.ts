@@ -29,7 +29,7 @@ import { goesFor } from "../badges/badges";
 import { giveFeedbackAsReviewer } from "../badges/feedback";
 import { parseProblems, type ParsedProblem } from "./problem-files";
 import { publishVersion } from "./publish";
-import { countFlagged, flaggedSections, flagToShare, loadFlagged } from "./share";
+import { countFlagged, flaggedSections, flagToShare, loadFlagged, sentAgainSections } from "./share";
 import { saveSections, sectionsSchema } from "./sections";
 import { sendClaim, sendClaimSchema, type SendClaimInput } from "./send-claim";
 import { turnIn } from "./turn-in";
@@ -799,6 +799,19 @@ describe("a claim that got “not yet”", () => {
     expect(await open()).toEqual([]);
     await answer("collaboration", "not-yet", "Link the comment.", day(2));
     expect(await open()).toEqual([["collaboration", 1, SLUG]]);
+  });
+
+  it("tells the TA of their section and an instructor when it came again, until someone answers it", async () => {
+    const again = async (who: string) => (await sentAgainSections(db, await viewerOf(who))).map(({ count }) => count);
+    expect(await again("ta")).toEqual([]);
+    await send("My review caught a bug.", day(20));
+    expect([await again("ta"), await again("teacher"), await again("ana")]).toEqual([[1], [1], []]);
+    // Closed, so nobody has to answer it.
+    await db.badge.create({ data: { userId: people.cy!.id, kind: "LEVEL", level: 2, levelAt: day(21) } });
+    expect(await again("ta")).toEqual([]);
+    await db.badge.deleteMany({ where: { userId: people.cy!.id } });
+    await answer("collaboration", "not-yet", "Link the comment.", day(22));
+    expect(await again("ta")).toEqual([]);
   });
 
   it("closes when they move up, and opens for the next level once someone answers it again", async () => {

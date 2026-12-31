@@ -74,7 +74,7 @@ export async function loadStandings(db: Db, manager: Manager, now: Date, review 
         review ? loadOutcomes(db, mine.map(({ userId }) => userId!), place) : new Map<string, ClassOutcome[]>(),
         onTeams(db, place, mine.map(({ userId }) => userId!)),
         // Someone who changed sections keeps what was accepted in the one before, as on their own page.
-        review ? db.submission.findMany({ where: { ...theirs, status: "SUBMITTED", item: { semesterId, track, kind: "ENTRY" }, feedback: { some: { accepted: true } } }, select: { userId: true, claims: true, item: { select: { week: true } }, feedback: { select: FEEDBACK } } }) : [],
+        review ? db.submission.findMany({ where: { ...theirs, status: "SUBMITTED", item: { semesterId, track, kind: "ENTRY" } }, select: { userId: true, claims: true, item: { select: { week: true } }, feedback: { select: FEEDBACK } } }) : [],
         review && teaches ? db.submission.findMany({ where: { ...about, status: "SUBMITTED", item: { kind: "ENTRY" }, claims: { path: ["kudos", "noOne"], equals: true } }, select: { userId: true, item: { select: { week: true } } } }) : [],
       ]);
       const past = sprintsOver(track, classSessions, now);
@@ -96,7 +96,7 @@ export async function loadStandings(db: Db, manager: Manager, now: Date, review 
         const [badge] = user!.badges;
         const counts = countWeeks(all, now);
         const ready = review && all.every(({ open }) => open) && isReady({ level: badge?.level ?? 1, levelAt: badge?.levelAt ?? null, over, outcomes: outcomes.get(userId!), weeks: counts });
-        const entries = answered.filter((one) => one.userId === userId).map(({ claims, item, feedback }) => ({ week: item.week, feedback: feedbackOn(toClaims(claims), feedback) }));
+        const entries = answered.filter((one) => one.userId === userId).map(({ claims, item, feedback }) => ({ week: item.week, claims: toClaims(claims), feedback: feedbackOn(toClaims(claims), feedback) }));
         const toward = review && TEAM_BADGES[track] ? towardNext({ level: badgesFrom(user!.badges).level, levelAt: badge?.levelAt ?? null, entries, weeks: counts, over }) : null;
         const inBy = weeks.filter(({ progress }) => progress === "turned-in" || progress === "turned-in-late").map(({ week }) => ({ week, noOne: alone.some((one) => one.userId === userId && one.item.week === week) }));
         const last = weeks.filter(({ progress }) => progress === "turned-in" || progress === "turned-in-late").at(-1)?.week ?? null;

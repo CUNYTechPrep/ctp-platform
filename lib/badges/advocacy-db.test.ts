@@ -313,7 +313,12 @@ describe("a fellow's page", () => {
       await db.homeworkItem.update({ where: { id: second!.itemId }, data: { week: 3 } });
       for (const [week, startsAt] of [[4, "2093-03-27T19:00:00Z"], [5, "2093-04-03T19:00:00Z"]] as const) await db.classSession.create({ data: { sectionId: tuesday, week, startsAt } });
       await db.classSession.create({ data: { sectionId: friday, week: 5, startsAt: "2093-04-10T19:00:00Z", confirmedAt: now, marks: { create: { userId: ids.Cy!, state: "HERE" } } } });
+      // Nobody read it yet, so that's not a reason to check in with them.
+      expect((await both(new Date("2093-04-04T12:00:00Z"))).map(({ without }) => without)).toEqual([[], []]);
+      const { claims } = await db.submission.findUniqueOrThrow({ where: { id: second!.id }, select: { claims: true } });
+      await db.submission.update({ where: { id: second!.id }, data: { claims: {} } });
       expect((await both(new Date("2093-04-04T12:00:00Z"))).map(({ without }) => without)).toEqual([[[3, 4]], [[3, 4]]]);
+      await db.submission.update({ where: { id: second!.id }, data: { claims: claims ?? {} } });
     } finally {
       await db.evidenceFeedback.deleteMany({ where: { submissionId: first!.id } });
       await db.homeworkItem.update({ where: { id: first!.itemId }, data: { sectionId: null, track: "WEB_DEV" } });

@@ -5,6 +5,7 @@ import { useId, useState, type ChangeEvent, type ReactNode } from "react";
 
 import { More } from "@/components/advancement/card";
 import { PartAtLevels } from "@/components/advancement/rubric";
+import { IsNew, MarkedText } from "@/components/ctp/new-words";
 import { KudosBox, KudosToRead, type Helper } from "@/components/homework/kudos-box";
 import { PickedTurnsToRead } from "@/components/homework/picked-turns";
 import { Button } from "@/components/ui/button";
@@ -12,7 +13,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { goesFor, levelLabel, type Level } from "@/lib/badges/badges";
-import { DIMENSIONS, MAX_CLAIM_CHARS, MAX_LINK_CHARS, MAX_TURNS_CHARS, isWorkLink, safeLink, safeTurns, type Claims, type Dimension, type Entry } from "@/lib/homework/entry";
+import { newIn } from "@/lib/badges/new-words";
+import { DIMENSIONS, MAX_CLAIM_CHARS, MAX_LINK_CHARS, MAX_TURNS_CHARS, isWorkLink, safeLink, safeTurns, type Claim, type Claims, type Dimension, type Entry } from "@/lib/homework/entry";
 
 /** An address someone typed. Only a real web address becomes a link. */
 export function ClaimLink({ link }: { link: string }) {
@@ -36,33 +38,40 @@ export function ClaimLink({ link }: { link: string }) {
 }
 
 /** One claim to read, with what shows it. */
-export function ClaimToRead({ claims, dimension: id, by }: { claims: Claims; dimension: Dimension; /** Who wrote it: "you", or a name. */ by: string }) {
+export function ClaimToRead({ claims, dimension: id, by, before }: { claims: Claims; dimension: Dimension; /** Who wrote it: "you", or a name. */ by: string; /** An earlier version. What this one has and that one didn't is marked. */ before?: Claim | null }) {
   const picked = claims.agents.picked ?? [];
+  const added = before ? newIn(before, claims[id]) : null;
   return (
     <div className="grid gap-2">
-      <p className="whitespace-pre-wrap break-words">{claims[id].text || "Nothing written yet."}</p>
-      {id === "agents" && picked.map((one, index) => <PickedTurnsToRead key={index} picked={one} by={by} />)}
+      <p className="whitespace-pre-wrap break-words">{claims[id].text ? added ? <MarkedText pieces={added.text} /> : claims[id].text : "Nothing written yet."}</p>
+      {id === "agents" &&
+        picked.map((one, index) => (
+          <div key={index} className="grid justify-items-start gap-1">
+            {added?.picked[index] && <span className="rounded-sm bg-accent px-1.5 text-sm font-medium text-accent-foreground">New</span>}
+            <PickedTurnsToRead picked={one} by={by} className="w-full" />
+          </div>
+        ))}
       {id === "agents" && claims.agents.turns?.trim() && (
         <figure className="grid gap-1">
           <figcaption className="text-sm text-muted-foreground">From the agent log</figcaption>
-          <blockquote className="border-l-2 border-primary pl-3 font-mono text-sm whitespace-pre-wrap break-words">{claims.agents.turns}</blockquote>
+          <blockquote className="border-l-2 border-primary pl-3 font-mono text-sm whitespace-pre-wrap break-words">{added ? <MarkedText pieces={added.turns} /> : claims.agents.turns}</blockquote>
         </figure>
       )}
-      {id !== "agents" || claims.agents.link ? <ClaimLink link={claims[id].link} /> : !claims.agents.turns?.trim() && picked.length === 0 && <span className="text-muted-foreground">Nothing from a chat.</span>}
+      {id !== "agents" || claims.agents.link ? added?.link ? <IsNew className="w-fit no-underline"><ClaimLink link={claims[id].link} /></IsNew> : <ClaimLink link={claims[id].link} /> : !claims.agents.turns?.trim() && picked.length === 0 && <span className="text-muted-foreground">Nothing from a chat.</span>}
     </div>
   );
 }
 
 /** An entry to read: what they wrote for each dimension, and who helped them. */
-export function ClaimList({ claims, by, asks, feedback }: { claims: Claims; by: string; /** What the levels ask for, over each part. */ asks?: Record<Dimension, ReactNode>; /** What goes under each part. */ feedback?: Partial<Record<Dimension, ReactNode>> }) {
+export function ClaimList({ claims, by, asks, feedback, before, without = [] }: { claims: Claims; by: string; /** For a part that changed after its last answer, what it said then. */ before?: Partial<Record<Dimension, Claim | null>>; /** Parts that are somewhere else on the page. */ without?: readonly Dimension[]; /** What the levels ask for, over each part. */ asks?: Record<Dimension, ReactNode>; /** What goes under each part. */ feedback?: Partial<Record<Dimension, ReactNode>> }) {
   return (
     <dl className="grid gap-4">
-      {DIMENSIONS.map(({ id, name }) => (
+      {DIMENSIONS.filter(({ id }) => !without.includes(id)).map(({ id, name }) => (
         <div key={id} className="grid gap-1">
           <dt className="font-medium">{name}</dt>
           <dd className="grid gap-2">
             {asks?.[id]}
-            <ClaimToRead claims={claims} dimension={id} by={by} />
+            <ClaimToRead claims={claims} dimension={id} by={by} before={before?.[id]} />
             {feedback?.[id]}
           </dd>
         </div>

@@ -13,6 +13,7 @@ import { usePicking } from "@/components/homework/use-picking";
 import { useReady } from "@/components/homework/use-ready";
 import { useAskBeforeLeaving } from "@/components/ctp/use-ask-before-leaving";
 import { Button } from "@/components/ui/button";
+import { toast } from "@/components/ui/sonner";
 import { sameClaim } from "@/lib/badges/claim-history";
 import type { PartFeedback } from "@/lib/badges/evidence";
 import type { Level } from "@/lib/badges/badges";
@@ -62,6 +63,11 @@ export function SendClaim({ itemId, userId, part, claims: saved, state: { words,
   const [sending, setSending] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const sent = useRef(false);
+  const said = useRef<HTMLParagraphElement>(null);
+  // The form lets go of the keyboard while it sends.
+  useEffect(() => {
+    if (problem && document.activeElement === document.body) said.current?.focus();
+  }, [problem, sending]);
   const keeper = useRef<ReturnType<typeof workKeeper> | null>(null);
   const name = useRef("");
   const isNew = !sameClaim(claims[part], saved[part]);
@@ -97,6 +103,7 @@ export function SendClaim({ itemId, userId, part, claims: saved, state: { words,
     sent.current = true;
     keeper.current?.keep(null);
     for (const copy of copiesHere(userId, keptAs(itemId, part))) dropCopy(localStorage, copy);
+    toast.success("Sent again", { description: "Whoever reads it sees what changed." });
     router.push(back);
     router.refresh();
   }
@@ -116,7 +123,7 @@ export function SendClaim({ itemId, userId, part, claims: saved, state: { words,
         </div>
       </div>
       {problem && (
-        <p role="alert" className="text-sm text-destructive">
+        <p ref={said} tabIndex={-1} role="alert" className="text-sm text-destructive">
           {problem}
         </p>
       )}

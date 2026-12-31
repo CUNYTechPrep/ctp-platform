@@ -17,7 +17,7 @@ import { hasPage, oldParts } from "@/lib/dashboard/pages";
 import { fellowPlace } from "@/lib/homework/access";
 import { loadWeeks } from "@/lib/homework/fellow";
 import { loadOpenClaims } from "@/lib/homework/own-claims";
-import { flaggedSections } from "@/lib/homework/share";
+import { flaggedSections, sentAgainSections } from "@/lib/homework/share";
 import { readRuntimeEnv } from "@/lib/env";
 import { hasDashboard } from "@/lib/nav/links";
 import { siteMenu } from "@/lib/nav/site-menu";
@@ -40,9 +40,9 @@ export default async function DashboardPage({ searchParams }: { searchParams: Se
   await requireUser(DASHBOARD);
   const menu = await siteMenu();
   if (!hasDashboard(menu)) redirect("/directory");
-  const { user, viewer, data: { flagged, asked, unconfirmed, claims, ...data }, frame } = await openPage(DASHBOARD, async (db, { viewer, reader, seenBy, userId, now }) => {
+  const { user, viewer, data: { flagged, asked, unconfirmed, claims, again, ...data }, frame } = await openPage(DASHBOARD, async (db, { viewer, reader, seenBy, userId, now }) => {
     const place = fellowPlace(viewer);
-    const [teams, backendNotices, flagged, asked, unconfirmed, weeks, classes, claims] = await Promise.all([
+    const [teams, backendNotices, flagged, asked, unconfirmed, weeks, classes, claims, again] = await Promise.all([
       teamsOf(db, seenBy, getCodeUse, getBackends, now),
       loadBackendNotices(db, userId, getBackends, now),
       flaggedSections(db, viewer),
@@ -51,8 +51,9 @@ export default async function DashboardPage({ searchParams }: { searchParams: Se
       place && loadWeeks(db, place, userId, now),
       loadClassDay(db, viewer, reader, now),
       place ? loadOpenClaims(db, place, userId, now) : [],
+      sentAgainSections(db, viewer),
     ]);
-    return { teams, backendNotices, flagged, asked, unconfirmed, weeks, classes, claims, now };
+    return { teams, backendNotices, flagged, asked, unconfirmed, weeks, classes, claims, again, now };
   });
   const partner = user.roles.includes("EPL_PARTNER") ? await openPartnerDashboard(searchParams) : null;
   const canBeSomeoneElse = samplesOn(await readRuntimeEnv()) && mayBeSample(user);
@@ -62,7 +63,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Se
       <MovedParts parts={oldParts(frame.pages, viewer)} />
       <Overview
         hasTeamPage={hasPage(frame.pages, "/me/team")}
-        own={ownPages(user.roles, viewer, flagged, asked, unconfirmed.filter(({ id }) => !data.classes.some((one) => one.id === id)), claims)}
+        own={ownPages(user.roles, viewer, flagged, asked, unconfirmed.filter(({ id }) => !data.classes.some((one) => one.id === id)), claims, again)}
         pages={[...menu.main, ...menu.more].filter(({ url }) => url !== DASHBOARD).map(({ url, title }) => ({ href: url, text: title }))}
         partner={partner && <PartnerDashboard {...partner} />}
         {...data}

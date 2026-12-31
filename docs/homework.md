@@ -506,6 +506,9 @@ in `lib/team-badges/sets.ts` doesn't have this list.
   when that isn't right anymore, nothing is saved. A new note on an accepted part keeps the level it had. What was accepted before there were levels has none, and doesn't count until someone accepts it again.
   The fellow sees the level too. `level` comes with `loadReviewedWork()` only for whoever may answer, so a TA sees it for their own section and no other. In an entry of an earlier semester it's null: the feedback is there to read, and takes no answer (`isRunning()`)
   ([the decision](adr/2026-12-31-claims-are-for-the-next-level.md))
+- **Whoever reads a part again sees what changed since the last answer** (`lib/badges/new-words.ts`): the words and the link that are new are marked, word by word, and the version that got the answer is under it. It compares the part as it is now
+  with the newest of `rounds`, so it's only for the people who get those. On `/homework/review/[id]` the parts that changed come first. Whoever answers
+  for the section also has "1 claim sent again" on the dashboard (`sentAgainSections()`), because the section's list opens on the newest week
 - **An open claim closes when the fellow moves up** (`closedByMoving()`), because it was for the level they have now. A new answer opens it again, for the next one
 - **What it adds up to** is in `lib/badges/toward.ts`: the next level needs all four parts accepted for that level, and earlier sprints count. A sprint without an accepted
   claim is a reason to check in, and holds nothing up. Parts without feedback are counted apart (`unreadParts()`), and the page and the note don't say that something is missing while there are any. `?ready=2` lists who is ready and has all of that. Nothing here moves anyone
