@@ -1,0 +1,151 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { toast } from "sonner";
+
+import { AdvancementCard } from "@/components/advancement/card";
+import { AppLink } from "@/components/ctp/app-link";
+import { HelpIcon } from "@/components/ctp/help-icon";
+import { useAskBeforeLeaving } from "@/components/ctp/use-ask-before-leaving";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Label } from "@/components/ui/label";
+import type { Published, PublishList } from "@/lib/brainstorm/outgoing";
+import type { SharedIssue, SharedPage } from "@/lib/brainstorm/shared";
+import { SIZES } from "@/lib/team-plan/sizes";
+import { cn } from "@/lib/utils";
+
+import { talk } from "./talk";
+
+const PATH = "/api/me/team-issues";
+const LINK = "text-link underline underline-offset-4";
+const LIST = new Intl.ListFormat("en");
+const count = (issues: readonly SharedIssue[]) => (issues.length === 1 ? "1 issue" : `${issues.length} issues`);
+const NOBODYS = "none";
+const COLUMNS = { nobody: "sm:grid-cols-[minmax(0,1fr)_9rem_5.5rem_8rem] sm:gap-x-4", someone: "sm:grid-cols-[minmax(0,1fr)_9rem_5.5rem] sm:gap-x-4" };
+
+/** Every open issue of a repo that teams share: what nobody has on top, and then the rest. It says which team has an issue, and never who. */
+export function SharedBacklog({ page, takes }: { page: SharedPage; /** They can take one here, and not only on GitHub. */ takes: boolean }) {
+  const { teamId, team, teams, more, url } = page;
+  const id = useId();
+  const [of, setOf] = useState("");
+  const [asks, setAsks] = useState<SharedIssue | null>(null);
+  const shows = ({ teams: whose }: SharedIssue) => of === "" || (of === NOBODYS ? whose.length === 0 : whose.some((one) => one.id === of));
+  const [nobody, someone] = [page.nobody.filter(shows), page.someone.filter(shows)];
+  const free = page.nobody.some((one) => one.free);
+  const last = ({ free: canTake, teams: whose, number, title }: SharedIssue, take: ReactNode) => (canTake ? take : <span className="text-sm text-muted-foreground"><span className="sr-only">{`${title} #${number}: `}</span>{whose.some((one) => one.id === teamId) ? "Yours" : "Ask them first"}</span>);
+  return (
+    <>
+      <div className="flex flex-wrap items-center gap-2">
+        <Label htmlFor={`${id}-of`}>Team</Label>
+        <select id={`${id}-of`} className="h-9 rounded-md border border-input bg-background px-3 text-base sm:text-sm" value={of} onChange={(event) => setOf(event.target.value)}>
+          <option value="">{teams.length === 2 ? "Both teams" : `All ${teams.length} teams`}</option>
+          {free && <option value={NOBODYS}>No team yet</option>}
+          {teams.map((one) => <option key={one.id} value={one.id}>{one.name}</option>)}
+        </select>
+      </div>
+      <AdvancementCard id="free" title="Nobody has it" help={<HelpIcon about="all teams' issues" />}>
+        {nobody.length === 0 ? <p className="text-muted-foreground">{of === "" ? "Somebody has every open issue." : "There's none here."}</p> : (
+          <>
+            <p>{count(nobody)}. {free ? (takes ? "Is your team out of work? Take one that no team has yet." : "One that no team has yet is free. Give it your team's label on GitHub to take it.") : "Each of them is a team's. To help with one, ask that team first."}</p>
+            <Table label="Nobody has it" issues={nobody} columns={COLUMNS.nobody} last={{ head: "Take it", of: (issue) => last(issue, takes ? <Button type="button" size="sm" variant="outline" onClick={() => setAsks(issue)}>Take it<span className="sr-only">{`: ${issue.title}`}</span></Button> : "Free") }} />
+          </>
+        )}
+      </AdvancementCard>
+      <AdvancementCard id="taken" title="Someone has it">
+        {someone.length === 0 ? <p className="text-muted-foreground">{of === "" ? "Nobody has an open issue yet." : "There's none here."}</p> : (
+          <>
+            <p>{count(someone)}. To help with one, ask the team that has it.</p>
+            <Table label="Someone has it" issues={someone} columns={COLUMNS.someone} />
+          </>
+        )}
+        <p className="text-sm text-muted-foreground">Change an issue on GitHub, and it changes here. {more > 0 && `${more === 1 ? "One more has" : `${more} more have`} no team that we know, so ${more === 1 ? "it's" : "they're"} only there. `}<a href={url} target="_blank" rel="noreferrer" className={LINK}>See all issues on GitHub<span className="sr-only">, in a new tab</span></a></p>
+      </AdvancementCard>
+      {asks && <TakeIt key={asks.number} issue={asks} teamId={teamId} team={team} onClose={() => setAsks(null)} />}
+    </>
+  );
+}
+
+/** On a phone, the team and the size are under the title. */
+function Table({ label, issues, columns, last }: { label: string; issues: readonly SharedIssue[]; columns: string; last?: { head: string; of: (issue: SharedIssue) => ReactNode } }) {
+  const head = (text: string) => <span role="columnheader">{text}</span>;
+  return (
+    <div role="table" aria-label={label}>
+      <div role="rowgroup" className="max-sm:sr-only"><div role="row" className={cn("grid pb-2 text-sm font-medium text-muted-foreground", columns)}>{head("Issue")}{head("Team")}{head("Size")}{last && head(last.head)}</div></div>
+      <div role="rowgroup" className="divide-y divide-border border-t border-border">
+        {issues.map((issue) => (
+          <div role="row" key={issue.number} className={cn("grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5 py-2.5", columns)}>
+            <span role="rowheader" className="min-w-0 wrap-anywhere"><AppLink href={issue.url} className={LINK}>{issue.title}</AppLink> <span className="text-muted-foreground">#{issue.number}</span></span>
+            <div className="order-3 col-span-2 flex flex-wrap gap-x-1.5 text-sm text-muted-foreground sm:order-none sm:contents sm:text-base">
+              <span role="cell" className="min-w-0 wrap-anywhere sm:text-foreground">{issue.teams.length === 0 ? "No team yet" : LIST.format(issue.teams.map(({ name }) => name))}</span>
+              <span role="cell" className="max-sm:before:content-['·_'] sm:text-foreground">{issue.size ? SIZES[issue.size].name : "No size"}</span>
+            </div>
+            {last && <span role="cell" className="order-2 sm:order-none">{last.of(issue)}</span>}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** Asks GitHub how the issue is there, says what would change, and changes exactly that with one press. */
+function TakeIt({ issue: { number, title }, teamId, team, onClose }: { issue: SharedIssue; teamId: string; team: string; onClose: () => void }) {
+  const router = useRouter();
+  const [list, setList] = useState<PublishList | null>(null);
+  const [says, setSays] = useState("");
+  const [busy, setBusy] = useState(false);
+  const back = useRef<HTMLButtonElement>(null);
+  useAskBeforeLeaving(() => busy, "It's still asking GitHub, and only this page says what became of it. Leave anyway?");
+  useEffect(() => {
+    let here = true;
+    void talk<PublishList>(`${PATH}/take`, { method: "POST", body: JSON.stringify({ teamId, number }) }).then((answer) => {
+      if (!here) return;
+      if (typeof answer === "string") setSays(answer);
+      else setList(answer);
+    });
+    return () => { here = false; };
+  }, [teamId, number]);
+  // The button that they pressed is gone by then.
+  useEffect(() => {
+    if (says) back.current?.focus();
+  }, [says]);
+
+  async function take() {
+    if (busy || !list) return;
+    setBusy(true);
+    const answer = await talk<Published>(PATH, { method: "PUT", body: JSON.stringify({ list: list.id }) }, "We lost the connection, so we can't say if your team has it. Look at the issue on GitHub before you try again.");
+    setBusy(false);
+    router.refresh();
+    const result = typeof answer === "string" ? null : answer.rows[0]?.result;
+    if (result?.is === "done" && !result.note) {
+      toast.success(`“${title}” is in the Backlog of ${team}`);
+      return onClose();
+    }
+    setList(null);
+    setSays(typeof answer === "string" ? answer : `${result?.is === "done" ? "" : result?.is === "unknown" ? "Not sure. " : "Nothing changed. "}${result?.note ?? ""}`);
+  }
+
+  const does = list?.rows[0]?.does ?? [];
+  return (
+    <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Take “{title}”?</DialogTitle>
+          <DialogDescription>{says ? "What became of it is below." : `It goes to the Backlog of ${team}${list?.people.length === 0 ? "" : ", with your name on it"}.`}</DialogDescription>
+        </DialogHeader>
+        {says ? <p role="alert" className="font-medium wrap-anywhere">{says}</p> : list ? (
+          <div className="grid gap-2">
+            <p className="font-medium wrap-anywhere">On GitHub, #{number} gets</p>
+            <ul aria-label="What changes on GitHub" className="list-disc pl-5">{does.map((one) => <li key={one} className="wrap-anywhere">{one}</li>)}</ul>
+            <p className="text-sm">The repo is public, so anyone can read that.</p>
+          </div>
+        ) : <p role="status">Asking GitHub how it is there…</p>}
+        <DialogFooter className="gap-2">
+          <Button ref={back} type="button" variant={says ? "default" : "ghost"} onClick={onClose} disabled={busy}>{says ? "Back to the list" : "Leave it there"}</Button>
+          {!says && <Button type="button" onClick={() => void take()} disabled={!list || busy}>{busy ? "Taking it…" : "Take it"}</Button>}
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}

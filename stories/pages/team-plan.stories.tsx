@@ -164,10 +164,12 @@ export const NextSprint: Story = {
 /** With the app's key they add an issue here, and otherwise on GitHub. */
 export const AddsToTheBacklog: Story = {
   tags: ["!design-system"],
-  args: { on: "backlog", teams: [{ ...planning, work: { ...planning.work!, backlog: [...planning.work!.backlog, { number: 41, title: "Broken link on the help page", url: "https://github.com/example-night-owls/study-map/issues/41", done: false, size: "small", note: null, kind: "bug" }] } }], adds: true },
+  args: { on: "backlog", teams: [{ ...planning, work: { ...planning.work!, backlog: [...planning.work!.backlog, { number: 41, title: "Broken link on the help page", url: "https://github.com/example-night-owls/study-map/issues/41", done: false, size: "small", note: null, kind: "bug" }] } }], adds: true, shares: true },
   play: async ({ canvasElement }) => {
     await expect(rowsOf(within(canvasElement), "Backlog").at(-1)).toBe("Broken link on the help page #41, bugSmall");
     await expect(within(canvasElement).getByRole("link", { name: "New issue" })).toHaveAttribute("href", "/me/team/backlog/new");
+    // Another team has the same repo.
+    await expect(within(canvasElement).getByRole("link", { name: "All teams" })).toHaveAttribute("href", "/me/team/backlog?show=all");
   },
 };
 

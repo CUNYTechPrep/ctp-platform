@@ -113,6 +113,19 @@ The first page of a sprint's plan (`/me/team/plan`) has the same issues as the b
 - **When GitHub's answer gets lost,** the page doesn't let them send it again, and the next list of the team looks for it
 - `POST /api/me/team-issues` makes the list, and `PUT` sends it. The audit log has "Added an issue", without its words
 
+## Every issue of a shared repo
+
+`/me/team/backlog?show=all` has every open issue of a repo that two or more teams have now, for the people on those teams (`loadShared`). The record: [One backlog for teams in one repo](adr/2026-12-31-one-backlog-for-teams-in-one-repo.md).
+
+- **Which repo** comes from the team that someone is on, and never from the browser. It has to be public, with the app, and no team with an EPL partner may have it, of any year. Anywhere else this page isn't there
+- **It says which team has an issue,** and never who. `sharedPage()` is the only place that decides what's in it
+- **What's free:** `whyNotFree()` (`lib/brainstorm/shared.ts`) decides it for the page, for the list, and once more by what GitHub says right before the change. Open, nobody assigned, no `status:` label, and no label of a team that has or had the repo. Someone on a team of the repo or on CTP staff opened it, or it has a week
+- **Taking one** is a list of one for [Publish](#publish), with `way` `TAKE`. Only the one who looked at it can press it, because it says who gets assigned. It's behind `pick_work`
+- **On GitHub** it adds the team's label, and then the person. It never replaces what's there, and never makes a label. When another team's label is there after ours, it stops and says so
+- **Two teams at once:** `issue_takes` has a row while someone takes an issue. After 90 seconds it counts for nothing
+- **Limits:** five a day for a team, and each counts as two of its changes that day
+- `POST /api/me/team-issues/take` makes the list, and `PUT /api/me/team-issues` sends it. The audit log has the team, the repo and the number
+
 **Try it:** `pnpm github:practice` is a made-up GitHub with the repos of your local database. It prints the line for `.dev.vars`.
 
 Staff see what the AI used at `/admin/tokens`: in all totals, and by team and week.

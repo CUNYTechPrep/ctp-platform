@@ -51,6 +51,7 @@ const itemSchema = z.discriminatedUnion("is", [
     set: z.object({ title: z.string().optional(), size: z.enum(["small", "medium", "large"]).nullable().optional(), week: z.number().nullable().optional(), who: person.nullable().optional(), /** Who on the team doesn't have it anymore, by GitHub's number for them. */ instead: z.array(z.string()).optional(), /** Their names. */ off: z.array(z.string()).optional(), add: z.string().optional(), carried: z.number().optional(), close: z.literal(true).optional() }),
     result,
   }),
+  z.object({ is: z.literal("take"), card: z.string(), number: z.number(), title: z.string(), /** Who gets it: the team's own label, as GitHub writes it, and the one who asked. */ team: z.string(), label: z.string(), who: person, result }),
   z.object({ is: z.literal("link"), card: z.string(), title: z.string(), on: target, by: target, byTitle: z.string(), result }),
 ]);
 export type Item = z.infer<typeof itemSchema>;
@@ -218,6 +219,7 @@ export function rowsOf(items: readonly Item[], sprint: number, repoUrl: string, 
       case "label": return { ...base, title: `The label “${item.name}”`, does: [`Makes it in the repo, and says about it: “${newLabel(item.name)?.description ?? ""}”`] };
       case "milestone": return { ...base, title: `The milestone “Week ${item.week}”`, does: ["Makes it in the repo"] };
       case "new": return { ...base, title: item.title, does: [...(item.week === null ? ["In the Backlog, without a milestone"] : [`Milestone: Week ${item.week}`, whom(item.who)]), `Labels: ${item.labels.join(", ")}`], text: item.body };
+      case "take": return { ...base, title: item.title, url: `${repoUrl}/issues/${item.number}`, does: [`Label: ${item.label}`, whom(item.who)] };
       case "link": return { ...base, title: item.title, does: [`Blocked by “${item.byTitle}”`] };
       case "change": {
         const { set, number } = item;
@@ -239,6 +241,7 @@ export const withoutWords = (items: readonly Item[]): Item[] =>
       // The mark finds an issue again when GitHub's answer got lost.
       case "new": return { is: "new", card: item.card, mark: item.mark, week: item.week, title: "", body: "", labels: [], who: null, result };
       case "change": return { is: "change", card: item.card, number: item.number, title: "", seen: { title: "", labels: [], milestone: null, assignees: [], body: "" }, set: {}, result };
+      case "take": return { ...item, title: "", team: "", label: "", who: { member: "", name: "", accountId: null }, result };
       case "link": return { ...item, title: "", byTitle: "", result };
       default: return { ...item, result };
     }

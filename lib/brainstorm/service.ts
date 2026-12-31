@@ -33,9 +33,9 @@ const TEAM = { id: true, name: true, project: true, northStar: true, track: true
 export const brainstormsOnTeam = (userId: string, now: Date) => ({ ...plansOnTeam(userId, now), brainstorms: true, partners: { none: {} } });
 /** The teams someone is on that can pick their work on the plan of a sprint. A partner's team never can: nothing is written to a partner's repo. */
 export const picksOnTeam = (userId: string, now: Date) => ({ ...plansOnTeam(userId, now), partners: { none: {} } });
-/** A board is opened in Brainstorm, or by the plan of its sprint, which shows and changes much less of it. One new issue goes to GitHub without a board. */
-export type Way = "BOARD" | "PICK" | "ISSUE";
-const ON = { BOARD: brainstormsOnTeam, PICK: picksOnTeam, ISSUE: picksOnTeam } as const;
+/** A board is opened in Brainstorm, or by the plan of its sprint, which shows and changes much less of it. One new issue, or one that they take, goes to GitHub without a board. */
+export type Way = "BOARD" | "PICK" | "ISSUE" | "TAKE";
+const ON = { BOARD: brainstormsOnTeam, PICK: picksOnTeam, ISSUE: picksOnTeam, TAKE: picksOnTeam } as const;
 const teamsFor = (db: Db, where: object) => db.team.findMany({ where, orderBy: { name: "asc" }, select: TEAM });
 export type Team = Awaited<ReturnType<typeof teamsFor>>[number];
 
@@ -80,12 +80,12 @@ async function loadAbout(db: Db, team: Team, userId: string, asked: number | nul
 }
 
 /** The same for one new issue. It's in the Backlog, so it has no sprint. */
-async function aboutIssue(db: Db, team: Team, userId: string, now: Date): Promise<About | null> {
+async function aboutIssue(db: Db, team: Team, userId: string, now: Date, way: "ISSUE" | "TAKE"): Promise<About | null> {
   const set = TEAM_BADGES[team.track];
   if (!set) return null;
   const { members, others } = await around(db, team);
   const look = (at: Db | Tx) => loadFacts(at as Db, team, others, set.sprints, [], members, now);
-  return { team, way: "ISSUE", userId, sprint: 0, sprints: [], later: [], endsAt: now, facts: await look(db), look, shares: others.map(({ name }) => name), members };
+  return { team, way, userId, sprint: 0, sprints: [], later: [], endsAt: now, facts: await look(db), look, shares: others.map(({ name }) => name), members };
 }
 
 const ROW = { sprint: true, board: true, version: true, reviewed: true, updatedAt: true } as const;
@@ -163,7 +163,7 @@ export const mineFor = async (db: Db, userId: string, teamId: string, now: Date,
 export async function openBoard(db: Db, userId: string, { teamId, sprint }: { teamId: string; sprint: number }, now: Date, way: Way = "BOARD"): Promise<About | null> {
   const team = await mineFor(db, userId, teamId, now, way);
   if (!team) return null;
-  return way === "ISSUE" ? aboutIssue(db, team, userId, now) : loadAbout(db, team, userId, sprint, now, way);
+  return way === "ISSUE" || way === "TAKE" ? aboutIssue(db, team, userId, now, way) : loadAbout(db, team, userId, sprint, now, way);
 }
 /** The teams of someone that have it, and the board of the one they asked for, or of the first. */
 export async function loadBrainstorm(db: Db, userId: string, asked: { team: string | null; sprint: number | null }, hasAi: boolean, now: Date): Promise<{ teams: { id: string; name: string }[]; /** The team that's open. */ here: string | null; page: BoardPage | null }> {
@@ -228,7 +228,9 @@ async function toPick(db: Db, about: About, now: Date): Promise<PickPage | null>
   const { team, sprint, facts, members } = about;
   if (!team.repoUrl || !facts.hasIssues || !(await isPublic(db, team.repoUrl))) return null;
   const { board } = await showBoard(db, about);
-  const picks = pickOf(board, facts);
+  const all = pickOf(board, facts);
+  // Someone on the team can still plan one of those, on GitHub or in Brainstorm.
+  const picks = { ...all, cards: all.cards.filter(({ key, spot, changed }) => spot !== null || changed || !facts.outside.has(key)) };
   return { teamId: team.id, sprint, weeks: facts.weeks.map(({ week, due }) => ({ week, due: due.toISOString() })), members: members.map(({ id, userId: who, name }) => ({ id, name, you: who === about.userId })), ...picks, // Without Brainstorm they can't open what else is there.
     waits: team.brainstorms ? picks.waits : 0, publishing: await publishingOf(db, team.id, now) };
 }

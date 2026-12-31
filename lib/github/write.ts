@@ -154,6 +154,17 @@ function repoWith(settings: Settings, token: string, repo: RepoRef, fetcher: typ
     makeMilestone: async (title: string) => (await read(z.object({ number: z.number() }), `${at}/milestones`, { method: "POST", body: { title } })).number,
     makeIssue: (issue: IssueWrite) => save(`${at}/issues`, "POST", issue),
     changeIssue: (number: number, change: IssueWrite) => save(`${at}/issues/${number}`, "PATCH", change),
+    /** Adds one label, next to the ones that are there. It answers with all of them. */
+    addLabel: async (number: number, label: string) => (await read(named, `${at}/issues/${number}/labels`, { method: "POST", body: { labels: [label] } })).map(({ name }) => name),
+    /** Adds one person, next to whoever is there. */
+    assign: (number: number, login: string) => save(`${at}/issues/${number}/assignees`, "POST", { assignees: [login] }),
+    /** What it is now, also the way an event would say it. */
+    async look(number: number): Promise<Saved> {
+      const raw = await read(z.unknown(), `${at}/issues/${number}`);
+      const parsed = issueAnswer.safeParse(raw);
+      if (!parsed.success) throw new NotDone();
+      return { issue: toNow(parsed.data), event: issueEvent(repo, raw) };
+    },
     blockers: async (number: number) => (await all(z.array(z.object({ id: z.number() })), `${at}/issues/${number}/dependencies/blocked_by`)).map((one) => one.id),
     block: async (number: number, byId: number) => void (await ask(`${at}/issues/${number}/dependencies/blocked_by`, { method: "POST", body: { issue_id: byId } })),
     /** The issue with this mark in its text, among the newest ones. */

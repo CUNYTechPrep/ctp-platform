@@ -7,8 +7,10 @@ import { PageTabs } from "@/components/ctp/page-tabs";
 import { ProjectLinks } from "@/components/ctp/project-links";
 import { AllBadges } from "@/components/team-badges/team-badges";
 import { BacklogTable } from "@/components/team-plan/issues-card";
+import { SharedBacklog } from "@/components/team-plan/shared-backlog";
 import { Button } from "@/components/ui/button";
 import { formUrl } from "@/lib/brainstorm/draft";
+import type { SharedPage } from "@/lib/brainstorm/shared";
 import type { TeamProgress } from "@/lib/team-badges/service";
 import { TEAM_BADGES } from "@/lib/team-badges/sets";
 import type { SharedTimeline } from "@/lib/team-plan/load-timeline";
@@ -95,7 +97,7 @@ export function SprintPage({ sprint, ...page }: TeamPageProps & { /** Null when 
 }
 
 /** What the team may do later, so nobody has to say when. */
-export function BacklogPage({ sprint, adds = false, ...page }: TeamPageProps & { sprint: OwnSprint; /** They can add an issue here. Otherwise GitHub has the form. */ adds?: boolean }) {
+export function BacklogPage({ sprint, adds = false, shares = false, ...page }: TeamPageProps & { sprint: OwnSprint; /** They can add an issue here. Otherwise GitHub has the form. */ adds?: boolean; /** Another team has the same repo. */ shares?: boolean }) {
   const { work, open, coming } = sprint;
   const count = work?.backlog.length ?? 0;
   const planned = open.plan && !coming;
@@ -103,6 +105,7 @@ export function BacklogPage({ sprint, adds = false, ...page }: TeamPageProps & {
   const add = work && (adds ? <Link href={addressOf("/me/team/backlog/new", page.team.id, several)}>New issue</Link> : <a href={formUrl(work.url, { title: "", text: "", blockedBy: [], type: "type: feature", size: null, place: "backlog" }, page.team.repoLabels ?? [])} target="_blank" rel="noreferrer">New issue<span className="sr-only">, on GitHub in a new tab</span></a>);
   return (
     <TeamFrame {...page} page="backlog" who={TRACK_SEES}>
+      {shares && <Whose {...page} all={false} />}
       {!work ? <NoApp team={sprint} /> : (
         <AdvancementCard id="backlog" title="Backlog" help={<HelpIcon about="the Backlog" />} action={<Button asChild>{add}</Button>}>
           {count === 0 ? <p className="text-muted-foreground">It&apos;s empty. Press New issue to add the first one. What you add on GitHub without a week&apos;s milestone shows up here too.</p> : (
@@ -117,6 +120,20 @@ export function BacklogPage({ sprint, adds = false, ...page }: TeamPageProps & {
     </TeamFrame>
   );
 }
+
+/** The Backlog is the team's own, or has every issue of the repo that teams share. */
+const Whose = ({ team, teams, all }: Pick<TeamPageProps, "team" | "teams"> & { all: boolean }) => {
+  const kept: Record<string, string> = teams.length > 1 ? { team: team.id } : {};
+  const at = (more: Record<string, string>) => `/me/team/backlog?${new URLSearchParams({ ...more, ...kept })}`.replace(/\?$/, "");
+  return <Choice label="Whose issues" of={[{ href: at({}), text: "Your team", here: !all }, { href: at({ show: "all" }), text: "All teams", here: all }]} />;
+};
+/** Every open issue of the repo, by team. */
+export const SharedBacklogPage = ({ shared, takes, ...page }: TeamPageProps & { shared: SharedPage; takes: boolean }) => (
+  <TeamFrame {...page} page="backlog" who="The people on the teams that share this repo. The repo is public, so anyone can read its issues on GitHub.">
+    <Whose {...page} all />
+    <SharedBacklog page={shared} takes={takes} />
+  </TeamFrame>
+);
 
 /** The notes of each class, and the boxes to write them in. */
 export function StandupPage({ sprint, ...page }: TeamPageProps & { sprint: OwnSprint }) {
