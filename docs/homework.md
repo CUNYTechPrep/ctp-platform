@@ -495,8 +495,12 @@ in `lib/team-badges/sets.ts` doesn't have this list.
 - Staff only see kudos from writers they look after too.
 - **Feedback is for the words that were read** (`evidence_feedback.words`). When the fellow changes that part, it isn't accepted anymore. The page says which words it
   showed, so nobody accepts others. Who gave it is in the audit log, without the note.
+- **An answer is "accepted", "not yet" or only a note.** "Not yet" needs a note, and it stands until someone accepts that part, also while the fellow changes it. A note alone isn't an answer to a part that's still open
+- **Every answer is kept, and the newest counts.** Each is a row with what the part said then (`claim`), the first one first (`roundsOn()`). The same answer to the same words changes the row, so a typo in a note doesn't become a second
+  one. **Take back** deletes the last answer, and then the one before it counts again. What a fellow changed and nobody answered isn't kept, so they can still fix something they didn't mean to share.
+  `rounds` comes with `feedback` and never without it (`loadReviewedWork()`, `lib/badges/advocacy.ts`), because the same people read both. The section grid and the lists don't load the earlier words
 - **Accepting says which level it shows** (`evidence_feedback.level`). What was accepted before that has none. The page asks for it, and until then it doesn't
-  count. The fellow never gets the level (`forTheFellow()`)
+  count. The fellow gets the level too. The pages don't show it to them yet
 - **What it adds up to** is in `lib/badges/toward.ts`: the next level needs all four parts, and earlier sprints count. After moving up, a sprint without an accepted
   claim at their level makes the next move wait until there's one again. Parts without feedback are counted apart (`unreadParts()`), and the page and the note don't say that something is missing while there are any. `?ready=2` lists who is ready and has all of that. Nothing here moves anyone
 - **The note after a sprint** (`promotion_notes`, `lib/badges/promotion-notes.ts`) starts from the check marks, the levels and the notes, in `draftNote()`. The fellow's North Star is in the same row (`northStar`): only what a person wrote, carried over from the note before, and the newest note's is the one that counts (`northStarNow()`). It's for the last sprint whose demo has happened (`demosDone()`), which can be a week before that sprint is over for a level. No AI is
