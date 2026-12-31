@@ -152,7 +152,11 @@ export const ChangeAndSendAgain: Story = {
     await expect(first.getByText("I reviewed Ben's pull request.")).toBeVisible();
     await expect(canvas.getByRole("link", { name: "Not now" })).toHaveAttribute("href", sending.back);
 
-    post.mockResolvedValueOnce({ status: 422, data: { message: "Nothing changed yet. Read the note, change your claim and send it again." } });
+    post.mockImplementationOnce(async () => {
+      // An answer takes a moment, and the form can't keep the keyboard that long.
+      await new Promise((done) => setTimeout(done, 200));
+      return { status: 422, data: { message: "Nothing changed yet. Read the note, change your claim and send it again." } };
+    });
     await userEvent.click(canvas.getByRole("button", { name: "Send it again" }));
     await expect(await canvas.findByRole("alert")).toHaveTextContent("Nothing changed yet.");
     // The button let go of the keyboard while it was sending.
