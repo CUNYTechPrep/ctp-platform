@@ -268,7 +268,7 @@ export const FinishingWithTheRetro: Story = {
 /** They took out what was saved, so it asks about an empty retro again. */
 export const FinishingWithoutTheRetro: Story = {
   tags: ["!design-system"],
-  args: { on: "finish", teams: [{ ...ending, retro: { text: { wentWell: "Pairing", change: "", tryNext: "" }, at: new Date("2027-03-19T12:00:00Z"), by: "Ana Lima" }, before: [] }] },
+  args: { on: "finish", teams: [{ ...ending, retro: { text: { wentWell: "Pairing", change: "", tryNext: "" }, at: "2027-03-19T12:00:00.000Z", by: "Ana Lima" }, before: [] }] },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await userEvent.clear(canvas.getByRole("textbox", { name: "What went well" }));
