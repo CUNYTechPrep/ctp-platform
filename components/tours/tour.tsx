@@ -10,6 +10,7 @@ import type { Excuse } from "@/lib/homework/excuse-state";
 import type { Runner } from "@/lib/runner/client";
 import { isDone, type StepId, type TourPage } from "@/lib/tours/steps";
 
+import { Wrong } from "./parts";
 import { PlatformStops } from "./platform-tour";
 import { TeamStops } from "./team-tour";
 
@@ -76,9 +77,13 @@ export function Tour({ itemId, userId, first, excuse, looking = false, makeRunne
       {!looking && steps.length === 0 && !turnedIn && <p>You aren&apos;t on a team right now, so there&apos;s nothing to do here. What you did is kept.</p>}
       {!looking && allDone && !turnedIn && (
         // What was left went away, for example because they changed teams.
-        <Button className="w-fit" aria-disabled={busy} onClick={() => stops.did(steps[0]!)}>
-          Turn in the tour
-        </Button>
+        <div className="grid gap-2">
+          <Button className="w-fit" aria-disabled={busy} onClick={() => stops.did(steps[0]!)}>
+            Turn in the tour
+          </Button>
+          {/* The first stop of the platform tour says it itself. */}
+          {page.tour === "TEAM" && <Wrong>{wrongAt(steps[0]!)}</Wrong>}
+        </div>
       )}
       {!looking && !turnedIn && steps.length > 0 && <ExcuseBox excuse={excuse} onAsk={askExcuse} />}
     </div>

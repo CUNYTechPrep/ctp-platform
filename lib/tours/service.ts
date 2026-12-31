@@ -17,6 +17,7 @@ import { canBrainstorm } from "../brainstorm/service";
 import { onTeam } from "../team-badges/access";
 import { weeksInWords } from "../team-badges/board";
 import { sprintsNow } from "../team-badges/roles";
+import { rolesOf } from "../roles";
 import { isDone, isStep, PLATFORM_STEPS, TEAM_STEPS, type PlatformPage, type StepId, type TeamPage, type TourName, type TourPage } from "./steps";
 import { TEAM_ANSWERS, TEAM_QUESTIONS } from "./team";
 
@@ -56,10 +57,12 @@ async function teamTour(db: Tx, { place, userId }: Who, looking: boolean, now: D
         select: { id: true, name: true, semesterId: true, track: true, sectionId: true, cohortId: true, plansHere: true, noProject: true },
       });
   const plans = team ? team.plansHere && !team.noProject : looking;
-  const count = team ? await db.teamMember.count({ where: { teamId: team.id, leftAt: null, user: { AND: [{ status: "ACTIVE" }, notDroppedFrom(team.cohortId)] } } }) : 4;
+  // The same people as on the team's page.
+  const count = team ? await db.teamMember.count({ where: { teamId: team.id, leftAt: null, user: { AND: [{ status: { not: "CLOSED" } }, notDroppedFrom(team.cohortId)] } } }) : 4;
   const sprints = plans ? await sprintsNow(db as unknown as Db, team ?? { ...place, sectionId: place.sectionId }, now) : [];
   const sprint = sprints.find(({ is }) => is !== "over") ?? sprints.at(-1);
-  const brainstorm = looking || (plans && (await canBrainstorm(db as unknown as Db, { userId, roles: ["FELLOW"] }, now)));
+  const canOpen = async () => canBrainstorm(db as unknown as Db, { userId, roles: rolesOf(await db.user.findUniqueOrThrow({ where: { id: userId }, select: { role: true, extraRoles: true } })) }, now);
+  const brainstorm = looking || (plans && (await canOpen()));
   const has = { people: true, plan: sprint !== undefined, standup: plans, brainstorm, recap: true };
   // So the right one isn't always in the same place.
   const from = Math.max(1, count - (count % 3));

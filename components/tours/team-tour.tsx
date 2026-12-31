@@ -6,9 +6,10 @@ import { Done, Pick, PlainLink, Stop, type StopsProps } from "./parts";
 
 /** The team's page, its sprint, standup notes, Brainstorm and the recap. A team only has the ones it has pages for. */
 export function TeamStops({ page, looking, busy, over, wrongAt, did }: StopsProps<TeamPage>) {
-  const { steps, team, people, sprint, writers, lanes, recap } = page;
+  const { steps, team, people, sprint, writers, lanes, recap, turnedIn } = page;
+  // Another team can have more stops than the one they did the tour on. Nothing is asked anymore then.
   const ask = (step: StepId, asks: string, choices: TeamPage["people"], done = "You found it.") =>
-    over(step) ? <Done>{done}</Done> : <Pick asks={asks} choices={choices} busy={looking || busy} wrong={wrongAt(step)} onPick={(answer) => did(step, answer)} />;
+    over(step) ? <Done>{done}</Done> : turnedIn && !looking ? null : <Pick asks={asks} choices={choices} busy={looking || busy} wrong={wrongAt(step)} onPick={(answer) => did(step, answer)} />;
   return (
     <>
       {steps.includes("people") && (

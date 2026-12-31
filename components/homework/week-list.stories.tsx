@@ -130,3 +130,11 @@ export const WithAQuiz: Story = {
     await expect(weekSummary(args.week, true)).toMatch(/^Due /);
   },
 };
+
+/** Someone joined their team so late that no class is left that gives them time for the tour. */
+export const TourWithoutADueDate: Story = {
+  args: { week: { ...meta.args.week, items: [{ slug: "team-tour", title: "A tour of your team", kind: "TOUR", quiz: false, progress: "not-started", shared: false, interviewPrep: false, optional: false, ownDue: null }] } },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText("No due date yet, because you joined your team later.")).toBeVisible();
+  },
+};
