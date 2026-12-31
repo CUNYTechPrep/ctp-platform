@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 
+import type { RouterRequest } from "../ai/classroom-router";
 import { likeness, mostAlike } from "./alike";
-import { askBoard, boardMessages, readAnswer, REPLY, type Question } from "./ask";
+import { askBoard, askTrouble, boardMessages, readAnswer, REPLY, TROUBLE_REPLY, type Question } from "./ask";
 import type { Card, CardLink } from "./board";
 import { adviceOn, formUrl, issueBody } from "./draft";
 import { acrossTeams, byWords, examplesSchema, score } from "./score";
@@ -79,10 +80,10 @@ describe("what the AI gets", () => {
 });
 
 const says = (more: object = {}) => ({ kind: "card", about: "", by: "", field: "", title: "Search by campus", text: "It works", size: "", week: 5, ...more });
-const answer = (...suggestions: object[]) => ({ in_trouble: false, suggestions });
+const answer = (...suggestions: object[]) => ({ suggestions });
 describe("what comes back", () => {
   it("is nothing in another form", () => {
-    for (const json of [null, "text", {}, answer(says({ kind: "delete" })), answer(says({ size: "huge" })), { ...answer(), in_trouble: undefined }, { ...answer(), in_trouble: "no" }]) expect(readAnswer(json, question)).toBeNull();
+    for (const json of [null, "text", {}, answer(says({ kind: "delete" })), answer(says({ size: "huge" }))]) expect(readAnswer(json, question)).toBeNull();
   });
   it("can only name cards and issues that it got, and weeks of this sprint", () => {
     expect(readAnswer(answer(says({ by: "I1", week: 12 }), says({ title: "B", by: "I9" }), says({ title: "C", by: "r#9", size: "small" })), question)).toEqual([
@@ -109,15 +110,21 @@ describe("what comes back", () => {
 });
 
 describe("someone who may need a person", () => {
-  const ask = (json: object) => askBoard(async () => ({ ok: true, json, tokensIn: 10, tokensOut: 1 }), question);
-  it("is what the AI is told to look for, also when it's only a hint, and always has to answer", () => {
-    expect(boardMessages(question)[0]!.content).toMatch(/be here anymore.*set in_trouble to true.*only hint at it/);
-    expect(REPLY.schema.required).toContain("in_trouble");
+  const asks: RouterRequest[] = [];
+  const read = (json: unknown) => askTrouble(async (request) => { asks.push(request); return { ok: true, json, tokensIn: 10, tokensOut: 1 }; }, "We need search");
+  it("is what the AI is asked about, by the words of one person and nothing else", async () => {
+    expect(await read({ in_trouble: true })).toMatchObject({ trouble: true, tokensIn: 10 });
+    const { messages, reply } = asks.at(-1)!;
+    expect(messages[0]!.content).toMatch(/be here anymore.*only hint at it/);
+    expect(messages.slice(1).map(({ content }) => content)).toEqual(["<words>\nWe need search\n</words>"]);
+    expect(reply).toBe(TROUBLE_REPLY);
   });
-  it("counts whatever else is in the answer, and then none of it is used", async () => {
-    for (const more of [{}, { suggestions: "x" }, { suggestions: [says()] }]) expect(await ask({ in_trouble: true, ...more })).toMatchObject({ trouble: true, answer: null, tokensIn: 10 });
-    expect(await ask({ in_trouble: "True", suggestions: [says()] })).toMatchObject({ trouble: true, answer: null });
-    expect(await ask({ in_trouble: false, suggestions: [says()] })).toMatchObject({ trouble: false, answer: [{ title: "Search by campus" }] });
+  it("is never judged by the board, where others wrote too", async () => {
+    expect(REPLY.schema.required).toEqual(["suggestions"]);
+    expect(await askBoard(async () => ({ ok: true, json: { in_trouble: true, suggestions: [says()] }, tokensIn: 10, tokensOut: 1 }), question)).toMatchObject({ answer: [{ title: "Search by campus" }] });
+  });
+  it("knows a yes in any form, and says when there's no answer", async () => {
+    expect((await Promise.all([{ in_trouble: "True" }, { in_trouble: false }, {}, null, "text"].map(read))).map(({ trouble }) => trouble)).toEqual([true, false, null, null, null]);
   });
 });
 

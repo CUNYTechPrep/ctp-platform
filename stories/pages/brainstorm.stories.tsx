@@ -4,6 +4,7 @@ import { expect, fireEvent, spyOn, userEvent, waitFor, within } from "storybook/
 import { createFetchStub, jsonResponse } from "../../.storybook/mocks/fetch-stub";
 import { BrainstormView } from "../../app/me/team/brainstorm/brainstorm-view";
 import { EMPTY, suggest, takeStep, viewOf, type Board, type BoardIssue, type Facts, type NewSuggestion, type Step } from "../../lib/brainstorm/board";
+import { BRAINSTORM_HELP_NOTE, CARD_HELP_NOTE } from "../../lib/homework/help-note";
 import type { Row } from "../../lib/brainstorm/outgoing";
 import type { BoardAnswer, BoardPage } from "../../lib/brainstorm/shapes";
 import type { DashboardPages } from "../../lib/dashboard/pages";
@@ -50,11 +51,13 @@ const pageOf = (now: Board, more: Partial<BoardPage> = {}, about = facts): Board
 });
 /** The platform: it takes each step the way the server does. */
 const platform = createFetchStub(() => jsonResponse({ is: "same" }));
+/** What the AI says about the words that someone put on a card. */
+let aboutCard: BoardAnswer = { is: "same" };
 const calls = (method: string) => (platform.spy.mock.calls as unknown as [string, RequestInit][]).filter(([, init]) => init.method === method).map(([, { body }]) => JSON.parse(String(body)));
 const reply = (answer: BoardAnswer) => jsonResponse(answer);
 const works = (ask: () => Response = () => reply({ is: "no answer" })) =>
   platform.spy.mockImplementation((async (_path: string, { method, body }: RequestInit) => {
-    if (method === "POST") return ask();
+    if (method === "POST") return (JSON.parse(String(body)) as { wrote?: string }).wrote ? reply(aboutCard) : ask();
     if (method === "GET") return reply({ is: "same" });
     const next = takeStep(board, (JSON.parse(String(body)) as { step: Step }).step, facts);
     if (!next.ok) return jsonResponse({ message: next.message }, 409);
@@ -70,6 +73,7 @@ const meta = {
   args: { frame: { pages, current: "/me/team" }, teams: [{ id: "owls", name: "Night Owls" }], page: pageOf(planned) },
   beforeEach: () => {
     [board, version, left] = [planned, 0, 12];
+    aboutCard = { is: "same" };
     const remove = platform.install();
     works();
     return remove;
@@ -196,7 +200,7 @@ export const Suggests: Story = {
     // One about the idea goes back to the AI.
     await userEvent.type(list.getByRole("textbox", { name: "Is this for new students or for everyone?" }), "New ones");
     await userEvent.click(list.getByRole("button", { name: /^Answer Is this/ }));
-    await waitFor(() => expect(calls("POST")).toEqual([{ teamId: "owls", sprint: 2, idea: "New ones", answers: expect.any(Number) }]));
+    await waitFor(() => expect(calls("POST").filter(({ wrote }) => !wrote)).toEqual([{ teamId: "owls", sprint: 2, idea: "New ones", answers: expect.any(Number) }]));
     await waitFor(() => expect(list.getAllByRole("listitem")).toHaveLength(1));
   },
 };
@@ -242,6 +246,94 @@ export const ShowsWhereToGetHelp: Story = {
     await userEvent.click(canvas.getByRole("button", { name: "Ask the AI" }));
     await expect(await canvas.findByRole("alert")).toHaveTextContent("You can call or text 988 at any time.");
     await expect(canvas.getByRole("textbox", { name: "Your next idea" })).toHaveValue("");
+  },
+};
+
+/** For words on a card, the note comes after it's saved. Only what this person wrote is asked about, and the note stays until they close it. */
+export const ShowsWhereToGetHelpForACard: Story = {
+  beforeEach: () => { aboutCard = { is: "help", help: CARD_HELP_NOTE }; },
+  play: async ({ canvas }) => {
+    await userEvent.type(canvas.getByRole("textbox", { name: "Your next idea" }), "Something");
+    await userEvent.click(canvas.getByRole("button", { name: "Add as a card" }));
+    await expect(await canvas.findByRole("alert")).toHaveTextContent(/What you wrote is on your team's board/);
+    await expect(canvas.getByRole("button", { name: "Change Something" })).toBeVisible();
+    await expect(calls("POST")).toEqual([{ teamId: "owls", sprint: 2, idea: "", wrote: "Something" }]);
+    await waitFor(() => expect(canvas.getByRole("group", { name: "Where to get help" })).toHaveFocus());
+    await userEvent.click(canvas.getByRole("button", { name: "Close this note" }));
+    await expect(canvas.queryByRole("alert")).toBeNull();
+    await waitFor(() => expect(canvas.getByRole("textbox", { name: "Your next idea" })).toHaveFocus());
+  },
+};
+const helpNote = (canvas: Canvas) => canvas.findByRole("group", { name: "Where to get help" });
+/** Words we know aren't saved. Nothing on the page says that they are, and the keyboard stays with the note. */
+export const HelpInPlaceOfAnAnswer: Story = {
+  args: { page: pageOf(suggest(planned, ideas, facts).board) },
+  beforeEach: () => { platform.spy.mockImplementation((async (_path: string, { method }: RequestInit) => reply(method === "PUT" ? { is: "help", help: BRAINSTORM_HELP_NOTE } : { is: "same" })) as never); },
+  play: async ({ canvas }) => {
+    await userEvent.type(canvas.getByRole("textbox", { name: "Who may take a photo down again?" }), "Something");
+    await userEvent.click(canvas.getByRole("button", { name: "Answer Who may take a photo down again?" }));
+    await expect(await helpNote(canvas)).toHaveTextContent("We didn't save what you wrote");
+    await waitFor(() => expect(canvas.getByRole("group", { name: "Where to get help" })).toHaveFocus());
+    await expect(canvas.queryByText("It's on the board.")).toBeNull();
+    // From a card's form too.
+    await userEvent.click(canvas.getByRole("button", { name: "Change Colors for color-blind people" }));
+    const dialog = within(await within(document.body).findByRole("dialog"));
+    await userEvent.type(dialog.getByRole("textbox", { name: "Done when" }), "Something");
+    await userEvent.click(dialog.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(within(document.body).queryByRole("dialog")).toBeNull());
+    await waitFor(() => expect(canvas.getByRole("group", { name: "Where to get help" })).toHaveFocus());
+    await expect(canvas.queryByText("It's on the board.")).toBeNull();
+  },
+};
+/** An answer that's on the board by the time the note comes. The note says so, and no other line does. */
+export const HelpAfterAnAnswer: Story = {
+  args: { page: pageOf(suggest(planned, ideas, facts).board) },
+  beforeEach: () => {
+    ({ board } = suggest(planned, ideas, facts));
+    aboutCard = { is: "help", help: CARD_HELP_NOTE };
+  },
+  play: async ({ canvas }) => {
+    await userEvent.type(canvas.getByRole("textbox", { name: "Who may take a photo down again?" }), "Something");
+    await userEvent.click(canvas.getByRole("button", { name: "Answer Who may take a photo down again?" }));
+    await expect(await helpNote(canvas)).toHaveTextContent("What you wrote is on your team's board");
+    await waitFor(() => expect(canvas.getByRole("group", { name: "Where to get help" })).toHaveFocus());
+    await expect(canvas.queryByText("It's on the board.")).toBeNull();
+    await expect(calls("POST")).toEqual([{ teamId: "owls", sprint: 2, idea: "", wrote: "Something" }]);
+  },
+};
+/** It isn't scrolled away, and nothing covers it. */
+function expectInSight(one: HTMLElement) {
+  const { left, top, width, height } = one.getBoundingClientRect();
+  const seen = document.elementFromPoint(left + width / 2, top + height / 2);
+  return expect(seen !== null && one.contains(seen)).toBe(true);
+}
+/** The note comes while a card's form is open. It's in the form too, where it can be seen, and what someone types there keeps the keyboard. Once the form closes, the one on the page has it. */
+export const HelpWhileAFormIsOpen: Story = {
+  play: async ({ canvas }) => {
+    let answer: (one: Response) => void = () => {};
+    const save = platform.spy.getMockImplementation()! as unknown as (path: string, init: RequestInit) => Promise<Response>;
+    platform.spy.mockImplementation((async (path: string, init: RequestInit) => (init.method === "POST" ? new Promise<Response>((resolve) => { answer = resolve; }) : save(path, init))) as never);
+    await userEvent.type(canvas.getByRole("textbox", { name: "Your next idea" }), "Something");
+    await userEvent.click(canvas.getByRole("button", { name: "Add as a card" }));
+    await waitFor(() => expect(calls("POST")).toHaveLength(1));
+    await waitFor(() => expect(canvas.getByRole("button", { name: "Change Colors for color-blind people" })).toBeEnabled());
+    await userEvent.click(canvas.getByRole("button", { name: "Change Colors for color-blind people" }));
+    const dialog = within(await within(document.body).findByRole("dialog"));
+    await expect(dialog.queryByRole("group", { name: "Where to get help" })).toBeNull();
+    const title = dialog.getByRole("textbox", { name: "Title" });
+    await userEvent.click(title);
+    // At the end of a long form, so the note has to bring itself into sight.
+    const form = within(document.body).getByRole("dialog");
+    form.style.maxHeight = "240px";
+    form.scrollTop = form.scrollHeight;
+    answer(reply({ is: "help", help: CARD_HELP_NOTE }));
+    const inForm = await dialog.findByRole("group", { name: "Where to get help" });
+    await expect(within(inForm).getByRole("alert")).toHaveTextContent("What you wrote is on your team's board");
+    await waitFor(() => expectInSight(inForm));
+    await expect(title).toHaveFocus();
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(within(document.body).queryByRole("dialog")).toBeNull());
+    await waitFor(() => expect(canvas.getByRole("group", { name: "Where to get help" })).toHaveFocus());
   },
 };
 

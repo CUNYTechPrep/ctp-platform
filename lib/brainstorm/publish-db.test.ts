@@ -119,10 +119,20 @@ describe("a press", () => {
     expect(lines[0]!.metadata).toMatchObject({ team: "owls", sprint: 2, repo: repo.name, made: 1, changed: 1, linked: 0 });
     const rows = JSON.stringify(await db.boardPublish.findMany({ where: { teamId: ids.owls! } }));
     for (const words of ["Very own words", "Added words", "Words of"]) expect(rows + JSON.stringify(lines)).not.toContain(words);
+    // No titles and no people either.
+    for (const words of ["Secret plan", "Place details", "ben"]) expect(rows).not.toContain(words);
     for (const words of ["Secret plan", "practice-"]) expect(JSON.stringify([lines, log.mock.calls, error.mock.calls])).not.toContain(words);
     expect(repo.issues[1]!.body).toBe("Words of Place details\n\n## Added in the planning for Sprint 2\n\nAdded words");
     // The words aren't added a second time.
     expect((await made()).rows).toEqual([]);
+  });
+  it("leaves its list only as long as the board is there", async () => {
+    await newCard();
+    await made();
+    const old = { endsAt: at("01-26") };
+    await db.boardPublish.updateMany({ where: { teamId: ids.owls! }, data: old });
+    await step({ is: "add", title: "Another", done: "" });
+    expect(await db.boardPublish.count({ where: { teamId: ids.owls! } })).toBe(0);
   });
   it("works once, for one person, and only for the board they saw", async () => {
     await newCard();
@@ -201,6 +211,14 @@ describe("whose issue it is", () => {
     expect(said((await press(id)) as Published)).toEqual([["Place details", "skipped"]]);
     expect(hub.changes()).toEqual([]);
   });
+  it("keeps what a teammate changes on GitHub in the second between two changes", async () => {
+    await step({ is: "edit", card: keyOf(1), rev: 0, title: "First", text: "", size: null });
+    await step({ is: "edit", card: keyOf(2), rev: 0, title: "Place details", text: "More", size: null });
+    const { id } = await made();
+    wait.mockImplementationOnce(async () => { repo.issues[1]!.body = "A teammate's new words"; });
+    expect(said((await press(id)) as Published).map(([, is]) => is)).toEqual(["done", "skipped"]);
+    expect(repo.issues[1]!.body).toBe("A teammate's new words");
+  });
   it("skips one that someone changed meanwhile, and says both", async () => {
     await change(2);
     const { id } = await made();
@@ -240,6 +258,23 @@ describe("an answer that gets lost", () => {
     hub.state.before = () => { hub.state.before = null; return { lose: true }; };
     expect(said(await go())).toEqual([["Photos", "done"]]);
     expect(repo.issues.filter(({ title }) => title === "Photos")).toHaveLength(1);
+  });
+  it("never makes a second issue for a card that someone renames meanwhile", async () => {
+    const card = await newCard();
+    await newCard("Second");
+    await step({ is: "link", card: "d20002", by: card, on: true });
+    const { id } = await made();
+    // While the first issue is being made, a teammate gives the card another name and other words.
+    hub.state.before = () => { hub.state.before = null; return { lose: true }; };
+    wait.mockImplementationOnce(async () => void (await step({ is: "edit", card, rev: 1, title: "Pictures", text: "It shows two", size: null }, "ben")));
+    expect(said((await press(id)) as Published).map(([, is]) => is)).toEqual(["done", "done", "done"]);
+    const cards = (await board()).cards.filter(({ title }) => ["Pictures", "Photos"].includes(title));
+    // It's the issue now, with what the teammate changed.
+    expect(cards).toMatchObject([{ title: "Pictures", number: 5 }]);
+    const { rows } = await made();
+    expect(rows.map(({ is, title }) => [is, title])).toEqual([["change", "Photos"]]);
+    expect(rows[0]).toMatchObject({ does: ["New title: “Pictures”", "Adds words at the end"], text: expect.stringContaining("It shows two") });
+    expect(repo.issues.filter(({ title }) => ["Pictures", "Photos"].includes(title))).toHaveLength(1);
   });
   it("says so when it can't tell, and finds it before the next list", async () => {
     await newCard();
@@ -291,7 +326,7 @@ describe("what stays on the board", () => {
     await stepOnBoard(db, ids.ana!, { teamId: ids.owls!, sprint: 3, step: { is: "add", title: "Someday", done: "" } }, false, now);
     await stepOnBoard(db, ids.ana!, { teamId: ids.owls!, sprint: 3, step: { is: "move", card: "d30001", place: "backlog" } }, false, now);
     expect(said(await go())).toEqual([["Someday", "done"]]);
-    expect((await db.sprintBoard.findMany({ where: { teamId: ids.owls! }, orderBy: { sprint: "asc" }, select: { sprint: true, board: true } })).map(({ sprint, board: its }) => [sprint, (its as { drafts: unknown[] }).drafts.length])).toEqual([[2, 1], [3, 0]]);
+    expect((await db.sprintBoard.findMany({ where: { teamId: ids.owls! }, orderBy: { sprint: "asc" }, select: { sprint: true, board: true } })).map(({ sprint, board: its }) => [sprint, (its as { drafts: unknown[] }).drafts.length])).toEqual([[2, 0], [3, 0]]);
     expect((await made()).rows).toEqual([]);
   });
   it("is what goes past a day's limit", async () => {
