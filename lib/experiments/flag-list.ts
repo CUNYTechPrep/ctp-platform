@@ -7,7 +7,7 @@
 
 export const FLAGS = {
   brainstorm: "Brainstorm, the planning board of the teams whose staff turned it on. It asks the AI, which costs money. Turning this off closes every board, and what's on them stays.",
-  pick_work: "Picking the work of a sprint on its plan: which issues, who does them, how big they are and by when. It puts that on the team's issues on GitHub. Turning this off leaves the plan with a list to read and links to GitHub.",
+  pick_work: "Picking a sprint's work on its plan: which issues, who does them, how big and by when, and putting that on the team's GitHub issues. Off leaves a list to read and links to GitHub.",
   practice_new_welcome: "Made up, to try rollouts with. Nothing on the platform uses it.",
   practice_short_profile: "Made up, with an A/B test. Nothing on the platform uses it.",
 } as const satisfies Record<string, string>;
