@@ -19,13 +19,13 @@ export async function doHomework(tab) {
   await tab.getByText("3 of 3 tests pass.").waitFor();
   await tab.getByText("Saved", { exact: true }).waitFor();
 
-  // The badge comes from the server, after the first save.
-  await tab.getByText("Started", { exact: true }).waitFor();
+  // The badge comes from the server, after the first save. Past the due date it says so from the start.
+  await tab.getByText(/^(Started|Past due)$/).first().waitFor();
   await tab.reload();
   await box.filter({ hasText: ALL_OF_IT }).waitFor();
   await tab.getByRole("button", { name: "Turn in", exact: true }).click();
   const turnedIn = tab.getByText(/^Turned in /);
-  // Past the due date, which a database gets to within a week of its seed, the page asks first.
+  // A database is past the due date within a week of its seed, and then the page asks first.
   const late = tab.getByRole("button", { name: "Turn it in", exact: true });
   await turnedIn.or(late).first().waitFor();
   if (await late.isVisible()) await late.click();
