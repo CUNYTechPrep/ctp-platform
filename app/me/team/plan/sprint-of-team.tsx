@@ -1,15 +1,12 @@
-import { Circle, CircleCheck, Flag } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
-import { AdvancementCard, More } from "@/components/advancement/card";
+import { AdvancementCard, More, READING } from "@/components/advancement/card";
 import { AppLink } from "@/components/ctp/app-link";
-import { HelpIcon } from "@/components/ctp/help-icon";
-import { LineStop, RouteLine } from "@/components/ctp/route-line";
 import { OpensNext } from "@/components/standup/opens-next";
 import { StandupToRead } from "@/components/standup/standup-to-read";
-import { TeamLabels } from "@/components/team-badges/team-labels";
 import { Burndown, SizeKey } from "@/components/team-plan/burndown";
+import { BacklogTable, IssuesCard } from "@/components/team-plan/issues-card";
 import { SITS } from "@/components/team-plan/pick-role";
 import { Row, Rows } from "@/components/team-plan/plan-parts";
 import { PlanNudge, PlanWarnings, SplitLarge } from "@/components/team-plan/plan-warnings";
@@ -17,9 +14,10 @@ import { FinishSprint, ReopenSprint, SprintDesk, SprintRead } from "@/components
 import { Button } from "@/components/ui/button";
 import { shortClassTime } from "@/lib/homework/weeks";
 import { weeksInWords } from "@/lib/team-badges/board";
-import { featuresOf, largeIn, type SprintFeature, type SprintWork } from "@/lib/team-plan/sprint";
-import { SIZES, pointsIn } from "@/lib/team-plan/sizes";
+import { featuresOf, largeIn, type SprintWork } from "@/lib/team-plan/sprint";
+import { pointsIn } from "@/lib/team-plan/sizes";
 import type { OwnSprint, SprintClosed, TeamSprintPage, WeekNotes } from "@/lib/team-plan/sprints";
+import { cn } from "@/lib/utils";
 
 import { Choice } from "../../teams/choice";
 import { TeamNotes } from "../standup/team-notes";
@@ -29,7 +27,7 @@ const DAY = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", mon
 const SHORT_DAY = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", weekday: "short", month: "short", day: "numeric" });
 const some = (count: number, one: string) => `${count} ${one}${count === 1 ? "" : "s"}`;
 /** What someone on the team has that a reader doesn't. */
-type Own = Pick<OwnSprint, "people" | "standup"> & { /** Of the team, in a repo that it shares. */ labels?: string[]; /** They plan with more than one team. */ several?: boolean };
+type Own = Pick<OwnSprint, "people"> & { /** Of the team, in a repo that it shares. */ labels?: string[]; /** They plan with more than one team. */ several?: boolean };
 const roleLink = (id: string) => `/me/team/roles/${id.toLowerCase()}`;
 
 const Part = ({ title, children }: { title: string; children: ReactNode }) => (
@@ -39,27 +37,13 @@ const Part = ({ title, children }: { title: string; children: ReactNode }) => (
   </section>
 );
 
-/** The three stages of a sprint, and where it is now. */
-function Stages({ team: { stage, starts, ends, open, coming, late }, finishes }: { team: TeamSprintPage; finishes: boolean }) {
-  const at = ["plan", "progress", "finished"].indexOf(stage);
-  const is = (stop: number) => (stop < at || stage === "finished" ? "done" : stop === at && !coming ? "here" : "ahead");
-  const Says = ({ stop, ahead }: { stop: number; ahead: string }) => <p className="text-sm text-muted-foreground">{stop < at ? "Done" : stop === at && !coming ? (stage === "finished" ? "Locked" : "Now") : ahead}</p>;
-  return (
-    <RouteLine label="Stages of the sprint">
-      <LineStop is={is(0)}>
-        <p className="font-semibold">Plan</p>
-        <Says stop={0} ahead={coming?.opens ? `In class on ${SHORT_DAY.format(coming.opens)}` : "Later"} />
-      </LineStop>
-      <LineStop is={is(1)}>
-        <p className="font-semibold">In progress</p>
-        <Says stop={1} ahead={late ? "Once every role has someone" : starts ? `By class on ${SHORT_DAY.format(starts)}` : "At its first class"} />
-      </LineStop>
-      <LineStop is={is(2)}>
-        <p className="font-semibold">Finished</p>
-        {finishes && open.retro ? <p className="text-sm"><a href="#finish" className={LINK}>Finish the sprint</a></p> : <Says stop={2} ahead={ends ? `After class on ${SHORT_DAY.format(ends)}` : "After its last class"} />}
-      </LineStop>
-    </RouteLine>
-  );
+/** Where the sprint is, and what comes next, in a line. */
+function StateLine({ team: { stage, ends, open, canStart, needs, starts, late }, own }: { team: TeamSprintPage; own: boolean }) {
+  const words =
+    stage === "plan" ? (late ? "It starts as soon as every role has someone." : `${canStart && !needs ? "Nobody has to press start: it" : "It"} starts by itself ${starts ? `at class on ${shortClassTime(starts)}` : "at its first class"}${needs ? ", once every role has someone" : ""}.`)
+    : open.retro ? <>In progress. {own ? <><a href="#finish" className={LINK}>Finish the sprint</a> when you&apos;ve looked back with your team.</> : "The team can finish it now."}</>
+    : `In progress. ${own ? "You" : "The team"} can finish it from an hour before class${ends ? ` on ${SHORT_DAY.format(ends)}` : ", the last one of the sprint"}.`;
+  return <p className="text-sm text-muted-foreground">{words}</p>;
 }
 
 const FIRST = 5;
@@ -112,58 +96,13 @@ export function Milestones({ work: { url, weeks } }: { work: SprintWork }) {
   );
 }
 
-function State({ done, late }: { done: boolean; late: boolean }) {
-  const Icon = done ? CircleCheck : late ? Flag : Circle;
-  return (
-    <span className="flex shrink-0 items-center gap-1.5 text-sm font-medium">
-      <Icon className={`size-5 ${done ? "text-primary" : late ? "text-destructive" : "text-muted-foreground"}`} aria-hidden="true" />
-      {done ? "Done" : late ? "Late" : "Open"}
-    </span>
-  );
-}
-
-function Feature({ feature: { done, late, nobody, size, pulls, ...feature }, over }: { feature: SprintFeature; over: boolean }) {
-  const notes = [
-    <span key="size">{size ? SIZES[size].name : "No size, so it counts as medium"}</span>,
-    ...pulls.map(({ number, url, waits }) => <span key={number}><AppLink href={url} className={LINK}>Pull request #{number}</AppLink>: {waits[0]!.toLowerCase()}{waits.slice(1)}</span>),
-    ...(nobody && !done && !over ? [<span key="nobody">Nobody has it yet</span>] : []),
-  ];
-  return <Row {...feature} note={<span className="grid gap-0.5">{notes}</span>} end={<State done={done} late={late} />} />;
-}
-
-const FeaturesByWeek = ({ work: { url, weeks, unseen }, over = false }: { work: SprintWork; over?: boolean }) => (
-  <>
-    {weeks.map(({ week, due, url: milestone, features }) => (
-      <Part key={week} title={`Week ${week}`}>
-        <p className="-mt-2 text-sm text-muted-foreground">
-          {due && `Due by class on ${shortClassTime(due)}. `}{features.length > 0 && `${features.filter(({ done }) => done).length} of ${some(features.length, "feature")} done. `}
-          <AppLink href={milestone ?? `${url}/milestones`} className={LINK}>Open on GitHub<span className="sr-only">: Week {week}</span></AppLink>
-        </p>
-        {features.length === 0 ? <p className="text-muted-foreground">{over ? "Nothing was planned." : "Nothing is planned yet."}</p> : <Rows label={`Features of Week ${week}`}>{features.map((feature) => <Feature key={feature.number} feature={feature} over={over} />)}</Rows>}
-      </Part>
-    ))}
-    {unseen && <p className="text-sm text-muted-foreground">GitHub has more in these milestones than the platform can see. Change something on each older issue, like a label, and it counts here.</p>}
-  </>
-);
-
-function Work({ team: { id, work, waits, open, stage }, own }: { team: TeamSprintPage; own?: Own }) {
-  if (!work) return null;
-  const { also, burndown } = work;
-  return (
-    <AdvancementCard id={`work-${id}`} title="Milestones" help={own && <HelpIcon about="your milestone" />}>
-      {burndown ? <Burndown data={burndown} /> : <p>{featuresOf(work).length > 0 ? "Every feature of this sprint was done before it started." : "No feature is planned for this sprint, so there's no chart yet."}</p>}
-      <PlanWarnings waits={waits} writes={own !== undefined} />
-      <FeaturesByWeek work={work} />
-      {own?.labels && own.labels.length > 0 && <p className="text-sm text-muted-foreground">Something missing? Your team shares its repo, so a feature needs <TeamLabels labels={own.labels} /> too.</p>}
-      {also.length > 0 && (
-        <Part title="Not in this sprint's milestones">
-          <Rows label="Not in this sprint's milestones">{also.map((one) => <Row key={one.number} {...one} />)}</Rows>
-        </Part>
-      )}
-      {stage !== "finished" && <Backlog work={work} plans={own !== undefined && open.plan} />}
+/** How much is left, next to a steady pace. */
+export const PointsLeft = ({ team: { id, work, stage } }: { team: TeamSprintPage }) =>
+  work && stage !== "plan" && (work.burndown || featuresOf(work).length > 0) ? (
+    <AdvancementCard id={`points-${id}`} title="Points left" wide>
+      {work.burndown ? <Burndown data={work.burndown} /> : <p>Every feature of this sprint was done before it started.</p>}
     </AdvancementCard>
-  );
-}
+  ) : null;
 
 const Notes = ({ of: { week, people } }: { of: WeekNotes }) => (
   <ul aria-label={`Standup of Week ${week}`} className="divide-y divide-border">
@@ -176,15 +115,16 @@ const Notes = ({ of: { week, people } }: { of: WeekNotes }) => (
   </ul>
 );
 
-/** The team writes in the notes of one class at a time. Everyone else reads the newest, and the ones before it are folded. */
-function Standups({ team: { id, stage, notes, ask, starts, sprint }, own }: { team: TeamSprintPage; own?: Own }) {
+/** The team writes in the notes of one class at a time, on a page of their own. Everyone else reads the newest, and the ones before it are folded. */
+export function Standups({ team: { id, stage, notes, ask, starts, sprint }, own }: { team: TeamSprintPage; own?: Pick<OwnSprint, "standup"> & { several: boolean } }) {
   const [newest, ...older] = notes;
   const week = own ? own.standup?.week : newest?.week;
+  const at = (query: Record<string, string>) => `/me/team/standup?${new URLSearchParams({ ...query, ...(own?.several && { team: id }) })}`;
   return (
     <AdvancementCard id={`standup-${id}`} title={week ? `Standup notes, Week ${week}` : "Standup notes"}>
       {ask && <p className="rounded-lg bg-muted p-4"><span className="font-medium">Ask at standup:</span> {ask}</p>}
-      {own && notes.length > 1 && <Choice label="Weeks" of={notes.map((one) => ({ href: `/me/team?sprint=${sprint}&week=${one.week}`, text: `Week ${one.week}`, here: one.week === week }))} />}
-      {stage !== "finished" && own?.standup?.opens && <OpensNext key={own.standup.opens.week} opens={own.standup.opens} shown={week ?? null} stay={`/me/team?week=${week}`} />}
+      {own && notes.length > 1 && <Choice label="Weeks" of={notes.map((one) => ({ href: at({ sprint: String(sprint), week: String(one.week) }), text: `Week ${one.week}`, here: one.week === week }))} />}
+      {stage !== "finished" && own?.standup?.opens && <OpensNext key={own.standup.opens.week} opens={own.standup.opens} shown={week ?? null} stay={at({ week: String(week) })} next={at({ week: String(own.standup.opens.week) })} />}
       {!newest ? <p className="text-muted-foreground">{own ? "You can write them" : "The team can write them"} from an hour before class{starts && `, on ${shortClassTime(starts)}`}.</p> : own?.standup ? <TeamNotes key={own.standup.week} team={own.standup} week={own.standup.week!} /> : <Notes of={newest} />}
       {!own && older.map((one) => <More key={one.week} text={`Week ${one.week}`}><Notes of={one} /></More>)}
       {own && <p className="text-sm text-muted-foreground">The notes about you are on your advancement page too. <Link href="/docs/your-team#standup-notes" className={LINK}>About standup notes</Link></p>}
@@ -201,81 +141,104 @@ const Finished = ({ closed: { at, by, features } }: { closed: SprintClosed }) =>
 
 const TryNow = ({ text }: { text: string }) => <p className="rounded-lg bg-muted p-4 break-words whitespace-pre-wrap"><span className="font-medium">From the last retro, one thing to try:</span> {text}</p>;
 
-/** One sprint of one team, and only the stage it's in. Without `own` someone only reads it. */
-export function SprintOfTeam({ team, own, reopens = false }: { team: TeamSprintPage; own?: Own; /** They're staff of its track. */ reopens?: boolean }) {
-  const { id, name, sprint, weeks, stage, tpm, plan, retro, tryNow, work, closed, open, before, notes, canStart, starts, coming, needs, late } = team;
+const Goal = ({ text, none }: { text: string | undefined; none: string }) => <p className="text-lg break-words whitespace-pre-wrap">{text || <span className="text-muted-foreground">{none}</span>}</p>;
+
+/** The sprint in one card: its goal, who has which role, and where it is. Without `own` someone only reads it. */
+function SprintCard({ team, own, reopens }: { team: TeamSprintPage; own?: Own; reopens: boolean }) {
+  const { id, sprint, weeks, stage, plan, retro, tryNow, work, closed, open, coming, needs } = team;
   const title = `Sprint ${sprint}, ${weeksInWords(weeks)}`;
   /** A page of the plan. The address only has the team for someone with more than one. */
   const planAt = (step = "") => `/me/team/plan${step}?${new URLSearchParams({ sprint: String(sprint), ...(own?.several && { team: id }) })}`;
-  const warnings = <PlanWarnings waits={team.waits} writes={own !== undefined} />;
   const picked = team.roles.some(({ holder }) => holder) || team.out.some(({ holder }) => holder);
-  const github = work ? <><Milestones work={work} />{stage === "plan" && largeIn(work).length > 0 && <SplitLarge features={largeIn(work)} />}{team.nudge && <PlanNudge nudge={team.nudge} />}{warnings}<Backlog work={work} plans={own !== undefined} /></> : <NoApp team={team} />;
+  const roles = <RolesInWords team={team} links={own !== undefined} />;
+  if (coming)
+    return (
+      <AdvancementCard id={`plan-${id}`} title={title}>
+        <p>{own ? "You plan" : "The team plans"} this sprint in class{coming.opens && ` on ${SHORT_DAY.format(coming.opens)}`}.{!team.partner && " Until then, ideas go in the Backlog."}</p>
+        {plan && <><p>Someone wrote this down before.{own && " It stays, and it's in the boxes once you plan."}</p><SprintRead part="plan" written={plan} /></>}
+        {(!own || picked) && <Part title="Roles">{roles}</Part>}
+        {!work && <NoApp team={team} />}
+      </AdvancementCard>
+    );
+  if (stage === "plan")
+    return (
+      <AdvancementCard id={`plan-${id}`} title={`Plan ${title}`}>
+        {own && <p>{team.northStar.text ? "Look at your North Star again. Is it still true?" : "You don't have a North Star yet. Write it on this page, or start without one."}</p>}
+        {own ? (
+          <>
+            <Goal text={plan?.text.goal} none="No goal is written down yet." />
+            {roles}
+            {needs && <p>{needs}</p>}
+            {!work && <NoApp team={team} />}
+            <div className="flex flex-wrap items-center gap-3">
+              <Button asChild><Link href={planAt()}>Plan the sprint</Link></Button>
+              <p>{needs ? <Link href={planAt("/roles")} className={LINK}>Fill the roles</Link> : <Link href={planAt("/start")} className={LINK}>See if you&apos;re ready to start</Link>}</p>
+            </div>
+          </>
+        ) : (
+          <>
+            {tryNow && <TryNow text={tryNow} />}
+            <SprintRead part="plan" written={plan} />
+            <Part title="Roles">{roles}</Part>
+            {!work && <NoApp team={team} />}
+          </>
+        )}
+        <StateLine team={team} own={own !== undefined} />
+      </AdvancementCard>
+    );
+  if (stage === "finished" && closed)
+    return (
+      <AdvancementCard id={`finished-${id}`} title={title}>
+        <Goal text={plan?.text.goal} none="No goal was written down." />
+        {roles}
+        <Finished closed={closed} />
+        {reopens && <ReopenSprint teamId={id} sprint={sprint} />}
+        {retro && <Part title="Retro"><SprintRead part="retro" written={retro} /></Part>}
+      </AdvancementCard>
+    );
+  return (
+    <AdvancementCard id={`goal-${id}`} title={title}>
+      <Goal text={plan?.text.goal} none="No goal is written down." />
+      {roles}
+      <StateLine team={team} own={own !== undefined} />
+      {!work && <NoApp team={team} />}
+      {own ? (
+        <p><Link href={planAt()} className={LINK}>{open.plan ? "Change the plan or the roles" : "The whole plan, and the roles"}</Link></p>
+      ) : (plan || tryNow) && (
+        <More text="The whole plan">{tryNow && <TryNow text={tryNow} />}<SprintRead part="plan" written={plan} /></More>
+      )}
+    </AdvancementCard>
+  );
+}
+
+/** What's in the way before the sprint starts, for whoever reads it here. The team has it on the plan's own pages, and the first part here too. */
+const BeforeItStarts = ({ team, own }: { team: TeamSprintPage; own: boolean }) =>
+  team.work && (own ? <PlanWarnings waits={team.waits} writes /> : (
+    <AdvancementCard id={`work-${team.id}`} title="Work">
+      <Milestones work={team.work} />
+      {largeIn(team.work).length > 0 && <SplitLarge features={largeIn(team.work)} />}
+      {team.nudge && <PlanNudge nudge={team.nudge} />}
+      <PlanWarnings waits={team.waits} writes={false} />
+    </AdvancementCard>
+  ));
+
+const Wide = ({ className, children }: { className?: string; children: ReactNode }) => <div className={cn("grid min-w-0 empty:hidden lg:col-span-full", className)}>{children}</div>;
+
+/** One sprint of one team, and only the stage it's in. `beside` goes next to the sprint, where there's room. Without `own` someone only reads it, and gets the standup notes and the Backlog here too. */
+export function SprintOfTeam({ team, own, beside, reopens = false }: { team: TeamSprintPage; own?: Own; beside?: ReactNode; /** They're staff of its track. */ reopens?: boolean }) {
+  const { id, name, sprint, stage, tpm, plan, retro, work, open, before, notes, coming } = team;
   const parts = (
     <>
-      {coming && (
-        <AdvancementCard id={`plan-${id}`} title={title}>
-          <p>{own ? "You plan" : "The team plans"} this sprint in class{coming.opens && ` on ${SHORT_DAY.format(coming.opens)}`}.{!team.partner && " Until then, ideas go in the Backlog."}</p>
-          {plan && <><p>Someone wrote this down before.{own && " It stays, and it's in the boxes once you plan."}</p><SprintRead part="plan" written={plan} /></>}
-          {(!own || picked) && <Part title="Roles"><RolesInWords team={team} links={own !== undefined} /></Part>}
-          {work ? <Backlog work={work} plans={false} /> : <NoApp team={team} />}
-        </AdvancementCard>
-      )}
-      {stage === "plan" && !coming && (
-        <AdvancementCard id={`plan-${id}`} title={`Plan ${title}`}>
-          {own && <p>{team.northStar.text ? "Look at your North Star at the top again. Is it still true?" : "You don't have a North Star yet. Write it at the top of this page, or start without one."}</p>}
-          {own ? (
-            <>
-              <p className="text-lg break-words whitespace-pre-wrap">{plan?.text.goal || <span className="text-muted-foreground">No goal is written down yet.</span>}</p>
-              <RolesInWords team={team} links />
-              {needs && <p>{needs}</p>}
-              {!work && <NoApp team={team} />}
-              {warnings}
-              <div className="flex flex-wrap items-center gap-3">
-                <Button asChild><Link href={planAt()}>Plan the sprint</Link></Button>
-                <p>{needs ? <Link href={planAt("/roles")} className={LINK}>Fill the roles</Link> : <Link href={planAt("/start")} className={LINK}>See if you&apos;re ready to start</Link>}</p>
-              </div>
-            </>
-          ) : (
-            <>
-              {tryNow && <TryNow text={tryNow} />}
-              <SprintRead part="plan" written={plan} />
-              <Part title="Roles"><RolesInWords team={team} links={false} /></Part>
-              {github}
-            </>
-          )}
-          <p className="text-sm text-muted-foreground">{late ? "It starts as soon as every role has someone." : `${canStart && !needs ? "Nobody has to press start: it" : "It"} starts by itself ${starts ? `at class on ${shortClassTime(starts)}` : "at its first class"}${needs ? ", once every role has someone" : ""}.`}</p>
-        </AdvancementCard>
-      )}
-      {stage === "progress" && (
-        <>
-          <AdvancementCard id={`goal-${id}`} title={title}>
-            <p className="text-lg break-words whitespace-pre-wrap">{plan?.text.goal || <span className="text-muted-foreground">No goal is written down.</span>}</p>
-            <RolesInWords team={team} links={own !== undefined} />
-            {!work && <NoApp team={team} />}
-            {own ? (
-              <p><Link href={planAt()} className={LINK}>{open.plan ? "Change the plan or the roles" : "The whole plan, and the roles"}</Link></p>
-            ) : (plan || tryNow) && (
-              <More text="The whole plan">{tryNow && <TryNow text={tryNow} />}<SprintRead part="plan" written={plan} /></More>
-            )}
-          </AdvancementCard>
-          <Work team={team} own={own} />
-        </>
-      )}
-      {stage === "finished" && closed && (
-        <AdvancementCard id={`finished-${id}`} title={title}>
-          <p className="text-lg break-words whitespace-pre-wrap">{plan?.text.goal || <span className="text-muted-foreground">No goal was written down.</span>}</p>
-          <Finished closed={closed} />
-          <RolesInWords team={team} links={own !== undefined} />
-          <Part title="Retro"><SprintRead part="retro" written={retro} /></Part>
-          {!own && notes.length > 0 && <More text="Standup notes">{notes.map((one) => <Part key={one.week} title={`Week ${one.week}`}><Notes of={one} /></Part>)}</More>}
-          {work && <More text="Milestones"><FeaturesByWeek work={work} over /></More>}
-          {work?.burndown && <More text="Burndown"><Burndown data={work.burndown} /></More>}
-          {reopens && <ReopenSprint teamId={id} sprint={sprint} />}
-        </AdvancementCard>
-      )}
-      {/* For the team it's this one place in every stage. In another one React would make new boxes, and what's typed would be gone once the sprint starts or someone finishes it. */}
-      {(stage === "progress" || (own && notes.length > 0)) && <Standups key="standups" team={team} own={own} />}
-      {!own && stage === "plan" && notes.length > 0 && <More text="Standup notes before the sprint"><Standups team={team} /></More>}
+      <div data-wide="" className={`grid gap-8 lg:gap-x-6 ${beside ? "lg:grid-cols-2" : ""}`}>
+        {/* On a phone the sprint and its issues are first. */}
+        {beside && <div className="grid min-w-0 max-lg:order-1">{beside}</div>}
+        <SprintCard team={team} own={own} reopens={reopens} />
+        {stage === "plan" && !coming && <Wide><BeforeItStarts team={team} own={own !== undefined} /></Wide>}
+        {stage !== "plan" && <><Wide><IssuesCard team={team} people={own?.people} labels={own?.labels} /></Wide><Wide className="max-lg:order-2"><PointsLeft team={team} /></Wide></>}
+      </div>
+      {!own && stage !== "finished" && work && work.backlog.length > 0 && <AdvancementCard id={`backlog-${id}`} title="Backlog"><BacklogTable work={work} /></AdvancementCard>}
+      {!own && stage === "progress" && <Standups team={team} />}
+      {!own && stage !== "progress" && notes.length > 0 && <More text={stage === "plan" ? "Standup notes before the sprint" : "Standup notes"}>{notes.map((one) => <Part key={one.week} title={`Week ${one.week}`}><Notes of={one} /></Part>)}</More>}
       {stage === "progress" && open.retro && (
         <section id="finish" className="scroll-mt-20">
           <AdvancementCard id={`finish-${id}`} title="Finish the sprint">
@@ -285,5 +248,5 @@ export function SprintOfTeam({ team, own, reopens = false }: { team: TeamSprintP
       )}
     </>
   );
-  return <section aria-label={name} data-sprint={sprint} className="grid gap-8"><Stages team={team} finishes={own !== undefined && stage === "progress"} />{own ? <SprintDesk teamId={id} sprint={sprint} tpm={tpm} written={{ plan, retro }} open={open} finished={stage === "finished"} says={stage === "progress" && open.retro}>{parts}</SprintDesk> : parts}</section>;
+  return <section aria-label={name} data-sprint={sprint} data-wide="" className={`grid gap-8 ${READING}`}>{own ? <SprintDesk teamId={id} sprint={sprint} tpm={tpm} written={{ plan, retro }} open={open} finished={stage === "finished"} says={stage === "progress" && open.retro}>{parts}</SprintDesk> : parts}</section>;
 }

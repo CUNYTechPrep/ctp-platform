@@ -36,7 +36,7 @@ export function clashLine(wait: Wait, you: string | null = null): Line | null {
 
 /** One of the two features. `team` is null when it's the reader's own. */
 export type InTheWay = { title: string; url: string; team: string | null };
-export type PlanClash = { line: Line; /** What to change, and who to ask. */ blocked: InTheWay; by: InTheWay };
+export type PlanClash = { line: Line; is: Clash; /** When the one it waits for is due. Null when nobody planned it. */ due: Date | null; /** What to change, and who to ask. */ blocked: InTheWay; by: InTheWay };
 /** What a sprint's plan says about features that wait. `waits` is for one of the team's that waits for something in a private repo: the platform can't tell when that's due. */
 export type PlanClashes = { clashes: PlanClash[]; waits: Line[] };
 
@@ -49,7 +49,7 @@ export function clashesOf(waits: readonly Wait[], team: { id: string; /** Null f
   return {
     clashes: inOrder(mine).flatMap((wait) => {
       const line = clashLine(wait, team.you ? team.id : null);
-      return line && onFeature(wait) ? [{ line, blocked: whose(wait.blocked), by: whose(wait.by) }] : [];
+      return line && onFeature(wait) ? [{ line, is: clashOf(wait)!, due: wait.by.due, blocked: whose(wait.blocked), by: whose(wait.by) }] : [];
     }),
     waits: mine.flatMap(({ blocked, by }) => (by.is === "hidden" ? [{ id: `${blocked.id}-${by.team}`, warn: false, parts: [{ text: blocked.title, url: blocked.url }, { text: ` waits for something in the private repo of ${by.team}. The platform can't tell when that's due, so ask them.` }] }] : [])),
   };

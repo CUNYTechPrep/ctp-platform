@@ -46,7 +46,7 @@ function PlanFrame({ frame, team, teams, step, children }: PlanPageProps & { ste
       <PageTabs label="Plan of the sprint" pages={STEPS.map((one) => ({ url: address(one.id), title: one.text }))} current={address(step)} />
       <DashboardFrame
         {...frame}
-        back={{ href: `/me/team?sprint=${sprint}`, text: "Your team" }}
+        back={{ href: `/me/team?${new URLSearchParams({ sprint: String(sprint), ...(teams.length > 1 && { team: id }) })}`, text: "Your team" }}
         title={stage === "plan" && !coming ? `Plan Sprint ${sprint}` : `The plan of Sprint ${sprint}`}
         description={`${teams.length > 1 ? `${name}. ` : ""}${weeksInWords(weeks)}.${classes || ""}`}
         who={`Your team, and the TAs, instructors and staff of your track.${step === "roles" ? " CTP staff can see in the audit log who changed a role." : ""}`}

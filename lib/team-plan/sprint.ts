@@ -58,8 +58,8 @@ export type SprintFeature = PlanFeature & { week: number; size: Size | null; lat
 export type SprintWork = {
   url: string;
   weeks: { week: number; due: Date | null; /** Its milestone on GitHub. Null while nobody made it there. */ url: string | null; features: SprintFeature[] }[];
-  /** Pull requests that close none of its features. */
-  also: { number: number; title: string; url: string; note: string }[];
+  /** Pull requests that close none of its features. `by` is whoever on the team opened it, and `for` says that it closes an issue that isn't in this sprint. */
+  also: { number: number; title: string; url: string; waits: string; by: Doer | null; for: boolean }[];
   /** What the team may do later: open, and left from an earlier sprint, without a week, or with one that nobody plans yet. */
   backlog: (PlanFeature & { size: Size | null; /** "Left from Sprint 1" */ note: string | null })[];
   burndown: Burndown | null;
@@ -92,7 +92,7 @@ export function sprintWork({ url, plans, features, pulls }: RepoWork, weeks: rea
   return {
     url,
     weeks: its,
-    also: open.filter(({ closing }) => !closing.some((number) => shown.has(number))).sort((a, b) => a.number - b.number).map((pull) => ({ number: pull.number, title: pull.title, url: pull.url, note: `Pull request. ${waits(pull)}` })),
+    also: open.filter(({ closing }) => !closing.some((number) => shown.has(number))).sort((a, b) => a.number - b.number).map((pull) => ({ number: pull.number, title: pull.title, url: pull.url, waits: waits(pull), by: pull.authorId === null ? null : (who([pull.authorId]).find(({ member }) => member !== null) ?? null), for: pull.closing.length > 0 })),
     // What's left comes first, and then what has a week, because someone thought about when.
     backlog: features.filter((one) => !one.done && (one.week === null || one.week > upTo || isLeft(one))).sort((a, b) => rank(a) - rank(b) || a.number - b.number).map((one) => ({ ...show(one), size: sizeOf(one), note: isLeft(one) ? leftFrom(one.week!) : null })),
     burndown: burndownOf(features.filter(({ week }) => week !== null && weeks.includes(week)).map((one) => ({ ...one, size: sizeOf(one) })), sprintDates(weeks, classes), now),

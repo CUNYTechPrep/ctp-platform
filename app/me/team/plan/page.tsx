@@ -12,6 +12,6 @@ export const dynamic = "force-dynamic";
 export default async function PlanPage({ searchParams }: { searchParams: PlanAsked }) {
   // An old link to the standup notes of a week.
   const { week } = await planSearch(searchParams);
-  if (week !== null) redirect(`/me/team?week=${week}`);
+  if (week !== null) redirect(`/me/team/standup?week=${week}`);
   return <GoalPage {...await openPlan(searchParams, { withWork: true })} />;
 }

@@ -1,74 +1,148 @@
 import Link from "next/link";
+import type { ReactNode } from "react";
 
-import { AdvancementCard } from "@/components/advancement/card";
+import { AdvancementCard, READING } from "@/components/advancement/card";
+import { PageTabs } from "@/components/ctp/page-tabs";
 import { ProjectLinks } from "@/components/ctp/project-links";
 import { AllBadges } from "@/components/team-badges/team-badges";
+import { BacklogTable } from "@/components/team-plan/issues-card";
 import { Button } from "@/components/ui/button";
 import type { TeamProgress } from "@/lib/team-badges/service";
 import { TEAM_BADGES } from "@/lib/team-badges/sets";
 import type { SharedTimeline } from "@/lib/team-plan/load-timeline";
 import type { OwnSprint } from "@/lib/team-plan/sprints";
+import type { Span } from "@/lib/team-plan/timeline";
 
 import { DashboardFrame, type DashboardFrameProps } from "../dashboard-frame";
-import { AppPart, type TimelineShown } from "./app-part";
+import { Choice } from "../teams/choice";
+import { AppPart } from "./app-part";
 import { HelpPart } from "./help-part";
 import { MilestoneCard } from "./milestone-card";
 import { PeopleCard } from "./people-card";
-import { OwnSprintPart, OwnSprintPicks } from "./plan/plan-view";
+import { OwnSprintPart, Sprints } from "./plan/plan-view";
+import { NoApp, Standups } from "./plan/sprint-of-team";
 
-const CLOSED: TimelineShown = { open: false, span: "near", address: (span) => `/me/team?timeline=open${span === "all" ? "&show=all" : ""}` };
+const LINK = "text-link underline underline-offset-4";
 
-/** The teams someone is on, for the people on them: the app it's part of in one line, then the sprint, who's on the team, the teams it helps and what it earned. */
-export function TeamView({ frame, teams, sprints = [], timelines = [], timeline = CLOSED, brainstorm = false }: { frame: DashboardFrameProps; teams: TeamProgress[]; /** The ones that plan here. */ sprints?: OwnSprint[]; /** The ones whose app has other teams that plan here. */ timelines?: SharedTimeline[]; timeline?: TimelineShown; /** One of them has Brainstorm. */ brainstorm?: boolean }) {
-  const only = teams.length === 1 ? teams[0]! : null;
-  const plans = (id: string) => sprints.find((sprint) => sprint.id === id);
-  const about = ({ id, project, cohort }: TeamProgress) => [!plans(id) && project, cohort].filter(Boolean).join(". ");
+export type TeamPageProps = { frame: DashboardFrameProps; /** Every team they're on now. */ teams: { id: string; name: string }[]; /** The one that's open. */ team: TeamProgress; /** One of their teams has Brainstorm. */ brainstorm?: boolean };
+type PageId = "sprint" | "backlog" | "standup" | "people" | "others";
+const PAGES: { id: PageId; path: string; title: string }[] = [
+  { id: "sprint", path: "/me/team", title: "This sprint" },
+  { id: "backlog", path: "/me/team/backlog", title: "Backlog" },
+  { id: "standup", path: "/me/team/standup", title: "Standup" },
+  { id: "people", path: "/me/team/people", title: "People" },
+  { id: "others", path: "/me/team/others", title: "Other teams" },
+];
+
+/** It has sprints here. The others plan somewhere else, or have no project. */
+const plans = ({ plansHere, noProject }: TeamProgress) => plansHere && !noProject;
+/** The pages that a team has something on. */
+const pagesOf = (team: TeamProgress) =>
+  PAGES.flatMap((page) => {
+    const has: Record<PageId, boolean> = { sprint: true, backlog: plans(team) && team.onGitHub, standup: plans(team), people: true, others: team.app !== null || team.help.length > 0 };
+    return has[page.id] ? [page.id === "sprint" && !plans(team) ? { ...page, title: "Your team" } : page] : [];
+  });
+/** A page of a team. The address only has the team for someone on more than one. */
+const addressOf = (path: string, id: string, several: boolean) => (several ? `${path}?${new URLSearchParams({ team: id })}` : path);
+
+/** The pages of one team have the same frame: its name, the other pages, and who sees this one. */
+function TeamFrame({ frame, teams, team, brainstorm = false, page, who, children }: TeamPageProps & { page: PageId; who: ReactNode; children: ReactNode }) {
+  const several = teams.length > 1;
+  const { path } = PAGES.find(({ id }) => id === page)!;
   return (
-    <DashboardFrame
-      {...frame}
-      title={only ? only.name : "Your teams"}
-      description={only ? about(only) : undefined}
-      actions={
-        brainstorm && <Button asChild variant="outline"><Link href="/me/team/brainstorm">Brainstorm</Link></Button>
-      }
-      who={
+    <div>
+      <PageTabs label={`Pages of ${team.name}`} pages={pagesOf(team).map((one) => ({ url: addressOf(one.path, team.id, several), title: one.title }))} current={addressOf(path, team.id, several)} />
+      <DashboardFrame {...frame} title={team.name} description={[!plans(team) && team.project, team.cohort].filter(Boolean).join(". ")} actions={brainstorm && <Button asChild variant="outline"><Link href="/me/team/brainstorm">Brainstorm</Link></Button>} who={who}>
+        {several && <Choice label="Teams" of={teams.map(({ id, name }) => ({ href: addressOf(path, id, several), text: name, here: id === team.id }))} />}
+        {children}
+      </DashboardFrame>
+    </div>
+  );
+}
+
+const TRACK_SEES = "Your team, and the TAs, instructors and staff of your track.";
+const YOU_SEE = (
+  <>
+    Your team sees your GitHub work and whether your homework is done, never the homework itself.{" "}
+    <Link href="/docs/your-team#what-teammates-see-of-your-homework" className={LINK}>What teammates see</Link>
+  </>
+);
+
+/** The sprint that's on, or the one they picked: what they build, where it is, and every issue. */
+export function SprintPage({ sprint, ...page }: TeamPageProps & { /** Null when it plans somewhere else. */ sprint: OwnSprint | null }) {
+  const { team, teams } = page;
+  // A sprint that's on has the issues of its weeks already.
+  const above = sprint !== null && sprint.stage !== "plan" && sprint.work !== null && team.milestone !== null && sprint.weeks.includes(team.milestone.week);
+  return (
+    <TeamFrame {...page} page="sprint" who={sprint ? `${TRACK_SEES} The plan is about the team, and nobody gets a score from it. CTP staff can see in the audit log who changed a role, and who finished a sprint or opened it again.` : YOU_SEE}>
+      {sprint ? (
+        <OwnSprintPart team={sprint} projectUrl={team.projectUrl} repoUrl={team.repoUrl} repoLabels={team.repoLabels} several={teams.length > 1} />
+      ) : (
         <>
-          {sprints.length > 0 && "Your team, and the TAs, instructors and staff of your track. The plan is about the team, and nobody gets a score from it. CTP staff can see in the audit log who changed a role, and who finished a sprint or opened it again. "}
-          Your team sees your GitHub work and whether your homework is done, never the homework itself.{" "}
-          <Link href="/docs/your-team#what-teammates-see-of-your-homework" className="text-link underline underline-offset-4">What teammates see</Link>
+          <ProjectLinks team={team.name} projectUrl={team.projectUrl} repoUrl={team.repoUrl} />
+          <p>{team.noProject ? "There's no sprint plan here, because this team isn't building a project." : "This team plans its sprints somewhere else, so there's no plan here."}</p>
         </>
-      }
-    >
-      <OwnSprintPicks teams={sprints} />
-      {teams.map((team) => {
-        // With one team its name is the title of the page.
-        const of = only ? "" : ` of ${team.name}`;
-        const sprint = plans(team.id);
-        // A sprint that's on has the features of its weeks already.
-        const above = sprint?.stage === "progress" && sprint.work !== null && team.milestone !== null && sprint.weeks.includes(team.milestone.week);
-        const parts = (
-          <>
-            {team.app && <AppPart id={team.id} app={team.app} timeline={timelines.find(({ teamId }) => teamId === team.id)} shown={timeline} only={only !== null} />}
-            {/* By sprint too, so what's typed about one never lands in the boxes of another. */}
-            {sprint ? <OwnSprintPart key={`${sprint.id} ${sprint.sprint}`} team={{ ...sprint, projectUrl: team.projectUrl, repoUrl: team.repoUrl, repoLabels: team.repoLabels }} several={sprints.length > 1} /> : <ProjectLinks team={team.name} projectUrl={team.projectUrl} repoUrl={team.repoUrl} />}
-            {!sprint && (team.noProject ? <p>There&apos;s no sprint plan here, because this team isn&apos;t building a project.</p> : !team.plansHere && <p>This team plans its sprints somewhere else, so there&apos;s no plan here.</p>)}
-            {!above && <MilestoneCard team={team} of={of} />}
-            <PeopleCard team={team} of={of} besideAnother={sprint !== undefined && (sprint.stage !== "progress" || sprint.over)} />
-            <HelpPart team={team} of={of} />
-            <AdvancementCard id={`badges-${team.id}`} title={`Team badges${of}`} who="Everyone who can open Sprint recap">
-              {team.badges.length === 0 ? <p className="text-muted-foreground">{team.noProject || sprint?.partner ? "None yet. The first one comes when everyone is done with a week's homework." : "None yet. The first one comes when the team finishes a week's milestone, or everyone is done with a week's homework."}</p> : <AllBadges set={TEAM_BADGES[team.track]!} team={team.name} badges={team.badges} streak={team.streak} />}
-            </AdvancementCard>
-          </>
-        );
-        return only ? (
-          <div key={team.id} className="grid gap-8">{parts}</div>
-        ) : (
-          <section key={team.id} aria-label={team.name} className="grid gap-8">
-            <p className="font-heading text-2xl font-semibold">{team.name}<span className="block font-sans text-base font-normal text-muted-foreground">{about(team)}</span></p>
-            {parts}
-          </section>
-        );
-      })}
-    </DashboardFrame>
+      )}
+      {!above && <MilestoneCard team={team} of="" />}
+    </TeamFrame>
+  );
+}
+
+/** What the team may do later, so nobody has to say when. */
+export function BacklogPage({ sprint, ...page }: TeamPageProps & { sprint: OwnSprint }) {
+  const { work, open, coming } = sprint;
+  const count = work?.backlog.length ?? 0;
+  const planned = open.plan && !coming;
+  return (
+    <TeamFrame {...page} page="backlog" who={TRACK_SEES}>
+      {!work ? <NoApp team={sprint} /> : (
+        <AdvancementCard id="backlog" title="Backlog">
+          {count === 0 ? <p className="text-muted-foreground">It&apos;s empty. A feature on GitHub without a week&apos;s milestone shows up here.</p> : (
+            <>
+              <p>{count === 1 ? "1 issue" : `${count} issues`}, {planned ? <>for this sprint or a later one. <Link href={addressOf("/me/team/plan", page.team.id, page.teams.length > 1)} className={LINK}>Pick the work</Link> on the plan.</> : "for when you plan the next sprint."} What&apos;s left from an earlier sprint is on top.</p>
+              <BacklogTable work={work} />
+            </>
+          )}
+          <p className="text-sm text-muted-foreground">Change an issue on GitHub, and it changes here. <a href={`${work.url}/issues`} target="_blank" rel="noreferrer" className={LINK}>See all issues on GitHub<span className="sr-only">, in a new tab</span></a></p>
+        </AdvancementCard>
+      )}
+    </TeamFrame>
+  );
+}
+
+/** The notes of each class, and the boxes to write them in. */
+export function StandupPage({ sprint, ...page }: TeamPageProps & { sprint: OwnSprint }) {
+  const several = page.teams.length > 1;
+  return (
+    <TeamFrame {...page} page="standup" who={`${TRACK_SEES} Nobody gets a score from it.`}>
+      <Sprints base="/me/team/standup" team={sprint} kept={several ? { team: sprint.id } : {}} />
+      <Standups key={`${sprint.id} ${sprint.sprint}`} team={sprint} own={{ standup: sprint.standup, several }} />
+    </TeamFrame>
+  );
+}
+
+/** Who's on the team, and what they earned together. */
+export function PeoplePage(page: TeamPageProps) {
+  const { team } = page;
+  return (
+    <TeamFrame {...page} page="people" who={YOU_SEE}>
+      <PeopleCard team={team} of="" besideAnother={plans(team)} />
+      <AdvancementCard id={`badges-${team.id}`} title="Team badges" who="Everyone who can open Sprint recap">
+        {team.badges.length === 0 ? <p className="text-muted-foreground">{team.noProject || !team.onGitHub ? "None yet. The first one comes when everyone is done with a week's homework." : "None yet. The first one comes when the team finishes a week's milestone, or everyone is done with a week's homework."}</p> : <AllBadges set={TEAM_BADGES[team.track]!} team={team.name} badges={team.badges} streak={team.streak} />}
+      </AdvancementCard>
+    </TeamFrame>
+  );
+}
+
+/** The teams of the same app, with the timeline they share, and the teams it helps. */
+export function OthersPage({ timeline, span, ...page }: TeamPageProps & { timeline: SharedTimeline | null; span: Span }) {
+  const { team, teams } = page;
+  const address = (to: Span) => `/me/team/others?${new URLSearchParams({ ...(teams.length > 1 && { team: team.id }), ...(to === "all" && { show: "all" }) })}`.replace(/\?$/, "");
+  return (
+    <TeamFrame {...page} page="others" who="Your team. The teams you're connected with see the same about yours.">
+      {!team.app && team.help.length === 0 && <p>Your team isn&apos;t connected with another one now.</p>}
+      {team.app && <div data-wide="" className={`grid gap-8 ${READING}`}><AppPart id={team.id} app={team.app} timeline={timeline ?? undefined} span={span} address={address} /></div>}
+      <HelpPart team={team} of="" />
+    </TeamFrame>
   );
 }

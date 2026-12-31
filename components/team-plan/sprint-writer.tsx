@@ -36,7 +36,10 @@ function stillTyped(part: SprintPart, typed: Typed | null, written: Written | nu
 export function KeepSprint({ sprint }: { sprint: number }) {
   useEffect(() => {
     const { pathname, search } = window.location;
-    if (pathname === "/me/team" && !/[?&](sprint|week)=/.test(search)) window.history.replaceState(window.history.state, "", `${pathname}?sprint=${sprint}`);
+    if (pathname !== "/me/team" || /[?&]sprint=/.test(search)) return;
+    const query = new URLSearchParams(search);
+    query.set("sprint", String(sprint));
+    window.history.replaceState(window.history.state, "", `${pathname}?${query}`);
   }, [sprint]);
   return null;
 }
@@ -262,7 +265,9 @@ function PlanForm({ written, box, above, before, after, next, back, note, waits,
     else if (went === "done" && (boxes.changed || !next)) toast.success("The plan is saved");
     setBusy(false);
     if (went === "done" && !starts && waits?.()) return showAgain(boxes.changed ? "done" : null);
-    const to = went !== "done" ? undefined : starts ? `/me/team?sprint=${sprint}` : next?.href;
+    // The address only has the team for someone with more than one.
+    const team = new URLSearchParams(window.location.search).get("team");
+    const to = went !== "done" ? undefined : starts ? `/me/team?${new URLSearchParams({ sprint: String(sprint), ...(team && { team }) })}` : next?.href;
     if (to) return router.push(to);
     // The plan can be saved without the start. The page has to know, or the next save looks like someone else's came first.
     showAgain(went ?? (boxes.changed && saved === "done" ? "done" : null));
@@ -315,11 +320,9 @@ function Retro({ written, before }: { written: Written | null; before: string[] 
   const showAgain = useShowAgain();
   const boxes = useBoxes("retro", written);
   const [asking, setAsking] = useState(false);
-  /** The standup notes are a form of their own on this page, and it says when something in it isn't saved. */
-  const [notes, setNotes] = useState(false);
   const [busy, setBusy] = useState(false);
   // Finishing locks all of it, so what's typed would be lost.
-  const first = boxes.changed ? "retro" : typed.plan && !typed.plan.saved ? "plan" : notes ? "standup notes" : null;
+  const first = boxes.changed ? "retro" : typed.plan && !typed.plan.saved ? "plan" : null;
 
   async function run(finishes: boolean) {
     setBusy(true);
@@ -342,16 +345,7 @@ function Retro({ written, before }: { written: Written | null; before: string[] 
       <p>Look back with your team first. It&apos;s about how you work together, so leave names out.</p>
       <Boxes part="retro" boxes={boxes} busy={busy} written={written} />
       <div className="flex flex-wrap gap-3">
-        <Button
-          type="button"
-          disabled={busy}
-          onClick={(event) => {
-            setNotes(Boolean(event.currentTarget.closest("[data-sprint]")?.querySelector("[data-unsaved]")));
-            setAsking(true);
-          }}
-        >
-          Finish the sprint
-        </Button>
+        <Button type="button" disabled={busy} onClick={() => setAsking(true)}>Finish the sprint</Button>
         <Button type="submit" variant="outline" disabled={!boxes.changed || boxes.newer || busy}>Save the retro</Button>
         <HelpIcon about="finishing a sprint" className="-ml-2" />
       </div>

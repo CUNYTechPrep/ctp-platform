@@ -66,7 +66,7 @@ async function teamsWithBadges(db: Db, place: Place, now: Date) {
 }
 
 export type Teammate = PersonToShow & { you: boolean; /** Null without homework this week. */ done: boolean | null; /** The names of their roles in this sprint. */ roles: string[] };
-export type TeamProgress = { id: string; name: string; /** So it earns badges for homework only. */ noProject: boolean; /** It has a sprint page and roles here. */ plansHere: boolean; project: string; projectUrl: string | null; repoUrl: string | null; /** What marks its issues in a repo that it shares. */ repoLabels?: string[]; cohort: string; track: TrackName; week: number | null; people: Teammate[]; badges: EarnedBadge[]; streak: number; /** Null without the app on its repo, and after the last class. */ milestone: WeeksMilestone | null; /** The app it builds with other teams, and what could use a review there. */ app: LinkedGroup | null; /** The teams it helps, and the same. */ help: LinkedGroup[] };
+export type TeamProgress = { id: string; name: string; /** So it earns badges for homework only. */ noProject: boolean; /** It has a sprint page and roles here. */ plansHere: boolean; project: string; projectUrl: string | null; repoUrl: string | null; /** What marks its issues in a repo that it shares. */ repoLabels?: string[]; cohort: string; track: TrackName; week: number | null; people: Teammate[]; badges: EarnedBadge[]; streak: number; /** Its repo has the GitHub app. */ onGitHub: boolean; /** Null without the app on its repo, and after the last class. */ milestone: WeeksMilestone | null; /** The app it builds with other teams, and what could use a review there. */ app: LinkedGroup | null; /** The teams it helps, and the same. */ help: LinkedGroup[] };
 export type WeeksMilestone = {
   week: number;
   due: Date;
@@ -123,7 +123,7 @@ export async function loadOwnTeams(db: Db, viewer: NonNullable<Viewer>, now: Dat
       const people = on.map((member) => ({ name: member.user.name.trim() || NO_NAME, profile: null, image: null, ...open.get(member.userId), you: member.userId === userId, done: weeks.get(member.userId)?.find((one) => one.week === week)?.done ?? null, roles: TEAM_BADGES[team.track]!.roles.filter(({ id }) => team.plansHere && roles.some((one) => one.role === id && one.sprint === sprint && one.userId === member.userId)).map((role) => role.name) }));
       const repo = repos.get(team.id);
       const theirIds = on.map(({ userId: id, user }) => ({ name: user.name.trim() || NO_NAME, gitHubIds: current.find((one) => one.id === id)!.accounts.map(({ accountId }) => accountId) }));
-      return { ...team, cohort: semesterName(semester), week, people, badges, streak: streakOf(badges, HOMEWORK, week), milestone: repo ? milestoneOf(repo, theirIds, sectionId ? await classesOf(db, place, sectionId) : classes, TEAM_BADGES[team.track]!, now) : null, app: linked.get(team.id)?.app ?? null, help: linked.get(team.id)?.help ?? [] };
+      return { ...team, cohort: semesterName(semester), week, people, badges, streak: streakOf(badges, HOMEWORK, week), onGitHub: repo !== undefined, milestone: repo ? milestoneOf(repo, theirIds, sectionId ? await classesOf(db, place, sectionId) : classes, TEAM_BADGES[team.track]!, now) : null, app: linked.get(team.id)?.app ?? null, help: linked.get(team.id)?.help ?? [] };
     }),
   );
 }

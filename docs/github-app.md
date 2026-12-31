@@ -63,7 +63,7 @@ The labels `size: small`, `size: medium` and `size: large` are 1, 2 and 4 points
 
 ## What waits for what
 
-On GitHub, an issue has **Relationships → Mark as blocked by**. The timelines draw an arrow for it (`lib/team-plan/load-timeline.ts`): the one on `/me/team` for
+On GitHub, an issue has **Relationships → Mark as blocked by**. The timelines draw an arrow for it (`lib/team-plan/load-timeline.ts`): the one on `/me/team/others` for
 [teams of one app](teams.md#connected-teams), and the one on `/me/teams/work` for a track's TAs, instructors and staff.
 
 - **It's kept** when both repos have the app and a team. GitHub's docs don't say which repo gets the event for two repos, so the platform reads it from either side

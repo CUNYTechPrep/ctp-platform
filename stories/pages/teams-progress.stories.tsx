@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, userEvent, within } from "storybook/test";
+import { expect, within } from "storybook/test";
 
-import { TeamView } from "@/app/me/team/team-view";
+import { OthersPage, PeoplePage, SprintPage, type TeamPageProps } from "@/app/me/team/team-view";
 import { BoardView } from "@/app/me/teams/board-view";
 import { RecapView } from "@/app/me/teams/recap/recap-view";
 import type { DashboardPages } from "@/lib/dashboard/pages";
@@ -20,9 +20,12 @@ const earned = (milestones: number[], homework: number[]): EarnedBadge[] => [...
 const person = (name: string, done: boolean | null, more = {}) => ({ name, profile: null, image: null, you: false, done, roles: [] as string[], ...more });
 
 const owls: TeamProgress = {
-  id: "owls", name: "Night Owls", noProject: false, plansHere: true, project: "A map of quiet places to study at night", projectUrl: "https://owls.example.com", repoUrl: null, cohort: "C12, Spring", track: "WEB_DEV", week: 6, streak: 3, badges: earned([3, 4, 5], [3, 4, 5]), milestone: null, app: null, help: [],
+  id: "owls", name: "Night Owls", noProject: false, plansHere: true, onGitHub: true, project: "A map of quiet places to study at night", projectUrl: "https://owls.example.com", repoUrl: null, cohort: "C12, Spring", track: "WEB_DEV", week: 6, streak: 3, badges: earned([3, 4, 5], [3, 4, 5]), milestone: null, app: null, help: [],
   people: [person("Ana Lima", true, { profile: "/people/ana" }), person("Ben Cole", false, { roles: ["TPM", "Security"] }), person("Maya Okafor", true, { you: true }), person("Omar Haddad", true, { roles: ["Platform"] })],
 };
+
+/** What every page of the team gets. */
+const own = (team: TeamProgress, teams: TeamPageProps["teams"] = [team]): TeamPageProps => ({ frame: { ...frame, current: "/me/team" }, team, teams });
 
 const url = (path: string) => `https://github.com/example-night-owls/study-map/${path}`;
 const feature = (number: number, title: string, people: string[], done: boolean) => ({ number, title, url: url(`issues/${number}`), people, done });
@@ -39,7 +42,7 @@ const milestone: NonNullable<TeamProgress["milestone"]> = {
 
 /** With the GitHub app on the team's repo. */
 export const Milestone: Story = {
-  render: () => <TeamView frame={{ ...frame, current: "/me/team" }} teams={[{ ...owls, milestone }]} />,
+  render: () => <SprintPage {...own({ ...owls, milestone })} sprint={null} />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const week = within(canvas.getByRole("region", { name: "Week 6 milestone" }));
@@ -48,18 +51,25 @@ export const Milestone: Story = {
     await expect(within(week.getByRole("list", { name: "Milestones of Night Owls after Week 6" })).getAllByRole("listitem").map(({ textContent }) => textContent)).toEqual(["Week 7, 2 features", "Week 9, 1 feature"]);
     await expect(within(week.getByRole("list", { name: "Week 6 features of Night Owls" })).getAllByRole("listitem").map(({ textContent }) => textContent)).toEqual(["Filter spots by noiseAna Lima and Maya OkaforDone", "Save a favorite spotOmar HaddadDone", "Opening hours and directionsNobody on the team is assignedOpen"]);
     await expect(week.getByRole("link", { name: "Open Week 6 on GitHub" })).toHaveAttribute("href", url("milestone/6"));
+  },
+};
+/** The same milestone, by who does what of it. */
+export const WhoDoesWhat: Story = {
+  render: () => <PeoplePage {...own({ ...owls, milestone })} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
     const work = within(canvas.getByRole("list", { name: "Who's on Night Owls" })).getAllByRole("listitem");
     await expect(work.map(({ textContent }) => textContent)).toContain("MOMaya Okafor (you)Week 6 homework doneNothing open for Week 6Closed 1 for Week 6: Sign-in errorsThis sprint: 1 issue closed, 4 pull requests reviewed");
   },
 };
 
-/** A partner's team plans its own way, and still has its people, homework and badges here. */
+/** A partner's team plans its own way, and still has its people, homework and badges on the next page. */
 export const PlansSomewhereElse: Story = {
-  render: () => <TeamView frame={{ ...frame, current: "/me/team" }} teams={[{ ...owls, plansHere: false, people: owls.people.map((one) => ({ ...one, roles: [] })) }]} />,
+  render: () => <SprintPage {...own({ ...owls, plansHere: false, people: owls.people.map((one) => ({ ...one, roles: [] })) })} sprint={null} />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.queryByRole("navigation", { name: "Sprints" })).toBeNull();
-    await expect(canvas.getByRole("list", { name: "Who's on Night Owls" })).toBeVisible();
+    await expect(within(canvas.getByRole("navigation", { name: "Pages of Night Owls" })).getAllByRole("link").map((link) => link.textContent)).toEqual(["Your team", "People"]);
     await expect(canvas.getByText("This team plans its sprints somewhere else, so there's no plan here.")).toBeVisible();
     // It has none of the roles, so nothing says that they're open.
     await expect(canvas.queryByText(/TPM|Nobody is/)).toBeNull();
@@ -67,14 +77,14 @@ export const PlansSomewhereElse: Story = {
 };
 
 export const MilestoneFinished: Story = {
-  render: () => <TeamView frame={{ ...frame, current: "/me/team" }} teams={[{ ...owls, badges: earned([3, 4, 5, 6], [3, 4, 5]), milestone: { ...milestone, features: milestone.features.map((one) => ({ ...one, done: true })) } }]} />,
+  render: () => <SprintPage {...own({ ...owls, badges: earned([3, 4, 5, 6], [3, 4, 5]), milestone: { ...milestone, features: milestone.features.map((one) => ({ ...one, done: true })) } })} sprint={null} />,
   play: async ({ canvasElement }) => {
     await expect(within(canvasElement).getByText(/^The team has the Week 6 milestone badge\./)).toBeVisible();
   },
 };
 
 export const NothingPlanned: Story = {
-  render: () => <TeamView frame={{ ...frame, current: "/me/team" }} teams={[{ ...owls, repoUrl: url(""), milestone: { ...milestone, url: null, features: [] } }]} />,
+  render: () => <SprintPage {...own({ ...owls, repoUrl: url(""), milestone: { ...milestone, url: null, features: [] } })} sprint={null} />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByText(/A week with nothing planned has no badge\./)).toBeVisible();
@@ -85,7 +95,7 @@ export const NothingPlanned: Story = {
 };
 /** In a repo with other teams, an issue is the team's by its label. */
 export const NothingPlannedInASharedRepo: Story = {
-  render: () => <TeamView frame={{ ...frame, current: "/me/team" }} teams={[{ ...owls, repoUrl: url(""), repoLabels: ["module: map"], milestone: { ...milestone, url: null, features: [] } }]} />,
+  render: () => <SprintPage {...own({ ...owls, repoUrl: url(""), repoLabels: ["module: map"], milestone: { ...milestone, url: null, features: [] } })} sprint={null} />,
   play: async ({ canvasElement }) => {
     await expect(within(canvasElement).getByText(/A week with nothing planned has no badge\./)).toHaveTextContent("give the feature's issue the label type: feature, your team's label module: map and the milestone \"Week 6\"");
   },
@@ -93,7 +103,7 @@ export const NothingPlannedInASharedRepo: Story = {
 
 /** The week before ended short, and the platform hasn't seen every issue of this one. */
 export const LeftFromLastWeek: Story = {
-  render: () => <TeamView frame={{ ...frame, current: "/me/team" }} teams={[{ ...owls, milestone: { ...milestone, unseen: true, behind: { week: 5, url: url("milestone/5"), features: ["Sign in with GitHub"] } } }]} />,
+  render: () => <SprintPage {...own({ ...owls, milestone: { ...milestone, unseen: true, behind: { week: 5, url: url("milestone/5"), features: ["Sign in with GitHub"] } } })} sprint={null} />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByText("One feature of Week 5 is still open")).toBeVisible();
@@ -103,7 +113,7 @@ export const LeftFromLastWeek: Story = {
 };
 
 export const YourTeam: Story = {
-  render: () => <TeamView frame={{ ...frame, current: "/me/team" }} teams={[owls]} />,
+  render: () => <PeoplePage {...own(owls)} />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByRole("heading", { level: 1, name: "Night Owls" })).toBeVisible();
@@ -119,7 +129,7 @@ export const YourTeam: Story = {
 };
 
 export const EveryoneIsIn: Story = {
-  render: () => <TeamView frame={{ ...frame, current: "/me/team" }} teams={[{ ...owls, streak: 4, badges: earned([3, 4, 5], [3, 4, 5, 6]), people: owls.people.map((one) => ({ ...one, done: true })) }]} />,
+  render: () => <PeoplePage {...own({ ...owls, streak: 4, badges: earned([3, 4, 5], [3, 4, 5, 6]), people: owls.people.map((one) => ({ ...one, done: true })) })} />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByText("The team has the Week 6 homework badge.")).toBeVisible();
@@ -129,24 +139,35 @@ export const EveryoneIsIn: Story = {
 
 /** Someone on two teams, one of them new. */
 export const TwoTeams: Story = {
-  render: () => <TeamView frame={{ ...frame, current: "/me/team" }} teams={[owls, { ...owls, id: "boats", name: "Paper Boats", badges: [], streak: 0, people: [person("Maya Okafor", null, { you: true })] }]} />,
+  render: () => {
+    const boats: TeamProgress = { ...owls, id: "boats", name: "Paper Boats", badges: [], streak: 0, people: [person("Maya Okafor", null, { you: true })] };
+    return <PeoplePage {...own(boats, [owls, boats])} />;
+  },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByRole("heading", { level: 1, name: "Your teams" })).toBeVisible();
-    await expect(within(canvas.getByRole("region", { name: "Paper Boats" })).getByText(/^None yet/)).toBeVisible();
+    await expect(canvas.getByRole("heading", { level: 1, name: "Paper Boats" })).toBeVisible();
+    await expect(within(canvas.getByRole("navigation", { name: "Teams" })).getByRole("link", { name: "Night Owls" })).toHaveAttribute("href", "/me/team/people?team=owls");
+    await expect(canvas.getByRole("link", { name: "People" })).toHaveAttribute("aria-current", "page");
+    await expect(canvas.getByText(/^None yet/)).toBeVisible();
   },
 };
 
 /** Fellows who do interview prep instead. Nothing on it asks for a milestone or a role. */
 export const WithoutAProject: Story = {
-  render: () => <TeamView frame={{ ...frame, current: "/me/team" }} teams={[{ ...owls, id: "un", name: "Unassigned", noProject: true, project: "", projectUrl: null, badges: [], streak: 0 }]} />,
+  render: () => <SprintPage {...own({ ...owls, id: "un", name: "Unassigned", noProject: true, onGitHub: false, project: "", projectUrl: null, badges: [], streak: 0 })} sprint={null} />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByRole("heading", { level: 1, name: "Unassigned" })).toBeVisible();
-    await expect(canvas.getByText("None yet. The first one comes when everyone is done with a week's homework.")).toBeVisible();
     await expect(canvas.getByText("There's no sprint plan here, because this team isn't building a project.")).toBeVisible();
     await expect(canvas.queryByRole("link", { name: /which role/ })).toBeNull();
     await expect(canvas.queryByText(/milestone/)).toBeNull();
+  },
+};
+export const PeopleWithoutAProject: Story = {
+  tags: ["!design-system"],
+  render: () => <PeoplePage {...own({ ...owls, id: "un", name: "Unassigned", noProject: true, onGitHub: false, project: "", projectUrl: null, badges: [], streak: 0 })} />,
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByText("None yet. The first one comes when everyone is done with a week's homework.")).toBeVisible();
   },
 };
 
@@ -222,7 +243,7 @@ const buddies = (...teams: LinkedTeam[]): TeamProgress => ({ ...owls, help: [gro
 
 /** Staff connected the team with another, to help each other. What could use a review there comes first, and nobody's name is with it. */
 export const ConnectedTeam: Story = {
-  render: () => <TeamView frame={{ ...frame, current: "/me/team" }} teams={[buddies(larks)]} />,
+  render: () => <OthersPage {...own(buddies(larks))} timeline={null} span="near" />,
   play: async ({ canvas }) => {
     await expect(canvas.getByRole("group", { name: "Review buddies" })).toHaveTextContent("Review buddies with Day Larks. They look at each other's work.");
     // A timeline is only for teams of one app.
@@ -235,23 +256,20 @@ export const ConnectedTeam: Story = {
   },
 };
 
-/** One team is in the same app, and is a buddy too. Its pull requests are only under the app, which is closed until someone opens it. */
+/** One team is in the same app, and is a buddy too. Its pull requests are only under the app, above the timeline they share. */
 export const PartOfAnApp: Story = {
-  render: () => <TeamView frame={{ ...frame, current: "/me/team" }} teams={[{ ...owls, app: group("Quiet Campus", "A map of quiet places.", [larks]), help: [group("Review buddies", "They look at each other's work.", [], [larks])] }]} timelines={[{ teamId: "owls", name: "Quiet Campus", about: "A map of quiet places.", timeline: { sprints: [], now: new Date("2027-03-08T15:00:00Z"), teams: [], waits: [] } }]} />,
+  render: () => <OthersPage {...own({ ...owls, app: group("Quiet Campus", "A map of quiet places.", [larks]), help: [group("Review buddies", "They look at each other's work.", [], [larks])] })} timeline={{ teamId: "owls", name: "Quiet Campus", about: "A map of quiet places.", timeline: { sprints: [], now: new Date("2027-03-08T15:00:00Z"), teams: [], waits: [] } }} span="near" />,
   play: async ({ canvas }) => {
-    const line = canvas.getByRole("heading", { name: "Part of Quiet Campus" });
-    await expect(line).toBeVisible();
-    await expect(canvas.getByRole("list", { name: "Open pull requests of Day Larks", hidden: true })).not.toBeVisible();
-    await userEvent.click(line);
+    await expect(canvas.getByRole("region", { name: "Part of Quiet Campus" })).toHaveTextContent("With Day Larks. A map of quiet places.");
     await expect(canvas.getByRole("list", { name: "Open pull requests of Day Larks" })).toBeVisible();
-    await expect(canvas.getByRole("link", { name: "The whole semester" })).toHaveAttribute("href", "/me/team?timeline=open&show=all");
+    await expect(canvas.getByRole("link", { name: "The whole semester" })).toHaveAttribute("href", "/me/team/others?show=all");
     await expect(canvas.getByRole("group", { name: "Review buddies" })).toHaveTextContent("The pull requests of Day Larks are under Part of Quiet Campus.");
   },
 };
 
 /** What the card says when there's no list: a private repo, nothing open, no app on the repo, and no repo. */
 export const ConnectedWithoutPullRequests: Story = {
-  render: () => <TeamView frame={{ ...frame, current: "/me/team" }} teams={[buddies({ ...larks, pulls: [], open: 0 }, { ...larks, id: "cats", name: "Alley Cats", project: "", is: "private", repoUrl: null, pulls: [], open: 0 }, { ...larks, id: "boats", name: "Paper Boats", is: "none", repoUrl: "https://github.com/example-paper-boats/harbor", pulls: [], open: 0 }, { ...larks, id: "doors", name: "Side Door", is: "none", repoUrl: null, pulls: [], open: 0 })]} />,
+  render: () => <OthersPage {...own(buddies({ ...larks, pulls: [], open: 0 }, { ...larks, id: "cats", name: "Alley Cats", project: "", is: "private", repoUrl: null, pulls: [], open: 0 }, { ...larks, id: "boats", name: "Paper Boats", is: "none", repoUrl: "https://github.com/example-paper-boats/harbor", pulls: [], open: 0 }, { ...larks, id: "doors", name: "Side Door", is: "none", repoUrl: null, pulls: [], open: 0 }))} timeline={null} span="near" />,
   play: async ({ canvas }) => {
     const card = within(canvas.getByRole("region", { name: "Teams you help" }));
     await expect(card.getByText("No open pull requests right now.")).toBeVisible();
@@ -262,7 +280,7 @@ export const ConnectedWithoutPullRequests: Story = {
 };
 
 export const ConnectedWithManyPullRequests: Story = {
-  render: () => <TeamView frame={{ ...frame, current: "/me/team" }} teams={[buddies({ ...larks, pulls: Array.from({ length: 10 }, (_, index) => pull(index + 20, `Part ${index + 1} of the meter`)), open: 14 })]} />,
+  render: () => <OthersPage {...own(buddies({ ...larks, pulls: Array.from({ length: 10 }, (_, index) => pull(index + 20, `Part ${index + 1} of the meter`)), open: 14 }))} timeline={null} span="near" />,
   play: async ({ canvas }) => {
     await expect(canvas.getByRole("link", { name: /^See all 14 on GitHub/ })).toHaveAttribute("href", `${meter}/pulls`);
   },
