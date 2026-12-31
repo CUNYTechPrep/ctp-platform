@@ -124,7 +124,7 @@ export function IssuesCard({ team: { id, work, waits, stage }, people, labels, p
           <h3 className="font-heading font-semibold">Not one of this sprint&apos;s issues</h3>
           <ul aria-label="Not one of this sprint's issues" className="grid gap-1 text-sm text-muted-foreground">
             {also.map(({ number, title, url: pull, waits: how, by, for: other }) => (
-              <li key={number} className="wrap-anywhere"><AppLink href={pull} className={LINK}>{title}</AppLink> #{number}: a pull request{by && ` of ${called(by.member, by.name)}'s`} {other ? "for another issue" : "that closes no issue"}. {how}.</li>
+              <li key={number} className="wrap-anywhere"><AppLink href={pull} className={LINK}>{title}</AppLink> #{number}: a pull request{by && ` of ${called(by.member, by.name)}'s`} {other === "done" ? "for an issue that's done" : other ? "for another issue" : "that closes no issue"}. {how}.</li>
             ))}
           </ul>
         </div>

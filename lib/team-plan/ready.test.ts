@@ -19,6 +19,9 @@ describe("what a team has before the start", () => {
     expect(says({ work: workOf([feature(1, ["Ana Lima", "Ben Cole"]), feature(2, [])]) })[1]).toEqual(["Work", true, "2 issues, 2 points. Leo has nothing yet."]);
     expect(says({ work: workOf([feature(1, ["Ana Lima"]), feature(2, ["Ben Cole"]), feature(3, ["Leo Park"]), feature(4, [])]) })[1]).toEqual(["Work", true, "4 issues, 4 points. Nobody has one of them yet."]);
   });
+  it("isn't done with the roles while one of them has to change", () => {
+    expect(says({ needs: "Ana has two. Give one to someone else first." })[2]).toEqual(["Roles", false, "Ana is TPM and Ben has DevOps. Leo sits out."]);
+  });
   it("goes by the person and not by the name, and says nothing about someone whose GitHub account we don't know", () => {
     const twins = [...people, { member: "ana2", name: "Ana Lima", you: false, linked: true }];
     expect(says({ people: twins })[1]).toEqual(["Work", true, "3 issues, 3 points. Ana Lima has nothing yet."]);

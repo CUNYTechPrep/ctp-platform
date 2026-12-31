@@ -47,7 +47,7 @@ export const MAX_NORTH_STAR = 140;
 /** `seen` is when the one on the page was saved. */
 export const northStarSchema = z.strictObject({ teamId: where.teamId, text: z.string().trim().max(MAX_NORTH_STAR, `Keep it to one sentence, up to ${MAX_NORTH_STAR} characters.`).regex(/^[^\r\n]*$/, "Keep it to one line."), seen: z.iso.datetime().nullable() });
 export type NorthStarChange = z.infer<typeof northStarSchema>;
-export const sprintStepSchema = z.object({ ...where, step: z.enum(["start", "finish"]) });
+export const sprintStepSchema = z.object({ ...where, step: z.enum(["start", "finish"]), /** For a finish: the retro that they looked at. */ retro: z.object({ wentWell: box, change: box, tryNext: box }).optional() });
 export const reopenSprintSchema = z.object({ teamId: where.teamId, sprint: where.sprint });
 
 type WaitingPull = { number: number; url: string; /** "No review yet" */ waits: string };
@@ -58,8 +58,8 @@ export type SprintFeature = PlanFeature & { week: number; size: Size | null; lat
 export type SprintWork = {
   url: string;
   weeks: { week: number; due: Date | null; /** Its milestone on GitHub. Null while nobody made it there. */ url: string | null; features: SprintFeature[]; /** What else is in the sprint, like a bug. The points left and the badges are only about features. */ others: SprintFeature[] }[];
-  /** Pull requests that close none of its features. `by` is whoever on the team opened it, and `for` says that it closes an issue that isn't in this sprint. */
-  also: { number: number; title: string; url: string; waits: string; by: Doer | null; for: boolean }[];
+  /** Pull requests that close none of its features. `for` says that it closes one that's done, or an issue that isn't in this sprint. `by` is whoever on the team opened it, only when it isn't for one of this sprint's. */
+  also: { number: number; title: string; url: string; waits: string; by: Doer | null; for: "done" | "other" | null }[];
   /** What the team may do later: open, and left from an earlier sprint, without a week, or with one that nobody plans yet. */
   backlog: (PlanFeature & { size: Size | null; /** "Left from Sprint 1", or that someone else opened it. */ note: string | null; /** Like at a SprintFeature. */ kind?: string })[];
   burndown: Burndown | null;
@@ -85,9 +85,11 @@ export function sprintWork({ url, plans, features, others, pulls }: RepoWork, we
     due: startOf(week),
     url: plans.get(week)?.url ?? null,
     features: (plans.get(week)?.features ?? []).map((one) => inSprint(one, week, sizes.get(one.number) ?? null)),
-    others: others.filter((one) => one.week === week).map((one) => ({ ...inSprint(one, week, one.size), ...kindOf(one) })),
+    others: others.filter((one) => one.week === week).map((one) => ({ ...inSprint(one, week, sizeOf(one)), ...kindOf(one) })),
   }));
   // One that's done doesn't show its pull requests, so one that's still open is on its own.
+  const inIt = new Set(its.flatMap((week) => [...week.features, ...week.others].map(({ number }) => number)));
+  const forWhat = (closing: readonly number[]) => (closing.some((number) => inIt.has(number)) ? "done" : closing.length > 0 ? "other" : null);
   const shown = new Set(its.flatMap((week) => [...week.features, ...week.others].filter(({ done }) => !done).map(({ number }) => number)));
   /** What a sprint didn't finish goes back by itself from its class on, and from when the team can plan the next sprint there. Nothing changes on GitHub. */
   const isLeft = ({ week }: { week: number | null }) => week !== null && week < weeks[0]! && (startOf(week)?.getTime() ?? Infinity) - EARLY <= now.getTime();
@@ -95,7 +97,7 @@ export function sprintWork({ url, plans, features, others, pulls }: RepoWork, we
   return {
     url,
     weeks: its,
-    also: open.filter(({ closing }) => !closing.some((number) => shown.has(number))).sort((a, b) => a.number - b.number).map((pull) => ({ number: pull.number, title: pull.title, url: pull.url, waits: waits(pull), by: pull.authorId === null ? null : (who([pull.authorId]).find(({ member }) => member !== null) ?? null), for: pull.closing.length > 0 })),
+    also: open.filter(({ closing }) => !closing.some((number) => shown.has(number))).sort((a, b) => a.number - b.number).map((pull) => ({ number: pull.number, title: pull.title, url: pull.url, waits: waits(pull), by: pull.authorId === null || forWhat(pull.closing) === "done" ? null : (who([pull.authorId]).find(({ member }) => member !== null) ?? null), for: forWhat(pull.closing) })),
     // What's left comes first, and then what has a week, because someone thought about when.
     backlog: [...features.map((one) => ({ ...one, kind: null })), ...others].filter((one) => !one.done && (one.week === null || one.week > upTo || isLeft(one))).sort((a, b) => rank(a) - rank(b) || a.number - b.number).map((one) => ({ ...show(one), size: sizeOf(one), note: isLeft(one) ? leftFrom(one.week!) : outside.has(one.number) ? "From outside your team" : null, ...kindOf(one) })),
     burndown: burndownOf(features.filter(({ week }) => week !== null && weeks.includes(week)).map((one) => ({ ...one, size: sizeOf(one) })), sprintDates(weeks, classes), now),

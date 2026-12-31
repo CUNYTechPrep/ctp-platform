@@ -62,12 +62,12 @@ export function FinishPage({ frame, team, teams }: PlanPageProps) {
   return (
     <DashboardFrame
       {...frame}
-      back={{ href: `/me/team?${query(id, { sprint: String(sprint) })}`, text: "Your team" }}
+      back={{ href: `/me/team?${new URLSearchParams({ sprint: String(sprint), team: id })}`, text: "Your team" }}
       title={`Finish Sprint ${sprint}`}
       description={`${several ? `${name}. ` : ""}${weeksInWords(weeks)}${ends ? `, until class on ${DAY.format(ends)}` : ""}.`}
       who="Your team, and the TAs, instructors and staff of your track. CTP staff can see in the audit log who finished a sprint."
     >
-      <KeepSprint key={id} sprint={sprint} />
+      <KeepSprint sprint={sprint} />
       {several && <Choice label="Teams" of={teams.map((one) => ({ href: `/me/team/finish?${query(one.id)}`, text: one.name, here: one.id === id }))} />}
       {/* What someone typed stays on the page when a teammate finishes it meanwhile. */}
       <SprintDesk key={`${id} ${sprint}`} teamId={id} sprint={sprint} tpm={tpm} written={{ plan, retro }} open={open} finished={not !== null}>

@@ -4,12 +4,14 @@
 
 import type { Db } from "../auth/store";
 import { repoOf } from "../github/repo-name";
+import { teamsWith } from "../github/store";
 import { sizeOf, type Size } from "../team-plan/sizes";
 
 const FEATURE = "type: feature";
 /** Work that isn't a feature. It's in a sprint all the same, and no badge looks at it. */
 const OTHER_KINDS = ["bug", "chore", "docs"] as const;
-export const kindOf = (labels: readonly string[]) => OTHER_KINDS.find((kind) => labels.includes(`type: ${kind}`)) ?? null;
+/** Null for a feature, also when it has another kind too. */
+export const kindOf = (labels: readonly string[]) => (labels.includes(FEATURE) ? null : OTHER_KINDS.find((kind) => labels.includes(`type: ${kind}`)) ?? null);
 export type OtherWork = PlannedFeature & { assigneeIds: string[]; /** Null for one that only has a week. */ kind: (typeof OTHER_KINDS)[number] | null };
 
 export type RepoTeam = { id: string; repoUrl: string | null; repoLabels: readonly string[] };
@@ -20,12 +22,12 @@ export type PlannedFeature = Omit<Feature, "assigneeIds"> & { week: number | nul
 export type TeamPull = { number: number; title: string; url: string; draft: boolean; reviewed: boolean; approved: boolean; closed: Date | null; merged: boolean; /** The issues it says it closes. */ closing: number[]; /** GitHub's number for who opened it. Null for one from before we looked. */ authorId: string | null };
 export type RepoWork = { url: string; /** GitHub's number for the repo. */ repoId: string; /** Also when no event has said it yet. */ isPrivate: boolean; plans: Map<number, Plan>; /** Everything planned, also without a week. */ features: PlannedFeature[]; /** The team's issues of another kind, and the ones without a kind that have a week or the team's label. */ others: OtherWork[]; /** The team's pull requests: with one of its labels in a repo that teams share, or else all of them. */ pulls: TeamPull[]; issues: { number: number; title: string; labels: string[]; assigneeIds: string[]; /** Null for one from before we looked. */ authorId: string | null; week: number | null; closedAt: Date | null }[]; reviews: { reviewerId: string; pull: number; submittedAt: Date }[] };
 
-/** What the platform knows of the repo of each team. A team isn't in it when its repo doesn't have the app, or when it has an EPL partner: an event that came just as it got one can have left something. `since` leaves out an earlier semester. */
+/** What the platform knows of the repo of each team. A team isn't in it when its repo doesn't have the app, or when a team with that repo has an EPL partner: an event that came just as it got one can have left something. `since` leaves out an earlier semester. */
 export async function loadRepoWork(db: Db, teams: readonly RepoTeam[], since: Date): Promise<Map<string, RepoWork>> {
   const withRepo = teams.flatMap((team) => (team.repoUrl ? [{ ...team, name: repoOf(team.repoUrl) }] : []));
   if (withRepo.length === 0) return new Map();
-  const followed = new Set((await db.teamPartner.findMany({ where: { teamId: { in: withRepo.map(({ id }) => id) } }, select: { teamId: true } })).map(({ teamId }) => teamId));
-  const linked = withRepo.filter(({ id }) => !followed.has(id));
+  const partners = new Set((await teamsWith(db, withRepo.map(({ name }) => name))).flatMap(({ repo, partner }) => (partner ? [repo] : [])));
+  const linked = withRepo.filter(({ name }) => !partners.has(name));
   if (linked.length === 0) return new Map();
   const repos = await db.gitHubRepo.findMany({ where: { fullName: { in: linked.map(({ name }) => name) } }, include: { milestones: true, issues: { orderBy: { number: "asc" } }, reviews: { where: { submittedAt: { gte: since } } } } });
   return new Map(

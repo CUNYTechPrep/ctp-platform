@@ -31,7 +31,9 @@ export async function sprintsNow(db: Db, place: Place & { sectionId: string | nu
   const all = Array.from({ length: sprints.count }, (_, at) => at + 1).map((sprint) => {
     const weeks = sprintWeeks(sprints, sprint);
     const last = classes.find((one) => one.week === weeks.at(-1))?.startsAt;
-    return { sprint, weeks, /** Null without a class in its weeks. */ firstClass: classes.find((one) => weeks.includes(one.week))?.startsAt ?? null, /** When it ends. Null without that class. */ lastClass: last ?? null, over: last !== undefined && last <= now };
+    // Without that class, it's over with the next one.
+    const ends = last ?? classes.find(({ week }) => week > weeks.at(-1)!)?.startsAt;
+    return { sprint, weeks, /** Null without a class in its weeks. */ firstClass: classes.find((one) => weeks.includes(one.week))?.startsAt ?? null, /** When it ends. Null without that class. */ lastClass: last ?? null, over: ends !== undefined && ends <= now };
   });
   // Each one starts right after the last class of the week before it, and the first one too.
   const next = all.findIndex(({ over }) => !over);

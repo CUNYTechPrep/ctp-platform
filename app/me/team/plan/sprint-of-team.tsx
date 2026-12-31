@@ -181,7 +181,7 @@ function SprintCard({ team, own, reopens }: { team: TeamSprintPage; own?: Own; r
           <>
             {tryNow && <TryNow text={tryNow} />}
             <SprintRead part="plan" written={plan} />
-            <Part title="Roles">{roles}</Part>
+            <Part title="Roles">{roles}{needs && <p>{needs}</p>}</Part>
             {!work && <NoApp team={team} />}
           </>
         )}

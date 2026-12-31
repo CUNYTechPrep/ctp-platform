@@ -38,6 +38,9 @@ describe("the work of a sprint", () => {
     expect(allOf(work).map(({ number, kind, week }) => [number, kind, week])).toEqual([[1, undefined, 2], [3, "bug", 2], [5, undefined, 3]]);
     expect([featuresOf(work).length, work.weeks[0]!.others[0]!.pulls.length, work.also]).toEqual([1, 1, []]);
     expect(work.backlog.map(({ number, kind, note }) => [number, kind, note])).toEqual([[6, "bug", "Left from Week 1"], [2, undefined, null], [4, "bug", null]]);
+    // A finished sprint keeps their sizes too.
+    const kept = sprintWork({ ...repo([]), others: [other(3, 2)] }, [2, 3], classes, day(8), { kept: new Map([[3, "large"]]) });
+    expect(allOf(kept).map(({ size }) => size)).toEqual(["large"]);
     // The points left are about the features.
     expect(work.burndown!.features).toBe(1);
   });
@@ -51,7 +54,7 @@ describe("the work of a sprint", () => {
   });
   it("keeps a pull request that's still open when its feature is done", () => {
     const { also } = sprintWork(repo([feature(3, 2, { closed: day(6) })], [{ ...PULL, number: 20, closing: [3] }]), [2, 3], classes, day(8));
-    expect(also.map(({ number }) => number)).toEqual([20]);
+    expect(also).toMatchObject([{ number: 20, for: "done", by: null }]);
   });
   it("doesn't call a week that's still ahead left from before", () => {
     expect(sprintWork(repo([feature(1, 2)]), [3, 4], classes, day(1)).backlog).toEqual([]);

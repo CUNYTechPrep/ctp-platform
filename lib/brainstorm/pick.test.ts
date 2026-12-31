@@ -65,6 +65,10 @@ describe("the rest of the board", () => {
     // One that they close in Brainstorm isn't there to pick, and nothing says its new title.
     expect(pickOf(board, about).cards.map(({ title }) => title)).toEqual(["Map", "Search"]);
   });
+  it("doesn't count the points of one that the team closes there", () => {
+    const closed = { ...EMPTY, changes: { "r#1": { close: true as const } } };
+    expect(pickOf(closed, about)).toMatchObject({ points: {}, cards: [{ number: 3 }, { number: 2 }] });
+  });
   it("is counted, so they know that it waits", () => expect([pickOf(board, about).waits, pickOf(EMPTY, about).waits]).toEqual([4, 0]));
 });
 

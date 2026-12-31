@@ -24,7 +24,7 @@ import { TEAM_BADGES } from "../team-badges/sets";
 import { clashesOf, nudgeOf, type Nudge, type PlanClashes } from "./clashes";
 import { loadTeamWaits } from "./load-timeline";
 import { keptSizes, sizesToKeep } from "./sizes";
-import { allOf, askAtStandup, beforeClosing, featuresOf, SPRINT_CLOSED, sprintDates, sprintWork, stageOf, type Doer, type NorthStarChange, type SprintFeature, type SprintTextChange, type SprintWork, type Stage, type Written } from "./sprint";
+import { allOf, askAtStandup, beforeClosing, featuresOf, SPRINT_CLOSED, SPRINT_PARTS, sprintDates, sprintWork, stageOf, type Doer, type NorthStarChange, type SprintFeature, type SprintText, type SprintTextChange, type SprintWork, type Stage, type Written } from "./sprint";
 
 type When = Awaited<ReturnType<typeof sprintsNow>>[number];
 export type SprintClosed = { at: Date; by: string | null; /** Null without the GitHub app. */ features: { all: number; done: number; left: number[] } | null };
@@ -299,13 +299,15 @@ export function startSprint(db: Db, asked: ByTeam, now = new Date()): Promise<Sp
 }
 
 /** Finishes a sprint, and keeps how much of it was done. What's written about it can't change after that, and neither can its roles (pickRole) and its standup notes (saveStandup). */
-export function closeSprint(db: Db, asked: ByTeam, now = new Date()): Promise<SprintResult> {
+export function closeSprint(db: Db, asked: ByTeam & { /** What they looked at, so nobody locks words that they didn't see. */ retro?: SprintText<"retro"> }, now = new Date()): Promise<SprintResult> {
   const { teamId, sprint, actorId } = asked;
   return asTeam(db, asked, now, async (tx, { team, open, work }) => {
     if (!open.retro) return no(409, "You can finish a sprint from an hour before its last class.");
+    const its = await tx.teamSprint.findUnique({ where: { teamId_sprint: { teamId, sprint } }, select: { wentWell: true, change: true, tryNext: true } });
+    if (asked.retro && SPRINT_PARTS.retro.some(({ id }) => asked.retro![id] !== (its?.[id] ?? ""))) return no(409, "Someone on your team changed the retro meanwhile. Look at it first, and then finish.");
     const features = work && featuresOf(work);
     const left = features?.filter(({ done }) => !done).map(({ number }) => number) ?? [];
-    const data = { closedById: actorId, closedAt: now, featuresAll: features?.length ?? null, featuresDone: features ? features.length - left.length : null, featuresLeft: left, featureSizes: features ? sizesToKeep(features) : Prisma.DbNull };
+    const data = { closedById: actorId, closedAt: now, featuresAll: features?.length ?? null, featuresDone: features ? features.length - left.length : null, featuresLeft: left, featureSizes: work ? sizesToKeep(allOf(work)) : Prisma.DbNull };
     await tx.teamSprint.upsert({ where: { teamId_sprint: { teamId, sprint } }, update: data, create: { teamId, sprint, ...data } });
     await writeAudit(tx, { actorId, action: "team.sprint_closed", targetType: "team", targetId: teamId, metadata: audited(team, sprint) });
     return { ok: true };

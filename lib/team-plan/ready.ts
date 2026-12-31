@@ -16,7 +16,7 @@ export const calledOf = (people: readonly { member: string; name: string }[]) =>
   return (member: string | null, name: string) => (member === null ? name : (short.get(member) ?? name));
 };
 
-export function readyToStart({ plan, work, roles, out, people }: Pick<OwnSprint, "plan" | "work" | "roles" | "out" | "people">): Ready[] {
+export function readyToStart({ plan, work, roles, out, people, needs }: Pick<OwnSprint, "plan" | "work" | "roles" | "out" | "people" | "needs">): Ready[] {
   const called = calledOf(people);
   const goal = plan?.text.goal ?? "";
   return [{ id: "goal", name: "Goal", done: goal !== "", says: goal || "You haven't written one yet.", todo: "Write the goal" }, ...(work ? [workOf(allOf(work))] : []), rolesOf()];
@@ -41,6 +41,6 @@ export function readyToStart({ plan, work, roles, out, people }: Pick<OwnSprint,
     }
     const each = roles.map(({ name, holder }, at) => `${called(holder!.member, holder!.name)} ${at === 0 ? "is" : "has"} ${name}`);
     const sits = out.flatMap(({ holder }) => (holder?.member ? [called(holder.member, holder.name)] : []));
-    return { id: "roles", name: "Roles", done: true, says: `${LIST.format(each)}.${sits.length > 0 ? ` ${LIST.format(sits)} ${sits.length === 1 ? "sits" : "sit"} out.` : ""}`, todo: "Change the roles" };
+    return { id: "roles", name: "Roles", /** Someone can have one too many, or one that isn't their turn, after somebody joined or left. */ done: !needs, says: `${LIST.format(each)}.${sits.length > 0 ? ` ${LIST.format(sits)} ${sits.length === 1 ? "sits" : "sit"} out.` : ""}`, todo: "Change the roles" };
   }
 }

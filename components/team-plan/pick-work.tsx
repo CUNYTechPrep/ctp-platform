@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from "react";
 
 import { AdvancementCard, More } from "@/components/advancement/card";
 import { AppLink } from "@/components/ctp/app-link";
@@ -19,7 +19,7 @@ import { calledOf } from "@/lib/team-plan/ready";
 import { cn } from "@/lib/utils";
 
 import { changes, Publish } from "./publish";
-import { PlanStep } from "./sprint-writer";
+import { PlanStep, useUnsavedPlan } from "./sprint-writer";
 import { canRefresh, talk } from "./talk";
 
 const PATH = "/api/me/team-work";
@@ -54,6 +54,12 @@ export function GoalAndWork({ written, above, pick, next }: { written: Parameter
   const [open, setOpen] = useState(false);
   const status = useRef(0);
   const pending = page.cards.filter(({ changed }) => changed).length;
+  /** Each change is saved after the one before it, and the list is made once all of them are. */
+  const saving = useRef(Promise.resolve());
+  // What they typed since the plan was saved stays, so they don't go on without saving it.
+  const typing = useUnsavedPlan();
+  const typed = useRef(typing);
+  useEffect(() => { typed.current = typing; }, [typing]);
 
   // Someone else's press takes a while, and this page has no other way to hear that it's done.
   useEffect(() => {
@@ -64,8 +70,9 @@ export function GoalAndWork({ written, above, pick, next }: { written: Parameter
 
   function done(rows: Row[] | null) {
     if (goes && rows?.every(({ result }) => result.is === "done")) {
-      toast.success("The work is on GitHub");
-      router.push(next.href);
+      toast.success("The work is on GitHub", typed.current ? { description: "Save your goal, and then go on." } : undefined);
+      if (typed.current) router.refresh();
+      else router.push(next.href);
     } else if (rows || canRefresh(status.current)) router.refresh();
   }
   return (
@@ -84,19 +91,19 @@ export function GoalAndWork({ written, above, pick, next }: { written: Parameter
       }}
       after={
         <AdvancementCard id="work" title="Work" wide help={<HelpIcon about="picking work" />}>
-          <PickWork page={page} onPage={setPage} />
+          <PickWork page={page} onPage={setPage} saving={saving} />
           {pending > 0 && <p className="font-medium">{pending === 1 ? "1 issue has something that isn't on GitHub yet." : `${pending} issues have something that isn't on GitHub yet.`}</p>}
           <Publish
             publishing={page.publishing}
             pending={pending > 0}
             asked={asked}
-            ask={() => askForList(page)}
+            ask={() => saving.current.then(() => askForList(page))}
             send={(list) => { status.current = 0; return send(list, (now) => { status.current = now; }); }}
             onOpen={setOpen}
             quiet
-            words={{ ...WORDS, send: (count) => `Put ${changes(count)} on GitHub`, later: goes ? "Go on without it" : "Not now" }}
+            words={{ ...WORDS, send: (count) => `Put ${changes(count)} on GitHub`, later: goes && !typing ? "Go on without it" : "Not now" }}
             onDone={done}
-            onLater={() => { if (goes) router.push(next.href); }}
+            onLater={() => { if (goes && !typing) router.push(next.href); }}
           />
           {page.waits > 0 && <p className="text-sm text-muted-foreground">{page.waits === 1 ? "1 card on your board in Brainstorm has more that isn't on GitHub, and it stays there." : `${page.waits} cards on your board in Brainstorm have more that isn't on GitHub, and it stays there.`}</p>}
         </AdvancementCard>
@@ -106,13 +113,15 @@ export function GoalAndWork({ written, above, pick, next }: { written: Parameter
 }
 
 /** Which issues are in the sprint, with who, how big and by when, and the Backlog to pick from. Each change is kept right away. */
-export function PickWork({ page, onPage }: { page: PickPage; onPage: (page: PickPage) => void }) {
+export function PickWork({ page, onPage, saving }: { page: PickPage; onPage: (page: PickPage) => void; saving: RefObject<Promise<void>> }) {
   const router = useRouter();
   const id = useId();
   const [said, setSaid] = useState("");
   /** The row that moved to the other list. Its box is another one there, and gets the keyboard back. */
   const moved = useRef<string | null>(null);
-  const latest = useRef(0);
+  /** The last page that the server gave, and what they changed on it that isn't saved yet. */
+  const saved = useRef(page);
+  const unsaved = useRef<{ key: string; next: Partial<PickCard> }[]>([]);
   const box = (key: string) => `${id}-${key}`;
   useEffect(() => {
     if (moved.current === null) return;
@@ -120,26 +129,34 @@ export function PickWork({ page, onPage }: { page: PickPage; onPage: (page: Pick
     moved.current = null;
   });
 
-  async function change(card: PickCard, step: PickStep["step"], next: Partial<PickCard>, words: string) {
-    const turn = ++latest.current;
-    onPage({ ...page, cards: page.cards.map((one) => (one.key === card.key ? { ...one, ...next, changed: true } : one)) });
-    let status = 0;
-    const answer = await sendStep(page, step, (now) => { status = now; });
-    if (typeof answer === "string") {
-      toast.error("Nothing was changed", { description: answer });
-      if (canRefresh(status)) router.refresh();
-      return onPage(page);
-    }
-    setSaid(words);
-    // A later change is on its way, and its answer has this one too.
-    if (turn === latest.current) onPage(answer.page);
+  function change(card: PickCard, step: PickStep["step"], next: Partial<PickCard>, words: string) {
+    if (unsaved.current.length === 0) saved.current = page;
+    const edit = { key: card.key, next };
+    unsaved.current = [...unsaved.current, edit];
+    const show = () => onPage({ ...saved.current, cards: saved.current.cards.map((one) => unsaved.current.reduce((now, { key, next: its }) => (key === one.key ? { ...now, ...its, changed: true } : now), one)) });
+    show();
+    // One after the other, so the last one they picked is the last one that's saved.
+    saving.current = saving.current.then(async () => {
+      let status = 0;
+      const answer = await sendStep(page, step, (now) => { status = now; });
+      unsaved.current = unsaved.current.filter((one) => one !== edit);
+      if (typeof answer === "string") {
+        toast.error("Nothing was changed", { description: answer });
+        if (canRefresh(status)) router.refresh();
+      } else {
+        saved.current = answer.page;
+        setSaid(words);
+      }
+      show();
+    });
   }
   const move = (card: PickCard, spot: PickCard["spot"], words: string) => change(card, { is: "move", card: card.key, place: spot ?? "backlog" }, { spot }, words);
   /** Who has it on GitHub already, when that's one of them. */
   const onIt = (card: PickCard) => { const its = page.members.filter(({ name }) => card.with.includes(name)); return its.length === 1 ? its[0]!.id : null; };
   const tick = (card: PickCard) => {
     moved.current = card.key;
-    void (card.spot ? move(card, null, `${card.title} is in the Backlog now.`) : move(card, { member: onIt(card), week: card.size === "large" ? page.weeks.at(-1)!.week : firstWeek(page.weeks, new Date()) }, `${card.title} is in the sprint now.`));
+    if (card.spot) move(card, null, `${card.title} is in the Backlog now.`);
+    else move(card, { member: onIt(card), week: card.size === "large" ? page.weeks.at(-1)!.week : firstWeek(page.weeks, new Date()) }, `${card.title} is in the sprint now.`);
   };
 
   const inSprint = page.cards.filter(({ spot }) => spot !== null).sort((a, b) => a.spot!.week - b.spot!.week || a.number - b.number);
@@ -192,21 +209,21 @@ export function PickWork({ page, onPage }: { page: PickPage; onPage: (page: Pick
                   <div className="col-start-2 grid gap-2 min-[440px]:grid-cols-2 md:contents">
                     <div className="grid min-w-0 gap-1 min-[440px]:col-span-2 md:col-span-1">
                       {labelOf("who", "Who")}
-                      <select id={field("who")} className={SELECT} value={spot.member ?? ""} onChange={({ target }) => { const member = target.value || null; void move(card, { ...spot, member }, `${member ? nameOf(member) : "Nobody"} has ${card.title} now.`); }}>
+                      <select id={field("who")} className={SELECT} value={spot.member ?? ""} onChange={({ target }) => { const member = target.value || null; move(card, { ...spot, member }, `${member ? nameOf(member) : "Nobody"} has ${card.title} now.`); }}>
                         <option value="">Nobody yet</option>
                         {page.members.map(({ id: member, name, you }) => <option key={member} value={member}>{name}{you && " (you)"}</option>)}
                       </select>
                     </div>
                     <div className="grid min-w-0 gap-1">
                       {labelOf("size", "Size")}
-                      <select id={field("size")} className={SELECT} value={card.size ?? ""} onChange={({ target }) => { const size = (target.value || null) as Size | null; void change(card, { is: "size", card: card.key, size }, { size, ...(size === "large" && { spot: { ...spot, week: page.weeks.at(-1)!.week } }) }, `${card.title}: ${size ? SIZES[size].name : "no size"}.`); }}>
+                      <select id={field("size")} className={SELECT} value={card.size ?? ""} onChange={({ target }) => { const size = (target.value || null) as Size | null; change(card, { is: "size", card: card.key, size }, { size, ...(size === "large" && { spot: { ...spot, week: page.weeks.at(-1)!.week } }) }, `${card.title}: ${size ? SIZES[size].name : "no size"}.`); }}>
                         <option value="">No size yet</option>
                         {(Object.keys(SIZES) as Size[]).map((size) => <option key={size} value={size}>{SIZES[size].name}</option>)}
                       </select>
                     </div>
                     <div className="grid min-w-0 gap-1">
                       {labelOf("due", "Due")}
-                      <select id={field("due")} className={SELECT} value={spot.week} onChange={({ target }) => { const week = Number(target.value); void move(card, { ...spot, week }, `${card.title} is due in Week ${week} now.`); }}>
+                      <select id={field("due")} className={SELECT} value={spot.week} onChange={({ target }) => { const week = Number(target.value); move(card, { ...spot, week }, `${card.title} is due in Week ${week} now.`); }}>
                         {/* A large one takes the whole sprint. */}
                         {page.weeks.map(({ week, due }, at) => <option key={week} value={week} disabled={card.size === "large" && at < page.weeks.length - 1}>Week {week}, {DAY.format(new Date(due))}</option>)}
                       </select>

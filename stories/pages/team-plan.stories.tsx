@@ -202,7 +202,7 @@ export const InProgress: Story = {
     await expect(canvas.getByText("In progress. You can finish it from an hour before class on Fri, Mar 12.")).toBeVisible();
     await expect(canvas.getByText(/^2 of 5 done\./)).toHaveTextContent("2 of 5 done. Two need someone: one is late and one has nobody yet.");
     await expect(rowsOf(canvas, "Issues of this sprint")).toEqual([
-      "Sign-in errors #5Pull request #21: no review yet. Who can look today?Someone elseNo sizeFri, Mar 5Late", "Search by campus #7Someone elseLargeFri, Mar 12Open", "Rooms by floor #9Nobody yetNo sizeFri, Mar 12Open",
+      "Sign-in errors #5Pull request #21: no review yet. Who can look today?Someone elseNo sizeFri, Mar 5Late", "Rooms by floor #9Nobody yetNo sizeFri, Mar 12Open", "Search by campus #7Someone elseLargeFri, Mar 12Open",
       "Search by name #4Someone elseSmallFri, Mar 5Done", "Subway directions #6Someone elseNo sizeFri, Mar 12Done",
     ]);
     await expect(within(canvas.getByRole("list", { name: "Not one of this sprint's issues" })).getAllByRole("listitem").map((row) => row.textContent)).toEqual(["Colors #22: a pull request that closes no issue. Draft."]);
@@ -232,8 +232,16 @@ export const WhoHasWhat: Story = {
   args: { teams: [{ ...progress, work: byWho(progress.work!) }] },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(rowsOf(canvas, "Issues of this sprint")[1]).toBe("Search by campus #7Maya Okafor and Ben ColeLargeFri, Mar 12Open");
+    await expect(rowsOf(canvas, "Issues of this sprint")[2]).toBe("Search by campus #7Maya Okafor and Ben ColeLargeFri, Mar 12Open");
     await expect(canvas.getByText(/closes no issue/)).toHaveTextContent("Colors #22: a pull request of Maya's that closes no issue. Draft.");
+  },
+};
+/** One that's done can still have an open pull request. */
+export const DoneWithAPull: Story = {
+  tags: ["!design-system"],
+  args: { teams: [{ ...progress, work: { ...progress.work!, also: [{ ...progress.work!.also[0]!, for: "done" }] } }] },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByText(/for an issue that's done/)).toHaveTextContent("Colors #22: a pull request for an issue that's done. Draft.");
   },
 };
 /** Someone on two teams has one of them open, and the address says which. */
@@ -263,8 +271,8 @@ export const Finishing: Story = {
     await expect(dialog.getByText(/The retro is empty/)).toBeVisible();
     await expect(post.spy).not.toHaveBeenCalled();
     await userEvent.click(dialog.getByRole("button", { name: "Finish and lock it" }));
-    await waitFor(() => expect(sent()).toEqual([["/api/me/team-sprint", "POST", { teamId: "owls", sprint: 2, standIn: false, step: "finish" }]]));
-    await waitFor(() => expect(routerMock.push).toHaveBeenCalledWith("/me/team?sprint=2"));
+    await waitFor(() => expect(sent()).toEqual([["/api/me/team-sprint", "POST", { teamId: "owls", sprint: 2, standIn: false, step: "finish", retro: { wentWell: "", change: "", tryNext: "" } }]]));
+    await waitFor(() => expect(routerMock.push).toHaveBeenCalledWith("/me/team?sprint=2&team=owls"));
     await waitFor(() => expect(within(document.body).queryByRole("dialog")).toBeNull());
   },
 };
@@ -282,7 +290,7 @@ export const FinishingWithTheRetro: Story = {
     await expect(dialog.queryByText(/The retro is empty/)).toBeNull();
     await userEvent.click(dialog.getByRole("button", { name: "Save, finish and lock it" }));
     await waitFor(() => expect(sent().map(([, method, body]) => [method, (body as { step?: string }).step ?? null])).toEqual([["PUT", null], ["POST", "finish"]]));
-    await waitFor(() => expect(routerMock.push).toHaveBeenCalledWith("/me/team?sprint=2"));
+    await waitFor(() => expect(routerMock.push).toHaveBeenCalledWith("/me/team?sprint=2&team=owls"));
   },
 };
 

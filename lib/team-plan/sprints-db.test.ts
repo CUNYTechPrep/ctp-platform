@@ -7,10 +7,11 @@ import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
 import type { Tx } from "../auth/store";
 import { createNodeClient } from "../db-node";
 import { twoSemesters, withTracks } from "../dev-data/test-cohort";
-import { loadTeamRoles, pickRole } from "../team-badges/roles";
+import { kindOf } from "../team-badges/milestones";
+import { loadTeamRoles, pickRole, sprintsNow } from "../team-badges/roles";
 import { NO_STANDUP } from "../standup/notes";
 import { loadStandups, loadTeamStandups, saveStandup } from "../standup/service";
-import { featuresOf, type SprintPart } from "./sprint";
+import { allOf, featuresOf, type SprintPart } from "./sprint";
 import { closeSprint, loadOwnSprints, loadSprintToRead, reopenSprint, saveNorthStar, saveSprintText, startSprint } from "./sprints";
 
 const url = process.env.DATABASE_URL;
@@ -312,11 +313,39 @@ it("says who opened a pull request for nothing in the sprint, when that's someon
   // One for a feature of the sprint, one for a feature that isn't in it, and one by someone outside the team.
   await db.gitHubIssue.createMany({ data: [pull(10, accountId, [3]), pull(11, accountId, [4]), pull(12, "someone-else"), pull(13, null)] });
   const bo = await memberOf("Bo");
-  expect((await page("Ana"))!.work!.also).toMatchObject([{ number: 11, by: { member: bo, name: "Bo" }, for: true }, { number: 12, by: null, for: false }, { number: 13, by: null, for: false }]);
+  expect((await page("Ana"))!.work!.also).toMatchObject([{ number: 11, by: { member: bo, name: "Bo" }, for: "other" }, { number: 12, by: null, for: null }, { number: 13, by: null, for: null }]);
   // The staff read the name, and nothing they could pick with.
   const read = await loadSprintToRead(db, PLACE, STAFF, teamId, { sprint: 1, week: null }, PLANNING);
   expect(read!.work!.also[0]).toMatchObject({ by: { member: null, name: "Bo" } });
   expect(JSON.stringify(read)).not.toContain(accountId);
+});
+
+it("keeps the size of a bug too once it's finished", async () => {
+  await withRepo();
+  await db.gitHubIssue.create({ data: { repoId: REPO, pull: false, changedAt: at(1), number: 5, title: "Bug 5", labels: ["type: bug", "size: small"], milestone: 3, assigneeIds: [] } });
+  expect(await close("Ana")).toEqual({ ok: true });
+  await db.gitHubIssue.update({ where: { repoId_number: { repoId: REPO, number: 5 } }, data: { labels: ["type: bug", "size: large"] } });
+  expect(allOf((await page("Ana", at(22), 1))!.work!).find(({ number }) => number === 5)).toMatchObject({ kind: "bug", size: "small" });
+  expect([kindOf(["type: bug"]), kindOf(["type: bug", "type: feature"])]).toEqual(["bug", null]);
+});
+
+it("finishes only with the retro that they looked at", async () => {
+  const finish = (wentWell: string) => closeSprint(db, { actorId: ids.Ana!, teamId, sprint: 1, standIn: false, retro: { wentWell, change: "", tryNext: wentWell } }, LAST_CLASS);
+  await save("Bo", "retro", "Pairing", { standIn: true, now: LAST_CLASS });
+  expect(await finish("")).toMatchObject({ ok: false, status: 409, message: expect.stringContaining("changed the retro") });
+  expect(await finish("Pairing")).toEqual({ ok: true });
+});
+
+it("knows which sprint is planned when a class is missing", async () => {
+  const plans = async (now: Date) => (await sprintsNow(db, { semesterId: SEMESTER, track: "WEB_DEV", sectionId }, now)).filter((one) => one.plans).map(({ sprint }) => sprint);
+  const four = await db.classSession.findFirstOrThrow({ where: { sectionId, week: 4 } });
+  await db.classSession.delete({ where: { id: four.id } });
+  try {
+    // Sprint 1 has no last class, so it's over with the one after it.
+    expect([await plans(PLANNING), await plans(at(26))]).toEqual([[1], [2]]);
+  } finally {
+    await db.classSession.create({ data: four });
+  }
 });
 
 it("stops changes once it's closed, and only the staff of the track open it again", async () => {
@@ -454,6 +483,18 @@ it("has the whole sprint for a team with a partner, and nothing from GitHub, als
     expect((await page("Ana", LAST_CLASS))!.before.join(" ")).not.toMatch(/GitHub|Backlog/);
     expect(await close("Ana")).toEqual({ ok: true });
     expect(await page("Ana", at(22), 1)).toMatchObject({ stage: "finished", retro: { text: { wentWell: "Pairing" } }, closed: { features: null } });
+  } finally {
+    await db.user.delete({ where: { id: partner } });
+  }
+});
+
+it("has nothing from GitHub when another team with the same repo has a partner", async () => {
+  await withRepo();
+  const { id: partner } = await db.user.create({ data: { name: "Tomas", email: `tomas-${randomUUID()}@ctp-test.example`, emailVerified: true, role: "EPL_PARTNER", partnerCohorts: { create: { cohortId } } } });
+  try {
+    const { id: other } = await db.team.create({ data: { cohortId, semesterId: SEMESTER, track: "WEB_DEV", name: "Larks", sectionId, repoUrl: `https://github.com/${REPO}/map` } });
+    await db.teamPartner.create({ data: { teamId: other, userId: partner, cohortId } });
+    expect((await page("Ana"))!.work).toBeNull();
   } finally {
     await db.user.delete({ where: { id: partner } });
   }

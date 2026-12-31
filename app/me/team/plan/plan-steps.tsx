@@ -46,7 +46,7 @@ function PlanFrame({ frame, team, teams, step, children }: PlanPageProps & { ste
       <PageTabs label="Plan of the sprint" pages={STEPS.map((one) => ({ url: address(one.id), title: one.text }))} current={address(step)} />
       <DashboardFrame
         {...frame}
-        back={{ href: `/me/team?${new URLSearchParams({ sprint: String(sprint), ...(teams.length > 1 && { team: id }) })}`, text: "Your team" }}
+        back={{ href: `/me/team?${new URLSearchParams({ sprint: String(sprint), team: id })}`, text: "Your team" }}
         title={stage === "plan" && !coming ? `Plan Sprint ${sprint}` : `The plan of Sprint ${sprint}`}
         description={`${teams.length > 1 ? `${name}. ` : ""}${weeksInWords(weeks)}.${classes || ""}`}
         who={`Your team, and the TAs, instructors and staff of your track.${step === "roles" ? " CTP staff can see in the audit log who changed a role." : ""}`}
@@ -125,7 +125,7 @@ export function RolesPage(props: PlanPageProps) {
           stage === "finished" || (over && holder) ? <Said key={role.id} name={role.name} words={holder?.name ?? "Nobody"} /> : <PickRole key={role.id} teamId={id} sprint={sprint} role={role} holder={holder} people={people} not={not} has={has(role.id)} keeps={keeps} />,
         )}
         {out.map(({ id: seat, holder, byItself, not }) =>
-          over || byItself ? (
+          over || byItself || stage === "finished" ? (
             <Said key={seat} name={SITS} words={holder?.name ?? "Nobody"} note={byItself ? "Everyone else has a role" : undefined} />
           ) : (
             <PickRole key={seat} teamId={id} sprint={sprint} role={{ id: seat, name: SITS }} holder={holder} people={people} not={not} has={has(seat)} keeps={keeps} sitsOut />
