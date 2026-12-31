@@ -8,6 +8,8 @@ import { MAX_DONE, MAX_IDEA, MAX_TITLE, stepSchema, type BoardView, type CardLin
 export const ASKS_A_DAY = 100;
 /** The AI only looks at the board by itself while there are more left than this, so the team always has some to ask with. */
 export const KEPT_FOR_ASKING = 30;
+/** How often a day the AI reads what a team wrote on cards, to see whether someone may need a person. Apart from the answers, so it goes on when those run out. */
+export const CHECKS_A_DAY = 100;
 /** How long nobody changes the board before the AI looks at it. */
 export const PAUSE = 20_000;
 

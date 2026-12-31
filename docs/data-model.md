@@ -158,7 +158,7 @@ erDiagram
 | `team_badges` | Something a team finished together in one week, by its id in `lib/team-badges/sets.ts`. See [teams.md](teams.md#team-badges). Not in an analytics view. |
 | `sprint_boards` | A team's [Brainstorm](brainstorm.md) board for one sprint: new cards, what's different from GitHub, and what the AI suggested. Protected, and deleted 30 days after the sprint. Not in an analytics view. |
 | `board_publishes` | One press of [Publish](brainstorm.md#publish): what goes to GitHub, saved before anything is sent, and what became of it. Without who pressed it. Protected, and it goes with the board. Not in an analytics view. |
-| `brainstorm_asks` | That a team got an answer in Brainstorm, and its tokens. What was said isn't saved, and neither is who asked ([brainstorm.md](brainstorm.md)). Not in an analytics view. |
+| `brainstorm_asks` | That a team got an answer in Brainstorm or the AI read a card to see whether someone needs help, and its tokens. Never what that found. What was said isn't saved, and neither is who asked ([brainstorm.md](brainstorm.md)). Not in an analytics view. |
 | `shared_projects` | Teams of one semester that staff connected ([teams.md](teams.md#connected-teams)): whether they build one app or help each other, a name and a line about it. Not in an analytics view. |
 | `shared_project_teams` | Which teams are in it. `app` is true for teams that build one app and empty for the others, so a team can only be in one app. `teams.sharedId`, from before there were two kinds, isn't used anymore. Not in an analytics view. |
 | `team_partners` | Which EPL partners see which teams ([teams.md](teams.md#epl-partners-who-see-a-team)). Both sides have to be of one cohort. Not in an analytics view. |

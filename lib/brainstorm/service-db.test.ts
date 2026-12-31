@@ -12,7 +12,7 @@ import { lockFellow } from "../homework/hints";
 import { soundsLikeTrouble } from "../homework/reply-rules";
 import type { Step } from "./board";
 import { askAboutBoard, checkWritten, KEEP_DAYS, loadBrainstorm, lookAtBoard, stepOnBoard } from "./service";
-import { ASKS_A_DAY, KEPT_FOR_ASKING } from "./shapes";
+import { ASKS_A_DAY, CHECKS_A_DAY, KEPT_FOR_ASKING } from "./shapes";
 
 const url = process.env.DATABASE_URL;
 if (!url) throw new Error("DATABASE_URL is required for this test (see .env)");
@@ -124,14 +124,21 @@ describe("a question", () => {
     expect(await askAs("ana", ask)).toEqual({ is: "no answer" });
     expect((await page("ana"))!.suggestions).toEqual([]);
   });
-  it("reads what's written on a card for the team's own people, within the team's limit", async () => {
-    const ask = router();
-    const check = (who: string, team = "owls") => checkWritten(db, ask, ids[who]!, { teamId: ids[team]!, wrote: "Search" }, now);
-    expect([await check("larry"), await check("ana")]).toEqual([null, { is: "same" }]);
-    expect((await page("ana"))!.left).toBe(ASKS_A_DAY - 1);
+  it("reads what's written on a card with a limit of its own, also when the team's answers are used up", async () => {
+    const ask = router({ in_trouble: true });
+    const check = (who: string) => checkWritten(db, ask, ids[who]!, { teamId: ids.owls!, wrote: "Search" }, now);
+    const uses = (count: number, forHelp: boolean) => db.brainstormAsk.createMany({ data: Array.from({ length: count }, () => ({ teamId: ids.owls!, forHelp, createdAt: now })) });
+    expect(await check("larry")).toBeNull();
+    await uses(ASKS_A_DAY, false);
+    expect(await askAs("ana", ask)).toEqual({ is: "out" });
+    expect(await check("ana")).toEqual({ is: "help", help: CARD_HELP_NOTE });
+    // It takes none of the team's answers, and none of the person's own tries.
+    await db.brainstormAsk.deleteMany({ where: { teamId: ids.owls!, forHelp: false } });
+    expect((await page("ana"))!.left).toBe(ASKS_A_DAY);
     expect(await db.aiTries.count({ where: { userId: ids.ana! } })).toBe(0);
-    await db.brainstormAsk.createMany({ data: Array.from({ length: ASKS_A_DAY - 1 }, () => ({ teamId: ids.owls!, createdAt: now })) });
+    await uses(CHECKS_A_DAY - 1, true);
     expect(await check("ana")).toEqual({ is: "out" });
+    expect((await page("ana"))!.left).toBe(ASKS_A_DAY);
     expect(ask).toHaveBeenCalledTimes(1);
   });
   it("takes someone's account before their team, so it can't get stuck with what else locks both", async () => {
@@ -156,7 +163,7 @@ describe("a question", () => {
   it("leaves nothing but the tokens, and not whose they are", async () => {
     await askAs("ana");
     const [row] = await db.brainstormAsk.findMany({ where: { teamId: ids.owls! } });
-    expect(Object.keys(row!).sort()).toEqual(["createdAt", "id", "teamId", "tokensCached", "tokensIn", "tokensOut", "tokensStored"]);
+    expect(Object.keys(row!).sort()).toEqual(["createdAt", "forHelp", "id", "teamId", "tokensCached", "tokensIn", "tokensOut", "tokensStored"]);
     // Both questions: the idea, and whether they may need a person.
     expect(row).toMatchObject({ tokensIn: 200, tokensOut: 40 });
     // Not the idea either.
