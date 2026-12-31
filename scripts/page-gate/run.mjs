@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { chromium } from "playwright";
 
 import { COMBOS, SEEDED_WORK, VIEWERS, REQUIRED_PROFILES } from "./config.mjs";
-import { buildApiJobs, buildPageJobs, discoverRoutes, validateExpectations } from "./discover.mjs";
+import { buildApiJobs, buildPageJobs, discoverRoutes, takePart, validateExpectations } from "./discover.mjs";
 import { UNKNOWN_URL } from "./expect.mjs";
 import { judgeApi, judgePage } from "./checks.mjs";
 import { judgeCrowd, openAtOnce } from "./crowd.mjs";
@@ -45,6 +45,7 @@ export class GateSetupError extends Error {}
  *   pages, apis   expectation tables
  *   include       (pattern) => boolean, to limit the run to some routes
  *   crowd         the page a whole class opens at once (crowd.mjs), if any
+ *   part          { number, of }: only this part of the checks (discover.mjs). The first also has the crowd
  *   only          substring; keeps checks whose route, name or path contains it
  *   reportDir     where report.txt, report.json, screenshots and worker.log go
  *   concurrency   browser contexts in flight
@@ -61,6 +62,7 @@ export async function runGate(options) {
     crowd = null,
     include = () => true,
     only = "",
+    part = { number: 1, of: 1 },
     reportDir,
     concurrency = 4,
     chromium: chromiumPath,
@@ -85,10 +87,10 @@ export async function runGate(options) {
   }
 
   const matches = (text) => !only || text.includes(only);
-  let pageJobs = buildPageJobs(pageTable).filter((job) => matches(`${job.route} ${job.name} ${job.path}`));
-  const apiJobs = buildApiJobs(apiChecks).filter((job) => matches(`${job.method} ${job.path}`));
+  let pageJobs = takePart(buildPageJobs(pageTable).filter((job) => matches(`${job.route} ${job.name} ${job.path}`)), part);
+  const apiJobs = takePart(buildApiJobs(apiChecks).filter((job) => matches(`${job.method} ${job.path}`)), part);
 
-  const crowdJob = crowd && matches(`${crowd.route} ${crowd.path} crowd`) ? crowd : null;
+  const crowdJob = crowd && part.number === 1 && matches(`${crowd.route} ${crowd.path} crowd`) ? crowd : null;
 
   if (pageJobs.length + apiJobs.length === 0 && !crowdJob) {
     throw new GateSetupError(`no checks match${only ? ` --only "${only}"` : ""}; nothing would be verified`);
