@@ -25,6 +25,7 @@ import { semestersToPublish, loadManagedItems, loadVersionPreview } from "./publ
 import { LOGS_A_DAY, readLog } from "./read-log";
 import { loadReviewedWork, loadSectionGrid } from "./review";
 import type { FeedbackChange } from "../badges/evidence";
+import { goesFor } from "../badges/badges";
 import { giveFeedbackAsReviewer } from "../badges/feedback";
 import { parseProblems, type ParsedProblem } from "./problem-files";
 import { publishVersion } from "./publish";
@@ -485,7 +486,7 @@ describe("the section grid", () => {
 
     const entry = await db.submission.findFirstOrThrow({ where: { userId: people.cy!.id, itemId: await itemId("self-advocacy-1") } });
     const { words } = (await loadReviewedWork(db, reader, entry.id, BEFORE_DUE))!.feedback!.agents;
-    expect(await giveFeedbackAsReviewer(db, reader, { submissionId: entry.id, part: "agents", says: "accepted", level: 2, note: "", seen: { words, at: null } }, BEFORE_DUE)).toEqual({ ok: true });
+    expect(await giveFeedbackAsReviewer(db, reader, { submissionId: entry.id, part: "agents", says: "accepted", note: "", seen: { words, at: null, goesFor: 2 } }, BEFORE_DUE)).toEqual({ ok: true });
     expect(await standing()).toEqual([{ is: "given", accepted: 1, of: 4 }]);
     // The same people as on the entry's own page: not another section's TA, not the fellow, and nobody we don't know.
     const elsewhere = { ...reader, places: reader.places.map((place) => ({ ...place, sectionId: people.ana!.place.sectionId })) };
@@ -732,7 +733,7 @@ describe("a claim that got “not yet”", () => {
     return { words, at: feedback?.at ?? null };
   };
   const answer = async (part: FeedbackChange["part"], says: FeedbackChange["says"], note: string, now: Date) =>
-    expect(await giveFeedbackAsReviewer(db, await viewerOf("ta"), { submissionId: (await row()).id, part, says, level: says === "accepted" ? 2 : null, note, seen: await seenNow(part) }, now)).toEqual({ ok: true });
+    expect(await giveFeedbackAsReviewer(db, await viewerOf("ta"), { submissionId: (await row()).id, part, says, note, seen: { ...(await seenNow(part)), goesFor: goesFor((await read()).level!) } }, now)).toEqual({ ok: true });
   const send = async (text: string, now: Date, more: Partial<SendClaimInput> = {}, who = "cy") => {
     const part = more.part ?? "collaboration";
     const { words, at } = await seenNow(part);
@@ -800,6 +801,24 @@ describe("a claim that got “not yet”", () => {
     expect(await open()).toEqual([["collaboration", 1, SLUG]]);
   });
 
+  it("closes when they move up, and opens for the next level once someone answers it again", async () => {
+    const open = async () => (await loadOpenClaims(db, people.cy!.place, people.cy!.id, day(3))).length;
+    const own = async () => (await loadOwnEntry(db, people.cy!.id, { itemId: await itemId(SLUG) }))!.closed;
+    expect([await open(), await own()]).toEqual([1, []]);
+    await db.badge.create({ data: { userId: people.cy!.id, kind: "LEVEL", level: 2, levelAt: day(1) } });
+    try {
+      expect([await open(), await own()]).toEqual([0, ["collaboration"]]);
+      expect(await send("My review caught a bug.", day(2))).toEqual({ ok: false, reason: "moved-up" });
+      await answer("collaboration", "not-yet", "For FE3, say what changed after your review.", day(2));
+      expect([await open(), await own()]).toEqual([1, []]);
+      expect(await send("My review caught a bug, and we have a rule now.", day(3))).toMatchObject({ ok: true });
+      await answer("collaboration", "accepted", "", day(4));
+      expect((await read()).feedback!.collaboration.feedback).toMatchObject({ accepted: true, level: 3 });
+    } finally {
+      await db.badge.deleteMany({ where: { userId: people.cy!.id } });
+    }
+  });
+
   it("closes again when the answer is taken back", async () => {
     await answer("collaboration", "taken-back", "", day(1));
     expect(await send("My review caught a bug.", day(2))).toEqual({ ok: false, reason: "closed" });
@@ -833,7 +852,7 @@ describe("a claim that got “not yet”", () => {
 
   it("has one winner when an answer arrives at the same moment", async () => {
     const [seen, reader, { id }] = [await seenNow("collaboration"), await viewerOf("ta"), await row()];
-    const [sent, answered] = await Promise.all([send("My review caught a bug.", day(1), { seen: seen as SendClaimInput["seen"] }), giveFeedbackAsReviewer(db, reader, { submissionId: id, part: "collaboration", says: "accepted", level: 2, note: "", seen }, day(1))]);
+    const [sent, answered] = await Promise.all([send("My review caught a bug.", day(1), { seen: seen as SendClaimInput["seen"] }), giveFeedbackAsReviewer(db, reader, { submissionId: id, part: "collaboration", says: "accepted", note: "", seen: { ...seen, goesFor: 2 } }, day(1))]);
     expect([sent.ok, answered.ok].filter(Boolean)).toHaveLength(1);
   });
 

@@ -12,7 +12,7 @@ export type TowardNext = {
   level: Level;
   /** Null at the last one. */
   next: Level | null;
-  /** The newest week with evidence at the next level or higher, for each part. Null while there's none. */
+  /** The newest week with evidence for the next level, for each part. Null while there's none. It starts from nothing after each move. */
   parts: { id: Dimension; week: number | null }[];
   /** The weeks of the sprints since their last move without an accepted claim. A reason to check in, and it holds nothing up. */
   without: number[][];
@@ -54,7 +54,7 @@ export function towardNext({ level, levelAt, entries, weeks, over }: Asked): Tow
   return {
     level,
     next,
-    parts: DIMENSIONS.map(({ id }) => ({ id, week: accepted.find((one) => one.id === id && next !== null && one.shows !== null && one.shows >= next)?.week ?? null })),
+    parts: DIMENSIONS.map(({ id }) => ({ id, week: accepted.find((one) => one.id === id && next !== null && one.shows === next)?.week ?? null })),
     without,
     noLevel: accepted.filter(({ shows }) => shows === null).map(({ id, week }) => ({ id, week })),
   };

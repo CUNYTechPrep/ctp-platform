@@ -88,10 +88,12 @@ up to 30 days, and so are a [claim that they're changing to send again](../conte
   line that says so. A name they typed, and kudos from before the page said this, stay with the staff, the TAs and the instructors
   ([homework.md](homework.md#the-advancement-page), [self-advocacy](../content/docs/self-advocacy.mdx#who-helped-you))
 - **Feedback on a weekly entry** is for the fellow, the TAs of their section, the instructors and the staff of their track. It doesn't say who wrote it. The audit log does, without the note.
-  Which level a part was accepted at is for the same people, the fellow included.
+  Which level a part was accepted for is for the same people, the fellow included.
   We keep every answer to a part, with what the fellow had written there when someone read it, so they can look back at what changed. Those earlier words and answers are for the same people as the
   feedback, and for nobody else: a TA of another section reads only the entry as it is now. What a fellow changes and nobody answered isn't kept
   ([homework.md](homework.md#the-advancement-page))
+- **A fellow's level** is for them, their instructors, the staff of their track and the TAs of their own section. Those TAs see it where they answer a weekly entry, because an accept is for the next level.
+  Everyone else, a TA of another section too, sees it only when the fellow shows it ([profiles.md](profiles.md#badges), [your advancement](../content/docs/advancement.mdx#who-sees-what))
 - **The note after a sprint** is for the fellow once it's sent, and for their instructors and the staff of their track. Before that it's only on the screen of whoever writes it
   ([homework.md](homework.md#the-advancement-page), [your advancement](../content/docs/advancement.mdx#the-note-after-each-sprint))
 - **A reason to check in with a fellow,** like two entries in a row without anyone who helped, is only for their instructors. Their own TA sees that one too, and a sprint where nothing was accepted. We save it

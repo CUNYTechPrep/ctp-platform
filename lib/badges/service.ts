@@ -8,7 +8,7 @@ import { managesFellow, managesTeams, type Manager } from "../admin/managers";
 import { fellowPlaces } from "../admin/scope";
 import { TRACK_LABELS } from "../permissions";
 import { hasRole, rolesOf } from "../roles";
-import { badgesFrom, isOnLadder, levelLabel, LEVELS, ROLE_BADGES, type BadgeChange } from "./badges";
+import { badgesFrom, goesFor, isOnLadder, levelLabel, LEVELS, ROLE_BADGES, type BadgeChange } from "./badges";
 import { writeAudit } from "../admin/write-audit";
 import { NO_NAME } from "../profiles/name";
 import { loadWeeks } from "../homework/fellow";
@@ -53,6 +53,8 @@ export async function changeBadge(db: Db, { actorId, userId, change, note, forRo
     const gives = change.kind === "LEVEL" ? change.to > change.from : change.give;
     if (gives && !rolesOf(user).includes("FELLOW")) return { ok: false, status: 409, message: "Only fellows can be given a badge." };
     if (change.kind === "LEVEL" ? now.level !== change.from : now.roles.includes(change.kind) === change.give) return { ok: false, status: 409, message: CHANGED_MEANWHILE };
+    // Down can be more than one, for a mistake.
+    if (change.kind === "LEVEL" && change.to > goesFor(change.from)) return { ok: false, status: 409, message: "Levels go up one at a time." };
 
     const { kind } = change;
     if (forRole) {

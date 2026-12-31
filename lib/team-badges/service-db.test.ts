@@ -376,7 +376,8 @@ it("leaves out of moved up whoever was dropped from the cohort, also when anothe
 it("writes down when a level went up, and forgets it when it goes down", async () => {
   const change = (from: 1 | 2 | 3, to: 1 | 2 | 3) => changeBadge(db, { actorId: ids.Mentor!, userId: ids.Cy!, change: { kind: "LEVEL", from, to } });
   const at = async () => (await db.badge.findFirst({ where: { userId: ids.Cy!, kind: "LEVEL" }, select: { levelAt: true } }))?.levelAt ?? null;
-  await change(1, 3);
+  await change(1, 2);
+  await change(2, 3);
   expect(await at()).toBeInstanceOf(Date);
   await change(3, 2);
   expect(await at()).toBeNull();

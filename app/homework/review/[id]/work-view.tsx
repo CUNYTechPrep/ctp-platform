@@ -2,6 +2,7 @@
 import Link from "next/link";
 
 import { More } from "@/components/advancement/card";
+import { FeedbackToRead } from "@/components/advancement/evidence";
 import { GiveFeedback } from "@/components/advancement/give-feedback";
 import { eachPart, PartAtEveryLevel } from "@/components/advancement/rubric";
 import { FoldOnPhone } from "@/components/ctp/fold-on-phone";
@@ -18,6 +19,7 @@ import { ReadCode } from "@/components/homework/read-code";
 import { ShareFlag } from "@/components/homework/share-flag";
 import { SolutionBox } from "@/components/homework/solution-box";
 import { PitchText } from "@/components/pitches/pitch-text";
+import { goesFor, levelLabel } from "@/lib/badges/badges";
 import { DIMENSIONS } from "@/lib/homework/entry";
 import type { Solution } from "@/lib/homework/problem-files";
 import { scoreInWords, scoreOf } from "@/lib/homework/questions";
@@ -65,9 +67,11 @@ function TheirWork({ submissionId, work }: Pick<Props, "submissionId" | "work">)
   if (kind === "TICK") return <p>Nothing to read. They tick this one off.</p>;
   if (kind === "REPO") return <ClaimLink link={work.body} />;
   if (kind !== "ENTRY") return <p className="whitespace-pre-wrap rounded-lg border border-border bg-card p-4">{work.body || "Nothing written yet."}</p>;
-  const give = feedback && Object.fromEntries(DIMENSIONS.map(({ id: part, name }) => [part, <GiveFeedback key={part} fromHomework submissionId={submissionId} who={work.fellow} check={work.checks[part]} part={part} about={`${name}, Week ${work.week}`} empty={work.claims[part].text.trim() === ""} state={feedback[part]} />]));
+  const { level } = work;
+  const give = feedback && Object.fromEntries(DIMENSIONS.map(({ id: part, name }) => [part, level === null ? <FeedbackToRead key={part} feedback={feedback[part].feedback} by="They read" /> : <GiveFeedback key={part} fromHomework submissionId={submissionId} who={work.fellow} goesFor={goesFor(level)} check={work.checks[part]} part={part} about={`${name}, Week ${work.week}`} empty={work.claims[part].text.trim() === ""} state={feedback[part]} />]));
   return (
-    <div className="rounded-lg border border-border bg-card p-4">
+    <div className="grid gap-3 rounded-lg border border-border bg-card p-4">
+      {feedback && work.level && <p>{work.fellow} is at {levelLabel(work.level)}, so what you accept counts for {levelLabel(goesFor(work.level))}. Only you, their instructors and the CTP staff see their level here.</p>}
       <ClaimList claims={work.claims} by={work.own ? "you" : work.fellow} asks={feedback && work.ladder ? eachPart((part) => <PartAtEveryLevel part={part} />) : undefined} feedback={give ?? undefined} />
     </div>
   );

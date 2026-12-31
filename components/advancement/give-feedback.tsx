@@ -11,13 +11,13 @@ import { Label } from "@/components/ui/label";
 import { toast } from "@/components/ui/sonner";
 import { Textarea } from "@/components/ui/textarea";
 import { MAX_AUDIT_NOTE } from "@/lib/admin/audit-note";
-import { LEVELS, levelLabel } from "@/lib/badges/badges";
+import { levelLabel, type Level } from "@/lib/badges/badges";
 import type { FeedbackChange, PartFeedback } from "@/lib/badges/evidence";
 import type { PullCheck } from "@/lib/github/pull-checks";
 import type { Dimension } from "@/lib/homework/entry";
 
-/** Accepting one part of an entry as evidence for a level, or saying that it doesn't count yet and what's missing. The fellow reads the note and sees which of the two it is, and may read the level. */
-export function GiveFeedback({ submissionId, who, part, about, empty, fromHomework = false, check, state: { words, feedback } }: { submissionId: string; /** The fellow. What a message says can still be there on the next fellow's page. */ who: string; part: Dimension; /** "Agents, Week 3", for a screen reader. */ about: string; /** Nothing is written there, so there's nothing to accept. */ empty: boolean; /** They came from the homework, as a TA or an instructor. */ fromHomework?: boolean; /** About the pull request they linked. */ check?: PullCheck; state: PartFeedback }) {
+/** Accepting one part of an entry as evidence for their next level, or saying that it doesn't count yet and what's missing. The fellow reads all of it. */
+export function GiveFeedback({ submissionId, who, part, about, empty, goesFor, fromHomework = false, check, state: { words, feedback } }: { submissionId: string; /** The fellow. What a message says can still be there on the next fellow's page. */ who: string; part: Dimension; /** "Agents, Week 3", for a screen reader. */ about: string; /** Nothing is written there, so there's nothing to accept. */ empty: boolean; /** The level that their claims are for: the next one, or FE4 at the end. */ goesFor: Level; /** They came from the homework, as a TA or an instructor. */ fromHomework?: boolean; /** About the pull request they linked. */ check?: PullCheck; state: PartFeedback }) {
   const router = useRouter();
   const id = useId();
   const [note, setNote] = useState<string | null>(null);
@@ -25,7 +25,8 @@ export function GiveFeedback({ submissionId, who, part, about, empty, fromHomewo
   const [refuses, setRefuses] = useState(false);
   const [busy, setBusy] = useState(false);
   const accepted = feedback?.accepted ?? false;
-  const level = feedback?.level ?? null;
+  // What was accepted before there were levels doesn't count for one until someone accepts it again.
+  const counts = accepted && feedback!.level !== null;
   const changed = feedback?.changed ?? false;
   const notYet = (feedback?.notYet ?? false) && !changed;
   // A note goes with what the part said then, so a new answer starts without the old one.
@@ -34,11 +35,11 @@ export function GiveFeedback({ submissionId, who, part, about, empty, fromHomewo
   useAskBeforeLeaving(() => busy || writes, writes ? "Your note isn't saved, and leaving loses it. Leave anyway?" : "Not everything on this page is saved yet. Leave anyway?");
   const its = `${who}, ${about}`;
 
-  async function save(change: Pick<FeedbackChange, "says" | "level" | "note">, done: string) {
+  async function save(change: Pick<FeedbackChange, "says" | "note">, done: string) {
     setBusy(true);
     try {
       const [url, body] = fromHomework ? [`/api/homework/submissions/${encodeURIComponent(submissionId)}/feedback`, {}] : ["/api/admin/evidence", { submissionId }];
-      const response = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify({ ...body, part, ...change, seen: { words, at: feedback?.at ?? null } }) });
+      const response = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify({ ...body, part, ...change, seen: { words, at: feedback?.at ?? null, goesFor } }) });
       if (response.ok) toast.success(`${its}: ${done}`);
       else {
         const body = (await response.json().catch(() => null)) as { message?: string } | null;
@@ -65,18 +66,18 @@ export function GiveFeedback({ submissionId, who, part, about, empty, fromHomewo
         <div className="flex flex-wrap items-center gap-2">
           {!empty && (
             <>
-              <span id={`${id}-level`} className="text-sm text-muted-foreground">
-                {!accepted ? "Accept as" : level ? "It shows" : "Which level does it show?"}
-              </span>
-              <span role="group" aria-labelledby={`${id}-level`} className="flex flex-wrap gap-2">
-                {LEVELS.map((one) => (
-                  <Button key={one} type="button" size="sm" variant={one === level ? "default" : "outline"} aria-pressed={one === level} disabled={busy} onClick={() => one !== level && void save({ says: "accepted", level: one, note: accepted ? has : "" }, `accepted as ${levelLabel(one)}`)}>
-                    {levelLabel(one)}
+              {!counts && (
+                <>
+                  <Button type="button" size="sm" disabled={busy} onClick={() => void save({ says: "accepted", note: accepted ? has : "" }, `accepted for ${levelLabel(goesFor)}`)}>
+                    Accept<span className="sr-only"> for {levelLabel(goesFor)}</span>
                   </Button>
-                ))}
-              </span>
+                  <span aria-hidden="true" className="text-sm text-muted-foreground">
+                    for {levelLabel(goesFor)}
+                  </span>
+                </>
+              )}
               {(accepted || notYet) && (
-                <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => void save({ says: "taken-back", level: null }, accepted ? "not accepted anymore" : "your answer is taken back")}>
+                <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => void save({ says: "taken-back" }, accepted ? "not accepted anymore" : "your answer is taken back")}>
                   Take back
                 </Button>
               )}
@@ -108,8 +109,8 @@ export function GiveFeedback({ submissionId, who, part, about, empty, fromHomewo
           className="grid gap-2"
           onSubmit={(event) => {
             event.preventDefault();
-            if (refuses) void save({ says: "not-yet", level: null, note }, "not accepted yet, and they can read why");
-            else void save({ says: accepted ? "accepted" : notYet ? "not-yet" : note.trim() ? "note" : "taken-back", level, note }, "your note is saved");
+            if (refuses) void save({ says: "not-yet", note }, "not accepted yet, and they can read why");
+            else void save({ says: accepted ? "accepted" : notYet ? "not-yet" : note.trim() ? "note" : "taken-back", note }, "your note is saved");
           }}
         >
           <Label htmlFor={id}>{refuses ? "What's missing" : "A note for them"}</Label>

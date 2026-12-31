@@ -41,7 +41,8 @@ export default async function OwnClaimPage({ params }: { params: Promise<{ id: s
       feedback={feedback}
       steps={claimHistory({ claim: entry.claims[dimension.id], rounds: entry.rounds[dimension.id], submittedAt: entry.submittedAt?.toISOString() ?? null })}
       over={over}
-      change={!isTheirs ? null : feedback?.notYet ? `${claimPage(entry.week, entry.slug)}/${dimension.id}` : over ? null : home}
+      closed={entry.closed.includes(dimension.id)}
+      change={!isTheirs ? null : feedback?.notYet && !entry.closed.includes(dimension.id) ? `${claimPage(entry.week, entry.slug)}/${dimension.id}` : over ? null : home}
       write={write}
     />
   );

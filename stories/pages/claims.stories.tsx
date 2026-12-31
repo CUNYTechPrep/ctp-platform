@@ -43,7 +43,7 @@ const entry = (more: Partial<AnswerProps> = {}): AnswerProps => ({
   drawing: null,
   body: "",
   maxLength: 50_000,
-  entry: { claims, before: [], helpers: [{ name: "Ana Lima", section: "Friday" }], turnedIn: { submissionId: "s4", week: 4, claims, feedback, claimPage: "/homework/week/4/weekly-entry/claim" } },
+  entry: { claims, before: [], helpers: [{ name: "Ana Lima", section: "Friday" }], turnedIn: { submissionId: "s4", week: 4, claims, feedback, closed: [], claimPage: "/homework/week/4/weekly-entry/claim" } },
   interview: null,
   hints: null,
   toClaude: false,
@@ -87,6 +87,18 @@ export const EntryWithNotYet: Story = {
     // The turns are folded, and all there.
     await userEvent.click(canvas.getByText("A few turns from a coding session"));
     await expect(canvas.getByText("I assumed UTC.")).toBeVisible();
+  },
+};
+
+/** They moved up after a "not yet". That claim was for the level they have now. */
+export const EntryAfterMovingUp: Story = {
+  render: () => <Answer {...entry({ entry: { ...entry().entry!, turnedIn: { ...entry().entry!.turnedIn!, closed: ["collaboration"] } } })} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const part = within(canvas.getByRole("region", { name: "Collaboration" }));
+    await expect(part.getByText(NOTE)).toBeVisible();
+    await expect(part.getByText(/^You moved up after this answer, so this claim is closed\./)).toBeVisible();
+    await expect(canvas.queryByRole("link", { name: /^Change it and send it again/ })).toBeNull();
   },
 };
 

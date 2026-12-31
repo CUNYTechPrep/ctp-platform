@@ -15,7 +15,7 @@ export function NewestClaims({ semesters }: { semesters: EntrySemester[] }) {
   const total = written.reduce((sum, { entries }) => sum + entries.length, 0);
   return (
     <div className="grid gap-4">
-      <p>The newest claim you made for each part. This is what your instructor and the CTP staff go by. A check mark means that they accepted it as evidence, and says for which level.</p>
+      <p>The newest claim you made for each part. This is what your instructor and the CTP staff go by. A claim is always for your next level. A check mark means that they accepted it as evidence, and says for which one.</p>
       <ul className="divide-y divide-border border-y border-border">
         {DIMENSIONS.map(({ id, name }) => {
           const made = newest.entries.filter(({ claims }) => claims[id].text.trim() !== "");

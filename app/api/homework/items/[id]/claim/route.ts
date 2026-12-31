@@ -23,6 +23,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     if (result.reason === "missing") return nothingHere();
     if (result.reason === "unfinished") return errorResponse(422, "validation", result.message);
     if (result.reason === "unchanged") return errorResponse(422, "validation", "Nothing changed yet. Read the note, change your claim and send it again.");
+    if (result.reason === "moved-up") return errorResponse(403, "forbidden", "You moved up since that answer, so this claim is closed. Make a new one for your next level in this week's entry.");
     if (result.reason === "closed") return errorResponse(403, "forbidden", "This claim isn't open. Only one that got “not yet” can be sent again.");
     return errorResponse(409, "conflict", "This claim or its answer changed since you opened the page. Copy your words and reload to see the latest.");
   });

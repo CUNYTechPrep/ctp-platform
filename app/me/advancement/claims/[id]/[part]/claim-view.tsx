@@ -19,22 +19,23 @@ function whereItStands(feedback: Feedback | null): string {
   return feedback.accepted ? "It's accepted." : feedback.notYet ? "It isn't accepted yet." : "It has feedback, and it isn't accepted.";
 }
 
-function whatIsNext({ over, week, feedback, canChange }: { over: boolean; week: number; feedback: Feedback | null; canChange: boolean }): string {
+function whatIsNext({ over, closed, week, feedback, canChange }: { over: boolean; closed: boolean; week: number; feedback: Feedback | null; canChange: boolean }): string {
+  if (closed) return "You moved up after this answer, so this claim is closed. Your next ones are for your next level.";
   if (feedback?.notYet && canChange) return feedback.changed ? "You can still send it again before someone reads it." : "It stays open until it's accepted, and it's never late.";
   if (!over) return "You can still change it until the entry is due.";
   return `Week ${week} is over${feedback?.accepted ? " and this claim is accepted" : ""}, so it can't change anymore. Got something newer? Put it in this week's entry.`;
 }
 
 /** One claim from the first time it was turned in to where it stands now. */
-export function ClaimView({ frame, part: { id, name }, week, claims, feedback, steps, over, change, write }: { frame: DashboardFrameProps; part: { id: Dimension; name: string }; week: number; claims: Claims; feedback: Feedback | null; steps: Step[]; over: boolean; /** Where they can change it now. */ change: string | null; /** This week's entry, while it isn't in. */ write: string | null }) {
-  const isOpen = feedback?.notYet === true && change !== null;
+export function ClaimView({ frame, part: { id, name }, week, claims, feedback, steps, over, closed = false, change, write }: { frame: DashboardFrameProps; part: { id: Dimension; name: string }; week: number; claims: Claims; feedback: Feedback | null; steps: Step[]; over: boolean; /** They moved up after a "not yet". */ closed?: boolean; /** Where they can change it now. */ change: string | null; /** This week's entry, while it isn't in. */ write: string | null }) {
+  const isOpen = feedback?.notYet === true && !closed && change !== null;
   return (
     <DashboardFrame
       {...frame}
       back={{ href: "/me/advancement#self-advocacy", text: "Your advancement" }}
       title={`Your ${name} claim, Week ${week}`}
       description={`${whereItStands(feedback)} ${feedback ? "Every version someone answered and every answer is here, in order." : ""}`.trim()}
-      who="You can see this, and so can the TAs of your section, your instructors and the CTP staff of your track. Other fellows can't."
+      who="You can see this, and so can the TAs of your section, your instructors and the CTP staff of your track. The TAs of other sections can read what your entry says now, without the answers. Other fellows can't."
     >
       <RouteList>
         {steps.map((step, index) => (
@@ -50,7 +51,7 @@ export function ClaimView({ frame, part: { id, name }, week, claims, feedback, s
         ))}
       </RouteList>
       <div className="grid justify-items-start gap-3">
-        <p>{whatIsNext({ over, week, feedback, canChange: change !== null })}</p>
+        <p>{whatIsNext({ over, closed, week, feedback, canChange: change !== null })}</p>
         {change ? (
           <Button asChild variant={isOpen && !feedback.changed ? "default" : "outline"}>
             <Link href={change}>{isOpen ? "Change it and send it again" : "Open the entry"}</Link>

@@ -15,11 +15,14 @@ const entry = (week: number, shows: Partial<Record<(typeof PARTS)[number], Level
 const weeks = (excused: number[] = []): WeekCount[] => Array.from({ length: 8 }, (_, at) => ({ week: at + 1, due: day(at + 2), current: false, homework: null, entry: { state: excused.includes(at + 1) ? ("excused" as const) : ("on-time" as const), of: 1, done: 1, late: 0, missing: 0 } }));
 const toward = (entries: ReturnType<typeof entry>[], { level = 2 as Level, levelAt = day(4) as Date | null, excused = [] as number[] } = {}) => towardNext({ level, levelAt, entries, weeks: weeks(excused), over });
 
-it("needs all four parts, and evidence from earlier sprints counts", () => {
-  const some = [entry(2, { agents: 3 }), entry(4, { execution: 4, ownership: 2 }), entry(6, { collaboration: 3 }), entry(8, { agents: 2 })];
+it("needs all four parts for the next level, and evidence from earlier sprints counts", () => {
+  const some = [entry(2, { agents: 3 }), entry(4, { execution: 3, ownership: 2 }), entry(6, { collaboration: 3 }), entry(8, { agents: 2 })];
   expect(toward(some).parts.map(({ week }) => week)).toEqual([2, 4, null, 6]);
   expect(showsNext(toward(some))).toBe(false);
-  expect(showsNext(toward([...some, entry(7, { ownership: 3 })]))).toBe(true);
+  const all = [...some, entry(7, { ownership: 3 })];
+  expect(showsNext(toward(all))).toBe(true);
+  // After the move it starts from nothing: a claim is for the level they went for then.
+  expect(toward(all, { level: 3 }).parts.every(({ week }) => week === null)).toBe(true);
   // At the last level there's nothing to move to.
   expect(showsNext(toward(some, { level: 4 }))).toBe(false);
 });

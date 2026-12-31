@@ -17,6 +17,9 @@ export type Badges = { level: Level; roles: RoleBadgeKind[] };
 export type BadgeKind = "LEVEL" | RoleBadgeKind;
 export type BadgeRow = { kind: BadgeKind; level: number | null; shown: boolean };
 
+/** The level that someone's claims are for: the next one, and the last one at the end. */
+export const goesFor = (level: Level): Level => LEVELS.find((one) => one === level + 1) ?? level;
+
 const ROLE_BADGE_LABELS: Record<RoleBadgeKind, string> = { TPM: "TPM", DEVOPS: "DevOps", SECURITY: "Security", PLATFORM: "Platform" };
 /** What each level is called, and what it means in a few words. */
 export const LEVEL_NAMES: Record<Level, { name: string; about: string }> = {

@@ -9,7 +9,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createNodeClient } from "../db-node";
 import { readProblemFolders } from "../../scripts/homework/read-folder";
 import { loadManager, type Manager } from "../admin/managers";
-import { teaches, twoSemesters, withTracks } from "../dev-data/test-cohort";
+import { inSemester, teaches, twoSemesters, withTracks } from "../dev-data/test-cohort";
 import { loadHomeworkViewer } from "../homework/access";
 import { NO_CLAIMS, type Claims } from "../homework/entry";
 import { importProblems } from "../homework/import";
@@ -177,17 +177,17 @@ describe("a fellow's page", () => {
   it("has feedback on a part, for the fellow too, until they change it", async () => {
     const part = async () => (await open("Ana"))!.semesters[0]!.entries[0]!;
     const { submissionId, feedback: { agents } } = await part();
-    const change = { submissionId, part: "agents" as const, says: "accepted" as const, level: 2 as const, seen: { words: agents.words, at: null } };
+    const change = { submissionId, part: "agents" as const, says: "accepted" as const, seen: { words: agents.words, at: null, goesFor: 2 as const } };
     const give = (more = {}, actor = "Teacher") => giveFeedback(db, { ...change, actorId: ids[actor]!, ...more }, now);
     // Not from the badges page as a TA, not another fellow and not themselves. For them the entry isn't there.
     for (const actor of ["Helper", "Bo", "Ana"]) expect(await give({}, actor)).toMatchObject({ ok: false, status: 404 });
     // Not a draft, and not one of a track they don't teach.
     for (const who of [{ userId: ids.Ana!, item: { week: 2 } }, { userId: ids.Dee! }]) expect(await give({ submissionId: (await db.submission.findFirstOrThrow({ where: who })).id })).toMatchObject({ ok: false, status: 404 });
-    expect(await give({ seen: { words: "other words", at: null } })).toMatchObject({ ok: false, status: 409 });
-    expect(await give({ part: "execution", seen: { words: (await part()).feedback.execution.words, at: null } })).toMatchObject({ ok: false, status: 409, message: "There's nothing written in this part." });
+    expect(await give({ seen: { words: "other words", at: null, goesFor: 2 } })).toMatchObject({ ok: false, status: 409 });
+    expect(await give({ part: "execution", seen: { words: (await part()).feedback.execution.words, at: null, goesFor: 2 } })).toMatchObject({ ok: false, status: 409, message: "There's nothing written in this part." });
 
-    // Accepting says which level it shows.
-    expect(await give({ level: null })).toMatchObject({ ok: false, status: 409, message: "Pick the level it shows." });
+    // It's for their next level, whatever the page said, and never another one.
+    expect(await give({ seen: { words: agents.words, at: null, goesFor: 4 } })).toMatchObject({ ok: false, status: 409, message: expect.stringContaining("Their level changed") });
     expect(await give({ note: "Strong" })).toEqual({ ok: true });
     expect((await part()).feedback.agents.feedback).toMatchObject({ accepted: true, level: 2 });
     const own = async () => (await loadOwnSemesters(db, { id: ids.Ana!, publicId: "", dropped: false }, now))[0]!.entries[0]!.feedback.agents.feedback;
@@ -200,7 +200,7 @@ describe("a fellow's page", () => {
     expect(await own()).toMatchObject({ accepted: false, changed: true });
     await db.submission.update({ where: { id: submissionId }, data: { claims: row.claims! } });
 
-    expect(await give({ says: "taken-back", level: null, seen: { words: agents.words, at: (await own())!.at } })).toEqual({ ok: true });
+    expect(await give({ says: "taken-back", seen: { words: agents.words, at: (await own())!.at, goesFor: 2 } })).toEqual({ ok: true });
     expect(await own()).toBeNull();
     const log = await db.auditLog.findMany({ where: { actorId: ids.Teacher!, action: { startsWith: "evidence." } }, orderBy: { createdAt: "asc" }, select: { action: true, targetId: true, metadata: true, scopes: true } });
     // The staff of the entry's track read it, and not only Admins.
@@ -214,7 +214,7 @@ describe("a fellow's page", () => {
     const row = await db.submission.findUniqueOrThrow({ where: { id: submissionId } });
     const say = async (says: "accepted" | "not-yet" | "note" | "taken-back", more = {}) => {
       const { words, feedback } = (await entry()).feedback.agents;
-      return giveFeedback(db, { submissionId, part: "agents", says, level: null, actorId: ids.Teacher!, seen: { words, at: feedback?.at ?? null }, ...more }, now);
+      return giveFeedback(db, { submissionId, part: "agents", says, actorId: ids.Teacher!, seen: { words, at: feedback?.at ?? null, goesFor: 2 }, ...more }, now);
     };
     await db.auditLog.deleteMany({ where: { actorId: ids.Teacher! } });
     const rewrite = (text: string) => db.submission.update({ where: { id: submissionId }, data: { claims: claims(text) } });
@@ -233,7 +233,7 @@ describe("a fellow's page", () => {
       expect(await say("taken-back")).toMatchObject({ ok: false, status: 409 });
       expect(await say("not-yet", { note: "And what came back?" })).toEqual({ ok: true });
       await rewrite("I asked for one function, and it guessed the time zone.");
-      expect(await say("accepted", { level: 2 })).toEqual({ ok: true });
+      expect(await say("accepted")).toEqual({ ok: true });
 
       // Only the newest one counts, and the old note isn't beside it anymore.
       expect((await own()).feedback.agents.feedback).toMatchObject({ accepted: true, notYet: false, note: "", changed: false });
@@ -257,17 +257,34 @@ describe("a fellow's page", () => {
     }
   });
 
-  it("keeps an older accept without a level, and nobody guesses it", async () => {
+  it("gives an accept the next level, keeps it after they move up, and never goes by an older page", async () => {
     const { submissionId, feedback: { agents: { words } } } = (await open("Ana"))!.semesters[0]!.entries[0]!;
+    // One from before there were levels has none.
     await db.evidenceFeedback.create({ data: { submissionId, part: "agents", accepted: true, words, at: now } });
+    const row = () => db.evidenceFeedback.findFirstOrThrow({ where: { submissionId } });
+    const accept = async (goesFor: 2 | 3 | 4, note = "") => giveFeedback(db, { submissionId, part: "agents", says: "accepted", note, seen: { words, at: (await row()).at.toISOString(), goesFor }, actorId: ids.Teacher! }, now);
+    const at = (level: number) => db.badge.upsert({ where: { userId_kind: { userId: ids.Ana!, kind: "LEVEL" } }, create: { userId: ids.Ana!, kind: "LEVEL", level, levelAt: now }, update: { level, levelAt: now } });
+    const toward = async () => (await open("Ana"))!.toward!.parts.find(({ id }) => id === "agents")!.week;
     try {
-      const row = () => db.evidenceFeedback.findFirstOrThrow({ where: { submissionId } });
-      const accept = async (level: 3 | null) => giveFeedback(db, { submissionId, part: "agents", says: "accepted", level, note: "Say more", seen: { words, at: (await row()).at.toISOString() }, actorId: ids.Teacher! }, now);
-      expect(await accept(null)).toEqual({ ok: true });
       expect((await row()).level).toBeNull();
-      expect(await accept(3)).toEqual({ ok: true });
-      expect(await accept(null)).toMatchObject({ ok: false, status: 409, message: "Pick the level it shows." });
+      expect(await toward()).toBeNull();
+      expect(await accept(2)).toEqual({ ok: true });
+      expect((await row()).level).toBe(2);
+      expect(await toward()).toBe(1);
+      await at(2);
+      // The page still said FE2.
+      expect(await accept(2, "Strong")).toMatchObject({ ok: false, status: 409 });
+      // A new note doesn't make it count for the level after that.
+      expect(await accept(3, "Strong")).toEqual({ ok: true });
+      expect(await row()).toMatchObject({ level: 2, note: "Strong" });
+      expect(await toward()).toBeNull();
+      // Nothing comes after FE4, so that's what it's for.
+      await db.evidenceFeedback.deleteMany({ where: { submissionId } });
+      await at(4);
+      expect(await giveFeedback(db, { submissionId, part: "agents", says: "accepted", note: "", seen: { words, at: null, goesFor: 4 }, actorId: ids.Teacher! }, now)).toEqual({ ok: true });
+      expect((await row()).level).toBe(4);
     } finally {
+      await db.badge.deleteMany({ where: { userId: ids.Ana! } });
       await db.evidenceFeedback.deleteMany({ where: { submissionId } });
       await db.auditLog.deleteMany({ where: { actorId: ids.Teacher! } });
     }
@@ -309,7 +326,7 @@ describe("a fellow's page", () => {
     const entryOf = async (name: string, week = 1) => (await db.submission.findFirstOrThrow({ where: { userId: ids[name]!, item: { week } } })).id;
     const viewer = (name: string) => loadHomeworkViewer(db, { id: ids[name]!, githubLogin: null }, now);
     const seenBy = async (name: string, id: string) => (await loadReviewedWork(db, await viewer(name), id, now))?.feedback;
-    const give = async (name: string, submissionId: string, words: string, at: string | null = null, says: "accepted" | "taken-back" = "accepted") => giveFeedbackAsReviewer(db, await viewer(name), { submissionId, part: "agents", says, level: says === "accepted" ? 1 : null, note: "", seen: { words, at } }, now);
+    const give = async (name: string, submissionId: string, words: string, at: string | null = null, says: "accepted" | "taken-back" = "accepted") => giveFeedbackAsReviewer(db, await viewer(name), { submissionId, part: "agents", says, note: "", seen: { words, at, goesFor: 2 } }, now);
 
     const ana = await entryOf("Ana");
     const { words } = (await seenBy("Helper", ana))!.agents;
@@ -324,12 +341,41 @@ describe("a fellow's page", () => {
     // Cy is in the other section: the TA reads the entry, and has nothing to answer. Fellows don't either, and a draft isn't ready.
     const cy = await entryOf("Cy");
     expect(await seenBy("Helper", cy)).toBeNull();
+    // An accept is for their next level, so a TA sees the level of their own section's fellows, and nobody else's.
+    const levelFor = async (name: string, id: string) => (await loadReviewedWork(db, await viewer(name), id, now))?.level;
+    expect([await levelFor("Helper", ana), await levelFor("Teacher", ana), await levelFor("Helper", cy), await levelFor("Teacher", cy)]).toEqual([1, 1, null, 1]);
     // Nor what it said at an earlier answer.
     expect((await loadReviewedWork(db, await viewer("Helper"), cy, now))!.rounds).toBeNull();
     const cysWords = (await seenBy("Teacher", cy))!.agents.words;
     expect(await give("Helper", cy, cysWords)).toMatchObject({ ok: false, status: 404 });
     for (const name of ["Ana", "Bo"]) expect(await give(name, ana, words)).toMatchObject({ ok: false, status: 404 });
     expect(await give("Helper", await entryOf("Ana", 2), words)).toMatchObject({ ok: false, status: 404 });
+  });
+
+  it("shows an entry of the semester before without the level, and takes no answer to it", async () => {
+    // With an account role besides TA, someone still reads what their old section turned in.
+    await db.user.update({ where: { id: ids.Helper! }, data: { role: "FELLOW" } });
+    const { id, item } = await db.submission.findFirstOrThrow({ where: { userId: ids.Ana!, item: { week: 1 } }, select: { id: true, item: { select: { semesterId: true, cohortId: true } } } });
+    const helper = () => loadHomeworkViewer(db, { id: ids.Helper!, githubLogin: null }, now);
+    const read = async () => (await loadReviewedWork(db, await helper(), id, now))!;
+    const { words } = (await read()).feedback!.agents;
+    const give = async () => giveFeedbackAsReviewer(db, await helper(), { submissionId: id, part: "agents", says: "accepted", note: "", seen: { words, at: null, goesFor: 2 } }, now);
+    expect((await read()).level).toBe(1);
+    // Their semester was the fall, and the spring has started since.
+    await db.semester.deleteMany({ where: { cohortId: item.cohortId, term: "FALL" } });
+    await db.semester.update({ where: { id: item.semesterId }, data: { term: "FALL" } });
+    const spring = await db.semester.create({ data: { cohortId: item.cohortId, term: "SPRING", slug: `${COHORT}-next`, startsOn: new Date("2093-03-15") } });
+    try {
+      const work = await read();
+      expect(work.feedback!.agents.words).toBe(words);
+      expect(work.level).toBeNull();
+      expect(await give()).toMatchObject({ ok: false, status: 404 });
+    } finally {
+      await db.semester.delete({ where: { id: spring.id } });
+      await db.semester.update({ where: { id: item.semesterId }, data: { term: "SPRING" } });
+      await db.semester.create({ data: { id: inSemester(COHORT, "FALL").semesterId, cohortId: item.cohortId, term: "FALL", slug: `${COHORT}-fall`, startsOn: new Date("2092-09-01") } });
+      await db.user.update({ where: { id: ids.Helper! }, data: { role: "MENTOR" } });
+    }
   });
 
   it("gives the fellow only the kudos they were picked for", async () => {

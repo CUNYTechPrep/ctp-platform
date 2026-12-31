@@ -64,23 +64,31 @@ describe("changing badges", () => {
 
   it("changes and logs nothing when the page was out of date", async () => {
     const fellow = await person("stale");
-    await change(fellow, { kind: "LEVEL", from: 1, to: 3 });
+    await change(fellow, { kind: "LEVEL", from: 1, to: 2 });
     expect(await change(fellow, { kind: "LEVEL", from: 1, to: 2 })).toMatchObject({ ok: false, status: 409 });
     expect(await change(fellow, { kind: "DEVOPS", give: false })).toMatchObject({ ok: false, status: 409 });
-    expect(await held(fellow)).toEqual([["LEVEL", 3]]);
+    expect(await held(fellow)).toEqual([["LEVEL", 2]]);
     expect(await logged(fellow)).toHaveLength(1);
+  });
+
+  it("goes up one level at a time, and down as far as it takes", async () => {
+    const fellow = await person("skips");
+    for (const to of [3, 4] as const) expect(await change(fellow, { kind: "LEVEL", from: 1, to })).toEqual({ ok: false, status: 409, message: "Levels go up one at a time." });
+    expect(await held(fellow)).toEqual([]);
+    for (const from of [1, 2] as const) expect(await change(fellow, { kind: "LEVEL", from, to: (from + 1) as 2 | 3 })).toEqual({ ok: true });
+    expect(await change(fellow, { kind: "LEVEL", from: 3, to: 1 })).toEqual({ ok: true });
   });
 
   it("lets one of two people win when both press at once", async () => {
     const fellow = await person("race");
-    const results = await Promise.all([2, 3].map((to) => change(fellow, { kind: "LEVEL", from: 1, to: to as 2 | 3 })));
+    const results = await Promise.all([1, 2].map(() => change(fellow, { kind: "LEVEL", from: 1, to: 2 })));
     expect(results.filter(({ ok }) => ok)).toHaveLength(1);
     expect(await logged(fellow)).toHaveLength(1);
   });
 
   it("gives none to someone who isn't a fellow, and still takes them away", async () => {
     const former = await person("former");
-    await change(former, { kind: "LEVEL", from: 1, to: 3 });
+    for (const from of [1, 2] as const) await change(former, { kind: "LEVEL", from, to: (from + 1) as 2 | 3 });
     await db.user.update({ where: { id: former }, data: { role: "ALUMNI" } });
     expect(await change(former, { kind: "LEVEL", from: 3, to: 4 })).toMatchObject({ ok: false, status: 409 });
     expect(await change(former, { kind: "TPM", give: true })).toMatchObject({ ok: false, status: 409 });

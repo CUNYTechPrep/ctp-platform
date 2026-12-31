@@ -3,6 +3,7 @@
 
 import type { Prisma } from "../generated/prisma/client";
 import { dayInNewYork } from "./ai/key-dates";
+import type { Db, Tx } from "./auth/store";
 import { goingOn, isoDay } from "./going-on";
 import type { TrackName } from "./permissions";
 
@@ -45,6 +46,7 @@ export const termToShow = (semesters: readonly Days[], now: Date): TermName => r
 /** The semesters that the next one hasn't taken over from, for a query. The ones of a cohort that's over aren't in it. */
 export const semesterNow = (now: Date) =>
   ({ cohort: goingOn(now), OR: [{ term: "SPRING" }, { cohort: { semesters: { none: { term: "SPRING", startsOn: { lte: new Date(`${dayInNewYork(now)}T00:00:00Z`) } } } } }] }) satisfies Prisma.SemesterWhereInput;
+export const isRunning = async (db: Pick<Db | Tx, "semester">, id: string, now: Date) => (await db.semester.count({ where: { AND: [{ id }, semesterNow(now)] } })) > 0;
 /** The same for one that's there already, when its cohort is going on. */
 export const isPast = (term: TermName, semesters: readonly Days[], now: Date) => term === "FALL" && semesters.some((one) => one.term === "SPRING" && started(one, now));
 

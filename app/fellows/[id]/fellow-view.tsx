@@ -26,7 +26,7 @@ import { HomeworkFeed } from "@/components/homework/homework-feed";
 import { KudosToRead } from "@/components/homework/kudos-box";
 import { Button } from "@/components/ui/button";
 import type { EntrySemester } from "@/lib/badges/advocacy";
-import { badgesForStaff, LEVELS, type Level } from "@/lib/badges/badges";
+import { badgesForStaff, goesFor, levelLabel, LEVELS, type Level } from "@/lib/badges/badges";
 import { fellowHref, fellowsHref, type BadgeFilters, type EntryOrder } from "@/lib/badges/filters";
 import { usesLadder } from "@/lib/badges/ladder";
 import type { FellowToRead } from "@/lib/badges/service";
@@ -82,13 +82,13 @@ function Part({ title, children }: { title: string; children: ReactNode }) {
 }
 
 /** The buttons under one part of an entry. */
-const feedbackOn = ({ submissionId, week, claims, feedback, checks }: EntrySemester["entries"][number], { id, name }: { id: Dimension; name: string }, who: string) => (
-  <GiveFeedback key={id} submissionId={submissionId} who={who} part={id} about={`${name}, Week ${week}`} empty={claims[id].text.trim() === ""} check={checks?.[id]} state={feedback[id]} />
+const feedbackOn = ({ submissionId, week, claims, feedback, checks }: EntrySemester["entries"][number], { id, name }: { id: Dimension; name: string }, who: string, at: Level) => (
+  <GiveFeedback key={id} submissionId={submissionId} who={who} part={id} about={`${name}, Week ${week}`} goesFor={goesFor(at)} empty={claims[id].text.trim() === ""} check={checks?.[id]} state={feedback[id]} />
 );
 
-function Entries({ entries, by, name, level }: { entries: EntrySemester["entries"]; by: EntryOrder; name: string; /** Their level, on a track that has the ladder. */ level: Level | null }) {
-  const asks = level === null ? undefined : eachPart((part) => <PartAtLevels part={part} level={level} />);
-  if (by === "week") return <NewestFirst rows={entries.map((entry) => ({ id: entry.submissionId, week: entry.week, children: <ClaimList claims={entry.claims} by={name} asks={asks} feedback={Object.fromEntries(DIMENSIONS.map((part) => [part.id, feedbackOn(entry, part, name)]))} /> }))} />;
+function Entries({ entries, by, name, level, ladder }: { entries: EntrySemester["entries"]; by: EntryOrder; name: string; level: Level; /** Their track has the ladder. */ ladder: boolean }) {
+  const asks = !ladder ? undefined : eachPart((part) => <PartAtLevels part={part} level={level} />);
+  if (by === "week") return <NewestFirst rows={entries.map((entry) => ({ id: entry.submissionId, week: entry.week, children: <ClaimList claims={entry.claims} by={name} asks={asks} feedback={Object.fromEntries(DIMENSIONS.map((part) => [part.id, feedbackOn(entry, part, name, level)]))} /> }))} />;
   return (
     <>
       {DIMENSIONS.map(({ id, name: part }) => (
@@ -101,7 +101,7 @@ function Entries({ entries, by, name, level }: { entries: EntrySemester["entries
               children: (
                 <div className="grid gap-2">
                   <ClaimToRead claims={entry.claims} dimension={id} by={name} />
-                  {feedbackOn(entry, { id, name: part }, name)}
+                  {feedbackOn(entry, { id, name: part }, name, level)}
                 </div>
               ),
             }))}
@@ -256,7 +256,7 @@ export function FellowView({ fellow, filters, by, profileId = null, parts = null
             <FilterLinks label="Entries" options={[{ href: fellowHref(fellow.id, filters, "part"), text: "By part", current: by === "part" }, { href: fellowHref(fellow.id, filters, "week"), text: "By week", current: by === "week" }]} />
           )}
         </div>
-        {written.length > 0 && <div className="flex items-start gap-1 text-muted-foreground"><p>Pick the level a part shows to accept it as evidence. {name} sees a check mark there and your notes.</p><HelpIcon about="what counts for a level" className="-mt-1.5" /></div>}
+        {written.length > 0 && <div className="flex items-start gap-1 text-muted-foreground"><p>What you accept counts for {levelLabel(goesFor(fellow.badges.level))}. {name} sees a check mark with that level, and your notes.</p><HelpIcon about="what counts for a level" className="-mt-1.5" /></div>}
         {written.length === 0 && fellow.entries && <p className="text-muted-foreground">What they turn in as self-advocacy goes here.</p>}
         {written.map(({ semesterId, name: semester, track, entries }) => (
           <section key={`${semesterId} ${track}`} aria-label={`Self-advocacy, ${semester}`} className="grid gap-4">
@@ -264,7 +264,7 @@ export function FellowView({ fellow, filters, by, profileId = null, parts = null
               {semester}
               {written.filter((one) => one.semesterId === semesterId).length > 1 && ` (${track})`}
             </h3>
-            <Entries entries={entries} by={by} name={name} level={ladder ? fellow.badges.level : null} />
+            <Entries entries={entries} by={by} name={name} level={fellow.badges.level} ladder={ladder} />
           </section>
         ))}
       </AdvancementCard>

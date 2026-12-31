@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import type { Level } from "@/lib/badges/badges";
+import { goesFor, levelLabel, type Level } from "@/lib/badges/badges";
 import { DIMENSIONS, MAX_CLAIM_CHARS, MAX_LINK_CHARS, MAX_TURNS_CHARS, isWorkLink, safeLink, safeTurns, type Claims, type Dimension, type Entry } from "@/lib/homework/entry";
 
 /** An address someone typed. Only a real web address becomes a link. */
@@ -221,7 +221,7 @@ export function EntryBox({ claims, level = null, helpers, readOnly, picking, onC
   return (
     <div className="grid gap-4">
       <div className="grid gap-1 text-sm text-muted-foreground">
-        <p>TAs and instructors can open drafts, and CTP staff read it once it&apos;s in. They decide what counts as evidence. That can be for the level you&apos;re at or a lower one, so ask your TA or instructor which one.</p>
+        <p>TAs and instructors can open drafts, and CTP staff read it once it&apos;s in. They decide what counts as evidence{level && ` for ${levelLabel(goesFor(level))}`}. A claim is always for your next level.</p>
         <p>Nothing strong in one of them? Say what you did and what&apos;s next. You can leave out the link or the turns then.</p>
       </div>
       {DIMENSIONS.map(({ id }) => (

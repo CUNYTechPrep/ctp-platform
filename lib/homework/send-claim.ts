@@ -1,11 +1,12 @@
 // Sending one part of a weekly entry again. A part that got "not yet" stays open until someone accepts it, also
-// after its week is due. Only that part, and only with something new in it.
+// after its week is due, or they move up. Only that part, and only with something new in it.
 
 import { z } from "zod";
 
 import type { Prisma } from "../../generated/prisma/client";
 import type { Db } from "../auth/store";
-import { FEEDBACK, lockEntry, wordsOf } from "../badges/feedback";
+import { closedByMoving } from "../badges/evidence";
+import { FEEDBACK, levelAtOf, lockEntry, wordsOf } from "../badges/feedback";
 import type { HomeworkPlace } from "./access";
 import { nextUpdate } from "./drafts";
 import { claimsSchema, safeClaims, toClaims, unfinishedClaim, type Claims } from "./entry";
@@ -25,7 +26,7 @@ export const sendClaimSchema = z.discriminatedUnion("part", [
   z.object({ ...page, part: z.enum(["execution", "ownership", "collaboration"]), claim: execution }).strict(),
 ]);
 export type SendClaimInput = z.infer<typeof sendClaimSchema>;
-export type SendClaimResult = { ok: true; updatedAt: Date } | { ok: false; reason: "not-theirs" | "missing" | "closed" | "stale" | "unchanged" } | { ok: false; reason: "unfinished"; message: string };
+export type SendClaimResult = { ok: true; updatedAt: Date } | { ok: false; reason: "not-theirs" | "missing" | "closed" | "moved-up" | "stale" | "unchanged" } | { ok: false; reason: "unfinished"; message: string };
 
 /**
  * Puts what they sent in place of that part. When they turned the entry in, whether that was on time and the rest of the entry stay as
@@ -50,6 +51,7 @@ export async function sendClaim(db: Db, { place, userId, itemId, input, now }: {
     // It arrived before, and only the answer got lost.
     if (words === newWords && seen.words !== words) return { ok: true, updatedAt: entry.updatedAt };
     if (!last?.notYet) return { ok: false, reason: "closed" };
+    if (closedByMoving({ notYet: true, at: last.at.toISOString() }, await levelAtOf(tx, userId))) return { ok: false, reason: "moved-up" };
     if (seen.words !== words || seen.at !== last.at.toISOString()) return { ok: false, reason: "stale" };
     if (words === newWords) return { ok: false, reason: "unchanged" };
     const unfinished = unfinishedClaim(sent, part);

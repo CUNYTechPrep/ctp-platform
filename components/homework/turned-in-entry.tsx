@@ -16,7 +16,7 @@ import { DIMENSIONS, type Claims, type Dimension } from "@/lib/homework/entry";
 
 export type EntryPart = Dimension | "kudos";
 /** What the platform has of an entry that's turned in. `claims` is what the feedback is about. */
-export type TurnedIn = { submissionId: string; week: number; claims: Claims; feedback: EntryFeedback; /** Where one part gets changed and sent again: this, with the part at the end. */ claimPage: string };
+export type TurnedIn = { submissionId: string; week: number; claims: Claims; feedback: EntryFeedback; /** The parts that closed when they moved up. */ closed: Dimension[]; /** Where one part gets changed and sent again: this, with the part at the end. */ claimPage: string };
 
 /** One claim, with the turns from a chat folded. */
 function Claim({ claims, id }: { claims: Claims; id: Dimension }) {
@@ -44,10 +44,10 @@ function Claim({ claims, id }: { claims: Claims; id: Dimension }) {
  * An entry that's turned in, for the fellow who wrote it: each part with its feedback, and a way to change what can still change. A part
  * that got "not yet" has a page of its own for that, and stays open after its week. `boxes` has the parts they're changing here.
  */
-export function TurnedInEntry({ entry: { submissionId, week, claims: saved, feedback, claimPage }, claims, canChange, boxes, onChange }: { entry: TurnedIn; /** As they are on the page now. */ claims: Claims; /** The week isn't over yet. */ canChange: boolean; boxes: Partial<Record<EntryPart, ReactNode>>; onChange: (part: EntryPart) => void }) {
+export function TurnedInEntry({ entry: { submissionId, week, claims: saved, feedback, closed, claimPage }, claims, canChange, boxes, onChange }: { entry: TurnedIn; /** As they are on the page now. */ claims: Claims; /** The week isn't over yet. */ canChange: boolean; boxes: Partial<Record<EntryPart, ReactNode>>; onChange: (part: EntryPart) => void }) {
   const [asking, setAsking] = useState<Dimension | null>(null);
   const agreed = useRef<Dimension | null>(null);
-  const isOpen = (id: Dimension) => feedback[id].feedback?.notYet === true;
+  const isOpen = (id: Dimension) => feedback[id].feedback?.notYet === true && !closed.includes(id);
   // Once the week is over, what they can still do comes first.
   const first = canChange ? [] : DIMENSIONS.filter(({ id }) => isOpen(id));
   const rest = DIMENSIONS.filter((one) => !first.includes(one));
@@ -70,6 +70,8 @@ export function TurnedInEntry({ entry: { submissionId, week, claims: saved, feed
             </Button>
             {!canChange && <p className="text-sm text-muted-foreground">It stays open until it&apos;s accepted, and it&apos;s never late.</p>}
           </>
+        ) : closed.includes(id) ? (
+          <p className="text-sm text-muted-foreground">You moved up after this answer, so this claim is closed. Your next ones are for your next level.</p>
         ) : (
           canChange &&
           !box && (

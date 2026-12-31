@@ -193,24 +193,25 @@ export const LeavingWithNotes: Story = {
   },
 };
 
-/** One press on a level accepts a part, and says which words were on the page. */
+/** One press accepts a part for their next level, and says which words were on the page. */
 export const AcceptsEvidence: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByText("Accepted as evidence for FE2")).toBeVisible();
+    await expect(canvas.getByText(/^What you accept counts for FE2\./)).toBeVisible();
     await expect(canvas.getByText("Ana Lima wrote this on March 5")).toBeVisible();
     // Only the fellow writes their own version.
     await expect(canvas.queryByRole("link", { name: /your own version/ })).toBeNull();
-    // Something to look at, and it blocks nothing: the levels are there either way.
+    // Something to look at, and it blocks nothing: the button is there either way.
     await expect(canvas.getByText("Their own pull request. Merged. It says it closes an issue. Its repo is private, so you may not be able to open it.")).toBeVisible();
     await expect(canvas.getByText(/^We can't check this pull request/)).toBeVisible();
     await expect(canvas.getByText(/changed after the feedback/)).toBeVisible();
-    await userEvent.click(within(canvas.getByRole("group", { name: "Feedback on Execution, Week 3" })).getByRole("button", { name: "FE2" }));
+    await userEvent.click(within(canvas.getByRole("group", { name: "Feedback on Execution, Week 3" })).getByRole("button", { name: "Accept for FE2" }));
     await waitFor(() => expect(post.spy).toHaveBeenCalledOnce());
-    await expect(sent()).toEqual({ submissionId: "e3", part: "execution", says: "accepted", level: 2, note: "", seen: { words: "w3", at: null } });
+    await expect(sent()).toEqual({ submissionId: "e3", part: "execution", says: "accepted", note: "", seen: { words: "w3", at: null, goesFor: 2 } });
     await waitFor(() => expect(routerMock.refresh).toHaveBeenCalled());
     // It can still be there on the next fellow's page, so it says who it's about.
-    await waitFor(() => expect(within(document.body).getByText("Maya Okafor, Execution, Week 3: accepted as FE2")).toBeVisible());
+    await waitFor(() => expect(within(document.body).getByText("Maya Okafor, Execution, Week 3: accepted for FE2")).toBeVisible());
   },
 };
 
@@ -224,11 +225,11 @@ export const LeavingWhileItSaves: Story = {
     const canvas = within(canvasElement);
     const away = canvas.getByRole("link", { name: "Next: Omar Reyes" });
     away.addEventListener("click", (event) => event.preventDefault());
-    await userEvent.click(within(canvas.getByRole("group", { name: "Feedback on Execution, Week 3" })).getByRole("button", { name: "FE2" }));
+    await userEvent.click(within(canvas.getByRole("group", { name: "Feedback on Execution, Week 3" })).getByRole("button", { name: "Accept for FE2" }));
     await userEvent.click(away);
     await expect(ask).toHaveBeenCalledWith("Not everything on this page is saved yet. Leave anyway?");
     answer();
-    await waitFor(() => expect(within(document.body).getByText("Maya Okafor, Execution, Week 3: accepted as FE2")).toBeVisible());
+    await waitFor(() => expect(within(document.body).getByText("Maya Okafor, Execution, Week 3: accepted for FE2")).toBeVisible());
     await userEvent.click(away);
     await expect(ask).toHaveBeenCalledOnce();
     ask.mockRestore();
@@ -254,7 +255,7 @@ export const LinksAComment: Story = {
   },
 };
 
-/** What was accepted before there were levels asks for one, and the last sprint had nothing accepted. That's only a reason to check in. */
+/** What was accepted before there were levels can be accepted again, and the last sprint had nothing accepted. That's only a reason to check in. */
 export const NeedsALevel: Story = {
   args: { fellow: { ...maya, badges: { level: 2, roles: [] }, toward: { level: 2, next: 3, parts: maya.toward!.parts, without: [[3, 4]], noLevel: [{ id: "execution", week: 1 }] }, semesters: maya.semesters.map((one) => ({ ...one, entries: one.entries.map((entry) => (entry.submissionId === "e1" ? { ...entry, feedback: { ...entry.feedback, execution: { words: "w1", feedback: { ...entry.feedback.execution.feedback!, level: null } } } } : entry)) })) } },
   play: async ({ canvasElement }) => {
@@ -262,8 +263,8 @@ export const NeedsALevel: Story = {
     await expect(canvas.getByText("Nothing was accepted in Weeks 3 and 4.")).toBeVisible();
     await expect(canvas.getByText(/^1 accepted part has no level yet.*Execution in Week 1/)).toBeVisible();
     const part = within(canvas.getByRole("group", { name: "Feedback on Execution, Week 1" }));
-    await expect(part.getByText("Which level does it show?")).toBeVisible();
-    for (const button of part.getAllByRole("button", { name: /^FE/ })) await expect(button).toHaveAttribute("aria-pressed", "false");
+    // Accepting it again makes it count, for the level they go for now.
+    await expect(part.getByRole("button", { name: "Accept for FE3" })).toBeVisible();
   },
 };
 
@@ -469,7 +470,7 @@ export const WritesANote: Story = {
     await userEvent.type(box, "Link the test too.");
     await userEvent.click(part.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(post.spy).toHaveBeenCalledOnce());
-    await expect(sent()).toEqual({ submissionId: "e1", part: "execution", says: "accepted", level: 2, note: "Link the test too.", seen: { words: "w1", at: "2027-02-08T15:00:00.000Z" } });
+    await expect(sent()).toEqual({ submissionId: "e1", part: "execution", says: "accepted", note: "Link the test too.", seen: { words: "w1", at: "2027-02-08T15:00:00.000Z", goesFor: 2 } });
     await waitFor(() => expect(part.queryByRole("textbox")).toBeNull());
   },
 };
@@ -484,7 +485,7 @@ export const SaysNotYet: Story = {
     await userEvent.type(part.getByRole("textbox", { name: "What's missing" }), "Link the test.");
     await userEvent.click(say);
     await waitFor(() => expect(post.spy).toHaveBeenCalledOnce());
-    await expect(sent()).toEqual({ submissionId: "e3", part: "execution", says: "not-yet", level: null, note: "Link the test.", seen: { words: "w3", at: null } });
+    await expect(sent()).toEqual({ submissionId: "e3", part: "execution", says: "not-yet", note: "Link the test.", seen: { words: "w3", at: null, goesFor: 2 } });
     await waitFor(() => expect(part.queryByRole("textbox")).toBeNull());
   },
 };
@@ -499,9 +500,9 @@ export const AcceptsAfterNotYet: Story = {
     await expect(part.getByText(/changed after the feedback/)).toBeVisible();
     // It's still open, so a note alone isn't an answer.
     await expect(part.queryByRole("button", { name: /note/ })).toBeNull();
-    await userEvent.click(part.getByRole("button", { name: "FE2" }));
+    await userEvent.click(part.getByRole("button", { name: "Accept for FE2" }));
     await waitFor(() => expect(post.spy).toHaveBeenCalledOnce());
-    await expect(sent()).toMatchObject({ says: "accepted", level: 2, note: "" });
+    await expect(sent()).toMatchObject({ says: "accepted", note: "", seen: { goesFor: 2 } });
   },
 };
 

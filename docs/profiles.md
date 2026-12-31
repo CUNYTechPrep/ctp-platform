@@ -118,6 +118,7 @@ Everything about one fellow, for the people who look after them. `lib/badges/ask
 | The fellow | on their advancement page | on their dashboard, where the page sends them | on their dashboard |
 | Anyone else | 404 | 404 | 404 |
 
+- A TA has no page with the level. They see it where they answer the weekly entry of a fellow in their own section, because an accept is for the next level ([homework.md](homework.md#the-advancement-page)).
 - Homework goes by [who sees what](homework.md#who-sees-what), and AI help by `lib/ai/help-use.ts`.
 - For the homework and the AI help, the reader has to be able to open the profile too. On a `PRIVATE` one, a TA or an instructor only has
   those when they're also `STAFF`.
@@ -135,7 +136,7 @@ why is in [the decision](adr/2026-12-26-badges.md).
 
 - **Every fellow starts at FE1**, and nobody gives it to them. They can show it like any other badge. It has a
   row only while it's shown. Someone who was a fellow in a cohort has it too, and other people don't.
-- **One level at a time.** Giving FE3 takes the place of FE2. Role badges add up.
+- **One level at a time.** Nobody skips one, so `changeBadge()` goes up only to the next. Down can be more, for a mistake. Giving FE3 takes the place of FE2. Role badges add up.
 - **The fellow decides which ones others see**, with a switch for each on the dashboard
   (`PUT /api/me/badges`, only for the signed-in person's own). A new badge is off, and
   another level keeps the switch as it was. `badgesOnProfile()` leaves the hidden ones out on the server, so they

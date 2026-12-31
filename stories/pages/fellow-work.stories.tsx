@@ -39,6 +39,7 @@ const work: ReviewedWork = {
   rounds: null,
   checks: {},
   ladder: true,
+  level: null,
   hints: [],
 };
 const claim = { text: "I found the bug before it went out.", link: "https://example.com/pull/7" };
@@ -52,6 +53,7 @@ const entry: ReviewedWork = {
   claims: { agents: claim, execution: claim, ownership: claim, collaboration: claim, kudos: { noOne: true, people: [] } },
   feedback: NO_FEEDBACK,
   rounds: NO_ROUNDS,
+  level: 1,
 };
 
 const meta = {
@@ -104,6 +106,27 @@ export const Entry: Story = {
     await expect(canvas.getByText(/Make a claim for each/)).not.toBeVisible();
     await userEvent.click(asked);
     await expect(canvas.getByText(/Make a claim for each/)).toBeVisible();
+  },
+};
+
+/** An accept is always for the next level, so the page says which one that is. */
+export const SaysWhatItCountsFor: Story = {
+  args: { work: { ...entry, level: 4 } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText(/is at FE4, so what you accept counts for FE4\. Only you, their instructors and the CTP staff see their level here\.$/)).toBeVisible();
+    await expect(canvas.getAllByRole("button", { name: "Accept for FE4" })).toHaveLength(4);
+  },
+};
+
+/** From last semester: the feedback is still there to read, without their level or a way to answer. */
+export const FromLastSemester: Story = {
+  args: { work: { ...entry, level: null, feedback: { ...NO_FEEDBACK, agents: { words: "a", feedback: { accepted: true, notYet: false, level: 2, note: "Clear spec.", at: "2027-02-08T15:00:00.000Z", changed: false } } } } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText("Accepted as evidence for FE2")).toBeVisible();
+    await expect(canvas.queryByText(/is at FE/)).toBeNull();
+    await expect(canvas.queryByRole("button", { name: /^(Accept|Not yet|Take back|Write a note)/ })).toBeNull();
   },
 };
 

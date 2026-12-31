@@ -120,7 +120,7 @@ export const ReadyWithTheEvidence: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByRole("link", { name: "Ready, with the evidence" })).toHaveAttribute("aria-current");
-    await expect(canvas.getByText("4 of 4 parts accepted at FE3")).toBeVisible();
+    await expect(canvas.getByText("4 of 4 parts accepted for FE3")).toBeVisible();
     await expect(canvas.getByRole("link", { name: "Maya Okafor" })).toHaveAttribute("href", "/fellows/maya?ready=2");
   },
 };
@@ -152,6 +152,8 @@ export const NobodyFound: Story = { args: { list: { total: 0, page: 1, sections,
 export const GivesALevel: Story = {
   play: async ({ canvasElement }) => {
     const dialog = await open(canvasElement, "Omar Reyes");
+    // Nobody skips a level.
+    await expect(dialog.getAllByRole("button", { name: /^FE/ }).map(({ textContent }) => textContent)).toEqual(["FE2"]);
     await userEvent.click(dialog.getByRole("button", { name: "FE2" }));
     await expect(dialog.getByRole("heading", { name: "Give Omar Reyes the FE2 badge?" })).toBeVisible();
     await expect(post.spy).not.toHaveBeenCalled();

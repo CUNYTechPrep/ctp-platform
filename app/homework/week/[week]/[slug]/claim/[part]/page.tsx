@@ -36,8 +36,8 @@ export default async function ChangeClaimPage({ params }: { params: Promise<{ we
     }),
   ]);
   const state = entry.feedback[part];
-  // Someone accepted it since, or it never got a "not yet". The entry says where it stands.
-  if (!state.feedback?.notYet) redirect(back);
+  // Someone accepted it since, it never got a "not yet", or they moved up. The entry says where it stands.
+  if (!state.feedback?.notYet || entry.closed.includes(part)) redirect(back);
   return (
     <div>
       <PageHeader back={{ href: back, text: `${title}, Week ${week}` }} title={`Change your ${name} claim`} description={over ? `Week ${week} is over, and only a claim with “Not yet” can still change.` : "It stays open until it's accepted, also after the entry is due."} />

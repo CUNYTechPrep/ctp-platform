@@ -7,10 +7,12 @@ import { noneAccepted, noOneTwice } from "../badges/check-in";
 import { sprintsOver } from "../badges/ready";
 import { checkPulls, type PullChecks } from "../github/pull-checks";
 import { FEEDBACK, FEEDBACK_AND_ROUNDS, feedbackOn, roundsOn } from "../badges/feedback";
+import { badgesFrom, type Level } from "../badges/badges";
 import { usesLadder } from "../badges/ladder";
 import { notDroppedFrom, stillHere } from "../cohorts/dropped";
 import type { RunnerLanguage } from "../runner/protocol";
 import type { PitchWords } from "../pitches/rules";
+import { isRunning } from "../semesters";
 import { canAnswerFor, canPublish, canReadSection, canReadSubmission, type HomeworkViewer, type ReviewSection } from "./access";
 import type { DesignAnswer } from "./design-answers";
 import type { Diagram } from "./diagram";
@@ -183,6 +185,8 @@ export type ReviewedWork = {
   checks: PullChecks;
   /** Whether its track has the ladder. */
   ladder: boolean;
+  /** Theirs, for whoever may give feedback in the semester that's running, because an accept is for the next one. Null leaves only reading. */
+  level: Level | null;
   /** The same homework of the fellows before and after this one in the section, by name. Null at an end, and for the fellow themselves. */
   previous: Neighbor | null;
   next: Neighbor | null;
@@ -254,6 +258,8 @@ export async function loadReviewedWork(db: Db, viewer: HomeworkViewer, submissio
   // The same check as on that page (loadPicks), for whoever teaches there now.
   const manager = item.kind === "PITCH" && !own && section ? await loadManager(db, viewer.userId, now) : null;
   const answers = mayAnswer && submission.status === "SUBMITTED" && item.kind === "ENTRY";
+  // Someone who was a TA last semester still reads those entries. Their level is of today, and no answer from back then counts for it.
+  const givesNow = answers && (await isRunning(db, item.semesterId, now));
   const neighbors = !own && !closed && section && canReadSection(viewer, section) ? await loadNeighbors(db, viewer, section, item, submissionId) : { previous: null, next: null };
   return {
     own,
@@ -288,6 +294,7 @@ export async function loadReviewedWork(db: Db, viewer: HomeworkViewer, submissio
     rounds: answers ? roundsOn(work.claims, submission.feedback) : null,
     checks: answers ? (await checkPulls(db, submission.userId, [work.claims]))[0]! : {},
     ladder: usesLadder(item.track),
+    level: givesNow ? badgesFrom(await db.badge.findMany({ where: { userId: submission.userId, kind: "LEVEL" }, select: { kind: true, level: true } })).level : null,
     share: !mayAnswer || submission.status !== "SUBMITTED" || !canBeShared(item.kind) ? null : { note: submission.shareFlag?.note ?? null, left: !hasItem(item.sectionId, sections) },
     hints: own || closed ? submission.hints : [],
   };

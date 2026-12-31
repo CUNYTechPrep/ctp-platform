@@ -15,7 +15,7 @@ export type Feedback = {
   accepted: boolean;
   /** The last answer was that it doesn't count yet. It stays so after they change the part, until someone accepts it. */
   notYet: boolean;
-  /** Which level it shows, for the fellow too. Null when nobody picked one yet. */
+  /** Which level it counts for, for the fellow too. Null when it was accepted before there were levels. */
   level: Level | null;
   note: string;
   at: string;
@@ -53,13 +53,14 @@ export const feedbackSchema = z.object({
   submissionId: z.string().min(1).max(64),
   part: z.enum(PARTS as [Dimension, ...Dimension[]]),
   says: z.enum(ANSWERS),
-  /** The level it shows, with every accept. */
-  level: z.union(LEVELS.map((each) => z.literal(each))).nullable().default(null),
   note: auditNoteSchema,
   /** What the page showed. */
-  seen: z.object({ words: z.string().max(100), at: z.iso.datetime().nullable() }),
+  seen: z.object({ words: z.string().max(100), at: z.iso.datetime().nullable(), /** The level that the fellow's claims are for. An accept is always for that one. */ goesFor: z.union(LEVELS.map((each) => z.literal(each))) }),
 });
 export type FeedbackChange = z.infer<typeof feedbackSchema>;
+
+/** A claim that got "not yet" was for the level they had then. It closes once they move up, unless someone answers it after that. */
+export const closedByMoving = (feedback: Pick<Feedback, "notYet" | "at"> | null, levelAt: Date | null): boolean => feedback !== null && feedback.notYet && levelAt !== null && levelAt.toISOString() > feedback.at;
 
 type GivenIn = { week: number; claims: Pick<Claims, "kudos"> };
 export type SprintKudos = { sprint: number; weeks: number[]; is: "given" | "open" | "missing" | "excused" };

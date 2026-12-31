@@ -450,8 +450,7 @@ and the staff of their track decide whether each part counts as evidence. A fell
 reviews them see the entries from other weeks under each one.
 
 **What each level asks for** is in `lib/badges/ladder.ts`, once, for the advancement pages, the entry and `/docs/levels`. Only web development has this ladder
-(`usesLadder`). A fellow and whoever moves their level see that level next to the next one. A TA sees all four at once, folded, because a level is only for them to see once the
-fellow shows it.
+(`usesLadder`). A fellow and whoever moves their level see that level next to the next one. A TA sees all four at once, folded.
 
 ### The entry page
 
@@ -480,7 +479,7 @@ its instructors, for whoever may change that fellow's badges (`managesFellow`).
 | Kudos | Only the ones where the writer picked them from the list | Also a full name or a GitHub login, marked as not seen by the fellow | `lib/badges/advocacy.ts` |
 | Kudos they gave | One each sprint, with a check mark | The same | `lib/badges/evidence.ts` |
 | Self-advocacy | What they turned in | The same | `lib/badges/advocacy.ts` |
-| Feedback on each part | A check mark on what's accepted, and the notes | The same with the level each part shows, and they give it. TAs of the fellow's section give it in `/homework/review/[id]` | `lib/badges/feedback.ts` |
+| Feedback on each part | A check mark on what's accepted, and the notes | The same, and they give it. TAs of the fellow's section give it in `/homework/review/[id]` | `lib/badges/feedback.ts` |
 
 **Ready to review** on the Badges page (`?ready=1`) lists who can be looked at for the next level (`lib/badges/ready.ts`): below FE4, everything that's due
 is in or excused, at most two late in the last two sprints, and a sprint is over since `badges.levelAt` with an entry turned in. A level given from the
@@ -503,9 +502,12 @@ in `lib/team-badges/sets.ts` doesn't have this list.
   one. **Take back** deletes the last answer, and then the one before it counts again. What a fellow changed and nobody answered isn't kept, so they can still fix something they didn't mean to share.
   `/me/advancement/claims/[id]/[part]` has all of it in order for the fellow who wrote it (`lib/badges/claim-history.ts`), and finds it only for them. `rounds` comes with `feedback` and never without it (`loadReviewedWork()`, `lib/badges/advocacy.ts`), because the same people read both. The section grid and the lists don't load the earlier words
 - **A part that got "not yet" can be sent again** after its week is due ([below](#a-claim-that-got-not-yet)). `resentAt` on the answer says when
-- **Accepting says which level it shows** (`evidence_feedback.level`). What was accepted before that has none. The page asks for it, and until then it doesn't
-  count. The fellow sees the level too
-- **What it adds up to** is in `lib/badges/toward.ts`: the next level needs all four parts, and earlier sprints count. A sprint without an accepted
+- **A claim is for the fellow's next level**, and at FE4 for FE4 (`goesFor()`). `save()` reads their level and writes it to `evidence_feedback.level`. The page only says which one it showed (`seen.goesFor`), and
+  when that isn't right anymore, nothing is saved. A new note on an accepted part keeps the level it had. What was accepted before there were levels has none, and doesn't count until someone accepts it again.
+  The fellow sees the level too. `level` comes with `loadReviewedWork()` only for whoever may answer, so a TA sees it for their own section and no other. In an entry of an earlier semester it's null: the feedback is there to read, and takes no answer (`isRunning()`)
+  ([the decision](adr/2026-12-31-claims-are-for-the-next-level.md))
+- **An open claim closes when the fellow moves up** (`closedByMoving()`), because it was for the level they have now. A new answer opens it again, for the next one
+- **What it adds up to** is in `lib/badges/toward.ts`: the next level needs all four parts accepted for that level, and earlier sprints count. A sprint without an accepted
   claim is a reason to check in, and holds nothing up. Parts without feedback are counted apart (`unreadParts()`), and the page and the note don't say that something is missing while there are any. `?ready=2` lists who is ready and has all of that. Nothing here moves anyone
 - **The note after a sprint** (`promotion_notes`, `lib/badges/promotion-notes.ts`) starts from the check marks, the levels and the notes, in `draftNote()`. The fellow's North Star is in the same row (`northStar`): only what a person wrote, carried over from the note before, and the newest note's is the one that counts (`northStarNow()`). It's for the last sprint whose demo has happened (`demosDone()`), which can be a week before that sprint is over for a level. No AI is
   involved. The first version is only on the screen of whoever writes it. What they send is saved, and the fellow reads it on this page. The audit log has who sent it, without the words
