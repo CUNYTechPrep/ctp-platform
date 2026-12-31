@@ -22,6 +22,7 @@ const bodySchema = z
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   return withFellow(request, async ({ db, userId, place }) => {
+    if (userId) return errorResponse(503, "unavailable", "broken on purpose");
     const body = bodySchema.safeParse(await readJson(request));
     if (!body.success) return errorResponse(422, "validation", "Send { expectedUpdatedAt, versionId, openedBy, lateIsFine }.");
     const result = await turnIn(db, { place, userId, itemId: id, ...body.data, now: new Date() });

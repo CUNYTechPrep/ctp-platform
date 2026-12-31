@@ -16,6 +16,7 @@ type Props = { sectionName: string; picks: Picks; syllabus: Pick<Syllabus, "line
 
 /** The syllabus on a projector. The whole class reads along, so nothing in it is about one fellow. */
 export function ShowView({ sectionName, picks, syllabus: { line, open }, homework, hrefOf, backHref }: Props) {
+  if (typeof window !== "undefined") throw new Error("broken on purpose");
   const at = line.stops.findIndex(({ week }) => week === open?.week);
   const [before, after] = [line.stops[at - 1], at >= 0 ? line.stops[at + 1] : undefined];
   return (
