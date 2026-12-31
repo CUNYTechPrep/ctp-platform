@@ -58,7 +58,7 @@ const memberOf = async (name: string) => (await db.teamMember.findFirstOrThrow({
 /** Who has TPM, DevOps, Security and Platform, or "-" for nobody. */
 async function fill(sprint: number, names: string[]) {
   await db.teamRole.deleteMany({ where: { teamId, sprint } });
-  await db.teamRole.createMany({ data: ["TPM", "DEVOPS", "SECURITY", "PLATFORM"].flatMap((role, at) => (names[at] === "-" ? [] : [{ teamId, sprint, role, userId: ids[names[at]!]! }])) });
+  await db.teamRole.createMany({ data: ["TPM", "DEVOPS", "SECURITY", "PLATFORM"].flatMap((role, index) => (names[index] === "-" ? [] : [{ teamId, sprint, role, userId: ids[names[index]!]!, pickedAt: at(7) }])) });
 }
 /** Two features for the sprint, one from before and one without a week. */
 async function withRepo() {
@@ -162,6 +162,18 @@ it("starts by itself at its first class when every role has someone, and waits f
   expect((await page("Ana", at(13)))!.stage).toBe("plan");
   await db.teamMember.updateMany({ where: { teamId, userId: ids.Bo! }, data: { leftAt: at(12, 21) } });
   expect((await page("Ana", at(13)))!.stage).toBe("progress");
+  // It's the same for someone who was dropped, though they're still on the team's list.
+  await db.teamMember.updateMany({ where: { teamId, userId: ids.Bo! }, data: { leftAt: null } });
+  const drop = (droppedAt: Date | null) => db.cohortMembership.updateMany({ where: { userId: ids.Bo!, cohortId }, data: { droppedAt } });
+  try {
+    await drop(at(11));
+    expect(await page("Ana", at(13))).toMatchObject({ stage: "plan", needs: expect.stringContaining("empty") });
+    await drop(at(12, 21));
+    expect((await page("Ana", at(13)))!.stage).toBe("progress");
+  } finally {
+    await drop(null);
+  }
+  await db.teamMember.updateMany({ where: { teamId, userId: ids.Bo! }, data: { leftAt: at(12, 21) } });
   // Nobody filled them at all: the team can still look back on the sprint.
   await db.teamRole.deleteMany({ where: { teamId } });
   expect([await page("Ana", at(19, 18)), await page("Ana", at(19, 19), 1)]).toMatchObject([{ stage: "plan" }, { stage: "progress", open: { retro: true } }]);
@@ -176,7 +188,16 @@ it("gives nobody the same role twice while someone on the team hasn't had it", a
   // Two people have four roles between them.
   expect(await pick("SECURITY", bo)).toMatchObject({ ok: false, message: "Bo has TPM and DevOps in this sprint. Nobody has more than 2." });
   expect([await pick("SECURITY", ana), await pick("PLATFORM", ana)]).toEqual([{ ok: true }, { ok: true }]);
+  // Who filled in a role once the sprint was over did that for the record, so it isn't their turn.
+  const late = { teamId, sprint: 1, role: "TPM" };
+  await db.teamRole.deleteMany({ where: late });
+  expect(await pickRole(db, { actorId: ids.Bo!, ...late, member: ana, seen: null }, at(20))).toEqual({ ok: true });
+  expect(await pickRole(db, { actorId: ids.Bo!, teamId, sprint: 2, role: "TPM", member: null, seen: bo }, at(20))).toEqual({ ok: true });
+  expect(await pick("TPM", ana)).toMatchObject({ ok: false, message: expect.stringContaining("has Security and Platform") });
+  await db.teamRole.deleteMany({ where: { teamId, sprint: 2, role: "SECURITY" } });
+  expect(await pick("TPM", ana)).toEqual({ ok: true });
   // Both had all four, so the third sprint is open to everyone.
+  await Promise.all([fill(1, ["Ana", "Ana", "Bo", "Bo"]), fill(2, ["Bo", "Bo", "Ana", "Ana"])]);
   expect(await pick("TPM", ana, 3)).toEqual({ ok: true });
 });
 

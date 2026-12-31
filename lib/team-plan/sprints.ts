@@ -16,7 +16,7 @@ import { plansOnTeam, type Place } from "../team-badges/access";
 import { sprintOf, sprintOfNotes } from "../team-badges/board";
 import { classesOf } from "../team-badges/classes";
 import { countsFrom, loadRepoWork } from "../team-badges/milestones";
-import { rolesIn, sprintsNow, startedByItself, type RoleHolder, type RoleMember } from "../team-badges/roles";
+import { rolesIn, sprintsNow, startedByItself, staysOn, type RoleHolder, type RoleMember } from "../team-badges/roles";
 import { TEAM_BADGES } from "../team-badges/sets";
 import { clashesOf, nudgeOf, type Nudge, type PlanClashes } from "./clashes";
 import { loadTeamWaits } from "./load-timeline";
@@ -85,7 +85,7 @@ export type Asked = { sprint: number | null; week: number | null };
 const BY = { select: { name: true } } as const;
 const ROW = { sprint: true, goal: true, away: true, waitsOn: true, plannedAt: true, plannedBy: BY, startedAt: true, wentWell: true, change: true, tryNext: true, retroAt: true, retroBy: BY, closedAt: true, closedBy: BY, featuresAll: true, featuresDone: true, featuresLeft: true, featureSizes: true } as const;
 const TEAM = { id: true, name: true, project: true, plansHere: true, noProject: true, northStar: true, northStarAt: true, track: true, semesterId: true, sectionId: true, cohortId: true, repoUrl: true, repoLabels: true, semester: { select: { startsOn: true, ...SEMESTER_NAME } } } as const;
-const teamsFor = (db: Db, where: object) => db.team.findMany({ where, orderBy: { name: "asc" }, select: { ...TEAM, partners: { select: { userId: true }, take: 1 }, sprints: { select: ROW }, roles: { select: { sprint: true, role: true, userId: true, user: { select: { name: true } } } } } });
+const teamsFor = (db: Db, where: object) => db.team.findMany({ where, orderBy: { name: "asc" }, select: { ...TEAM, partners: { select: { userId: true }, take: 1 }, sprints: { select: ROW }, roles: { select: { sprint: true, role: true, userId: true, pickedAt: true, user: { select: { name: true } } } } } });
 type Team = Awaited<ReturnType<typeof teamsFor>>[number];
 
 const nameOf = (by: { name: string } | null) => (by ? by.name.trim() || NO_NAME : null);
@@ -104,7 +104,7 @@ function sprintToOpen(all: readonly When[], isClosed: (sprint: number) => boolea
 }
 
 async function toPage(db: Db, team: Team, asked: Asked, userId: string | null, now: Date): Promise<TeamSprintPage & { people: RoleMember[] }> {
-  const [all, classes, stays, members] = await Promise.all([sprintsNow(db, team, now), classesOf(db, team, team.sectionId), db.teamMember.findMany({ where: { teamId: team.id }, select: { userId: true, joinedAt: true, leftAt: true } }), db.teamMember.findMany({ where: { teamId: team.id, ...here(team.cohortId) }, orderBy: { user: { name: "asc" } }, select: { id: true, userId: true, user: { select: { name: true } } } })]);
+  const [all, classes, stays, members] = await Promise.all([sprintsNow(db, team, now), classesOf(db, team, team.sectionId), staysOn(db, team.id, team.cohortId), db.teamMember.findMany({ where: { teamId: team.id, ...here(team.cohortId) }, orderBy: { user: { name: "asc" } }, select: { id: true, userId: true, user: { select: { name: true } } } })]);
   const { sprints, roles, standupBy } = TEAM_BADGES[team.track]!;
   const sprintOfWeek = (week: number) => sprintOfNotes(sprints, week);
   const rowOf = (sprint: number) => team.sprints.find((one) => one.sprint === sprint);
@@ -255,8 +255,8 @@ export function startSprint(db: Db, asked: ByTeam, now = new Date()): Promise<Sp
     if (one.is === "ahead") return no(409, "You can start it once the last class of the sprint before it has begun.");
     const { roles } = TEAM_BADGES[team.track]!;
     const [picks, stays, members, its] = await Promise.all([
-      tx.teamRole.findMany({ where: { teamId }, select: { sprint: true, role: true, userId: true } }),
-      tx.teamMember.findMany({ where: { teamId }, select: { userId: true, joinedAt: true, leftAt: true } }),
+      tx.teamRole.findMany({ where: { teamId }, select: { sprint: true, role: true, userId: true, pickedAt: true } }),
+      staysOn(tx, teamId, team.cohortId),
       tx.teamMember.findMany({ where: { teamId, ...here(team.cohortId) }, select: { userId: true, user: BY } }),
       tx.teamSprint.findUnique({ where: { teamId_sprint: { teamId, sprint } }, select: { startedAt: true } }),
     ]);
