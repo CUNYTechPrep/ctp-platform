@@ -75,6 +75,7 @@ Local setup without `pnpm local`: Postgres 16 with `DATABASE_URL` in `.env` (Nod
 
 - **Small commits.** One focused change per commit, conventional-commit messages (`feat(auth): …`, `fix(ui): …`, `docs: …`). Don't mix refactors with features.
 - **Use the design system.** Build UI from `components/ui` and `components/ctp` and the tokens in `app/globals.css`. New colours or patterns go into the tokens and the design system pages (`content/dev-help/design`, at `/dev-help/design` on your own computer) first, not into one page. A component with stories needs its explanation there; a test checks.
+- **Keep pages focused, and reveal more detail as needed.** Before you add a page, or a part to one, read **Focused pages** in `content/dev-help/design/index.mdx`.
 - **Server components by default.** Add `"use client"` only where a component needs state, effects or browser APIs.
 - **Workers runtime.** Code runs on Cloudflare Workers, not Node. Read config and bindings through the helpers in `lib/`, not straight from `process.env`. Don't share a database client across requests.
 - **Queries leave out protected fields, like `User.email`.** Name one to get it (`select: { email: true }`), and the PR needs Ryan's review. Use the clients from `lib/db.ts` and `lib/db-node.ts`, and the type `Tx` in transactions. See `docs/protected-code.md`.
