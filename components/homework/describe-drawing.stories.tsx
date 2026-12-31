@@ -105,6 +105,8 @@ export const UndoAfterMovingATable: Story = {
     const canvas = await describeIt(canvasElement);
     await userEvent.click(await canvas.findByRole("button", { name: "Use this" }));
     await canvas.findByRole("button", { name: "Undo" });
+    // The new table is measured first. What someone picks before that can get lost.
+    await waitFor(() => expect(canvasElement.querySelector('.ctp-diagram--edit .react-flow__node[data-id="pets"]')).toBeVisible());
     const table = canvasElement.querySelector<HTMLElement>('.ctp-diagram--edit .react-flow__node[data-id="people"]')!;
     table.focus();
     await userEvent.keyboard("{Enter}");
