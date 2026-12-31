@@ -308,6 +308,20 @@ describe("an answer that gets lost", () => {
     expect(said(await go())).toEqual([["Place details", "done"]]);
     expect((await made()).rows).toEqual([]);
     expect(repo.issues[1]!.body.match(/Also at night/g)).toHaveLength(1);
+    // The same words once more don't go out, and what the card waits for still does.
+    await step({ is: "edit", card: keyOf(2), rev: await revOf(keyOf(2)), title: "Place details", text: "Also at night", size: null });
+    await step({ is: "link", card: keyOf(2), by: keyOf(1), on: true });
+    const { rows, left } = await made();
+    expect([rows.map(({ is }) => is), left.map(({ title }) => title)]).toEqual([["link"], ["Place details"]]);
+  });
+  it("on a move keeps the place that a teammate gave it meanwhile", async () => {
+    const place = { member: await member("ana"), week: 5 };
+    await step({ is: "move", card: keyOf(2), place });
+    const { id } = await made();
+    hub.state.before = () => { hub.state.before = null; return { lose: true }; };
+    wait.mockImplementationOnce(async () => void (await step({ is: "move", card: keyOf(2), place: { ...place, week: 6 } }, "ben")));
+    expect(said((await press(id)) as Published)).toEqual([["Place details", "done"]]);
+    expect((await board()).cards.find(({ key }) => key === keyOf(2))).toMatchObject({ place: { ...place, week: 6 } });
   });
 });
 

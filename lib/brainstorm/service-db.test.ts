@@ -257,7 +257,7 @@ describe("the board", () => {
       locked();
       await held;
       const board = readBoard((await tx.sprintBoard.findUniqueOrThrow({ where })).board);
-      await tx.sprintBoard.update({ where, data: { board: JSON.parse(JSON.stringify(becomesIssue(board, "d20001", { key: `${repoId("owls")}#9`, body: "" }))) } });
+      await tx.sprintBoard.update({ where, data: { board: JSON.parse(JSON.stringify(becomesIssue(board, "d20001", { key: `${repoId("owls")}#9`, body: "", sized: false }))) } });
     });
     await ready;
     const answer = step("ben", add("Search"));

@@ -194,6 +194,7 @@ export const Backlog: Story = {
     await userEvent.click(canvas.getByRole("button", { name: "Show fewer" }));
     await expect(cardsIn(canvas, "Backlog")).toHaveLength(8);
     await userEvent.click(canvas.getByRole("button", { name: "Show all 9" }));
+    await expect(cardsIn(canvas, "Backlog")).toHaveLength(9);
     // Out of it: the place says who and which week.
     await userEvent.click(canvas.getByRole("button", { name: "Move Offline map #30" }));
     await userEvent.click(canvas.getByRole("button", { name: "Put it here Ana Lima, Week 6" }));
@@ -483,6 +484,17 @@ export const CannotPublish: Story = {
     await expect(await box.findByRole("alert")).toHaveTextContent("The board changed since you looked at the list, so nothing was sent.");
     await expect(box.queryByRole("list", { name: "What goes to GitHub" })).toBeNull();
     await waitFor(() => expect(box.getByRole("button", { name: "See what goes to GitHub" })).toHaveFocus());
+  },
+};
+/** Nobody can say what became of it, so the page doesn't say that it didn't work. */
+export const LostWhilePublishing: Story = {
+  args: { canPublish: true },
+  beforeEach: () => { publishes(() => { throw new TypeError("no network"); }); },
+  play: async ({ canvas }) => {
+    const box = within(canvas.getByRole("group", { name: "Publish the board" }));
+    await userEvent.click(box.getByRole("button", { name: "See what goes to GitHub" }));
+    await userEvent.click(await box.findByRole("button", { name: "Publish 4 changes" }));
+    await expect(await box.findByRole("alert")).toHaveTextContent("We lost the connection, so we can't say what was published.");
   },
 };
 /** A teammate pressed it. */

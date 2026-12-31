@@ -18,6 +18,7 @@ import type { Role } from "../roles";
 import { semesterNow } from "../semesters";
 import { becomesIssue, readBoard, settle, spotOf, type Refused } from "./board";
 import { carriedLabel, changedSince, isMade, makeList, newLabel, notTheirs, readItems, rowsOf, toLookAt, withoutWords, writeOf, type ChangeItem, type Item, type NewItem, type Published, type PublishList } from "./outgoing";
+import { sizeOf } from "../team-plan/sizes";
 import { isGoing, KEEP_DAYS, mine, openBoard, takeBacklog, type About, type Team } from "./service";
 
 /** For a whole team, from midnight to midnight in New York. */
@@ -63,7 +64,7 @@ async function madeIssue(db: Db, teamId: string, repoId: string, card: string, {
     await tx.$executeRaw`SELECT 1 FROM "teams" WHERE "id" = ${teamId} FOR NO KEY UPDATE`;
     for (const row of await tx.sprintBoard.findMany({ where: { teamId }, select: { sprint: true, board: true } })) {
       const before = readBoard(row.board);
-      const board = becomesIssue(before, card, { key: `${repoId}#${issue.number}`, body: issue.body });
+      const board = becomesIssue(before, card, { key: `${repoId}#${issue.number}`, body: issue.body, sized: sizeOf(issue.labels) !== null });
       if (JSON.stringify(board) !== JSON.stringify(before)) await tx.sprintBoard.update({ where: { teamId_sprint: { teamId, sprint: row.sprint } }, data: { board: board as unknown as Prisma.InputJsonValue, version: { increment: 1 } } });
     }
   });
@@ -241,6 +242,8 @@ export async function runPublish(db: Db, publisher: Publisher, who: Presser, id:
   /** What GitHub's own answer says about who's on it. */
   const assigned = (person: NewItem["who"] | undefined, { issue }: Pick<Saved, "issue">) => !person?.accountId || issue.assignees.some((one) => one.id === person.accountId);
   const NOT_ASSIGNED = (person: NewItem["who"] | undefined) => `GitHub didn't assign ${person?.name}. They may not be in the repo yet.`;
+  /** Where it is now, the way the board says it. The week is undefined when we don't know the milestone. */
+  const placeOf = ({ issue }: Pick<Saved, "issue">): Now => ({ week: issue.milestone === null ? null : [...milestones].find(([, number]) => number === issue.milestone)?.[0], member: facts.members.find(({ gitHubIds }) => issue.assignees.some(({ id: on }) => gitHubIds.includes(on)))?.id ?? null });
   const lacks = (names: readonly string[]) => names.some((name) => !labels.has(name.toLowerCase()));
 
   async function makeNew(item: NewItem): Promise<Item["result"]> {
@@ -293,12 +296,12 @@ export async function runPublish(db: Db, publisher: Publisher, who: Presser, id:
       await wait(2_000);
       const after = await repo!.issue(number).catch(() => null);
       if (!after || !isMade(write, after)) return UNKNOWN;
-      await letGo(db, team.id, sprint, item, assigned(set.who, { issue: after }));
+      await letGo(db, team.id, sprint, item, placeOf({ issue: after }));
       return { is: "done", number, url: urlOf(number) };
     }
     if (saved.event) await keepEvent(db, saved.event);
     const there = assigned(set.who, saved);
-    await letGo(db, team.id, sprint, item, there);
+    await letGo(db, team.id, sprint, item, placeOf(saved));
     return { is: "done", number, url: urlOf(number), ...(!there && { note: NOT_ASSIGNED(set.who) }) };
   }
 
@@ -388,8 +391,9 @@ export async function runPublish(db: Db, publisher: Publisher, who: Presser, id:
   return { is: "published", rows };
 }
 
+type Now = { week: number | null | undefined; member: string | null };
 /** Takes what GitHub has now off the board, unless someone changed that part meanwhile. */
-async function letGo(db: Db, teamId: string, sprint: number, { card, set }: ChangeItem, isAssigned: boolean): Promise<void> {
+async function letGo(db: Db, teamId: string, sprint: number, { card, set }: ChangeItem, now: Now): Promise<void> {
   await db.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT 1 FROM "teams" WHERE "id" = ${teamId} FOR NO KEY UPDATE`;
     const where = { teamId_sprint: { teamId, sprint } };
@@ -399,8 +403,7 @@ async function letGo(db: Db, teamId: string, sprint: number, { card, set }: Chan
     if (!board || !had) return;
     const { title, size, place, add, close, ...rest } = had;
     const at = spotOf(place ?? null);
-    const moved = set.week !== undefined || set.who !== undefined || set.instead !== undefined;
-    const samePlace = place === undefined || (isAssigned && moved && (set.week === undefined || (at?.week ?? null) === set.week) && (!set.who || at?.member === set.who.member) && (set.who !== null || (at?.member ?? null) === null));
+    const samePlace = place === undefined || ((at?.week ?? null) === now.week && (at?.member ?? null) === now.member);
     const left = { ...rest, ...(title !== undefined && title !== set.title && { title }), ...(size !== undefined && size !== set.size && { size }), ...(!samePlace && { place }), ...(add !== undefined && add !== set.add && { add }), ...(close && !set.close && { close }) };
     await tx.sprintBoard.update({ where, data: { board: { ...board, changes: { ...board.changes, [card]: left } } as unknown as Prisma.InputJsonValue, version: { increment: 1 } } });
   });

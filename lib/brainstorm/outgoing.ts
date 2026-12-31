@@ -121,6 +121,8 @@ export const toLookAt = (board: Board, facts: Facts): number[] => Object.keys(bo
 /** Everything on the board that GitHub doesn't have, as single changes in the order they're made, and what stays on the board with the reason. */
 export function makeList(board: Board, facts: Facts, sprint: number, team: Team, gitHub: OnGitHub, newMark: () => string): { items: Item[]; left: LeftOut[] } {
   const left: LeftOut[] = [];
+  /** Cards that something is wrong with, so nothing of them goes out. */
+  const stays = new Set<string>();
   const there = new Set(lower(gitHub.labels));
   const [labels, weeks] = [new Set<string>(), new Set<number>()];
   const cards: (NewItem | ChangeItem)[] = [];
@@ -138,7 +140,7 @@ export function makeList(board: Board, facts: Facts, sprint: number, team: Team,
   for (const draft of board.drafts) {
     const names = [draft.type, ...(draft.size ? [sizeLabel(draft.size)] : []), ...team.own];
     const why = draft.place === null ? "It has no place yet. Give it a week, or put it in the Backlog." : (problemIn(draft.title, true) ?? problemIn(draft.done) ?? missing(names));
-    if (why !== null) { left.push({ title: draft.title, why }); continue; }
+    if (why !== null) { left.push({ title: draft.title, why }); stays.add(`d${draft.id}`); continue; }
     const at = spotOf(draft.place);
     need(names, at?.week);
     const mark = newMark();
@@ -154,7 +156,7 @@ export function makeList(board: Board, facts: Facts, sprint: number, team: Team,
     }
     const names = set.close ? [] : [...(set.size ? [sizeLabel(set.size)] : []), ...(set.carried !== undefined ? [carriedLabel(set.carried)] : [])];
     const why = now === null ? "We can't find it on GitHub now." : (notTheirs(now, team.own, team.others) ?? (set.title !== undefined ? problemIn(set.title, true) : null) ?? (set.add !== undefined ? problemIn(set.add) : null) ?? missing(names) ?? (set.add !== undefined && bodyWith(now.body, sprint, set.add).length > MAX_BODY ? "Its text on GitHub is too long to add something." : null));
-    if (why !== null) { left.push({ title: issue.title, why }); continue; }
+    if (why !== null) { left.push({ title: issue.title, why }); stays.add(key); continue; }
     need(names, set.week);
     cards.push({ is: "change", card: key, number: issue.number, title: issue.title, seen: seenOf(now!), set, result: WAITING });
   }
@@ -167,7 +169,7 @@ export function makeList(board: Board, facts: Facts, sprint: number, team: Team,
     };
     const [on, waitsFor] = [at(card), at(by)];
     // It stays on the board with the card that stays there.
-    if (!on || !waitsFor || left.some((one) => one.title === title)) return [];
+    if (!on || !waitsFor || stays.has(card)) return [];
     return [{ is: "link", card, title, on, by: waitsFor, byTitle: board.drafts.find(({ id }) => `d${id}` === by)?.title ?? facts.issues.find(({ key }) => key === by)!.title, result: WAITING }];
   }));
   const items: Item[] = [...[...labels].map((name): Item => ({ is: "label", name, result: WAITING })), ...[...weeks].sort((a, b) => a - b).map((week): Item => ({ is: "milestone", week, result: WAITING })), ...cards, ...links];

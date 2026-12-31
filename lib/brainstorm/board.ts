@@ -138,7 +138,7 @@ function isOnBoard({ own, open, week }: BoardIssue, { weeks }: Facts): boolean {
 }
 
 /** A new card whose issue was just made. What someone changed on it meanwhile becomes a change to the issue, also its title, so it's never made twice. */
-export function becomesIssue(board: Board, card: string, issue: { key: string; body: string }): Board {
+export function becomesIssue(board: Board, card: string, issue: { key: string; body: string; /** It was made with a size. */ sized: boolean }): Board {
   const draft = board.drafts.find((one) => draftKey(one) === card);
   const now = (key: string) => (key === card ? issue.key : key);
   const links = (keys: readonly string[]) => [...new Set(keys.map(now))];
@@ -151,7 +151,7 @@ export function becomesIssue(board: Board, card: string, issue: { key: string; b
     drafts: board.drafts.filter((one) => one !== draft).map((one) => ({ ...one, blockedBy: links(one.blockedBy) })),
     // What's the same on GitHub goes with the next look (settle).
     // An issue always has a place, so without one it goes to the Backlog.
-    changes: draft ? { ...changes, [issue.key]: { title: draft.title, ...(draft.size && { size: draft.size }), place: draft.place ?? "backlog", ...had, ...((isNew || had?.add) && { add: [isNew && draft.done, had?.add].filter(Boolean).join("\n") }), blockedBy: links([...draft.blockedBy, ...(had?.blockedBy ?? [])]) } } : changes,
+    changes: draft ? { ...changes, [issue.key]: { title: draft.title, ...((draft.size || issue.sized) && { size: draft.size }), place: draft.place ?? "backlog", ...had, ...((isNew || had?.add) && { add: [isNew && draft.done, had?.add].filter(Boolean).join("\n") }), blockedBy: links([...draft.blockedBy, ...(had?.blockedBy ?? [])]) } } : changes,
     skipped: board.skipped.map((sign) => signNow(sign, now)),
     suggestions: board.suggestions.map((one) => (one.kind === "card" ? { ...one, blockedBy: links(one.blockedBy) } : one.kind === "link" ? { ...one, card: now(one.card), by: now(one.by) } : one.card === null ? one : { ...one, card: now(one.card) }) as Suggestion),
   };

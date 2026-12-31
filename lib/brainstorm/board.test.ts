@@ -55,9 +55,12 @@ it("knows which lines someone wrote, and which were on the card before", () => {
 });
 
 describe("a new card that Publish just made an issue of", () => {
-  const made = { key: "r#9", body: "" };
+  const made = { key: "r#9", body: "", sized: false };
   it("goes to the Backlog when someone took its place away meanwhile, because an issue always has one", () => {
     expect(becomesIssue(after(facts(), add("Photos")), "d1", made).changes).toEqual({ "r#9": { title: "Photos", place: "backlog", blockedBy: [] } });
+  });
+  it("has no size anymore when someone took it off meanwhile", () => {
+    expect(becomesIssue(after(facts(), add("Photos")), "d1", { ...made, sized: true }).changes).toMatchObject({ "r#9": { size: null } });
   });
   it("keeps what someone changed on the issue already", () => {
     const board: Board = { ...after(facts(), add("Pictures", "It shows two"), move("d1", "ana", 5)), changes: { "r#9": { size: "large", add: "It has a name", close: true, blockedBy: ["r#2"] } } };
