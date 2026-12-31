@@ -443,7 +443,7 @@ const inOneLine = (all: string[]) => new Intl.ListFormat("en", { type: "conjunct
 const whoRanked = (all: string[]) => (all.length > 4 ? `${all.length} fellows` : inOneLine(all));
 
 /** Who ranked a pitch, and taking it off the list. Its writer and whoever ranked it read on their own page that it's gone. */
-function PitchRow({ pitch: { id, title, by, off, credit, pickedBy, teams = [] }, mayChange, votesOpen, send }: { pitch: ListedPitch; mayChange: boolean; votesOpen: boolean; send: Send }) {
+function PitchRow({ pitch: { id, title, by, off, credit, pickedBy, teams = [], writerOnTeam }, mayChange, votesOpen, send }: { pitch: ListedPitch; mayChange: boolean; votesOpen: boolean; send: Send }) {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const button = useRef<HTMLDivElement>(null);
@@ -485,7 +485,7 @@ function PitchRow({ pitch: { id, title, by, off, credit, pickedBy, teams = [] },
                     The section can&apos;t see it or rank it anymore. {by} keeps what they wrote, and their homework page says that an instructor took it off. You can put it back.
                   </p>
                   {teams.length > 0 && <p>{inOneLine(teams)} {teams.length === 1 ? "was" : "were"} put together for it. {teams.length === 1 ? "The team stays" : "The teams stay"} as {teams.length === 1 ? "it is" : "they are"}, but its fellows can&apos;t read the pitch on their team&apos;s page anymore.</p>}
-                  {credit === "YES" && teams.length === 0 && <p>It&apos;s their project for class credit, so without a team they {votesOpen ? "have to rank their choices then" : "need another one. Rankings are closed, so put them on a team yourself"}.</p>}
+                  {credit === "YES" && !writerOnTeam && <p>It&apos;s their project for class credit, so they {votesOpen ? "have to rank their choices then" : "need another one. Rankings are closed, so put them on a team yourself"}.</p>}
                   {lose.length > 0 && <p>{whoRanked(lose)} ranked it. {votesOpen ? "Whoever isn't on a team yet reads that in their homework list, and can rank again." : "Rankings are closed, so they can't change their ranking."}</p>}
                 </>
               }
@@ -559,7 +559,7 @@ function LineRow({ line, place, count, moved, onMoved, mayChange, votesOpen, par
   return (
     <li ref={row} className="grid min-w-0 gap-3 p-4">
       {editing ? (
-        <LineForm label={`Edit ${title}`} save="Save" title={editing.title} about={editing.about} team={editing.starts && { starts: editing.starts, partners }} onCancel={() => setEditing(null)} onSave={(words) => send({ do: "edit", id, expected: editing.updatedAt, ...words }, `${words.title} is saved.`)} />
+        <LineForm label={`Edit ${title}`} save="Save" title={editing.title} about={editing.about} team={editing.starts && { starts: editing.starts, partners }} onCancel={() => setEditing(null)} onSave={(words) => send({ do: "edit", id, expected: editing.updatedAt, ...words, ...(words.sizes && editing.starts && { sizesFrom: editing.starts.sizes }) }, `${words.title} is saved.`)} />
       ) : (
         <div className="min-w-0">
           <p className="break-words font-medium">

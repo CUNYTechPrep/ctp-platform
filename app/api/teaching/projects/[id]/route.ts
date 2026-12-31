@@ -12,6 +12,6 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   return withReviewer(request, async ({ db, viewer }) => {
     const change = listChangeSchema.safeParse(await readJson(request));
     if (!change.success) return wrongBody(change.error.issues[0]);
-    return pageAnswer(await changeList(db, viewer, id, change.data, new Date()));
+    return pageAnswer(await changeList(db, viewer, id, change.data, () => new Date()));
   });
 }

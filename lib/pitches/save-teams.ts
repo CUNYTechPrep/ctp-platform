@@ -40,7 +40,7 @@ const no = (status: 403 | 404 | 409, message: string) => ({ ok: false, status, m
 const NO_SECTION = no(404, "There's no such section.");
 const OFF_THE_LIST = no(409, "A choice in this draft isn't on the list anymore. The page shows the latest now, so draft again.");
 const OLDER = no(409, "Someone in this draft changed their pitch or their ranking meanwhile. The page shows the latest now, so draft again.");
-const WENT_OFF_OR_BACK = no(409, "An instructor took the pitch of someone in this draft off the list or put it back meanwhile. The page shows the latest now, so draft again.");
+const WENT_OFF_OR_BACK = no(409, "An instructor took a pitch that someone in this draft wrote or ranked off the list or put it back meanwhile. The page shows the latest now, so draft again.");
 const CHANGED_PITCH = no(409, "A pitch in this draft was changed meanwhile. The page shows the latest now, so draft again.");
 const CHANGED_CHOICE = no(409, "A choice in this draft was changed meanwhile. The page shows the latest now, so draft again.");
 const LONGEST_NAME = 60;
@@ -83,17 +83,18 @@ export async function saveTeams(db: Db, { actorId, sectionId, asOf, groups, now 
     // Their accounts are locked, so none of them can change it from here on.
     const newer = { userId: { in: people }, updatedAt: { gt: new Date(asOf) }, item: { semesterId, track } };
     if ((await tx.projectPitch.count({ where: newer })) + (await tx.projectVote.count({ where: newer })) > 0) return OLDER;
-    // An instructor's change doesn't wait for their account. A pitch for class credit that came back is their project again, so an older
-    // draft can have them on another one. Staff who saw that it's back can still put them there.
-    await tx.$queryRaw`SELECT "id" FROM "project_pitches" WHERE "userId" = ANY(${people}) AND "live" ORDER BY "id" FOR SHARE`;
-    if ((await tx.projectPitch.count({ where: { userId: { in: people }, live: true, offChangedAt: { gt: new Date(asOf) }, item: { semesterId, track } } })) > 0) return WENT_OFF_OR_BACK;
+    // An instructor's change doesn't wait for their account. A pitch for class credit that came back is its writer's project again, and one
+    // that they ranked can be better than what an older draft has for them. Staff who saw that it's back can still put them there.
+    const theirs = await tx.projectPitch.findMany({ where: { live: true, item: { semesterId, track }, user: pitchesHere({ sectionId, cohortId }), OR: [{ userId: { in: people } }, { ranks: { some: { userId: { in: people } } } }] }, select: { id: true } });
+    const pitchIds = theirs.map(({ id }) => id);
+    const used = groups.flatMap(({ key }) => toColumns(key).pitchId ?? []);
+    // All of them at once and in this order, as whoever saves sizes locks them, so the two can't wait for each other.
+    const locked = [...new Set([...pitchIds, ...used])];
+    if (locked.length > 0) await tx.$queryRaw`SELECT "id" FROM "project_pitches" WHERE "id" = ANY(${locked}) ORDER BY "id" FOR SHARE`;
+    if ((await tx.projectPitch.count({ where: { id: { in: pitchIds }, live: true, offChangedAt: { gt: new Date(asOf) } } })) > 0) return WENT_OFF_OR_BACK;
     // Someone who isn't in the draft can change or withdraw a pitch that others are drafted for. That waits, or goes first. It can be
     // theirs for class credit by now.
-    const used = groups.flatMap(({ key }) => toColumns(key).pitchId ?? []);
-    if (used.length > 0) {
-      await tx.$queryRaw`SELECT "id" FROM "project_pitches" WHERE "id" = ANY(${used}) ORDER BY "id" FOR SHARE`;
-      if ((await tx.projectPitch.count({ where: { id: { in: used }, live: true, updatedAt: { gt: new Date(asOf) } } })) > 0) return CHANGED_PITCH;
-    }
+    if ((await tx.projectPitch.count({ where: { id: { in: used }, live: true, updatedAt: { gt: new Date(asOf) } } })) > 0) return CHANGED_PITCH;
     // The same for a line, because a new team is named after it. The section itself stays free: someone's own save holds it and waits for
     // their account, which is locked here.
     const choices = groups.flatMap(({ key }) => toColumns(key).choiceId ?? []);
