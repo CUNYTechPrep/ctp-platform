@@ -75,7 +75,8 @@ export async function visit(context, { origin, path, judge, act, screenshotPath 
       obs.finalStatus = response ? response.status() : null;
       await page.waitForLoadState("networkidle", { timeout: NETWORK_IDLE_MS }).catch(() => {});
       await page.waitForTimeout(SETTLE_MS);
-      if (act) await act(page).catch((error) => { obs.actError = error.message.split("\n")[0]; });
+      // Playwright says which thing it waited for on a line further down.
+      if (act) await act(page).catch((error) => { obs.actError = [error.message.split("\n")[0], /waiting for .*/.exec(error.message)?.[0]].filter(Boolean).join(" "); });
       obs.dom = await page.evaluate(() => ({
         errorBoundary: document.querySelector("[data-error-boundary]") !== null,
         notFound: document.querySelector("[data-not-found]") !== null,

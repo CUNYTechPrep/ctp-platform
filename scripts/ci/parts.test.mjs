@@ -20,6 +20,13 @@ describe("the parts of the checks", () => {
     }
   });
 
+  // The production deploy looks for this check by its name.
+  it("end in one check that the production deploy waits for", () => {
+    const deploy = readFileSync(new URL("../../.github/workflows/deploy-production.yml", import.meta.url), "utf8");
+    const name = /\n  check:\n    name: (.+)\n    needs: parts\n    if: always\(\)\n/.exec(workflow)?.[1];
+    expect(deploy).toContain(`select(.name == "${name}")`);
+  });
+
   it.each([
     ["code", "pnpm db:check"],
     ["code", "pnpm typecheck"],

@@ -20,6 +20,7 @@ Homework (problems, hints, the interviewer, turning in and the TA's grid) is des
 The help pages at `/docs` are in `content/docs`. On your own computer there's also development help at `/dev-help`: the files in `docs/`, and the design system. See `docs/help-pages.md`.
 Claude's help, router keys and token use are described in `docs/ai.md`.
 The page-error gate that runs in `pnpm build` is described in `docs/page-error-gate.md`.
+Which test is for what, the smoke tests and what runs on GitHub: see `docs/tests.md`.
 Storybook stories (every component and the presentational parts of the pages) run as browser tests in light and dark, with accessibility checks and interaction tests: see `docs/storybook.md`.
 
 Why the framework, UI kit, database and sign-in choices were made, and the
@@ -57,6 +58,7 @@ The database steps (local Postgres, migrate, seed) are in
 | `pnpm build:bundle` | `vite build` only, without the gate (not for releases; see the gate doc) |
 | `pnpm verify:pages` | The page-error gate alone, on the existing `dist/`                 |
 | `pnpm verify:pages:selftest` | Checks the gate catches each failure kind (fixture pages, never shipped) |
+| `pnpm smoke`      | The pages a class needs, in under two minutes, on the existing `dist/` ([docs/tests.md](docs/tests.md)) |
 | `pnpm start`      | Run the built Worker locally with `wrangler dev` (needs a build)    |
 | `pnpm preview`    | `pnpm build` then `pnpm start`                                      |
 | `pnpm build:staging` / `build:production` | `vite build` for one deployed environment (`CLOUDFLARE_ENV`); CI uses these |
