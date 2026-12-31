@@ -119,6 +119,13 @@ describe("before Part 1 is in", () => {
     for (const secret of [...SECRETS, "Two notebooks", "Secret"]) expect(sent).not.toContain(secret);
   });
 
+  it("is the same for one week by itself, which the bar on a problem's page reads", async () => {
+    const every = await weeks("ana");
+    expect(every.length).toBeGreaterThan(1);
+    for (const one of every) expect(await loadWeeks(db, people.ana!.place, people.ana!.id, NOW, false, one.week)).toEqual([one]);
+    expect(await loadWeeks(db, people.ana!.place, people.ana!.id, NOW, false, 90)).toEqual([]);
+  });
+
   it("gives nothing away on any other way in, also when Part 1 is only started", async () => {
     expect(await save("ana", "tidy-notes", LINK)).toMatchObject({ ok: true });
     for (const slug of SECRETS) {

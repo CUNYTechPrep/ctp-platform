@@ -124,6 +124,9 @@ describe("loadWeeks", () => {
     expect(first!.items.map(({ slug, progress }) => [slug, progress])).toEqual([["longest-name", "started"], ["thirsty-plants", "not-started"], ["self-advocacy-1", "not-started"], ["tidy-notes", "not-started"]]);
     expect(second).toMatchObject({ week: 2, due: null, current: false });
 
+    // The bar on a problem's page calls these Design.
+    expect(second!.items.filter(({ drawn }) => drawn).map(({ slug }) => slug)).toEqual(["vet-office", "photo-wall"]);
+
     const [tuesday] = await loadWeeks(db, people.cy!.place, people.cy!.id, BEFORE_DUE);
     expect(tuesday!.items.map(({ slug, progress }) => [slug, progress])).toEqual([["longest-name", "not-started"], ["thirsty-plants", "not-started"], ["library-hold", "not-started"], ["self-advocacy-1", "not-started"], ["tidy-notes", "not-started"]]);
   });

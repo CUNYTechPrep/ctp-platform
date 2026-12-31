@@ -27,7 +27,7 @@ import { toWork, workSelect } from "./work";
 
 /** "past-due" is not turned in and not excused. Excused work is never "turned-in-late". */
 export type Progress = "not-started" | "started" | "turned-in" | "turned-in-late" | "excuse-asked" | "excused" | "past-due";
-export type WeekItem = { slug: string; title: string; kind: HomeworkKindName; quiz: boolean; progress: Progress; /** Past due with something saved. Its progress doesn't say that. */ startedLate?: true; /** Flagged to share in class. */ shared: boolean; /** An Interview Prep Task. */ interviewPrep: boolean; /** They may do it, and it counts for nothing (required.ts). Never for staff, who have no homework. */ optional: boolean; /** Only project pitches have these two. */ closes?: Dates; /** Only the team tour has this one. Null while no class leaves enough time for it. */ ownDue?: Date | null; /** Something they voted for is off the list, and votes are still open. */ pickAgain?: boolean; /** A quiz they started in a section they were in before, and that isn't open in this one. */ notOut?: true };
+export type WeekItem = { slug: string; title: string; kind: HomeworkKindName; quiz: boolean; /** The answer is a drawing. */ drawn?: true; progress: Progress; /** Past due with something saved. Its progress doesn't say that. */ startedLate?: true; /** Flagged to share in class. */ shared: boolean; /** An Interview Prep Task. */ interviewPrep: boolean; /** They may do it, and it counts for nothing (required.ts). Never for staff, who have no homework. */ optional: boolean; /** Only project pitches have these two. */ closes?: Dates; /** Only the team tour has this one. Null while no class leaves enough time for it. */ ownDue?: Date | null; /** Something they voted for is off the list, and votes are still open. */ pickAgain?: boolean; /** A quiz they started in a section they were in before, and that isn't open in this one. */ notOut?: true };
 /** The Part 1 they still have to turn in. Nothing of Part 2 is in here, not even its name. */
 export type Waiting = { week: number; slug: string; title: string; /** Part 2 is optional for them. */ optional: boolean };
 export type HomeworkWeek = { week: number; due: Date | null; current: boolean; items: WeekItem[]; /** One for each item that isn't open to them yet. */ waiting: Waiting[] };
@@ -90,12 +90,16 @@ async function classDates(db: Db, place: HomeworkPlace): Promise<ClassDate[]> {
 /** The order everyone sees homework in: the Interview Prep Task ends its week. */
 export const IN_ORDER = [{ week: "asc" }, { interviewPrep: "asc" }, { position: "asc" }] as const satisfies readonly Prisma.HomeworkItemOrderByWithRelationInput[];
 
-/** Every week that has something published, in order. `everything` is for staff, who read ahead. */
-export async function loadWeeks(db: Db, place: HomeworkPlace, userId: string, now: Date, everything = false): Promise<HomeworkWeek[]> {
-  const out = await loadOut(db, place, now);
+/** What one week needs: its own homework, the Part 1 that something in it opens after, and what that one opens after. */
+const forWeek = (week: number) => ({ OR: [{ week }, { opens: { some: { week } } }, { opens: { some: { opens: { some: { week } } } } }] }) satisfies Prisma.HomeworkItemWhereInput;
+
+/** Every week that has something published, in order. `everything` is for staff, who read ahead. With `only` it reads and gives just that week. */
+export async function loadWeeks(db: Db, place: HomeworkPlace, userId: string, now: Date, everything = false, only: number | null = null): Promise<HomeworkWeek[]> {
+  const needed = only === null ? {} : forWeek(only);
+  const out = await loadOut(db, place, now, needed);
   const [items, classes, teams] = await Promise.all([
     db.homeworkItem.findMany({
-      where: everything ? outIn(place, out) : outFor(place, userId, out),
+      where: { AND: [everything ? outIn(place, out) : outFor(place, userId, out), needed] },
       orderBy: [...IN_ORDER],
       select: {
         id: true,
@@ -103,6 +107,7 @@ export async function loadWeeks(db: Db, place: HomeworkPlace, userId: string, no
         week: true,
         kind: true,
         quiz: true,
+        diagrams: true,
         ...datesIn(place.sectionId),
         interviewPrep: true,
       tour: true,
@@ -135,9 +140,9 @@ export async function loadWeeks(db: Db, place: HomeworkPlace, userId: string, no
     const closes = item.kind === "PITCH" ? datesOf(item.projectDates[0], dueAt(classes, item.week)) : null;
     const pickAgain = closes !== null && !everything && isOpenUntil(closes.votes, now) && (await hasToPickAgain(db, place, userId, item.id));
     const progress = progressOf({ submission, excuse: item.excuses[0], due, now });
-    week.items.push({ slug: item.slug, title: titleOf(item), interviewPrep: item.interviewPrep, optional, kind: item.kind, quiz: item.quiz, progress, ...(progress === "past-due" && submission ? { startedLate: true as const } : {}), shared: Boolean(submission?.shareFlag), ...(closes && { closes }), ...(!everything && !optional && item.tour === "TEAM" && { ownDue: due }), ...(pickAgain && { pickAgain }), ...(item.quiz && !out.has(item.id) && { notOut: true as const }) });
+    week.items.push({ slug: item.slug, title: titleOf(item), interviewPrep: item.interviewPrep, optional, kind: item.kind, quiz: item.quiz, ...(item.diagrams !== "NONE" && { drawn: true as const }), progress, ...(progress === "past-due" && submission ? { startedLate: true as const } : {}), shared: Boolean(submission?.shareFlag), ...(closes && { closes }), ...(!everything && !optional && item.tour === "TEAM" && { ownDue: due }), ...(pickAgain && { pickAgain }), ...(item.quiz && !out.has(item.id) && { notOut: true as const }) });
   }
-  return [...weeks.values()];
+  return [...weeks.values()].filter(({ week }) => only === null || week === only);
 }
 
 export type ProblemWork = {
