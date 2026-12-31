@@ -14,7 +14,7 @@ const quiet = feature("map", 3, "Quiet hours filter", 4, "late");
 const search = feature("map", 7, "Search by campus", 6, "open");
 const readings = feature("meter", 2, "Send readings to the map", 6, "open");
 const measure = feature("meter", 1, "Measure for ten seconds, also when the phone is locked", 4, "late");
-const of = ({ id, title, url, due }: TimelineFeature, team: string) => ({ id, title, url, due, team });
+const of = ({ id, title, url, due }: TimelineFeature, team: string) => ({ id, title, url, due, team, teamId: team });
 const timeline: Data = {
   sprints,
   now,
@@ -47,7 +47,8 @@ export const SharedProject: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const waits = within(canvas.getByRole("region", { name: "What waits for what" })).getAllByRole("listitem");
-    await expect(waits[0]).toHaveTextContent("Send readings to the map (Day Larks) waits for Quiet hours filter (Night Owls). That's late: it was due Feb 26.");
+    await expect(waits[0]).toHaveTextContent("Send readings to the map can't start until Night Owls finishes Quiet hours filter. That's late: it was due Feb 26.")
+    await expect(waits[1]).toHaveTextContent("Search by campus can't start until Day Larks finishes Send readings to the map, and both are due Mar 12.");
     await expect(waits[2]).toHaveTextContent("Search by campus (Night Owls) waits for something in the private repo of Alley Cats.");
     await userEvent.click(canvas.getByText("Every team's features, in words"));
     await expect(within(canvas.getByRole("table", { name: "Features of Night Owls" })).getAllByRole("row")).toHaveLength(5);

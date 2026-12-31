@@ -9,6 +9,7 @@ import { OwnPlanView } from "../own-plan-view";
 import { Toaster } from "../../components/ui/sonner";
 import type { DashboardPages } from "../../lib/dashboard/pages";
 import type { RepoWork } from "../../lib/team-badges/milestones";
+import { clashesOf } from "../../lib/team-plan/clashes";
 import { askAtStandup, beforeClosing, sprintWork } from "../../lib/team-plan/sprint";
 import type { OwnSprint, SprintToRead } from "../../lib/team-plan/sprints";
 
@@ -27,6 +28,15 @@ const repoOf = (of: RepoWork["features"]): RepoWork => {
   return { url: URL, repoId: "1", isPrivate: false, plans, features: of, issues: [], reviews: [], pulls: [pull(21, "Sign-in errors in plain words", { closing: [5] }), pull(22, "Colors", { draft: true })] };
 };
 const repo = repoOf(features);
+/** Search by campus is due with what it waits for, and the Day Larks wait for the team. */
+const inTheWay: OwnSprint["waits"] = clashesOf(
+  [
+    { blocked: { id: "map#7", title: "Search by campus", url: `${URL}/issues/7`, team: "Night Owls", teamId: "owls", due: classes[5]!.startsAt }, by: { is: "feature", state: "open", id: "meter#2", title: "Send readings to the map", url: "https://github.com/example-day-larks/noise-meter/issues/2", team: "Day Larks", teamId: "larks", due: classes[5]!.startsAt } },
+    { blocked: { id: "meter#3", title: "Readings by room", url: "https://github.com/example-day-larks/noise-meter/issues/3", team: "Day Larks", teamId: "larks", due: classes[5]!.startsAt }, by: { is: "feature", state: "open", id: "map#9", title: "Rooms by floor", url: `${URL}/issues/9`, team: "Night Owls", teamId: "owls", due: classes[5]!.startsAt } },
+  ],
+  { id: "owls", you: true },
+  { from: classes[3]!.startsAt, until: classes[5]!.startsAt },
+);
 const people = [["ana", "Ana Lima"], ["ben", "Ben Cole"], ["maya", "Maya Okafor"]].map(([member, name]) => ({ member: member!, name: name!, you: member === "ana" }));
 const held = (id: string, name: string, member: string | null) => ({ id, name, holder: member ? { member, name: people.find((one) => one.member === member)!.name } : null });
 const AT = "2027-03-01T21:00:00.000Z";
@@ -39,7 +49,7 @@ const planning: OwnSprint = {
   tpm: { name: "Ana Lima", you: true }, people,
   roles: [held("TPM", "TPM", "ana"), held("DEVOPS", "DevOps", "ben"), held("SECURITY", "Security", "ana"), held("PLATFORM", "Platform", null)],
   plan: { text: { goal: "Search works for every campus.", away: "Ben on Tuesday", waitsOn: "" }, at: AT, by: "Ana Lima" }, retro: null, tryNow: "Smaller pull requests, a review within a day.",
-  work: sprintWork(repo, [5, 6], classes, BEFORE), partner: false, ask: null, notes: [], standup: null, closed: null, open: { plan: true, retro: false }, before: [],
+  work: sprintWork(repo, [5, 6], classes, BEFORE), waits: { clashes: [], waits: [] }, nudge: null, partner: false, ask: null, notes: [], standup: null, closed: null, open: { plan: true, retro: false }, before: [],
 };
 const progress: OwnSprint = {
   ...planning, stage: "progress", work: sprintWork(repo, [5, 6], classes, NOW), ask: askAtStandup(repo, classes, NOW), notes,
@@ -66,6 +76,23 @@ const meta = {
 
 export default meta;
 type Story = StoryObj<typeof meta>;
+
+/** Two features can't be done in time, and everything is due at the last class. It says so, and the sprint can start all the same. */
+export const FeaturesInTheWay: Story = {
+  args: { teams: [{ ...planning, waits: inTheWay, nudge: { all: classes[5]!.startsAt, by: classes[4]!.startsAt, first: { title: "Rooms by floor", url: `${URL}/issues/9`, waitedFor: true } } }] },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText("Everything is due Mar 12. Which one could be done by Mar 5?")).toBeVisible();
+    const box = within(canvas.getByRole("group", { name: "Features in each other's way" }));
+    await expect(box.getByText("2 features can't be done in time like this")).toBeVisible();
+    await expect(box.getAllByRole("listitem")[0]).toHaveTextContent("Day Larks can't start Readings by room until you finish Rooms by floor, and both are due Mar 12.");
+    await userEvent.click(box.getAllByText("Three ways out")[0]!);
+    await expect(box.getByText(/^Ask Day Larks to move/)).toHaveTextContent("Ask Day Larks to move Readings by room to a milestone of the next sprint.");
+    await expect(canvas.getByRole("button", { name: "Start the sprint" })).toBeEnabled();
+  },
+};
+/** The same while the sprint is on. */
+export const InTheWayWhileItRuns: Story = { args: { teams: [{ ...progress, waits: inTheWay }] } };
 
 /** What they build and who it's for, above every sprint. The plan says when there's none yet. */
 export const WritingTheNorthStar: Story = {

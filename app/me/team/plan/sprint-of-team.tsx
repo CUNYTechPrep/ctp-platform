@@ -11,6 +11,7 @@ import { StandupToRead } from "@/components/standup/standup-to-read";
 import { Burndown } from "@/components/team-plan/burndown";
 import { PickRole } from "@/components/team-plan/pick-role";
 import { Row, Rows } from "@/components/team-plan/plan-parts";
+import { PlanNudge, PlanWarnings } from "@/components/team-plan/plan-warnings";
 import { FinishSprint, ReopenSprint, SprintDesk, SprintPlan, SprintRead } from "@/components/team-plan/sprint-writer";
 import { shortClassTime } from "@/lib/homework/weeks";
 import { weeksInWords } from "@/lib/team-badges/board";
@@ -145,12 +146,13 @@ const FeaturesByWeek = ({ work: { url, weeks, unseen }, over = false }: { work: 
   </>
 );
 
-function Work({ team: { id, work }, own }: { team: TeamSprintPage; own: boolean }) {
+function Work({ team: { id, work, waits }, own }: { team: TeamSprintPage; own: boolean }) {
   if (!work) return null;
   const { also, burndown } = work;
   return (
     <AdvancementCard id={`work-${id}`} title="Milestones" help={own && <HelpIcon about="your milestone" />}>
       {burndown ? <Burndown data={burndown} /> : <p>{featuresOf(work).length > 0 ? "Every feature of this sprint was done before it started." : "No feature is planned for this sprint, so there's no chart yet."}</p>}
+      <PlanWarnings waits={waits} writes={own} />
       <FeaturesByWeek work={work} />
       {also.length > 0 && (
         <Part title="Not in this sprint's milestones">
@@ -202,7 +204,8 @@ export function SprintOfTeam({ team, own, reopens = false }: { team: TeamSprintP
   const { id, name, sprint, weeks, stage, tpm, roles, plan, retro, tryNow, work, closed, open, before, notes, canStart, starts } = team;
   const title = `Sprint ${sprint}, ${weeksInWords(weeks)}`;
   const planning = own && <PickRoles team={team} people={own.people} />;
-  const github = work ? <Milestones work={work} /> : <NoApp team={team} />;
+  const warnings = <PlanWarnings waits={team.waits} writes={own !== undefined} />;
+  const github = work ? <><Milestones work={work} />{team.nudge && <PlanNudge nudge={team.nudge} />}{warnings}</> : <NoApp team={team} />;
   const parts = (
     <>
       {stage === "plan" && (

@@ -52,7 +52,7 @@ async function timelineOf(db: Db, teams: readonly TeamRow[], mayRead: (team: Tea
       const key = `${repo.repoId}#${number}`;
       const due = classes.find((one) => one.week === week)?.startsAt ?? null;
       const state = due ? stateOf(closed, due, now) : closed ? "done" : "open";
-      if (!known.has(key) || (here && !known.get(key)!.here)) known.set(key, { state, feature: { id: key, title, url, team: name, due }, here });
+      if (!known.has(key) || (here && !known.get(key)!.here)) known.set(key, { state, feature: { id: key, title, url, team: name, teamId: id, due }, here });
       const from = sprints.find(({ sprint }) => week !== null && sprint === sprintOf(set.sprints, week))?.from;
       if (week === null || !due || !from) {
         if (!closed) unplaced += 1;
@@ -83,6 +83,13 @@ async function timelineOf(db: Db, teams: readonly TeamRow[], mayRead: (team: Tea
   return { sprints: inOrder.map(({ id }) => about.get(id)!.sprints).find(({ length }) => length > 0) ?? [], now, teams: rows, waits };
 }
 
+/** One team and the others of its app that plan here, as the people on it may see them. */
+async function appTimeline(db: Db, own: TeamRow, otherIds: string[], now: Date): Promise<Timeline> {
+  const others = otherIds.length === 0 ? [] : await db.team.findMany({ where: { id: { in: otherIds }, plansHere: true }, orderBy: { name: "asc" }, select: TEAM });
+  const ownRepo = own.repoUrl && repoOf(own.repoUrl);
+  return timelineOf(db, [own, ...others], (team, repo) => !repo.isPrivate || team.id === own.id || (ownRepo !== null && team.repoUrl !== null && repoOf(team.repoUrl) === ownRepo), now);
+}
+
 export type SharedTimeline = { /** The reader's team. */ teamId: string; name: string; about: string; timeline: Timeline };
 /** For each team someone is on now that builds an app with others: the teams of that app, their own first. */
 export async function loadSharedTimelines(db: Db, userId: string, now: Date): Promise<SharedTimeline[]> {
@@ -92,13 +99,17 @@ export async function loadSharedTimelines(db: Db, userId: string, now: Date): Pr
     mine.map(async (own) => {
       const project = shared.get(own.id)?.app;
       if (!project) return [];
-      const others = await db.team.findMany({ where: { id: { in: project.others.map(({ id }) => id) }, plansHere: true }, orderBy: { name: "asc" }, select: TEAM });
-      const ownRepo = own.repoUrl && repoOf(own.repoUrl);
-      const timeline = await timelineOf(db, [own, ...others], (team, repo) => !repo.isPrivate || team.id === own.id || (ownRepo !== null && team.repoUrl !== null && repoOf(team.repoUrl) === ownRepo), now);
-      return [{ teamId: own.id, name: project.name, about: project.about, timeline }];
+      return [{ teamId: own.id, name: project.name, about: project.about, timeline: await appTimeline(db, own, project.others.map(({ id }) => id), now) }];
     }),
   );
   return all.flat();
+}
+
+/** What the features of one team wait for, and what waits for them: in its own repo, and between the teams of its app. Whoever reads it sees what the people on the team see. */
+export async function loadTeamWaits(db: Db, teamId: string, now: Date): Promise<Wait[]> {
+  const own = await db.team.findUniqueOrThrow({ where: { id: teamId }, select: TEAM });
+  const project = (await sharedWith(db, [teamId])).get(teamId)?.app;
+  return (await appTimeline(db, own, project?.others.map(({ id }) => id) ?? [], now)).waits;
 }
 
 export type PlaceTimeline = { place: BoardPlace; sections: { id: string; name: string }[]; /** Null for all of them. */ section: string | null; timeline: Timeline };
