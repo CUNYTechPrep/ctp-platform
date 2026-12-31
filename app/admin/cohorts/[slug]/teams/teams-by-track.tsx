@@ -10,6 +10,7 @@ import { KIND_NAMES } from "@/lib/teams/shared";
 import { hasProject, projectPage, USUAL_SIZE } from "@/lib/teams/teams";
 
 import { AddToTeam, TakeOffTeam } from "./change-team";
+import { MissingParts } from "./missing";
 import { TeamModels } from "./team-models";
 import { TeamDialog } from "./team-dialog";
 
@@ -29,6 +30,7 @@ export function TeamsByTrack({ page }: { page: TeamsPage }) {
             {sections.map(({ id, name }) => <Link key={id} href={`/teaching/projects/picks/${id}`} className="font-medium text-link underline underline-offset-4">{name}</Link>)}
           </nav>
         )}
+        <MissingParts page={page} />
         {TRACKS.filter((track) => teams.some((team) => team.track === track)).map((track) => (
           <section key={track} aria-labelledby={`track-${track}`} className="grid min-w-0 gap-4">
             <h2 id={`track-${track}`} className="font-heading text-xl font-semibold">{TRACK_LABELS[track]}</h2>
@@ -50,7 +52,7 @@ function Team({ page, team }: { page: TeamsPage; team: TeamRow }) {
     <article aria-labelledby={`team-${id}`} className="grid min-w-0 gap-4 rounded-lg border border-border p-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <h3 id={`team-${id}`} className="font-heading text-lg font-semibold break-words">{name}</h3>
+          <h3 id={`team-${id}`} className="scroll-mt-20 font-heading text-lg font-semibold break-words">{name}</h3>
           <p className="text-sm break-words text-muted-foreground">{[section?.name ?? "No section", noProject ? "No project, for interview prep" : project || "No project yet"].join(". ")}</p>
           <ProjectLinks team={name} projectUrl={projectUrl} repoUrl={repoUrl} />
           {hasProject(team) && <p className="text-sm"><Link href={projectPage(id)} className="text-link underline underline-offset-4">Public page<span className="sr-only"> of {name}</span></Link></p>}

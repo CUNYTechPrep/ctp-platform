@@ -2,7 +2,7 @@ import { readJson } from "@/lib/api/respond";
 import { withReviewer } from "@/lib/homework/reviewer-request";
 import { pageAnswer, wrongBody } from "@/lib/pitches/answer";
 import { changeList } from "@/lib/pitches/list";
-import { listChangeSchema } from "@/lib/pitches/rules";
+import { listChangeSchema } from "@/lib/pitches/list-change";
 
 export const dynamic = "force-dynamic";
 
