@@ -9,7 +9,6 @@ import { PartnerDashboard, type PartnerDashboardProps } from "@/app/partner/part
 import { BackendTrouble } from "@/components/ctp/backend-trouble";
 import { PartnerNotice } from "@/components/ctp/partner-notice";
 import type { AccountChange } from "@/lib/ai/account-changes";
-import { FOR_OWNER } from "@/lib/ai/brought-trouble";
 import type { PartnerBackend } from "@/lib/ai/partner-models";
 import type { PartnerTeam } from "@/lib/teams/service";
 
@@ -189,7 +188,7 @@ export const KeysThatDontAnswer: Story = {
 
 /** Their limit, on a page of its own. What's wrong with a key is right under the bar, as on all their pages. */
 export const Limit: Story = {
-  render: () => <PartnerLimitView page={limitPage} over={<div className="mb-8"><BackendTrouble troubles={[{ short: "acme", name: "Our own models", kind: "key", since: "2027-03-18" }]} words={FOR_OWNER} hrefOf={(short) => `/partner/models/${short}`} /></div>} />,
+  render: () => <PartnerLimitView page={limitPage} over={<div className="mb-8"><BackendTrouble troubles={[{ short: "acme", name: "Our own models", kind: "key", since: "2027-03-18" }]} words={{ key: "Put in a new key.", limit: "It works again next month.", off: "Ask CTP about it." }} hrefOf={(short) => `/partner/models/${short}`} /></div>} />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const title = canvas.getByRole("heading", { level: 1, name: "Your limit" });
