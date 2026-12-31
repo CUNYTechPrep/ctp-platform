@@ -115,7 +115,7 @@ export const InAnotherDocument: Story = {
   },
 };
 
-const show = (picks: FrameProps["picks"]) => <ShowView sectionName="Friday 3:00 PM" picks={picks} syllabus={{ line: line(NOW), open }} homework={{ due: homework.due, items: homework.items.map(({ slug, title, kind, quiz }) => ({ slug, title, kind, quiz })) }} hrefOf={(week) => `/class-docs/show?week=${week}`} backHref="/class-docs" />;
+const show = (picks: FrameProps["picks"], shown = { line: line(NOW), open }) => <ShowView sectionName="Friday 3:00 PM" picks={picks} syllabus={shown} homework={{ due: homework.due, items: homework.items.map(({ slug, title, kind, quiz }) => ({ slug, title, kind, quiz })) }} hrefOf={(week) => `/class-docs/show?week=${week}`} backHref="/class-docs" />;
 
 /** On the screen in class. Nothing in it is about one fellow. */
 export const InClass: Story = {
@@ -130,6 +130,30 @@ export const InClass: Story = {
     await expect(within(canvas.getByRole("region", { name: "In class" })).getAllByRole("listitem")).toHaveLength(4);
     await expect(canvasElement.textContent).not.toMatch(/turned in|not started|missing|excused/i);
     await expect(canvasElement.querySelector("[data-plain-screen]")).not.toBeNull();
+  },
+};
+
+const SEMESTER = ["2027-02-05", "2027-02-12", "2027-02-19", "2027-02-26", "2027-03-05", "2027-03-12", "2027-03-19", "2027-03-26", "2027-04-02", "2027-04-09", "2027-04-16", "2027-05-07", "2027-05-14"].map((day, index) => ({ week: index + 1, startsAt: at(day) }));
+/** A whole semester and a long class on a small projector: the weeks stay on one row, and the parts are in two columns. */
+export const InClassOnAProjector: Story = {
+  tags: ["!design-system"],
+  render: () => show([], { line: lineOf(SEMESTER, [], NOW, 0), open: { ...open, text: { ...open.text!, parts: ["Standup", "How to price a cup", "Quiz", "Live coding", "Code review", "Retro", "Sprint planning", "Project time"] } } }),
+  play: async ({ canvasElement }) => {
+    const { innerWidth, innerHeight } = window;
+    const canvas = within(canvasElement);
+    const tops = (elements: HTMLElement[]) => new Set(elements.map((element) => Math.round(element.getBoundingClientRect().top)));
+    try {
+      await browser.viewport(1280, 720);
+      await waitFor(() => expect(window.innerWidth).toBe(1280));
+      const weeks = within(canvas.getByRole("navigation", { name: "Weeks" })).getAllByRole("link");
+      await expect(weeks).toHaveLength(13);
+      await waitFor(() => expect(tops(weeks).size).toBe(1));
+      const parts = within(canvas.getByRole("region", { name: "In class" })).getAllByRole("listitem");
+      await expect(new Set(parts.map((part) => Math.round(part.getBoundingClientRect().left))).size).toBe(2);
+      await expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(1280);
+    } finally {
+      await browser.viewport(innerWidth, innerHeight);
+    }
   },
 };
 

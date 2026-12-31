@@ -172,6 +172,8 @@ Open it.
       ["- Class: ,", 3, "nothing between two commas", []],
       ["- Class:", 3, 'nothing after "Class:"', []],
       ["- Class: Standup; Quiz; Project time", 3, "shows as one part", ["Standup; Quiz; Project time"]],
+      ["- Class: Standup, [Quiz](/homework)", 3, "A link doesn't work in this line", ["Standup", "[Quiz](/homework)"]],
+      ["- Class: Standup, https://example.com/quiz", 3, "A link doesn't work in this line", ["Standup", "https://example.com/quiz"]],
       ["- Class: Standup, Quiz\n- Class: Folding", 4, "another Class line for the same section", ["Standup", "Quiz"]],
       ["- Class (Fri): Standup, Quiz\n- Class (Friday): Folding", 4, "another Class line for the same section", ["Standup", "Quiz"]],
       ["- Clas: Standup, Quiz", 3, `"Clas:" isn't a line we know`, []],

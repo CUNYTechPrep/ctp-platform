@@ -264,6 +264,7 @@ export function saidTo(said: readonly Said[], sectionName: string): string[] {
 const COMMA = /,(?![^()]*\))/;
 /** What people write between the parts instead. */
 const NOT_A_COMMA = /[;|>\u2192]/;
+const A_LINK = /\[[^\]]*\]\(|https?:\/\//i;
 const partsOf = (text: string) => text.split(COMMA).map((part) => part.trim());
 
 /** What the class of one section is made of, in order. Its own line if there is one, or else everyone's. Empty when there's none. */
@@ -281,9 +282,11 @@ function classProblems({ classLines }: FileWeek): SyllabusProblem[] {
       ? "This week has another Class line for the same section above this one, so nobody sees this one. Put all the parts on one line."
       : parts.includes("")
         ? "There's nothing between two commas here, or before the first or after the last one. The other parts show."
-        : parts.length === 1 && NOT_A_COMMA.test(said.text)
-          ? "This shows as one part. Put a comma between the parts, like this: - Class: Standup, Quiz, Project time."
-          : null;
+        : A_LINK.test(said.text)
+          ? "A link doesn't work in this line, so it shows the way it's written. Give it a line of its own, like this: - Link: [Slides](https://example.com/slides)."
+          : parts.length === 1 && NOT_A_COMMA.test(said.text)
+            ? "This shows as one part. Put a comma between the parts, like this: - Class: Standup, Quiz, Project time."
+            : null;
     return message ? [{ line: said.line, message }] : [];
   });
 }
