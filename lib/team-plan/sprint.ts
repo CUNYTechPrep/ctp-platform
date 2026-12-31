@@ -92,7 +92,7 @@ export function sprintWork({ url, plans, features, others, pulls }: RepoWork, we
   const forWhat = (closing: readonly number[]) => (closing.some((number) => inIt.has(number)) ? "done" : closing.length > 0 ? "other" : null);
   const shown = new Set(its.flatMap((week) => [...week.features, ...week.others].filter(({ done }) => !done).map(({ number }) => number)));
   /** What a sprint didn't finish goes back by itself from its class on, and from when the team can plan the next sprint there. Nothing changes on GitHub. */
-  const isLeft = ({ week }: { week: number | null }) => week !== null && week < weeks[0]! && (startOf(week)?.getTime() ?? Infinity) - EARLY <= now.getTime();
+  const isLeft = ({ week }: { week: number | null }) => week !== null && week < weeks[0]! && (/** Without that class it's the next one. */ classes.find((one) => one.week >= week)?.startsAt.getTime() ?? Infinity) - EARLY <= now.getTime();
   const rank = (one: { week: number | null }) => (isLeft(one) ? one.week! : one.week === null ? 200 : 100 + one.week);
   return {
     url,

@@ -340,6 +340,7 @@ export const Roles: Story = {
     const list = within(await within(document.body).findByRole("listbox"));
     await expect(list.getAllByRole("option").map((one) => one.textContent)).toEqual(["Nobody yet", "Ana Lima", "Ben Cole", "Fatima Mensah (you) Platform in Sprint 1", "Leo Park has DevOps now", "Maya Okafor has Security now"]);
     await expect(list.getByRole("option", { name: /Fatima/ })).toHaveAttribute("aria-disabled", "true");
+    await expect(list.getByRole("option", { name: /Leo/ })).toHaveAccessibleDescription("has DevOps now");
     await userEvent.click(list.getByRole("option", { name: /Leo/ }));
     await waitFor(() => expect(sent()).toEqual([["/api/me/team-roles", "PUT", { teamId: "owls", sprint: 2, role: "PLATFORM", member: "leo", seen: null, gives: ["DEVOPS"] }]]));
     await expect(await within(document.body).findByText("Leo Park has Platform in Sprint 2, and DevOps is empty now")).toBeInTheDocument();
@@ -450,7 +451,7 @@ export const PicksNotOnGitHub: Story = {
   args: { step: "start", team: ready, unsent: 2 },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByText(/^2 issues have something you picked that isn't on GitHub yet/)).toBeVisible();
+    await expect(canvas.getByText(/^2 issues have something you picked that isn't on GitHub yet\. This page goes by what's there now\./)).toBeVisible();
     await expect(canvas.getByRole("link", { name: "Put it on GitHub" })).toHaveAttribute("href", "/me/team/plan?sprint=2");
   },
 };

@@ -265,6 +265,7 @@ export const Finishing: Story = {
     await expect(rowsOf(canvas, "Goes back to the Backlog")).toHaveLength(3);
     await expect(canvas.getByRole("heading", { name: "Done, 2 of 5 issues" })).toBeVisible();
     await expect(canvas.getByText("3 of 11 points.")).toBeVisible();
+    await expect(canvas.getByText(/Without a size label it counts as medium\.$/)).toBeVisible();
     await userEvent.click(canvas.getByRole("button", { name: "Finish the sprint" }));
     const dialog = within(await within(document.body).findByRole("dialog"));
     await waitFor(() => expect(dialog.getByText(/3 issues aren't done/)).toBeVisible());

@@ -341,10 +341,33 @@ it("knows which sprint is planned when a class is missing", async () => {
   const four = await db.classSession.findFirstOrThrow({ where: { sectionId, week: 4 } });
   await db.classSession.delete({ where: { id: four.id } });
   try {
-    // Sprint 1 has no last class, so it's over with the one after it.
-    expect([await plans(PLANNING), await plans(at(26))]).toEqual([[1], [2]]);
+    // Sprint 1 has no last class, so the one after it ends it, and Sprint 2 opens there.
+    expect([await plans(PLANNING), await plans(at(20)), await plans(at(26, 18)), await plans(at(26, 19)), await plans(at(26))]).toEqual([[1], [1], [1], [1, 2], [2]]);
+    // The team looks back on it and finishes it there too.
+    await withRepo();
+    expect(await page("Ana", at(20))).toMatchObject({ sprint: 1, ends: at(26), open: { plan: true, retro: false } });
+    expect(await close("Ana", { now: at(20) })).toMatchObject({ ok: false, status: 409 });
+    expect(await save("Ana", "retro", "Pairing", { now: at(26, 19) })).toEqual({ ok: true });
+    expect(await page("Ana", at(26))).toMatchObject({ sprint: 1, open: { retro: true } });
+    expect(await close("Ana", { now: at(26) })).toEqual({ ok: true });
+    // What it left goes back to the Backlog, also from the week without a class.
+    expect((await page("Bo", at(26)))!).toMatchObject({ sprint: 2, work: { backlog: expect.arrayContaining([expect.objectContaining({ number: 3, note: "Left from Sprint 1" })]) } });
   } finally {
     await db.classSession.create({ data: four });
+  }
+});
+
+it("ends the last sprint with the last class it has", async () => {
+  const last = [11, 12].map((week) => ({ sectionId, week, startsAt: at(5 + (week - 2) * 7) }));
+  await db.classSession.createMany({ data: last });
+  try {
+    const [start, end] = last.map(({ startsAt }) => startsAt);
+    const sprints = async (now: Date) => (await sprintsNow(db, { semesterId: SEMESTER, track: "WEB_DEV", sectionId }, now)).at(-1);
+    // Its last week is Week 13.
+    expect(await sprints(start!)).toMatchObject({ weeks: [11, 12, 13], is: "now", lastClass: end });
+    expect(await sprints(end!)).toMatchObject({ is: "over", plans: false });
+  } finally {
+    await db.classSession.deleteMany({ where: { sectionId, week: { in: [11, 12] } } });
   }
 });
 

@@ -23,25 +23,25 @@ export type TeamRoles = { id: string; name: string; cohort: string; roles: TeamB
 
 /**
  * Over from the start of its last class, when the team shows its work. A team plans one sprint at a time (docs/adr/2026-12-31-teams-plan-one-sprint.md):
- * `plans` is true from an hour before the class where it starts, which is the last one before its weeks, until its own last class. Once all of them are over, none is planned.
+ * `plans` is true from an hour before the class that ends the one before it, until its own last class. Once all of them are over, none is planned.
  */
 export async function sprintsNow(db: Db, place: Place & { sectionId: string | null }, now: Date) {
   const { sprints } = TEAM_BADGES[place.track]!;
   const classes = await classesOf(db, place, place.sectionId);
   const all = Array.from({ length: sprints.count }, (_, at) => at + 1).map((sprint) => {
     const weeks = sprintWeeks(sprints, sprint);
-    const last = classes.find((one) => one.week === weeks.at(-1))?.startsAt;
-    // Without that class, it's over with the next one.
-    const ends = last ?? classes.find(({ week }) => week > weeks.at(-1)!)?.startsAt;
-    return { sprint, weeks, /** Null without a class in its weeks. */ firstClass: classes.find((one) => weeks.includes(one.week))?.startsAt ?? null, /** When it ends. Null without that class. */ lastClass: last ?? null, over: ends !== undefined && ends <= now };
+    const own = classes.filter((one) => weeks.includes(one.week));
+    // Without a class in its last week, the next one ends it. After the last sprint there's none, so then it's the last one it has.
+    const ends = classes.find(({ week }) => week >= weeks.at(-1)!) ?? (sprint === sprints.count ? own.at(-1) : undefined);
+    return { sprint, weeks, /** Null without a class in its weeks. */ firstClass: own[0]?.startsAt ?? null, /** The class that ends it. Null when there's none yet. */ lastClass: ends?.startsAt ?? null, over: ends !== undefined && ends.startsAt <= now };
   });
-  // Each one starts right after the last class of the week before it, and the first one too.
+  // Each one starts in the class that ends the one before it, and the first one in the last class before its weeks.
   const next = all.findIndex(({ over }) => !over);
   const before = classes.filter(({ week }) => week < sprints.first).at(-1) ?? classes[0];
   const started = next > 0 || (before !== undefined && before.startsAt <= now);
   const coming = started ? next + 1 : next;
   return all.map(({ over, ...one }, at) => {
-    const opens = classes.filter(({ week }) => week < one.weeks[0]!).at(-1)?.startsAt ?? null;
+    const opens = all[at - 1]?.lastClass ?? classes.filter(({ week }) => week < one.weeks[0]!).at(-1)?.startsAt ?? null;
     const is = over ? ("over" as const) : at === next && started ? ("now" as const) : ("ahead" as const);
     // Without a class before it nobody can say when it starts, so then it's the next one.
     return { ...one, is, /** The class where the team plans it. */ opens, plans: is === "now" || (is === "ahead" && at === coming && (opens === null || opens.getTime() - EARLY <= now.getTime())) };

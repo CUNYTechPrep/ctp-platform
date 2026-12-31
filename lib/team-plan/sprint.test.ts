@@ -32,6 +32,11 @@ describe("the work of a sprint", () => {
     // It never says whose anything is.
     expect(JSON.stringify(work)).not.toMatch(/assignee|reviewer|author/i);
   });
+  it("puts what a week without a class left in the Backlog, from the next class on", () => {
+    const left = (now: Date) => sprintWork(repo([feature(1, 2)]), [3, 4], classes.filter(({ week }) => week !== 2), now).backlog.map(({ note }) => note);
+    // Week 3 has its class on day 14.
+    expect([left(day(8)), left(day(14))]).toEqual([[], ["Left from Week 2"]]);
+  });
   it("has the other kinds too, next to the features", () => {
     const other = (number: number, week: number | null, kind: "bug" | null = "bug") => ({ ...feature(number, week, { size: "small" }), assigneeIds: ["5"], kind });
     const work = sprintWork({ ...repo([feature(1, 2), feature(2, null)], [{ ...PULL, number: 20, closing: [3] }]), others: [other(3, 2), other(4, null), other(5, 3, null), other(6, 1)] }, [2, 3], classes, day(8));

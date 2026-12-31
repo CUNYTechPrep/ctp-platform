@@ -49,7 +49,7 @@ A team puts its [Brainstorm board](brainstorm.md#publish) on GitHub with it, and
 
 - **A planned feature** is an issue with the label `type: feature` and a milestone that starts with `Week 5`. It's done when it's closed. Closed as not
   planned or as a duplicate, it doesn't count at all
-- **A bug, a chore or docs** of the team (`type: bug`, `type: chore`, `type: docs`), and an issue that only has a week, are in the sprint and in the Backlog like a feature. No badge and no milestone counts them
+- **A bug, a chore or docs** of the team (`type: bug`, `type: chore`, `type: docs`), and an issue that only has a week, are in the sprint and in the Backlog like a feature. The plan counts them in what each week has. No badge counts them
 - **The badge** comes when every planned feature of the week is done, also after class. A week with nothing planned has none
 - **A week that's still ahead** waits until it's the next class
 - **Moving a feature to a later week** isn't a miss, and nothing on the platform says that it moved

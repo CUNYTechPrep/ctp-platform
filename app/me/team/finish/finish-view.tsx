@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 
 import { AdvancementCard, READING } from "@/components/advancement/card";
+import { SizeKey } from "@/components/team-plan/burndown";
 import { IssuesTable, notesOf } from "@/components/team-plan/issues-card";
 import { FinishSprint, KeepSprint, SprintDesk } from "@/components/team-plan/sprint-writer";
 import { weeksInWords } from "@/lib/team-badges/board";
@@ -40,6 +41,7 @@ function Work({ team: { sprint, work, waits } }: { team: OwnSprint }) {
       )}
       <AdvancementCard id="done" title={`Done, ${done.length} of ${issuesIn(issues.length)}`}>
         <p>{pointsIn(done)} of {pointsIn(issues)} points.</p>
+        <SizeKey />
         {done.length > 0 && <IssuesTable label="Done" issues={done} notes={() => []} columns={COLUMNS} isDue={false} />}
       </AdvancementCard>
     </>

@@ -136,7 +136,7 @@ export function Standups({ team: { id, stage, notes, ask, starts, sprint }, own 
 
 const Finished = ({ closed: { at, by, features } }: { closed: SprintClosed }) => (
   <p>
-    {by ?? "Someone on the team"} finished it on {DAY.format(at)}{features ? (features.all === 0 ? ", with nothing planned on GitHub." : `, with ${features.done} of ${some(features.all, "feature")} done.`) : "."}
+    {by ?? "Someone on the team"} finished it on {DAY.format(at)}{features ? (features.all === 0 ? ", with no features planned." : `, with ${features.done} of ${some(features.all, "feature")} done.`) : "."}
     {features && features.left.length > 0 && ` Left: ${new Intl.ListFormat("en").format(features.left.map((number) => `#${number}`))}.`}
   </p>
 );

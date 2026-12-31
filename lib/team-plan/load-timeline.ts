@@ -18,10 +18,10 @@ type TeamRow = { id: string; name: string; track: TrackName; semesterId: string;
 type Classes = Awaited<ReturnType<typeof classesOf>>;
 
 const WEEK = 7 * 24 * 60 * 60 * 1000;
-/** Each sprint, from the class before it to its last class. One without classes isn't in it. */
-async function sprintsOf(db: Db, team: Pick<TeamRow, "track" | "semesterId" | "sectionId">, classes: Classes, now: Date): Promise<TimelineSprint[]> {
+/** Each sprint, from the class where it opens to the one that ends it. One without classes isn't in it. */
+async function sprintsOf(db: Db, team: Pick<TeamRow, "track" | "semesterId" | "sectionId">, now: Date): Promise<TimelineSprint[]> {
   if (!TEAM_BADGES[team.track]) return [];
-  return (await sprintsNow(db, team, now)).flatMap(({ sprint, weeks, firstClass, lastClass }) => (firstClass && lastClass ? [{ sprint, from: classes.filter(({ week }) => week < weeks[0]!).at(-1)?.startsAt ?? new Date(firstClass.getTime() - WEEK), until: lastClass }] : []));
+  return (await sprintsNow(db, team, now)).flatMap(({ sprint, firstClass, lastClass, opens }) => (firstClass && lastClass ? [{ sprint, from: opens ?? new Date(firstClass.getTime() - WEEK), until: lastClass }] : []));
 }
 
 /** `mayRead` says whether the reader may see what's in that team's repo. The timeline's sprints are the first team's, or the first one's of `section`. */
@@ -29,7 +29,7 @@ async function timelineOf(db: Db, teams: readonly TeamRow[], mayRead: (team: Tea
   const places = new Map<string, Promise<{ classes: Classes; sprints: TimelineSprint[] }>>();
   const placeOf = (team: TeamRow) => {
     const key = `${team.track}.${team.sectionId}`;
-    if (!places.has(key)) places.set(key, classesOf(db, team, team.sectionId).then(async (classes) => ({ classes, sprints: await sprintsOf(db, team, classes, now) })));
+    if (!places.has(key)) places.set(key, classesOf(db, team, team.sectionId).then(async (classes) => ({ classes, sprints: await sprintsOf(db, team, now) })));
     return places.get(key)!;
   };
   const about = new Map(await Promise.all(teams.map(async (team) => [team.id, await placeOf(team)] as const)));
