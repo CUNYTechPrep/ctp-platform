@@ -36,10 +36,10 @@ const SECTIONS = [
     icon: GraduationCap,
   },
   {
-    href: "/admin/badges",
+    href: "/fellows",
     needs: TRACK_FELLOWS,
-    title: "Badges",
-    body: "Give fellows their FE level and the badges for the roles they took on, or take one away.",
+    title: "Fellows",
+    body: "One page for each fellow: their entries, their FE level and the badges for the roles they took on.",
     icon: Award,
   },
   {

@@ -1,17 +1,17 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, within } from "storybook/test";
 
-import { PrivateView } from "../../app/people/[id]/private/private-view";
+import { PartsView } from "../../app/fellows/[id]/parts-view";
 
 const homework = { own: false, todo: [], items: [{ itemId: "a", week: 1, title: "The longest name on the list", kind: "CODE" as const, state: "turned-in" as const, at: new Date("2027-02-03T17:00:00Z"), href: "/homework/review/1", shared: null }] };
 const helpUse = { own: false, limits: [], tokens: [], voice: [], code: null, models: null };
 
 const meta = {
-  title: "Pages/Private page",
-  component: PrivateView,
+  title: "Pages/Fellow, some parts",
+  component: PartsView,
   args: { name: "Maya Okafor", publicId: "5b0c6f0e-3d1a-4c57-9a52-0f6a2d7e8b11", label: "Homework and AI help", parts: { homework, helpUse }, now: new Date("2027-02-10T20:00:00Z") },
-  parameters: { pathname: "/people/5b0c6f0e-3d1a-4c57-9a52-0f6a2d7e8b11/private" },
-} satisfies Meta<typeof PrivateView>;
+  parameters: { pathname: "/fellows/5b0c6f0e-3d1a-4c57-9a52-0f6a2d7e8b11" },
+} satisfies Meta<typeof PartsView>;
 
 export default meta;
 type Story = StoryObj<typeof meta>;
@@ -33,6 +33,7 @@ export const ForTheirTA: Story = {
   args: { label: "Homework", parts: { homework, helpUse: null } },
   play: async ({ canvasElement }) => {
     await expect(parts(canvasElement)).toEqual(["Homework"]);
+    await expect(within(canvasElement).getByRole("link", { name: "Who turned in what" })).toHaveAttribute("href", "/homework/review");
   },
 };
 

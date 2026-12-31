@@ -135,6 +135,7 @@
 /app/api/teaching/                @shiftyp
 /app/teaching/                    @shiftyp
 #   checks: openTeaching
+/app/fellows/                     @shiftyp
 /app/api/auth/                    @shiftyp
 /app/api/dev/                     @shiftyp
 /app/api/invite/                  @shiftyp

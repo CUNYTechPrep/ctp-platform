@@ -102,21 +102,23 @@ Everything private to the person who's signed in. There's no id in the address, 
 - A page loads only what it shows, through `app/me/open-page.ts`. A team adds its page there.
 - Old links to a part, like `/me#badges`, go on to its page (`components/ctp/moved-parts.tsx`).
 
-## A fellow's private page (`/people/[id]/private`)
+## A fellow's page (`/fellows/[id]`)
 
-The fellow's homework and AI help, for the people who look after them. `lib/people/private-page.ts` puts it together:
+Everything about one fellow, for the people who look after them. `lib/badges/asking.ts` decides who has the level and the entries, and
+`lib/people/private-page.ts` the other two. Each part asks by itself, and `lib/people/person-pages-db.test.ts` opens the page as every role:
 
-| Reader | Homework | AI help |
-| --- | --- | --- |
-| The TAs and the instructors of their track | yes | no |
-| The staff of their track, and Admins | only when they also teach it | yes |
-| The fellow | on their dashboard, where the page sends them | on their dashboard |
-| Anyone else | 404 | 404 |
+| Reader | Level and entries | Homework | AI help |
+| --- | --- | --- | --- |
+| The TAs of their track | no | yes | no |
+| The instructors of their track | yes | yes | no |
+| The staff of their track, and Admins | yes | only when they also teach it | yes |
+| The fellow | on their advancement page | on their dashboard, where the page sends them | on their dashboard |
+| Anyone else | 404 | 404 | 404 |
 
 - Homework goes by [who sees what](homework.md#who-sees-what), and AI help by `lib/ai/help-use.ts`.
-- The reader has to be able to open the profile too. On a `PRIVATE` one, a TA or an instructor only has
-  the page when they're also `STAFF`.
-- The profile and `/admin/people` link to it, and the link names the parts that the reader finds.
+- For the homework and the AI help, the reader has to be able to open the profile too. On a `PRIVATE` one, a TA or an instructor only has
+  those when they're also `STAFF`.
+- The profile, `/admin/people`, `/fellows` and the names in the homework table link to it.
 - Why it's apart from the profile: [the decision](adr/2026-12-26-dashboard-apart-from-profile.md).
 
 Fellows also have their agent logs on their own dashboard. Nobody else gets that part,
@@ -291,7 +293,7 @@ Everything that changes about one person is under **Change** in their row. The m
   organization. It counts from the next page they open. A suspended account stays suspended.
 - Invitations count only while whoever sent them could still give that role. The Invitations page says which ones don't.
 
-### Badges (`/admin/badges`)
+### Fellows (`/fellows`)
 
 Fellows and whoever still has a badge, by name, 50 per page, with a search by name or
 GitHub login. **Change** opens a window: pick a badge, then confirm it by name. Nothing is
