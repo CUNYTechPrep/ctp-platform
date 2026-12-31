@@ -101,7 +101,7 @@ export function BacklogTable({ work: { backlog } }: { work: SprintWork }) {
 }
 
 /** The work of a sprint: how much is done, what needs someone, and every issue with who has it. */
-export function IssuesCard({ team: { id, work, waits, stage }, people, labels }: { team: TeamSprintPage; /** For someone on the team: who they are, so it can call them by their first name. Without it someone only reads. */ people?: readonly { member: string; name: string }[]; /** Of the team, in a repo that it shares. */ labels?: string[] }) {
+export function IssuesCard({ team: { id, work, waits, stage }, people, labels, several = false }: { team: TeamSprintPage; /** For someone on the team: who they are, so it can call them by their first name. Without it someone only reads. */ people?: readonly { member: string; name: string }[]; /** Of the team, in a repo that it shares. */ labels?: string[]; /** They plan with more than one team. */ several?: boolean }) {
   if (!work) return null;
   const { url, weeks, also, unseen } = work;
   const { issues, rest } = issuesOf(work, waits);
@@ -111,7 +111,7 @@ export function IssuesCard({ team: { id, work, waits, stage }, people, labels }:
   return (
     <AdvancementCard id={`issues-${id}`} title="Issues" wide help={people && <HelpIcon about="the issues of a sprint" />}>
       {issues.length === 0 ? (
-        <p className="text-muted-foreground">{over ? "Nothing was planned." : people ? <>Nothing is planned yet. <Link href="/me/team/plan" className={LINK}>Pick the work</Link>.</> : "Nothing is planned yet."}</p>
+        <p className="text-muted-foreground">{over ? "Nothing was planned." : people ? <>Nothing is planned yet. <Link href={`/me/team/plan${several ? `?${new URLSearchParams({ team: id })}` : ""}`} className={LINK}>Pick the work</Link>.</> : "Nothing is planned yet."}</p>
       ) : (
         <>
           <p>{issues.filter(({ is }) => is === "done").length} of {issues.length} done.{needs && <> {needs.start && <strong className="font-semibold">{needs.start}</strong>}{needs.rest}</>}</p>

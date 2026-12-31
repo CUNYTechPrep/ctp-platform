@@ -234,7 +234,7 @@ export function SprintOfTeam({ team, own, beside, reopens = false }: { team: Tea
         {beside && <div className="grid min-w-0 max-lg:order-1">{beside}</div>}
         <SprintCard team={team} own={own} reopens={reopens} />
         {stage === "plan" && !coming && <Wide><BeforeItStarts team={team} own={own !== undefined} /></Wide>}
-        {stage !== "plan" && <><Wide><IssuesCard team={team} people={own?.people} labels={own?.labels} /></Wide><Wide className="max-lg:order-2"><PointsLeft team={team} /></Wide></>}
+        {stage !== "plan" && <><Wide><IssuesCard team={team} people={own?.people} labels={own?.labels} several={own?.several} /></Wide><Wide className="max-lg:order-2"><PointsLeft team={team} /></Wide></>}
       </div>
       {!own && stage !== "finished" && work && work.backlog.length > 0 && <AdvancementCard id={`backlog-${id}`} title="Backlog"><BacklogTable work={work} /></AdvancementCard>}
       {!own && stage === "progress" && <Standups team={team} />}
