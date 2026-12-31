@@ -4,8 +4,10 @@
 import type { Db } from "../auth/store";
 import { sprintOf } from "../team-badges/board";
 import { classesOf } from "../team-badges/classes";
+import { repoOf } from "../github/repo-name";
 import { countsFrom, loadRepoWork, type RepoTeam } from "../team-badges/milestones";
 import type { TeamBadgeSet } from "../team-badges/sets";
+import { fromOutside } from "../team-badges/writers";
 import { sizeOf } from "../team-plan/sizes";
 import type { TrackName } from "../permissions";
 import { TYPES, type BoardIssue, type Facts } from "./board";
@@ -14,7 +16,7 @@ import { carriedFrom } from "./outgoing";
 export type FactTeam = RepoTeam & { name: string; track: TrackName; semesterId: string; sectionId: string | null };
 type Own = FactTeam & { cohortId: string; semester: { startsOn: Date | null } };
 
-export type KnownFacts = Facts & { /** Its own repo has the app. */ hasIssues: boolean; /** Opened by someone on a team of that repo. The AI gets no other ones, because anyone can open an issue in a public repo. */ fromTeams: Set<string> };
+export type KnownFacts = Facts & { /** Its own repo has the app. */ hasIssues: boolean; /** Opened by someone on a team of that repo. The AI gets no other ones, because anyone can open an issue in a public repo. */ fromTeams: Set<string>; /** The own ones that someone else opened and nobody planned. The plan doesn't offer them. */ outside: Set<string> };
 
 const GITHUB = { where: { providerId: "github" }, select: { accountId: true } } as const;
 
@@ -32,6 +34,7 @@ export async function loadFacts(db: Db, own: Own, others: readonly FactTeam[], s
     names.length === 0 ? [] : db.teamMember.findMany({ where: { team: { repoUrl: { in: names } } }, select: { team: { select: { repoUrl: true } }, user: { select: { accounts: GITHUB } } } }),
   ]);
 
+  const outside = ours ? await fromOutside(db, repoOf(own.repoUrl!), own.repoLabels, ours.issues.filter(({ closedAt }) => closedAt === null)) : new Set<number>();
   const issues = new Map<string, BoardIssue>();
   const fromTeams = new Set<string>();
   for (const repoId of repoIds) {
@@ -50,8 +53,8 @@ export async function loadFacts(db: Db, own: Own, others: readonly FactTeam[], s
         title,
         url: `${work.url}/issues/${number}`,
         open: closedAt === null,
-        // Only who works on a repo can give an issue a label or a week.
-        own: theirs?.id === own.id && (week !== null || TYPES.some((type) => labels.includes(type))),
+        // An issue template can put a kind on for anyone, which is what `outside` is about.
+        own: theirs?.id === own.id && (own.repoLabels.length > 0 || week !== null || TYPES.some((type) => labels.includes(type))),
         team: { id: team.id, name: team.name },
         size: sizeOf(labels),
         carried: carriedFrom(labels),
@@ -75,5 +78,6 @@ export async function loadFacts(db: Db, own: Own, others: readonly FactTeam[], s
     now,
     hasIssues: ours !== undefined,
     fromTeams,
+    outside: new Set([...outside].map((number) => `${ours!.repoId}#${number}`)),
   };
 }

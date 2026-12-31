@@ -265,6 +265,19 @@ it("opens the sprint of a week, with the notes of that week", async () => {
   expect(await loadOwnSprints(db, ids.Ana!, { sprint: null, week: 6 }, PLANNING)).toMatchObject([{ sprint: 2, standup: null, notes: [] }]);
 });
 
+it("says in the Backlog when someone who isn't on the team opened an issue", async () => {
+  await withRepo();
+  const { accountId } = await db.account.findFirstOrThrow({ where: { userId: ids.Bo!, providerId: "github" } });
+  const wrote = (number: number, authorId: string | null, more = {}) => ({ repoId: REPO, pull: false, changedAt: at(1), number, title: `Issue ${number}`, labels: ["type: bug"], assigneeIds: [], authorId, ...more });
+  await db.gitHubIssue.createMany({ data: [wrote(11, "a-stranger"), wrote(12, accountId), wrote(13, null), wrote(14, "a-stranger", { milestone: 2 })] });
+  const notes = async () => Object.fromEntries((await page("Ana"))!.work!.backlog.filter(({ number }) => number > 10).map(({ number, note }) => [number, note]));
+  expect(await notes()).toEqual({ 11: "From outside your team", 12: null, 13: null, 14: "Left from Week 2" });
+  // Someone on the team put its label on, so it's theirs.
+  await db.team.updateMany({ where: { id: teamId }, data: { repoLabels: ["module: map"] } });
+  await db.gitHubIssue.updateMany({ where: { repoId: REPO, number: 11 }, data: { labels: ["module: map"] } });
+  expect(await notes()).toEqual({ 11: null });
+});
+
 it("shows what GitHub says, and keeps only counts and numbers when it's closed", async () => {
   await withRepo();
   const before = (await page("Ana"))!.work!;

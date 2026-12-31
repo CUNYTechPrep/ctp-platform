@@ -61,7 +61,7 @@ export type SprintWork = {
   /** Pull requests that close none of its features. `by` is whoever on the team opened it, and `for` says that it closes an issue that isn't in this sprint. */
   also: { number: number; title: string; url: string; waits: string; by: Doer | null; for: boolean }[];
   /** What the team may do later: open, and left from an earlier sprint, without a week, or with one that nobody plans yet. */
-  backlog: (PlanFeature & { size: Size | null; /** "Left from Sprint 1" */ note: string | null; /** Like at a SprintFeature. */ kind?: string })[];
+  backlog: (PlanFeature & { size: Size | null; /** "Left from Sprint 1", or that someone else opened it. */ note: string | null; /** Like at a SprintFeature. */ kind?: string })[];
   burndown: Burndown | null;
   /** GitHub has issues in these weeks that the platform can't see yet. */
   unseen: boolean;
@@ -71,7 +71,7 @@ const upper = (words: string) => `${words[0]!.toUpperCase()}${words.slice(1)}`;
 const show = ({ number, title, url, done }: PlanFeature): PlanFeature => ({ number, title, url, done });
 
 /** What the repo says about the weeks of a sprint. `kept` has the sizes from when it was finished. `upTo` is the last week that's planned now: someone can set a later one on GitHub, and here it's in the Backlog. So is what's still open from a week before the sprint. */
-export function sprintWork({ url, plans, features, others, pulls }: RepoWork, weeks: readonly number[], classes: Classes, now: Date, { kept = new Map(), upTo = weeks.at(-1)!, leftFrom = (week) => `Left from Week ${week}`, who = () => [] }: { kept?: ReadonlyMap<number, Size | null>; upTo?: number; /** Says which sprint a week was in. */ leftFrom?: (week: number) => string; /** The ones GitHub says have it. */ who?: (assigneeIds: readonly string[]) => Doer[] } = {}): SprintWork {
+export function sprintWork({ url, plans, features, others, pulls }: RepoWork, weeks: readonly number[], classes: Classes, now: Date, { kept = new Map(), upTo = weeks.at(-1)!, leftFrom = (week) => `Left from Week ${week}`, outside = new Set(), who = () => [] }: { kept?: ReadonlyMap<number, Size | null>; upTo?: number; /** Says which sprint a week was in. */ leftFrom?: (week: number) => string; /** Issues that someone outside the team opened, by number (writers.ts). */ outside?: ReadonlySet<number>; /** The ones GitHub says have it. */ who?: (assigneeIds: readonly string[]) => Doer[] } = {}): SprintWork {
   const startOf = (week: number) => classes.find((one) => one.week === week)?.startsAt ?? null;
   const isLate = (week: number) => (startOf(week) ?? now) < now;
   const open = pulls.filter(({ closed }) => closed === null);
@@ -97,7 +97,7 @@ export function sprintWork({ url, plans, features, others, pulls }: RepoWork, we
     weeks: its,
     also: open.filter(({ closing }) => !closing.some((number) => shown.has(number))).sort((a, b) => a.number - b.number).map((pull) => ({ number: pull.number, title: pull.title, url: pull.url, waits: waits(pull), by: pull.authorId === null ? null : (who([pull.authorId]).find(({ member }) => member !== null) ?? null), for: pull.closing.length > 0 })),
     // What's left comes first, and then what has a week, because someone thought about when.
-    backlog: [...features.map((one) => ({ ...one, kind: null })), ...others].filter((one) => !one.done && (one.week === null || one.week > upTo || isLeft(one))).sort((a, b) => rank(a) - rank(b) || a.number - b.number).map((one) => ({ ...show(one), size: sizeOf(one), note: isLeft(one) ? leftFrom(one.week!) : null, ...kindOf(one) })),
+    backlog: [...features.map((one) => ({ ...one, kind: null })), ...others].filter((one) => !one.done && (one.week === null || one.week > upTo || isLeft(one))).sort((a, b) => rank(a) - rank(b) || a.number - b.number).map((one) => ({ ...show(one), size: sizeOf(one), note: isLeft(one) ? leftFrom(one.week!) : outside.has(one.number) ? "From outside your team" : null, ...kindOf(one) })),
     burndown: burndownOf(features.filter(({ week }) => week !== null && weeks.includes(week)).map((one) => ({ ...one, size: sizeOf(one) })), sprintDates(weeks, classes), now),
     unseen: weeks.some((week) => plans.get(week)?.unseen),
   };

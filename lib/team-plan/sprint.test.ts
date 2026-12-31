@@ -41,6 +41,9 @@ describe("the work of a sprint", () => {
     // The points left are about the features.
     expect(work.burndown!.features).toBe(1);
   });
+  it("says what someone outside the team opened", () => {
+    expect(sprintWork(repo([feature(1, 1), feature(2, null), feature(3, null)]), [2, 3], classes, day(8), { outside: new Set([3]) }).backlog.map(({ note }) => note)).toEqual(["Left from Week 1", null, "From outside your team"]);
+  });
   it("leaves out of the Backlog what's in the sprint that's planned now", () => {
     const plan = repo([feature(1, 1), feature(2, 2), feature(3, 4), feature(4, null), feature(5, null, { closed: day(1) })]);
     const numbers = (weeks: number[], upTo?: number) => sprintWork(plan, weeks, classes, day(1), { upTo }).backlog.map(({ number }) => number);
