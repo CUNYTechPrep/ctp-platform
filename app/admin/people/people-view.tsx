@@ -98,7 +98,7 @@ export function PeopleView({ list, filters, choices = {}, batch = null, closed =
                         {person.status !== "ACTIVE" && <Badge variant={person.status === "SUSPENDED" ? "destructive" : "outline"}>{STATUS[person.status]}</Badge>}
                       </div>
                       {!closed && person.publicId && person.privatePage && (
-                        <Link href={`/people/${person.publicId}/private`} className="relative z-10 font-normal text-link underline-offset-4 hover:underline">
+                        <Link href={`/fellows/${person.publicId}`} className="relative z-10 font-normal text-link underline-offset-4 hover:underline">
                           {person.privatePage}<span className="sr-only"> of {name}</span>
                         </Link>
                       )}

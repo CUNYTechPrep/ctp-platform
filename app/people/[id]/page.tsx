@@ -26,7 +26,7 @@ export const dynamic = "force-dynamic";
 // from one that does not exist (docs/profiles.md).
 //
 // Only what other people can see is loaded here, for the owner too. Private things go on
-// the dashboard (/me), and for the people who look after a fellow on /people/[id]/private.
+// the dashboard (/me), and for the people who look after a fellow on /fellows/[id].
 export default async function PersonPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
 
@@ -75,7 +75,7 @@ export default async function PersonPage({ params }: { params: Promise<{ id: str
       isOwner={isOwner}
       // The owner sees the page as others do, so without the ones they haven't chosen to show.
       badges={badgesOnProfile(user.badges, { isOwner: false, onLadder: false })}
-      privatePage={privatePage === null ? null : { href: `/people/${row.publicId}/private`, text: privatePage }}
+      privatePage={privatePage === null ? null : { href: `/fellows/${row.publicId}`, text: privatePage }}
       visibilityNote={isOwner ? VISIBILITY_SHORT[row.dropped ? "PRIVATE" : (row.visibility as ProfileVisibility)] : null}
     />
   );

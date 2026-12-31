@@ -76,9 +76,9 @@ export const MinimalProfile: Story = {
 
 /** For someone who looks after this fellow. What they find there is on a page of its own. */
 export const ForTheirInstructor: Story = {
-  args: { privatePage: { href: "/people/5b0c6f0e-3d1a-4c57-9a52-0f6a2d7e8b11/private", text: "Homework and AI help" } },
+  args: { privatePage: { href: "/fellows/5b0c6f0e-3d1a-4c57-9a52-0f6a2d7e8b11", text: "Homework and AI help" } },
   play: async ({ canvasElement }) => {
-    await expect(within(canvasElement).getByRole("link", { name: "Homework and AI help" })).toHaveAttribute("href", "/people/5b0c6f0e-3d1a-4c57-9a52-0f6a2d7e8b11/private");
+    await expect(within(canvasElement).getByRole("link", { name: "Homework and AI help" })).toHaveAttribute("href", "/fellows/5b0c6f0e-3d1a-4c57-9a52-0f6a2d7e8b11");
   },
 };
 

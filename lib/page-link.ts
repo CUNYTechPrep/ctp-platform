@@ -7,10 +7,10 @@ import { CLASS_PAGES } from "./class-docs/parts";
 import { looksLike, ROW_ID } from "./observability/private";
 
 export const PAGES_TO_LINK = [
-  "/", "/admin", "/admin/audit", "/admin/badges", "/admin/cohorts", "/admin/cohorts/[slug]", "/admin/homework", "/admin/homework/[id]", "/admin/invitations", "/admin/people",
-  "/admin/tokens", "/admin/tokens/backends", "/admin/tokens/keys", "/admin/tokens/limits", "/admin/tokens/usage", "/admin/tracks/[track]", "/class-docs", "/class-docs/[page]", "/class-docs/show", "/directory", "/docs", "/docs/[slug]",
+  "/", "/admin", "/admin/audit", "/admin/cohorts", "/admin/cohorts/[slug]", "/admin/homework", "/admin/homework/[id]", "/admin/invitations", "/admin/people",
+  "/admin/tokens", "/admin/tokens/backends", "/admin/tokens/keys", "/admin/tokens/limits", "/admin/tokens/usage", "/admin/tracks/[track]", "/class-docs", "/class-docs/[page]", "/class-docs/show", "/directory", "/docs", "/docs/[slug]", "/fellows",
   "/homework", "/homework/review", "/homework/share", "/homework/week/[week]", "/homework/week/[week]/[slug]", "/me", "/me/advancement", "/me/ai-help", "/me/authenticator", "/me/badges", "/me/homework", "/me/team", "/me/team/plan", "/me/team/timeline", "/me/team/brainstorm", "/me/team/roles", "/me/team/standup", "/me/teams", "/me/teams/timeline", "/me/keys", "/me/profile",
-  "/partner", "/partner/changes", "/partner/fellows", "/partner/history", "/partner/models", "/partner/months", "/partner/teams", "/teaching/attendance", "/teaching/attendance/[id]", "/teaching/attendance/made-up", "/teaching/badges", "/teaching/projects", "/teaching/projects/picks/[id]", "/teaching/team-notes", "/teaching/team-notes/[team]", "/teaching/teams",
+  "/partner", "/partner/changes", "/partner/fellows", "/partner/history", "/partner/models", "/partner/months", "/partner/teams", "/teaching/attendance", "/teaching/attendance/[id]", "/teaching/attendance/made-up", "/teaching/projects", "/teaching/projects/picks/[id]", "/teaching/team-notes", "/teaching/team-notes/[team]", "/teaching/teams",
 ] as const;
 
 /** What can be in the place of [id], [slug]… Never something that looks like a key or a token. */
