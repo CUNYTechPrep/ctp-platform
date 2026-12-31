@@ -52,6 +52,8 @@ the whole list under a minute, or people stop running it.
 [`ci.yml`](../.github/workflows/ci.yml) has a list of parts. Each gets a computer and a database of its own, so one can't slow down or break another.
 
 - **A branch without a pull request has no checks.** Open a draft to get them.
+- **Neither does a pull request with a conflict.** They start when it's fixed.
+- **A pull request that gets another base keeps its old green check**, and that one was for the old base. Merge `main` into it, and wait for the new check before you merge.
 - **To add a check**, add a step with an `if` that names its part. A test fails when a part has no step, or a step no part (`scripts/ci/parts.test.mjs`).
 - **When the stories or the page-error gate get slow**, split them further: `part: 1/4` and so on. Each check is still in exactly one part. The others can't be split like that, so give a slow step there a part of its own.
 - **No part may take more than 15 minutes.** Then it's stopped, so one that hangs doesn't keep everyone waiting.
