@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 
@@ -11,7 +12,6 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { toast } from "@/components/ui/sonner";
-import { formUrl } from "@/lib/brainstorm/draft";
 import type { Published, PublishList, Row } from "@/lib/brainstorm/outgoing";
 import { firstWeek, type PickCard, type PickPage, type PickStep } from "@/lib/brainstorm/pick";
 import { pointsOf, SIZES, type Size } from "@/lib/team-plan/sizes";
@@ -228,7 +228,7 @@ export function PickWork({ page, onPage }: { page: PickPage; onPage: (page: Pick
           <h3 className="font-heading text-lg font-semibold">Backlog</h3>
           <p className="text-sm text-muted-foreground">{some(backlog.length, "issue")}</p>
         </div>
-        <Button asChild size="sm" variant="outline"><a href={formUrl(page.repoUrl, { title: "", text: "", blockedBy: [], type: "type: feature", size: null, place: "backlog" }, page.labels)} target="_blank" rel="noreferrer">New issue<span className="sr-only">, in a new tab</span></a></Button>
+        <Button asChild size="sm" variant="outline"><Link href={`/me/team/backlog/new?${new URLSearchParams({ from: "plan", sprint: String(page.sprint), team: page.teamId })}`}>New issue</Link></Button>
       </div>
       {backlog.length === 0 ? <p className="text-muted-foreground">It&apos;s empty. A feature on GitHub without a week&apos;s milestone shows up here.</p> : (
         <div className="grid gap-4">

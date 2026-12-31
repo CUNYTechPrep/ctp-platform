@@ -15,6 +15,8 @@ export const HELP_FOR = {
   "starting a sprint": "your-team#your-teams-plan",
   "finishing a sprint": "your-team#finishing-a-sprint",
   "the issues of a sprint": "your-team#the-issues-of-a-sprint",
+  "the Backlog": "your-team#the-backlog",
+  "adding an issue": "your-team#a-new-issue",
   "your milestone": "your-team#your-milestone",
   "making a key": "token-use#your-keys",
   "keys for a team": "token-use#your-teams-keys",

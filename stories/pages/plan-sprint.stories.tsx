@@ -43,7 +43,7 @@ const cards = [
   issue(4, "Search by name", { member: "ana", week: 5 }, "small"), issue(5, "Sign-in errors", { member: "ben", week: 5 }, null, { with: ["Leo Park"] }), issue(7, "Search by campus", { member: "maya", week: 6 }, "large"), issue(9, "Rooms by floor", { member: null, week: 6 }, "medium"),
   issue(3, "Quiet hours filter", null, "small", { left: 1 }), issue(8, "Photos of a room", null, null),
 ];
-const picking: PickPage = { teamId: "owls", sprint: 2, repoUrl: URL, labels: [], weeks: [5, 6].map((week) => ({ week, due: classes[week - 1]!.startsAt.toISOString() })), members: five.map(({ member, name, you }) => ({ id: member, name, you })), cards, points: { ana: 1, ben: 2, maya: 4 }, done: 1, waits: 0, publishing: null };
+const picking: PickPage = { teamId: "owls", sprint: 2, weeks: [5, 6].map((week) => ({ week, due: classes[week - 1]!.startsAt.toISOString() })), members: five.map(({ member, name, you }) => ({ id: member, name, you })), cards, points: { ana: 1, ben: 2, maya: 4 }, done: 1, waits: 0, publishing: null };
 /** Quiet hours filter is in, with Leo, and GitHub doesn't know yet. */
 const picked: PickPage = { ...picking, cards: cards.map((card) => (card.number === 3 ? { ...card, spot: { member: "leo", week: 5 }, changed: true } : card)), points: { ...picking.points, leo: 1 }, waits: 2 };
 const row: Row = { is: "change", title: "Quiet hours filter", url: `${URL}/issues/3`, does: ["Milestone: Week 5", "Assigned to Leo Park"], text: null, before: null, result: { is: "waiting" } };

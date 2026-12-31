@@ -40,9 +40,6 @@ export type PickCard = {
 export type PickPage = {
   teamId: string;
   sprint: number;
-  repoUrl: string;
-  /** The team's own labels in a repo it shares. */
-  labels: string[];
   weeks: Week[];
   members: { id: string; name: string; you: boolean }[];
   cards: PickCard[];

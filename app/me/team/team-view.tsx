@@ -2,11 +2,13 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 
 import { AdvancementCard, READING } from "@/components/advancement/card";
+import { HelpIcon } from "@/components/ctp/help-icon";
 import { PageTabs } from "@/components/ctp/page-tabs";
 import { ProjectLinks } from "@/components/ctp/project-links";
 import { AllBadges } from "@/components/team-badges/team-badges";
 import { BacklogTable } from "@/components/team-plan/issues-card";
 import { Button } from "@/components/ui/button";
+import { formUrl } from "@/lib/brainstorm/draft";
 import type { TeamProgress } from "@/lib/team-badges/service";
 import { TEAM_BADGES } from "@/lib/team-badges/sets";
 import type { SharedTimeline } from "@/lib/team-plan/load-timeline";
@@ -93,17 +95,19 @@ export function SprintPage({ sprint, ...page }: TeamPageProps & { /** Null when 
 }
 
 /** What the team may do later, so nobody has to say when. */
-export function BacklogPage({ sprint, ...page }: TeamPageProps & { sprint: OwnSprint }) {
+export function BacklogPage({ sprint, adds = false, ...page }: TeamPageProps & { sprint: OwnSprint; /** They can add an issue here. Otherwise GitHub has the form. */ adds?: boolean }) {
   const { work, open, coming } = sprint;
   const count = work?.backlog.length ?? 0;
   const planned = open.plan && !coming;
+  const several = page.teams.length > 1;
+  const add = work && (adds ? <Link href={addressOf("/me/team/backlog/new", page.team.id, several)}>New issue</Link> : <a href={formUrl(work.url, { title: "", text: "", blockedBy: [], type: "type: feature", size: null, place: "backlog" }, page.team.repoLabels ?? [])} target="_blank" rel="noreferrer">New issue<span className="sr-only">, on GitHub in a new tab</span></a>);
   return (
     <TeamFrame {...page} page="backlog" who={TRACK_SEES}>
       {!work ? <NoApp team={sprint} /> : (
-        <AdvancementCard id="backlog" title="Backlog">
+        <AdvancementCard id="backlog" title="Backlog" help={<HelpIcon about="the Backlog" />} action={<Button asChild>{add}</Button>}>
           {count === 0 ? <p className="text-muted-foreground">It&apos;s empty. A feature on GitHub without a week&apos;s milestone shows up here.</p> : (
             <>
-              <p>{count === 1 ? "1 issue" : `${count} issues`}, {planned ? <>for this sprint or a later one. <Link href={addressOf("/me/team/plan", page.team.id, page.teams.length > 1)} className={LINK}>Pick the work</Link> on the plan.</> : "for when you plan the next sprint."} What&apos;s left from an earlier sprint is on top.</p>
+              <p>{count === 1 ? "1 issue" : `${count} issues`}, {planned ? <>for this sprint or a later one. <Link href={addressOf("/me/team/plan", page.team.id, several)} className={LINK}>Pick the work</Link> on the plan.</> : "for when you plan the next sprint."} What&apos;s left from an earlier sprint is on top.</p>
               <BacklogTable work={work} />
             </>
           )}

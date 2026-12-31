@@ -161,6 +161,15 @@ export const NextSprint: Story = {
     await expect(canvas.queryByRole("combobox")).toBeNull();
   },
 };
+/** With the app's key they add an issue here, and otherwise on GitHub. */
+export const AddsToTheBacklog: Story = {
+  tags: ["!design-system"],
+  args: { on: "backlog", teams: [planning], adds: true },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByRole("link", { name: "New issue" })).toHaveAttribute("href", "/me/team/backlog/new");
+  },
+};
+
 /** What's left comes first, and then one with a week that nobody plans yet. */
 export const TheBacklog: Story = {
   args: { ...NextSprint.args, on: "backlog" },

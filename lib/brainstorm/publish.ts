@@ -11,6 +11,7 @@ import { isFlagEnabled } from "../experiments/flags";
 import { keepEvent, repoOf, teamsWith } from "../github/store";
 import { weekOf } from "../github/events";
 import { NotDone, SlowDown, Unclear, type OpenRepo, type Publisher, type RepoRef, type Saved } from "../github/write";
+import { BRAINSTORM_HELP_NOTE } from "../homework/help-note";
 import { lockFellow } from "../homework/hints";
 import { soundsLikeTrouble } from "../homework/reply-rules";
 import { startOfDayInNewYork } from "../homework/weeks";
@@ -20,6 +21,7 @@ import { becomesIssue, readBoard, settle, spotOf, type Refused } from "./board";
 import { carriedLabel, changedSince, isMade, makeList, newLabel, notTheirs, readItems, rowsOf, toLookAt, withoutWords, writeOf, type ChangeItem, type Item, type NewItem, type Published, type PublishList } from "./outgoing";
 import { sizeOf } from "../team-plan/sizes";
 import { picksToSend } from "./pick";
+import { boardOf, type NewIssue } from "./new-issue";
 import { isGoing, KEEP_DAYS, mineFor, openBoard, takeBacklog, type About, type Team, type Way } from "./service";
 
 /** For a whole team, from midnight to midnight in New York. */
@@ -87,8 +89,8 @@ async function findLost(db: Db, repo: OpenRepo, teamId: string, repoId: string):
   }
 }
 
-/** Makes the list that someone looks at before they press: of the whole board, or only of the work that's picked on the plan. Nothing changes on GitHub. Null for someone who can't do that. */
-export async function makePublish(db: Db, publisher: Publisher, userId: string, asked: { teamId: string; sprint: number }, now: Date, way: Way = "BOARD"): Promise<PublishList | Refused | null> {
+/** Makes the list that someone looks at before they press: of the whole board, only of the work that's picked on the plan, or of one new issue. Nothing changes on GitHub. Null for someone who can't do that. */
+export async function makePublish(db: Db, publisher: Publisher, userId: string, asked: { teamId: string; sprint: number }, now: Date, way: Way = "BOARD", /** With ISSUE. */ issue: NewIssue | null = null): Promise<PublishList | Refused | null> {
   let about = await openBoard(db, userId, asked, now, way);
   if (!about) return null;
   const { team, sprint } = about;
@@ -115,20 +117,22 @@ export async function makePublish(db: Db, publisher: Publisher, userId: string, 
     about = await openBoard(db, userId, asked, now, way);
     if (!about) return null;
     const { facts } = about;
+    if (issue?.waitsFor.some((by) => !facts.issues.some(({ key, open }) => key === by && open))) return no("One that it waits for isn't open anymore. Pick another one, or none.");
     // The list is of one saved board, so the Backlog has to be on it.
-    const saved = await takeBacklog(db, about, now);
+    const saved = issue ? { board: boardOf(issue), version: 0 } : await takeBacklog(db, about, now);
     if (!saved) return no(way === "PICK" ? "There's nothing to change on GitHub." : "There's nothing on this board to publish.");
-    const all = settle(saved.board, facts);
+    const all = issue ? saved.board : settle(saved.board, facts);
     const board = way === "PICK" ? picksToSend(all, facts) : all;
     const issues = new Map<number, Awaited<ReturnType<OpenRepo["issue"]>> | null>();
     for (const number of toLookAt(board, facts)) issues.set(number, await repo.issue(number).catch((error: unknown) => { if (error instanceof NotDone && error.status !== undefined && error.status < 500) return null; throw error; }));
     const labels = await repo.labels();
     const milestones = (await repo.milestones()).flatMap(({ number, title }) => { const week = weekOf(title); return week === null ? [] : [{ number, week }]; });
-    const made = makeList(board, facts, sprint, { own: where.own, others: where.others, repoId: where.repo.id, fixedLabels: where.repo.name === OWN_REPO, picks: way === "PICK" }, { issues, labels, milestones }, () => randomBytes(8).toString("hex"));
+    const made = makeList(board, facts, sprint, { own: where.own, others: where.others, repoId: where.repo.id, fixedLabels: where.repo.name === OWN_REPO, picks: way === "PICK", alone: way === "ISSUE" }, { issues, labels, milestones }, () => randomBytes(8).toString("hex"));
     // The word list looks at these words once more. Someone may need a person, and not an issue.
     const troubled = made.items.filter((item) => (item.is === "new" && soundsLikeTrouble(`${item.title}\n${item.body}`)) || (item.is === "change" && soundsLikeTrouble(`${item.set.title ?? ""}\n${item.set.add ?? ""}`)));
     const items = troubled.length === 0 ? made.items : made.items.filter((item) => !troubled.includes(item) && !(item.is === "link" && troubled.some((one) => "card" in one && one.card === item.card)));
     const left = [...made.left, ...troubled.map((item) => ({ title: "title" in item ? item.title : "", why: "Please look at its words again before others read them." }))];
+    if (issue && left.length > 0) return no(left.map(({ why }) => why).join(" "));
     // The words of a list that nobody pressed are gone with the next look. It still counts for the day.
     await db.boardPublish.updateMany({ where: { teamId: team.id, startedAt: null }, data: { items: [] } });
     if (items.length === 0) return { is: "list", id: "", repo: where.repo.name, rows: [], left, people: [] };
@@ -147,16 +151,24 @@ export async function makePublish(db: Db, publisher: Publisher, userId: string, 
   }
 }
 
+/** The list of one new issue for the Backlog. Words that say someone may need a person don't go anywhere, and only they get the note. */
+export async function makeIssue(db: Db, publisher: Publisher, userId: string, issue: NewIssue, now: Date): Promise<PublishList | { is: "help"; help: string } | Refused | null> {
+  if (soundsLikeTrouble(`${issue.title}\n${issue.done}`)) return { is: "help", help: BRAINSTORM_HELP_NOTE };
+  return makePublish(db, publisher, userId, { teamId: issue.teamId, sprint: 0 }, now, "ISSUE", issue);
+}
+
+const ENDED = { BOARD: "This board isn't open for you anymore.", PICK: "You can't change this sprint's work anymore.", ISSUE: "You can't add an issue for this team anymore." } as const;
+const ACTION = { BOARD: "team.board_published", PICK: "team.work_published", ISSUE: "team.issue_added" } as const;
 /** Everything that has to hold for each single change. A string says what ended it. */
 async function stillMay(db: Db, { userId, sessionId, roles }: Presser, teamId: string, sprint: number, way: Way, repo: RepoRef, now: Date): Promise<Where | string> {
   const [session, team, closed, on] = await Promise.all([
     db.session.count({ where: { id: sessionId, userId, expiresAt: { gt: now }, user: { status: "ACTIVE" } } }),
     mineFor(db, userId, teamId, now, way),
     db.teamSprint.count({ where: { teamId, sprint, closedAt: { not: null } } }),
-    way === "PICK" ? isFlagEnabled(db, "pick_work", { personId: userId, roles }) : isFlagEnabled(db, "brainstorm", { personId: userId, roles }),
+    isFlagEnabled(db, way === "BOARD" ? "brainstorm" : "pick_work", { personId: userId, roles }),
   ]);
   if (session === 0) return "You signed out.";
-  if (!team || !on || closed > 0) return way === "PICK" ? "You can't change this sprint's work anymore." : "This board isn't open for you anymore.";
+  if (!team || !on || closed > 0) return ENDED[way];
   const where = await whereTo(db, team, now);
   if (typeof where === "string") return where;
   return where.repo.id === repo.id && where.repo.name === repo.name && where.repo.installationId === repo.installationId ? where : "Your team has another repo now.";
@@ -180,7 +192,8 @@ async function claim(db: Db, who: Presser, id: string, now: Date): Promise<Claim
     const board = await tx.sprintBoard.findUnique({ where: { teamId_sprint: { teamId: team.id, sprint } }, select: { version: true } });
     if (!list || list.startedAt || list.repoId !== where.repo.id) return no("That list was used already, or someone made a new one. Look at the list again.");
     if ((await tx.boardPublish.count({ where: { teamId: team.id, OR: [isGoing(now), { waitUntil: { gt: now } }] } })) > 0) return no("Your team can't publish right now. Wait a few minutes, then look at the list again.");
-    if (board?.version !== list.version || now.getTime() - list.createdAt.getTime() > GOOD_FOR) return no(`${about.way === "PICK" ? "Someone picked something else" : "The board changed"} since you looked at the list, so nothing was sent. Look at it again.`);
+    // A new issue is on no board, so its list only gets too old.
+    if ((about.way !== "ISSUE" && board?.version !== list.version) || now.getTime() - list.createdAt.getTime() > GOOD_FOR) return no(about.way === "ISSUE" ? "You looked at this a while ago, so nothing was sent. Look at it again." : `${about.way === "PICK" ? "Someone picked something else" : "The board changed"} since you looked at the list, so nothing was sent. Look at it again.`);
     const items = readItems(list.items);
     const { _sum } = await tx.boardPublish.aggregate({ where: { teamId: team.id, startedAt: { gte: startOfDayInNewYork(now) } }, _sum: { sent: true } });
     if (items.length === 0) return no("That list was used already, or someone made a new one. Look at the list again.");
@@ -190,7 +203,7 @@ async function claim(db: Db, who: Presser, id: string, now: Date): Promise<Claim
     await tx.boardPublish.update({ where: { id }, data: { startedAt: now, beatAt: now } });
     // Before the first change, so there's no change without it. What's in the issues isn't in it.
     const count = (is: Item["is"]) => items.filter((item) => item.is === is).length;
-    await writeAudit(tx, { actorId: who.userId, action: about.way === "PICK" ? "team.work_published" : "team.board_published", targetType: "team", targetId: team.id, metadata: { cohortId: team.cohortId, team: team.name, track: team.track, sprint, repo: where.repo.name, made: count("new"), changed: count("change"), linked: count("link") } });
+    await writeAudit(tx, { actorId: who.userId, action: ACTION[about.way], targetType: "team", targetId: team.id, metadata: { cohortId: team.cohortId, team: team.name, track: team.track, ...(about.way !== "ISSUE" && { sprint }), repo: where.repo.name, made: count("new"), changed: count("change"), linked: count("link") } });
     return { about, where, items, beat: now };
   });
 }

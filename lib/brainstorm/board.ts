@@ -29,6 +29,8 @@ export const BACKLOG_WEEK = 0;
 const title = z.string().trim().min(1, "Give it a title.").max(MAX_TITLE, `A title can have up to ${MAX_TITLE} characters.`);
 const text = z.string().trim().max(MAX_DONE, `This can have up to ${MAX_DONE} characters.`);
 const id = z.number().int().min(1);
+/** What someone writes about a new issue. */
+export const issueWords = { title, done: text, size, type: z.enum(TYPES) };
 
 const draftSchema = z.object({ id, title: z.string(), done: z.string(), type: z.enum(TYPES), size, place, blockedBy: z.array(z.string()), rev: z.number() });
 /** Only what's different from GitHub. `add` is what goes under the issue's own words, which the platform doesn't have. */
