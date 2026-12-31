@@ -37,6 +37,8 @@ const file = readSyllabus(`
 - Speaker: Sam Sample
 - Speaker (Tuesday): Robin Example
 - Note (Tuesday): Room 5
+- Class: Standup, Stacks, Quiz
+- Class (Tuesday): Standup, Speaker
 
 Who comes first.
 
@@ -152,8 +154,8 @@ it("keeps a draft for the instructors of the track, and doesn't say that there i
 });
 
 it("shows each section its own class, speaker and note", async () => {
-  expect((await open("Ana", { wanted: 2 })).open).toMatchObject({ at: day(2), inPerson: false, text: { speakers: ["Sam Sample"], notes: [], draft: false } });
-  expect((await open("Ta", { wanted: 2 })).open).toMatchObject({ inPerson: true, text: { speakers: ["Robin Example"], notes: ["Room 5"] } });
+  expect((await open("Ana", { wanted: 2 })).open).toMatchObject({ at: day(2), inPerson: false, text: { speakers: ["Sam Sample"], notes: [], parts: ["Standup", "Stacks", "Quiz"], draft: false } });
+  expect((await open("Ta", { wanted: 2 })).open).toMatchObject({ inPerson: true, text: { speakers: ["Robin Example"], notes: ["Room 5"], parts: ["Standup", "Speaker"] } });
   expect((await open("Ana")).open).toMatchObject({ sprint: "Sprint 1, week 1 of 2" });
 });
 

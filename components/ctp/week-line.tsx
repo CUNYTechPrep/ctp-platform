@@ -47,7 +47,7 @@ export function WeekLine({ stops, opened, large = false, className }: { stops: r
   const track = cn("absolute bg-primary", large ? "top-6 h-2" : "top-4 h-1");
   return (
     <nav aria-label={GROUP} className={className}>
-      <ol className={cn("grid", large ? "grid-cols-[repeat(auto-fit,minmax(6.5rem,1fr))] gap-y-6 text-xl" : "grid-cols-[repeat(auto-fit,minmax(4.25rem,1fr))] gap-y-4 text-sm")}>
+      <ol className={cn("grid", large ? "grid-cols-[repeat(auto-fit,minmax(5.4rem,1fr))] gap-y-6 text-xl" : "grid-cols-[repeat(auto-fit,minmax(4.25rem,1fr))] gap-y-4 text-sm")}>
         {stops.map(({ week, href, date, is, breakAfter, mark }, at) => {
           const last = at === stops.length - 1;
           return [

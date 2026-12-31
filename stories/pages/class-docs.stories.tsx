@@ -16,7 +16,7 @@ const NOW = at("2027-02-20");
 // Two weeks without class after week 3.
 const CLASSES = ["2027-02-05", "2027-02-12", "2027-02-19", "2027-03-12", "2027-03-19"].map((day, index) => ({ week: index + 1, startsAt: at(day) }));
 const line = (now: Date) => lineOf(CLASSES, [], now, 0);
-const open: SyllabusWeek = { week: 3, at: at("2027-02-19"), inPerson: true, sprint: "Sprint 1, week 1 of 2", text: { title: "Planning a lemonade stand", body: "The first sprint starts.\n\n- **Planning:** what sells first?\n- Read [how teams work](/docs/your-team)", speakers: ["Wren Sample", "Ollie Madeup"], dates: ["Monday, February 22, your idea is due"], links: [{ text: "Slides", href: "https://example.com/slides" }, { text: "How teams work", href: "/docs/your-team" }], notes: ["We're in the room with the round tables."], draft: false } };
+const open: SyllabusWeek = { week: 3, at: at("2027-02-19"), inPerson: true, sprint: "Sprint 1, week 1 of 2", text: { title: "Planning a lemonade stand", body: "The first sprint starts.\n\n- **Planning:** what sells first?\n- Read [how teams work](/docs/your-team)", speakers: ["Wren Sample", "Ollie Madeup"], dates: ["Monday, February 22, your idea is due"], links: [{ text: "Slides", href: "https://example.com/slides" }, { text: "How teams work", href: "/docs/your-team" }], notes: ["We're in the room with the round tables."], parts: ["Standup", "How to price a cup", "Quiz", "Project time"], draft: false } };
 const item = (slug: string, title: string, progress: HomeworkWeek["items"][number]["progress"]): HomeworkWeek["items"][number] => ({ slug, title, kind: "CODE", quiz: false, progress, shared: false, interviewPrep: false, optional: false });
 const homework: HomeworkWeek = { week: 3, due: at("2027-03-12"), current: true, waiting: [], items: [item("menu", "A menu for the stand", "turned-in"), item("cups", "Counting cups", "not-started")] };
 const frame: FrameProps = { sets: ["platform", "development", "class"], inSection: "", picks: [] };
@@ -43,6 +43,8 @@ export const Syllabus: Story = {
     await expect(canvas.getByText("Speakers")).toBeVisible();
     await expect(canvas.getByText("Ollie Madeup")).toBeVisible();
     await expect(canvas.getByText("Monday, February 22, your idea is due")).toBeVisible();
+    await expect(within(canvas.getByRole("region", { name: "In class" })).getAllByRole("listitem").map(({ textContent }) => textContent)).toEqual(["Standup", "How to price a cup", "Quiz", "Project time"]);
+    await expect(canvas.queryByText(/doesn't say what this class is made of/)).toBeNull();
     await expect(canvas.getByRole("link", { name: "Slides" })).toHaveAttribute("target", "_blank");
     await expect(canvas.getByRole("link", { name: /Counting cups/ })).toHaveAttribute("href", "/homework/week/3/cups");
     await expect(canvas.getByRole("link", { name: "Class docs" })).toHaveAttribute("aria-current", "page");
@@ -59,6 +61,16 @@ export const DraftOfAnInstructor: Story = {
     await expect(canvas.getByRole("link", { name: "Show in class" })).toHaveAttribute("href", "/class-docs/show");
     await expect(canvas.getByRole("alert")).toHaveTextContent("Line 12: There's nothing after \"Speaker:\".");
     await expect(canvas.queryByText("Turned in")).toBeNull();
+  },
+};
+
+/** The week has no line with the parts of its class yet, or one with a typo. An instructor reads how to add it, and everyone else sees no list. */
+export const WithoutTheParts: Story = {
+  args: { syllabus: { line: line(NOW), drafts: [], open: { ...open, text: { ...open.text!, parts: [] } } }, noParts: true, showProgress: false },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText(/doesn't say what this class is made of.*Only instructors get this message/)).toBeVisible();
+    await expect(canvas.queryByRole("region", { name: "In class" })).toBeNull();
   },
 };
 
@@ -103,7 +115,7 @@ export const InAnotherDocument: Story = {
   },
 };
 
-const show = (picks: FrameProps["picks"]) => <ShowView sectionName="Friday 3:00 PM" picks={picks} syllabus={{ line: line(NOW), open }} homework={{ due: homework.due, items: homework.items.map(({ slug, title, kind, quiz }) => ({ slug, title, kind, quiz })) }} hrefOf={(week) => `/class-docs/show?week=${week}`} backHref="/class-docs" />;
+const show = (picks: FrameProps["picks"], shown = { line: line(NOW), open }) => <ShowView sectionName="Friday 3:00 PM" picks={picks} syllabus={shown} homework={{ due: homework.due, items: homework.items.map(({ slug, title, kind, quiz }) => ({ slug, title, kind, quiz })) }} hrefOf={(week) => `/class-docs/show?week=${week}`} backHref="/class-docs" />;
 
 /** On the screen in class. Nothing in it is about one fellow. */
 export const InClass: Story = {
@@ -115,8 +127,33 @@ export const InClass: Story = {
     await expect(near.getByRole("link", { name: "Week 2" })).toHaveAttribute("href", "/class-docs/show?week=2");
     await expect(near.getByRole("link", { name: "Week 4" })).toHaveAttribute("href", "/class-docs/show?week=4");
     await expect(canvas.getByText("Counting cups")).toBeVisible();
+    await expect(within(canvas.getByRole("region", { name: "In class" })).getAllByRole("listitem")).toHaveLength(4);
     await expect(canvasElement.textContent).not.toMatch(/turned in|not started|missing|excused/i);
     await expect(canvasElement.querySelector("[data-plain-screen]")).not.toBeNull();
+  },
+};
+
+const SEMESTER = ["2027-02-05", "2027-02-12", "2027-02-19", "2027-02-26", "2027-03-05", "2027-03-12", "2027-03-19", "2027-03-26", "2027-04-02", "2027-04-09", "2027-04-16", "2027-05-07", "2027-05-14"].map((day, index) => ({ week: index + 1, startsAt: at(day) }));
+/** A whole semester and a long class on a small projector: the weeks stay on one row, and the parts are in two columns. */
+export const InClassOnAProjector: Story = {
+  tags: ["!design-system"],
+  render: () => show([], { line: lineOf(SEMESTER, [], NOW, 0), open: { ...open, text: { ...open.text!, parts: ["Standup", "How to price a cup", "Quiz", "Live coding", "Code review", "Retro", "Sprint planning", "Project time"] } } }),
+  play: async ({ canvasElement }) => {
+    const { innerWidth, innerHeight } = window;
+    const canvas = within(canvasElement);
+    const tops = (elements: HTMLElement[]) => new Set(elements.map((element) => Math.round(element.getBoundingClientRect().top)));
+    try {
+      await browser.viewport(1280, 720);
+      await waitFor(() => expect(window.innerWidth).toBe(1280));
+      const weeks = within(canvas.getByRole("navigation", { name: "Weeks" })).getAllByRole("link");
+      await expect(weeks).toHaveLength(13);
+      await waitFor(() => expect(tops(weeks).size).toBe(1));
+      const parts = within(canvas.getByRole("region", { name: "In class" })).getAllByRole("listitem");
+      await expect(new Set(parts.map((part) => Math.round(part.getBoundingClientRect().left))).size).toBe(2);
+      await expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(1280);
+    } finally {
+      await browser.viewport(innerWidth, innerHeight);
+    }
   },
 };
 

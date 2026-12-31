@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 
 import { AppLink } from "@/components/ctp/app-link";
+import { ClassParts } from "@/components/ctp/class-parts";
 import { ProblemText } from "@/components/homework/problem-text";
 import { Badge } from "@/components/ui/badge";
 import type { SyllabusWeek } from "@/lib/class-docs/service";
@@ -47,6 +48,14 @@ export function WeekText({ week: { at, inPerson, sprint, text }, large = false }
           <ClassWords large={large}>{text.notes.join("\n\n")}</ClassWords>
         </section>
       )}
+      {text && text.parts.length > 0 && (
+        <section aria-labelledby="week-class" className="grid gap-2">
+          <Heading id="week-class" className={cn("font-heading font-semibold", large ? "text-3xl" : "text-lg")}>
+            In class
+          </Heading>
+          <ClassParts parts={text.parts} className={large ? cn("gap-2 pl-10 text-2xl", text.parts.length > 5 && "md:block md:columns-2 md:gap-16 md:*:mb-2 md:*:break-inside-avoid") : undefined} />
+        </section>
+      )}
       {text && text.dates.length > 0 && (
         <section aria-labelledby="week-dates" className="grid gap-2">
           <Heading id="week-dates" className={cn("font-heading font-semibold", large ? "text-3xl" : "text-lg")}>
@@ -60,7 +69,7 @@ export function WeekText({ week: { at, inPerson, sprint, text }, large = false }
         </section>
       )}
       {/* A heading in the text is an h3. */}
-      {large && text?.body && <h2 className="sr-only">In class</h2>}
+      {large && text?.body && <h2 className="sr-only">About this week</h2>}
       {text?.body ? <ClassWords large={large}>{text.body}</ClassWords> : <p className={large ? "text-2xl" : undefined}>{text ? "There's no more about this week yet." : "Nothing is written about this week yet."}</p>}
       {text && text.links.length > 0 && (
         <section aria-labelledby="week-links" className="grid gap-2">

@@ -44,6 +44,7 @@ export default async function SyllabusPage({ searchParams }: { searchParams: Pro
       description={aboutPlace(place)}
       syllabus={syllabus}
       problems={problems}
+      noParts={place.seesDrafts && syllabus.open !== null && syllabus.open.at !== null && !syllabus.open.text?.parts.length}
       homework={homework === null && !place.hasHomework ? undefined : homework}
       showProgress={place.as === "FELLOW"}
       inHomework={place.as === "FELLOW" ? "" : `?section=${place.sectionSlug}`}

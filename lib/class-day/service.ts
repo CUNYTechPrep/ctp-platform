@@ -5,7 +5,8 @@ import { EARLY, OVER } from "../attendance/marks";
 import type { Db } from "../auth/store";
 import { docsPlaces } from "../class-docs/access";
 import { fileOf } from "../class-docs/files";
-import { SHOW } from "../class-docs/parts";
+import { SHOW, SYLLABUS } from "../class-docs/parts";
+import { partsFor } from "../class-docs/syllabus-file";
 import { canPublish, reviewSections, type HomeworkViewer } from "../homework/access";
 import { loadQuizSections } from "../homework/quiz";
 import type { Who } from "../permissions";
@@ -14,10 +15,10 @@ import type { Who } from "../permissions";
 const STAYS = 24 * 60 * 60 * 1000;
 
 export type ClassDayLink = { href: string; text: string };
-export type ClassDay = { id: string; week: number; section: string; startsAt: Date; /** Class is over by then. */ over: boolean; confirmed: boolean; /** What to do first is first. */ links: ClassDayLink[] };
+export type ClassDay = { id: string; week: number; section: string; startsAt: Date; /** Class is over by then. */ over: boolean; confirmed: boolean; /** What to do first is first. */ links: ClassDayLink[]; /** What the class is made of, in order. Empty after class, and when the syllabus doesn't say. */ parts: string[]; /** For an instructor, when the syllabus doesn't have the parts: its page that says what to do. */ noParts: string | null };
 
 /** The classes of the sections someone looks after, from an hour before one starts until a day after. Empty for everyone else. */
-export async function loadClassDay(db: Db, viewer: HomeworkViewer, who: Who, now: Date): Promise<ClassDay[]> {
+export async function loadClassDay(db: Db, viewer: HomeworkViewer, who: Who, now: Date, syllabusOf = fileOf): Promise<ClassDay[]> {
   const sections = (await reviewSections(db, viewer)).filter(({ mayAnswer }) => mayAnswer);
   if (sections.length === 0) return [];
   const at = now.getTime();
@@ -28,13 +29,19 @@ export async function loadClassDay(db: Db, viewer: HomeworkViewer, who: Who, now
     const section = sections.find((one) => one.id === sectionId)!;
     const over = startsAt.getTime() + OVER <= at;
     const confirmed = confirmedAt !== null;
-    const place = fileOf(section.track) && docs.find((one) => one.sectionId === sectionId && one.mayShow);
+    const file = syllabusOf(section.track);
+    const place = file && docs.find((one) => one.sectionId === sectionId && one.mayShow);
+    const text = file?.weeks.find((one) => one.week === week);
+    const written = place && !over && text ? partsFor(text, section.name) : [];
+    // Like the page for class, never from a draft.
+    const parts = text?.draft ? [] : written;
+    const inDocs = place && new URLSearchParams({ semester: place.semesterSlug, section: place.sectionSlug, week: String(week) });
     const attendance = { href: `/teaching/attendance/${id}`, text: over ? "Confirm attendance" : confirmed ? "Attendance" : "Mark attendance" };
     const hasTeams = teams.some((team) => team.semesterId === section.semesterId && team.track === section.track && (team.sectionId === null || team.sectionId === sectionId));
     const links = over
       ? [...(confirmed ? [] : [attendance]), ...(hasTeams ? [{ href: `/me/teams/work?${new URLSearchParams({ section: sectionId, week: String(week), notes: "open" })}`, text: "Write team notes" }] : [])]
-      : [attendance, ...(place ? [{ href: `${SHOW}?${new URLSearchParams({ semester: place.semesterSlug, section: place.sectionSlug, week: String(week) })}`, text: "Show the syllabus" }] : []), ...quizzes.filter((quiz) => quiz.sectionId === sectionId && quiz.week === week).map(({ href, text }) => ({ href, text }))];
-    return { id, week, section: section.name, startsAt, over, confirmed, links };
+      : [attendance, ...(place ? [{ href: `${SHOW}?${inDocs}`, text: "Show the syllabus" }] : []), ...quizzes.filter((quiz) => quiz.sectionId === sectionId && quiz.week === week).map(({ href, text }) => ({ href, text }))];
+    return { id, week, section: section.name, startsAt, over, confirmed, links, parts, noParts: place && place.seesDrafts && !over && written.length === 0 ? `${SYLLABUS}?${inDocs}#open-week` : null };
   }).filter(({ links }) => links.length > 0);
 }
 
