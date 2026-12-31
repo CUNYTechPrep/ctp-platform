@@ -6,8 +6,8 @@ import { NO_FEEDBACK } from "./evidence";
 import { draftNote, northStarNow, promotionNoteSchema } from "./promotion-note";
 import type { TowardNext } from "./toward";
 
-const demo = new Date("2027-02-19T20:00:00Z");
-const last = { weeks: [3, 4], demo };
+const over = new Date("2027-02-26T20:00:00Z");
+const last = { weeks: [3, 4], over };
 const toward = (more: Partial<TowardNext> = {}): TowardNext => ({ level: 2, next: 3, parts: [{ id: "agents", week: 4 }, { id: "execution", week: 3 }, { id: "ownership", week: null }, { id: "collaboration", week: null }], without: [], noLevel: [], ...more });
 const NONE = { agents: { text: "" }, execution: { text: "" }, ownership: { text: "" }, collaboration: { text: "" } };
 /** Only what someone answered. */
@@ -15,9 +15,9 @@ const entry = (week: number, part: Dimension, note: string) => ({ week, claims: 
 
 it("says what moved and what's needed, from the check marks and notes", () => {
   const entries = [entry(3, "ownership", "An older note"), entry(4, "ownership", "Break the next one into issues."), entry(4, "agents", "Strong"), entry(5, "collaboration", "From after the sprint")];
-  expect(draftNote({ toward: toward(), levelAt: demo, last, entries })).toBe("Where you are\nYou moved up to FE2 after Weeks 3 and 4.\n\nAlready there for FE3: Agents and Execution.\n\nWhat's next\nStill needed for FE3: Ownership and Collaboration.\n\nOwnership: Break the next one into issues.");
+  expect(draftNote({ toward: toward(), levelAt: over, last, entries })).toBe("Where you are\nYou moved up to FE2 after Weeks 3 and 4.\n\nAlready there for FE3: Agents and Execution.\n\nWhat's next\nStill needed for FE3: Ownership and Collaboration.\n\nOwnership: Break the next one into issues.");
   // A sprint without an accepted claim isn't in it. That's for a talk.
-  expect(draftNote({ toward: toward({ without: [[3, 4]] }), levelAt: new Date(demo.getTime() - 1), last, entries: [] })).toMatch(/^Where you are\nYou're at FE2 after.*Still needed for FE3: Ownership and Collaboration\.$/s);
+  expect(draftNote({ toward: toward({ without: [[3, 4]] }), levelAt: new Date(over.getTime() - 1), last, entries: [] })).toMatch(/^Where you are\nYou're at FE2 after.*Still needed for FE3: Ownership and Collaboration\.$/s);
   expect(draftNote({ toward: toward({ level: 4, next: null }), levelAt: null, last, entries })).toBe("Where you are\nYou're at FE4 after Weeks 3 and 4.");
 });
 
@@ -53,9 +53,9 @@ it("asks to check in after two entries running, and not after one", () => {
 });
 
 it("only looks at the last sprint, and at the first level after Week 10", () => {
-  const over = [last, { weeks: [9, 10], demo }];
-  expect(checkIns({ toward: toward({ without: [[3, 4]] }), over, entries: [] })).toEqual([]);
-  expect(checkIns({ toward: toward({ level: 1, without: [[9, 10]] }), over, entries: [] })).toEqual(["Nothing was accepted in Weeks 9 and 10.", "They're still at FE1 after the Week 10 call."]);
+  const sprints = [last, { weeks: [9, 10], over }];
+  expect(checkIns({ toward: toward({ without: [[3, 4]] }), over: sprints, entries: [] })).toEqual([]);
+  expect(checkIns({ toward: toward({ level: 1, without: [[9, 10]] }), over: sprints, entries: [] })).toEqual(["Nothing was accepted in Weeks 9 and 10.", "They're still at FE1 after the Week 10 call."]);
   expect(checkIns({ toward: toward({ level: 1 }), over: [last], entries: [] })).toEqual([]);
   expect(checkIns({ toward: null, over: [], entries: [] })).toEqual([]);
 });

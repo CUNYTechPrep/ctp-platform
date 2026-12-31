@@ -39,7 +39,7 @@ export function draftNote({ toward, levelAt, last, entries }: { toward: TowardNe
   const { level, next, parts, noLevel } = toward;
   // One that was accepted without a level may show it too.
   const allRead = unreadParts(entries).length === 0 && noLevel.length === 0;
-  const moved = levelAt !== null && levelAt >= last.demo;
+  const moved = levelAt !== null && levelAt >= last.over;
   const [has, needs] = [parts.filter(({ week }) => week !== null), parts.filter(({ week }) => week === null)].map((some) => some.map(({ id }) => id)) as [Dimension[], Dimension[]];
   const newest = [...entries].filter(({ week }) => week <= last.weeks.at(-1)!).sort((a, b) => b.week - a.week);
   const notes = (allRead ? needs : []).flatMap((part) => {

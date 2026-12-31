@@ -21,6 +21,8 @@ const COHORT = `ready-${RUN}`;
 /** Fridays. Everything of the first sprint, Weeks 3 and 4, is due with the class of Week 5. */
 const day = (week: number, hours = 0) => new Date(Date.UTC(2095, 1, 4 + (week - 1) * 7, 20 + hours));
 const now = day(5, 1);
+/** Right after the first promotion call, in Week 6. */
+const call = day(6, 1);
 const ids: Record<string, string> = {};
 const items: { id: string; week: number; kind: string; interviewPrep: boolean; versionId: string }[] = [];
 let friday = "";
@@ -28,7 +30,7 @@ let tuesday = "";
 const web: Manager = { roles: ["STAFF"], staffRoles: ["WEB_DEV"], extraPermissions: [], teaches: [] };
 const data: Manager = { ...web, staffRoles: ["DATA_SCIENCE"] };
 const list = async (more = {}, manager = web, at = now) => (await listBadgeHolders(db, { manager, now: at, filters: { q: RUN, ready: true, ...more } })).rows.map(({ name }) => name.split(" ")[0]);
-const open = (name: string) => loadBadgeHolder(db, ids[name]!, { manager: web, now, filters: { q: RUN, ready: true } });
+const open = (name: string, at = now) => loadBadgeHolder(db, ids[name]!, { manager: web, now: at, filters: { q: RUN, ready: true } });
 
 async function add(week: number, kind: "CODE" | "ENTRY" | "QUESTIONS", more = {}) {
   const slug = `w${week}-${kind.toLowerCase()}-${items.length}`;
@@ -145,34 +147,34 @@ it("lets go of someone who moves up, and Next still goes on from there", async (
 });
 
 it("puts a note on their page once it's sent, and only then", async () => {
-  const { semesterId, sprint, draft } = (await open("Ana"))!.write!;
+  const { semesterId, sprint, draft } = (await open("Ana", call))!.write!;
   expect(draft).toMatch(/^Where you are\nYou're at FE1 after Weeks 3 and 4\./);
   const own = () => loadNotes(db, ids.Ana!, [semesterId]);
-  const send = (text: string, { by = "Teacher", to = "Ana", seen = null as string | null, of = sprint, at = now, star = "" } = {}) => sendNote(db, { actorId: ids[by]!, userId: ids[to]!, semesterId, sprint: of, text, northStar: star, seen }, at);
+  const send = (text: string, { by = "Teacher", to = "Ana", seen = null as string | null, of = sprint, at = call, star = "" } = {}) => sendNote(db, { actorId: ids[by]!, userId: ids[to]!, semesterId, sprint: of, text, northStar: star, seen }, at);
   expect(await own()).toEqual([]);
   // Not from a fellow, not to yourself, and not about a sprint whose demo is still ahead.
   for (const by of ["Bo", "Ana"]) expect(await send("Hello", { by })).toMatchObject({ ok: false, status: 404 });
   expect(await send("Hello", { of: 2 })).toMatchObject({ ok: false, status: 409 });
   expect(await send("Hello", { of: 9 })).toMatchObject({ ok: false, status: 409 });
 
-  expect(await send("Break it into issues.")).toEqual({ ok: true, sentAt: now.toISOString() });
+  expect(await send("Break it into issues.")).toEqual({ ok: true, sentAt: call.toISOString() });
   expect(await own()).toMatchObject([{ sprint: 1, weeks: [3, 4], text: "Break it into issues." }]);
-  expect((await open("Ana"))!.notes).toHaveLength(1);
+  expect((await open("Ana", call))!.notes).toHaveLength(1);
   expect(await loadNotes(db, ids.Ana!, [semesterId], () => false)).toEqual([]);
   // Someone who hasn't read it can't write over it.
   expect(await send("Something else")).toMatchObject({ ok: false, status: 409 });
-  const seen = now.toISOString();
-  expect(await send("Break the next one into issues.", { seen, at: day(5, 2) })).toEqual({ ok: true, sentAt: day(5, 2).toISOString() });
+  const seen = call.toISOString();
+  expect(await send("Break the next one into issues.", { seen, at: day(6, 2) })).toEqual({ ok: true, sentAt: day(6, 2).toISOString() });
   const without = async () => (await listBadgeHolders(db, { manager: web, now, filters: { q: RUN, noStar: true } })).rows.map(({ id }) => id);
   expect(await without()).toContain(ids.Ana);
   // Only the North Star is new, and that's a change too.
-  expect(await send("Break the next one into issues.", { seen: day(5, 2).toISOString(), star: "Run the weekly review.", at: day(5, 3) })).toMatchObject({ ok: true });
+  expect(await send("Break the next one into issues.", { seen: day(6, 2).toISOString(), star: "Run the weekly review.", at: day(6, 3) })).toMatchObject({ ok: true });
   expect(await own()).toMatchObject([{ northStar: "Run the weekly review." }]);
   const left = await without();
   expect(left).not.toContain(ids.Ana);
   expect(left.length).toBeGreaterThan(0);
-  expect(await send("Break the next one into issues.", { seen: day(5, 3).toISOString(), star: "Run the weekly review.", at: day(5, 4) })).toEqual({ ok: true, sentAt: day(5, 3).toISOString() });
-  expect(await send("", { seen: day(5, 3).toISOString() })).toEqual({ ok: true, sentAt: null });
+  expect(await send("Break the next one into issues.", { seen: day(6, 3).toISOString(), star: "Run the weekly review.", at: day(6, 4) })).toEqual({ ok: true, sentAt: day(6, 3).toISOString() });
+  expect(await send("", { seen: day(6, 3).toISOString() })).toEqual({ ok: true, sentAt: null });
   expect(await own()).toEqual([]);
 
   const log = await db.auditLog.findMany({ where: { targetId: ids.Ana!, action: { startsWith: "evidence.summary" } }, orderBy: { createdAt: "asc" }, select: { action: true, metadata: true, scopes: true } });
@@ -183,15 +185,17 @@ it("puts a note on their page once it's sent, and only then", async () => {
 
 it("writes the note for the sprint whose demo came last", async () => {
   const at = async (when: Date) => (await loadBadgeHolder(db, ids.Ana!, { manager: web, now: when, filters: { q: RUN } }))!;
-  expect((await at(day(4, -1))).write).toBeNull();
-  expect((await at(day(4, 1))).write).toMatchObject({ sprint: 1, weeks: [3, 4] });
-  // Weeks 5 and 6 are only over for a level with the class of Week 7.
-  const { write } = await at(day(6, 1));
+  // Weeks 3 and 4 are over, and their demo is in Week 6.
+  expect((await at(now)).write).toBeNull();
+  expect((await at(day(6, -1))).write).toBeNull();
+  expect((await at(call)).write).toMatchObject({ sprint: 1, weeks: [3, 4] });
+  expect((await at(day(7, 1))).write).toMatchObject({ sprint: 1 });
+  const { write } = await at(day(8, 1));
   expect(write).toMatchObject({ sprint: 2, weeks: [5, 6] });
   expect(write!.draft).toMatch(/^Where you are\nYou're at FE1 after Weeks 5 and 6\./);
   const send = (when: Date) => sendNote(db, { actorId: ids.Teacher!, userId: ids.Ana!, semesterId: write!.semesterId, sprint: 2, text: "Good demo.", northStar: "Run the next planning.", seen: null }, when);
-  expect(await send(day(6, -1))).toMatchObject({ ok: false, status: 409 });
-  expect(await send(day(6, 1))).toMatchObject({ ok: true });
+  expect(await send(day(8, -1))).toMatchObject({ ok: false, status: 409 });
+  expect(await send(day(8, 1))).toMatchObject({ ok: true });
   await db.promotionNote.deleteMany({ where: { userId: ids.Ana! } });
 });
 
@@ -199,8 +203,8 @@ it("sends the note after a demo in the section they were in before", async () =>
   // Tuesday had its demo of Week 6 already, and Friday's is a day later.
   await db.classSession.updateMany({ where: { sectionId: friday, week: 6 }, data: { startsAt: day(6, 24) } });
   const { id } = await db.classSession.findFirstOrThrow({ where: { sectionId: tuesday, week: 6 }, select: { id: true } });
-  const semesterId = (await open("Ana"))!.write!.semesterId;
-  const send = () => sendNote(db, { actorId: ids.Teacher!, userId: ids.Ana!, semesterId, sprint: 2, text: "Good demo.", northStar: "", seen: null }, day(6, 1));
+  const semesterId = (await open("Ana", day(7, 1)))!.write!.semesterId;
+  const send = () => sendNote(db, { actorId: ids.Teacher!, userId: ids.Ana!, semesterId, sprint: 1, text: "Good demo.", northStar: "", seen: null }, day(6, 1));
   expect(await send()).toMatchObject({ ok: false, status: 409 });
   await db.classSession.update({ where: { id }, data: { confirmedAt: day(6, 0.5), marks: { create: { userId: ids.Ana!, state: "HERE" } } } });
   expect(await send()).toMatchObject({ ok: true });
@@ -210,10 +214,10 @@ it("sends the note after a demo in the section they were in before", async () =>
 });
 
 it("says what nobody has read, and leaves what's needed out of the note until then", async () => {
-  expect((await open("Ana"))!.write!.draft).toContain("Still needed for FE2");
+  expect((await open("Ana", call))!.write!.draft).toContain("Still needed for FE2");
   const entry = { userId: ids.Ana!, item: { kind: "ENTRY" as const, week: 4 } };
   await db.submission.updateMany({ where: entry, data: { claims: { ...NO_CLAIMS, ownership: { text: "I flagged a slip early.", link: "" } } } });
-  const { unread, write } = (await open("Ana"))!;
+  const { unread, write } = (await open("Ana", call))!;
   expect(unread).toEqual([{ id: "ownership", week: 4, changed: false }]);
   expect(write!.draft).toBe("Where you are\nYou're at FE1 after Weeks 3 and 4.");
   await db.submission.updateMany({ where: entry, data: { claims: NO_CLAIMS } });

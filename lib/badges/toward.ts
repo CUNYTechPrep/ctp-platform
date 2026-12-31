@@ -47,7 +47,7 @@ export function towardNext({ level, levelAt, entries, weeks, over }: Asked): Tow
     .flatMap(({ week, feedback }) => DIMENSIONS.flatMap(({ id }) => (feedback[id].feedback?.accepted ? [{ id, week, shows: feedback[id].feedback!.level }] : [])))
     .sort((a, b) => b.week - a.week);
   const without = over
-    .filter(({ demo }) => levelAt === null || demo > levelAt)
+    .filter((sprint) => levelAt === null || sprint.over > levelAt)
     .map(({ weeks: its }) => its)
     // A sprint they were excused from the whole time asks for nothing.
     .filter((its) => weeks.some(({ week, entry }) => its.includes(week) && entry !== null && entry.state !== "excused") && !accepted.some(({ week }) => its.includes(week)))

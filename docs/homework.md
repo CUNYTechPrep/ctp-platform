@@ -482,8 +482,8 @@ its instructors, for whoever may change that fellow's badges (`managesFellow`).
 | Feedback on each part | A check mark on what's accepted, and the notes | The same, and they give it. TAs of the fellow's section give it in `/homework/review/[id]` | `lib/badges/feedback.ts` |
 
 **Ready to review** on the Badges page (`?ready=1`) lists who can be looked at for the next level (`lib/badges/ready.ts`): below FE4, everything that's due
-is in or excused, at most two late in the last two sprints, and a sprint is over since `badges.levelAt` with an entry turned in. A level given from the
-last class of a sprint on is for that sprint. It never looks at what an entry says. In the last sprint that's over, a confirmed
+is in or excused, at most two late in the last two sprints, and a sprint is over since `badges.levelAt` with an entry turned in. A sprint is over once
+everything of its last week is due. A level given from then on is for that sprint, until the next one is over, so whoever moves up at the Week 6 call is back on the list for the one in Week 8. It never looks at what an entry says. In the last sprint that's over, a confirmed
 class can't have an unexcused absence or camera. A track without sprints
 in `lib/team-badges/sets.ts` doesn't have this list.
 
@@ -567,6 +567,10 @@ their answer.
 - A reason can be private. Only the fellow, their section's TA and the instructors
   read it. It never goes to Claude, a log, an export or an analytics view. An export
   can say Excused or Asked in the item's own column.
+- **Someone who joined late** (`lib/homework/late-joiner.ts`, `POST /api/admin/homework-excuses`) can be excused from everything that's still open from before a week, at once, by the staff of
+  their track or an instructor. That makes approved rows without a reason, because nobody asked, so they aren't in the list of answered requests. **Take back** deletes the ones without a reason
+  where nothing is turned in. What the fellow had asked about gets a yes and keeps its reason. The page gives a number and never a title, and the server refuses when the number changed. The audit log has one line for all of
+  it: `excuse.old_work` or `excuse.old_work_taken_back`, with the number, the week and how many had got a no
 - Each answer writes `excuse.approved` or `excuse.declined` to the audit log in the same
   transaction, with the homework and the answer before it. Never the reason.
 
