@@ -1,33 +1,39 @@
 import Link from "next/link";
 
-import type { Brainstorm } from "@/lib/brainstorm/shapes";
+import type { BoardPage } from "@/lib/brainstorm/shapes";
 
 import { DashboardFrame, type DashboardFrameProps } from "../../dashboard-frame";
 import { Choice } from "../../teams/choice";
-import { Session } from "./session";
+import { Board } from "./board";
 
 const PATH = "/me/team/brainstorm";
+const LINK = "text-link underline underline-offset-4";
 
-/** Work out a feature with the AI. Everyone has a chat of their own, and only their browser keeps it. Whoever looks after the AI account may be able to read it there, so the page never says that only they see it. */
-export function BrainstormView({ frame, teams, page, userId }: { frame: DashboardFrameProps; teams: { id: string; name: string }[]; page: Brainstorm; userId: string }) {
+/** The team's board for a sprint. One of them can share their screen with it, and everyone else sees the same on their own. */
+export function BrainstormView({ frame, teams, here = null, page, canPublish = false }: { frame: DashboardFrameProps; teams: { id: string; name: string }[]; /** The one that's open. */ here?: string | null; /** Null when no sprint is left to plan. */ page: BoardPage | null; /** This site can put a board on GitHub. */ canPublish?: boolean }) {
+  const title = page ? `Brainstorm Sprint ${page.sprint}` : "Brainstorm";
+  const address = (team: string, sprint?: number) => `${PATH}?${new URLSearchParams({ team, ...(sprint && { sprint: String(sprint) }) })}`;
+  const choice = teams.length > 1 && <Choice label="Teams" of={teams.map(({ id, name }) => ({ href: address(id), text: name, here: id === (page?.teamId ?? here) }))} />;
+  if (!page) return <DashboardFrame {...frame} title={title} back={{ href: "/me/team", text: "Your team" }}>{choice}<p>{teams.length > 1 ? `${teams.find(({ id }) => id === here)?.name ?? "This team"} has no sprint left to plan.` : "There's no sprint left to plan."}</p></DashboardFrame>;
   return (
     <DashboardFrame
       {...frame}
       wide
-      title="Brainstorm"
-      description={`Work out the next feature of ${page.name} with the AI, and turn it into an issue.`}
+      title={title}
+      description={`Collect ideas with ${page.name}, turn them into cards, and say who does what by when.`}
       back={{ href: "/me/team", text: "Your team" }}
       who={
         <>
-          The platform doesn&apos;t show your chat to anyone else. It stays on this device, in this browser, until you start over, sign out or stay away for 30 days. We don&apos;t save it, but CTP may be able to read it in the account of its AI.{" "}
+          Everyone on {page.name} sees this board. CTP staff have no page with it. The AI gets the board and your ideas, without names, and CTP may be able to read that in the account of its AI.{" "}
           {page.shares.length > 0 && `You and the AI also get the titles of issues that ${new Intl.ListFormat("en").format(page.shares)} planned. `}
-          <Link href="/docs/brainstorm#who-sees-it" className="text-link underline underline-offset-4">Who sees what</Link>
+          <Link href="/docs/brainstorm#who-sees-it" className={LINK}>Who sees what</Link>
         </>
       }
     >
-      {teams.length > 1 && <Choice label="Teams" of={teams.map(({ id, name }) => ({ href: `${PATH}?team=${encodeURIComponent(id)}`, text: name, here: id === page.id }))} />}
-      <p className="max-w-3xl text-lg break-words">{page.northStar ? <><span className="text-muted-foreground">North Star:</span> {page.northStar}</> : <>Your team has no North Star yet. <Link href="/me/team" className="text-link underline underline-offset-4">Write one first</Link>, so the AI knows what matters to you.</>}</p>
-      <Session key={`${userId} ${page.id}`} page={page} userId={userId} />
+      {choice}
+      {page.sprints.length > 1 && <Choice label="Sprints" of={page.sprints.map((sprint) => ({ href: address(page.teamId, sprint), text: `Sprint ${sprint}`, here: sprint === page.sprint }))} />}
+      <p className="max-w-3xl text-lg break-words">{page.northStar ? <><span className="text-muted-foreground">North Star:</span> {page.northStar}</> : <>Your team has no North Star yet. <Link href="/me/team" className={LINK}>Write one first</Link>, so everyone knows what matters.</>}</p>
+      <Board key={`${page.teamId} ${page.sprint}`} first={page} canPublish={canPublish} />
     </DashboardFrame>
   );
 }

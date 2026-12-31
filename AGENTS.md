@@ -54,12 +54,14 @@ pnpm start          run the built Worker locally (wrangler dev)
 pnpm typecheck      tsc --noEmit
 pnpm lint           oxlint
 pnpm test           vitest
+pnpm smoke          the pages a class needs, in under two minutes (after pnpm build:bundle; docs/tests.md)
 pnpm test:stories   every story as a browser test, in light and dark
 pnpm check:policies  our rules for wrangler.jsonc and the workflows (needs Conftest or Docker)
 pnpm check:runner   check the code runner in Chrome, Firefox and Safari (after pnpm build:bundle)
 pnpm db:migrate     create and apply a migration (local Postgres)
 pnpm db:seed        seed local data (idempotent)
 pnpm homework:import examples/homework   check a folder of homework problems
+pnpm github:practice  a practice GitHub on this computer, to try Publish on a team's board with
 pnpm homework:repo  a practice homework repo on this computer, to try Resync with
 pnpm staff:restore-admin <github-login>   make someone on staff an Admin when nobody can
 pnpm brainstorm:score   score how well a method finds issues that are alike, on made-up ones

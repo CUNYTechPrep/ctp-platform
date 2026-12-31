@@ -1,4 +1,3 @@
-import { Circle, CircleCheck, CircleDashed, CircleX, Wrench } from "lucide-react";
 import Link from "next/link";
 
 import { AdvancementCard } from "@/components/advancement/card";
@@ -8,53 +7,29 @@ import { RoleHelp } from "@/components/team-plan/role-helper";
 import { ROLE_BADGES, roleBadgeLabel } from "@/lib/badges/badges";
 import { weeksInWords } from "@/lib/team-badges/board";
 import type { RolePage } from "@/lib/team-badges/role-badges";
-import { ROLE_GOALS, type MainDay, type RoleProgress } from "@/lib/team-badges/role-checks";
+import { GOOD_WEEK, ROLE_GOALS, type RoleProgress } from "@/lib/team-badges/role-checks";
 
 import { DashboardFrame, type DashboardFrameProps } from "../../../dashboard-frame";
 import { Choice } from "../../../teams/choice";
 
-const DAY: Record<MainDay["is"], { text: string; Icon: typeof Circle; color: string }> = {
-  green: { text: "Green", Icon: CircleCheck, color: "text-primary" },
-  fixed: { text: "Fixed", Icon: Wrench, color: "text-primary" },
-  red: { text: "Red", Icon: CircleX, color: "text-destructive" },
-  "red now": { text: "Red now", Icon: CircleX, color: "text-destructive" },
-  unknown: { text: "No build yet", Icon: CircleDashed, color: "text-muted-foreground" },
-  ahead: { text: "To come", Icon: Circle, color: "text-muted-foreground" },
-};
-const DATE = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
-
-function Progress({ progress: { checks, days, link } }: { progress: RoleProgress }) {
+function Progress({ progress: { checks, good, link } }: { progress: RoleProgress }) {
   return (
     <>
-      <CheckList label="How you earn it" checks={checks} />
-      {days && (
-        <div className="grid gap-3">
-          <h3 className="font-heading text-lg font-semibold">Main, day by day</h3>
-          <ol className="grid grid-cols-[repeat(auto-fill,minmax(6.5rem,1fr))] gap-2">
-            {days.map(({ day, is }) => {
-              const { text, Icon, color } = DAY[is];
-              return (
-                <li key={day} className="grid justify-items-center gap-1 rounded-lg border border-border px-2 py-3 text-center text-sm">
-                  <span className="text-muted-foreground">{DATE.format(new Date(`${day}T12:00:00Z`))}</span>
-                  <Icon className={`size-5 ${color}`} aria-hidden="true" />
-                  <span className="font-medium">{text}</span>
-                </li>
-              );
-            })}
-          </ol>
-        </div>
-      )}
+      <p className="font-medium">{GOOD_WEEK[good]}</p>
+      <CheckList label="Your weeks" checks={checks} />
       <AppLink href={link.href} className="w-fit text-link underline underline-offset-4">{link.text}</AppLink>
     </>
   );
 }
+
+const WENT: Record<RolePage["teams"][number]["before"][number]["is"], string> = { met: "requirements met", waiting: "one more class counts", "not met": "not met", "not counted": "not counted", "on now": "on now" };
 
 function pickedInWords({ sprint: { sprint, weeks, is }, holder, yours }: RolePage["teams"][number], has: boolean): string {
   const when = `Sprint ${sprint}, ${weeksInWords(weeks)}`;
   if (!yours) return holder ? `Your team picked ${holder} for ${when}.` : `Nobody has this role for ${when} yet.`;
   if (is === "ahead") return `Your team picked you for ${when}. It starts after your Week ${weeks[0]! - 1} class.`;
   if (is === "over") return has ? `You had this role in ${when}, and you have the badge.` : `You had this role in ${when}.`;
-  return `Your team picked you for ${when}. ${has ? "You have the badge already, and it stays yours." : "Hold these until it ends, and you've met what the badge asks for."}`;
+  return `Your team picked you for ${when}. ${has ? "You have the badge already, and it stays yours." : "One good week in it is what the badge asks for."}`;
 }
 
 /** One role: what its badge takes, how that's going for the one who has it, and what helps with the role for the whole team. */
@@ -81,10 +56,11 @@ export function RoleBadgeView({ frame, page: { role, name, has, teams } }: { fra
           {team.progress ? <Progress progress={team.progress} /> : (
             <div className="grid gap-2">
               <h3 className="font-heading text-lg font-semibold">How you earn it</h3>
+              <p>With one good week in the sprint. In a good week:</p>
               <ul className="list-disc pl-5">{goals.map((goal) => <li key={goal}>{goal}</li>)}</ul>
             </div>
           )}
-          {team.before.length > 0 && <p className="text-muted-foreground">You had it before: {team.before.map(({ sprint, is, given }) => `Sprint ${sprint}, ${given ? "badge given" : is === "met" ? "requirements met" : is}`).join("; ")}. <Link href="/me/advancement#role-badges" className="text-link underline underline-offset-4">See how it went</Link></p>}
+          {team.before.length > 0 && <p className="text-muted-foreground">You had it before: {team.before.map(({ sprint, is, given }) => `Sprint ${sprint}, ${given ? "badge given" : WENT[is]}`).join("; ")}. <Link href="/me/advancement#role-badges" className="text-link underline underline-offset-4">See how it went</Link></p>}
         </AdvancementCard>
         {team.helper && (
           <AdvancementCard id={`helper-${team.id}`} title={`For whoever is on ${name}${teams.length > 1 ? `, ${team.name}` : ""}`} who="Everyone on the team">

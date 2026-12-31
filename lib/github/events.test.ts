@@ -43,7 +43,7 @@ describe("readEvent", () => {
       of: "repo", installationId: "7", repo: { id: "1", full_name: "night-owls/study-map", private: true },
       change: {
         is: "issue", leaves: null, milestone: { number: 3, week: 5, issues: 3, changedAt: new Date("2027-03-01T12:00:00Z") },
-        issue: { number: 12, pull: false, title: "Sign in", labels: ["type: feature"], milestone: 3, assigneeIds: ["5"], closedAt: null, notPlanned: false, changedAt: new Date("2027-03-02T12:00:00Z") },
+        issue: { number: 12, pull: false, title: "Sign in", labels: ["type: feature"], milestone: 3, assigneeIds: ["5"], closedAt: null, notPlanned: false, authorId: "5", changedAt: new Date("2027-03-02T12:00:00Z") },
       },
     });
     expect(JSON.stringify(event)).not.toMatch(/ana|private note|secret/);

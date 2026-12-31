@@ -124,7 +124,7 @@ and tries once more. After that the fellow gets the written version. A message, 
 Fellows see their daily limits on their dashboard (`lib/homework/limits-today.ts`), counted with the
 same filters that enforce them. `lib/homework/quota.ts` has the projection and when it warns.
 
-`lib/ai/token-use.ts` adds up the saved tokens. Staff see the whole platform at `/admin/tokens/homework`, with [Brainstorm](brainstorm.md) by team and week,
+`lib/ai/token-use.ts` adds up the saved tokens. Staff see the whole platform at `/admin/tokens`, with [Brainstorm](brainstorm.md) by team and week,
 and instructors see each piece of homework at the bottom of `/homework`. A fellow sees
 only their own, on their dashboard, and staff see it on that fellow's private page (`lib/ai/help-use.ts`). A hint from the
 interviewer is saved twice, as a hint and as a line of the chat, and counts once. A message that
@@ -179,7 +179,7 @@ works in tools that can use that, such as OpenCode, and not in Claude Code itsel
   the router's id for a key, never the key. The router doesn't know the UUID, and no request to it has one
 - With a setting missing, or no answer in 3 seconds, the pages say the numbers aren't available
 - The router has one total for the month, so the graph is a straight line at the average pace
-- `/admin/tokens/usage` is from `lib/ai/router-usage.ts`: a `GET` with the same token to `/admin/usage`, next to
+- **Each key** on `/admin/tokens` is from `lib/ai/router-usage.ts`: a `GET` with the same token to `/admin/usage`, next to
   the list of keys. It shows tokens in and out, and what was read from the cache and put there, by model, person or key.
   `lib/ai/usage-table.ts` filters and sorts it, and keeps the choices in the address. A name in the table links to what's in
   it: a model or a person by key, and a key by model. A filter gives the same address. `/admin/tokens` asks for the same by day
@@ -250,7 +250,7 @@ A person or a team can only get a key for models they may use. `lib/ai/models.ts
 
 ### Keys that people make themselves
 
-`/me/keys` has the keys of whoever is signed in and of the teams they're on, and `/me/keys/new` makes one. `lib/ai/own-keys.ts` has the rules, and
+`/me/ai` has the keys of whoever is signed in and of the teams they're on, and `/me/keys/new` makes one. `lib/ai/own-keys.ts` has the rules, and
 [the record](adr/2026-12-27-people-make-their-own-keys.md) says why.
 
 - **Who:** fellows, TAs, instructors and staff for themselves. For a team, a fellow who's on it now and wasn't dropped. It's checked before the
@@ -315,7 +315,7 @@ the list of keys in `CLASSROOM_ROUTER_USAGE_URL`, so that address has to end in 
 
 ### The voices of apps
 
-`/admin/tokens/voices` sets which ElevenLabs voices apps can speak with, and the default. Only Admins open it (`router.voices`).
+The second half of `/admin/tokens/limits` sets which ElevenLabs voices apps can speak with, and the default. Only Admins open it (`router.voices`).
 `lib/ai/router-voices.ts` asks the router with `CLASSROOM_ROUTER_VOICES_TOKEN`, next to the list of keys.
 
 - `GET /admin/voices` is the list now, and the router's own list. `GET /admin/voices/account` is what our ElevenLabs account has to pick from
@@ -403,7 +403,7 @@ that doesn't have it, those pages say that it isn't connected yet, and there's n
   that the partner is linked to, in a cohort and a semester that aren't over. They have one that works for each backend, and make up to three a month. It has
   no part in their own limits or models. What a partner offers counts as given to those fellows
 - **It stops** when they leave the team, when the partner isn't linked to it anymore, or when the backend is deleted (`lib/ai/end-partner-keys.ts`). When the router
-  doesn't confirm that, `/admin/tokens/partners` has a button to try again. A drop or a finished cohort pauses it like any other key
+  doesn't confirm that, `/admin/tokens/backends` has a button to try again. A drop or a finished cohort pauses it like any other key
 - **A team's key** is for its hosted project, staging or production, and works like the team's other keys: any fellow on the team can make one or turn it off, and it
   stays when someone leaves. It stops when the partner isn't linked to the team anymore. For each of the two there can be two that work, so a team can change to a new one,
   and four new ones a month. Unlike CTP's, it has a last day: the end of the semester, or the middle of May. The router takes no key without one for these.
@@ -413,11 +413,11 @@ that doesn't have it, those pages say that it isn't connected yet, and there's n
 - **A partner sees** the names of the fellows and teams with a key and since when. They see the tokens that everyone used together,
   this month (from the router's list of backends) and in the months before (from its usage database), and never by fellow. Fellows read before they make a key that the partner sees
   that total, what it can show when only one or two people use it, and that the partner may be able to read their prompts
-- **Admins** (`router.accounts`) have `/admin/tokens/partners`: approve an address, turn a backend on or off, set CTP's limits, and take a model away. They can't put in
+- **Admins** (`router.accounts`) have the second half of `/admin/tokens/backends`: approve an address, turn a backend on or off, set CTP's limits, and take a model away. They can't put in
   a key. They can delete a backend only when it's off, its owner isn't an EPL partner anymore, or its deletion didn't finish.
   While one is off, its owner can't delete it or put in any key. After CTP set limits for one of theirs, a new one gets no models until an Admin set its limits too. Removing the partner's account deletes theirs
 - The audit log has every change as `partner_backend.…`, asked first and then what came of it. A ticket and a key are never in it
-- **When one stops working** its owner sees it on all their pages, Admins on `/admin/tokens` and `/admin/tokens/partners`, and the fellows beside their keys. Nobody gets an
+- **When one stops working** its owner sees it on all their pages, Admins on `/admin/tokens` and `/admin/tokens/backends`, and the fellows beside their keys. Nobody gets an
   email. It's about three things (`lib/ai/brought-trouble.ts`): the provider refuses the key, the limit for the month is reached, or CTP turned it off. The router only
   notices a refused key when someone uses it, and doesn't say when the provider has no credit left
 - **Not there yet:** staff who bring a backend

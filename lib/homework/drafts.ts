@@ -13,7 +13,7 @@ import { pullProblem } from "./pull-link";
 import { isEarlierTry, SAVE_ID } from "./save-id";
 import { fitsQuestions, mergeReplies, repliesSchema, toQuestions, toReplies } from "./questions";
 import { datesIn, dueOf } from "./weeks";
-import { whatCountsFor } from "./without-project";
+import { whatCountsFor } from "./on-teams";
 
 export const MAX_ANSWER_CHARS = 50_000;
 const text = z.string().max(MAX_ANSWER_CHARS, "That's longer than the 50,000 characters that fit.");
@@ -55,6 +55,7 @@ export async function saveDraft(db: Db, { place, userId, itemId, input, now }: {
       week: true,
       quiz: true,
       interviewPrep: true,
+      tour: true,
       ...datesIn(place.sectionId),
       kind: true,
       diagrams: true,
@@ -71,7 +72,7 @@ export async function saveDraft(db: Db, { place, userId, itemId, input, now }: {
   if (isQuizOver(item, out.has(itemId))) return { ok: false, reason: "closed" };
   if (existing?.status === "SUBMITTED") {
     const classes = await db.classSession.findMany({ where: { sectionId: place.sectionId }, select: { week: true, startsAt: true } });
-    const { due } = await whatCountsFor(db, place, userId, { ...item, due: dueOf(item, classes) });
+    const { due } = await whatCountsFor(db, place, userId, { ...item, due: dueOf(item, classes), classes });
     if (!canStillChange(existing.status, due, now)) return { ok: false, reason: "closed" };
     // Their TA may be reading it already, so a link that's half typed doesn't take its place.
     const problem = item.kind === "REPO" && input.body !== undefined ? await pullProblem(db, { userId, itemId, link: input.body }) : null;
@@ -80,8 +81,8 @@ export async function saveDraft(db: Db, { place, userId, itemId, input, now }: {
 
   const answers = item.diagrams === "NONE" ? undefined : input.answers;
   // Words for a drawn exercise or an entry come from a page that is out of date. Saying "saved" would lose them.
-  // Pitches and rankings are saved in lib/pitches.
-  if (item.kind === "PITCH") return { ok: false, reason: "wrong-kind" };
+  // Pitches and rankings are saved in lib/pitches, and tours in lib/tours.
+  if (item.kind === "PITCH" || item.kind === "TOUR") return { ok: false, reason: "wrong-kind" };
   if ((item.diagrams !== "NONE" || item.kind === "ENTRY" || item.kind === "QUESTIONS") && input.body !== undefined) return { ok: false, reason: "wrong-kind" };
   if (answers && !usesAllowedKinds(answers, item.diagrams)) return { ok: false, reason: "wrong-kind" };
 

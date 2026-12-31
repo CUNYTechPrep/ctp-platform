@@ -26,12 +26,24 @@ fellows see their own on their dashboard. Why it works like this: [the record](a
 
 ## Connected teams
 
-Staff connect teams of one semester under **Connected teams** on the cohort's Teams page. There's one way to do it, for teams that build one project and for teams with projects of their own that
-review each other's. The code and the tables call it a shared project. The records: [teams can share a project](adr/2026-12-29-teams-share-a-project.md) and [connected teams review each other](adr/2026-12-29-linked-teams-review-each-other.md).
+Staff connect teams of one semester under **Connected teams** on the cohort's Teams page, and pick one of two kinds. The code and the tables call it a shared project
+(`shared_projects.kind`). The records: [teams can share a project](adr/2026-12-29-teams-share-a-project.md), [connected teams review each other](adr/2026-12-29-linked-teams-review-each-other.md)
+and [two kinds of connected teams](adr/2026-12-30-two-kinds-of-connected-teams.md).
 
-- **One at most:** a team is connected in one place (`teams.sharedId`). The teams can be of any section, and don't need to share a repo
-- **Who connects them:** the staff of the track. For teams of two tracks it takes someone who is staff of both. Instructors see it on the team's card
-- **What it turns on:** a team's page has the name and line that staff gave, the other teams with their projects, their repos and [their open pull requests](#pull-requests-of-connected-teams), and a timeline of their features (`/me/team/timeline`): titles, when they're due, and whether they're done. A private repo's features stay with its team, unless the teams share the repo. A team with [Brainstorm](brainstorm.md) gets their issue titles there too. Nothing else of a team is shared, and nothing there says who does something. Read it with `sharedWith()`, and check there what a new page may show
+| | Same app (`APP`) | Help each other (`HELP`) |
+| --- | --- | --- |
+| For | Teams that build one app, in one repo or in several | Teams with projects of their own that review each other's |
+| How many | A team is in one at most, and the database checks it | Any number, also next to an app. We advise two or three at most |
+| The other teams' projects, repos and [open pull requests](#pull-requests-of-connected-teams) | Yes | Yes |
+| A timeline of the features, and what waits for what | Yes | No |
+| Issue titles for a team with [Brainstorm](brainstorm.md) and its AI | Yes | No |
+| On `/me/team` | One line at the top, **Part of** and the app's name. The teams and the timeline open under it | **Teams you help** |
+
+- **Read it with `sharedWith()`,** which gives the app and the teams that help each other apart. Something new says which of the two it's for, and has a test for each
+- **A team that's connected both ways** has its pull requests on the page once, under the app
+- **Who connects them:** the staff of the track. For teams of two tracks it takes someone who is staff of both. Instructors see it on the team's card. The teams can be of any section, and don't need to share a repo
+- **A private repo's** features and titles stay with its team, unless the teams share the repo. Nothing else of a team is shared, and nothing there says who does something
+- **For TAs, instructors and staff,** `/me/teams/work` puts a section's teams under their app, with the other teams after them, and names the teams that each one helps. It says what's blocked between the teams of an app. The timeline of the section opens there
 - **EPL partners:** all the teams have the same partners, or none has one. That's checked when teams are connected and when a team's partners change. If it stops being true some other way, nothing is shared, and the staff's page says so
 - **Stopping** works at once and deletes nothing. The name stays in the list without teams
 - The audit log has `team.shared_created` and `team.shared_changed`
@@ -63,7 +75,7 @@ What fellows read: [Your team](../content/docs/your-team.mdx). The record: [team
 | Giving badges, the board, who moved up | `lib/team-badges/service.ts`, `lib/team-badges/board.ts` |
 | Who has which role each sprint | `lib/team-badges/roles.ts`, `/me/team` |
 | What helps with a role | `lib/team-badges/role-helpers.ts`, `/me/team/roles/<role>` |
-| Who met it, and giving the badge | `lib/team-badges/role-badges.ts`, `role-decision.ts`, `/admin/badges?role=any` |
+| Who met it, and giving the badge | `lib/team-badges/role-badges.ts`, `role-decision.ts`, `/fellows?role=any` |
 | What a role badge takes | `lib/team-badges/role-checks.ts`, `/me/team/roles/tpm` ([github-app.md](github-app.md#role-badges)) |
 | Who does what and the notes about each team, for a track's teachers and staff | `lib/team-badges/work.ts`, `lib/team-notes/week.ts`, `/me/teams/work` |
 | A team's sprint: planning, how it's going, finishing | `lib/team-plan/sprint.ts`, `lib/team-plan/sprints.ts`, `/me/team`, `/me/teams/work/<team>` |
@@ -79,7 +91,9 @@ What fellows read: [Your team](../content/docs/your-team.mdx). The record: [team
   from a private repo. The board has only the badge
 - **Teammates see done or not yet, for this week only.** `doneWeeks()` returns nothing else, so a page can't show more by mistake
 - **The board is a recap and ranks nobody.** Teams go from A to Z, with the badges of one sprint and the homework streak as it was at its end. Nothing says that a team has none, and the projector leaves
-  its name out. The projector has a total for the class (`together()`): teams with every badge they could get in the sprint so far, out of the ones that could get any (`couldHave()`). A kind that no team finished isn't on it
+  its name out. The projector has a total for the class (`together()`): teams with every badge they could get in the sprint so far, out of the ones that could get any (`couldHave()`). A kind that no team finished isn't on it.
+  An [app](#connected-teams) has a line of its own on both pages (`appsTogether()`): how many of its teams finished every milestone they could, and never which. It takes five teams that could.
+  With three or four the line waits until all of them did, because each team's badges are next to it, and "2 of 3" would say which one didn't
 - **Roles:** anyone on the team picks who has each role, in the plan of each sprint, also ahead. One person for each role, and someone can have two. Once a sprint's last
   class starts, an empty role can still be filled, and a pick can't be changed. Once the sprint is finished, nothing changes. Whoever was picked before that can earn its badge ([github-app.md](github-app.md#role-badges))
 - **Standup notes** (`lib/standup/`): one for each person and class, in three short boxes. The TPM of the sprint writes them. Someone else on the team can once they say
@@ -146,14 +160,14 @@ for one of its project's sites, `STAGING` or `PRODUCTION` (`router_keys.environm
 
 - **Giving one:** staff pick the team in **Who owns key** or **Create key** on `/admin/tokens/keys`, and what the team uses it for. It takes someone who's staff of
   the team's track, and who may handle the key if it has an owner already
-- **Making one:** every fellow on the team can, on `/me/keys`, and can turn one off. An alum who's still on it asks staff ([ai.md](ai.md#keys-that-people-make-themselves)). They see it once
+- **Making one:** every fellow on the team can, on `/me/ai`, and can turn one off. An alum who's still on it asks staff ([ai.md](ai.md#keys-that-people-make-themselves)). They see it once
 - **More than one** for the same site is fine, so a team can swap an old key for a new one. They all share one set of limits
 - **A team without a project** gets no new key. `linkKey()` and `createRouterKey()` refuse it, so every route does. The keys it has from CTP stay, and can go to its other site
 - Only a key for the models. One for coding is for one person
 - **What it used counts for the team** in every table and warning, also what it used before it was the team's. The router keeps use by key, so we can't split it. The audit log keeps who had it
 - **It stays on** when its cohort is finished, and when someone on the team is dropped or their account is removed. Its own last day still ends it
 - **Who changes it:** the staff of the team's track, also after the semester. A team can only add one and turn one off. The audit log has `router_key.given`, `router_key.taken_off` and `router_key.environment_set`, about the team
-- **What the team sees**, for as long as they're on it: `/me/keys` has which site it's for, the last day and whether it's stopped. AI help has what it used of each limit this month. Keys that are off are only on `/me/keys`.
+- **What the team sees**, for as long as they're on it: `/me/ai` has which site it's for, the last day and whether it's stopped. AI help, on the same page, has what it used of each limit this month. Keys that are off are only in its list of keys.
   `teamsOf()` never returns the key, its id, its name in the router or a teammate's own keys
 - **On a partner's account:** the partner sees the team's name, and only when the team is of one of their cohorts. Staff can't put another team's key on it. What the team uses is
   in the total that the partner sees, and not on its own. The team's card says that a partner owns the backend, for the team and for staff

@@ -24,12 +24,12 @@ import { canBeShared, hasItem } from "./share-state";
 import { loadKey, loadScores } from "./question-keys";
 import { toQuestions, type KeyPart, type Question, type Replies, type Score } from "./questions";
 import { currentWeek, datesIn, dueOf, type ClassDate } from "./weeks";
-import { whatCountsFor, withoutProject } from "./without-project";
+import { onTeams, whatCountsFor } from "./on-teams";
 import { toWork, workSelect } from "./work";
 
 export type GridColumn = { itemId: string; slug: string; week: number; quiz: boolean; title: string; /** An Interview Prep Task: required on a team without a project, and optional for everyone else. */ interviewPrep: boolean; /** The heading in the backup sheet. */ sheetHeading: string; due: Date | null; /** Project votes aren't due with the rest of their week. */ ownDate?: boolean };
 export type GridCell = { /** "waiting" until their Part 1 is in, which is never late. Null when it isn't for them. */ progress: Progress | "waiting" | null; /** They don't have to do it, so it isn't in any count (required.ts). */ optional: boolean; submissionId: string | null; submittedAt: Date | null; /** For a set of questions that's turned in. */ score: Score | null; /** A weekly entry that is turned in, with “No one this week” for who helped. Not a mistake, but a reason to check in. */ noOneHelped: boolean; /** Picked to share in class. */ flagged: boolean; /** How far the feedback is on a weekly entry that is turned in. Null for whoever may not give it. */ feedback: FeedbackStanding | null };
-export type GridRow = { memberId: string; name: string; signedIn: boolean; /** Not a fellow here anymore. The row has what they did for this section only. */ left: boolean; cells: GridCell[]; /** Turned in or excused, of what they have to do. */ settled: number; /** How many they have by now. */ open: number; pastDue: number; /** They wrote twice running that no one helped. Only for whoever answers for this section. */ noOneTwice: boolean };
+export type GridRow = { memberId: string; /** Null until they signed in. It stays on the server. */ userId?: string | null; name: string; signedIn: boolean; /** Not a fellow here anymore. The row has what they did for this section only. */ left: boolean; cells: GridCell[]; /** Turned in or excused, of what they have to do. */ settled: number; /** How many they have by now. */ open: number; pastDue: number; /** They wrote twice running that no one helped. Only for whoever answers for this section. */ noOneTwice: boolean };
 export type SectionGrid = { section: ReviewSection; weeks: number[]; /** The week that's shown, or null for all of them. */ week: number | null; columns: GridColumn[]; rows: GridRow[]; /** Oldest first. Without the ones for work that's in by now, and none for whoever can't answer them. */ excuses: ExcuseToRead[] };
 
 /** This week, or the last one before it that has homework out. Before that, the first one that has. */
@@ -51,7 +51,7 @@ export async function loadSectionGrid(db: Db, section: ReviewSection, wanted: nu
     db.homeworkItem.findMany({
       where: { ...itemsOf(place), id: { in: [...out.keys()] } },
       orderBy: [...IN_ORDER],
-      select: { id: true, slug: true, sectionId: true, week: true, quiz: true, kind: true, ...datesIn(section.id), sheetHeading: true, interviewPrep: true, opensAfterId: true },
+      select: { id: true, slug: true, sectionId: true, week: true, quiz: true, kind: true, ...datesIn(section.id), sheetHeading: true, interviewPrep: true, tour: true, opensAfterId: true },
     }),
     db.classSession.findMany({ where: { sectionId: section.id }, select: { week: true, startsAt: true } }),
     db.sectionMember.findMany({ where: { sectionId: section.id, role: "FELLOW", ...stillHere(section.cohortId) }, select: { id: true, githubLogin: true, userId: true, user: { select: { name: true } } } }),
@@ -75,13 +75,13 @@ export async function loadSectionGrid(db: Db, section: ReviewSection, wanted: nu
   const userIds = everyone.flatMap(({ userId }) => (userId ? [userId] : []));
   const inGrid = { itemId: { in: columns.map(({ itemId }) => itemId) }, userId: { in: userIds } };
   const firstParts = shown.flatMap(({ opensAfterId }) => (opensAfterId ? [opensAfterId] : []));
-  const [submissions, excuses, firsts, without] = await Promise.all([
+  const [submissions, excuses, firsts, teams] = await Promise.all([
     db.submission.findMany({ where: inGrid, select: { id: true, itemId: true, userId: true, status: true, submittedAt: true, claims: true, shareFlag: { select: { id: true } }, feedback: true, user: { select: { status: true } } } }),
     // Everyone who can open the grid sees that someone asked. Why is for the section's own TA and the instructors.
     db.excuseRequest.findMany({ where: { userId: { in: userIds }, OR: [{ itemId: inGrid.itemId }, { itemId: { in: items.map(({ id }) => id) }, status: "ASKED" }] }, orderBy: { askedAt: "asc" }, select: { id: true, itemId: true, userId: true, status: true, reason: true, askedAt: true } }),
     // Part 1 is often in another week than the one that's shown.
     db.submission.findMany({ where: { itemId: { in: firstParts }, userId: { in: userIds }, status: "SUBMITTED" }, select: { itemId: true, userId: true } }),
-    withoutProject(db, place, userIds),
+    onTeams(db, place, userIds),
   ]);
   // Twice in a row is about all of their entries, also when only one week is shown.
   const written = section.mayAnswer ? await db.submission.findMany({ where: { userId: { in: userIds }, status: "SUBMITTED", item: { ...itemsOf(place), kind: "ENTRY" } }, select: { userId: true, claims: true, item: { select: { week: true } } } }) : [];
@@ -96,10 +96,12 @@ export async function loadSectionGrid(db: Db, section: ReviewSection, wanted: nu
     const { id, userId } = member;
     const cells = columns.map((column, index): GridCell => {
       const { itemId } = column;
-      const { optional, due } = whatCounts(column, (userId && without.get(userId)) || null);
+      const { tour } = shown[index]!;
+      const { optional, due } = whatCounts({ ...column, tour, classes }, userId ? teams.get(userId) : undefined);
       const submission = byCell.get(cellOf({ userId, itemId }));
       const excuse = excuseByCell.get(cellOf({ userId, itemId }));
       // What they never turned in or asked about here isn't theirs to do anymore. A no doesn't make it theirs again.
+      if (tour === "TEAM" && optional && !submission) return { progress: null, optional, submissionId: null, submittedAt: null, score: null, noOneHelped: false, flagged: false, feedback: null };
       if (member.left && !(ownItems.has(itemId) && (submission?.status === "SUBMITTED" || (excuse && excuse.status !== "DECLINED")))) return { progress: null, optional, submissionId: null, submittedAt: null, score: null, noOneHelped: false, flagged: false, feedback: null };
       const { sectionId, opensAfterId: first, kind } = shown[index]!;
       // The same rule as on the entry's own page.
@@ -109,7 +111,7 @@ export async function loadSectionGrid(db: Db, section: ReviewSection, wanted: nu
     });
     const counted = cells.flatMap(({ progress, optional }) => (optional || progress === null || progress === "waiting" ? [] : [progress]));
     const entries = member.left ? [] : written.filter((one) => one.userId === userId).map(({ item, claims }) => ({ week: item.week, noOne: toClaims(claims).kudos.noOne }));
-    return { memberId: id, noOneTwice: noOneTwice(entries), name: nameOf(member), signedIn: userId !== null, left: member.left, cells, open: counted.length, settled: counted.filter(isSettled).length, pastDue: counted.filter((progress) => progress === "past-due").length };
+    return { memberId: id, userId, noOneTwice: noOneTwice(entries), name: nameOf(member), signedIn: userId !== null, left: member.left, cells, open: counted.length, settled: counted.filter(isSettled).length, pastDue: counted.filter((progress) => progress === "past-due").length };
   });
   // A request that got a no stays with the answered ones, where the TA can change it, and is all there is of them.
   const withWork = rows.filter(({ left, cells }) => !left || cells.some(({ progress }) => progress !== null));
@@ -221,7 +223,7 @@ export async function loadReviewedWork(db: Db, viewer: HomeworkViewer, submissio
       shareFlag: { select: { note: true } },
       feedback: true,
       version: { select: { title: true, prompt: true, appMap: true, questions: true } },
-      item: { select: { id: true, opensAfterId: true, week: true, quiz: true, interviewPrep: true, closings: { select: { sectionId: true, closedAt: true } }, projectDates: { select: { sectionId: true, votesDueAt: true } }, kind: true, diagrams: true, semesterId: true, track: true, sectionId: true, section: { select: sectionSelect }, excuses: { select: { userId: true, status: true } } } },
+      item: { select: { id: true, opensAfterId: true, week: true, quiz: true, interviewPrep: true, tour: true, closings: { select: { sectionId: true, closedAt: true } }, projectDates: { select: { sectionId: true, votesDueAt: true } }, kind: true, diagrams: true, semesterId: true, track: true, sectionId: true, section: { select: sectionSelect }, excuses: { select: { userId: true, status: true } } } },
       user: { select: { name: true, status: true, sectionMemberships: { where: { role: "FELLOW" }, select: { section: { select: sectionSelect } } } } },
     },
   });
@@ -235,7 +237,7 @@ export async function loadReviewedWork(db: Db, viewer: HomeworkViewer, submissio
 
   const work = toWork(submission, submission.item.diagrams);
   const section = item.section ?? sections.find((candidate) => canReadSection(viewer, candidate)) ?? sections[0];
-  const { optional, due } = await whatCountsFor(db, item, submission.userId, { ...item, due: section ? dueOf({ ...item, closings: item.closings.filter(({ sectionId }) => sectionId === section.id), projectDates: item.projectDates.filter(({ sectionId }) => sectionId === section.id) }, section.classSessions) : null });
+  const { optional, due } = await whatCountsFor(db, item, submission.userId, { ...item, due: section ? dueOf({ ...item, closings: item.closings.filter(({ sectionId }) => sectionId === section.id), projectDates: item.projectDates.filter(({ sectionId }) => sectionId === section.id) }, section.classSessions) : null, classes: section?.classSessions ?? [] });
   const own = viewer.userId === submission.userId;
   const mayAnswer = canAnswerFor(viewer, about(item.sectionId));
   // The same check as on that page (loadPicks), for whoever teaches there now.

@@ -1,9 +1,9 @@
 import { Circle, CircleCheck, Flag } from "lucide-react";
-import { Fragment } from "react";
 
 import { AdvancementCard } from "@/components/advancement/card";
 import { AppLink } from "@/components/ctp/app-link";
 import { HelpIcon } from "@/components/ctp/help-icon";
+import { TeamLabels } from "@/components/team-badges/team-labels";
 import { formatClassTime } from "@/lib/homework/weeks";
 import type { EarnedBadge } from "@/lib/team-badges/board";
 import type { TeamProgress } from "@/lib/team-badges/service";
@@ -30,7 +30,7 @@ export function MilestoneCard({ team: { id, name, repoUrl, repoLabels = [], badg
       )}
       <p className="text-muted-foreground">Due by class on {formatClassTime(due)}.</p>
       {features.length === 0 ? (
-        <p>Nothing is planned for Week {week} yet. On GitHub, give the feature&apos;s issue the label <code className="font-mono text-sm">type: feature</code>{repoLabels.length > 0 && <>, {repoLabels.length === 1 ? "your team's label" : "one of your team's labels"} {repoLabels.map((label, at) => <Fragment key={label}>{at > 0 && ", "}<code className="font-mono text-sm">{label}</code></Fragment>)}</>} and the milestone &quot;Week {week}&quot;, and it shows up here. A week with nothing planned has no badge.</p>
+        <p>Nothing is planned for Week {week} yet. On GitHub, give the feature&apos;s issue the label <code className="font-mono text-sm">type: feature</code>{repoLabels.length > 0 && <>, <TeamLabels labels={repoLabels} /></>} and the milestone &quot;Week {week}&quot;, and it shows up here. A week with nothing planned has no badge.</p>
       ) : (
         <>
           <p>{done} of {some(features.length, "feature")} done.</p>

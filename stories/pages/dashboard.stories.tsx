@@ -27,12 +27,12 @@ const now = new Date("2027-02-10T20:00:00Z");
 const place = (role: "FELLOW" | "INSTRUCTOR") => ({ role, sectionId: "friday", sectionName: "Friday", sectionSlug: "friday", cohortId: "spring", semesterId: "spring", track: "WEB_DEV" as const });
 const viewer = (role?: "FELLOW" | "INSTRUCTOR") => ({ userId: "me", places: role ? [place(role)] : [] });
 
-const ALL: DashboardPages = [{ url: "/me", title: "Dashboard" }, { url: "/me/advancement", title: "Advancement" }, { url: "/me/ai-help", title: "AI help" }, { url: "/me/agent-logs", title: "Agent logs" }];
+const ALL: DashboardPages = [{ url: "/me", title: "Dashboard" }, { url: "/me/advancement", title: "Advancement" }, { url: "/me/ai", title: "Your AI" }];
 const DROPPED: DashboardPages = [{ url: "/me", title: "Dashboard" }, { url: "/me/homework", title: "Homework" }];
 const only = (...urls: DashboardPath[]) => ALL.filter(({ url }) => urls.includes(url));
 /** One page of the dashboard, in the frame they all have. */
 const On = ({ page, pages = ALL, children }: { page: DashboardPath; pages?: DashboardPages; children: ReactNode }) => (
-  <DashboardFrame pages={pages} current={page} who={page === "/me" ? null : undefined}>
+  <DashboardFrame pages={pages} current={page}>
     {children}
   </DashboardFrame>
 );
@@ -41,7 +41,7 @@ const weeks: HomeworkWeek[] = [
   { week: 1, due: new Date("2027-02-05T20:00:00Z"), current: false, waiting: [], items: [item("longest-name", "The longest name on the list", "past-due"), item("line-up", "Line up", "past-due"), item("watch-the-talk", "Watch the talk", "excused")] },
   { week: 2, due: new Date("2027-02-12T20:00:00Z"), current: true, waiting: [], items: [item("coat-check", "Coat check", "started"), item("self-advocacy", "Self-advocacy, week 2", "not-started"), item("thirsty-plants", "Which plants are thirsty?", "turned-in"), { ...item("notes", "Notes that go missing", "not-started"), interviewPrep: true, optional: true }] },
 ];
-const maya: OverviewProps = { publicId: "5b0c6f0e-3d1a-4c57-9a52-0f6a2d7e8b11", weeks, name: "Maya Okafor", email: "maya.okafor@example.com", avatarSrc: null, roles: ["FELLOW"], signIn: "You sign in with GitHub as maya-okafor.", own: ownPages(["FELLOW"], viewer("FELLOW")) };
+const maya: OverviewProps = { weeks, own: ownPages(["FELLOW"], viewer("FELLOW")) };
 const turnedIn = { itemId: "a", week: 1, title: "The longest name on the list", kind: "CODE" as const, state: "turned-in" as const, at: new Date("2027-02-03T17:00:00Z"), shared: null };
 
 const meta = {
@@ -60,18 +60,6 @@ const meta = {
 
 export default meta;
 type Story = StoryObj<typeof meta>;
-
-/** Someone who can use GitHub and email links. Links only work once the app is set up. */
-export const AppToSetUp: Story = {
-  render: () => (
-    <On page="/me" pages={only("/me")}>
-      <Overview {...maya} weeks={null} roles={["MENTOR"]} own={ownPages(["MENTOR"], viewer())} app="none" />
-    </On>
-  ),
-  play: async ({ canvasElement }) => {
-    await expect(within(canvasElement).getByRole("link", { name: "Set up an authenticator app" })).toHaveAttribute("href", "/me/authenticator");
-  },
-};
 
 /** Their teams, with who else is on them. */
 export const OnATeam: Story = {
@@ -120,9 +108,10 @@ export const Fellow: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByRole("heading", { level: 1, name: "Your dashboard" })).toBeVisible();
-    await expect(canvas.getByText("Only you can open this page.")).toBeVisible();
-    await expect(canvas.getByRole("link", { name: "See your profile" })).toHaveAttribute("href", "/people/5b0c6f0e-3d1a-4c57-9a52-0f6a2d7e8b11");
-    await expect(canvas.getAllByRole("heading", { level: 2 }).map(({ textContent }) => textContent)).toEqual(["This week", "Your account"]);
+    await expect(canvas.getByText(/^Only you can open this page\./)).toBeVisible();
+    // Their account is on the page about themselves.
+    await expect(canvas.queryByRole("link", { name: /profile/ })).toBeNull();
+    await expect(canvas.getAllByRole("heading", { level: 2 }).map(({ textContent }) => textContent)).toEqual(["This week"]);
     const due = within(canvas.getByRole("region", { name: "This week" }));
     // Something optional isn't in what they have to do.
     await expect(due.queryByText("Notes that go missing")).toBeNull();
@@ -141,7 +130,7 @@ const classNow = { id: "c3", week: 3, section: "Friday 3:00 PM", startsAt: new D
 export const ClassDay: Story = {
   render: () => (
     <On page="/me" pages={only("/me")}>
-      <Overview {...maya} weeks={null} name="Ines Duarte" roles={["INSTRUCTOR"]} own={ownPages(["INSTRUCTOR"], viewer("INSTRUCTOR"))} classes={[classNow]} now={now} />
+      <Overview {...maya} weeks={null} own={ownPages(["INSTRUCTOR"], viewer("INSTRUCTOR"))} classes={[classNow]} now={now} />
     </On>
   ),
   play: async ({ canvasElement }) => {
@@ -154,7 +143,7 @@ export const ClassDay: Story = {
 export const AfterClass: Story = {
   render: () => (
     <On page="/me" pages={only("/me")}>
-      <Overview {...maya} weeks={null} name="Priya Nair" roles={["TA"]} own={ownPages(["INSTRUCTOR"], viewer("INSTRUCTOR"))} classes={[{ ...classNow, startsAt: new Date("2027-02-10T15:00:00Z"), over: true, links: [{ href: "/teaching/attendance/c3", text: "Confirm attendance" }, { href: "/me/teams/work?section=friday&week=3&notes=open", text: "Write team notes" }] }]} now={now} />
+      <Overview {...maya} weeks={null} own={ownPages(["INSTRUCTOR"], viewer("INSTRUCTOR"))} classes={[{ ...classNow, startsAt: new Date("2027-02-10T15:00:00Z"), over: true, links: [{ href: "/teaching/attendance/c3", text: "Confirm attendance" }, { href: "/me/teams/work?section=friday&week=3&notes=open", text: "Write team notes" }] }]} now={now} />
     </On>
   ),
 };
@@ -249,7 +238,7 @@ export const BackendWithoutOwner: Story = {
   tags: ["!design-system"],
   render: () => (
     <On page="/me" pages={only("/me")}>
-      <Overview {...maya} roles={["TA"]} weeks={null} own={ownPages(["TA"], viewer())} backendNotices={{ partner: null, staff: false, other: true }} />
+      <Overview {...maya} weeks={null} own={ownPages(["TA"], viewer())} backendNotices={{ partner: null, staff: false, other: true }} />
     </On>
   ),
   play: async ({ canvasElement }) => {
@@ -272,7 +261,7 @@ export const StaffBackend: Story = {
 /** An EPL partner owns the backend their key uses, so they're told what that partner sees. */
 export const PartnerPays: Story = {
   render: () => (
-    <On page="/me/ai-help">
+    <On page="/me/ai">
       <PartnerNotice since="2027-03-02" named />
       <HelpUseSection now={now} use={{ own: true, limits: [{ name: "Hints", times: [], quota: quotaOf({ limit: 12, used: 0, start: new Date("2027-02-10T05:00:00Z"), end: new Date("2027-02-11T05:00:00Z"), now, since: undefined }) }], tokens: [], voice: [], code: null, models: null }} />
     </On>
@@ -300,8 +289,9 @@ const claims: Claims = {
 const advancement: OwnAdvancement = {
   hasRoles: true,
   roles: [
-    { userId: "maya", teamId: "owls", team: "Night Owls", semesterId: "spring", track: "WEB_DEV", sprint: 2, weeks: [5, 6], role: "TPM", is: "met", why: null, checks: [{ goal: "Your team finishes its Week 5 milestone", now: "3 of 3 features done.", is: "done" }], given: false, has: false },
-    { userId: "maya", teamId: "owls", team: "Night Owls", semesterId: "spring", track: "WEB_DEV", sprint: 1, weeks: [3, 4], role: "PLATFORM", is: "not counted", why: "This one is for teams that share a repo. Yours has one of its own, so no other team uses the code in it.", checks: [], given: false, has: false },
+    { userId: "maya", teamId: "owls", team: "Night Owls", semesterId: "spring", track: "WEB_DEV", sprint: 3, weeks: [7, 8], role: "DEVOPS", is: "on now", going: "You can still earn it. One good week is enough.", why: null, checks: [{ goal: "Main is green when your Week 7 class starts", now: "It was red.", is: "missed" }, { goal: "Main is green when your Week 8 class starts", now: "Main is green now. Class starts on Friday, March 26 at 3:00 PM.", is: "so far" }], given: false, has: false },
+    { userId: "maya", teamId: "owls", team: "Night Owls", semesterId: "spring", track: "WEB_DEV", sprint: 2, weeks: [5, 6], role: "TPM", is: "met", why: null, going: null, checks: [{ goal: "Your team finishes its Week 5 milestone", now: "3 of 3 features done.", is: "done" }], given: false, has: false },
+    { userId: "maya", teamId: "owls", team: "Night Owls", semesterId: "spring", track: "WEB_DEV", sprint: 1, weeks: [3, 4], role: "PLATFORM", is: "not counted", going: null, why: "This one is for teams that share a repo. Yours has one of its own, so no other team uses the code in it.", checks: [], given: false, has: false },
   ],
   section: "Friday 3:00 PM",
   level: 2,
@@ -397,12 +387,12 @@ export const AdvancementWithoutLevel: Story = {
 export const SeveralRoles: Story = {
   render: () => (
     <On page="/me" pages={only("/me")}>
-      <Overview publicId="carlos" name="Carlos Benitez" email="carlos.benitez@example.com" avatarSrc={null} roles={["STAFF", "INSTRUCTOR"]} signIn="You sign in with GitHub as carlos." own={ownPages(["STAFF", "INSTRUCTOR"], viewer("INSTRUCTOR"), [{ slug: "friday", name: "Friday 3:00 PM", count: 2 }], [{ id: "c4", week: 4, section: null, count: 3 }])} />
+      <Overview own={ownPages(["STAFF", "INSTRUCTOR"], viewer("INSTRUCTOR"), [{ slug: "friday", name: "Friday 3:00 PM", count: 2 }], [{ id: "c4", week: 4, section: null, count: 3 }])} />
     </On>
   ),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getAllByRole("heading", { level: 2 }).map(({ textContent }) => textContent)).toEqual(["Waiting for you", "Your account"]);
+    await expect(canvas.getAllByRole("heading", { level: 2 }).map(({ textContent }) => textContent)).toEqual(["Waiting for you"]);
     await expect(canvas.getByRole("link", { name: "2 flagged to share, Friday 3:00 PM" })).toBeVisible();
   },
 };
@@ -410,11 +400,10 @@ export const SeveralRoles: Story = {
 export const Partner: Story = {
   render: () => (
     <On page="/me" pages={only("/me")}>
-      <Overview publicId="tomas" name="tomas.reyes@example.com" email="tomas.reyes@example.com" avatarSrc={null} roles={["EPL_PARTNER"]} signIn="You sign in with a link we email you and a code from your app." own={ownPages(["EPL_PARTNER"], viewer())} />
+      <Overview own={ownPages(["EPL_PARTNER"], viewer())} />
     </On>
   ),
   play: async ({ canvasElement }) => {
-    await expect(within(canvasElement).getByText("You sign in with a link we email you and a code from your app.")).toBeVisible();
     await expect(canvasElement).not.toHaveTextContent(/homework/i);
   },
 };
@@ -429,7 +418,7 @@ export const Dropped: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByText(/^You're not in a cohort right now/)).toBeVisible();
-    await expect(canvas.getAllByRole("link").map((link) => link.getAttribute("href"))).not.toContain("/homework");
+    await expect(canvas.queryAllByRole("link").map((link) => link.getAttribute("href"))).not.toContain("/homework");
   },
 };
 export const DroppedHomework: Story = {
@@ -447,7 +436,7 @@ export const DroppedHomework: Story = {
 
 /** A link to a part of the page as it was before goes on to that part's own page. */
 export const OldLink: Story = {
-  render: () => <MovedParts parts={oldParts(ALL)} />,
+  render: () => <MovedParts parts={oldParts(ALL, viewer("FELLOW"))} />,
   play: async () => {
     try {
       window.location.hash = "teams";

@@ -12,7 +12,7 @@ import type { HomeworkKindName } from "./problem-files";
 import { whatCounts } from "./required";
 import { hasItem } from "./share-state";
 import { dueOf } from "./weeks";
-import { withoutProject } from "./without-project";
+import { onTeams } from "./on-teams";
 
 export type FeedState = Progress | "not-excused";
 export type FeedItem = {
@@ -90,6 +90,7 @@ export async function loadHomeworkFeed(db: Db, viewer: HomeworkViewer, fellowId:
         kind: true,
         quiz: true,
         interviewPrep: true,
+        tour: true,
         closings: { select: { sectionId: true, closedAt: true } },
         projectDates: { select: { sectionId: true, votesDueAt: true } },
         sectionId: true,
@@ -102,11 +103,11 @@ export async function loadHomeworkFeed(db: Db, viewer: HomeworkViewer, fellowId:
   // Whoever looks after this fellow sees that there's nothing yet. For anyone else there's no feed.
   if (rows.length === 0 && !mayRead(null)) return null;
 
-  const [classes, open, sections, without] = await Promise.all([
+  const [classes, open, sections, teams] = await Promise.all([
     db.classSession.findMany({ where: { section: { semesterId } }, select: { sectionId: true, week: true, startsAt: true } }),
     db.homeworkItem.findMany({ where: { AND: [openTo(place, fellowId, out), { id: { in: rows.map(({ id }) => id) } }] }, select: { id: true } }),
     own ? [] : reviewSections(db, viewer),
-    withoutProject(db, place, [fellowId]),
+    onTeams(db, place, [fellowId]),
   ]);
   const opens = new Set(place.dropped ? [] : open.map(({ id }) => id));
 
@@ -117,7 +118,8 @@ export async function loadHomeworkFeed(db: Db, viewer: HomeworkViewer, fellowId:
     const excuse = item.excuses[0];
     // Homework for one section goes by that section's dates, and stays in its grid after they move.
     const itsSection = item.sectionId ?? sectionId;
-    const counts = () => whatCounts({ ...item, due: dueOf({ ...item, closings: item.closings.filter((closing) => closing.sectionId === itsSection), projectDates: item.projectDates.filter((dates) => dates.sectionId === itsSection) }, classes.filter((date) => date.sectionId === itsSection)) }, without.get(fellowId) ?? null);
+    const itsClasses = classes.filter((date) => date.sectionId === itsSection);
+    const counts = () => whatCounts({ ...item, due: dueOf({ ...item, closings: item.closings.filter((closing) => closing.sectionId === itsSection), projectDates: item.projectDates.filter((dates) => dates.sectionId === itsSection) }, itsClasses), classes: itsClasses }, teams.get(fellowId));
     const about = { itemId: item.id, week: item.week, title: submission?.version.title ?? out.get(item.id)?.newest.title ?? "Homework", kind: item.kind };
     const page = own && opens.has(item.id) ? `/homework/week/${item.week}/${item.slug}` : null;
     if (submission?.status === "SUBMITTED" && submission.submittedAt) {

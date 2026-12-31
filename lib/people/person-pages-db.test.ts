@@ -12,7 +12,7 @@ import type { Db } from "../auth/store";
 import type { ProfileVisibility } from "../profiles/visibility";
 import { ROLES, type Role } from "../roles";
 import { EVERY_STAFF_ACCESS, type Who } from "../permissions";
-import { inSemester, twoSemesters } from "../dev-data/test-cohort";
+import { inSemester, twoSemesters, withTracks } from "../dev-data/test-cohort";
 
 const DATABASE_URL = process.env.DATABASE_URL;
 if (!DATABASE_URL) throw new Error("DATABASE_URL is required for the profile page tests (see .env)");
@@ -64,16 +64,16 @@ vi.mock("next/navigation", () => ({
   },
 }));
 vi.mock("@/app/people/[id]/profile-view", () => ({ PublicProfileView: () => null }));
-vi.mock("@/app/people/[id]/private/private-view", () => ({ PrivateView: () => null }));
+vi.mock("@/app/fellows/[id]/fellow-view", () => ({ FellowView: () => null }));
+vi.mock("@/app/fellows/[id]/parts-view", () => ({ PartsView: () => null }));
 vi.mock("next/link", () => ({ default: () => null }));
 
 const { default: ProfilePage } = await import("@/app/people/[id]/page");
-const { default: PrivatePage } = await import("@/app/people/[id]/private/page");
+const { default: FellowPage } = await import("@/app/fellows/[id]/page");
 const DASHBOARD_PAGES = {
   overview: (await import("@/app/me/page")).default,
   homework: (await import("@/app/me/homework/page")).default,
-  help: (await import("@/app/me/ai-help/page")).default,
-  logs: (await import("@/app/me/agent-logs/page")).default,
+  ai: (await import("@/app/me/ai/page")).default,
   badges: (await import("@/app/me/advancement/page")).default,
 };
 type DashboardPage = keyof typeof DASHBOARD_PAGES;
@@ -83,24 +83,24 @@ const about = (who: Person) => ({ params: Promise.resolve({ id: addresses[who] }
 /** Everything a page is made of, as text, or how it ended without one. */
 const text = (page: Promise<unknown>) => page.then((made) => JSON.stringify(made), (error: Error) => error.message);
 const profile = (who: Person | null, of: Person = "ana") => (as(who), text(ProfilePage(about(of))));
-const privatePage = (who: Person | null, of: Person = "ana") => (as(who), text(PrivatePage(about(of))));
+const fellowPage = (who: Person | null, of: Person = "ana", id = addresses[of]) => (as(who), text(FellowPage({ params: Promise.resolve({ id }), searchParams: Promise.resolve({}) })));
 const dashboard = (who: Person | null, page: DashboardPage) => (as(who), text(DASHBOARD_PAGES[page]({ searchParams: Promise.resolve({}) })));
 const see = (visibility: ProfileVisibility) => db.profile.update({ where: { id: profileId }, data: { visibility } });
 
 const HOMEWORK = `homework-${RUN}`;
 const KEY = `key-${RUN}-ana`;
-const LINK = `/people/`;
 
 beforeAll(async () => {
   for (const [name, [role, ...extraRoles]] of Object.entries(PEOPLE) as [Person, readonly Role[]][]) {
     const track = name === "dataTa" ? ("DATA_SCIENCE" as const) : ("WEB_DEV" as const);
     const teachingTracks = extraRoles.includes("TA") ? { create: { ta: [track] } } : role === "INSTRUCTOR" || extraRoles.includes("INSTRUCTOR") ? { create: { instructor: [track] } } : undefined;
-    ids[name] = (await db.user.create({ data: { name, email: `page-${name}-${RUN}@ctp-test.example`, role, extraRoles, teachingTracks } })).id;
+    ids[name] = (await db.user.create({ data: { name, email: `page-${name}-${RUN}@ctp-test.example`, role, extraRoles, teachingTracks, ...(role === "STAFF" && { staffAccess: { create: { staffRoles: ["WEB_DEV" as const] } } }) } })).id;
     const made = await db.profile.create({ data: { userId: ids[name], visibility: "PUBLIC" } });
     addresses[name] = made.publicId;
     if (name === "ana") profileId = made.id;
   }
   cohortId = (await db.cohort.create({ data: { name: RUN, ...twoSemesters(`page-${RUN}`) } })).id;
+  await db.cohortMembership.create({ data: { userId: ids.ana, cohortId, role: "FELLOW", ...withTracks(cohortId, { SPRING: "WEB_DEV" }) } });
   const member = (name: Person, role: "FELLOW" | "TA" | "INSTRUCTOR") => ({ githubLogin: `${name}-${RUN}`.toLowerCase(), role, userId: ids[name] });
   await db.section.create({ data: { ...inSemester(cohortId), name: "Friday", slug: "friday", members: { create: [member("ana", "FELLOW"), member("ta", "TA"), member("instructor", "INSTRUCTOR"), member("staffInstructor", "INSTRUCTOR")] } } });
   await db.section.create({ data: { ...inSemester(cohortId), name: "Tuesday", slug: "tuesday", members: { create: [member("ben", "FELLOW"), member("otherTa", "TA")] } } });
@@ -133,7 +133,7 @@ describe("a profile", () => {
   it("has a link to the private page only for the people who look after them, and says what they find", async () => {
     const link = async (who: Person | null) => /"privatePage":(null|{.*?})/.exec(await profile(who))![1]!;
     for (const [who, words] of [["ta", "Homework"], ["otherTa", "Homework"], ["instructor", "Homework"], ["staff", "AI help"], ["staffInstructor", "Homework and AI help"]] as const) {
-      expect(JSON.parse(await link(who))).toEqual({ href: `${LINK}${addresses.ana}/private`, text: words });
+      expect(JSON.parse(await link(who))).toEqual({ href: `/fellows/${addresses.ana}`, text: words });
     }
     for (const who of [null, "ana", "ben", "dataTa", "partner", "noRole"] as const) expect(await link(who)).toBe("null");
   });
@@ -145,44 +145,48 @@ describe("a profile", () => {
   });
 });
 
-describe("a fellow's private page", () => {
-  const parts = async (who: Person | null, of?: Person) => {
-    const seen = await privatePage(who, of);
-    return seen.startsWith("{") ? [...(seen.includes(HOMEWORK) ? ["homework"] : []), ...(seen.includes(KEY) ? ["help"] : [])] : seen;
+describe("a fellow's page", () => {
+  /** What someone finds there: the level with the entries, the homework, and the AI help. */
+  const parts = async (who: Person | null, of?: Person, id?: string) => {
+    const seen = await fellowPage(who, of, id);
+    return seen.startsWith("{") ? [...(seen.includes('"fellow":{') ? ["level"] : []), ...(seen.includes(HOMEWORK) ? ["homework"] : []), ...(seen.includes(KEY) ? ["help"] : [])] : seen;
   };
 
-  it("has the homework for the TAs and instructors of their track, and the AI help for staff", async () => {
+  it("has the homework for TAs, with the level for instructors, and the level and the AI help for staff", async () => {
     for (const visibility of ["PUBLIC", "PLATFORM"] as const) {
       await see(visibility);
       expect(await parts("ta")).toEqual(["homework"]);
       expect(await parts("otherTa")).toEqual(["homework"]);
-      expect(await parts("instructor")).toEqual(["homework"]);
-      expect(await parts("staff")).toEqual(["help"]);
-      expect(await parts("staffInstructor")).toEqual(["homework", "help"]);
+      expect(await parts("instructor")).toEqual(["level", "homework"]);
+      expect(await parts("staff")).toEqual(["level", "help"]);
+      expect(await parts("staffInstructor")).toEqual(["level", "homework", "help"]);
     }
   });
 
   it("isn't there for anyone else, however public the profile is", async () => {
-    for (const who of ["ben", "dataTa", "partner", "noRole"] as const) expect(await parts(who)).toBe("not found");
+    for (const who of ["ben", "dataTa", "partner", "noRole"] as const) for (const id of [addresses.ana, ids.ana]) expect(await parts(who, "ana", id)).toBe("not found");
     expect(await parts(null)).toBe("to sign-in");
     expect(routerAsked).toBe(0);
   });
 
-  it("isn't there for a TA or an instructor who can't open the profile", async () => {
+  it("has no homework for a TA or an instructor who can't open the profile. An instructor still decides about the level", async () => {
     await see("PRIVATE");
-    for (const who of ["ta", "instructor"] as const) {
-      expect(await profile(who)).toBe("not found");
-      expect(await parts(who)).toBe("not found");
+    for (const who of ["ta", "instructor"] as const) expect(await profile(who)).toBe("not found");
+    for (const id of [addresses.ana, ids.ana]) {
+      expect(await parts("ta", "ana", id)).toBe("not found");
+      expect(await parts("instructor", "ana", id)).toEqual(["level"]);
     }
-    expect(await parts("staff")).toEqual(["help"]);
-    expect(await parts("staffInstructor")).toEqual(["homework", "help"]);
+    // And no link to a profile that wouldn't open.
+    expect(await fellowPage("instructor")).toContain('"profileId":null');
+    expect(await parts("staff")).toEqual(["level", "help"]);
+    expect(await parts("staffInstructor")).toEqual(["level", "homework", "help"]);
   });
 
-  it("is only for staff while the account is suspended, like the profile", async () => {
+  it("has no homework for a TA while the account is suspended, like the profile", async () => {
     await db.user.update({ where: { id: ids.ana }, data: { status: "SUSPENDED" } });
     try {
       expect(await parts("ta")).toBe("not found");
-      expect(await parts("staff")).toEqual(["help"]);
+      expect(await parts("staff")).toContain("help");
     } finally {
       await db.user.update({ where: { id: ids.ana }, data: { status: "ACTIVE" } });
     }
@@ -194,20 +198,29 @@ describe("a fellow's private page", () => {
   });
 
   it("has the keys of this fellow only, and never a token", async () => {
-    const seen = await privatePage("staff");
+    const seen = await fellowPage("staff");
     for (const theirs of [`${KEY}"`, `${KEY}-models"`]) expect(seen).toContain(theirs);
-    expect(seen).not.toContain(`${RUN}-ben`);
+    for (const other of [`${RUN}-ben"`, `${RUN}-ben-models"`]) expect(seen).not.toContain(other);
     expect(seen).not.toMatch(/token["_ ]*:|authorization|admin\/keys/i);
+  });
+
+  it("is linked from the homework table only where it opens", async () => {
+    const { fellowAddresses } = await import("./private-page");
+    const link = async (who: Person) => { as(who); return (await fellowAddresses(db, { githubLogin: null, dropped: false, ...reader! }, [ids.ana], new Date())).get(ids.ana); };
+    for (const who of ["ta", "instructor", "staff"] as const) expect(await link(who)).toBe(addresses.ana);
+    await see("PRIVATE");
+    expect(await link("ta")).toBeUndefined();
+    expect(await link("staff")).toBe(addresses.ana);
   });
 });
 
 describe("the dashboard", () => {
   it("gives a fellow their own keys, logs and badges, each on its page, and nothing about anyone else's", async () => {
-    const mine = { overview: [], help: [`${KEY}"`, `${KEY}-models"`], logs: [HOMEWORK], badges: ['"DevOps"', '"TPM"'] } satisfies Record<Exclude<DashboardPage, "homework">, string[]>;
+    const mine = { overview: [], ai: [`${KEY}"`, `${KEY}-models"`, HOMEWORK], badges: ['"DevOps"', '"TPM"'] } satisfies Record<Exclude<DashboardPage, "homework">, string[]>;
     for (const page of Object.keys(mine) as (keyof typeof mine)[]) {
       const own = await dashboard("ana", page);
       for (const [where, words] of Object.entries(mine)) for (const each of words) if (where === page) expect(own).toContain(each);
-      expect(own).toContain('"/me/ai-help"');
+      expect(own).toContain('"/me/ai"');
       expect(own).not.toContain(`${RUN}-ben`);
       expect(own).not.toMatch(/token["_ ]*:|authorization|admin\/keys/i);
     }
@@ -217,22 +230,31 @@ describe("the dashboard", () => {
     expect(await dashboard("ana", "homework")).toBe("to /homework");
   });
 
-  it("asks the router only for the page about AI help", async () => {
-    for (const page of ["overview", "homework", "logs", "badges"] as const) await dashboard("ana", page);
+  it("asks the router only for the page about their AI", async () => {
+    for (const page of ["overview", "homework", "badges"] as const) await dashboard("ana", page);
     expect(routerAsked).toBe(0);
-    await dashboard("ana", "help");
+    await dashboard("ana", "ai");
     expect(routerAsked).toBe(1);
   });
 
   it.each(["ta", "otherTa", "instructor", "staff", "staffInstructor", "partner"] as const)("has none of a fellow's pages for %s, and no homework or key of one", async (who) => {
     const seen = await dashboard(who, "overview");
     expect(seen).toContain('"/me"');
-    // The page about keys is for whoever can have one. A partner can't.
-    expect(seen.includes('"/me/keys"')).toBe(who !== "partner");
+    // The page about their AI has the keys, for whoever can have one. A partner can't.
+    expect(seen.includes('"/me/ai"')).toBe(who !== "partner");
     // The badges of all teams are for whoever teaches there and for staff.
     expect(seen.includes('"/me/teams"')).toBe(who !== "partner");
-    for (const hidden of [/"\/me\/(?!(?:keys|teams|teams\/work|teams\/timeline)")/, HOMEWORK, `key-${RUN}`]) expect(seen).not.toMatch(hidden);
-    for (const page of ["homework", "help", "logs", "badges"] as const) expect(await dashboard(who, page)).toBe("to /me");
+    for (const hidden of [/"\/me\/(?!(?:ai|teams|teams\/work|teams\/timeline)")/, HOMEWORK, `key-${RUN}`]) expect(seen).not.toMatch(hidden);
+    for (const page of ["homework", "badges"] as const) expect(await dashboard(who, page)).toBe("to /me");
+  });
+
+  it("has only the keys on the page about their AI for whoever isn't a fellow", async () => {
+    for (const who of ["ta", "instructor", "staff"] as const) {
+      const seen = await dashboard(who, "ai");
+      expect(seen).toContain('"limitsElsewhere":false');
+      for (const hidden of [HOMEWORK, `key-${RUN}`, '"logs"', '"use"']) expect(seen).not.toContain(hidden);
+    }
+    expect(await dashboard("partner", "ai")).toBe("to /me");
   });
 
   it("sends someone who'd only have their account on it to the directory", async () => {

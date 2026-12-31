@@ -29,6 +29,18 @@ export function together(teams: readonly { badges: readonly EarnedBadge[]; /** W
   });
 }
 
+/** One app that several teams build: how many of them finished every milestone they could in these weeks. */
+export type AppTogether = { name: string; done: number; of: number };
+/** With fewer teams than this, there's no line at all. */
+const TEAMS_FOR_A_LINE = 3;
+/** The badges of each team are next to the line. So in a smaller app, "2 of 3" would say which team didn't finish. Its line waits until all of them did. */
+const TEAMS_FOR_A_COUNT = 5;
+/** The same count for each app, from A to Z. It never says which teams. */
+export const appsTogether = (apps: readonly { name: string; teams: Parameters<typeof together>[0] }[], kind: string, weeks: readonly number[]): AppTogether[] =>
+  apps.flatMap(({ name, teams }) => together(teams, [kind], weeks).filter(({ done, of }) => of >= (done === of ? TEAMS_FOR_A_LINE : TEAMS_FOR_A_COUNT)).map(({ done, of }) => ({ name, done, of }))).sort((a, b) => a.name.localeCompare(b.name));
+/** In the words of the milestone's own total. */
+export const appInWords = ({ name, done, of }: AppTogether, running: boolean) => `${name}: ${done} of ${of} teams finished everything they planned${running ? " so far" : ""}.`;
+
 /** How many weeks right after each other have this badge, up to now. The week that's running can still be open. */
 export function streakOf(badges: readonly EarnedBadge[], kind: string, now: number | null): number {
   const weeks = new Set(badges.filter(({ badge }) => badge === kind).map(({ week }) => week));

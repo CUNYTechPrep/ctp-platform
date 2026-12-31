@@ -1,4 +1,4 @@
-// The table on the Usage page: which rows count, how they're grouped, and in which order.
+// The table on the Use page: which rows count, how they're grouped, and in which order.
 // All of it is in the address, so a view can be kept or sent to someone.
 
 import { holderName, isTeam, keyOwnerName, type KeyHolder } from "./key-owner";
@@ -44,7 +44,7 @@ export function usageHref(filters: UsageFilters): string {
   for (const name of ["by", "model", "person", "key"] as const) if (rest[name] !== FIRST[name]) params.set(name, rest[name]);
   if (sort !== FIRST.sort || order !== orderOf(sort)) params.set("sort", sort);
   if (order !== orderOf(sort)) params.set("order", order);
-  return `/admin/tokens/usage?${params}`;
+  return `/admin/tokens?${params}`;
 }
 
 /** What's in one line. A picked key belongs to one line already, and a key's line has every model it used. */

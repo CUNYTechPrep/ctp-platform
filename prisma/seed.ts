@@ -34,6 +34,8 @@ import {
   PAST_COHORT_SLUG,
   generateFakePeople,
 } from "../lib/dev-data/fake-people";
+import { boardSchema, emptyBoard } from "../lib/brainstorm/board";
+import { sprintsNow } from "../lib/team-badges/roles";
 import { SEED_EVENT_PREFIX, generateFakeEvents } from "../lib/dev-data/fake-events";
 import { FLAGS } from "../lib/experiments/flag-list";
 import { experimentOf } from "../lib/experiments/flag-tests";
@@ -478,10 +480,32 @@ async function seedBrainstorm(cohortId: string): Promise<void> {
     await db.featureFlag.create({ data: { key: "brainstorm", description: FLAGS.brainstorm, enabled: true, rolloutPercent: 100, roles: [], setWhileLocked: true } });
     await db.team.updateMany({ where: { id: { in: [owls!, makers!] } }, data: { brainstorms: true } });
   }
+  await seedBoard(makers!);
   if ((await db.brainstormAsk.count({ where: { teamId: { in: [owls!, makers!] } } })) > 0) return;
   const hours = (ago: number) => new Date(Date.now() - ago * 60 * 60 * 1000);
   const ask = (teamId: string, ago: number, tokensIn: number, tokensOut: number) => ({ teamId, createdAt: hours(ago), tokensIn, tokensOut, tokensCached: 600, tokensStored: 0 });
   await db.brainstormAsk.createMany({ data: [ask(owls!, 240, 1_900, 260), ask(owls!, 239, 2_300, 310), ask(makers!, 190, 2_100, 240), ask(owls!, 50, 2_600, 330)] });
+}
+
+/** What a team has on its board for the sprint that's on or comes next: two cards, one of them waiting for the other, one in the Backlog, and a question from the AI. */
+async function seedBoard(teamId: string): Promise<void> {
+  const team = await db.team.findUniqueOrThrow({ where: { id: teamId }, select: { id: true, cohortId: true, semesterId: true, sectionId: true, track: true, members: { where: { leftAt: null }, orderBy: { user: { name: "asc" } }, select: { id: true } } } });
+  const now = new Date();
+  const next = (await sprintsNow(db, team, now)).find(({ is }) => is !== "over");
+  if (!next?.lastClass) return;
+  const { sprint, weeks, lastClass } = next;
+  const card = { type: "type: feature", size: "small", rev: 1 };
+  const board = {
+    ...emptyBoard(sprint),
+    next: 5,
+    drafts: [
+      { ...card, id: 1, title: "Print a sheet of badges", done: "Someone prints ten badges on one page.", place: { member: team.members[0]?.id ?? null, week: weeks[0] }, blockedBy: [] },
+      { ...card, id: 2, title: "Pick the paper size", done: "It fits letter and A4.", place: { member: null, week: weeks[0] }, blockedBy: ["d1"] },
+      { ...card, id: 4, title: "Badges in Spanish", done: "", size: null, place: "backlog", blockedBy: [] },
+    ],
+    suggestions: [{ id: 3, kind: "question", card: "d1", text: "What happens with a very long name?" }],
+  };
+  await db.sprintBoard.createMany({ data: [{ teamId, sprint, board: boardSchema.parse(board), version: 1, reviewed: 1, endsAt: lastClass, updatedAt: now }], skipDuplicates: true });
 }
 
 /** What a TA and an instructor wrote about some teams after the first class. The rest has no note yet, and once there are notes nothing is added. */
@@ -505,19 +529,20 @@ async function seedTeamNotes(cohortId: string): Promise<void> {
   });
 }
 
-/** Teams that are connected, for two projects: one in a repo they share, and one in two repos. A team that staff put somewhere stays there. */
+/** Teams that are connected: an app in a repo they share, an app in two repos, and two teams that help each other and are each in an app too. A team that staff put in an app stays there. */
 async function seedSharedProjects(cohortId: string, semesterId: string): Promise<void> {
-  const projects = [
-    { name: "CTP Platform", about: "The platform that you're looking at.", teams: ["Badge Makers", "Homework Crew"] },
-    { name: "Quiet Campus", about: "A map of quiet places, with the noise that phones measure there.", teams: ["Night Owls", "Day Larks"] },
+  const projects: { kind: "APP" | "HELP"; name: string; about: string; teams: string[] }[] = [
+    { kind: "APP", name: "CTP Platform", about: "The platform that you're looking at.", teams: ["Badge Makers", "Homework Crew"] },
+    { kind: "APP", name: "Quiet Campus", about: "A map of quiet places, with the noise that phones measure there.", teams: ["Night Owls", "Day Larks"] },
+    { kind: "HELP", name: "Review buddies", about: "They review each other's pull requests.", teams: ["Night Owls", "Badge Makers"] },
   ];
   for (const { teams, ...project } of projects) {
     if ((await db.sharedProject.count({ where: { semesterId, name: project.name } })) > 0) continue;
     // A partner's team only shares with teams of the same partner, and one team alone shares nothing.
-    const free = await db.team.findMany({ where: { semesterId, name: { in: teams }, sharedId: null, noProject: false, partners: { none: {} } }, select: { id: true } });
+    const free = await db.team.findMany({ where: { semesterId, name: { in: teams }, ...(project.kind === "APP" && { shared: { none: { app: true } } }), noProject: false, partners: { none: {} } }, select: { id: true } });
     if (free.length < 2) continue;
     const { id: sharedId } = await db.sharedProject.create({ data: { cohortId, semesterId, ...project }, select: { id: true } });
-    await db.team.updateMany({ where: { id: { in: free.map(({ id }) => id) } }, data: { sharedId } });
+    await db.sharedProjectTeam.createMany({ data: free.map(({ id: teamId }) => ({ sharedId, teamId, semesterId, app: project.kind === "APP" ? true : null })) });
   }
 }
 
@@ -589,7 +614,7 @@ async function seedGitHub(): Promise<void> {
       builds: { create: builds.map(({ days, ...build }, index) => ({ ...build, id: `made-up-${index}`, attempt: 1, sha: `made-up-${index}`, endedAt: ago(days) })) },
       alerts: { create: [{ kind: "code", number: 1, openedAt: ago(8), closedAt: ago(7.5), changedAt: ago(7.5) }, { kind: "dependabot", number: 1, openedAt: ago(1), closedAt: null, changedAt: ago(1) }] },
       milestones: { create: [1, 2].map((number) => ({ number, week: week + number - 1, issues: issues.filter(([, , milestone]) => milestone === number).length, changedAt: ago(1) })) },
-      issues: { create: [...issues.map(([title, who, milestone, closed, labels = []], index) => ({ number: index + 1, pull: false, title, labels, milestone, assigneeIds: who.flatMap((person) => ids[person] ?? []), closedAt: closed === null ? null : ago(closed), changedAt: ago(closed ?? 1) })), linkedPull(maya), ...PULLS.map(([title, who, closed, merged, draft], index) => ({ number: index + 22, pull: true, title, labels: [], assigneeIds: [], authorId: who === "maya" ? maya ?? null : ids.find((id) => id !== maya) ?? null, openedAt: ago(2.5), closedAt: closed, mergeSha: merged ? `made-up-merge-${index}` : null, draft, closes: index === 2, closing: index === 2 ? [3] : [], changedAt: ago(1) }))] },
+      issues: { create: [...issues.map(([title, who, milestone, closed, labels = []], index) => ({ number: index + 1, pull: false, title, labels, milestone, assigneeIds: who.flatMap((person) => ids[person] ?? []), authorId: ids[who[0]!] ?? null, closedAt: closed === null ? null : ago(closed), changedAt: ago(closed ?? 1) })), linkedPull(maya), ...PULLS.map(([title, who, closed, merged, draft], index) => ({ number: index + 22, pull: true, title, labels: [], assigneeIds: [], authorId: who === "maya" ? maya ?? null : ids.find((id) => id !== maya) ?? null, openedAt: ago(2.5), closedAt: closed, mergeSha: merged ? `made-up-merge-${index}` : null, draft, closes: index === 2, closing: index === 2 ? [3] : [], changedAt: ago(1) }))] },
       comments: { create: maya ? [{ id: "made-up-1", pull: 23, authorId: maya, at: ago(0.3) }] : [] },
       reviews: { create: [[0, 21], [1, 22], [1, 23], [3, 21], [3, 22], [3, 24]].flatMap(([person, pull], index) => (ids[person!] ? [{ id: `made-up-${index}`, pull: pull!, reviewerId: ids[person!]!, submittedAt: ago(0.2) }] : [])) },
     },

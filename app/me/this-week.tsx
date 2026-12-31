@@ -14,8 +14,8 @@ const SHOWN = 5;
 export function ThisWeek({ weeks, now = new Date() }: { weeks: HomeworkWeek[]; now?: Date }) {
   const week = weeks.find(({ current }) => current);
   const left = (week?.items ?? []).filter((item) => !item.optional && !item.notOut && (item.pickAgain || !isSettled(item.progress)) && !missedIt(item));
-  // A quiz of another week is open until an instructor closes it, and the votes for a project until their own date.
-  const others = weeks.filter((one) => one !== week).flatMap((one) => one.items.filter(({ optional, quiz, notOut, closes, pickAgain, progress }) => !optional && !notOut && (pickAgain || ((quiz || closes) && (progress === "not-started" || progress === "started")))).map((item) => ({ of: one.week, item })));
+  // A quiz of another week is open until an instructor closes it, and the votes for a project and the team tour until their own date.
+  const others = weeks.filter((one) => one !== week).flatMap((one) => one.items.filter(({ optional, quiz, notOut, closes, ownDue, pickAgain, progress }) => !optional && !notOut && (pickAgain || ((quiz || closes || ownDue !== undefined) && (progress === "not-started" || progress === "started")))).map((item) => ({ of: one.week, item })));
   // A quiz can end at any moment in class, so it's first.
   const open = [...others, ...left.map((item) => ({ of: week!.week, item }))].sort((a, b) => Number(b.item.quiz) - Number(a.item.quiz));
   const waiting = week?.waiting.filter(({ optional }) => !optional) ?? [];
@@ -41,6 +41,8 @@ export function ThisWeek({ weeks, now = new Date() }: { weeks: HomeworkWeek[]; n
                 </AppLink>
                 {item.quiz && <p className="text-sm text-muted-foreground">Quiz{of !== week?.week && ` from Week ${of}`}. Open until your instructor closes it.</p>}
                 {item.closes && <p className="text-sm text-muted-foreground">{of !== week?.week && `From Week ${of}. `}{datesInWords(item.closes, now)}</p>}
+                {item.ownDue && item.ownDue.getTime() !== week?.due?.getTime() && <p className="text-sm text-muted-foreground">Due {shortClassTime(item.ownDue)}</p>}
+                {item.ownDue === null && week?.due && <p className="text-sm text-muted-foreground">No due date yet</p>}
                 {item.pickAgain && <p className="text-sm font-medium">Something you picked isn&apos;t on the list anymore. Pick again.</p>}
               </div>
               <ProgressBadge progress={item.progress} />

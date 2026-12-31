@@ -44,9 +44,9 @@ For a new semester, copy what you want to keep into a new repo and change `homew
 | `staff/solution.md` | How it can be solved and what to look for, in markdown. For any kind, and it may be left out | yes, to the same table |
 
 Settings in `problem.md`: `title`, `week`, `position`, `kind` (`CODE`, `WRITING`,
-`TICK`, `ENTRY`, `REPO`, `QUESTIONS` or `PITCH`). The rest are optional: `hints` (`true` unless you write `false`),
+`TICK`, `ENTRY`, `REPO`, `QUESTIONS`, `PITCH` or `TOUR`). The rest are optional: `hints` (`true` unless you write `false`),
 `interviewer` (`false` unless you write `true`), `diagrams` (`false`, `tables` for tables only, or `true` for every piece), `sheet`, the column heading in the backup sheet, `section`,
-when only one section has it, `track` and `packages`, for [data science](#data-science), and `interviewPrep` and `opensAfter`, for [Interview Prep Tasks](#interview-prep-tasks), and `startsFrom`, for [project pitches](#project-pitches-and-rankings). [Question sets](#question-sets) also have `quiz`.
+when only one section has it, `track` and `packages`, for [data science](#data-science), and `interviewPrep` and `opensAfter`, for [Interview Prep Tasks](#interview-prep-tasks), and `startsFrom`, for [project pitches](#project-pitches-and-rankings), and `tour`, which a [tour](#tours) needs and nothing else has. [Question sets](#question-sets) also have `quiz`.
 
 A hint is 70 words at most, asks a question, has no code block and uses nothing
 from its `neverSay` list (`lib/homework/hint-rules.ts`). "hash map" on the list
@@ -226,8 +226,7 @@ Why: [a class counts once it's confirmed](adr/2026-12-29-a-class-counts-once-its
 
 | Page | What it is |
 | --- | --- |
-| `/homework` | Every week that is out, the current one first |
-| `/homework/week/[week]` | One week |
+| `/homework` | Every week that is out, the current one first. A finished one is folded, and `weekHref()` opens it |
 | `/homework/week/[week]/[slug]` | One problem: the text, the app map and the place to answer |
 | `/homework/review` | A section's grid: a row for each fellow, a column for each item |
 | `/homework/review/[id]` | One fellow's work, to read, and to flag for class. **Previous** and **Next** go through the same item in the section, by name, to the work that opens in the grid (`loadNeighbors`) |
@@ -468,8 +467,8 @@ While a fellow can still change their entry, its page has two sides (`components
 
 ### The advancement page
 
-`/me/advancement` is the fellow's own. `/admin/badges/[userId]` is the same for the staff of the track, and instructors have it as
-`/teaching/badges/[userId]`, for whoever may change that fellow's badges (`managesFellow`).
+`/me/advancement` is the fellow's own. `/fellows/[id]` has the same for the staff of the track and
+its instructors, for whoever may change that fellow's badges (`managesFellow`).
 
 | Part | The fellow | Staff and instructors | From |
 | --- | --- | --- | --- |
@@ -502,7 +501,7 @@ in `lib/team-badges/sets.ts` doesn't have this list.
   claim at their level makes the next move wait until there's one again. Parts without feedback are counted apart (`unreadParts()`), and the page and the note don't say that something is missing while there are any. `?ready=2` lists who is ready and has all of that. Nothing here moves anyone
 - **The note after a sprint** (`promotion_notes`, `lib/badges/promotion-notes.ts`) starts from the check marks, the levels and the notes, in `draftNote()`. The fellow's North Star is in the same row (`northStar`): only what a person wrote, carried over from the note before, and the newest note's is the one that counts (`northStarNow()`). It's for the last sprint whose demo has happened (`demosDone()`), which can be a week before that sprint is over for a level. No AI is
   involved. The first version is only on the screen of whoever writes it. What they send is saved, and the fellow reads it on this page. The audit log has who sent it, without the words
-- **Worth a check-in** (`lib/badges/check-in.ts`) is for whoever teaches the fellow, on `/teaching/badges`. It's worked out when the page opens and saved nowhere. Staff
+- **Worth a check-in** (`lib/badges/check-in.ts`) is for whoever teaches the fellow, on `/fellows`. It's worked out when the page opens and saved nowhere. Staff
   don't get it, and it's in nothing the fellow can open. A TA sees "No one helped, twice in a row" in the grid of their own section
 - **One kudos each sprint** (the sprints of the track in `lib/team-badges/sets.ts`): anyone they named in an entry that's turned in. Nobody approves it. A track without sprints
   there doesn't show it.
@@ -724,6 +723,53 @@ Once a fellow turns in a question set that isn't a quiz, the interviewer asks tw
 - Without AI there are two written questions that fit any function. With no code of their own there are none
 - They don't change what's turned in, so they stay open after the due date. A TA or an instructor who looks at the page doesn't see them
 
+## Tours
+
+A tour is homework that shows a fellow around (`kind: TOUR`, `lib/tours`). The folder only has the title and the words on top:
+
+```
+---
+title: A tour of the platform
+week: 1
+position: 0
+kind: TOUR
+tour: platform
+---
+
+Four short stops, and then you know your way around.
+```
+
+Position `0` puts it before the rest of its week, without changing the other numbers. It's in `examples/homework`, and that file can go into the real homework as it is.
+
+**The platform tour** (`tour: platform`) has four stops, and its steps are in code (`steps.ts`):
+
+| Stop | Done when |
+|---|---|
+| The profile | They say it's how they want it. No picture is fine |
+| The syllabus | They pick when a class is. With too few class dates they only say that they read it. Without a syllabus for their track this stop isn't there |
+| A practice problem | They ran the tests, opened the hint and asked the practice interviewer something, in any order. It doesn't have to be right |
+| The advancement page | They pick what their own next level asks for |
+
+**The team tour** (`tour: team`) is in Week 2. What's in it goes by the fellow's team (`teamTour()`), and it needs no plan, no sprint that started and no teammate:
+
+| Stop | Done when | Who has it |
+|---|---|---|
+| Who's on the team | They pick how many people there are | Everyone on a team |
+| The sprint | They pick its weeks | Teams that plan here |
+| Standup notes | They pick who writes them | Teams that plan here |
+| Brainstorm | They pick what a lane is | Teams with Brainstorm on |
+| Sprint recap | They pick which team is on top | Everyone on a team |
+
+- It's only there once they're on a team, and it isn't optional then. Without a team it's never late or missing
+- It's due when the rest of its week is. Whoever joined less than three days before that class, or after it, has until the first class that leaves three days (`required.ts`). The team's homework badge doesn't wait for a tour that's due later
+- It's done once. On another team it doesn't come back
+
+**Both tours:**
+
+- **The server checks each step** (`saveStep()`) and keeps its name on their submission (`submissions.steps`). The last one turns the tour in. It's due, late and excused like any other homework, and nobody grades it
+- **The practice problem is made up and never waits for an AI** (`practice.ts`). The interviewer's answers are written, so it uses none of a fellow's messages or hints for the day. What they type stays in the browser and isn't saved
+- **TAs and instructors** see whether every stop is done. On the page itself they can try it, and nothing is saved
+
 ## Project pitches and rankings
 
 One item (`kind: PITCH`) where fellows rank what they want to work on, and pitch a project of their own if they like. The rules and the boxes are in `lib/pitches/rules.ts`, the fellow's side in
@@ -765,7 +811,7 @@ There's no code, no hints and no interviewer. A track has one `PITCH` item a sem
 - **Two tabs:** each save names the one it builds on, like homework. An older tab gets a 409
 - **Drafting teams** runs in the browser of whoever presses it, with plain code. It costs more the further down someone's list they end up, and the cheapest draft in which every choice has enough people or none wins. A fellow with a pitch for class credit has their place on it before anyone else gets one, unless staff keep them somewhere else. Ties go by a hash of the section and the account, so not by name or by who was first
 - **Sizes** come from `usualSizes()` until staff set others (`minPeople`, `maxPeople`, and `prepMin`, `prepMax` on the section)
-- **Saving a draft** (`saveTeams()`) is one transaction. It looks at everyone and every choice again, and saves nothing when one of them changed, or when someone in it changed their pitch or their ranking, or a pitch it uses changed, since the page was loaded (`asOf`). A draft that isn't saved is nowhere on the server
+- **Saving a draft** (`saveTeams()`) is one transaction. It looks at everyone and every choice again, and saves nothing when one of them changed, or when someone in it changed their pitch or their ranking, or a pitch or a line of the list it uses changed, since the page was loaded (`asOf`). A draft that isn't saved is nowhere on the server
 - **One person at a time:** **Add** on the page with the picks uses `setTeamMember()` ([teams.md](teams.md)), with its rules and its lines in the audit log
 - **The audit log** has `project.dates_set` and `project.list_changed`, without any text. Nobody reads there who pitched or voted
 

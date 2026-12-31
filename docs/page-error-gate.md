@@ -135,10 +135,10 @@ The kinds of expectation (`scripts/page-gate/expect.mjs`):
 Example, a staff-only page:
 
 ```js
-"/admin": {
+"/admin/people": {
   variants: [{
     name: "admin home",
-    path: "/admin",
+    path: "/admin/people",
     expect: {
       "signed-out": redirect("/sign-in"),  // proxy.ts sends signed-out visitors to sign-in
       fellow: status(403),                 // requireRole() answers 403
@@ -211,6 +211,7 @@ pnpm exec playwright install chromium   # once per Playwright version
 pnpm build                              # gate runs at the end
 pnpm verify:pages                       # gate only, on the existing dist/
 pnpm verify:pages --only /people        # checks whose route, name or path contain the text
+pnpm verify:pages --part 2/3            # the second of three parts, as CI does
 pnpm verify:pages --concurrency 2       # fewer browser contexts at once (default 4)
 ```
 
@@ -227,8 +228,7 @@ Environment:
 | `PAGE_GATE_CHROMIUM` | Path to a Chromium binary, if Playwright's own is not installed. |
 | `PAGE_GATE_CONCURRENCY` | Default for `--concurrency`. |
 
-A run has about 720 checks (35 page routes, 39 route handlers, 4 viewers, December 2026), plus the
-build itself. In CI, 460 checks took about 2 and a half minutes. The gate needs
+A run opens about 1,500 pages (December 2026), which takes 12 minutes on one of GitHub's computers. The gate needs
 `dist/` to be newer than the sources under `app/`, `lib/`, `components/`, `content/`, `worker/`,
 `public/` and `proxy.ts`. It refuses to run otherwise, so a stale bundle cannot pass.
 
@@ -298,12 +298,11 @@ build run again (`exit 0`, 133 passed, 0 failed, 3 skipped).
 
 ## CI
 
-`.github/workflows/ci.yml` runs on every push and pull request: Node 22, pnpm,
-a Postgres 16 service, `pnpm db:deploy`, `pnpm db:check`, `pnpm db:seed`, typecheck, lint, test,
-the [story tests and the Storybook build](storybook.md#ci), `pnpm build` (with the gate), and the self-test. Chromium is installed with
-`pnpm exec playwright install --with-deps chromium`. The CI config writes `.env`
-and `.dev.vars` with a secret generated in the run (`openssl rand`); nothing
-secret is committed.
+The gate runs in three parts there, side by side, and the self-test is a part of its own
+([tests.md](tests.md#on-github)). Each part builds the bundle and then runs
+`pnpm verify:pages --part 1/3`, and so on. Every check is in exactly one part (`takePart` in
+`scripts/page-gate/discover.mjs`, with a test). The CI config writes `.env` and `.dev.vars` with a
+secret generated in the run (`openssl rand`); nothing secret is committed.
 
 ## Limits
 

@@ -5,7 +5,7 @@ Class dates, homework and sprint numbers come from the platform. A confirmed spe
 
 ## Week 1: The Undiscovered Codebase
 
-- Link: [Pitching and voting for a project](/docs/project-pitches)
+- Link: [Pitching and ranking projects](/docs/project-pitches)
 - Link: [Fellow ladder](/class-docs/ladder)
 
 This spring we're an engineering org, CTP Engineering. You're on a team, you're shipping into a real codebase, and somebody is waiting to use what you build. Half of our time goes to advanced web development and half goes to interviews, and those turn out to be the same skill: can you build it, and can you explain it?
@@ -54,7 +54,7 @@ In Weeks 1 and 2 we build pieces of the homework platform. From Week 3 on, you v
 
 Use it. Also, know when to put it down. AI is a lever, and a lever multiplies whatever understanding you bring to it, zero included. AI can write the code. Deciding what's worth building, and whether it's right, is your job. And no AI-generated code gets merged unread. You own every line in your PR, whoever typed it.
 
-[AI help](/me/ai-help) on your dashboard shows what's left on your key. Any setup you already like is fine for your own work.
+[Your AI](/me/ai) shows what's left on your key. Any setup you already like is fine for your own work.
 
 ### Showing up
 

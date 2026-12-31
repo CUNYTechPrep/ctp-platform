@@ -8,7 +8,7 @@ import { openTo } from "./fellow";
 import { loadOut } from "./out";
 import { lockFellow } from "./hints";
 import { datesIn, dueOf } from "./weeks";
-import { whatCountsFor } from "./without-project";
+import { whatCountsFor } from "./on-teams";
 import { writeAudit } from "../admin/write-audit";
 
 type Who = { place: HomeworkPlace; userId: string; itemId: string };
@@ -24,12 +24,12 @@ export async function askToBeExcused(db: Db, { place, userId, itemId }: Who, rea
     // The account can be removed by the time it has the lock, and its reasons with it.
     if ((await tx.user.count({ where: { id: userId, status: { not: "CLOSED" } } })) === 0) return "missing";
     const out = await loadOut(tx, place, now, { id: itemId });
-    const item = await tx.homeworkItem.findFirst({ where: { AND: [openTo(place, userId, out), { id: itemId }] }, select: { week: true, quiz: true, interviewPrep: true, ...datesIn(place.sectionId), submissions: { where: { userId }, select: { status: true } } } });
+    const item = await tx.homeworkItem.findFirst({ where: { AND: [openTo(place, userId, out), { id: itemId }] }, select: { week: true, quiz: true, interviewPrep: true, tour: true, ...datesIn(place.sectionId), submissions: { where: { userId }, select: { status: true } } } });
     if (!item) return "missing";
     if (item.submissions[0]?.status === "SUBMITTED") return "turned-in";
-    if (item.interviewPrep) {
+    if (item.interviewPrep || item.tour === "TEAM") {
       const classes = await tx.classSession.findMany({ where: { sectionId: place.sectionId }, select: { week: true, startsAt: true } });
-      if ((await whatCountsFor(tx, place, userId, { ...item, due: dueOf(item, classes) })).optional) return "optional";
+      if ((await whatCountsFor(tx, place, userId, { ...item, due: dueOf(item, classes), classes })).optional) return "optional";
     }
     const asked = { reason, status: "ASKED", askedAt: now, decidedById: null, decidedAt: null } as const;
     const { count } = await tx.excuseRequest.updateMany({ where: { itemId, userId, status: { not: "APPROVED" } }, data: asked });

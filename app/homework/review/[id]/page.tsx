@@ -5,6 +5,7 @@ import { firstOf, withHomeworkReader, type Search } from "@/lib/homework/page-ac
 import { loadReviewedWork } from "@/lib/homework/review";
 import { FLAG_FILTERS } from "@/lib/homework/share-state";
 import { loadSolution } from "@/lib/homework/solutions";
+import { weekHref } from "@/lib/homework/weeks";
 
 import { WorkView } from "./work-view";
 
@@ -23,7 +24,7 @@ export default async function HomeworkSubmissionPage({ params, searchParams }: {
 
   // The other pages show the newest cohort, so older work has nothing to go back to.
   const fromList = !work.own && work.sectionSlug && FLAG_FILTERS.some(({ id: filter }) => filter === flagged);
-  const back = work.closedId ? { href: `/admin/people/closed/${encodeURIComponent(work.closedId)}`, text: "What's kept of this account" } : !work.current ? null : fromList ? { href: `/homework/share?section=${work.sectionSlug}&kind=${flagged}`, text: "Flagged to share" } : work.own && !work.canWork ? { href: "/me#homework-feed", text: "Your dashboard" } : work.own ? { href: `/homework/week/${work.week}`, text: `Week ${work.week}` } : work.sectionSlug ? { href: `/homework/review?section=${work.sectionSlug}&week=${work.week}`, text: `Week ${work.week}, whole section` } : { href: "/homework/review", text: "Who turned in what" };
+  const back = work.closedId ? { href: `/admin/people/closed/${encodeURIComponent(work.closedId)}`, text: "What's kept of this account" } : !work.current ? null : fromList ? { href: `/homework/share?section=${work.sectionSlug}&kind=${flagged}`, text: "Flagged to share" } : work.own && !work.canWork ? { href: "/me#homework-feed", text: "Your dashboard" } : work.own ? { href: weekHref(work.week), text: `Week ${work.week}` } : work.sectionSlug ? { href: `/homework/review?section=${work.sectionSlug}&week=${work.week}`, text: `Week ${work.week}, whole section` } : { href: "/homework/review", text: "Who turned in what" };
 
   return <WorkView submissionId={id} work={work} solution={work.solution?.solution ?? null} back={back} keep={fromList ? `?flagged=${flagged}` : ""} />;
 }

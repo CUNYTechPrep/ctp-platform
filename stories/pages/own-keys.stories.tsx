@@ -55,7 +55,7 @@ export const LimitsInOneLine: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByRole("link", { name: "See your limits" }).closest("p")).toHaveTextContent("$8.40 of $10.00 used this month. Close to the limit. See your limits");
-    await expect(canvas.getByRole("link", { name: "See the team's limits for Night Owls" })).toHaveAttribute("href", "/me/ai-help#team-limits");
+    await expect(canvas.getByRole("link", { name: "See the team's limits for Night Owls" })).toHaveAttribute("href", "#team-limits");
     await expect(canvas.getByText(/^Summaries, |Summar.*used this month/)).toBeVisible();
     await expect(canvas.queryByRole("heading", { name: "Limits" })).toBeNull();
   },
@@ -238,7 +238,7 @@ export const LeavingWhileItsMade: Story = {
     spyOn(window, "fetch").mockImplementation(() => new Promise<Response>((resolve) => { finish = resolve; }));
     const ask = spyOn(window, "confirm").mockReturnValue(false);
     const canvas = within(canvasElement);
-    await expect(canvas.getByRole("link", { name: "Cancel" })).toHaveAttribute("href", "/me/keys");
+    await expect(canvas.getByRole("link", { name: "Cancel" })).toHaveAttribute("href", "/me/ai#own-keys");
     await userEvent.type(canvas.getByRole("textbox", { name: "Name" }), "Laptop");
     await userEvent.click(canvas.getByRole("button", { name: "Make the key" }));
     await expect(await canvas.findByRole("button", { name: "Cancel" })).toBeDisabled();

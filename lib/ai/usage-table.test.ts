@@ -13,16 +13,16 @@ describe("the choices in the address", () => {
     const filters = toUsageFilters({ days: "7", by: "key", model: "code", person: "ana", key: "a", sort: "name", order: "desc" });
     expect(toUsageFilters(Object.fromEntries(new URL(usageHref(filters), "https://ctp.example").searchParams))).toEqual(filters);
     expect(toUsageFilters({ days: "8", by: "constructor", sort: "nope", order: "up" })).toEqual(toUsageFilters({}));
-    expect(usageHref(toUsageFilters({}))).toBe("/admin/tokens/usage?days=30");
+    expect(usageHref(toUsageFilters({}))).toBe("/admin/tokens?days=30");
     expect(toUsageFilters({ model: ["code", "generate"] }).model).toBe("code");
   });
 
   it("sort names from A and amounts from the biggest, and the other way the second time", () => {
     const first = toUsageFilters({});
-    expect(sortHref(first, "name")).toBe("/admin/tokens/usage?days=30&sort=name");
-    expect(sortHref(toUsageFilters({ sort: "name" }), "name")).toBe("/admin/tokens/usage?days=30&sort=name&order=desc");
-    expect(sortHref(first, "tokens")).toBe("/admin/tokens/usage?days=30&sort=tokens&order=asc");
-    expect(sortHref(toUsageFilters({ sort: "tokens", order: "asc" }), "tokens")).toBe("/admin/tokens/usage?days=30");
+    expect(sortHref(first, "name")).toBe("/admin/tokens?days=30&sort=name");
+    expect(sortHref(toUsageFilters({ sort: "name" }), "name")).toBe("/admin/tokens?days=30&sort=name&order=desc");
+    expect(sortHref(first, "tokens")).toBe("/admin/tokens?days=30&sort=tokens&order=asc");
+    expect(sortHref(toUsageFilters({ sort: "tokens", order: "asc" }), "tokens")).toBe("/admin/tokens?days=30");
   });
 });
 
@@ -31,9 +31,9 @@ describe("what's in a line", () => {
   const into = (params: Record<string, string>, id: string) => lineHref(toUsageFilters(params), id);
 
   it("is the keys for a model or a person, and the models for a key", () => {
-    expect(into({ days: "7", sort: "out" }, "summarize")).toBe("/admin/tokens/usage?days=7&by=key&model=summarize&sort=out");
-    expect(into({ by: "person" }, "ana")).toBe("/admin/tokens/usage?days=30&by=key&person=ana");
-    expect(into({ by: "key" }, "a")).toBe("/admin/tokens/usage?days=30&key=a");
+    expect(into({ days: "7", sort: "out" }, "summarize")).toBe("/admin/tokens?days=7&by=key&model=summarize&sort=out");
+    expect(into({ by: "person" }, "ana")).toBe("/admin/tokens?days=30&by=key&person=ana");
+    expect(into({ by: "key" }, "a")).toBe("/admin/tokens?days=30&key=a");
     const inside = (params: Record<string, string>, id: string) => usageTable(rows, people, read(into(params, id))).lines.map(({ name }) => name);
     expect(inside({}, "generate")).toEqual(["key-b", "key-a", "key-c"]);
     expect(inside({ by: "person" }, "ana")).toEqual(["key-b", "key-a"]);
@@ -41,8 +41,8 @@ describe("what's in a line", () => {
   });
 
   it("keeps a filter that still says something: a person's keys for one model, but every model of one key", () => {
-    expect(into({ person: "ana", by: "model" }, "generate")).toBe("/admin/tokens/usage?days=30&by=key&model=generate&person=ana");
-    expect(into({ model: "generate", person: "ana" }, "a")).toBe("/admin/tokens/usage?days=30&person=ana&key=a");
+    expect(into({ person: "ana", by: "model" }, "generate")).toBe("/admin/tokens?days=30&by=key&model=generate&person=ana");
+    expect(into({ model: "generate", person: "ana" }, "a")).toBe("/admin/tokens?days=30&person=ana&key=a");
   });
 
   it("is what a filter for that line gives, at the same address", () => {
@@ -55,9 +55,9 @@ describe("what's in a line", () => {
   it("goes back to every line, one step at a time", () => {
     const back = (href: string) => groupHref(read(href), openedFrom(read(href))!);
     expect(openedFrom(toUsageFilters({}))).toBeNull();
-    expect(back(into({}, "code"))).toBe("/admin/tokens/usage?days=30");
-    expect(back(into({ by: "person", days: "7" }, "ana"))).toBe("/admin/tokens/usage?days=7&by=person");
-    expect(back(into({ model: "generate", person: "ana" }, "a"))).toBe("/admin/tokens/usage?days=30&by=key&person=ana");
+    expect(back(into({}, "code"))).toBe("/admin/tokens?days=30");
+    expect(back(into({ by: "person", days: "7" }, "ana"))).toBe("/admin/tokens?days=7&by=person");
+    expect(back(into({ model: "generate", person: "ana" }, "a"))).toBe("/admin/tokens?days=30&by=key&person=ana");
   });
 
   it("has one address for each view, whatever is picked together", () => {

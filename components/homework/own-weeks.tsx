@@ -47,7 +47,7 @@ export function StillOpen({ weeks }: { weeks: HomeworkWeek[] }) {
 const isDone = ({ items, waiting }: HomeworkWeek) => items.length > 0 && waiting.every(({ optional }) => optional) && items.every((item) => !item.pickAgain && (item.optional || isSettled(item.progress) || missedIt(item) || item.progress === "past-due"));
 
 /** A fellow's weeks, the current one first. A week with nothing left to do is one line that opens. */
-export function OwnWeeks({ weeks }: { weeks: HomeworkWeek[] }) {
+export function OwnWeeks({ weeks, opened = null }: { weeks: HomeworkWeek[]; /** The one they came back to from its homework. It starts open. */ opened?: number | null }) {
   return weeks.map((week) => {
     const title: ReactNode = (
       <>
@@ -60,9 +60,9 @@ export function OwnWeeks({ weeks }: { weeks: HomeworkWeek[] }) {
     const shared = week.items.filter((item) => item.shared).map(({ title: name }) => name);
     if (isDone(week))
       return (
-        <details key={week.week} className="group rounded-xl border border-border bg-card px-4 text-card-foreground open:border-transparent open:bg-transparent open:px-0">
+        <details key={week.week} open={week.week === opened || undefined} className="group rounded-xl border border-border bg-card px-4 text-card-foreground open:border-transparent open:bg-transparent open:px-0">
           <summary className="cursor-pointer py-3 marker:text-muted-foreground">
-            <h2 className="inline font-heading text-xl font-semibold">{title}</h2>
+            <h2 id={`week-${week.week}`} className="inline scroll-mt-20 font-heading text-xl font-semibold">{title}</h2>
             <span className="mt-1 block text-muted-foreground">{summary}</span>
             {shared.length > 0 && <span className="block text-sm">Picked to share in class: {shared.join(", ")}</span>}
           </summary>
@@ -72,7 +72,7 @@ export function OwnWeeks({ weeks }: { weeks: HomeworkWeek[] }) {
     return (
       <section key={week.week} aria-labelledby={`week-${week.week}`} className="grid gap-3">
         <div>
-          <h2 id={`week-${week.week}`} className="font-heading text-xl font-semibold">
+          <h2 id={`week-${week.week}`} className="scroll-mt-20 font-heading text-xl font-semibold">
             {title}
           </h2>
           <p className="text-muted-foreground">{summary}</p>

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { Progress } from "../homework/fellow";
-import { badgesHref, fellowHref, NO_FILTERS, readFilters, readOrder } from "./filters";
+import { fellowsHref, fellowHref, NO_FILTERS, readFilters, readOrder, isPlain, oldAddress } from "./filters";
 import { countEntries, entriesInWords, names, type EntryWeek } from "./standing";
 
 const NOW = new Date("2027-03-01T12:00:00Z");
@@ -48,18 +48,23 @@ describe("the address", () => {
   it("keeps the filters from the list to a fellow and back", () => {
     const filters = { q: "ana & co", section: "s1", missing: false, ready: false, shown: false, check: false, noStar: false, role: "TPM" as const };
     const read = (href: string) => readFilters(Object.fromEntries(new URL(href, "https://ctp.example").searchParams));
-    expect(read(badgesHref(filters, 3))).toEqual({ ...filters, page: 3 });
-    expect(read(fellowHref("u1", filters, "week", "/teaching/badges"))).toEqual({ ...filters, page: 1 });
-    expect(badgesHref(NO_FILTERS)).toBe("/admin/badges");
-    expect(fellowHref("u/1", NO_FILTERS, "week", "/admin/badges")).toBe("/admin/badges/u%2F1");
+    expect(read(fellowsHref(filters, 3))).toEqual({ ...filters, page: 3 });
+    expect(read(fellowHref("u1", filters, "week"))).toEqual({ ...filters, page: 1 });
+    // Everyone, with an address that says so. Without anything the list opens on who's ready to review.
+    expect(fellowsHref(NO_FILTERS)).toBe("/fellows?show=all");
+    expect(fellowsHref({ ...NO_FILTERS, section: "s1" })).toBe("/fellows?section=s1&show=all");
+    expect([{}, { section: "s1" }, { show: "all" }, { q: "" }, { page: "2" }].map(isPlain)).toEqual([true, true, false, false, false]);
+    expect(oldAddress("/fellows/u1", { ready: "2", by: "part", q: "" })).toBe("/fellows/u1?ready=2&by=part");
+    expect(oldAddress("/fellows", {})).toBe("/fellows");
+    expect(fellowHref("u/1", NO_FILTERS, "week")).toBe("/fellows/u%2F1");
     expect(readOrder({ by: "part" })).toBe("part");
     expect(readOrder({ by: "gate" })).toBe("week");
     expect(readFilters({ page: "-2", missing: "yes", q: ["a", "b"] })).toEqual({ q: "a", section: "", missing: false, ready: false, shown: false, check: false, noStar: false, role: "", page: 1 });
-    expect(read(badgesHref({ ...NO_FILTERS, ready: true }))).toMatchObject({ ready: true, missing: false });
-    expect(read(badgesHref({ ...NO_FILTERS, ready: true, shown: true }))).toMatchObject({ ready: true, shown: true });
+    expect(read(fellowsHref({ ...NO_FILTERS, ready: true }))).toMatchObject({ ready: true, missing: false });
+    expect(read(fellowsHref({ ...NO_FILTERS, ready: true, shown: true }))).toMatchObject({ ready: true, shown: true });
     expect(readFilters({ missing: "1", check: "1" })).toMatchObject({ check: true, missing: false });
     expect(readFilters({ missing: "1", star: "0", role: "tpm" })).toMatchObject({ noStar: true, missing: false, role: "" });
-    expect(badgesHref({ ...NO_FILTERS, noStar: true })).toBe("/admin/badges?star=0");
+    expect(fellowsHref({ ...NO_FILTERS, noStar: true })).toBe("/fellows?star=0");
     expect(readFilters({ missing: "1", role: "devops" })).toMatchObject({ role: "DEVOPS", missing: false });
     expect(readFilters({ role: "any" }).role).toBe("ANY");
     expect(readFilters({ role: "boss" }).role).toBe("");

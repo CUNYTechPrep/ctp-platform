@@ -9,7 +9,7 @@ import { KudosCard } from "@/components/homework/kudos-card";
 import { FilterLinks } from "@/components/homework/filter-links";
 import { TokenTable } from "@/components/homework/token-table";
 import { FromBefore, OwnWeeks, StillOpen } from "@/components/homework/own-weeks";
-import { WeekItems, weekSummary } from "@/components/homework/week-list";
+import { HowItSaves, WeekItems, weekSummary } from "@/components/homework/week-list";
 import { Button } from "@/components/ui/button";
 import { loadHomeworkTokens } from "@/lib/ai/token-use";
 import { loadOwnAdvancement } from "@/lib/badges/own";
@@ -19,6 +19,7 @@ import { loadWeeks } from "@/lib/homework/fellow";
 import { WHO_READS_HOMEWORK } from "@/lib/homework/who-reads";
 import { firstOf, withHomeworkReader, type Search } from "@/lib/homework/page-access";
 import { semestersToPublish } from "@/lib/homework/publishing";
+import { weekParam } from "@/lib/homework/weeks";
 
 export const metadata: Metadata = { title: "Homework | CTP Engineering Platform" };
 
@@ -26,7 +27,9 @@ export const dynamic = "force-dynamic";
 
 // Every week that is out, the current one first.
 export default async function HomeworkPage({ searchParams }: { searchParams: Promise<Search> }) {
-  const picked = firstOf((await searchParams).section);
+  const { section, week } = await searchParams;
+  const picked = firstOf(section);
+  const opened = weekParam(firstOf(week) ?? "");
   const { place, droppedOut, sections, inSection, canWork, weeks, before, login, reviews, tokens, advancement } = await withHomeworkReader("/homework", async ({ session, viewer, place, sections, inSection, canWork }, db) => {
     const publishes = semestersToPublish(viewer);
     return {
@@ -85,11 +88,12 @@ export default async function HomeworkPage({ searchParams }: { searchParams: Pro
         <EmptyState icon={<NotebookPen aria-hidden="true" />} title="Nothing here yet" body="The first week shows up here when it's ready." />
       ) : (
         <div className="grid max-w-3xl gap-10">
+          <HowItSaves items={ordered.flatMap(({ items }) => items)} />
           {canWork && <StillOpen weeks={weeks} />}
-          {canWork ? <OwnWeeks weeks={ordered} /> : ordered.map((week) => (
+          {canWork ? <OwnWeeks weeks={ordered} opened={opened} /> : ordered.map((week) => (
             <section key={week.week} aria-labelledby={`week-${week.week}`} className="grid gap-3">
               <div>
-                <h2 id={`week-${week.week}`} className="font-heading text-xl font-semibold">
+                <h2 id={`week-${week.week}`} className="scroll-mt-20 font-heading text-xl font-semibold">
                   Week {week.week}
                   {week.current && <span className="font-sans text-base font-normal text-muted-foreground">, this week</span>}
                 </h2>
@@ -104,7 +108,7 @@ export default async function HomeworkPage({ searchParams }: { searchParams: Pro
       {canWork && (
         <p className="mt-12 text-muted-foreground">
           What you used of Claude&apos;s help today, and what&apos;s left, is on{" "}
-          <Link href="/me/ai-help" className="text-link underline underline-offset-4">your dashboard</Link>.
+          <Link href="/me/ai" className="text-link underline underline-offset-4">Your AI</Link>.
         </p>
       )}
       {tokens && <TokenTable items={tokens} />}

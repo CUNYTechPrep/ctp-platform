@@ -16,11 +16,9 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { authClient } from "@/lib/auth/client";
-import { canUseBoth } from "@/lib/auth/policy";
 import { forgetAll, mayForget } from "@/lib/auth/kept-here";
 import { leaveWithoutAsking, maySignOut } from "@/lib/homework/ask-before-leaving";
 import type { Role } from "@/lib/roles";
-import { isOnStaff } from "@/lib/permissions";
 
 // Header menu for a signed-in user. The server passes the session, so the
 // client does not fetch it. Sign out clears the session cookie, then loads
@@ -30,16 +28,11 @@ export function UserMenu({
   email,
   image,
   roles,
-  publicId,
-  hasDashboard = true,
 }: {
   name: string;
   email: string;
   image: string | null;
   roles: readonly Role[];
-  publicId: string;
-  /** Without one, what else is on it about their account is here. */
-  hasDashboard?: boolean;
 }) {
   const displayName = name.trim() || email;
   const [open, setOpen] = useState(false);
@@ -93,21 +86,8 @@ export function UserMenu({
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
         <DropdownMenuItem asChild>
-          <Link href={`/people/${publicId}`}>Your profile</Link>
+          <Link href="/me/profile">Your profile</Link>
         </DropdownMenuItem>
-        <DropdownMenuItem asChild>
-          <Link href="/me/profile">Edit your profile</Link>
-        </DropdownMenuItem>
-        {!hasDashboard && canUseBoth(roles) ? (
-          <DropdownMenuItem asChild>
-            <Link href="/me/authenticator">Your authenticator app</Link>
-          </DropdownMenuItem>
-        ) : null}
-        {isOnStaff({ roles }) ? (
-          <DropdownMenuItem asChild>
-            <Link href="/admin">Admin</Link>
-          </DropdownMenuItem>
-        ) : null}
         <DropdownMenuSeparator />
         {signOutError ? (
           <p role="alert" className="px-2 py-1.5 text-sm text-destructive">

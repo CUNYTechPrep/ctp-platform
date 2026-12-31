@@ -21,7 +21,7 @@ const SPRING = `${COHORT}:spring`;
 const at = (date: string) => new Date(`2094-${date}T20:00:00Z`);
 const now = at("03-10");
 const ids: Record<string, string> = {};
-let [cohortId, sectionId, sharedId] = ["", "", ""];
+let [cohortId, sectionId, helpId, appId] = ["", "", "", ""];
 const repo = (name: string) => `${name}-${RUN}`;
 const address = (name: string) => `https://github.com/${repo(name)}/app`;
 const account = (name: string) => `account-${name}-${RUN}`;
@@ -37,13 +37,15 @@ const addRepo = (name: string, more: { private?: boolean; pulls?: Pull[] } = {})
       ...(name === "larks" && { reviews: { create: [{ id: `${name}-${RUN}`, pull: 2, reviewerId: account("owls"), submittedAt: at("03-08") }] } }),
     },
   });
-const connect = (names: string[]) => db.team.updateMany({ where: { id: { in: names.map((name) => ids[`team-${name}`]!) } }, data: { sharedId } });
+const connect = (names: string[], kind: "HELP" | "APP" = "HELP") => db.sharedProjectTeam.createMany({ data: names.map((name) => ({ sharedId: kind === "APP" ? appId : helpId, teamId: ids[`team-${name}`]!, semesterId: SPRING, app: kind === "APP" ? true : null })) });
+const disconnect = () => db.sharedProjectTeam.deleteMany({ where: { semesterId: SPRING } });
 
 beforeAll(async () => {
   cohortId = (await db.cohort.create({ data: { name: COHORT, ...twoSemesters(COHORT, { FALL: "2093-09-01", SPRING: "2094-01-25" }) } })).id;
   const classes = ["02-20", "02-27", "03-06", "03-13", "03-20"].map((date, index) => ({ week: index + 2, startsAt: at(date) }));
   sectionId = (await db.section.create({ data: { cohortId, semesterId: SPRING, track: "WEB_DEV", name: "Friday", slug: "friday", classSessions: { create: classes } } })).id;
-  sharedId = (await db.sharedProject.create({ data: { cohortId, semesterId: SPRING, name: "Review buddies", about: "A look at each other's projects" } })).id;
+  helpId = (await db.sharedProject.create({ data: { cohortId, semesterId: SPRING, kind: "HELP", name: "Review buddies", about: "A look at each other's projects" } })).id;
+  appId = (await db.sharedProject.create({ data: { cohortId, semesterId: SPRING, name: "Campus", about: "One map" } })).id;
   ids.partner = (await db.user.create({ data: { name: "Partner", email: `partner-${RUN}@ctp-test.example`, emailVerified: true, role: "EPL_PARTNER", partnerCohorts: { create: { cohortId } } } })).id;
   for (const name of ["owls", "larks", "boats"]) {
     ids[name] = (await db.user.create({ data: { name: `Person of ${name}`, email: `${name}-${RUN}@ctp-test.example`, emailVerified: true, role: "FELLOW", accounts: { create: { providerId: "github", accountId: account(name) } } } })).id;
@@ -65,7 +67,7 @@ afterAll(async () => {
 });
 
 const team = async (who: string) => (await loadOwnTeams(db, { userId: ids[who]!, roles: ["FELLOW"], dropped: false }, now))[0]!;
-const linked = async (who: string) => (await team(who)).linked;
+const linked = async (who: string) => (await team(who)).help.flatMap(({ teams }) => teams);
 const gitHub = async (who: string) => {
   const place = { sectionId, sectionName: "Friday", sectionSlug: "friday", cohortId, semesterId: SPRING, track: "WEB_DEV" as const };
   return (await loadEntryActivity(db, { place, userId: ids[who]!, week: 4, now })).gitHub;
@@ -79,6 +81,19 @@ it("shows a connected team's open pull requests, those without a review first an
   expect(theirs[0]!.pulls.map(({ title, draft, reviewed }) => [title, draft, reviewed])).toEqual([["larks: Waits", false, false], ["larks: Waits too", false, false], ["larks: Has a review", false, true], ["larks: A draft", true, false]]);
   expect(Object.keys(theirs[0]!.pulls[0]!).sort()).toEqual(["draft", "number", "reviewed", "title", "url"]);
   for (const hidden of ["Person of", account("larks"), account("owls"), ids.larks!]) expect(JSON.stringify(theirs)).not.toContain(hidden);
+});
+
+it("has the app and the teams that it helps apart, with each team's pull requests once", async () => {
+  await addRepo("larks");
+  await addRepo("boats", { pulls: [[1, "Theirs"]] });
+  await connect(["owls", "larks"], "APP");
+  await connect(["owls", "larks", "boats"]);
+  const { app, help } = await team("owls");
+  expect(app).toMatchObject({ name: "Campus", others: [{ name: "larks" }], teams: [{ name: "larks", open: 4 }] });
+  expect(help).toMatchObject([{ name: "Review buddies", others: [{ name: "boats" }, { name: "larks" }], teams: [{ name: "boats", open: 1 }] }]);
+  expect(help[0]!.teams).toHaveLength(1);
+  // The boats only help them.
+  expect(await team("boats")).toMatchObject({ app: null, help: [{ teams: [{ name: "larks" }, { name: "owls" }] }] });
 });
 
 it("shows ten at most, and says how many there are", async () => {
@@ -95,7 +110,7 @@ it("has nothing for a team that isn't connected, or isn't anymore", async () => 
   await connect(["owls", "larks"]);
   expect(await linked("boats")).toEqual([]);
   expect(await linked("owls")).toHaveLength(1);
-  await db.team.updateMany({ where: { sharedId }, data: { sharedId: null } });
+  await disconnect();
   expect([await linked("owls"), await linked("larks")]).toEqual([[], []]);
 });
 
@@ -149,7 +164,7 @@ it("puts a review for a connected team next to the reviewer's own entry, also in
   expect((await gitHub("larks"))!.reviewed).toEqual([]);
   // It isn't in the counts of their own team's page.
   expect((await team("owls")).milestone!.work).toMatchObject([{ reviewedInSprint: 0 }]);
-  await db.team.updateMany({ where: { sharedId }, data: { sharedId: null } });
+  await disconnect();
   expect((await gitHub("owls"))!.reviewed).toEqual([]);
   // One that they linked in an entry still says that they reviewed it.
   const [checks] = await checkPulls(db, ids.owls!, [{ ...NO_CLAIMS, collaboration: { text: "Their page", link } }]);

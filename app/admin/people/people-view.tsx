@@ -3,7 +3,6 @@ import Link from "next/link";
 import { ChangeMenu } from "@/components/ctp/change-menu";
 import { EmptyState } from "@/components/ctp/empty-state";
 import { ListTable, ListTableBody, ListTableCell, ListTableHead, ListTableHeader, ListTableRow, ListTableRowHead, opensRow } from "@/components/ctp/list-table";
-import { PageHeader } from "@/components/ctp/page-header";
 import { RoleBadges } from "@/components/ctp/role-badge";
 import { FilterLinks } from "@/components/homework/filter-links";
 import { Badge } from "@/components/ui/badge";
@@ -12,12 +11,15 @@ import { canBatch, type BatchChoices } from "@/lib/admin/batch-words";
 import type { listPeople } from "@/lib/admin/people";
 import { isFiltered, peopleHref, type PeopleFilters } from "@/lib/admin/people-filters";
 import type { FilterChoices } from "@/lib/admin/people-search";
-import { canAny, INVITE_PERMISSIONS, removeRefusal, rolesToGive, TRACK_MANAGERS, TRACK_PEOPLE } from "@/lib/admin/scope";
+import { canAny, INVITE_PERMISSIONS, removeRefusal, rolesToGive, TRACK_MANAGERS } from "@/lib/admin/scope";
 import { accessInWords } from "@/lib/admin/staff-access";
 import { teachingInWords } from "@/lib/admin/teaching-change";
+import type { InvitationView } from "@/lib/invitations/service";
 import { can, type Permission, type Who } from "@/lib/permissions";
 
+import { InvitationsTable } from "../invitations/invitations-table";
 import { ChangeRoles } from "./change-roles";
+import { InviteButton, PeopleFrame } from "./people-frame";
 import { PeopleSearch } from "./people-search-form";
 import { PickOne, PickPeople } from "./pick-people";
 import { RemoveAccount } from "./remove-account";
@@ -32,7 +34,7 @@ export type PeopleList = Awaited<ReturnType<typeof listPeople>>;
 const TRACK_STAFF_PERMISSIONS: readonly Permission[] = ["staff.manage", "web_dev.staff", "data_science.staff"];
 
 /** Every open account that fits the filters, with buttons to change one or several at once, or every closed one. `myId` is the staff member who's looking. */
-export function PeopleView({ list, filters, choices = {}, batch = null, closed = false, pageCount, myId, actor }: { list: PeopleList; filters: PeopleFilters; /** What each filter can be. Only the ones they get. */ choices?: FilterChoices; /** What they can change for several people at once. */ batch?: BatchChoices | null; closed?: boolean; pageCount: number; myId: string; /** What the one who looks may do. */ actor: Who }) {
+export function PeopleView({ list, filters, choices = {}, batch = null, invited = null, closed = false, pageCount, myId, actor }: { list: PeopleList; filters: PeopleFilters; /** What each filter can be. Only the ones they get. */ choices?: FilterChoices; /** What they can change for several people at once. */ batch?: BatchChoices | null; /** Open invitations that fit the search. Only for someone who may invite people. */ invited?: { total: number; rows: InvitationView[] } | null; closed?: boolean; pageCount: number; myId: string; /** What the one who looks may do. */ actor: Who }) {
   const { q } = filters;
   const picks = batch !== null && canBatch(batch) && list.rows.length > 0;
   const gives = rolesToGive(actor);
@@ -40,21 +42,28 @@ export function PeopleView({ list, filters, choices = {}, batch = null, closed =
   const managesStaff = TRACK_STAFF_PERMISSIONS.some((permission) => can(actor, permission));
   const managesTracks = canAny(actor, TRACK_MANAGERS);
   return (
-    <div className="flex flex-col gap-8">
-      <PageHeader
-        title="People"
-        description={`${list.total} ${closed ? "closed " : ""}${list.total === 1 ? "account" : "accounts"}${q ? ` for “${q}”` : ""}${isFiltered(filters) ? " with these filters" : ""}, newest first.`}
-        actions={
-          <>
-            {canAny(actor, INVITE_PERMISSIONS) && <Button asChild variant="outline"><Link href="/admin/invitations">Invite people</Link></Button>}
-            {canAny(actor, TRACK_PEOPLE) && <Button asChild variant="outline"><Link href="/admin/tracks/web-dev">Track staff</Link></Button>}
-          </>
-        }
-      />
+    <PeopleFrame
+      who={actor}
+      current="/admin/people"
+      title="People"
+      description={`${list.total} ${closed ? "closed " : ""}${list.total === 1 ? "account" : "accounts"}${q ? ` for “${q}”` : ""}${isFiltered(filters) ? " with these filters" : ""}, newest first.`}
+      actions={canAny(actor, INVITE_PERMISSIONS) && <InviteButton />}
+    >
+      <div className="flex flex-col gap-8">
       <FilterLinks label="Accounts" options={[{ href: peopleHref({ q }), text: "Open", current: !closed }, { href: peopleHref({ q }, 1, true), text: "Closed", current: closed }]} />
       <PeopleSearch filters={filters} choices={choices} closed={closed} />
+      {invited && invited.total > 0 && (
+        // Open for a search, because it can be who they're looking for.
+        <details key={q} open={q !== ""} className="grid min-w-0 gap-4">
+          <summary className="w-fit cursor-pointer font-medium">{invited.total} open {invited.total === 1 ? "invitation" : "invitations"}</summary>
+          <div className="grid min-w-0 gap-3 pt-4">
+            <InvitationsTable rows={invited.rows} actor={actor} />
+            {invited.total > invited.rows.length && <p className="text-sm text-muted-foreground">These are the newest {invited.rows.length}. <Link href="/admin/invitations/sent?status=pending" className="text-link underline underline-offset-4">See all of them</Link>, or search for one.</p>}
+          </div>
+        </details>
+      )}
       {list.rows.length === 0 ? (
-        <EmptyState title="Nobody found" body={closed ? "Accounts that staff removed are here." : `${isFiltered(filters) ? "Try fewer filters" : "Try a part of the name or the email"}. People are here once they have signed in, and removed accounts are under Closed.`} />
+        <EmptyState title={invited && invited.total > 0 ? "No account yet" : "Nobody found"} body={closed ? "Accounts that staff removed are here." : `${isFiltered(filters) ? "Try fewer filters" : "Try a part of the name or the email"}. People are here once they have signed in, and removed accounts are under Closed.`} />
       ) : (
         <PickPeople key={peopleHref(filters, list.page)} batch={picks ? batch : null} ids={list.rows.map(({ id }) => id)} total={list.total} filters={filters}>
         <div className="overflow-x-auto rounded-lg border border-border">
@@ -98,7 +107,7 @@ export function PeopleView({ list, filters, choices = {}, batch = null, closed =
                         {person.status !== "ACTIVE" && <Badge variant={person.status === "SUSPENDED" ? "destructive" : "outline"}>{STATUS[person.status]}</Badge>}
                       </div>
                       {!closed && person.publicId && person.privatePage && (
-                        <Link href={`/people/${person.publicId}/private`} className="relative z-10 font-normal text-link underline-offset-4 hover:underline">
+                        <Link href={`/fellows/${person.publicId}`} className="relative z-10 font-normal text-link underline-offset-4 hover:underline">
                           {person.privatePage}<span className="sr-only"> of {name}</span>
                         </Link>
                       )}
@@ -161,6 +170,7 @@ export function PeopleView({ list, filters, choices = {}, batch = null, closed =
           )}
         </nav>
       ) : null}
-    </div>
+      </div>
+    </PeopleFrame>
   );
 }

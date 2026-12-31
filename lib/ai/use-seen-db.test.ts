@@ -55,20 +55,31 @@ vi.mock("@/lib/env", async (original) => ({ ...(await original<object>()), readR
 vi.mock("next/link", () => ({ default: ({ children }: { children: unknown }) => children }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {} }), redirect: (to: string) => { throw new Error(`to ${to}`); } }));
 
-const searchParams = Promise.resolve({});
 const { default: OverviewPage } = await import("@/app/admin/tokens/page");
 const { default: KeysPage } = await import("@/app/admin/tokens/keys/page");
-const { default: UsagePage } = await import("@/app/admin/tokens/usage/page");
-const { default: HomeworkPage } = await import("@/app/admin/tokens/homework/page");
+
+/** The page about use has three parts. This is what the server gives one of them. */
+type Part = { type?: unknown; props?: { children?: unknown } };
+const partOf = (from: unknown, name: string): Part | null => {
+  if (Array.isArray(from)) return from.map((each) => partOf(each, name)).find(Boolean) ?? null;
+  const element = from as Part | null;
+  if (typeof element?.type === "function" && element.type.name === name) return element;
+  return element?.props ? partOf(element.props.children, name) : null;
+};
+const usePart = async (name: string, params = {}) => {
+  const part = partOf(await OverviewPage({ searchParams: Promise.resolve(params) }), name);
+  if (!part) throw new Error(`${name} isn't on the page`);
+  return part;
+};
 
 const be = (staffRoles: StaffRole[], extraPermissions: Permission[] = []) => (reader = { id: ids.colleague!, roles: ["STAFF"], staffRoles, extraPermissions });
 const named = (text: string) => HOLDERS.filter((name) => text.includes(keyOf(name)) || text.includes(`${name} ${RUN}`));
 /** Keys and Usage hand what they have on as it is, also to the browser. The other two add it up on the server first. */
 const PAGES = {
-  overview: async () => renderToStaticMarkup((await OverviewPage({ searchParams })) as ReactElement),
+  overview: async () => renderToStaticMarkup((await usePart("OverviewView")) as ReactElement),
   keys: async () => JSON.stringify(await KeysPage()),
-  usage: async () => JSON.stringify(await UsagePage({ searchParams })),
-  homework: async () => JSON.stringify(await HomeworkPage({ searchParams })),
+  usage: async () => JSON.stringify(await usePart("UsageView")),
+  homework: async () => JSON.stringify(await usePart("HomeworkUseView")),
 };
 
 beforeAll(async () => {
@@ -127,10 +138,10 @@ describe.each([
 
 it("shows only their keys inside a model too, and gives a filter the address of the line", async () => {
   be(["WEB_DEV"]);
-  const open = async (params: Record<string, string>) => JSON.stringify(await UsagePage({ searchParams: Promise.resolve(params) }));
+  const open = async (params: Record<string, string>) => JSON.stringify(await usePart("UsageView", params));
   expect(named(await open({ days: "30", by: "key", model: "code" }))).toEqual(["wendy", "no"]);
   // What the boxes send.
-  await expect(open({ days: "30", by: "model", sort: "tokens", order: "desc", model: "code", person: "", key: "" })).rejects.toThrow("to /admin/tokens/usage?days=30&by=key&model=code");
+  await expect(open({ days: "30", by: "model", sort: "tokens", order: "desc", model: "code", person: "", key: "" })).rejects.toThrow("to /admin/tokens?days=30&by=key&model=code");
 });
 
 it("adds up every key on the first page, also for the staff of one track", async () => {

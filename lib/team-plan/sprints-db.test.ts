@@ -149,8 +149,10 @@ it("shows what GitHub says, and keeps only counts and numbers when it's closed",
   expect(await close("Bo")).toMatchObject({ ok: false, status: 409 });
   expect(await close("Ana")).toEqual({ ok: true });
   // What's done later doesn't change it.
-  await db.gitHubIssue.updateMany({ where: { repoId: REPO }, data: { closedAt: at(20) } });
+  await db.gitHubIssue.updateMany({ where: { repoId: REPO }, data: { closedAt: at(20), labels: ["type: feature", "size: large"] } });
   expect(await page("Bo", at(22), 1)).toMatchObject({ closed: { by: "Ana", features: { all: 2, done: 1, left: [3] } }, open: { plan: false, retro: false } });
+  // Not even a size that someone gives it later.
+  expect(featuresOf((await page("Bo", at(22), 1))!.work!).map(({ size }) => size)).toEqual([null, null]);
   expect(JSON.stringify(await db.teamSprint.findMany({ where: { teamId } }))).not.toContain("Feature");
 });
 

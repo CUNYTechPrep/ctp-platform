@@ -41,13 +41,11 @@ export function menuFor({ who, viewer, own, work, notes, teaches, looksAfter, do
   const homework = hasHomework(roles, viewer);
   const partner = roles.includes("EPL_PARTNER");
   const publishes = viewer.places.some((place) => place.cohortId === viewer.places[0]!.cohortId && canPublish(viewer, place));
-  const ownAi = own.filter(({ url }) => url === "/me/ai-help" || url === "/me/keys" || url === "/me/agent-logs");
   const ai = aiPagesFor(who);
   const staffFellows = canAny(who, TRACK_FELLOWS);
 
   const teams: NavLink[] = [
     ...(work || notes ? [{ url: "/me/teams/work", title: "This week" }] : []),
-    ...(work ? [{ url: "/me/teams/timeline", title: "Timeline" }] : []),
     ...(marks ? [{ url: "/teaching/projects", title: "Pitches" }] : []),
     ...(teaches ? [{ url: "/teaching/teams", title: "Placing" }] : []),
   ];
@@ -60,7 +58,7 @@ export function menuFor({ who, viewer, own, work, notes, teaches, looksAfter, do
     can(who, "people.view") && { url: "/admin/people", title: "People", also: ["/admin/invitations", "/admin/tracks"] },
     hasPage(own, "/me/team") && { url: "/me/team", title: "Your team" },
     hasPage(own, "/me/advancement") && { url: "/me/advancement", title: "Advancement" },
-    staffFellows ? { url: "/admin/badges", title: "Fellows", also: ["/teaching/badges"] } : teaches && { url: "/teaching/badges", title: "Fellows" },
+    (staffFellows || teaches) && { url: "/fellows", title: "Fellows" },
     teams[0] && { url: teams[0].url, title: "Teams", also: teams.slice(1).map(({ url }) => url) },
     canAny(who, COHORT_PEOPLE) && { url: "/admin/cohorts", title: "Cohorts" },
     ai[0] && { url: ai[0].url, title: "AI", also: ["/admin/tokens"] },
@@ -72,7 +70,7 @@ export function menuFor({ who, viewer, own, work, notes, teaches, looksAfter, do
   ];
   const more: (NavLink | false | undefined)[] = [
     hasPage(own, "/me/teams") && { url: "/me/teams", title: "Sprint recap" },
-    ownAi[0] && { url: ownAi[0].url, title: "Your AI", also: ownAi.slice(1).map(({ url }) => url) },
+    hasPage(own, "/me/ai") && { url: "/me/ai", title: "Your AI", also: ["/me/keys"] },
     !who.dropped && { url: "/directory", title: "Directory" },
     !can(who, "platform.view") && (can(who, "flags.manage") || (roles.includes("FELLOW") && !viewer.droppedOut) || looksAfter) && platform,
   ];

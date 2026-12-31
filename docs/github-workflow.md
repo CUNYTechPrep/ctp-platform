@@ -26,6 +26,7 @@ labels). To add one, change the file in a PR.
 | Group | Labels |
 | --- | --- |
 | Type | `type: feature`, `type: bug`, `type: chore`, `type: docs`, `type: data`, `type: experiment` |
+| Size | `size: small`, `medium`, `large`: 1, 2 and 4 points on the team's sprint. No size counts as medium |
 | Module | `module: core`, `admin`, `showcase`, `recruiters`, `partners`, `github`, `events`, `notifications`, `matching` |
 | Section | `section: tuesday`, `section: friday` |
 | Priority | `priority: high` (blocks another team or a deadline), `medium`, `low` |
@@ -75,7 +76,7 @@ A team whose repo has the [GitHub app](github-app.md) earns a badge for each wee
 
 ### What the TPM keeps current
 
-- Every open issue for the team is in its Project with Module and Size, and every planned feature has a milestone.
+- Every open issue for the team is in its Project with Module and Size, and every planned feature has a milestone and a size label. The sprint counts the label, not the Project's Size.
 - Status matches reality by the end of each class.
 - Blocked items have `status: blocked` and a comment saying what they wait on.
 - Anything that touches another team gets `cross-team` before the TPM sync.

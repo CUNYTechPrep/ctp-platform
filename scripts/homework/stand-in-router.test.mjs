@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { PRACTICE_KEY } from "./practice-keys.mjs";
-import { brainstormMessages, readAnswer, REPLY as BRAINSTORM } from "../../lib/brainstorm/ask";
+import { boardMessages, readAnswer, REPLY as BRAINSTORM } from "../../lib/brainstorm/ask";
 import { startPracticeRouter } from "./stand-in-router.mjs";
 
 let [router, folder, file] = [];
@@ -121,9 +121,9 @@ describe("the practice router", () => {
   });
 
   it("answers a brainstorm with something the platform can use", async () => {
-    const question = { project: "A map", northStar: "", messages: [{ fromAi: false, text: "Search by campus" }], drafts: [], issues: [], weeks: [5] };
-    const answer = await call("POST", "/v1/chat/completions", { model: "stand-in", messages: brainstormMessages(question).map(({ role, content }) => ({ role, content })), response_format: { type: "json_schema", json_schema: BRAINSTORM } });
-    expect(readAnswer(JSON.parse(answer.json.choices[0].message.content), question)).toMatchObject({ drafts: [{ title: "Search by campus", blockedBy: [] }] });
+    const question = { project: "A map", northStar: "", idea: "Search by campus", cards: [], others: [], weeks: [5], waiting: [] };
+    const answer = await call("POST", "/v1/chat/completions", { model: "stand-in", messages: boardMessages(question).map(({ role, content }) => ({ role, content })), response_format: { type: "json_schema", json_schema: BRAINSTORM } });
+    expect(readAnswer(JSON.parse(answer.json.choices[0].message.content), question)).toMatchObject([{ kind: "card", title: "Search by campus", size: "small", blockedBy: [] }, { kind: "question", card: null }]);
   });
 
   it("goes on after something it can't read, and takes a free port when its own is taken", async () => {

@@ -4,6 +4,7 @@
 import { z } from "zod";
 
 import type { PlannedFeature, RepoWork } from "../team-badges/milestones";
+import { pointsIn, type Size } from "./sizes";
 import { sortPlan, standupWords, waitingOn } from "./rules";
 
 export type PlanFeature = { number: number; title: string; url: string; done: boolean };
@@ -50,7 +51,7 @@ export const reopenSprintSchema = z.object({ teamId: where.teamId, sprint: where
 
 type WaitingPull = { number: number; url: string; /** "No review yet" */ waits: string };
 /** `nobody` says that no one is assigned to it on GitHub yet. It never says who is. */
-export type SprintFeature = PlanFeature & { week: number; late: boolean; nobody: boolean; /** Open pull requests that say they close it. */ pulls: WaitingPull[] };
+export type SprintFeature = PlanFeature & { week: number; size: Size | null; late: boolean; nobody: boolean; /** Open pull requests that say they close it. */ pulls: WaitingPull[] };
 export type SprintWork = {
   url: string;
   weeks: { week: number; due: Date | null; /** Its milestone on GitHub. Null while nobody made it there. */ url: string | null; features: SprintFeature[] }[];
@@ -64,17 +65,19 @@ export type SprintWork = {
 const upper = (words: string) => `${words[0]!.toUpperCase()}${words.slice(1)}`;
 const show = ({ number, title, url, done }: PlanFeature): PlanFeature => ({ number, title, url, done });
 
-/** What the repo says about the weeks of a sprint. */
-export function sprintWork({ url, plans, features, pulls }: RepoWork, weeks: readonly number[], classes: Classes, now: Date): SprintWork {
+/** What the repo says about the weeks of a sprint. `kept` has the sizes from when it was finished. */
+export function sprintWork({ url, plans, features, pulls }: RepoWork, weeks: readonly number[], classes: Classes, now: Date, kept: ReadonlyMap<number, Size | null> = new Map()): SprintWork {
   const startOf = (week: number) => classes.find((one) => one.week === week)?.startsAt ?? null;
   const isLate = (week: number) => (startOf(week) ?? now) < now;
   const open = pulls.filter(({ closed }) => closed === null);
+  const sizeOf = ({ number, size }: Pick<PlannedFeature, "number" | "size">) => (kept.has(number) ? kept.get(number)! : size);
+  const sizes = new Map(features.map((feature) => [feature.number, sizeOf(feature)]));
   const waits = (pull: (typeof open)[number]) => upper(waitingOn(pull).join(", ") || "reviewed, and not approved yet");
   const its = weeks.map((week) => ({
     week,
     due: startOf(week),
     url: plans.get(week)?.url ?? null,
-    features: (plans.get(week)?.features ?? []).map((one): SprintFeature => ({ ...show(one), week, late: !one.done && isLate(week), nobody: one.assigneeIds.length === 0, pulls: one.done ? [] : open.filter(({ closing }) => closing.includes(one.number)).map((pull) => ({ number: pull.number, url: pull.url, waits: waits(pull) })) })),
+    features: (plans.get(week)?.features ?? []).map((one): SprintFeature => ({ ...show(one), week, size: sizes.get(one.number) ?? null, late: !one.done && isLate(week), nobody: one.assigneeIds.length === 0, pulls: one.done ? [] : open.filter(({ closing }) => closing.includes(one.number)).map((pull) => ({ number: pull.number, url: pull.url, waits: waits(pull) })) })),
   }));
   // A feature that's done doesn't show its pull requests, so one that's still open is on its own.
   const shown = new Set(its.flatMap((week) => week.features.filter(({ done }) => !done).map(({ number }) => number)));
@@ -87,7 +90,7 @@ export function sprintWork({ url, plans, features, pulls }: RepoWork, weeks: rea
       ...features.filter(({ week, done }) => week === null && !done).map(({ number, title, url: at }) => ({ number, title, url: at, note: "Has no week yet", is: "no week" as const })),
       ...open.filter(({ closing }) => !closing.some((number) => shown.has(number))).sort((a, b) => a.number - b.number).map((pull) => ({ number: pull.number, title: pull.title, url: pull.url, note: `Pull request. ${waits(pull)}`, is: "pull" as const })),
     ],
-    burndown: burndownOf(features.filter(({ week }) => week !== null && weeks.includes(week)), sprintDates(weeks, classes), now),
+    burndown: burndownOf(features.filter(({ week }) => week !== null && weeks.includes(week)).map((one) => ({ ...one, size: sizeOf(one) })), sprintDates(weeks, classes), now),
     unseen: weeks.some((week) => plans.get(week)?.unseen),
   };
 }
@@ -102,7 +105,7 @@ export function sprintDates(weeks: readonly number[], classes: Classes): { from:
   return { from: before ?? new Date(own[0]!.startsAt.getTime() - 7 * DAY), until: own.at(-1)!.startsAt };
 }
 
-/** How many features are left in a sprint over time. It's about the team, names nobody, and counts toward nothing. */
+/** How much is left in a sprint over time, in points by the size of each feature. It's about the team, names nobody, and counts toward nothing. */
 export type Burndown = {
   from: Date;
   until: Date;
@@ -114,19 +117,22 @@ export type Burndown = {
   /** What was left at the end of each day so far. */
   days: { at: Date; left: number }[];
   left: number;
-  /** How many features the team is behind a steady pace. Less than 0 is ahead. Null once the sprint is over. */
+  /** How many features that is. */
+  features: number;
+  /** How many points the team is behind a steady pace. Less than 0 is ahead. Null once the sprint is over. */
   behind: number | null;
 };
 const NEW_YORK_DAY = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" });
 
-export function burndownOf(planned: readonly Pick<PlannedFeature, "opened" | "closed">[], dates: { from: Date; until: Date } | null, now: Date): Burndown | null {
+export function burndownOf(planned: readonly Pick<PlannedFeature, "opened" | "closed" | "size">[], dates: { from: Date; until: Date } | null, now: Date): Burndown | null {
   if (!dates || now <= dates.from) return null;
   const { from, until } = dates;
   const to = now < until ? now : until;
   // What was done before the sprint isn't work of the sprint, and what came after its end can't be either.
   const features = planned.filter(({ opened, closed }) => (closed === null || closed > from) && (opened === null || opened <= to));
   if (features.length === 0) return null;
-  const leftAt = (at: Date) => features.filter(({ opened, closed }) => (opened === null || opened <= at) && (closed === null || closed > at)).length;
+  const openAt = (at: Date) => features.filter(({ opened, closed }) => (opened === null || opened <= at) && (closed === null || closed > at));
+  const leftAt = (at: Date) => pointsIn(openAt(at));
   const moments = features.flatMap(({ opened, closed }) => [opened, closed]).filter((at) => at !== null && at > from && at <= to) as Date[];
   const steps = [from, ...moments.sort((a, b) => a.getTime() - b.getTime())].map((at) => ({ at, left: leftAt(at) })).filter(({ left }, index, all) => index === 0 || left !== all[index - 1]!.left);
   const days: Burndown["days"] = [];
@@ -136,18 +142,23 @@ export function burndownOf(planned: readonly Pick<PlannedFeature, "opened" | "cl
     days.push({ at: new Date(at), left: steps.filter((step) => NEW_YORK_DAY.format(step.at) <= day).at(-1)!.left });
   }
   const left = leftAt(to);
-  const pace = features.length * ((until.getTime() - to.getTime()) / (until.getTime() - from.getTime()));
-  return { from, until, to, total: features.length, steps, days, left, behind: now < until ? left - pace : null };
+  const total = pointsIn(features);
+  const pace = total * ((until.getTime() - to.getTime()) / (until.getTime() - from.getTime()));
+  return { from, until, to, total, steps, days, left, features: openAt(to).length, behind: now < until ? left - pace : null };
 }
 
 const count = (number: number, one: string) => `${number} ${one}${number === 1 ? "" : "s"}`;
 /** The chart in one sentence, so it's never only a color or a line. */
-export function burndownWords({ left, behind }: Burndown): string {
-  if (left === 0) return "Every feature is done.";
-  if (behind === null) return `${count(left, "feature")} ${left === 1 ? "wasn't" : "weren't"} done by the last class.`;
+export function burndownWords({ left, total, features, behind }: Burndown): string {
+  if (features === 0) return "Every feature is done.";
+  const points = `${left} of ${count(total, "point")}`;
+  if (behind === null) return `${count(features, "feature")} ${features === 1 ? "wasn't" : "weren't"} done by the last class: ${points}.`;
   const off = Math.round(Math.abs(behind));
-  return `${count(left, "feature")} left, ${off === 0 ? "right on the line" : `about ${off} ${behind > 0 ? "behind" : "ahead of"} the line`}.`;
+  return `${count(features, "feature")} left: ${points}. That's ${off === 0 ? "right on the line" : `about ${count(off, "point")} ${behind > 0 ? "behind" : "ahead of"} the line`}.`;
 }
+
+/** The open ones that are large, for the plan to ask about. */
+export const largeIn = (work: SprintWork): SprintFeature[] => featuresOf(work).filter(({ size, done }) => size === "large" && !done);
 
 const WEEKDAY = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", weekday: "long" });
 /** One question for the next standup, about the whole plan. The same as in Slack, unless AI wrote that one. Null once the classes are over. */

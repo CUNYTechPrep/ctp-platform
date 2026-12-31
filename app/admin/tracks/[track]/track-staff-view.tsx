@@ -1,27 +1,23 @@
 import Link from "next/link";
 
-import { PageHeader } from "@/components/ctp/page-header";
 import { SwitchLink } from "@/components/ctp/switch-link";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import type { Teacher, TrackTeaching } from "@/lib/admin/teaching";
 import type { TeachingRole } from "@/lib/teaching";
 import type { StaffPerson, TrackStaff } from "@/lib/admin/staff-service";
-import { STAFF_ROLE_LABELS, TRACK_LABELS, TRACK_SLUGS, TRACKS, type TrackName } from "@/lib/permissions";
+import { STAFF_ROLE_LABELS, TRACK_LABELS, TRACK_SLUGS, TRACKS, type TrackName, type Who } from "@/lib/permissions";
 
+import { PeopleFrame } from "../../people/people-frame";
 import { ChangeTeacher } from "./track-teaching";
 import { AddTrackStaff, RemoveTrackStaff } from "./change-track-staff";
 
 /** Who on staff works with one track, and who decides that. */
-export function TrackStaffView({ track, people, teaching, myId, mayChange }: { track: TrackName; people: TrackStaff; teaching: TrackTeaching; myId: string; mayChange: boolean }) {
+export function TrackStaffView({ track, people, teaching, myId, actor, mayChange }: { /** What the one who looks may do. */ actor: Who; track: TrackName; people: TrackStaff; teaching: TrackTeaching; myId: string; mayChange: boolean }) {
   const name = TRACK_LABELS[track];
   return (
-    <div className="flex flex-col gap-8">
-      <PageHeader
-        title={`${name} staff`}
-        description={`Who manages and teaches ${name.toLowerCase()} fellows, and who can add or remove people here.`}
-        back={{ href: "/admin/people", text: "People" }}
-      />
+    <PeopleFrame who={actor} current="/admin/tracks/web-dev" title={`${name} staff and teachers`} description={`Who manages and teaches ${name.toLowerCase()} fellows, and who can add or remove people here.`}>
+      <div className="flex flex-col gap-8">
       <nav aria-label="Tracks" className="flex flex-wrap gap-2">
         {TRACKS.map((each) => (
           <Button key={each} asChild size="sm" variant={each === track ? "secondary" : "outline"} aria-current={each === track ? "page" : undefined}>
@@ -55,7 +51,8 @@ export function TrackStaffView({ track, people, teaching, myId, mayChange }: { t
           <TeacherList people={teaching.waiting} action={mayChange ? (person) => person.id !== myId && <ChangeTeacher track={track} role={person.role} person={person} add /> : undefined} />
         </section>
       )}
-    </div>
+      </div>
+    </PeopleFrame>
   );
 }
 

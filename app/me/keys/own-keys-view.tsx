@@ -1,4 +1,5 @@
 import Link from "next/link";
+import type { ReactNode } from "react";
 
 import { claudeNote, KeyUse } from "@/components/ctp/key-limits";
 import { badgeVariants } from "@/components/ui/badge";
@@ -61,7 +62,7 @@ function mainOf(parts: KeyPart[]): KeyPart {
   return parts.find(({ name }) => name === "code") ?? [...parts].sort((a, b) => share(b) - share(a))[0]!;
 }
 
-/** What's used in one line, with anything that's close to its limit. The rest of the limits are on the page about AI help. */
+/** What's used in one line, with anything that's close to its limit. The rest of the limits are in the part about AI help. */
 function LimitLine({ names, parts, of, link }: { /** When there's more than one set of limits. */ names: string[] | null; parts: KeyPart[]; /** The team, for the link. */ of: string | null; link: boolean }) {
   const main = mainOf(parts);
   const close = parts.filter((part) => part !== main && warningOf(part));
@@ -73,7 +74,7 @@ function LimitLine({ names, parts, of, link }: { /** When there's more than one 
       {warningOf(main) && `${warningOf(main)}. `}
       {close.map((part) => `${LIMIT_NAMES[part.name]}: ${warningOf(part)!.toLowerCase()}. `)}
       {link && (
-        <Link href={of ? "/me/ai-help#team-limits" : "/me/ai-help"} className="text-link underline underline-offset-4">
+        <Link href={of ? "#team-limits" : "#ai-help"} className="text-link underline underline-offset-4">
           {of ? "See the team's limits" : "See your limits"}
           {of && <span className="sr-only"> for {of}</span>}
         </Link>
@@ -84,16 +85,17 @@ function LimitLine({ names, parts, of, link }: { /** When there's more than one 
 
 const works = ({ stopped }: OwnKey) => stopped === null || stopped === "is paused";
 
-function Keys({ title, about, of: { team, may, keys, limits, whyNot }, id, limitsElsewhere }: { title: string; about: string; of: OwnKeys; id: string; limitsElsewhere: boolean }) {
+function Keys({ title, about, note: who, of: { team, may, keys, limits, whyNot }, id, limitsElsewhere }: { title: string; about: string; /** Who sees them. */ note?: ReactNode; of: OwnKeys; id: string; limitsElsewhere: boolean }) {
   const [there, gone] = [keys.filter(works), keys.filter((key) => !works(key))];
-  // Someone without the page about AI help has them all here.
+  // Someone without the part about AI help has them all here.
   const here = limitsElsewhere ? [] : limits;
   const note = claudeNote(here.flatMap(({ parts }) => parts));
   return (
     <section aria-labelledby={id} className="grid min-w-0 gap-4">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">
-          <h2 id={id} className="font-heading text-xl font-semibold">{title}</h2>
+          <h2 id={id} className="scroll-mt-20 font-heading text-xl font-semibold">{title}</h2>
+          {who && <div className="mt-1 mb-3">{who}</div>}
           <p className="max-w-prose text-sm text-muted-foreground">{about}</p>
           {may.length > 0 && <p className="max-w-prose text-sm">{team ? "The team" : "You"} can make a key for {modelsInWords(may)}. Staff can change that.</p>}
         </div>
@@ -181,10 +183,10 @@ function PartnerKeys({ keys, backends }: { keys: OwnKey[]; backends: FellowBacke
 }
 
 /** Someone's own keys, and the ones of each team they're on. A key itself is never here: it's shown once, when it's made. */
-export function OwnKeysView({ own, teams, partners = [], backends = [], limitsElsewhere = false }: { /** They have the page about AI help, with all the limits. */ limitsElsewhere?: boolean; own: OwnKeys; teams: OwnKeys[]; /** Their keys for the backends of partners. */ partners?: OwnKey[]; /** The ones they can make a key for. */ backends?: FellowBackend[] }) {
+export function OwnKeysView({ own, teams, partners = [], backends = [], limitsElsewhere = false, note }: { /** They have the part about AI help, with all the limits. */ limitsElsewhere?: boolean; note?: ReactNode; own: OwnKeys; teams: OwnKeys[]; /** Their keys for the backends of partners. */ partners?: OwnKey[]; /** The ones they can make a key for. */ backends?: FellowBackend[] }) {
   return (
     <div className="grid min-w-0 gap-10">
-      <Keys id="own-keys" title="Your keys" limitsElsewhere={limitsElsewhere} of={own} about={`For coding with an agent and for the other models, on your own computer. Make one for each place you use it, like your laptop. ${limitsInWords(own)}`} />
+      <Keys id="own-keys" title="Your keys" note={note} limitsElsewhere={limitsElsewhere} of={own} about={`For coding with an agent and for the other models, on your own computer. Make one for each place you use it, like your laptop. ${limitsInWords(own)}`} />
       {(partners.length > 0 || backends.length > 0) && <PartnerKeys keys={partners} backends={backends} />}
       {teams.map((keys) => keys.team && (
         <Keys key={keys.team.id} id={`team-${keys.team.id}`} title={`Keys of ${keys.team.name}`} limitsElsewhere={limitsElsewhere} of={keys} about={`${keys.team.cohort}. For your project's site, never for your own computer. Everyone on the team sees this list, and can make a key or turn one off.`} />
