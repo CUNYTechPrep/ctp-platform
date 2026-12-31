@@ -22,6 +22,8 @@ export type PickStep = z.infer<typeof pickStepSchema>;
 
 export type PickCard = {
   key: string;
+  /** Only for one that isn't a feature. */
+  kind?: string;
   number: number;
   title: string;
   url: string;
@@ -79,10 +81,11 @@ export function pickOf(before: Board, facts: Facts): Pick<PickPage, "cards" | "p
   const board = onlyPicks(all);
   const sends = picksToSend(all, facts).changes;
   const { cards, points, done } = viewOf(board, facts);
+  const kinds = new Map(facts.issues.map(({ key, kind }) => [key, kind]));
   // One that the team closes in Brainstorm isn't work for this sprint.
   const closes = new Set(Object.entries(all.changes).flatMap(([key, { close }]) => (close ? [key] : [])));
   return {
-    cards: cards.flatMap(({ key, number, title, url, size, place, with: others, carried }) => (number === null || url === null || closes.has(key) ? [] : [{ key, number, title, url, size, spot: spotOf(place), with: others, left: carried, changed: sends[key] !== undefined, noAccount: board.changes[key] !== undefined && sends[key] === undefined }])),
+    cards: cards.flatMap(({ key, number, title, url, size, place, with: others, carried }) => (number === null || url === null || closes.has(key) ? [] : [{ key, ...(kinds.get(key) && { kind: kinds.get(key)! }), number, title, url, size, spot: spotOf(place), with: others, left: carried, changed: sends[key] !== undefined, noAccount: board.changes[key] !== undefined && sends[key] === undefined }])),
     points,
     done,
     waits: all.drafts.length + Object.values(all.changes).filter(isMore).length,

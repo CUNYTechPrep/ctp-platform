@@ -84,9 +84,9 @@ export function Milestones({ work: { url, weeks } }: { work: SprintWork }) {
   return (
     <Part title="Milestones">
       <Rows label="Milestones">
-        {weeks.map(({ week, url: milestone, features }) => (
+        {weeks.map(({ week, url: milestone, features, others }) => (
           <li key={week} className="flex flex-wrap justify-between gap-x-4 gap-y-1 py-2 first:pt-0 last:pb-0">
-            <span>Week {week}: {features.length === 0 ? "nothing planned yet" : `${some(features.length, "feature")}, ${some(pointsIn(features), "point")}`}</span>
+            <span>Week {week}: {features.length + others.length === 0 ? "nothing planned yet" : `${some(features.length + others.length, "issue")}, ${some(pointsIn([...features, ...others]), "point")}`}</span>
             <AppLink href={milestone ?? `${url}/milestones`} className={LINK}>{milestone ? `Open Week ${week} on GitHub` : `Make Week ${week} on GitHub`}</AppLink>
           </li>
         ))}
@@ -101,6 +101,7 @@ export const PointsLeft = ({ team: { id, work, stage } }: { team: TeamSprintPage
   work && stage !== "plan" && (work.burndown || featuresOf(work).length > 0) ? (
     <AdvancementCard id={`points-${id}`} title="Points left" wide>
       {work.burndown ? <Burndown data={work.burndown} /> : <p>Every feature of this sprint was done before it started.</p>}
+      {work.weeks.some(({ others }) => others.length > 0) && <p className="text-sm text-muted-foreground">Only features count here. This sprint also has bugs, chores or docs.</p>}
     </AdvancementCard>
   ) : null;
 
