@@ -3,7 +3,7 @@ name: CI
 on:
   # A branch gets its checks from its pull request, a draft too. On every push as well, each commit ran twice.
   push:
-    branches: [main]
+    branches: [main, "scratch/**"]
   pull_request:
 
 permissions:
