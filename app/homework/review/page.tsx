@@ -26,19 +26,19 @@ export default async function HomeworkReviewPage({ searchParams }: { searchParam
   const search = await searchParams;
   const picked = firstOf(search.week) ?? "";
   const wanted = picked === "all" ? picked : (weekParam(picked) ?? "this");
-  const { sections, grid, flagged } = await withHomeworkReader("/homework/review", async ({ viewer }, db) => {
+  const { sections, grid, flagged, ownHomework } = await withHomeworkReader("/homework/review", async ({ viewer, canWork }, db) => {
     const sections = await reviewSections(db, viewer);
     const slug = firstOf(search.section);
     const section = slug === undefined ? sections[0] : sections.find((one) => one.slug === slug);
     if (!section) notFound();
     const [grid, flagged] = await Promise.all([loadSectionGrid(db, section, wanted === "all" ? null : wanted, new Date(), viewer), countFlagged(db, section)]);
-    return { sections, grid, flagged };
+    return { sections, grid, flagged, ownHomework: canWork };
   });
   const { section, weeks, week, columns, rows, excuses } = grid;
   const fellows = rows.filter(({ left }) => !left).length;
 
   return (
-    <div>
+    <div data-folds-menu>
       <PageHeader
         title="Who turned in what"
         description={`${section.name}: ${fellows} ${fellows === 1 ? "fellow" : "fellows"}. Open a cell to read the work.`}
@@ -47,9 +47,12 @@ export default async function HomeworkReviewPage({ searchParams }: { searchParam
             <Button asChild variant="outline">
               <Link href={`/homework/share?section=${section.slug}`}>Flagged to share ({flagged})</Link>
             </Button>
-            <Button asChild variant="outline">
-              <Link href={`/homework?section=${section.slug}`}>What fellows see</Link>
-            </Button>
+            {/* Theirs is on that page when they're a fellow too. */}
+            {!ownHomework && (
+              <Button asChild variant="outline">
+                <Link href={`/homework?section=${section.slug}`}>What fellows see</Link>
+              </Button>
+            )}
           </>
         }
       />

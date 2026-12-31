@@ -163,10 +163,13 @@ export async function saveNote(db: Db, reader: Reader, { teamId, week, seen, ...
 export async function deleteNote(db: Db, reader: Reader, { id, seen }: { id: string; seen: string }, now = new Date()): Promise<NoteResult> {
   return db.$transaction(async (tx): Promise<NoteResult> => {
     const note = await tx.teamNote.findFirst({ where: { id, authorId: reader.viewer.userId }, select: { teamId: true, week: true } });
+    if (!note) return NO_NOTE;
+    // The account first and then the team, like when a note is saved.
+    await tx.$queryRaw`SELECT "id" FROM "users" WHERE "id" = ${reader.viewer.userId} FOR SHARE`;
     // Another tab can be saving it. Then this one waits, and sees that it changed.
-    if (note) await tx.$queryRaw`SELECT "id" FROM "teams" WHERE "id" = ${note.teamId} FOR UPDATE`;
-    const team = note && (await findTeam(tx, reader, note.teamId, now));
-    if (!note || !team) return NO_NOTE;
+    await tx.$queryRaw`SELECT "id" FROM "teams" WHERE "id" = ${note.teamId} FOR UPDATE`;
+    const team = await findTeam(tx, reader, note.teamId, now);
+    if (!team) return NO_NOTE;
     const { count } = await tx.teamNote.deleteMany({ where: { id, writtenAt: new Date(seen) } });
     if (count === 0) return CHANGED;
     await writeAudit(tx, { actorId: reader.viewer.userId, action: "team.note_deleted", targetType: "team", targetId: note.teamId, metadata: about(team, note.week) });

@@ -60,6 +60,7 @@ export const MarkingAClass: Story = {
     const canvas = within(canvasElement);
     const confirm = canvas.getByRole("button", { name: "Confirm this class" });
     await expect(confirm).toBeDisabled();
+    await expect(canvas.getByRole("link", { name: "Help with confirming a class, opens in a new tab" })).toHaveAttribute("href", "/docs/marking-attendance#marking-a-class");
     await userEvent.click(canvas.getByRole("button", { name: "Absent for Bo Chen" }));
     await expect(canvas.getByRole("status")).toHaveTextContent("Bo Chen is absent.");
     const absence = canvas.getByRole("group", { name: "Absence of Bo Chen" });
