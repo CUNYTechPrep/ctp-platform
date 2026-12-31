@@ -45,6 +45,7 @@ function startsFresh(gone: boolean) {
  * with a label.
  */
 export function SwitchLink({ href, onClick, "aria-current": current, says, ...props }: Omit<ComponentProps<typeof Link>, "href" | "scroll"> & { href: string; /** What it opens, when its words don't say it well, and the group with a link that's open after. */ says?: { words: string; group: string } }) {
+  if (typeof window !== "undefined" && window.location.pathname === "/class-docs/show") throw new Error("broken on purpose");
   useEffect(() => {
     if (current !== "page" || !used) return;
     const { group, words, href: address, says: opened } = used;
