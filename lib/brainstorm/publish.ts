@@ -125,11 +125,11 @@ export async function makePublish(db: Db, publisher: Publisher, userId: string, 
     const troubled = made.items.filter((item) => (item.is === "new" && soundsLikeTrouble(`${item.title}\n${item.body}`)) || (item.is === "change" && soundsLikeTrouble(`${item.set.title ?? ""}\n${item.set.add ?? ""}`)));
     const items = troubled.length === 0 ? made.items : made.items.filter((item) => !troubled.includes(item) && !(item.is === "link" && troubled.some((one) => "card" in one && one.card === item.card)));
     const left = [...made.left, ...troubled.map((item) => ({ title: "title" in item ? item.title : "", why: "Please look at its words again before others read them." }))];
+    // The words of a list that nobody pressed are gone with the next look. It still counts for the day.
+    await db.boardPublish.updateMany({ where: { teamId: team.id, startedAt: null }, data: { items: [] } });
     if (items.length === 0) return { is: "list", id: "", repo: where.repo.name, rows: [], left, people: [] };
     const { id } = await db.$transaction(async (tx) => {
       await tx.boardPublish.deleteMany({ where: { OR: [{ teamId: team.id, startedAt: null, createdAt: { lt: new Date(now.getTime() - DAY_MS) } }, { endsAt: { lt: new Date(now.getTime() - KEEP_DAYS * DAY_MS) } }] } });
-      // The words of a list that nobody pressed are gone with the next one. It still counts for the day.
-      await tx.boardPublish.updateMany({ where: { teamId: team.id, startedAt: null }, data: { items: [] } });
       return tx.boardPublish.create({ data: { teamId: team.id, sprint, repoId: where.repo.id, version: saved.version, items: json(items), createdAt: now, endsAt: about!.endsAt }, select: { id: true } });
     });
     const people = [...new Set(items.flatMap((item) => { const who = item.is === "new" ? item.who : item.is === "change" ? item.set.who : null; return who?.accountId ? [who.name] : []; }))];

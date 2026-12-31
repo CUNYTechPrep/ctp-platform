@@ -142,13 +142,16 @@ export function becomesIssue(board: Board, card: string, issue: { key: string; b
   const draft = board.drafts.find((one) => draftKey(one) === card);
   const now = (key: string) => (key === card ? issue.key : key);
   const links = (keys: readonly string[]) => [...new Set(keys.map(now))];
+  // Someone may have changed the issue itself already, for example after they gave the card another title. That stays.
+  const had = board.changes[issue.key];
   const isNew = draft && draft.done && !issue.body.replaceAll("\r\n", "\n").includes(draft.done.replaceAll("\r\n", "\n"));
   const changes = Object.fromEntries(Object.entries(board.changes).map(([key, one]) => [key, one.blockedBy ? { ...one, blockedBy: links(one.blockedBy) } : one]));
   return {
     ...board,
     drafts: board.drafts.filter((one) => one !== draft).map((one) => ({ ...one, blockedBy: links(one.blockedBy) })),
     // What's the same on GitHub goes with the next look (settle).
-    changes: draft ? { ...changes, [issue.key]: { title: draft.title, ...(draft.size && { size: draft.size }), ...(draft.place && { place: draft.place }), ...(isNew && { add: draft.done }), blockedBy: links(draft.blockedBy) } } : changes,
+    // An issue always has a place, so without one it goes to the Backlog.
+    changes: draft ? { ...changes, [issue.key]: { title: draft.title, ...(draft.size && { size: draft.size }), place: draft.place ?? "backlog", ...had, ...((isNew || had?.add) && { add: [isNew && draft.done, had?.add].filter(Boolean).join("\n") }), blockedBy: links([...draft.blockedBy, ...(had?.blockedBy ?? [])]) } } : changes,
     skipped: board.skipped.map((sign) => signNow(sign, now)),
     suggestions: board.suggestions.map((one) => (one.kind === "card" ? { ...one, blockedBy: links(one.blockedBy) } : one.kind === "link" ? { ...one, card: now(one.card), by: now(one.by) } : one.card === null ? one : { ...one, card: now(one.card) }) as Suggestion),
   };

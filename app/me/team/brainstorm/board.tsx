@@ -169,7 +169,8 @@ export function Board({ first, canPublish }: { first: BoardPage; /** This site c
     setAsking(false);
     // What they changed while it was reading is still new to it.
     if (steps.current === began) setMine(false);
-    if (text) setSays(why ?? (typeof answer !== "string" && answer.is === "board" ? (answer.added ? `${answer.added === 1 ? "There's 1 new suggestion" : `There are ${answer.added} new suggestions`} below.` : answers !== undefined ? "The AI has nothing to add." : "The AI has nothing to add. You can still add it as a card.") : ""));
+    // A check of a card can bring the help note meanwhile, and no line says that something worked next to it.
+    if (text) setSays(why ?? (helped.current ? "" : typeof answer !== "string" && answer.is === "board" ? (answer.added ? `${answer.added === 1 ? "There's 1 new suggestion" : `There are ${answer.added} new suggestions`} below.` : answers !== undefined ? "The AI has nothing to add." : "The AI has nothing to add. You can still add it as a card.") : ""));
     return typeof answer !== "string" && (answer.is === "board" || answer.is === "help");
   }
   // After a pause, the AI looks at what this person changed.

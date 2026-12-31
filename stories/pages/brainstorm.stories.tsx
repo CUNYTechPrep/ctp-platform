@@ -330,6 +330,27 @@ export const HelpAfterAnAnswer: Story = {
     await expect(calls("POST")).toEqual([{ teamId: "owls", sprint: 2, idea: "", wrote: "Something" }]);
   },
 };
+/** The note comes while the AI still reads the next idea. Its answer is there afterwards, and no line about it next to the note. */
+export const HelpWhileTheAiReads: Story = {
+  play: async ({ canvas }) => {
+    const waiting: Record<"wrote" | "idea", (one: Response) => void> = { wrote: () => {}, idea: () => {} };
+    const save = platform.spy.getMockImplementation()! as unknown as (path: string, init: RequestInit) => Promise<Response>;
+    platform.spy.mockImplementation((async (path: string, init: RequestInit) => (init.method === "POST" ? new Promise<Response>((resolve) => { waiting[(JSON.parse(String(init.body)) as { wrote?: string }).wrote ? "wrote" : "idea"] = resolve; }) : save(path, init))) as never);
+    const idea = canvas.getByRole("textbox", { name: "Your next idea" });
+    await userEvent.type(idea, "Something");
+    await userEvent.click(canvas.getByRole("button", { name: "Add as a card" }));
+    await waitFor(() => expect(idea).toHaveValue(""));
+    await userEvent.type(idea, "Search by campus");
+    await userEvent.click(canvas.getByRole("button", { name: "Ask the AI" }));
+    await waitFor(() => expect(calls("POST")).toHaveLength(2));
+    waiting.wrote(reply({ is: "help", help: CARD_HELP_NOTE }));
+    await helpNote(canvas);
+    waiting.idea(reply({ is: "board", page: pageOf(board), added: 1 }));
+    await waitFor(() => expect(idea).toHaveValue(""));
+    await expect(canvas.getByRole("group", { name: "Where to get help" })).toBeVisible();
+    await expect(canvas.queryByText("There's 1 new suggestion below.")).toBeNull();
+  },
+};
 /** It isn't scrolled away, and nothing covers it. */
 function expectInSight(one: HTMLElement) {
   const { left, top, width, height } = one.getBoundingClientRect();

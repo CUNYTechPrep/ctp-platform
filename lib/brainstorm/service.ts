@@ -42,7 +42,7 @@ const asksToday = (db: Db | Tx, teamId: string, now: Date, forHelp = false) => d
 /** Whether someone can open it, for the buttons that lead there. */
 export const canBrainstorm = async (db: Db, { userId, roles }: { userId: string; roles: readonly Role[] }, now: Date) => (await db.team.count({ where: brainstormsOnTeam(userId, now) })) > 0 && isFlagEnabled(db, "brainstorm", { personId: userId, roles });
 
-export type About = { team: Team; userId: string; sprint: number; sprints: number[]; endsAt: Date; facts: KnownFacts; shares: string[]; members: { id: string; userId: string; name: string }[] };
+export type About = { team: Team; userId: string; sprint: number; sprints: number[]; endsAt: Date; facts: KnownFacts; /** Asks again what GitHub says, for example once nobody else can change the board. */ look: (db: Db | Tx) => Promise<KnownFacts>; shares: string[]; members: { id: string; userId: string; name: string }[] };
 /** What a board is about: the sprint they asked for, or the first one that can still be planned. Null when there's none left. */
 async function loadAbout(db: Db, team: Team, userId: string, asked: number | null, now: Date): Promise<About | null> {
   const set = TEAM_BADGES[team.track];
@@ -62,7 +62,8 @@ async function loadAbout(db: Db, team: Team, userId: string, asked: number | nul
   const ids = shared.get(team.id)?.app?.others.map(({ id }) => id) ?? [];
   const others = ids.length === 0 ? [] : await teamsFor(db, { id: { in: ids } });
   const members = rows.map(({ id, userId: who, user }) => ({ id, userId: who, name: user.name.trim() || NO_NAME }));
-  return { team, userId, sprint: one.sprint, sprints: open.map(({ sprint }) => sprint), endsAt: one.lastClass!, facts: await loadFacts(db, team, others, set.sprints, weeks, members, now), shares: others.map(({ name }) => name), members };
+  const look = (at: Db | Tx) => loadFacts(at as Db, team, others, set.sprints, weeks, members, now);
+  return { team, userId, sprint: one.sprint, sprints: open.map(({ sprint }) => sprint), endsAt: one.lastClass!, facts: await look(db), look, shares: others.map(({ name }) => name), members };
 }
 
 const ROW = { sprint: true, board: true, version: true, reviewed: true, updatedAt: true } as const;
@@ -158,8 +159,8 @@ export async function lookAtBoard(db: Db, userId: string, asked: { teamId: strin
   return { is: "board", page: await toPage(db, about, shown, hasAi, now) };
 }
 
-/** Changes a board while nobody else can. Null when they left the team meanwhile, or it was turned off. */
-async function changeBoard<T extends { board: Board }>(db: Db, { team, userId, sprint, sprints, endsAt }: About, now: Date, change: (board: Board) => T | Refused, /** The version that the AI looked at. */ looked: number | null = null): Promise<T | Refused | null> {
+/** Changes a board while nobody else can. Null when they left the team meanwhile, or it was turned off. `change` gets what GitHub says by then, because a card can have become an issue while this waited. */
+async function changeBoard<T extends { board: Board }>(db: Db, { team, userId, sprint, sprints, endsAt, look }: About, now: Date, change: (board: Board, facts: KnownFacts) => T | Refused, /** The version that the AI looked at. */ looked: number | null = null): Promise<T | Refused | null> {
   return db.$transaction(async (tx) => {
     await lockFellow(tx, userId);
     await tx.$executeRaw`SELECT 1 FROM "teams" WHERE "id" = ${team.id} FOR NO KEY UPDATE`;
@@ -168,7 +169,7 @@ async function changeBoard<T extends { board: Board }>(db: Db, { team, userId, s
     if ((await tx.teamSprint.count({ where: { teamId: team.id, sprint, closedAt: { not: null } } })) > 0) return null;
     const row = await tx.sprintBoard.upsert({ where, create: { teamId: team.id, sprint, board: emptyBoard(sprint), endsAt, updatedAt: now }, update: { endsAt }, select: ROW });
     const { board, gave } = shownOf(await rowsOf(tx, team.id), { sprint, sprints });
-    const result = change(board);
+    const result = change(board, await look(tx));
     if (!("board" in result)) return result;
     // The Backlog is here now, so it isn't kept with the other sprints anymore. That's no news for the AI there.
     for (const { row: other, board: left } of gave) await tx.sprintBoard.update({ where: { teamId_sprint: { teamId: team.id, sprint: other.sprint } }, data: { board: left as unknown as Prisma.InputJsonValue, version: { increment: 1 }, ...(other.reviewed === other.version && { reviewed: { increment: 1 } }) } });
@@ -199,9 +200,13 @@ export async function stepOnBoard(db: Db, userId: string, { teamId, sprint, step
   const team = await mine(db, userId, teamId, now);
   const about = team && (await loadAbout(db, team, userId, sprint, now));
   if (!about) return null;
-  const result = await changeBoard(db, about, now, (board) => takeStep(board, step, about.facts));
+  let { facts } = about;
+  const result = await changeBoard(db, about, now, (board, by) => {
+    facts = by;
+    return takeStep(board, step, by);
+  });
   if (!result || !("board" in result)) return result;
-  return { is: "board", page: await toPage(db, about, await showBoard(db, about), hasAi, now) };
+  return { is: "board", page: await toPage(db, { ...about, facts }, await showBoard(db, about), hasAi, now) };
 }
 
 /** Keeps the tokens of what the AI answered. When nothing came back, it doesn't count for the team. */
@@ -263,18 +268,20 @@ export async function askAboutBoard(db: Db, router: AskRouter | null, userId: st
   const [{ answer, ...tokens }, own] = await Promise.all([question, idea ? askTrouble(router, idea) : null]);
   if (own) addTokens(tokens, own);
   // It still counts as one of the person's tries, also when nothing came back.
-  await keepTokens(db, askId.id, answer !== null, tokens);
+  await keepTokens(db, askId.id, answer !== null || (own !== null && own.trouble !== null), tokens);
   if (own?.trouble) return { is: "help", help: BRAINSTORM_HELP_NOTE };
   if (!answer || own?.trouble === null) return { is: "no answer" };
-  // That took a while, so it goes by what GitHub says now. Otherwise a teammate's change to a new issue would go.
+  // That took a while, so the sprint can be over now, or they left the team.
   const fresh = await loadAbout(db, team, userId, sprint, now);
   if (!fresh) return null;
   let added = 0;
-  const result = await changeBoard(db, fresh, now, (before) => {
-    const next = suggest(asked ? { ...before, suggestions: before.suggestions.filter(({ id }) => id !== asked.id) } : before, answer, fresh.facts);
+  let by = fresh.facts;
+  const result = await changeBoard(db, fresh, now, (before, facts) => {
+    by = facts;
+    const next = suggest(asked ? { ...before, suggestions: before.suggestions.filter(({ id }) => id !== asked.id) } : before, answer, facts);
     ({ added } = next);
     return { board: next.board };
   }, row?.version ?? 0);
   if (!result || !("board" in result)) return result;
-  return { is: "board", page: await toPage(db, fresh, await showBoard(db, fresh), true, now), added };
+  return { is: "board", page: await toPage(db, { ...fresh, facts: by }, await showBoard(db, fresh), true, now), added };
 }

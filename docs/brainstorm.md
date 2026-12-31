@@ -36,7 +36,7 @@ While one is off, there's no button, and the page and the route answer 404.
 
 ## Rules
 
-- **GitHub comes first.** `sprint_boards` has new cards and what's different from GitHub. An issue is read fresh each time. Once GitHub has a change, the board lets go of it (`settle`). A new card goes when the team has an open issue with its title
+- **GitHub comes first.** `sprint_boards` has new cards and what's different from GitHub. An issue is read fresh each time. Once GitHub has a change, the board lets go of it (`settle`). A new card goes when the team has an open issue with its title. A step looks at GitHub's side once nobody else can change the board, because a card can become an issue meanwhile
 - **Nobody writes over a teammate.** Each card has a number (`rev`) that changes with its words, also when they change on GitHub. An edit of an older one is refused, and the form keeps what was typed
 - **A team has one Backlog,** for a later sprint or until something else is done ([why](adr/2026-12-30-one-backlog-for-a-team.md)). On GitHub that's their open issues without a week that have one of the labels in `TYPES` ([`board.ts`](../lib/brainstorm/board.ts)). A card there has no week and no person, and counts for no points. Every sprint's board shows the same one
 - **A new card in the Backlog is kept once,** with one sprint's board. The board that changes next takes it over (`withBacklog`). One that's tied to a new card with a week stays with it until GitHub has that card, or the sprint is over

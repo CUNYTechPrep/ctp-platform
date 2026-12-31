@@ -127,7 +127,7 @@ describe("someone who may need a person", () => {
     expect(await askBoard(async () => ({ ok: true, json: { in_trouble: true, suggestions: [says()] }, tokensIn: 10, tokensOut: 1 }), question)).toMatchObject({ answer: [{ title: "Search by campus" }] });
   });
   it("knows a yes in any form, and says when there's no answer", async () => {
-    expect((await Promise.all([{ in_trouble: "True" }, { in_trouble: false }, {}, null, "text"].map(read))).map(({ trouble }) => trouble)).toEqual([true, false, null, null, null]);
+    expect((await Promise.all([{ in_trouble: "True" }, { in_trouble: false }, { in_trouble: "false" }, { in_trouble: "unknown" }, { in_trouble: "" }, {}, null, "text"].map(read))).map(({ trouble }) => trouble)).toEqual([true, false, false, null, null, null, null, null]);
   });
 });
 

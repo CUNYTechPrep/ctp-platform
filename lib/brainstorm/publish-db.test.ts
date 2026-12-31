@@ -127,6 +127,13 @@ describe("a press", () => {
     // The words aren't added a second time.
     expect((await made()).rows).toEqual([]);
   });
+  it("keeps no words of an earlier list, also when there's nothing to publish anymore", async () => {
+    const card = await newCard();
+    const { id } = await made();
+    await step({ is: "undo", card });
+    expect((await made()).rows).toEqual([]);
+    expect(await db.boardPublish.findUniqueOrThrow({ where: { id }, select: { items: true } })).toEqual({ items: [] });
+  });
   it("leaves its list only as long as the board is there", async () => {
     await newCard();
     await made();

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { cut, digest, EMPTY, MAX_DRAFTS, MAX_SUGGESTIONS, readBoard, settle, stepSchema, suggest, takeStep, viewOf, writtenIn, type Board, type BoardIssue, type Facts, type NewSuggestion, type Step } from "./board";
+import { becomesIssue, cut, digest, EMPTY, MAX_DRAFTS, MAX_SUGGESTIONS, readBoard, settle, stepSchema, suggest, takeStep, viewOf, writtenIn, type Board, type BoardIssue, type Facts, type NewSuggestion, type Step } from "./board";
 
 const day = (date: number) => new Date(Date.UTC(2027, 0, date, 20));
 const issue = (number: number, title: string, more: Partial<BoardIssue> = {}): BoardIssue => {
@@ -52,6 +52,17 @@ it("knows which lines someone wrote, and which were on the card before", () => {
   expect(writtenIn(edit("d1", 1, { title: "Search", text: "A teammate's line\nMine" }), { title: "Search", text: "A teammate's line" })).toBe("Mine");
   expect(writtenIn({ is: "accept", suggestion: 1, answer: "Only open ones" }, null)).toBe("Only open ones");
   for (const step of [edit("d1", 1, { size: "small" }), move("d1", "ana", 5), { is: "accept", suggestion: 1 } as const]) expect(writtenIn(step, { title: "Search", text: "" })).toBe("");
+});
+
+describe("a new card that Publish just made an issue of", () => {
+  const made = { key: "r#9", body: "" };
+  it("goes to the Backlog when someone took its place away meanwhile, because an issue always has one", () => {
+    expect(becomesIssue(after(facts(), add("Photos")), "d1", made).changes).toEqual({ "r#9": { title: "Photos", place: "backlog", blockedBy: [] } });
+  });
+  it("keeps what someone changed on the issue already", () => {
+    const board: Board = { ...after(facts(), add("Pictures", "It shows two"), move("d1", "ana", 5)), changes: { "r#9": { size: "large", add: "It has a name", close: true, blockedBy: ["r#2"] } } };
+    expect(becomesIssue(board, "d1", made)).toMatchObject({ drafts: [], changes: { "r#9": { title: "Pictures", size: "large", place: { member: "ana", week: 5 }, add: "It shows two\nIt has a name", close: true, blockedBy: ["r#2"] } } });
+  });
 });
 
 describe("an issue on the board", () => {

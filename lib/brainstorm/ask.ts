@@ -111,7 +111,7 @@ export async function askTrouble(ask: AskRouter, words: string): Promise<{ troub
   const tokens = noTokens();
   const answer = await ask({ messages: [{ role: "system", content: TROUBLE_RULES, fixed: TROUBLE_RULES }, { role: "user", content: theirWords("words", words) }], reply: TROUBLE_REPLY });
   addTokens(tokens, answer);
-  const said = answer.ok && z.object({ in_trouble: z.union([z.boolean(), z.string()]) }).safeParse(answer.json).success;
+  const said = answer.ok && z.object({ in_trouble: z.union([z.boolean(), z.string().regex(/^\s*(true|false)\s*$/i)]) }).safeParse(answer.json).success;
   return { trouble: said ? seesTrouble(answer.json) : null, ...tokens };
 }
 
