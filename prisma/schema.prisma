@@ -662,6 +662,10 @@ model Team {
   sectionId   String?
   /// For fellows who do interview prep instead. It has homework badges, and no project page, milestones or roles.
   noProject   Boolean   @default(false)
+  /// The pitch or the line of the voting list that it was drafted for. What that says isn't copied, so it goes when the pitch does
+  /// (lib/pitches/team-from.ts).
+  pitchId     String?
+  choiceId    String?
   /// What they build, in a few words.
   project     String    @default("")
   projectUrl  String?
@@ -686,6 +690,8 @@ model Team {
   cohort         Cohort          @relation(fields: [cohortId], references: [id], onDelete: Cascade)
   semester       Semester        @relation(fields: [semesterId, cohortId], references: [id, cohortId], onDelete: Cascade)
   section        Section?        @relation(fields: [sectionId], references: [id], onDelete: SetNull)
+  pitch          ProjectPitch?   @relation(fields: [pitchId], references: [id], onDelete: SetNull)
+  choice         ProjectChoice?  @relation(fields: [choiceId], references: [id], onDelete: SetNull)
   /// The ones it's connected with others in.
   shared         SharedProjectTeam[]
   members        TeamMember[]
@@ -708,6 +714,8 @@ model Team {
   @@unique([id, semesterId])
   @@index([cohortId])
   @@index([sectionId])
+  @@index([pitchId])
+  @@index([choiceId])
   @@map("teams")
 }
 
@@ -1092,9 +1100,10 @@ model PartnerCohort {
   cohortId  String
   createdAt DateTime @default(now())
 
-  user   User          @relation(fields: [userId], references: [id], onDelete: Cascade)
-  cohort Cohort        @relation(fields: [cohortId], references: [id], onDelete: Cascade)
-  teams  TeamPartner[]
+  user    User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  cohort  Cohort                 @relation(fields: [cohortId], references: [id], onDelete: Cascade)
+  teams   TeamPartner[]
+  choices ProjectChoicePartner[]
 
   @@id([userId, cohortId])
   @@index([cohortId])
@@ -2198,26 +2207,47 @@ model ProjectDates {
 /// One line of a section's voting list, from an instructor. Pitches aren't in here: they join the list by themselves.
 /// @protected write
 model ProjectChoice {
-  id        String    @id @default(cuid())
-  sectionId String
-  title     String
-  about     String    @default("")
-  position  Int
+  id         String    @id @default(cuid())
+  sectionId  String
+  title      String
+  about      String    @default("")
+  position   Int
   /// Off the list since. Votes for it stay.
-  hiddenAt  DateTime?
+  hiddenAt   DateTime?
   /// The smallest and the largest team for it, for drafting teams. Null for the usual ones (lib/pitches/sizes.ts).
-  minPeople Int?
-  maxPeople Int?
-  createdAt DateTime  @default(now())
-  updatedAt DateTime  @updatedAt
+  minPeople  Int?
+  maxPeople  Int?
+  /// The repo and the labels that the form of its team starts with, for whoever changes the list. Fellows don't see them here.
+  repoUrl    String?
+  repoLabels String[]
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
 
-  section     Section       @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+  section     Section                @relation(fields: [sectionId], references: [id], onDelete: Cascade)
   ranks       ProjectRank[]
+  partners    ProjectChoicePartner[]
+  teams       Team[]
   firstVotes  ProjectVote[] @relation("firstChoice")
   secondVotes ProjectVote[] @relation("secondChoice")
 
   @@index([sectionId])
   @@map("project_choices")
+}
+
+/// An EPL partner that the form of a choice's team starts with. It opens nothing for them: only a link to a team does (TeamPartner).
+/// @protected
+model ProjectChoicePartner {
+  choiceId  String
+  userId    String
+  cohortId  String
+  createdAt DateTime @default(now())
+
+  choice ProjectChoice @relation(fields: [choiceId], references: [id], onDelete: Cascade)
+  place  PartnerCohort @relation(fields: [userId, cohortId], references: [userId, cohortId], onDelete: Cascade)
+
+  @@id([choiceId, userId])
+  @@index([userId, cohortId])
+  @@map("project_choice_partners")
 }
 
 /// A fellow's own idea for a project (lib/pitches). The fellows of the section they're in now read it with their name.
@@ -2254,6 +2284,7 @@ model ProjectPitch {
   ranks       ProjectRank[]
   firstVotes  ProjectVote[] @relation("firstPitch")
   secondVotes ProjectVote[] @relation("secondPitch")
+  teams       Team[]
 
   @@unique([itemId, userId, live])
   @@index([userId])
