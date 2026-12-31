@@ -129,7 +129,7 @@ export type Line = { id: string; title: string; about: string };
 /** What a team was drafted for, as that says now. */
 export type TeamFrom = { title: string; /** Who pitched it. Null for a choice of the list. */ by: string | null; /** What the list says about a choice. */ about: string; pitch: PitchWords | null };
 /** The same for whoever changes the team, with what its form starts with. */
-export type StaffTeamFrom = TeamFrom & { /** Empty is none. */ repoUrl: string; repoLabels: string[]; /** By id. */ partners: string[] };
+export type StaffTeamFrom = TeamFrom & { /** Nobody saved the team's form yet, so it starts with these. */ fresh: boolean; /** Empty is none. */ repoUrl: string; repoLabels: string[]; /** By id. */ partners: string[] };
 
 /** All that a fellow sees. Nothing in it says how others voted. */
 export type PitchPage = {

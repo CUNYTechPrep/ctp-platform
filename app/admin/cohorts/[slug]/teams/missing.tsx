@@ -20,7 +20,7 @@ export function MissingParts({ page: { teams, mine, term, running } }: { page: T
     <section aria-label="Teams that need something" className="grid gap-1 rounded-lg border border-border bg-card p-4 text-sm">
       {noProject.length > 0 && <p className="wrap-anywhere"><span className="font-medium">No project yet:</span> {list(noProject)}</p>}
       {noRepo.length > 0 && <p className="wrap-anywhere"><span className="font-medium">No repo yet:</span> {list(noRepo)}</p>}
-      <p className="text-muted-foreground">Press Edit on a team to add it. A team that was drafted starts with what its choice says.</p>
+      <p className="text-muted-foreground">Press Edit on a team to add it. The first time, a drafted team&apos;s form starts with what its choice says.</p>
     </section>
   );
 }

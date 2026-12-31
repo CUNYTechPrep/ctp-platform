@@ -666,6 +666,8 @@ model Team {
   /// (lib/pitches/team-from.ts).
   pitchId     String?
   choiceId    String?
+  /// Someone saved its form since it was drafted. From then on the form has only what the team has, so what they emptied stays empty.
+  formSaved   Boolean   @default(false)
   /// What they build, in a few words.
   project     String    @default("")
   projectUrl  String?

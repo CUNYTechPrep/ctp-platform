@@ -36,12 +36,12 @@ export async function fromForFellow(db: Db, userId: string, teamIds: readonly st
 /** For whoever may change these teams, with what the team's form starts with. The caller looks whose teams they are. */
 export async function fromForStaff(db: Db, teamIds: readonly string[]): Promise<Map<string, StaffTeamFrom>> {
   if (teamIds.length === 0) return new Map();
-  const teams = await db.team.findMany({ where: cameFrom(teamIds), select: { id: true, pitch: FROM.pitch, choice: { select: { ...FROM.choice.select, repoUrl: true, repoLabels: true, partners: { where: { place: { user: isPartner() } }, select: { userId: true } } } } } });
+  const teams = await db.team.findMany({ where: cameFrom(teamIds), select: { id: true, formSaved: true, pitch: FROM.pitch, choice: { select: { ...FROM.choice.select, repoUrl: true, repoLabels: true, partners: { where: { place: { user: isPartner() } }, select: { userId: true } } } } } });
   return new Map(
-    teams.flatMap(({ id, pitch, choice }): [string, StaffTeamFrom][] => {
-      if (choice) return [[id, { ...ofChoice(choice), repoUrl: choice.repoUrl ?? "", repoLabels: choice.repoLabels, partners: choice.partners.map((partner) => partner.userId) }]];
+    teams.flatMap(({ id, formSaved, pitch, choice }): [string, StaffTeamFrom][] => {
+      if (choice) return [[id, { ...ofChoice(choice), fresh: !formSaved, repoUrl: choice.repoUrl ?? "", repoLabels: choice.repoLabels, partners: choice.partners.map((partner) => partner.userId) }]];
       // What someone with a closed account wrote is for CTP staff only, and this is for instructors too.
-      return pitch?.live && pitch.user.status !== "CLOSED" ? [[id, { ...ofPitch(pitch), repoUrl: "", repoLabels: [], partners: [] }]] : [];
+      return pitch?.live && pitch.user.status !== "CLOSED" ? [[id, { ...ofPitch(pitch), fresh: !formSaved, repoUrl: "", repoLabels: [], partners: [] }]] : [];
     }),
   );
 }

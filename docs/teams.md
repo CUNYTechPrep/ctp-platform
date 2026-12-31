@@ -19,7 +19,7 @@ fellows see their own on their dashboard. Why it works like this: [the record](a
   It has no standup notes either, and what was written before it lost its project stays (`onProjectTeam()`).
   **Moved up** has no team next to anyone, already in what the server sends. The record: [a team without a project](adr/2026-12-29-team-without-a-project.md)
 - **A team from a [draft](homework.md#project-pitches-and-rankings)** remembers the pitch or the choice it was made for (`teams.pitchId`, `teams.choiceId`). Its fellows read that on their dashboard and on the team's page while they may read it (`fromForFellow()`), and the form starts with its title,
-  repo, labels and partners until the team has a project (`startOf()`). Nothing is copied before someone presses Save, because a project has a public page. The record: [a team points at what it was drafted for](adr/2026-12-31-a-team-points-at-what-it-was-drafted-for.md)
+  repo, labels and partners until someone saved it once (`teams.formSaved`, `startOf()`). Nothing is copied before someone presses Save, because a project has a public page. The record: [a team points at what it was drafted for](adr/2026-12-31-a-team-points-at-what-it-was-drafted-for.md)
 - **What's missing:** in the running semester, the Teams pages list the teams with people that have no project or no repo, for whoever may change them. A team with a partner isn't listed for its repo
 - **What's next:** a new team has one line on the dashboard (`nextStep()`): roles until it picked the first ones, and for the first two weeks a line for a team that plans somewhere else or has no project
 - **Taking someone off** asks first, with their name and the team's

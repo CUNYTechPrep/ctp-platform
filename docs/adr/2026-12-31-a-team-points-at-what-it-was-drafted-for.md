@@ -17,7 +17,7 @@ withdraw it, and only their section reads it.
 A new team remembers the pitch or the choice it came from (`teams.pitchId`, `teams.choiceId`), and nothing of it is copied.
 
 - **Its fellows read it through that link** (`lib/pitches/team-from.ts`), with the readers a pitch always has: a teammate who isn't in the writer's section now doesn't get it, and nobody does once it's withdrawn or off the list
-- **The team's form starts with it.** Staff look at it and press **Save**, and only then the team has a project, a repo and a partner
+- **The team's form starts with it.** Staff look at it and press **Save**, and only then the team has a project, a repo and a partner. After the first save the form has only what the team has, so what staff emptied stays empty
 - **A choice holds a partner, a repo and labels,** for whoever changes the list. A partner on a choice sees nothing. Only a link to a team opens something for them
 - **One thing is decided without a press:** a new team whose choice has a partner starts with planning on the platform off, like when staff pick the first partner on the form. It shows less, and nobody's name goes anywhere
 

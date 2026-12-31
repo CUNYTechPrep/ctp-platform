@@ -23,7 +23,7 @@ import type { ListChange } from "./list-change";
 import { PREP, type Picked, type PitchInput, type VoteInput } from "./rules";
 import { lockSection, onTheList, picksOf } from "./on-the-list";
 import { loadOwnTeams } from "../team-badges/service";
-import { loadTeams, teamsOf, type NextStep } from "../teams/service";
+import { loadTeams, saveTeam, teamsOf, type NextStep } from "../teams/service";
 import { loadPitchPage, savePitch, saveVote, withdrawPitch } from "./service";
 
 const url = process.env.DATABASE_URL;
@@ -744,8 +744,11 @@ describe("teams from a draft", () => {
       const all = await staffSee();
       const [first, second] = ["Alpha", "Beta"].map((name) => all.find((team) => team.name === name)!);
       // The partner doesn't see the team before staff save it with them. It only doesn't start with a sprint here.
-      expect(first).toMatchObject({ plansHere: false, partners: [], repoUrl: null, from: { partners: [ids.Partner], repoUrl: "https://github.com/example/map", repoLabels: ["module: map"] } });
+      expect(first).toMatchObject({ plansHere: false, partners: [], repoUrl: null, from: { fresh: true, partners: [ids.Partner], repoUrl: "https://github.com/example/map", repoLabels: ["module: map"] } });
       expect(second).toMatchObject({ plansHere: true, from: { partners: [], repoUrl: "" } });
+      // Once someone saved the form, what they left empty doesn't come back in it.
+      expect(await saveTeam(db, { actorId: ids.Teacher!, id: first.id, cohortId: COHORT, term: "SPRING", track: "WEB_DEV", name: "Alpha", sectionId: sections.friday!, project: "", projectUrl: "", repoUrl: "", repoLabels: [], partners: [] })).toEqual({ ok: true });
+      expect((await staffSee()).map(({ name, from }) => [name, from?.fresh])).toEqual(expect.arrayContaining([["Alpha", false], ["Beta", true]]));
       // Two weeks later nobody is new, and a team that never picked roles still has to.
       expect([(await reads("Bo", at(18))).next, (await reads("Cy", at(18))).next]).toEqual([null, "roles"]);
       // Nobody ranked it, so it can go. The team stays.

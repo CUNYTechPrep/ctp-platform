@@ -19,8 +19,8 @@ import { sendTeamChange } from "../../send";
 const NO_SECTION = "none";
 type Values = { name: string; track: TrackName | ""; sectionId: string; noProject: boolean; project: string; projectUrl: string; repoUrl: string; repoLabels: string; plansHere: boolean; brainstorms: boolean; partners: string[] };
 const valuesOf = (team: TeamRow | null, mine: TrackName[]): Values => ({ plansHere: team?.plansHere ?? true, brainstorms: team?.brainstorms ?? false, name: team?.name ?? "", track: team?.track ?? (mine.length === 1 ? mine[0]! : ""), sectionId: team?.section?.id ?? NO_SECTION, noProject: team?.noProject ?? false, project: team?.project ?? "", projectUrl: team?.projectUrl ?? "", repoUrl: team?.repoUrl ?? "", repoLabels: team?.repoLabels.join(", ") ?? "", partners: team?.partners.map(({ id }) => id) ?? [] });
-/** A new team's form starts with what it was drafted for, until it has a project. Nothing of it counts before someone presses Save. */
-const startsWith = (team: TeamRow | null) => (team?.from && !team.noProject && !hasProject(team) ? team.from : null);
+/** A new team's form starts with what it was drafted for, until someone saved it once. Nothing of it counts before someone presses Save. */
+const startsWith = (team: TeamRow | null) => (team?.from?.fresh && !team.noProject && !hasProject(team) ? team.from : null);
 function startOf(team: TeamRow | null, mine: TrackName[], partners: TeamsPage["partners"]): Values {
   const [values, from] = [valuesOf(team, mine), startsWith(team)];
   if (!from) return values;

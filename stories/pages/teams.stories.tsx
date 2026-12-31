@@ -111,7 +111,7 @@ export const GivesBrainstorm: Story = {
   },
 };
 
-const drafted: TeamRow = { ...owls, id: "map", name: "Garden map", project: "", projectUrl: null, repoUrl: null, partners: [], plansHere: false, keys: [], from: { title: "Garden map", by: null, about: "A map of every community garden.", pitch: null, repoUrl: "https://github.com/example/garden-map", repoLabels: ["module: map"], partners: ["tomas", "left"] } };
+const drafted: TeamRow = { ...owls, id: "map", name: "Garden map", project: "", projectUrl: null, repoUrl: null, partners: [], plansHere: false, keys: [], from: { title: "Garden map", by: null, about: "A map of every community garden.", pitch: null, fresh: true, repoUrl: "https://github.com/example/garden-map", repoLabels: ["module: map"], partners: ["tomas", "left"] } };
 /** A new team's form starts with what its choice says. Nothing of it is saved before they press Save. */
 export const ADraftedTeam: Story = {
   render: () => <TeamsView page={{ ...page, teams: [drafted] }} actor={actor} />,
@@ -128,6 +128,20 @@ export const ADraftedTeam: Story = {
     await userEvent.type(dialog.getByRole("textbox", { name: "Project, in a few words" }), " of the city");
     await userEvent.click(dialog.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(sent()).toEqual([["/api/admin/teams", expect.objectContaining({ id: "map", project: "Garden map of the city", repoUrl: "https://github.com/example/garden-map", repoLabels: ["module: map"], partners: ["tomas"], plansHere: false })]]));
+  },
+};
+
+/** Someone saved it without a project or a partner, so the form doesn't bring them back. What the team was drafted for is still there to read. */
+export const ADraftedTeamSavedEmpty: Story = {
+  render: () => <TeamsView page={{ ...page, teams: [{ ...drafted, from: { ...drafted.from!, fresh: false } }] }} actor={actor} />,
+  play: async ({ canvasElement }) => {
+    await userEvent.click(within(canvasElement).getByRole("button", { name: "Edit Garden map" }));
+    const dialog = within(await within(document.body).findByRole("dialog"));
+    await waitFor(() => expect(dialog.getByText("Drafted for Garden map")).toBeVisible());
+    await expect(dialog.getByRole("textbox", { name: "Project, in a few words" })).toHaveValue("");
+    await expect(dialog.getByRole("textbox", { name: "GitHub repo, if there is one" })).toHaveValue("");
+    await expect(dialog.getByRole("checkbox", { name: "Tomas Reyes" })).not.toBeChecked();
+    await expect(dialog.queryByText(/is filled in below/)).toBeNull();
   },
 };
 

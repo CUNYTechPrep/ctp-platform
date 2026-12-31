@@ -1,5 +1,6 @@
 -- AlterTable
 ALTER TABLE "teams" ADD COLUMN     "choiceId" TEXT,
+ADD COLUMN     "formSaved" BOOLEAN NOT NULL DEFAULT false,
 ADD COLUMN     "pitchId" TEXT;
 
 -- AlterTable
