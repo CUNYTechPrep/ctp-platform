@@ -1,0 +1,87 @@
+// The work of a sprint, picked on its plan (docs/brainstorm.md): which issues are in it, by when, who does them and how big they are. It's kept on
+// the sprint's board, like in Brainstorm, and this has only that part of it. Nothing here makes an issue, or changes its words. Pure.
+
+import { z } from "zod";
+
+import type { Size } from "../team-plan/sizes";
+import { placeOnGitHub, settle, spotOf, viewOf, type Board, type Facts, type Step } from "./board";
+import type { BoardPage, Week } from "./shapes";
+
+/** GitHub's number of the repo, and the issue's own. A card that isn't on GitHub has no such name. */
+const card = z.string().regex(/^[\w-]{1,60}#\d{1,9}$/);
+const id = z.string().min(1).max(64);
+export const pickStepSchema = z.strictObject({
+  teamId: id,
+  sprint: z.number().int().min(1).max(20),
+  step: z.discriminatedUnion("is", [
+    z.strictObject({ is: z.literal("move"), card, place: z.union([z.strictObject({ member: id.nullable(), week: z.number().int().min(1).max(60) }), z.literal("backlog")]) }),
+    z.strictObject({ is: z.literal("size"), card, size: z.enum(["small", "medium", "large"]).nullable() }),
+  ]),
+});
+export type PickStep = z.infer<typeof pickStepSchema>;
+
+export type PickCard = {
+  key: string;
+  number: number;
+  title: string;
+  url: string;
+  size: Size | null;
+  /** Null in the Backlog. */
+  spot: { member: string | null; week: number } | null;
+  /** Others on the team that GitHub has on it. */
+  with: string[];
+  /** The sprint it's left from. */
+  left: number | null;
+  /** Something here isn't on GitHub yet. */
+  changed: boolean;
+};
+export type PickPage = {
+  teamId: string;
+  sprint: number;
+  repoUrl: string;
+  /** The team's own labels in a repo it shares. */
+  labels: string[];
+  weeks: Week[];
+  members: { id: string; name: string; you: boolean }[];
+  cards: PickCard[];
+  /** By person. */
+  points: Record<string, number>;
+  /** Issues of this sprint that are done already. */
+  done: number;
+  /** Cards on the team's board in Brainstorm with something that this doesn't put on GitHub. */
+  waits: number;
+  publishing: BoardPage["publishing"];
+};
+
+/** What this puts on GitHub: the week, the person and the size of issues that are there. Everything else stays on the board. */
+export const onlyPicks = (board: Board): Board => ({
+  ...board,
+  drafts: [],
+  suggestions: [],
+  changes: Object.fromEntries(Object.entries(board.changes).flatMap(([key, { size, place, close }]) => (close || (size === undefined && place === undefined) ? [] : [[key, { ...(size !== undefined && { size }), ...(place !== undefined && { place }) }]]))),
+});
+
+const isMore = ({ title, add, close, blockedBy }: Board["changes"][string]) => title !== undefined || add !== undefined || close === true || (blockedBy?.length ?? 0) > 0;
+
+export function pickOf(before: Board, facts: Facts): Pick<PickPage, "cards" | "points" | "done" | "waits"> {
+  const all = settle(before, facts);
+  const board = onlyPicks(all);
+  const { cards, points, done } = viewOf(board, facts);
+  // One that the team closes in Brainstorm isn't work for this sprint.
+  const closes = new Set(Object.entries(all.changes).flatMap(([key, { close }]) => (close ? [key] : [])));
+  return {
+    cards: cards.flatMap(({ key, number, title, url, size, place, with: others, carried }) => (number === null || url === null || closes.has(key) ? [] : [{ key, number, title, url, size, spot: spotOf(place), with: others, left: carried, changed: board.changes[key] !== undefined }])),
+    points,
+    done,
+    waits: all.drafts.length + Object.values(all.changes).filter(isMore).length,
+  };
+}
+
+/** Where a ticked issue goes: the first of these weeks whose class is still to come. */
+export const firstWeek = (weeks: readonly Week[], now: Date): number => (weeks.find(({ due }) => new Date(due) > now) ?? weeks.at(-1)!).week;
+
+/** The step on the board. One that's left from an earlier sprint goes back to where it was when it's unticked, so nothing about it goes to GitHub. */
+export function toStep(step: PickStep["step"], facts: Facts): Step {
+  const issue = step.is === "move" && step.place === "backlog" ? facts.issues.find(({ key }) => key === step.card) : undefined;
+  return step.is === "move" && issue && placeOnGitHub(issue, facts) === null ? { ...step, place: null } : step;
+}

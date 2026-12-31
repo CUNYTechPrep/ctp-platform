@@ -8,5 +8,6 @@ export const metadata: Metadata = { title: "Roles of the sprint | Your dashboard
 export const dynamic = "force-dynamic";
 
 export default async function PlanRolesPage({ searchParams }: { searchParams: PlanAsked }) {
-  return <RolesPage {...await openPlan(searchParams)} />;
+  const { frame, team, teams } = await openPlan(searchParams);
+  return <RolesPage frame={frame} team={team} teams={teams} />;
 }

@@ -8,5 +8,6 @@ export const metadata: Metadata = { title: "Start the sprint | Your dashboard | 
 export const dynamic = "force-dynamic";
 
 export default async function PlanStartPage({ searchParams }: { searchParams: PlanAsked }) {
-  return <StartPage {...await openPlan(searchParams)} />;
+  const { frame, team, teams } = await openPlan(searchParams);
+  return <StartPage frame={frame} team={team} teams={teams} />;
 }

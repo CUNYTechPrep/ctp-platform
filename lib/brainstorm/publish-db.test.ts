@@ -13,7 +13,8 @@ import { practiceGitHub, type PracticeIssue, type PracticeRepo } from "../../scr
 import type { Step } from "./board";
 import type { PublishList, Published } from "./outgoing";
 import { CHANGES_A_DAY, makePublish, runPublish } from "./publish";
-import { loadBrainstorm, lookAtBoard, stepOnBoard } from "./service";
+import type { PickStep } from "./pick";
+import { loadBrainstorm, loadPick, lookAtBoard, stepOnBoard, stepOnPick } from "./service";
 
 const url = process.env.DATABASE_URL;
 if (!url) throw new Error("DATABASE_URL is required for this test (see .env)");
@@ -31,12 +32,14 @@ const ENV = { GITHUB_APP_URL: "http://localhost:1", BETTER_AUTH_URL: "http://loc
 const FEATURE = "type: feature";
 const OWN = "module: owls";
 
-vi.mock("../experiments/flags", () => ({ isFlagEnabled: async () => true }));
+const off = vi.hoisted(() => new Set<string>());
+vi.mock("../experiments/flags", () => ({ isFlagEnabled: async (_db: unknown, key: string) => !off.has(key) }));
 
 const account = (name: string) => `${name}-${slug}`;
 const issue = (number: number, title: string, more: Partial<PracticeIssue> = {}): PracticeIssue => ({ id: 100 + number, number, title, body: `Words of ${title}`, state: "open", state_reason: null, labels: [FEATURE, OWN], milestone: 5, assignees: [], blockedBy: [], pull: false, user: { id: account("ana"), login: account("ana") }, ...more });
 
 beforeEach(async () => {
+  off.clear();
   wait.mockReset();
   ids = {};
   slug = `publish-${randomUUID().slice(0, 8)}`;
@@ -396,4 +399,100 @@ it("shows the team how far a press is", async () => {
   const watching = (async (path: string, init: RequestInit) => { if (init.method === "POST" && path.endsWith("/issues")) during = await lookAtBoard(db, ids.ben!, { teamId: ids.owls!, sprint: 2, stamp: before.stamp }, false, now); return real(path, init); }) as typeof fetch;
   await runPublish(db, (await getPublisher(ENV, watching))!, { userId: ids.ana!, sessionId: `session-ana-${slug}`, roles: ["FELLOW"] }, id, { clock: () => now, wait });
   expect(during).toMatchObject({ is: "board", page: { publishing: { done: 0, all: 1 } } });
+});
+
+describe("the work that's picked on the plan", () => {
+  const pick = (what: PickStep["step"], who = "ana", sprint = 2) => stepOnPick(db, ids[who]!, { teamId: ids.owls!, sprint, step: what }, now);
+  const into = async (number: number, who: string | null, week = 5) => pick({ is: "move", card: keyOf(number), place: { member: who && (await member(who)), week } });
+  const picks = async (who = "ana") => makePublish(db, await publisher(), ids[who]!, { teamId: ids.owls!, sprint: 2 }, now, "PICK");
+  const listed = async () => { const answer = await picks(); if (!answer || !("rows" in answer)) throw new Error(JSON.stringify(answer)); return answer; };
+  const page = (who = "ana") => loadPick(db, ids[who]!, { teamId: ids.owls!, sprint: 2 }, now);
+  /** They don't have Brainstorm, and don't need it. */
+  beforeEach(async () => void (await db.team.update({ where: { id: ids.owls! }, data: { brainstorms: false } })));
+
+  it("puts the week, the size and the person on GitHub, and nothing else", async () => {
+    expect(await into(1, "ben", 6)).toMatchObject({ is: "pick", page: { cards: expect.arrayContaining([expect.objectContaining({ number: 1, spot: { member: await member("ben"), week: 6 }, left: 1, changed: true })]) } });
+    await pick({ is: "size", card: keyOf(1), size: "small" });
+    const seen = await listed();
+    expect(seen.rows.map(({ is, title, does }) => [is, title, does])).toMatchObject([["label", "The label “size: small”", expect.anything()], ["milestone", "The milestone “Week 6”", expect.anything()], ["change", "Old work", ["Label: size: small", "Milestone: Week 6"]]]);
+    expect(hub.changes()).toEqual([]);
+    expect(said((await press(seen.id)) as Published).map(([, is]) => is)).toEqual(["done", "done", "done"]);
+    // No label that it's left from Sprint 1, because nobody was told so here.
+    expect(repo.issues[0]).toMatchObject({ title: "Old work", body: "Words of Old work", labels: [FEATURE, OWN, "size: small"], milestone: 6, assignees: [{ login: account("ben") }] });
+    expect((await page())!.cards.every(({ changed }) => !changed)).toBe(true);
+    expect(await db.auditLog.findMany({ where: { targetId: ids.owls! }, select: { action: true, metadata: true } })).toMatchObject([{ action: "team.work_published", metadata: { sprint: 2, made: 0, changed: 1 } }]);
+  });
+  it("leaves what's on the board in Brainstorm where it is", async () => {
+    await db.team.update({ where: { id: ids.owls! }, data: { brainstorms: true } });
+    await newCard();
+    await step({ is: "edit", card: keyOf(2), rev: await revOf(keyOf(2)), title: "Better title", text: "More words", size: "large" });
+    expect(await page()).toMatchObject({ waits: 2, cards: expect.arrayContaining([expect.objectContaining({ number: 2, title: "Place details", size: "large" })]) });
+    const { id, rows } = await listed();
+    expect(JSON.stringify(rows)).not.toMatch(/Photos|Better title|More words/);
+    await press(id);
+    expect(repo.issues.map(({ title }) => title)).toEqual(["Old work", "Place details", "Theirs", "A pull request"]);
+    expect(repo.issues[1]).toMatchObject({ body: "Words of Place details", labels: [FEATURE, OWN, "size: large"] });
+    expect((await board()).cards.map(({ title }) => title)).toEqual(expect.arrayContaining(["Photos", "Better title"]));
+  });
+  it("is only for the team, and only for its own issues, its people and its weeks", async () => {
+    expect([await page("larry"), await into(2, "ana"), await pick({ is: "size", card: keyOf(2), size: "small" }, "larry"), await picks("pat")]).toMatchObject([null, { is: "pick" }, null, null]);
+    for (const card of [keyOf(3), keyOf(4), keyOf(99), "elsewhere#2"]) expect(await pick({ is: "size", card, size: "small" })).toMatchObject({ ok: false });
+    expect(await into(2, "larry")).toMatchObject({ ok: false });
+    expect(await into(2, "ana", 7)).toMatchObject({ ok: false });
+    expect(await pick({ is: "size", card: keyOf(2), size: "small" }, "ana", 1)).toBeNull();
+    // Someone who left can't anymore.
+    await db.teamMember.update({ where: { id: await member("ben") }, data: { leftAt: now } });
+    expect([await page("ben"), await pick({ is: "size", card: keyOf(2), size: "small" }, "ben"), await picks("ben")]).toEqual([null, null, null]);
+  });
+  it("isn't there for a private repo, for one without the app, or for a partner's team", async () => {
+    await db.gitHubRepo.update({ where: { id: repo.id }, data: { private: true } });
+    expect([await page(), await into(2, "ana")]).toEqual([null, null]);
+    await db.gitHubRepo.update({ where: { id: repo.id }, data: { private: false } });
+    await db.team.update({ where: { id: ids.owls! }, data: { repoUrl: "https://github.com/someone/else" } });
+    expect([await page(), await into(2, "ana")]).toEqual([null, null]);
+    await db.team.update({ where: { id: ids.owls! }, data: { repoUrl: `https://github.com/${repo.name}` } });
+    await into(2, "ben");
+    const { id } = await listed();
+    // The partner comes between the list and the press.
+    await db.partnerCohort.create({ data: { userId: ids.pat!, cohortId } });
+    await db.teamPartner.create({ data: { teamId: ids.owls!, userId: ids.pat!, cohortId } });
+    expect([await page(), await into(2, "ana"), await picks(), await press(id)]).toEqual([null, null, null, null]);
+    expect(hub.changes()).toEqual([]);
+  });
+  it("sends nothing from a list that isn't of the work anymore", async () => {
+    await into(2, "ben");
+    const { id } = await listed();
+    await into(2, "ana", 6);
+    expect(await press(id)).toMatchObject({ ok: false, message: expect.stringContaining("picked something else") });
+    // And skips an issue that someone changed on GitHub meanwhile.
+    const again = await listed();
+    repo.issues[1]!.milestone = 4;
+    expect(said((await press(again.id)) as Published)).toContainEqual(["Place details", "skipped"]);
+    expect(repo.issues[1]).toMatchObject({ milestone: 4, assignees: [] });
+  });
+  it("stops halfway once it's switched off, and Brainstorm's own switch has no say in it", async () => {
+    await into(2, "ben");
+    await pick({ is: "size", card: keyOf(1), size: "small" });
+    const { id } = await listed();
+    off.add("brainstorm");
+    wait.mockImplementationOnce(async () => void off.add("pick_work"));
+    const result = (await press(id)) as Published;
+    expect(said(result).map(([, is]) => is).slice(0, 2)).toEqual(["done", "skipped"]);
+    expect(hub.changes()).toHaveLength(1);
+  });
+  it("finds an issue whose answer got lost in Brainstorm, also after a press here", async () => {
+    await db.team.update({ where: { id: ids.owls! }, data: { brainstorms: true } });
+    await newCard();
+    hub.state.before = () => { hub.state.before = null; return { lose: true }; };
+    const issues = repo.issues;
+    const { id } = await made();
+    // GitHub doesn't list it yet.
+    wait.mockImplementationOnce(async () => { repo.issues = issues.slice(0, 4); });
+    expect(said((await press(id)) as Published)).toEqual([["Photos", "unknown"]]);
+    repo.issues = issues;
+    await into(2, "ben");
+    await press((await listed()).id);
+    expect((await made()).rows.filter(({ is }) => is === "new")).toEqual([]);
+    expect(repo.issues.filter(({ title }) => title === "Photos")).toHaveLength(1);
+  });
 });

@@ -13,5 +13,5 @@ export default async function PlanPage({ searchParams }: { searchParams: PlanAsk
   // An old link to the standup notes of a week.
   const { week } = await planSearch(searchParams);
   if (week !== null) redirect(`/me/team?week=${week}`);
-  return <GoalPage {...await openPlan(searchParams)} />;
+  return <GoalPage {...await openPlan(searchParams, { withWork: true })} />;
 }

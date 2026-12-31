@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { createContext, useContext, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { AdvancementCard } from "@/components/advancement/card";
+import { AdvancementCard, READING } from "@/components/advancement/card";
 import { HelpIcon } from "@/components/ctp/help-icon";
 import { toast } from "@/components/ui/sonner";
 
@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { cn } from "@/lib/utils";
 import { MAX_SPRINT_TEXT, SPRINT_PARTS, type SprintPart, type Written } from "@/lib/team-plan/sprint";
 
 import { sendSprint } from "./send";
@@ -213,6 +214,8 @@ type StepProps = {
   back?: { href: string; text: string };
   /** Next to the button. */
   note?: string;
+  /** Asked once the plan is saved. True keeps them on the page, for something that comes first. */
+  waits?: () => boolean;
 };
 
 /** One page of the plan: a box with the cards around it. Whoever runs the sprint writes in it, and everyone else reads it. */
@@ -238,7 +241,7 @@ export function PlanStep(props: StepProps) {
 const boxOf = (box: StepProps["box"]) => SPRINT_PARTS.plan.find(({ id }) => id === box)!;
 const BoxCard = ({ box, children }: { box: StepProps["box"]; children: ReactNode }) => <AdvancementCard id={`plan-${box}`} title={boxOf(box).name}>{children}</AdvancementCard>;
 
-function PlanForm({ written, box, above, before, after, next, back, note }: StepProps) {
+function PlanForm({ written, box, above, before, after, next, back, note, waits }: StepProps) {
   const { teamId, sprint, standIn } = useContext(DeskContext);
   const showAgain = useShowAgain();
   const router = useRouter();
@@ -254,6 +257,7 @@ function PlanForm({ written, box, above, before, after, next, back, note }: Step
     if (went === "done" && starts) went = await send("/api/me/team-sprint", "POST", { teamId, sprint, standIn, step: "start" }, `Sprint ${sprint} is on`, boxes.changed ? "The plan is saved, and the sprint didn't start" : "The sprint didn't start");
     else if (went === "done" && (boxes.changed || !next)) toast.success("The plan is saved");
     setBusy(false);
+    if (went === "done" && !starts && waits?.()) return showAgain(boxes.changed ? "done" : null);
     const to = went !== "done" ? undefined : starts ? `/me/team?sprint=${sprint}` : next?.href;
     if (to) return router.push(to);
     // The plan can be saved without the start. The page has to know, or the next save looks like someone else's came first.
@@ -265,7 +269,8 @@ function PlanForm({ written, box, above, before, after, next, back, note }: Step
   return (
     <form
       aria-label={`Plan of Sprint ${sprint}`}
-      className="grid gap-8"
+      data-wide=""
+      className={cn("grid gap-8", READING)}
       onSubmit={(event) => {
         event.preventDefault();
         void run((event.nativeEvent as SubmitEvent).submitter?.getAttribute("value") === START);

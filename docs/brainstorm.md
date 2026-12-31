@@ -29,6 +29,7 @@ While one is off, there's no button, and the page and the route answer 404.
 | `lib/brainstorm/ask.ts` | What the model gets, and the checks on what comes back |
 | `lib/brainstorm/draft.ts` | The advice on a new card, and the address of GitHub's form |
 | `lib/brainstorm/alike.ts` | How alike two titles are, by their words |
+| `lib/brainstorm/pick.ts` | The part of the board that a sprint's plan shows and changes. No server code |
 | `lib/brainstorm/outgoing.ts` | What Publish sends: the list, the rules for its words, and what a change does to an issue. No server code |
 | `lib/brainstorm/publish.ts` | Makes the list, and sends it |
 | `lib/github/write.ts` | The only file that reads the app's key and writes on GitHub |
@@ -89,6 +90,18 @@ It never finishes, reopens, deletes or moves an issue, and never comments. A tea
 **Limits:** 30 changes for a press, 120 a day for a team, one press at a time. When GitHub asks for a break, it stops.
 
 **Badges:** a feature that wasn't done in its week, and that Publish moves on or closes, still counts as not done for that week (`github_issues.leftWeeks`). Its label `carried over: sprint 1` shows it on the board. The label alone decides nothing.
+
+## Picking the work on the plan
+
+The first page of a sprint's plan (`/me/team/plan`) has the same issues as the board, and a team doesn't need Brainstorm for it. The record: [Pick the work on the plan](adr/2026-12-31-pick-the-work-on-the-plan.md).
+
+- **It's one board.** What's picked is kept in `sprint_boards` like a change in Brainstorm, and both pages show it
+- **It has three things:** which week an issue is in, who does it, and its size (`pickStepSchema`). It can't make an issue or change its words, and `onlyPicks` leaves everything else out of what it sends. The page says how many cards wait on the board
+- **Who:** anyone on the team now, while the team plans here, the sprint is open to plan and the team has no EPL partner (`picksOnTeam`). The repo has to be public, with the app. Otherwise the page shows the milestones and the Backlog as before, to read
+- **Turning it on:** the locked flag `pick_work`, apart from `brainstorm`. The app needs its key too
+- **Sending it** is [Publish](#publish), with the same list, checks and limits. A list remembers where it was made (`board_publishes.way`), so a press from the plan goes by the plan's rules, before each change too
+- **An issue that's left from an earlier sprint** gets no `carried over` label from here
+- `PUT /api/me/team-work` takes one step. `POST` and `PUT /api/me/team-work/publish` make a list and send it
 
 **Try it:** `pnpm github:practice` is a made-up GitHub with the repos of your local database. It prints the line for `.dev.vars`.
 

@@ -2,12 +2,14 @@ import { Circle, CircleCheck, Lock } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
-import { AdvancementCard } from "@/components/advancement/card";
+import { AdvancementCard, READING } from "@/components/advancement/card";
 import { HelpIcon } from "@/components/ctp/help-icon";
 import { PageTabs } from "@/components/ctp/page-tabs";
 import { PickRole, SITS, type Has } from "@/components/team-plan/pick-role";
+import { GoalAndWork } from "@/components/team-plan/pick-work";
 import { PlanNudge, PlanWarnings, SplitLarge } from "@/components/team-plan/plan-warnings";
 import { PlanStep, SprintDesk, SprintRead, StartButton } from "@/components/team-plan/sprint-writer";
+import type { PickPage } from "@/lib/brainstorm/pick";
 import { shortClassTime } from "@/lib/homework/weeks";
 import { weeksInWords } from "@/lib/team-badges/board";
 import { readyToStart, type Ready } from "@/lib/team-plan/ready";
@@ -57,7 +59,7 @@ function PlanFrame({ frame, team, teams, step, children }: PlanPageProps & { ste
           </>
         ) : (
           <SprintDesk key={`${id} ${sprint}`} teamId={id} sprint={sprint} tpm={tpm} written={{ plan, retro }} open={open} finished={stage === "finished"}>
-            <div className="grid gap-8">{children}</div>
+            <div data-wide="" className={`grid gap-8 ${READING}`}>{children}</div>
           </SprintDesk>
         )}
       </DashboardFrame>
@@ -76,7 +78,7 @@ const Locked = ({ team: { plan, stage } }: { team: OwnSprint }) => (
 );
 
 /** First: what the sprint is for, and the work in it. */
-export function GoalPage(props: PlanPageProps) {
+export function GoalPage({ pick, ...props }: PlanPageProps & { /** What the work is picked with. Null where that's done on GitHub. */ pick: PickPage | null }) {
   const { team } = props;
   const address = addressIn(props);
   const work = team.work ? (
@@ -87,7 +89,7 @@ export function GoalPage(props: PlanPageProps) {
   ) : <NoApp team={team} />;
   return (
     <PlanFrame {...props} step="goal">
-      {team.open.plan ? <PlanStep written={team.plan} box="goal" above={team.tryNow && <TryNow text={team.tryNow} />} after={work} next={{ href: address("roles"), text: "Roles" }} /> : <><Locked team={team} />{work}</>}
+      {team.open.plan && pick ? <GoalAndWork written={team.plan} above={team.tryNow && <TryNow text={team.tryNow} />} pick={pick} next={{ href: address("roles"), text: "Roles" }} /> : team.open.plan ? <PlanStep written={team.plan} box="goal" above={team.tryNow && <TryNow text={team.tryNow} />} after={work} next={{ href: address("roles"), text: "Roles" }} /> : <><Locked team={team} />{work}</>}
     </PlanFrame>
   );
 }

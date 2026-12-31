@@ -10,6 +10,7 @@ export const HELP_FOR = {
   "asking about a class": "class-attendance#asking-afterwards",
   "writing a pitch": "project-pitches#writing-a-pitch",
   "ranking projects": "project-pitches#ranking",
+  "picking work": "your-team#picking-the-work",
   "picking roles": "your-team#who-has-which-role",
   "starting a sprint": "your-team#your-teams-plan",
   "finishing a sprint": "your-team#your-teams-plan",

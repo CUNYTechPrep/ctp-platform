@@ -37,7 +37,7 @@ soon as one team with that repo has a partner. When a team gets its partner late
 
 ## Publish writes issues
 
-A team puts its [Brainstorm board](brainstorm.md#publish) on GitHub with it. That page has the rules. For the app:
+A team puts its [Brainstorm board](brainstorm.md#publish) on GitHub with it, and the [work that it picks](brainstorm.md#picking-the-work-on-the-plan) for a sprint. That page has the rules. For the app:
 
 - **The key** is a secret of the Worker. `lib/github/write.ts` is the only file that reads it, and a test fails for another one. It never goes into a log, an error, the audit log or the database, and neither does what GitHub answers
 - **Each press gets a token of its own,** for one repo by its number, with **Issues** and nothing else. The platform checks that it is, and gives it back at the end
