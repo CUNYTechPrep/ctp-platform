@@ -366,6 +366,9 @@ function PitchRow({ pitch: { id, title, by, off, credit, pickedBy }, mayChange, 
   useEffect(() => {
     if (!changed || busy) return;
     setChanged(false);
+    // They can be in another box by now, when it was slow. The question before it takes the focus with it when it closes.
+    const at = document.activeElement;
+    if (at && at !== document.body && !button.current?.contains(at) && !at.closest('[role="dialog"]')) return;
     button.current?.querySelector("button")?.focus();
   }, [changed, busy]);
   async function change(next: boolean) {
@@ -395,8 +398,8 @@ function PitchRow({ pitch: { id, title, by, off, credit, pickedBy }, mayChange, 
                   <p>
                     The section can&apos;t see it or rank it anymore. {by} keeps what they wrote, and their homework page says that an instructor took it off. You can put it back.
                   </p>
-                  {credit === "YES" && <p>It&apos;s their project for class credit, so they {votesOpen ? "have to rank their choices then" : "need another one. Rankings are closed, so put them on a team yourself"}.</p>}
-                  {lose.length > 0 && <p>{whoRanked(lose)} ranked it. {votesOpen ? "Their homework list says that it's gone, and they can rank their choices again." : "Rankings are closed, so they can't change their ranking."}</p>}
+                  {credit === "YES" && <p>It&apos;s their project for class credit, so without a team they {votesOpen ? "have to rank their choices then" : "need another one. Rankings are closed, so put them on a team yourself"}.</p>}
+                  {lose.length > 0 && <p>{whoRanked(lose)} ranked it. {votesOpen ? "Whoever isn't on a team yet reads that in their homework list, and can rank again." : "Rankings are closed, so they can't change their ranking."}</p>}
                 </>
               }
               doIt="Take it off the list"
@@ -505,7 +508,7 @@ function LineRow({ line, place, count, moved, onMoved, mayChange, votesOpen, sen
               title={`Hide ${title}?`}
               body={
                 <p>
-                  {whoRanked(lose)} ranked it. {votesOpen ? "Their homework list says that it's gone, and they can rank their choices again." : "Rankings are closed, so they can't change their ranking."}
+                  {whoRanked(lose)} ranked it. {votesOpen ? "Whoever isn't on a team yet reads that in their homework list, and can rank again." : "Rankings are closed, so they can't change their ranking."}
                 </p>
               }
               doIt="Hide it"

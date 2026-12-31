@@ -9,11 +9,11 @@ import { settleExcuse } from "../homework/excuses";
 import { openTo } from "../homework/fellow";
 import { lockFellow } from "../homework/hints";
 import { loadOut } from "../homework/out";
-import { loadDates, lockSection, onTheList, OWN_PITCH, picksOf, PITCH, RANKS, toOwnPitch, toPicks, type Reads } from "./on-the-list";
+import { isOnTeam, loadDates, lockSection, onTheList, OWN_PITCH, picksOf, PITCH, RANKS, toOwnPitch, toPicks, type Reads } from "./on-the-list";
 import { asksForProject, isOpen, isTheirProject, startWith, toColumns, voteProblem, type Field, type PitchInput, type PitchPage, type VoteInput } from "./rules";
 
-const OWN = { ...PITCH, ...OWN_PITCH } as const;
-const toRead = <Row extends { offAt: Date | null; updatedAt: Date }>({ offAt, updatedAt, ...pitch }: Row) => ({ ...pitch, off: offAt !== null, updatedAt: updatedAt.toISOString() });
+const OWN = { ...PITCH, ...OWN_PITCH, offChangedAt: true } as const;
+const toRead = <Row extends { offAt: Date | null; offChangedAt: Date | null; updatedAt: Date }>({ offAt, offChangedAt, updatedAt, ...pitch }: Row) => ({ ...pitch, off: offAt !== null, offChangedAt: offChangedAt?.toISOString() ?? null, updatedAt: updatedAt.toISOString() });
 const VOTE = { ranks: RANKS, reason: true, teammates: true, work: true, credit: true, updatedAt: true } as const;
 
 /** What's on the page of someone in this section. `looking` is for a TA or an instructor, who has nothing of their own there. */
@@ -33,6 +33,7 @@ export async function loadPitchPage(db: Reads, { place, userId, itemId, looking 
     others: pitches.filter((pitch) => looking || pitch.userId !== userId).map(({ userId: _writer, updatedAt, ...pitch }) => ({ ...pitch, changed: vote !== null && vote.ranks.some(({ pitchId }) => pitchId === pitch.id) && updatedAt > vote.updatedAt })),
     lines,
     prepAbout,
+    onTeam: !looking && (await isOnTeam(db, place, userId)),
     start: start && start.body.trim() !== "" ? { title: start.version.title, body: startWith(start.body) } : null,
   };
 }
@@ -73,7 +74,8 @@ async function change(db: Db, who: Who, when: When, save: (tx: Tx, about: { pitc
 
 /**
  * Whether it's turned in goes by what they have now. The first time it is keeps its date, until it isn't anymore. A pitch for class credit
- * counts also while it's off the list: that was an instructor, so it takes back nothing that they turned in.
+ * counts also while it's off the list: that was an instructor, so it takes back nothing that they turned in, and putting it back changes
+ * nothing here either. The homework list asks them to rank meanwhile.
  */
 async function settle(tx: Tx, who: Who, versionId: string, now: Date): Promise<void> {
   const { userId, itemId } = who;
@@ -104,7 +106,7 @@ export async function savePitch(db: Db, who: Who, input: PitchInput, expected: s
     const saved = await tx.projectPitch.findFirst({ where: { itemId, userId, live: true }, select: OWN });
     if ((saved?.updatedAt.toISOString() ?? null) !== expected) {
       // The answer to an earlier try got lost, and this one says the same.
-      const { id: _id, updatedAt: _at, offAt: _off, ...before } = saved ?? { id: null, updatedAt: null, offAt: null };
+      const { id: _id, updatedAt: _at, offAt: _off, offChangedAt: _changed, ...before } = saved ?? { id: null, updatedAt: null, offAt: null, offChangedAt: null };
       const { title, problem, audience, canDo, solo, lookingFor, credit } = input;
       return same(before, { title, problem, audience, canDo, solo, lookingFor, credit }) ? null : STALE;
     }
