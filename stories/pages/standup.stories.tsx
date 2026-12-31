@@ -284,10 +284,10 @@ export const OpensItselfFromAnAddress: Story = {
   args: { teams: [withNotes({ ...owls, opens: { ...opens, wait: 0 } })] },
   beforeEach: () => {
     const before = window.location.href;
-    window.history.replaceState(null, "", "/me/team/plan?week=1");
+    window.history.replaceState(null, "", "/me/team?week=1");
     return () => window.history.replaceState(null, "", before);
   },
-  play: async () => waitFor(() => expect(routerMock.replace).toHaveBeenCalledWith(`/me/team/plan?week=${opens.week}`), { timeout: 4000 }),
+  play: async () => waitFor(() => expect(routerMock.replace).toHaveBeenCalledWith(`/me/team?week=${opens.week}`), { timeout: 4000 }),
 };
 
 function GetsANote(args: ComponentProps<typeof OwnPlanView>) {
