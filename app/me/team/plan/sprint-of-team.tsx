@@ -94,8 +94,8 @@ const Backlog = ({ work: { backlog }, plans }: { work: SprintWork; /** The reade
   backlog.length > 0 && (
     <Part title="Backlog">
       <p className="text-sm text-muted-foreground">For later, so nobody has to say when.{plans && " To do one in this sprint, give it the milestone of one of its weeks on GitHub."}</p>
-      <Rows label="Backlog">{backlog.slice(0, FIRST).map((one) => <Row key={one.number} {...one} />)}</Rows>
-      {backlog.length > FIRST && <More text={`Show the ${backlog.length - FIRST} others`}><Rows label="The rest of the Backlog">{backlog.slice(FIRST).map((one) => <Row key={one.number} {...one} />)}</Rows></More>}
+      <Rows label="Backlog">{backlog.slice(0, FIRST).map((one) => <Row key={one.number} {...one} note={one.note ?? undefined} />)}</Rows>
+      {backlog.length > FIRST && <More text={`Show the ${backlog.length - FIRST} others`}><Rows label="The rest of the Backlog">{backlog.slice(FIRST).map((one) => <Row key={one.number} {...one} note={one.note ?? undefined} />)}</Rows></More>}
     </Part>
   );
 
@@ -115,8 +115,7 @@ const RolesInWords = ({ roles, links }: { roles: TeamSprintPage["roles"]; links:
 const NoApp = ({ team: { partner } }: { team: TeamSprintPage }) => (partner ? null : <p className="rounded-lg bg-muted p-4">Your milestones show up here once the team&apos;s repo has CTP&apos;s GitHub app. Ask CTP staff how to add it, and pick only this repo. Do it before you plan your first week. <AppLink href="/docs/your-team#your-milestone" className={LINK}>More about milestones</AppLink></p>);
 
 /** For the plan: how much is in each week, and where to change it. */
-function Milestones({ work: { url, weeks, also } }: { work: SprintWork }) {
-  const before = also.filter(({ is }) => is === "before").length;
+function Milestones({ work: { url, weeks } }: { work: SprintWork }) {
   return (
     <Part title="Milestones">
       <Rows label="Milestones">
@@ -128,7 +127,6 @@ function Milestones({ work: { url, weeks, also } }: { work: SprintWork }) {
         ))}
       </Rows>
       <SizeKey />
-      {before > 0 && <p>Also on GitHub: {some(before, "feature")} still open from an earlier week. <AppLink href={`${url}/milestones`} className={LINK}>Give {before === 1 ? "it" : "each one"} a week of this sprint</AppLink>, or take off the milestone so it goes to the Backlog.</p>}
     </Part>
   );
 }
@@ -178,7 +176,7 @@ function Work({ team: { id, work, waits, open, stage }, own }: { team: TeamSprin
       {own?.labels && own.labels.length > 0 && <p className="text-sm text-muted-foreground">Something missing? Your team shares its repo, so a feature needs <TeamLabels labels={own.labels} /> too.</p>}
       {also.length > 0 && (
         <Part title="Not in this sprint's milestones">
-          <Rows label="Not in this sprint's milestones">{also.map((one) => <Row key={`${one.is} ${one.number}`} {...one} />)}</Rows>
+          <Rows label="Not in this sprint's milestones">{also.map((one) => <Row key={one.number} {...one} />)}</Rows>
         </Part>
       )}
       {stage !== "finished" && <Backlog work={work} plans={own !== undefined && open.plan} />}
@@ -224,7 +222,7 @@ const TryNow = ({ text }: { text: string }) => <p className="rounded-lg bg-muted
 
 /** One sprint of one team, and only the stage it's in. Without `own` someone only reads it. */
 export function SprintOfTeam({ team, own, reopens = false }: { team: TeamSprintPage; own?: Own; /** They're staff of its track. */ reopens?: boolean }) {
-  const { id, name, sprint, weeks, stage, tpm, roles, plan, retro, tryNow, work, closed, open, before, notes, canStart, starts, coming } = team;
+  const { id, name, sprint, weeks, stage, tpm, roles, plan, retro, tryNow, work, closed, open, before, notes, canStart, starts, coming, needs, late } = team;
   const title = `Sprint ${sprint}, ${weeksInWords(weeks)}`;
   const planning = own && <PickRoles team={team} people={own.people} />;
   const warnings = <PlanWarnings waits={team.waits} writes={own !== undefined} />;
@@ -244,7 +242,7 @@ export function SprintOfTeam({ team, own, reopens = false }: { team: TeamSprintP
           {own && <p>{team.northStar.text ? "Look at your North Star at the top again. Is it still true?" : "You don't have a North Star yet. Write it at the top of this page, or start without one."}</p>}
           {tryNow && <TryNow text={tryNow} />}
           {own ? <SprintPlan written={plan} start={canStart}>{planning}{github}</SprintPlan> : <><SprintRead part="plan" written={plan} /><Part title="Roles"><RolesInWords roles={roles} links={false} /></Part>{github}</>}
-          <p className="text-sm text-muted-foreground">{canStart ? "Nobody has to press start: it" : "It"} starts by itself {starts ? `at class on ${shortClassTime(starts)}` : "at its first class"}.</p>
+          <p className="text-sm text-muted-foreground">{needs ? `${needs} ${late ? "It starts as soon as every role has someone." : `With every role filled, it starts by itself ${starts ? `at class on ${shortClassTime(starts)}` : "at its first class"}.`}` : `${canStart ? "Nobody has to press start: it" : "It"} starts by itself ${starts ? `at class on ${shortClassTime(starts)}` : "at its first class"}.`}</p>
         </AdvancementCard>
       )}
       {stage === "progress" && (

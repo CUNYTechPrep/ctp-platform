@@ -12,8 +12,8 @@ type Classes = readonly { week: number; startsAt: Date }[];
 
 /** What the page shows of a sprint: a form before it starts, the work while it's on, and a locked page once someone finished it. */
 export type Stage = "plan" | "progress" | "finished";
-/** It starts when the team says so, and at its first class at the latest. Its last class doesn't finish it, because the retro comes after that. */
-export const stageOf = ({ startedAt, closedAt }: { startedAt: Date | null; closedAt: Date | null }, firstClass: Date | null, now: Date): Stage => (closedAt ? "finished" : startedAt || (firstClass !== null && firstClass <= now) ? "progress" : "plan");
+/** It starts when the team says so, or by itself (startedByItself). Its last class doesn't finish it, because the retro comes after that. */
+export const stageOf = ({ startedAt, closedAt }: { startedAt: Date | null; closedAt: Date | null }, byItself: boolean): Stage => (closedAt ? "finished" : startedAt || byItself ? "progress" : "plan");
 
 export const MAX_SPRINT_TEXT = 500;
 export const SPRINT_CLOSED = "This sprint is finished and locked. CTP staff can open it again.";
@@ -55,10 +55,10 @@ export type SprintFeature = PlanFeature & { week: number; size: Size | null; lat
 export type SprintWork = {
   url: string;
   weeks: { week: number; due: Date | null; /** Its milestone on GitHub. Null while nobody made it there. */ url: string | null; features: SprintFeature[] }[];
-  /** What has no place in the sprint: open from a week before it, or a pull request that closes none of its features. */
-  also: { number: number; title: string; url: string; note: string; is: "before" | "pull" }[];
-  /** What the team may do later: open and without a week, or with one that nobody plans yet. */
-  backlog: PlanFeature[];
+  /** Pull requests that close none of its features. */
+  also: { number: number; title: string; url: string; note: string }[];
+  /** What the team may do later: open, and left from an earlier sprint, without a week, or with one that nobody plans yet. */
+  backlog: (PlanFeature & { /** "Left from Sprint 1" */ note: string | null })[];
   burndown: Burndown | null;
   /** GitHub has issues in these weeks that the platform can't see yet. */
   unseen: boolean;
@@ -67,8 +67,8 @@ export type SprintWork = {
 const upper = (words: string) => `${words[0]!.toUpperCase()}${words.slice(1)}`;
 const show = ({ number, title, url, done }: PlanFeature): PlanFeature => ({ number, title, url, done });
 
-/** What the repo says about the weeks of a sprint. `kept` has the sizes from when it was finished. `upTo` is the last week that's planned now: someone can set a later one on GitHub, and here it's in the Backlog. */
-export function sprintWork({ url, plans, features, pulls }: RepoWork, weeks: readonly number[], classes: Classes, now: Date, kept: ReadonlyMap<number, Size | null> = new Map(), upTo: number = weeks.at(-1)!): SprintWork {
+/** What the repo says about the weeks of a sprint. `kept` has the sizes from when it was finished. `upTo` is the last week that's planned now: someone can set a later one on GitHub, and here it's in the Backlog. So is what's still open from a week before the sprint. */
+export function sprintWork({ url, plans, features, pulls }: RepoWork, weeks: readonly number[], classes: Classes, now: Date, { kept = new Map(), upTo = weeks.at(-1)!, leftFrom = (week) => `Left from Week ${week}` }: { kept?: ReadonlyMap<number, Size | null>; upTo?: number; /** Says which sprint a week was in. */ leftFrom?: (week: number) => string } = {}): SprintWork {
   const startOf = (week: number) => classes.find((one) => one.week === week)?.startsAt ?? null;
   const isLate = (week: number) => (startOf(week) ?? now) < now;
   const open = pulls.filter(({ closed }) => closed === null);
@@ -83,16 +83,15 @@ export function sprintWork({ url, plans, features, pulls }: RepoWork, weeks: rea
   }));
   // A feature that's done doesn't show its pull requests, so one that's still open is on its own.
   const shown = new Set(its.flatMap((week) => week.features.filter(({ done }) => !done).map(({ number }) => number)));
-  const before = features.filter(({ week, done }) => week !== null && week < weeks[0]! && isLate(week) && !done).sort((a, b) => a.week! - b.week! || a.number - b.number);
+  /** What a sprint didn't finish goes back by itself, because its weeks are over. Nothing changes on GitHub. */
+  const isLeft = ({ week }: { week: number | null }) => week !== null && week < weeks[0]! && isLate(week);
+  const rank = (one: { week: number | null }) => (isLeft(one) ? one.week! : one.week === null ? 200 : 100 + one.week);
   return {
     url,
     weeks: its,
-    also: [
-      ...before.map(({ number, title, url: at, week }) => ({ number, title, url: at, note: `Still open from Week ${week}`, is: "before" as const })),
-      ...open.filter(({ closing }) => !closing.some((number) => shown.has(number))).sort((a, b) => a.number - b.number).map((pull) => ({ number: pull.number, title: pull.title, url: pull.url, note: `Pull request. ${waits(pull)}`, is: "pull" as const })),
-    ],
-    // One that has a week comes first, because someone thought about when.
-    backlog: features.filter(({ week, done }) => !done && (week === null || week > upTo)).sort((a, b) => (a.week ?? 99) - (b.week ?? 99) || a.number - b.number).map(show),
+    also: open.filter(({ closing }) => !closing.some((number) => shown.has(number))).sort((a, b) => a.number - b.number).map((pull) => ({ number: pull.number, title: pull.title, url: pull.url, note: `Pull request. ${waits(pull)}` })),
+    // What's left comes first, and then what has a week, because someone thought about when.
+    backlog: features.filter((one) => !one.done && (one.week === null || one.week > upTo || isLeft(one))).sort((a, b) => rank(a) - rank(b) || a.number - b.number).map((one) => ({ ...show(one), note: isLeft(one) ? leftFrom(one.week!) : null })),
     burndown: burndownOf(features.filter(({ week }) => week !== null && weeks.includes(week)).map((one) => ({ ...one, size: sizeOf(one) })), sprintDates(weeks, classes), now),
     unseen: weeks.some((week) => plans.get(week)?.unseen),
   };
@@ -164,11 +163,11 @@ export function burndownWords({ left, total, features, behind }: Burndown): stri
 export const largeIn = (work: SprintWork): SprintFeature[] => featuresOf(work).filter(({ size, done }) => size === "large" && !done);
 
 const WEEKDAY = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", weekday: "long" });
-/** One question for the next standup, about what's planned. Never about the Backlog: `upTo` is the last week that's planned now. Null once the classes are over. */
-export function askAtStandup({ features, pulls }: RepoWork, classes: Classes, now: Date, upTo = Infinity): string | null {
+/** One question for the next standup, about what's planned. Never about the Backlog: `from` and `upTo` are the first and the last week that's planned now. Null once the classes are over. */
+export function askAtStandup({ features, pulls }: RepoWork, classes: Classes, now: Date, { from, upTo } = { from: 0, upTo: Infinity }): string | null {
   const next = classes.find(({ startsAt }) => startsAt > now);
   if (!next) return null;
-  const sorted = sortPlan(features.filter(({ week }) => week !== null && week <= upTo).map((feature) => ({ ...feature, open: !feature.done })), next.week);
+  const sorted = sortPlan(features.filter(({ week }) => week !== null && week >= from && week <= upTo).map((feature) => ({ ...feature, open: !feature.done })), next.week);
   const pullRequests = pulls.filter(({ closed }) => closed === null).sort((a, b) => a.number - b.number);
   return standupWords({ ...sorted, pullRequests }, { isToday: NEW_YORK_DAY.format(next.startsAt) === NEW_YORK_DAY.format(now), weekday: WEEKDAY.format(next.startsAt) }).question;
 }
@@ -176,7 +175,7 @@ export function askAtStandup({ features, pulls }: RepoWork, classes: Classes, no
 /** What to look at before a sprint is finished. None of it has to be done first. `unwritten` has the weeks where someone has no standup note. */
 export function beforeClosing({ left, retro, unwritten, next }: { left: number; retro: boolean; unwritten: number[]; next: { sprint: number; goal: boolean; tpm: boolean } | null }): string[] {
   return [
-    ...(left > 0 ? [`${left === 1 ? "1 feature isn't" : `${left} features aren't`} done. On GitHub, ${next ? `give ${left === 1 ? "it" : "each"} a week of Sprint ${next.sprint}, ` : ""}take off its milestone so it goes to the Backlog, or close it.`] : []),
+    ...(left > 0 ? [`${left === 1 ? "1 feature isn't" : `${left} features aren't`} done. ${left === 1 ? "It goes" : "They go"} back to the Backlog, and nothing changes on GitHub.`] : []),
     ...(retro ? [] : ["The retro is empty, and you can't write it once the sprint is finished."]),
     ...unwritten.map((week) => `Someone has no standup note for Week ${week}, and nobody can write one once the sprint is finished.`),
     ...(next && !next.tpm ? [`Nobody is TPM of Sprint ${next.sprint} yet.`] : []),
