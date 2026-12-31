@@ -253,6 +253,19 @@ export const FinishingWithTheRetro: Story = {
   },
 };
 
+/** They took out what was saved, so it asks about an empty retro again. */
+export const FinishingWithoutTheRetro: Story = {
+  tags: ["!design-system"],
+  args: { on: "finish", teams: [{ ...ending, retro: { text: { wentWell: "Pairing", change: "", tryNext: "" }, at: new Date("2027-03-19T12:00:00Z"), by: "Ana Lima" }, before: [] }] },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.clear(canvas.getByRole("textbox", { name: "What went well" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Finish the sprint" }));
+    const dialog = within(await within(document.body).findByRole("dialog"));
+    await waitFor(() => expect(dialog.getByText(/The retro is empty/)).toBeVisible());
+  },
+};
+
 /** From an hour before the last class, the team's page has the way there. */
 export const ReadyToFinish: Story = {
   args: { teams: [ending] },

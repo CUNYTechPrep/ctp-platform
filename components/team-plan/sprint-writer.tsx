@@ -325,8 +325,9 @@ function Retro({ written, before }: { written: Written | null; before: string[] 
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
   const finish = useRef<HTMLButtonElement>(null);
-  // What they typed is saved with the same press.
-  const first = before.filter((one) => !boxes.changed || one !== RETRO_EMPTY);
+  // What they typed is saved with the same press, so that's what the question is about.
+  const empties = SPRINT_PARTS.retro.every(({ id }) => boxes.text[id]!.trim() === "");
+  const first = boxes.changed ? [...before.filter((one) => one !== RETRO_EMPTY), ...(empties ? [RETRO_EMPTY] : [])] : before;
 
   async function run(finishes: boolean) {
     setBusy(true);
