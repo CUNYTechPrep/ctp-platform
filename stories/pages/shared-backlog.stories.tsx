@@ -53,6 +53,8 @@ export const AllTeams: Story = {
     await expect(canvas.getByText(/2 more have no team that we know/)).toBeVisible();
     await userEvent.selectOptions(canvas.getByRole("combobox", { name: "Team" }), "Day Larks");
     await expect(rowsOf(canvas, "Nobody has it")).toHaveLength(1);
+    // Nothing of theirs can be taken, so it doesn't say so.
+    await expect(canvas.getByText("1 issue. To help another team with one, ask them first.")).toBeVisible();
     await expect(rowsOf(canvas, "Someone has it")).toEqual(["Noise data #20Day LarksLarge"]);
     await userEvent.selectOptions(canvas.getByRole("combobox", { name: "Team" }), "All 3 teams");
   },
@@ -92,7 +94,7 @@ export const FromAnotherTeam: Story = {
   beforeEach: () => { answers(became({ is: "done", number: 36 }), () => jsonResponse({ ...list, rows: [moves] })); },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByText(/or one that another team didn't start/)).toBeVisible();
+    await expect(canvas.getByText(/or one that another team didn't start\. On the others, talk to that team first/)).toBeVisible();
     await expect(rowsOf(canvas, "Nobody has it")[2]).toMatch(/Ask them first$/);
     await userEvent.click(canvas.getByRole("button", { name: /^Take it.*open data$/ }));
     const asks = await dialog();
@@ -126,6 +128,8 @@ export const NotFree: Story = {
     await expect(await asks.findByText("Someone has it already.")).toBeVisible();
     await userEvent.click(asks.getByRole("button", { name: "Back to the list" }));
     await waitFor(() => expect(within(document.body).queryByRole("dialog")).toBeNull());
+    // The keyboard goes on where it was.
+    await waitFor(() => expect(within(canvasElement).getByRole("button", { name: /^Take it.*Saved rooms$/ })).toHaveFocus());
   },
 };
 

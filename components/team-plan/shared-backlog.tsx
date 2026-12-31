@@ -33,8 +33,11 @@ export function SharedBacklog({ page, takes }: { page: SharedPage; /** They can 
   const [asks, setAsks] = useState<SharedIssue | null>(null);
   const shows = ({ teams: whose }: SharedIssue) => of === "" || (of === NOBODYS ? whose.length === 0 : whose.some((one) => one.id === of));
   const [nobody, someone] = [page.nobody.filter(shows), page.someone.filter(shows)];
-  const free = page.nobody.some((one) => one.free);
-  const moves = page.nobody.some((one) => one.moves);
+  // What they can take of the ones that show now.
+  const [free, moves] = [nobody.some((one) => one.free), nobody.some((one) => one.moves)];
+  const asksFirst = nobody.some((one) => !one.free && !one.moves && one.teams.every(({ id: whose }) => whose !== teamId));
+  const pressed = useRef<HTMLButtonElement>(null);
+  const start = useRef<HTMLParagraphElement>(null);
   const last = ({ free: isFree, moves: isTheirs, teams: whose, number, title }: SharedIssue, take: ReactNode) => (isFree || isTheirs ? take : <span className="text-sm text-muted-foreground"><span className="sr-only">{`${title} #${number}: `}</span>{whose.some((one) => one.id === teamId) ? "Yours" : "Ask them first"}</span>);
   return (
     <>
@@ -42,15 +45,15 @@ export function SharedBacklog({ page, takes }: { page: SharedPage; /** They can 
         <Label htmlFor={`${id}-of`}>Team</Label>
         <select id={`${id}-of`} className="h-9 rounded-md border border-input bg-background px-3 text-base sm:text-sm" value={of} onChange={(event) => setOf(event.target.value)}>
           <option value="">{teams.length === 2 ? "Both teams" : `All ${teams.length} teams`}</option>
-          {free && <option value={NOBODYS}>No team yet</option>}
+          {page.nobody.some((one) => one.free) && <option value={NOBODYS}>No team yet</option>}
           {teams.map((one) => <option key={one.id} value={one.id}>{one.name}</option>)}
         </select>
       </div>
       <AdvancementCard id="free" title="Nobody has it" help={<HelpIcon about="all teams' issues" />}>
-        {nobody.length === 0 ? <p className="text-muted-foreground">{of === "" ? "Somebody has every open issue." : "There's none here."}</p> : (
+        {nobody.length === 0 ? <p ref={start} tabIndex={-1} className="text-muted-foreground outline-none">{of === "" ? "Somebody has every open issue." : "There's none here."}</p> : (
           <>
-            <p>{count(nobody)}. {takes && moves ? `Is your team out of work? Take one ${free ? "that no team has yet, or one " : ""}that another team didn't start.` : free ? (takes ? "Is your team out of work? Take one that no team has yet." : "One that no team has yet is free. Give it your team's label on GitHub to take it.") : "Each of them is a team's. To help with one, ask that team first."}</p>
-            <Table label="Nobody has it" issues={nobody} columns={COLUMNS.nobody} last={{ head: "Take it", of: (issue) => last(issue, takes ? <Button type="button" size="sm" variant="outline" onClick={() => setAsks(issue)}>Take it<span className="sr-only">{`: ${issue.title}`}</span></Button> : "Free") }} />
+            <p ref={start} tabIndex={-1} className="scroll-mt-20 outline-none">{count(nobody)}. {takes && moves ? `Is your team out of work? Take one ${free ? "that no team has yet, or one " : ""}that another team didn't start.` : free ? (takes ? "Is your team out of work? Take one that no team has yet." : "One that no team has yet is free. Give it your team's label on GitHub to take it.") : nobody.every(({ teams: whose }) => whose.some((one) => one.id === teamId)) ? "All of them are your team's." : "To help another team with one, ask them first."}{(free || moves) && asksFirst && " On the others, talk to that team first: they may have plans with it."}</p>
+            <Table label="Nobody has it" issues={nobody} columns={COLUMNS.nobody} last={{ head: "Take it", of: (issue) => last(issue, takes ? <Button type="button" size="sm" variant="outline" onClick={(event) => { pressed.current = event.currentTarget; setAsks(issue); }}>Take it<span className="sr-only">{`: ${issue.title}`}</span></Button> : "Free") }} />
           </>
         )}
       </AdvancementCard>
@@ -63,7 +66,7 @@ export function SharedBacklog({ page, takes }: { page: SharedPage; /** They can 
         )}
         <p className="text-sm text-muted-foreground">Change an issue on GitHub, and it changes here. {more > 0 && `${more === 1 ? "One more has" : `${more} more have`} no team that we know, so ${more === 1 ? "it's" : "they're"} only there. `}<a href={url} target="_blank" rel="noreferrer" className={LINK}>See all issues on GitHub<span className="sr-only">, in a new tab</span></a></p>
       </AdvancementCard>
-      {asks && <TakeIt key={asks.number} issue={asks} teamId={teamId} team={team} onClose={() => setAsks(null)} />}
+      {asks && <TakeIt key={asks.number} issue={asks} teamId={teamId} team={team} onClose={() => setAsks(null)} onClosed={(took) => (!took && pressed.current?.isConnected ? pressed : start).current?.focus()} />}
     </>
   );
 }
@@ -91,12 +94,13 @@ function Table({ label, issues, columns, last }: { label: string; issues: readon
 }
 
 /** Asks GitHub how the issue is there, says what would change, and changes exactly that with one press. */
-function TakeIt({ issue: { number, title, moves, teams }, teamId, team, onClose }: { issue: SharedIssue; teamId: string; team: string; onClose: () => void }) {
+function TakeIt({ issue: { number, title, moves, teams }, teamId, team, onClose, onClosed }: { issue: SharedIssue; teamId: string; team: string; onClose: () => void; /** Puts the keyboard back in the list. */ onClosed: (took: boolean) => void }) {
   const router = useRouter();
   const [list, setList] = useState<PublishList | null>(null);
   const [says, setSays] = useState("");
   const [busy, setBusy] = useState(false);
   const back = useRef<HTMLButtonElement>(null);
+  const took = useRef(false);
   useAskBeforeLeaving(() => busy, "It's still asking GitHub, and only this page says what became of it. Leave anyway?");
   useEffect(() => {
     let here = true;
@@ -119,7 +123,8 @@ function TakeIt({ issue: { number, title, moves, teams }, teamId, team, onClose 
     setBusy(false);
     router.refresh();
     const result = typeof answer === "string" ? null : answer.rows[0]?.result;
-    if (result?.is === "done" && !result.note) {
+    took.current = result?.is === "done";
+    if (took.current && !result?.note) {
       toast.success(`“${title}” is in the Backlog of ${team}`);
       return onClose();
     }
@@ -131,7 +136,7 @@ function TakeIt({ issue: { number, title, moves, teams }, teamId, team, onClose 
   const { from, waits = [] } = list?.rows[0] ?? { from: moves ? teams[0]?.name : null };
   return (
     <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>
-      <DialogContent>
+      <DialogContent onCloseAutoFocus={(event) => { event.preventDefault(); onClosed(took.current); }}>
         <DialogHeader>
           <DialogTitle>Take “{title}”{from && ` from ${from}`}?</DialogTitle>
           <DialogDescription>{says ? "What became of it is below." : `It ${from ? "moves" : "goes"} to the Backlog of ${team}${list?.people.length === 0 ? "" : ", with your name on it"}.${from ? ` ${from} see that your team took it.` : ""}`}</DialogDescription>

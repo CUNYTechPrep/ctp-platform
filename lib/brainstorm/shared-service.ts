@@ -127,7 +127,7 @@ export async function listTake(db: Db, repo: OpenRepo, { team, userId, members, 
   const found = await lookToTake(db, repo, team, number, now, fromTeams);
   if (typeof found === "string") return found;
   const { from, sharing, labels } = found;
-  if (from && (await db.issueTake.count({ where: { fromId: from.id, startedAt: { gte: today } } })) >= FROM_ONE_TEAM_A_DAY) return askFirst([from.name]);
+  if (from && (await db.issueTake.count({ where: { fromId: from.id, startedAt: { gte: today } } })) >= FROM_ONE_TEAM_A_DAY) return `${FROM_ONE_TEAM_A_DAY} issues left ${from.name} today, and that's the most for one day. Try again tomorrow, or ask them.`;
   const own = team.repoLabels.map((label) => label.toLowerCase());
   // The way GitHub writes it. Publish never makes a team's label.
   const label = (await repo.labels()).find((name) => own.includes(name.toLowerCase()));

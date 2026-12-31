@@ -991,7 +991,7 @@ describe("everything in a repo that teams share", () => {
     it(`lets go of ${FROM_ONE_TEAM_A_DAY} a day, whoever takes them`, async () => {
       for (let number = 80; number <= 80 + FROM_ONE_TEAM_A_DAY; number++) await add(number, `Issue ${number}`, { labels: [FEATURE, THEIRS] });
       for (let number = 80; number < 80 + FROM_ONE_TEAM_A_DAY; number++) expect(result(await press((await listed(number)).id)).is).toBe("done");
-      expect(await why(80 + FROM_ONE_TEAM_A_DAY)).toBe(NO);
+      expect(await why(80 + FROM_ONE_TEAM_A_DAY)).toBe(`${FROM_ONE_TEAM_A_DAY} issues left larks today, and that's the most for one day. Try again tomorrow, or ask them.`);
       expect(await listed(5)).toMatchObject({ is: "list" });
     });
     it("changes no week that's over, for either team", async () => {
