@@ -196,8 +196,11 @@ it("opens a team's plan for its own people, and for whoever may see who's doing 
   const own = (who: string, week: number | null, now = at(12)) => loadOwnSprints(db, ids[who]!, { sprint: null, week }, now);
   const [owls] = await own("Ana", 4);
   expect(owls).toMatchObject({ name: "Owls", sprint: 1, standup: { week: 4 } });
-  // The plan itself never names anyone.
-  expect(JSON.stringify(owls!.work)).not.toMatch(/Ana|"Bo"|assignee|author|reviewer/);
+  // The plan itself only names who opened a pull request that's for none of its features, and never who reviewed one.
+  const { also, ...work } = owls!.work!;
+  expect(JSON.stringify(work)).not.toMatch(/Ana|"Bo"|assignee|author|reviewer/);
+  expect(also.map(({ number, by }) => [number, by?.name])).toEqual([[3, "Bo"], [5, "Bo"], [8, "Ana"]]);
+  expect(JSON.stringify(also)).not.toMatch(/assignee|author|reviewer/);
   expect(owls!.standup!.people.find(({ name }) => name === "Bo")!.note).toMatchObject({ did: "Search" });
   // A class that's still ahead has no boxes yet, and never those of another week.
   expect((await own("Ana", null, at(2)))[0]!.standup).toBeNull();
