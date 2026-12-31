@@ -52,10 +52,12 @@ up to 30 days, and so are a [project pitch and a vote](../content/docs/project-p
   entries that were turned in, with the chat turns the fellow picked for them. Another fellow never sees any of it, also not as a developer, apart from a project pitch, the kudos and whether they're done, below ([homework.md](homework.md#who-sees-what))
 - **The tours of the platform and of a team** keep which stops a fellow did, with their other homework, and TAs and instructors of the track see whether it's done. What they type on the practice problem and to its interviewer never leaves their browser ([homework.md](homework.md#tours))
 - **A project pitch** is for the fellows of the section its writer is in now, with the writer's name, and for the TAs and instructors of the track and the staff of the track who
-  put teams together. The page says so above the boxes. Whether they'd use it for class credit is only for them, the instructors of their track and the staff of the track. When a pitch is withdrawn we delete its words, and when its writer is dropped or changes sections, that section doesn't see it anymore
+  put teams together. The page says so above the boxes. Whether they'd use it for class credit is only for them, the instructors of their track and the staff of the track. When a pitch is withdrawn we delete its words, and when its writer is dropped or changes sections, that section doesn't see it anymore. An
+  instructor can take a pitch off the list. Then only its writer, the TAs and instructors of the track and the staff of the track see it, and the writer's page says so.
+  A team that was made for a pitch shows it to its fellows on their dashboard and on the team's page, with the same rule: only while they're in the writer's section and it's on the list. The words aren't copied to the team, apart from the title: a team from a draft is named after it, until staff change the name. If staff save the title as the team's project too, that's on the project's public page, and it stays when the pitch goes
   ([homework.md](homework.md#project-pitches-and-rankings), [pitching and ranking](../content/docs/project-pitches.mdx))
 - **What someone ranked,** why, who they'd like on their team, what they want to work on and whether they need the project for a class are for them, the instructors
-  of their track, and the staff of the track. TAs see that something was turned in, and not what. No other fellow, no partner and nobody else sees a ranking or a count of them. A draft of teams isn't kept anywhere until staff save it, and fellows see only the saved one. None of it
+  of their track, and the staff of the track. TAs see that something was turned in, and not what. No other fellow, no partner and nobody else sees a ranking or a count of them. A new team shows what it was made for to its teammates, and never who ranked it. A draft of teams isn't kept anywhere until staff save it, and fellows see only the saved one. None of it
   goes to an AI model, a log, the audit log, an export or an analytics view ([homework.md](homework.md#project-pitches-and-rankings), [pitching and ranking](../content/docs/project-pitches.mdx))
 - **Whether they're done with this week's homework** is for the people on their team too: done or not yet, and not that it was late or excused
   ([teams.md](teams.md#team-badges), [your team](../content/docs/your-team.mdx))
@@ -89,7 +91,9 @@ up to 30 days, and so are a [project pitch and a vote](../content/docs/project-p
   line that says so. A name they typed, and kudos from before the page said this, stay with the staff, the TAs and the instructors
   ([homework.md](homework.md#the-advancement-page), [self-advocacy](../content/docs/self-advocacy.mdx#who-helped-you))
 - **Feedback on a weekly entry** is for the fellow, the TAs of their section, the instructors and the staff of their track. It doesn't say who wrote it. The audit log does, without the note.
-  Which level a part shows is for everyone here but the fellow
+  Which level a part was accepted at is for the same people, the fellow included.
+  We keep every answer to a part, with what the fellow had written there when someone read it, so they can look back at what changed. Those earlier words and answers are for the same people as the
+  feedback, and for nobody else: a TA of another section reads only the entry as it is now. What a fellow changes and nobody answered isn't kept
   ([homework.md](homework.md#the-advancement-page))
 - **The note after a sprint** is for the fellow once it's sent, and for their instructors and the staff of their track. Before that it's only on the screen of whoever writes it
   ([homework.md](homework.md#the-advancement-page), [your advancement](../content/docs/advancement.mdx#the-note-after-each-sprint))
@@ -167,7 +171,7 @@ This protects everyone on the platform from the people who build it, us included
 
 ## What stays
 
-- **When staff remove an account,** its profile, picture, badges, attendance and authenticator app are deleted. The name, email, GitHub login, homework, hints and token
+- **When staff remove an account,** its profile, picture, badges, attendance, authenticator app and the feedback on its weekly entries are deleted. Earlier words of an entry go with that feedback. The name, email, GitHub login, homework, hints and token
   use stay, and only staff who may open removed accounts can open them. Requests to be excused from homework stay without the reason. Flags on answers, team history, product
   events and the audit log stay too, so other staff can still come across the name in an entry they may read
   ([auth.md](auth.md#removing-an-account), [when you leave](../content/docs/your-account.mdx#when-you-leave))
