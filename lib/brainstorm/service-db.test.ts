@@ -302,8 +302,8 @@ describe("the board", () => {
     const { id: sectionId } = await db.section.findFirstOrThrow({ where: { cohortId } });
     await db.classSession.create({ data: { sectionId, week: 7, startsAt: at("03-27") } });
     const draft = (id: number, title: string, place: { member: null; week: number } | null, blockedBy: string[] = []) => ({ id, title, done: "", size: null, type: "type: feature" as const, place, blockedBy, rev: 1 });
-    // From when a team could plan every sprint.
-    await db.sprintBoard.create({ data: { teamId: ids.owls!, sprint: 3, endsAt: at("03-27"), updatedAt: at("02-20"), board: { ...emptyBoard(3), drafts: [draft(30001, "Photos", { member: null, week: 7 }), draft(30002, "Videos", null, ["d30001"])] } as unknown as Prisma.InputJsonValue } });
+    // From when a team could plan every sprint. A changed issue there waits for one of the cards.
+    await db.sprintBoard.create({ data: { teamId: ids.owls!, sprint: 3, endsAt: at("03-27"), updatedAt: at("02-20"), board: { ...emptyBoard(3), drafts: [draft(30001, "Photos", { member: null, week: 7 }), draft(30002, "Videos", null, ["d30001"])], changes: { [`${repoId("owls")}#1`]: { blockedBy: ["d30002"] } } } as unknown as Prisma.InputJsonValue } });
     const board = (await page("ana", 3))!;
     expect(board).toMatchObject({ sprint: 2, sprints: [2] });
     expect(board.cards.filter(({ url }) => url === null).map(({ title, place }) => [title, place])).toEqual([["Photos", "backlog"], ["Videos", "backlog"]]);

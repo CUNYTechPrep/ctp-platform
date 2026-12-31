@@ -88,7 +88,7 @@ export const FeaturesInTheWay: Story = {
     await expect(box.getByText("2 features can't be done in time like this")).toBeVisible();
     await expect(box.getAllByRole("listitem")[0]).toHaveTextContent("Day Larks can't start Readings by room until you finish Rooms by floor, and both are due Mar 12.");
     await userEvent.click(box.getAllByText("Three ways out")[0]!);
-    await expect(box.getByText(/^Ask Day Larks to leave/)).toHaveTextContent("Ask Day Larks to leave Readings by room for later: take off its milestone on GitHub, and it goes to the Backlog. ");
+    await expect(box.getByText(/^Ask Day Larks to leave/)).toHaveTextContent("Ask Day Larks to leave Readings by room for later: take off its milestone on GitHub, and it goes to the Backlog.");
     // One is large, and it asks whether it can be two.
     await expect(canvas.getByText("One feature is large. Can you split it?")).toBeVisible();
     await expect(canvas.getByRole("button", { name: "Start the sprint" })).toBeEnabled();
