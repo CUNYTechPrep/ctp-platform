@@ -323,6 +323,7 @@ const WORDS: Record<string, Words> = {
   "badge.not_given": { say: (about) => [` decided that a sprint doesn't give `, about.target, badge(about) ? ` the ${badge(about)} badge` : " a badge"], details: (about) => [...detail("Team", textIn(about.fields, "team")), ...detail("Sprint", numberIn(about.fields, "sprint")?.toString())] },
   "badge.taken_away": { say: (about) => (isLevel(about) ? [" moved ", about.target, " down a level"] : [` took ${badge(about) ? `the ${badge(about)} badge` : "a badge"} from `, about.target]), details: levels },
   "evidence.accepted": { say: ({ target }) => [" accepted evidence of ", target], details: evidence },
+  "evidence.not_yet": { say: ({ target }) => [" said that evidence of ", target, " doesn't count yet"], details: evidence },
   "evidence.taken_back": { say: ({ target }) => [" took back that evidence of ", target, " was accepted"], details: evidence },
   "evidence.summary_sent": { say: ({ target }) => [" sent ", target, " a note about a sprint"], details: teamRole },
   "evidence.summary_changed": { say: ({ target }) => [" changed the note about a sprint for ", target], details: teamRole },

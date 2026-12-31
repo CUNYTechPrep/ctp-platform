@@ -1869,7 +1869,8 @@ model Submission {
   @@map("submissions")
 }
 
-/// What whoever decides about a fellow's level says about one part of an entry (lib/badges/feedback.ts). The fellow reads it.
+/// Each answer to one part of an entry, from whoever decides about a fellow's level (lib/badges/feedback.ts). The fellow reads it. The newest one
+/// counts, and the ones before it stay, each with what the part said then.
 /// @protected
 model EvidenceFeedback {
   submissionId String
@@ -1877,16 +1878,22 @@ model EvidenceFeedback {
   part         String
   /// It counts as evidence for the next level.
   accepted     Boolean
+  /// It doesn't count yet, and the note says what's missing. Neither of the two is only a note.
+  notYet       Boolean  @default(false)
   /// Which level of the ladder it shows, 1 to 4, from whoever accepted it. Null when it isn't accepted, or was before there was a level to pick.
   level        Int?
   note         String   @default("")
   /// Which words it's about, as a hash. When the fellow changes them, it isn't accepted anymore. Who said it is in the audit log.
   words        String
+  /// That part of the entry as it was read, the way it's in `claims`. Null for an answer from before we kept it.
+  claim        Json?
   at           DateTime
+  /// When the fellow sent that part again after this answer. The last time, if it was more than once.
+  resentAt     DateTime?
 
   submission Submission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
 
-  @@id([submissionId, part])
+  @@id([submissionId, part, at])
   @@map("evidence_feedback")
 }
 

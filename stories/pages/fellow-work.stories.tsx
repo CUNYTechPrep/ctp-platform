@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, spyOn, userEvent, within } from "storybook/test";
 
 import { WorkView } from "@/app/homework/review/[id]/work-view";
-import { NO_FEEDBACK } from "@/lib/badges/evidence";
+import { NO_FEEDBACK, NO_ROUNDS } from "@/lib/badges/evidence";
 import { NO_CLAIMS } from "@/lib/homework/entry";
 import type { ReviewedWork } from "@/lib/homework/review";
 
@@ -36,6 +36,7 @@ const work: ReviewedWork = {
   code: [{ language: "typescript", code: "const longestName = (names: string[]) => names[0] ?? null;" }],
   share: { note: null, left: false },
   feedback: null,
+  rounds: null,
   checks: {},
   ladder: true,
   hints: [],
@@ -50,6 +51,7 @@ const entry: ReviewedWork = {
   share: null,
   claims: { agents: claim, execution: claim, ownership: claim, collaboration: claim, kudos: { noOne: true, people: [] } },
   feedback: NO_FEEDBACK,
+  rounds: NO_ROUNDS,
 };
 
 const meta = {

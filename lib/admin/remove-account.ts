@@ -98,6 +98,8 @@ async function close(tx: Tx, { actorId, userId, off, now, note }: { actorId: str
   await tx.projectVote.deleteMany({ where: { userId } });
   await tx.projectPitch.updateMany({ where: { userId, credit: { not: null } }, data: { credit: null } });
   await tx.promotionNote.deleteMany({ where: { userId } });
+  // The answers to their weekly entries, with what each part said before. The entries stay as they are now, with the rest of their homework.
+  await tx.evidenceFeedback.deleteMany({ where: { submission: { userId } } });
   await tx.attendanceMark.deleteMany({ where: { userId } });
   await tx.attendanceException.deleteMany({ where: { userId } });
   // That they asked, and what came of it, stays with their homework. Why they asked doesn't.
