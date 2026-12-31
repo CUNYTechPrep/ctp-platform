@@ -149,7 +149,7 @@ export function PickWork({ page, onPage }: { page: PickPage; onPage: (page: Pick
   const titleOf = (card: PickCard) => (
     <span className="grid min-w-0 gap-0.5">
       <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-        <span className="min-w-0 wrap-anywhere"><AppLink href={card.url} className="text-link underline underline-offset-4">{card.title}</AppLink> <span className="text-muted-foreground">#{card.number}</span></span>
+        <span className="min-w-0 wrap-anywhere"><AppLink href={card.url} className="text-link underline underline-offset-4">{card.title}</AppLink> <span className="text-muted-foreground">#{card.number}{card.kind && `, ${card.kind}`}</span></span>
         {card.left !== null && <Badge variant="secondary">Left from Sprint {card.left}</Badge>}
       </span>
       {(card.changed || card.noAccount || card.with.length > 0) && <span className="text-sm text-muted-foreground">{[card.with.length > 0 && `With ${new Intl.ListFormat("en").format(card.with)}`, card.changed && "Not on GitHub yet", card.noAccount && `${nameOf(card.spot?.member ?? "")} has no GitHub account here, so GitHub shows nobody`].filter(Boolean).join(". ")}</span>}
@@ -230,7 +230,7 @@ export function PickWork({ page, onPage }: { page: PickPage; onPage: (page: Pick
         </div>
         <Button asChild size="sm" variant="outline"><Link href={`/me/team/backlog/new?${new URLSearchParams({ from: "plan", sprint: String(page.sprint), team: page.teamId })}`}>New issue</Link></Button>
       </div>
-      {backlog.length === 0 ? <p className="text-muted-foreground">It&apos;s empty. Press New issue to add the first one. What you add on GitHub without a week&apos;s milestone shows up here too.</p> : (
+      {backlog.length === 0 ? <p className="text-muted-foreground">It&apos;s empty. Press New issue to add the first one. A feature, bug, chore or docs from GitHub without a week&apos;s milestone shows up here too.</p> : (
         <div className="grid gap-4">
           <div>
             <div aria-hidden="true" className={cn("hidden gap-x-4 pb-2 text-sm font-medium text-muted-foreground md:grid", COLUMNS)}><span /><span>Issue</span><span /><span>Size</span></div>

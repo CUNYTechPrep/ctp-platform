@@ -81,7 +81,7 @@ export const GoalAndWork: Story = {
     await expect(canvas.getByRole("link", { name: "Goal and work" })).toHaveAttribute("aria-current", "page");
     await expect(canvas.getByText("You're the TPM of Sprint 2. Go through this with your team.")).toBeVisible();
     await expect(canvas.getByText(/Smaller pull requests/)).toBeVisible();
-    await expect(within(canvas.getByRole("list", { name: "Milestones" })).getByText("Week 5: 2 features, 3 points")).toBeVisible();
+    await expect(within(canvas.getByRole("list", { name: "Milestones" })).getByText("Week 5: 2 issues, 3 points")).toBeVisible();
     await expect(canvas.getByText(/^A small feature is 1 point/)).toBeVisible();
     await expect(within(canvas.getByRole("list", { name: "Backlog" })).getAllByRole("listitem").map((row) => row.textContent)).toEqual(["Quiet hours filter #3Left from Sprint 1", "Photos of a room #8"]);
     const goal = canvas.getByRole("textbox", { name: "Goal" });

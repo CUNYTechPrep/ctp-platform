@@ -100,6 +100,8 @@ export type BoardIssue = {
   /** Theirs to plan: a feature in the team's own repo, with its label where teams share one. */
   own: boolean;
   team: { id: string; name: string };
+  /** Only for one that isn't a feature. */
+  kind?: string;
   size: Size | null;
   week: number | null;
   /** The class of its own team that it's due by. */

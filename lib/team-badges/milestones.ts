@@ -9,7 +9,7 @@ import { sizeOf, type Size } from "../team-plan/sizes";
 const FEATURE = "type: feature";
 /** Work that isn't a feature. It's in a sprint all the same, and no badge looks at it. */
 const OTHER_KINDS = ["bug", "chore", "docs"] as const;
-const kindOf = (labels: readonly string[]) => OTHER_KINDS.find((kind) => labels.includes(`type: ${kind}`)) ?? null;
+export const kindOf = (labels: readonly string[]) => OTHER_KINDS.find((kind) => labels.includes(`type: ${kind}`)) ?? null;
 export type OtherWork = PlannedFeature & { assigneeIds: string[]; /** Null for one that only has a week. */ kind: (typeof OTHER_KINDS)[number] | null };
 
 export type RepoTeam = { id: string; repoUrl: string | null; repoLabels: readonly string[] };
