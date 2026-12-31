@@ -135,10 +135,12 @@ export async function saveVote(db: Db, who: Who, input: VoteInput, expected: str
     const problem = voteProblem(input, picksOf(await onTheList(tx, place, itemId)));
     if (problem) return { status: 422, ...problem };
     const { picks, reason, credit } = input;
-    // Someone who wants interview prep most isn't asked about these, so they aren't kept either.
-    const { teammates, work } = asksForProject(picks[0]) ? input : { teammates: "", work: [] };
-    const data = { reason, teammates, work, credit };
     const saved = await tx.projectVote.findUnique({ where, select: VOTE });
+    const asks = asksForProject(picks[0]);
+    // Nobody is asked who they'd like on their team anymore. An answer from before stays as it is.
+    const teammates = input.teammates === undefined ? (saved?.teammates ?? "") : asks ? input.teammates : "";
+    // Someone who wants interview prep most isn't asked what to work on, so it isn't kept either.
+    const data = { reason, teammates, work: asks ? input.work : [], credit };
     if ((saved?.updatedAt.toISOString() ?? null) !== expected) {
       const { updatedAt: _at, ranks, ...before } = saved ?? { updatedAt: null, ranks: [] };
       return same(before, data) && same(toPicks(ranks), picks) ? null : STALE;

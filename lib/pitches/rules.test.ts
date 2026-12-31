@@ -75,6 +75,9 @@ describe("a ranking", () => {
   it("takes only picks that look like one, and puts the kinds of work in order", () => {
     const rest = { picks: ["choice:b"], reason: "", teammates: "", credit: "YES", work: ["AI", "FRONT_END", "AI"] };
     expect(voteSchema.parse(rest).work).toEqual(["FRONT_END", "AI"]);
+    // Nobody is asked who they'd like on their team anymore. A page from before still sends it.
+    const { teammates: _gone, ...asked } = rest;
+    expect(voteSchema.parse(asked)).not.toHaveProperty("teammates");
     for (const wrong of [{ picks: ["b"] }, { picks: ["team:b"] }, { picks: ["prep:b"] }, { picks: [null] }, { picks: [] }, { credit: "MAYBE" }]) expect(voteSchema.safeParse({ ...rest, ...wrong }).success).toBe(false);
   });
 

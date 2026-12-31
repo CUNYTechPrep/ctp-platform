@@ -524,6 +524,20 @@ describe("interview prep, no project", () => {
     expect((await projects("Ta"))!.prep.pickedBy).toBeNull();
   });
 
+  it("keeps an answer from when the form asked for teammates, and needs none", async () => {
+    const [alpha, beta] = [await line("Alpha"), await line("Beta")];
+    expect(await vote("Bo", [alpha, beta])).toMatchObject({ ok: true, page: { vote: { teammates: "A secret friend" } } });
+    // The form doesn't send it anymore, not even when interview prep is first now.
+    const asked = { teammates: undefined };
+    expect(await vote("Bo", [beta, alpha], asked)).toMatchObject({ ok: true, page: { vote: { picks: [beta, alpha, expect.anything(), expect.anything()], teammates: "A secret friend" } } });
+    expect(await vote("Bo", ["prep", alpha], asked)).toMatchObject({ ok: true, page: { vote: { teammates: "A secret friend", work: [] } } });
+    expect((await picks()).people.find(({ userId }) => userId === ids.Bo)).toMatchObject({ vote: { teammates: "A secret friend" } });
+    expect(await vote("Cy", [alpha], asked)).toMatchObject({ ok: true, page: { vote: { teammates: "" } } });
+    // The answer to the first try got lost, and this one says the same.
+    expect(await saveVote(db, await who("Bo"), await ballot("Bo", ["prep", alpha], asked), null, now)).toMatchObject({ ok: true });
+    expect(await saveVote(db, await who("Bo"), await ballot("Bo", ["prep", alpha], { ...asked, reason: "Another one" }), null, now)).toMatchObject({ ok: false, status: 409 });
+  });
+
   it("tells whoever makes the teams when someone who picked it needs class credit", async () => {
     await vote("Ana", ["prep", await line("Alpha")], { credit: "YES" });
     await vote("Bo", [await line("Alpha"), "prep"], { credit: "YES" });

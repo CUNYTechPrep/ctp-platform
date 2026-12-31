@@ -58,7 +58,8 @@ export const leastRanked = (list: readonly Picked[]) => Math.min(LEAST_RANKED, l
 export const voteSchema = z.strictObject({
   picks: z.array(pickSchema).min(1, "Rank your choices.").max(MOST_RANKED, `Rank at most ${MOST_RANKED}.`),
   reason: maybe(MAX.reason),
-  teammates: maybe(MAX.teammates),
+  /** We don't ask who they'd like on their team anymore. A page that was open before still sends it. */
+  teammates: maybe(MAX.teammates).optional(),
   work: z.array(z.enum(["FRONT_END", "BACK_END", "AI"])).transform((all) => WORKS.filter((one) => all.includes(one))),
   credit: z.enum(["YES", "NO", "NOT_SURE"], { message: "Pick one." }),
 });
@@ -67,7 +68,7 @@ export type VoteInput = z.output<typeof voteSchema>;
 /** Whoever pitched for class credit does that project, so they rank nothing. */
 export const isTheirProject = (own: { credit: Credit | null } | null | undefined) => own?.credit === "YES";
 
-/** Whether to ask about teammates and what to work on. Not when interview prep is what they want most. */
+/** Whether to ask what they want to work on. Not when interview prep is what they want most. */
 export const asksForProject = (first: Picked | null | undefined) => first !== PREP.key;
 /** Interview prep and class credit don't go together, because credit needs a project. */
 export const creditNeedsProject = (picks: readonly (Picked | null)[], credit: Credit | null) => credit === "YES" && picks.includes(PREP.key);
@@ -79,14 +80,20 @@ const PLACES = ["first", "second", "third", "fourth", "fifth", "sixth", "seventh
 /** "third", from 1. */
 export const placeInWords = (place: number) => PLACES[place - 1] ?? `${place}th`;
 
-export type Field = "picks" | "reason" | "work";
-/** What's wrong with a vote for someone who can pick from `list`. Null when it's fine. */
-export function voteProblem({ picks, reason, work }: { picks: readonly (Picked | null)[]; reason: string; work: readonly Work[] }, list: readonly Picked[]): { field: Field; message: string } | null {
-  if (picks.length > 0 && pickIsGone(picks, list)) return { field: "picks", message: "Something you ranked isn't on the list anymore. Take it out, or put something else there." };
-  if (new Set(picks).size < picks.length) return { field: "picks", message: "Rank each choice once." };
+/** What's wrong with a ranking for someone who can pick from `list`, before its questions. Null when it's fine. */
+export function picksProblem(picks: readonly (Picked | null)[], list: readonly Picked[]): string | null {
+  if (picks.length > 0 && pickIsGone(picks, list)) return "Something you ranked isn't on the list anymore. Take it out, or put something else there.";
+  if (new Set(picks).size < picks.length) return "Rank each choice once.";
   const least = leastRanked(list);
-  if (picks.length < least) return { field: "picks", message: least === list.length ? (least === 1 ? "Rank the one choice there is." : `Rank all ${least} choices.`) : `Rank at least ${least} choices.` };
-  if (picks.length > MOST_RANKED) return { field: "picks", message: `Rank at most ${MOST_RANKED}.` };
+  if (picks.length < least) return least === list.length ? (least === 1 ? "Rank the one choice there is." : `Rank all ${least} choices.`) : `Rank at least ${least} choices.`;
+  return picks.length > MOST_RANKED ? `Rank at most ${MOST_RANKED}.` : null;
+}
+
+export type Field = "picks" | "reason" | "work";
+/** The same for the whole vote. */
+export function voteProblem({ picks, reason, work }: { picks: readonly (Picked | null)[]; reason: string; work: readonly Work[] }, list: readonly Picked[]): { field: Field; message: string } | null {
+  const wrong = picksProblem(picks, list);
+  if (wrong) return { field: "picks", message: wrong };
   if (reason === "") return { field: "reason", message: "Say why, in a sentence." };
   return asksForProject(picks[0]) && work.length === 0 ? { field: "work", message: "Pick at least one." } : null;
 }
@@ -98,15 +105,15 @@ export const datesOf = (set: { pitchesDueAt: Date; votesDueAt: Date } | null | u
 export const isOpen = (until: Date | null, now: Date) => until === null || now < until;
 
 const SIX_DAYS = 6 * 24 * 60 * 60 * 1000;
-/** "Pitches close Friday at 5:00 PM. Rankings close Sunday at 5:00 PM." The day of the month is there too, unless it's in the next six days. */
-export function datesInWords({ pitches, votes }: Dates, now: Date): string {
-  const line = (what: string, at: Date | null) => {
-    if (at === null) return `${what} close when the next class starts, which has no date yet.`;
-    const soon = isOpen(at, now) && at.getTime() - now.getTime() < SIX_DAYS;
-    return `${what} ${isOpen(at, now) ? "close" : "closed"} ${soon ? formatClassTime(at).replace(/,.* at /, " at ") : formatClassTime(at)}.`;
-  };
-  return pitches?.getTime() === votes?.getTime() ? line("Pitches and rankings", votes) : `${line("Pitches", pitches)} ${line("Rankings", votes)}`;
+/** "Rankings close Sunday at 5:00 PM." The day of the month is there too, unless it's in the next six days. */
+export function dateInWords(what: string, at: Date | null, now: Date): string {
+  if (at === null) return `${what} close when the next class starts, which has no date yet.`;
+  const soon = isOpen(at, now) && at.getTime() - now.getTime() < SIX_DAYS;
+  return `${what} ${isOpen(at, now) ? "close" : "closed"} ${soon ? formatClassTime(at).replace(/,.* at /, " at ") : formatClassTime(at)}.`;
 }
+
+/** Both dates, in one sentence when they're the same. */
+export const datesInWords = ({ pitches, votes }: Dates, now: Date): string => (pitches?.getTime() === votes?.getTime() ? dateInWords("Pitches and rankings", votes, now) : `${dateInWords("Pitches", pitches, now)} ${dateInWords("Rankings", votes, now)}`);
 
 /** Whoever needs it for a class first, and whoever doesn't last. Someone who didn't vote didn't say. */
 export const creditOrder = (credit: Credit | null) => (credit === "YES" ? 0 : credit === "NO" ? 2 : 1);
@@ -131,7 +138,7 @@ export type PitchPage = {
   votes: { until: string | null; open: boolean };
   own: (PitchWords & { id: string; updatedAt: string; /** Null from before the form asked. */ credit: Credit | null }) | null;
   /** Null in `picks` is where a pitch was that's gone. */
-  vote: { picks: (Picked | null)[]; reason: string; teammates: string; work: Work[]; credit: Credit; updatedAt: string } | null;
+  vote: { picks: (Picked | null)[]; reason: string; /** From before, when the form asked who they'd like on their team. */ teammates: string; work: Work[]; credit: Credit; updatedAt: string } | null;
   /** The others' pitches. */
   others: (PitchToRead & { /** Its writer changed it after this fellow last saved a vote for it. */ changed: boolean })[];
   lines: Line[];
