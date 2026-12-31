@@ -227,7 +227,7 @@ Why: [a class counts once it's confirmed](adr/2026-12-29-a-class-counts-once-its
 | Page | What it is |
 | --- | --- |
 | `/homework` | Every week that is out, the current one first. A finished one is folded, and `weekHref()` opens it |
-| `/homework/week/[week]/[slug]` | One problem: the text, the app map and the place to answer |
+| `/homework/week/[week]/[slug]` | One problem: the text, the app map and the place to answer. For a fellow, the [bar on top](#the-bar-of-a-problem) has the week as steps and the button that turns it in |
 | `/homework/review` | A section's grid: a row for each fellow, a column for each item |
 | `/homework/review/[id]` | One fellow's work, to read, and to flag for class. **Previous** and **Next** go through the same item in the section, by name, to the work that opens in the grid (`loadNeighbors`) |
 | `/homework/share` | The answers flagged to share in class |
@@ -237,6 +237,19 @@ Why: [a class counts once it's confirmed](adr/2026-12-29-a-class-counts-once-its
 | `/admin/homework/[id]` | A version the way a fellow would see it, its hints, and **Publish now** |
 
 A TA or an instructor sees the fellows' pages with a note that no work is saved.
+
+### The bar of a problem
+
+Only a fellow who does the homework has it (`app/homework/week/[week]/[slug]/problem-view.tsx`). A TA or an instructor who looks at a problem, at the preview of a draft or at a
+fellow's work has the plain bar with the title, and nothing to turn in.
+
+- **The steps** are what the week's list has, in its order (`lib/homework/steps.ts`). `loadWeeks()` with `only` reads that one week, and Part 1 of what's in it. So a step says done exactly when the list does.
+  It asks the database six more things, after the rest of the page has what it needs, so a full class that opens it at once takes no more connections
+- **Two of a kind** get a number, like Coding 1. A Part 2 that isn't open yet is a step with no link, and nothing says what it is
+- **The button** is in the bar and the work is further down, so they talk through `TurnInFrame` (`components/homework/turn-in.tsx`). The work says how it's turned in, with `useTurnsIn()`, and the button does that.
+  While there's no work on the page, the button is off: before it has loaded, and while someone picks which copy to keep. `TurnInWords`, under the title, says what the button does and what went wrong
+- **Asking to be excused** stays under the work
+- A pitch, a ranking and a tour have their own buttons, and a quiz that someone missed has none
 
 **Saving.** The page saves a second after someone stops typing, and once more
 when the tab is hidden (`lib/homework/draft-saver.ts`). Until its scripts have loaded nothing

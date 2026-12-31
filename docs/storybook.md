@@ -170,6 +170,7 @@ component with fixture data:
 | `app/sign-in/confirm` | `app/sign-in/confirm/confirm-view.tsx` | `pages/confirm-sign-in` |
 | `app/invite` | `app/invite/invite-view.tsx` | `pages/invite` |
 | `app/homework/review/[id]` | `work-view.tsx` | `pages/fellow-work` |
+| `app/homework/week/[week]/[slug]` for a fellow | `problem-view.tsx`, around `components/homework/latest-work.tsx` | `pages/homework-problem` |
 | `app/me` and its pages | `dashboard-frame.tsx`, `overview.tsx`, `advancement/advancement-view.tsx`, `badge-switches.tsx` | `pages/dashboard`, `pages/badge-switches` |
 | `app/me/authenticator` | `authenticator-view.tsx` | `pages/own-authenticator` |
 | `app/me/profile` | `profile-editor.tsx`, `avatar-uploader.tsx` (client components, rendered directly), `signing-in.tsx` | `pages/profile-editor`, `pages/avatar-uploader`, `pages/signing-in` |
@@ -195,7 +196,7 @@ component with fixture data:
 | `app/design-system/code-runner/checks` | `runner-checks.tsx` | `pages/runner-checks` |
 | 403, 404, 500 | `app/forbidden.tsx`, `app/not-found.tsx`, `app/error.tsx` | `pages/forbidden`, `pages/not-found`, `pages/error-boundary` |
 
-The homework pages are built from `components/homework/`, with the stories beside each component.
+The other homework pages are built from `components/homework/`, with the stories beside each component.
 
 The extracted components take plain values. The page still does the access check
 and the query, and computes the values it passes in. The page-error gate and the
