@@ -63,6 +63,29 @@ export const WhoDoesWhat: Story = {
   },
 };
 
+const lunch = { title: "Leftover lunch", by: "Ana Lima", about: "", pitch: { title: "Leftover lunch", problem: "My office throws food away after every meeting.", audience: "Anyone who works in a big building", canDo: ["Post what's left", "Claim a portion", "See what was saved"], solo: false, lookingFor: "Someone who likes maps" } };
+/** A new team reads what it was put together for, before staff gave it a project. One that plans somewhere else has it on its one page. */
+export const ANewTeam: Story = {
+  render: () => <SprintPage {...own({ ...owls, plansHere: false, project: "", projectUrl: null, badges: [], streak: 0, from: lunch })} sprint={null} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText("Leftover lunch. C12, Spring")).toBeVisible();
+    const card = within(canvas.getByRole("region", { name: "What you're building" }));
+    await expect(card.getByText("Pitched by Ana Lima")).toBeVisible();
+    await expect(card.getByText("My office throws food away after every meeting.")).toBeVisible();
+  },
+};
+
+/** Once it has a project, the pitch is there to look back at, at the end of This sprint. */
+export const FromAChoice: Story = {
+  render: () => <SprintPage {...own({ ...owls, from: { title: "Night map", by: null, about: "Places to study after ten.", pitch: null } })} sprint={null} />,
+  play: async ({ canvasElement }) => {
+    const card = within(within(canvasElement).getByRole("region", { name: "What you're building" }));
+    await expect(card.getByText("From your section's list")).toBeVisible();
+    await expect(card.getByText("Places to study after ten.")).toBeVisible();
+  },
+};
+
 /** A partner's team plans its own way, and has its people, homework and badges on its one page. */
 export const PlansSomewhereElse: Story = {
   render: () => <SprintPage {...own({ ...owls, plansHere: false, people: owls.people.map((one) => ({ ...one, roles: [] })) })} sprint={null} />,

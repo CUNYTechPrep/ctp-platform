@@ -4,7 +4,7 @@ import { z } from "zod";
 
 import { auditNoteSchema } from "../admin/audit-note";
 import { LEVELS, type Level } from "./badges";
-import { DIMENSIONS, namedKudos, type Claims, type Dimension } from "../homework/entry";
+import { DIMENSIONS, namedKudos, type Claim, type Claims, type Dimension } from "../homework/entry";
 import type { TrackName } from "../permissions";
 import { sprintWeeks } from "../team-badges/board";
 import { TEAM_BADGES } from "../team-badges/sets";
@@ -13,7 +13,9 @@ import type { WeekCount } from "./weeks";
 /** What a fellow reads about one part. */
 export type Feedback = {
   accepted: boolean;
-  /** Which level it shows. Null when nobody picked one yet, and always for the fellow themselves. */
+  /** The last answer was that it doesn't count yet. It stays so after they change the part, until someone accepts it. */
+  notYet: boolean;
+  /** Which level it shows, for the fellow too. Null when nobody picked one yet. */
   level: Level | null;
   note: string;
   at: string;
@@ -25,6 +27,12 @@ export type PartFeedback = { words: string; feedback: Feedback | null };
 export type EntryFeedback = Record<Dimension, PartFeedback>;
 /** An entry nobody has answered yet, for the stories. */
 export const NO_FEEDBACK: EntryFeedback = { agents: { words: "", feedback: null }, execution: { words: "", feedback: null }, ownership: { words: "", feedback: null }, collaboration: { words: "", feedback: null } };
+
+/** One answer, and what the part said when someone read it. Null when that's from before we kept it. */
+export type Round = Pick<Feedback, "accepted" | "notYet" | "level" | "note" | "at"> & { claim: Claim | null; /** When they sent it again after this answer. */ resentAt: string | null };
+/** Every answer to each part, the first one first. The part as it is now is in the entry itself. */
+export type Rounds = Record<Dimension, Round[]>;
+export const NO_ROUNDS: Rounds = { agents: [], execution: [], ownership: [], collaboration: [] };
 
 /** How far the feedback on a whole entry is, in short. */
 export type FeedbackStanding = { is: "none" } | { is: "changed" } | { is: "given"; accepted: number; of: number };
@@ -38,11 +46,13 @@ export function standingOf(feedback: EntryFeedback): FeedbackStanding {
 
 const PARTS = DIMENSIONS.map(({ id }) => id);
 
-/** The note is for the fellow. Neither accepted nor a note takes the feedback away. */
+export const ANSWERS = ["accepted", "not-yet", "note", "taken-back"] as const;
+
+/** The note is for the fellow. "Not yet" needs one. "taken-back" takes the last answer away, and then the one before it counts again. */
 export const feedbackSchema = z.object({
   submissionId: z.string().min(1).max(64),
   part: z.enum(PARTS as [Dimension, ...Dimension[]]),
-  accepted: z.boolean(),
+  says: z.enum(ANSWERS),
   /** The level it shows, with every accept. */
   level: z.union(LEVELS.map((each) => z.literal(each))).nullable().default(null),
   note: auditNoteSchema,
