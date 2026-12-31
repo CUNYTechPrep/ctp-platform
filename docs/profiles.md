@@ -98,7 +98,7 @@ Everything private to the person who's signed in. There's no id in the address, 
 | `/me/homework` | What they turned in, to read. A fellow in a section goes on to `/homework`, which has it all | A fellow who isn't in a section now, also one who was dropped |
 | `/me/ai` | What they used of Claude's help and what's left, the limits of their teams' keys, and the chats and logs their browser keeps | A fellow in a section |
 | `/me/ai` | Their router keys and those of their teams, with a line of its own that says who sees them | Whoever has a key or could have one |
-| `/me/advancement` | Their level, their weeks as counts, kudos, their entries, and the switches for which badges the profile shows. Not only theirs: [who sees it](homework.md#the-advancement-page) | Whoever has a badge or is a fellow |
+| `/me/advancement` | Their level and what the next one asks for. In a row under it: their entries, their weeks as counts, their badges and kudos with the switches for which badges the profile shows, and their standup notes. Not only theirs: [who sees it](homework.md#the-advancement-page) | Whoever has a badge or is a fellow |
 
 - `lib/dashboard/pages.ts` decides who has which page of these. [The menu](design-system.md) and each page ask it, and a page they don't have sends them to `/me`.
 - A page loads only what it shows, through `app/me/open-page.ts`. A team adds its page there.
