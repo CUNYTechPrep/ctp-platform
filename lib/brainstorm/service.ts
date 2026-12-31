@@ -27,7 +27,7 @@ import { readItems } from "./outgoing";
 import { pickOf, toStep, type PickPage, type PickStep } from "./pick";
 import { ASKS_A_DAY, CHECKS_A_DAY, KEPT_FOR_ASKING, PAUSE, type AskedBoard, type BoardAnswer, type BoardPage } from "./shapes";
 
-const TEAM = { id: true, name: true, project: true, northStar: true, track: true, cohortId: true, semesterId: true, sectionId: true, repoUrl: true, repoLabels: true, semester: { select: { startsOn: true } } } as const;
+const TEAM = { id: true, name: true, project: true, northStar: true, track: true, cohortId: true, semesterId: true, sectionId: true, repoUrl: true, repoLabels: true, brainstorms: true, semester: { select: { startsOn: true } } } as const;
 /** The teams someone is on whose staff turned it on. A partner's team never has it, also when it has a partner since then. */
 export const brainstormsOnTeam = (userId: string, now: Date) => ({ ...plansOnTeam(userId, now), brainstorms: true, partners: { none: {} } });
 /** The teams someone is on that can pick their work on the plan of a sprint. A partner's team never can: nothing is written to a partner's repo. */
@@ -212,7 +212,9 @@ async function toPick(db: Db, about: About, now: Date): Promise<PickPage | null>
   const repo = await db.gitHubRepo.findUnique({ where: { fullName: repoOf(team.repoUrl) }, select: { private: true } });
   if (repo?.private !== false) return null;
   const { board } = await showBoard(db, about);
-  return { teamId: team.id, sprint, repoUrl: team.repoUrl, labels: team.repoLabels, weeks: facts.weeks.map(({ week, due }) => ({ week, due: due.toISOString() })), members: members.map(({ id, userId: who, name }) => ({ id, name, you: who === about.userId })), ...pickOf(board, facts), publishing: await publishingOf(db, team.id, now) };
+  const picks = pickOf(board, facts);
+  return { teamId: team.id, sprint, repoUrl: team.repoUrl, labels: team.repoLabels, weeks: facts.weeks.map(({ week, due }) => ({ week, due: due.toISOString() })), members: members.map(({ id, userId: who, name }) => ({ id, name, you: who === about.userId })), ...picks, // Without Brainstorm they can't open what else is there.
+    waits: team.brainstorms ? picks.waits : 0, publishing: await publishingOf(db, team.id, now) };
 }
 
 /** One change to the work on the plan. The steps are only about when, who and how big, for an issue that's on GitHub (pick.ts). */

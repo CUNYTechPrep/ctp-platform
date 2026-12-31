@@ -433,6 +433,9 @@ describe("the work that's picked on the plan", () => {
     expect(repo.issues.map(({ title }) => title)).toEqual(["Old work", "Place details", "Theirs", "A pull request"]);
     expect(repo.issues[1]).toMatchObject({ body: "Words of Place details", labels: [FEATURE, OWN, "size: large"] });
     expect((await board()).cards.map(({ title }) => title)).toEqual(expect.arrayContaining(["Photos", "Better title"]));
+    // Without Brainstorm they can't open that board, so nothing says that something waits there.
+    await db.team.update({ where: { id: ids.owls! }, data: { brainstorms: false } });
+    expect((await page())!.waits).toBe(0);
   });
   it("is only for the team, and only for its own issues, its people and its weeks", async () => {
     expect([await page("larry"), await into(2, "ana"), await pick({ is: "size", card: keyOf(2), size: "small" }, "larry"), await picks("pat")]).toMatchObject([null, { is: "pick" }, null, null]);
