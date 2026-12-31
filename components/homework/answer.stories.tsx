@@ -8,7 +8,8 @@ import { routerMock } from "../../.storybook/mocks/next-navigation";
 import { touchFirst } from "@/lib/stories/touch-first";
 import { chatKey } from "@/lib/homework/kept-chat";
 import { Answer, type AnswerProps } from "@/components/homework/answer";
-import type { TurnInView } from "@/components/homework/turn-in";
+import { Bar } from "@/components/ctp/top-bar";
+import { TurnInButton, TurnInFrame, TurnInWords, type TurnInView } from "@/components/homework/turn-in";
 import type { Send } from "@/lib/homework/draft-saver";
 import { MAX_TURNS_CHARS, NO_CLAIMS, type Claim, type Claims } from "@/lib/homework/entry";
 import type { Runner } from "@/lib/runner/client";
@@ -20,9 +21,26 @@ const send = fn<Send>();
 const post = fn<NonNullable<AnswerProps["post"]>>();
 const makeRunner = (): Runner => ({ warm: () => {}, dispose: () => {}, run: () => ({ ended: new Promise<never>(() => {}), stop: () => {} }) });
 
+/** The answer with the bar that turns it in, and what goes under the title. A TA or an instructor who looks has neither. */
+const OnPage = (args: AnswerProps) =>
+  args.mode === "look" ? (
+    <Answer {...args} />
+  ) : (
+    <TurnInFrame view={args.turnIn}>
+      <Bar inside="flex justify-end py-2.5">
+        <TurnInButton />
+      </Bar>
+      <div className="mb-6">
+        <TurnInWords />
+      </div>
+      <Answer {...args} />
+    </TurnInFrame>
+  );
+
 const meta = {
   title: "Homework/Answer",
   component: Answer,
+  render: OnPage,
   args: {
     title: "The longest name",
     itemId: "sample",
@@ -187,7 +205,7 @@ export const ClosingWhileOpen: Story = {
         <button type="button" onClick={() => setMode("closed")}>
           Close it
         </button>
-        <Answer {...args} mode={mode} />
+        <OnPage {...args} mode={mode} />
       </div>
     );
   },
@@ -249,11 +267,11 @@ export const TurningIn: Story = {
   play: async ({ canvasElement }) => {
     post.mockResolvedValue({ status: 422, data: { message: "There's nothing of yours to turn in yet." } });
     const canvas = within(canvasElement);
-    await userEvent.click(canvas.getByRole("button", { name: "Turn in" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Turn it in" }));
     await waitFor(() => expect(canvas.getByRole("alert")).toHaveTextContent("nothing of yours"));
     post.mockResolvedValue({ status: 200, data: { updatedAt: "2027-02-01T12:00:01.000Z" } });
     await userEvent.type(canvas.getByLabelText("Your answer"), "Done.");
-    await userEvent.click(canvas.getByRole("button", { name: "Turn in" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Turn it in" }));
     await waitFor(() => expect(canvas.queryByRole("alert")).toBeNull());
     await expect(post).toHaveBeenLastCalledWith("/api/homework/items/sample/submit", expect.objectContaining({ expectedUpdatedAt: "2027-02-01T12:00:00.000Z", versionId: "sample-1", openedBy: "me", lateIsFine: false }));
   },
@@ -266,7 +284,7 @@ const refreshes = (then: Partial<TurnInView>, props: Partial<AnswerProps> = {}):
     const [after, setAfter] = useState(false);
     // The real one takes a moment too.
     routerMock.refresh.mockImplementation(() => void setTimeout(() => setAfter(true), 400));
-    return <Answer {...args} {...(after && props)} turnIn={{ ...args.turnIn, ...(after && then) }} />;
+    return <OnPage {...args} {...(after && props)} turnIn={{ ...args.turnIn, ...(after && then) }} />;
   },
 });
 
@@ -278,7 +296,7 @@ export const TurnedInIsReadOut: Story = {
   play: async ({ canvasElement }) => {
     post.mockResolvedValue({ status: 200, data: { updatedAt: "2027-02-01T12:00:01.000Z" } });
     const canvas = within(canvasElement);
-    await userEvent.click(canvas.getByRole("button", { name: "Turn in" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Turn it in" }));
     await waitFor(() => expect(canvas.getByText(/^Turned in Thursday/).closest("[role=status]")).toHaveFocus());
   },
 };
@@ -291,7 +309,7 @@ export const TurnedInLateIsReadOut: Story = {
   play: async ({ canvasElement }) => {
     post.mockResolvedValue({ status: 200, data: { updatedAt: "2027-02-06T12:00:00.000Z" } });
     const canvas = within(canvasElement);
-    await userEvent.click(canvas.getByRole("button", { name: "Turn in" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Turn it in" }));
     await userEvent.click(within(await within(document.body).findByRole("dialog")).getByRole("button", { name: "Turn it in" }));
     await waitFor(() => expect(canvas.getByText(/^Turned in Saturday/).closest("[role=status]")).toHaveFocus());
   },
@@ -305,7 +323,7 @@ export const TurnedInSlowly: Story = {
     const canvas = within(canvasElement);
     const box = canvas.getByLabelText("Your answer");
     await userEvent.type(box, "Done.");
-    await userEvent.click(canvas.getByRole("button", { name: "Turn in" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Turn it in" }));
     await waitFor(() => expect(box.closest("[inert]")).not.toBeNull());
     answer({ status: 200, data: { updatedAt: "2027-02-01T12:00:01.000Z" } });
     await waitFor(() => expect(box.closest("[inert]")).toBeNull());
@@ -319,7 +337,7 @@ export const TurningInLate: Story = {
   args: { body: "Finished at last.", turnIn: { turnedIn: null, due: "Friday, February 5 at 3:00 PM", pastDue: true, tick: false, excuse: null } },
   play: async ({ canvasElement }) => {
     post.mockResolvedValue({ status: 200, data: { updatedAt: "2027-02-06T12:00:00.000Z" } });
-    await userEvent.click(within(canvasElement).getByRole("button", { name: "Turn in" }));
+    await userEvent.click(within(canvasElement).getByRole("button", { name: "Turn it in" }));
     const dialog = within(await within(document.body).findByRole("dialog"));
     await expect(post).not.toHaveBeenCalled();
     await userEvent.click(dialog.getByRole("button", { name: "Turn it in" }));
@@ -407,7 +425,7 @@ export const Excused: Story = {
     const canvas = within(canvasElement);
     await expect(canvas.getByText(/won't be marked late/)).toBeVisible();
     await expect(canvas.queryByRole("button", { name: "Take back my request" })).toBeNull();
-    await userEvent.click(canvas.getByRole("button", { name: "Turn in" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Turn it in" }));
     const dialog = await within(document.body).findByRole("dialog", { name: "Turn this in?" });
     await expect(within(dialog).getByText("You can't change it after this.")).toBeInTheDocument();
   },
@@ -418,7 +436,7 @@ export const NotApproved: Story = {
     await expect(within(canvasElement).getByText(/wasn't approved/)).toBeVisible();
     await expect(within(canvasElement).getByRole("button", { name: "Ask again" })).toBeEnabled();
     await expect(within(canvasElement).queryByRole("button", { name: "Take back my request" })).toBeNull();
-    await expect(within(canvasElement).getByRole("button", { name: "Turn in" })).toBeEnabled();
+    await expect(within(canvasElement).getByRole("button", { name: "Turn it in" })).toBeEnabled();
   },
 };
 
@@ -832,8 +850,8 @@ export const WithTheInterviewer: Story = {
     const canvas = within(canvasElement);
     const log = canvas.getByRole("log", { name: "Chat with the interviewer" });
     await expect(within(log).getByText("Find the longest name in the list.")).toBeVisible();
-    const [chat, turnIn] = [log, canvas.getByRole("button", { name: "Turn in" })].map((part) => part.getBoundingClientRect());
-    if (window.innerWidth >= 1024) await expect(chat!.right).toBeLessThan(turnIn!.left);
+    const [chat, run] = [log, canvas.getByRole("button", { name: "Run" })].map((part) => part.getBoundingClientRect());
+    if (window.innerWidth >= 1024) await expect(chat!.right).toBeLessThan(run!.left);
   },
 };
 
@@ -1155,7 +1173,7 @@ export const LookingWithTheInterviewer: Story = {
     const canvas = within(canvasElement);
     await expect(canvas.getByText(/You can't read a fellow's chat/)).toBeVisible();
     await expect(canvas.getByText(/neither is anything you try in the answer/)).toBeVisible();
-    for (const name of [/^I'm stuck/, /^I'm done/, /^Turn in/]) await expect(canvas.queryByRole("button", { name })).toBeNull();
+    for (const name of [/^I'm stuck/, /^I'm done/, /^Turn it in/]) await expect(canvas.queryByRole("button", { name })).toBeNull();
     await userEvent.type(canvas.getByLabelText("Your message"), "What if the list is empty?");
     await expect(canvas.getByRole("button", { name: "Send" })).toBeEnabled();
   },
@@ -1296,14 +1314,14 @@ export const AQuiz: Story = {
   },
 };
 
-/** What has no answer yet is beside Turn in, which still works. */
+/** What has no answer yet is beside Turn it in, which still works. */
 export const QuestionsLeftOpen: Story = {
-  parameters: { about: "Three questions, and one has an answer. The others are named beside Turn in. You can turn it in anyway." },
+  parameters: { about: "Three questions, and one has an answer. The others are named beside Turn it in. You can turn it in anyway." },
   args: { hints: null, updatedAt: "2027-02-01T12:00:00.000Z", questions: { ...quizQuestions, questions: [quizQuestions.questions[0]!, { ...quizQuestions.questions[0]!, prompt: "Can one person have two?" }, withCode.questions[0]!], replies: { "1": { picked: [1] } } } },
   play: async ({ canvasElement }) => {
     post.mockResolvedValue({ status: 200, data: { updatedAt: "2027-02-01T12:00:01.000Z" } });
     const canvas = within(canvasElement);
-    const turnIn = canvas.getByRole("button", { name: "Turn in" });
+    const turnIn = canvas.getByRole("button", { name: "Turn it in" });
     await expect(canvas.getByText("No answer yet: 2, 3")).toBeVisible();
     await expect(turnIn).toHaveAccessibleDescription("No answer yet: 2, 3");
     await userEvent.click(within(canvas.getByRole("radiogroup", { name: "Question 2" })).getByLabelText("No"));

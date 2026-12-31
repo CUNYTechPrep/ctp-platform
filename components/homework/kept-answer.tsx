@@ -112,11 +112,12 @@ export function KeptAnswer({ saveId, ...props }: KeptAnswerProps) {
   if (found.is === "put-back")
     return (
       <div className="grid gap-4">
+        {props.heading}
         <p role="status" className="text-sm text-muted-foreground">
           Your work from {from(found.copy.work.at)} hadn&apos;t been saved, so we put it back from this browser.
         </p>
         {/* Once it's turned in for good, the page shows what the platform has. */}
-        <Answer key="put-back" {...(props.mode === "work" ? withWork(props, found.copy.work.patch) : props)} restored={found.copy} />
+        <Answer key="put-back" {...(props.mode === "work" ? withWork(props, found.copy.work.patch) : props)} heading={undefined} restored={found.copy} />
       </div>
     );
 
@@ -129,6 +130,7 @@ export function KeptAnswer({ saveId, ...props }: KeptAnswerProps) {
   if (found.is === "too-late")
     return (
       <div className="grid gap-6">
+        {props.heading}
         <Alert>
           <AlertTitle>Some of your work wasn&apos;t saved</AlertTitle>
           <AlertDescription className="grid gap-3">
@@ -150,7 +152,7 @@ export function KeptAnswer({ saveId, ...props }: KeptAnswerProps) {
             </Button>
           </AlertDescription>
         </Alert>
-        <Answer {...props} />
+        <Answer {...props} heading={undefined} />
       </div>
     );
 
@@ -162,6 +164,7 @@ export function KeptAnswer({ saveId, ...props }: KeptAnswerProps) {
 
   return (
     <div className="grid gap-6">
+      {props.heading}
       <Alert>
         <AlertTitle>Which one do you want to keep?</AlertTitle>
         <AlertDescription className="grid gap-3">

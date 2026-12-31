@@ -13,9 +13,10 @@ import { HintPanel } from "@/components/homework/hint-panel";
 import { EntryWork } from "@/components/homework/entry-work";
 import { PickPreview, PickTurns, toPicked, type ChatToPick } from "@/components/homework/pick-turns";
 import { SaveNote } from "@/components/homework/save-note";
+import { ExcuseBox } from "@/components/homework/excuse-box";
 import { FollowUps } from "@/components/homework/follow-ups";
 import { InterviewChat } from "@/components/homework/interview-chat";
-import { TurnInBox, type TurnInView } from "@/components/homework/turn-in";
+import { useTurnsIn, type TurnInView } from "@/components/homework/turn-in";
 import { useDraft, type DraftOwner } from "@/components/homework/use-draft";
 import { useChatDrawing, useDesk, type ChatDrawing, type Desk } from "@/components/homework/use-chat-drawing";
 import { useInterview, type Post } from "@/components/homework/use-interview";
@@ -68,6 +69,8 @@ export type AnswerProps = DraftOwner & {
   /** Whether Haiku is there, so a hint sends their work to Claude. */
   toClaude: boolean;
   turnIn: TurnInView;
+  /** The page's title, when this lays the page out: it's above the problem, so the work beside it starts as high. */
+  heading?: ReactNode;
   /** The problem, when this lays it out: as the first turn of the chat if there is an interviewer, and above or beside their work if not. */
   beside?: ReactNode;
   /** Work from this browser that wasn't saved. It's in the boxes already, and gets saved first. */
@@ -128,8 +131,8 @@ function PullLink({ initial, turnedIn, readOnly, onChange }: { initial: string; 
   );
 }
 
-/** Where a fellow answers: the code box, the drawings or a box to write in, the hints, and Turn in. It saves as they go. */
-export function Answer({ title, itemId, versionId, userId, updatedAt, mode, code, drawing, body, maxLength, repo = false, entry, questions = null, interview, followUps = null, hints: firstHints, toClaude, turnIn, beside, restored, send, makeRunner, post = postJson }: AnswerProps) {
+/** Where a fellow answers: the code box, the drawings or a box to write in, and the hints. It saves as they go, and the bar on top of the page turns it in (turn-in.tsx). */
+export function Answer({ title, itemId, versionId, userId, updatedAt, mode, code, drawing, body, maxLength, repo = false, entry, questions = null, interview, followUps = null, hints: firstHints, toClaude, turnIn, heading, beside, restored, send, makeRunner, post = postJson }: AnswerProps) {
   const draft = useDraft({ itemId, versionId, userId, updatedAt, enabled: mode === "work" && !turnIn.tick, send, restored });
   const ready = useReady();
   const [given, setHints] = useState(firstHints);
@@ -257,6 +260,8 @@ export function Answer({ title, itemId, versionId, userId, updatedAt, mode, code
     }
   }
 
+  useTurnsIn(turnItIn, { on: mode !== "look", blanks: questions && mode === "work" ? unanswered(questions.questions, replies) : undefined });
+
   const desk = useDesk(drawing?.answers ?? [], drawing?.type);
   /** With an interviewer, one chat does both. */
   const oneChat = canDescribe && interview !== null;
@@ -339,7 +344,7 @@ export function Answer({ title, itemId, versionId, userId, updatedAt, mode, code
         </div>
       )}
       {hints && mode !== "look" && <HintPanel state={hints} toClaude={toClaude} changed={changed} onAsk={askForHint} />}
-      {mode !== "look" && <TurnInBox view={turnIn} blanks={questions && mode === "work" ? unanswered(questions.questions, replies) : undefined} onTurnIn={turnItIn} onAskExcuse={askExcuse} />}
+      {mode !== "look" && !turnIn.turnedIn && (!turnIn.optional || turnIn.excuse?.status === "ASKED") && <ExcuseBox excuse={turnIn.excuse} onAsk={askExcuse} />}
       {followUps && mode !== "look" && (turnIn.turnedIn ? (
         <FollowUps title={title} itemId={itemId} userId={userId} first={followUps} post={post} changed={changed} ready={ready} beforeSend={saveForInterviewer} onAnswered={() => edits.current === readUpTo.current && setChanged(false)} />
       ) : (
@@ -372,14 +377,21 @@ export function Answer({ title, itemId, versionId, userId, updatedAt, mode, code
   if (code || (drawing && interviewer))
     return (
       <div className="grid gap-8 lg:grid-cols-[2fr_3fr]">
-        <div className={cn("min-w-0", interviewer && "lg:sticky lg:top-20 lg:self-start")}>{problem}</div>
+        {/* As tall as the work, so the chat stays on the screen while that scrolls. */}
+        <div className="min-w-0 space-y-6">
+          {heading}
+          <div className={cn("min-w-0", interviewer && "lg:sticky lg:top-20")}>{problem}</div>
+        </div>
         {work}
       </div>
     );
   // A drawing has its own chat to the left of it, so it needs the whole width.
   return (
     <div className={cn("grid gap-8", !drawing && "max-w-3xl")}>
-      <div className="min-w-0">{problem}</div>
+      <div className="min-w-0 space-y-6">
+        {heading}
+        <div className="min-w-0">{problem}</div>
+      </div>
       {work}
     </div>
   );

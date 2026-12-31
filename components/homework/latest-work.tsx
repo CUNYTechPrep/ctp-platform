@@ -14,7 +14,7 @@ const TOO_LONG_MS = 6_000;
  * the way it was first loaded, without what they typed on it, and saving from
  * there is refused. So it gets the page again first.
  */
-export function LatestWork({ userId, itemId, updatedAt, reload = () => window.location.reload(), beside, children }: { userId: string; itemId: string; updatedAt: string | null; reload?: () => void; /** The problem, which they can read while they wait. */ beside?: ReactNode; children: ReactNode }) {
+export function LatestWork({ userId, itemId, updatedAt, reload = () => window.location.reload(), heading, beside, children }: { userId: string; itemId: string; updatedAt: string | null; reload?: () => void; /** The page's title, when it isn't above this already. */ heading?: ReactNode; /** The problem, which they can read while they wait. */ beside?: ReactNode; children: ReactNode }) {
   const router = useRouter();
   const [state, setState] = useState<"checking" | "ready" | "slow">(() => (typeof window === "undefined" || !cameBack(userId, itemId) ? "ready" : "checking"));
   const [saveIsOver, setSaveIsOver] = useState(false);
@@ -49,8 +49,9 @@ export function LatestWork({ userId, itemId, updatedAt, reload = () => window.lo
       )}
     </div>
   );
-  return beside ? (
+  return heading || beside ? (
     <div className="grid gap-6">
+      {heading}
       {status}
       {beside}
     </div>
@@ -62,7 +63,7 @@ export function LatestWork({ userId, itemId, updatedAt, reload = () => window.lo
 /** The answer, once it's the latest. */
 export function LatestAnswer(props: KeptAnswerProps) {
   return (
-    <LatestWork userId={props.userId} itemId={props.itemId} updatedAt={props.updatedAt} beside={props.beside}>
+    <LatestWork userId={props.userId} itemId={props.itemId} updatedAt={props.updatedAt} heading={props.heading} beside={props.beside}>
       <KeptAnswer {...props} />
     </LatestWork>
   );

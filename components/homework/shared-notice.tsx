@@ -6,7 +6,7 @@ import type { SharedAnswer } from "@/lib/homework/share-state";
 /** Tells a fellow that their answer was picked to share in class, with the note that came with it. */
 export function SharedNotice({ shared: { note } }: { shared: SharedAnswer }) {
   return (
-    <Alert role="note" className="mb-6 max-w-3xl">
+    <Alert role="note" className="max-w-3xl">
       <Flag className="size-4" aria-hidden="true" />
       <AlertTitle className="leading-snug">Your answer was picked to share in class</AlertTitle>
       <AlertDescription className="grid gap-2">
