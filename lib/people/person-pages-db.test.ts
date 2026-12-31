@@ -9,6 +9,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import { createNodeClient } from "../db-node";
 import type { CodeUse } from "../ai/code-use";
 import type { Db } from "../auth/store";
+import type { AdvancementPath } from "../dashboard/advancement-pages";
 import type { ProfileVisibility } from "../profiles/visibility";
 import { ROLES, type Role } from "../roles";
 import { EVERY_STAFF_ACCESS, type Who } from "../permissions";
@@ -74,8 +75,14 @@ const DASHBOARD_PAGES = {
   overview: (await import("@/app/me/page")).default,
   homework: (await import("@/app/me/homework/page")).default,
   ai: (await import("@/app/me/ai/page")).default,
-  badges: (await import("@/app/me/advancement/page")).default,
 };
+const ADVANCEMENT_PAGES = {
+  "/me/advancement": (await import("@/app/me/advancement/page")).default,
+  "/me/advancement/evidence": (await import("@/app/me/advancement/evidence/page")).default,
+  "/me/advancement/weeks": (await import("@/app/me/advancement/weeks/page")).default,
+  "/me/advancement/badges": (await import("@/app/me/advancement/badges/page")).default,
+  "/me/advancement/standups": (await import("@/app/me/advancement/standups/page")).default,
+} satisfies Record<AdvancementPath, unknown>;
 type DashboardPage = keyof typeof DASHBOARD_PAGES;
 
 const as = (who: Person | null) => (reader = who && { id: ids[who], roles: PEOPLE[who], ...EVERY_STAFF_ACCESS });
@@ -84,6 +91,7 @@ const about = (who: Person) => ({ params: Promise.resolve({ id: addresses[who] }
 const text = (page: Promise<unknown>) => page.then((made) => JSON.stringify(made), (error: Error) => error.message);
 const profile = (who: Person | null, of: Person = "ana") => (as(who), text(ProfilePage(about(of))));
 const fellowPage = (who: Person | null, of: Person = "ana", id = addresses[of]) => (as(who), text(FellowPage({ params: Promise.resolve({ id }), searchParams: Promise.resolve({}) })));
+const advancement = (who: Person | null, page: AdvancementPath) => (as(who), text(ADVANCEMENT_PAGES[page]({ searchParams: Promise.resolve({}) })));
 const dashboard = (who: Person | null, page: DashboardPage) => (as(who), text(DASHBOARD_PAGES[page]({ searchParams: Promise.resolve({}) })));
 const see = (visibility: ProfileVisibility) => db.profile.update({ where: { id: profileId }, data: { visibility } });
 
@@ -215,8 +223,8 @@ describe("a fellow's page", () => {
 });
 
 describe("the dashboard", () => {
-  it("gives a fellow their own keys, logs and badges, each on its page, and nothing about anyone else's", async () => {
-    const mine = { overview: [], ai: [`${KEY}"`, `${KEY}-models"`, HOMEWORK], badges: ['"DevOps"', '"TPM"'] } satisfies Record<Exclude<DashboardPage, "homework">, string[]>;
+  it("gives a fellow their own keys and logs, each on its page, and nothing about anyone else's", async () => {
+    const mine = { overview: [], ai: [`${KEY}"`, `${KEY}-models"`, HOMEWORK] } satisfies Record<Exclude<DashboardPage, "homework">, string[]>;
     for (const page of Object.keys(mine) as (keyof typeof mine)[]) {
       const own = await dashboard("ana", page);
       for (const [where, words] of Object.entries(mine)) for (const each of words) if (where === page) expect(own).toContain(each);
@@ -226,12 +234,32 @@ describe("the dashboard", () => {
     }
   });
 
+  it("gives a fellow every page about their advancement, with their badges on one of them", async () => {
+    const each = Object.keys(ADVANCEMENT_PAGES) as AdvancementPath[];
+    for (const page of each) {
+      const own = await advancement("ana", page);
+      // Each has the way to the others.
+      for (const other of each) expect(own).toContain(`"${other}"`);
+      expect(own).toContain(`"current":"${page}"`);
+      expect(own).not.toContain(`${RUN}-ben`);
+      for (const badge of ['"DevOps"', '"TPM"']) expect(own.includes(badge)).toBe(page === "/me/advancement/badges");
+    }
+  });
+
+  it("has none of them for anyone else, and asks for a sign-in first", async () => {
+    for (const page of Object.keys(ADVANCEMENT_PAGES) as AdvancementPath[]) {
+      for (const who of ["ta", "instructor", "staff", "partner"] as const) expect(await advancement(who, page)).toBe("to /me");
+      expect(await advancement(null, page)).toBe("to sign-in");
+    }
+  });
+
   it("sends a fellow who's in a section to their homework", async () => {
     expect(await dashboard("ana", "homework")).toBe("to /homework");
   });
 
   it("asks the router only for the page about their AI", async () => {
-    for (const page of ["overview", "homework", "badges"] as const) await dashboard("ana", page);
+    for (const page of ["overview", "homework"] as const) await dashboard("ana", page);
+    await advancement("ana", "/me/advancement/badges");
     expect(routerAsked).toBe(0);
     await dashboard("ana", "ai");
     expect(routerAsked).toBe(1);
@@ -245,7 +273,7 @@ describe("the dashboard", () => {
     // The badges of all teams are for whoever teaches there and for staff.
     expect(seen.includes('"/me/teams"')).toBe(who !== "partner");
     for (const hidden of [/"\/me\/(?!(?:ai|teams|teams\/work|teams\/timeline)")/, HOMEWORK, `key-${RUN}`]) expect(seen).not.toMatch(hidden);
-    for (const page of ["homework", "badges"] as const) expect(await dashboard(who, page)).toBe("to /me");
+    expect(await dashboard(who, "homework")).toBe("to /me");
   });
 
   it("has only the keys on the page about their AI for whoever isn't a fellow", async () => {

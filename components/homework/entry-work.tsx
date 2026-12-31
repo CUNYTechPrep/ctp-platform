@@ -231,7 +231,7 @@ export function EntryWork({ work: { week, items, homework, activity }, claims, u
         </Box>
         {(activity.standups.length > 0 || activity.roles.length > 0) && (
           <Box title="Your team">
-            {activity.roles.length > 0 && <p>{activity.sprint === 0 ? "Your role" : `Your role in Sprint ${activity.sprint}`}: {new Intl.ListFormat("en").format(activity.roles)}. <Link href="/me/advancement#role-badges" className="text-link underline underline-offset-4">Whether you met what its badge asks for</Link> is on your advancement page once the sprint is over.</p>}
+            {activity.roles.length > 0 && <p>{activity.sprint === 0 ? "Your role" : `Your role in Sprint ${activity.sprint}`}: {new Intl.ListFormat("en").format(activity.roles)}. <Link href="/me/advancement/badges#roles-by-sprint" className="text-link underline underline-offset-4">Whether you met what its badge asks for</Link> is on your advancement page once the sprint is over.</p>}
             {activity.standups.map((standup) => (
               <section key={`${standup.week} ${standup.team}`} aria-label={`Standup, Week ${standup.week}, ${standup.team}`} className="grid gap-1">
                 <h4 className="font-medium">Standup, Week {standup.week}</h4>

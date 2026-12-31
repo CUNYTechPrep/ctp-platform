@@ -34,7 +34,7 @@ export const hasPage = (pages: DashboardPages, path: DashboardPath) => pages.som
 export const oldParts = (pages: DashboardPages, viewer: HomeworkViewer): Record<string, string> => ({
   ...(hasPage(pages, "/me/homework") && { "homework-feed": "/me/homework" }),
   ...(fellowPlace(viewer) && { "homework-feed": "/homework", "ai-help": "/me/ai#ai-help", "agent-logs": "/me/ai#agent-logs" }),
-  ...(hasPage(pages, "/me/advancement") && { badges: "/me/advancement" }),
+  ...(hasPage(pages, "/me/advancement") && { badges: "/me/advancement/badges" }),
 });
 
 export async function loadDashboard(db: Db, user: { id: string; githubLogin: string | null; roles: readonly Role[] }, now: Date): Promise<Dashboard> {

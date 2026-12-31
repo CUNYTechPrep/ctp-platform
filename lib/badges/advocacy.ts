@@ -115,7 +115,7 @@ export type EntrySemester = { semesterId: string; name: string; track: string; /
 type Person = { id: string; name: string; githubLogin: string | null; publicId: string | null };
 
 /** The semesters of the cohort that's going on where someone is a fellow, the newest first. A track they left still has what they turned in there. */
-async function semestersOf(db: Db, userId: string, now: Date) {
+export async function semestersOf(db: Db, userId: string, now: Date) {
   const inCohort = { memberships: { some: { userId, role: "FELLOW" as const } } };
   const semesters = await db.semester.findMany({ where: { cohort: { ...goingOn(now), ...inCohort } }, select: { id: true, cohortId: true, ...SEMESTER_NAME, startsOn: true, sections: { where: { members: { some: { userId, role: "FELLOW" } } }, select: { track: true } }, homeworkItems: { where: { kind: "ENTRY", submissions: { some: { userId, status: "SUBMITTED" } } }, select: { track: true } } } });
   return semesters
@@ -142,16 +142,17 @@ export async function loadEntrySemesters(db: Db, manager: Manager, person: Perso
   return Promise.all(theirs.map(async ({ semesterId, name, track }) => ({ semesterId, name, track: TRACK_LABELS[track], entries: await withChecks(db, person.id, await turnedIn(db, person.id, { semesterId, track })), thanks: await loadThanks(db, manager, person, { semesterId, track }, now) })));
 }
 
-/** The same for the fellow themselves. Kudos are only the ones they were picked for, from either track. None while they're dropped. */
-export async function loadOwnSemesters(db: Db, { id, publicId, dropped }: { id: string; publicId: string; dropped: boolean }, now: Date): Promise<EntrySemester[]> {
-  const mine = await semestersOf(db, id, now);
-  return Promise.all(
-    mine.map(async ({ semesterId, cohortId, name, track }, index) => {
-      // Someone who changed tracks has two of these for one semester, and the kudos go with the first.
-      const first = mine.findIndex((one) => one.semesterId === semesterId) === index;
-      return { semesterId, name, track: TRACK_LABELS[track], entries: (await turnedIn(db, id, { semesterId, track })).map((entry) => ({ ...entry, feedback: forTheFellow(entry.feedback) })), thanks: first && !dropped ? await loadOwnThanks(db, { id, publicId }, { semesterId, cohortId }) : [] };
-    }),
-  );
+/** The same for the fellow themselves, without the kudos. */
+export async function loadOwnEntries(db: Db, userId: string, now: Date): Promise<Omit<EntrySemester, "thanks">[]> {
+  return Promise.all((await semestersOf(db, userId, now)).map(async ({ semesterId, name, track }) => ({ semesterId, name, track: TRACK_LABELS[track], entries: (await turnedIn(db, userId, { semesterId, track })).map((entry) => ({ ...entry, feedback: forTheFellow(entry.feedback) })) })));
+}
+
+/** The kudos of the fellow themselves, the newest semester first: only the ones they were picked for, from either track. None while they're dropped. */
+export async function loadOwnKudos(db: Db, { id, publicId, dropped }: { id: string; publicId: string; dropped: boolean }, now: Date): Promise<Thanks[]> {
+  if (dropped) return [];
+  // Someone who changed tracks has two of these for one semester, with the same kudos.
+  const mine = (await semestersOf(db, id, now)).filter((one, index, all) => all.findIndex(({ semesterId }) => semesterId === one.semesterId) === index);
+  return (await Promise.all(mine.map((place) => loadOwnThanks(db, { id, publicId }, place)))).flat();
 }
 
 type KudosRow = { id: string; userId: string; week: number; kudos: unknown };

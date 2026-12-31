@@ -94,7 +94,16 @@ export const PAGES = {
   // Old addresses, for links that are out there.
   "/me/ai-help": { variants: [{ name: "my AI help, moved", path: "/me/ai-help", expect: { ...everyone(redirect("/me/ai")), "signed-out": redirect("/sign-in") } }] },
   "/me/agent-logs": { variants: [{ name: "my agent logs, moved", path: "/me/agent-logs", expect: { ...everyone(redirect("/me/ai")), "signed-out": redirect("/sign-in") } }] },
-  "/me/advancement": { variants: [{ name: "my advancement", path: "/me/advancement", matrix: ALL_COMBOS, expect: FELLOW_ONLY_PART }] },
+  "/me/advancement": { variants: [{ name: "my level", path: "/me/advancement", matrix: ALL_COMBOS, expect: FELLOW_ONLY_PART }] },
+  "/me/advancement/evidence": { variants: [{ name: "what I claimed, by part", path: "/me/advancement/evidence", matrix: ALL_COMBOS, expect: FELLOW_ONLY_PART }] },
+  "/me/advancement/weeks": { variants: [{ name: "my weeks and classes", path: "/me/advancement/weeks", matrix: ALL_COMBOS, expect: FELLOW_ONLY_PART }] },
+  "/me/advancement/badges": { variants: [{ name: "my badges and kudos", path: "/me/advancement/badges", matrix: ALL_COMBOS, expect: FELLOW_ONLY_PART }] },
+  "/me/advancement/standups": {
+    variants: [
+      { name: "my standup notes", path: "/me/advancement/standups", matrix: ALL_COMBOS, expect: FELLOW_ONLY_PART },
+      { name: "my standup notes from before the first sprint", path: "/me/advancement/standups?sprint=0", matrix: ["desktop-light", "mobile-dark"], expect: FELLOW_ONLY_PART },
+    ],
+  },
   "/me/team": {
     variants: [
       { name: "my team, with its sprint", path: "/me/team", matrix: ALL_COMBOS, expect: FELLOW_ONLY_PART },
@@ -131,7 +140,7 @@ export const PAGES = {
   "/me/teams": { variants: [{ name: "every team's badges", path: "/me/teams", matrix: ALL_COMBOS, expect: { ...FELLOW_ONLY_PART, staff: page() } }] },
   "/me/teams/recap": { variants: [{ name: "the recap of a sprint", path: "/me/teams/recap", matrix: ["desktop-light", "mobile-dark"], expect: { ...FELLOW_ONLY_PART, staff: page() } }] },
   // Badges had a page of their own before.
-  "/me/badges": { variants: [{ name: "the old badges page", path: "/me/badges", expect: { ...everyone(redirect("/me/advancement")), "signed-out": redirect("/sign-in") } }] },
+  "/me/badges": { variants: [{ name: "the old badges page", path: "/me/badges", expect: { ...everyone(redirect("/me/advancement/badges")), "signed-out": redirect("/sign-in") } }] },
   // The gate has no router, so nobody can make a key: the page for a new one goes back to the list, which says so.
   "/me/keys": { variants: [{ name: "my keys, moved", path: "/me/keys", expect: { ...everyone(redirect("/me/ai")), "signed-out": redirect("/sign-in") } }] },
   "/me/keys/new": { variants: [{ name: "a new key", path: "/me/keys/new", expect: { ...FELLOW_ONLY_PART, fellow: redirect("/me/ai"), staff: redirect("/me/ai") } }] },

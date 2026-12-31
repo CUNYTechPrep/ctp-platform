@@ -5,7 +5,6 @@ import { expect, userEvent, waitFor, within } from "storybook/test";
 
 import { createFetchStub, jsonResponse } from "../../.storybook/mocks/fetch-stub";
 import { routerMock } from "../../.storybook/mocks/next-navigation";
-import { AdvancementView } from "../../app/me/advancement/advancement-view";
 import { DashboardFrame } from "../../app/me/dashboard-frame";
 import { Overview, type OverviewProps } from "../../app/me/overview";
 import { MovedParts } from "../../components/ctp/moved-parts";
@@ -13,10 +12,6 @@ import { PartnerNotice } from "../../components/ctp/partner-notice";
 import { HelpUseSection } from "../../components/homework/help-use";
 import { HomeworkFeed } from "../../components/homework/homework-feed";
 import { Toaster } from "../../components/ui/sonner";
-import { NO_FEEDBACK } from "../../lib/badges/evidence";
-import type { OwnAdvancement } from "../../lib/badges/own";
-import type { Cell, CellState } from "../../lib/badges/weeks";
-import type { Claims } from "../../lib/homework/entry";
 import type { HomeworkWeek, WeekItem } from "../../lib/homework/fellow";
 import { oldParts, type DashboardPages, type DashboardPath } from "../../lib/dashboard/pages";
 import { ownPages } from "../../lib/dashboard/own-pages";
@@ -273,116 +268,6 @@ export const PartnerPays: Story = {
   },
 };
 
-const frame = { pages: ALL, current: "/me/advancement" as const };
-const badges = [
-  { kind: "LEVEL" as const, label: "FE2", picture: "/badges/fe2.webp", shown: true },
-  { kind: "DEVOPS" as const, label: "DevOps", picture: "/badges/devops.webp", shown: false },
-];
-const cell = (state: CellState, of = 3, done = of): Cell => ({ state, of, done, late: state === "late" ? 1 : 0, missing: state === "missing" ? of - done : 0 });
-const claims: Claims = {
-  agents: { text: "I asked before I built anything, and it changed my plan.", link: "", picked: [{ from: "interview", turns: [{ who: "You", text: "Do two people with the same name count as one?" }, { who: "Interviewer", text: "Good question. They don't." }] }] },
-  execution: { text: "I found a bug before it went out.", link: "https://example.com/pull/7" },
-  ownership: { text: "I turned “add search” into four issues before anyone wrote code.", link: "https://example.com/issues/12" },
-  collaboration: { text: "I paired twice this week. Next I want to lead a review.", link: "" },
-  kudos: { noOne: true, people: [] },
-};
-const advancement: OwnAdvancement = {
-  hasRoles: true,
-  roles: [
-    { userId: "maya", teamId: "owls", team: "Night Owls", semesterId: "spring", track: "WEB_DEV", sprint: 3, weeks: [7, 8], role: "DEVOPS", is: "on now", going: "You can still earn it. One good week is enough.", why: null, checks: [{ goal: "Main is green when your Week 7 class starts", now: "It was red.", is: "missed" }, { goal: "Main is green when your Week 8 class starts", now: "Main is green now. Class starts on Friday, March 26 at 3:00 PM.", is: "so far" }], given: false, has: false },
-    { userId: "maya", teamId: "owls", team: "Night Owls", semesterId: "spring", track: "WEB_DEV", sprint: 2, weeks: [5, 6], role: "TPM", is: "met", why: null, going: null, checks: [{ goal: "Your team finishes its Week 5 milestone", now: "3 of 3 features done.", is: "done" }], given: false, has: false },
-    { userId: "maya", teamId: "owls", team: "Night Owls", semesterId: "spring", track: "WEB_DEV", sprint: 1, weeks: [3, 4], role: "PLATFORM", is: "not counted", going: null, why: "This one is for teams that share a repo. Yours has one of its own, so no other team uses the code in it.", checks: [], given: false, has: false },
-  ],
-  section: "Friday 3:00 PM",
-  level: 2,
-  ladder: true,
-  weeks: [
-    { week: 1, due: new Date("2027-02-05T20:00:00Z"), current: false, homework: cell("on-time"), entry: cell("on-time", 1) },
-    { week: 2, due: new Date("2027-02-12T20:00:00Z"), current: false, homework: cell("late"), entry: cell("on-time", 1) },
-    { week: 3, due: new Date("2027-02-19T20:00:00Z"), current: true, homework: cell("open", 3, 2), entry: cell("open", 1, 0) },
-  ],
-  classes: [
-    { id: "class-1", week: 1, startsAt: new Date("2027-01-29T20:00:00Z"), inPerson: false, outcome: "here", excusedAhead: false, reason: "", ask: null, confirmed: true, cameraShare: 86 },
-    { id: "class-2", week: 2, startsAt: new Date("2027-02-05T20:00:00Z"), inPerson: true, outcome: "unexcused", excusedAhead: false, reason: "", ask: null, confirmed: true, cameraShare: null },
-    { id: "class-3", week: 3, startsAt: new Date("2027-02-12T20:00:00Z"), inPerson: false, outcome: null, excusedAhead: false, reason: "", ask: null, confirmed: false, cameraShare: null },
-  ],
-  gave: [{ sprint: 1, weeks: [3, 4], is: "given" }, { sprint: 2, weeks: [5, 6], is: "open" }],
-  semesters: [
-    {
-      semesterId: "spring",
-      name: "C12, Spring",
-      track: "Web development",
-      entries: [{ submissionId: "e2", week: 2, claims, feedback: { ...NO_FEEDBACK, execution: { words: "", feedback: { accepted: true, level: null, note: "You found it before it went out, and the link shows how.", at: "2027-02-13T15:00:00.000Z", changed: false } }, collaboration: { words: "", feedback: { accepted: false, level: null, note: "Link a review you gave.", at: "2027-02-13T15:00:00.000Z", changed: false } } } }, { submissionId: "e1", week: 1, claims: { ...claims, collaboration: { text: "My review found a button that did nothing on a phone.", link: "" } }, feedback: NO_FEEDBACK }],
-      thanks: [{ submissionId: "k1", from: "Omar Reyes", week: 2, text: "Maya Okafor helped me with reading a failing test, and now I start from the first red line.", seen: true }],
-    },
-  ],
-  entry: "/homework/week/3/self-advocacy",
-  standups: [{ semesterId: "spring", sprint: 2, weeks: [5, 6], notes: [{ week: 6, team: "Night Owls", open: true, note: { did: "Drew the tables.", next: "Search.", inTheWay: "", at: "2027-03-05T20:10:00.000Z", by: "Ana Lima" }, own: { did: "Drew the tables, and wrote down why.", next: "Search.", inTheWay: "", at: "2027-03-05T21:10:00.000Z", by: null } }, { week: 5, team: "Night Owls", open: true, note: { did: "Drew the tables.", next: "Search.", inTheWay: "", at: "2027-03-05T20:10:00.000Z", by: "Ana Lima" }, own: null }] }, { semesterId: "spring", sprint: 0, weeks: [], notes: [{ week: 2, team: "Night Owls", open: true, note: null, own: { did: "Drew the tables, and wrote down why.", next: "Search.", inTheWay: "", at: "2027-03-05T21:10:00.000Z", by: null } }] }],
-  notes: [{ semesterId: "spring", sprint: 2, weeks: [5, 6], text: "You moved up to FE2.\n\nStill needed for FE3: Ownership.", northStar: "Start a review that your whole team uses.", sentAt: "2027-03-06T15:00:00.000Z" }, { semesterId: "spring", sprint: 1, weeks: [3, 4], text: "Keep going.", northStar: null, sentAt: "2027-02-20T15:00:00.000Z" }],
-};
-
-/** What whoever decides about their level sees, for the fellow themselves. */
-export const Advancement: Story = {
-  render: () => <AdvancementView userId="maya" now={new Date("2027-02-13T00:00:00Z")} frame={frame} badges={badges} own={advancement} />,
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
-    await expect(canvas.getByRole("heading", { level: 1, name: "Your advancement" })).toBeVisible();
-    await expect(canvas.getByRole("link", { name: "Write this week's entry" })).toHaveAttribute("href", "/homework/week/3/self-advocacy");
-    // This page isn't only theirs, and says so.
-    await expect(canvas.queryByText(/^Only you can open this page/)).toBeNull();
-    await expect(canvas.getByText(/^Your instructors and CTP staff can see this page, and your TAs see parts of it/)).toBeVisible();
-    await expect(within(canvas.getByRole("list", { name: "Levels" })).getAllByRole("listitem").map((level) => level.getAttribute("aria-current"))).toEqual([null, "step", null, null]);
-    await expect(canvas.getByText(/the homework count paused there/)).toBeVisible();
-    await expect(canvas.getByText(/reading a failing test/)).toBeVisible();
-    await expect(canvas.getByRole("article", { name: "After Sprint 2" })).toHaveTextContent("Still needed for FE3: Ownership.");
-    await expect(canvas.getByText("Read the one before")).toBeVisible();
-    const standups = within(canvas.getByRole("region", { name: "Sprint 2" }));
-    await expect(standups.getByText("You wrote this on March 5")).toBeVisible();
-    await expect(standups.getAllByText("Ana Lima wrote this on March 5")).toHaveLength(2);
-    // Each week opens its own notes.
-    await expect(standups.getByRole("link", { name: "Change your version for Week 6" })).toHaveAttribute("href", "/me/team?week=6");
-    await expect(standups.getByRole("link", { name: "Write your own version for Week 5" })).toHaveAttribute("href", "/me/team?week=5");
-    await expect(canvas.getByText("Show the sprint before")).toBeVisible();
-    await expect(canvas.getByText("Unexcused absence")).toBeVisible();
-    // Every class is in the table, and only what they can ask about is under it.
-    await expect(within(canvas.getByRole("region", { name: "Table of weeks" })).getByText("Not marked")).toBeVisible();
-    await expect(canvas.getByText("Camera 86%")).toBeVisible();
-    await expect(within(canvas.getByRole("region", { name: "Classes you missed, and excuses" })).getAllByRole("listitem")).toHaveLength(1);
-    await expect(canvas.getAllByRole("button", { name: /^Ask to be excused/ })).toHaveLength(1);
-    await expect(canvas.getAllByText("Accepted as evidence")[0]).toBeVisible();
-    await expect(canvas.getByText("2 claims, 1 accepted")).toBeVisible();
-    await expect(canvas.getByText(/It can be for the level you're at or a lower one, so ask your TA or instructor which one\.$/)).toBeVisible();
-    await expect(canvas.getByText("Pull requests, reviews and issues don't count here. Link the ones that matter in your entry.")).toBeVisible();
-    await expect(canvas.getAllByText("Link a review you gave.")[0]).toBeVisible();
-    await expect(canvas.getByText("Weeks 3 and 4. Given")).toBeVisible();
-    await userEvent.click(canvas.getByText("Read all 2 weeks"));
-    await expect(canvas.getByText("My review found a button that did nothing on a phone.")).toBeVisible();
-    await userEvent.click(canvas.getByText(/^Badges on your profile:/));
-    await userEvent.click(canvas.getByRole("switch", { name: "Show DevOps on my profile" }));
-    await waitFor(() => expect(save.spy).toHaveBeenCalled());
-  },
-};
-
-/** The first day: a level, and nothing counted yet. */
-export const AdvancementNothingYet: Story = {
-  render: () => <AdvancementView userId="maya" now={new Date("2027-02-13T00:00:00Z")} frame={frame} badges={badges.slice(0, 1)} own={{ ...advancement, level: 1, weeks: [], classes: [], notes: [], standups: [], gave: [], semesters: [], entry: null }} />,
-  play: async ({ canvasElement }) => {
-    await expect(within(canvasElement).getByText("No homework is out yet this semester.")).toBeVisible();
-  },
-};
-
-/** Someone who was never a fellow can have a role badge. They aren't on the ladder, so there's no level. */
-export const AdvancementWithoutLevel: Story = {
-  tags: ["!design-system"],
-  render: () => <AdvancementView userId="maya" now={new Date("2027-02-13T00:00:00Z")} frame={frame} badges={badges.slice(1)} own={{ ...advancement, section: null, level: 1, weeks: [], classes: [], notes: [], standups: [], semesters: [], entry: null }} />,
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
-    await expect(canvas.queryByRole("list", { name: "Levels" })).toBeNull();
-    await userEvent.click(canvas.getByText(/^Badges on your profile:/));
-    await expect(canvas.getByRole("switch", { name: "Show DevOps on my profile" })).toBeVisible();
-  },
-};
-
 /** Someone with more than one role sees each of them. Being an instructor comes from their section. */
 export const SeveralRoles: Story = {
   render: () => (
@@ -441,7 +326,7 @@ export const OldLink: Story = {
     try {
       window.location.hash = "teams";
       window.location.hash = "badges";
-      await waitFor(() => expect(routerMock.replace).toHaveBeenCalledWith("/me/advancement"));
+      await waitFor(() => expect(routerMock.replace).toHaveBeenCalledWith("/me/advancement/badges"));
       await expect(routerMock.replace).not.toHaveBeenCalledWith("/me/teams");
     } finally {
       history.replaceState(null, "", window.location.pathname + window.location.search);

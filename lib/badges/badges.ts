@@ -80,11 +80,6 @@ export type BadgeChange = z.infer<typeof badgeChangeSchema>["change"];
 /** Showing a badge, or hiding it. It names the badge they saw, so a level that came meanwhile isn't shown by accident. */
 export const badgeShownSchema = z.object({ badge: z.string().max(20), shown: z.boolean() });
 
-/** One step of a ladder. The page that draws it knows nothing about these levels, so another ladder can have its own names and pictures. */
-export type LadderStep = { badge: BadgeToSee; name: string; about: string | null; is: "behind" | "here" | "ahead" };
-export const ladderSteps = (now: Level): LadderStep[] =>
-  LEVELS.map((level) => ({ badge: badgesForStaff({ level, roles: [] })[0]!, name: LEVEL_NAMES[level].name, about: LEVEL_NAMES[level].about, is: level < now ? "behind" : level === now ? "here" : "ahead" }));
-
 /** One role badge on someone's own page: they have it, they met what it asks for and nobody gave it yet, or neither. */
 export type RoleStop = { badge: BadgeToSee; is: "have" | "met" | "not yet" };
 export const roleStops = (has: readonly BadgeToSee[], results: readonly { role: RoleBadgeKind; is: string }[]): RoleStop[] =>
