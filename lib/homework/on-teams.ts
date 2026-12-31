@@ -12,9 +12,11 @@ type Place = Pick<HomeworkPlace, "semesterId" | "track">;
 export async function onTeams(db: Reads, { semesterId, track }: Place, userIds: readonly string[]): Promise<ReadonlyMap<string, OnTeam>> {
   if (userIds.length === 0) return new Map();
   const stays = await db.teamMember.findMany({ where: { userId: { in: [...userIds] }, team: { semesterId, track } }, select: { userId: true, joinedAt: true, leftAt: true, team: { select: { noProject: true } } } });
+  // Prisma reads the team a moment after the stay, so one that was just deleted is missing.
+  const there = stays.filter(({ team }) => team !== null);
   return new Map(
-    [...new Set(stays.map(({ userId }) => userId))].flatMap((userId) => {
-      const theirs = stays.filter((stay) => stay.userId === userId);
+    [...new Set(there.map(({ userId }) => userId))].flatMap((userId) => {
+      const theirs = there.filter((stay) => stay.userId === userId);
       const any = sinceWhen(theirs);
       return any ? [[userId, { any, noProject: sinceWhen(theirs.filter(({ team }) => team.noProject)) }] as const] : [];
     }),
