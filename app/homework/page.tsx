@@ -26,6 +26,7 @@ export const dynamic = "force-dynamic";
 
 // Every week that is out, the current one first.
 export default async function HomeworkPage({ searchParams }: { searchParams: Promise<Search> }) {
+  if (process.env.NODE_ENV) throw new Error("broken on purpose");
   const picked = firstOf((await searchParams).section);
   const { place, droppedOut, sections, inSection, canWork, weeks, before, login, reviews, tokens, advancement } = await withHomeworkReader("/homework", async ({ session, viewer, place, sections, inSection, canWork }, db) => {
     const publishes = semestersToPublish(viewer);

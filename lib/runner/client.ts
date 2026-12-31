@@ -12,7 +12,7 @@ import {
   type RunnerTests,
 } from "./protocol";
 
-export const RUNNER_FRAME_PATH = "/runner/frame";
+export const RUNNER_FRAME_PATH = "/runner/gone";
 
 export type RunInput = { language: RunnerLanguage; code: string; tests?: RunnerTests };
 export type RunHandle = { ended: Promise<RunEnd>; stop(): void };
