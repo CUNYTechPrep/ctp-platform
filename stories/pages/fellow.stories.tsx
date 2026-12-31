@@ -580,7 +580,7 @@ export const SaysNotThisTime: Story = {
 export const WithAPrivateProfile: Story = {
   args: { hidden: true },
   play: async ({ canvasElement }) => {
-    await expect(within(canvasElement).getByText(/^Their profile is private, so their homework isn't on this page/)).toBeVisible();
+    await expect(within(canvasElement).getByText(/^You can't open their profile, so their homework isn't on this page/)).toBeVisible();
     await expect(within(canvasElement).getByRole("link", { name: "Who turned in what" })).toHaveAttribute("href", "/homework/review");
   },
 };

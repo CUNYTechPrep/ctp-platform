@@ -163,6 +163,23 @@ describe("a fellow's page", () => {
     }
   });
 
+  it("has the level of someone who left only for the staff of their track, also for who's staff of another track and taught them", async () => {
+    const staffOf = (staffRole: "WEB_DEV" | "DATA_SCIENCE") => db.user.update({ where: { id: ids.staffInstructor }, data: { staffAccess: { update: { staffRoles: [staffRole] } } } });
+    const drop = (droppedAt: Date | null) => db.cohortMembership.updateMany({ where: { userId: ids.ana, cohortId }, data: { droppedAt } });
+    try {
+      await staffOf("DATA_SCIENCE");
+      expect(await parts("staffInstructor")).toContain("level");
+      await drop(new Date());
+      for (const who of ["instructor", "staffInstructor"] as const) expect(await parts(who)).not.toContain("level");
+      expect(await parts("staff")).toContain("level");
+      await staffOf("WEB_DEV");
+      expect(await parts("staffInstructor")).toContain("level");
+    } finally {
+      await drop(null);
+      await staffOf("WEB_DEV");
+    }
+  });
+
   it("isn't there for anyone else, however public the profile is", async () => {
     for (const who of ["ben", "dataTa", "partner", "noRole"] as const) for (const id of [addresses.ana, ids.ana]) expect(await parts(who, "ana", id)).toBe("not found");
     expect(await parts(null)).toBe("to sign-in");
@@ -208,6 +225,14 @@ describe("a fellow's page", () => {
     const { fellowAddresses } = await import("./private-page");
     const link = async (who: Person) => { as(who); return (await fellowAddresses(db, { githubLogin: null, dropped: false, ...reader! }, [ids.ana], new Date())).get(ids.ana); };
     for (const who of ["ta", "instructor", "staff"] as const) expect(await link(who)).toBe(addresses.ana);
+    // An alum has no homework anymore, so a TA would find nothing there.
+    await db.user.update({ where: { id: ids.ana }, data: { role: "ALUMNI" } });
+    try {
+      expect(await link("ta")).toBeUndefined();
+      expect(await link("staff")).toBe(addresses.ana);
+    } finally {
+      await db.user.update({ where: { id: ids.ana }, data: { role: "FELLOW" } });
+    }
     await see("PRIVATE");
     expect(await link("ta")).toBeUndefined();
     expect(await link("staff")).toBe(addresses.ana);
