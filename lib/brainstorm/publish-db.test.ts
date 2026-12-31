@@ -944,6 +944,35 @@ describe("everything in a repo that teams share", () => {
         await db.boardPublish.deleteMany({ where: { teamId: { in: [ids.owls!, ids.larks!] } } });
       }
     });
+    it("goes back when this is switched off by then, for the next list of either team", async () => {
+      for (const [number, who, flag] of [[72, "larry", "take_from_team"], [73, "ana", "pick_work"]] as const) {
+        await add(number, `Issue ${number}`, { labels: [FEATURE, THEIRS] });
+        const { id } = await listed(number);
+        wait.mockImplementationOnce(async () => { throw new Error("The Worker stopped."); });
+        await expect(press(id)).rejects.toThrow("The Worker stopped.");
+        off.add(flag);
+        await look(5, who, LATER);
+        off.clear();
+        expect([number, labelsOf(number)]).toEqual([number, HAD]);
+        expect([await db.issueTake.count({ where: { repoId: repo.id } }), await hers()]).toEqual([0, []]);
+        await db.boardPublish.deleteMany({ where: { teamId: { in: [ids.owls!, ids.larks!] } } });
+      }
+    });
+    it("gives back both labels of a team that has two", async () => {
+      const SECOND = "module: alarms";
+      repo.labels.push(SECOND);
+      await db.team.update({ where: { id: ids.larks! }, data: { repoLabels: [THEIRS, SECOND] } });
+      await add(31, "Room alerts", { labels: [FEATURE, THEIRS, SECOND] });
+      const { id } = await listed(31);
+      // Before the first one comes off, and before the second.
+      wait.mockImplementationOnce(async () => {});
+      wait.mockImplementationOnce(async () => { expect(labelsOf(31)).toEqual([OWN, SECOND, FEATURE].sort()); off.add("take_from_team"); });
+      expect(result(await press(id)).is).toBe("skipped");
+      expect(labelsOf(31)).toEqual([FEATURE, THEIRS, SECOND].sort());
+      off.clear();
+      expect(result(await press((await listed(31)).id)).is).toBe("done");
+      expect(labelsOf(31)).toEqual(MOVED);
+    });
     it("leaves it to the one who settles it after a silence", async () => {
       const { id } = await listed(30);
       wait.mockImplementationOnce(async () => { await look(5, "larry", LATER); });

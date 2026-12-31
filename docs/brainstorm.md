@@ -125,9 +125,9 @@ The first page of a sprint's plan (`/me/team/plan`) has the same issues as the b
 - **Two teams at once:** `issue_takes` has a row while someone takes an issue. After 90 seconds it counts for nothing for an issue that no team had
 - **Limits:** five a day for a team, and each counts as two of its changes that day
 - **One that another team of the same app has** can move too, behind the flag `take_from_team` as well. `takenFrom()` decides which: open, nobody assigned, no milestone, never in a week, a day old, and no label but that one team's. When that team planned something with it here, or a pull request closes it, the page says "Ask them first" and nothing more (`heldBy`)
-- **How it moves** (`lib/brainstorm/take.ts`): our label goes on, their label comes off, then the person. In between it has both labels, and the platform doesn't change it for either team. When something isn't right after the first step, our label comes off again
+- **How it moves** (`lib/brainstorm/take.ts`): our label goes on, their label comes off, then the person. In between it has both labels, and the platform doesn't change it for either team. When something isn't right before their last label is off, everything goes back as it was
 - **The dialog says** which open issues of that team wait for it on GitHub. They still wait for it after it moved
-- **One that stopped halfway** stays in `issue_takes`. The next list of either team finishes it, or takes our label off
+- **One that stopped halfway** stays in `issue_takes`. The next list of either team finishes it, or takes our label off when it can't move anymore or this is switched off
 - **The other team sees it:** "Taken by another team" is on its Backlog, and on the page that staff have of the team, until its next sprint starts. It says which team, and not who (`lib/brainstorm/taken.ts`)
 - **Its limits:** three a day out of one team's Backlog, whoever takes them. They count for the five, too, and each as three changes
 - `POST /api/me/team-issues/take` makes the list, and `PUT /api/me/team-issues` sends it. The audit log has the team, the team that had it, the repo and the number, and the staff of both teams can read it

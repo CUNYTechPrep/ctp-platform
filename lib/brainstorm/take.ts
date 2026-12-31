@@ -2,9 +2,11 @@
 // in between it has both and nobody changes it. A move that stopped halfway is finished or taken back before the next list of either team. Server only.
 
 import type { Db, Tx } from "../auth/store";
+import { isFlagEnabled } from "../experiments/flags";
 import { keepEvent } from "../github/store";
 import { NotDone, SlowDown, Unclear, type OpenRepo } from "../github/write";
 import { startOfDayInNewYork } from "../homework/weeks";
+import { rolesOf } from "../roles";
 import { sprintsNow } from "../team-badges/roles";
 import { MOVING_MS } from "./service";
 import { FROM_ONE_TEAM_A_DAY, othersOn, type Sharing } from "./shared";
@@ -89,8 +91,17 @@ export async function moveIssue(db: Db, repo: OpenRepo, team: Team, { number, ca
     await settle(db, id, false, hands.now());
     return note ? { is: "not", note } : NOT;
   }
-  /** Our own label comes off again, whoever may what by now. */
+  /** Their labels that came off by now. */
+  const gone: string[] = [];
+  /** What came off goes on again, and then our own label comes off, whoever may what by now. */
   async function takeBack(): Promise<Moved> {
+    for (const theirs of gone) {
+      await hands.rest();
+      if (!(await stillHere())) return UNSURE;
+      await hands.sending();
+      const labels = await repo.addLabel(number, theirs).catch(labelsAfter(repo, number, hands.wait));
+      if (!labels || !has(labels, theirs)) return UNSURE;
+    }
     await hands.rest();
     if (!(await stillHere())) return UNSURE;
     await hands.sending();
@@ -119,6 +130,7 @@ export async function moveIssue(db: Db, repo: OpenRepo, team: Team, { number, ca
       await hands.sending();
       const left = await repo.dropLabel(number, theirs).catch(labelsAfter(repo, number, hands.wait));
       if (!left || has(left, theirs)) return UNSURE;
+      gone.push(theirs);
     }
     await settle(db, id, true, hands.now());
     return { is: "took" };
@@ -134,6 +146,16 @@ export async function moveIssue(db: Db, repo: OpenRepo, team: Team, { number, ca
 async function stillBoth(db: Db, team: Team, fromId: string, repoId: string, now: Date): Promise<Sharing | null> {
   const sharing = await sharingOf(db, team.repoUrl, now);
   return sharing?.repoId === repoId && (await appOf(db, sharing, team.id)).includes(fromId) ? sharing : null;
+}
+
+/** Whether someone on the team can still take one from another team here. Who pressed isn't kept with the issue. */
+async function stillOn(db: Db, teamId: string): Promise<boolean> {
+  const members = await db.teamMember.findMany({ where: { teamId, leftAt: null, user: { status: "ACTIVE" } }, select: { user: { select: { id: true, role: true, extraRoles: true } } } });
+  for (const { user } of members) {
+    const who = { personId: user.id, roles: rolesOf(user) };
+    if ((await isFlagEnabled(db, "take_from_team", who)) && (await isFlagEnabled(db, "pick_work", who))) return true;
+  }
+  return false;
 }
 
 /** Whether something of these teams stopped halfway. */
@@ -161,7 +183,7 @@ export async function settleTakes(db: Db, repo: OpenRepo, teamId: string, repoId
       const sharing = await stillBoth(db, team, fromId!, repoId, now);
       const kept = await db.gitHubIssue.findUnique({ where: { repoId_number: { repoId, number } }, select: { leftWeeks: true, openedAt: true } });
       const isHeld = await heldBy(db, repoId, [fromId!], now);
-      const holds = sharing !== null && kept !== null && issue.state === "open" && issue.assignees.length === 0 && !isHeld({ number, milestone: issue.milestone, ...kept }, fromId!) && othersOn(issue.labels, [...ours!, ...theirs!].map((label) => label.toLowerCase()), sharing).length === 0;
+      const holds = (await stillOn(db, team.id)) && sharing !== null && kept !== null && issue.state === "open" && issue.assignees.length === 0 && !isHeld({ number, milestone: issue.milestone, ...kept }, fromId!) && othersOn(issue.labels, [...ours!, ...theirs!].map((label) => label.toLowerCase()), sharing).length === 0;
       for (const label of holds ? theirs! : ours!) await repo.dropLabel(number, label);
       await settle(db, id, holds, now);
     }
