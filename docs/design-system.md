@@ -11,7 +11,7 @@ live examples. A deployed platform doesn't have those pages, so run it on your o
 | --- | --- |
 | `app/globals.css` | All colour, radius and font tokens (light `:root`, dark `.dark`), `@theme inline` mapping to Tailwind, base styles |
 | `components/ui/` | shadcn/ui components. Generated code; change only what the build or the look needs |
-| `components/ctp/` | CTP components: `RoleBadge`, `TopBar`, `ThinBar`, `PageHeader`, `PageTabs`, `PageCard`, `SprintRoom`, `LinkRows`, `Meter`, `ChoiceCards`, `ChatPanel`, `QuietBox`, `HistoryList`, `EmptyState`, `UserAvatar`, `FellowBadges`, `RouteList`, `RouteLine`, `WeekLine`, `ProfileCard`, `PeopleList`, `Combobox`, `TagInput`, `StackedDays`, `QuotaGraph`, `KeyLimits`, `ChangeMenu`, `ListTable`, `PreviousNext`, `More`, `FoldOnPhone`, `AppLink`, `NameNotice`, `WhoSeesIt`, `PartnerNotice`, `SiteHeader`, `SiteFooter`, `UserMenu`, `ThemeProvider`, `ThemeToggle` |
+| `components/ctp/` | CTP components: `RoleBadge`, `TopBar`, `ThinBar`, `PageHeader`, `PageTabs`, `PageCard`, `ChatBubble`, `EmptyState`, `UserAvatar`, `FellowBadges`, `RouteList`, `RouteLine`, `WeekLine`, `ProfileCard`, `PeopleList`, `Combobox`, `TagInput`, `StackedDays`, `QuotaGraph`, `KeyLimits`, `ChangeMenu`, `ListTable`, `PreviousNext`, `More`, `FoldOnPhone`, `AppLink`, `NameNotice`, `WhoSeesIt`, `PartnerNotice`, `SiteHeader`, `SiteFooter`, `UserMenu`, `ThemeProvider`, `ThemeToggle` |
 | `components/homework/` | The homework pieces: code editor, hints, interviewer chat, drawings, the TA's grid ([homework.md](homework.md)) |
 | `lib/roles.ts` | `Role` union, `ROLES`, `ROLE_LABELS`, `isRole()`. Plain TypeScript, no Prisma |
 | `lib/utils.ts` | `cn()` (clsx + tailwind-merge) |

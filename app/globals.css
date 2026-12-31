@@ -224,14 +224,6 @@
   --color-role-ta-foreground: var(--role-ta-foreground);
 }
 
-/* Stripes for a part of a sprint: nobody works on it, or it's past the day it was due. Words on them say which. */
-@utility stripes-away {
-  background-image: repeating-linear-gradient(135deg, var(--border) 0 6px, var(--muted) 6px 12px);
-}
-@utility stripes-late {
-  background-image: repeating-linear-gradient(135deg, color-mix(in srgb, var(--destructive) 26%, var(--card)) 0 6px, color-mix(in srgb, var(--destructive) 14%, var(--card)) 6px 12px);
-}
-
 /* Printing a page with a [data-print-alone] part prints that part and nothing else, black on white. */
 @media print {
   body:has([data-print-alone]) *:not(:has([data-print-alone]), [data-print-alone], [data-print-alone] *) {

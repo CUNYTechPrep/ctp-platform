@@ -29,16 +29,6 @@ export const OpenFromTheStart: Story = {
   },
 };
 
-/** As wide as what's around it, for a list that belongs to it. */
-export const AsARow: Story = {
-  args: { text: "Backlog, 6 cards", row: true, children: <p>Report a place, Offline map and 4 more.</p> },
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
-    await userEvent.click(canvas.getByText("Backlog, 6 cards"));
-    await expect(canvas.getByText(/Offline map/)).toBeVisible();
-  },
-};
-
 /** The same line twice. A screen reader also hears whose it is. */
 export const MoreThanOnce: Story = {
   render: () => (

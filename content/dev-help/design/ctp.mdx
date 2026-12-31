@@ -64,75 +64,14 @@ One part of a page, with its title and what's in it.
 
 <Stories of="page-card" />
 
-## Sprint room
+## Chat bubble
 
-A sprint as a chart: a lane for each person, and a card for each piece of work, as wide as the work is big. A small one is half a week, a medium one a week, and a large one the whole sprint. Planning a sprint and Your team both use it, so a team sees the same room before and after it starts.
+One turn of a chat, like with the interviewer. Theirs is blue and on the right, and everyone else's is gray and on the left.
 
-- `SprintRoom` has the weeks on top, and `today` draws a line. It has one sprint and no later one: a team plans the sprint that's on, and the rest is in the Backlog.
-- `Lane` is one person, with what they have or how much room is left.
-- `SizeCard` is one piece of work. `is` says how it stands: `new` has a dashed edge and isn't on GitHub yet, and `done` steps back. `trouble` is for one that's late or can't be done like this, and then `says` has to say what's wrong.
-- `overdue` draws stripes from the day it was due to today. `shared` makes them a strip, for when another card is there too.
-- `AwayBlock` is for when someone isn't there. It never says why.
-- `WaitsFor` is a dotted line between two lanes, for work that waits for work with no time between. An `other` lane is another team's.
-- `RoomHint` is a word of help under the lane it's about. One at a time.
-- `FreePlace` is room for one more, and with `onPut` it's a button. Always have a Move button too, because not everyone can drag.
-- `when` says in words where a card is, like "Week 1". A screen reader hears that, and not how wide it is.
-- On a phone the weeks are beside each other, and a card is as wide as its week.
-
-<Stories of="sprint-room" />
-
-## Rows that open something
-
-What waits for someone, or what's left this week: a whole row for each, with what to do on the right.
-
-- `LinkRow` has a title, a quiet line, and a word or two in `end`. `is` is `now` for something late, and `done` for something that needs nothing.
-- With `current` it's a list beside what's open, like the pitches and the one they read.
-- `NeedsSomeone` is for what can't wait, on top of a page. Each one says what's wrong and has the way to fix it. If only one thing waits, use a `WaitsLink`.
-- For many people or things with columns, use a [list table](#list-table).
-
-<Stories of="link-rows" />
-
-## Meter
-
-How much of something is done or used, like a team's features or the homework of a section. The words say it, and the bar only shows it.
-
-- `pace` is a line for where it would be on pace. `beside` lines the bar up with the lanes of a [sprint room](#sprint-room).
-- `Figures` is for two or three numbers that belong together.
-- For a limit over a month, use the [graph for a limit](#graph-for-a-limit).
-
-<Stories of="meter" />
-
-## Choice cards
-
-A question with a few answers, each large enough for a thumb. They're real radio buttons, or checkboxes with `many`, so the keyboard works.
-
-- `down` is for answers with something to read. Across is for a word or two.
-- `problem` says what's wrong with the answer, right under it.
-- With more than six or so, use a select or a [combobox](#combobox).
-
-<Stories of="choice-cards" />
-
-## AI beside the work
-
-The AI on the right of what people work on, and under it on a phone.
-
-- Something it suggests is a `Suggests`, with a button to do it and one to leave it. Nothing changes until someone presses one.
-- The turns of a chat are `ChatBubble`s in a list. Each has a name, because a screen reader hears no side and no colour.
-- The bar on top has the question of the step, and the AI never takes its place.
+- Put them in a list. Each has a name, because a screen reader hears no side and no colour.
+- For something in a chat that isn't a turn, `BUBBLE` has the same look as classes.
 
 <Stories of="chat" />
-
-## Quiet box
-
-Something to know beside the work that asks for nothing, like what a TA wrote. A page's own text doesn't need one.
-
-<Stories of="quiet-box" />
-
-## History
-
-What happened to one thing, the oldest first, like the versions of a claim. `NewWords` goes around what's new since the version before.
-
-<Stories of="history-list" />
 
 ## On this page
 
@@ -173,7 +112,6 @@ Something people need now and then, like older weeks. It's one line that opens, 
 - `text` says what's inside, with a number if there is one.
 - Set `open` when something in it needs them now.
 - If a page has the same line more than once, `of` says which one it is, for a screen reader.
-- `row` makes it as wide as what's around it, for a list that belongs to it, like the Backlog under a chart.
 - Never put an error or a field that has to be filled in inside it.
 - Don't use it to make a full page look short. If a page needs more than two or three, break it up into pages, like with a [row of pages](#row-of-pages).
 
