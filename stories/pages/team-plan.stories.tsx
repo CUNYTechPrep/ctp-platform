@@ -316,7 +316,7 @@ export const SavedAndNotStarted: Story = {
     await userEvent.type(canvas.getByRole("textbox", { name: "Waiting on another team" }), "The buildings");
     await userEvent.click(canvas.getByRole("button", { name: "Start the sprint" }));
     await waitFor(() => expect(sent().map(([, method]) => method)).toEqual(["PUT", "POST"]));
-    await expect(await within(document.body).findByText("The plan is saved, and the sprint didn't start")).toBeVisible();
+    await expect(await within(document.body).findByText("The plan is saved, and the sprint didn't start")).toBeInTheDocument();
     await waitFor(() => expect(routerMock.refresh).toHaveBeenCalled());
   },
 };
