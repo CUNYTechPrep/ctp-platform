@@ -11,10 +11,10 @@ import { dueAt } from "../homework/weeks";
 import type { DocsPlace } from "./access";
 import { lineOf, sprintWords, type ClassLine } from "./line";
 import type { ClassPage } from "./parts";
-import { saidTo, type FileWeek, type SyllabusFile } from "./syllabus-file";
+import { partsFor, saidTo, type FileWeek, type SyllabusFile } from "./syllabus-file";
 
 /** One week as a section reads it. */
-export type WeekText = Pick<FileWeek, "title" | "body" | "dates" | "links" | "draft"> & { speakers: string[]; notes: string[] };
+export type WeekText = Pick<FileWeek, "title" | "body" | "dates" | "links" | "draft"> & { speakers: string[]; notes: string[]; /** What the class is made of, in order. Empty when the file doesn't say. */ parts: string[] };
 export type SyllabusWeek = {
   week: number;
   at: Date | null;
@@ -44,7 +44,7 @@ export async function loadSyllabus(db: Db, file: SyllabusFile, place: DocsPlace,
       at: stop.at,
       inPerson: classes.find((one) => one.week === stop.week)?.inPerson ?? null,
       sprint: sprintWords(place.track, stop.week),
-      text: text ? { title: text.title, body: text.body, dates: text.dates, links: text.links, draft: text.draft, speakers: saidTo(text.speakers, place.sectionName), notes: saidTo(text.notes, place.sectionName) } : null,
+      text: text ? { title: text.title, body: text.body, dates: text.dates, links: text.links, draft: text.draft, speakers: saidTo(text.speakers, place.sectionName), notes: saidTo(text.notes, place.sectionName), parts: partsFor(text, place.sectionName) } : null,
     },
   };
 }

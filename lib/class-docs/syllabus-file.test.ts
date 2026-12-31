@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import { fileOf, hasSyllabus, inMenu, linkOf } from "./files";
 import { CLASS_PAGES } from "./parts";
-import { readSyllabus, saidTo, sectionProblems } from "./syllabus-file";
+import { partsFor, readSyllabus, saidTo, sectionProblems } from "./syllabus-file";
 
 describe("a syllabus file", () => {
   it("has a heading for each week, a few lines, and then the text", () => {
@@ -16,6 +16,7 @@ Anything up here is for whoever edits it.
 - Speaker: Sam Sample
 * speaker (tuesday): Robin Example
 - Note: Bring string
+- Class: Standup, Folding, Quiz
 - Date: Monday, February 22, your idea is due
 - Link: [Slides](https://example.com/a?b=c)
 - Link: [How teams work](/docs/your-team)
@@ -43,6 +44,7 @@ Open it.
       body: "We fold a boat.\n\n- **Demo:** two minutes\n- Speaker: this one is part of the text\n\n### Bring\n\nPaper.",
       speakers: [{ section: null, text: "Sam Sample", line: 7 }, { section: "tuesday", text: "Robin Example", line: 8 }],
       notes: [{ section: null, text: "Bring string", line: 9 }],
+      classLines: [{ section: null, text: "Standup, Folding, Quiz", line: 10 }],
       dates: ["Monday, February 22, your idea is due"],
       links: [{ text: "Slides", href: "https://example.com/a?b=c" }, { text: "How teams work", href: "/docs/your-team" }],
       draft: false,
@@ -147,6 +149,44 @@ Open it.
     expect(saidTo(weeks[0]!.speakers, "Friday 3:00 PM")).toEqual(["Sam", "Ana"]);
     expect(saidTo(weeks[0]!.speakers.slice(2), "Friday 3:00 PM")).toEqual([]);
     for (const [day, name] of [["Tue", "Tuesday"], ["Tues.", "Tuesday"], ["Tuesdays", "Tuesday"], ["Tuesday 6:30 PM", "Tuesday"], ["weds", "Wednesday"], ["Thurs", "Thursday"], ["fri", "Friday"], ["Tuesday", "Tue"]]) expect(saidTo([{ section: day!, text: "Robin", line: 1 }], `${name} 6:30 PM`), day).toEqual(["Robin"]);
+  });
+
+  it("has the parts of a class in the order they're written", () => {
+    const partsOf = (list: string, section = "Friday 3:00 PM") => partsFor(readSyllabus(`## Week 1: A\n\n${list}\n\nText`).weeks[0]!, section);
+    expect(partsOf("- Class: Standup, How to fold a boat, Quiz,Project time")).toEqual(["Standup", "How to fold a boat", "Quiz", "Project time"]);
+    // However the line is written, on two lines, with a comma in brackets, and with the same part twice.
+    for (const list of ["* **class:** Standup, Quiz", "Class : Standup, Quiz", "- Class: Standup,\n  Quiz", "- Class (Fri): Standup, Quiz"]) expect(partsOf(list), list).toEqual(["Standup", "Quiz"]);
+    expect(partsOf("- Class: Folding (paper, then card), Quiz")).toEqual(["Folding (paper, then card)", "Quiz"]);
+    expect(partsOf("- Class: Project time, Break, Project time")).toEqual(["Project time", "Break", "Project time"]);
+    expect(partsOf("- Class: Boat race")).toEqual(["Boat race"]);
+    // A section with a line of its own gets that one, and not the one for everyone.
+    const two = "- Class: Standup, Quiz\n- Class (Tuesday): Standup, Speaker, Quiz";
+    expect(partsOf(two)).toEqual(["Standup", "Quiz"]);
+    expect(partsOf(two, "Tuesday 6:30 PM")).toEqual(["Standup", "Speaker", "Quiz"]);
+    expect(partsOf("- Class (Tuesday): Standup")).toEqual([]);
+  });
+
+  it("says what's wrong with the parts of a class, and shows the rest of the week", () => {
+    for (const [list, line, message, parts] of [
+      ["- Class: Standup,, Quiz,", 3, "nothing between two commas", ["Standup", "Quiz"]],
+      ["- Class: ,", 3, "nothing between two commas", []],
+      ["- Class:", 3, 'nothing after "Class:"', []],
+      ["- Class: Standup; Quiz; Project time", 3, "shows as one part", ["Standup; Quiz; Project time"]],
+      ["- Class: Standup, Quiz\n- Class: Folding", 4, "another Class line for the same section", ["Standup", "Quiz"]],
+      ["- Class (Fri): Standup, Quiz\n- Class (Friday): Folding", 4, "another Class line for the same section", ["Standup", "Quiz"]],
+      ["- Clas: Standup, Quiz", 3, `"Clas:" isn't a line we know`, []],
+      ["- Class: Standup\n  - Quiz", 4, "belongs to the line above it", ["Standup"]],
+    ] as const) {
+      const { weeks, problems } = readSyllabus(`## Week 1: A\n\n${list}\n\nText\n\n## Week 2: B`);
+      expect(problems, list).toEqual([{ line, message: expect.stringContaining(message) }]);
+      expect(partsFor(weeks[0]!, "Friday 3:00 PM"), list).toEqual(parts);
+      expect(weeks[0]!.body, list).toMatch(/Text$/);
+      expect(weeks).toHaveLength(2);
+    }
+    // A week without the line isn't wrong. Its page says so to instructors.
+    expect(readSyllabus("## Week 1: A\n\nText")).toMatchObject({ weeks: [{ classLines: [] }], problems: [] });
+    expect(readSyllabus("## Homework guide\n\n- Class: Standup").problems).toEqual([{ line: 3, message: expect.stringContaining("only for a week") }]);
+    expect(sectionProblems(readSyllabus("## Week 1: A\n\n- Class (Tusday): Standup"), ["Tuesday 6:30 PM"])).toEqual([{ line: 3, message: expect.stringContaining('"Tusday"') }]);
   });
 
   it("tells instructors about a section there isn't", () => {

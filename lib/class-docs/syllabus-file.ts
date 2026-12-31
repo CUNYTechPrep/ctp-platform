@@ -4,6 +4,7 @@
 //
 //   - Speaker: Wren Sample
 //   - Speaker (Tuesday): Ollie Madeup
+//   - Class: Standup, How to price a cup, Quiz, Project time
 //   - Link: [Slides](https://example.com/slides)
 //
 //   Anything after that is the text of the week.
@@ -15,7 +16,7 @@ import { CLASS_PAGES, LAST_WEEK, type ClassPage } from "./parts";
 
 /** For one section, by the first words of its name, or for all of them. The line is where it is in the file. */
 type Said = { section: string | null; text: string; line: number };
-export type FileWeek = { week: number; title: string; body: string; speakers: Said[]; notes: Said[]; dates: string[]; links: { text: string; href: string }[]; draft: boolean };
+export type FileWeek = { week: number; title: string; body: string; speakers: Said[]; notes: Said[]; /** What the class is made of, in order, as it's written. `partsFor` has it as a list. */ classLines: Said[]; dates: string[]; links: { text: string; href: string }[]; draft: boolean };
 export type SyllabusProblem = { line: number; message: string };
 export type SyllabusFile = { weeks: FileWeek[]; pages: { slug: ClassPage["slug"]; body: string; draft: boolean }[]; problems: SyllabusProblem[] };
 
@@ -27,7 +28,7 @@ const LIKE_A_WEEK = /^\s*#+\s*[*_]*week\s*\d+[*_]*\s*(?:[:.,/&\-\u2013\u2014]|$)
 const UNDERLINE = /^\s*(?:=+|-{2,})\s*$/;
 /** With any dash, or nothing, before the title. "Week 6-7" isn't one week. */
 const WEEK = /^week\s+(\d+)(?!\d|\s*[.\-\u2013\u2014]\s*\d)(?=[\s:.\-\u2013\u2014]|$)\s*[:.\-\u2013\u2014]?\s*(.*)$/i;
-const TAG = /^\s*(?:[-*]\s+)?(speaker|note|date|link)\s*(?:\(([^)]+)\))?\s*:\s*(.*)$/i;
+const TAG = /^\s*(?:[-*]\s+)?(speaker|note|class|date|link)\s*(?:\(([^)]+)\))?\s*:\s*(.*)$/i;
 /** With or without a reason, so an unfinished week never shows because of how it's written. */
 const DRAFT = /^\s*(?:(?:[-*+\u2022\u2013\u2014]|\d+[.)])\s+)?drafts?\s*(?:[:(.,-]|week\b|$)/i;
 const A_BULLET = /^\s*(?:[-*+\u2022\u2013\u2014]|\d+[.)])\s/;
@@ -81,6 +82,9 @@ function withoutComments(lines: readonly string[], noEnd: (at: number) => void):
   if (from !== null) noEnd(from);
   return kept;
 }
+
+/** The lines that can be for one section, and where they go. */
+const FOR_ONE = { speaker: "speakers", note: "notes", class: "classLines" } as const;
 
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
@@ -140,7 +144,7 @@ export function readSyllabus(source: string): SyllabusFile {
     if (week) {
       const number = Number(week[1]);
       close();
-      const is: FileWeek = { week: number, title: week[2]?.trim() ?? "", body: "", speakers: [], notes: [], dates: [], links: [], draft: false };
+      const is: FileWeek = { week: number, title: week[2]?.trim() ?? "", body: "", speakers: [], notes: [], classLines: [], dates: [], links: [], draft: false };
       if (SAYS_DRAFT.test(is.title)) {
         is.draft = true;
         say(at, 'This heading says "draft", so only instructors see this week. Write that as "- Draft" under it. If the week is ready, use another word here.');
@@ -192,7 +196,7 @@ export function readSyllabus(source: string): SyllabusFile {
         say(at, `This line says "draft", so only instructors see this ${it}. Write that as "- Draft". If the ${it} is ready, use another word here, or put the line below the text.`);
       } else if (!tag && !more) {
         const almost = ALMOST.exec(plain)?.[1];
-        if (almost) say(at, `"${almost}:" isn't a line we know, so it's part of the text. These are: Speaker, Note, Date, Link and Draft.`);
+        if (almost) say(at, `"${almost}:" isn't a line we know, so it's part of the text. These are: Speaker, Note, Class, Date, Link and Draft.`);
       }
       if (tag) {
         open.under = { indent: indentOf(line), said: readTag(open.is, tag, at) };
@@ -211,6 +215,7 @@ export function readSyllabus(source: string): SyllabusFile {
     if (line.trim() !== "" || open.body.length > 0) open.body.push(line);
   });
   endOfFile();
+  file.problems.push(...file.weeks.flatMap(classProblems));
   file.problems.sort((a, b) => a.line - b.line);
   file.weeks.sort((a, b) => a.week - b.week);
   return file;
@@ -224,10 +229,10 @@ export function readSyllabus(source: string): SyllabusFile {
     };
     if (!("week" in is)) return no(`"${name}:" is only for a week.`);
     if (text === "") return no(`There's nothing after "${name}:".`);
-    if (section !== undefined && tag !== "speaker" && tag !== "note") return no(`Only Speaker and Note can be for one section. This one shows for nobody.`);
-    if (tag === "speaker" || tag === "note") {
+    if (section !== undefined && !(tag in FOR_ONE)) return no(`Only Speaker, Note and Class can be for one section. This one shows for nobody.`);
+    if (tag in FOR_ONE) {
       const said: Said = { section: section?.trim() ?? null, text, line: at + 1 };
-      is[tag === "speaker" ? "speakers" : "notes"].push(said);
+      is[FOR_ONE[tag as keyof typeof FOR_ONE]].push(said);
       return said;
     }
     if (tag === "date") is.dates.push(text);
@@ -255,12 +260,40 @@ export function saidTo(said: readonly Said[], sectionName: string): string[] {
   return [...new Set((own.length > 0 ? own : said.filter(({ section }) => section === null)).map(({ text }) => text))];
 }
 
+/** Between the parts of a class. A comma in brackets is part of the words. */
+const COMMA = /,(?![^()]*\))/;
+/** What people write between the parts instead. */
+const NOT_A_COMMA = /[;|>\u2192]/;
+const partsOf = (text: string) => text.split(COMMA).map((part) => part.trim());
+
+/** What the class of one section is made of, in order. Its own line if there is one, or else everyone's. Empty when there's none. */
+export function partsFor({ classLines }: Pick<FileWeek, "classLines">, sectionName: string): string[] {
+  const [first = ""] = saidTo(classLines, sectionName);
+  return partsOf(first).filter((part) => part !== "");
+}
+
+/** What's most likely a mistake in the lines with the parts of a class. The page works either way. */
+function classProblems({ classLines }: FileWeek): SyllabusProblem[] {
+  const whose = ({ section }: Said) => section && inFull(section);
+  return classLines.flatMap((said, at) => {
+    const parts = partsOf(said.text);
+    const message = classLines.slice(0, at).some((other) => whose(other) === whose(said))
+      ? "This week has another Class line for the same section above this one, so nobody sees this one. Put all the parts on one line."
+      : parts.includes("")
+        ? "There's nothing between two commas here, or before the first or after the last one. The other parts show."
+        : parts.length === 1 && NOT_A_COMMA.test(said.text)
+          ? "This shows as one part. Put a comma between the parts, like this: - Class: Standup, Quiz, Project time."
+          : null;
+    return message ? [{ line: said.line, message }] : [];
+  });
+}
+
 /** The lines for a section that there isn't, for the instructors. Nobody sees those. */
 export function sectionProblems({ weeks }: SyllabusFile, sectionNames: readonly string[]): SyllabusProblem[] {
   if (sectionNames.length === 0) return [];
   const names = new Intl.ListFormat("en", { type: "conjunction" }).format(sectionNames);
   return weeks
-    .flatMap(({ speakers, notes }) => [...speakers, ...notes])
+    .flatMap(({ speakers, notes, classLines }) => [...speakers, ...notes, ...classLines])
     .filter(({ section }) => section !== null && !sectionNames.some((name) => isFor(section, name)))
     .map(({ section, line }) => ({ line, message: `No section starts with "${section}", so nobody sees this line. There's ${names}.` }));
 }
