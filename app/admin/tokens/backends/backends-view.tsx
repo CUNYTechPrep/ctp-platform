@@ -23,7 +23,7 @@ const WHY = {
 export function BackendsView({ backends: use, ...rest }: Props & { backends: Backends }) {
   return (
     <div className="flex flex-col gap-8">
-      {use.state === "ok" ? <Accounts {...rest} backends={use.backends} uses={use.uses} /> : <p className="max-w-prose text-muted-foreground">{WHY[use.state]}</p>}
+      {use.state === "ok" ? <Accounts {...rest} backends={use.backends} uses={use.uses} /> : <p id="accounts" className="max-w-prose text-muted-foreground">{WHY[use.state]}</p>}
     </div>
   );
 }
@@ -59,7 +59,7 @@ function Accounts({ backends, uses, keys, platformKey, ...rest }: Props & { back
       </section>)}
       <section aria-labelledby="accounts" className="grid min-w-0 gap-4">
         <div>
-          <h2 id="accounts" className="font-heading text-xl font-semibold">Backends</h2>
+          <h2 id="accounts" className="scroll-mt-20 font-heading text-xl font-semibold">Backends</h2>
           <p className="max-w-prose text-muted-foreground">Months are in UTC. The use is what the classroom router counted, so a bill can be a little different.</p>
         </div>
         {several.length > 0 && (

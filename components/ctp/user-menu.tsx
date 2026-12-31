@@ -20,7 +20,6 @@ import { canUseBoth } from "@/lib/auth/policy";
 import { forgetAll, mayForget } from "@/lib/auth/kept-here";
 import { leaveWithoutAsking, maySignOut } from "@/lib/homework/ask-before-leaving";
 import type { Role } from "@/lib/roles";
-import { isOnStaff } from "@/lib/permissions";
 
 // Header menu for a signed-in user. The server passes the session, so the
 // client does not fetch it. Sign out clears the session cookie, then loads
@@ -101,11 +100,6 @@ export function UserMenu({
         {!hasDashboard && canUseBoth(roles) ? (
           <DropdownMenuItem asChild>
             <Link href="/me/authenticator">Your authenticator app</Link>
-          </DropdownMenuItem>
-        ) : null}
-        {isOnStaff({ roles }) ? (
-          <DropdownMenuItem asChild>
-            <Link href="/admin">Admin</Link>
           </DropdownMenuItem>
         ) : null}
         <DropdownMenuSeparator />
