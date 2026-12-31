@@ -844,6 +844,8 @@ model TeamSprint {
   featuresDone Int?
   /// The numbers on GitHub of the ones that were left, and not their titles.
   featuresLeft Int[]
+  /// The size of each planned feature by its number on GitHub, like {"7": "large"}, so the numbers stay as they were. Null without the GitHub app.
+  featureSizes Json?
 
   team      Team  @relation(fields: [teamId], references: [id], onDelete: Cascade)
   plannedBy User? @relation("SprintPlanner", fields: [plannedById], references: [id], onDelete: SetNull)
