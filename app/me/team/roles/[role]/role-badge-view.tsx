@@ -64,7 +64,7 @@ export function RoleBadgeView({ frame, page: { role, name, has, teams } }: { fra
         </AdvancementCard>
         {team.helper && (
           <AdvancementCard id={`helper-${team.id}`} title={`For whoever is on ${name}${teams.length > 1 ? `, ${team.name}` : ""}`} who="Everyone on the team">
-            <RoleHelp helper={team.helper} />
+            <RoleHelp helper={team.helper} team={team.id} />
           </AdvancementCard>
         )}
         </div>

@@ -99,7 +99,7 @@ export const SecurityOfASharedRepo: Story = {
 export const ALongWordOnAPhone: Story = {
   render: () => (
     <div className="w-80">
-      <RoleHelp helper={{ role: "PLATFORM", url: repo, since: march(1), open: [{ ...waiting[0]!, title: `Rename ${"useTheSameDateEverywhere".repeat(4)}` }], merged: [] }} />
+      <RoleHelp team="owls" helper={{ role: "PLATFORM", url: repo, since: march(1), open: [{ ...waiting[0]!, title: `Rename ${"useTheSameDateEverywhere".repeat(4)}` }], merged: [] }} />
     </div>
   ),
   play: async ({ canvasElement }) => {

@@ -59,7 +59,7 @@ function TeamFrame({ frame, teams, team, brainstorm = false, page, who, children
   return (
     <div>
       <PageTabs label={`Pages of ${team.name}`} pages={pagesOf(team).map((one) => ({ url: addressOf(one.path, team.id, several), title: one.title }))} current={addressOf(path, team.id, several)} />
-      <DashboardFrame {...frame} title={team.name} description={[!plans(team) && (team.project || team.from?.title), team.cohort].filter(Boolean).join(". ")} actions={brainstorm && <Button asChild variant="outline"><Link href="/me/team/brainstorm">Brainstorm</Link></Button>} who={who}>
+      <DashboardFrame {...frame} title={team.name} description={[!plans(team) && (team.project || team.from?.title), team.cohort].filter(Boolean).join(". ")} actions={brainstorm && <Button asChild variant="outline"><Link href={addressOf("/me/team/brainstorm", team.id, several)}>Brainstorm</Link></Button>} who={who}>
         {several && <Choice label="Teams" of={teams.map(({ id, name }) => ({ href: addressOf(path, id, several), text: name, here: id === team.id }))} />}
         {children}
       </DashboardFrame>
@@ -148,7 +148,7 @@ export function StandupPage({ sprint, ...page }: TeamPageProps & { sprint: OwnSp
   const several = page.teams.length > 1;
   return (
     <TeamFrame {...page} page="standup" who={`${TRACK_SEES} Nobody gets a score from it.`}>
-      <KeepSprint key={sprint.id} sprint={sprint.sprint} />
+      <KeepSprint sprint={sprint.sprint} />
       <Sprints base="/me/team/standup" team={sprint} kept={several ? { team: sprint.id } : {}} />
       <Standups key={`${sprint.id} ${sprint.sprint}`} team={sprint} own={{ standup: sprint.standup, several }} />
     </TeamFrame>

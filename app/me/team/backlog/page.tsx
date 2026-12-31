@@ -25,8 +25,8 @@ export default async function OwnBacklogPage({ searchParams }: { searchParams: T
     const sprint = await sprintOf(db, about);
     return sprint && { is: "own" as const, sprint, adds, shares: await sharesRepo(db, team.repoUrl, now) };
   });
-  // The team plans somewhere else, or has no project.
-  if (!more) redirect(`/me/team?${new URLSearchParams({ team: page.team.id })}`);
+  // The team plans somewhere else, or has no project, or nothing of it is on GitHub.
+  if (!more || (more.is === "own" && !more.sprint.work)) redirect(`/me/team?${new URLSearchParams({ team: page.team.id })}`);
   if (more.is === "all") return <SharedBacklogPage {...page} shared={more.shared} takes={more.takes} />;
   return <BacklogPage {...page} sprint={more.sprint} adds={more.adds} shares={more.shares} />;
 }
