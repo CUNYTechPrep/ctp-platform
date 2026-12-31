@@ -96,14 +96,20 @@ async function main() {
     if (worker) error.message += `\n${logTail(logPath, 20)}`;
     throw error;
   } finally {
-    await browser?.close().catch(() => {});
-    await worker?.stop();
-    if (doer) await removeWork(client, HOMEWORK.slug, doer.id);
-    if (sessions) await closeSessions(client, sessions);
-    await client.end().catch(() => {});
+    // Each is tried, whatever happens to the one before it. A connection that stays open keeps the command from ending.
+    const cleanup = [() => browser?.close(), () => worker?.stop(), () => doer && removeWork(client, HOMEWORK.slug, doer.id), () => sessions && closeSessions(client, sessions), () => client.end()];
+    for (const step of cleanup) {
+      try {
+        await step();
+      } catch (error) {
+        console.error(`\nSMOKE TESTS FAILED: cleaning up didn't work: ${error.message}`);
+        process.exitCode = 1;
+      }
+    }
   }
+  if (failed.length) process.exitCode = 1;
+  else if (process.exitCode) return;
   console.log(failed.length ? `\nSMOKE TESTS FAILED: ${failed.length} of ${CHECKS.length + 2}. Screenshots and the Worker's log are in page-gate-report/smoke/.` : `\nSmoke tests passed in ${Math.round((Date.now() - started) / 1000)} s.`);
-  process.exitCode = failed.length ? 1 : 0;
 }
 
 main().catch((error) => {
