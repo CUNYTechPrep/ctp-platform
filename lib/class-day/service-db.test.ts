@@ -6,6 +6,7 @@ import { afterAll, beforeAll, expect, it } from "vitest";
 
 import { createNodeClient } from "../db-node";
 import { inSemester, teaches, twoSemesters } from "../dev-data/test-cohort";
+import { readSyllabus } from "../class-docs/syllabus-file";
 import { loadHomeworkViewer } from "../homework/access";
 import { loadClassDay } from "./service";
 
@@ -22,7 +23,7 @@ let classId = "";
 let quiz = { item: "", version: "" };
 
 const who = { roles: ["MENTOR" as const], staffRoles: [], extraPermissions: [] };
-const open = async (name: string, at: Date) => loadClassDay(db, await loadHomeworkViewer(db, { id: ids[name]!, githubLogin: `${name}-${RUN}` }, at), who, at);
+const open = async (name: string, at: Date, syllabus?: string) => loadClassDay(db, await loadHomeworkViewer(db, { id: ids[name]!, githubLogin: `${name}-${RUN}` }, at), who, at, syllabus === undefined ? undefined : () => readSyllabus(syllabus));
 const texts = async (name: string, at: Date) => (await open(name, at)).map(({ links }) => links.map(({ text }) => text));
 
 beforeAll(async () => {
@@ -62,6 +63,20 @@ it("has the quiz for an instructor only, until it's closed", async () => {
   ]);
   await db.quizClosing.create({ data: { itemId: quiz.item, sectionId: section, closedAt: starts } });
   expect(await texts("teacher", hours(0))).toEqual([["Mark attendance", "Show the syllabus"]]);
+});
+
+it("has what the class is made of, and tells only an instructor when the syllabus doesn't say", async () => {
+  const about = async (name: string, syllabus: string, at = hours(0)) => (await open(name, at, syllabus)).map(({ parts, noParts }) => [parts, noParts && noParts.replace(/semester=[^&]+/, "semester=x")]);
+  const add = "/class-docs?semester=x&section=friday&week=3";
+  const week = "## Week 3: Kites\n\n- Class: Standup, Flying\n- Class (Tuesday): Folding";
+  for (const name of ["ta", "teacher"]) expect(await about(name, week), name).toEqual([[["Standup", "Flying"], null]]);
+  for (const missing of ["", "## Week 3: Kites", "## Week 2: Boats\n\n- Class: Standup", "## Week 3: Kites\n\n- Class (Tuesday): Folding", "## Week 3: Kites\n\n- Clas: Standup"]) {
+    expect(await about("teacher", missing), missing).toEqual([[[], add]]);
+    expect(await about("ta", missing), missing).toEqual([[[], null]]);
+  }
+  // A draft doesn't come out here either, and after class it's about the notes.
+  for (const name of ["ta", "teacher"]) expect(await about(name, `${week}\n- Draft`), name).toEqual([[[], null]]);
+  expect(await about("teacher", week, hours(4))).toEqual([[[], null]]);
 });
 
 it("has no syllabus for a track that has none here", async () => {

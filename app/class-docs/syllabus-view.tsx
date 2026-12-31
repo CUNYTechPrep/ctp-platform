@@ -36,6 +36,8 @@ type Props = {
   syllabus: Syllabus;
   /** What the file has wrong. Empty for everyone who isn't an instructor of the track. */
   problems?: readonly SyllabusProblem[];
+  /** The week that's open doesn't say what the class is made of. Only for an instructor of the track. */
+  noParts?: boolean;
   /** The homework of the week that's open. Undefined for someone who can't open homework here. */
   homework: HomeworkWeek | null | undefined;
   /** A fellow sees how far they are. */
@@ -49,7 +51,7 @@ type Props = {
   now: Date;
 };
 
-export function SyllabusView({ frame, description, syllabus: { line, drafts, open }, problems = [], homework, showProgress, inHomework, hrefOf, showHref, now }: Props) {
+export function SyllabusView({ frame, description, syllabus: { line, drafts, open }, problems = [], noParts = false, homework, showProgress, inHomework, hrefOf, showHref, now }: Props) {
   const show = showHref && open && (
     <Button asChild variant="outline">
       <Link href={showHref}>
@@ -85,6 +87,11 @@ export function SyllabusView({ frame, description, syllabus: { line, drafts, ope
               {weekTitle(open)}
             </h2>
             {open.text?.draft && <DraftNotice>It isn&apos;t on the screen in class either.</DraftNotice>}
+            {noParts && (
+              <p className="max-w-3xl text-sm text-muted-foreground">
+                The file doesn&apos;t say what this class is made of. Add a line like <code>- Class: Standup, Quiz, Project time</code> under the week&apos;s heading. Only instructors get this message.
+              </p>
+            )}
             <WeekText week={open} />
             {homework !== undefined && (
               <section aria-labelledby="week-homework" className="grid max-w-3xl gap-3">
