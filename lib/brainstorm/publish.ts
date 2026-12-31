@@ -5,6 +5,7 @@
 import { randomBytes } from "node:crypto";
 
 import type { Prisma } from "../../generated/prisma/client";
+import { trackScope } from "../admin/audit-scopes";
 import { writeAudit } from "../admin/write-audit";
 import type { Db } from "../auth/store";
 import { isFlagEnabled } from "../experiments/flags";
@@ -23,8 +24,9 @@ import { sizeOf } from "../team-plan/sizes";
 import { picksToSend } from "./pick";
 import { boardOf, type NewIssue } from "./new-issue";
 import { OWN_REPO } from "./shared";
-import { listTake, lockTake, lookAtFree, unlockTake, type TakeItem } from "./shared-service";
-import { isGoing, KEEP_DAYS, mineFor, openBoard, takeBacklog, type About, type Team, type Way } from "./service";
+import { listTake, lookToTake, type TakeItem } from "./shared-service";
+import { isHalfway, lockTake, moveIssue, settleTakes, unlockTake, type From } from "./take";
+import { isGoing, KEEP_DAYS, mineFor, movingNow, openBoard, takeBacklog, type About, type Team, type Way } from "./service";
 
 /** For a whole team, from midnight to midnight in New York. */
 export const CHANGES_A_DAY = 120;
@@ -35,8 +37,8 @@ export const GOOD_FOR = 15 * 60 * 1000;
 const SAME_TITLE_FOR = 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-/** A taken issue gets a label and a person, and everything else is one change. */
-const changesIn = (items: readonly Item[]) => items.reduce((sum, { is }) => sum + (is === "take" ? 2 : 1), 0);
+/** A taken issue gets a label and a person, and loses the other team's label when there's one. Everything else is one change. */
+const changesIn = (items: readonly Item[]) => items.reduce((sum, item) => sum + (item.is !== "take" ? 1 : item.from ? 2 + item.from.labels.length : 2), 0);
 
 /** Whose press it is. The session has to be there until the last change. */
 export type Presser = { userId: string; sessionId: string; roles: readonly Role[] };
@@ -108,7 +110,7 @@ async function keepList(db: Db, { team, sprint, way, endsAt }: About, repo: Repo
 }
 
 /** Makes the list that someone looks at before they press: of the whole board, only of the work that's picked on the plan, or of one issue that's new or that they take. Nothing changes on GitHub. Null for someone who can't do that. */
-export async function makePublish(db: Db, publisher: Publisher, userId: string, asked: { teamId: string; sprint: number }, now: Date, way: Way = "BOARD", /** What ISSUE and TAKE are about. */ { issue, take }: { issue?: NewIssue; take?: number } = {}): Promise<PublishList | Refused | null> {
+export async function makePublish(db: Db, publisher: Publisher, userId: string, asked: { teamId: string; sprint: number }, now: Date, way: Way = "BOARD", /** What ISSUE and TAKE are about. */ { issue, take }: { issue?: NewIssue; take?: { number: number; /** Also one that another team has. */ fromTeams: boolean } } = {}): Promise<PublishList | Refused | null> {
   let about = await openBoard(db, userId, asked, now, way);
   if (!about) return null;
   const { team, sprint } = about;
@@ -132,10 +134,18 @@ export async function makePublish(db: Db, publisher: Publisher, userId: string, 
     const state = await repo.check();
     if (state !== "fine") return no(NOT_FINE[state]);
     await findLost(db, repo, team.id, where.repo.id);
+    if (await isHalfway(db, team.id, where.repo.id, now)) {
+      const writes = await publisher.open(where.repo, true);
+      try {
+        await settleTakes(db, writes, team.id, where.repo.id, now);
+      } finally {
+        await writes.done();
+      }
+    }
     about = await openBoard(db, userId, asked, now, way);
     if (!about) return null;
     if (take !== undefined) {
-      const item = await listTake(db, repo, about, take, now);
+      const item = await listTake(db, repo, about, take.number, now, take.fromTeams);
       return typeof item === "string" ? no(item) : await keepList(db, about, where.repo, [item], { version: 0, left: [], bodies: new Map() }, now);
     }
     const { facts } = about;
@@ -176,8 +186,10 @@ export async function makeIssue(db: Db, publisher: Publisher, userId: string, is
   return makePublish(db, publisher, userId, { teamId: issue.teamId, sprint: 0 }, now, "ISSUE", { issue });
 }
 
-/** The list of one issue that no team has, for whoever asks. */
-export const makeTake = (db: Db, publisher: Publisher, userId: string, { teamId, number }: { teamId: string; number: number }, now: Date) => makePublish(db, publisher, userId, { teamId, sprint: 0 }, now, "TAKE", { take: number });
+/** Whether they can also take an issue that another team of their app has. */
+export const takesFromTeams = (db: Db, { userId, roles }: Pick<Presser, "userId" | "roles">) => isFlagEnabled(db, "take_from_team", { personId: userId, roles });
+/** The list of one issue that their team takes, for whoever asks. */
+export const makeTake = async (db: Db, publisher: Publisher, who: Pick<Presser, "userId" | "roles">, { teamId, number }: { teamId: string; number: number }, now: Date) => makePublish(db, publisher, who.userId, { teamId, sprint: 0 }, now, "TAKE", { take: { number, fromTeams: await takesFromTeams(db, who) } });
 
 const ENDED = { BOARD: "This board isn't open for you anymore.", PICK: "You can't change this sprint's work anymore.", ISSUE: "You can't add an issue for this team anymore.", TAKE: "You can't take an issue for this team anymore." } as const;
 const ACTION = { BOARD: "team.board_published", PICK: "team.work_published", ISSUE: "team.issue_added", TAKE: "team.issue_taken" } as const;
@@ -228,8 +240,9 @@ async function claim(db: Db, who: Presser, id: string, now: Date): Promise<Claim
     await tx.boardPublish.updateMany({ where: { teamId: team.id, startedAt: { not: null }, endedAt: null }, data: { endedAt: now } });
     await tx.boardPublish.update({ where: { id }, data: { startedAt: now, beatAt: now } });
     // Before the first change, so there's no change without it. What's in the issues isn't in it.
+    const from = take?.from && (await tx.team.findUnique({ where: { id: take.from.id }, select: { name: true, track: true } }));
     const count = (is: Item["is"]) => items.filter((item) => item.is === is).length;
-    await writeAudit(tx, { actorId: who.userId, action: ACTION[about.way], targetType: "team", targetId: team.id, metadata: { cohortId: team.cohortId, team: team.name, track: team.track, ...(!alone && { sprint }), repo: where.repo.name, ...(take ? { number: take.number } : { made: count("new"), changed: count("change"), linked: count("link") }) } });
+    await writeAudit(tx, { actorId: who.userId, action: ACTION[about.way], targetType: "team", targetId: team.id, metadata: { cohortId: team.cohortId, team: team.name, track: team.track, ...(!alone && { sprint }), repo: where.repo.name, ...(take ? { number: take.number, ...(from && { from: from.name }) } : { made: count("new"), changed: count("change"), linked: count("link") }) } }, from ? [trackScope(from.track)] : []);
     return { about, where, items, beat: now };
   });
 }
@@ -311,6 +324,7 @@ export async function runPublish(db: Db, publisher: Publisher, who: Presser, id:
   async function change(item: ChangeItem): Promise<Item["result"]> {
     const { set, number } = item;
     const login = await loginOf(set.who);
+    if ((await movingNow(db, team.id, clock())).includes(item.card)) return skip("Another team is taking it right now.");
     // The last thing before the change, because the change writes over all of its labels, people or text.
     const now = await repo!.issue(number);
     const why = notTheirs(now, where.own, where.others);
@@ -348,8 +362,10 @@ export async function runPublish(db: Db, publisher: Publisher, who: Presser, id:
   }
 
   async function link(item: Extract<Item, { is: "link" }>): Promise<Item["result"]> {
+    const moving = await movingNow(db, team.id, clock());
     const find = async (what: typeof item.on, isOwn: boolean) => {
       if ("card" in what) return numbers.get(what.card) ?? null;
+      if (moving.includes(`${what.repoId}#${what.number}`)) return null;
       const issue = what.repoId === at.id ? await repo!.issue(what.number) : isOwn ? null : await repo!.issueIn({ id: what.repoId, name: what.repo }, what.number);
       if (!issue || issue.pull || issue.state !== "open" || (isOwn && notTheirs(issue, where.own, where.others))) return null;
       return { number: issue.number, id: issue.id, url: urlOf(issue.number) };
@@ -370,12 +386,26 @@ export async function runPublish(db: Db, publisher: Publisher, who: Presser, id:
     return { is: "done", number: on.number, url: on.url };
   }
 
-  /** An issue that no team has. Nothing on it is replaced: it gets the team's label, and then one person. */
+  /** Everything that has to hold for each step. */
+  const mayTake = async (item: TakeItem) => typeof (await stillMay(db, who, team.id, sprint, about.way, at, clock())) !== "string" && (item.from === null || (await takesFromTeams(db, who))) && (await repo!.check()) === "fine";
+  /** An issue that another team of the app has (take.ts), and then one person. */
+  async function move(item: TakeItem & { from: From }): Promise<Item["result"]> {
+    if (!(await takesFromTeams(db, who))) return skip("That's switched off here now. Talk to that team.");
+    if (lacks([item.label])) return skip("Your team's label isn't in the repo anymore.");
+    const moved = await moveIssue(db, repo!, team, item, { rest, sending: () => sending(item), wait: () => wait(2_000), now: clock, may: () => mayTake(item) });
+    if (moved.is === "took") return { is: "done", number: item.number, url: urlOf(item.number), ...(await giveTo(item)) };
+    if (moved.slow !== undefined) waitUntil = new Date(clock().getTime() + moved.slow);
+    await seeAgain(item.number);
+    return moved.is === "not" ? skip(moved.note) : { is: "unknown", number: item.number, url: urlOf(item.number), note: moved.note };
+  }
+  /** Nothing on it is replaced. One that no team has gets the team's label, and then one person. */
   async function take(item: TakeItem): Promise<Item["result"]> {
+    const { from } = item;
+    if (from) return move({ ...item, from });
     const lock = await lockTake(db, at.id, item.number, team.id, clock());
     if (!lock) return skip("Another team is taking it right now. Look again in two minutes.");
     try {
-      const found = await lookAtFree(db, repo!, team.repoUrl, item.number, clock());
+      const found = await lookToTake(db, repo!, team, item.number, clock(), false);
       if (typeof found === "string") return skip(found);
       if (lacks([item.label])) return skip("Your team's label isn't in the repo anymore.");
       await sending(item);
@@ -402,8 +432,7 @@ export async function runPublish(db: Db, publisher: Publisher, who: Presser, id:
     const NOT_THERE = "It's your team's now, and GitHub shows nobody on it. Assign yourself there.";
     try {
       await rest();
-      const may = await stillMay(db, who, team.id, sprint, about.way, at, clock());
-      const login = typeof may === "string" || (await repo!.check()) !== "fine" ? null : await loginOf(item.who);
+      const login = (await mayTake(item)) ? await loginOf(item.who) : null;
       if (!login) {
         await seeAgain(item.number);
         return item.who.accountId === null ? {} : { note: NOT_THERE };

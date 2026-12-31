@@ -15,8 +15,10 @@ import type { PublishList, Published } from "./outgoing";
 import type { NewIssue } from "./new-issue";
 import { CHANGES_A_DAY, GOOD_FOR, makeIssue, makePublish, makeTake, runPublish } from "./publish";
 import type { PickStep } from "./pick";
-import { TAKES_A_DAY } from "./shared";
+import { loadOwnSprints } from "../team-plan/sprints";
+import { FROM_ONE_TEAM_A_DAY, TAKES_A_DAY } from "./shared";
 import { loadShared } from "./shared-service";
+import { takenFromTeam } from "./taken";
 import { canAddIssue, loadBrainstorm, loadNewIssue, loadPick, lookAtBoard, stepOnBoard, stepOnPick } from "./service";
 
 const url = process.env.DATABASE_URL;
@@ -607,8 +609,8 @@ describe("everything in a repo that teams share", () => {
     repo.issues.push(one);
     await db.gitHubIssue.create({ data: { repoId: repo.id, number, pull: one.pull, title, labels: one.labels, milestone: one.milestone, assigneeIds: one.assignees.map(({ id }) => id), authorId: account("ana"), openedAt: at("02-20"), closedAt: one.state === "closed" ? at("03-01") : null, changedAt: new Date("2020-01-01"), ...kept } });
   };
-  const all = (who = "ana", team = "owls") => loadShared(db, ids[who]!, ids[team]!, now);
-  const look = async (number: number, who = "ana", when = now) => makeTake(db, await publisher(), ids[who]!, { teamId: ids[who === "larry" ? "larks" : "owls"]!, number }, when);
+  const all = (who = "ana", team = "owls", fromTeams = false) => loadShared(db, ids[who]!, ids[team]!, now, fromTeams);
+  const look = async (number: number, who = "ana", when = now) => makeTake(db, await publisher(), { userId: ids[who]!, roles: ["FELLOW"] }, { teamId: ids[who === "larry" ? "larks" : "owls"]!, number }, when);
   const listed = async (number: number, who = "ana", when = now) => { const answer = await look(number, who, when); if (!answer || !("rows" in answer)) throw new Error(JSON.stringify(answer)); return answer; };
   const why = async (number: number) => { const answer = await look(number); return answer && "ok" in answer ? answer.message : answer; };
   const result = (answer: Awaited<ReturnType<typeof press>>) => { if (!answer || !("rows" in answer)) throw new Error(JSON.stringify(answer)); return answer.rows[0]!.result; };
@@ -670,7 +672,7 @@ describe("everything in a repo that teams share", () => {
     slugs.push(`${slug}-before`);
     await db.team.create({ data: { cohortId: old.id, semesterId: `${slug}-before:spring`, track: "WEB_DEV", name: "old", repoUrl: `https://github.com/${repo.name}`, repoLabels: ["module: old"] } });
     await add(17, "An earlier team's", { labels: ["Module: Old"] });
-    expect([await why(3), await why(2), await why(17)]).toEqual(Array(3).fill("A team has it already."));
+    expect([await why(3), await why(2), await why(17)]).toEqual(["This one can't be taken now. Ask larks.", ...Array(2).fill("A team has it already.")]);
     expect([await why(10), await why(11)]).toEqual(Array(2).fill("Someone has it already."));
     expect([await why(12), await why(13), await why(99)]).toEqual(["It's closed on GitHub.", "That's a pull request.", "We can't find it on GitHub now."]);
     for (const number of [14, 15]) expect(await why(number)).toMatch(/^Nobody on your teams or on CTP staff opened it/);
@@ -702,7 +704,7 @@ describe("everything in a repo that teams share", () => {
     expect(result(await press(ours.id)).is).toBe("done");
     expect(result(second)).toEqual({ is: "skipped", note: "Another team is taking it right now. Look again in two minutes." });
     expect(onGitHub(5).labels).toEqual([FEATURE, OWN]);
-    expect(await look(5, "larry")).toMatchObject({ ok: false, message: "A team has it already." });
+    expect(await look(5, "larry")).toMatchObject({ ok: false, message: "This one can't be taken now. Ask owls." });
     // One that stopped halfway holds nobody up for long.
     await add(6, "Next");
     await db.issueTake.create({ data: { repoId: repo.id, number: 6, teamId: ids.larks!, startedAt: new Date(now.getTime() - 60_000) } });
@@ -748,5 +750,219 @@ describe("everything in a repo that teams share", () => {
     for (let number = 20; number < 20 + TAKES_A_DAY; number++) expect(result(await press((await listed(number)).id)).is).toBe("done");
     expect(await why(20 + TAKES_A_DAY)).toMatch(/It can take more tomorrow/);
     expect((await listed(5, "larry")).rows).toHaveLength(1);
+  });
+
+  describe("one that another team of the app has", () => {
+    const THEIRS = "module: larks";
+    const NO = "This one can't be taken now. Ask larks.";
+    const LATER = new Date(now.getTime() + 2 * 60_000);
+    const labelsOf = (number: number) => [...onGitHub(number).labels].sort();
+    const [MOVED, HAD, BOTH] = [[FEATURE, OWN], [FEATURE, THEIRS], [FEATURE, OWN, THEIRS]].map((labels) => [...labels].sort());
+    const moves = async (who = "ana", team = "owls") => (await all(who, team, true))!.nobody.filter((one) => one.moves).map(({ number }) => number);
+    const hers = (at_ = now) => takenFromTeam(db, { id: ids.larks!, repoUrl: `https://github.com/${repo.name}`, repoLabels: [THEIRS] }, at_);
+    const boardOf = (sprint: number, board: object, endsAt = at("03-20")) => db.sprintBoard.create({ data: { teamId: ids.larks!, sprint, board, endsAt, updatedAt: now } });
+    const EMPTY = { next: 1, drafts: [], changes: {}, suggestions: [], skipped: [] };
+    beforeEach(async () => {
+      const { id: sharedId } = await db.sharedProject.create({ data: { cohortId, semesterId: `${slug}:spring`, name: "Campus", about: "One map" } });
+      await db.sharedProjectTeam.createMany({ data: ["owls", "larks"].map((name) => ({ sharedId, teamId: ids[name]!, semesterId: `${slug}:spring`, app: true })) });
+      await add(30, "Rooms", { labels: [FEATURE, THEIRS] });
+    });
+
+    it("moves by its label: ours goes on, theirs comes off, and then the one who asked is on it", async () => {
+      expect(await moves()).toEqual([30]);
+      const { id, rows } = await listed(30);
+      expect(rows).toMatchObject([{ from: "larks", does: [`Label: ${OWN}`, `Takes the label ${THEIRS} off it`, "Assigned to ana"] }]);
+      expect(hub.changes()).toEqual([]);
+      expect(result(await press(id))).toEqual({ is: "done", number: 30, url: expect.stringContaining("/issues/30") });
+      expect(hub.changes().map(({ method, path, body }) => [method, decodeURIComponent(path.replace(/^.*\/issues/, "")), body])).toEqual([["POST", "/30/labels", { labels: [OWN] }], ["DELETE", `/30/labels/${THEIRS}`, null], ["POST", "/30/assignees", { assignees: [account("ana")] }]]);
+      expect(onGitHub(30)).toMatchObject({ labels: [FEATURE, OWN], assignees: [{ id: account("ana") }], milestone: null });
+      expect((await db.boardPublish.findUniqueOrThrow({ where: { id } })).sent).toBe(3);
+      expect(await moves()).toEqual([]);
+      // The staff of both teams' tracks can read it, and it has no title.
+      expect(await db.auditLog.findMany({ where: { targetId: ids.owls! }, select: { action: true, metadata: true, scopes: true } })).toMatchObject([{ action: "team.issue_taken", metadata: { team: "owls", from: "larks", repo: repo.name, number: 30 }, scopes: expect.arrayContaining(["track:WEB_DEV"]) }]);
+    });
+    it("shows the other team which team took it, and nobody's name, until its next sprint starts", async () => {
+      await press((await listed(30)).id);
+      const seen = [{ number: 30, title: "Rooms", url: expect.stringContaining("/issues/30"), by: "owls", at: now.toISOString() }];
+      expect(await hers()).toEqual(seen);
+      expect((await loadOwnSprints(db, ids.larry!, { sprint: null, week: null }, now)).map(({ taken }) => taken)).toEqual([seen]);
+      expect((await loadOwnSprints(db, ids.ana!, { sprint: null, week: null }, now)).map(({ taken }) => taken)).toEqual([[]]);
+      expect(await hers(at("03-20"))).toEqual([]);
+      // It isn't gone once they have it again.
+      await db.gitHubIssue.update({ where: { repoId_number: { repoId: repo.id, number: 30 } }, data: { labels: [THEIRS] } });
+      expect(await hers()).toEqual([]);
+      await db.gitHubRepo.update({ where: { id: repo.id }, data: { private: true } });
+      expect(await hers()).toEqual([]);
+    });
+    it("stays with its team when that may still need it, and never says why", async () => {
+      const larry = { id: account("larry"), login: account("larry") };
+      await add(31, "With a week", { labels: [THEIRS], milestone: 5 });
+      await add(32, "Someone is on it", { labels: [THEIRS], assignees: [larry] });
+      await add(33, "Started", { labels: [THEIRS, "Status: Doing"] });
+      await add(34, "Carried", { labels: [THEIRS, "carried over: sprint 1"] });
+      await add(35, "Of a third part", { labels: [THEIRS, "module: search"] });
+      await add(36, "A stranger's", { labels: [THEIRS] }, { authorId: "a-stranger" });
+      await add(37, "A minute old", { labels: [THEIRS] });
+      await add(38, "Left from a week", { labels: [THEIRS] });
+      await add(39, "Being closed", { labels: [THEIRS] });
+      await add(40, "The pull request", { labels: [THEIRS], pull: true });
+      await add(41, "Closed", { labels: [THEIRS], state: "closed" });
+      const keep = (number: number, data: object) => db.gitHubIssue.update({ where: { repoId_number: { repoId: repo.id, number } }, data });
+      await keep(37, { openedAt: new Date(now.getTime() - 60_000) });
+      await keep(38, { leftWeeks: [4] });
+      await keep(40, { closing: [39] });
+      expect(await moves()).toEqual([30]);
+      for (let number = 31; number <= 41; number++) expect([number, await why(number)]).toEqual([number, NO]);
+      expect(JSON.stringify(await all("ana", "owls", true))).not.toMatch(/held|leftWeeks|openedAt|milestone|author|assign/);
+      expect(hub.changes()).toEqual([]);
+    });
+    it("stays when they planned something with it here, or are sending something", async () => {
+      const held = async () => expect([await moves(), await why(30)]).toEqual([[], NO]);
+      await boardOf(2, { ...EMPTY, changes: { [keyOf(30)]: { size: "small" } } });
+      await held();
+      await db.sprintBoard.updateMany({ where: { teamId: ids.larks! }, data: { board: { ...EMPTY, changes: { [keyOf(3)]: { blockedBy: [keyOf(30)] } } } } });
+      await held();
+      await db.sprintBoard.deleteMany({ where: { teamId: ids.larks! } });
+      await boardOf(3, { ...EMPTY, drafts: [{ id: 1, title: "Next", done: "", type: "feature", size: null, place: null, blockedBy: [keyOf(30)], rev: 1 }] }, at("04-03"));
+      await held();
+      await db.sprintBoard.deleteMany({ where: { teamId: ids.larks! } });
+      await db.boardPublish.create({ data: { teamId: ids.larks!, sprint: 2, repoId: repo.id, version: 1, items: [], createdAt: now, startedAt: now, beatAt: now, endsAt: at("03-20") } });
+      await held();
+      await db.boardPublish.deleteMany({ where: { teamId: ids.larks! } });
+      expect(await moves()).toEqual([30]);
+      expect(hub.changes()).toEqual([]);
+    });
+    it("only moves between teams of one app, with this on", async () => {
+      off.add("take_from_team");
+      expect(await why(30)).toBe("A team has it already.");
+      off.clear();
+      await db.sharedProjectTeam.updateMany({ where: { teamId: ids.larks! }, data: { app: null } });
+      await db.sharedProject.updateMany({ where: { cohortId }, data: { kind: "HELP" } });
+      expect([await moves(), await why(30)]).toEqual([[], NO]);
+      await db.sharedProjectTeam.deleteMany({ where: { teamId: ids.larks! } });
+      expect([await moves(), await why(30)]).toEqual([[], NO]);
+      expect(hub.changes()).toEqual([]);
+    });
+    it("changes nothing when something is different by the press", async () => {
+      const changes: [string, () => Promise<unknown> | void, () => Promise<unknown> | void][] = [
+        ["they plan it", () => boardOf(2, { ...EMPTY, changes: { [keyOf(30)]: { size: "small" } } }), () => db.sprintBoard.deleteMany({ where: { teamId: ids.larks! } })],
+        ["it has a person", () => { onGitHub(30).assignees = [{ id: account("larry"), login: account("larry") }]; }, () => { onGitHub(30).assignees = []; }],
+        ["it has a week", () => { onGitHub(30).milestone = 5; }, () => { onGitHub(30).milestone = null; }],
+        ["it has another label", () => { onGitHub(30).labels.push("status: doing"); }, () => { onGitHub(30).labels.pop(); }],
+        ["it's off", () => void off.add("take_from_team"), () => off.clear()],
+        ["they aren't connected anymore", () => db.sharedProjectTeam.updateMany({ where: { teamId: ids.larks! }, data: { app: null } }), () => db.sharedProjectTeam.updateMany({ where: { teamId: ids.larks! }, data: { app: true } })],
+        ["they plan somewhere else", () => db.team.update({ where: { id: ids.larks! }, data: { plansHere: false } }), () => db.team.update({ where: { id: ids.larks! }, data: { plansHere: true } })],
+      ];
+      for (const [what, change, back] of changes) {
+        const { id } = await listed(30);
+        await change();
+        expect([what, result(await press(id)).is, labelsOf(30).filter((label) => label === OWN)]).toEqual([what, "skipped", []]);
+        await back();
+      }
+      expect(hub.changes()).toEqual([]);
+      expect(await db.issueTake.count({ where: { repoId: repo.id } })).toBe(0);
+    });
+    it("takes our label off again when something is there after it", async () => {
+      const after: ((one: PracticeIssue) => void)[] = [(one) => one.labels.push("status: doing"), (one) => { one.assignees = [{ id: account("larry"), login: account("larry") }]; }, (one) => { one.milestone = 5; }];
+      for (const [index, change] of after.entries()) {
+        const number = 50 + index;
+        await add(number, `Issue ${number}`, { labels: [FEATURE, THEIRS] });
+        const { id } = await listed(number);
+        hub.state.before = () => { hub.state.before = null; change(onGitHub(number)); };
+        expect(result(await press(id))).toEqual({ is: "skipped", note: NO });
+        expect(onGitHub(number).labels).toContain(THEIRS);
+        expect(onGitHub(number).labels).not.toContain(OWN);
+      }
+      expect([await db.issueTake.count({ where: { repoId: repo.id } }), await hers()]).toEqual([0, []]);
+    });
+    it("stops between the two labels when something doesn't hold anymore", async () => {
+      const between: [() => Promise<unknown> | void, () => Promise<unknown> | void][] = [
+        [() => void off.add("take_from_team"), () => off.clear()],
+        [() => db.sharedProjectTeam.updateMany({ where: { teamId: ids.larks! }, data: { app: null } }), () => db.sharedProjectTeam.updateMany({ where: { teamId: ids.larks! }, data: { app: true } })],
+        [() => db.gitHubRepo.update({ where: { id: repo.id }, data: { private: true } }), () => db.gitHubRepo.update({ where: { id: repo.id }, data: { private: false } })],
+        [() => db.teamMember.updateMany({ where: { userId: ids.ana! }, data: { leftAt: now } }), () => db.teamMember.updateMany({ where: { userId: ids.ana! }, data: { leftAt: null } })],
+      ];
+      for (const [change, back] of between) {
+        const { id } = await listed(30);
+        wait.mockImplementationOnce(async () => void (await change()));
+        expect(result(await press(id)).is).toBe("skipped");
+        expect(labelsOf(30)).toEqual(HAD);
+        await back();
+        await db.boardPublish.deleteMany({ where: { teamId: ids.owls! } });
+      }
+    });
+    it("leaves a label alone that someone adds meanwhile", async () => {
+      const { id } = await listed(30);
+      wait.mockImplementationOnce(async () => void onGitHub(30).labels.push("size: small"));
+      expect(result(await press(id)).is).toBe("done");
+      expect(labelsOf(30)).toEqual([...MOVED!, "size: small"].sort());
+    });
+    it("can't be planned while it moves, by either team", async () => {
+      await db.team.updateMany({ where: { cohortId }, data: { brainstorms: true } });
+      const plan = async (who: string) => stepOnBoard(db, ids[who]!, { teamId: ids[who === "larry" ? "larks" : "owls"]!, sprint: 2, step: { is: "move", card: keyOf(30), place: { member: null, week: 5 } } }, false, now);
+      const { id } = await listed(30);
+      let answers: unknown[] = [];
+      wait.mockImplementationOnce(async () => { answers = [await plan("larry")]; });
+      expect(result(await press(id)).is).toBe("done");
+      expect(answers).toEqual([{ ok: false, gone: false, message: "Another team is taking that issue right now. Try again in two minutes." }]);
+      expect(await plan("ana")).toMatchObject({ is: "board" });
+    });
+    it("looks once when GitHub's answer gets lost, at each step", async () => {
+      for (const step of [1, 2, 3]) {
+        const number = 60 + step;
+        await add(number, `Issue ${number}`, { labels: [FEATURE, THEIRS] });
+        const { id } = await listed(number);
+        let count = 0;
+        hub.state.before = () => { count += 1; if (count !== step) return undefined; hub.state.before = null; return { lose: true }; };
+        expect([step, result(await press(id)).is, labelsOf(number), onGitHub(number).assignees.length]).toEqual([step, "done", MOVED, 1]);
+      }
+    });
+    it("is settled before the next list of either team when a press stopped halfway", async () => {
+      const crash = async () => { throw new Error("The Worker stopped."); };
+      for (const [number, who] of [[70, "larry"], [71, "ana"]] as const) {
+        await add(number, `Issue ${number}`, { labels: [FEATURE, THEIRS] });
+        const { id } = await listed(number);
+        wait.mockImplementationOnce(crash);
+        await expect(press(id)).rejects.toThrow("The Worker stopped.");
+        expect([number, labelsOf(number)]).toEqual([number, BOTH]);
+        // While it has both labels, neither team can take it or change it, and it says nothing yet.
+        expect(await hers()).toHaveLength(number - 70);
+        await look(5, who, LATER);
+        expect([number, labelsOf(number)]).toEqual([number, MOVED]);
+        expect((await hers()).map((one) => one.number)).toContain(number);
+        await db.boardPublish.deleteMany({ where: { teamId: { in: [ids.owls!, ids.larks!] } } });
+      }
+    });
+    it("leaves it to the one who settles it after a silence", async () => {
+      const { id } = await listed(30);
+      wait.mockImplementationOnce(async () => { await look(5, "larry", LATER); });
+      expect(result(await press(id)).is).toBe("unknown");
+      expect([labelsOf(30), (await hers()).length]).toEqual([MOVED, 1]);
+    });
+    it("goes back when it can't be taken anymore by then", async () => {
+      const { id } = await listed(30);
+      wait.mockImplementationOnce(async () => { throw new Error("The Worker stopped."); });
+      await expect(press(id)).rejects.toThrow();
+      await boardOf(2, { ...EMPTY, changes: { [keyOf(30)]: { size: "small" } } });
+      await look(5, "larry", LATER);
+      expect(labelsOf(30)).toEqual(HAD);
+      expect([await db.issueTake.count({ where: { repoId: repo.id } }), await hers()]).toEqual([0, []]);
+    });
+    it(`lets go of ${FROM_ONE_TEAM_A_DAY} a day, whoever takes them`, async () => {
+      for (let number = 80; number <= 80 + FROM_ONE_TEAM_A_DAY; number++) await add(number, `Issue ${number}`, { labels: [FEATURE, THEIRS] });
+      for (let number = 80; number < 80 + FROM_ONE_TEAM_A_DAY; number++) expect(result(await press((await listed(number)).id)).is).toBe("done");
+      expect(await why(80 + FROM_ONE_TEAM_A_DAY)).toBe(NO);
+      expect(await listed(5)).toMatchObject({ is: "list" });
+    });
+    it("changes no week that's over, for either team", async () => {
+      const weeks = async () => (await Promise.all(["owls", "larks"].map(async (name) => {
+        const team = await db.team.findUniqueOrThrow({ where: { id: ids[name]! } });
+        const work = (await loadRepoWork(db, [team], at("02-01"))).get(team.id)!;
+        return [3, 4, 5].map((week) => isFinished(work.plans.get(week)));
+      })));
+      const before = await weeks();
+      await press((await listed(30)).id);
+      expect(await weeks()).toEqual(before);
+    });
   });
 });

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
+import { takesFromTeams } from "@/lib/brainstorm/publish";
 import { canAddIssue } from "@/lib/brainstorm/service";
 import { loadShared, sharesRepo } from "@/lib/brainstorm/shared-service";
 import { getPublisher } from "@/lib/github/write";
@@ -18,8 +19,9 @@ export default async function OwnBacklogPage({ searchParams }: { searchParams: T
   const { page, more } = await openTeam(searchParams, async (db, about) => {
     const { team, now } = about;
     const adds = (await getPublisher()) !== null && (await canAddIssue(db, about, team.id, now));
-    const shared = all ? await loadShared(db, about.userId, team.id, now) : null;
-    if (shared) return { is: "all" as const, shared, takes: (team.repoLabels?.length ?? 0) > 0 && adds };
+    const takes = (team.repoLabels?.length ?? 0) > 0 && adds;
+    const shared = all ? await loadShared(db, about.userId, team.id, now, takes && (await takesFromTeams(db, about))) : null;
+    if (shared) return { is: "all" as const, shared, takes };
     const sprint = await sprintOf(db, about);
     return sprint && { is: "own" as const, sprint, adds, shares: await sharesRepo(db, team.repoUrl, now) };
   });

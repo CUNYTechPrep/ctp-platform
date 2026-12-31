@@ -185,6 +185,17 @@ export async function lookAtBoard(db: Db, userId: string, asked: { teamId: strin
   return { is: "board", page: await toPage(db, about, shown, hasAi, now) };
 }
 
+/** For this long nobody else can take an issue that a team is taking, and nothing here changes it. */
+export const MOVING_MS = 90 * 1000;
+/** The issues that are moving from or to this team right now. Nothing here changes one meanwhile. */
+export async function movingNow(db: Db | Tx, teamId: string, now: Date): Promise<string[]> {
+  const rows = await db.issueTake.findMany({ where: { settledAt: null, fromId: { not: null }, startedAt: { gt: new Date(now.getTime() - MOVING_MS) }, OR: [{ teamId }, { fromId: teamId }] }, select: { repoId: true, number: true } });
+  return rows.map(({ repoId, number }) => `${repoId}#${number}`);
+}
+
+/** What a board says about one issue: its own changes, and what waits for it. */
+const aboutKey = ({ changes, drafts }: Board, key: string) => [changes[key] ?? null, ...Object.entries(changes).flatMap(([card, { blockedBy }]) => (blockedBy?.includes(key) ? [card] : [])), ...drafts.flatMap(({ id, blockedBy }) => (blockedBy?.includes(key) ? [id] : []))];
+
 /** Changes a board while nobody else can. Null when they left the team meanwhile, or it was turned off. `change` gets what GitHub says by then, because a card can have become an issue while this waited. */
 async function changeBoard<T extends { board: Board }>(db: Db, { team, way, userId, sprint, sprints, later, endsAt, look }: About, now: Date, change: (board: Board, facts: KnownFacts) => T | Refused, /** The version that the AI looked at. */ looked: number | null = null): Promise<T | Refused | null> {
   return db.$transaction(async (tx) => {
@@ -197,6 +208,9 @@ async function changeBoard<T extends { board: Board }>(db: Db, { team, way, user
     const { board, gave } = shownOf(await rowsOf(tx, team.id), { sprint, sprints, later });
     const result = change(board, await look(tx));
     if (!("board" in result)) return result;
+    for (const key of await movingNow(tx, team.id, now)) {
+      if (JSON.stringify(aboutKey(board, key)) !== JSON.stringify(aboutKey(result.board, key))) return { ok: false, gone: false, message: "Another team is taking that issue right now. Try again in two minutes." };
+    }
     // The Backlog is here now, so it isn't kept with the other sprints anymore. That's no news for the AI there.
     for (const { row: other, board: left } of gave) await tx.sprintBoard.update({ where: { teamId_sprint: { teamId: team.id, sprint: other.sprint } }, data: { board: left as unknown as Prisma.InputJsonValue, version: { increment: 1 }, ...(other.reviewed === other.version && { reviewed: { increment: 1 } }) } });
     // Whoever writes also clears out what's too old, of any team.

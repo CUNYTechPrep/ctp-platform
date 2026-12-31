@@ -156,6 +156,8 @@ function repoWith(settings: Settings, token: string, repo: RepoRef, fetcher: typ
     changeIssue: (number: number, change: IssueWrite) => save(`${at}/issues/${number}`, "PATCH", change),
     /** Adds one label, next to the ones that are there. It answers with all of them. */
     addLabel: async (number: number, label: string) => (await read(named, `${at}/issues/${number}/labels`, { method: "POST", body: { labels: [label] } })).map(({ name }) => name),
+    /** Takes one label off, and leaves the others. It answers with the ones that are left. */
+    dropLabel: async (number: number, label: string) => (await read(named, `${at}/issues/${number}/labels/${encodeURIComponent(label)}`, { method: "DELETE" })).map(({ name }) => name),
     /** Adds one person, next to whoever is there. */
     assign: (number: number, login: string) => save(`${at}/issues/${number}/assignees`, "POST", { assignees: [login] }),
     /** What it is now, also the way an event would say it. */

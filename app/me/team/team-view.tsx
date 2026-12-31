@@ -8,6 +8,7 @@ import { ProjectLinks } from "@/components/ctp/project-links";
 import { AllBadges } from "@/components/team-badges/team-badges";
 import { BacklogTable } from "@/components/team-plan/issues-card";
 import { SharedBacklog } from "@/components/team-plan/shared-backlog";
+import { TakenCard } from "@/components/team-plan/taken-card";
 import { Button } from "@/components/ui/button";
 import { formUrl } from "@/lib/brainstorm/draft";
 import type { SharedPage } from "@/lib/brainstorm/shared";
@@ -106,6 +107,7 @@ export function BacklogPage({ sprint, adds = false, shares = false, ...page }: T
   return (
     <TeamFrame {...page} page="backlog" who={TRACK_SEES}>
       {shares && <Whose {...page} all={false} />}
+      <TakenCard taken={sprint.taken} own />
       {!work ? <NoApp team={sprint} /> : (
         <AdvancementCard id="backlog" title="Backlog" help={<HelpIcon about="the Backlog" />} action={<Button asChild>{add}</Button>}>
           {count === 0 ? <p className="text-muted-foreground">It&apos;s empty. Press New issue to add the first one. What you add on GitHub without a week&apos;s milestone shows up here too.</p> : (

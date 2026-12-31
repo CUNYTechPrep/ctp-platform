@@ -173,6 +173,17 @@ export const AddsToTheBacklog: Story = {
   },
 };
 
+/** Another team of the app took one. It's there until this team's next sprint starts. */
+export const TakenByAnotherTeam: Story = {
+  args: { on: "backlog", teams: [{ ...planning, taken: [{ number: 40, title: "Saved rooms", url: "https://github.com/example-night-owls/study-map/issues/40", by: "Early Birds", at: "2027-03-11T20:00:00.000Z" }] }], adds: true, shares: true },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(rowsOf(canvas, "Taken by another team")).toEqual(["Saved rooms #40Early BirdsThu, Mar 11"]);
+    await expect(canvas.getByText("One issue left your Backlog.")).toBeVisible();
+    await expect(canvas.getByText(/Talk to the team that took it\.$/)).toBeVisible();
+  },
+};
+
 /** What's left comes first, and then one with a week that nobody plans yet. */
 export const TheBacklog: Story = {
   args: { ...NextSprint.args, on: "backlog" },

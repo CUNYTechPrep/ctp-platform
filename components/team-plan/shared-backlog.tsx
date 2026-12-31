@@ -34,7 +34,8 @@ export function SharedBacklog({ page, takes }: { page: SharedPage; /** They can 
   const shows = ({ teams: whose }: SharedIssue) => of === "" || (of === NOBODYS ? whose.length === 0 : whose.some((one) => one.id === of));
   const [nobody, someone] = [page.nobody.filter(shows), page.someone.filter(shows)];
   const free = page.nobody.some((one) => one.free);
-  const last = ({ free: canTake, teams: whose, number, title }: SharedIssue, take: ReactNode) => (canTake ? take : <span className="text-sm text-muted-foreground"><span className="sr-only">{`${title} #${number}: `}</span>{whose.some((one) => one.id === teamId) ? "Yours" : "Ask them first"}</span>);
+  const moves = page.nobody.some((one) => one.moves);
+  const last = ({ free: isFree, moves: isTheirs, teams: whose, number, title }: SharedIssue, take: ReactNode) => (isFree || isTheirs ? take : <span className="text-sm text-muted-foreground"><span className="sr-only">{`${title} #${number}: `}</span>{whose.some((one) => one.id === teamId) ? "Yours" : "Ask them first"}</span>);
   return (
     <>
       <div className="flex flex-wrap items-center gap-2">
@@ -48,7 +49,7 @@ export function SharedBacklog({ page, takes }: { page: SharedPage; /** They can 
       <AdvancementCard id="free" title="Nobody has it" help={<HelpIcon about="all teams' issues" />}>
         {nobody.length === 0 ? <p className="text-muted-foreground">{of === "" ? "Somebody has every open issue." : "There's none here."}</p> : (
           <>
-            <p>{count(nobody)}. {free ? (takes ? "Is your team out of work? Take one that no team has yet." : "One that no team has yet is free. Give it your team's label on GitHub to take it.") : "Each of them is a team's. To help with one, ask that team first."}</p>
+            <p>{count(nobody)}. {takes && moves ? `Is your team out of work? Take one ${free ? "that no team has yet, or one " : ""}that another team didn't start.` : free ? (takes ? "Is your team out of work? Take one that no team has yet." : "One that no team has yet is free. Give it your team's label on GitHub to take it.") : "Each of them is a team's. To help with one, ask that team first."}</p>
             <Table label="Nobody has it" issues={nobody} columns={COLUMNS.nobody} last={{ head: "Take it", of: (issue) => last(issue, takes ? <Button type="button" size="sm" variant="outline" onClick={() => setAsks(issue)}>Take it<span className="sr-only">{`: ${issue.title}`}</span></Button> : "Free") }} />
           </>
         )}
@@ -90,7 +91,7 @@ function Table({ label, issues, columns, last }: { label: string; issues: readon
 }
 
 /** Asks GitHub how the issue is there, says what would change, and changes exactly that with one press. */
-function TakeIt({ issue: { number, title }, teamId, team, onClose }: { issue: SharedIssue; teamId: string; team: string; onClose: () => void }) {
+function TakeIt({ issue: { number, title, moves, teams }, teamId, team, onClose }: { issue: SharedIssue; teamId: string; team: string; onClose: () => void }) {
   const router = useRouter();
   const [list, setList] = useState<PublishList | null>(null);
   const [says, setSays] = useState("");
@@ -127,16 +128,17 @@ function TakeIt({ issue: { number, title }, teamId, team, onClose }: { issue: Sh
   }
 
   const does = list?.rows[0]?.does ?? [];
+  const from = list ? list.rows[0]?.from : moves ? teams[0]?.name : null;
   return (
     <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Take “{title}”?</DialogTitle>
-          <DialogDescription>{says ? "What became of it is below." : `It goes to the Backlog of ${team}${list?.people.length === 0 ? "" : ", with your name on it"}.`}</DialogDescription>
+          <DialogTitle>Take “{title}”{from && ` from ${from}`}?</DialogTitle>
+          <DialogDescription>{says ? "What became of it is below." : `It ${from ? "moves" : "goes"} to the Backlog of ${team}${list?.people.length === 0 ? "" : ", with your name on it"}.${from ? ` ${from} see that your team took it.` : ""}`}</DialogDescription>
         </DialogHeader>
         {says ? <p role="alert" className="font-medium wrap-anywhere">{says}</p> : list ? (
           <div className="grid gap-2">
-            <p className="font-medium wrap-anywhere">On GitHub, #{number} gets</p>
+            <p className="font-medium wrap-anywhere">What changes on #{number} on GitHub</p>
             <ul aria-label="What changes on GitHub" className="list-disc pl-5">{does.map((one) => <li key={one} className="wrap-anywhere">{one}</li>)}</ul>
             <p className="text-sm">The repo is public, so anyone can read that.</p>
           </div>

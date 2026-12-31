@@ -7,6 +7,7 @@ import { OpensNext } from "@/components/standup/opens-next";
 import { StandupToRead } from "@/components/standup/standup-to-read";
 import { Burndown, SizeKey } from "@/components/team-plan/burndown";
 import { BacklogTable, IssuesCard } from "@/components/team-plan/issues-card";
+import { TakenCard } from "@/components/team-plan/taken-card";
 import { SITS } from "@/components/team-plan/pick-role";
 import { Row, Rows } from "@/components/team-plan/plan-parts";
 import { PlanNudge, PlanWarnings, SplitLarge } from "@/components/team-plan/plan-warnings";
@@ -238,6 +239,7 @@ export function SprintOfTeam({ team, own, beside, reopens = false }: { team: Tea
         {stage === "plan" && !coming && <Wide><BeforeItStarts team={team} own={own !== undefined} /></Wide>}
         {stage !== "plan" && <><Wide><IssuesCard team={team} people={own?.people} labels={own?.labels} pick={pick} /></Wide><Wide className="max-lg:order-2"><PointsLeft team={team} /></Wide></>}
       </div>
+      {!own && stage !== "finished" && <TakenCard id={`taken-${id}`} taken={team.taken} />}
       {!own && stage !== "finished" && work && work.backlog.length > 0 && <AdvancementCard id={`backlog-${id}`} title="Backlog"><BacklogTable work={work} /></AdvancementCard>}
       {!own && stage === "progress" && <Standups team={team} />}
       {!own && stage !== "progress" && notes.length > 0 && <More text={stage === "plan" ? "Standup notes before the sprint" : "Standup notes"}>{notes.map((one) => <Part key={one.week} title={`Week ${one.week}`}><Notes of={one} /></Part>)}</More>}

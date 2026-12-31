@@ -79,6 +79,8 @@
 /lib/brainstorm/new-issue.*       @shiftyp
 /lib/brainstorm/shared.*          @shiftyp
 /lib/brainstorm/shared-service.*  @shiftyp
+/lib/brainstorm/take.*            @shiftyp
+/lib/brainstorm/taken.*           @shiftyp
 /components/team-plan/publish.*   @shiftyp
 /app/api/me/brainstorm/publish/   @shiftyp
 /app/api/me/team-work/            @shiftyp

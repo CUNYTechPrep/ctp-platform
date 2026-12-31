@@ -122,9 +122,14 @@ The first page of a sprint's plan (`/me/team/plan`) has the same issues as the b
 - **What's free:** `whyNotFree()` (`lib/brainstorm/shared.ts`) decides it for the page, for the list, and once more by what GitHub says right before the change. Open, nobody assigned, no `status:` label, and no label of a team that has or had the repo. Someone on a team of the repo or on CTP staff opened it, or it has a week
 - **Taking one** is a list of one for [Publish](#publish), with `way` `TAKE`. Only the one who looked at it can press it, because it says who gets assigned. It's behind `pick_work`
 - **On GitHub** it adds the team's label, and then the person. It never replaces what's there, and never makes a label. When another team's label is there after ours, it stops and says so
-- **Two teams at once:** `issue_takes` has a row while someone takes an issue. After 90 seconds it counts for nothing
+- **Two teams at once:** `issue_takes` has a row while someone takes an issue. After 90 seconds it counts for nothing for an issue that no team had
 - **Limits:** five a day for a team, and each counts as two of its changes that day
-- `POST /api/me/team-issues/take` makes the list, and `PUT /api/me/team-issues` sends it. The audit log has the team, the repo and the number
+- **One that another team of the same app has** can move too, behind the flag `take_from_team` as well. `takenFrom()` decides which: open, nobody assigned, no milestone, never in a week, a day old, and no label but that one team's. When that team planned something with it here, or a pull request closes it, the page says "Ask them first" and nothing more (`heldBy`)
+- **How it moves** (`lib/brainstorm/take.ts`): our label goes on, their label comes off, then the person. In between it has both labels, and the platform doesn't change it for either team. When something isn't right after the first step, our label comes off again
+- **One that stopped halfway** stays in `issue_takes`. The next list of either team finishes it, or takes our label off
+- **The other team sees it:** "Taken by another team" is on its Backlog, and on the page that staff have of the team, until its next sprint starts. It says which team, and not who (`lib/brainstorm/taken.ts`)
+- **Its limits:** three a day out of one team's Backlog, whoever takes them. They count for the five, too, and each as three changes
+- `POST /api/me/team-issues/take` makes the list, and `PUT /api/me/team-issues` sends it. The audit log has the team, the team that had it, the repo and the number, and the staff of both teams can read it
 
 **Try it:** `pnpm github:practice` is a made-up GitHub with the repos of your local database. It prints the line for `.dev.vars`.
 

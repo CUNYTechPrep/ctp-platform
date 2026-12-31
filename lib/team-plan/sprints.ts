@@ -6,6 +6,7 @@ import { OTHER_TEAM } from "../admin/scope";
 import { writeAudit } from "../admin/write-audit";
 import { EARLY } from "../attendance/marks";
 import type { Db, Tx } from "../auth/store";
+import { takenFromTeam, type TakenIssue } from "../brainstorm/taken";
 import { notDroppedFrom } from "../cohorts/dropped";
 import { repoOf } from "../github/repo-name";
 import { can, fellowsOf, type Who } from "../permissions";
@@ -67,6 +68,8 @@ export type TeamSprintPage = {
   tryNow: string | null;
   /** Null without the app on its repo. */
   work: SprintWork | null;
+  /** What other teams took out of its Backlog since this sprint started. */
+  taken: TakenIssue[];
   /** Features that get in each other's way, of this team or between it and another one of its app. Nothing for a finished sprint. */
   waits: PlanClashes;
   /** While it's planned: everything is due at the last class. */
@@ -180,6 +183,7 @@ async function toPage(db: Db, team: Team, asked: Asked, userId: string | null, n
     retro: row?.retroAt ? { text: { wentWell: row.wentWell, change: row.change, tryNext: row.tryNext }, at: row.retroAt.toISOString(), by: nameOf(row.retroBy) } : null,
     tryNow: rowOf(one.sprint - 1)?.tryNext || null,
     work,
+    taken: await takenFromTeam(db, team, now),
     waits: dates ? clashesOf(waits, { id: team.id, you: userId !== null }, dates) : { clashes: [], waits: [] },
     nudge: work && stage === "plan" && !coming ? nudgeOf(work.weeks, waits, team.id) : null,
     partner: team.partners.length > 0,

@@ -81,12 +81,18 @@ export function practiceGitHub(repos: PracticeRepo[], people: Person[] = []) {
       repo.issues.push(issue);
       return json(shown(repo, issue), 201);
     }
-    const [, number, what] = /^\/issues\/(\d+)(\/dependencies\/blocked_by|\/labels|\/assignees)?$/.exec(rest) ?? [];
+    const [, number, what] = /^\/issues\/(\d+)(\/dependencies\/blocked_by|\/labels(?:\/[^/]+)?|\/assignees)?$/.exec(rest) ?? [];
     const issue = repo.issues.find((one) => one.number === Number(number));
     if (!issue) return json({ message: "Not Found" }, 404);
     if (what === "/labels" && method === "POST") {
       issue.labels = [...new Set([...issue.labels, ...(body!.labels as string[])])];
       return json(issue.labels.map((label) => ({ name: label })));
+    }
+    if (what?.startsWith("/labels/") && method === "DELETE") {
+      const label = decodeURIComponent(what.slice("/labels/".length));
+      if (!issue.labels.includes(label)) return json({ message: "Label does not exist" }, 404);
+      issue.labels = issue.labels.filter((one) => one !== label);
+      return json(issue.labels.map((name) => ({ name })));
     }
     if (what === "/assignees" && method === "POST") {
       apply(repo, issue, { assignees: [...issue.assignees.map(({ login }) => login), ...(body!.assignees as string[])] });

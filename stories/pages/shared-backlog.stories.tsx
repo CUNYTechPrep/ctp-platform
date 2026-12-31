@@ -12,7 +12,7 @@ import { planning } from "../sprint-data";
 
 const REPO = "https://github.com/example-ctp/campus-app";
 const [owls, larks, birds] = [{ id: "owls", name: "Night Owls" }, { id: "larks", name: "Day Larks" }, { id: "birds", name: "Early Birds" }];
-const issue = (number: number, title: string, team: typeof owls | null, size: SharedIssue["size"] = null): SharedIssue => ({ number, title, url: `${REPO}/issues/${number}`, size, teams: team ? [team] : [], free: team === null });
+const issue = (number: number, title: string, team: typeof owls | null, size: SharedIssue["size"] = null): SharedIssue => ({ number, title, url: `${REPO}/issues/${number}`, size, teams: team ? [team] : [], free: team === null, moves: false });
 const shared: SharedPage = {
   teamId: "owls", team: "Night Owls", teams: [owls, larks, birds], url: `${REPO}/issues`, more: 2,
   nobody: [issue(40, "Saved rooms", null, "medium"), issue(45, "Broken link on the help page", null, "small"), issue(35, "Hours of every campus", larks, "small"), issue(36, "Rooms from the city's open data", birds, "medium"), issue(24, "Offline map", owls, "large")],
@@ -75,6 +75,25 @@ export const TookIt: Story = {
     await waitFor(() => expect(within(document.body).queryByRole("dialog")).toBeNull());
     await expect(sent().at(-1)).toEqual(["/api/me/team-issues", "PUT", { list: "list" }]);
     await expect(routerMock.refresh).toHaveBeenCalled();
+  },
+};
+
+/** Early Birds build the same app, and nobody started this one. */
+const theirs = { ...shared, nobody: shared.nobody.map((one) => ({ ...one, moves: one.number === 36 })) };
+const moves: Row = { is: "take", title: "Rooms from the city's open data", url: `${REPO}/issues/36`, does: ["Label: module: owls", "Takes the label module: birds off it", "Assigned to Ana Lima"], text: null, before: null, from: "Early Birds", result: { is: "waiting" } };
+/** They see which label comes off, and that the other team sees it. */
+export const FromAnotherTeam: Story = {
+  args: { shared: theirs },
+  beforeEach: () => { answers(became({ is: "done", number: 36 }), () => jsonResponse({ ...list, rows: [moves] })); },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText(/or one that another team didn't start/)).toBeVisible();
+    await expect(rowsOf(canvas, "Nobody has it")[2]).toMatch(/Ask them first$/);
+    await userEvent.click(canvas.getByRole("button", { name: /^Take it.*open data$/ }));
+    const asks = await dialog();
+    await expect(asks.getByText("Take “Rooms from the city's open data” from Early Birds?")).toBeVisible();
+    await expect(await asks.findByRole("list", { name: "What changes on GitHub" })).toHaveTextContent("Label: module: owlsTakes the label module: birds off itAssigned to Ana Lima");
+    await expect(asks.getByText("It moves to the Backlog of Night Owls, with your name on it. Early Birds see that your team took it.")).toBeVisible();
   },
 };
 
