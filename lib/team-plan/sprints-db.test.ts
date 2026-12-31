@@ -231,6 +231,12 @@ it("has a place to sit out for a fifth person, and moves someone who's picked fo
   expect(await pick("SITS_OUT", "Di", { seen: "left" })).toEqual({ ok: true });
   await db.teamMember.deleteMany({ where: { teamId, userId: ids.Staff! } });
   await db.teamMember.update({ where: { id: await memberOf("Cy") }, data: { leftAt: null } });
+  // Once the team is smaller nobody sits out, and whoever was picked for that takes a role.
+  await db.teamMember.update({ where: { id: await memberOf("Cy") }, data: { leftAt: at(19) } });
+  expect(await page("Bo", now, 2)).toMatchObject({ out: [] });
+  expect(await pick("TPM", "Di")).toEqual({ ok: true });
+  expect(await db.teamRole.findMany({ where: { teamId, sprint: 2, userId: ids.Di! }, select: { role: true } })).toEqual([{ role: "TPM" }]);
+  await db.teamMember.update({ where: { id: await memberOf("Cy") }, data: { leftAt: null } });
   // Once every role has someone, whoever is left sits out by itself, and the sprint can start.
   await fill(2, ["Out", "Cy", "Ana", "Bo"]);
   expect(await page("Bo", now, 2)).toMatchObject({ needs: null, out: [{ holder: { name: "Di" }, byItself: true }] });

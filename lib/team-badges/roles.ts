@@ -156,9 +156,11 @@ export async function pickRole(db: Db, { actorId, teamId, sprint, role, member, 
     if (next && when.is !== "over") {
       const { has, turns } = rolesIn(roles, sprints, sprint, picks, people, stays);
       const person = { id: next.userId, name: people.find(({ userId }) => userId === next.userId)!.name };
-      if (!what && !seatsFor(people.length, roles.length).includes(role)) return no(409, "Your team needs everyone in a role, so nobody sits out.");
+      const places = seatsFor(people.length, roles.length);
+      if (!what && !places.includes(role)) return no(409, "Your team needs everyone in a role, so nobody sits out.");
       freed = picks.filter((one) => one.sprint === sprint && one.userId === next.userId && one.role !== role && (isSeat(one.role) || !what || turns.most === 1)).map((one) => one.role);
-      if (JSON.stringify([...freed].sort()) !== JSON.stringify([...gives].sort())) return CHANGED;
+      // A place for sitting out that a smaller team doesn't have anymore isn't on any page.
+      if (JSON.stringify(freed.filter((one) => !isSeat(one) || places.includes(one)).sort()) !== JSON.stringify([...gives].sort())) return CHANGED;
       const why = what ? whyNotTake(turns, roles, person, what, new Map([...has].filter(([id]) => !freed.includes(id))), people.map(({ userId, name }) => ({ id: userId, name }))) : whyNotSitOut(turns, person);
       if (why) return no(409, why);
     } else if (next && !what) return no(409, "That sprint is over, so who sat out stays.");
