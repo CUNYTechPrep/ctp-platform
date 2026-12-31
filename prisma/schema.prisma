@@ -701,6 +701,7 @@ model Team {
   brainstormAsks BrainstormAsk[]
   boards         SprintBoard[]
   publishes      BoardPublish[]
+  issueTakes     IssueTake[]
   sprints        TeamSprint[]
 
   @@unique([semesterId, name])
@@ -2030,6 +2031,8 @@ enum PublishWay {
   PICK
   /// One new issue for the Backlog, from a form of our own. It's on no board, so its sprint and version are 0.
   ISSUE
+  /// One issue that a team takes, from everything in a repo that teams share. It's on no board either.
+  TAKE
 }
 
 /// What one press of Publish puts on GitHub from a team's board, saved before anything is sent (lib/brainstorm/publish.ts). Without who pressed it,
@@ -2066,6 +2069,24 @@ model BoardPublish {
   @@index([repoId, startedAt])
   @@index([endsAt])
   @@map("board_publishes")
+}
+
+/// That a team is taking an issue right now, so no other team takes the same one (lib/brainstorm/shared-service.ts). It's gone a moment later, and after
+/// 90 seconds it counts for nothing.
+/// @protected
+model IssueTake {
+  id        String   @id @default(cuid())
+  /// GitHub's number for the repo.
+  repoId    String
+  number    Int
+  teamId    String
+  startedAt DateTime
+
+  team Team @relation(fields: [teamId], references: [id], onDelete: Cascade)
+
+  @@unique([repoId, number])
+  @@index([teamId])
+  @@map("issue_takes")
 }
 
 enum VoiceKind {
