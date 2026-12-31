@@ -43,7 +43,7 @@ This is for fellows, and for TAs and instructors who try the chats themselves.
 
 What a browser keeps goes by account, so the page doesn't show it to the next person who signs in. It's still on that computer until someone
 clears it, and the help pages say that too. [Homework that isn't saved yet](../content/docs/homework.mdx#saving) is kept there as well, for
-up to 30 days, and so are a [project pitch and a vote](../content/docs/project-pitches.mdx) that aren't saved. Those two only stay until rankings close, if that's earlier. What's past its time is deleted when someone next opens homework in that browser.
+up to 30 days, and so are a [project pitch and a ranking](../content/docs/project-pitches.mdx) that aren't saved, on all of its steps. Those two only stay until rankings close, if that's earlier. What's past its time is deleted when someone next opens homework in that browser.
 
 ## Who sees a fellow's work
 
@@ -53,8 +53,8 @@ up to 30 days, and so are a [project pitch and a vote](../content/docs/project-p
 - **A project pitch** is for the fellows of the section its writer is in now, with the writer's name, and for the TAs and instructors of the track and the staff of the track who
   put teams together. The page says so above the boxes. Whether they'd use it for class credit is only for them, the instructors of their track and the staff of the track. When a pitch is withdrawn we delete its words, and when its writer is dropped or changes sections, that section doesn't see it anymore
   ([homework.md](homework.md#project-pitches-and-rankings), [pitching and ranking](../content/docs/project-pitches.mdx))
-- **What someone ranked,** why, who they'd like on their team, what they want to work on and whether they need the project for a class are for them, the instructors
-  of their track, and the staff of the track. TAs see that something was turned in, and not what. No other fellow, no partner and nobody else sees a ranking or a count of them. A draft of teams isn't kept anywhere until staff save it, and fellows see only the saved one. None of it
+- **What someone ranked,** why, what they want to work on and whether they need the project for a class are for them, the instructors
+  of their track, and the staff of the track. TAs see that something was turned in, and not what. No other fellow, no partner and nobody else sees a ranking or a count of them. A draft of teams isn't kept anywhere until staff save it, and fellows see only the saved one. We don't ask who someone would like on their team anymore. What a fellow answered before is still there, for the same people. None of it
   goes to an AI model, a log, the audit log, an export or an analytics view ([homework.md](homework.md#project-pitches-and-rankings), [pitching and ranking](../content/docs/project-pitches.mdx))
 - **Whether they're done with this week's homework** is for the people on their team too: done or not yet, and not that it was late or excused
   ([teams.md](teams.md#team-badges), [your team](../content/docs/your-team.mdx))

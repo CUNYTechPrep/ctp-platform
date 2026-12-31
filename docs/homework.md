@@ -228,6 +228,7 @@ Why: [a class counts once it's confirmed](adr/2026-12-29-a-class-counts-once-its
 | --- | --- |
 | `/homework` | Every week that is out, the current one first. A finished one is folded, and `weekHref()` opens it |
 | `/homework/week/[week]/[slug]` | One problem: the text, the app map and the place to answer |
+| `/homework/week/[week]/[slug]/read`, `/rank` and `/about-you` | The other [steps](#the-steps) of pitching and ranking projects. For any other homework they aren't there |
 | `/homework/review` | A section's grid: a row for each fellow, a column for each item |
 | `/homework/review/[id]` | One fellow's work, to read, and to flag for class. **Previous** and **Next** go through the same item in the section, by name, to the work that opens in the grid (`loadNeighbors`) |
 | `/homework/share` | The answers flagged to share in class |
@@ -773,7 +774,7 @@ Position `0` puts it before the rest of its week, without changing the other num
 ## Project pitches and rankings
 
 One item (`kind: PITCH`) where fellows rank what they want to work on, and pitch a project of their own if they like. The rules and the boxes are in `lib/pitches/rules.ts`, the fellow's side in
-`lib/pitches/service.ts`, the voting list and the dates in `lib/pitches/list.ts`, what everyone ranked in `lib/pitches/picks.ts`, the draft in `lib/pitches/draft.ts`, and saving one in `lib/pitches/save-teams.ts`.
+`lib/pitches/service.ts`, the voting list and the dates in `lib/pitches/list.ts`, what everyone ranked in `lib/pitches/picks.ts`, the draft in `lib/pitches/draft.ts`, and saving one in `lib/pitches/save-teams.ts`. The steps and their addresses are in `lib/pitches/steps.ts`, and what they look like is in `components/pitches`.
 
 ### The file
 
@@ -789,6 +790,23 @@ startsFrom: your-idea
 Once it's out, an import can't change it.
 There's no code, no hints and no interviewer. A track has one `PITCH` item a semester, because a section has one voting list.
 
+### The steps
+
+Each step has an address of its own, and the bar has a link to the ones that can be opened (`stepsOfBar()`).
+
+| Step | Address | What's there |
+| --- | --- | --- |
+| Pitch | `/homework/week/[week]/[slug]` | What the homework says, what's turned in, their own pitch, and asking to be excused |
+| Read | `…/read?show=` | Everything on the list, one at a time. `show` is a pick, like `pitch:abc`, `choice:abc` or `prep` |
+| Rank | `…/rank` | The order |
+| About you | `…/about-you` | The questions that go with a ranking, and the only button that saves it |
+
+- **Saved once, at the end.** The server takes a ranking only with its answers, so nothing is sent before **About you**. Between the steps it's in the browser, like anything that isn't saved (below), and `useRanking()` puts it back on each one. No page says that it's saved before it is
+- **About you opens** once the ranking is long enough. Someone who has its address earlier reads what's missing there, and what they wrote stays
+- **Not for everyone:** whoever pitched for class credit, and whoever ranked nothing before rankings closed, have no Rank and no About you. Staff read the first two steps, and the others send them to Read
+- **Your team** is in the bar and is never a link: the platform doesn't say there who's on which team
+- Old links to a part of the page (`#list`, `#vote`) go on to the step that has it now
+
 ### How it works
 
 - **Two dates for each section** (`project_dates`), from an instructor on `/teaching/projects`. Pitches close at the first. The item is due at the second, everywhere
@@ -800,13 +818,14 @@ There's no code, no hints and no interviewer. A track has one `PITCH` item a sem
 - **The voting list** (`project_choices`) is the instructor's, one for each section, and empty until they fill it or copy another section's.
   A line that someone ranked can be hidden or renamed, and not deleted
 - **Interview prep, no project** (`PREP`) is on every list, and it's the only choice in the code. It has no row: a place in a ranking says `prep`, and the instructor's description is `prepAbout` on the section.
-  When it's someone's first choice, the server doesn't ask for teammates or kinds of work, and doesn't keep them. Next to class credit it's flagged for whoever makes the teams (`creditNeedsProject()`).
+  When it's someone's first choice, the server doesn't ask for kinds of work, and doesn't keep them. Next to class credit it's flagged for whoever makes the teams (`creditNeedsProject()`).
   It changes nothing else: who has to do an [Interview Prep Task](#interview-prep-tasks) goes by their team, not by this pick
 - **What's on the list for a fellow** is worked out each time (`onTheList()`): interview prep, the lines that aren't hidden, and the pitches of the fellows who are in their section now. So a pitch goes along
   when its writer changes sections, and it's off the list when they're dropped, closed or in no section
 - **A pick that's off the list** keeps its place in the ranking. The fellow reads that it's gone, in the homework list too (`pickIsGone()`), and picks another, staff see **Not on the list now**, and the homework still counts
 - **A withdrawn pitch** keeps its row without its words. A new one is a new row, so it never gets votes that were for another idea
-- **What isn't saved** stays in the browser (`lib/pitches/kept-form.ts`), for each account, up to 30 days or until rankings close, and never goes to the platform by itself. The next homework that opens there deletes what's older (`dropOldForms()`). The form puts it back, unless something newer was saved since: then it asks
+- **Who they'd like on their team** isn't asked anymore. An answer from before stays in `teammates` when they save again, they still read it on **About you**, and staff still see it with the picks. Nothing goes by it
+- **What isn't saved** stays in the browser (`lib/pitches/kept-form.ts`), for each account, up to 30 days or until rankings close, and never goes to the platform by itself. The next homework that opens there deletes what's older (`dropOldForms()`). The form puts it back, unless something newer was saved since: then it asks. In a browser that refuses to keep it, it's there for as long as the tab is open, so the next step still has it
 - **The line at the top** says what's turned in and until when it can change (`standing()`)
 - **Two tabs:** each save names the one it builds on, like homework. An older tab gets a 409
 - **Drafting teams** runs in the browser of whoever presses it, with plain code. It costs more the further down someone's list they end up, and the cheapest draft in which every choice has enough people or none wins. A fellow with a pitch for class credit has their place on it before anyone else gets one, unless staff keep them somewhere else. Ties go by a hash of the section and the account, so not by name or by who was first

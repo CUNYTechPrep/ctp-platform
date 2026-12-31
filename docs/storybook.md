@@ -180,7 +180,7 @@ component with fixture data:
 | `app/me/team/brainstorm` | `brainstorm-view.tsx`, `board.tsx`, `card-on-board.tsx`, `card-form.tsx`, `suggestions.tsx` | `pages/brainstorm` |
 | `components/team-plan` | `timeline.tsx`, which is on Your team and on Teams, This week | `pages/timeline` |
 | `app/me/team/roles/[role]` | `role-badge-view.tsx` | `pages/team-goals` |
-| `app/teaching/projects`, `app/homework/week/[week]/[slug]` for a pitch | `projects-view.tsx`, `picks/[id]/picks-view.tsx`, `components/pitches/pitch-and-vote.tsx` | `pages/project-pitches` |
+| `app/teaching/projects`, `app/homework/week/[week]/[slug]` for a pitch, with its `read`, `rank` and `about-you` | `projects-view.tsx`, `picks/[id]/picks-view.tsx`, `components/pitches/pitch-step.tsx`, `read-step.tsx`, `rank-step.tsx`, `about-step.tsx` | `pages/project-pitches` |
 | `app/projects/[id]` | `app/projects/[id]/project-view.tsx` | `pages/project` |
 | `app/people/[id]` | `app/people/[id]/profile-view.tsx` | `pages/public-profile` |
 | `app/directory` | `app/directory/directory-view.tsx` | `pages/directory` |
