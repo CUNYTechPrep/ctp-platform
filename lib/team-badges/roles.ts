@@ -110,7 +110,7 @@ export async function pickRole(db: Db, { actorId, teamId, sprint, role, member, 
   const what = roles.find(({ id }) => id === role);
   const sprints = await sprintsNow(db, team, now);
   const when = what && sprints.find((one) => one.sprint === sprint);
-  if (!when) return no(404, "There's no such role or sprint.");
+  if (!what || !when) return no(404, "There's no such role or sprint.");
 
   return db.$transaction(async (tx): Promise<PickResult> => {
     // Two people on the team can pick at once. The second one waits here, and then sees what the first did.
