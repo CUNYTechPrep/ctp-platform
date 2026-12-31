@@ -198,7 +198,7 @@ describe("a question", () => {
     expect(await askAs("ana", router(undefined, 0))).toMatchObject({ is: "board", page: { left: ASKS_A_DAY - 2 } });
     expect(await askAs("ana", null)).toEqual({ is: "off" });
     // And so is one that only says whether someone needs a person.
-    const half = vi.fn<AskRouter>(async ({ reply }) => (reply.name === "brainstorm" ? { ok: false, reason: "unavailable" } : { ok: true, json: { in_trouble: false }, tokensIn: 0, tokensOut: 0 }) as never);
+    const half = vi.fn<AskRouter>(async ({ reply }) => (reply.name === "brainstorm" ? { ok: false, reason: "unavailable", tokensIn: 0, tokensOut: 0 } : { ok: true, json: { in_trouble: false }, tokensIn: 0, tokensOut: 0 }) as never);
     expect(await askAs("ana", half)).toEqual({ is: "no answer" });
     expect((await page("ana"))!.left).toBe(ASKS_A_DAY - 3);
   });
