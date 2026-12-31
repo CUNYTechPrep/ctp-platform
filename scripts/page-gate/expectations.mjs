@@ -196,6 +196,7 @@ export const PAGES = {
   "/directory": {
     variants: [
       { name: "directory", path: "/directory", matrix: ["desktop-dark", "mobile-light"], expect: SIGNED_IN_ONLY },
+      { name: "a search in the directory", path: "/directory?q=a&role=FELLOW", expect: SIGNED_IN_ONLY },
     ],
   },
   "/admin": {
