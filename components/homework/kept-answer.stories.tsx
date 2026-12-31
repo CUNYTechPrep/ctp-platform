@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, userEvent, waitFor, within } from "storybook/test";
 
 import { KeptAnswer } from "@/components/homework/kept-answer";
+import { TurnInButton, TurnInFrame } from "@/components/homework/turn-in";
 import { SAMPLE_TESTS } from "@/lib/runner/sample";
 import type { Send } from "@/lib/homework/draft-saver";
 import { copiesOf, workKey, writeWork, type KeptWork } from "@/lib/homework/kept-work";
@@ -164,5 +165,27 @@ export const CannotSave: Story = {
     await userEvent.type(canvas.getByLabelText("Your answer"), " Then?");
     await waitFor(() => expect(canvas.getByTestId("save-note")).toHaveTextContent("your work is kept in this browser"), { timeout: 4_000 });
     await expect(inBrowser()[0]!.work.patch.body).toContain("Then?");
+  },
+};
+
+/** Until they pick one, there's nothing for the bar to turn in. The page's title stays above the question. */
+export const NothingToTurnInYet: Story = {
+  tags: ["!design-system"],
+  args: { ...ChooseThisBrowser.args, heading: <h1>Holding a library book</h1>, beside: <p>A book comes back late.</p> },
+  render: (args) => (
+    <TurnInFrame view={args.turnIn}>
+      <TurnInButton />
+      <KeptAnswer {...args} />
+    </TurnInFrame>
+  ),
+  beforeEach: keep(),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const question = await canvas.findByText("Which one do you want to keep?");
+    await expect(canvas.getByRole("button", { name: "Turn it in" })).toBeDisabled();
+    await expect(canvas.getByRole("heading", { level: 1 }).getBoundingClientRect().bottom).toBeLessThanOrEqual(question.getBoundingClientRect().top);
+    await userEvent.click(canvas.getByRole("button", { name: "Keep the one on CTP" }));
+    await waitFor(() => expect(canvas.getByRole("button", { name: "Turn it in" })).toBeEnabled());
+    await expect(canvas.getAllByRole("heading", { level: 1 })).toHaveLength(1);
   },
 };
