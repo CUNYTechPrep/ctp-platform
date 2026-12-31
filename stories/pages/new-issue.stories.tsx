@@ -72,6 +72,24 @@ export const AddsAnIssue: Story = {
   },
 };
 
+/** A bug, and one that it waits for taken off again. */
+export const ABug: Story = {
+  tags: ["!design-system"],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.type(canvas.getByRole("textbox", { name: "Title" }), "The map is empty at night");
+    await userEvent.selectOptions(canvas.getByRole("combobox", { name: "Kind" }), "bug");
+    for (const name of [/Noise data/, /Search by name/]) {
+      await userEvent.type(canvas.getByRole("combobox", { name: "Waits for" }), name.source);
+      await userEvent.click(await canvas.findByRole("option", { name }));
+    }
+    await userEvent.click(canvas.getByRole("button", { name: /Noise data/ }));
+    await expect(within(canvas.getByRole("list", { name: "Waits for" })).getAllByRole("listitem")).toHaveLength(1);
+    await userEvent.click(canvas.getByRole("button", { name: "Add to the Backlog" }));
+    await waitFor(() => expect(sent()).toMatchObject([["/api/me/team-issues", "POST", { type: "type: bug", waitsFor: ["1#4"] }]]));
+  },
+};
+
 /** They look at it and change something first. */
 export const ChangesIt: Story = {
   tags: ["!design-system"],

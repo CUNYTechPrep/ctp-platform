@@ -7,7 +7,7 @@ import { randomBytes } from "node:crypto";
 import type { Prisma } from "../../generated/prisma/client";
 import { trackScope } from "../admin/audit-scopes";
 import { writeAudit } from "../admin/write-audit";
-import type { Db } from "../auth/store";
+import type { Db, Tx } from "../auth/store";
 import { isFlagEnabled } from "../experiments/flags";
 import { keepEvent, repoOf, teamsWith } from "../github/store";
 import { weekOf } from "../github/events";
@@ -109,6 +109,12 @@ async function keepList(db: Db, { team, sprint, way, endsAt }: About, repo: Repo
   return { is: "list", id, repo: repo.name, rows: rowsOf(items, sprint, `https://github.com/${repo.name}`, bodies), left, people };
 }
 
+/** The team made an open issue with this title a moment ago. */
+async function sameIssue(db: Db | Tx, { repo, own }: Where, title: string, now: Date): Promise<string | null> {
+  const same = await db.gitHubIssue.findFirst({ where: { repoId: repo.id, pull: false, closedAt: null, title, openedAt: { gte: new Date(now.getTime() - SAME_TITLE_FOR) }, ...(own.length > 0 && { labels: { hasSome: [...own] } }) }, select: { number: true } });
+  return same && `It's on GitHub already, as #${same.number}.`;
+}
+
 /** Makes the list that someone looks at before they press: of the whole board, only of the work that's picked on the plan, or of one issue that's new or that they take. Nothing changes on GitHub. Null for someone who can't do that. */
 export async function makePublish(db: Db, publisher: Publisher, userId: string, asked: { teamId: string; sprint: number }, now: Date, way: Way = "BOARD", /** What ISSUE and TAKE are about. */ { issue, take }: { issue?: NewIssue; take?: { number: number; /** Also one that another team has. */ fromTeams: boolean } } = {}): Promise<PublishList | Refused | null> {
   let about = await openBoard(db, userId, asked, now, way);
@@ -151,8 +157,8 @@ export async function makePublish(db: Db, publisher: Publisher, userId: string, 
     const { facts } = about;
     if (issue) {
       // Their own connection can get lost during the press, and then they'd send the same words again.
-      const same = await db.gitHubIssue.findFirst({ where: { repoId: where.repo.id, pull: false, closedAt: null, title: issue.title, openedAt: { gte: new Date(now.getTime() - SAME_TITLE_FOR) }, ...(where.own.length > 0 && { labels: { hasSome: [...where.own] } }) }, select: { number: true } });
-      if (same) return no(`It's on GitHub already, as #${same.number}.`);
+      const same = await sameIssue(db, where, issue.title, now);
+      if (same) return no(same);
     }
     if (issue?.waitsFor.some((by) => !facts.issues.some(({ key, open }) => key === by && open))) return no("One that it waits for isn't open anymore. Pick another one, or none.");
     // The list is of one saved board, so the Backlog has to be on it.
@@ -230,6 +236,10 @@ async function claim(db: Db, who: Presser, id: string, now: Date): Promise<Claim
     const alone = about.way === "ISSUE" || about.way === "TAKE";
     if ((!alone && board?.version !== list.version) || now.getTime() - list.createdAt.getTime() > GOOD_FOR) return no(alone ? "You looked at this a while ago, so nothing was sent. Look at it again." : `${about.way === "PICK" ? "Someone picked something else" : "The board changed"} since you looked at the list, so nothing was sent. Look at it again.`);
     const items = readItems(list.items);
+    // Two people can look at the same words, and one of them presses first.
+    const made = about.way === "ISSUE" ? items.find((item) => item.is === "new") : undefined;
+    const same = made && (await sameIssue(tx, where, made.title, now));
+    if (same) return no(same);
     // It says who gets assigned, so nobody else presses it.
     const take = items.find((item) => item.is === "take");
     if (take && !about.members.some(({ id: member, userId }) => member === take.who.member && userId === who.userId)) return no("Someone else looked at that list. Look at the issue yourself first.");

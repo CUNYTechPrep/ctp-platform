@@ -577,6 +577,17 @@ describe("a new issue for the Backlog", () => {
     expect(await ask({ done: "I want to kill myself" })).toMatchObject({ is: "help" });
     expect(await db.boardPublish.count({ where: { teamId: ids.owls! } })).toBe(0);
   });
+  it("isn't made twice when two of them looked at the same words", async () => {
+    const [first, second] = [await listed(), await listed()];
+    // The second look clears the first list, so this one comes from someone who looked at the same moment.
+    const { items } = await db.boardPublish.findUniqueOrThrow({ where: { id: second.id } });
+    await db.boardPublish.update({ where: { id: first.id }, data: { items: items as object } });
+    expect(await press(first.id)).toMatchObject({ is: "published" });
+    const made = await db.gitHubIssue.findFirstOrThrow({ where: { repoId: repo.id, title: "Free outlets" } });
+    await db.gitHubIssue.update({ where: { repoId_number: { repoId: repo.id, number: made.number } }, data: { openedAt: now } });
+    expect(await press(second.id)).toEqual({ ok: false, gone: false, message: `It's on GitHub already, as #${made.number}.` });
+    expect(repo.issues.filter(({ title }) => title === "Free outlets")).toHaveLength(1);
+  });
   it("isn't made twice when they send the same words again within the hour", async () => {
     await press((await listed()).id);
     const made = await db.gitHubIssue.findFirstOrThrow({ where: { repoId: repo.id, title: "Free outlets" } });
