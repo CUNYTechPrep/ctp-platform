@@ -17,8 +17,7 @@ environments share their storage: [deployment-checks.md](deployment-checks.md).
 
 ## What CI does
 
-`.github/workflows/ci.yml` runs `check` (typecheck, lint, tests, stories, build
-and the page-error gate) on every push and PR. After it passes on
+`.github/workflows/ci.yml` runs [all the tests](tests.md) on every PR and on `main`. After they pass on
 `main`, **deploy-staging** runs `pnpm db:deploy`, `pnpm db:seed` (refuses a
 database that real people were in first, see
 [data-teams.md](data-teams.md#the-seed-refuses-real-people)),
