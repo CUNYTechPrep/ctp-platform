@@ -88,7 +88,9 @@ up to 30 days, and so are a [project pitch and a vote](../content/docs/project-p
   line that says so. A name they typed, and kudos from before the page said this, stay with the staff, the TAs and the instructors
   ([homework.md](homework.md#the-advancement-page), [self-advocacy](../content/docs/self-advocacy.mdx#who-helped-you))
 - **Feedback on a weekly entry** is for the fellow, the TAs of their section, the instructors and the staff of their track. It doesn't say who wrote it. The audit log does, without the note.
-  Which level a part shows is for everyone here but the fellow
+  Which level a part was accepted at is for the same people, the fellow included.
+  We keep every answer to a part, with what the fellow had written there when someone read it, so they can look back at what changed. Those earlier words and answers are for the same people as the
+  feedback, and for nobody else: a TA of another section reads only the entry as it is now. What a fellow changes and nobody answered isn't kept
   ([homework.md](homework.md#the-advancement-page))
 - **The note after a sprint** is for the fellow once it's sent, and for their instructors and the staff of their track. Before that it's only on the screen of whoever writes it
   ([homework.md](homework.md#the-advancement-page), [your advancement](../content/docs/advancement.mdx#the-note-after-each-sprint))
@@ -166,7 +168,7 @@ This protects everyone on the platform from the people who build it, us included
 
 ## What stays
 
-- **When staff remove an account,** its profile, picture, badges, attendance and authenticator app are deleted. The name, email, GitHub login, homework, hints and token
+- **When staff remove an account,** its profile, picture, badges, attendance, authenticator app and the feedback on its weekly entries are deleted. Earlier words of an entry go with that feedback. The name, email, GitHub login, homework, hints and token
   use stay, and only staff who may open removed accounts can open them. Requests to be excused from homework stay without the reason. Flags on answers, team history, product
   events and the audit log stay too, so other staff can still come across the name in an entry they may read
   ([auth.md](auth.md#removing-an-account), [when you leave](../content/docs/your-account.mdx#when-you-leave))
