@@ -34,13 +34,14 @@ function filledIn(values: Values, from: Omit<StaffTeamFrom, "fresh">, partners: 
     plansHere: values.plansHere && (values.partners.length > 0 || linked.length === 0),
   };
 }
-/** Without what an earlier pick filled in, as far as nobody changed it since. */
-const without = (values: Values, from: Omit<StaffTeamFrom, "fresh">, team: TeamRow | null): Values => ({
+/** Back to what's saved, in each box that still has what an earlier pick says. So a repo or a partner that the team had already stays. */
+const without = (values: Values, from: Omit<StaffTeamFrom, "fresh">, saved: Values): Values => ({
   ...values,
-  ...(!team && values.name === from.title.slice(0, 60).trim() && { name: "" }),
-  ...(values.project === from.title && { project: "" }),
-  ...(values.repoUrl === from.repoUrl && { repoUrl: "", ...(values.repoLabels === from.repoLabels.join(", ") && { repoLabels: "" }) }),
-  ...(values.partners.length > 0 && values.partners.every((id) => from.partners.includes(id)) && { partners: [], plansHere: team?.plansHere ?? true }),
+  ...(saved.name === "" && values.name === from.title.slice(0, 60).trim() && { name: "" }),
+  ...(values.project === from.title && { project: saved.project }),
+  ...(from.repoUrl !== "" && values.repoUrl === from.repoUrl && { repoUrl: saved.repoUrl }),
+  ...(from.repoLabels.length > 0 && values.repoLabels === from.repoLabels.join(", ") && { repoLabels: saved.repoLabels }),
+  ...(values.partners.length > 0 && values.partners.every((id) => from.partners.includes(id)) && { partners: saved.partners, plansHere: saved.plansHere }),
 });
 function startOf(team: TeamRow | null, mine: TrackName[], partners: TeamsPage["partners"]): Values {
   const [values, from] = [valuesOf(team, mine), startsWith(team)];
@@ -66,7 +67,7 @@ export function TeamDialog({ page: { cohort, term, sections, mine, partners, tea
   const prefilled = startsWith(team) !== null || Boolean(values.madeFor);
   const pickFor = (key: string) => {
     const picked = options.find((one) => one.key === key);
-    const bare = from && prefilled ? without(values, from, team) : values;
+    const bare = from && prefilled ? without(values, from, valuesOf(team, mine)) : values;
     set({ ...(picked ? filledIn(bare, picked, partners) : bare), madeFor: picked?.key ?? null });
   };
   const [problems, setProblems] = useState<Partial<Record<string, string>>>({});

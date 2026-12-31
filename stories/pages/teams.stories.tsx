@@ -177,6 +177,26 @@ export const PickingWhatATeamIsFor: Story = {
   },
 };
 
+/** The team had the same repo, label and partner before anyone picked something. They're still there after picking nothing. */
+export const PickingNothingKeepsWhatIsSaved: Story = {
+  render: () => <TeamsView page={{ ...page, choices, teams: [{ ...drafted, from: undefined, name: "Late Trains", project: "Garden map", repoUrl: "https://github.com/example/garden-map", repoLabels: ["module: map"], partners: [{ id: "tomas", name: "Tomas Reyes" }], plansHere: true }] }} actor={actor} />,
+  play: async ({ canvasElement }) => {
+    await userEvent.click(within(canvasElement).getByRole("button", { name: "Edit Late Trains" }));
+    const body = within(document.body);
+    const dialog = within(await body.findByRole("dialog"));
+    const pickFor = async (name: string) => {
+      await userEvent.click(dialog.getByRole("combobox", { name: "What it's for" }));
+      await userEvent.click(await body.findByRole("option", { name }));
+      await waitFor(() => expect(dialog.getByRole("combobox", { name: "What it's for" })).toHaveTextContent(name));
+    };
+    await pickFor("Garden map");
+    await pickFor("Nothing on the list");
+    await expect(dialog.getByRole("textbox", { name: "GitHub repo, if there is one" })).toHaveValue("https://github.com/example/garden-map");
+    await userEvent.click(dialog.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(sent()).toEqual([["/api/admin/teams", expect.objectContaining({ madeFor: null, project: "Garden map", repoUrl: "https://github.com/example/garden-map", repoLabels: ["module: map"], partners: ["tomas"], plansHere: true })]]));
+  },
+};
+
 /** What teams still need is on top, for whoever may change them. A partner's team can have its code somewhere else. */
 export const TeamsThatNeedSomething: Story = {
   render: () => <TeamsView page={{ ...page, teams: [{ ...owls, repoUrl: null }, drafted, { ...drafted, id: "lunch", name: "Leftover lunch", project: "Leftover lunch" }, { ...trains, members: [on("ben", "Ben Cole")] }] }} actor={actor} />,
