@@ -11,6 +11,8 @@ export const OWN_LINE = "rack.set(ticket, coat)";
 export async function doHomework(tab) {
   const box = tab.getByRole("textbox", { name: "Your code" });
   await tab.getByText("Saves as you go").waitFor();
+  // The box opens in the language they used last.
+  await tab.getByRole("button", { name: "TypeScript", exact: true }).click();
   await box.press("ControlOrMeta+a");
   await tab.keyboard.insertText(CODE);
   await tab.getByRole("button", { name: "Run tests" }).click();

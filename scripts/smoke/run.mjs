@@ -67,6 +67,8 @@ async function main() {
             for (const see of check.sees) await see(tab);
           },
           judge: (obs) => {
+            // The router ends the request itself when it has the new version of a page. Anything else that breaks off still counts.
+            obs.failedRequests = obs.failedRequests.filter((failure) => !/[?&]_rsc=\S+ \(net::ERR_ABORTED\)$/.test(failure));
             const { reasons } = judgePage({ expect: check.expect, scheme, obs });
             if (obs.actError) reasons.push(`something is missing or didn't work: ${obs.actError}`);
             return { ok: reasons.length === 0, reasons };

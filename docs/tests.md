@@ -2,7 +2,7 @@
 
 - `pnpm smoke` answers one question in under two minutes: does the platform start, and do the pages a class needs work?
 - On GitHub, all the checks run side by side, on every push and pull request. The slowest part decides how long you wait.
-- A merge waits for the check **Typecheck, lint, test, build and page-error gate**. It's green when every part is.
+- Merge when the check **Typecheck, lint, test, build and page-error gate** is green. It is when every part is, and the production deploy looks for it too.
 
 ## Which test for what
 
