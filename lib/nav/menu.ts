@@ -46,8 +46,8 @@ export function menuFor({ who, viewer, own, work, notes, teaches, looksAfter, do
   const staffFellows = canAny(who, TRACK_FELLOWS);
 
   const teams: NavLink[] = [
-    ...(work ? [{ url: "/me/teams/work", title: "Who's doing what" }, { url: "/me/teams/timeline", title: "Timeline" }] : []),
-    ...(notes ? [{ url: "/teaching/team-notes", title: "Team notes" }] : []),
+    ...(work || notes ? [{ url: "/me/teams/work", title: "This week" }] : []),
+    ...(work ? [{ url: "/me/teams/timeline", title: "Timeline" }] : []),
     ...(marks ? [{ url: "/teaching/projects", title: "Pitches" }] : []),
     ...(teaches ? [{ url: "/teaching/teams", title: "Placing" }] : []),
   ];

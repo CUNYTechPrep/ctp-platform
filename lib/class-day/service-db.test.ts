@@ -65,7 +65,7 @@ it("has the quiz for an instructor only, until it's closed", async () => {
 });
 
 it("goes on to the notes after class, and drops attendance once it's confirmed", async () => {
-  expect(await open("ta", hours(4))).toMatchObject([{ over: true, links: [{ text: "Confirm attendance" }, { href: `/teaching/team-notes?section=${section}&week=3`, text: "Write team notes" }] }]);
+  expect(await open("ta", hours(4))).toMatchObject([{ over: true, links: [{ text: "Confirm attendance" }, { href: `/me/teams/work?section=${section}&week=3&notes=open`, text: "Write team notes" }] }]);
   await db.classSession.update({ where: { id: classId }, data: { confirmedAt: hours(3) } });
   expect(await texts("ta", hours(4))).toEqual([["Write team notes"]]);
   await db.team.deleteMany({ where: { cohortId: COHORT } });

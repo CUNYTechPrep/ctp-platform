@@ -1,25 +1,14 @@
-import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 
-import { TeamsTabs } from "@/app/teaching/teams-tabs";
+import { requireUser } from "@/lib/auth/session";
 import { firstOf, type Search } from "@/lib/homework/page-access";
-import { loadNotesPage } from "@/lib/team-notes/service";
-
-import { NotesView } from "./notes-view";
-import { openNotes } from "./open-notes";
-
-export const metadata: Metadata = { title: "Team notes | CTP Engineering Platform" };
 
 export const dynamic = "force-dynamic";
 
-/** For the TAs, the instructors and the staff of a track. For anyone else there's no such page. */
-export default async function TeamNotesPage({ searchParams }: { searchParams: Promise<Search> }) {
+/** The notes are on the page of the week now, which decides who may open it. An old link keeps its section and week, with the notes open. */
+export default async function OldTeamNotesPage({ searchParams }: { searchParams: Promise<Search> }) {
+  await requireUser("/teaching/team-notes");
   const search = await searchParams;
-  const week = firstOf(search.week);
-  const { data, userId } = await openNotes("/teaching/team-notes", (db, reader, now) => loadNotesPage(db, reader, { section: firstOf(search.section) ?? null, week: week && /^\d{1,2}$/.test(week) ? Number(week) : null }, now));
-  return (
-    <>
-      <TeamsTabs current="/teaching/team-notes" />
-      <NotesView page={data} userId={userId} by={firstOf(search.by) === "worried" ? "worried" : "name"} />
-    </>
-  );
+  const kept = ["section", "week", "by"].flatMap((name) => { const value = firstOf(search[name]); return value ? [[name, value]] : []; });
+  redirect(`/me/teams/work?${new URLSearchParams([...kept, ["notes", "open"]])}`);
 }

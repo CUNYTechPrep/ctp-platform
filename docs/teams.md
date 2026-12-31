@@ -65,7 +65,7 @@ What fellows read: [Your team](../content/docs/your-team.mdx). The record: [team
 | What helps with a role | `lib/team-badges/role-helpers.ts`, `/me/team/roles/<role>` |
 | Who met it, and giving the badge | `lib/team-badges/role-badges.ts`, `role-decision.ts`, `/admin/badges?role=any` |
 | What a role badge takes | `lib/team-badges/role-checks.ts`, `/me/team/roles/tpm` ([github-app.md](github-app.md#role-badges)) |
-| Who does what, for a track's teachers and staff | `lib/team-badges/work.ts`, `/me/teams/work` |
+| Who does what and the notes about each team, for a track's teachers and staff | `lib/team-badges/work.ts`, `lib/team-notes/week.ts`, `/me/teams/work` |
 | A team's sprint: planning, how it's going, finishing | `lib/team-plan/sprint.ts`, `lib/team-plan/sprints.ts`, `/me/team`, `/me/teams/work/<team>` |
 | The notes of the standup in class | `lib/standup/service.ts`, on the same page |
 | Tables | `team_badges`, `team_roles`, `standup_notes`, `team_sprints` |
@@ -102,7 +102,7 @@ What fellows read: [Your team](../content/docs/your-team.mdx). The record: [team
 
 ## The staff's weekly notes
 
-`/teaching/team-notes` has every team of a section, to write a few words about each one after class. It works on every track, and for teams that plan somewhere else.
+`/me/teams/work` has every team of a section, with who does what and a folded part to write a few words about each one after class. `/me/teams/work/<team>` has all of them. The two parts keep their own checks. It works on every track, and for teams that plan somewhere else.
 
 - **What's in one:** a worry number from 1 to 5 and why, both needed, and what to follow up next week if there's something. The words for each number are in `lib/team-notes/notes.ts`. No number is picked beforehand
 - **Who writes and reads:** the TAs and instructors of the track, and staff who look after its fellows, while the semester is on. Never someone who is or was on that team. `lib/team-notes/service.ts` is the one place that reads the table

@@ -39,6 +39,8 @@ const REVIEWERS_ONLY = { "signed-out": redirect("/sign-in"), fellow: status(404)
 /** An EPL partner's own page. Staff have theirs under /admin. */
 const PARTNERS_ONLY = { "signed-out": redirect("/sign-in"), fellow: status(403), partner: page(), staff: status(403) };
 const FELLOW_ONLY_PART = { "signed-out": redirect("/sign-in"), fellow: page(), partner: redirect("/me"), staff: redirect("/me") };
+/** Whoever looks after teams. Everyone else goes to the badges, and that page decides who may see those. */
+const TEAMS_ONLY = { ...REVIEWERS_ONLY, fellow: redirect("/me/teams"), partner: redirect("/me/teams") };
 const NOBODY_FINDS_IT = { "signed-out": redirect("/sign-in"), fellow: status(404), partner: status(404), staff: status(404) };
 
 /** Pages, keyed by route pattern. Each variant is one concrete URL. */
@@ -107,13 +109,20 @@ export const PAGES = {
   "/me/team/standup": { variants: [{ name: "the standup notes", path: "/me/team/standup", expect: { ...everyone(redirect("/me/team")), "signed-out": redirect("/sign-in") } }] },
   "/me/teams/work/[team]": {
     variants: [
-      { name: "the plan of a team I look after", path: "/me/teams/work/seed-night-owls", matrix: ["desktop-light", "mobile-dark"], expect: { ...FELLOW_ONLY_PART, fellow: status(404), staff: page() } },
-      { name: "a week of a team I look after", path: "/me/teams/work/seed-night-owls?week=3", matrix: ["desktop-dark", "mobile-light"], expect: { ...FELLOW_ONLY_PART, fellow: status(404), staff: page() } },
-      { name: "a later sprint of a team I look after", path: "/me/teams/work/seed-night-owls?sprint=2", matrix: ["desktop-light", "mobile-dark"], expect: { ...FELLOW_ONLY_PART, fellow: status(404), staff: page() } },
-      { name: "the plan of no team", path: "/me/teams/work/gate-nothing", expect: { ...FELLOW_ONLY_PART, fellow: status(404), staff: status(404) } },
+      { name: "the plan of a team I look after", path: "/me/teams/work/seed-night-owls", matrix: ["desktop-light", "mobile-dark"], expect: REVIEWERS_ONLY },
+      { name: "a week of a team I look after", path: "/me/teams/work/seed-night-owls?week=3", matrix: ["desktop-dark", "mobile-light"], expect: REVIEWERS_ONLY },
+      { name: "a later sprint of a team I look after", path: "/me/teams/work/seed-night-owls?sprint=2", matrix: ["desktop-light", "mobile-dark"], expect: REVIEWERS_ONLY },
+      { name: "the plan of no team", path: "/me/teams/work/gate-nothing", expect: { ...REVIEWERS_ONLY, staff: status(404) } },
+      { name: "a team with its notes open", path: "/me/teams/work/seed-night-owls?notes=open", matrix: ["desktop-light", "mobile-dark"], expect: REVIEWERS_ONLY },
     ],
   },
-  "/me/teams/work": { variants: [{ name: "who's doing what", path: "/me/teams/work", matrix: ALL_COMBOS, expect: { ...FELLOW_ONLY_PART, fellow: redirect("/me/teams"), staff: page() } }] },
+  "/me/teams/work": {
+    variants: [
+      { name: "every team this week", path: "/me/teams/work", matrix: ALL_COMBOS, expect: TEAMS_ONLY },
+      { name: "with the notes open, the most worried first", path: "/me/teams/work?week=1&by=worried&notes=open", matrix: ["desktop-light", "mobile-dark"], expect: TEAMS_ONLY },
+      { name: "a section that isn't there", path: "/me/teams/work?section=gate", expect: { ...TEAMS_ONLY, staff: status(404) } },
+    ],
+  },
   "/me/teams/timeline": { variants: [{ name: "the timeline of every team", path: "/me/teams/timeline", matrix: ALL_COMBOS, expect: { ...FELLOW_ONLY_PART, fellow: redirect("/me/teams"), staff: page() } }] },
   "/me/teams": { variants: [{ name: "every team's badges", path: "/me/teams", matrix: ALL_COMBOS, expect: { ...FELLOW_ONLY_PART, staff: page() } }] },
   "/me/teams/recap": { variants: [{ name: "the recap of a sprint", path: "/me/teams/recap", matrix: ["desktop-light", "mobile-dark"], expect: { ...FELLOW_ONLY_PART, staff: page() } }] },
@@ -295,19 +304,9 @@ export const PAGES = {
   "/teaching/attendance/[id]/wheel": { variants: [{ name: "who's next", path: "/teaching/attendance/{class:friday 2}/wheel", matrix: ALL_COMBOS, expect: REVIEWERS_ONLY }] },
   // The gate's Worker is on this computer, so it's there. On production it never is (lib/attendance/made-up-class.test.ts).
   "/teaching/attendance/made-up": { variants: [{ name: "a made-up class", path: "/teaching/attendance/made-up", matrix: ALL_COMBOS, expect: REVIEWERS_ONLY }] },
-  "/teaching/team-notes": {
-    variants: [
-      { name: "notes about every team of a section", path: "/teaching/team-notes", matrix: ALL_COMBOS, expect: REVIEWERS_ONLY },
-      { name: "the most worried first", path: "/teaching/team-notes?week=1&by=worried", matrix: ["desktop-light", "mobile-dark"], expect: REVIEWERS_ONLY },
-      { name: "a section that isn't there", path: "/teaching/team-notes?section=gate", expect: { ...REVIEWERS_ONLY, staff: status(404) } },
-    ],
-  },
-  "/teaching/team-notes/[team]": {
-    variants: [
-      { name: "every note about a team", path: "/teaching/team-notes/seed-night-owls", matrix: ["desktop-dark", "mobile-light"], expect: REVIEWERS_ONLY },
-      { name: "notes about no team", path: "/teaching/team-notes/gate-nothing", expect: { ...REVIEWERS_ONLY, staff: status(404) } },
-    ],
-  },
+  // These moved to the pages of the teams, which decide who may open them.
+  "/teaching/team-notes": { variants: [{ name: "team notes, where they were", path: "/teaching/team-notes?week=1", expect: { ...everyone(redirect("/me/teams/work")), "signed-out": redirect("/sign-in") } }] },
+  "/teaching/team-notes/[team]": { variants: [{ name: "a team's notes, where they were", path: "/teaching/team-notes/seed-night-owls", expect: { ...REVIEWERS_ONLY, staff: redirect("/me/teams/work/seed-night-owls") } }] },
   "/teaching/projects": {
     variants: [
       { name: "a voting list with votes", path: "/teaching/projects", matrix: ALL_COMBOS, expect: REVIEWERS_ONLY },

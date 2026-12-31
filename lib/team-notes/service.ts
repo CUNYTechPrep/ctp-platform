@@ -14,8 +14,6 @@ import { NO_NAME } from "../profiles/name";
 import { SEMESTER_NAME, semesterName, semesterNow } from "../semesters";
 import { openWeeks } from "../standup/service";
 import { classesOf } from "../team-badges/classes";
-import { TEAM_BADGES } from "../team-badges/sets";
-import { loadTeamWork, type WorkTeam } from "../team-badges/work";
 import { isWorry, KEEP_DAYS, type NoteChange, type TeamNote } from "./notes";
 
 type Who = Awaited<ReturnType<typeof loadWho>>;
@@ -59,10 +57,8 @@ const toNote = ({ viewer }: Reader, { authorId, worry, author, followedUpAt, cre
 });
 const NEWEST = [{ week: "desc" as const }, { writtenAt: "desc" as const }];
 
-/** What the platform knows next to a note. A part that isn't there is left out. */
-export type TeamFacts = { plan: WorkTeam["plan"]; roles: { role: string; name: string }[]; /** The week of the standup, when the team has one here. */ standupWeek: number | null; standups: { name: string; did: string; next: string; inTheWay: string }[]; /** Null when the class isn't confirmed, or the reader doesn't see who was there. */ away: { name: string; excused: boolean }[] | null };
-export type TeamToNote = { id: string; name: string; project: string; /** Its sprint page is there to open. */ plansHere: boolean; people: string[]; notes: TeamNote[]; /** Of earlier weeks. */ before: TeamNote[]; /** What someone wanted to look at again, and nobody ticked off yet. */ followUps: TeamNote[]; facts: TeamFacts };
-export type NotesPage = { sections: NoteSection[]; section: NoteSection | null; /** The ones with a class that started, the newest first. */ weeks: number[]; week: number | null; teams: TeamToNote[] };
+export type TeamToNote = { id: string; name: string; project: string; people: string[]; /** Who wasn't in class that week. Null when the class isn't confirmed, or the reader doesn't see who was there. */ away: { name: string; excused: boolean }[] | null; notes: TeamNote[]; /** Of earlier weeks. */ before: TeamNote[]; /** What someone wanted to look at again, and nobody ticked off yet. */ followUps: TeamNote[] };
+export type NotesPage = { sections: NoteSection[]; section: NoteSection | null; /** The ones with a class that started, the newest first. */ weeks: number[]; /** The one that was asked for, or the newest before it. */ week: number | null; teams: TeamToNote[] };
 
 /** The teams of a section with what was written about each one in a week. Null for someone who takes no notes anywhere. */
 export async function loadNotesPage(db: Db, reader: Reader, asked: { section: string | null; week: number | null }, now: Date): Promise<NotesPage | null> {
@@ -72,44 +68,32 @@ export async function loadNotesPage(db: Db, reader: Reader, asked: { section: st
   if (!section) return asked.section === null ? { sections, section: null, weeks: [], week: null, teams: [] } : null;
   const { semesterId, track, cohortId, id: sectionId } = section;
   const weeks = openWeeks(await classesOf(db, section, sectionId), now);
-  const week = weeks.find((one) => one === asked.week) ?? weeks[0] ?? null;
+  const week = (asked.week === null ? weeks[0] : weeks.find((one) => one <= asked.week!)) ?? null;
   const teams = await db.team.findMany({
     where: { AND: [{ semesterId, track, OR: [{ sectionId }, { sectionId: null }] }, notTheirs(reader)] },
     orderBy: { name: "asc" },
-    select: { id: true, name: true, project: true, plansHere: true, noProject: true, notes: { where: { week: { lte: week ?? 0 } }, orderBy: NEWEST, select: NOTE }, members: { where: { leftAt: null, user: { AND: [{ status: "ACTIVE" }, notDroppedFrom(cohortId)] } }, orderBy: { user: { name: "asc" } }, select: { userId: true, user: { select: { name: true } } } } },
+    select: { id: true, name: true, project: true, notes: { where: { week: { lte: week ?? 0 } }, orderBy: NEWEST, select: NOTE }, members: { where: { leftAt: null, user: { AND: [{ status: "ACTIVE" }, notDroppedFrom(cohortId)] } }, orderBy: { user: { name: "asc" } }, select: { userId: true, user: { select: { name: true } } } } },
   });
   const seesWhoWasThere = canReviewSection(reader.viewer, section) || looksAfterFellows(reader, track);
-  const [work, outcomes] = await Promise.all([
-    week !== null && TEAM_BADGES[track] ? loadTeamWork(db, { id: `${semesterId}.${track}`, name: "", semesterId, track }, { viewer: reader.viewer, section: sectionId, week, now }) : null,
-    week !== null && seesWhoWasThere ? loadOutcomes(db, teams.flatMap(({ members }) => members.map(({ userId }) => userId)), { semesterId, track, sectionId }) : null,
-  ]);
+  const outcomes = week !== null && seesWhoWasThere ? await loadOutcomes(db, teams.flatMap(({ members }) => members.map(({ userId }) => userId)), { semesterId, track, sectionId }) : null;
   return {
     sections,
     section,
     weeks,
     week,
-    teams: teams.map(({ id, name, project, plansHere, noProject, notes: rows, members }) => {
+    teams: teams.map(({ id, name, project, notes: rows, members }) => {
       const notes = rows.map((row) => toNote(reader, row));
-      const known = work?.teams.find((one) => one.id === id);
       const people = members.map(({ userId, user }) => ({ userId, name: user.name.trim() || NO_NAME }));
       const went = outcomes && people.map(({ userId, name: who }) => ({ name: who, outcome: outcomes.get(userId)?.find((one) => one.week === week)?.outcome }));
       return {
         id,
         name,
         project,
-        plansHere: plansHere && !noProject && TEAM_BADGES[track] !== undefined,
         people: people.map((one) => one.name),
         notes: notes.filter((note) => note.week === week),
         before: notes.filter((note) => note.week !== week),
         followUps: notes.filter((note) => note.week !== week && note.followUp !== "" && !note.followedUp),
-        facts: {
-          plan: known?.plan ?? null,
-          roles: (known?.people ?? []).flatMap((one) => one.roles.map((role) => ({ role, name: one.name }))),
-          standupWeek: known?.standup ?? null,
-          // Their own version when they wrote one.
-          standups: (known?.people ?? []).flatMap(({ name: who, standup: { own, note } }) => (own ?? note ? [{ name: who, did: (own ?? note)!.did, next: (own ?? note)!.next, inTheWay: (own ?? note)!.inTheWay }] : [])),
-          away: went?.some(({ outcome }) => outcome) ? went.flatMap(({ name: who, outcome }) => (outcome === "excused" || outcome === "unexcused" ? [{ name: who, excused: outcome === "excused" }] : [])) : null,
-        },
+        away: went?.some(({ outcome }) => outcome) ? went.flatMap(({ name: who, outcome }) => (outcome === "excused" || outcome === "unexcused" ? [{ name: who, excused: outcome === "excused" }] : [])) : null,
       };
     }),
   };
