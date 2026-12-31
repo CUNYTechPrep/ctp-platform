@@ -4,6 +4,7 @@
 import type { Db } from "../auth/store";
 import { sprintOf } from "../team-badges/board";
 import { classesOf } from "../team-badges/classes";
+import { PLATFORM } from "../github/platform";
 import { repoOf } from "../github/repo-name";
 import { countsFrom, kindOf, loadRepoWork, type RepoTeam } from "../team-badges/milestones";
 import type { TeamBadgeSet } from "../team-badges/sets";
@@ -16,7 +17,7 @@ import { carriedFrom } from "./outgoing";
 export type FactTeam = RepoTeam & { name: string; track: TrackName; semesterId: string; sectionId: string | null };
 type Own = FactTeam & { cohortId: string; semester: { startsOn: Date | null } };
 
-export type KnownFacts = Facts & { /** Its own repo has the app. */ hasIssues: boolean; /** Opened by someone on a team of that repo. The AI gets no other ones, because anyone can open an issue in a public repo. */ fromTeams: Set<string>; /** The own ones that someone else opened and nobody planned. The plan doesn't offer them. */ outside: Set<string> };
+export type KnownFacts = Facts & { /** Its own repo has the app. */ hasIssues: boolean; /** Opened by someone on a team of that repo, on GitHub or here. The AI gets no other ones, because anyone can open an issue in a public repo. */ fromTeams: Set<string>; /** The own ones that someone else opened and nobody planned. The plan doesn't offer them. */ outside: Set<string> };
 
 const GITHUB = { where: { providerId: "github" }, select: { accountId: true } } as const;
 
@@ -46,7 +47,7 @@ export async function loadFacts(db: Db, own: Own, others: readonly FactTeam[], s
       const theirs = here.find(({ repoLabels }) => repoLabels.length === 0 || labels.some((label) => repoLabels.includes(label)));
       const team = theirs ?? here[0]!;
       const key = `${repoId}#${number}`;
-      if (authorId !== null && wrote.has(authorId)) fromTeams.add(key);
+      if (authorId === PLATFORM || (authorId !== null && wrote.has(authorId))) fromTeams.add(key);
       issues.set(key, {
         key,
         number,

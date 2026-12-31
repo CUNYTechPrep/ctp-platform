@@ -3,7 +3,7 @@ import { generateKeyPairSync } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 
 import { practiceGitHub } from "../../scripts/github/practice-github";
-import { getPublisher, NotDone, SlowDown, Unclear } from "./write";
+import { getPublisher, NotDone, ownApp, SlowDown, Unclear } from "./write";
 
 const KEY = generateKeyPairSync("rsa", { modulusLength: 2048, privateKeyEncoding: { type: "pkcs1", format: "pem" }, publicKeyEncoding: { type: "spki", format: "pem" } }).privateKey;
 const APP = { GITHUB_APP_ID: "12", GITHUB_APP_PRIVATE_KEY: KEY.replaceAll("\n", "\\n") };
@@ -26,6 +26,14 @@ describe("the GitHub app's key", () => {
     const error = await (await getPublisher({ GITHUB_APP_ID: "12", GITHUB_APP_PRIVATE_KEY: "very secret words" }, vi.fn()))!.open(repo, true).catch((one: Error) => one);
     expect(error).toBeInstanceOf(NotDone);
     expect(JSON.stringify([error, (error as Error).stack, (error as Error).cause])).not.toContain("secret");
+  });
+});
+
+describe("which app is ours", () => {
+  it("goes by its ID, and is nobody when that isn't set", () => {
+    expect([ownApp({}), ownApp({ GITHUB_APP_ID: "12" }), ownApp(APP)]).toEqual([null, "12", APP.GITHUB_APP_ID]);
+    // The practice GitHub has its own, and only on this computer.
+    expect([ownApp(LOCAL), ownApp({ ...LOCAL, BETTER_AUTH_URL: "https://platform.example" })]).toEqual(["practice", null]);
   });
 });
 

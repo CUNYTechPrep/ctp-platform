@@ -3,6 +3,8 @@
 
 import { z } from "zod";
 
+import { PLATFORM } from "./platform";
+
 const number = z.number().int().nonnegative();
 /** GitHub's number for a person or a repo, as text. */
 const gitHubId = z.union([number, z.string().min(1).max(60)]).transform(String);
@@ -23,7 +25,9 @@ const issue = z.object({
   /** Only on a pull request. Before it's merged, the commit is one that GitHub made to try it. */
   merged_at: time.nullish(),
   merge_commit_sha: z.string().nullish(),
-  user: z.object({ id: gitHubId }).nullish(),
+  user: z.object({ id: gitHubId, type: z.string().nullish().catch(null) }).nullish(),
+  /** The app that someone or something used for it. */
+  performed_via_github_app: z.object({ id: gitHubId }).nullish().catch(null),
   /** Only read for the number of the pull request that this one takes back, and for which issues it closes. Its words go nowhere. */
   body: z.string().nullish(),
   /** On an issue event about a pull request. */
@@ -112,7 +116,13 @@ function closedBy(body: string | null | undefined, repoName: string): { closes: 
   return { closes: all.length > 0, closing: [...new Set(all.filter(({ repo }) => repo === repoName).map(({ number }) => number))].slice(0, 20) };
 }
 
-function issueChange(action: string, from: z.infer<typeof issue>, pull: boolean, repoName: string, top: z.infer<typeof milestone> | null | undefined): Change {
+/** Who opened it. Our own app only opens an issue for someone on the team, after they saw it, so that's the platform's. A person can use an app too, and that goes by the person. */
+function authorOf({ user, performed_via_github_app: via }: z.infer<typeof issue>, pull: boolean, app: string | null): { authorId?: string } {
+  if (!user) return {};
+  return { authorId: !pull && app !== null && user.type === "Bot" && via?.id === app ? PLATFORM : user.id };
+}
+
+function issueChange(action: string, from: z.infer<typeof issue>, pull: boolean, repoName: string, top: z.infer<typeof milestone> | null | undefined, app: string | null): Change {
   if (action === "deleted" || action === "transferred") return { is: "issue gone", number: from.number, leaves: from.milestone && milestoneOf(from.milestone) };
   return {
     is: "issue",
@@ -128,7 +138,7 @@ function issueChange(action: string, from: z.infer<typeof issue>, pull: boolean,
       ...(pull && typeof from.draft === "boolean" && { draft: from.draft }),
       notPlanned: from.closed_at !== null && ["not_planned", "duplicate"].includes(from.state_reason ?? ""),
       ...(from.merged_at && from.merge_commit_sha && { mergeSha: from.merge_commit_sha }),
-      ...(from.user && { authorId: from.user.id }),
+      ...authorOf(from, pull, app),
       ...(pull && { reverts: revertOf(from.body, repoName), ...closedBy(from.body, repoName) }),
       changedAt: from.updated_at,
     },
@@ -137,10 +147,10 @@ function issueChange(action: string, from: z.infer<typeof issue>, pull: boolean,
   };
 }
 
-/** An issue the way GitHub answers after a change of ours, as if its event had come already. */
-export function issueEvent(of: { id: string; name: string; installationId: string }, answer: unknown): GitHubEvent | null {
+/** An issue the way GitHub answers after a change of ours, as if its event had come already. `app` is the ID of our own app. */
+export function issueEvent(of: { id: string; name: string; installationId: string }, answer: unknown, app: string | null): GitHubEvent | null {
   const { success, data } = issue.safeParse(answer);
-  return success ? { of: "repo", installationId: of.installationId, repo: { id: of.id, full_name: of.name }, change: issueChange("edited", data, data.pull_request !== undefined && data.pull_request !== null, of.name, null) } : null;
+  return success ? { of: "repo", installationId: of.installationId, repo: { id: of.id, full_name: of.name }, change: issueChange("edited", data, data.pull_request !== undefined && data.pull_request !== null, of.name, null, app) } : null;
 }
 
 /** How a build ended. One that was skipped or stopped says nothing about main. */
@@ -159,16 +169,16 @@ function alertOf(kind: Alert["kind"], action: string, { number: at, created_at, 
   return { is: "alert", known, alert: { kind, number: at, openedAt: created_at, closedAt: action.includes("reopened") || action === "reintroduced" ? null : closedAt, changedAt: updated_at ?? closedAt ?? created_at } };
 }
 
-/** The part of an event that the platform uses. Null for an event it has no use for, and "unreadable" when GitHub's format isn't what we know. */
-export function readEvent(name: string, payload: unknown): GitHubEvent | null | "unreadable" {
+/** The part of an event that the platform uses. Null for an event it has no use for, and "unreadable" when GitHub's format isn't what we know. `app` is the ID of our own app (write.ts). */
+export function readEvent(name: string, payload: unknown, app: string | null): GitHubEvent | null | "unreadable" {
   if (!Object.hasOwn(EVENTS, name)) return null;
   const read = <K extends keyof typeof EVENTS>(kind: K) => (kind === name ? (EVENTS[kind].safeParse(payload) as z.ZodSafeParseResult<z.infer<(typeof EVENTS)[K]>>) : null);
   const inRepo = (data: z.infer<typeof about>, change: Change): GitHubEvent => ({ of: "repo", installationId: data.installation.id, repo: data.repository, change });
 
   const issues = read("issues");
-  if (issues) return issues.success ? inRepo(issues.data, issueChange(issues.data.action, issues.data.issue, issues.data.issue.pull_request !== undefined, issues.data.repository.full_name, issues.data.milestone)) : "unreadable";
+  if (issues) return issues.success ? inRepo(issues.data, issueChange(issues.data.action, issues.data.issue, issues.data.issue.pull_request !== undefined, issues.data.repository.full_name, issues.data.milestone, app)) : "unreadable";
   const pull = read("pull_request");
-  if (pull) return pull.success ? inRepo(pull.data, issueChange(pull.data.action, pull.data.pull_request, true, pull.data.repository.full_name, pull.data.milestone)) : "unreadable";
+  if (pull) return pull.success ? inRepo(pull.data, issueChange(pull.data.action, pull.data.pull_request, true, pull.data.repository.full_name, pull.data.milestone, app)) : "unreadable";
   const stone = read("milestone");
   if (stone) return stone.success ? inRepo(stone.data, stone.data.action === "deleted" ? { is: "milestone gone", number: stone.data.milestone.number } : { is: "milestone", milestone: milestoneOf(stone.data.milestone) }) : "unreadable";
   const reviewed = read("pull_request_review");
@@ -219,10 +229,10 @@ export function readEvent(name: string, payload: unknown): GitHubEvent | null | 
     if (gone.success) return inRepo(gone.data, { is: "alert gone", kind: "dependabot", number: gone.data.alert.number });
     return dependency.success ? inRepo(dependency.data, alertOf("dependabot", dependency.data.action, dependency.data.alert)) : "unreadable";
   }
-  const app = read("installation");
-  if (app) {
-    if (!app.success) return "unreadable";
-    const { action, installation, repositories } = app.data;
+  const installed = read("installation");
+  if (installed) {
+    if (!installed.success) return "unreadable";
+    const { action, installation, repositories } = installed.data;
     if (action === "deleted" || action === "suspend") return { of: "app", installationId: installation.id, added: [], removed: "all" };
     return action === "created" || action === "unsuspend" ? { of: "app", installationId: installation.id, added: repositories, removed: [] } : null;
   }

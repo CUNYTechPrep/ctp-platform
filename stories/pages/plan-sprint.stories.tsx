@@ -309,6 +309,28 @@ export const SomeoneSavedFirst: Story = {
     await expect(canvas.getByRole("button", { name: "Save and go on to Roles" })).toBeDisabled();
     await userEvent.click(canvas.getByRole("button", { name: "Use the new one" }));
     await expect(goal).toHaveValue("Theirs");
+    await expect(goal).toHaveFocus();
+  },
+};
+
+/** They pressed Save, and a teammate was first. The button can't be pressed then, so the keyboard goes to what it says, and on to the box. */
+export const SomeoneSavedFirstByKeyboard: Story = {
+  ...SomeoneSavedFirst,
+  tags: ["!design-system"],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const goal = canvas.getByRole("textbox", { name: "Goal" });
+    await userEvent.clear(goal);
+    await userEvent.type(goal, "Mine");
+    canvas.getByRole("button", { name: "Save and go on to Roles" }).focus();
+    // Without the mouse, so the page is what takes the place away.
+    canvas.getByRole("button", { name: "The page gets newer" }).click();
+    await waitFor(() => expect(canvas.getByRole("alert")).toHaveFocus());
+    await userEvent.tab();
+    await expect(canvas.getByRole("button", { name: "Keep what I typed" })).toHaveFocus();
+    await userEvent.keyboard("{Enter}");
+    await expect(goal).toHaveFocus();
+    await expect(goal).toHaveValue("Mine");
   },
 };
 

@@ -941,7 +941,7 @@ model GitHubIssue {
   notPlanned  Boolean   @default(false)
   /// The commit on main that a merged pull request became.
   mergeSha    String?
-  /// Who opened it. GitHub's number for them, and null for one from before we looked.
+  /// Who opened it. GitHub's number for them, "platform" for one that someone on a team added here, and null for one from before we looked.
   authorId    String?
   /// The number of the pull request that this one takes back.
   reverts     Int?

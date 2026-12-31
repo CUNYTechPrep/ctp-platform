@@ -5,8 +5,8 @@
 //
 // starts it with the made-up repos of your local database. What you publish is there until you stop it.
 
-type Person = { id: string; login: string };
-export type PracticeIssue = { id: number; number: number; title: string; body: string; state: "open" | "closed"; state_reason: string | null; labels: string[]; milestone: number | null; assignees: Person[]; blockedBy: number[]; pull: boolean; user: Person };
+type Person = { id: string; login: string; /** "User" when it isn't said. */ type?: "User" | "Bot" };
+export type PracticeIssue = { id: number; number: number; title: string; body: string; state: "open" | "closed"; state_reason: string | null; labels: string[]; milestone: number | null; assignees: Person[]; blockedBy: number[]; pull: boolean; user: Person; /** The app that opened it. */ via?: string };
 export type PracticeRepo = { id: string; name: string; private: boolean; labels: string[]; milestones: { number: number; title: string; state: "open" | "closed" }[]; issues: PracticeIssue[]; /** Who can be assigned. Everyone, when it's null. */ members: string[] | null };
 
 export function practiceGitHub(repos: PracticeRepo[], people: Person[] = []) {
@@ -18,14 +18,14 @@ export function practiceGitHub(repos: PracticeRepo[], people: Person[] = []) {
   /** What happens before the next answer to a change: `answer` replaces it, and `lose` does the change and gives no answer. */
   const state: { before: ((call: (typeof calls)[number]) => { answer?: Response; lose?: boolean } | void) | null } = { before: null };
   const json = (body: unknown, status = 200) => new Response(body === null ? null : JSON.stringify(body), { status });
-  const nobody = { id: "practice-app", login: "ctp-platform[bot]" };
+  const nobody: Person = { id: "practice-app", login: "ctp-platform[bot]", type: "Bot" };
   const allIssues = () => repos.flatMap(({ issues }) => issues);
 
   const shown = (repo: PracticeRepo, issue: PracticeIssue) => ({
     id: issue.id, number: issue.number, title: issue.title, body: issue.body, state: issue.state, state_reason: issue.state_reason,
     labels: issue.labels.map((name) => ({ name })),
     milestone: milestoneIn(repo, issue.milestone),
-    assignees: issue.assignees, user: issue.user, created_at: new Date(clock).toISOString(), updated_at: new Date((clock += 1000)).toISOString(), closed_at: issue.state === "closed" ? new Date(clock).toISOString() : null,
+    assignees: issue.assignees, user: { type: "User", ...issue.user }, performed_via_github_app: issue.via ? { id: issue.via } : null, created_at: new Date(clock).toISOString(), updated_at: new Date((clock += 1000)).toISOString(), closed_at: issue.state === "closed" ? new Date(clock).toISOString() : null,
     ...(issue.pull && { pull_request: {} }),
   });
   function milestoneIn(repo: PracticeRepo, number: number | null) {
@@ -76,7 +76,7 @@ export function practiceGitHub(repos: PracticeRepo[], people: Person[] = []) {
     }
     if (rest === "/issues") {
       if (method === "GET") return some([...repo.issues].reverse().map((issue) => shown(repo, issue)));
-      const issue: PracticeIssue = { id: Math.max(1000, ...allIssues().map(({ id }) => id)) + 1, number: Math.max(0, ...repo.issues.map(({ number }) => number)) + 1, title: "", body: "", state: "open", state_reason: null, labels: [], milestone: null, assignees: [], blockedBy: [], pull: false, user: nobody };
+      const issue: PracticeIssue = { id: Math.max(1000, ...allIssues().map(({ id }) => id)) + 1, number: Math.max(0, ...repo.issues.map(({ number }) => number)) + 1, title: "", body: "", state: "open", state_reason: null, labels: [], milestone: null, assignees: [], blockedBy: [], pull: false, user: nobody, via: "practice" };
       apply(repo, issue, body!);
       repo.issues.push(issue);
       return json(shown(repo, issue), 201);

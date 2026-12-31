@@ -184,6 +184,17 @@ export const TakenByAnotherTeam: Story = {
   },
 };
 
+/** Nothing comes after the last sprint, so it doesn't promise one. */
+export const TheBacklogAfterTheLastSprint: Story = {
+  args: { teams: [{ ...finished, later: [], sprints: [1, finished.sprint] }], on: "backlog" },
+  tags: ["!design-system"],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText(/^\d+ issues?\. The last sprint is finished, so there's no next one to plan\./)).toBeVisible();
+    await expect(canvas.queryByText(/for when you plan the next sprint/)).toBeNull();
+  },
+};
+
 /** What's left comes first, and then one with a week that nobody plans yet. */
 export const TheBacklog: Story = {
   args: { ...NextSprint.args, on: "backlog" },

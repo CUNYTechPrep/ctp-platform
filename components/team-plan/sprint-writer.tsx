@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { createContext, useContext, useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useId, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import Link from "next/link";
 import { AdvancementCard, READING } from "@/components/advancement/card";
 import { HelpIcon } from "@/components/ctp/help-icon";
@@ -177,14 +177,19 @@ type Boxed = ReturnType<typeof useBoxes>;
 
 /** Someone saved it while this was typed. It says what, and asks which one stays. */
 function Meanwhile({ part, boxes: { newer, keep, drop }, written }: { part: SprintPart; boxes: Boxed; written: Written | null }) {
+  const line = useRef<HTMLParagraphElement>(null);
+  // Save can't be pressed until they picked, and the keyboard's place goes with it.
+  useEffect(() => { if (newer && (document.activeElement === document.body || document.activeElement?.matches(":disabled"))) line.current?.focus(); }, [newer]);
+  /** These buttons go away, so it goes on in the box. */
+  const pick = (which: () => void) => (event: MouseEvent<HTMLButtonElement>) => { event.currentTarget.form?.querySelector("textarea")?.focus(); which(); };
   if (!newer) return written && <p className="text-sm text-muted-foreground">{written.by ?? "Someone on the team"} wrote this</p>;
   return (
     <div className="grid gap-3 rounded-md border border-border bg-muted p-3">
-      <p role="alert" className="text-sm font-medium">{written ? `${written.by ?? "Someone on the team"} saved this ${part} while you were typing. It says now:` : `Someone emptied this ${part} while you were typing.`}</p>
+      <p ref={line} tabIndex={-1} role="alert" className="text-sm font-medium outline-none">{written ? `${written.by ?? "Someone on the team"} saved this ${part} while you were typing. It says now:` : `Someone emptied this ${part} while you were typing.`}</p>
       {written && <Said part={part} text={written.text} />}
       <div className="flex flex-wrap gap-2">
-        <Button type="button" size="sm" variant="outline" onClick={keep}>Keep what I typed</Button>
-        <Button type="button" size="sm" variant="ghost" onClick={drop}>{written ? "Use the new one" : "Drop what I typed"}</Button>
+        <Button type="button" size="sm" variant="outline" onClick={pick(keep)}>Keep what I typed</Button>
+        <Button type="button" size="sm" variant="ghost" onClick={pick(drop)}>{written ? "Use the new one" : "Drop what I typed"}</Button>
       </div>
     </div>
   );

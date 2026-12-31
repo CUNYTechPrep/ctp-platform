@@ -15,6 +15,8 @@ const TIMEOUT_MS = 10_000;
 const BREAK_MS = 60_000;
 const MAX_PAGES = 10;
 
+/** Who the practice GitHub's own app is. On GitHub that's a number. */
+const PRACTICE_APP = "practice";
 type Settings = { base: string; /** Null with the practice GitHub, which takes any word. */ app: { appId: string; privateKey: string } | null };
 
 /** Null when Publish is off. `GITHUB_APP_URL` is the practice GitHub (pnpm github:practice). It's only for this computer, and never together with a key. */
@@ -27,6 +29,9 @@ function settingsOf(env: RuntimeEnv): Settings | null {
   // A key with its lines in one, as in .dev.vars.
   return appId && key ? { base: GITHUB, app: { appId, privateKey: key.replaceAll("\\n", "\n") } } : null;
 }
+
+/** The ID of our own app, so whoever reads what GitHub says can tell its issues from another one's (events.ts). Null when nobody set it, and then none is ours. */
+export const ownApp = (env: RuntimeEnv): string | null => stringVar(env, "GITHUB_APP_ID") ?? (settingsOf(env) ? PRACTICE_APP : null);
 
 /** Nothing was changed: GitHub said no, or didn't answer when we only asked. */
 export class NotDone extends Error {
@@ -111,6 +116,7 @@ function speaker({ base }: Settings, token: string, fetcher: typeof fetch) {
 function repoWith(settings: Settings, token: string, repo: RepoRef, fetcher: typeof fetch) {
   const { ask, read } = speaker(settings, token, fetcher);
   const at = `/repos/${repo.name}`;
+  const eventOf = (raw: unknown) => issueEvent(repo, raw, settings.app?.appId ?? PRACTICE_APP);
   const toNow = ({ pull_request: pull, ...issue }: z.infer<typeof issueAnswer>): IssueNow => ({ ...issue, pull: pull !== undefined && pull !== null });
   async function all<T>(schema: z.ZodType<T[]>, path: string): Promise<T[]> {
     const found: T[] = [];
@@ -126,7 +132,7 @@ function repoWith(settings: Settings, token: string, repo: RepoRef, fetcher: typ
     const raw = await read(z.unknown(), path, { method, body });
     const parsed = issueAnswer.safeParse(raw);
     if (!parsed.success) throw new Unclear();
-    return { issue: toNow(parsed.data), event: issueEvent(repo, raw) };
+    return { issue: toNow(parsed.data), event: eventOf(raw) };
   }
   const isPublic = (found: z.infer<typeof repoAnswer>, expected: { id: string; name: string }) => found.id === expected.id && found.full_name === expected.name && !found.private && (found.visibility ?? "public") === "public";
   return {
@@ -165,7 +171,7 @@ function repoWith(settings: Settings, token: string, repo: RepoRef, fetcher: typ
       const raw = await read(z.unknown(), `${at}/issues/${number}`);
       const parsed = issueAnswer.safeParse(raw);
       if (!parsed.success) throw new NotDone();
-      return { issue: toNow(parsed.data), event: issueEvent(repo, raw) };
+      return { issue: toNow(parsed.data), event: eventOf(raw) };
     },
     blockers: async (number: number) => (await all(z.array(z.object({ id: z.number() })), `${at}/issues/${number}/dependencies/blocked_by`)).map((one) => one.id),
     block: async (number: number, byId: number) => void (await ask(`${at}/issues/${number}/dependencies/blocked_by`, { method: "POST", body: { issue_id: byId } })),
@@ -174,7 +180,7 @@ function repoWith(settings: Settings, token: string, repo: RepoRef, fetcher: typ
       const raw = await read(z.array(z.unknown()), `${at}/issues?state=all&sort=created&direction=desc&per_page=100`);
       for (const one of raw) {
         const issue = issueAnswer.safeParse(one);
-        if (issue.success && issue.data.body.includes(mark)) return { issue: toNow(issue.data), event: issueEvent(repo, one) };
+        if (issue.success && issue.data.body.includes(mark)) return { issue: toNow(issue.data), event: eventOf(one) };
       }
       return null;
     },
@@ -190,7 +196,7 @@ export async function getPublisher(env?: RuntimeEnv, fetcher: typeof fetch = fet
   return {
     async open(repo, write) {
       if (!NAME.test(repo.name)) throw new NotDone();
-      let app = "practice";
+      let app = PRACTICE_APP;
       try {
         if (settings.app) app = appToken(settings.app, new Date());
       } catch {

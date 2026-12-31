@@ -22,7 +22,7 @@ Partner teams still earn homework badges, and staff decide about their role badg
 | --- | --- |
 | `github_repos` | GitHub's number for the repo, its name, whether it's private, GitHub's time for that, and the installation. The newest event decides, private wins a tie, and an event without a time can only make it private |
 | `github_milestones` | The week in the title, and how many issues GitHub says it has |
-| `github_issues` | Issues and pull requests: title, labels, milestone, who opened it (as GitHub's number of the account), who's assigned, when it was closed. For a pull request also when it was opened, whether it's a draft, which one it reverts, and which issues of the same repo it says it closes |
+| `github_issues` | Issues and pull requests: title, labels, milestone, who opened it (as GitHub's number of the account, or "platform" when someone on a team added it here), who's assigned, when it was closed. For a pull request also when it was opened, whether it's a draft, which one it reverts, and which issues of the same repo it says it closes |
 | `github_blocks` | That one issue waits for another ("Blocked by"), also across two repos that both have the app. Only their numbers |
 | `github_reviews` | Who reviewed which pull request, when, and whether they approved it |
 | `github_comments` | Who commented on another person's pull request, and when. Never what they said, and nothing for issues or bots |

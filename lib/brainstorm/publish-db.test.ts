@@ -7,6 +7,9 @@ import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createNodeClient } from "../db-node";
 import { twoSemesters, withTracks } from "../dev-data/test-cohort";
+import { readEvent } from "../github/events";
+import { PLATFORM } from "../github/platform";
+import { keepEvent } from "../github/store";
 import { getPublisher } from "../github/write";
 import { loadRepoWork, isFinished } from "../team-badges/milestones";
 import { practiceGitHub, type PracticeIssue, type PracticeRepo } from "../../scripts/github/practice-github";
@@ -515,6 +518,58 @@ describe("the work that's picked on the plan", () => {
   });
 });
 
+describe("an issue that the team added here", () => {
+  /** The team has the repo alone, so nothing needs its label, and only who opened an issue says whose it is. */
+  beforeEach(async () => {
+    await db.team.update({ where: { id: ids.larks! }, data: { repoUrl: null } });
+    await db.team.update({ where: { id: ids.owls! }, data: { repoLabels: [], brainstorms: true } });
+    repo.labels.push("type: bug");
+  });
+  const authorOf = async (title: string) => (await db.gitHubIssue.findFirstOrThrow({ where: { repoId: repo.id, title } })).authorId;
+  const offered = async () => (await loadPick(db, ids.ben!, { teamId: ids.owls!, sprint: 2 }, now))!.cards.map(({ title }) => title);
+  const fromOutside = async () => (await loadOwnSprints(db, ids.ana!, { sprint: 2, week: null }, now))[0]!.work!.backlog.filter(({ note }) => note === "From outside your team").map(({ title }) => title);
+  /** What GitHub sends about it later. */
+  const later = async (title: string, more: object = {}) => {
+    const { number } = repo.issues.find((one) => one.title === title)!;
+    const event = readEvent("issues", { action: "edited", installation: { id: RUN }, repository: { id: repo.id, full_name: repo.name, private: false }, issue: { number, title, labels: [{ name: "type: bug" }], milestone: null, assignees: [], closed_at: null, updated_at: new Date(Date.now() + 60_000).toISOString(), ...more } }, "practice");
+    if (!event || event === "unreadable") throw new Error(String(event));
+    await keepEvent(db, event);
+  };
+
+  it("is theirs to plan, from New issue and from a card in Brainstorm, and stays that", async () => {
+    const list = await makeIssue(db, await publisher(), ids.ana!, { teamId: ids.owls!, title: "Free outlets", done: "", size: null, type: "type: bug", waitsFor: [] }, now);
+    if (!list || !("rows" in list)) throw new Error(JSON.stringify(list));
+    await press(list.id);
+    await newCard();
+    await press((await made()).id);
+    expect([await authorOf("Free outlets"), await authorOf("Photos")]).toEqual([PLATFORM, PLATFORM]);
+    // GitHub's next words about it name the app's own account, with and without which app that is, and then somebody else's.
+    const bot = { id: "practice-app", type: "Bot" };
+    for (const more of [{ user: bot, performed_via_github_app: { id: "practice" } }, { user: bot }, { user: { id: "a-stranger", type: "User" } }]) await later("Free outlets", more);
+    expect(await authorOf("Free outlets")).toBe(PLATFORM);
+    expect(await offered()).toEqual(expect.arrayContaining(["Free outlets", "Photos"]));
+    expect(await fromOutside()).toEqual([]);
+  });
+  it("is known by GitHub's answer, also when an event came first that didn't say it", async () => {
+    const [bot, name] = [{ id: "practice-app", type: "Bot" }, "Early"];
+    repo.issues.push(issue(31, name));
+    await later(name, { user: bot });
+    expect([await authorOf(name), await fromOutside()]).toEqual(["practice-app", [name]]);
+    await later(name, { user: bot, performed_via_github_app: { id: "practice" }, updated_at: "2020-01-01T00:00:00Z" });
+    expect([await authorOf(name), await fromOutside()]).toEqual([PLATFORM, []]);
+  });
+  it("isn't one by another app, or by someone outside the team", async () => {
+    for (const [number, title, more] of [[31, "A form", { user: { id: "another-bot", type: "Bot" }, performed_via_github_app: { id: "another" } }], [32, "A stranger", { user: { id: "a-stranger", type: "User" }, performed_via_github_app: { id: "practice" } }]] as const) {
+      repo.issues.push(issue(number, title));
+      await later(title, more);
+    }
+    expect([await authorOf("A form"), await authorOf("A stranger")]).toEqual(["another-bot", "a-stranger"]);
+    expect(await offered()).not.toEqual(expect.arrayContaining(["A form"]));
+    expect(await offered()).not.toEqual(expect.arrayContaining(["A stranger"]));
+    expect((await fromOutside()).sort()).toEqual(["A form", "A stranger"]);
+  });
+});
+
 describe("a new issue for the Backlog", () => {
   const words = (more: Partial<NewIssue> = {}): NewIssue => ({ teamId: ids.owls!, title: "Free outlets", done: "The map shows only rooms with one.", size: null, type: "type: bug", waitsFor: [], ...more });
   const ask = async (more: Partial<NewIssue> = {}, who = "ana", when = now) => makeIssue(db, await publisher(), ids[who]!, words(more), when);
@@ -706,6 +761,12 @@ describe("everything in a repo that teams share", () => {
     repo.labels = repo.labels.filter((label) => label !== OWN);
     expect(await why(5)).toMatch(/doesn't have your team's label/);
     expect(hub.changes()).toEqual([]);
+  });
+  it("has one that a team added here, once no team has its label anymore", async () => {
+    await add(6, "Added here", {}, { authorId: PLATFORM });
+    await add(7, "By another app", {}, { authorId: "another-bot" });
+    expect((await all())!.nobody.filter(({ number }) => number > 5).map(({ number, free }) => [number, free])).toEqual([[6, true]]);
+    expect(result(await press((await listed(6)).id)).is).toBe("done");
   });
   it("goes to one of two teams", async () => {
     const [ours, theirs] = [await listed(5), await listed(5, "larry")];
