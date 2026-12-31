@@ -13,10 +13,26 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
-  check:
-    name: Typecheck, lint, test, build and page-error gate
+  # The checks run side by side, each part on a computer of its own, because one after another they
+  # took half an hour. A new step needs a part, and a new part a step (docs/tests.md).
+  parts:
+    name: ${{ matrix.name }}
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # A part takes about 7 minutes at most. One that hangs doesn't hold the rest up for long.
+    timeout-minutes: 15
+    strategy:
+      # Show everything that's wrong, and not only what broke first.
+      fail-fast: false
+      matrix:
+        include:
+          - { run: smoke, name: "Smoke tests (it starts, and the pages a class needs work)", browser: true }
+          - { run: code, name: "Typecheck, lint and unit tests" }
+          - { run: stories, name: "Story tests (1 of 2)", part: 1/2, browser: true }
+          - { run: stories, name: "Story tests (2 of 2)", part: 2/2, browser: true }
+          - { run: pages, name: "Page-error gate (1 of 3)", part: 1/3, browser: true }
+          - { run: pages, name: "Page-error gate (2 of 3)", part: 2/3, browser: true }
+          - { run: pages, name: "Page-error gate (3 of 3)", part: 3/3, browser: true }
+          - { run: selftest, name: "Page-error gate self-test", browser: true }
     services:
       postgres:
         image: postgres:16
@@ -68,44 +84,91 @@ jobs:
       - name: Migrate the database
         run: pnpm db:deploy
 
-      - name: Schema matches the migrations (a schema change needs a migration)
-        run: pnpm db:check
-
       - name: Seed the database
         run: pnpm db:seed
 
+      # --- Typecheck, lint and unit tests ---
+
+      - name: Schema matches the migrations (a schema change needs a migration)
+        if: matrix.run == 'code'
+        run: pnpm db:check
+
       - name: Typecheck
+        if: matrix.run == 'code'
         run: pnpm typecheck
 
       - name: Lint
+        if: matrix.run == 'code'
         run: pnpm lint
 
       - name: Unit tests
+        if: matrix.run == 'code'
         run: pnpm test
 
-      - name: Install Chromium for the page-error gate
-        run: pnpm exec playwright install --with-deps chromium
+      # --- In a browser ---
+
+      - name: Install Chromium
+        if: matrix.browser
+        # The download once took 15 minutes, and usually takes seconds. So a slow one starts again.
+        run: |
+          pnpm exec playwright install-deps chromium
+          for try in 1 2 3; do
+            timeout 120 pnpm exec playwright install chromium && exit 0
+            echo "::warning::Downloading Chromium took too long or failed (try $try)."
+          done
+          exit 1
 
       - name: Story tests (every story in light and dark, with axe and interactions)
-        run: pnpm test:stories
+        if: matrix.run == 'stories'
+        env:
+          PART: ${{ matrix.part }}
+        run: pnpm test:stories --shard "$PART"
 
       - name: Build Storybook (catches story build errors)
+        if: matrix.run == 'stories' && matrix.part == '1/2'
         run: pnpm build-storybook
 
-      - name: Build (includes the page-error gate)
-        run: pnpm build
+      - name: Build
+        if: matrix.run == 'smoke' || matrix.run == 'pages'
+        run: pnpm build:bundle
+
+      - name: Smoke tests
+        if: matrix.run == 'smoke'
+        run: pnpm smoke
+
+      - name: Page-error gate (every page, as each kind of viewer)
+        if: matrix.run == 'pages'
+        env:
+          PART: ${{ matrix.part }}
+        run: pnpm verify:pages --part "$PART"
 
       - name: Page-error gate self-test (fixture pages must fail for their reasons)
+        if: matrix.run == 'selftest'
         run: pnpm verify:pages:selftest
 
       - name: Upload page-error gate report and failure screenshots
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: page-gate-report
+          name: page-gate-report-${{ strategy.job-index }}
           path: page-gate-report/
           if-no-files-found: ignore
           retention-days: 14
+
+  # One answer for all the parts. A merge and the staging deploy go by this one.
+  check:
+    name: Typecheck, lint, test, build and page-error gate
+    needs: parts
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every part has to pass
+        env:
+          RESULT: ${{ needs.parts.result }}
+        run: |
+          echo "The parts together: $RESULT"
+          [ "$RESULT" = "success" ]
 
   # ---------------------------------------------------------------------------
   # The staging deploy (docs/deploys.md). It runs only after `check` passes, and
