@@ -142,7 +142,7 @@ export async function pickRole(db: Db, { actorId, teamId, sprint, role, member, 
     const people = members.map(({ userId, user }) => ({ userId, name: user.name.trim() || NO_NAME }));
     if (next && when.is !== "over") {
       const { has, turns } = rolesIn(roles, sprints, sprint, picks, people, stays);
-      const why = whyNotTake(turns, roles, { id: next.userId, name: people.find(({ userId }) => userId === next.userId)!.name }, what, has);
+      const why = whyNotTake(turns, roles, { id: next.userId, name: people.find(({ userId }) => userId === next.userId)!.name }, what, has, people.map(({ userId, name }) => ({ id: userId, name })));
       if (why) return no(409, why);
     }
     // Once a sprint is on, it stays on, whatever happens to its roles.

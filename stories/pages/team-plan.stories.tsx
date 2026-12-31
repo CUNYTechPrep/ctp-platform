@@ -175,7 +175,8 @@ export const Planning: Story = {
     await expect(canvas.getByText(/^A small feature is 1 point/)).toBeVisible();
     await expect(within(canvas.getByRole("list", { name: "Backlog" })).getAllByRole("listitem").map((row) => row.textContent)).toEqual(["Quiet hours filter #3Left from Sprint 1", "Photos of a room #8"]);
     // The roles are the one thing that holds it back.
-    await expect(canvas.getByText(/^Platform is empty, so the sprint can't start yet\./)).toHaveTextContent("With every role filled, it starts by itself at class on");
+    await expect(canvas.getByText("Platform is empty, so the sprint can't start yet.")).toBeVisible();
+    await expect(canvas.getByText(/^It starts by itself at class on .*, once every role has someone\.$/)).toBeVisible();
     await expect(canvas.queryByText(/On pace to finish/)).toBeNull();
     await userEvent.type(canvas.getByRole("textbox", { name: "Waiting on another team" }), "The buildings");
     await userEvent.click(canvas.getByRole("button", { name: "Start the sprint" }));
@@ -192,7 +193,10 @@ const comingWork = sprintWork(repoOf([...features.slice(0, 6), LATER!, ...MORE])
 export const WaitingForARole: Story = {
   args: { teams: [{ ...planning, late: true }] },
   play: async ({ canvasElement }) => {
-    await expect(within(canvasElement).getByText("Platform is empty, so the sprint can't start yet. It starts as soon as every role has someone.")).toBeVisible();
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText("Platform is empty, so the sprint can't start yet.")).toBeVisible();
+    await expect(canvas.getByText("It starts as soon as every role has someone.")).toBeVisible();
+    await expect(stages(canvas)[1]).toHaveTextContent("In progressOnce every role has someone");
   },
 };
 /** Nobody plans it yet, so there's no form. It says when, and it has the roles, what someone wrote before, and the Backlog. */
@@ -312,6 +316,7 @@ export const SavedAndNotStarted: Story = {
     await userEvent.type(canvas.getByRole("textbox", { name: "Waiting on another team" }), "The buildings");
     await userEvent.click(canvas.getByRole("button", { name: "Start the sprint" }));
     await waitFor(() => expect(sent().map(([, method]) => method)).toEqual(["PUT", "POST"]));
+    await expect(await within(document.body).findByText("The plan is saved, and the sprint didn't start")).toBeVisible();
     await waitFor(() => expect(routerMock.refresh).toHaveBeenCalled());
   },
 };
