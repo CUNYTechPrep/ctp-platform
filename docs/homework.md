@@ -258,7 +258,7 @@ one. The copy goes by the fellow's account, so nobody else who signs in is shown
 once it's saved, or after 30 days.
 
 Turned-in work can change until it's due. Work that isn't turned in can still
-change after that.
+change after that. One part of a weekly entry can stay open longer ([a claim that got "not yet"](#a-claim-that-got-not-yet)).
 
 **Turning in** (`lib/homework/turn-in.ts`). Work turned in after the due date is
 marked late and can't change anymore, and the page says so first, even when the due date
@@ -499,6 +499,7 @@ in `lib/team-badges/sets.ts` doesn't have this list.
 - **Every answer is kept, and the newest counts.** Each is a row with what the part said then (`claim`), the first one first (`roundsOn()`). The same answer to the same words changes the row, so a typo in a note doesn't become a second
   one. **Take back** deletes the last answer, and then the one before it counts again. What a fellow changed and nobody answered isn't kept, so they can still fix something they didn't mean to share.
   `rounds` comes with `feedback` and never without it (`loadReviewedWork()`, `lib/badges/advocacy.ts`), because the same people read both. The section grid and the lists don't load the earlier words
+- **A part that got "not yet" can be sent again** after its week is due ([below](#a-claim-that-got-not-yet)). `resentAt` on the answer says when
 - **Accepting says which level it shows** (`evidence_feedback.level`). What was accepted before that has none. The page asks for it, and until then it doesn't
   count. The fellow gets the level too. The pages don't show it to them yet
 - **What it adds up to** is in `lib/badges/toward.ts`: the next level needs all four parts, and earlier sprints count. After moving up, a sprint without an accepted
@@ -585,6 +586,20 @@ Only what needs someone keeps a filled pill (`quiet` on `ProgressBadge`): late, 
 A weekly entry also says how far its feedback is, for whoever `canAnswerFor` lets answer it, like on the entry's own page.
 An [Interview Prep Task](#interview-prep-tasks) says for each of them if it's required,
 optional, or something they chose to do.
+
+### A claim that got "not yet"
+
+A part of a weekly entry whose newest answer is "not yet" stays open until someone accepts it, also after its week is due. The rest of the entry closes as always, and so does a part that's accepted,
+has only a note, or that nobody answered. `sendClaim()` (`lib/homework/send-claim.ts`, `POST /api/homework/items/[id]/claim`) puts one part in place:
+
+- The fellow can send it as often as it takes, also while the last one still waits for a look. It ends with their semester, and when they're dropped
+- When they turned the entry in stays the same, so it's never late. Their level doesn't change
+- It has to say something new, and pass what turning in asks of that part
+- The words that got the answer are kept with it. A version that nobody answered is gone once they send another
+- The page says which words and which answer it showed. When either changed since, it gets a 409. The same words sent twice are fine, because the first answer can get lost
+- Before the due date the entry's own page saves that part with the rest, as they type
+
+No page sends a claim yet.
 
 ## Interview Prep Tasks
 

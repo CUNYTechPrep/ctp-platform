@@ -134,14 +134,21 @@ export function kudoSentence({ who, helpedWith, now }: Kudo): string {
 
 export const isEmptyEntry = (claims: Claims) => DIMENSIONS.every(({ id }) => isBlank(claims[id].text + claims[id].link)) && isBlank(claims.agents.turns ?? "") && !claims.agents.picked?.length && !claims.kudos.noOne && namedKudos(claims.kudos).length === 0;
 
+/** What is missing in one part before it can be sent, or null. */
+export function unfinishedClaim(claims: Claims, part: Dimension): string | null {
+  const { name } = DIMENSIONS.find(({ id }) => id === part)!;
+  const { text, link } = claims[part];
+  if (isBlank(text)) return `${name} is still empty. Write a sentence or two there first.`;
+  // A week with nothing strong to claim there may have nothing to link either.
+  // Agents has no box for a link, so a broken one from before can't stop them.
+  return part !== "agents" && !isBlank(link) && !safeLink(link) ? `The link for ${name} isn't a whole web address. It starts with https://.` : null;
+}
+
 /** What is missing before an entry can be turned in, or null. */
 export function unfinishedEntry(claims: Claims): string | null {
-  for (const { id, name } of DIMENSIONS) {
-    const { text, link } = claims[id];
-    if (isBlank(text)) return `${name} is still empty. Write a sentence or two there first.`;
-    // A week with nothing strong to claim there may have nothing to link either.
-    // Agents has no box for a link, so a broken one from before can't stop them.
-    if (id !== "agents" && !isBlank(link) && !safeLink(link)) return `The link for ${name} isn't a whole web address. It starts with https://.`;
+  for (const { id } of DIMENSIONS) {
+    const unfinished = unfinishedClaim(claims, id);
+    if (unfinished) return unfinished;
   }
   const named = namedKudos(claims.kudos);
   if (!claims.kudos.noOne && named.length === 0) return "Say who helped you this week and how, or pick “No one this week”.";

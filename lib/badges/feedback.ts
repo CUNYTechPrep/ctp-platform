@@ -52,7 +52,7 @@ const CHANGED = { ok: false, status: 409, message: "This part changed since you 
 const ENTRY = { status: true, claims: true, userId: true, item: { select: { kind: true, week: true, semesterId: true, track: true, sectionId: true } } } as const;
 const isTurnedIn = (entry: { status: string; item: { kind: string } } | null) => entry?.status === "SUBMITTED" && entry.item.kind === "ENTRY";
 /** The fellow can save at the same moment, and two people can answer. The second one waits here, and then sees what the first did. */
-const lockEntry = (tx: Tx, id: string) => tx.$queryRaw`SELECT "id" FROM "submissions" WHERE "id" = ${id} FOR UPDATE`;
+export const lockEntry = (tx: Tx, id: string) => tx.$queryRaw`SELECT "id" FROM "submissions" WHERE "id" = ${id} FOR UPDATE`;
 
 /** From the staff of the fellow's track, or an instructor. Saves it and writes it to the audit log, or does neither. */
 export async function giveFeedback(db: Db, { actorId, ...change }: FeedbackChange & { actorId: string }, now = new Date()): Promise<FeedbackResult> {
@@ -121,7 +121,7 @@ async function save(tx: Tx, actorId: string, entry: EntryToAnswer, { submissionI
     await tx.evidenceFeedback.delete({ where: last });
   } else if (last && same && before.accepted === accepted && before.notYet === notYet) {
     // The same answer to the same words, with another note or level, is that answer put right.
-    await tx.evidenceFeedback.update({ where: last, data: { level: shows, note, at } });
+    await tx.evidenceFeedback.update({ where: last, data: { level: shows, note, at, resentAt: null } });
   } else await tx.evidenceFeedback.create({ data: { submissionId, part, accepted, notYet, level: shows, note, words, claim: claims[part], at } });
 
   const [isNew, named] = accepted ? [!(was && before.level === shows), "evidence.accepted"] : notYet ? [!(same && before.notYet), "evidence.not_yet"] : [was, "evidence.taken_back"];
