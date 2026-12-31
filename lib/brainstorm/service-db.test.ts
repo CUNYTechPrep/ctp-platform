@@ -300,9 +300,9 @@ describe("the board", () => {
   it("is only about a sprint that's open to plan, and shows the cards of a later one in the Backlog", async () => {
     const { id: sectionId } = await db.section.findFirstOrThrow({ where: { cohortId } });
     await db.classSession.create({ data: { sectionId, week: 7, startsAt: at("03-27") } });
-    const draft = (id: number, title: string, more: object) => ({ id, title, done: "", size: null, type: "type: feature", place: null, blockedBy: [], rev: 1, ...more });
+    const draft = (id: number, title: string, place: { member: null; week: number } | null, blockedBy: string[] = []) => ({ id, title, done: "", size: null, type: "type: feature" as const, place, blockedBy, rev: 1 });
     // From when a team could plan every sprint.
-    await db.sprintBoard.create({ data: { teamId: ids.owls!, sprint: 3, endsAt: at("03-27"), board: { ...emptyBoard(3), drafts: [draft(30001, "Photos", { place: { member: null, week: 7 } }), draft(30002, "Videos", { blockedBy: ["d30001"] })] } } });
+    await db.sprintBoard.create({ data: { teamId: ids.owls!, sprint: 3, endsAt: at("03-27"), board: { ...emptyBoard(3), drafts: [draft(30001, "Photos", { member: null, week: 7 }), draft(30002, "Videos", null, ["d30001"])] } } });
     const board = (await page("ana", 3))!;
     expect(board).toMatchObject({ sprint: 2, sprints: [2] });
     expect(board.cards.filter(({ url }) => url === null).map(({ title, place }) => [title, place])).toEqual([["Photos", "backlog"], ["Videos", "backlog"]]);
