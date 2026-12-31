@@ -26,6 +26,8 @@ const reportDir = join(root, "page-gate-report", "smoke");
 const AT_ONCE = 4;
 /** How long something may take to come up on a page. */
 const WAIT_MS = 15_000;
+/** One missing script can give a hundred lines. */
+const MOST_REASONS = 5;
 
 const label = ({ who, path }) => `${PEOPLE.find(({ id }) => id === who)?.label ?? "fellow doing homework"}  ${path}`;
 
@@ -70,13 +72,14 @@ async function main() {
             // The router ends the request itself when it has the new version of a page. Anything else that breaks off still counts.
             obs.failedRequests = obs.failedRequests.filter((failure) => !/[?&]_rsc=\S+ \(net::ERR_ABORTED\)$/.test(failure));
             const { reasons } = judgePage({ expect: check.expect, scheme, obs });
-            if (obs.actError) reasons.push(`something is missing or didn't work: ${obs.actError}`);
+            if (obs.actError) reasons.unshift(`something is missing or didn't work: ${obs.actError}`);
             return { ok: reasons.length === 0, reasons };
           },
           screenshotPath: join(reportDir, `${check.who}-${check.path.replace(/[^a-z0-9]+/gi, "-")}.png`),
         });
         console.log(`${ok ? "ok   " : "FAIL "} ${label(check)}`);
-        for (const reason of reasons) console.log(`        ${reason}`);
+        for (const reason of reasons.slice(0, MOST_REASONS)) console.log(`        ${reason}`);
+        if (reasons.length > MOST_REASONS) console.log(`        and ${reasons.length - MOST_REASONS} more`);
         if (!ok) failed.push(check);
       } finally {
         await context.close();
