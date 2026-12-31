@@ -1,3 +1,5 @@
+import type { ReactNode } from "react";
+
 import { EmptyState } from "@/components/ctp/empty-state";
 import { PageHeader } from "@/components/ctp/page-header";
 import { WhoSeesIt } from "@/components/ctp/who-sees-it";
@@ -9,14 +11,15 @@ import type { PartnerPage } from "@/lib/ai/partner-account";
 import { dayInWords, partnerHref, PickAccount, Section } from "../partner-frame";
 import { MonthList } from "./month-list";
 
-type Props = { page: Exclude<PartnerPage<"history">, { state: "not-theirs" }>; /** The keys they brought, with what everyone used of each in the months before. */ keys: { short: string; name: string; months: FinishedMonth[] | null }[]; /** The router didn't answer, so they may have some. */ keysUnavailable?: boolean };
+type Props = { page: Exclude<PartnerPage<"history">, { state: "not-theirs" }>; /** The keys they brought, with what everyone used of each in the months before. */ keys: { short: string; name: string; months: FinishedMonth[] | null }[]; /** The router didn't answer, so they may have some. */ keysUnavailable?: boolean; /** Right under the bar: what's wrong with their keys. */ over: ReactNode };
 
 /** What was used in the months that are over, and what was changed on the account. */
-export function PartnerHistoryView({ page, keys, keysUnavailable = false }: Props) {
+export function PartnerHistoryView({ page, keys, keysUnavailable = false, over }: Props) {
   const account = page.state === "ok" ? page.account : null;
   return (
     <div>
       <PageHeader title="History" description="What everyone used together in each month, and what was changed." note={<WhoSeesIt quiet open>You and the CTP staff who handle AI accounts can see this.</WhoSeesIt>} />
+      {over}
       <div className="flex min-w-0 flex-col gap-8">
         {page.state === "ok" && <PickAccount part="history" accounts={page.accounts} picked={page.account.id} />}
         {account && <Section id="months" title={`Past months of ${account.name}`}><MonthList months={account.months} /></Section>}

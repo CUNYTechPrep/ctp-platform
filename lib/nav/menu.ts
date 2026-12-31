@@ -51,7 +51,7 @@ export function menuFor({ who, viewer, own, work, notes, teaches, looksAfter, do
   ];
   const platform = { url: "/platform", title: "Platform" };
   const main: (NavLink | false | undefined)[] = [
-    (roles.some((role) => !LOOKS_AROUND.includes(role)) || onTeams || own.some(({ url }) => url !== "/me" && url !== "/me/advancement")) && { url: "/me", title: "Dashboard" },
+    (roles.some((role) => !LOOKS_AROUND.includes(role)) || onTeams || own.some(({ url }) => url !== "/me" && url !== "/me/advancement")) && { url: "/me", title: "Dashboard", ...(partner && { also: ["/partner/limit"] }) },
     homework ? { url: reviews ? "/homework/review" : "/homework", title: "Homework", also: ["/homework"] } : hasPage(own, "/me/homework") && { url: "/me/homework", title: "Homework" },
     marks && { url: "/teaching/attendance", title: "Attendance" },
     publishes && { url: "/admin/homework", title: "Publish homework" },

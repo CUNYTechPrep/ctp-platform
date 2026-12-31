@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { Suspense } from "react";
+import type { ReactNode } from "react";
 
 import { MovedParts } from "@/components/ctp/moved-parts";
 import { getCodeUse } from "@/lib/ai/classroom-router-usage";
@@ -24,8 +24,10 @@ import { mayBeSample, SAMPLE_PAGE, samplesOn } from "@/lib/staging/samples";
 import { teamsOf } from "@/lib/teams/service";
 
 import { openPartnerDashboard, type Search } from "../partner/open-account";
+import { PartnerBar } from "../partner/partner-bar";
 import { PartnerDashboard } from "../partner/partner-dashboard";
-import { PartnerTrouble } from "../partner/trouble";
+import { partnerHref } from "../partner/partner-frame";
+import { UnderBar } from "../partner/trouble";
 import { DashboardFrame } from "./dashboard-frame";
 import { openPage } from "./open-page";
 import { Overview } from "./overview";
@@ -53,16 +55,19 @@ export default async function DashboardPage({ searchParams }: { searchParams: Se
     return { teams, backendNotices, flagged, asked, unconfirmed, weeks, classes, now };
   });
   const partner = user.roles.includes("EPL_PARTNER") ? await openPartnerDashboard(searchParams) : null;
+  // Their account is what the page starts with, when being a partner is all they are here. Someone with another role has more on it, so they keep the usual bar.
+  const account = partner?.page.state === "ok" ? partner.page.account : null;
+  const bar = partner && account && user.roles.length === 1 ? (who: ReactNode) => <PartnerBar account={account} now={partner.now} who={who} /> : undefined;
   const canBeSomeoneElse = samplesOn(await readRuntimeEnv()) && mayBeSample(user);
   return (
-    <DashboardFrame {...frame}>
-      {partner && <Suspense fallback={null}><PartnerTrouble /></Suspense>}
-      <MovedParts parts={oldParts(frame.pages, viewer)} />
+    <DashboardFrame {...frame} bar={bar}>
+      {partner && <UnderBar />}
+      <MovedParts parts={{ ...oldParts(frame.pages, viewer), ...(partner && { "own-limit": partnerHref("limit", account?.id) }) }} />
       <Overview
         hasTeamPage={hasPage(frame.pages, "/me/team")}
         own={ownPages(user.roles, viewer, flagged, asked, unconfirmed.filter(({ id }) => !data.classes.some((one) => one.id === id)))}
         pages={[...menu.main, ...menu.more].filter(({ url }) => url !== DASHBOARD).map(({ url, title }) => ({ href: url, text: title }))}
-        partner={partner && <PartnerDashboard {...partner} />}
+        partner={partner && <PartnerDashboard page={partner.page} models={partner.models} teams={partner.teams} inBar={bar !== undefined} />}
         {...data}
       />
       {canBeSomeoneElse && <p className="text-sm">This is staging. To build or test what someone else sees, <Link href={SAMPLE_PAGE} className="text-link underline underline-offset-4">be a made-up person</Link>.</p>}

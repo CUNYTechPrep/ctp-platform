@@ -358,6 +358,13 @@ export const PAGES = {
   "/partner/fellows": { variants: [{ name: "an old link to who uses the account", path: "/partner/fellows", expect: { ...PARTNERS_ONLY, partner: redirect("/me") } }] },
   "/partner/months": { variants: [{ name: "an old link to the past usage", path: "/partner/months", expect: { ...PARTNERS_ONLY, partner: redirect("/partner/history") } }] },
   "/partner/changes": { variants: [{ name: "an old link to one kind of change", path: "/partner/changes?changes=limits", expect: { ...PARTNERS_ONLY, partner: redirect("/partner/history") } }] },
+  "/partner/limit": {
+    variants: [
+      { name: "a partner's own limit", path: "/partner/limit", matrix: ["desktop-dark", "mobile-light"], expect: PARTNERS_ONLY },
+      // It looks the same as an account that doesn't exist.
+      { name: "the limit of somebody else's account", path: "/partner/limit?account=anthropic:other", expect: { ...PARTNERS_ONLY, partner: status(404) } },
+    ],
+  },
   "/partner/history": {
     variants: [
       { name: "the months and the changes of an account", path: "/partner/history", matrix: ["desktop-light", "mobile-dark"], expect: PARTNERS_ONLY },

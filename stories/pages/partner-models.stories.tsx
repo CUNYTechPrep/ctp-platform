@@ -28,7 +28,7 @@ const bodyOf = (call: Parameters<typeof fetch> | undefined) => JSON.parse(String
 
 /** Every key that a partner connected. */
 export const TheirKeys: Story = {
-  render: () => <ModelsView page={ok([backend, { ...backend, short: "acme-lab", name: "Lab", status: "needs_approval", host: "llm.example.com", models: [], used: 0 }])} />,
+  render: () => <ModelsView over={null} page={ok([backend, { ...backend, short: "acme-lab", name: "Lab", status: "needs_approval", host: "llm.example.com", models: [], used: 0 }])} />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const [first, second] = within(canvas.getByRole("list", { name: "Your AI keys" })).getAllByRole("listitem");
@@ -41,7 +41,7 @@ export const TheirKeys: Story = {
 
 /** The router can't do it yet, so there's no form to type a key in. */
 export const NotConnected: Story = {
-  render: () => <NewBackendView page={{ state: "off" }} />,
+  render: () => <NewBackendView over={null} page={{ state: "off" }} />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByRole("heading", { name: "Not connected yet" })).toBeVisible();
@@ -49,11 +49,11 @@ export const NotConnected: Story = {
     await expect(canvas.queryByRole("link", { name: "Connect an AI key" })).toBeNull();
   },
 };
-export const NoKeysYet: Story = { tags: ["!design-system"], render: () => <ModelsView page={ok([])} />, play: async ({ canvasElement }) => void (await expect(within(canvasElement).getByRole("heading", { name: "No keys yet" })).toBeVisible()) };
+export const NoKeysYet: Story = { tags: ["!design-system"], render: () => <ModelsView over={null} page={ok([])} />, play: async ({ canvasElement }) => void (await expect(within(canvasElement).getByRole("heading", { name: "No keys yet" })).toBeVisible()) };
 
 /** The key goes to the router alone. The platform only gets the names. */
 export const ConnectingAKey: Story = {
-  render: () => <NewBackendView page={ok([])} />,
+  render: () => <NewBackendView over={null} page={ok([])} />,
   play: async ({ canvasElement }) => {
     const ticket = `bt_${"0".repeat(64)}`;
     const upload = "https://router.example/brought-key";
@@ -86,7 +86,7 @@ export const ConnectingAKey: Story = {
 
 /** An address of their own, with a second credential. */
 export const AnotherAddress: Story = {
-  render: () => <NewBackendView page={ok([])} />,
+  render: () => <NewBackendView over={null} page={ok([])} />,
   play: async ({ canvasElement }) => {
     const upload = "https://router.example/brought-key";
     const fetcher = spyOn(window, "fetch").mockImplementation(async (url) => (String(url) === upload ? Response.json({ error: { message: "No answer." } }, { status: 422 }) : Response.json({ ticket: "t", upload }, { status: 201 })));
@@ -114,7 +114,7 @@ export const AnotherAddress: Story = {
 
 /** What the endpoint has, with a search, and what fellows can use. */
 export const PickingModels: Story = {
-  render: () => <BackendView backend={backend} ready months={[{ month: "2027-02", state: "ok", tokensIn: 1_200, tokensOut: 34 }]} />,
+  render: () => <BackendView over={null} backend={backend} ready months={[{ month: "2027-02", state: "ok", tokensIn: 1_200, tokensOut: 34 }]} />,
   play: async ({ canvasElement }) => {
     const fetcher = spyOn(window, "fetch").mockImplementation(answer({ ok: true }));
     const canvas = within(canvasElement);
@@ -156,7 +156,7 @@ export const PickingModels: Story = {
 /** Nothing is taken away, so it saves without a question. */
 export const OfferingOneMore: Story = {
   tags: ["!design-system"],
-  render: () => <BackendView backend={backend} ready />,
+  render: () => <BackendView over={null} backend={backend} ready />,
   play: async ({ canvasElement }) => {
     const fetcher = spyOn(window, "fetch").mockImplementation(answer({ ok: true }));
     const region = within(within(canvasElement).getByRole("region", { name: "Models" }));
@@ -169,7 +169,7 @@ export const OfferingOneMore: Story = {
 
 /** Before they save, they read that fellows can lose it for a while. */
 export const AnotherKeyAsksAgain: Story = {
-  render: () => <BackendView backend={{ ...backend, format: "openai", address: "https://llm.example.com/v1", host: "llm.example.com", extras: { headers: ["x-team"], query: [] } }} ready />,
+  render: () => <BackendView over={null} backend={{ ...backend, format: "openai", address: "https://llm.example.com/v1", host: "llm.example.com", extras: { headers: ["x-team"], query: [] } }} ready />,
   play: async ({ canvasElement }) => {
     const upload = "https://router.example/brought-key";
     const fetcher = spyOn(window, "fetch").mockImplementation(async (url) => (String(url) === upload ? Response.json({ error: { message: "ROUTER_HOSTS is missing" } }, { status: 503 }) : Response.json({ ticket: "t", upload }, { status: 201 })));
@@ -204,7 +204,7 @@ export const AnotherKeyAsksAgain: Story = {
 
 /** Who has a key, without what they use, and the limits. */
 export const OneBackend: Story = {
-  render: () => <BackendView backend={{ ...backend, over: true }} ready />,
+  render: () => <BackendView over={null} backend={{ ...backend, over: true }} ready />,
   play: async ({ canvasElement }) => {
     const fetcher = spyOn(window, "fetch").mockImplementation(answer({ error: "unavailable", message: "The classroom router isn't answering, so nothing changed. Try again in a minute." }, 503));
     const canvas = within(canvasElement);

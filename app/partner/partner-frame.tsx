@@ -5,7 +5,7 @@ import type { PartnerPart } from "@/lib/ai/partner-account";
 import { DASHBOARD } from "@/lib/auth/redirect";
 
 export const MODELS = "/partner/models";
-const PATHS: Record<PartnerPart, string> = { dashboard: DASHBOARD, history: "/partner/history" };
+const PATHS: Record<PartnerPart, string> = { dashboard: DASHBOARD, history: "/partner/history", limit: "/partner/limit" };
 
 /** The address of one of these pages. A partner can own more than one account, so it says which. */
 export function partnerHref(part: PartnerPart, account?: string, changes?: string): string {

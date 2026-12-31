@@ -21,9 +21,12 @@ import { ModelPicker } from "./model-picker";
 const ALL_KEYS = { href: MODELS, text: "All your keys" };
 const TITLE = "Your models";
 const ABOUT = "Connect an AI key of your own, and pick the models that the fellows on your teams can use.";
-const Frame = ({ title = TITLE, about = ABOUT, back, children }: { title?: string; about?: string; back?: BackTo; children: ReactNode }) => (
+/** Right under the bar, on every one of these pages: what's wrong with their keys. */
+type Over = { over: ReactNode };
+const Frame = ({ title = TITLE, about = ABOUT, back, over, children }: Over & { title?: string; about?: string; back?: BackTo; children: ReactNode }) => (
   <div>
     <PageHeader back={back} title={title} description={about} />
+    {over}
     <div className="flex min-w-0 flex-col gap-8">{children}</div>
   </div>
 );
@@ -31,18 +34,18 @@ const count = (value: number, one: string) => `${value} ${value === 1 ? one : `$
 
 /** Said instead of a form, so nobody types a key that has nowhere to go. */
 const NotConnected = () => <EmptyState title="Not connected yet" body="CTP's classroom router can't take keys from partners yet, so there's nothing to set up here for now. CTP tells you when it can." />;
-export const NotNow = ({ state }: { state: "off" | "unavailable" }) => (
-  <Frame>{state === "off" ? <NotConnected /> : <EmptyState title="Not available right now" body="We can't reach the classroom router right now, so we can't show your keys and models. Nothing about them changed. Try again in a minute." />}</Frame>
+export const NotNow = ({ state, over }: Over & { state: "off" | "unavailable" }) => (
+  <Frame over={over}>{state === "off" ? <NotConnected /> : <EmptyState title="Not available right now" body="We can't reach the classroom router right now, so we can't show your keys and models. Nothing about them changed. Try again in a minute." />}</Frame>
 );
 
 /** Every backend the partner brought. */
-export function ModelsView({ page }: { page: PartnerModelsPage }) {
-  if (page.state !== "ok") return <NotNow state={page.state} />;
-  if (page.backends.length === 0 && !page.ready) return <NotNow state="off" />;
+export function ModelsView({ page, over }: Over & { page: PartnerModelsPage }) {
+  if (page.state !== "ok") return <NotNow state={page.state} over={over} />;
+  if (page.backends.length === 0 && !page.ready) return <NotNow state="off" over={over} />;
   const connect = page.ready && <div><Button asChild><Link href={`${MODELS}/new`}>Connect an AI key</Link></Button></div>;
-  if (page.backends.length === 0) return <Frame><EmptyState title="No keys yet" body="Connect a key from Anthropic, OpenAI or another provider. Then pick which of its models fellows can use." action={connect} /></Frame>;
+  if (page.backends.length === 0) return <Frame over={over}><EmptyState title="No keys yet" body="Connect a key from Anthropic, OpenAI or another provider. Then pick which of its models fellows can use." action={connect} /></Frame>;
   return (
-    <Frame>
+    <Frame over={over}>
       {connect}
       <ul aria-label="Your AI keys" className="grid gap-6 md:grid-cols-2">
         {page.backends.map(({ short, name, status, host, last4, models, used }) => (
@@ -65,11 +68,11 @@ export function ModelsView({ page }: { page: PartnerModelsPage }) {
   );
 }
 
-export function NewBackendView({ page }: { page: PartnerModelsPage }) {
-  if (page.state !== "ok") return <NotNow state={page.state} />;
-  if (!page.ready) return <NotNow state="off" />;
+export function NewBackendView({ page, over }: Over & { page: PartnerModelsPage }) {
+  if (page.state !== "ok") return <NotNow state={page.state} over={over} />;
+  if (!page.ready) return <NotNow state="off" over={over} />;
   return (
-    <Frame back={ALL_KEYS} title="Connect an AI key" about="It goes from your browser straight to CTP's classroom router, which sends the fellows' requests to your provider.">
+    <Frame over={over} back={ALL_KEYS} title="Connect an AI key" about="It goes from your browser straight to CTP's classroom router, which sends the fellows' requests to your provider.">
       <KeyForm />
     </Frame>
   );
@@ -80,11 +83,11 @@ const Fact = ({ label, children }: { label: string; children: ReactNode }) => (
 );
 
 /** One backend: its key, its models, the limits, and who has a key for it. */
-export function BackendView({ backend, ready, months = [] }: { backend: PartnerBackend; ready: boolean; /** Before this one. Null without an answer. */ months?: FinishedMonth[] | null }) {
+export function BackendView({ backend, ready, months = [], over: trouble }: Over & { backend: PartnerBackend; ready: boolean; /** Before this one. Null without an answer. */ months?: FinishedMonth[] | null }) {
   const { short, name, status, format, address, host, extras, last4, canOffer, models, limit, ownerLimit, keyLimit, ownerKeyLimit, over, used, fellows, teams } = backend;
   const there = status !== "deleting";
   return (
-    <Frame back={ALL_KEYS} title={name} about={STATUS_WORDS[status].about}>
+    <Frame over={trouble} back={ALL_KEYS} title={name} about={STATUS_WORDS[status].about}>
       <Section id="about" title="The key">
         <dl className="grid gap-4 sm:grid-cols-2">
           <Fact label="Status">{STATUS_WORDS[status].name}</Fact>

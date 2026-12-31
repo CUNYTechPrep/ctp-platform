@@ -47,6 +47,9 @@ describe("the menu of each role", () => {
 
   it("gives a partner three pages and the directory", () => {
     expect(menu(["EPL_PARTNER"])).toEqual([["Dashboard", "Your models", "History"], ["Directory"]]);
+    // Their limit has a page of its own, which belongs to the dashboard.
+    expect(currentUrl("/partner/limit", menuFor(facts(["EPL_PARTNER"])).main)).toBe("/me");
+    expect(currentUrl("/partner/history", menuFor(facts(["EPL_PARTNER"])).main)).toBe("/partner/history");
   });
 
   it("starts a mentor or an alum on the directory, until they have something of their own", () => {
