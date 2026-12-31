@@ -83,6 +83,12 @@ export async function giveFeedback(db: Db, { actorId, ...change }: FeedbackChang
 /** From a TA of the fellow's section, or an instructor, where they read the homework. Whoever may answer for an excuse there may answer this. */
 export async function giveFeedbackAsReviewer(db: Db, viewer: HomeworkViewer, change: FeedbackChange, now = new Date()): Promise<FeedbackResult> {
   return db.$transaction(async (tx): Promise<FeedbackResult> => {
+    const whose = await tx.submission.findUnique({ where: { id: change.submissionId }, select: { userId: true } });
+    if (!whose) return NOT_THERE;
+    // Removing an account locks the same row and deletes its feedback (lib/admin/remove-account.ts). So nobody gets an answer after that, and nobody
+    // gives one with an account that's gone. Before the lock on the entry, as in giveFeedback.
+    const accounts = await tx.$queryRaw<{ status: string }[]>`SELECT status::text AS status FROM users WHERE id = ANY(${[...new Set([viewer.userId, whose.userId])]}) ORDER BY id FOR SHARE`;
+    if (accounts.some(({ status }) => status === "CLOSED")) return NOT_THERE;
     await lockEntry(tx, change.submissionId);
     const entry = await tx.submission.findUnique({
       where: { id: change.submissionId },

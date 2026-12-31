@@ -38,6 +38,16 @@ const asked = (manager: Manager, filters = {}) => ({ manager, now, filters: { q:
 const open = (name: string, manager = web, filters = {}) => loadBadgeHolder(db, ids[name]!, asked(manager, filters));
 const list = async (manager = web, filters = {}) => (await listBadgeHolders(db, asked(manager, filters))).rows.map(({ name }) => name.split(" ")[0]);
 
+/** Goes on once something waits for a lock with this in its query. */
+async function untilItWaits(query: string) {
+  for (let tries = 0; tries < 80; tries++) {
+    const waiting = await db.$queryRaw<unknown[]>`SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock' AND query LIKE ${`%${query}%`}`;
+    if (waiting.length > 0) return;
+    await new Promise((done) => setTimeout(done, 25));
+  }
+  throw new Error(`Nothing waited for a lock with ${query}`);
+}
+
 const claims = (text: string, people: Claims["kudos"]["people"] = []): Claims => ({ ...NO_CLAIMS, agents: { text, link: "" }, kudos: { noOne: people.length === 0, people } });
 
 beforeAll(async () => {
@@ -355,6 +365,27 @@ describe("a fellow's page", () => {
     expect(await give("Helper", cy, cysWords)).toMatchObject({ ok: false, status: 404 });
     for (const name of ["Ana", "Bo"]) expect(await give(name, ana, words)).toMatchObject({ ok: false, status: 404 });
     expect(await give("Helper", await entryOf("Ana", 2), words)).toMatchObject({ ok: false, status: 404 });
+  });
+
+  it.each(["Ana", "Helper"])("keeps no answer that arrives while the account of %s is being removed", async (leaves) => {
+    const { id } = await db.submission.findFirstOrThrow({ where: { userId: ids.Ana!, item: { week: 1 } }, select: { id: true } });
+    const helper = await loadHomeworkViewer(db, { id: ids.Helper!, githubLogin: null }, now);
+    const { words, feedback } = (await loadReviewedWork(db, helper, id, now))!.feedback!.agents;
+    const before = await db.evidenceFeedback.count({ where: { submissionId: id } });
+    try {
+      const { given } = await db.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT id FROM users WHERE id = ${ids[leaves]!} FOR UPDATE`;
+        const given = giveFeedbackAsReviewer(db, helper, { submissionId: id, part: "agents", says: "not-yet", note: "Show what you asked.", seen: { words, at: feedback?.at ?? null, goesFor: 2 } }, now);
+        await untilItWaits("ORDER BY id FOR SHARE");
+        await tx.user.update({ where: { id: ids[leaves]! }, data: { status: "CLOSED" } });
+        // In an object, because the transaction would wait for a promise on its own.
+        return { given };
+      });
+      expect(await given).toMatchObject({ ok: false, status: 404 });
+      expect(await db.evidenceFeedback.count({ where: { submissionId: id } })).toBe(before);
+    } finally {
+      await db.user.update({ where: { id: ids[leaves]! }, data: { status: "ACTIVE" } });
+    }
   });
 
   it("shows an entry of the semester before without the level, and takes no answer to it", async () => {

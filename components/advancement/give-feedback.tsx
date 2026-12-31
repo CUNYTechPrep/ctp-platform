@@ -116,15 +116,11 @@ export function GiveFeedback({ submissionId, who, part, about, empty, goesFor, f
         </div>
       ) : note === null ? (
         <div className="flex flex-wrap items-center gap-2">
-          {!empty && (
-            <>
-              {!counts && accept(accepted ? has : "")}
-              {(accepted || notYet) && (
-                <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => void save({ says: "taken-back" }, accepted ? "not accepted anymore" : "your answer is taken back")}>
-                  Take back
-                </Button>
-              )}
-            </>
+          {!empty && !counts && accept(accepted ? has : "")}
+          {(accepted || notYet) && (
+            <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => void save({ says: "taken-back" }, accepted ? "not accepted anymore" : "your answer is taken back")}>
+              Take back
+            </Button>
           )}
           {!notYet && (
             <Button

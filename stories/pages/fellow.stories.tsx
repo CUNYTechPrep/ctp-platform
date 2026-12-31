@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { expect, fn, spyOn, userEvent, waitFor, within } from "storybook/test";
 
@@ -298,6 +298,40 @@ export const JoinedLate: Story = {
     await expect(sent()).toEqual({ userId: "maya", joined: 3, seen: 7, refused: 2, note: "Came from the waiting list" });
     await waitFor(() => expect(page.queryByRole("dialog")).toBeNull());
     await expect(routerMock.refresh).toHaveBeenCalled();
+  },
+};
+
+/** Once it's done, the button they pressed is gone, both ways. The keyboard stays there and doesn't start at the top. */
+export const ExcusesWithTheKeyboard: Story = {
+  tags: ["!design-system"],
+  render: function Render(args) {
+    const [given, setGiven] = useState(0);
+    useEffect(() => {
+      routerMock.refresh.mockImplementation(() => setGiven((before) => (before ? 0 : 7)));
+      return () => void routerMock.refresh.mockReset();
+    }, []);
+    return <FellowView {...args} fellow={{ ...args.fellow, late: given ? { work: [], weeks: [], given } : { work: [{ week: 2, count: 7, refused: 0 }], weeks: [3], given } }} />;
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const dialog = async () => within(await within(document.body).findByRole("dialog"));
+    const group = canvas.getByRole("group", { name: "Work from before they joined" });
+    canvas.getByRole("button", { name: "They joined late" }).focus();
+    await userEvent.keyboard("{Enter}");
+    const asks = await dialog();
+    await userEvent.selectOptions(asks.getByRole("combobox", { name: "They joined in" }), "Week 3");
+    asks.getByRole("button", { name: "Excuse 7 pieces" }).focus();
+    await userEvent.keyboard("{Enter}");
+    await expect(await canvas.findByText("Excused at once: 7 pieces.")).toBeVisible();
+    await waitFor(() => expect(group).toHaveFocus());
+
+    await userEvent.tab();
+    await expect(canvas.getByRole("button", { name: "Take back what was excused at once" })).toHaveFocus();
+    await userEvent.keyboard("{Enter}");
+    (await dialog()).getByRole("button", { name: "Take it back" }).focus();
+    await userEvent.keyboard("{Enter}");
+    await expect(await canvas.findByRole("button", { name: "They joined late" })).toBeVisible();
+    await waitFor(() => expect(group).toHaveFocus());
   },
 };
 

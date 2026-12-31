@@ -64,9 +64,11 @@ export function SendClaim({ itemId, userId, part, claims: saved, state: { words,
   const [problem, setProblem] = useState<string | null>(null);
   const sent = useRef(false);
   const said = useRef<HTMLParagraphElement>(null);
-  // The form lets go of the keyboard while it sends.
+  const pressed = useRef<HTMLButtonElement>(null);
+  // The form lets go of the keyboard while it sends, but a browser that's busy can be later than the answer. Then the button still has it.
   useEffect(() => {
-    if (problem && document.activeElement === document.body) said.current?.focus();
+    const at = document.activeElement;
+    if (problem && !sending && (at === document.body || at === pressed.current)) said.current?.focus();
   }, [problem, sending]);
   const keeper = useRef<ReturnType<typeof workKeeper> | null>(null);
   const name = useRef("");
@@ -114,7 +116,7 @@ export function SendClaim({ itemId, userId, part, claims: saved, state: { words,
       <div className="grid min-w-0 gap-4" inert={sending || !ready}>
         <ClaimBox dimension={part} level={level} claim={claims[part]} picking={part === "agents" && chat ? <PickPreview chat={chat} chosen={picking.chosen} fits={picking.fits} onAdd={picking.add} onCancel={picking.stop} /> : undefined} onChange={change} />
         <div className="flex flex-wrap items-center gap-2">
-          <Button type="button" disabled={sending} onClick={() => void send()}>
+          <Button ref={pressed} type="button" disabled={sending} onClick={() => void send()}>
             {sending ? "Sending…" : "Send it again"}
           </Button>
           <Button asChild variant="ghost">
