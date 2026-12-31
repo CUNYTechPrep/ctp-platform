@@ -164,13 +164,14 @@ export const PickingWhatATeamIsFor: Story = {
     await waitFor(() => expect(body.getAllByRole("option").map(({ textContent }) => textContent)).toEqual(["Nothing on the list", "Leftover lunch, pitched by Ana Lima", "Garden map"]));
     await userEvent.click(body.getByRole("option", { name: "Garden map" }));
     await waitFor(() => expect(project).toHaveValue("Garden map"));
-    await expect(dialog.getByRole("checkbox", { name: "Tomas Reyes" })).toBeChecked();
+    // The rest of the form is back once the list has closed.
+    await expect(await dialog.findByRole("checkbox", { name: "Tomas Reyes" })).toBeChecked();
     await expect(dialog.getByRole("checkbox", { name: "It plans on the platform" })).not.toBeChecked();
     await userEvent.click(dialog.getByRole("combobox", { name: "What it's for" }));
     await userEvent.click(await body.findByRole("option", { name: "Leftover lunch, pitched by Ana Lima" }));
     await waitFor(() => expect(project).toHaveValue("Leftover lunch"));
     await expect(dialog.getByText("My office throws food away after every meeting.")).toBeVisible();
-    await expect(dialog.getByRole("textbox", { name: "GitHub repo, if there is one" })).toHaveValue("");
+    await expect(await dialog.findByRole("textbox", { name: "GitHub repo, if there is one" })).toHaveValue("");
     await expect(dialog.getByRole("checkbox", { name: "Tomas Reyes" })).not.toBeChecked();
     await userEvent.click(dialog.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(sent()).toEqual([["/api/admin/teams", expect.objectContaining({ madeFor: "pitch:lunch", name: "Late Trains", project: "Leftover lunch", repoUrl: "", partners: [], plansHere: true })]]));
