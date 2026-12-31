@@ -19,3 +19,8 @@ it("leaves out what it doesn't know, but not in data/, so a wrong dataset is a m
   const names = findProblems(["week-01/01-a/problem.md", "week-01/01-a/notes.txt", "week-01/01-a/data/Plants.xlsx", "week-01/01-a/old/problem.md"], "s")[0]!.files.map(({ name }) => name);
   expect(names).toEqual(["problem.md", "data/Plants.xlsx"]);
 });
+
+it("keeps a notebook with any name, so a wrong one is a mistake too, and leaves out one for staff", () => {
+  const names = findProblems(["problem.md", "notebook.ipynb", "analysis.ipynb", "staff/answers.ipynb", ".ipynb_checkpoints/notebook-checkpoint.ipynb"].map((name) => `week-01/01-a/${name}`), "s")[0]!.files.map(({ name }) => name);
+  expect(names).toEqual(["problem.md", "notebook.ipynb", "analysis.ipynb"]);
+});

@@ -6,6 +6,7 @@
 
 import { z } from "zod";
 
+import { isNotebookPath } from "./notebook";
 import { isDataPath, isImportFile, type ProblemFolder } from "./problem-files";
 import { STARTER_ZIP } from "./starter-zip";
 
@@ -32,7 +33,7 @@ export function findProblems(paths: readonly string[], semester: string | null):
   return folders
     .map((top) => ({
       folder: `${semester === null ? "" : `${semester}/`}${top.slice(0, -1)}`,
-      files: paths.filter((path) => path.startsWith(top)).map((path) => ({ name: path.slice(top.length), path })).filter(({ name }) => isImportFile(name) || isDataPath(name) || name === STARTER_ZIP),
+      files: paths.filter((path) => path.startsWith(top)).map((path) => ({ name: path.slice(top.length), path })).filter(({ name }) => isImportFile(name) || isDataPath(name) || isNotebookPath(name) || name === STARTER_ZIP),
     }))
     .sort((a, b) => a.folder.localeCompare(b.folder));
 }

@@ -168,7 +168,7 @@ erDiagram
 | `project_pitches`, `project_votes`, `project_ranks` | What fellows pitched, and what they'd like to work on, in order. Votes, ranks and a pitch's answer about class credit are only for whoever puts the teams together. Protected. See [homework.md](homework.md#project-pitches-and-rankings). |
 | `project_choices`, `project_dates` | A section's own voting list (interview prep is on every one, without a row), and until when it can pitch and vote. |
 | `homework_items`, `homework_versions`, `starter_codes`, `test_cases` | One thing to do in a week of a semester, and what it says. Text changes make a new version. `opensAfterId` holds Part 2 back until a fellow's own Part 1 is turned in. |
-| `homework_data_files` | The datasets of a version, as text. Read through `lib/homework/data-files.ts`, for whoever sees the problem. See [homework.md](homework.md#data-science). |
+| `homework_data_files` | The datasets of a version and its notebook, as text. Read through `lib/homework/data-files.ts`, for whoever sees the problem. See [homework.md](homework.md#data-science). |
 | `homework_starter_repos` | The zip with the repo that an Interview Prep Task starts from, byte for byte. Read through `lib/homework/starter-repo.ts`, for whoever sees the problem. See [homework.md](homework.md#starter-code). |
 | `homework_answer_keys` | The right answers to a set of questions. Only read through `lib/homework/question-keys.ts`, which says who sees them and when. |
 | `quiz_closings` | When a quiz was closed in a section. |

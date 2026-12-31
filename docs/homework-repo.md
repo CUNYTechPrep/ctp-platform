@@ -26,6 +26,7 @@ Put this in the homework repo as `.github/workflows/check.yml`. Keep the job's n
 name: Homework
 on:
   push:
+    branches: [main]
   pull_request:
 permissions:
   contents: read
@@ -33,6 +34,7 @@ jobs:
   check:
     name: Check homework
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
