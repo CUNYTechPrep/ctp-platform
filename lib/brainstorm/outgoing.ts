@@ -51,7 +51,7 @@ const itemSchema = z.discriminatedUnion("is", [
     set: z.object({ title: z.string().optional(), size: z.enum(["small", "medium", "large"]).nullable().optional(), week: z.number().nullable().optional(), who: person.nullable().optional(), /** Who on the team doesn't have it anymore, by GitHub's number for them. */ instead: z.array(z.string()).optional(), /** Their names. */ off: z.array(z.string()).optional(), add: z.string().optional(), carried: z.number().optional(), close: z.literal(true).optional() }),
     result,
   }),
-  z.object({ is: z.literal("take"), card: z.string(), number: z.number(), title: z.string(), /** Who gets it: the team's own label, as GitHub writes it, and the one who asked. */ team: z.string(), label: z.string(), who: person, /** The other team that has it, and its labels that are on it. Null when no team does. */ from: z.object({ id: z.string(), name: z.string(), labels: z.array(z.string()) }).nullish().transform((from) => from ?? null), result }),
+  z.object({ is: z.literal("take"), card: z.string(), number: z.number(), title: z.string(), /** Who gets it: the team's own label, as GitHub writes it, and the one who asked. */ team: z.string(), label: z.string(), who: person, /** The other team that has it, and its labels that are on it, and which of its open issues wait for this one. Null when no team does. */ from: z.object({ id: z.string(), name: z.string(), labels: z.array(z.string()), waits: z.array(z.string()).default([]) }).nullish().transform((from) => from ?? null), result }),
   z.object({ is: z.literal("link"), card: z.string(), title: z.string(), on: target, by: target, byTitle: z.string(), result }),
 ]);
 export type Item = z.infer<typeof itemSchema>;
@@ -210,7 +210,7 @@ function setOf({ title, size, place, add, close }: Board["changes"][string], iss
 export type PublishList = { is: "list"; /** Empty when there's nothing to send. */ id: string; repo: string; rows: Row[]; left: LeftOut[]; /** Who gets assigned, by name. */ people: string[] };
 export type Published = { is: "published"; rows: Row[] };
 /** One row of the list on the page. */
-export type Row = { is: Item["is"]; title: string; url: string | null; /** What it does, in words. */ does: string[]; /** Words that go out. */ text: string | null; /** What the issue says on GitHub now, while someone looks at the list. */ before: string | null; /** The team that they take it from. */ from?: string | null; result: Item["result"] };
+export type Row = { is: Item["is"]; title: string; url: string | null; /** What it does, in words. */ does: string[]; /** Words that go out. */ text: string | null; /** What the issue says on GitHub now, while someone looks at the list. */ before: string | null; /** The team that they take it from. */ from?: string | null; /** The issues of that team that wait for it, by title. */ waits?: string[]; result: Item["result"] };
 export function rowsOf(items: readonly Item[], sprint: number, repoUrl: string, bodies: ReadonlyMap<number, string> = new Map()): Row[] {
   return items.map((item): Row => {
     const base = { is: item.is, url: item.result.url ?? null, text: null, before: null, result: item.result };
@@ -219,7 +219,7 @@ export function rowsOf(items: readonly Item[], sprint: number, repoUrl: string, 
       case "label": return { ...base, title: `The label “${item.name}”`, does: [`Makes it in the repo, and says about it: “${newLabel(item.name)?.description ?? ""}”`] };
       case "milestone": return { ...base, title: `The milestone “Week ${item.week}”`, does: ["Makes it in the repo"] };
       case "new": return { ...base, title: item.title, does: [...(item.week === null ? ["In the Backlog, without a milestone"] : [`Milestone: Week ${item.week}`, whom(item.who)]), `Labels: ${item.labels.join(", ")}`], text: item.body };
-      case "take": return { ...base, title: item.title, url: `${repoUrl}/issues/${item.number}`, does: [`Label: ${item.label}`, ...(item.from ? [`Takes the label ${new Intl.ListFormat("en-US").format(item.from.labels)} off it`] : []), whom(item.who)], from: item.from?.name ?? null };
+      case "take": return { ...base, title: item.title, url: `${repoUrl}/issues/${item.number}`, does: [`Label: ${item.label}`, ...(item.from ? [`Takes the label ${new Intl.ListFormat("en-US").format(item.from.labels)} off it`] : []), whom(item.who)], from: item.from?.name ?? null, waits: item.from?.waits ?? [] };
       case "link": return { ...base, title: item.title, does: [`Blocked by “${item.byTitle}”`] };
       case "change": {
         const { set, number } = item;
@@ -241,7 +241,7 @@ export const withoutWords = (items: readonly Item[]): Item[] =>
       // The mark finds an issue again when GitHub's answer got lost.
       case "new": return { is: "new", card: item.card, mark: item.mark, week: item.week, title: "", body: "", labels: [], who: null, result };
       case "change": return { is: "change", card: item.card, number: item.number, title: "", seen: { title: "", labels: [], milestone: null, assignees: [], body: "" }, set: {}, result };
-      case "take": return { ...item, title: "", team: "", label: "", who: { member: "", name: "", accountId: null }, from: item.from && { ...item.from, name: "", labels: [] }, result };
+      case "take": return { ...item, title: "", team: "", label: "", who: { member: "", name: "", accountId: null }, from: item.from && { ...item.from, name: "", labels: [], waits: [] }, result };
       case "link": return { ...item, title: "", byTitle: "", result };
       default: return { ...item, result };
     }

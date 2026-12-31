@@ -128,7 +128,7 @@ function TakeIt({ issue: { number, title, moves, teams }, teamId, team, onClose 
   }
 
   const does = list?.rows[0]?.does ?? [];
-  const from = list ? list.rows[0]?.from : moves ? teams[0]?.name : null;
+  const { from, waits = [] } = list?.rows[0] ?? { from: moves ? teams[0]?.name : null };
   return (
     <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>
       <DialogContent>
@@ -140,6 +140,7 @@ function TakeIt({ issue: { number, title, moves, teams }, teamId, team, onClose 
           <div className="grid gap-2">
             <p className="font-medium wrap-anywhere">What changes on #{number} on GitHub</p>
             <ul aria-label="What changes on GitHub" className="list-disc pl-5">{does.map((one) => <li key={one} className="wrap-anywhere">{one}</li>)}</ul>
+            {waits.length > 0 && <p className="wrap-anywhere">{from} wait for it with {LIST.format(waits.map((one) => `“${one}”`))}. Tell them when you'll have it done.</p>}
             <p className="text-sm">The repo is public, so anyone can read that.</p>
           </div>
         ) : <p role="status">Asking GitHub how it is there…</p>}

@@ -85,7 +85,7 @@ export const TookIt: Story = {
 
 /** Early Birds build the same app, and nobody started this one. */
 const theirs = { ...shared, nobody: shared.nobody.map((one) => ({ ...one, moves: one.number === 36 })) };
-const moves: Row = { is: "take", title: "Rooms from the city's open data", url: `${REPO}/issues/36`, does: ["Label: module: owls", "Takes the label module: birds off it", "Assigned to Ana Lima"], text: null, before: null, from: "Early Birds", result: { is: "waiting" } };
+const moves: Row = { is: "take", title: "Rooms from the city's open data", url: `${REPO}/issues/36`, does: ["Label: module: owls", "Takes the label module: birds off it", "Assigned to Ana Lima"], text: null, before: null, from: "Early Birds", waits: ["Tell me when a room is free"], result: { is: "waiting" } };
 /** They see which label comes off, and that the other team sees it. */
 export const FromAnotherTeam: Story = {
   args: { shared: theirs },
@@ -99,6 +99,7 @@ export const FromAnotherTeam: Story = {
     await expect(asks.getByText("Take “Rooms from the city's open data” from Early Birds?")).toBeVisible();
     await expect(await asks.findByRole("list", { name: "What changes on GitHub" })).toHaveTextContent("Label: module: owlsTakes the label module: birds off itAssigned to Ana Lima");
     await expect(asks.getByText("It moves to the Backlog of Night Owls, with your name on it. Early Birds see that your team took it.")).toBeVisible();
+    await expect(asks.getByText("Early Birds wait for it with “Tell me when a room is free”. Tell them when you'll have it done.")).toBeVisible();
   },
 };
 

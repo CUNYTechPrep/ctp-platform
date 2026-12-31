@@ -111,6 +111,14 @@ export async function lookToTake(db: Db, repo: OpenRepo, team: { id: string; rep
 /** The only thing we say about it, whatever the reason is. */
 export const askFirst = (names: readonly string[]) => `This one can't be taken now. Ask ${new Intl.ListFormat("en").format(names)}.`;
 
+/** The open issues of a team that wait for this one on GitHub, in the same repo. They still do after it moved. */
+async function waitsFor(db: Db, repoId: string, number: number, { labels }: SharingTeam): Promise<string[]> {
+  const blocks = await db.gitHubBlock.findMany({ where: { repoId, byRepoId: repoId, byNumber: number }, select: { number: true } });
+  if (blocks.length === 0) return [];
+  const issues = await db.gitHubIssue.findMany({ where: { repoId, pull: false, closedAt: null, number: { in: blocks.map((one) => one.number) } }, orderBy: { number: "asc" }, select: { title: true, labels: true } });
+  return issues.filter((issue) => issue.labels.some((label) => labels.includes(label.toLowerCase()))).map(({ title }) => title);
+}
+
 export type TakeItem = Extract<Item, { is: "take" }>;
 /** The list of one: the issue, the team's own label and the one who asked. A string says why it can't be taken. */
 export async function listTake(db: Db, repo: OpenRepo, { team, userId, members, facts }: About, number: number, now: Date, fromTeams: boolean): Promise<TakeItem | string> {
@@ -128,7 +136,7 @@ export async function listTake(db: Db, repo: OpenRepo, { team, userId, members, 
   return {
     is: "take", card: `${sharing.repoId}#${number}`, number, title: found.title, team: team.name, label,
     who: { member: me.id, name: me.name, accountId: facts.members.find(({ id }) => id === me.id)?.gitHubIds[0] ?? null },
-    from: from && { id: from.id, name: from.name, labels: labels.filter((name) => from.labels.includes(name.toLowerCase())) },
+    from: from && { id: from.id, name: from.name, labels: labels.filter((name) => from.labels.includes(name.toLowerCase())), waits: await waitsFor(db, sharing.repoId, number, from) },
     result: { is: "waiting" },
   };
 }

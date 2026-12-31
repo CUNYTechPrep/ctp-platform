@@ -796,6 +796,15 @@ describe("everything in a repo that teams share", () => {
       await db.gitHubRepo.update({ where: { id: repo.id }, data: { private: true } });
       expect(await hers()).toEqual([]);
     });
+    it("says which of their open issues wait for it on GitHub", async () => {
+      await add(31, "Room alerts", { labels: [FEATURE, THEIRS] });
+      await add(32, "Closed", { labels: [THEIRS], state: "closed" });
+      await db.gitHubBlock.createMany({ data: [31, 32, 2].map((number) => ({ repoId: repo.id, number, byRepoId: repo.id, byNumber: 30 })) });
+      const { id, rows } = await listed(30);
+      expect(rows[0]!.waits).toEqual(["Room alerts"]);
+      expect(result(await press(id)).is).toBe("done");
+      expect(JSON.stringify((await db.boardPublish.findUniqueOrThrow({ where: { id } })).items)).not.toMatch(/Room/);
+    });
     it("stays with its team when that may still need it, and never says why", async () => {
       const larry = { id: account("larry"), login: account("larry") };
       await add(31, "With a week", { labels: [THEIRS], milestone: 5 });
