@@ -146,3 +146,24 @@ export function buildApiJobs(apis) {
     })),
   );
 }
+
+/**
+ * One part of the jobs, for checking them on several computers at once. Each job is in exactly one part.
+ * It deals out the jobs of each viewer and viewport/theme in turn, so every part takes about as long.
+ */
+export function takePart(jobs, { number, of }) {
+  const dealt = new Map();
+  return jobs.filter(({ viewer, combo = "" }) => {
+    const key = `${viewer}|${combo}`;
+    const turn = dealt.get(key) ?? 0;
+    dealt.set(key, turn + 1);
+    return turn % of === number - 1;
+  });
+}
+
+/** "2/3" is the second of three parts. */
+export function parsePart(text) {
+  const [, number, of] = /^(\d+)\/(\d+)$/.exec(text ?? "")?.map(Number) ?? [];
+  if (!number || number > of) throw new Error(`--part ${text} should look like 2/3, the second of three parts`);
+  return { number, of };
+}
