@@ -13,7 +13,7 @@ Some teams build one app in one repo. Each team only saw its own issues here. A 
 - **A team can take an issue that no team has.** They see what changes on GitHub first, like everywhere else. The label and the person are added, and nothing is replaced.
 - **A team can also take one from another team of the same app** that nobody started, without their yes. That team sees which team took it. When they planned something with it, the page says to ask them first.
 - **What's free is decided in one place** (`whyNotFree`), and asked again by what GitHub says right before the change.
-- **It doesn't say who has an issue.** Other teams never saw that here, so it says the team.
+- **It says who has an issue,** by their GitHub username, so another team knows whom to ask. Only people on one of the teams now have a name there. The repo is public, so GitHub shows the same.
 
 ## Consequences
 

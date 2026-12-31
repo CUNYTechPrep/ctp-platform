@@ -11,6 +11,7 @@ import { knownWriters } from "../team-badges/writers";
 import { sizeOf } from "../team-plan/sizes";
 import { sharedWith } from "../teams/shared-projects";
 import { readBoard } from "./board";
+import { holdersIn } from "./holders";
 import type { Item } from "./outgoing";
 import { isGoing, type About } from "./service";
 import { FROM_ONE_TEAM_A_DAY, sharedPage, takenFrom, TAKES_A_DAY, teamsOf, whyNotFree, type SharedPage, type Sharing, type SharingTeam } from "./shared";
@@ -70,12 +71,12 @@ export async function loadShared(db: Db, userId: string, teamId: string, now: Da
     db.gitHubMilestone.findMany({ where: { repoId: sharing.repoId, week: { not: null } }, select: { number: true } }),
     fromTeams ? appOf(db, sharing, teamId) : [],
   ]);
-  const [writers, isHeld] = await Promise.all([knownWriters(db, sharing.name, open.map(({ authorId }) => authorId)), heldBy(db, sharing.repoId, app, now)]);
+  const [writers, isHeld, holdersOf] = await Promise.all([knownWriters(db, sharing.name, open.map(({ authorId }) => authorId)), heldBy(db, sharing.repoId, app, now), holdersIn(db, sharing)]);
   const url = `https://github.com/${sharing.name}/issues`;
   return sharedPage(
     open.map((issue) => ({
       number: issue.number, title: issue.title, url: `${url}/${issue.number}`, size: sizeOf(issue.labels),
-      open: true, pull: false, labels: issue.labels, assigned: issue.assigneeIds.length > 0,
+      open: true, pull: false, labels: issue.labels, assigned: issue.assigneeIds.length > 0, who: holdersOf(issue.assigneeIds),
       known: weeks.some(({ number }) => number === issue.milestone) || (issue.authorId !== null && writers.has(issue.authorId)),
       held: teamsOf(issue.labels, sharing).some(({ id }) => isHeld(issue, id)),
     })),

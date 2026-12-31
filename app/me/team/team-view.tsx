@@ -113,7 +113,7 @@ export function BacklogPage({ sprint, adds = false, shares = false, ...page }: T
   const several = page.teams.length > 1;
   const add = work && (adds ? <Link href={addressOf("/me/team/backlog/new", page.team.id, several)}>New issue</Link> : <a href={formUrl(work.url, { title: "", text: "", blockedBy: [], type: "type: feature", size: null, place: "backlog" }, page.team.repoLabels ?? [])} target="_blank" rel="noreferrer">New issue<span className="sr-only">, on GitHub in a new tab</span></a>);
   return (
-    <TeamFrame {...page} page="backlog" who={TRACK_SEES}>
+    <TeamFrame {...page} page="backlog" who={shares ? `${TRACK_SEES} Under All teams, the teams that share your repo see which issues you have.` : TRACK_SEES}>
       {shares && <Whose {...page} all={false} />}
       <TakenCard taken={sprint.taken} own />
       {!work ? <NoApp team={sprint} /> : (
@@ -139,7 +139,7 @@ const Whose = ({ team, teams, all }: Pick<TeamPageProps, "team" | "teams"> & { a
 };
 /** Every open issue of the repo, by team. */
 export const SharedBacklogPage = ({ shared, takes, ...page }: TeamPageProps & { shared: SharedPage; takes: boolean }) => (
-  <TeamFrame {...page} page="backlog" who="The people on the teams that share this repo. The repo is public, so anyone can read its issues on GitHub.">
+  <TeamFrame {...page} page="backlog" who="The people on the teams that share this repo. They see which issues you have, too. The repo is public, so anyone can read that on GitHub.">
     <Whose {...page} all />
     <SharedBacklog page={shared} takes={takes} />
   </TeamFrame>

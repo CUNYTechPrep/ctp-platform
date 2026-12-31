@@ -683,12 +683,15 @@ describe("everything in a repo that teams share", () => {
   const onGitHub = (number: number) => repo.issues.find((one) => one.number === number)!;
   beforeEach(async () => { await db.team.updateMany({ where: { cohortId }, data: { brainstorms: false } }); await add(5, "Saved rooms"); });
 
-  it("says which team has an issue, and nobody's name, to someone on one of the teams", async () => {
+  it("says which team has an issue, and who, to someone on one of the teams", async () => {
     await add(6, "Taken", { assignees: [{ id: account("larry"), login: account("larry") }], labels: ["module: larks"] });
     await add(7, "From someone we don't know", {}, { authorId: "a-stranger" });
     const page = (await all())!;
     expect(page).toMatchObject({ team: "owls", teams: [{ name: "larks" }, { name: "owls" }], more: 1, nobody: [{ number: 5, teams: [], free: true }, { number: 3, teams: [{ name: "larks" }], free: false }, { number: 2, teams: [{ name: "owls" }], free: false }], someone: [{ number: 6 }, { number: 1 }] });
-    expect(JSON.stringify(page)).not.toMatch(new RegExp(`larry|ben|${account("ana")}|assign|author`));
+    expect(page.someone.map(({ number, who }) => [number, who])).toEqual([[6, { names: [account("larry")], more: false }], [1, { names: [account("ben")], more: false }]]);
+    expect(page.nobody.every(({ who }) => who.names.length === 0 && !who.more)).toBe(true);
+    // Not who opened one, and no number of an account.
+    expect(JSON.stringify(page)).not.toMatch(new RegExp(`${account("ana")}|assign|author|accountId`));
     expect((await all("larry", "larks"))!.nobody.map(({ number, free }) => [number, free])).toEqual([[5, true], [2, false], [3, false]]);
     expect([await all("larry"), await all("pat")]).toEqual([null, null]);
     await db.teamMember.updateMany({ where: { userId: ids.ben! }, data: { leftAt: now } });
@@ -767,6 +770,31 @@ describe("everything in a repo that teams share", () => {
     await add(7, "By another app", {}, { authorId: "another-bot" });
     expect((await all())!.nobody.filter(({ number }) => number > 5).map(({ number, free }) => [number, free])).toEqual([[6, true]]);
     expect(result(await press((await listed(6)).id)).is).toBe("done");
+  });
+  it("names only people who are on one of the teams now, by the account they signed in with", async () => {
+    const stranger = { id: "a-stranger", login: "their-name-on-github" };
+    await add(6, "For two", { labels: ["module: larks"], assignees: [{ id: account("larry"), login: account("larry") }, stranger] });
+    const who = async (reader = "ana") => (await all(reader))!.someone.find(({ number }) => number === 6)!.who;
+    const [named, nobodyWeKnow] = [{ names: [account("larry")], more: true }, { names: [], more: true }];
+    expect(await who()).toEqual(named);
+    expect(JSON.stringify(await all())).not.toContain(stranger.login);
+    // Pat has an account here, and is on none of the teams.
+    await db.account.create({ data: { userId: ids.pat!, providerId: "github", accountId: stranger.id } });
+    expect(await who()).toEqual(named);
+    // Larry left the team, then dropped out, then has no account here anymore.
+    const larrys = { teamId: ids.larks!, userId: ids.larry! };
+    await db.teamMember.updateMany({ where: larrys, data: { leftAt: now } });
+    expect(await who()).toEqual(nobodyWeKnow);
+    await db.teamMember.updateMany({ where: larrys, data: { leftAt: null } });
+    await db.cohortMembership.updateMany({ where: { userId: ids.larry!, cohortId }, data: { droppedAt: now } });
+    expect(await who()).toEqual(nobodyWeKnow);
+    await db.cohortMembership.updateMany({ where: { userId: ids.larry!, cohortId }, data: { droppedAt: null } });
+    expect(await who()).toEqual(named);
+    await db.account.deleteMany({ where: { userId: ids.larry! } });
+    expect(await who()).toEqual(nobodyWeKnow);
+    // Nobody reads it once the repo is private.
+    await db.gitHubRepo.update({ where: { id: repo.id }, data: { private: true } });
+    expect(await all()).toBeNull();
   });
   it("goes to one of two teams", async () => {
     const [ours, theirs] = [await listed(5), await listed(5, "larry")];
@@ -855,10 +883,17 @@ describe("everything in a repo that teams share", () => {
       // The staff of both teams' tracks can read it, and it has no title.
       expect(await db.auditLog.findMany({ where: { targetId: ids.owls! }, select: { action: true, metadata: true, scopes: true } })).toMatchObject([{ action: "team.issue_taken", metadata: { team: "owls", from: "larks", repo: repo.name, number: 30 }, scopes: expect.arrayContaining(["track:WEB_DEV"]) }]);
     });
-    it("shows the other team which team took it, and nobody's name, until its next sprint starts", async () => {
+    it("shows the other team which team took it and who has it, until its next sprint starts", async () => {
       await press((await listed(30)).id);
-      const seen = [{ number: 30, title: "Rooms", url: expect.stringContaining("/issues/30"), by: "owls", at: now.toISOString() }];
+      const seen = [{ number: 30, title: "Rooms", url: expect.stringContaining("/issues/30"), by: "owls", who: { names: [account("ana")], more: false }, at: now.toISOString() }];
       expect(await hers()).toEqual(seen);
+      // It's who has it now, and not who took it.
+      const has = (assigneeIds: string[]) => db.gitHubIssue.update({ where: { repoId_number: { repoId: repo.id, number: 30 } }, data: { assigneeIds } });
+      await has([account("ben")]);
+      expect(await hers()).toEqual([{ ...seen[0], who: { names: [account("ben")], more: false } }]);
+      await has([]);
+      expect(await hers()).toEqual([{ ...seen[0], who: { names: [], more: false } }]);
+      await has([account("ana")]);
       expect((await loadOwnSprints(db, ids.larry!, { sprint: null, week: null }, now)).map(({ taken }) => taken)).toEqual([seen]);
       expect((await loadOwnSprints(db, ids.ana!, { sprint: null, week: null }, now)).map(({ taken }) => taken)).toEqual([[]]);
       expect(await hers(at("03-20"))).toEqual([]);

@@ -48,8 +48,14 @@ export function takenFrom(issue: LookedAtTeams, sharing: Sharing, teamId: string
 export const othersOn = (labels: readonly string[], fine: readonly string[], { taken }: Sharing) =>
   lower(labels).filter((label) => !fine.includes(label) && (taken.includes(label) || ["module:", "status:", "carried over:"].some((start) => label.startsWith(start))));
 
-/** `teams` has the ones of now whose issue it is, and nobody's name: who has it stays with that team. */
-export type SharedIssue = { number: number; title: string; url: string; size: Size | null; teams: { id: string; name: string }[]; /** No team has it, so any of them can take it. */ free: boolean; /** Another team of the app has it, and this team can still take it from them. */ moves: boolean };
+/** Usernames on GitHub of people on the teams of the repo now (holders.ts). `more`: someone else has it, too. */
+export type Holders = { names: string[]; more: boolean };
+const LIST = new Intl.ListFormat("en");
+/** Empty when nobody has it. */
+export const whoHas = ({ names, more }: Holders) => LIST.format([...names, ...(more ? [names.length > 0 ? "someone else" : "Someone else"] : [])]);
+
+/** `teams` has the ones of now whose issue it is. */
+export type SharedIssue = { number: number; title: string; url: string; size: Size | null; teams: { id: string; name: string }[]; who: Holders; /** No team has it, so any of them can take it. */ free: boolean; /** Another team of the app has it, and this team can still take it from them. */ moves: boolean };
 export type SharedPage = {
   teamId: string;
   team: string;
@@ -69,7 +75,7 @@ export function sharedPage(issues: readonly RepoIssue[], sharing: Sharing, teamI
   const rows = open.flatMap((one): (SharedIssue & { assigned: boolean })[] => {
     const teams = teamsOf(one.labels, sharing).map(({ id, name }) => ({ id, name }));
     const free = whyNotFree(one, sharing) === null;
-    return free || teams.length > 0 ? [{ number: one.number, title: one.title, url: one.url, size: one.size, teams, free, moves: takenFrom(one, sharing, teamId, app) !== null, assigned: one.assigned }] : [];
+    return free || teams.length > 0 ? [{ number: one.number, title: one.title, url: one.url, size: one.size, teams, who: one.who, free, moves: takenFrom(one, sharing, teamId, app) !== null, assigned: one.assigned }] : [];
   });
   const rank = ({ free, moves, teams }: SharedIssue) => (free ? 0 : moves ? 1 : teams.some(({ id }) => id === teamId) ? 3 : 2);
   const list = (assigned: boolean) => rows.filter((one) => one.assigned === assigned).sort((a, b) => rank(a) - rank(b) || a.number - b.number).map(({ assigned: _assigned, ...one }): SharedIssue => one);
