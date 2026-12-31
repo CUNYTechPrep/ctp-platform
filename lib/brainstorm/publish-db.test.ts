@@ -668,7 +668,7 @@ describe("everything in a repo that teams share", () => {
     await add(15, "Nobody knows whose", {}, { authorId: null });
     await add(16, "A stranger's with a week", { milestone: 5 }, { authorId: "a-stranger" });
     // A team of an earlier year had the repo too.
-    const old = await db.cohort.create({ data: { name: `${slug}-before`, ...twoSemesters(`${slug}-before`, { FALL: "2092-09-01", SPRING: "2093-01-25" }) } });
+    const old = await db.cohort.create({ data: { name: `${slug}-before`, endsOn: at("01-10"), ...twoSemesters(`${slug}-before`, { FALL: "2092-09-01", SPRING: "2093-01-25" }) } });
     slugs.push(`${slug}-before`);
     await db.team.create({ data: { cohortId: old.id, semesterId: `${slug}-before:spring`, track: "WEB_DEV", name: "old", repoUrl: `https://github.com/${repo.name}`, repoLabels: ["module: old"] } });
     await add(17, "An earlier team's", { labels: ["Module: Old"] });
@@ -755,6 +755,8 @@ describe("everything in a repo that teams share", () => {
   describe("one that another team of the app has", () => {
     const THEIRS = "module: larks";
     const NO = "This one can't be taken now. Ask larks.";
+    let sharedId = "";
+    const connect = (...names: string[]) => db.sharedProjectTeam.createMany({ data: names.map((name) => ({ sharedId, teamId: ids[name]!, semesterId: `${slug}:spring`, app: true })) });
     const LATER = new Date(now.getTime() + 2 * 60_000);
     const labelsOf = (number: number) => [...onGitHub(number).labels].sort();
     const [MOVED, HAD, BOTH] = [[FEATURE, OWN], [FEATURE, THEIRS], [FEATURE, OWN, THEIRS]].map((labels) => [...labels].sort());
@@ -763,8 +765,8 @@ describe("everything in a repo that teams share", () => {
     const boardOf = (sprint: number, board: object, endsAt = at("03-20")) => db.sprintBoard.create({ data: { teamId: ids.larks!, sprint, board, endsAt, updatedAt: now } });
     const EMPTY = { next: 1, drafts: [], changes: {}, suggestions: [], skipped: [] };
     beforeEach(async () => {
-      const { id: sharedId } = await db.sharedProject.create({ data: { cohortId, semesterId: `${slug}:spring`, name: "Campus", about: "One map" } });
-      await db.sharedProjectTeam.createMany({ data: ["owls", "larks"].map((name) => ({ sharedId, teamId: ids[name]!, semesterId: `${slug}:spring`, app: true })) });
+      sharedId = (await db.sharedProject.create({ data: { cohortId, semesterId: `${slug}:spring`, name: "Campus", about: "One map" } })).id;
+      await connect("owls", "larks");
       await add(30, "Rooms", { labels: [FEATURE, THEIRS] });
     });
 
@@ -823,7 +825,7 @@ describe("everything in a repo that teams share", () => {
       await db.sprintBoard.updateMany({ where: { teamId: ids.larks! }, data: { board: { ...EMPTY, changes: { [keyOf(3)]: { blockedBy: [keyOf(30)] } } } } });
       await held();
       await db.sprintBoard.deleteMany({ where: { teamId: ids.larks! } });
-      await boardOf(3, { ...EMPTY, drafts: [{ id: 1, title: "Next", done: "", type: "feature", size: null, place: null, blockedBy: [keyOf(30)], rev: 1 }] }, at("04-03"));
+      await boardOf(3, { ...EMPTY, drafts: [{ id: 1, title: "Next", done: "", type: "type: feature", size: null, place: null, blockedBy: [keyOf(30)], rev: 1 }] }, at("04-03"));
       await held();
       await db.sprintBoard.deleteMany({ where: { teamId: ids.larks! } });
       await db.boardPublish.create({ data: { teamId: ids.larks!, sprint: 2, repoId: repo.id, version: 1, items: [], createdAt: now, startedAt: now, beatAt: now, endsAt: at("03-20") } });
@@ -850,7 +852,7 @@ describe("everything in a repo that teams share", () => {
         ["it has a week", () => { onGitHub(30).milestone = 5; }, () => { onGitHub(30).milestone = null; }],
         ["it has another label", () => { onGitHub(30).labels.push("status: doing"); }, () => { onGitHub(30).labels.pop(); }],
         ["it's off", () => void off.add("take_from_team"), () => off.clear()],
-        ["they aren't connected anymore", () => db.sharedProjectTeam.updateMany({ where: { teamId: ids.larks! }, data: { app: null } }), () => db.sharedProjectTeam.updateMany({ where: { teamId: ids.larks! }, data: { app: true } })],
+        ["they aren't connected anymore", () => db.sharedProjectTeam.deleteMany({ where: { teamId: ids.larks! } }), () => connect("larks")],
         ["they plan somewhere else", () => db.team.update({ where: { id: ids.larks! }, data: { plansHere: false } }), () => db.team.update({ where: { id: ids.larks! }, data: { plansHere: true } })],
       ];
       for (const [what, change, back] of changes) {
@@ -878,7 +880,7 @@ describe("everything in a repo that teams share", () => {
     it("stops between the two labels when something doesn't hold anymore", async () => {
       const between: [() => Promise<unknown> | void, () => Promise<unknown> | void][] = [
         [() => void off.add("take_from_team"), () => off.clear()],
-        [() => db.sharedProjectTeam.updateMany({ where: { teamId: ids.larks! }, data: { app: null } }), () => db.sharedProjectTeam.updateMany({ where: { teamId: ids.larks! }, data: { app: true } })],
+        [() => db.sharedProjectTeam.deleteMany({ where: { teamId: ids.larks! } }), () => connect("larks")],
         [() => db.gitHubRepo.update({ where: { id: repo.id }, data: { private: true } }), () => db.gitHubRepo.update({ where: { id: repo.id }, data: { private: false } })],
         [() => db.teamMember.updateMany({ where: { userId: ids.ana! }, data: { leftAt: now } }), () => db.teamMember.updateMany({ where: { userId: ids.ana! }, data: { leftAt: null } })],
       ];
