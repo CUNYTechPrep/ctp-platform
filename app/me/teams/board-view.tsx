@@ -7,7 +7,7 @@ import { UserAvatar } from "@/components/ctp/user-avatar";
 import { AllBadges } from "@/components/team-badges/team-badges";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { weeksInWords } from "@/lib/team-badges/board";
+import { appInWords, weeksInWords } from "@/lib/team-badges/board";
 import type { BoardPlace } from "@/lib/team-badges/access";
 import type { TeamBoard } from "@/lib/team-badges/service";
 
@@ -18,7 +18,7 @@ const TEAMS = "/me/teams";
 const address = (path: string, place: BoardPlace, sprint: number) => `${path}?board=${encodeURIComponent(place.id)}&sprint=${sprint}`;
 
 /** What every team earned in a sprint, from A to Z. It ranks nobody, and a team without a badge has nothing that says so. */
-export function BoardView({ frame, places, work = false, board: { place, set, sprints, sprint, weeks, running, movedUp, teams } }: { frame: DashboardFrameProps; places: BoardPlace[]; /** They may see who does what on these teams. */ work?: boolean; board: TeamBoard }) {
+export function BoardView({ frame, places, work = false, board: { place, set, sprints, sprint, weeks, running, apps, movedUp, teams } }: { frame: DashboardFrameProps; places: BoardPlace[]; /** They may see who does what on these teams. */ work?: boolean; board: TeamBoard }) {
   const any = teams.some(({ badges }) => badges.length > 0);
   return (
     <DashboardFrame
@@ -54,6 +54,7 @@ export function BoardView({ frame, places, work = false, board: { place, set, sp
       ) : (
         <AdvancementCard id="teams" title={sprint > 0 ? `Sprint ${sprint} recap` : "Badges so far"}>
           {sprint > 0 && <p>{weeksInWords(weeks)}{running ? ", so far" : ""}. Teams go from A to Z.</p>}
+          {apps.length > 0 && <ul aria-label="For each app" className="grid gap-1">{apps.map((app) => <li key={app.name} className="font-medium break-words">{appInWords(app, running)}</li>)}</ul>}
           {!any && <p className="text-muted-foreground">No badges {running || sprint === 0 ? "yet" : "in this sprint"}.</p>}
           <div className="grid items-start gap-6 md:grid-cols-2">
             {teams.map(({ id, name, noProject, project, yours, badges, streak }) => (

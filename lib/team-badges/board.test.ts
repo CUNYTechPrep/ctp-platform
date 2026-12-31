@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import { expect, it } from "vitest";
 
-import { sprintOf, sprintOfNotes, sprintWeeks, streakAt, streakOf, together, weeksInWords } from "./board";
+import { appInWords, appsTogether, sprintOf, sprintOfNotes, sprintWeeks, streakAt, streakOf, together, weeksInWords } from "./board";
 import { TEAM_BADGES } from "./sets";
 
 const sprints = { first: 3, weeks: 2, count: 5, last: 13 };
@@ -22,6 +22,21 @@ it("counts the teams that have every badge they could get in a sprint, and leave
   expect(count(one([5, 6], [5, 6]), one([6], [6]), one([5], [5, 6]), one([3, 4], [3, 4]), one([], []))).toEqual([{ kind: "HOMEWORK", done: 2, of: 3 }]);
   // Nobody finished: it isn't said.
   expect(count(one([5], [5, 6]), one([], [5]))).toEqual([]);
+});
+
+it("counts the teams of each app that could finish a milestone, and leaves out an app with fewer than three", () => {
+  const week = (badge: string) => (one: number) => ({ badge, week: one });
+  const one = (had: number[], could: number[]) => ({ badges: had.map(week("MILESTONE")), could: could.map(week("MILESTONE")) });
+  const all = one([5, 6], [5, 6]);
+  const apps = [
+    { name: "Two", teams: [all, all, one([], [])] },
+    { name: "Platform", teams: [all, all, all, one([5], [5, 6])] },
+    { name: "Campus", teams: [all, one([], [5]), one([], [6])] },
+    { name: "Nobody yet", teams: [one([], [5]), one([], [5]), one([], [5])] },
+  ];
+  expect(appsTogether(apps, "MILESTONE", [5, 6])).toEqual([{ name: "Campus", done: 1, of: 3 }, { name: "Platform", done: 3, of: 4 }]);
+  expect(appInWords({ name: "CTP Platform", done: 3, of: 4 }, false)).toBe("CTP Platform: 3 of 4 teams finished their milestones.");
+  expect(appInWords({ name: "CTP Platform", done: 3, of: 4 }, true)).toBe("CTP Platform: 3 of 4 teams finished their milestones so far.");
 });
 
 it("shows a streak as it was when the sprint ended", () => {
