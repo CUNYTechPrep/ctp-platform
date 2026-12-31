@@ -1,7 +1,9 @@
 name: CI
 
 on:
+  # A branch gets its checks from its pull request, a draft too. On every push as well, each commit ran twice.
   push:
+    branches: [main]
   pull_request:
 
 permissions:
@@ -103,8 +105,8 @@ jobs:
       - name: Install Chromium
         if: matrix.browser
         # The download once took 15 minutes, and usually takes seconds. So a slow one starts again.
+        # GitHub's computers have everything else it needs. "--with-deps" only added fonts, and it can hang too.
         run: |
-          pnpm exec playwright install-deps chromium
           for try in 1 2 3; do
             timeout 120 pnpm exec playwright install chromium && exit 0
             echo "::warning::Downloading Chromium took too long or failed (try $try)."
@@ -118,7 +120,7 @@ jobs:
         run: pnpm test:stories --shard "$PART"
 
       - name: Build Storybook (catches story build errors)
-        if: matrix.run == 'stories' && matrix.part == '1/2'
+        if: matrix.run == 'stories' && startsWith(matrix.part, '1/')
         run: pnpm build-storybook
 
       - name: Build
