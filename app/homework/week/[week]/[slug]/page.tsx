@@ -14,7 +14,7 @@ import { SharedNotice } from "@/components/homework/shared-notice";
 import { StarterCode } from "@/components/homework/starter-code";
 import { SolutionBox } from "@/components/homework/solution-box";
 import { PitchAndVote } from "@/components/pitches/pitch-and-vote";
-import { PlatformTour } from "@/components/tours/platform-tour";
+import { Tour } from "@/components/tours/tour";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { getRouter } from "@/lib/ai/classroom-router";
@@ -76,7 +76,7 @@ export default async function HomeworkProblemPage({ params, searchParams }: { pa
       <StarterCode itemId={problem.itemId} slug={problem.slug} starterRepo={problem.starterRepo} startsFrom={problem.startsFrom} inSection={inSection} />
       <DataAndPackages itemId={problem.itemId} inSection={inSection} files={problem.dataFiles} packages={problem.packages} hasCode={code !== null} />
       {problem.appMap && <AppMap map={problem.appMap} />}
-      {solution && (solution.solution || !problem.questions) && <SolutionBox {...solution} />}
+      {solution && !tour && (solution.solution || !problem.questions) && <SolutionBox {...solution} />}
     </div>
   );
   const drawn = ownType(problem.diagrams);
@@ -92,7 +92,7 @@ export default async function HomeworkProblemPage({ params, searchParams }: { pa
     </div>
   ) : tour ? (
     <div className="max-w-3xl">
-      <PlatformTour key={`${userId} ${problem.itemId}`} itemId={problem.itemId} userId={userId} first={tour} excuse={problem.excuse} looking={!canWork} />
+      <Tour key={`${userId} ${problem.itemId}`} itemId={problem.itemId} userId={userId} first={tour} excuse={problem.excuse} looking={!canWork} />
     </div>
   ) : missed ? (
     <Alert>

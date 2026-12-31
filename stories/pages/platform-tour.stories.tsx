@@ -2,14 +2,15 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, waitFor, within } from "storybook/test";
 
 import { createFetchStub, jsonResponse } from "../../.storybook/mocks/fetch-stub";
-import { PlatformTour } from "../../components/tours/platform-tour";
+import { Tour } from "../../components/tours/tour";
 import type { Runner } from "../../lib/runner/client";
 import type { RunEvent } from "../../lib/runner/protocol";
 import { PRACTICE } from "../../lib/tours/practice";
-import { STEPS, type StepId, type TourPage } from "../../lib/tours/steps";
+import { PLATFORM_STEPS, type StepId, type PlatformPage } from "../../lib/tours/steps";
 
-const page: TourPage = {
-  steps: [...STEPS],
+const page: PlatformPage = {
+  tour: "PLATFORM",
+  steps: [...PLATFORM_STEPS],
   done: [],
   turnedIn: null,
   profile: { picture: false, visibility: "PLATFORM" },
@@ -19,14 +20,14 @@ const page: TourPage = {
 const api = createFetchStub(() => jsonResponse({}));
 const calls = () => (api.spy.mock.calls as unknown as [string, RequestInit][]).map(([, init]) => JSON.parse(String(init.body)) as { step?: StepId; answer?: string });
 const RIGHT: Partial<Record<StepId, string>> = { syllabus: "3", level: "2" };
-const answering = (first: TourPage) => () => {
+const answering = (first: PlatformPage) => () => {
   let { done } = first;
   const stop = api.install();
   api.spy.mockImplementation(async (_url, init) => {
     const { step, answer } = JSON.parse(String(init?.body)) as { step: StepId; answer?: string };
     if (RIGHT[step] && RIGHT[step] !== answer) return jsonResponse({ error: "validation", message: "That's another class. Open the syllabus and pick the week on the line at the top." }, 422);
     done = [...done, step];
-    return jsonResponse({ page: { ...first, done, turnedIn: done.length === STEPS.length ? "Saturday, January 30 at 1:00 PM" : null } });
+    return jsonResponse({ page: { ...first, done, turnedIn: done.length === PLATFORM_STEPS.length ? "Saturday, January 30 at 1:00 PM" : null } });
   });
   return stop;
 };
@@ -45,7 +46,7 @@ const makeRunner = (): Runner => ({
   },
 });
 
-const meta = { title: "Pages/Platform tour", component: PlatformTour, args: { itemId: "tour", userId: "maya", first: page, excuse: null, makeRunner }, parameters: { pathname: "/homework/week/1/platform-tour" }, beforeEach: answering(page) } satisfies Meta<typeof PlatformTour>;
+const meta = { title: "Pages/Platform tour", component: Tour, args: { itemId: "tour", userId: "maya", first: page, excuse: null, makeRunner }, parameters: { pathname: "/homework/week/1/platform-tour" }, beforeEach: answering(page) } satisfies Meta<typeof Tour>;
 export default meta;
 type Story = StoryObj<typeof meta>;
 
@@ -70,8 +71,11 @@ export const ToTheEnd: Story = {
     await userEvent.click(syllabus.getByRole("radio", { name: "Friday, February 12 at 3:00 PM" }));
     await userEvent.click(syllabus.getByRole("button", { name: "Check" }));
     await waitFor(() => expect(canvas.getByRole("region", { name: "The syllabus , done" })).toBeVisible());
+    // The button is gone, so the keyboard goes on from the title.
+    await waitFor(() => expect(canvas.getByRole("heading", { name: "The syllabus , done" })).toHaveFocus());
     await userEvent.click(canvas.getByRole("button", { name: "Give me a hint" }));
     await expect(canvas.getByText(/Which words can a seat have, apart from taken\?/)).toBeVisible();
+    await waitFor(() => expect(canvas.getByText(/Which words can a seat have, apart from taken\?/)).toHaveFocus());
     await userEvent.type(canvas.getByRole("textbox", { name: "Ask the interviewer something" }), "Does a broken seat count?");
     await userEvent.click(canvas.getByRole("button", { name: "Ask" }));
     await expect(within(canvas.getByRole("log")).getByText(/Nobody can sit in a broken seat/)).toBeVisible();
@@ -97,9 +101,13 @@ export const NoAnswer: Story = {
     await expect(canvas.getByRole("button", { name: "It's how I want it, without a picture" })).toHaveAttribute("aria-disabled", "false");
   },
 };
-export const AllDone: Story = { args: { first: { ...page, done: [...STEPS], turnedIn: "Saturday, January 30 at 1:00 PM", profile: { picture: true, visibility: "PUBLIC" } } } };
+export const AllDone: Story = {
+  args: { first: { ...page, done: [...PLATFORM_STEPS], turnedIn: "Saturday, January 30 at 1:00 PM", profile: { picture: true, visibility: "PUBLIC" } } },
+  // Nothing takes the keyboard when the page opens.
+  play: async () => { await expect(document.body).toHaveFocus(); },
+};
 /** Too few class dates to ask about one, and nothing about levels. */
-export const FewerSteps: Story = { args: { first: { ...page, steps: STEPS.filter((step) => step !== "level"), classOf: null } } };
+export const FewerSteps: Story = { args: { first: { ...page, steps: PLATFORM_STEPS.filter((step) => step !== "level"), classOf: null } } };
 /** What a TA or an instructor sees. */
 export const Looking: Story = {
   args: { looking: true },
