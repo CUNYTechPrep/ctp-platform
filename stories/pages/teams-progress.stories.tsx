@@ -97,7 +97,7 @@ export const LeftFromLastWeek: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByText("One feature of Week 5 is still open")).toBeVisible();
-    await expect(canvas.getByText(/^Sign in with GitHub\. Finish it, or your TPM can move it/)).toBeVisible();
+    await expect(canvas.getByText(/^Sign in with GitHub\. Finish it, or your TPM can give it another week of this sprint/)).toBeVisible();
     await expect(canvas.getByText(/issues that the platform can't see yet/)).toBeVisible();
   },
 };

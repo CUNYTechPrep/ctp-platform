@@ -7,10 +7,11 @@ export type Shelf = { sprint: number; board: Board; /** Nobody can change the bo
 
 /**
  * New cards that go in the Backlog from this board. One that's tied to a new card with a week stays with it, until GitHub has that one. From the board
- * of a later sprint every new card goes: a team plans one sprint at a time, so there it has no week and no person.
+ * of a later sprint every new card goes, also one that a change there waits for: a team plans one sprint at a time, so there it has no week and no person.
  */
 function movable({ board, is }: Shelf): Draft[] {
-  let some = board.drafts.filter(({ place }) => is === "later" || place === "backlog");
+  if (is === "later") return [...board.drafts];
+  let some = board.drafts.filter(({ place }) => place === "backlog");
   if (is === "over") return some;
   for (;;) {
     const goes = new Set(some.map(draftKey));
