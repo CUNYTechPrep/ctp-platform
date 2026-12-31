@@ -232,7 +232,7 @@ export function SprintOfTeam({ team, own, reopens = false }: { team: TeamSprintP
               {warnings}
               <div className="flex flex-wrap items-center gap-3">
                 <Button asChild><Link href={planAt()}>Plan the sprint</Link></Button>
-                <p>{needs ? <Link href={planAt("/roles")} className={LINK}>Fill the roles</Link> : <Link href={planAt("/start")} className={LINK}>Go to the start</Link>}</p>
+                <p>{needs ? <Link href={planAt("/roles")} className={LINK}>Fill the roles</Link> : <Link href={planAt("/start")} className={LINK}>See if you&apos;re ready to start</Link>}</p>
               </div>
             </>
           ) : (

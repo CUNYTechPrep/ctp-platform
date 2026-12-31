@@ -266,6 +266,8 @@ export const SomeoneElse: Story = {
     await expect(canvas.getByText("Search works for every campus.")).toBeVisible();
     await expect(canvas.getByRole("link", { name: "Go on to Roles" })).toHaveAttribute("href", "/me/team/plan/roles?sprint=2");
     await userEvent.click(canvas.getByRole("button", { name: "The TPM isn't here, I'll do it" }));
+    // The button is gone, and the keyboard stays here.
+    await expect(canvas.getByText(/^You're doing this for Ana Lima/)).toHaveFocus();
     await expect(canvas.getByRole("textbox", { name: "Goal" })).toHaveValue("Search works for every campus.");
     await userEvent.click(canvas.getByRole("button", { name: "The next page" }));
     await expect(canvas.getByText("You're doing this for Ana Lima. Your name is next to what you write.")).toBeVisible();

@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { createContext, useContext, useEffect, useId, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { AdvancementCard } from "@/components/advancement/card";
 import { HelpIcon } from "@/components/ctp/help-icon";
@@ -53,7 +53,9 @@ export function SprintDesk({ teamId, sprint, tpm, written, open, finished, says 
   const plan = useContext(StandInContext);
   const key = `${teamId} ${sprint}`;
   const standIn = here || (plan?.[0].has(key) ?? false);
-  const setStandIn = () => { setHere(true); plan?.[1](key); };
+  const line = useRef<HTMLParagraphElement>(null);
+  // The button goes away, and the keyboard's place with it.
+  const setStandIn = () => { setHere(true); plan?.[1](key); line.current?.focus(); };
   const [all, setAll] = useState<Desk["typed"]>(NOTHING);
   const writes = tpm === null || tpm.you || standIn;
   const typed = { plan: stillTyped("plan", all.plan, written.plan), retro: stillTyped("retro", all.retro, written.retro) };
@@ -67,7 +69,7 @@ export function SprintDesk({ teamId, sprint, tpm, written, open, finished, says 
       {unsaved.length > 0 && <span hidden data-unsaved-sprint="" />}
       {tooLate}
       {!finished && says && <div className="grid gap-2">
-        <p>{tpm === null ? `Nobody is TPM of Sprint ${sprint}, so anyone on the team can write here.` : tpm.you ? `You're the TPM of Sprint ${sprint}. Go through this with your team.` : standIn ? `You're doing this for ${tpm.name}. Your name is next to what you write.` : `${tpm.name} is the TPM of Sprint ${sprint}, and leads this.`}</p>
+        <p ref={line} tabIndex={-1} className="outline-none">{tpm === null ? `Nobody is TPM of Sprint ${sprint}, so anyone on the team can write here.` : tpm.you ? `You're the TPM of Sprint ${sprint}. Go through this with your team.` : standIn ? `You're doing this for ${tpm.name}. Your name is next to what you write.` : `${tpm.name} is the TPM of Sprint ${sprint}, and leads this.`}</p>
         {!writes && (
           <Button type="button" variant="outline" size="sm" className="w-fit" onClick={setStandIn}>
             The TPM isn&apos;t here, I&apos;ll do it

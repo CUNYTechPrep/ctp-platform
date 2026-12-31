@@ -99,6 +99,12 @@ describe("what it says", () => {
     // Someone else who's left can just take it.
     expect(whyNotTake(turns, NAMED, { id: "Ana", name: "Ana" }, NAMED[2]!, has("- Leo - Fatima"), named(four))).toBe("Ana had Security in Sprint 2. Someone who hasn't had it comes first.");
   });
+  it("says the way out before the start too, because the list crosses out whoever is left", () => {
+    const four = five.slice(0, 4);
+    const turns = turnsOf(ROLES, four, [sprint(1, "Ana Ben Leo Fatima", four)]);
+    // Only Fatima is left, and had Platform in Sprint 1.
+    expect(whyNotStart(turns, NAMED, named(four), has("Leo Ana Ben -"))).toMatch(/^Platform is empty, so the sprint can't start yet\. Whoever is left already had it\. Give (\w+) to Fatima first, and then Platform to (\w+)\.$/);
+  });
   it("is what's missing before the start", () => {
     const start = (now: string, people = five) => whyNotStart(turnsOf(ROLES, people, others.slice(0, 1)), NAMED, named(people), has(now));
     expect(start("Fatima Leo Maya -")).toBe("Platform is empty, so the sprint can't start yet.");

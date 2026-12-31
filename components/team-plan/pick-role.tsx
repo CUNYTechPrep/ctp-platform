@@ -97,7 +97,7 @@ export function PickRole({ teamId, sprint, role, holder, people, not = [], has =
             // Someone who has it all the same stays in the list as they are.
             const barred = before !== undefined && member !== current;
             return (
-              <SelectItem key={member} value={member} disabled={barred} note={barred ? `${sitsOut ? (before.over ? "sat out" : "sits out") : role.name} in Sprint ${before.sprint}` : hasNow(has[member])}>
+              <SelectItem key={member} value={member} disabled={barred} className={barred ? "text-muted-foreground data-[disabled]:opacity-100" : undefined} note={barred ? `${sitsOut ? (before.over ? "sat out" : "sits out") : role.name} in Sprint ${before.sprint}` : hasNow(has[member])}>
                 {barred ? <s>{name}</s> : name}
                 {you && " (you)"}
               </SelectItem>

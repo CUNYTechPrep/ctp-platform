@@ -54,7 +54,7 @@ export const PlanningWithTheRoles: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(within(canvas.getByLabelText("Roles")).getByText("Sitting out")).toBeVisible();
-    await expect(canvas.getByRole("link", { name: "Go to the start" })).toHaveAttribute("href", "/me/team/plan/start?sprint=2");
+    await expect(canvas.getByRole("link", { name: "See if you're ready to start" })).toHaveAttribute("href", "/me/team/plan/start?sprint=2");
     await expect(canvas.getByText("2 features can't be done in time like this")).toBeVisible();
   },
 };

@@ -89,7 +89,12 @@ export function whyNotSitOut(turns: Turns, person: Named): string | null {
 /** What has to change before a sprint can start, in one sentence. Null when nothing does. */
 export function whyNotStart(turns: Turns, roles: readonly Named[], people: readonly Named[], has: ReadonlyMap<string, string>): string | null {
   const empty = roles.filter(({ id }) => !people.some((person) => person.id === has.get(id)));
-  if (empty.length > 0) return `${LIST.format(empty.map(({ name }) => name))} ${empty.length === 1 ? "is" : "are"} empty, so the sprint can't start yet.`;
+  if (empty.length > 0) {
+    // The list crosses out whoever had it, so only this can say what to do when that's everyone who's left.
+    const last = empty.length === 1 ? empty[0]! : null;
+    const help = last && people.map((person) => ({ person, words: wayOut(turns, roles, people, person, last, has) })).find(({ words }) => words !== "");
+    return `${LIST.format(empty.map(({ name }) => name))} ${empty.length === 1 ? "is" : "are"} empty, so the sprint can't start yet.${help ? ` Whoever is left already had it.${help.words}` : ""}`;
+  }
   for (const person of people) {
     const its = roles.filter(({ id }) => has.get(id) === person.id);
     if (its.length > turns.most) return `${person.name} has ${LIST.format(its.map(({ name }) => name))}. Give one to someone else first.`;
