@@ -64,8 +64,10 @@ export const voteSchema = z.strictObject({
 });
 export type VoteInput = z.output<typeof voteSchema>;
 
-/** Whoever pitched for class credit does that project, so they rank nothing. */
-export const isTheirProject = (own: { credit: Credit | null } | null | undefined) => own?.credit === "YES";
+/** What someone's own pitch says about their ranking. `off` is when an instructor took it off the list. */
+export type OwnPitch = { credit: Credit | null; off: boolean };
+/** Whoever pitched for class credit does that project, so they rank nothing. Unless it's off the list: then they rank like everyone else. */
+export const isTheirProject = (own: OwnPitch | null | undefined) => own?.credit === "YES" && !own.off;
 
 /** Whether to ask about teammates and what to work on. Not when interview prep is what they want most. */
 export const asksForProject = (first: Picked | null | undefined) => first !== PREP.key;
@@ -129,7 +131,7 @@ export type PitchPage = {
   /** ISO dates. `open` is as of when the server answered. */
   pitches: { until: string | null; open: boolean };
   votes: { until: string | null; open: boolean };
-  own: (PitchWords & { id: string; updatedAt: string; /** Null from before the form asked. */ credit: Credit | null }) | null;
+  own: (PitchWords & { id: string; updatedAt: string; /** Null from before the form asked. */ credit: Credit | null; /** An instructor took it off the list. */ off: boolean }) | null;
   /** Null in `picks` is where a pitch was that's gone. */
   vote: { picks: (Picked | null)[]; reason: string; teammates: string; work: Work[]; credit: Credit; updatedAt: string } | null;
   /** The others' pitches. */
@@ -148,6 +150,9 @@ export const untilOf = ({ pitches, votes }: Pick<PitchPage, "pitches" | "votes">
 export type PickedBy = { name: string; /** From 1. */ rank: number; /** Not in the section now. */ away: boolean };
 export type ListLine = Line & { hidden: boolean; updatedAt: string; /** Null for a TA. */ pickedBy: PickedBy[] | null };
 
+/** A pitch of the section, also one that an instructor took off the list. */
+export type ListedPitch = PitchToRead & { off: boolean; credit?: Credit | null; /** Null for a TA. */ pickedBy: PickedBy[] | null };
+
 /** A section's side of it, for its TA and its instructors. */
 export type ProjectsPage = {
   section: { id: string; name: string; slug: string };
@@ -159,8 +164,8 @@ export type ProjectsPage = {
   lines: ListLine[];
   /** Interview prep, which is on every list. `saved` is the instructor's own words, or null for the usual ones. */
   prep: { about: string; saved: string | null; pickedBy: PickedBy[] | null };
-  /** `credit` isn't there for a TA. */
-  pitches: (PitchToRead & { credit?: Credit | null })[];
+  /** By title. `credit` isn't there for a TA. */
+  pitches: ListedPitch[];
   /** Other sections with a list, for an instructor while this one is empty. */
   copyFrom: { id: string; name: string; count: number }[];
 };
@@ -173,6 +178,8 @@ export const listChangeSchema = z.discriminatedUnion("do", [
   z.strictObject({ do: z.literal("edit"), id: lineId, ...words, /** The save it builds on. */ expected: z.iso.datetime() }),
   z.strictObject({ do: z.literal("prep"), about: words.about, /** The words it builds on. */ expected: z.string().max(MAX.about).nullable() }),
   z.strictObject({ do: z.literal("hide"), id: lineId, hidden: z.boolean() }),
+  // Takes a pitch of the section off the list, or puts it back.
+  z.strictObject({ do: z.literal("pitch"), id: lineId, off: z.boolean() }),
   z.strictObject({ do: z.literal("move"), id: lineId, by: z.union([z.literal(-1), z.literal(1), z.literal("top")]) }),
   z.strictObject({ do: z.literal("remove"), id: lineId }),
   z.strictObject({ do: z.literal("copy"), from: lineId }),
@@ -189,6 +196,8 @@ export type PersonsPicks = {
   /** What they ranked, in order. Null where nothing is left of it. Only their own pitch when that's their project. */
   picks: (PickToRead | null)[];
   pitched: boolean;
+  /** An instructor took their pitch off the list. */
+  pitchOff: boolean;
   /** What they said on their pitch. Null without one, or from before the form asked. */
   pitchCredit: Credit | null;
   /** They pitched for class credit, so they do that project and rank nothing. */

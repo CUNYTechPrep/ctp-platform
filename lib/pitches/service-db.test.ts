@@ -500,6 +500,80 @@ describe("the voting list", () => {
   });
 });
 
+describe("a pitch that an instructor takes off the list", () => {
+  const take = async (name: string, off = true, by = "Teacher", section = "friday") => change({ do: "pitch", id: (await pitchOf(name)).slice(6), off }, { by, section });
+  const again = async (name: string) => (await loadWeeks(db, (await who(name)).place, ids[name]!, now)).flatMap((week) => week.items).find(({ slug }) => slug === "project-pitches")?.pickAgain;
+  const listed = async (name: string) => (await projects(name))!.pitches.map(({ title, off }) => [title, off]);
+
+  it("isn't there for the section anymore, and stays with its writer, the TA and the instructor until it's put back", async () => {
+    await pitch("Ana");
+    await vote("Bo", [await pitchOf("Ana"), await line("Alpha")]);
+    const { updatedAt } = (await page("Ana")).own!;
+    expect((await projects("Teacher"))!.pitches).toMatchObject([{ title: "Ana's idea", off: false, pickedBy: [{ name: `Bo ${RUN}`, rank: 1, away: false }] }]);
+    expect(await take("Ana")).toMatchObject({ ok: true, page: { pitches: [{ title: "Ana's idea", off: true }] } });
+
+    for (const name of ["Bo", "Cy"]) expect(JSON.stringify(await page(name)), name).not.toMatch(/Ana's idea|secret problem/);
+    // Its date is the same, so a form that's open still saves.
+    expect((await page("Ana")).own).toMatchObject({ title: "Ana's idea", off: true, updatedAt });
+    expect([await listed("Teacher"), await listed("Ta")]).toEqual([[["Ana's idea", true]], [["Ana's idea", true]]]);
+    expect((await projects("Ta"))!.pitches[0]).toMatchObject({ pickedBy: null });
+    expect((await projects("Ta"))!.pitches[0]).not.toHaveProperty("credit");
+
+    // Whoever ranked it reads that it's gone, and nobody can rank it.
+    expect([await again("Bo"), await again("Cy"), await status("Bo")]).toEqual([true, undefined, "SUBMITTED"]);
+    expect((await rankingOf("Bo"))?.slice(0, 2)).toEqual([["Ana's idea", "hidden"], ["Alpha", null]]);
+    for (const name of ["Ana", "Cy"]) expect(await vote(name, [await pitchOf("Ana")]), name).toMatchObject({ ok: false, status: 422, field: "picks" });
+
+    await pitch("Ana", "Better words", at(3));
+    expect((await page("Cy")).others).toEqual([]);
+    expect(await take("Ana", false)).toMatchObject({ ok: true });
+    expect((await page("Bo")).others).toMatchObject([{ title: "Better words" }]);
+    expect(await again("Bo")).toBeUndefined();
+    const entries = await log();
+    expect(entries.map(({ metadata }) => (metadata as { what?: string }).what)).toEqual(["pitch_hidden", "pitch_shown"]);
+    expect(JSON.stringify(entries)).not.toMatch(/idea|words/);
+  });
+
+  it("isn't its writer's project anymore, so they rank, and what they turned in stays turned in", async () => {
+    await pitch("Ana", "Ana's idea", now, { credit: "YES" });
+    expect(await again("Ana")).toBeUndefined();
+    await take("Ana");
+    expect([await status("Ana"), await again("Ana")]).toEqual(["SUBMITTED", true]);
+    expect((await picks()).people.find(({ userId }) => userId === ids.Ana)).toMatchObject({ theirs: false, pitched: true, pitchOff: true, picks: [] });
+    // Changing the words takes nothing back either.
+    await pitch("Ana", "Ana's better idea", now, { credit: "YES" });
+    expect(await status("Ana")).toBe("SUBMITTED");
+    expect(await vote("Ana", [await line("Alpha")], { credit: "YES" })).toMatchObject({ ok: true });
+    expect(await again("Ana")).toBeUndefined();
+    // Back on the list it's their project again, and the ranking doesn't count.
+    await take("Ana", false);
+    expect((await picks()).people.find(({ userId }) => userId === ids.Ana)).toMatchObject({ theirs: true, pitchOff: false, vote: null });
+  });
+
+  it("is only for an instructor of the track, and only for a pitch of that section", async () => {
+    await pitch("Ana");
+    const id = (await pitchOf("Ana")).slice(6);
+    for (const by of ["Ta", "Other", "Data", "Ana", "Bo"]) expect(await take("Ana", true, by), by).toMatchObject({ ok: false, status: 404 });
+    expect(await take("Ana", true, "Teacher", "tuesday")).toMatchObject({ ok: false, status: 409 });
+    expect(await change({ do: "pitch", id: "nothing", off: true })).toMatchObject({ ok: false, status: 409 });
+    expect(await db.projectPitch.findUniqueOrThrow({ where: { id }, select: { offAt: true } })).toEqual({ offAt: null });
+    await withdraw("Ana");
+    expect(await change({ do: "pitch", id, off: true })).toMatchObject({ ok: false, status: 409 });
+  });
+
+  it("can't get a team, also from a draft that's open", async () => {
+    await pitch("Ana", "Lost umbrellas", now, { credit: "YES" });
+    const ana = await pitchOf("Ana");
+    const save = () => saveTeams(db, { actorId: ids.Teacher!, sectionId: sections.friday!, asOf: at(2, 23).toISOString(), groups: [{ key: ana, teamId: null, people: [ids.Ana!] }], now });
+    await take("Ana");
+    expect((await picks()).options.map(({ key }) => key)).not.toContain(ana);
+    expect(await save()).toMatchObject({ ok: false, status: 409, message: expect.stringMatching(/isn't on the list anymore/) });
+    expect(await saveSizes(db, { actorId: ids.Teacher!, sectionId: sections.friday!, sizes: [{ key: ana, sizes: { min: 1, max: 2 } }], now })).toMatchObject({ ok: false, status: 409 });
+    await take("Ana", false);
+    expect(await save()).toEqual({ ok: true });
+  });
+});
+
 describe("interview prep, no project", () => {
   it("is on every list, and an instructor changes only what it says", async () => {
     expect(await page("Tim")).toMatchObject({ lines: [], prepAbout: PREP.about });

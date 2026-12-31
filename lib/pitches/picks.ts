@@ -7,11 +7,11 @@ import { stillHere } from "../cohorts/dropped";
 import { can, fellowsOf } from "../permissions";
 import { NO_NAME } from "../profiles/name";
 import { TERM_SLUGS } from "../semesters";
-import { loadDates, pitchItemOf, RANKS, toPicks } from "./on-the-list";
+import { loadDates, OWN_PITCH, pitchItemOf, RANKS, toOwnPitch, toPicks } from "./on-the-list";
 import { creditNeedsProject, creditOrder, isOpen, isTheirProject, PREP, type DraftOption, type Off, type PersonsPicks, type Picked, type PicksPage, type PickToRead } from "./rules";
 import { sizesOf, usualSizes } from "./sizes";
 
-const PITCHED = { id: true, live: true, title: true, userId: true, solo: true, credit: true, minPeople: true, maxPeople: true, user: { select: { name: true, status: true } } } as const;
+const PITCHED = { id: true, live: true, title: true, userId: true, solo: true, ...OWN_PITCH, minPeople: true, maxPeople: true, user: { select: { name: true, status: true } } } as const;
 const LISTED = { id: true, title: true, hiddenAt: true, sectionId: true, minPeople: true, maxPeople: true } as const;
 
 /** Null when there's no such section, and for anyone who may not change its teams. */
@@ -43,7 +43,7 @@ export async function loadPicks(db: Db, userId: string, sectionId: string, now: 
       const key: Picked = `pitch:${pitch.id}`;
       // A closed account's work is for CTP staff only, so here it has no title and no name. The vote for it stays.
       if (pitch.live && pitch.user.status === "CLOSED") return [key, { key, title: "A pitch from an account that's gone", by: null, off: "gone" }];
-      return [key, { key, title: pitch.live ? pitch.title : "A pitch that was withdrawn", by: pitch.user.status === "CLOSED" ? null : pitch.user.name.trim() || NO_NAME, off: offOf(!pitch.live ? "withdrawn" : !ids.includes(pitch.userId) && "away") }];
+      return [key, { key, title: pitch.live ? pitch.title : "A pitch that was withdrawn", by: pitch.user.status === "CLOSED" ? null : pitch.user.name.trim() || NO_NAME, off: offOf(!pitch.live ? "withdrawn" : !ids.includes(pitch.userId) ? "away" : pitch.offAt !== null && "hidden") }];
     }),
     ...lines.map((line): [Picked, PickToRead] => {
       const key: Picked = `choice:${line.id}`;
@@ -55,7 +55,7 @@ export async function loadPicks(db: Db, userId: string, sectionId: string, now: 
   const people = here.map(({ userId, name }): PersonsPicks => {
     const ranking = votes.find((one) => one.userId === userId);
     const own = pitches.find((pitch) => pitch.live && pitch.userId === userId);
-    const theirs = isTheirProject(own);
+    const theirs = isTheirProject(toOwnPitch(own));
     // Whatever they ranked before they said so doesn't count.
     const vote = theirs ? undefined : ranking;
     const picks: (Picked | null)[] = theirs ? [`pitch:${own!.id}`] : vote ? toPicks(vote.ranks) : [];
@@ -64,6 +64,7 @@ export async function loadPicks(db: Db, userId: string, sectionId: string, now: 
       name,
       picks: picks.map((key) => (key && all.get(key)) ?? null),
       pitched: own !== undefined,
+      pitchOff: own !== undefined && own.offAt !== null,
       pitchCredit: own?.credit ?? null,
       theirs,
       creditNeedsProject: creditNeedsProject(picks.slice(0, 1), vote?.credit ?? null),
@@ -79,8 +80,8 @@ export async function loadPicks(db: Db, userId: string, sectionId: string, now: 
   const placesOf = (key: Picked) => Array.from({ length: longest }, (_, place) => people.filter(({ picks }) => picks[place]?.key === key).length);
   const nameOf = (id: string) => here.find((person) => person.userId === id)?.name ?? null;
   const options: DraftOption[] = [
-    ...pitches.filter((pitch) => pitch.live && ids.includes(pitch.userId)).map((pitch): DraftOption => {
-      const [key, about] = [`pitch:${pitch.id}` as const, { solo: pitch.solo, credit: isTheirProject(pitch) }];
+    ...pitches.filter((pitch) => pitch.live && pitch.offAt === null && ids.includes(pitch.userId)).map((pitch): DraftOption => {
+      const [key, about] = [`pitch:${pitch.id}` as const, { solo: pitch.solo, credit: isTheirProject(toOwnPitch(pitch)) }];
       const sizes = sizesOf(key, about, { min: pitch.minPeople, max: pitch.maxPeople });
       return { key, title: pitch.title, by: nameOf(pitch.userId), sizes, usual: usualSizes(key, about), owner: about.credit ? pitch.userId : null, alone: about.solo && sizes.max === 1 ? pitch.userId : null };
     }),

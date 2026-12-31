@@ -5,14 +5,15 @@ import type { PitchPage } from "./rules";
 
 const until = (at: string | null) => (at === null ? "until your next class starts, which has no date yet" : `until ${formatClassTime(new Date(at))}`);
 
-/** What the server has for them, also when another tab saved it. `theirs` is a pitch for class credit. */
-export type Has = { pitch: boolean; theirs: boolean; vote: boolean };
+/** What the server has for them, also when another tab saved it. `pitch` is one that's on the list, `off` one that an instructor took off it, and `theirs` one for class credit. */
+export type Has = { pitch: boolean; off: boolean; theirs: boolean; vote: boolean };
 
 export function standing({ pitches, votes }: Pick<PitchPage, "pitches" | "votes">, has: Has, { gone, excused }: { /** They have to pick again. */ gone: boolean; /** They asked to be excused, or are. */ excused: boolean }): string {
   if (has.theirs) return `Your pitch is turned in. You'd use it for class credit, so it's your project, alone or with a team, and you don't rank anything.${pitches.open ? ` You can change your pitch ${until(pitches.until)}.` : ""}`;
   const talk = excused ? "" : " Talk to your TA or instructor.";
   if (!has.vote) {
     if (!votes.open) return `Rankings are closed, and you didn't rank any projects.${talk}`;
+    if (has.off) return `An instructor took your pitch off the list, so now rank your choices. You can do that ${until(votes.until)}.`;
     if (has.pitch) return `Your pitch is on the list. Now rank your choices, because this homework is turned in once you do. You can do that ${until(votes.until)}.`;
     return pitches.open ? `Nothing is turned in yet. You can pitch ${until(pitches.until)}, and rank your choices ${until(votes.until)}.` : `Nothing is turned in yet. You can rank your choices ${until(votes.until)}.`;
   }
@@ -22,7 +23,7 @@ export function standing({ pitches, votes }: Pick<PitchPage, "pitches" | "votes"
 }
 
 /** What the page says once their pitch is saved. */
-export const pitchSaved = (theirs: boolean, vote: boolean) => (theirs ? "Your pitch is saved, and it's your project." : vote ? "Your pitch is saved." : "Your pitch is saved. Now rank your choices.");
+export const pitchSaved = (theirs: boolean, vote: boolean, off = false) => (off ? "Your pitch is saved. It's still off the list until an instructor puts it back." : theirs ? "Your pitch is saved, and it's your project." : vote ? "Your pitch is saved." : "Your pitch is saved. Now rank your choices.");
 
 /** What it says once it's withdrawn. `ranked` is whether it was in their own ranking. */
 export function withdrawn(vote: boolean, ranked: boolean): string {

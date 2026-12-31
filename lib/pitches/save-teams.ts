@@ -56,7 +56,7 @@ async function mine(tx: Tx, actorId: string, sectionId: string, people: string[]
 /** What's on this section's list now: the pitches of its fellows and its lines, with what a team and its size go by. */
 async function onTheListNow(tx: Tx, section: Section, now: Date) {
   const item = await pitchItemOf(tx, { sectionId: section.id, cohortId: section.cohortId, semesterId: section.semesterId, track: section.track }, now);
-  const pitches = item ? await tx.projectPitch.findMany({ where: { itemId: item.id, live: true, user: pitchesHere({ sectionId: section.id, cohortId: section.cohortId }) }, select: { id: true, title: true, solo: true, credit: true, updatedAt: true } }) : [];
+  const pitches = item ? await tx.projectPitch.findMany({ where: { itemId: item.id, live: true, offAt: null, user: pitchesHere({ sectionId: section.id, cohortId: section.cohortId }) }, select: { id: true, title: true, solo: true, credit: true, updatedAt: true } }) : [];
   const lines = await tx.projectChoice.findMany({ where: { sectionId: section.id, hiddenAt: null }, select: { id: true, title: true, updatedAt: true } });
   return { pitches, lines };
 }
@@ -162,7 +162,7 @@ export async function saveSizes(db: Db, { actorId, sectionId, sizes, now = new D
     for (const { key, sizes: asked } of sizes) {
       const { pitchId, choiceId } = toColumns(key);
       const pitch = pitches.find((one) => one.id === pitchId);
-      const usual = usualSizes(key, pitch ? { solo: pitch.solo, credit: isTheirProject(pitch) } : null);
+      const usual = usualSizes(key, pitch ? { solo: pitch.solo, credit: isTheirProject({ credit: pitch.credit, off: false }) } : null);
       const own = asked.min !== usual.min || asked.max !== usual.max;
       const set = { minPeople: own ? asked.min : null, maxPeople: own ? asked.max : null };
       // A new date would say that the pitch or the line itself changed.

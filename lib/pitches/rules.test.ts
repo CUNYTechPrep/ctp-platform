@@ -26,7 +26,9 @@ describe("a pitch", () => {
 });
 
 it("is theirs to do only when they'd use it for class credit", () => {
-  expect([{ credit: "YES" }, { credit: "NOT_SURE" }, { credit: "NO" }, { credit: null }, null].map((own) => isTheirProject(own as never))).toEqual([true, false, false, false, false]);
+  expect([{ credit: "YES" }, { credit: "NOT_SURE" }, { credit: "NO" }, { credit: null }, null].map((own) => isTheirProject(own && ({ ...own, off: false } as never)))).toEqual([true, false, false, false, false]);
+  // Off the list it isn't, so they rank like everyone else.
+  expect(isTheirProject({ credit: "YES", off: true })).toBe(false);
 });
 
 describe("a pick that's gone", () => {

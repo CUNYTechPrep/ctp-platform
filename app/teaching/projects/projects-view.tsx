@@ -15,7 +15,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { formatClassTime, fromNewYorkClock } from "@/lib/homework/weeks";
-import { MAX, placeInWords, PREP, type ListChange, type ListLine, type PickedBy, type ProjectsPage } from "@/lib/pitches/rules";
+import { MAX, placeInWords, PREP, type ListChange, type ListedPitch, type ListLine, type PickedBy, type ProjectsPage } from "@/lib/pitches/rules";
 
 type Clocks = ProjectsPage["dates"]["clocks"];
 type Named = { slug: string; name: string };
@@ -94,13 +94,13 @@ export function ProjectsView({ sections, first }: { sections: Named[]; first: Pr
           <h2 id="pitches" className="font-heading text-xl font-semibold">
             Pitches
           </h2>
-          <p>They&apos;re on the list by themselves, and everyone in the section can rank them.{picksHref && " Whoever pitched for class credit gets their own project, and doesn't rank anything. The section doesn't see that."}</p>
+          <p>They&apos;re on the list by themselves, and everyone in the section can rank them.{mayChange && " You can take one off the list."}{picksHref && " Whoever pitched for class credit gets their own project, and doesn't rank anything. The section doesn't see that."}</p>
           {pitches.length === 0 ? (
             <p className="text-sm text-muted-foreground">Nobody pitched yet.</p>
           ) : (
             <>
               <h3 className="sr-only">Everyone&apos;s pitches</h3>
-              <PitchList pitches={pitches} />
+              <PitchList pitches={pitches} below={(pitch) => <PitchRow pitch={pitch} mayChange={mayChange} votesOpen={page.dates.open.votes} send={send} />} />
             </>
           )}
         </section>
@@ -352,6 +352,68 @@ function PrepRow({ prep: { about, saved, pickedBy }, mayChange, send }: { prep: 
   );
 }
 
+const inOneLine = (all: string[]) => new Intl.ListFormat("en", { type: "conjunction" }).format(all);
+
+/** Who ranked a pitch, and taking it off the list. Its writer and whoever ranked it read on their own page that it's gone. */
+function PitchRow({ pitch: { id, title, by, off, credit, pickedBy }, mayChange, votesOpen, send }: { pitch: ListedPitch; mayChange: boolean; votesOpen: boolean; send: Send }) {
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const button = useRef<HTMLDivElement>(null);
+  /** The button they pressed is another one once it's saved, so the focus goes to that. */
+  const [changed, setChanged] = useState(false);
+  useEffect(() => {
+    if (!changed || busy) return;
+    setChanged(false);
+    button.current?.querySelector("button")?.focus();
+  }, [changed, busy]);
+  async function change(next: boolean) {
+    setBusy(true);
+    const wrong = await send({ do: "pitch", id, off: next }, next ? `${title} is off the list.` : `${title} is on the list again.`);
+    setBusy(false);
+    setProblem(wrong);
+    setChanged(!wrong);
+  }
+  const lose = (pickedBy ?? []).filter(({ away }) => !away).map(({ name }) => name);
+  const forWhom = <span className="sr-only"> {title}</span>;
+  return (
+    <>
+      <WhoPicked pickedBy={pickedBy} />
+      {mayChange && (
+        <div ref={button} className="-ml-3">
+          {off ? (
+            <Button variant="ghost" size="sm" disabled={busy} onClick={() => void change(false)}>
+              Put it back on the list{forWhom}
+            </Button>
+          ) : (
+            <AskFirst
+              name={title}
+              title={`Take ${title} off the list?`}
+              body={
+                <>
+                  <p>
+                    The section can&apos;t see it or rank it anymore. {by} keeps what they wrote, and their homework page says that an instructor took it off. You can put it back.
+                  </p>
+                  {credit === "YES" && <p>It&apos;s their project for class credit, so they {votesOpen ? "have to rank their choices then" : "need another one. Rankings are closed, so put them on a team yourself"}.</p>}
+                  {lose.length > 0 && <p>{inOneLine(lose)} ranked it. {votesOpen ? "Their homework list says that something they picked is gone, and they can pick again." : "Rankings are closed, so they can't change their ranking."}</p>}
+                </>
+              }
+              doIt="Take it off the list"
+              doing="Taking it off…"
+              keep="Keep it on the list"
+              trigger={<Button variant="ghost" size="sm" disabled={busy}>Take it off the list{forWhom}</Button>}
+              onYes={async () => {
+                await change(true);
+                return true;
+              }}
+            />
+          )}
+        </div>
+      )}
+      <Wrong>{problem}</Wrong>
+    </>
+  );
+}
+
 const BY = { top: "top", up: -1, down: 1 } as const;
 type Move = keyof typeof BY;
 
@@ -441,7 +503,7 @@ function LineRow({ line, place, count, moved, onMoved, mayChange, votesOpen, sen
               title={`Hide ${title}?`}
               body={
                 <p>
-                  {new Intl.ListFormat("en", { type: "conjunction" }).format(lose)} ranked it. {votesOpen ? "They have to change their ranking, and the platform doesn't tell them." : "Rankings are closed, so they can't change their ranking, and the platform doesn't tell them."}
+                  {inOneLine(lose)} ranked it. {votesOpen ? "They have to change their ranking, and the platform doesn't tell them." : "Rankings are closed, so they can't change their ranking, and the platform doesn't tell them."}
                 </p>
               }
               doIt="Hide it"
