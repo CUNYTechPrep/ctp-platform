@@ -74,8 +74,8 @@ The same files, with these differences for a problem that says `track: data-scie
 - **No app map needed**
 - **Datasets** go in `data/`, for any kind of item on either track: UTF-8 text, 512 KB for each file, 1 MB and ten files for a problem. A name has small letters, digits, `-` and `_`.
   Link to a bigger one in `problem.md`. Code opens `data/plants.csv`. Fellows can read all of it, so no answers in there
-- **A notebook** is one file, `notebook.ipynb`, next to `problem.md`. It's also for any kind of item: 512 KB at most, in format 4. Clear all outputs before you save it, because what a cell printed
-  is often the answer. Fellows can read all of it. It opens its data the same way, as `data/plants.csv`
+- **A notebook** is one file, `notebook.ipynb`, next to `problem.md`. It's also for any kind of item: 512 KB at most, in format 4. Clear all outputs and the widget state before you save it, because what a cell
+  printed is often the answer. Fellows can read all of it, so the import also refuses one with a line of the solution that isn't in `starter.py`: 40 characters or more, so look for shorter ones yourself. It opens its data the same way, as `data/plants.csv`
 - **Packages** go in the settings of a code or writing item, by the name you install them with. Only ones [Pyodide](https://pyodide.org) has, so they can run in a browser:
 
 ```

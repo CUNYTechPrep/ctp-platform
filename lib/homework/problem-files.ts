@@ -38,6 +38,8 @@ const PACKAGE = /^[a-z0-9]+(?:[-_.][a-z0-9]+)*$/;
 const MAX_PACKAGES = 10;
 
 const MAX_SOLUTION_CHARS = 40_000;
+/** The lines of a solution that say something. A shorter one can be in what fellows read by chance. */
+const longLines = (text: string | null) => (text ?? "").split("\n").map((line) => line.trim()).filter((line) => line.length >= 40);
 
 export type ProblemFolder = { folder: string; files: Record<string, string>; /** What starter.zip is, as it is. */ starterZip?: Uint8Array };
 
@@ -435,12 +437,15 @@ export function parseProblem({ folder, files, starterZip = null }: { starterZip?
   if (Object.values(solution).some((part) => (part?.length ?? 0) > MAX_SOLUTION_CHARS)) errors.push(`A solution file can have ${MAX_SOLUTION_CHARS} characters at most.`);
   // Without the line itself, because this can end up in a log.
   const read = `${problemFile.body}\n${files["starter.ts"] ?? ""}\n${files["starter.py"] ?? ""}`;
-  if (solution.notes?.split("\n").some((line) => line.trim().length >= 40 && read.includes(line.trim()))) errors.push("A line of staff/solution.md is repeated in something fellows read.");
+  const notes = longLines(solution.notes);
+  if (notes.some((line) => read.includes(line) || notebook?.includes(line))) errors.push("A line of staff/solution.md is repeated in something fellows read.");
+  // Someone can save the notebook they solved, with only its outputs cleared. What fellows start with is in the solution too.
+  if (longLines(solution.python).some((line) => notebook?.includes(line) && !read.includes(line))) errors.push(`A line of staff/solution.py is in ${NOTEBOOK}. If it's not part of the answer, put it in starter.py too.`);
 
   if (starterZip) {
     if (kind !== "REPO") errors.push(`Only a REPO item starts from ${STARTER_ZIP}.`);
     else if (settings.data.opensAfter) errors.push(`${STARTER_ZIP} goes with the first part. This one goes on with the same code.`);
-    else errors.push(...starterZipProblems(starterZip, (solution.notes ?? "").split("\n").map((line) => line.trim()).filter((line) => line.length >= 40)));
+    else errors.push(...starterZipProblems(starterZip, notes));
   }
 
   if (errors.length > 0) return { ok: false, errors };

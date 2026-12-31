@@ -187,5 +187,26 @@ describe("data science", () => {
       expect(errorsOf(withNotebook(notebook([code("40 + 2", [{ output_type: "execute_result", data: { "text/plain": ["42"] } }])])))).toEqual([expect.stringContaining("Clear all outputs")]);
       expect(errorsOf(withNotebook(notebook([cell("markdown", "é".repeat(300_000))])))).toEqual([expect.stringContaining("512 KB at most")]);
     });
+
+    it("has nothing left from its widgets, also with its outputs cleared", () => {
+      const widgets = { "application/vnd.jupyter.widget-state+json": { state: { a: { state: { value: "42" } } } } };
+      expect(errorsOf(withNotebook(notebook([code("1")], { metadata: { widgets } })))).toEqual([expect.stringContaining("widget state")]);
+      expect(parseProblem(withNotebook(notebook([code("1")], { metadata: { kernelspec: { name: "python3" } } }))).ok).toBe(true);
+    });
+
+    it("doesn't have a line of the answer, and the import doesn't quote it", () => {
+      const line = "The tallest one is found by sorting on height and taking the first.";
+      const answer = "return max(rows, key=lambda row: float(row['height']))['name']";
+      const given = "rows = list(csv.DictReader(open(path, encoding='utf-8')))";
+      const solution = `def tallest(path):\n    ${given}\n    ${answer}\n`;
+      const noted = errorsOf(withNotebook(notebook([cell("markdown", ["# Plants\n", line])]), { "staff/solution.md": `Notes\n${line}` }));
+      expect(noted).toEqual([expect.stringContaining("staff/solution.md is repeated")]);
+      const solved = errorsOf(withNotebook(notebook([code(["def tallest(path):\n", `    ${answer}`])]), { "staff/solution.py": solution }));
+      expect(solved).toEqual([expect.stringContaining("A line of staff/solution.py is in notebook.ipynb")]);
+      expect([...noted, ...solved].join()).not.toMatch(/sorting|lambda/);
+      // What they start with can be in all three.
+      const started = { "starter.py": `def tallest(path):\n    ${given}\n`, "staff/solution.py": solution };
+      expect(parseProblem(withNotebook(notebook([code(given)]), started)).ok).toBe(true);
+    });
   });
 });

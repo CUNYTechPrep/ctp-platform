@@ -16,6 +16,7 @@ const cellText = z.union([z.string(), z.array(z.string()).transform((lines) => l
 /** What we count on. The rest is for Jupyter, and stays as it is. */
 const notebookSchema = z.object({
   nbformat: z.literal(4),
+  metadata: z.record(z.string(), z.unknown()).default({}),
   cells: z.array(z.object({ cell_type: z.enum(["code", "markdown", "raw"]), source: cellText, outputs: z.array(z.unknown()).default([]) })).min(1),
 });
 
@@ -43,6 +44,11 @@ export function readNotebook(text: string, errors: string[]): string | null {
   // What a cell printed is often the answer.
   if (notebook.cells.some(({ outputs }) => outputs.length > 0)) {
     errors.push(`${NOTEBOOK} still has what its cells printed. Clear all outputs in Jupyter, and save it again.`);
+    return null;
+  }
+  // So is what a widget showed, and that stays behind when the outputs are cleared.
+  if ("widgets" in notebook.metadata) {
+    errors.push(`${NOTEBOOK} still has what its widgets showed. Clear the notebook's widget state in Jupyter, and save it again.`);
     return null;
   }
   return notebook.cells.map(({ source }) => source).join("\n");
