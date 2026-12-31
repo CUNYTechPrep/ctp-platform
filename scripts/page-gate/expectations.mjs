@@ -110,6 +110,7 @@ export const PAGES = {
       { name: "the standup notes of one week", path: "/me/team/standup?week=1", matrix: ["desktop-light", "mobile-dark"], expect: FELLOW_ONLY_PART },
     ],
   },
+  "/me/team/finish": { variants: [{ name: "finishing the sprint of my team", path: "/me/team/finish", matrix: ALL_COMBOS, expect: FELLOW_ONLY_PART }] },
   "/me/team/people": { variants: [{ name: "who's on my team", path: "/me/team/people", matrix: ALL_COMBOS, expect: FELLOW_ONLY_PART }] },
   "/me/team/others": { variants: [{ name: "the teams that mine is connected with", path: "/me/team/others?show=all", matrix: ALL_COMBOS, expect: FELLOW_ONLY_PART }] },
   "/me/team/brainstorm": { variants: [{ name: "brainstorm with my team", path: "/me/team/brainstorm", matrix: ALL_COMBOS, expect: FELLOW_ONLY_PART }] },

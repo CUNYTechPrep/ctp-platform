@@ -1,3 +1,4 @@
+import { FinishPage } from "../app/me/team/finish/finish-view";
 import { BacklogPage, SprintPage, StandupPage, type TeamPageProps } from "../app/me/team/team-view";
 import type { TeamProgress } from "@/lib/team-badges/service";
 import type { OwnSprint } from "@/lib/team-plan/sprints";
@@ -7,7 +8,8 @@ const teamOf = ({ id, name, cohort, project, work }: OwnSprint): TeamProgress =>
 
 const PAGES = { sprint: SprintPage, standup: StandupPage, backlog: BacklogPage };
 /** The pages of a team that are about its sprint, for the stories of the plan and of the standup notes. The first team is the one that's open. */
-export function OwnPlanView({ frame, teams, more, on = "sprint" }: Pick<TeamPageProps, "frame"> & { teams: OwnSprint[]; /** What the team has besides the plan. */ more?: Partial<TeamProgress>; on?: keyof typeof PAGES }) {
+export function OwnPlanView({ frame, teams, more, on = "sprint" }: Pick<TeamPageProps, "frame"> & { teams: OwnSprint[]; /** What the team has besides the plan. */ more?: Partial<TeamProgress>; on?: keyof typeof PAGES | "finish" }) {
+  if (on === "finish") return <FinishPage frame={frame} team={teams[0]!} teams={teams.map(({ id, name }) => ({ id, name }))} />;
   const Page = PAGES[on];
   return <Page frame={frame} teams={teams.map(({ id, name }) => ({ id, name }))} team={{ ...teamOf(teams[0]!), ...more }} sprint={teams[0]!} />;
 }

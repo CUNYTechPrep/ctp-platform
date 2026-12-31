@@ -118,11 +118,12 @@ What fellows read: [Your team](../content/docs/your-team.mdx). The record: [team
 
 ### The pages of a team
 
-`app/me/team/team-view.tsx` has all five, in one frame. Each one opens one team, with `?team=` for someone on several (`openTeam()` in `open-team.ts`). A team only has the ones it has something for.
+`app/me/team/team-view.tsx` has five of them in one frame, and finishing a sprint has one of its own. Each one opens one team, with `?team=` for someone on several (`openTeam()` in `open-team.ts`). A team only has the ones it has something for.
 
 | Page | What's on it |
 | --- | --- |
 | `/me/team` | One sprint: what they build, the roles and its issues. A team that plans somewhere else has its milestone here |
+| `/me/team/finish` | What's done in the sprint and what isn't, the retro, and the button that finishes it. The way there is on `/me/team`, from an hour before the last class |
 | `/me/team/backlog` | What's open and in no sprint, for a repo with the [GitHub app](github-app.md) |
 | `/me/team/standup` | The notes of each class |
 | `/me/team/people` | Who's on it, who does what, and the team's badges |
