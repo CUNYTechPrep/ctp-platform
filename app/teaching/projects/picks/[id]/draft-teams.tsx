@@ -135,7 +135,10 @@ export function DraftTeams({ page }: { page: PicksPage }) {
   const inPlaces = drafted.filter((person) => placeOf(person.userId) !== null);
   const unranked = inPlaces.filter((person) => rankOf(person) === null);
   const counts = Array.from({ length: Math.max(0, ...inPlaces.map((person) => (rankOf(person) ?? -1) + 1)) }, (_, place) => inPlaces.filter((person) => rankOf(person) === place).length);
-  const sizeOf = (option: DraftOption) => at(option.key).length + already(option);
+  /** Two choices can go onto one team that's there, so its size counts whoever this draft puts on it from another choice. */
+  const alsoOnto = (option: DraftOption) => (teamOf(option) ? running.filter((other) => other !== option && teamOf(other) === teamOf(option)).reduce((sum, { key }) => sum + at(key).length, 0) : 0);
+  const sizeOf = (option: DraftOption) => at(option.key).length + already(option) + alsoOnto(option);
+  const teamCount = new Set(running.map((option) => teamOf(option) || option.key)).size;
   const [tooSmall, tooBig] = [running.filter((option) => sizeOf(option) < option.sizes.min), running.filter((option) => sizeOf(option) > option.sizes.max)];
   const chosen = drafted.length > 0 ? `Draft teams for ${people(drafted.length)}` : "Draft teams";
 
@@ -198,6 +201,7 @@ export function DraftTeams({ page }: { page: PicksPage }) {
               option={option}
               members={members}
               there={option ? already(option) : 0}
+              also={option ? alsoOnto(option) : 0}
               teamId={option ? teamOf(option) : ""}
               page={page}
               kept={kept}
@@ -211,7 +215,7 @@ export function DraftTeams({ page }: { page: PicksPage }) {
             {inPlaces.length > 0 && (
               <AskFirst
                 name={section.name}
-                title={`Put ${people(inPlaces.length)} on ${running.length === 1 ? "a team" : `${running.length} teams`}?`}
+                title={`Put ${people(inPlaces.length)} on ${teamCount === 1 ? "a team" : `${teamCount} teams`}?`}
                 body={
                   <>
                     {tooSmall.map((option) => <p key={option.key} className="wrap-anywhere"><span className="font-medium">{option.title} is under its smallest size.</span> It has {people(sizeOf(option))}, and it takes {sizeInWords(option)}.</p>)}
@@ -258,11 +262,11 @@ function Way({ way: { rule, keys }, titleOf, stuck = false }: { way: InTheWay; t
   );
 }
 
-function Group({ option, members, there, teamId, page, kept, rankOf, onTeam, onMove, onKeep }: { /** Null for whoever has no place. */ option: DraftOption | null; members: PersonsPicks[]; /** How many are on its team already. */ there: number; teamId: string; page: PicksPage; kept: ReadonlyMap<string, Picked>; rankOf: (person: PersonsPicks) => number | null; onTeam: (id: string) => void; onMove: (userId: string, key: Picked) => void; onKeep: (userId: string, yes: boolean) => void }) {
+function Group({ option, members, there, also, teamId, page, kept, rankOf, onTeam, onMove, onKeep }: { /** Null for whoever has no place. */ option: DraftOption | null; members: PersonsPicks[]; /** How many are on its team already. */ there: number; /** How many this draft puts on that team from another choice. */ also: number; teamId: string; page: PicksPage; kept: ReadonlyMap<string, Picked>; rankOf: (person: PersonsPicks) => number | null; onTeam: (id: string) => void; onMove: (userId: string, key: Picked) => void; onKeep: (userId: string, yes: boolean) => void }) {
   const id = useId();
   const prep = option?.key === PREP.key;
   const fits = page.teams.filter((team) => team.noProject === prep);
-  const size = members.length + there;
+  const size = members.length + there + also;
   return (
     <div role="group" aria-labelledby={id} className="grid min-w-0 gap-3 rounded-lg border border-border bg-card p-4">
       <div>
@@ -273,7 +277,8 @@ function Group({ option, members, there, teamId, page, kept, rankOf, onTeam, onM
           <p className="text-sm text-muted-foreground">
             {option.by && `Pitched by ${option.by}. `}
             {people(size)}
-            {there > 0 && `, ${there} of them there already`}. It takes {sizeInWords(option)}.
+            {there > 0 && `, ${there} of them there already`}
+            {also > 0 && `, ${also} of them from another choice`}. It takes {sizeInWords(option)}.
           </p>
         )}
         {option && size > option.sizes.max && <p className="text-sm font-medium">That&apos;s more than its largest size.</p>}

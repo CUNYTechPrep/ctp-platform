@@ -198,6 +198,50 @@ export const PickingNothingKeepsWhatIsSaved: Story = {
   },
 };
 
+/** Someone picked a choice and then changed its partners and its planning. Picking nothing takes back only what they left alone. */
+export const PickingNothingKeepsWhatTheyChanged: Story = {
+  render: () => <TeamsView page={{ ...page, choices, teams: [{ ...drafted, from: undefined, name: "Late Trains", project: "", repoUrl: null, repoLabels: [], partners: [{ id: "tomas", name: "Tomas Reyes" }, { id: "ivy", name: "Ivy Chen" }], plansHere: true }] }} actor={actor} />,
+  play: async ({ canvasElement }) => {
+    await userEvent.click(within(canvasElement).getByRole("button", { name: "Edit Late Trains" }));
+    const body = within(document.body);
+    const dialog = within(await body.findByRole("dialog"));
+    const pickFor = async (name: string) => {
+      await userEvent.click(dialog.getByRole("combobox", { name: "What it's for" }));
+      await userEvent.click(await body.findByRole("option", { name }));
+      await waitFor(() => expect(dialog.getByRole("combobox", { name: "What it's for" })).toHaveTextContent(name));
+    };
+    await pickFor("Garden map");
+    await userEvent.click(dialog.getByRole("checkbox", { name: "Ivy Chen" }));
+    await userEvent.click(dialog.getByRole("checkbox", { name: "It plans on the platform" }));
+    await pickFor("Nothing on the list");
+    await expect(dialog.getByRole("checkbox", { name: "Tomas Reyes" })).toBeChecked();
+    await expect(dialog.getByRole("checkbox", { name: "Ivy Chen" })).not.toBeChecked();
+    await expect(dialog.getByRole("checkbox", { name: "It plans on the platform" })).not.toBeChecked();
+    await expect(dialog.getByRole("textbox", { name: "Project, in a few words" })).toHaveValue("");
+  },
+};
+
+/** The track changes after a pick, so nothing of the first track's choice is in the form anymore. */
+export const AnotherTrackAfterAPick: Story = {
+  render: () => <TeamsView page={{ ...page, mine: ["WEB_DEV", "DATA_SCIENCE"], choices }} actor={actor} />,
+  play: async ({ canvasElement }) => {
+    await userEvent.click(within(canvasElement).getByRole("button", { name: "Add a team" }));
+    const body = within(document.body);
+    const dialog = within(await body.findByRole("dialog"));
+    const choose = async (box: string, name: string) => {
+      await userEvent.click(dialog.getByRole("combobox", { name: box }));
+      await userEvent.click(await body.findByRole("option", { name }));
+      await waitFor(() => expect(dialog.getByRole("combobox", { name: box })).toHaveTextContent(name));
+    };
+    await choose("Track", "Web dev");
+    await choose("What it's for", "Garden map");
+    await expect(dialog.getByRole("textbox", { name: "GitHub repo, if there is one" })).toHaveValue("https://github.com/example/garden-map");
+    await choose("Track", "Data science");
+    for (const name of ["Name", "Project, in a few words", "GitHub repo, if there is one"]) await expect(dialog.getByRole("textbox", { name })).toHaveValue("");
+    await expect(dialog.getByRole("checkbox", { name: "Tomas Reyes" })).not.toBeChecked();
+  },
+};
+
 /** What teams still need is on top, for whoever may change them. A partner's team can have its code somewhere else. */
 export const TeamsThatNeedSomething: Story = {
   render: () => <TeamsView page={{ ...page, teams: [{ ...owls, repoUrl: null }, drafted, { ...drafted, id: "lunch", name: "Leftover lunch", project: "Leftover lunch" }, { ...trains, members: [on("ben", "Ben Cole")] }] }} actor={actor} />,
