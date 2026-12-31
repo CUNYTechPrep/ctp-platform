@@ -14,12 +14,12 @@ import { AT, URL, classes, finished, inTheWay, planning, progress } from "../spr
 const pages: DashboardPages = [{ url: "/me", title: "Dashboard" }, { url: "/me/team", title: "Your team" }, { url: "/me/teams", title: "Sprint recap" }];
 
 /** Five people and four roles, so one sits out. Everyone had something in Sprint 1. */
-const five = [["ana", "Ana Lima"], ["ben", "Ben Cole"], ["fatima", "Fatima Mensah"], ["leo", "Leo Park"], ["maya", "Maya Okafor"]].map(([member, name]) => ({ member: member!, name: name!, you: member === "fatima" }));
+const five = [["ana", "Ana Lima"], ["ben", "Ben Cole"], ["fatima", "Fatima Mensah"], ["leo", "Leo Park"], ["maya", "Maya Okafor"]].map(([member, name]) => ({ member: member!, name: name!, you: member === "fatima", linked: true }));
 const nameOf = (member: string) => five.find((one) => one.member === member)!.name;
 const seat = (id: string, name: string, member: string | null, before: string) => ({ id, name, holder: member === null ? null : { member, name: nameOf(member) }, not: [{ member: before, name: nameOf(before), sprint: 1, over: true }] });
 /** Who does what, and Leo has nothing yet. */
-const DOES: Record<number, string> = { 4: "Ana Lima", 5: "Ben Cole", 6: "Fatima Mensah", 7: "Maya Okafor" };
-const work = planning.work && { ...planning.work, weeks: planning.work.weeks.map((week) => ({ ...week, features: week.features.map((one) => ({ ...one, who: DOES[one.number] ? [DOES[one.number]!] : [] })) })) };
+const DOES: Record<number, string> = { 4: "ana", 5: "ben", 6: "fatima", 7: "maya" };
+const work = planning.work && { ...planning.work, weeks: planning.work.weeks.map((week) => ({ ...week, features: week.features.map((one) => ({ ...one, who: DOES[one.number] ? [{ member: DOES[one.number]!, name: nameOf(DOES[one.number]!) }] : [] })) })) };
 const owls: OwnSprint = {
   ...planning,
   work,
@@ -131,7 +131,7 @@ export const Roles: Story = {
     await expect(list.getAllByRole("option").map((one) => one.textContent)).toEqual(["Nobody yet", "Ana Lima", "Ben Cole", "Fatima Mensah (you) Platform in Sprint 1", "Leo Park has DevOps now", "Maya Okafor has Security now"]);
     await expect(list.getByRole("option", { name: /Fatima/ })).toHaveAttribute("aria-disabled", "true");
     await userEvent.click(list.getByRole("option", { name: /Leo/ }));
-    await waitFor(() => expect(sent()).toEqual([["/api/me/team-roles", "PUT", { teamId: "owls", sprint: 2, role: "PLATFORM", member: "leo", seen: null }]]));
+    await waitFor(() => expect(sent()).toEqual([["/api/me/team-roles", "PUT", { teamId: "owls", sprint: 2, role: "PLATFORM", member: "leo", seen: null, gives: ["DEVOPS"] }]]));
     await expect(await within(document.body).findByText("Leo Park has Platform in Sprint 2, and DevOps is empty now")).toBeInTheDocument();
     await waitFor(() => expect(within(document.body).queryByRole("listbox")).toBeNull());
     await expect(canvas.getByRole("textbox", { name: "Who's away" })).toHaveValue("Ben on Tuesday");
@@ -146,6 +146,20 @@ export const SitsOutByItself: Story = {
     const canvas = within(canvasElement);
     await expect(canvas.getAllByRole("combobox")).toHaveLength(4);
     await expect(canvas.getByText("Everyone else has a role")).toBeVisible();
+  },
+};
+
+/** Whoever was picked to sit out left the team. It says so, and the team picks someone else. */
+export const SomeoneWhoLeftSatOut: Story = {
+  args: { step: "roles", team: { ...owls, out: [{ ...owls.out[0]!, holder: { member: null, name: "Gus Hale" }, not: [] }] } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const box = canvas.getByRole("combobox", { name: "Sitting out in Sprint 2" });
+    await expect(box).toHaveTextContent("Gus Hale (not on the team now)");
+    await userEvent.click(box);
+    await userEvent.click(await within(document.body).findByRole("option", { name: "Ben Cole" }));
+    await waitFor(() => expect(sent()).toEqual([["/api/me/team-roles", "PUT", { teamId: "owls", sprint: 2, role: "SITS_OUT", member: "ben", seen: "left", gives: [] }]]));
+    await waitFor(() => expect(within(document.body).queryByRole("listbox")).toBeNull());
   },
 };
 

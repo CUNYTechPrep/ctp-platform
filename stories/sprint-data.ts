@@ -29,7 +29,7 @@ export const inTheWay: OwnSprint["waits"] = clashesOf(
   { id: "owls", you: true },
   { from: classes[3]!.startsAt, until: classes[5]!.startsAt },
 );
-export const people = [["ana", "Ana Lima"], ["ben", "Ben Cole"], ["maya", "Maya Okafor"]].map(([member, name]) => ({ member: member!, name: name!, you: member === "ana" }));
+export const people = [["ana", "Ana Lima"], ["ben", "Ben Cole"], ["maya", "Maya Okafor"]].map(([member, name]) => ({ member: member!, name: name!, you: member === "ana", linked: true }));
 export const held = (id: string, name: string, member: string | null) => ({ id, name, not: [], holder: member ? { member, name: people.find((one) => one.member === member)!.name } : null });
 export const AT = "2027-03-01T21:00:00.000Z";
 export const note = { did: "The map.", next: "Search.", inTheWay: "", at: AT, by: "Ana Lima" };

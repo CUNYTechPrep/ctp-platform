@@ -17,15 +17,18 @@ const NOBODY = "nobody";
 /** In `has`, for someone who sits it out. */
 export const SITS = "Sitting out";
 
+export type Has = { id: string; name: string };
 const LIST = new Intl.ListFormat("en", { type: "disjunction" });
+const BOTH = new Intl.ListFormat("en");
 /** Who can't take it now, in one sentence. */
 function notWords(not: readonly NotNow[], people: readonly RoleMember[], sitsOut: boolean) {
   const called = calledOf(people);
   return not.length === 0 ? null : `Not ${LIST.format(not.map(({ member, name, sprint, over }) => `${called(member, name)}, who ${sitsOut ? (over ? "sat out" : "sits out") : over ? "had it" : "has it"} in Sprint ${sprint}`))}`;
 }
 
+const hasNow = (some: readonly Has[] = []) => (some.length === 0 ? undefined : some[0]!.name === SITS ? "sits out now" : `has ${BOTH.format(some.map(({ name }) => name))} now`);
 /** Who has one role in one sprint, or sits it out. It saves as soon as someone is picked. */
-export function PickRole({ teamId, sprint, role, holder, people, not = [], has = {}, sitsOut = false }: { teamId: string; sprint: number; role: { id: string; name: string }; holder: RoleHolder | null; people: RoleMember[]; /** Whose turn it isn't. */ not?: readonly NotNow[]; /** What each of the others has in this sprint, by who they are: "DevOps". They give it up when they're picked here. */ has?: Record<string, string>; sitsOut?: boolean }) {
+export function PickRole({ teamId, sprint, role, holder, people, not = [], has = {}, keeps = false, sitsOut = false }: { teamId: string; sprint: number; role: { id: string; name: string }; holder: RoleHolder | null; people: RoleMember[]; /** Whose turn it isn't. */ not?: readonly NotNow[]; /** What each person has in this sprint, apart from this. They give it up when they're picked here. */ has?: Record<string, Has[]>; /** Nobody gives anything up: there are fewer people than roles, or the sprint is over. */ keeps?: boolean; sitsOut?: boolean }) {
   const router = useRouter();
   const id = useId();
   const current = holder ? (holder.member ?? LEFT) : "";
@@ -43,10 +46,11 @@ export function PickRole({ teamId, sprint, role, holder, people, not = [], has =
 
   async function save(next: string) {
     setPicked(next);
-    const pick: RolePick = { teamId, sprint, role: role.id, member: next || null, seen: current || null };
+    const pick: RolePick = { teamId, sprint, role: role.id, member: next || null, seen: current || null, gives: keeps ? [] : (has[next] ?? []).map((one) => one.id) };
+    const empty = keeps ? [] : (has[next] ?? []).filter(({ name }) => name !== SITS).map(({ name }) => name);
     try {
       const response = await fetch("/api/me/team-roles", { method: "PUT", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify(pick) });
-      if (response.ok) toast.success(next ? `${people.find(({ member }) => member === next)?.name} ${sitsOut ? `sits out Sprint ${sprint}` : `has ${role.name} in Sprint ${sprint}`}${has[next] && has[next] !== SITS ? `, and ${has[next]} is empty now` : ""}` : sitsOut ? `Nobody is picked to sit out Sprint ${sprint} now` : `Nobody has ${role.name} in Sprint ${sprint} now`);
+      if (response.ok) toast.success(next ? `${people.find(({ member }) => member === next)?.name} ${sitsOut ? `sits out Sprint ${sprint}` : `has ${role.name} in Sprint ${sprint}`}${empty.length > 0 ? `, and ${BOTH.format(empty)} ${empty.length === 1 ? "is" : "are"} empty now` : ""}` : sitsOut ? `Nobody is picked to sit out Sprint ${sprint} now` : `Nobody has ${role.name} in Sprint ${sprint} now`);
       else {
         const body = (await response.json().catch(() => null)) as { message?: string } | null;
         toast.error("Nothing was changed", { description: body?.message ?? "Try again in a moment." });
@@ -93,7 +97,7 @@ export function PickRole({ teamId, sprint, role, holder, people, not = [], has =
             // Someone who has it all the same stays in the list as they are.
             const barred = before !== undefined && member !== current;
             return (
-              <SelectItem key={member} value={member} disabled={barred} note={barred ? `${sitsOut ? (before.over ? "sat out" : "sits out") : role.name} in Sprint ${before.sprint}` : has[member] && (has[member] === SITS ? "sits out now" : `has ${has[member]} now`)}>
+              <SelectItem key={member} value={member} disabled={barred} note={barred ? `${sitsOut ? (before.over ? "sat out" : "sits out") : role.name} in Sprint ${before.sprint}` : hasNow(has[member])}>
                 {barred ? <s>{name}</s> : name}
                 {you && " (you)"}
               </SelectItem>

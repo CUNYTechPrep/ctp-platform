@@ -22,10 +22,12 @@ export function readyToStart({ plan, work, roles, out, people }: Pick<OwnSprint,
   return [{ id: "goal", name: "Goal", done: goal !== "", says: goal || "You haven't written one yet.", todo: "Write the goal" }, ...(work ? [workOf(featuresOf(work))] : []), rolesOf()];
 
   function workOf(features: ReturnType<typeof featuresOf>): Ready {
-    const idle = people.filter(({ name }) => !features.some(({ who }) => who.includes(name))).map(({ member, name }) => called(member, name));
+    // Without a GitHub account we can't know what someone has.
+    const known = people.filter(({ linked }) => linked);
+    const idle = known.filter(({ member }) => !features.some(({ who }) => who.some((one) => one.member === member))).map(({ member, name }) => called(member, name));
     const free = features.filter(({ nobody, done }) => nobody && !done).length;
     const count = `${some(features.length, "issue")}, ${some(pointsIn(features), "point")}`;
-    const then = idle.length > 0 ? `. ${LIST.format(idle)} ${idle.length === 1 ? "has" : "have"} nothing yet.` : free > 0 ? `. Nobody has ${free === 1 ? "one" : free} of them yet.` : ", and everyone has something.";
+    const then = idle.length > 0 ? `. ${LIST.format(idle)} ${idle.length === 1 ? "has" : "have"} nothing yet.` : free > 0 ? `. Nobody has ${free === 1 ? "one" : free} of them yet.` : known.length < people.length ? "." : ", and everyone has something.";
     return { id: "work", name: "Work", done: features.length > 0, says: features.length === 0 ? "No issue is in this sprint yet." : `${count}${then}`, todo: "Pick the work" };
   }
 
@@ -38,7 +40,7 @@ export function readyToStart({ plan, work, roles, out, people }: Pick<OwnSprint,
       return { id: "roles", name: "Roles", done: false, says: `${LIST.format(empty)} ${empty.length === 1 ? "is" : "are"} still empty${none.length > 0 ? `, and ${LIST.format(none)} ${none.length === 1 ? "has" : "have"} nothing yet` : ""}.`, todo: "Fill the roles" };
     }
     const each = roles.map(({ name, holder }, at) => `${called(holder!.member, holder!.name)} ${at === 0 ? "is" : "has"} ${name}`);
-    const sits = out.flatMap(({ holder }) => (holder ? [called(holder.member, holder.name)] : []));
+    const sits = out.flatMap(({ holder }) => (holder?.member ? [called(holder.member, holder.name)] : []));
     return { id: "roles", name: "Roles", done: true, says: `${LIST.format(each)}.${sits.length > 0 ? ` ${LIST.format(sits)} ${sits.length === 1 ? "sits" : "sit"} out.` : ""}`, todo: "Change the roles" };
   }
 }

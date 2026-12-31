@@ -120,7 +120,7 @@ const no = (status: 404 | 409, message: string) => ({ ok: false, status, message
 const CHANGED = no(409, "Someone on your team changed this meanwhile. The page shows the latest now.");
 
 /** Picks who has a role or sits out, or nobody. Someone who had another role in that sprint gives it up. Whoever asks has to be on the team now, and it has to be the turn of who they pick (role-turns.ts). */
-export async function pickRole(db: Db, { actorId, teamId, sprint, role, member, seen }: RolePick & { actorId: string }, now = new Date()): Promise<PickResult> {
+export async function pickRole(db: Db, { actorId, teamId, sprint, role, member, seen, gives = [] }: RolePick & { actorId: string }, now = new Date()): Promise<PickResult> {
   const team = await db.team.findFirst({ where: { AND: [{ id: teamId }, plansOnTeam(actorId, now)] }, select: { name: true, track: true, semesterId: true, sectionId: true, cohortId: true, semester: { select: { term: true } } } });
   if (!team) return no(404, "You aren't on that team now.");
   const { roles } = TEAM_BADGES[team.track]!;
@@ -158,6 +158,7 @@ export async function pickRole(db: Db, { actorId, teamId, sprint, role, member, 
       const person = { id: next.userId, name: people.find(({ userId }) => userId === next.userId)!.name };
       if (!what && !seatsFor(people.length, roles.length).includes(role)) return no(409, "Your team needs everyone in a role, so nobody sits out.");
       freed = picks.filter((one) => one.sprint === sprint && one.userId === next.userId && one.role !== role && (isSeat(one.role) || !what || turns.most === 1)).map((one) => one.role);
+      if (JSON.stringify([...freed].sort()) !== JSON.stringify([...gives].sort())) return CHANGED;
       const why = what ? whyNotTake(turns, roles, person, what, new Map([...has].filter(([id]) => !freed.includes(id))), people.map(({ userId, name }) => ({ id: userId, name }))) : whyNotSitOut(turns, person);
       if (why) return no(409, why);
     } else if (next && !what) return no(409, "That sprint is over, so who sat out stays.");

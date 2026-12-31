@@ -28,7 +28,7 @@ export const PicksSomeone: Story = {
     await userEvent.click(box);
     await userEvent.click(await within(document.body).findByRole("option", { name: "Maya Okafor (you)" }));
     await waitFor(() => expect(put.spy).toHaveBeenCalledOnce());
-    await expect(body()).toEqual({ teamId: "owls", sprint: 3, role: "TPM", member: "maya", seen: "ben" });
+    await expect(body()).toEqual({ teamId: "owls", sprint: 3, role: "TPM", member: "maya", seen: "ben", gives: [] });
     await waitFor(() => expect(routerMock.refresh).toHaveBeenCalled());
     await expect(await within(document.body).findByText("Maya Okafor has TPM in Sprint 3")).toBeInTheDocument();
     await waitFor(() => expect(box).toHaveFocus());
@@ -55,7 +55,7 @@ export const WithTheKeyboard: Story = {
     await waitFor(() => expect(list.getByRole("option", { name: "Ben Cole" })).toHaveFocus());
     await userEvent.keyboard("{Home}{Enter}");
     await waitFor(() => expect(put.spy).toHaveBeenCalledOnce());
-    await expect(body()).toEqual({ teamId: "owls", sprint: 3, role: "TPM", member: null, seen: "ben" });
+    await expect(body()).toEqual({ teamId: "owls", sprint: 3, role: "TPM", member: null, seen: "ben", gives: [] });
     await waitFor(() => expect(box).toHaveFocus());
     // The list is closed for good a moment later.
     await waitFor(() => expect(within(document.body).queryByRole("listbox")).toBeNull());

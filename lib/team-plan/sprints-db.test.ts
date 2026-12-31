@@ -205,7 +205,7 @@ it("has a place to sit out for a fifth person, and moves someone who's picked fo
   await db.teamMember.createMany({ data: ["Out", "Cy", "Di"].map((name) => ({ teamId, userId: ids[name]!, joinedAt: at(1) })) });
   await fill(1, ["Ana", "Bo", "Cy", "Di"]);
   const now = at(20);
-  const pick = async (role: string, name: string | null, seen: string | null = null) => pickRole(db, { actorId: ids.Bo!, teamId, sprint: 2, role, member: name && (await memberOf(name)), seen: seen && (await memberOf(seen)) }, now);
+  const pick = async (role: string, name: string | null, { seen = null as string | null, gives = [] as string[] } = {}) => pickRole(db, { actorId: ids.Bo!, teamId, sprint: 2, role, member: name && (await memberOf(name)), seen, gives }, now);
   const has = async () => { const { roles, out } = (await page("Bo", now, 2))!; return [...roles, ...out].map(({ holder }) => holder?.name ?? null); };
   // Everyone else had a role in Sprint 1, so Out sat out.
   expect(await page("Bo", now, 2)).toMatchObject({ roles: [{ not: [{ name: "Ana", sprint: 1, over: true }] }, { not: [{ name: "Bo" }] }, { not: [{ name: "Cy" }] }, { not: [{ name: "Di" }] }], out: [{ id: "SITS_OUT", holder: null, byItself: false, not: [{ name: "Out", sprint: 1, over: true }] }] });
@@ -214,12 +214,23 @@ it("has a place to sit out for a fifth person, and moves someone who's picked fo
   expect(await pick("SITS_OUT", "Ana")).toEqual({ ok: true });
   expect(await has()).toEqual([null, null, null, null, "Ana"]);
   // Whoever is picked for a role gives up what they had.
-  expect(await pick("DEVOPS", "Ana")).toEqual({ ok: true });
+  expect(await pick("DEVOPS", "Ana", { gives: ["SITS_OUT"] })).toEqual({ ok: true });
   expect(await has()).toEqual([null, "Ana", null, null, null]);
-  expect(await pick("SECURITY", "Ana")).toEqual({ ok: true });
+  // And not when the page didn't say so, because a teammate just picked that.
+  for (const gives of [[], ["SITS_OUT"]]) expect(await pick("SECURITY", "Ana", { gives })).toMatchObject({ ok: false, status: 409, message: expect.stringContaining("changed this meanwhile") });
+  expect(await pick("SECURITY", "Ana", { gives: ["DEVOPS"] })).toEqual({ ok: true });
   expect(await has()).toEqual([null, null, "Ana", null, null]);
   const log = await db.auditLog.findMany({ where: { actorId: ids.Bo!, action: { startsWith: "team.role" }, metadata: { path: ["teamId"], equals: teamId } }, select: { action: true, targetId: true, metadata: true } });
   expect(log.map(({ action, targetId, metadata }) => `${action} ${(metadata as { role: string }).role} ${targetId === ids.Ana}`).sort()).toEqual(["team.role_cleared DEVOPS true", "team.role_cleared SITS_OUT true", "team.role_picked DEVOPS true", "team.role_picked SECURITY true", "team.role_picked SITS_OUT true"]);
+  // Someone who sat out and left the team is still named there, and the team picks someone else.
+  expect(await pick("SITS_OUT", "Cy")).toEqual({ ok: true });
+  await db.teamMember.update({ where: { id: await memberOf("Cy") }, data: { leftAt: at(19) } });
+  await db.teamMember.create({ data: { teamId, userId: ids.Staff!, joinedAt: at(1) } });
+  expect(await page("Bo", now, 2)).toMatchObject({ out: [{ holder: { member: null, name: "Cy" } }] });
+  expect(await pick("SITS_OUT", "Di")).toMatchObject({ ok: false, message: expect.stringContaining("changed this meanwhile") });
+  expect(await pick("SITS_OUT", "Di", { seen: "left" })).toEqual({ ok: true });
+  await db.teamMember.deleteMany({ where: { teamId, userId: ids.Staff! } });
+  await db.teamMember.update({ where: { id: await memberOf("Cy") }, data: { leftAt: null } });
   // Once every role has someone, whoever is left sits out by itself, and the sprint can start.
   await fill(2, ["Out", "Cy", "Ana", "Bo"]);
   expect(await page("Bo", now, 2)).toMatchObject({ needs: null, out: [{ holder: { name: "Di" }, byItself: true }] });

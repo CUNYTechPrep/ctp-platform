@@ -10,7 +10,7 @@ import { Toaster } from "../../components/ui/sonner";
 import type { DashboardPages } from "../../lib/dashboard/pages";
 import { sprintWork } from "../../lib/team-plan/sprint";
 import type { OwnSprint } from "../../lib/team-plan/sprints";
-import { AT, NOW, STAR, URL, classes, day, ending, feature, features, finished, inTheWay, leftFrom, notes, planning, progress, repoOf, toRead } from "../sprint-data";
+import { NOW, STAR, classes, ending, feature, features, finished, inTheWay, leftFrom, notes, planning, progress, repoOf, toRead } from "../sprint-data";
 
 const pages: DashboardPages = [{ url: "/me", title: "Dashboard" }, { url: "/me/team", title: "Your team" }, { url: "/me/teams", title: "Sprint recap" }];
 const post = createFetchStub(() => jsonResponse({ ok: true }));

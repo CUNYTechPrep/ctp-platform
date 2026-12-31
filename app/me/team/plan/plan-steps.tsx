@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import { AdvancementCard } from "@/components/advancement/card";
 import { HelpIcon } from "@/components/ctp/help-icon";
 import { PageTabs } from "@/components/ctp/page-tabs";
-import { PickRole, SITS } from "@/components/team-plan/pick-role";
+import { PickRole, SITS, type Has } from "@/components/team-plan/pick-role";
 import { PlanNudge, PlanWarnings, SplitLarge } from "@/components/team-plan/plan-warnings";
 import { PlanStep, SprintDesk, SprintRead, StartButton } from "@/components/team-plan/sprint-writer";
 import { shortClassTime } from "@/lib/homework/weeks";
@@ -97,8 +97,13 @@ export function RolesPage(props: PlanPageProps) {
   const { team } = props;
   const { id, sprint, roles, out, over, stage, people, partner, needs } = team;
   const address = addressIn(props);
-  /** What each person has in this sprint, in a word. */
-  const has = (but: string) => Object.fromEntries([...out.filter((seat) => !seat.byItself && seat.id !== but).map(({ holder }) => [holder?.member ?? "", SITS]), ...roles.filter((role) => role.id !== but).map(({ holder, name }) => [holder?.member ?? "", name])]);
+  /** What each person has in this sprint, apart from one thing. */
+  const has = (but: string) => {
+    const all: Record<string, Has[]> = {};
+    for (const { id: what, holder, name } of [...roles, ...out.flatMap((seat) => (seat.byItself ? [] : [{ ...seat, name: SITS }]))]) if (holder?.member && what !== but) (all[holder.member] ??= []).push({ id: what, name });
+    return all;
+  };
+  const keeps = over || people.length < roles.length;
   const Said = ({ name, words, note }: { name: string; words: string; note?: string }) => (
     <div className="grid gap-1.5 py-3 sm:grid-cols-[8.5rem_minmax(0,18.75rem)_minmax(0,1fr)] sm:items-center sm:gap-x-5">
       <p className="font-medium">{name}</p>
@@ -115,13 +120,13 @@ export function RolesPage(props: PlanPageProps) {
       )}
       <div className="grid divide-y divide-border">
         {roles.map(({ holder, not, ...role }) =>
-          stage === "finished" || (over && holder) ? <Said key={role.id} name={role.name} words={holder?.name ?? "Nobody"} /> : <PickRole key={role.id} teamId={id} sprint={sprint} role={role} holder={holder} people={people} not={not} has={has(role.id)} />,
+          stage === "finished" || (over && holder) ? <Said key={role.id} name={role.name} words={holder?.name ?? "Nobody"} /> : <PickRole key={role.id} teamId={id} sprint={sprint} role={role} holder={holder} people={people} not={not} has={has(role.id)} keeps={keeps} />,
         )}
         {out.map(({ id: seat, holder, byItself, not }) =>
           over || byItself ? (
             <Said key={seat} name={SITS} words={holder?.name ?? "Nobody"} note={byItself ? "Everyone else has a role" : undefined} />
           ) : (
-            <PickRole key={seat} teamId={id} sprint={sprint} role={{ id: seat, name: SITS }} holder={holder} people={people} not={not} has={has(seat)} sitsOut />
+            <PickRole key={seat} teamId={id} sprint={sprint} role={{ id: seat, name: SITS }} holder={holder} people={people} not={not} has={has(seat)} keeps={keeps} sitsOut />
           ),
         )}
       </div>

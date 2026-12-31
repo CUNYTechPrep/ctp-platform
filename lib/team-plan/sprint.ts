@@ -52,7 +52,9 @@ export const reopenSprintSchema = z.object({ teamId: where.teamId, sprint: where
 
 type WaitingPull = { number: number; url: string; /** "No review yet" */ waits: string };
 /** `nobody` says that no one is assigned to it on GitHub yet. `who` has the names of the ones on the team who are, for whoever may read who has what of it. */
-export type SprintFeature = PlanFeature & { week: number; size: Size | null; late: boolean; nobody: boolean; who: string[]; /** Open pull requests that say they close it. */ pulls: WaitingPull[] };
+/** `member` is null for someone who isn't on the team, or whose GitHub account we don't know. */
+export type Doer = { member: string | null; name: string };
+export type SprintFeature = PlanFeature & { week: number; size: Size | null; late: boolean; nobody: boolean; who: Doer[]; /** Open pull requests that say they close it. */ pulls: WaitingPull[] };
 export type SprintWork = {
   url: string;
   weeks: { week: number; due: Date | null; /** Its milestone on GitHub. Null while nobody made it there. */ url: string | null; features: SprintFeature[] }[];
@@ -69,7 +71,7 @@ const upper = (words: string) => `${words[0]!.toUpperCase()}${words.slice(1)}`;
 const show = ({ number, title, url, done }: PlanFeature): PlanFeature => ({ number, title, url, done });
 
 /** What the repo says about the weeks of a sprint. `kept` has the sizes from when it was finished. `upTo` is the last week that's planned now: someone can set a later one on GitHub, and here it's in the Backlog. So is what's still open from a week before the sprint. */
-export function sprintWork({ url, plans, features, pulls }: RepoWork, weeks: readonly number[], classes: Classes, now: Date, { kept = new Map(), upTo = weeks.at(-1)!, leftFrom = (week) => `Left from Week ${week}`, who = () => [] }: { kept?: ReadonlyMap<number, Size | null>; upTo?: number; /** Says which sprint a week was in. */ leftFrom?: (week: number) => string; /** The names of the ones GitHub says have it. */ who?: (assigneeIds: readonly string[]) => string[] } = {}): SprintWork {
+export function sprintWork({ url, plans, features, pulls }: RepoWork, weeks: readonly number[], classes: Classes, now: Date, { kept = new Map(), upTo = weeks.at(-1)!, leftFrom = (week) => `Left from Week ${week}`, who = () => [] }: { kept?: ReadonlyMap<number, Size | null>; upTo?: number; /** Says which sprint a week was in. */ leftFrom?: (week: number) => string; /** The ones GitHub says have it. */ who?: (assigneeIds: readonly string[]) => Doer[] } = {}): SprintWork {
   const startOf = (week: number) => classes.find((one) => one.week === week)?.startsAt ?? null;
   const isLate = (week: number) => (startOf(week) ?? now) < now;
   const open = pulls.filter(({ closed }) => closed === null);
