@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, waitFor, within } from "storybook/test";
 
 import { createFetchStub, jsonResponse } from "../../.storybook/mocks/fetch-stub";
+import { EVERY_STAFF_ACCESS } from "../../lib/permissions";
 import { TrackStaffView } from "../../app/admin/tracks/[track]/track-staff-view";
 import type { Teacher, TrackTeaching } from "../../lib/admin/teaching";
 import type { Teaching } from "../../lib/teaching";
@@ -21,7 +22,7 @@ const teaching: TrackTeaching = {
 const meta = {
   title: "Pages/Track staff",
   component: TrackStaffView,
-  args: { track: "WEB_DEV", people: trackStaff(everyone, "WEB_DEV"), teaching, myId: "carlos", mayChange: true },
+  args: { track: "WEB_DEV", people: trackStaff(everyone, "WEB_DEV"), teaching, myId: "carlos", actor: { roles: ["STAFF"], ...EVERY_STAFF_ACCESS }, mayChange: true },
   parameters: { pathname: "/admin/tracks/web-dev" },
   beforeEach: post.install,
 } satisfies Meta<typeof TrackStaffView>;
@@ -57,11 +58,13 @@ export const Add: Story = {
 
 /** The staff of the other track can look and change nothing. */
 export const OnlyLooking: Story = {
-  args: { track: "DATA_SCIENCE", people: trackStaff(everyone, "DATA_SCIENCE"), teaching: { INSTRUCTOR: [], TA: [], waiting: [] }, myId: "sam", mayChange: false },
+  args: { track: "DATA_SCIENCE", people: trackStaff(everyone, "DATA_SCIENCE"), teaching: { INSTRUCTOR: [], TA: [], waiting: [] }, myId: "sam", actor: { roles: ["STAFF"], staffRoles: ["WEB_DEV"], extraPermissions: [] }, mayChange: false },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByRole("heading", { name: "Data science staff", level: 1 })).toBeVisible();
+    await expect(canvas.getByRole("heading", { name: "Data science staff and teachers", level: 1 })).toBeVisible();
     await expect(canvas.queryByRole("button")).toBeNull();
+    // The way to what they may open: they can't invite anyone.
+    await expect(within(canvas.getByRole("navigation", { name: "People" })).getAllByRole("link").map(({ textContent }) => textContent)).toEqual(["Accounts", "Staff and teachers"]);
   },
 };
 

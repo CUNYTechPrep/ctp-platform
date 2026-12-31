@@ -14,7 +14,7 @@ const inWords = (count: string, words: string) => (count === "Not reported" ? `$
 export function VoiceUse({ voice: { all, tries, days, items, people }, period, everyone }: { voice: PlatformVoice; period: Period; everyone: boolean }) {
   const rowOf = <Row extends { used: PlatformVoice["all"] }>(key: string, name: string, { used }: Row, more?: string) => ({ key, name, used, more });
   return (
-    <Section title="Voice" body="The interviewer talking and listening. It isn't in the tokens above, because it counts in units of its own.">
+    <Section under title="Voice" body="The interviewer talking and listening. It isn't in the tokens above, because it counts in units of its own.">
       {all.replies + all.questions === 0 ? (
         <p className="text-muted-foreground">Nobody used voice in the last {period} days.</p>
       ) : (
@@ -38,7 +38,7 @@ export function VoiceUse({ voice: { all, tries, days, items, people }, period, e
 
 const Part = ({ title, children }: { title: string; children: ReactNode }) => (
   <div className="grid min-w-0 gap-2">
-    <h3 className="font-heading text-base font-semibold">{title}</h3>
+    <h4 className="font-heading text-base font-semibold">{title}</h4>
     {children}
   </div>
 );

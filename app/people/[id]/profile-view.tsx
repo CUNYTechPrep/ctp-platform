@@ -60,14 +60,9 @@ export function PublicProfileView({
           description={headline ?? undefined}
           actions={
             isOwner ? (
-              <>
-                <Button asChild variant="outline">
-                  <Link href="/me">Your dashboard</Link>
-                </Button>
-                <Button asChild variant="outline">
-                  <Link href="/me/profile">Edit your profile</Link>
-                </Button>
-              </>
+              <Button asChild variant="outline">
+                <Link href="/me/profile">Edit your profile</Link>
+              </Button>
             ) : privatePage ? (
               <Button asChild variant="outline">
                 <Link href={privatePage.href}>{privatePage.text}</Link>

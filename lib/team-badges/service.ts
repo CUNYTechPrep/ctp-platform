@@ -9,12 +9,12 @@ import type { TrackName } from "../permissions";
 import { profilesToShow, type PersonToShow } from "../profiles/people-to-show";
 import type { Viewer } from "../profiles/visibility";
 import { SEMESTER_NAME, semesterName } from "../semesters";
-import { loadLinkedTeams, type LinkedTeam } from "../teams/linked-work";
-import { sharedWith, type SharedWith } from "../teams/shared-projects";
+import { loadLinkedTeams, type LinkedGroup } from "../teams/linked-work";
+import { sharedWith } from "../teams/shared-projects";
 import { onTeam, type BoardPlace, type Place } from "./access";
 import { classesOf } from "./classes";
 import { countsFrom, finishedWeeks, loadRepoWork, milestoneWeek, workOf, type PersonsWork, type RepoWork } from "./milestones";
-import { badgesIn, sprintOf, sprintWeeks, streakAt, streakOf, together, type EarnedBadge, type Together } from "./board";
+import { appsTogether, badgesIn, sprintOf, sprintWeeks, streakAt, streakOf, together, type AppTogether, type EarnedBadge, type Together } from "./board";
 import { sprintsNow } from "./roles";
 import { doneWeeks, type DoneWeek } from "./homework";
 import { HOMEWORK, MILESTONE, TEAM_BADGES, type TeamBadgeSet } from "./sets";
@@ -66,7 +66,7 @@ async function teamsWithBadges(db: Db, place: Place, now: Date) {
 }
 
 export type Teammate = PersonToShow & { you: boolean; /** Null without homework this week. */ done: boolean | null; /** The names of their roles in this sprint. */ roles: string[] };
-export type TeamProgress = { id: string; name: string; /** So it earns badges for homework only. */ noProject: boolean; /** It has a sprint page and roles here. */ plansHere: boolean; project: string; projectUrl: string | null; repoUrl: string | null; /** What marks its issues in a repo that it shares. */ repoLabels?: string[]; cohort: string; track: TrackName; week: number | null; people: Teammate[]; badges: EarnedBadge[]; streak: number; /** Null without the app on its repo, and after the last class. */ milestone: WeeksMilestone | null; /** What staff connected it with other teams for. */ shared: SharedWith | null; /** Those teams, and what could use a review there. */ linked: LinkedTeam[] };
+export type TeamProgress = { id: string; name: string; /** So it earns badges for homework only. */ noProject: boolean; /** It has a sprint page and roles here. */ plansHere: boolean; project: string; projectUrl: string | null; repoUrl: string | null; /** What marks its issues in a repo that it shares. */ repoLabels?: string[]; cohort: string; track: TrackName; week: number | null; people: Teammate[]; badges: EarnedBadge[]; streak: number; /** Null without the app on its repo, and after the last class. */ milestone: WeeksMilestone | null; /** The app it builds with other teams, and what could use a review there. */ app: LinkedGroup | null; /** The teams it helps, and the same. */ help: LinkedGroup[] };
 export type WeeksMilestone = {
   week: number;
   due: Date;
@@ -121,7 +121,7 @@ export async function loadOwnTeams(db: Db, viewer: NonNullable<Viewer>, now: Dat
       const people = on.map((member) => ({ name: member.user.name.trim() || NO_NAME, profile: null, image: null, ...open.get(member.userId), you: member.userId === userId, done: weeks.get(member.userId)?.find((one) => one.week === week)?.done ?? null, roles: TEAM_BADGES[team.track]!.roles.filter(({ id }) => team.plansHere && roles.some((one) => one.role === id && one.sprint === sprint && one.userId === member.userId)).map((role) => role.name) }));
       const repo = repos.get(team.id);
       const theirIds = on.map(({ userId: id, user }) => ({ name: user.name.trim() || NO_NAME, gitHubIds: current.find((one) => one.id === id)!.accounts.map(({ accountId }) => accountId) }));
-      return { ...team, cohort: semesterName(semester), week, people, badges, streak: streakOf(badges, HOMEWORK, week), milestone: repo ? milestoneOf(repo, theirIds, sectionId ? await classesOf(db, place, sectionId) : classes, TEAM_BADGES[team.track]!, now) : null, shared: shared.get(team.id) ?? null, linked: linked.get(team.id) ?? [] };
+      return { ...team, cohort: semesterName(semester), week, people, badges, streak: streakOf(badges, HOMEWORK, week), milestone: repo ? milestoneOf(repo, theirIds, sectionId ? await classesOf(db, place, sectionId) : classes, TEAM_BADGES[team.track]!, now) : null, app: linked.get(team.id)?.app ?? null, help: linked.get(team.id)?.help ?? [] };
     }),
   );
 }
@@ -143,7 +143,7 @@ function couldHave(team: TeamHere, { weeks, repos, classes }: Pick<Awaited<Retur
 
 export type BoardTeam = { id: string; name: string; /** So it earns badges for homework only. */ noProject: boolean; project: string; yours: boolean; /** Of the sprint on the page, or all of them before the first sprint. */ badges: EarnedBadge[]; /** At the end of that sprint. */ streak: number };
 export type MovedUp = { name: string; image: string | null; profile: string | null; level: string; picture: string };
-export type TeamBoard = { place: BoardPlace; set: TeamBadgeSet; /** The ones there are by now. */ sprints: number[]; /** The one on the page. */ sprint: number; weeks: number[]; /** It's still going on. */ running: boolean; /** For the whole class, and never which teams. */ together: Together[]; movedUp: MovedUp[]; /** From A to Z. */ teams: BoardTeam[] };
+export type TeamBoard = { place: BoardPlace; set: TeamBadgeSet; /** The ones there are by now. */ sprints: number[]; /** The one on the page. */ sprint: number; weeks: number[]; /** It's still going on. */ running: boolean; /** For the whole class, and never which teams. */ together: Together[]; /** The same for each app that enough of its teams build. */ apps: AppTogether[]; movedUp: MovedUp[]; /** From A to Z. */ teams: BoardTeam[] };
 
 /** Every team's badges. Whoever calls it has the place from boardPlaces(). */
 export async function loadBoard(db: Db, place: BoardPlace, { userId, asked, now }: { userId: string; asked: number | null; now: Date }): Promise<TeamBoard> {
@@ -157,8 +157,11 @@ export async function loadBoard(db: Db, place: BoardPlace, { userId, asked, now 
   // One that just started is empty, so the one before is more to look at.
   const sprint = asked !== null && sprints.includes(asked) ? asked : (sprints.filter(has).at(-1) ?? newest);
   const weeks = sprint === 0 ? [] : sprintWeeks(set.sprints, sprint);
+  const counted = rows.map((team) => ({ id: team.id, badges: team.badges, could: couldHave(team, found, now) }));
+  const apps = new Map<string, Set<string>>();
+  for (const [id, { app }] of await sharedWith(db, rows.map((team) => team.id))) if (app) apps.set(app.name, (apps.get(app.name) ?? new Set()).add(id));
   const teams = rows.map(({ id, name, noProject, project, members, badges }): BoardTeam => ({ id, name, noProject, project, yours: members.some((member) => member.userId === userId && member.leftAt === null), badges: sprint === 0 ? badges : badgesIn(badges, weeks), streak: streakAt(badges, HOMEWORK, weeks, week) })).sort((a, b) => a.name.localeCompare(b.name));
-  return { place, set, sprints, sprint, weeks, running: week !== null && weeks.includes(week), together: together(rows.map((team) => ({ badges: team.badges, could: couldHave(team, found, now) })), set.kinds.map(({ id }) => id), weeks), movedUp: await loadMovedUp(db, rows, set, sprint, classes, now), teams };
+  return { place, set, sprints, sprint, weeks, running: week !== null && weeks.includes(week), together: together(counted, set.kinds.map(({ id }) => id), weeks), apps: appsTogether([...apps].map(([name, ids]) => ({ name, teams: counted.filter(({ id }) => ids.has(id)) })), MILESTONE, weeks), movedUp: await loadMovedUp(db, rows, set, sprint, classes, now), teams };
 }
 
 /** Whose level went up since the last class of a sprint, and before the last class of the next. Only who shows that badge, has a profile that members can open, and wasn't dropped from the cohort. Without their teams, because everyone in the track reads it, and a name without one would say who has no project. */

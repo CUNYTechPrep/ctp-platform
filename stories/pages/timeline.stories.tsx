@@ -1,13 +1,9 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, within } from "storybook/test";
 
-import { SharedTimelineView } from "../../app/me/team/timeline/shared-timeline-view";
-import { TeamsTimelineView } from "../../app/me/teams/timeline/teams-timeline-view";
-import type { DashboardPages } from "../../lib/dashboard/pages";
-import type { PlaceTimeline, SharedTimeline } from "../../lib/team-plan/load-timeline";
-import type { Timeline, TimelineFeature } from "../../lib/team-plan/timeline";
+import { Timeline } from "../../components/team-plan/timeline";
+import type { Timeline as Data, TimelineFeature } from "../../lib/team-plan/timeline";
 
-const pages: DashboardPages = [{ url: "/me", title: "Dashboard" }, { url: "/me/team", title: "Your team" }, { url: "/me/teams", title: "Sprint recap" }];
 const day = (number: number) => new Date(Date.UTC(2027, 1, 12 + number, 20));
 const sprints = [1, 2, 3, 4, 5].map((sprint) => ({ sprint, from: day((sprint - 1) * 14), until: day(sprint * 14) }));
 const now = day(18);
@@ -18,8 +14,8 @@ const quiet = feature("map", 3, "Quiet hours filter", 4, "late");
 const search = feature("map", 7, "Search by campus", 6, "open");
 const readings = feature("meter", 2, "Send readings to the map", 6, "open");
 const measure = feature("meter", 1, "Measure for ten seconds, also when the phone is locked", 4, "late");
-const of = ({ id, title, url, due }: TimelineFeature, team: string) => ({ id, title, url, due, team });
-const timeline: Timeline = {
+const of = ({ id, title, url, due }: TimelineFeature, team: string) => ({ id, title, url, due, team, teamId: team });
+const timeline: Data = {
   sprints,
   now,
   teams: [
@@ -34,16 +30,15 @@ const timeline: Timeline = {
     { blocked: of(readings, "Day Larks"), by: { is: "feature", state: "late", ...of(quiet, "Night Owls") } },
   ],
 };
-const shared: SharedTimeline = { team: "Night Owls", name: "Quiet Campus", about: "A map of quiet places, with the noise that phones measure there.", timeline };
-const place = { id: "spring", name: "C12, Spring, Web dev" } as PlaceTimeline["place"];
-const sections = [{ id: "fri", name: "Friday 3:00 PM" }, { id: "tue", name: "Tuesday 6:30 PM" }];
 
+/** The teams of one app, on a team's own page, and the teams of a section on This week. */
 const meta = {
   title: "Pages/Timeline",
-  component: SharedTimelineView,
-  parameters: { layout: "fullscreen" },
-  args: { frame: { pages, current: "/me/team" }, shared: [shared], span: "near" },
-} satisfies Meta<typeof SharedTimelineView>;
+  component: Timeline,
+  parameters: { layout: "padded" },
+  args: { id: "timeline", data: timeline, span: "near" },
+  decorators: [(Story) => (<main><h1 className="mb-6 font-heading text-2xl font-semibold">Timeline</h1><Story /></main>)],
+} satisfies Meta<typeof Timeline>;
 export default meta;
 type Story = StoryObj<typeof meta>;
 
@@ -52,7 +47,8 @@ export const SharedProject: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const waits = within(canvas.getByRole("region", { name: "What waits for what" })).getAllByRole("listitem");
-    await expect(waits[0]).toHaveTextContent("Send readings to the map (Day Larks) waits for Quiet hours filter (Night Owls). That's late: it was due Feb 26.");
+    await expect(waits[0]).toHaveTextContent("Send readings to the map can't start until Night Owls finishes Quiet hours filter. That's late: it was due Feb 26.")
+    await expect(waits[1]).toHaveTextContent("Search by campus can't start until Day Larks finishes Send readings to the map, and both are due Mar 12.");
     await expect(waits[2]).toHaveTextContent("Search by campus (Night Owls) waits for something in the private repo of Alley Cats.");
     await userEvent.click(canvas.getByText("Every team's features, in words"));
     await expect(within(canvas.getByRole("table", { name: "Features of Night Owls" })).getAllByRole("row")).toHaveLength(5);
@@ -60,16 +56,5 @@ export const SharedProject: Story = {
   },
 };
 export const WholeSemester: Story = { args: { span: "all" } };
-export const NothingWaits: Story = { args: { shared: [{ ...shared, timeline: { ...timeline, waits: [] } }] } };
-export const TwoProjects: Story = { args: { shared: [shared, { ...shared, team: "Badge Makers", name: "CTP Platform", about: "The program's own platform." }] } };
-export const BeforeAnyClass: Story = { args: { shared: [{ ...shared, timeline: { sprints: [], now, waits: [], teams: timeline.teams.map((team) => ({ ...team, features: [] })) } }] } };
-
-export const ForATeacher: Story = {
-  render: () => <TeamsTimelineView frame={{ pages, current: "/me/teams" }} places={[place]} of={{ place, sections, section: "fri", timeline }} span="near" />,
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
-    await expect(canvas.getByRole("link", { name: "Friday 3:00 PM" })).toHaveAttribute("aria-current", "page");
-    await expect(canvas.getByRole("link", { name: "The whole semester" })).toHaveAttribute("href", "/me/teams/timeline?board=spring&section=fri&show=all");
-  },
-};
-export const ForATeacherWithoutTeams: Story = { render: () => <TeamsTimelineView frame={{ pages, current: "/me/teams" }} places={[place]} of={{ place, sections: [], section: null, timeline: { sprints: [], now, teams: [], waits: [] } }} span="near" /> };
+export const NothingWaits: Story = { args: { data: { ...timeline, waits: [] } } };
+export const BeforeAnyClass: Story = { args: { data: { sprints: [], now, waits: [], teams: timeline.teams.map((team) => ({ ...team, features: [] })) } } };

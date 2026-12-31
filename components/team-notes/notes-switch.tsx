@@ -10,6 +10,8 @@ export function NotesSwitch({ folded, opened, open }: { /** Where each one goes.
   return (
     <div
       onClick={(event) => {
+        // It opens in another tab, and this one stays as it is.
+        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
         const href = (event.target as Element).closest("a")?.getAttribute("href");
         if (href === folded || href === opened) document.querySelectorAll<HTMLDetailsElement>("details[data-notes]").forEach((each) => { each.open = href === opened; });
       }}

@@ -172,22 +172,21 @@ component with fixture data:
 | `app/homework/review/[id]` | `work-view.tsx` | `pages/fellow-work` |
 | `app/me` and its pages | `dashboard-frame.tsx`, `overview.tsx`, `advancement/advancement-view.tsx`, `badge-switches.tsx` | `pages/dashboard`, `pages/badge-switches` |
 | `app/me/authenticator` | `authenticator-view.tsx` | `pages/own-authenticator` |
-| `app/me/profile` | `profile-editor.tsx`, `avatar-uploader.tsx` (client components, rendered directly) | `pages/profile-editor`, `pages/avatar-uploader` |
+| `app/me/profile` | `profile-editor.tsx`, `avatar-uploader.tsx` (client components, rendered directly), `signing-in.tsx` | `pages/profile-editor`, `pages/avatar-uploader`, `pages/signing-in` |
 | `app/class-docs` and its pages | `syllabus-view.tsx`, `show/show-view.tsx`, `[page]/class-page-view.tsx` | `pages/class-docs` |
 | `app/me/team`, `app/me/teams` | `team-view.tsx` with the sprint on top, `linked-teams-card.tsx`, `board-view.tsx`, `recap/recap-view.tsx` | `pages/teams-progress` |
 | `app/me/teams/work`, `app/me/teams/work/[team]` | `work-view.tsx`, `team-view.tsx` | `pages/team-notes`, `pages/team-plan` |
 | The sprint on `app/me/team` and `app/me/teams/work/[team]` | `team/plan/plan-view.tsx`, `sprint-of-team.tsx` | `pages/team-plan`, `pages/standup`, `components/team-plan/pick-role` |
-| `app/me/team/brainstorm` | `brainstorm-view.tsx`, `session.tsx`, `drafts.tsx`, `draft-form.tsx` | `pages/brainstorm` |
-| `app/me/team/timeline`, `app/me/teams/timeline` | `shared-timeline-view.tsx`, `teams-timeline-view.tsx` | `pages/timeline` |
+| `app/me/team/brainstorm` | `brainstorm-view.tsx`, `board.tsx`, `card-on-board.tsx`, `card-form.tsx`, `suggestions.tsx` | `pages/brainstorm` |
+| `components/team-plan` | `timeline.tsx`, which is on Your team and on Teams, This week | `pages/timeline` |
 | `app/me/team/roles/[role]` | `role-badge-view.tsx` | `pages/team-goals` |
 | `app/teaching/projects`, `app/homework/week/[week]/[slug]` for a pitch | `projects-view.tsx`, `picks/[id]/picks-view.tsx`, `components/pitches/pitch-and-vote.tsx` | `pages/project-pitches` |
 | `app/projects/[id]` | `app/projects/[id]/project-view.tsx` | `pages/project` |
 | `app/people/[id]` | `app/people/[id]/profile-view.tsx` | `pages/public-profile` |
-| `app/people/[id]/private` | `app/people/[id]/private/private-view.tsx` | `pages/private-page` |
 | `app/directory` | `app/directory/directory-view.tsx` | `pages/directory` |
-| `app/admin/invitations` | `invite-view.tsx`, `sent/sent-view.tsx`, `invitation-form.tsx`, `import-form.tsx`, `email-invitations.tsx` | `pages/invitations-admin`, `pages/invitation-form`, `pages/invitation-import`, `pages/email-invitations` |
-| `app/admin/people` | `people-view.tsx`, `take-off-staff.tsx`, `closed/[id]/closed-account-view.tsx` | `pages/admin-people`, `pages/closed-account` |
-| `app/admin/badges` | `badges-view.tsx`, `fellow-view.tsx` | `pages/admin-badges`, `pages/admin-badges-fellow` |
+| `app/admin/invitations` | `invite-view.tsx`, `invitations-table.tsx`, `sent/sent-view.tsx`, `invitation-form.tsx`, `import-form.tsx`, `email-invitations.tsx` | `pages/invitations-admin`, `pages/invitation-form`, `pages/invitation-import`, `pages/email-invitations` |
+| `app/admin/people` | `people-frame.tsx`, `people-view.tsx`, `take-off-staff.tsx`, `closed/[id]/closed-account-view.tsx` | `pages/admin-people`, `pages/closed-account` |
+| `app/fellows`, `app/fellows/[id]` | `fellows-view.tsx`, `fellow-view.tsx`, `parts-view.tsx` | `pages/fellows`, `pages/fellow`, `pages/fellow-parts` |
 | `app/admin/tokens` | `overview-view.tsx`, `usage-view.tsx`, `code-use-view.tsx`, `limits-form.tsx`, `homework-use-view.tsx`, `voices/voices-view.tsx`, `backends/backends-view.tsx` | `pages/tokens-overview`, `pages/tokens-usage`, `pages/code-use`, `pages/router-limits`, `pages/token-use`, `pages/router-voices`, `pages/model-accounts` |
 | `app/platform` | `platform-frame.tsx`, `platform-view.tsx` | `pages/platform` |
 | `app/platform/flags` | `flags-view.tsx`, `flag-controls.tsx`, `test-controls.tsx`, `who-gets-it.tsx` | `pages/flags` |

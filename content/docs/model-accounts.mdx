@@ -6,7 +6,7 @@ for: staff
 
 A model backend is where the models run: an account at Anthropic, Workers AI, or ElevenLabs for speech. There can be any number of Anthropic ones.
 
-Open [Model backends](/admin/tokens/backends), under AI. Each backend has its use this month, its limit, and what all keys together could spend.
+Open [Backends](/admin/tokens/backends), under AI. Each backend has its use this month, its limit, and what all keys together could spend.
 
 ## Set a limit
 
@@ -24,7 +24,7 @@ The classroom router adds up what every key could spend in a month, and compares
 - **Over the limit:** a higher limit for keys, a new key or a switch to that backend isn't saved. Raise the backend's limit first, or set another limit lower.
 - **A lower limit for the backend itself** is always saved. The page then shows how far over the keys are, until it fits.
 
-If a key has no monthly limit for the Claude models, there's nothing to add up. Set **Claude models, for the whole month** on [Limits](/admin/tokens/limits) before you give a backend a limit.
+If a key has no monthly limit for the Claude models, there's nothing to add up. Set **Claude models, for the whole month** on [Limits and voices](/admin/tokens/limits) before you give a backend a limit.
 
 ## What uses which backend
 
@@ -46,7 +46,7 @@ Every backend has one owner: CTP, one person on staff, or one EPL partner. Press
 
 Workers AI, ElevenLabs, the backends for everyone and the one for the platform's own key are always CTP's.
 
-**Someone on staff** opens their backend from [Admin](/admin), also without being an Admin. They can add their own keys, and the keys of the people they look after. Admins see the backend, can add keys to it, and can give it another owner. Its limits, and taking a key off it, are up to its owner.
+**Someone on staff** opens their backend with **AI** in the menu, also without being an Admin. They can add their own keys, and the keys of the people they look after. Admins see the backend, can add keys to it, and can give it another owner. Its limits, and taking a key off it, are up to its owner.
 
 When a staff member's backend is full, everything on it stops. An Admin can let it go on with one of CTP's:
 
@@ -60,7 +60,7 @@ From the backend's own limit on, CTP pays, up to that amount. Then it stops unti
 
 ## Keys that partners connect themselves
 
-An EPL partner can connect an AI key of their own on their page, and pick the models that fellows on their teams can use. [Partners' keys](/admin/tokens/partners), under AI, has all of them. Only Admins see it. If it says **Not connected yet**, the classroom router can't take them yet.
+An EPL partner can connect an AI key of their own on their page, and pick the models that fellows on their teams can use. **Partners' keys**, below CTP's own on [Backends](/admin/tokens/backends), has all of them. Only Admins see it. If it says **Not connected yet**, the classroom router can't take them yet.
 
 - **Needs approval:** the address isn't Anthropic's, OpenAI's or OpenRouter's. The fellows' prompts go there, so press **Approve** only when you know whose it is and what each extra header or value is for. You see their names, and never their values. If the partner changes any of it later, and it still isn't one of those three, it needs approval again, and fellows can't use it until then.
 - **Doesn't work right now:** when a partner's key is refused, or a backend is at its limit or turned off, it says so here and on the first page under AI. The partner sees it too, and nobody gets an email.

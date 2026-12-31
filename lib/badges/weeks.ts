@@ -25,15 +25,15 @@ const isOver = (due: Date | null, now: Date) => due !== null && due <= now;
 
 export const toWeekCounts = (weeks: readonly HomeworkWeek[], now: Date): WeekCount[] =>
   weeks.map(({ week, due, current, items }) => {
-    const part = (entry: boolean) => cellOf(items.filter(({ kind, optional }) => !optional && (kind === "ENTRY") === entry).map(({ progress, closes }) => ({ progress, pastDue: isOver(closes ? closes.votes : due, now) })));
+    const part = (entry: boolean) => cellOf(items.filter(({ kind, optional }) => !optional && (kind === "ENTRY") === entry).map(({ progress, closes, ownDue }) => ({ progress, pastDue: isOver(closes ? closes.votes : ownDue === undefined ? due : ownDue, now) })));
     return { week, due, current, homework: part(false), entry: part(true) };
   });
 
 /** The same from a list of homework, for a whole class at once. No week is the current one. */
-export function countWeeks(all: readonly { week: number; /** The week's. */ due: Date | null; ownDue?: Date; kind: WeekItem["kind"]; progress: Progress }[], now: Date): WeekCount[] {
+export function countWeeks(all: readonly { week: number; /** The week's. */ due: Date | null; /** Null is for something that has none yet. */ ownDue?: Date | null; kind: WeekItem["kind"]; progress: Progress }[], now: Date): WeekCount[] {
   const weeks = [...new Map(all.map(({ week, due }) => [week, due]))];
   return weeks.map(([week, due]) => {
-    const part = (entry: boolean) => cellOf(all.filter((item) => item.week === week && (item.kind === "ENTRY") === entry).map(({ progress, ownDue }) => ({ progress, pastDue: isOver(ownDue ?? due, now) })));
+    const part = (entry: boolean) => cellOf(all.filter((item) => item.week === week && (item.kind === "ENTRY") === entry).map(({ progress, ownDue }) => ({ progress, pastDue: isOver(ownDue === undefined ? due : ownDue, now) })));
     return { week, due, current: false, homework: part(false), entry: part(true) };
   });
 }

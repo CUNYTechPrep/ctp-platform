@@ -54,12 +54,14 @@ pnpm start          run the built Worker locally (wrangler dev)
 pnpm typecheck      tsc --noEmit
 pnpm lint           oxlint
 pnpm test           vitest
+pnpm smoke          the pages a class needs, in under two minutes (after pnpm build:bundle; docs/tests.md)
 pnpm test:stories   every story as a browser test, in light and dark
 pnpm check:policies  our rules for wrangler.jsonc and the workflows (needs Conftest or Docker)
 pnpm check:runner   check the code runner in Chrome, Firefox and Safari (after pnpm build:bundle)
 pnpm db:migrate     create and apply a migration (local Postgres)
 pnpm db:seed        seed local data (idempotent)
 pnpm homework:import examples/homework   check a folder of homework problems
+pnpm github:practice  a practice GitHub on this computer, to try Publish on a team's board with
 pnpm homework:repo  a practice homework repo on this computer, to try Resync with
 pnpm staff:restore-admin <github-login>   make someone on staff an Admin when nobody can
 pnpm brainstorm:score   score how well a method finds issues that are alike, on made-up ones
@@ -74,6 +76,7 @@ Local setup without `pnpm local`: Postgres 16 with `DATABASE_URL` in `.env` (Nod
 
 - **Small commits.** One focused change per commit, conventional-commit messages (`feat(auth): …`, `fix(ui): …`, `docs: …`). Don't mix refactors with features.
 - **Use the design system.** Build UI from `components/ui` and `components/ctp` and the tokens in `app/globals.css`. New colours or patterns go into the tokens and the design system pages (`content/dev-help/design`, at `/dev-help/design` on your own computer) first, not into one page. A component with stories needs its explanation there; a test checks.
+- **Keep pages focused, and break up a page before you fold too much of it.** Before you add a page, or a part to one, read **Focused pages** in `content/dev-help/design/index.mdx`.
 - **Server components by default.** Add `"use client"` only where a component needs state, effects or browser APIs.
 - **Workers runtime.** Code runs on Cloudflare Workers, not Node. Read config and bindings through the helpers in `lib/`, not straight from `process.env`. Don't share a database client across requests.
 - **Queries leave out protected fields, like `User.email`.** Name one to get it (`select: { email: true }`), and the PR needs Ryan's review. Use the clients from `lib/db.ts` and `lib/db-node.ts`, and the type `Tx` in transactions. See `docs/protected-code.md`.

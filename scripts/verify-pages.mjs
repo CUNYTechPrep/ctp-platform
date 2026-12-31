@@ -9,12 +9,11 @@
 //
 // `pnpm build` runs this after the bundle. See docs/page-error-gate.md.
 
-import { existsSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { loadLocalEnv } from "./page-gate/env.mjs";
-import { newestSourceTime } from "./page-gate/freshness.mjs";
+import { bundleProblem } from "./page-gate/freshness.mjs";
 import { parsePart } from "./page-gate/discover.mjs";
 import { CROWD } from "./page-gate/crowd.mjs";
 import { APIS, PAGES } from "./page-gate/expectations.mjs";
@@ -37,13 +36,8 @@ function parseArgs(argv) {
 async function main() {
   loadLocalEnv(root);
   const args = parseArgs(process.argv.slice(2));
-  if (!existsSync(join(root, "dist", "server", "wrangler.json"))) {
-    throw new GateSetupError("dist/server/wrangler.json is missing. Build the bundle first: pnpm build:bundle");
-  }
-  const builtAt = statSync(join(root, "dist", "server", "wrangler.json")).mtimeMs;
-  if (newestSourceTime(root) > builtAt) {
-    throw new GateSetupError("dist/ is older than the source under app/, lib/ or components/. Rebuild first: pnpm build:bundle (or pnpm build, which also runs the gate).");
-  }
+  const problem = bundleProblem(root);
+  if (problem) throw new GateSetupError(problem);
   const log = (line) => console.log(`[page-gate] ${line}`);
   const run = await runGate({
     root,

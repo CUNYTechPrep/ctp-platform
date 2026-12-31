@@ -4,6 +4,7 @@ import { useId, type ReactNode } from "react";
 
 import { usedParts, type Part } from "@/components/ctp/stacked-days";
 import { FilterLinks } from "@/components/homework/filter-links";
+import { cn } from "@/lib/utils";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { PERIODS, TOKEN_FEATURES, total, type PerFeature, type Period, type TokenFeature, type Used } from "@/lib/ai/tokens";
 import type { UsageColumn } from "@/lib/ai/usage-table";
@@ -26,12 +27,13 @@ export function Tile({ label, value, more }: { label: string; value: string; mor
   );
 }
 
-export function Section({ title, body, children }: { title: string; body?: string; children: ReactNode }) {
+export function Section({ title, body, under = false, children }: { title: string; body?: string; /** Part of a section with a heading of its own. */ under?: boolean; children: ReactNode }) {
   const id = useId();
+  const Heading = under ? "h3" : "h2";
   return (
     <section aria-labelledby={id} className="grid min-w-0 grid-cols-1 gap-3">
       <div>
-        <h2 id={id} className="font-heading text-xl font-semibold">{title}</h2>
+        <Heading id={id} className={cn("font-heading font-semibold", under ? "text-lg" : "text-xl")}>{title}</Heading>
         {body && <p className="text-muted-foreground">{body}</p>}
       </div>
       {children}
@@ -49,7 +51,7 @@ function Heading({ column, text, sorting, right = false }: { column: UsageColumn
   return (
     <TableHead scope="col" className={right ? "text-right" : undefined} aria-sort={order ? (order === "asc" ? "ascending" : "descending") : undefined}>
       {sorting ? (
-        <Link href={sorting.href(column)} className="inline-flex items-center gap-1 rounded-sm underline-offset-4 hover:underline">
+        <Link scroll={false} href={sorting.href(column)} className="inline-flex items-center gap-1 rounded-sm underline-offset-4 hover:underline">
           {text}
           {order && <Arrow aria-hidden="true" className="size-3.5" />}
         </Link>
@@ -80,7 +82,7 @@ export function UsedTable({ label, first, rows, bars = true, people = true, sort
             <TableRow key={key}>
               <TableHead scope="row" className="h-auto min-w-48 py-2 whitespace-normal text-foreground">
                 {href ? (
-                  <Link href={href} className="text-link underline underline-offset-4">{name}</Link>
+                  <Link scroll={false} href={href} className="text-link underline underline-offset-4">{name}</Link>
                 ) : (
                   name
                 )}

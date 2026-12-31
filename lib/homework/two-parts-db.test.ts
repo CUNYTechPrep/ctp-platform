@@ -238,7 +238,8 @@ describe("who it's for", () => {
     const [ana, bo, dee] = await Promise.all(["ana", "bo", "dee"].map((name) => cellOf(name, NOW, 2)));
     expect([ana, bo, dee].map((one) => [one!.cell.progress, one!.cell.optional])).toEqual([["waiting", false], ["not-started", false], ["waiting", true]]);
     expect(bo!.row.open - ana!.row.open).toBe(SECRETS.length);
-    expect(dee!.row.open).toBe(ana!.row.open);
+    // Dee is on no team, so there's no team tour.
+    expect(dee!.row.open).toBe(ana!.row.open - 1);
   });
 
   it("has nothing to be excused from when it's optional", async () => {

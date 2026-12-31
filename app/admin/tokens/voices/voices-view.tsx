@@ -30,7 +30,13 @@ const NO_LIST: Record<Exclude<AccountVoices["state"], "ok">, string> = {
 /** The voices apps can speak with. Every change is the whole list, so two people can't mix theirs up. */
 export function VoicesView({ use, account }: { use: RouterVoices; account: AccountVoices }) {
   const heading = useRef<HTMLHeadingElement>(null);
-  if (use.state !== "ok") return <p className="max-w-prose text-muted-foreground">{WHY[use.state]}</p>;
+  if (use.state !== "ok")
+    return (
+      <section aria-labelledby="voices" className="grid gap-2">
+        <h2 id="voices" className="scroll-mt-20 font-heading text-xl font-semibold">Voices fellows can use</h2>
+        <p className="max-w-prose text-muted-foreground">{WHY[use.state]}</p>
+      </section>
+    );
   const now: VoiceList = { voices: use.voices, default: use.default };
   const known = new Map(account.state === "ok" ? account.voices.map((voice) => [voice.id, voice]) : []);
   const saved = () => heading.current?.focus();
@@ -39,7 +45,7 @@ export function VoicesView({ use, account }: { use: RouterVoices; account: Accou
     <section aria-labelledby="voices" className="grid min-w-0 gap-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h2 id="voices" ref={heading} tabIndex={-1} className="font-heading text-xl font-semibold">Voices fellows can use</h2>
+          <h2 id="voices" ref={heading} tabIndex={-1} className="scroll-mt-20 font-heading text-xl font-semibold">Voices fellows can use</h2>
           <p className="max-w-prose text-muted-foreground">An app asks for a voice by its name here. One that names none gets the default. {use.set ? "Staff chose this list." : "This is the router's own list."}</p>
         </div>
         {now.voices.length < use.max ? <AddVoice now={now} account={account} onSaved={saved} /> : <p className="text-sm text-muted-foreground">{use.max} voices is the most.</p>}

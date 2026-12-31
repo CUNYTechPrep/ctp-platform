@@ -18,7 +18,7 @@ import { isSettled } from "../homework/progress";
 import { itemsOf, loadOut } from "../homework/out";
 import { whatCounts } from "../homework/required";
 import { datesIn, dueAt, dueOf } from "../homework/weeks";
-import { withoutProject } from "../homework/without-project";
+import { onTeams } from "../homework/on-teams";
 import { TRACK_LABELS, type TrackName } from "../permissions";
 import { runningTerm, SEMESTER_NAME, semesterName, semesterNow } from "../semesters";
 import { TEAM_BADGES } from "../team-badges/sets";
@@ -64,15 +64,15 @@ export async function loadStandings(db: Db, manager: Manager, now: Date, review 
         // As on their own page (loadWeeks): what's out here, and what someone who moved here brought along.
         where: { AND: [itemsOf(place), wanted, { OR: [{ id: { in: [...out.keys()] } }, ...(review ? [{ submissions: { some: theirs } }] : [])] }] },
         orderBy: [{ week: "asc" }, { position: "asc" }],
-        select: { id: true, week: true, kind: true, quiz: true, ...datesIn(id), opensAfterId: true, interviewPrep: true },
+        select: { id: true, week: true, kind: true, quiz: true, ...datesIn(id), opensAfterId: true, interviewPrep: true, tour: true },
       });
       // Also what something opens after, or an entry that waits for other homework never opens here.
       const about = { itemId: { in: items.flatMap(({ id, opensAfterId }) => (opensAfterId ? [id, opensAfterId] : [id])) }, ...theirs };
-      const [submissions, excuses, outcomes, without, answered, alone] = await Promise.all([
+      const [submissions, excuses, outcomes, teams, answered, alone] = await Promise.all([
         db.submission.findMany({ where: about, select: { itemId: true, userId: true, status: true, submittedAt: true } }),
         db.excuseRequest.findMany({ where: about, select: { itemId: true, userId: true, status: true } }),
         review ? loadOutcomes(db, mine.map(({ userId }) => userId!), place) : new Map<string, ClassOutcome[]>(),
-        withoutProject(db, place, mine.map(({ userId }) => userId!)),
+        onTeams(db, place, mine.map(({ userId }) => userId!)),
         // Someone who changed sections keeps what was accepted in the one before, as on their own page.
         review ? db.submission.findMany({ where: { ...theirs, status: "SUBMITTED", item: { semesterId, track, kind: "ENTRY" }, feedback: { some: { accepted: true } } }, select: { userId: true, claims: true, item: { select: { week: true } }, feedback: true } }) : [],
         review && teaches ? db.submission.findMany({ where: { ...about, status: "SUBMITTED", item: { kind: "ENTRY" }, claims: { path: ["kudos", "noOne"], equals: true } }, select: { userId: true, item: { select: { week: true } } } }) : [],
@@ -84,12 +84,13 @@ export async function loadStandings(db: Db, manager: Manager, now: Date, review 
       return mine.map(({ userId, user }) => {
         const workOn = (itemId: string) => work.get(key({ itemId, userId }));
         const all = items
-          .filter((item) => !whatCounts({ ...item, due: dueOf(item, classSessions) }, without.get(userId!) ?? null).optional && (out.has(item.id) || workOn(item.id)) && (item.opensAfterId === null || workOn(item.opensAfterId)?.status === "SUBMITTED"))
+          .map((item) => ({ ...item, counts: whatCounts({ ...item, due: dueOf(item, classSessions), classes: classSessions }, teams.get(userId!)) }))
+          .filter((item) => !item.counts.optional && (out.has(item.id) || workOn(item.id)) && (item.opensAfterId === null || workOn(item.opensAfterId)?.status === "SUBMITTED"))
           .map((item) => {
-            const due = dueOf(item, classSessions);
+            const { due } = item.counts;
             const progress = progressOf({ submission: workOn(item.id), excuse: asked.get(key({ itemId: item.id, userId })), due, now });
             // A quiz can be over before the rest of its week is due.
-            return { kind: item.kind, week: item.week, due: dueAt(classSessions, item.week), ownDue: item.projectDates[0]?.votesDueAt, progress, open: due === null || due > now || isSettled(progress) };
+            return { kind: item.kind, week: item.week, due: dueAt(classSessions, item.week), ownDue: item.tour === "TEAM" ? due : item.projectDates[0]?.votesDueAt, progress, open: due === null || due > now || isSettled(progress) };
           });
         const weeks = all.filter(({ kind }) => kind === "ENTRY").map(({ week, due, progress }) => ({ week, due, progress }));
         const [badge] = user!.badges;

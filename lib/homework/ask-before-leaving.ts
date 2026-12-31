@@ -3,10 +3,13 @@
 
 const QUESTION = "Your last changes here aren't saved, and leaving loses them. Leave anyway?";
 
+/** On a link that changes only a part of the page, like how much of a timeline it shows. What they typed stays, so nobody asks. */
+export const KEEPS_WORK = { "data-keeps-work": "" };
+
 /** Whether this click opens another page of the app in this tab. */
-export function opensAnotherPage(event: Pick<MouseEvent, "button" | "metaKey" | "ctrlKey" | "shiftKey" | "altKey">, link: Pick<HTMLAnchorElement, "href" | "target" | "download">, here: string): boolean {
+export function opensAnotherPage(event: Pick<MouseEvent, "button" | "metaKey" | "ctrlKey" | "shiftKey" | "altKey">, link: Pick<HTMLAnchorElement, "href" | "target" | "download"> & { dataset?: DOMStringMap }, here: string): boolean {
   if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return false;
-  if ((link.target && link.target !== "_self") || link.download) return false;
+  if ((link.target && link.target !== "_self") || link.download || link.dataset?.keepsWork !== undefined) return false;
   const [to, from] = [new URL(link.href, here), new URL(here)];
   // The browser asks by itself when they leave for another site.
   return to.origin === from.origin && (to.pathname !== from.pathname || to.search !== from.search);

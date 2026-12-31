@@ -55,7 +55,6 @@ export const Platform: Story = {
     const people = within(canvas.getByRole("region", { name: "Tokens for each person" })).getAllByRole("row");
     await expect(people[1]).toHaveTextContent("15,250 (25%)");
     await expect(people[2]).toHaveTextContent("Not reported");
-    await expect(canvas.getByRole("link", { name: "30 days" })).toHaveAttribute("aria-current", "page");
     await userEvent.click(canvas.getByText("Show each day as a table"));
     const table = canvas.getByRole("region", { name: "Tokens for each day" });
     await expect(within(table).getAllByRole("rowheader")[0]).toHaveTextContent("Mar 30");

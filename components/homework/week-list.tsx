@@ -1,4 +1,4 @@
-import { Braces, CircleHelp, Flag, GitBranch, Lightbulb, ListChecks, Lock, Megaphone, PenLine } from "lucide-react";
+import { Braces, CircleHelp, Compass, Flag, GitBranch, Lightbulb, ListChecks, Lock, Megaphone, PenLine } from "lucide-react";
 
 import { AppLink } from "@/components/ctp/app-link";
 import { RouteList, RouteStop } from "@/components/ctp/route-list";
@@ -19,6 +19,7 @@ export const KIND: Record<HomeworkKindName, { label: string; icon: typeof Braces
   REPO: { label: "Interview Prep Task", icon: GitBranch },
   QUESTIONS: { label: "Questions", icon: CircleHelp },
   PITCH: { label: "Project", icon: Lightbulb },
+  TOUR: { label: "Tour", icon: Compass },
 };
 
 /** "Due Friday, February 5 at 3:00 PM. 1 of 3 turned in or excused." What's optional isn't counted. */
@@ -31,10 +32,11 @@ export function weekSummary({ due, items, waiting }: HomeworkWeek, showProgress:
   return showProgress && required.length > 0 ? `${when} ${required.filter(({ progress }) => isSettled(progress)).length} of ${required.length} turned in or excused.` : when;
 }
 
-/** Over the list of one week. A pitch and a ranking are sent with their own button. */
+/** Over the weeks. A pitch and a ranking are sent with their own button. */
 export function HowItSaves({ items }: Pick<HomeworkWeek, "items">) {
+  if (items.length === 0) return null;
   return (
-    <p className="mb-6 max-w-prose">
+    <p className="max-w-prose">
       For the interview problems, part of the code is already there and you write the rest, in TypeScript or Python, whichever you like. Your work saves as you go
       {items.some(({ kind }) => kind === "PITCH") ? ", apart from a project pitch or ranking. Those you save yourself." : "."}
     </p>
@@ -60,6 +62,8 @@ export function WeekItems({ week, showProgress = true, inSection = "", now = new
                 {item.title}
               </AppLink>
               {item.closes && <p className="text-sm text-muted-foreground">{datesInWords(item.closes, now)}</p>}
+              {showProgress && item.ownDue && item.ownDue.getTime() !== week.due?.getTime() && <p className="text-sm text-muted-foreground">Due {formatClassTime(item.ownDue)}, because you joined your team later.</p>}
+              {showProgress && item.ownDue === null && !item.optional && week.due && !isSettled(item.progress) && <p className="text-sm text-muted-foreground">No due date yet, because you joined your team later.</p>}
               {item.pickAgain && <p className="text-sm font-medium">Something you picked isn&apos;t on the list anymore. Pick again.</p>}
               {item.shared && (
                 <p className="flex items-center gap-1.5 text-sm">

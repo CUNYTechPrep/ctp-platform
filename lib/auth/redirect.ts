@@ -10,6 +10,8 @@ const MAX_LENGTH = 2048;
 
 /** What's private: their homework, their limits, their badges. */
 export const DASHBOARD = "/me";
+/** How someone signs in, on the page about themselves. */
+export const SIGNING_IN = "/me/profile#signing-in";
 
 /** The page that sends each person on to their own profile. */
 export const OWN_PROFILE = "/people/me";

@@ -11,8 +11,8 @@ const titles = (...about: Parameters<typeof pagesFor>) => pagesFor(...about).map
 
 describe("the pages of a dashboard", () => {
   it("are all there for a fellow", () => {
-    expect(titles(viewer(place("FELLOW")), [badge])).toEqual(["Dashboard", "Advancement", "AI help", "Agent logs"]);
-    expect(oldParts(pagesFor(viewer(place("FELLOW")), [badge]))).toEqual({ "homework-feed": "/homework", "ai-help": "/me/ai-help", "agent-logs": "/me/agent-logs", badges: "/me/advancement" });
+    expect(titles(viewer(place("FELLOW")), [badge])).toEqual(["Dashboard", "Advancement", "Your AI"]);
+    expect(oldParts(pagesFor(viewer(place("FELLOW")), [badge]), viewer(place("FELLOW")))).toEqual({ "homework-feed": "/homework", "ai-help": "/me/ai#ai-help", "agent-logs": "/me/ai#agent-logs", badges: "/me/advancement" });
   });
 
   it("are only the first one for everyone else, and advancement for someone who has badges", () => {
@@ -20,20 +20,22 @@ describe("the pages of a dashboard", () => {
     expect(titles(viewer(place("TA")), [])).toEqual(["Dashboard"]);
     expect(titles(viewer(), [badge])).toEqual(["Dashboard", "Advancement"]);
     // An old link goes nowhere without the page.
-    expect(oldParts(pagesFor(viewer(), [badge]))).toEqual({ badges: "/me/advancement" });
+    expect(oldParts(pagesFor(viewer(), [badge]), viewer())).toEqual({ badges: "/me/advancement" });
   });
 
-  it("have one about keys for whoever has a key or could have one", () => {
-    expect(titles(viewer(place("TA")), [], true)).toEqual(["Dashboard", "Keys"]);
+  it("have one about their AI for whoever has a key or could have one", () => {
+    expect(titles(viewer(place("TA")), [], true)).toEqual(["Dashboard", "Your AI"]);
+    // The keys, and not the parts for a fellow.
+    expect(oldParts(pagesFor(viewer(place("TA")), [], true), viewer(place("TA")))).toEqual({});
   });
 
   it("have the team of whoever is on one, and all teams for whoever may see them", () => {
-    expect(titles(viewer(place("FELLOW")), [], false, { own: true, all: true })).toEqual(["Dashboard", "Your team", "Sprint recap", "AI help", "Agent logs"]);
+    expect(titles(viewer(place("FELLOW")), [], false, { own: true, all: true })).toEqual(["Dashboard", "Your team", "Sprint recap", "Your AI"]);
     expect(titles(viewer(place("TA")), [], false, { own: false, all: true })).toEqual(["Dashboard", "Sprint recap"]);
   });
 
   it("leave what they turned in for a fellow who was dropped", () => {
     expect(titles(viewer(place("FELLOW", true)), [])).toEqual(["Dashboard", "Homework"]);
-    expect(oldParts(pagesFor(viewer(place("FELLOW", true)), []))).toEqual({ "homework-feed": "/me/homework" });
+    expect(oldParts(pagesFor(viewer(place("FELLOW", true)), []), viewer(place("FELLOW", true)))).toEqual({ "homework-feed": "/me/homework" });
   });
 });

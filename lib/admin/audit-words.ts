@@ -17,6 +17,7 @@ import { formatClassTime } from "../homework/weeks";
 import { isPermission, PERMISSIONS, STAFF_ROLE_LABELS, STAFF_ROLES, TRACK_LABELS, TRACKS } from "../permissions";
 import { isRole, ROLE_LABELS } from "../roles";
 import { TEACHING_ROLES } from "../teaching";
+import { KIND_NAMES } from "../teams/shared";
 import { DIMENSIONS } from "../homework/entry";
 import { TERM_LABELS, TERM_SLUGS, TERMS } from "../semesters";
 import { inTokens, providerModelSchema, shortSchema } from "../ai/brought";
@@ -274,7 +275,8 @@ const teamDetails = (about: About) => [...detail("As", teamAs(about.fields, "to"
 const sharedAs = (fields: Fields, name: string) => {
   const about = fieldsOf(fields[name]);
   const teams = textsIn(about, "teams");
-  return `${textIn(about, "name") ?? "Without a name"} (${teams.length > 0 ? list(teams) : "no teams"}): ${textIn(about, "about") ?? ""}`;
+  const kind = wordFrom(KIND_NAMES, textIn(about, "kind"));
+  return `${textIn(about, "name") ?? "Without a name"}${kind ? `, ${kind}` : ""} (${teams.length > 0 ? list(teams) : "no teams"}): ${textIn(about, "about") ?? ""}`;
 };
 const sharedIn = (fields: Fields) => textIn(fields, "shared") ?? "without a name";
 const teamRole = ({ fields }: About) => [...detail("Role", badgeWord(textIn(fields, "role"))), ...detail("Sprint", numberIn(fields, "sprint")?.toString())];
@@ -367,6 +369,7 @@ const WORDS: Record<string, Words> = {
   "team.role_picked": { say: ({ target, fields }) => [" picked ", target, " for a role on the team ", teamIn(fields)], details: teamRole },
   "team.role_cleared": { say: ({ target, fields }) => [" took a role on the team ", teamIn(fields), " from ", target], details: teamRole },
   "team.sprint_closed": { say: ({ fields }) => [` closed Sprint ${numberIn(fields, "sprint") ?? ""} of the team `, teamIn(fields)], details: (about) => [...semester(about), ...places(about)] },
+  "team.board_published": { say: ({ fields }) => [` published the board of Sprint ${numberIn(fields, "sprint") ?? ""} of the team `, teamIn(fields)], details: (about) => [...detail("Repo", textIn(about.fields, "repo")), ...(["made", "changed", "linked"] as const).flatMap((name) => detail({ made: "New issues", changed: "Changed issues", linked: "Links" }[name], numberIn(about.fields, name)?.toString())), ...places(about)] },
   "team.sprint_reopened": { say: ({ fields }) => [` opened Sprint ${numberIn(fields, "sprint") ?? ""} of the team `, teamIn(fields), " again"], details: (about) => [...semester(about), ...places(about)] },
   "team.shared_created": { say: ({ fields }) => [" connected teams as ", sharedIn(fields)], details: (about) => [...detail("As", sharedAs(about.fields, "to")), ...semester(about), ...places(about)] },
   "team.shared_changed": { say: ({ fields }) => [" changed what connects the teams of ", sharedIn(fields)], details: (about) => [...beforeAfter(sharedAs(about.fields, "from"), sharedAs(about.fields, "to")), ...semester(about), ...places(about)] },

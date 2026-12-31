@@ -65,6 +65,16 @@ export const Default: StoryObj<typeof meta> = {
   },
 };
 
+/** A name opens everything of theirs, for someone who can open it. */
+export const NamesOpenTheFellow: StoryObj<typeof meta> = {
+  args: { pages: new Map([[grid.rows[0]!.memberId, "5b0c6f0e-3d1a-4c57-9a52-0f6a2d7e8b11"]]) },
+  play: async ({ canvasElement }) => {
+    const names = within(canvasElement).getAllByRole("rowheader");
+    await expect(within(names[0]!).getByRole("link", { name: "Maya Okafor" })).toHaveAttribute("href", "/fellows/5b0c6f0e-3d1a-4c57-9a52-0f6a2d7e8b11");
+    await expect(within(names[1]!).queryByRole("link")).toBeNull();
+  },
+};
+
 /** How far the feedback on a weekly entry is, for whoever may give it. */
 export const Feedback: StoryObj<typeof meta> = {
   args: {

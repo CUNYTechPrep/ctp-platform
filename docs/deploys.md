@@ -17,7 +17,7 @@ environments share their storage: [deployment-checks.md](deployment-checks.md).
 
 ## What CI does
 
-`.github/workflows/ci.yml` runs [all the tests](tests.md) on every push and PR. After they pass on
+`.github/workflows/ci.yml` runs [all the tests](tests.md) on every PR and on `main`. After they pass on
 `main`, **deploy-staging** runs `pnpm db:deploy`, `pnpm db:seed` (refuses a
 database that real people were in first, see
 [data-teams.md](data-teams.md#the-seed-refuses-real-people)),
@@ -99,7 +99,7 @@ shows them, with **Connection pooling** on and off.
    pnpm exec wrangler secret put BOOTSTRAP_STAFF_GITHUB_LOGINS --env staging
    ```
 
-   Plus the email settings and [Turnstile's keys](auth.md#cloudflare-turnstile-the-check-on-the-email-form) from `docs/auth.md`, `GITHUB_APP_WEBHOOK_SECRET` once the [GitHub app](github-app.md#register-it) is registered, and `HOMEWORK_IMPORT_TOKEN` in
+   Plus the email settings and [Turnstile's keys](auth.md#cloudflare-turnstile-the-check-on-the-email-form) from `docs/auth.md`, `GITHUB_APP_WEBHOOK_SECRET`, `GITHUB_APP_ID` and `GITHUB_APP_PRIVATE_KEY` once the [GitHub app](github-app.md#register-it) is registered, and `HOMEWORK_IMPORT_TOKEN` in
    production only ([homework.md](homework.md)), the two for [Resync](homework-repo.md#the-app-that-reads-it), and the three `CLASSROOM_ROUTER_`
    settings for Haiku ([ai.md](ai.md#the-classroom-router)), and the ones for
    [the router's keys](ai.md#what-coding-spent), and the two for [the billing report](billing.md#settings). Never set

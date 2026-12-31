@@ -9,7 +9,7 @@ import { menuFor, type MenuFacts } from "./menu";
 
 type Place = "FELLOW" | "TA" | "INSTRUCTOR";
 const viewer = (places: [role: Place, track?: TrackName][], droppedOut = false): HomeworkViewer => ({ userId: "me", droppedOut, places: places.map(([role, track = "WEB_DEV"], index) => ({ role, sectionId: `s${index}`, sectionName: "Friday", sectionSlug: "friday", cohortId: "now", semesterId: "now", track })) });
-const OWN = { fellow: ["/me", "/me/team", "/me/advancement", "/me/teams", "/me/ai-help", "/me/keys", "/me/agent-logs"], teacher: ["/me", "/me/teams", "/me/keys"], plain: ["/me"] } as const;
+const OWN = { fellow: ["/me", "/me/team", "/me/advancement", "/me/teams", "/me/ai"], teacher: ["/me", "/me/teams", "/me/ai"], plain: ["/me"] } as const;
 const own = (urls: readonly string[]) => urls.map((url) => ({ url, title: url })) as unknown as DashboardPages;
 
 const facts = (roles: Role[], more: Partial<Omit<MenuFacts, "who">> & { staff?: StaffRole[]; dropped?: boolean; ownsBackend?: boolean } = {}): MenuFacts => {
@@ -37,7 +37,7 @@ describe("the menu of each role", () => {
   });
 
   it("goes by what someone on staff may do", () => {
-    const staff = (role: StaffRole, more = {}) => menu(["STAFF"], { staff: [role], own: own(["/me", "/me/keys"]), ...more });
+    const staff = (role: StaffRole, more = {}) => menu(["STAFF"], { staff: [role], own: own(["/me", "/me/ai"]), ...more });
     expect(staff("WEB_DEV", { work: true, notes: true, docs: true })[0]).toEqual(["Dashboard", "People", "Fellows", "Teams", "Cohorts", "AI", "Audit log", "Class docs"]);
     expect(staff("ADMIN")[0]).toEqual(["Dashboard", "People", "Cohorts", "AI", "Platform", "Audit log"]);
     expect(staff("COHORT_MANAGER")[0]).toEqual(["Dashboard", "People", "Cohorts", "Audit log"]);
@@ -80,16 +80,16 @@ describe("the menu of each role", () => {
 
   it("keeps voting and placing about teams under one entry, and only what each may open", () => {
     const tabs = (more: object) => titles(menuFor(facts(["TA"], { viewer: viewer([["TA"]]), ...more })).teams);
-    expect(tabs(TEACHER)).toEqual(["This week", "Timeline", "Pitches"]);
-    expect(tabs({ ...TEACHER, teaches: true })).toEqual(["This week", "Timeline", "Pitches", "Placing"]);
+    expect(tabs(TEACHER)).toEqual(["This week", "Pitches"]);
+    expect(tabs({ ...TEACHER, teaches: true })).toEqual(["This week", "Pitches", "Placing"]);
   });
 });
 
 describe("the entry a page belongs to", () => {
-  const links: NavLink[] = [{ url: "/me", title: "Dashboard" }, { url: "/homework/review", title: "Homework", also: ["/homework"] }, { url: "/me/teams/work", title: "Teams", also: ["/me/teams/timeline"] }, { url: "/me/teams", title: "Sprint recap" }];
+  const links: NavLink[] = [{ url: "/me", title: "Dashboard" }, { url: "/homework/review", title: "Homework", also: ["/homework"] }, { url: "/me/teams/work", title: "Teams", also: ["/teaching/projects"] }, { url: "/me/teams", title: "Sprint recap" }];
 
   it("is the one with the longest address it starts with", () => {
-    expect(currentUrl("/me/teams/timeline", links)).toBe("/me/teams/work");
+    expect(currentUrl("/teaching/projects", links)).toBe("/me/teams/work");
     expect(currentUrl("/me/teams/recap", links)).toBe("/me/teams");
     expect(currentUrl("/homework/week/3/coat-check", links)).toBe("/homework/review");
   });

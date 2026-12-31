@@ -83,7 +83,7 @@ export function HomeworkFeed({ feed: { own, todo, items, dropped } }: { feed: Fe
   return (
     <section aria-labelledby="homework-feed" className="grid gap-4">
       <div>
-        <h2 id="homework-feed" className="font-heading text-xl font-semibold">
+        <h2 id="homework-feed" className="scroll-mt-20 font-heading text-xl font-semibold">
           Homework
         </h2>
         {/* Their own page says it once, under its title. */}

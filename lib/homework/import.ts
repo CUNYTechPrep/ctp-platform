@@ -18,11 +18,11 @@ export type ImportedProblem = { versionId: string; slug: string; week: number; t
 export type ImportResult = { ok: true; problems: ImportedProblem[] } | { ok: false; errors: string[] };
 
 /** The same problem always gives the same hash, whatever order its files arrived in. Its solution and the key of its questions aren't in it: they can be corrected without a new version. */
-export function contentHash({ semesterSlug, sectionSlug, opensAfter, startsFrom, interviewPrep, track, solution: _solution, quiz, questionSet, packages, data, starterZip, ...given }: ParsedProblem): string {
+export function contentHash({ semesterSlug, sectionSlug, opensAfter, startsFrom, tour, interviewPrep, track, solution: _solution, quiz, questionSet, packages, data, starterZip, ...given }: ParsedProblem): string {
   // An Interview Prep Task had another name in its heading. The new name alone isn't a new version.
   const problem = { ...given, sheetHeading: given.kind === "REPO" ? given.sheetHeading.replace(/^(W\d+) Interview Prep Task: /, "$1 Small task: ") : given.sheetHeading };
   // These came later and most problems have none of them, so those keep the hash they were saved with.
-  const parts = [...(opensAfter || interviewPrep ? [{ opensAfter, interviewPrep }] : []), ...(track === "WEB_DEV" ? [] : [{ track }]), ...(questionSet ? [{ quiz, questions: questionSet.questions }] : []), ...(packages.length > 0 ? [{ packages }] : []), ...(data.length > 0 ? [{ data }] : []), ...(startsFrom ? [{ startsFrom }] : []), ...(starterZip ? [{ starterZip: createHash("sha256").update(starterZip).digest("hex") }] : [])];
+  const parts = [...(opensAfter || interviewPrep ? [{ opensAfter, interviewPrep }] : []), ...(track === "WEB_DEV" ? [] : [{ track }]), ...(questionSet ? [{ quiz, questions: questionSet.questions }] : []), ...(packages.length > 0 ? [{ packages }] : []), ...(data.length > 0 ? [{ data }] : []), ...(startsFrom ? [{ startsFrom }] : []), ...(tour ? [{ tour }] : []), ...(starterZip ? [{ starterZip: createHash("sha256").update(starterZip).digest("hex") }] : [])];
   return createHash("sha256").update(JSON.stringify([semesterSlug, sectionSlug, problem, ...parts])).digest("hex");
 }
 
@@ -71,6 +71,7 @@ export async function importProblems(db: Db, problems: ParsedProblem[], now = ne
         const sectionId = section?.id ?? null;
         // Homework for one section is for that section's track, whatever the file says.
         const track = section?.track ?? problem.track;
+        if (problem.kind === "TOUR" && track !== "WEB_DEV") throw new ImportRefused(`${problem.slug} is a tour, and that's only for web dev.`);
         const hash = contentHash(problem);
         const existing = await tx.homeworkItem.findUnique({
           where: { semesterId_slug: { semesterId: semester.id, slug: problem.slug } },
@@ -78,7 +79,7 @@ export async function importProblems(db: Db, problems: ParsedProblem[], now = ne
         });
         // Out in one section is enough: from then on it has to stay the same homework for everyone.
         const published = existing !== null && (existing.versions.some(({ publishedAt }) => publishedAt !== null) || (await loadOutPerSection(tx, existing.id, now)).some(({ out }) => out !== null));
-        if (existing && published && (existing.week !== problem.week || existing.position !== problem.position || existing.kind !== problem.kind || existing.diagrams !== problem.diagrams || existing.sectionId !== sectionId || existing.track !== track || existing.quiz !== problem.quiz || existing.interviewPrep !== problem.interviewPrep || (existing.opensAfter?.slug ?? null) !== problem.opensAfter || (existing.startsFrom?.slug ?? null) !== problem.startsFrom)) {
+        if (existing && published && (existing.week !== problem.week || existing.position !== problem.position || existing.kind !== problem.kind || existing.tour !== problem.tour || existing.diagrams !== problem.diagrams || existing.sectionId !== sectionId || existing.track !== track || existing.quiz !== problem.quiz || existing.interviewPrep !== problem.interviewPrep || (existing.opensAfter?.slug ?? null) !== problem.opensAfter || (existing.startsFrom?.slug ?? null) !== problem.startsFrom)) {
           throw new ImportRefused(`${problem.slug} is already out in week ${existing.week}, position ${existing.position}. An import can change its text, but not its place, kind, section, track, what it's drawn with, what it opens after or starts from, whether it's a quiz or who gets it.`);
         }
         const latest = existing?.versions[0];
@@ -94,7 +95,7 @@ export async function importProblems(db: Db, problems: ParsedProblem[], now = ne
 
         const settings = { diagrams: problem.diagrams, hintsOn: problem.hintsOn, interviewerOn: problem.interview !== null };
         // What fellows see now changes when an instructor publishes, and not before.
-        const place = { week: problem.week, position: problem.position, kind: problem.kind, sectionId, track, sheetHeading: problem.sheetHeading, interviewPrep: problem.interviewPrep, quiz: problem.quiz, ...(problem.kind === "PITCH" ? {} : { startsFromId: null }), ...(published ? {} : settings) };
+        const place = { week: problem.week, position: problem.position, kind: problem.kind, tour: problem.tour, sectionId, track, sheetHeading: problem.sheetHeading, interviewPrep: problem.interviewPrep, quiz: problem.quiz, ...(problem.kind === "PITCH" ? {} : { startsFromId: null }), ...(published ? {} : settings) };
         const item = existing
           ? await tx.homeworkItem.update({ where: { id: existing.id }, data: place })
           : await tx.homeworkItem.create({ data: { cohortId: semester.cohortId, semesterId: semester.id, slug: problem.slug, ...place } });

@@ -1,49 +1,97 @@
 # Brainstorm
 
-A page where a fellow works out a feature with an AI and turns it into a GitHub issue. Everyone has a chat of their own, and only their browser keeps it.
-The record: [Brainstorm stays in the browser](adr/2026-12-29-brainstorm-stays-in-the-browser.md). What fellows read: [the help page](../content/docs/brainstorm.mdx).
+A board where a team plans its sprint. They collect ideas, make cards of them, and say who does what in which week. An AI suggests, and the team decides.
+The record: [Brainstorm is a board that the team shares](adr/2026-12-30-brainstorm-is-a-team-board.md). What fellows read: [the help page](../content/docs/brainstorm.mdx).
 
 ## Turning it on
 
 Both have to be on:
 
 - **For a team:** its staff or instructors tick **It has Brainstorm** in the team's form (`teams.brainstorms`). It's off at first. A team with an EPL partner, or one that plans somewhere else, can't have it
-- **For everyone:** the flag `brainstorm` at `/platform/flags`. Turning it off stops it for every team. It's [locked](experiments.md#locked-flags), so it starts off, and only staff who manage locked flags turn it on
+- **For everyone:** the flag `brainstorm` at `/platform/flags`. Turning it off closes every board, and what's on them stays. It's [locked](experiments.md#locked-flags), so it starts off, and only staff who manage locked flags turn it on
 
 While one is off, there's no button, and the page and the route answer 404.
 
 ## How it works
 
-1. The messages and drafts live in the page, and the browser keeps them for next time. Each question brings the newest 20 messages along to `POST /api/me/brainstorm`
-2. The titles of the drafts on the page go along, so the model doesn't write one again. The server adds the project, the team's North Star and the titles of issues, and asks the model through [the classroom router](ai.md#the-classroom-router)
-3. The answer has one fixed form: a reply and drafts. `lib/brainstorm/ask.ts` checks every part and leaves out what doesn't fit
-4. A draft opens GitHub's own form, filled in, or gets copied. Then it's an issue, and the whole team's chats start from it
+1. The page shows the board of a sprint that isn't over or finished, at `/me/team/brainstorm?team=&sprint=`. Without a sprint it's the first one
+2. Every change is one step: add, edit, move, link, close, undo, accept or skip. `PUT /api/me/brainstorm` takes it while it holds the team's lock, and gives back the whole board
+3. Every page asks `GET` each four seconds whether the board or an issue changed, while someone looks at it
+4. `POST` asks the AI, with an idea or about the board. What it suggests goes on the board's list. An idea isn't saved
+5. After 20 seconds without a change, the page of whoever changed something asks the AI to look at the board, once for each version
 
 | Path | What |
 | --- | --- |
-| `lib/brainstorm/service.ts` | Who may open it, the limit, and one question |
+| `lib/brainstorm/board.ts` | The rules of the board: the steps, what GitHub has by now, what the page shows. No server code |
+| `lib/brainstorm/backlog.ts` | One Backlog for all of a team's boards. No server code |
+| `lib/brainstorm/facts.ts` | The issues of the team and of the teams of its app |
+| `lib/brainstorm/service.ts` | Who may open it, one step, the limit, and one question |
 | `lib/brainstorm/ask.ts` | What the model gets, and the checks on what comes back |
-| `lib/brainstorm/issues.ts` | Which issue titles a team may see here: open ones first, then the newest, up to 150 |
-| `lib/brainstorm/draft.ts` | The advice on a draft, and the address of GitHub's form |
+| `lib/brainstorm/draft.ts` | The advice on a new card, and the address of GitHub's form |
 | `lib/brainstorm/alike.ts` | How alike two titles are, by their words |
-| `lib/brainstorm/kept-chat.ts` | What the browser keeps, for whom, how much and how long |
+| `lib/brainstorm/outgoing.ts` | What Publish sends: the list, the rules for its words, and what a change does to an issue. No server code |
+| `lib/brainstorm/publish.ts` | Makes the list, and sends it |
+| `lib/github/write.ts` | The only file that reads the app's key and writes on GitHub |
 | `app/me/team/brainstorm` | The page |
 
 ## Rules
 
-- **Never save or log what's said.** Only the person's own browser has it, under `ctp-brainstorm:<account>:<team>`. Signing out asks, and then deletes it (`forgetChats`), and so does **Start over**. An answer that comes after that is dropped. After 30 days it's gone the next time anyone opens Brainstorm there. A message that sounds like trouble isn't kept
-- **200,000 characters at most** (`MAX_CHAT`). The oldest messages go first, and the page says so. Drafts stay
-- **Someone in trouble gets the help note,** and none of the answer (`BRAINSTORM_HELP_NOTE`). Words we know never go to the model (`soundsLikeTrouble`). For the rest the model has to say `in_trouble` in every answer
-- **Never say that only they can see it.** The platform shows a chat to nobody else, but whoever owns the account of the model may be able to read what it got
-- **On the server:** `brainstorm_asks` has the team, the time and the tokens, for the limit and the costs. It doesn't have who asked
-- **Read-only on GitHub.** The platform opens GitHub's form with a draft in it, and never sends one
-- **What people type is text to read,** for the model too, and so are issue titles. It has no tools, and it can name issues only by the short names we gave it. An unknown one is dropped
-- **No names go along.** The model is asked not to write about people
-- **20 drafts on the page** (`MAX_DRAFTS`). Past that a new one isn't added, and the page says so. A draft that's there never goes by itself
-- **30 answers a day for a team** (`ASKS_A_DAY`), and each person's 150 tries with all AI help together
-- **[Connected teams](teams.md#connected-teams)** add their issue titles, when their repo is public or the same one. It stops when the sharing does
+- **GitHub comes first.** `sprint_boards` has new cards and what's different from GitHub. An issue is read fresh each time. Once GitHub has a change, the board lets go of it (`settle`). A new card goes when the team has an open issue with its title. A step looks at GitHub's side once nobody else can change the board, because a card can become an issue meanwhile
+- **Nobody writes over a teammate.** Each card has a number (`rev`) that changes with its words, also when they change on GitHub. An edit of an older one is refused, and the form keeps what was typed
+- **A team has one Backlog,** for a later sprint or until something else is done ([why](adr/2026-12-30-one-backlog-for-a-team.md)). On GitHub that's their open issues without a week that have one of the labels in `TYPES` ([`board.ts`](../lib/brainstorm/board.ts)). A card there has no week and no person, and counts for no points. Every sprint's board shows the same one
+- **A new card in the Backlog is kept once,** with one sprint's board. The board that changes next takes it over (`withBacklog`). One that's tied to a new card with a week stays with it until GitHub has that card, or the sprint is over
+- **Warnings come from the plan's own rule** ([`clashes.ts`](../lib/team-plan/clashes.ts)), so the board and the plan never disagree
+- **Only the team now.** Someone who left can't open it, and their cards go to **Nobody yet**. Staff have no page with it
+- **It ends.** A board goes 30 days after its sprint's last class (`KEEP_DAYS`), the next time any team writes on theirs. It goes with its team too
+- **Someone in trouble gets a help note,** and only they do. It takes the keyboard, and the page has no line that says it worked. While a card's form is open, the note is at the top of the form too, and the keyboard stays in the form. Words we know never go to the model or on the board (`soundsLikeTrouble`, `BRAINSTORM_HELP_NOTE`). For the rest we ask the model about the words that someone just wrote, and nothing else (`askTrouble`), so a teammate's words never count for them:
+  - With an idea or an answer to the AI, at the same time as the question. If it sounds like trouble, or that check fails, nothing of the answer is used
+  - After someone wrote on a card (`checkWritten`), only about the lines that are new. The card is saved by then and stays, and the note says so (`CARD_HELP_NOTE`). It takes none of the team's answers, so it goes on when those run out. Without the AI, or after 100 of these in a day (`CHECKS_A_DAY`), only the words we know are caught
+- **On the server:** `brainstorm_asks` has the team, the time, the tokens and whether it was a check of a card, for the limits and the costs. It doesn't have who asked, and neither does it have what a check found. Nothing that's typed is logged
+- **Only a press of [Publish](#publish) writes on GitHub.** Without the app's key there's no such button, and each card opens GitHub's form, filled in
+- **What people type is text to read,** for the model too, and so are issue titles. It has no tools, and it can name cards and issues only by the short names we gave it. An unknown one is dropped
+- **Issues by others stay out of the question.** The model gets only issues that someone on a team of that repo opened. The team sees them all
+- **No names go along,** and nothing about who a card is for. It gets how many people there are and how many points are planned, so it can suggest the Backlog. The model is asked not to write about people
+- **40 new cards and 12 suggestions** at once (`MAX_DRAFTS`, `MAX_SUGGESTIONS`). What the team skipped doesn't come back
+- **100 answers a day for a team** (`ASKS_A_DAY`). What someone asks also counts toward their own 150 tries with all AI help. A look that the AI starts by itself counts only for the team, and stops at the last 30 (`KEPT_FOR_ASKING`)
+- **100 checks a day for a team** of what someone wrote on a card (`CHECKS_A_DAY`), apart from the answers and from anyone's own tries. They're in `brainstorm_asks` with `forHelp`, and their tokens count with the team's others
+- **The other teams of the [same app](teams.md#connected-teams)** add their issue titles, when their repo is public or the same one. It stops when the sharing does. Teams that only help each other add nothing
 
-Staff see what it used at `/admin/tokens/homework`: in all totals, and by team and week.
+## Publish
+
+Puts the whole board on GitHub with one press. The record: [Publish a board to GitHub](adr/2026-12-30-publish-a-board-to-github.md). It's there where the [app](github-app.md#publish-writes-issues) has a key.
+
+1. **See what goes to GitHub** asks GitHub how things are, and saves a list of every change (`board_publishes`)
+2. The list shows every word, who gets assigned, and what stays on the board with the reason
+3. **Publish** sends that list, one change a second. It waits first and then looks at the issue, right before it changes it. A new card leaves the board as soon as its issue is made (`becomesIssue`), and what someone changed on it meanwhile stays as a change to that issue. The browser only says which list it is. When the board changed meanwhile, or after 15 minutes, nothing is sent
+4. Each change ends as done, not done with the reason, or not sure
+
+**Who, at the press and again before each change** (`stillMay`): signed in, on the team now, the team plans here and has Brainstorm, the sprint isn't finished, and no team with that repo has an EPL partner.
+
+**Which repo:** GitHub has to say each time that it's public, and that it's the same repo by number and name. What we keep about that isn't asked. In a repo that teams share, each team needs a label of its own. The team's form refuses one that another team there has.
+
+**Which issues:** open ones with the team's label and no other team's, and never a pull request. The labels are read right before the change. When someone changed an issue after the list was made, it's skipped, and the row has both versions.
+
+**What it may do**
+
+- Make an issue, with its title, words, labels, milestone and who's assigned. One in the Backlog has no milestone and nobody
+- Put an issue in the Backlog: take off its milestone and the teammates who are assigned. Others stay
+- On an issue that's there: change the title, the size, the milestone and who on the team does it, add words at the end under "Added in the planning for Sprint 2", or close it as not planned
+- Say that the team's own issue is blocked by another one
+- Make a missing `Week 5` milestone, and labels from one list in code (`newLabel`). This repo's labels are in `.github/labels.json`, so it makes none here
+
+It never finishes, reopens, deletes or moves an issue, and never comments. A team's label on an issue stays as it is.
+
+**The words** are plain text (`problemIn`): no HTML, links, pictures, @, numbers of issues, or characters that nobody can see. A card that has one stays on the board.
+
+**When an answer gets lost:** a new issue has a short code in its last line, which we saved before we asked for it. We look for that code and never send the issue again by ourselves. If it isn't there, the row says that we're not sure, and the next list looks once more.
+
+**Limits:** 30 changes for a press, 120 a day for a team, one press at a time. When GitHub asks for a break, it stops.
+
+**Badges:** a feature that wasn't done in its week, and that Publish moves on or closes, still counts as not done for that week (`github_issues.leftWeeks`). Its label `carried over: sprint 1` shows it on the board. The label alone decides nothing.
+
+**Try it:** `pnpm github:practice` is a made-up GitHub with the repos of your local database. It prints the line for `.dev.vars`.
+
+Staff see what the AI used at `/admin/tokens`: in all totals, and by team and week.
 
 ## For the data teams: better matches
 

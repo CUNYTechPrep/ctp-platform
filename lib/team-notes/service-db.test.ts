@@ -122,7 +122,7 @@ it("waits for the account before it takes the team, so deleting a note and savin
   const { deleted } = await db.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT "id" FROM "users" WHERE "id" = ${ids.Ta!} FOR UPDATE`;
     const deleted = deleteNote(db, ta, { id: mine.id, seen: mine.at }, NOW);
-    await new Promise((done) => setTimeout(done, 200));
+    await expect.poll(async () => (await db.$queryRaw<{ waits: bigint }[]>`SELECT count(*) AS waits FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock' AND query LIKE '%FOR SHARE%'`)[0]!.waits > 0n).toBe(true);
     // Throws when the one above has the team already.
     await tx.$queryRaw`SELECT "id" FROM "teams" WHERE "id" = ${owls} FOR UPDATE NOWAIT`;
     return { deleted };
@@ -202,4 +202,24 @@ it("puts the notes beside who's doing what, and each part keeps its own check", 
   // Someone who's on the team reads its work and not its notes.
   await db.teamMember.create({ data: { teamId: owls, userId: ids.Ta!, joinedAt: at(1) } });
   expect(await week("Ta", { section: friday })).toMatchObject({ notes: { teams: [] }, work: { teams: [{ name: "Owls" }] } });
+});
+
+it("puts the section's teams under the app that they build, says who builds it in another section, and names the teams that each one helps", async () => {
+  const { semesterId, cohortId } = await db.team.findUniqueOrThrow({ where: { id: owls }, select: { semesterId: true, cohortId: true } });
+  const other = await db.team.create({ data: { cohortId, semesterId, track: "WEB_DEV", sectionId: tuesday, name: "Foxes" } });
+  const link = (name: string, kind: "APP" | "HELP") => db.sharedProject.create({ data: { cohortId, semesterId, kind, name, about: "One map", teams: { create: [owls, other.id].map((teamId) => ({ teamId, app: kind === "APP" ? true : null })) } } });
+  const links = async () => {
+    const { apps, helps } = (await loadTeamsWeek(db, await reader("Teacher"), { section: friday, week: null }, NOW))!;
+    return { apps, helps };
+  };
+  expect(await links()).toEqual({ apps: [], helps: {} });
+  // In two groups it's named once.
+  await link("Buddies", "HELP");
+  await link("Reviewers", "HELP");
+  const helps = { [owls]: ["Foxes"] };
+  expect(await links()).toEqual({ apps: [], helps });
+  await link("Campus", "APP");
+  expect(await links()).toEqual({ apps: [{ name: "Campus", about: "One map", teams: [owls], elsewhere: ["Foxes"], blocked: [] }], helps });
+  await db.sharedProject.deleteMany({ where: { semesterId } });
+  await db.team.delete({ where: { id: other.id } });
 });

@@ -1,6 +1,6 @@
 # A small read-only GitHub app, and what we keep from it
 
-- **Status:** Accepted
+- **Status:** Accepted. That it only listens is changed by [Publish a board to GitHub](2026-12-30-publish-a-board-to-github.md)
 - **Date:** 2026-12-28
 
 ## Context

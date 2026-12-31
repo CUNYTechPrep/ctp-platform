@@ -39,13 +39,13 @@ const meta = {
   title: "Pages/Teams this week",
   component: WorkView,
   // Without sprints on the platform there are only the notes, and here they start open.
-  args: { userId: "priya", by: "name", open: true, notes, work: null },
+  args: { userId: "priya", by: "name", open: true, notes, work: null, timeline: null, apps: [], helps: {} },
   parameters: { pathname: "/me/teams/work" },
   decorators: [(Story) => (<><Story /><Toaster /></>)],
   beforeEach: () => {
     localStorage.clear();
     // Which notes are open stays with the page in the browser's history, and every story is on the same one.
-    window.history.replaceState({ ...window.history.state, openNotes: [] }, "");
+    window.history.replaceState({ ...window.history.state, noteFolds: {} }, "");
     const undo = put.install();
     return () => {
       undo();
@@ -197,6 +197,22 @@ const board: TeamWork = {
 
 const withWork = { open: false, notes: { ...notes, teams: [owls] }, work: board };
 
+/** The teams that build one app are together, under its name. With the most worried first there are no groups. */
+export const TeamsUnderTheirApp: Story = {
+  args: { ...withWork, timelineOpen: true, apps: [{ name: "Quiet Campus", about: "A map of quiet places.", teams: ["owls"], elsewhere: ["Day Larks"], blocked: [{ id: "a", warn: true, parts: [{ text: "Search by campus", url: "https://github.com/example/map/issues/7" }, { text: " can't start until Day Larks finishes Send readings to the map, and both are due Mar 12." }] }] }], helps: { boats: ["Day Larks", "Night Owls"] }, timeline: { sprints: [], now: new Date("2027-03-08T15:00:00Z"), waits: [], teams: [{ id: "owls", name: "Night Owls", is: "shown", features: [], unplaced: 0 }] } },
+  play: async ({ canvas }) => {
+    const app = canvas.getByRole("region", { name: "Quiet Campus" });
+    await expect(app).toHaveTextContent("A map of quiet places. Day Larks builds it too, in another section.");
+    await expect(within(app).getAllByRole("region").map((one) => one.getAttribute("aria-labelledby")).filter(Boolean)).toEqual(["team-owls"]);
+    await expect(within(canvas.getByRole("region", { name: "Other teams" })).getByRole("heading", { name: "Paper Boats" })).toBeVisible();
+    await expect(canvas.getByText("Helps Day Larks and Night Owls with reviews.")).toBeVisible();
+    await expect(canvas.getAllByText(/^Helps /)).toHaveLength(1);
+    await expect(canvas.getByRole("link", { name: "The whole semester" })).toHaveAttribute("href", "/me/teams/work?section=friday&week=6&timeline=open&show=all");
+    // Another week keeps the timeline as it is.
+    await expect(within(canvas.getByRole("navigation", { name: "Week" })).getAllByRole("link")[1]).toHaveAttribute("href", "/me/teams/work?section=friday&week=5&timeline=open");
+  },
+};
+
 /** Who does what on each team, with the notes folded under it. The line of the notes says how many there are and not what's in them. */
 export const WhoDoesWhat: Story = {
   args: withWork,
@@ -215,7 +231,7 @@ export const WhoDoesWhat: Story = {
     const standup = within(canvas.getByRole("region", { name: "Standup of Night Owls" }));
     await expect(standup.getAllByRole("listitem").map(({ textContent }) => textContent)).toEqual(["Ana LimaDidThe map.NextSearch.Ben Cole wrote this on March 5", "Ben ColeNot filled in", "Gus HaleNot filled in"]);
     await expect(canvas.queryByRole("region", { name: "Standup of Paper Boats" })).toBeNull();
-    await expect(canvas.getByRole("link", { name: "Everything about Night Owls" })).toHaveAttribute("href", "/me/teams/work/owls?from=6");
+    await expect(canvas.getByRole("link", { name: "Everything about Night Owls" })).toHaveAttribute("href", "/me/teams/work/owls?section=friday&from=6");
     // Someone on a team sees its work here, and nothing of the notes.
     await expect(canvas.queryByRole("link", { name: "Everything about Paper Boats" })).toBeNull();
     await expect(canvas.queryByText(/^Notes, Week 5.*of Paper Boats$/)).toBeNull();
@@ -261,6 +277,15 @@ export const FoldedAgain: Story = {
     await expect(canvas.getByText(", and yours isn't saved yet")).toBeVisible();
     await userEvent.click(canvas.getByRole("link", { name: "Open" }));
     await expect(folds.map(({ open }) => open)).toEqual([true, true, true]);
+  },
+};
+
+/** They folded one by hand and came back with the browser. It's still folded, because the page can be on a screen in class. */
+export const StaysFoldedOnTheWayBack: Story = {
+  beforeEach: () => window.history.replaceState({ ...window.history.state, noteFolds: { owls: false } }, ""),
+  play: async ({ canvasElement }) => {
+    const folds = within(canvasElement).getAllByText(/^Notes, Week 5/).map((line) => line.closest("details")!);
+    await expect(folds.map(({ open }) => open)).toEqual([true, false, true]);
   },
 };
 

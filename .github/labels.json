@@ -8,6 +8,15 @@
     { "name": "type: data", "color": "5319e7", "description": "An analysis of the platform's data" },
     { "name": "type: experiment", "color": "8a63d2", "description": "A proposed or running experiment" },
 
+    { "name": "size: small", "color": "c2e0c6", "description": "1 point. Done in a sitting or two" },
+    { "name": "size: medium", "color": "7fc98a", "description": "2 points. A few days, and what an issue without a size counts as" },
+    { "name": "size: large", "color": "2f8f46", "description": "4 points. The whole sprint. See whether it can be split" },
+
+    { "name": "carried over: sprint 1", "color": "fbca04", "description": "Planned for that sprint and not done in it" },
+    { "name": "carried over: sprint 2", "color": "fbca04", "description": "Planned for that sprint and not done in it" },
+    { "name": "carried over: sprint 3", "color": "fbca04", "description": "Planned for that sprint and not done in it" },
+    { "name": "carried over: sprint 4", "color": "fbca04", "description": "Planned for that sprint and not done in it" },
+
     { "name": "module: core", "color": "0e8a16", "description": "Sign-in, roles, profiles, shared schema" },
     { "name": "module: admin", "color": "0e8a16", "description": "Staff dashboard" },
     { "name": "module: showcase", "color": "0e8a16", "description": "Project pages and public profiles" },

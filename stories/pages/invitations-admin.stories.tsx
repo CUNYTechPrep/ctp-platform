@@ -43,7 +43,7 @@ export const Invite: Story = {
     const canvas = within(canvasElement);
     await expect(canvas.getByText("Create an invitation")).toBeVisible();
     await expect(canvas.getByRole("checkbox", { name: "ada@example.org" })).not.toBeChecked();
-    await expect(canvas.getAllByRole("link", { name: "Sent invitations" })[0]).toHaveAttribute("href", "/admin/invitations/sent");
+    await expect(canvas.getByRole("link", { name: "People" })).toHaveAttribute("href", "/admin/people");
     await userEvent.click(canvas.getByRole("tab", { name: "From a CSV file" }));
     await expect(canvas.getByLabelText("CSV file")).toBeVisible();
   },
@@ -54,6 +54,7 @@ export const AllInvitations: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByText("4 invitations")).toBeVisible();
+    await expect(canvas.getByRole("link", { name: "Invite people" })).toHaveAttribute("href", "/admin/invitations");
     // Only pending invitations can be revoked.
     await expect(canvas.getAllByRole("button", { name: /^Revoke invitation for/ })).toHaveLength(1);
     await expect(canvas.getByRole("link", { name: "All" })).toHaveAttribute("aria-current", "page");

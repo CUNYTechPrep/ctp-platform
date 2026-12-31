@@ -1,38 +1,15 @@
-import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 
-import { PageHeader } from "@/components/ctp/page-header";
-import { HowItSaves, WeekItems, weekSummary } from "@/components/homework/week-list";
-import { loadWeeks } from "@/lib/homework/fellow";
-import { firstOf, withHomeworkReader, type Search } from "@/lib/homework/page-access";
-import { weekParam } from "@/lib/homework/weeks";
-
-type Props = { params: Promise<{ week: string }>; searchParams: Promise<Search> };
-
-export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  return { title: `Homework week ${weekParam((await params).week) ?? ""} | CTP Engineering Platform` };
-}
+import { requireUser } from "@/lib/auth/session";
+import { firstOf, type Search } from "@/lib/homework/page-access";
+import { weekHref, weekParam } from "@/lib/homework/weeks";
 
 export const dynamic = "force-dynamic";
 
-export default async function HomeworkWeekPage({ params, searchParams }: Props) {
-  const number = weekParam((await params).week);
-  if (number === null) notFound();
-  const { week, inSection, canWork } = await withHomeworkReader(`/homework/week/${number}`, async ({ session, place, inSection, canWork }, db) => {
-    if (!place) notFound();
-    const weeks = await loadWeeks(db, place, session.user.id, new Date(), !canWork);
-    return { week: weeks.find((item) => item.week === number) ?? notFound(), inSection, canWork };
-  }, firstOf((await searchParams).section));
-
-  return (
-    <div className="max-w-3xl">
-      <PageHeader
-        back={{ href: `/homework${inSection}`, text: "All homework" }}
-        title={`Week ${week.week}`}
-        description={weekSummary(week, canWork)}
-      />
-      <HowItSaves items={week.items} />
-      <WeekItems week={week} showProgress={canWork} inSection={inSection} />
-    </div>
-  );
+/** For old links. A week is a part of the page with all of them. */
+export default async function OldWeekPage({ params, searchParams }: { params: Promise<{ week: string }>; searchParams: Promise<Search> }) {
+  const week = weekParam((await params).week);
+  await requireUser(week === null ? "/homework" : `/homework/week/${week}`);
+  if (week === null) notFound();
+  redirect(weekHref(week, firstOf((await searchParams).section)));
 }

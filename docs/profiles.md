@@ -60,6 +60,8 @@ same user's profile are resolved by the unique constraint: the loser reads the w
 
 ## Editing (`/me/profile`)
 
+The one page about themselves, under their name at the top right. It ends with how they sign in, which nobody else sees (`signing-in.tsx`). Someone who can use GitHub and email links sets up their app from there, on `/me/authenticator`.
+
 - Fields: name (80, needed), headline (120), bio (1000), pronouns (40), location (80), website,
   LinkedIn and GitHub URLs (200, `http://` or `https://` only), skills (up to 15,
   each up to 30, case-insensitive duplicates removed) and visibility.
@@ -83,7 +85,7 @@ cohort and organization memberships, and the badges the owner shows. Anyone with
 The public page of a team's project links to the ones of its people who picked PUBLIC ([teams.md](teams.md#the-public-page-of-a-project)). No other signed-out page links to one, and search engines are asked not to list them ([deploys.md](deploys.md#search-engines-and-ai-crawlers)).
 
 - **Only what other people can see is loaded**, for the owner too. A new private thing goes on the dashboard.
-- The owner sees the same page, plus a line that says who can see it, and links to the dashboard and the editor.
+- The owner sees the same page, plus a line that says who can see it, and a link to the editor.
 - Whoever looks after a fellow also gets a link to that fellow's private page.
 
 ## Dashboard (`/me`)
@@ -92,31 +94,34 @@ Everything private to the person who's signed in. There's no id in the address, 
 
 | Page | Has | For |
 | --- | --- | --- |
-| `/me` | What needs them first: on the day of class, the class for whoever teaches it (`lib/class-day`), then this week's homework and what waits for them. Then their teams, or for an EPL partner their account, keys and teams (`app/partner/partner-dashboard.tsx`), a short note when an EPL partner or someone on staff owns the backend their key uses, and their account. On a phone it has the pages of the menu too | Everyone, except a mentor or an alum who has nothing on it yet. They start on `/directory` |
+| `/me` | What needs them first: on the day of class, the class for whoever teaches it (`lib/class-day`), then this week's homework and what waits for them. Then their teams, or for an EPL partner their account, keys and teams (`app/partner/partner-dashboard.tsx`), a short note when an EPL partner or someone on staff owns the backend their key uses. On a phone it has the pages of the menu too | Everyone, except a mentor or an alum who has nothing on it yet. They start on `/directory` |
 | `/me/homework` | What they turned in, to read. A fellow in a section goes on to `/homework`, which has it all | A fellow who isn't in a section now, also one who was dropped |
-| `/me/ai-help` | What they used of Claude's help and what's left, and the limits of their teams' keys | A fellow in a section |
-| `/me/agent-logs` | The chats and logs their browser keeps | A fellow in a section |
+| `/me/ai` | What they used of Claude's help and what's left, the limits of their teams' keys, and the chats and logs their browser keeps | A fellow in a section |
+| `/me/ai` | Their router keys and those of their teams, with a line of its own that says who sees them | Whoever has a key or could have one |
 | `/me/advancement` | Their level, their weeks as counts, kudos, their entries, and the switches for which badges the profile shows. Not only theirs: [who sees it](homework.md#the-advancement-page) | Whoever has a badge or is a fellow |
 
 - `lib/dashboard/pages.ts` decides who has which page of these. [The menu](design-system.md) and each page ask it, and a page they don't have sends them to `/me`.
 - A page loads only what it shows, through `app/me/open-page.ts`. A team adds its page there.
 - Old links to a part, like `/me#badges`, go on to its page (`components/ctp/moved-parts.tsx`).
 
-## A fellow's private page (`/people/[id]/private`)
+## A fellow's page (`/fellows/[id]`)
 
-The fellow's homework and AI help, for the people who look after them. `lib/people/private-page.ts` puts it together:
+Everything about one fellow, for the people who look after them. `lib/badges/asking.ts` decides who has the level and the entries, and
+`lib/people/private-page.ts` the other two. Each part asks by itself, and `lib/people/person-pages-db.test.ts` opens the page as every role:
 
-| Reader | Homework | AI help |
-| --- | --- | --- |
-| The TAs and the instructors of their track | yes | no |
-| The staff of their track, and Admins | only when they also teach it | yes |
-| The fellow | on their dashboard, where the page sends them | on their dashboard |
-| Anyone else | 404 | 404 |
+| Reader | Level and entries | Homework | AI help |
+| --- | --- | --- | --- |
+| The TAs of their track | no | yes | no |
+| The instructors of their track | yes | yes | no |
+| The staff of their track | yes | only when they also teach it | yes |
+| Admins who aren't on the staff of a track | only when they also teach it | only when they also teach it | yes |
+| The fellow | on their advancement page | on their dashboard, where the page sends them | on their dashboard |
+| Anyone else | 404 | 404 | 404 |
 
 - Homework goes by [who sees what](homework.md#who-sees-what), and AI help by `lib/ai/help-use.ts`.
-- The reader has to be able to open the profile too. On a `PRIVATE` one, a TA or an instructor only has
-  the page when they're also `STAFF`.
-- The profile and `/admin/people` link to it, and the link names the parts that the reader finds.
+- For the homework and the AI help, the reader has to be able to open the profile too. On a `PRIVATE` one, a TA or an instructor only has
+  those when they're also `STAFF`.
+- The profile, `/admin/people`, `/fellows` and the names in the homework table link to it.
 - Why it's apart from the profile: [the decision](adr/2026-12-26-dashboard-apart-from-profile.md).
 
 Fellows also have their agent logs on their own dashboard. Nobody else gets that part,
@@ -200,7 +205,8 @@ visitors go to `/sign-in`, other roles get a 403), and so does each invitation r
 
 ### Invitations (`/admin/invitations`)
 
-- Two pages: this one to create and email invitations, and `/admin/invitations/sent` for the list.
+- Two pages: this one to create and email invitations, and `/admin/invitations/sent` for the list. `/admin/people` has the open ones that fit a search too,
+  because whoever hasn't signed in has no account to find. Only for someone who may invite people.
 - **List** all, or filter by status. Status is derived from the timestamps
   (`lib/invitations/status.ts`): accepted, then revoked, then expired, else
   pending. Paginated, 25 per page, newest first.
@@ -291,7 +297,7 @@ Everything that changes about one person is under **Change** in their row. The m
   organization. It counts from the next page they open. A suspended account stays suspended.
 - Invitations count only while whoever sent them could still give that role. The Invitations page says which ones don't.
 
-### Badges (`/admin/badges`)
+### Fellows (`/fellows`)
 
 Fellows and whoever still has a badge, by name, 50 per page, with a search by name or
 GitHub login. **Change** opens a window: pick a badge, then confirm it by name. Nothing is

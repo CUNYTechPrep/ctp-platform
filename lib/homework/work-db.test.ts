@@ -93,7 +93,7 @@ beforeAll(async () => {
     people[name] = { id: user.id, place: fellowPlace(await loadHomeworkViewer(db, user))! };
   }
   for (const name of ["ta", "teacher"] as const) await db.user.create({ data: { name, role: "FELLOW", email: `${name}-${RUN}@ctp-test.example`, emailVerified: true, githubLogin: `${name}-${RUN}`, ...teaches(name === "ta" ? "TA" : "INSTRUCTOR") } });
-  const parsed = parseProblems(readProblemFolders(fileURLToPath(new URL("../../examples/homework", import.meta.url))).map(({ folder, files }) => ({ folder: folder.replace("spring-2027", COHORT), files })));
+  const parsed = parseProblems(readProblemFolders(fileURLToPath(new URL("../../examples/homework", import.meta.url))).filter(({ folder }) => !folder.endsWith("-tour")).map(({ folder, files }) => ({ folder: folder.replace("spring-2027", COHORT), files })));
   if (!parsed.ok) throw new Error(JSON.stringify(parsed.errors));
   // The two about projects have tests of their own in lib/pitches.
   problems = parsed.problems.filter(({ slug }) => slug !== "your-idea" && slug !== "project-pitches").map((item) => (item.slug === "library-hold" ? { ...item, sectionSlug: "tuesday" } : item));

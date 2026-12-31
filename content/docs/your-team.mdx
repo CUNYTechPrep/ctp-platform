@@ -10,33 +10,38 @@ for: homework
 
 - **[Your sprint](#your-teams-plan).** What you're building, who has which role, how it's going and your [standup notes](#standup-notes).
 - **Who's on the team.** Everyone, with their role this sprint, what they're on now, and whether their homework is **done** or **not yet**.
-- **[Connected teams](#teams-that-yours-is-connected-with),** if CTP connected yours with others.
+- **[Other teams](#teams-that-yours-is-connected-with),** if yours builds an app with them or you help each other.
 - **[Team badges](#team-badges).** What the team finished together.
 
 Before a sprint starts, and on the page of another sprint, this week's [milestone](#your-milestone) has a part of its own.
 
-A team that plans somewhere else has no sprint here, so its page starts with who's on it. A team with an EPL partner mostly does, with the partner's own meetings and no roles here. Homework, team badges and levels work the same for them.
+A team that plans somewhere else has no sprint here, so its page starts with this week's milestone and who's on it. A team with an EPL partner mostly does, with the partner's own meetings and no roles here. Homework, team badges and levels work the same for them.
 
 Only the people on your team can open it. Your TAs, instructors and CTP staff have pages of their own.
 
 ### Teams that yours is connected with
 
-CTP staff can connect your team with others, because you build one project together or to review each other's. Then your page has **Connected teams**: what each one builds, a link to its repo and its open pull requests. It says which are drafts and which have a review.
+CTP staff can connect your team with others, in two ways:
+
+- **You build one app together.** Then **Part of** and the app's name is at the top of your page. Press it for the other teams and [the timeline](#the-timeline-of-your-app).
+- **You help each other.** Each team has its own project, and you review each other's. They're under **Teams you help**.
+
+Your team can be in one app, and help more than one other team. For each team you see what it builds, a link to its repo and its open pull requests, with which are drafts and which have a review.
 
 - **Review one.** Open it from the list, and write your review on GitHub. It fits **Collaboration** in [your weekly entry](/docs/self-advocacy#the-two-sides-of-the-page), like a review in your own team. It doesn't count for a role badge or a team badge.
 - **They see the same of your team.** They don't see who opened or reviewed something here. GitHub does say it, to whoever can open the repo.
 - **If your repo is private,** your pull requests aren't on their page, unless your teams share that repo. The link to it isn't either when it has CTP's GitHub app. Without the app, we can't tell that it's private, so they see the link. GitHub still opens it only for people who may see it.
 - **The list needs CTP's [GitHub app](#your-milestone)** on that team's repo. Without it, only the link is there. A team with an EPL partner has no list.
-- **With Brainstorm,** a connected team and the AI there also get the titles of your issues, unless your repo is private and not shared.
+- **With Brainstorm,** a team of the same app and the AI there also get the titles of your issues, unless your repo is private and not shared. A team that you only help doesn't.
 - They don't get your homework, plan, standup notes or keys. Your team's badges are on Sprint recap, connected or not.
 
-### The timeline of connected teams
+### The timeline of your app
 
-**Timeline** at the top of your team's page opens [the timeline](/me/team/timeline). It has the features of your team and the ones it's connected with. Teams that plan somewhere else aren't on it. A feature goes from the start of its sprint to the class it's due by, and it says if it's done or late.
+Press **Part of** and the app's name on [your team's page](/me/team), and the timeline is under the other teams. It has the features of every team that builds the app. Teams that plan somewhere else aren't on it. A feature goes from the start of its sprint to the class it's due by, and it says if it's done or late.
 
-- **Does your feature wait for another team's?** Open your issue on GitHub, and under **Relationships** pick **Mark as blocked by**. Then an arrow goes from their feature to yours, and a sentence below says when theirs is due.
+- **Does your feature wait for another team's?** Open your issue on GitHub, and under **Relationships** pick **Mark as blocked by**. Then an arrow goes from their feature to yours, and a sentence below says when theirs is due. Yours starts on the chart when theirs is due. If that leaves no time, [the plan of both teams says so](#two-features-in-each-others-way).
 - The other teams see what your features are called, when they're due and whether they're done. They don't see who does one. If your repo is private, its features stay with your team, unless the teams share that repo. Someone whose feature waits for one of yours only reads that something there is in the way.
-- The TAs, instructors and CTP staff of a track have a timeline of all its teams.
+- The TAs, instructors and CTP staff of a track have a timeline of each section's teams.
 
 ## A team without a project
 
@@ -59,7 +64,7 @@ Your page has it when your repo has CTP's GitHub app. It's for teams with a repo
 
 - Give each feature an issue with the label `type: feature` and a milestone with the week in its name, like `Week 5`. It's due by that week's class.
 - **Who's on the team** has the issues each of you is assigned to, and how many pull requests you reviewed this sprint. Your team sees it, and so do the TAs, instructors and CTP staff of your track.
-- The app can read issues, pull requests, builds and security alerts. It can't change anything. The platform doesn't read your code. It keeps titles, and not what you write in them. Of an alert it keeps only when it opened and closed.
+- The app can read issues, pull requests, builds and security alerts. It changes something only when someone on your team presses **Publish** in [Brainstorm](/docs/brainstorm#put-it-on-github): it makes and changes issues, with their labels and milestones. The platform doesn't read your code. It keeps titles and who opened them, also when that's someone outside CTP, and not what you write in them. Of an alert it keeps only when it opened and closed.
 - Moving a feature to a later week is good planning. It never counts against you.
 
 ## Your team's plan
@@ -76,9 +81,38 @@ The plan comes from GitHub, so that's where you change features and weeks. It's 
 
 Your TAs, instructors and the CTP staff of your track see the same page. The platform teams also get a short version in Slack twice a week.
 
+### Two features in each other's way
+
+A feature can wait for another one with **Mark as blocked by** on GitHub. If the other one is due the same day, later, late or without a week, there's no time left to build yours after it. Then the plan has a warning, before the sprint and while it's on. The other team reads the same on its own page, unless your feature is in a private repo that you don't share. Two features of your own team count too.
+
+There are three ways out:
+
+1. Do the first part early. Give what's waited for an earlier week.
+2. Agree on how the two parts fit together, and use sample data until the real one is done. Then both can start.
+3. Move the one that waits to the next sprint.
+
+The warning never stops a sprint, and it counts for nothing. If the other one is in a private repo, the platform can't tell when it's due. Ask that team.
+
+Is everything due at the sprint's last class? Then the plan asks which feature could be done a week earlier. It's gone once one of them is.
+
 ### The features left
 
-The dashed line shows a team that's on pace to finish: all of the sprint's features at the start, none left at its last class. The other line is your team. It goes down when a feature is done and up when one is added. The sentence above it says how far you are from that pace. It's only for planning, and counts toward nothing.
+The dashed line shows a team that's on pace to finish: all of the sprint's points at the start, none left at its last class. The other line is your team. It goes down when a feature is done and up when one is added. The sentence above it says how far you are from that pace. It's only for planning, and counts toward nothing.
+
+### How big a feature is
+
+Give the feature's issue on GitHub one of these labels. No label with that name yet? Make it once under **Issues**, then **Labels**.
+
+| Label | Points | About |
+| --- | --- | --- |
+| `size: small` | 1 | A sitting or two |
+| `size: medium` | 2 | A few days |
+| `size: large` | 4 | The whole sprint |
+
+- A feature without a size counts as medium, and the page says so. With two sizes, the larger one counts.
+- While you plan, the page asks whether a large feature can be split. Two smaller ones are easier to review, and one can be done early.
+- A finished sprint keeps its sizes, also when someone changes a label later.
+- Only your team, and the TAs, instructors and CTP staff of your track, see the points. On GitHub, everyone who can open the repo sees the labels, and a public repo is open to anyone. They never count toward a level or a badge, and nobody compares teams by them.
 
 ### A pull request at its feature
 
@@ -95,7 +129,7 @@ Pick who's the TPM and who has DevOps, Security and Platform in the sprint's pla
 
 ## Brainstorm
 
-If your staff turned it on, your team's page has a [Brainstorm](/docs/brainstorm) button. There you work out a feature with an AI and turn it into an issue.
+If your staff turned it on, your team's page has a [Brainstorm](/docs/brainstorm) button. It's a board for the sprint that your whole team sees: collect ideas, make cards of them, and say who does what in which week.
 
 ## Standup notes
 
@@ -124,12 +158,12 @@ None of them says who did something. How your own badge is going is on the same 
 
 ## Role badges
 
-Hold what your role takes until the sprint ends. It's counted from GitHub. Your instructors and the CTP staff of your track see who met it, and give the badge. You see how each sprint went on [your advancement page](/me/advancement).
+One good week in the sprint is enough, so you have two chances. A bad week never undoes a good one. It's counted from GitHub. Once the sprint is over, your instructors and the CTP staff of your track see who met it, and give the badge. You see how each sprint went on [your advancement page](/me/advancement).
 
-- **[TPM](/me/team/roles/tpm).** Your team finishes its milestone every week of the sprint.
-- **[DevOps](/me/team/roles/devops).** Main is green at the end of every weekday. A red build that's fixed the same day is fine.
-- **[Security](/me/team/roles/security).** Code scanning runs on main, and each week ends with no open alerts. The platform can't count it yet for teams that share a repo.
-- **[Platform](/me/team/roles/platform).** You review your team's pull requests that touch shared code before they merge, and nothing you approved gets reverted. They have the label `shared code`, which sets itself. Your team has none this sprint? Review one of another team's. It's for teams that share a repo.
+- **[TPM](/me/team/roles/tpm).** Your team finishes that week's milestone.
+- **[DevOps](/me/team/roles/devops).** Main is green when class starts. Red in between is fine. Did your team pick you during the sprint's first class? Then the next sprint's first class counts too.
+- **[Security](/me/team/roles/security).** Code scanning runs on main in the sprint, and the week ends with no open alerts. The platform can't count it yet for teams that share a repo.
+- **[Platform](/me/team/roles/platform).** You review each of your team's pull requests that touch shared code before it merges, and nothing you approved that week gets reverted before the sprint ends. They have the label `shared code`, which sets itself. None from your team that week? Review one of another team's. It's for teams that share a repo.
 
 Your team sees who has each role. How yours went is for you, your instructors and the CTP staff of your track.
 
@@ -148,5 +182,6 @@ Your team sees who has each role. How yours went is for you, your instructors an
 - **The sprint recap** has every team from A to Z, with its badges of that sprint and its homework streak. Pick another sprint above it. Badges from before Sprint 1 are on your team's page.
 - **Moved up** has fellows whose level went up after the sprint, if they show that badge and their profile isn't private. [Your account](/docs/your-account#your-badges) has the switch.
 - It ranks nobody, and it doesn't say who has or hasn't turned something in.
-- **This week** is only for the TAs, instructors and CTP staff of a track. It has each team's week, and who closed and reviewed what. Teams go from A to Z. **Timeline** there has the features of every team, and what waits for what.
+- **This week** is only for the TAs, instructors and CTP staff of a track. It has each team's week, and who closed and reviewed what, and it names the teams that each one helps. Teams go from A to Z. **Timeline of these teams** opens the features of every team there, and what waits for what.
 - **Show on a projector** has the badges and who moved up in big letters, for the start of class. It also says what the class did together, like "6 of 9 teams finished everything they planned". That counts only teams that planned something or had homework due.
+- **One line for an app,** like "CTP Platform: 4 of 5 teams finished everything they planned", is on both when at least five of its teams planned something and one of them finished. With three or four, it's only there once all of them finished. It never says which teams.

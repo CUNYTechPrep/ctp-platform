@@ -18,13 +18,14 @@ import { answerVoices } from "./stand-in-voices.mjs";
 
 /** A made-up reply for each shape the platform asks for, by the shape's name. */
 const REPLIES = {
-  // A draft from the last thing they said. "danger" in it is flagged the way real trouble is.
+  // "danger" is flagged the way real trouble is.
+  brainstorm_trouble: ({ messages }) => ({ in_trouble: messages.at(-1).content.includes("danger") }),
+  // A card from the idea, and a question back.
   brainstorm: ({ messages }) => {
-    const last = [...messages.at(-1).content.matchAll(/^The fellow: (.*)$/gm)].at(-1)?.[1] ?? "Something new";
+    const idea = messages.at(-1).content.split("<idea>")[1]?.split("</idea>")[0].trim() ?? "";
+    const one = { kind: "card", about: "", by: "", field: "", title: "", text: "", size: "", week: null };
     return {
-      in_trouble: last.includes("danger"),
-      say: "This is a made-up answer. There's a draft for the smallest version. Who would try it first?",
-      drafts: [{ title: last.slice(0, 80), done: "Someone who isn't on the team tries it and it works.", week: null, label: "type: feature", blockedBy: ["I1"], sameAs: "" }],
+      suggestions: idea ? [{ ...one, title: idea.split("\n")[0].slice(0, 80), text: "Someone who isn't on the team tries it and it works.", size: "small" }, { ...one, kind: "question", text: "This is a made-up question. Who would try it first?" }] : [],
     };
   },
   hint: () => ({ hint: "This is a made-up hint. Read the first line you wrote out loud. What is it for?" }),
