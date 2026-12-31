@@ -27,6 +27,10 @@ under it, and then ordinary text. The platform makes `/class-docs` from that sam
 **Changed on 2026-12-30:** the first plan was a private place for the real file, with a made-up one here. Now the real web dev syllabus is in
 this repo, where anyone can read it: `content/class-docs/web-dev.md`. It has no names of speakers, partners, TAs or fellows.
 
+**Added on 2026-12-31:** a week can say what its class is made of, in one line: `- Class: Standup, Quiz, Project time`. A line for one section
+replaces it there, like a speaker's does. A list under the line would make each week a lot longer, and the reader takes a bullet under a
+line for a mistake. Minutes for each part aren't in it: they change on the day, and everyone would read them as a promise.
+
 ## Consequences
 
 ### Positive

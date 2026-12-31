@@ -19,13 +19,15 @@ One Markdown file for a track. It has no components and no code, so it's fine to
 
 - Speaker: Wren Sample
 - Speaker (Tuesday): Ollie Madeup
+- Class: Standup, How to price a cup, Quiz, Project time
 - Date: Monday, February 22, your idea is due
 - Link: [Slides](https://example.com/slides)
 
 Everything after these lines is the text of the week.
 ```
 
-- **Lines under a heading:** `Speaker`, `Note`, `Date`, `Link` and `Draft`. `Speaker` and `Note` can be for one section, by the first word of its name. A short day, like `Tue`, works too. Then the section doesn't get everyone's speakers or notes
+- **Lines under a heading:** `Speaker`, `Note`, `Class`, `Date`, `Link` and `Draft`. `Speaker`, `Note` and `Class` can be for one section, by the first word of its name. A short day, like `Tue`, works too. Then the section doesn't get everyone's speakers, notes or parts
+- **`Class`** is what the class is made of: its parts in order, with a comma between them. A comma in brackets doesn't split a part. One line for a week, or one more for a section whose class is different, with all of its parts. No minutes, because those change on the day
 - **Other pages:** `## Homework guide`, `## Fellow ladder` and `## Interview prep`
 - **Above the first of those** is for whoever edits the file. The platform doesn't show it
 - **Leave out** class dates, homework and sprints. The platform has them
@@ -67,6 +69,7 @@ The rules are in `lib/class-docs/access.ts`. Every page asks there.
 - **Two sections:** a fellow who's in both tracks, or is a TA in the other one, picks between them. Their own opens first. Homework shows for the section that the homework pages show
 - **A semester that's over** stays readable for as long as the homework pages show it
 - **A page never says that there's a draft** to someone who can't see it. It says that nothing is written yet
+- **A week without the parts of its class** has no list, and nothing is wrong with the file. Only instructors read that it's missing, on the syllabus and on the class day card (`lib/class-day`). The view for class never says it
 
 ## The line
 
