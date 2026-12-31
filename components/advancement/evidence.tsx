@@ -8,13 +8,19 @@ import { weeksInWords } from "@/lib/team-badges/board";
 /** The feedback on one part, to read. Nothing without any. */
 export function FeedbackToRead({ feedback, by = "Feedback" }: { feedback: Feedback | null; by?: string }) {
   if (!feedback) return null;
-  const { accepted, note, changed } = feedback;
+  const { accepted, notYet, note, changed } = feedback;
   return (
     <div className="grid gap-1 rounded-lg bg-muted px-3 py-2 text-sm text-foreground">
       {accepted && (
         <p className="flex items-center gap-1.5 font-semibold">
           <Check className="size-4 shrink-0 text-primary" aria-hidden="true" />
           Accepted as evidence
+        </p>
+      )}
+      {notYet && (
+        <p className="flex items-center gap-1.5 font-semibold">
+          <CircleDashed className="size-4 shrink-0" aria-hidden="true" />
+          Not accepted yet
         </p>
       )}
       {note && (

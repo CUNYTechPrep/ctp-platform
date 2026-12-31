@@ -2,22 +2,38 @@ import { expect, it } from "vitest";
 
 import { NO_CLAIMS } from "../homework/entry";
 import { feedbackSchema, kudosBySprint, NO_FEEDBACK, standingOf } from "./evidence";
-import { feedbackOn, forTheFellow, wordsOf } from "./feedback";
+import { feedbackOn, roundsOn, wordsOf } from "./feedback";
 import type { CellState, WeekCount } from "./weeks";
 
 const claims = { ...NO_CLAIMS, execution: { text: "I shipped it.", link: "https://example.com/pulls/1" } };
 
 it("accepts only the words that were read", () => {
-  const row = { part: "execution", accepted: true, level: 3, note: "Strong", words: wordsOf(claims, "execution"), at: new Date("2027-02-20T15:00:00Z") };
-  expect(feedbackOn(claims, [row]).execution.feedback).toEqual({ accepted: true, level: 3, note: "Strong", at: "2027-02-20T15:00:00.000Z", changed: false });
+  const row = { part: "execution", accepted: true, notYet: false, level: 3, note: "Strong", words: wordsOf(claims, "execution"), at: new Date("2027-02-20T15:00:00Z") };
+  expect(feedbackOn(claims, [row]).execution.feedback).toEqual({ accepted: true, notYet: false, level: 3, note: "Strong", at: "2027-02-20T15:00:00.000Z", changed: false });
   expect(feedbackOn(claims, [row]).agents.feedback).toBeNull();
-  // The fellow sees that it's accepted, and not as what.
-  expect(forTheFellow(feedbackOn(claims, [row])).execution.feedback).toMatchObject({ accepted: true, level: null, note: "Strong" });
   for (const execution of [{ ...claims.execution, text: "I didn't." }, { ...claims.execution, link: "https://example.com/pulls/2" }]) expect(feedbackOn({ ...claims, execution }, [row]).execution.feedback).toMatchObject({ accepted: false, level: null, changed: true });
 });
 
+it("goes by the newest answer, and keeps the ones before it with what they were about", () => {
+  const first = { ...claims, execution: { text: "I shipped something.", link: "" } };
+  const answer = { part: "execution", accepted: false, notYet: false, level: null, note: "", resentAt: null };
+  const asked = { ...answer, notYet: true, note: "Link it.", words: wordsOf(first, "execution"), claim: first.execution, at: new Date("2027-02-20T15:00:00Z"), resentAt: new Date("2027-02-21T15:00:00Z") };
+  // They sent it again, so it waits for another look and is still open.
+  expect(feedbackOn(claims, [asked]).execution.feedback).toMatchObject({ accepted: false, notYet: true, note: "Link it.", changed: true });
+  const accepted = { ...answer, accepted: true, level: 2, words: wordsOf(claims, "execution"), claim: claims.execution, at: new Date("2027-02-22T15:00:00Z") };
+  // The database gives them in any order.
+  const rows = [accepted, asked];
+  expect(feedbackOn(claims, rows).execution.feedback).toEqual({ accepted: true, notYet: false, level: 2, note: "", at: "2027-02-22T15:00:00.000Z", changed: false });
+  const rounds = roundsOn(claims, rows).execution;
+  expect(rounds.map(({ claim, notYet, note, resentAt }) => [claim?.text, notYet, note, resentAt])).toEqual([["I shipped something.", true, "Link it.", "2027-02-21T15:00:00.000Z"], ["I shipped it.", false, "", null]]);
+  expect(rounds[1]!.level).toBe(2);
+  // An answer from before we kept the words has them only while nothing changed.
+  expect(roundsOn(claims, [{ ...accepted, claim: null }]).execution[0]!.claim).toEqual(claims.execution);
+  expect(roundsOn(first, [{ ...accepted, claim: null }]).execution[0]!.claim).toBeNull();
+});
+
 it("says how far the feedback on an entry is", () => {
-  const one = (more = {}) => ({ words: "w", feedback: { accepted: true, level: 2 as const, note: "", at: "2027-02-20T15:00:00.000Z", changed: false, ...more } });
+  const one = (more = {}) => ({ words: "w", feedback: { accepted: true, notYet: false, level: 2 as const, note: "", at: "2027-02-20T15:00:00.000Z", changed: false, ...more } });
   expect(standingOf(NO_FEEDBACK)).toEqual({ is: "none" });
   expect(standingOf({ ...NO_FEEDBACK, agents: one(), execution: one({ accepted: false, note: "Link it" }) })).toEqual({ is: "given", accepted: 1, of: 4 });
   expect(standingOf({ ...NO_FEEDBACK, agents: one(), execution: one({ accepted: false, changed: true }) })).toEqual({ is: "changed" });
@@ -29,8 +45,9 @@ it("counts picked turns as words", () => {
 });
 
 it("takes only parts of an entry", () => {
-  const change = { submissionId: "a", part: "ownership", accepted: true, seen: { words: "w", at: null } };
+  const change = { submissionId: "a", part: "ownership", says: "accepted", seen: { words: "w", at: null } };
   expect(feedbackSchema.safeParse(change).success).toBe(true);
+  expect(feedbackSchema.safeParse({ ...change, says: "no" }).success).toBe(false);
   expect(feedbackSchema.safeParse({ ...change, level: 5 }).success).toBe(false);
   expect(feedbackSchema.safeParse({ ...change, part: "kudos" }).success).toBe(false);
 });

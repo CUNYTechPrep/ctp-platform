@@ -64,7 +64,7 @@ export function WeekItems({ week, showProgress = true, inSection = "", now = new
               {item.closes && <p className="text-sm text-muted-foreground">{datesInWords(item.closes, now)}</p>}
               {showProgress && item.ownDue && item.ownDue.getTime() !== week.due?.getTime() && <p className="text-sm text-muted-foreground">Due {formatClassTime(item.ownDue)}, because you joined your team later.</p>}
               {showProgress && item.ownDue === null && !item.optional && week.due && !isSettled(item.progress) && <p className="text-sm text-muted-foreground">No due date yet, because you joined your team later.</p>}
-              {item.pickAgain && <p className="text-sm font-medium">Something you picked isn&apos;t on the list anymore. Pick again.</p>}
+              {item.pickAgain && <p className="text-sm font-medium">A project you picked or pitched isn&apos;t on the list anymore. Open this and rank your choices.</p>}
               {item.shared && (
                 <p className="flex items-center gap-1.5 text-sm">
                   <Flag className="size-3.5 text-primary" aria-hidden="true" /> Picked to share in class

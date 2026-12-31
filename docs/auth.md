@@ -82,7 +82,7 @@ Why it works like this: [the record](adr/2026-12-26-staff-close-accounts.md).
 | Goes | Stays |
 | --- | --- |
 | Sessions, unused sign-in links, the authenticator app and backup codes, the tokens from GitHub | The `users` row, and the `accounts` row that ties it to their GitHub account |
-| Profile, picture, badges, attendance, the reasons on their excuses, the names on their router keys | Submissions, drafts, hints, excuses without the reason, flags |
+| Profile, picture, badges, attendance, the feedback on their weekly entries with what those said before, the reasons on their excuses, the names on their router keys | Submissions, drafts, hints, excuses without the reason, flags |
 | Cohort, section and organization memberships | Token use: `chat_messages`, `drawing_asks`, `log_reads`, `voice_uses`, `hints`, and the tries of their last day (`ai_tries`) |
 | Staff roles and permissions, and open invitations to them or from them (revoked) | `router_keys`, `audit_logs` (also what they called a key when they made it), `events` |
 

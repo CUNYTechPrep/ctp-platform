@@ -5,6 +5,7 @@ import { AdvancementCard, READING } from "@/components/advancement/card";
 import { HelpIcon } from "@/components/ctp/help-icon";
 import { PageTabs } from "@/components/ctp/page-tabs";
 import { ProjectLinks } from "@/components/ctp/project-links";
+import { TeamFromCard } from "@/components/pitches/team-from";
 import { AllBadges } from "@/components/team-badges/team-badges";
 import { BacklogTable } from "@/components/team-plan/issues-card";
 import { SharedBacklog } from "@/components/team-plan/shared-backlog";
@@ -57,7 +58,7 @@ function TeamFrame({ frame, teams, team, brainstorm = false, page, who, children
   return (
     <div>
       <PageTabs label={`Pages of ${team.name}`} pages={pagesOf(team).map((one) => ({ url: addressOf(one.path, team.id, several), title: one.title }))} current={addressOf(path, team.id, several)} />
-      <DashboardFrame {...frame} title={team.name} description={[!plans(team) && team.project, team.cohort].filter(Boolean).join(". ")} actions={brainstorm && <Button asChild variant="outline"><Link href="/me/team/brainstorm">Brainstorm</Link></Button>} who={who}>
+      <DashboardFrame {...frame} title={team.name} description={[!plans(team) && (team.project || team.from?.title), team.cohort].filter(Boolean).join(". ")} actions={brainstorm && <Button asChild variant="outline"><Link href="/me/team/brainstorm">Brainstorm</Link></Button>} who={who}>
         {several && <Choice label="Teams" of={teams.map(({ id, name }) => ({ href: addressOf(path, id, several), text: name, here: id === team.id }))} />}
         {children}
       </DashboardFrame>
@@ -80,10 +81,13 @@ export function SprintPage({ sprint, ...page }: TeamPageProps & { /** Null when 
   const elsewhere = sprint?.stage === "finished" && team.milestone !== null && !sprint.weeks.includes(team.milestone.week) && sprint.sprints.some((one) => one > sprint.sprint);
   // A sprint that's on has the issues of its weeks already.
   const above = sprint !== null && sprint.stage !== "plan" && sprint.work !== null && team.milestone !== null && sprint.weeks.includes(team.milestone.week);
+  // It's what a new team reads first. Later it's there to look back at.
+  const from = team.from && <TeamFromCard id={team.id} of="" from={team.from} started={team.project !== ""} />;
   return (
     <TeamFrame {...page} page="sprint" who={sprint ? `${TRACK_SEES} The plan is about the team, and nobody gets a score from it. CTP staff can see in the audit log who changed a role, and who finished a sprint or opened it again.` : YOU_SEE}>
+      {team.project === "" && from}
       {sprint ? (
-        <OwnSprintPart team={sprint} projectUrl={team.projectUrl} repoUrl={team.repoUrl} repoLabels={team.repoLabels} several={teams.length > 1} />
+        <OwnSprintPart team={{ ...sprint, project: sprint.project || (team.from?.title ?? "") }} projectUrl={team.projectUrl} repoUrl={team.repoUrl} repoLabels={team.repoLabels} several={teams.length > 1} />
       ) : (
         <>
           <ProjectLinks team={team.name} projectUrl={team.projectUrl} repoUrl={team.repoUrl} />
@@ -93,6 +97,7 @@ export function SprintPage({ sprint, ...page }: TeamPageProps & { /** Null when 
       {!above && !elsewhere && <MilestoneCard team={team} of="" />}
       {/* Without a sprint, that would be all there is on this page. */}
       {!plans(team) && <People team={team} />}
+      {team.project !== "" && from}
     </TeamFrame>
   );
 }

@@ -11,25 +11,30 @@ import { Label } from "@/components/ui/label";
 import { toast } from "@/components/ui/sonner";
 import { Textarea } from "@/components/ui/textarea";
 import { MAX_AUDIT_NOTE } from "@/lib/admin/audit-note";
-import { LEVELS, levelLabel, type Level } from "@/lib/badges/badges";
-import type { PartFeedback } from "@/lib/badges/evidence";
+import { LEVELS, levelLabel } from "@/lib/badges/badges";
+import type { FeedbackChange, PartFeedback } from "@/lib/badges/evidence";
 import type { PullCheck } from "@/lib/github/pull-checks";
 import type { Dimension } from "@/lib/homework/entry";
 
-/** Accepting one part of an entry as evidence for a level, and a note about it. The fellow reads the note and sees that it's accepted, and not the level. */
+/** Accepting one part of an entry as evidence for a level, or saying that it doesn't count yet and what's missing. The fellow reads the note and sees which of the two it is, and may read the level. */
 export function GiveFeedback({ submissionId, who, part, about, empty, fromHomework = false, check, state: { words, feedback } }: { submissionId: string; /** The fellow. What a message says can still be there on the next fellow's page. */ who: string; part: Dimension; /** "Agents, Week 3", for a screen reader. */ about: string; /** Nothing is written there, so there's nothing to accept. */ empty: boolean; /** They came from the homework, as a TA or an instructor. */ fromHomework?: boolean; /** About the pull request they linked. */ check?: PullCheck; state: PartFeedback }) {
   const router = useRouter();
   const id = useId();
   const [note, setNote] = useState<string | null>(null);
+  /** The note they're writing says that it doesn't count yet. */
+  const [refuses, setRefuses] = useState(false);
   const [busy, setBusy] = useState(false);
   const accepted = feedback?.accepted ?? false;
   const level = feedback?.level ?? null;
-  const has = feedback?.note ?? "";
-  const writes = note !== null && note.trim() !== has;
+  const changed = feedback?.changed ?? false;
+  const notYet = (feedback?.notYet ?? false) && !changed;
+  // A note goes with what the part said then, so a new answer starts without the old one.
+  const has = changed ? "" : (feedback?.note ?? "");
+  const writes = note !== null && note.trim() !== (refuses ? "" : has);
   useAskBeforeLeaving(() => busy || writes, writes ? "Your note isn't saved, and leaving loses it. Leave anyway?" : "Not everything on this page is saved yet. Leave anyway?");
   const its = `${who}, ${about}`;
 
-  async function save(change: { accepted: boolean; level: Level | null; note: string }, done: string) {
+  async function save(change: Pick<FeedbackChange, "says" | "level" | "note">, done: string) {
     setBusy(true);
     try {
       const [url, body] = fromHomework ? [`/api/homework/submissions/${encodeURIComponent(submissionId)}/feedback`, {}] : ["/api/admin/evidence", { submissionId }];
@@ -43,6 +48,7 @@ export function GiveFeedback({ submissionId, who, part, about, empty, fromHomewo
         return;
       }
       setNote(null);
+      setRefuses(false);
       router.refresh();
     } catch {
       toast.error(`${its}: we couldn't tell if that was saved`, { description: "Check your connection, then reload the page." });
@@ -64,40 +70,67 @@ export function GiveFeedback({ submissionId, who, part, about, empty, fromHomewo
               </span>
               <span role="group" aria-labelledby={`${id}-level`} className="flex flex-wrap gap-2">
                 {LEVELS.map((one) => (
-                  <Button key={one} type="button" size="sm" variant={one === level ? "default" : "outline"} aria-pressed={one === level} disabled={busy} onClick={() => one !== level && void save({ accepted: true, level: one, note: has }, `accepted as ${levelLabel(one)}`)}>
+                  <Button key={one} type="button" size="sm" variant={one === level ? "default" : "outline"} aria-pressed={one === level} disabled={busy} onClick={() => one !== level && void save({ says: "accepted", level: one, note: accepted ? has : "" }, `accepted as ${levelLabel(one)}`)}>
                     {levelLabel(one)}
                   </Button>
                 ))}
               </span>
-              {accepted && (
-                <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => void save({ accepted: false, level: null, note: has }, "not accepted anymore")}>
+              {(accepted || notYet) && (
+                <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => void save({ says: "taken-back", level: null }, accepted ? "not accepted anymore" : "your answer is taken back")}>
                   Take back
                 </Button>
               )}
             </>
           )}
-          <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => setNote(has)}>
-            {has ? "Change the note" : "Write a note"}
-          </Button>
+          {!notYet && (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={busy}
+              onClick={() => {
+                setRefuses(true);
+                setNote("");
+              }}
+            >
+              Not yet
+            </Button>
+          )}
+          {/* What's still open is accepted, or it isn't yet. A note alone would leave them guessing. */}
+          {!(changed && feedback?.notYet) && (
+            <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => setNote(has)}>
+              {has ? "Change the note" : "Write a note"}
+            </Button>
+          )}
         </div>
       ) : (
         <form
           className="grid gap-2"
           onSubmit={(event) => {
             event.preventDefault();
-            void save({ accepted, level, note }, "your note is saved");
+            if (refuses) void save({ says: "not-yet", level: null, note }, "not accepted yet, and they can read why");
+            else void save({ says: accepted ? "accepted" : notYet ? "not-yet" : note.trim() ? "note" : "taken-back", level, note }, "your note is saved");
           }}
         >
-          <Label htmlFor={id}>A note for them</Label>
+          <Label htmlFor={id}>{refuses ? "What's missing" : "A note for them"}</Label>
           <Textarea id={id} rows={2} autoFocus maxLength={MAX_AUDIT_NOTE} value={note} disabled={busy} aria-describedby={`${id}-about`} onChange={(event) => setNote(event.target.value)} />
           <p id={`${id}-about`} className="text-sm text-muted-foreground">
-            They read this on their advancement page, and so does everyone else who gives them feedback.
+            They read this on their advancement page, and so does everyone else who gives them feedback.{(refuses || notYet) && " “Not yet” needs a note, so they know what to change."}
           </p>
           <div className="flex flex-wrap gap-2">
-            <Button type="submit" size="sm" disabled={busy || note.trim() === has}>
-              Save
+            <Button type="submit" size="sm" disabled={busy || !writes || (notYet && !note.trim())}>
+              {refuses ? "Say not yet" : "Save"}
             </Button>
-            <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => setNote(null)}>
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              disabled={busy}
+              onClick={() => {
+                setNote(null);
+                setRefuses(false);
+              }}
+            >
               Cancel
             </Button>
           </div>
