@@ -155,7 +155,7 @@ export const ClassDay: Story = {
 export const ClassDayWithoutParts: Story = {
   render: () => (
     <On page="/me" pages={only("/me")}>
-      <Overview {...maya} weeks={null} name="Ines Duarte" roles={["INSTRUCTOR"]} own={ownPages(["INSTRUCTOR"], viewer("INSTRUCTOR"))} classes={[{ ...classNow, parts: [], noParts: "/class-docs?section=friday&week=3" }]} now={now} />
+      <Overview {...maya} weeks={null} own={ownPages(["INSTRUCTOR"], viewer("INSTRUCTOR"))} classes={[{ ...classNow, parts: [], noParts: "/class-docs?section=friday&week=3" }]} now={now} />
     </On>
   ),
   play: async ({ canvasElement }) => {
@@ -168,7 +168,7 @@ export const ClassDayWithoutParts: Story = {
 export const AfterClass: Story = {
   render: () => (
     <On page="/me" pages={only("/me")}>
-      <Overview {...maya} weeks={null} name="Priya Nair" roles={["TA"]} own={ownPages(["INSTRUCTOR"], viewer("INSTRUCTOR"))} classes={[{ ...classNow, startsAt: new Date("2027-02-10T15:00:00Z"), over: true, parts: [], links: [{ href: "/teaching/attendance/c3", text: "Confirm attendance" }, { href: "/me/teams/work?section=friday&week=3&notes=open", text: "Write team notes" }] }]} now={now} />
+      <Overview {...maya} weeks={null} name="Priya Nair" roles={["TA"]} own={ownPages(["INSTRUCTOR"], viewer("INSTRUCTOR"))} classes={[{ ...classNow, startsAt: new Date("2027-02-10T15:00:00Z"), over: true, links: [{ href: "/teaching/attendance/c3", text: "Confirm attendance" }, { href: "/me/teams/work?section=friday&week=3&notes=open", text: "Write team notes" }] }]} now={now} />
     </On>
   ),
 };

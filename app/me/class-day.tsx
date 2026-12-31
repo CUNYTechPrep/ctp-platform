@@ -16,7 +16,7 @@ export const ClassDayCards = ({ classes, now }: { classes: readonly ClassDay[]; 
         </h2>
         <p className="text-muted-foreground">{over ? `Class was ${shortClassTime(startsAt)}.` : startsAt > now ? `Class starts ${shortClassTime(startsAt)}.` : `Class is on now. It started ${shortClassTime(startsAt)}.`}</p>
       </div>
-      {parts.length > 0 && (
+      {!over && parts.length > 0 && (
         <div className="grid gap-1">
           <h3 className="font-medium">In class</h3>
           <ClassParts parts={parts} />
