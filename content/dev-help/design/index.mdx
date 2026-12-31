@@ -15,6 +15,32 @@ description: Build pages from the pieces on these pages, and take every colour f
 
 If you need something new, add it here first, and then use it on your page.
 
+## Focused pages
+
+We should generally prefer more focused pages, that reveal more detail as needed.
+
+- A page has one main job. If its title and one line can't say what it's for, it may be two pages.
+- What someone needs now stays in view, near the top: what's past due, an error, work that isn't saved, or a question that waits for their answer.
+- What they need now and then opens on a tap, like older weeks or the numbers behind a total.
+- The line that opens it says what's inside, like "Show the 3 weeks before". If something in there starts to need them, the line says so, or it's open from the start. Where a class can see the screen, keep private things out of that line.
+- Something gets a page of its own when it has its own job, when people would send a link to it, or when not everyone may see it. Link to it from the page it came from, and give it a `back` in its [page header](/dev-help/design/ctp#page-header).
+
+What to use:
+
+- `More`, from `components/advancement/card.tsx`, folds a part on every screen. [Fold on a phone](/dev-help/design/ctp#fold-on-a-phone) does it only on a small one.
+- [Tabs](/dev-help/design/basics#tabs) are for views of the same thing, and a [row of pages](/dev-help/design/ctp#row-of-pages) is for views that need their own addresses.
+- A [list table](/dev-help/design/ctp#list-table) shows a line for each person or thing, and the rest is on the page that the line opens.
+
+Folded parts have to work for everyone:
+
+- `More` and `FoldOnPhone` open with the keyboard, and a screen reader says if they're open or closed. If you need your own, use `<details>`, or a button with `aria-expanded`. Never a `div` with a click on it.
+- If a page has the same line more than once, give each `More` an `of`, so a screen reader hears which one it is.
+
+Two places that do it well:
+
+- `/homework`, as a fellow. Past due work is above the weeks, a week with nothing left to do is one line that says how much was turned in, and each problem has its own page (`components/homework/own-weeks.tsx`).
+- The box above a weekly entry. It's one line, like "2 things hold up a promotion", and it's open from the start while a class needs the fellow's word or an answer (`components/attendance/waiting-box.tsx`).
+
 ## Colours
 
 Use the name, never a hex value: `bg-primary`, `text-muted-foreground`. Each one has a light and a dark value in `app/globals.css`, so your page works in both without extra work. Most have a partner for the text on top, like `text-primary-foreground` on `bg-primary`.
