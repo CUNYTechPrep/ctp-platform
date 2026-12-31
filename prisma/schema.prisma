@@ -1355,6 +1355,13 @@ enum HomeworkKind {
   QUESTIONS
   /// Pitching a project, voting for two, or both (lib/pitches). It has two dates of its own in each section.
   PITCH
+  /// Showing someone around (lib/tours). Its steps are in code.
+  TOUR
+}
+
+enum TourName {
+  /// The profile, the syllabus, a practice problem and the advancement page.
+  PLATFORM
 }
 
 enum DiagramPieces {
@@ -1506,6 +1513,8 @@ model HomeworkItem {
   position      Int
   slug          String
   kind          HomeworkKind
+  /// Which one, for TOUR items.
+  tour          TourName?
   /// Column heading in the backup sheet and the CSV export.
   sheetHeading  String
   /// What fellows can draw their answer with, if they draw it. This, hintsOn and
@@ -1821,6 +1830,8 @@ model Submission {
   claims      Json?
   /// For a set of questions, what they answered, by the number of the question (lib/homework/questions.ts).
   replies     Json?
+  /// For TOUR items, the steps they did (lib/tours/steps.ts).
+  steps       String[]         @default([])
   /// For code, the language they have open, which is the one they turn in.
   language    CodeLanguage?
   /// The page's own name for the last save, and which try it was. When an answer gets

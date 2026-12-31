@@ -60,6 +60,7 @@ function TheirWork({ submissionId, work }: Pick<Props, "submissionId" | "work">)
   if (questions) return <QuestionSet questions={questions.questions} replies={questions.replies} answerKey={questions.key} readOnly />;
   if (kind === "CODE") return <ReadCode drafts={work.code} />;
   if (work.drawn) return <DesignAnswerView answers={work.answers} />;
+  if (kind === "TOUR") return <p>{work.submittedAt ? "They did every stop of the tour." : "They haven't done every stop yet."} Nothing they typed on it is saved.</p>;
   if (kind === "PITCH") return <PitchedWork work={work} />;
   if (kind === "TICK") return <p>Nothing to read. They tick this one off.</p>;
   if (kind === "REPO") return <ClaimLink link={work.body} />;

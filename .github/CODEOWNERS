@@ -163,6 +163,7 @@
 /content/class-docs/              @shiftyp
 /app/api/me/attendance/           @shiftyp
 /lib/pitches/                     @shiftyp
+/lib/tours/                       @shiftyp
 /components/pitches/              @shiftyp
 /app/teaching/projects/           @shiftyp
 /app/api/teaching/projects/       @shiftyp

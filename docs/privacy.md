@@ -49,6 +49,7 @@ up to 30 days, and so are a [project pitch and a vote](../content/docs/project-p
 
 - **Homework,** drafts included, is for the fellow and the TAs and instructors of their track. The staff of the track also read the weekly
   entries that were turned in, with the chat turns the fellow picked for them. Another fellow never sees any of it, also not as a developer, apart from a project pitch, the kudos and whether they're done, below ([homework.md](homework.md#who-sees-what))
+- **The tour of the platform** keeps which stops a fellow did, with their other homework, and TAs and instructors of the track see whether it's done. What they type on its practice problem and to its interviewer never leaves their browser ([homework.md](homework.md#tours))
 - **A project pitch** is for the fellows of the section its writer is in now, with the writer's name, and for the TAs and instructors of the track and the staff of the track who
   put teams together. The page says so above the boxes. Whether they'd use it for class credit is only for them, the instructors of their track and the staff of the track. When a pitch is withdrawn we delete its words, and when its writer is dropped or changes sections, that section doesn't see it anymore
   ([homework.md](homework.md#project-pitches-and-rankings), [pitching and ranking](../content/docs/project-pitches.mdx))
