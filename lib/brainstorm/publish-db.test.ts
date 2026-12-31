@@ -605,7 +605,7 @@ describe("everything in a repo that teams share", () => {
   const add = async (number: number, title: string, more: Partial<PracticeIssue> = {}, kept: { authorId?: string | null } = {}) => {
     const one = issue(number, title, { labels: [FEATURE], milestone: null, ...more });
     repo.issues.push(one);
-    await db.gitHubIssue.create({ data: { repoId: repo.id, number, pull: one.pull, title, labels: one.labels, milestone: one.milestone, assigneeIds: one.assignees.map(({ id }) => id), authorId: account("ana"), openedAt: at("02-20"), changedAt: new Date("2020-01-01"), ...kept } });
+    await db.gitHubIssue.create({ data: { repoId: repo.id, number, pull: one.pull, title, labels: one.labels, milestone: one.milestone, assigneeIds: one.assignees.map(({ id }) => id), authorId: account("ana"), openedAt: at("02-20"), closedAt: one.state === "closed" ? at("03-01") : null, changedAt: new Date("2020-01-01"), ...kept } });
   };
   const all = (who = "ana", team = "owls") => loadShared(db, ids[who]!, ids[team]!, now);
   const look = async (number: number, who = "ana", when = now) => makeTake(db, await publisher(), ids[who]!, { teamId: ids[who === "larry" ? "larks" : "owls"]!, number }, when);
