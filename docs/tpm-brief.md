@@ -31,8 +31,8 @@ off. The briefs show up in the run, and nothing is posted.
 | Done | Planned features that are closed. "New" ones closed since the last scheduled brief |
 | Late | Open, and the class they were due by has passed |
 | Next | Open, and due this week or next week |
-| Moved | Open, and due in a different week than at the last scheduled brief |
-| Needs a due week | Open, with no "Week N" milestone |
+| Moved | Open, and due in a different week than at the last scheduled brief, or in the Backlog now |
+| In the Backlog | How many are open with no "Week N" milestone. They're for later, and nobody gets asked when they're due |
 | Burndown | Features left, next to classes left |
 | Open pull requests | What each one waits on: open CodeRabbit comments and how many are major or critical, open review comments and new comments from people, requested changes, a first review, another look after new commits, failing checks |
 | Ask at standup | One question about whatever matters most |
