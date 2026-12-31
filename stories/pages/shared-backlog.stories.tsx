@@ -25,7 +25,12 @@ const answers = (press: () => Response, look: () => Response = () => jsonRespons
 const became = (result: Row["result"]) => () => jsonResponse({ is: "published", rows: [{ ...row, result }] });
 const sent = () => (post.spy.mock.calls as unknown as [string, RequestInit][]).map(([url, init]) => [url, init.method, JSON.parse(String(init.body)) as unknown]);
 const rowsOf = (canvas: ReturnType<typeof within>, name: string) => within(canvas.getByRole("table", { name })).getAllByRole("row").slice(1).map((one) => one.textContent);
-const dialog = async () => within(await within(document.body).findByRole("dialog"));
+const dialog = async () => {
+  const box = await within(document.body).findByRole("dialog");
+  // It fades in.
+  await waitFor(() => expect(getComputedStyle(box).opacity).toBe("1"));
+  return within(box);
+};
 
 const meta = {
   title: "Pages/Shared backlog",
