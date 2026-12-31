@@ -3,8 +3,7 @@
 import type { Db } from "../auth/store";
 import { canPublish, placeToTalk, type HomeworkViewer } from "./access";
 import { loadProblem } from "./fellow";
-
-const contentOf = async (db: Db, versionId: string, name: string) => (await db.homeworkDataFile.findUnique({ where: { versionId_name: { versionId, name } }, select: { content: true } }))?.content ?? null;
+import { NOTEBOOK, notebookName } from "./notebook";
 
 export type OnPage = { itemId: string; versionId?: string | null; section?: string | null; now: Date };
 
@@ -21,7 +20,9 @@ export async function versionOnPage(db: Db, viewer: HomeworkViewer, { itemId, ve
   return problem ? problem.versionId : null;
 }
 
-export async function loadDataFile(db: Db, viewer: HomeworkViewer, { name, ...asked }: OnPage & { name: string }): Promise<string | null> {
+/** `saveAs` is the file's own name. A notebook has the problem's, because every problem's is called the same. */
+export async function loadDataFile(db: Db, viewer: HomeworkViewer, { name, ...asked }: OnPage & { name: string }): Promise<{ saveAs: string; content: string } | null> {
   const versionId = await versionOnPage(db, viewer, asked);
-  return versionId === null ? null : contentOf(db, versionId, name);
+  const found = versionId === null ? null : await db.homeworkDataFile.findUnique({ where: { versionId_name: { versionId, name } }, select: { content: true, version: { select: { item: { select: { slug: true } } } } } });
+  return found && { saveAs: name === NOTEBOOK ? notebookName(found.version.item.slug) : name, content: found.content };
 }

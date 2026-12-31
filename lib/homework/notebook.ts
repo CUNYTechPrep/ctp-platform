@@ -5,6 +5,8 @@ import { z } from "zod";
 
 /** No dataset can have this name (problem-files.ts). */
 export const NOTEBOOK = "notebook.ipynb";
+/** What it's called once it's downloaded, by its problem. The import only takes a slug with small letters, digits and dashes. */
+export const notebookName = (slug: string) => `${slug}.ipynb`;
 /** Also one with another name, so whoever wrote it hears about it. One in staff/ is left out, like any file we don't know. */
 export const isNotebookPath = (name: string) => /^[^/]+\.ipynb$/.test(name);
 

@@ -74,7 +74,7 @@ export default async function HomeworkProblemPage({ params, searchParams }: { pa
     <div className="grid min-w-0 content-start gap-6">
       <ProblemText>{problem.prompt}</ProblemText>
       <StarterCode itemId={problem.itemId} slug={problem.slug} starterRepo={problem.starterRepo} startsFrom={problem.startsFrom} inSection={inSection} />
-      <DataAndPackages itemId={problem.itemId} inSection={inSection} files={problem.dataFiles} packages={problem.packages} hasCode={code !== null} />
+      <DataAndPackages itemId={problem.itemId} slug={problem.slug} inSection={inSection} files={problem.dataFiles} packages={problem.packages} hasCode={code !== null} />
       {problem.appMap && <AppMap map={problem.appMap} />}
       {solution && !tour && (solution.solution || !problem.questions) && <SolutionBox {...solution} />}
     </div>

@@ -44,7 +44,7 @@ export default async function AdminHomeworkPreviewPage({ params }: { params: Pro
         <div className="grid min-w-0 content-start gap-6">
           <ProblemText>{version.prompt}</ProblemText>
           <StarterCode itemId={version.itemId} versionId={version.versionId} slug={version.slug} starterRepo={version.starterRepo} startsFrom={version.startsFrom} />
-          <DataAndPackages itemId={version.itemId} versionId={version.versionId} files={version.dataFiles} packages={version.packages} hasCode={code !== null} />
+          <DataAndPackages itemId={version.itemId} slug={version.slug} versionId={version.versionId} files={version.dataFiles} packages={version.packages} hasCode={code !== null} />
           {version.appMap && <AppMap map={version.appMap} />}
           {solution && (solution.solution || !version.questions) && <SolutionBox {...solution} />}
         </div>

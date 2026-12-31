@@ -6,7 +6,7 @@ import { DataAndPackages } from "@/components/homework/data-and-packages";
 const meta = {
   title: "Homework/DataAndPackages",
   component: DataAndPackages,
-  args: { itemId: "plants", files: [{ name: "plants.csv", bytes: 18_400 }, { name: "a-long-name-for-the-weather-in-every-borough-by-day.json", bytes: 812 }], packages: ["numpy", "pandas"], hasCode: true },
+  args: { itemId: "plants", slug: "tallest-plant", files: [{ name: "plants.csv", bytes: 18_400 }, { name: "a-long-name-for-the-weather-in-every-borough-by-day.json", bytes: 812 }], packages: ["numpy", "pandas"], hasCode: true },
 } satisfies Meta<typeof DataAndPackages>;
 export default meta;
 type Story = StoryObj<typeof meta>;
@@ -49,7 +49,10 @@ export const WithNotebook: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByRole("heading", { name: "Notebook and data" })).toBeInTheDocument();
-    await expect(canvas.getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual(["/api/homework/items/plants/data/notebook.ipynb", "/api/homework/items/plants/data/a-very-old-list.csv"]);
+    await expect(within(canvas.getByRole("list")).getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual(["/api/homework/items/plants/data/notebook.ipynb", "/api/homework/items/plants/data/a-very-old-list.csv"]);
+    // By its problem, or the second one someone downloads is "notebook (1)".
+    await expect(canvas.getByRole("link", { name: "Download tallest-plant.ipynb" })).toHaveAttribute("download", "tallest-plant.ipynb");
+    await expect(canvas.getByRole("link", { name: /^JupyterLab/ })).toHaveAttribute("href", "https://jupyter.org/install");
     await expect(canvas.getByText(/Put the data in a folder called/)).toBeInTheDocument();
     await expect(canvas.queryByText(/The code box on this page/)).not.toBeInTheDocument();
   },

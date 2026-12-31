@@ -16,9 +16,9 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     if (!session) return errorResponse(401, "unauthenticated", "Sign in to download this.");
     const viewer = await loadHomeworkViewer(db, session.user);
     const { searchParams } = new URL(request.url);
-    const content = await loadDataFile(db, viewer, { itemId: id, name, versionId: searchParams.get("version"), section: searchParams.get("section"), now: new Date() });
-    if (content === null) return nothingHere();
+    const found = await loadDataFile(db, viewer, { itemId: id, name, versionId: searchParams.get("version"), section: searchParams.get("section"), now: new Date() });
+    if (!found) return nothingHere();
     // Always a download and never a page, whatever is in it. The import only lets plain names through.
-    return new Response(content, { headers: { "content-type": name === NOTEBOOK ? "application/x-ipynb+json" : "text/plain; charset=utf-8", "content-disposition": `attachment; filename="${encodeURIComponent(name)}"`, "x-content-type-options": "nosniff", "cache-control": "private, no-store" } });
+    return new Response(found.content, { headers: { "content-type": name === NOTEBOOK ? "application/x-ipynb+json" : "text/plain; charset=utf-8", "content-disposition": `attachment; filename="${encodeURIComponent(found.saveAs)}"`, "x-content-type-options": "nosniff", "cache-control": "private, no-store" } });
   });
 }

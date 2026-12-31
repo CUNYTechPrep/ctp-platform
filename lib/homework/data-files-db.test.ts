@@ -39,7 +39,8 @@ const read = (folder: ProblemFolder) => {
 };
 const item = () => db.homeworkItem.findFirstOrThrow({ where: { cohortId }, include: { versions: { orderBy: { number: "desc" } } } });
 const viewer = async (name: string) => loadHomeworkViewer(db, await db.user.findUniqueOrThrow({ where: { id: ids[name]! } }), NOW);
-const download = async (name: string, more: { name?: string; versionId?: string; section?: string } = {}) => loadDataFile(db, await viewer(name), { itemId: (await item()).id, name: "plants.csv", now: NOW, ...more });
+const file = async (name: string, more: { name?: string; versionId?: string; section?: string } = {}) => loadDataFile(db, await viewer(name), { itemId: (await item()).id, name: "plants.csv", now: NOW, ...more });
+const download = async (...asked: Parameters<typeof file>) => (await file(...asked))?.content ?? null;
 
 beforeAll(async () => {
   cohortId = (await db.cohort.create({ data: { name: COHORT, ...twoSemesters(COHORT) } })).id;
@@ -108,6 +109,8 @@ it("has the notebook too, for the same people, and a changed one is a new versio
   for (const [text, more] of [["Look at the plants.", 1], ["Look again.", 2]] as const) expect(await importProblems(db, read(plants("name\nFern\nIvy\n", { "notebook.ipynb": notebook(text) })), NOW)).toMatchObject({ problems: [{ change: "changed", version: before + more }] });
   const draft = (await item()).versions[0]!.id;
   expect(await download("teacher", { name: "notebook.ipynb", versionId: draft })).toBe(notebook("Look again."));
+  // A dataset keeps its name, because the code opens it by that.
+  expect([await file("teacher", { name: "notebook.ipynb", versionId: draft }), await file("teacher", { versionId: draft })].map((one) => one?.saveAs)).toEqual([`${(await item()).slug}.ipynb`, "plants.csv"]);
   for (const name of ["ana", "ta", "webTeacher"]) expect(await download(name, { name: "notebook.ipynb", versionId: draft }), name).toBeNull();
   // What's out has none.
   expect(await download("ana", { name: "notebook.ipynb" })).toBeNull();
