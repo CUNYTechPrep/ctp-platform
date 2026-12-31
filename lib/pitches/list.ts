@@ -205,7 +205,7 @@ async function apply(tx: Tx, viewer: HomeworkViewer, section: ReviewSection, cha
     if (line.title === change.title && line.about === change.about && sameStarts && samePartners) return null;
     if (line.updatedAt.toISOString() !== change.expected) return { status: 409, message: "Someone else changed this choice meanwhile. Look at it again before you save." };
     const sizes = sizesOf(`choice:${line.id}`, null, { min: line.minPeople, max: line.maxPeople });
-    if (change.sizes && change.sizesFrom && (sizes.min !== change.sizesFrom.min || sizes.max !== change.sizesFrom.max)) return { status: 409, message: "Someone else changed the sizes of this choice meanwhile. Look at it again before you save." };
+    if (change.sizes && change.sizesFrom && (sizes.min !== change.sizesFrom.min || sizes.max !== change.sizesFrom.max)) return { status: 409, message: `Someone else changed the sizes to ${sizes.min} and ${sizes.max} meanwhile. Copy what you want to keep, cancel, and edit it again.` };
     if (taken(change.title, line.id)) return TAKEN;
     await tx.projectChoice.update({ where, data: { title: change.title, about: change.about, ...set, updatedAt: nextUpdate(line.updatedAt, now) }, select: { id: true } });
     if (partners && !samePartners) {

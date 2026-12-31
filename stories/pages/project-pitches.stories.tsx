@@ -787,7 +787,7 @@ export const TakingAPitchOff: StoryObj = {
     await userEvent.click(canvas.getByRole("button", { name: "Take it off the list Leftover lunch" }));
     const dialog = within(await screen.findByRole("dialog", { name: "Take Leftover lunch off the list?" }));
     await waitFor(() => expect(dialog.getByText(/Ana Lima keeps what they wrote/)).toBeVisible());
-    await expect(dialog.getByText("It's their project for class credit, so they have to rank their choices then.")).toBeVisible();
+    await expect(dialog.getByText("It's Ana Lima's project for class credit, so they have to rank their choices then.")).toBeVisible();
     await expect(dialog.getByText(/^Cy Patel ranked it\. Whoever isn't on a team yet reads that/)).toBeVisible();
     await expect(changes()).toEqual([]);
     await userEvent.click(dialog.getByRole("button", { name: "Take it off the list" }));
@@ -823,7 +823,7 @@ export const TakingOffAPitchWithATeamThatIsNotTheWriters: StoryObj = {
     await userEvent.click(within(canvasElement).getByRole("button", { name: "Take it off the list Leftover lunch" }));
     const dialog = within(await screen.findByRole("dialog"));
     await waitFor(() => expect(dialog.getByText(/^Night Owls was put together for it\./)).toBeVisible());
-    await expect(dialog.getByText("It's their project for class credit, so they have to rank their choices then.")).toBeVisible();
+    await expect(dialog.getByText("It's Ana Lima's project for class credit, so they have to rank their choices then.")).toBeVisible();
     await userEvent.click(dialog.getByRole("button", { name: "Keep it on the list" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   },

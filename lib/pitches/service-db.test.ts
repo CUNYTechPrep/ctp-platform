@@ -631,7 +631,7 @@ describe("a pitch that an instructor takes off the list", () => {
     const save = (asOf: Date) => saveTeams(db, { actorId: ids.Teacher!, sectionId: sections.friday!, asOf: asOf.toISOString(), groups: [{ key: alpha, teamId: null, people: [ids.Ana!] }], now });
     // The draft has Ana on another project, from when their own was off the list. Then someone puts that back.
     expect(await take("Ana", false)).toMatchObject({ ok: true });
-    expect(await save(at(2, 19))).toMatchObject({ ok: false, status: 409, message: expect.stringMatching(/off the list or put it back meanwhile/) });
+    expect(await save(at(2, 19))).toMatchObject({ ok: false, status: 409, message: expect.stringMatching(/went off the list or came back meanwhile/) });
     expect(await db.teamMember.count({ where: { userId: ids.Ana! } })).toBe(0);
     // Whoever saw that it's back can still put them there.
     expect(await save(at(2, 23))).toEqual({ ok: true });
@@ -646,7 +646,7 @@ describe("a pitch that an instructor takes off the list", () => {
     const alpha = await line("Alpha");
     const save = (asOf: Date) => saveTeams(db, { actorId: ids.Teacher!, sectionId: sections.friday!, asOf: asOf.toISOString(), groups: [{ key: alpha, teamId: null, people: [ids.Bo!] }], now });
     expect(await take("Ana", false)).toMatchObject({ ok: true });
-    expect(await save(at(2, 19))).toMatchObject({ ok: false, status: 409, message: expect.stringMatching(/wrote or ranked off the list or put it back meanwhile/) });
+    expect(await save(at(2, 19))).toMatchObject({ ok: false, status: 409, message: expect.stringMatching(/wrote or ranked went off the list or came back meanwhile/) });
     expect(await save(at(2, 23))).toEqual({ ok: true });
   });
 

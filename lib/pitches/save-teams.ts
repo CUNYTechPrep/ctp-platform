@@ -40,7 +40,7 @@ const no = (status: 403 | 404 | 409, message: string) => ({ ok: false, status, m
 const NO_SECTION = no(404, "There's no such section.");
 const OFF_THE_LIST = no(409, "A choice in this draft isn't on the list anymore. The page shows the latest now, so draft again.");
 const OLDER = no(409, "Someone in this draft changed their pitch or their ranking meanwhile. The page shows the latest now, so draft again.");
-const WENT_OFF_OR_BACK = no(409, "An instructor took a pitch that someone in this draft wrote or ranked off the list or put it back meanwhile. The page shows the latest now, so draft again.");
+const WENT_OFF_OR_BACK = no(409, "A pitch that someone in this draft wrote or ranked went off the list or came back meanwhile. The page shows the latest now, so draft again.");
 const CHANGED_PITCH = no(409, "A pitch in this draft was changed meanwhile. The page shows the latest now, so draft again.");
 const CHANGED_CHOICE = no(409, "A choice in this draft was changed meanwhile. The page shows the latest now, so draft again.");
 const LONGEST_NAME = 60;
