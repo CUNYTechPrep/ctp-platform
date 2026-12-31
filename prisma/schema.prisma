@@ -2028,6 +2028,8 @@ enum PublishWay {
   BOARD
   /// The work that's picked on a sprint's plan: only the week, the size and who does it, of issues that are there.
   PICK
+  /// One new issue for the Backlog, from a form of our own. It's on no board, so its sprint and version are 0.
+  ISSUE
 }
 
 /// What one press of Publish puts on GitHub from a team's board, saved before anything is sent (lib/brainstorm/publish.ts). Without who pressed it,
@@ -2055,7 +2057,7 @@ model BoardPublish {
   endedAt   DateTime?
   /// GitHub asked for a break until then.
   waitUntil DateTime?
-  /// The sprint's last class.
+  /// The sprint's last class, or for a new issue when its list was made.
   endsAt    DateTime
 
   team Team @relation(fields: [teamId], references: [id], onDelete: Cascade)
