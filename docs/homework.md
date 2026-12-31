@@ -505,12 +505,12 @@ in `lib/team-badges/sets.ts` doesn't have this list.
 - **A part that got "not yet" can be sent again** after its week is due ([below](#a-claim-that-got-not-yet)). `resentAt` on the answer says when
 - **Accepting says which level it shows** (`evidence_feedback.level`). What was accepted before that has none. The page asks for it, and until then it doesn't
   count. The fellow sees the level too
-- **What it adds up to** is in `lib/badges/toward.ts`: the next level needs all four parts, and earlier sprints count. After moving up, a sprint without an accepted
-  claim at their level makes the next move wait until there's one again. Parts without feedback are counted apart (`unreadParts()`), and the page and the note don't say that something is missing while there are any. `?ready=2` lists who is ready and has all of that. Nothing here moves anyone
+- **What it adds up to** is in `lib/badges/toward.ts`: the next level needs all four parts, and earlier sprints count. A sprint without an accepted
+  claim is a reason to check in, and holds nothing up. Parts without feedback are counted apart (`unreadParts()`), and the page and the note don't say that something is missing while there are any. `?ready=2` lists who is ready and has all of that. Nothing here moves anyone
 - **The note after a sprint** (`promotion_notes`, `lib/badges/promotion-notes.ts`) starts from the check marks, the levels and the notes, in `draftNote()`. The fellow's North Star is in the same row (`northStar`): only what a person wrote, carried over from the note before, and the newest note's is the one that counts (`northStarNow()`). It's for the last sprint whose demo has happened (`demosDone()`), which can be a week before that sprint is over for a level. No AI is
   involved. The first version is only on the screen of whoever writes it. What they send is saved, and the fellow reads it on this page. The audit log has who sent it, without the words
 - **Worth a check-in** (`lib/badges/check-in.ts`) is for whoever teaches the fellow, on `/fellows`. It's worked out when the page opens and saved nowhere. Staff
-  don't get it, and it's in nothing the fellow can open. A TA sees "No one helped, twice in a row" in the grid of their own section
+  don't get it, and it's in nothing the fellow can open. A TA sees "No one helped, twice in a row" in the grid of their own section, and "Nothing was accepted in Weeks 5 and 6" once they answered everything from that sprint (`noneAccepted()`)
 - **One kudos each sprint** (the sprints of the track in `lib/team-badges/sets.ts`): anyone they named in an entry that's turned in. Nobody approves it. A track without sprints
   there doesn't show it.
 - No score, no order by who's best and no summary by a model.

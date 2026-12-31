@@ -56,7 +56,7 @@ const maya: FellowToRead = {
   standups: [{ semesterId: "spring", sprint: 1, weeks: [3, 4], notes: [{ week: 3, team: "Night Owls", open: true, note: { did: "Drew the tables.", next: "Search.", inTheWay: "", at: "2027-03-05T20:10:00.000Z", by: "Ana Lima" }, own: null }] }],
   unread: [],
   write: { semesterId: "spring", sprint: 1, weeks: [3, 4], draft: "You're at FE1 after Weeks 3 and 4.\n\nStill needed for FE2: Agents, Ownership, and Collaboration.", northStar: null, level: "FE1", levelAt: null },
-  toward: { level: 1, next: 2, parts: [{ id: "agents", week: null }, { id: "execution", week: 1 }, { id: "ownership", week: null }, { id: "collaboration", week: null }], without: [], waits: false, noLevel: [] },
+  toward: { level: 1, next: 2, parts: [{ id: "agents", week: null }, { id: "execution", week: 1 }, { id: "ownership", week: null }, { id: "collaboration", week: null }], without: [], noLevel: [] },
   classes: [{ week: 1, outcome: "here", over: true }, { week: 2, outcome: "excused", over: true }, { week: 3, outcome: "unexcused", over: true }, { week: 4, outcome: null, over: true }],
   gave: [{ sprint: 1, weeks: [3, 4], is: "given" }],
   semesters: [
@@ -254,12 +254,12 @@ export const LinksAComment: Story = {
   },
 };
 
-/** What was accepted before there were levels asks for one, and the last sprint had nothing at their level. */
+/** What was accepted before there were levels asks for one, and the last sprint had nothing accepted. That's only a reason to check in. */
 export const NeedsALevel: Story = {
-  args: { fellow: { ...maya, badges: { level: 2, roles: [] }, toward: { level: 2, next: 3, parts: maya.toward!.parts, without: [[3, 4]], waits: true, noLevel: [{ id: "execution", week: 1 }] }, semesters: maya.semesters.map((one) => ({ ...one, entries: one.entries.map((entry) => (entry.submissionId === "e1" ? { ...entry, feedback: { ...entry.feedback, execution: { words: "w1", feedback: { ...entry.feedback.execution.feedback!, level: null } } } } : entry)) })) } },
+  args: { fellow: { ...maya, badges: { level: 2, roles: [] }, toward: { level: 2, next: 3, parts: maya.toward!.parts, without: [[3, 4]], noLevel: [{ id: "execution", week: 1 }] }, semesters: maya.semesters.map((one) => ({ ...one, entries: one.entries.map((entry) => (entry.submissionId === "e1" ? { ...entry, feedback: { ...entry.feedback, execution: { words: "w1", feedback: { ...entry.feedback.execution.feedback!, level: null } } } } : entry)) })) } },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByText("Nothing accepted at FE2 or higher in Weeks 3 and 4. FE3 waits until they show FE2 again.")).toBeVisible();
+    await expect(canvas.getByText("Nothing was accepted in Weeks 3 and 4.")).toBeVisible();
     await expect(canvas.getByText(/^1 accepted part has no level yet.*Execution in Week 1/)).toBeVisible();
     const part = within(canvas.getByRole("group", { name: "Feedback on Execution, Week 1" }));
     await expect(part.getByText("Which level does it show?")).toBeVisible();
@@ -267,14 +267,13 @@ export const NeedsALevel: Story = {
   },
 };
 
-/** Until someone read them, nobody knows what the last weeks show, so the page doesn't ask to see the level again. */
+/** Until someone read them, nobody knows what the last weeks show, so the page says how much that is. */
 export const NotReadYet: Story = {
-  args: { fellow: { ...maya, badges: { level: 2, roles: [] }, toward: { level: 2, next: 3, parts: maya.toward!.parts, without: [[3, 4]], waits: true, noLevel: [] }, unread: [{ id: "agents", week: 3, changed: false }, { id: "execution", week: 3, changed: false }, { id: "agents", week: 4, changed: false }] } },
+  args: { fellow: { ...maya, badges: { level: 2, roles: [] }, toward: { level: 2, next: 3, parts: maya.toward!.parts, without: [[3, 4]], noLevel: [] }, unread: [{ id: "agents", week: 3, changed: false }, { id: "execution", week: 3, changed: false }, { id: "agents", week: 4, changed: false }] } },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByText("3 parts from Weeks 3 and 4 have no feedback yet.")).toBeVisible();
-    await expect(canvas.getByText("Nothing accepted at FE2 or higher in Weeks 3 and 4.")).toBeVisible();
-    await expect(canvas.queryByText(/waits until they show/)).toBeNull();
+    await expect(canvas.getByText("Nothing was accepted in Weeks 3 and 4.")).toBeVisible();
   },
 };
 

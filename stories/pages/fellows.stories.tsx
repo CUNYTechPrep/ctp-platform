@@ -14,7 +14,7 @@ const refused = createFetchStub(() => jsonResponse({ error: "conflict", message:
 const cohorts = ["C12"];
 const entries = { of: 6, turnedIn: 5, missing: 1, excused: 1, section: "Friday 3:00 PM", last: 7 };
 const sections = [{ publicId: null, id: "friday", name: "Friday 3:00 PM" }, { publicId: null, id: "tuesday", name: "Tuesday 6:30 PM" }];
-const toward = { level: 2 as const, next: 3 as const, parts: [{ id: "agents" as const, week: 6 }, { id: "execution" as const, week: 4 }, { id: "ownership" as const, week: null }, { id: "collaboration" as const, week: 5 }], without: [], waits: false, noLevel: [] };
+const toward = { level: 2 as const, next: 3 as const, parts: [{ id: "agents" as const, week: 6 }, { id: "execution" as const, week: 4 }, { id: "ownership" as const, week: null }, { id: "collaboration" as const, week: 5 }], without: [], noLevel: [] };
 const rows: ComponentProps<typeof FellowsView>["list"]["rows"] = [
   { publicId: null, id: "maya", name: "Maya Okafor", githubLogin: "example-maya-okafor", roles: ["FELLOW" as const], badges: { level: 2 as const, roles: ["DEVOPS" as const] }, cohorts, tracks: ["WEB_DEV" as const], mine: true, entries, toward, checkIns: [], toGive: [] },
   { publicId: null, id: "omar", name: "Omar Reyes", githubLogin: "example-omar-reyes", roles: ["FELLOW" as const], badges: { level: 1 as const, roles: [] }, cohorts, tracks: [], mine: true, entries: { of: 0, turnedIn: 0, missing: 0, excused: 0, section: "Tuesday 6:30 PM", last: null }, toward: null, checkIns: [], toGive: [] },

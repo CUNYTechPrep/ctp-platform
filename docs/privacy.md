@@ -94,7 +94,7 @@ up to 30 days, and so are a [claim that they're changing to send again](../conte
   ([homework.md](homework.md#the-advancement-page))
 - **The note after a sprint** is for the fellow once it's sent, and for their instructors and the staff of their track. Before that it's only on the screen of whoever writes it
   ([homework.md](homework.md#the-advancement-page), [your advancement](../content/docs/advancement.mdx#the-note-after-each-sprint))
-- **A reason to check in with a fellow,** like two entries in a row without anyone who helped, is only for their instructors. Their own TA sees that one too. We save it
+- **A reason to check in with a fellow,** like two entries in a row without anyone who helped, is only for their instructors. Their own TA sees that one too, and a sprint where nothing was accepted. We save it
   nowhere, and nobody is sorted by it ([homework.md](homework.md#the-advancement-page))
 - **Why someone asked to be excused** is for them, their own TA and their instructors. It never goes to Claude, a log, an export or an
   analytics view, and it's deleted when the work is turned in ([homework.md](homework.md#the-pages),

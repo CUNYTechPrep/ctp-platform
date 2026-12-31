@@ -36,7 +36,7 @@ const list = (parts: readonly Dimension[]) => new Intl.ListFormat("en").format(p
 
 /** `last` is the sprint whose demo came last. It never says that something is missing while a part waits for feedback, because that part may show it. */
 export function draftNote({ toward, levelAt, last, entries }: { toward: TowardNext; levelAt: Date | null; last: SprintOver; entries: readonly ToRead[] }): string {
-  const { level, next, parts, waits, noLevel } = toward;
+  const { level, next, parts, noLevel } = toward;
   // One that was accepted without a level may show it too.
   const allRead = unreadParts(entries).length === 0 && noLevel.length === 0;
   const moved = levelAt !== null && levelAt >= last.demo;
@@ -57,7 +57,6 @@ export function draftNote({ toward, levelAt, last, entries }: { toward: TowardNe
     ]),
     part("What's next", [
       next !== null && allRead && needs.length > 0 && `Still needed for ${levelLabel(next)}: ${list(needs)}.`,
-      allRead && waits && next !== null && `Show ${levelLabel(level)} again in your next entry first. Then ${levelLabel(next)} is open again.`,
       notes.length > 0 && next !== null && notes.join("\n"),
     ]),
   ]

@@ -1,6 +1,5 @@
-// What a fellow's accepted evidence shows for the next level, by the rules of the ladder: a level needs all four parts, evidence from earlier
-// sprints counts, and after moving up there's at least one claim at that level or higher each sprint. It counts what people accepted, and never
-// says that someone should move up. Pure.
+// What a fellow's accepted evidence shows for the next level, by the rules of the ladder: a level needs all four parts, and evidence from
+// earlier sprints counts. It counts what people accepted, and never says that someone should move up. Pure.
 
 import { DIMENSIONS, type Dimension } from "../homework/entry";
 import { weeksInWords } from "../team-badges/board";
@@ -15,10 +14,8 @@ export type TowardNext = {
   next: Level | null;
   /** The newest week with evidence at the next level or higher, for each part. Null while there's none. */
   parts: { id: Dimension; week: number | null }[];
-  /** The weeks of the sprints since their last move without an accepted claim at their level or higher. */
+  /** The weeks of the sprints since their last move without an accepted claim. A reason to check in, and it holds nothing up. */
   without: number[][];
-  /** The next move waits until they show their level again. Someone at FE1 has nothing to keep up. */
-  waits: boolean;
   /** Accepted before there was a level to pick. Nobody guesses it. */
   noLevel: { id: Dimension; week: number }[];
 };
@@ -49,21 +46,19 @@ export function towardNext({ level, levelAt, entries, weeks, over }: Asked): Tow
   const accepted = entries
     .flatMap(({ week, feedback }) => DIMENSIONS.flatMap(({ id }) => (feedback[id].feedback?.accepted ? [{ id, week, shows: feedback[id].feedback!.level }] : [])))
     .sort((a, b) => b.week - a.week);
-  const strong = accepted.filter(({ shows }) => shows !== null && shows >= level).map(({ week }) => week);
   const without = over
     .filter(({ demo }) => levelAt === null || demo > levelAt)
     .map(({ weeks: its }) => its)
     // A sprint they were excused from the whole time asks for nothing.
-    .filter((its) => weeks.some(({ week, entry }) => its.includes(week) && entry !== null && entry.state !== "excused") && !strong.some((week) => its.includes(week)));
+    .filter((its) => weeks.some(({ week, entry }) => its.includes(week) && entry !== null && entry.state !== "excused") && !accepted.some(({ week }) => its.includes(week)));
   return {
     level,
     next,
     parts: DIMENSIONS.map(({ id }) => ({ id, week: accepted.find((one) => one.id === id && next !== null && one.shows !== null && one.shows >= next)?.week ?? null })),
     without,
-    waits: level > 1 && without.some((its) => !strong.some((week) => week > its.at(-1)!)),
     noLevel: accepted.filter(({ shows }) => shows === null).map(({ id, week }) => ({ id, week })),
   };
 }
 
-/** Evidence for the next level in all four parts, and nothing to show again first. */
-export const showsNext = ({ next, parts, waits }: TowardNext) => next !== null && !waits && parts.every(({ week }) => week !== null);
+/** Evidence for the next level in all four parts. */
+export const showsNext = ({ next, parts }: TowardNext) => next !== null && parts.every(({ week }) => week !== null);

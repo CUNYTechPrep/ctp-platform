@@ -8,7 +8,7 @@ import { weeksInWords } from "@/lib/team-badges/board";
 const nameOf = (part: string) => DIMENSIONS.find(({ id }) => id === part)?.name ?? part;
 
 /** Which of the four parts have accepted evidence at the next level, for whoever decides. It counts, and doesn't say that someone should move. */
-export function TowardNextLevel({ toward: { level, next, parts, without, waits, noLevel }, unread, name }: { toward: TowardNext; /** What nobody has given feedback on yet. */ unread: Unread[]; name: string }) {
+export function TowardNextLevel({ toward: { next, parts, without, noLevel }, unread, name }: { toward: TowardNext; /** What nobody has given feedback on yet. */ unread: Unread[]; name: string }) {
   return (
     <section aria-label="Accepted evidence" className="grid gap-3">
       <h3 className="font-heading text-lg font-semibold">{next ? `Accepted at ${levelLabel(next)} or higher` : `${name} is at the last level`}</h3>
@@ -27,7 +27,7 @@ export function TowardNextLevel({ toward: { level, next, parts, without, waits, 
       )}
       {without.length > 0 && (
         <p>
-          Nothing accepted at {levelLabel(level)} or higher in {without.map(weeksInWords).join(", or in ")}.{waits && next && unread.length === 0 && ` ${levelLabel(next)} waits until they show ${levelLabel(level)} again.`}
+          Nothing was accepted in {without.map(weeksInWords).join(", or in ")}.
         </p>
       )}
       {unread.length > 0 && <p>{unreadInWords(unread)}</p>}

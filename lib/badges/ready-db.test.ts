@@ -8,6 +8,8 @@ import { loadManager, type Manager } from "../admin/managers";
 import { createNodeClient } from "../db-node";
 import { inSemester, teaches, twoSemesters, withTracks } from "../dev-data/test-cohort";
 import { NO_CLAIMS } from "../homework/entry";
+import { loadSectionGrid } from "../homework/review";
+import { wordsOf } from "./feedback";
 import { loadNotes, sendNote } from "./promotion-notes";
 import { changeBadge, listBadgeHolders, loadBadgeHolder } from "./service";
 
@@ -221,7 +223,7 @@ it("asks only whoever teaches them to check in", async () => {
   await db.submission.updateMany({ where: { userId: ids.Cy!, item: { kind: "ENTRY", week: { in: [3, 4] } } }, data: { claims: { ...NO_CLAIMS, kudos: { noOne: true, people: [] } } } });
   const teacher = (await loadManager(db, ids.Teacher!, now))!;
   const reasons = async (manager: Manager, name: string) => (await loadBadgeHolder(db, ids[name]!, { manager, now, filters: { q: RUN } }))!.checkIns;
-  expect(await reasons(teacher, "Cy")).toEqual(["They wrote twice in a row that no one helped them.", "Nothing is accepted at FE1 or higher in Weeks 3 and 4."]);
+  expect(await reasons(teacher, "Cy")).toEqual(["They wrote twice in a row that no one helped them.", "Nothing was accepted in Weeks 3 and 4."]);
   expect(await reasons(teacher, "Ana")).toHaveLength(1);
   // Staff of the track read the same entries, and don't get this.
   expect(await reasons(web, "Cy")).toEqual([]);
@@ -235,6 +237,31 @@ it("asks only whoever teaches them to check in", async () => {
   const cy = await loadBadgeHolder(db, ids.Cy!, { manager: teacher, taught: true, now, filters: { q: RUN, check: true } });
   expect([cy?.previous?.id, cy?.next?.id]).toEqual([rows[at - 1]?.id, rows[at + 1]?.id]);
   expect(rows.length).toBeGreaterThan(1);
+});
+
+it("tells a TA of the section when nothing from the last sprint was accepted, once all of it is answered", async () => {
+  const section = { id: tuesday, slug: "tuesday", name: "Tuesday", cohortId: COHORT, semesterId: (await db.section.findUniqueOrThrow({ where: { id: tuesday } })).semesterId, track: "WEB_DEV" as const, mayAnswer: true };
+  const grid = async (at = now, mayAnswer = true) => (await loadSectionGrid(db, { ...section, mayAnswer }, 1, at)).rows.find(({ userId }) => userId === ids.Cy)?.noneAccepted ?? null;
+  expect(await grid()).toEqual([3, 4]);
+  // Not before the sprint is over, and not for a TA of another section.
+  expect([await grid(day(5, -1)), await grid(now, false)]).toEqual([null, null]);
+  const entry = await db.submission.findFirstOrThrow({ where: { userId: ids.Cy!, item: { kind: "ENTRY", week: 4 } } });
+  const claims = { ...NO_CLAIMS, ownership: { text: "I flagged a slip early.", link: "" } };
+  await db.submission.update({ where: { id: entry.id }, data: { claims } });
+  // Nobody read this one, so that comes first.
+  expect(await grid()).toBeNull();
+  const answer = { submissionId: entry.id, part: "ownership", note: "Say what changed.", words: wordsOf(claims, "ownership"), claim: claims.ownership };
+  await db.evidenceFeedback.create({ data: { ...answer, accepted: false, notYet: true, at: now } });
+  expect(await grid()).toEqual([3, 4]);
+  await db.evidenceFeedback.create({ data: { ...answer, accepted: true, level: 2, at: new Date(now.getTime() + 1) } });
+  expect(await grid()).toBeNull();
+  await db.evidenceFeedback.deleteMany({ where: { submissionId: entry.id } });
+  // Someone who was excused from both isn't asked about it.
+  const both = items.filter(({ week, kind }) => kind === "ENTRY" && (week === 3 || week === 4)).map(({ id: itemId }) => ({ itemId, userId: ids.Cy!, reason: "Sick", status: "APPROVED" as const }));
+  await db.submission.update({ where: { id: entry.id }, data: { claims: NO_CLAIMS } });
+  await db.excuseRequest.createMany({ data: both });
+  expect(await grid()).toBeNull();
+  await db.excuseRequest.deleteMany({ where: { userId: ids.Cy! } });
 });
 
 it("has nobody who was dropped, or isn't a fellow anymore", async () => {

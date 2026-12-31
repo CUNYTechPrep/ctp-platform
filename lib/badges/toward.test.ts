@@ -24,15 +24,15 @@ it("needs all four parts, and evidence from earlier sprints counts", () => {
   expect(showsNext(toward(some, { level: 4 }))).toBe(false);
 });
 
-it("asks for their level again after a sprint without it", () => {
+it("says which sprints had nothing accepted, and doesn't wait for that", () => {
   const all = entry(4, { agents: 3, execution: 3, ownership: 3, collaboration: 3 });
   // The sprint they moved up for asks for nothing. The two after it do.
-  expect(toward([all])).toMatchObject({ without: [[5, 6], [7, 8]], waits: true });
-  expect(toward([all, entry(8, { agents: 1 })])).toMatchObject({ without: [[5, 6], [7, 8]], waits: true });
-  // Shown again later, so it doesn't wait anymore.
-  expect(toward([all, entry(8, { agents: 2 })])).toMatchObject({ without: [[5, 6]], waits: false });
-  expect(toward([all, entry(6, { agents: 2 })], { excused: [7, 8] })).toMatchObject({ without: [], waits: false });
-  expect(toward([], { level: 1, levelAt: null })).toMatchObject({ without: [[3, 4], [5, 6], [7, 8]], waits: false });
+  expect(toward([all]).without).toEqual([[5, 6], [7, 8]]);
+  expect(showsNext(toward([all]))).toBe(true);
+  // For any level, also without one.
+  expect(toward([all, entry(8, { agents: 1 }), entry(5, { ownership: null })]).without).toEqual([]);
+  expect(toward([all, entry(6, { agents: 2 })], { excused: [7, 8] }).without).toEqual([]);
+  expect(toward([], { level: 1, levelAt: null }).without).toEqual([[3, 4], [5, 6], [7, 8]]);
 });
 
 it("counts what nobody has read apart from what was read", () => {
@@ -53,5 +53,4 @@ it("doesn't guess a level for what was accepted without one", () => {
   const old = toward([entry(6, { agents: null })]);
   expect(old.noLevel).toEqual([{ id: "agents", week: 6 }]);
   expect(old.parts.every(({ week }) => week === null)).toBe(true);
-  expect(old.waits).toBe(true);
 });

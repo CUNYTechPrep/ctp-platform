@@ -3,7 +3,8 @@
 import { loadManager, managesTeams } from "../admin/managers";
 import type { Db } from "../auth/store";
 import { standingOf, type EntryFeedback, type FeedbackStanding, type Rounds } from "../badges/evidence";
-import { noOneTwice } from "../badges/check-in";
+import { noneAccepted, noOneTwice } from "../badges/check-in";
+import { sprintsOver } from "../badges/ready";
 import { checkPulls, type PullChecks } from "../github/pull-checks";
 import { FEEDBACK, FEEDBACK_AND_ROUNDS, feedbackOn, roundsOn } from "../badges/feedback";
 import { usesLadder } from "../badges/ladder";
@@ -29,7 +30,7 @@ import { toWork, workSelect } from "./work";
 
 export type GridColumn = { itemId: string; slug: string; week: number; quiz: boolean; title: string; /** An Interview Prep Task: required on a team without a project, and optional for everyone else. */ interviewPrep: boolean; /** The heading in the backup sheet. */ sheetHeading: string; due: Date | null; /** Project votes aren't due with the rest of their week. */ ownDate?: boolean };
 export type GridCell = { /** "waiting" until their Part 1 is in, which is never late. Null when it isn't for them. */ progress: Progress | "waiting" | null; /** They don't have to do it, so it isn't in any count (required.ts). */ optional: boolean; submissionId: string | null; submittedAt: Date | null; /** For a set of questions that's turned in. */ score: Score | null; /** A weekly entry that is turned in, with “No one this week” for who helped. Not a mistake, but a reason to check in. */ noOneHelped: boolean; /** Picked to share in class. */ flagged: boolean; /** How far the feedback is on a weekly entry that is turned in. Null for whoever may not give it. */ feedback: FeedbackStanding | null };
-export type GridRow = { memberId: string; /** Null until they signed in. It stays on the server. */ userId?: string | null; name: string; signedIn: boolean; /** Not a fellow here anymore. The row has what they did for this section only. */ left: boolean; cells: GridCell[]; /** Turned in or excused, of what they have to do. */ settled: number; /** How many they have by now. */ open: number; pastDue: number; /** They wrote twice running that no one helped. Only for whoever answers for this section. */ noOneTwice: boolean };
+export type GridRow = { memberId: string; /** Null until they signed in. It stays on the server. */ userId?: string | null; name: string; signedIn: boolean; /** Not a fellow here anymore. The row has what they did for this section only. */ left: boolean; cells: GridCell[]; /** Turned in or excused, of what they have to do. */ settled: number; /** How many they have by now. */ open: number; pastDue: number; /** They wrote twice running that no one helped. Only for whoever answers for this section. */ noOneTwice: boolean; /** The weeks of the last sprint that's over, when nothing from it was accepted. For the same people. */ noneAccepted: number[] | null };
 export type SectionGrid = { section: ReviewSection; weeks: number[]; /** The week that's shown, or null for all of them. */ week: number | null; columns: GridColumn[]; rows: GridRow[]; /** Oldest first. Without the ones for work that's in by now, and none for whoever can't answer them. */ excuses: ExcuseToRead[] };
 
 /** This week, or the last one before it that has homework out. Before that, the first one that has. */
@@ -84,7 +85,13 @@ export async function loadSectionGrid(db: Db, section: ReviewSection, wanted: nu
     onTeams(db, place, userIds),
   ]);
   // Twice in a row is about all of their entries, also when only one week is shown.
-  const written = section.mayAnswer ? await db.submission.findMany({ where: { userId: { in: userIds }, status: "SUBMITTED", item: { ...itemsOf(place), kind: "ENTRY" } }, select: { userId: true, claims: true, item: { select: { week: true } } } }) : [];
+  const lastSprint = section.mayAnswer ? (sprintsOver(section.track, classes, now).at(-1)?.weeks ?? null) : null;
+  // A sprint they were excused from the whole time asks for nothing. Neither does one before their section had an entry out.
+  const asked = items.filter(({ kind, week }) => kind === "ENTRY" && lastSprint?.includes(week));
+  const [written, excused] = await Promise.all([
+    section.mayAnswer ? db.submission.findMany({ where: { userId: { in: userIds }, status: "SUBMITTED", item: { ...itemsOf(place), kind: "ENTRY" } }, select: { userId: true, claims: true, item: { select: { week: true } }, feedback: { select: FEEDBACK } } }) : [],
+    asked.length > 0 ? db.excuseRequest.findMany({ where: { userId: { in: userIds }, itemId: { in: asked.map(({ id }) => id) }, status: "APPROVED" }, select: { userId: true, itemId: true } }) : [],
+  ]);
   const cellOf = ({ userId, itemId }: { userId: string | null; itemId: string }) => `${userId} ${itemId}`;
   const scores = await loadScores(db, submissions.map(({ id }) => id));
   const byCell = new Map(submissions.map((submission) => [cellOf(submission), submission]));
@@ -110,8 +117,10 @@ export async function loadSectionGrid(db: Db, section: ReviewSection, wanted: nu
       return { progress: closed === undefined ? progressOf({ submission, excuse, due, now }) : closed, optional, submissionId: submission?.id ?? null, submittedAt: submission?.submittedAt ?? null, score: (submission && scores.get(submission.id)) ?? null, noOneHelped: submission?.status === "SUBMITTED" && toClaims(submission.claims).kudos.noOne, flagged: Boolean(submission?.shareFlag), feedback: mayGive ? standingOf(feedbackOn(toClaims(submission.claims), submission.feedback)) : null };
     });
     const counted = cells.flatMap(({ progress, optional }) => (optional || progress === null || progress === "waiting" ? [] : [progress]));
-    const entries = member.left ? [] : written.filter((one) => one.userId === userId).map(({ item, claims }) => ({ week: item.week, noOne: toClaims(claims).kudos.noOne }));
-    return { memberId: id, userId, noOneTwice: noOneTwice(entries), name: nameOf(member), signedIn: userId !== null, left: member.left, cells, open: counted.length, settled: counted.filter(isSettled).length, pastDue: counted.filter((progress) => progress === "past-due").length };
+    const theirs = member.left ? [] : written.filter((one) => one.userId === userId).map(({ item, claims, feedback }) => ({ week: item.week, claims: toClaims(claims), feedback: feedbackOn(toClaims(claims), feedback) }));
+    const had = asked.some(({ id: itemId }) => !excused.some((one) => one.userId === userId && one.itemId === itemId));
+    const none = !member.left && userId !== null && lastSprint !== null && had && noneAccepted(lastSprint, theirs);
+    return { memberId: id, userId, noOneTwice: noOneTwice(theirs.map(({ week, claims }) => ({ week, noOne: claims.kudos.noOne }))), noneAccepted: none ? lastSprint : null, name: nameOf(member), signedIn: userId !== null, left: member.left, cells, open: counted.length, settled: counted.filter(isSettled).length, pastDue: counted.filter((progress) => progress === "past-due").length };
   });
   // A request that got a no stays with the answered ones, where the TA can change it, and is all there is of them.
   const withWork = rows.filter(({ left, cells }) => !left || cells.some(({ progress }) => progress !== null));

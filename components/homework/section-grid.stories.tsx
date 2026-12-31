@@ -18,9 +18,9 @@ const grid: Grid = {
     { itemId: "d", slug: "item-d", week: 1, quiz: false, title: "Self-advocacy, week 1", interviewPrep: false, sheetHeading: "W1 Self-advocacy", due },
   ],
   rows: [
-    { memberId: "1", noOneTwice: true, name: "Maya Okafor", signedIn: true, left: false, settled: 3, open: 4, pastDue: 0, cells: [{ ...cell("turned-in", "1a"), flagged: true }, cell("turned-in-late", "1b"), cell("started", "1c"), { ...cell("turned-in", "1d"), noOneHelped: true, feedback: { is: "none" } }] },
-    { memberId: "2", noOneTwice: false, name: "example-new-fellow", signedIn: false, left: false, settled: 0, open: 4, pastDue: 0, cells: [cell("not-started"), cell("not-started"), cell("not-started"), cell("not-started")] },
-    { memberId: "3", noOneTwice: false, name: "Theo Brandt", signedIn: true, left: false, settled: 1, open: 4, pastDue: 1, cells: [cell("excused"), cell("excuse-asked"), cell("past-due"), cell("not-started")] },
+    { memberId: "1", noOneTwice: true, noneAccepted: [3, 4], name: "Maya Okafor", signedIn: true, left: false, settled: 3, open: 4, pastDue: 0, cells: [{ ...cell("turned-in", "1a"), flagged: true }, cell("turned-in-late", "1b"), cell("started", "1c"), { ...cell("turned-in", "1d"), noOneHelped: true, feedback: { is: "none" } }] },
+    { memberId: "2", noOneTwice: false, noneAccepted: null, name: "example-new-fellow", signedIn: false, left: false, settled: 0, open: 4, pastDue: 0, cells: [cell("not-started"), cell("not-started"), cell("not-started"), cell("not-started")] },
+    { memberId: "3", noOneTwice: false, noneAccepted: null, name: "Theo Brandt", signedIn: true, left: false, settled: 1, open: 4, pastDue: 1, cells: [cell("excused"), cell("excuse-asked"), cell("past-due"), cell("not-started")] },
   ],
   excuses: [],
 };
@@ -96,7 +96,7 @@ export const Feedback: StoryObj<typeof meta> = {
 
 /** Homework for this section only stays with its TA, also after its fellow moves. */
 export const SomeoneMoved: StoryObj<typeof meta> = {
-  args: { grid: { ...grid, rows: [...grid.rows, { memberId: "4", noOneTwice: false, name: "Ana Reyes", signedIn: true, left: true, settled: 1, open: 1, pastDue: 0, cells: [cell(null), cell(null), cell("turned-in", "4c"), cell(null)] }] } },
+  args: { grid: { ...grid, rows: [...grid.rows, { memberId: "4", noOneTwice: false, noneAccepted: null, name: "Ana Reyes", signedIn: true, left: true, settled: 1, open: 1, pastDue: 0, cells: [cell(null), cell(null), cell("turned-in", "4c"), cell(null)] }] } },
   play: async ({ canvasElement }) => {
     const row = within(within(canvasElement).getByRole("row", { name: /Ana Reyes/ }));
     await expect(row.getByText("Not in this section anymore")).toBeVisible();
@@ -117,10 +117,10 @@ export const TwoParts: StoryObj<typeof meta> = {
         { itemId: "p2", slug: "item-p2", week: 2, title: "Two notebooks", quiz: false, interviewPrep: true, sheetHeading: "W2 Interview Prep Task: Two notebooks", due },
       ],
       rows: [
-        { memberId: "0", noOneTwice: false, name: "Ana Reyes", signedIn: true, left: false, settled: 0, open: 0, pastDue: 0, cells: [{ ...cell("turned-in", "0a"), optional: true }, { ...cell("not-started"), optional: true }] },
-        { memberId: "2", noOneTwice: false, name: "Sam Lee", signedIn: true, left: false, settled: 0, open: 0, pastDue: 0, cells: [{ ...cell("not-started"), optional: true }, { ...cell("waiting"), optional: true }] },
-        { memberId: "1", noOneTwice: false, name: "Maya Okafor", signedIn: true, left: false, settled: 1, open: 2, pastDue: 0, cells: [cell("turned-in", "1a"), cell("not-started")] },
-        { memberId: "3", noOneTwice: false, name: "Theo Brandt", signedIn: true, left: false, settled: 0, open: 1, pastDue: 1, cells: [cell("past-due"), cell("waiting")] },
+        { memberId: "0", noOneTwice: false, noneAccepted: null, name: "Ana Reyes", signedIn: true, left: false, settled: 0, open: 0, pastDue: 0, cells: [{ ...cell("turned-in", "0a"), optional: true }, { ...cell("not-started"), optional: true }] },
+        { memberId: "2", noOneTwice: false, noneAccepted: null, name: "Sam Lee", signedIn: true, left: false, settled: 0, open: 0, pastDue: 0, cells: [{ ...cell("not-started"), optional: true }, { ...cell("waiting"), optional: true }] },
+        { memberId: "1", noOneTwice: false, noneAccepted: null, name: "Maya Okafor", signedIn: true, left: false, settled: 1, open: 2, pastDue: 0, cells: [cell("turned-in", "1a"), cell("not-started")] },
+        { memberId: "3", noOneTwice: false, noneAccepted: null, name: "Theo Brandt", signedIn: true, left: false, settled: 0, open: 1, pastDue: 1, cells: [cell("past-due"), cell("waiting")] },
       ],
     },
   },
