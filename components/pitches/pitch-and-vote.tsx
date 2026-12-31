@@ -70,14 +70,19 @@ const Elsewhere = ({ what }: { what: "pitch" | "vote" }) => <p role="status" cla
 const keep = <Part extends { updatedAt: string } | null>(mine: Part, server: Part): Part => (mine?.updatedAt === server?.updatedAt ? server : mine);
 const isNewer = (server: { updatedAt: string } | null, mine: { updatedAt: string } | null) => (server?.updatedAt ?? "") > (mine?.updatedAt ?? "");
 
+type Own = PitchPage["own"];
+type Saved = Pick<PitchPage, "own" | "vote">;
+/** The same pitch, on or off the list by whichever of the two knows the last change. An instructor's change leaves its date alone. */
+const onOrOff = (own: Own, other: Own): Own => (own && other && own.id === other.id && (other.offChangedAt ?? "") > (own.offChangedAt ?? "") ? { ...own, off: other.off, offChangedAt: other.offChangedAt } : own);
+
 /** What the page shows, what the server had last, and which part another tab saved since. The forms keep to what they started from. */
-type Shown = PitchPage & { has: Has; elsewhere: "pitch" | "vote" | null };
-const hasOf = ({ own, vote }: PitchPage): Has => ({ pitch: own !== null && !own.off, off: own?.off ?? false, theirs: isTheirProject(own), vote: vote !== null });
+type Shown = PitchPage & { server: Saved; elsewhere: "pitch" | "vote" | null };
+const hasOf = ({ own, vote }: Saved): Has => ({ pitch: own !== null && !own.off, off: own?.off ?? false, theirs: isTheirProject(own), vote: vote !== null });
 
 /** The whole of a PITCH item: pitch, read what others pitched, and rank them. */
 export function PitchAndVote({ itemId, userId, first, excuse, looking = false }: { itemId: string; userId: string; first: PitchPage; excuse: Excuse | null; /** A TA or an instructor, who has nothing of their own here. */ looking?: boolean }) {
   const router = useRouter();
-  const [page, setPage] = useState<Shown>(() => ({ ...first, has: hasOf(first), elsewhere: null }));
+  const [page, setPage] = useState<Shown>(() => ({ ...first, server: { own: first.own, vote: first.vote }, elsewhere: null }));
   /** Whether they could still write when they opened it. A newer `first` doesn't take the form away, with what they typed. */
   const [opened] = useState({ pitches: first.pitches.open, votes: first.votes.open });
   const [said, setSaid] = useState<{ about: "pitch" | "vote"; text: string } | null>(null);
@@ -96,7 +101,8 @@ export function PitchAndVote({ itemId, userId, first, excuse, looking = false }:
   }
   /** How often each part was answered. The two forms can save at the same time, and then the last answer can know less than the page. */
   const answered = useRef({ pitch: 0, vote: 0 });
-  const { pitches, votes, own, vote, others, lines, prepAbout, start, has, elsewhere } = page;
+  const { pitches, votes, own, vote, others, lines, prepAbout, start, onTeam, elsewhere } = page;
+  const has = hasOf(page.server);
   useEffect(() => {
     try {
       dropOldWork(localStorage, new Date());
@@ -112,7 +118,7 @@ export function PitchAndVote({ itemId, userId, first, excuse, looking = false }:
   const nameOf = (key: Picked | null) => options.find((option) => option.key === key)?.name ?? "Something that isn't on the list anymore";
 
   /** Null when it's saved. */
-  async function send(what: "pitch" | "vote", body: object, done: string): Promise<VoteRefused | null> {
+  async function send(what: "pitch" | "vote", body: object, done: string | ((page: PitchPage) => string)): Promise<VoteRefused | null> {
     setSaid(null);
     const other = what === "pitch" ? "vote" : "pitch";
     const before = answered.current[other];
@@ -123,20 +129,21 @@ export function PitchAndVote({ itemId, userId, first, excuse, looking = false }:
     const otherIsNewer = answered.current[other] !== before;
     // An answer that knows less than the page doesn't open a date again either.
     const datesNow = (now: Shown, server: PitchPage) => (otherIsNewer ? { pitches: now.pitches, votes: now.votes } : { pitches: server.pitches, votes: server.votes });
-    const hasNow = (now: Shown, server: PitchPage): Has => (!otherIsNewer ? hasOf(server) : other === "vote" ? { ...hasOf(server), vote: now.has.vote } : { ...now.has, vote: server.vote !== null });
+    // The part that this save was about comes from its own answer. An instructor can take the pitch off between the two answers.
+    const serverNow = ({ server: before }: Shown, { own, vote }: PitchPage): Saved => ({ own: otherIsNewer && other === "pitch" ? onOrOff(before.own, own) : onOrOff(own, before.own), vote: otherIsNewer && other === "vote" ? before.vote : vote });
     if (answer.ok && next) {
       // By what the page knows when the answer comes, because the other form can be saved meanwhile.
-      if (what === "pitch") setPage((now) => ({ ...next, ...datesNow(now, next), vote: keep(now.vote, next.vote), has: hasNow(now, next), elsewhere: otherIsNewer ? now.elsewhere : isNewer(next.vote, now.vote) ? "vote" : null }));
-      else setPage((now) => ({ ...next, ...datesNow(now, next), own: keep(now.own, next.own), start: now.start, has: hasNow(now, next), elsewhere: otherIsNewer ? now.elsewhere : isNewer(next.own, now.own) ? "pitch" : null }));
-      setSaid({ about: what, text: done });
+      if (what === "pitch") setPage((now) => ({ ...next, ...datesNow(now, next), own: serverNow(now, next).own, vote: keep(now.vote, next.vote), server: serverNow(now, next), elsewhere: otherIsNewer ? now.elsewhere : isNewer(next.vote, now.vote) ? "vote" : null }));
+      else setPage((now) => ({ ...next, ...datesNow(now, next), own: onOrOff(keep(now.own, next.own), serverNow(now, next).own), start: now.start, server: serverNow(now, next), elsewhere: otherIsNewer ? now.elsewhere : isNewer(next.own, now.own) ? "pitch" : null }));
+      setSaid({ about: what, text: typeof done === "string" ? done : done(next) });
       router.refresh();
       return null;
     }
     // Their own pitch and vote stay as this page knows them. Otherwise the next save would go over what another tab saved.
-    if (next) setPage((now) => ({ ...next, ...datesNow(now, next), own: now.own, vote: now.vote, start: now.start, has: hasNow(now, next), elsewhere: now.elsewhere }));
+    if (next) setPage((now) => ({ ...next, ...datesNow(now, next), own: onOrOff(now.own, serverNow(now, next).own), vote: now.vote, start: now.start, server: serverNow(now, next), elsewhere: now.elsewhere }));
     return { message: answer.message ?? TRY_AGAIN, field: answer.field };
   }
-  const savePitch = async (pitch: PitchInput) => (await send("pitch", { expected: own?.updatedAt ?? null, pitch }, pitchSaved(pitch.credit === "YES", vote !== null, has.off)))?.message ?? null;
+  const savePitch = async (pitch: PitchInput) => (await send("pitch", { expected: own?.updatedAt ?? null, pitch }, ({ own: saved }) => pitchSaved(isTheirProject(saved), vote !== null, saved?.off)))?.message ?? null;
   const saveVote = (input: VoteInput) => send("vote", { expected: vote?.updatedAt ?? null, vote: input }, "Your ranking is saved.");
   async function withdraw(): Promise<boolean> {
     const wrong = await send("pitch", { expected: own?.updatedAt, pitch: null }, withdrawn(vote !== null, vote !== null && own !== null && vote.picks.includes(`pitch:${own.id}`)));
@@ -168,7 +175,7 @@ export function PitchAndVote({ itemId, userId, first, excuse, looking = false }:
         {!looking && (
           <p className="flex items-start gap-2 font-medium">
             {turnedIn && <CircleCheck className="mt-0.5 size-5 shrink-0 text-success" aria-hidden="true" />}
-            <span>{standing({ pitches, votes }, has, { gone: vote !== null && pickIsGone(vote.picks, keys), excused: excuse !== null })}</span>
+            <span>{standing({ pitches, votes }, has, { gone: vote !== null && pickIsGone(vote.picks, keys), excused: excuse !== null, onTeam })}</span>
           </p>
         )}
         {!has.theirs && <p>A first choice isn&apos;t promised. Your instructor puts the teams together.</p>}

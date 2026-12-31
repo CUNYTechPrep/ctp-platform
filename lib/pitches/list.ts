@@ -9,7 +9,7 @@ import { canPublish, canReviewSection, placeOf, reviewSections, type HomeworkVie
 import { nextUpdate } from "../homework/drafts";
 import { fromNewYorkClock, toNewYorkClock } from "../homework/weeks";
 import { NO_NAME } from "../profiles/name";
-import { loadDates, lockSection, onTheList, OWN_PITCH, pitchesHere, pitchItemOf, takenOff, toOwnPitch } from "./on-the-list";
+import { allPitches, loadDates, lockSection, OWN_PITCH, pitchesHere, pitchItemOf, toOwnPitch } from "./on-the-list";
 import type { ListChange } from "./list-change";
 import { isOpen, isTheirProject, MAX_CHOICES, PREP, type LineStarts, type ListLine, type ProjectsPage } from "./rules";
 import { sizesOf, usualSizes } from "./sizes";
@@ -26,9 +26,7 @@ export async function loadProjects(db: Db, viewer: HomeworkViewer, section: Revi
   const seesVotes = manager !== null && managesTeams(manager, section);
   const item = await pitchItemOf(db, place, now);
   const { dates, set } = item ? await loadDates(db, section.id, item) : { dates: { pitches: null, votes: null }, set: false };
-  const onList = item ? (await onTheList(db, place, item.id)).pitches : [];
-  const off = item ? await takenOff(db, place, item.id) : [];
-  const pitches = [...onList, ...off].sort((a, b) => a.title.localeCompare(b.title) || a.id.localeCompare(b.id));
+  const pitches = item ? (await allPitches(db, place, item.id)).sort((a, b) => a.title.localeCompare(b.title) || a.id.localeCompare(b.id)) : [];
   const lines = await db.projectChoice.findMany({ where: { sectionId: section.id }, orderBy: [{ position: "asc" }, { id: "asc" }], select: { id: true, title: true, about: true, hiddenAt: true, updatedAt: true, ...STARTS } });
   const built = mayChange ? await db.team.findMany({ where: { pitchId: { in: pitches.map(({ id }) => id) }, members: { some: { leftAt: null } } }, orderBy: { name: "asc" }, select: { name: true, pitchId: true } }) : [];
   const partners = mayChange ? await db.partnerCohort.findMany({ where: { cohortId: section.cohortId, user: isPartner() }, orderBy: { user: { name: "asc" } }, select: { user: { select: { id: true, name: true } } } }) : [];
@@ -52,7 +50,7 @@ export async function loadProjects(db: Db, viewer: HomeworkViewer, section: Revi
     lines: lines.map(({ id, title, about, hiddenAt, updatedAt, ...has }): ListLine => ({ id, title, about, hidden: hiddenAt !== null, updatedAt: updatedAt.toISOString(), pickedBy: seesVotes ? (pickedBy?.get(id) ?? []) : null, ...(mayChange && { starts: startsOf(id, has) }) })),
     ...(mayChange && { partners: partners.map(({ user }) => ({ id: user.id, name: user.name.trim() || NO_NAME })) }),
     prep: { about: prepAbout ?? PREP.about, saved: prepAbout, pickedBy: seesVotes ? (pickedBy?.get(PREP.key) ?? []) : null },
-    pitches: pitches.map(({ userId: _writer, updatedAt: _at, ...pitch }) => ({ ...pitch, ...(mayChange && { teams: built.filter(({ pitchId }) => pitchId === pitch.id).map(({ name }) => name) }), off: off.some(({ id }) => id === pitch.id), ...(credits && { credit: credits.get(pitch.id) ?? null }), pickedBy: seesVotes ? (pickedBy?.get(pitch.id) ?? []) : null })),
+    pitches: pitches.map(({ userId: _writer, updatedAt: _at, ...pitch }) => ({ ...pitch, ...(mayChange && { teams: built.filter(({ pitchId }) => pitchId === pitch.id).map(({ name }) => name) }), ...(credits && { credit: credits.get(pitch.id) ?? null }), pickedBy: seesVotes ? (pickedBy?.get(pitch.id) ?? []) : null })),
     copyFrom: others.flatMap(({ id, name }) => counts.filter(({ sectionId }) => sectionId === id).map(({ _count }) => ({ id, name, count: _count }))),
   };
 }
@@ -153,8 +151,8 @@ async function apply(tx: Tx, viewer: HomeworkViewer, section: ReviewSection, cha
     const pitch = item && (await tx.projectPitch.findFirst({ where: { id: change.id, itemId: item.id, live: true, user: pitchesHere({ sectionId, cohortId: section.cohortId }) }, select: { id: true, offAt: true, updatedAt: true } }));
     if (!pitch) return { status: 409, message: "That pitch isn't in this section anymore. The page shows the newest list now." };
     if ((pitch.offAt !== null) === change.off) return null;
-    // Its writer changed nothing, so the date stays, and a form that's open can still be saved.
-    await tx.projectPitch.update({ where: { id: pitch.id }, data: { offAt: change.off ? now : null, updatedAt: pitch.updatedAt }, select: { id: true } });
+    // Its writer changed nothing, so the date stays, and a form that's open can still be saved. A draft of teams goes by offChangedAt.
+    await tx.projectPitch.update({ where: { id: pitch.id }, data: { offAt: change.off ? now : null, offChangedAt: now, updatedAt: pitch.updatedAt }, select: { id: true } });
     await note(change.off ? "pitch_hidden" : "pitch_shown");
     return null;
   }

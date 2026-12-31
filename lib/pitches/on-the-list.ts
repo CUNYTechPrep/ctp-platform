@@ -34,9 +34,13 @@ type PitchHere = PitchToRead & { userId: string; updatedAt: Date };
 const WRITTEN = { ...PITCH, userId: true, user: { select: { name: true } } } satisfies Prisma.ProjectPitchSelect;
 const named = <Row extends { user: { name: string } }>({ user, ...pitch }: Row) => ({ ...pitch, by: user.name.trim() || NO_NAME });
 
-/** The pitches of this section that an instructor took off the list. Only for whoever looks after the section. */
-export async function takenOff(db: Reads, place: SectionPlace, itemId: string): Promise<PitchHere[]> {
-  return (await (db as Db).projectPitch.findMany({ where: { itemId, live: true, offAt: { not: null }, user: pitchesHere(place) }, select: WRITTEN })).map(named);
+/**
+ * Every pitch of this section, also one that an instructor took off the list. Only for whoever looks after the section. It's one
+ * read, so a pitch that goes off or comes back right then is in it once.
+ */
+export async function allPitches(db: Reads, place: SectionPlace, itemId: string): Promise<(PitchHere & { off: boolean })[]> {
+  const rows = await (db as Db).projectPitch.findMany({ where: { itemId, live: true, user: pitchesHere(place) }, select: { ...WRITTEN, offAt: true } });
+  return rows.map(({ offAt, ...pitch }) => ({ ...named(pitch), off: offAt !== null }));
 }
 
 /** The pitches and the lines someone in this section can pick from, the pitches by their title. */
@@ -49,12 +53,15 @@ export async function onTheList(db: Reads, place: SectionPlace, itemId: string):
 
 export const picksOf = ({ pitches, lines }: { pitches: { id: string }[]; lines: { id: string }[] }): Picked[] => [...pitches.map(({ id }) => `pitch:${id}` as const), ...lines.map(({ id }) => `choice:${id}` as const), PREP.key];
 
+/** Whether they have a team in this semester and track. */
+export const isOnTeam = async (db: Reads, { semesterId, track }: SectionPlace, userId: string) => (await (db as Db).teamMember.count({ where: { userId, leftAt: null, team: { semesterId, track } } })) > 0;
+
 /** Whether this fellow has to pick again, because something they ranked isn't on their list anymore. */
 export async function hasToPickAgain(db: Db, place: SectionPlace, userId: string, itemId: string): Promise<boolean> {
   const own = toOwnPitch(await db.projectPitch.findFirst({ where: { itemId, userId, live: true }, select: OWN_PITCH }));
   if (isTheirProject(own)) return false;
   // Whoever is on a team has a place already.
-  if ((await db.teamMember.count({ where: { userId, leftAt: null, team: { semesterId: place.semesterId, track: place.track } } })) > 0) return false;
+  if (await isOnTeam(db, place, userId)) return false;
   const vote = await db.projectVote.findUnique({ where: { itemId_userId: { itemId, userId } }, select: { ranks: RANKS } });
   // Without a ranking, it's only for whoever had a project of their own until an instructor took it off the list.
   if (!vote) return own?.credit === "YES";
