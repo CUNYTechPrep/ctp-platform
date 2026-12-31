@@ -73,7 +73,8 @@ export const OnATeam: Story = {
     const team = within(canvas.getByRole("region", { name: "Your team" }));
     await expect(team.getByRole("heading", { name: "Night Owls" })).toBeVisible();
     await expect(team.getByRole("link", { name: "Night Owls" })).toHaveAttribute("href", "/me/team");
-    await expect(team.getByRole("link", { name: "Sprint plan and standup notes of Night Owls" })).toHaveAttribute("href", "/me/team");
+    await expect(team.getByRole("link", { name: "This sprint of Night Owls" })).toHaveAttribute("href", "/me/team");
+    await expect(team.getByRole("link", { name: "Standup notes of Night Owls" })).toHaveAttribute("href", "/me/team/standup");
     await expect(team.getByText("With Ana Lima and Ben Cole")).toBeVisible();
     // Only what's close to a limit or stopped is there right away.
     await expect(team.getByText("Summaries, production key: $2.80 of $3.00 used")).toBeVisible();

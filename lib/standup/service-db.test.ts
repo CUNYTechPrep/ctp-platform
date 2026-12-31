@@ -200,7 +200,9 @@ it("opens a team's plan for its own people, and for whoever may see who's doing 
   const { also, ...work } = owls!.work!;
   expect(JSON.stringify(work)).not.toMatch(/Ana|"Bo"|assignee|author|reviewer/);
   expect(also.map(({ number, by }) => [number, by?.name])).toEqual([[3, "Bo"], [5, "Bo"], [8, "Ana"]]);
-  expect(JSON.stringify(also)).not.toMatch(/assignee|author|reviewer/);
+  // And there's no other name or number of a person in it.
+  expect(JSON.stringify(also.map(({ by, ...pull }) => ({ ...pull, by: by && Object.keys(by).sort() })))).not.toMatch(/Ana|"Bo"|assignee|author|reviewer/);
+  expect(also.every(({ by }) => by && Object.keys(by).sort().join() === "member,name")).toBe(true);
   expect(owls!.standup!.people.find(({ name }) => name === "Bo")!.note).toMatchObject({ did: "Search" });
   // A class that's still ahead has no boxes yet, and never those of another week.
   expect((await own("Ana", null, at(2)))[0]!.standup).toBeNull();

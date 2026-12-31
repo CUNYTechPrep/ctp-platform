@@ -63,13 +63,15 @@ export const WhoDoesWhat: Story = {
   },
 };
 
-/** A partner's team plans its own way, and still has its people, homework and badges on the next page. */
+/** A partner's team plans its own way, and has its people, homework and badges on its one page. */
 export const PlansSomewhereElse: Story = {
   render: () => <SprintPage {...own({ ...owls, plansHere: false, people: owls.people.map((one) => ({ ...one, roles: [] })) })} sprint={null} />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.queryByRole("navigation", { name: "Sprints" })).toBeNull();
-    await expect(within(canvas.getByRole("navigation", { name: "Pages of Night Owls" })).getAllByRole("link").map((link) => link.textContent)).toEqual(["Your team", "People"]);
+    await expect(canvas.queryByRole("navigation", { name: "Pages of Night Owls" })).toBeNull();
+    await expect(within(canvas.getByRole("list", { name: "Who's on Night Owls" })).getAllByRole("listitem")).toHaveLength(owls.people.length);
+    await expect(canvas.getByRole("heading", { name: "Team badges" })).toBeVisible();
     await expect(canvas.getByText("This team plans its sprints somewhere else, so there's no plan here.")).toBeVisible();
     // It has none of the roles, so nothing says that they're open.
     await expect(canvas.queryByText(/TPM|Nobody is/)).toBeNull();
@@ -161,13 +163,7 @@ export const WithoutAProject: Story = {
     await expect(canvas.getByText("There's no sprint plan here, because this team isn't building a project.")).toBeVisible();
     await expect(canvas.queryByRole("link", { name: /which role/ })).toBeNull();
     await expect(canvas.queryByText(/milestone/)).toBeNull();
-  },
-};
-export const PeopleWithoutAProject: Story = {
-  tags: ["!design-system"],
-  render: () => <PeoplePage {...own({ ...owls, id: "un", name: "Unassigned", noProject: true, onGitHub: false, project: "", projectUrl: null, badges: [], streak: 0 })} />,
-  play: async ({ canvasElement }) => {
-    await expect(within(canvasElement).getByText("None yet. The first one comes when everyone is done with a week's homework.")).toBeVisible();
+    await expect(canvas.getByText("None yet. The first one comes when everyone is done with a week's homework.")).toBeVisible();
   },
 };
 

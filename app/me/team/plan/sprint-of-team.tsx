@@ -227,7 +227,8 @@ const Wide = ({ className, children }: { className?: string; children: ReactNode
 
 /** One sprint of one team, and only the stage it's in. `beside` goes next to the sprint, where there's room. Without `own` someone only reads it, and gets the standup notes and the Backlog here too. */
 export function SprintOfTeam({ team, own, beside, reopens = false }: { team: TeamSprintPage; own?: Own; beside?: ReactNode; /** They're staff of its track. */ reopens?: boolean }) {
-  const { id, name, sprint, stage, retro, work, notes, coming } = team;
+  const { id, name, sprint, stage, retro, work, open, notes, coming } = team;
+  const pick = own && open.plan ? `/me/team/plan?${new URLSearchParams({ sprint: String(sprint), ...(own.several && { team: id }) })}` : undefined;
   return (
     <section aria-label={name} data-sprint={sprint} data-wide="" className={`grid gap-8 ${READING}`}>
       <div data-wide="" className={`grid gap-8 lg:gap-x-6 ${beside ? "lg:grid-cols-2" : ""}`}>
@@ -235,7 +236,7 @@ export function SprintOfTeam({ team, own, beside, reopens = false }: { team: Tea
         {beside && <div className="grid min-w-0 max-lg:order-1">{beside}</div>}
         <SprintCard team={team} own={own} reopens={reopens} />
         {stage === "plan" && !coming && <Wide><BeforeItStarts team={team} own={own !== undefined} /></Wide>}
-        {stage !== "plan" && <><Wide><IssuesCard team={team} people={own?.people} labels={own?.labels} several={own?.several} /></Wide><Wide className="max-lg:order-2"><PointsLeft team={team} /></Wide></>}
+        {stage !== "plan" && <><Wide><IssuesCard team={team} people={own?.people} labels={own?.labels} pick={pick} /></Wide><Wide className="max-lg:order-2"><PointsLeft team={team} /></Wide></>}
       </div>
       {!own && stage !== "finished" && work && work.backlog.length > 0 && <AdvancementCard id={`backlog-${id}`} title="Backlog"><BacklogTable work={work} /></AdvancementCard>}
       {!own && stage === "progress" && <Standups team={team} />}

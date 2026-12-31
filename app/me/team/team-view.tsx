@@ -39,7 +39,7 @@ const plans = ({ plansHere, noProject }: TeamProgress) => plansHere && !noProjec
 /** The pages that a team has something on. */
 const pagesOf = (team: TeamProgress) =>
   PAGES.flatMap((page) => {
-    const has: Record<PageId, boolean> = { sprint: true, backlog: plans(team) && team.onGitHub, standup: plans(team), people: true, others: team.app !== null || team.help.length > 0 };
+    const has: Record<PageId, boolean> = { sprint: true, backlog: plans(team) && team.onGitHub, standup: plans(team), people: plans(team), others: team.app !== null || team.help.length > 0 };
     return has[page.id] ? [page.id === "sprint" && !plans(team) ? { ...page, title: "Your team" } : page] : [];
   });
 /** A page of a team. The address only has the team for someone on more than one. */
@@ -71,6 +71,8 @@ const YOU_SEE = (
 /** The sprint that's on, or the one they picked: what they build, where it is, and every issue. */
 export function SprintPage({ sprint, ...page }: TeamPageProps & { /** Null when it plans somewhere else. */ sprint: OwnSprint | null }) {
   const { team, teams } = page;
+  // A finished sprint leaves this week's milestone to the sprint that has it.
+  const elsewhere = sprint?.stage === "finished" && team.milestone !== null && !sprint.weeks.includes(team.milestone.week) && sprint.sprints.some((one) => one > sprint.sprint);
   // A sprint that's on has the issues of its weeks already.
   const above = sprint !== null && sprint.stage !== "plan" && sprint.work !== null && team.milestone !== null && sprint.weeks.includes(team.milestone.week);
   return (
@@ -83,7 +85,9 @@ export function SprintPage({ sprint, ...page }: TeamPageProps & { /** Null when 
           <p>{team.noProject ? "There's no sprint plan here, because this team isn't building a project." : "This team plans its sprints somewhere else, so there's no plan here."}</p>
         </>
       )}
-      {!above && <MilestoneCard team={team} of="" />}
+      {!above && !elsewhere && <MilestoneCard team={team} of="" />}
+      {/* Without a sprint, that would be all there is on this page. */}
+      {!plans(team) && <People team={team} />}
     </TeamFrame>
   );
 }
@@ -122,17 +126,17 @@ export function StandupPage({ sprint, ...page }: TeamPageProps & { sprint: OwnSp
 }
 
 /** Who's on the team, and what they earned together. */
-export function PeoplePage(page: TeamPageProps) {
-  const { team } = page;
-  return (
-    <TeamFrame {...page} page="people" who={YOU_SEE}>
-      <PeopleCard team={team} of="" besideAnother={plans(team)} />
-      <AdvancementCard id={`badges-${team.id}`} title="Team badges" who="Everyone who can open Sprint recap">
-        {team.badges.length === 0 ? <p className="text-muted-foreground">{team.noProject || !team.onGitHub ? "None yet. The first one comes when everyone is done with a week's homework." : "None yet. The first one comes when the team finishes a week's milestone, or everyone is done with a week's homework."}</p> : <AllBadges set={TEAM_BADGES[team.track]!} team={team.name} badges={team.badges} streak={team.streak} />}
-      </AdvancementCard>
-    </TeamFrame>
-  );
-}
+const People = ({ team }: { team: TeamProgress }) => (
+  <>
+    <PeopleCard team={team} of="" besideAnother={plans(team)} />
+    <AdvancementCard id={`badges-${team.id}`} title="Team badges" who="Everyone who can open Sprint recap">
+      {team.badges.length === 0 ? <p className="text-muted-foreground">{team.noProject || !team.onGitHub ? "None yet. The first one comes when everyone is done with a week's homework." : "None yet. The first one comes when the team finishes a week's milestone, or everyone is done with a week's homework."}</p> : <AllBadges set={TEAM_BADGES[team.track]!} team={team.name} badges={team.badges} streak={team.streak} />}
+    </AdvancementCard>
+  </>
+);
+
+/** A page for it, next to a team's sprint. */
+export const PeoplePage = (page: TeamPageProps) => <TeamFrame {...page} page="people" who={YOU_SEE}><People team={page.team} /></TeamFrame>;
 
 /** The teams of the same app, with the timeline they share, and the teams it helps. */
 export function OthersPage({ timeline, span, ...page }: TeamPageProps & { timeline: SharedTimeline | null; span: Span }) {
