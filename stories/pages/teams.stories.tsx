@@ -145,11 +145,11 @@ export const ADraftedTeamSavedEmpty: Story = {
   },
 };
 
-const plain = { by: null, about: "", pitch: null, repoUrl: "", repoLabels: [], partners: [], track: "WEB_DEV" } as const;
+const onList = { by: null, about: "", pitch: null, repoUrl: "", repoLabels: [], partners: [], track: "WEB_DEV" } as const;
 const choices: NonNullable<TeamsPage["choices"]> = [
-  { ...plain, repoLabels: [], partners: [], key: "pitch:lunch", title: "Leftover lunch", by: "Ana Lima", pitch: { title: "Leftover lunch", problem: "My office throws food away after every meeting.", audience: "Anyone who works in a big building", canDo: ["Post what's left", "Claim a portion", "See what was saved"], solo: false, lookingFor: "" }, sectionId: "friday" },
-  { ...plain, key: "choice:map", title: "Garden map", about: "A map of every community garden.", repoUrl: "https://github.com/example/garden-map", repoLabels: ["module: map"], partners: ["tomas"], sectionId: "friday" },
-  { ...plain, repoLabels: [], partners: [], key: "choice:other", title: "Of another section", sectionId: "tuesday" },
+  { ...onList, repoLabels: [], partners: [], key: "pitch:lunch", title: "Leftover lunch", by: "Ana Lima", pitch: { title: "Leftover lunch", problem: "My office throws food away after every meeting.", audience: "Anyone who works in a big building", canDo: ["Post what's left", "Claim a portion", "See what was saved"], solo: false, lookingFor: "" }, sectionId: "friday" },
+  { ...onList, key: "choice:map", title: "Garden map", about: "A map of every community garden.", repoUrl: "https://github.com/example/garden-map", repoLabels: ["module: map"], partners: ["tomas"], sectionId: "friday" },
+  { ...onList, repoLabels: [], partners: [], key: "choice:other", title: "Of another section", sectionId: "tuesday" },
 ];
 /** A team that staff add by hand can be for a pitch or a choice too, so its fellows read what it's for. Another pick takes along what the first one filled in. */
 export const PickingWhatATeamIsFor: Story = {
