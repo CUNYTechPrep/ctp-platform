@@ -16,9 +16,12 @@ export type PlannedFeature = Omit<Feature, "assigneeIds"> & { week: number | nul
 export type TeamPull = { number: number; title: string; url: string; draft: boolean; reviewed: boolean; approved: boolean; closed: Date | null; merged: boolean; /** The issues it says it closes. */ closing: number[] };
 export type RepoWork = { url: string; /** GitHub's number for the repo. */ repoId: string; /** Also when no event has said it yet. */ isPrivate: boolean; plans: Map<number, Plan>; /** Everything planned, also without a week. */ features: PlannedFeature[]; /** The team's pull requests: with one of its labels in a repo that teams share, or else all of them. */ pulls: TeamPull[]; issues: { number: number; title: string; labels: string[]; assigneeIds: string[]; /** Null for one from before we looked. */ authorId: string | null; week: number | null; closedAt: Date | null }[]; reviews: { reviewerId: string; pull: number; submittedAt: Date }[] };
 
-/** What the platform knows of the repo of each team. A team isn't in it when its repo doesn't have the app. `since` leaves out an earlier semester. */
+/** What the platform knows of the repo of each team. A team isn't in it when its repo doesn't have the app, or when it has an EPL partner: an event that came just as it got one can have left something. `since` leaves out an earlier semester. */
 export async function loadRepoWork(db: Db, teams: readonly RepoTeam[], since: Date): Promise<Map<string, RepoWork>> {
-  const linked = teams.flatMap((team) => (team.repoUrl ? [{ ...team, name: repoOf(team.repoUrl) }] : []));
+  const withRepo = teams.flatMap((team) => (team.repoUrl ? [{ ...team, name: repoOf(team.repoUrl) }] : []));
+  if (withRepo.length === 0) return new Map();
+  const followed = new Set((await db.teamPartner.findMany({ where: { teamId: { in: withRepo.map(({ id }) => id) } }, select: { teamId: true } })).map(({ teamId }) => teamId));
+  const linked = withRepo.filter(({ id }) => !followed.has(id));
   if (linked.length === 0) return new Map();
   const repos = await db.gitHubRepo.findMany({ where: { fullName: { in: linked.map(({ name }) => name) } }, include: { milestones: true, issues: { orderBy: { number: "asc" } }, reviews: { where: { submittedAt: { gte: since } } } } });
   return new Map(

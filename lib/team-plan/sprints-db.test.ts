@@ -359,7 +359,9 @@ it("finishes one sprint and starts the next in the same class", async () => {
   expect(await page("Bo", LAST_CLASS)).toMatchObject({ sprint: 2, stage: "progress", plan: { text: { goal: "Photos" } } });
 });
 
-it("has the whole sprint for a team with a partner, and nothing from GitHub", async () => {
+it("has the whole sprint for a team with a partner, and nothing from GitHub, also when something was left", async () => {
+  await withRepo();
+  expect((await page("Ana"))!.work).not.toBeNull();
   const { id: partner } = await db.user.create({ data: { name: "Tomas", email: `tomas-${randomUUID()}@ctp-test.example`, emailVerified: true, role: "EPL_PARTNER", partnerCohorts: { create: { cohortId } } } });
   try {
     await db.teamPartner.create({ data: { teamId, userId: partner, cohortId } });
