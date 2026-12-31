@@ -3,6 +3,7 @@
 import { Download, Send, Undo2, WandSparkles } from "lucide-react";
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 
+import { BUBBLE } from "@/components/ctp/chat";
 import { ClearChat } from "@/components/homework/clear-chat";
 import { DiagramView } from "@/components/homework/diagram-view";
 import { enterSends } from "@/components/homework/enter-sends";
@@ -76,7 +77,7 @@ export function DrawnChanges({ answer, state, words, diagram, onUse, onDrop, onU
   );
 }
 
-const BUBBLE = "mr-auto grid w-full gap-2 rounded-lg bg-accent p-3 text-accent-foreground";
+const DRAWN = `grid w-full gap-2 ${BUBBLE.them}`;
 
 /** A chat beside the drawing: say what to draw, see it, and then put it in. `kept` is where their browser keeps it. Without one, it goes when they leave the page. */
 export function DescribeDrawing({ title, type = "tables", diagram, kept, onAsk, onReplace }: { /** For the file they can download. */ title: string; type?: DiagramType; diagram: Diagram; kept?: KeptDrawChat; onAsk: AskToDraw; /** Puts in a whole drawing, and says what happened. */ onReplace: (diagram: Diagram, said: string) => void }) {
@@ -157,7 +158,7 @@ export function DescribeDrawing({ title, type = "tables", diagram, kept, onAsk, 
       </p>
       <div ref={log} role="log" aria-label="What you asked to draw" tabIndex={0} className="max-h-112 min-h-0 flex-1 overflow-y-auto lg:max-h-none">
         <ol className="grid gap-3 break-words">
-          <li className={BUBBLE}>
+          <li className={DRAWN}>
             <p>Say what to add, change or remove. I draw only what you say, and you see it before it goes in.</p>
             <p className="text-sm">For example: {words.example}</p>
           </li>
@@ -167,7 +168,7 @@ export function DescribeDrawing({ title, type = "tables", diagram, kept, onAsk, 
                 <span className="sr-only">You: </span>
                 {message.text}
               </p>
-              <div className={BUBBLE}>
+              <div className={DRAWN}>
                 <DrawnChanges
                   answer={message.answer}
                   state={message.state}

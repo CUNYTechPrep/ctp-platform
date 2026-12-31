@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
 import { expect, userEvent, within } from "storybook/test";
 
-import { AwayBlock, FreePlace, Lane, SizeCard, SprintRoom, type RoomWeek, type Spot } from "@/components/ctp/sprint-room";
+import { AwayBlock, FreePlace, Lane, RoomHint, SizeCard, SprintRoom, WaitsFor, type RoomWeek, type Spot } from "@/components/ctp/sprint-room";
 import { Button } from "@/components/ui/button";
 
 const WEEKS: RoomWeek[] = [
@@ -60,17 +60,16 @@ export const Default: Story = {
   },
 };
 
-/** Before the sprint. A dashed card isn't on GitHub yet, and there's a column for what doesn't fit. */
+/** Before the sprint. A dashed card isn't on GitHub yet. One that doesn't fit goes to someone who has room, or to the Backlog. */
 export const Planning: Story = {
   args: {
     weeks: WEEKS.map(({ name, due }) => ({ name, due })),
-    after: "After Sprint 2",
     children: (
       <>
         <Lane name="Ben Cole" note="1 too many" full>
           <SizeCard title="Quiet hours filter" size="medium" at={{ week: 0 }} when="Week 1" is="planned" says="Medium. #3, carried over" />
           <SizeCard title="Live noise level" size="medium" at={{ week: 1 }} when="Week 2" is="new" />
-          <SizeCard title="Map jumps on phones" size="small" at="after" when="After the sprint" is="planned" trouble says="No room for it" />
+          <SizeCard title="Map jumps on phones" size="small" at={{ week: 1 }} when="Week 2" is="planned" trouble says="No room for it this week" />
         </Lane>
         <Lane name="Fatima Mensah" tag="TPM" note="Room for 2">
           <SizeCard title="Color-blind colors" size="small" at={{ week: 0 }} when="Week 1" is="new" />
@@ -85,8 +84,8 @@ export const Planning: Story = {
 
 function Moves() {
   const [picked, setPicked] = useState(false);
-  const [at, setAt] = useState<Exclude<Spot, "after">>({ week: 0 });
-  const put = (to: Exclude<Spot, "after">) => () => { setAt(to); setPicked(false); };
+  const [at, setAt] = useState<Spot>({ week: 0 });
+  const put = (to: Spot) => () => { setAt(to); setPicked(false); };
   return (
     <SprintRoom label="Sprint 2" weeks={WEEKS}>
       <Lane name="Maya Okafor" note="Room for 3">
@@ -121,6 +120,30 @@ export const OverdueNextToACard: Story = {
         <SizeCard title="Color-blind colors" size="small" at={{ week: 0 }} when="Week 1" is="open" trouble says="Late" overdue={{ today: TODAY, shared: true }} />
         <SizeCard title="Report a place" size="small" at={{ week: 0, half: 2 }} when="Week 1" is="open" says="Next" />
       </Lane>
+    ),
+  },
+};
+
+/** Something waits for another team, and both are due the same week. The card says it too. */
+export const WaitsForAnotherTeam: Story = {
+  args: {
+    children: (
+      <>
+        <Lane name="Ben Cole" note="1 card">
+          <SizeCard title="Live noise level" size="medium" at={{ week: 1 }} when="Week 2" is="planned" trouble says="Its blocker is due the same day" />
+        </Lane>
+        <WaitsFor from={3} to={3} weeks={2} says="Live noise level waits for Noise data of Day Larks" />
+        <Lane name="Day Larks" note="Other team" other>
+          <SizeCard title="Noise data" size="medium" at={{ week: 1 }} when="Week 2" is="planned" says="Due Mar 19 too" />
+        </Lane>
+        <RoomHint
+          at={{ week: 1 }}
+          actions={<><Button size="sm">Use sample data</Button><Button size="sm" variant="ghost">Leave it</Button></>}
+        >
+          <p className="font-semibold">These two are due the same week.</p>
+          <p>Could Ben start with sample data?</p>
+        </RoomHint>
+      </>
     ),
   },
 };

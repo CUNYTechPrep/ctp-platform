@@ -9,12 +9,12 @@ import { cn } from "@/lib/utils";
 
 /*
  * A sprint as a room: a lane for each person, and cards as wide as the work is big. A small one is half a week, a medium one a week and a large one the
- * whole sprint. On a phone the weeks are beside each other, and a card is as wide as its week.
+ * whole sprint. It only has the sprint that's on now or comes next: what doesn't fit goes to the Backlog. On a phone the weeks are beside each other, and a card is as wide as its week.
  * What a place or a width shows, every card says in words too, because a screen reader hears no widths.
  */
 
 /** Where something is: a week of the sprint from 0, and for something small which half of it. */
-export type Spot = { week: number; half?: 1 | 2 } | "after";
+export type Spot = { week: number; half?: 1 | 2 };
 
 const NAMES = "md:grid-cols-[9.25rem_minmax(0,1fr)] md:gap-3";
 const COLUMNS = "grid-cols-(--room-phone) md:grid-cols-(--room)";
@@ -22,13 +22,12 @@ const COLUMNS = "grid-cols-(--room-phone) md:grid-cols-(--room)";
 const HERE = "col-(--col-phone) md:col-(--col)";
 
 /** The first half week it takes, and the one after its last. */
-const halves = (at: Exclude<Spot, "after">, size: Size | null): [number, number] => {
+const halves = (at: Spot, size: Size | null): [number, number] => {
   const from = at.week * 2 + (at.half === 2 ? 1 : 0);
   return [from, from + (size === "small" ? 1 : 2)];
 };
 const css = (col: string, phone: string) => ({ "--col": col, "--col-phone": phone }) as CSSProperties;
 function place(at: Spot, size: Size | null): CSSProperties {
-  if (at === "after") return css("-2 / -1", "1 / -1");
   if (size === "large") return css("1 / span var(--halves)", "1 / -1");
   const [from, to] = halves(at, size);
   return css(`${from + 1} / span ${to - from}`, `${at.week + 1}`);
@@ -36,12 +35,10 @@ function place(at: Spot, size: Size | null): CSSProperties {
 
 export type RoomWeek = { /** "Week 1" */ name: string; /** "due Fri, Mar 12" */ due?: string; /** It's on now. */ now?: boolean };
 
-export function SprintRoom({ label, weeks, after, today, children, className }: {
+export function SprintRoom({ label, weeks, today, children, className }: {
   /** "Sprint 2" */
   label: string;
   weeks: readonly RoomWeek[];
-  /** The name of the column after the sprint, for a card that doesn't fit. Without it there's none. */
-  after?: string;
   /** A line for today, in half weeks from the start of the sprint: 1.5 is in the second half of the first week. */
   today?: { at: number; says: string };
   /** A Lane for each person. */
@@ -49,12 +46,11 @@ export function SprintRoom({ label, weeks, after, today, children, className }: 
   className?: string;
 }) {
   const count = weeks.length * 2;
-  const columns = `repeat(${count}, minmax(0, 1fr))`;
   return (
     <section
       aria-label={label}
       className={cn("grid min-w-0 gap-2", className)}
-      style={{ "--halves": count, "--room": after === undefined ? columns : `${columns} minmax(0, 0.82fr)`, "--room-phone": `repeat(${weeks.length}, minmax(0, 1fr))` } as CSSProperties}
+      style={{ "--halves": count, "--room": `repeat(${count}, minmax(0, 1fr))`, "--room-phone": `repeat(${weeks.length}, minmax(0, 1fr))` } as CSSProperties}
     >
       <div className={cn("grid", NAMES)}>
         <div className="hidden md:block" />
@@ -66,7 +62,6 @@ export function SprintRoom({ label, weeks, after, today, children, className }: 
               {due && <span className="text-muted-foreground max-md:block md:ml-2">{due}</span>}
             </p>
           ))}
-          {after !== undefined && <p className="px-1.5 text-sm text-muted-foreground max-md:hidden">{after}</p>}
         </div>
       </div>
       {today && <p className="sr-only">{today.says}</p>}
@@ -87,7 +82,7 @@ export function SprintRoom({ label, weeks, after, today, children, className }: 
   );
 }
 
-export function Lane({ name, image, tag, note, full = false, children }: {
+export function Lane({ name, image, tag, note, full = false, other = false, children }: {
   name: string;
   image?: string | null;
   /** Their role in this sprint, like "TPM". */
@@ -96,6 +91,8 @@ export function Lane({ name, image, tag, note, full = false, children }: {
   note?: ReactNode;
   /** They have more than fits. The note says so. */
   full?: boolean;
+  /** Another team that this one waits for. Its lane steps back. */
+  other?: boolean;
   /** SizeCard, AwayBlock and FreePlace. */
   children?: ReactNode;
 }) {
@@ -112,10 +109,10 @@ export function Lane({ name, image, tag, note, full = false, children }: {
           {note && <p className={cn("text-sm", full ? "font-semibold text-attention" : "text-muted-foreground")}>{note}</p>}
         </div>
       </div>
-      <div className="relative min-w-0 rounded-xl bg-muted p-1.5 md:bg-transparent md:p-0">
+      <div className={cn("relative min-w-0 rounded-xl p-1.5 md:border-0 md:bg-transparent md:p-0", other ? "border border-dashed border-input" : "bg-muted")}>
         <div aria-hidden="true" className="absolute inset-0 hidden grid-cols-(--room) md:grid">
           {/* A line where a week starts. */}
-          <span className="col-[1/span_var(--halves)] rounded-xl bg-muted bg-[linear-gradient(to_right,var(--background)_2px,transparent_2px)] [background-position:-1px_0] [background-size:calc(200%/var(--halves))_100%]" />
+          <span className={cn("col-[1/span_var(--halves)] rounded-xl bg-[linear-gradient(to_right,var(--background)_2px,transparent_2px)] [background-position:-1px_0] [background-size:calc(200%/var(--halves))_100%]", other ? "border border-dashed border-input" : "bg-muted")} />
         </div>
         <ul className={cn("relative grid min-h-11 grid-flow-row-dense gap-1.5 md:min-h-17 md:gap-0", COLUMNS)}>{children}</ul>
       </div>
@@ -158,7 +155,7 @@ type SizeCardProps = Omit<ComponentProps<"li">, "title"> & {
 export function SizeCard({ title, size, at, when, is, says, trouble = false, overdue, picked = false, href, onOpen, children, className, style, ...rest }: SizeCardProps) {
   const planning = is === "new" || is === "planned";
   const Icon = trouble ? TriangleAlert : planning ? null : ICONS[is];
-  const end = at === "after" || size === "large" ? null : halves(at, size)[1];
+  const end = size === "large" ? null : halves(at, size)[1];
   const past = overdue && end !== null && overdue.today > end ? overdue.today - end : 0;
   const reach = Math.ceil(past);
   const opens = "text-left font-medium wrap-anywhere outline-none after:absolute after:inset-0 after:rounded-[inherit] hover:underline hover:underline-offset-4 focus-visible:after:ring-2 focus-visible:after:ring-ring";
@@ -198,7 +195,7 @@ export function SizeCard({ title, size, at, when, is, says, trouble = false, ove
 }
 
 /** Someone isn't there for a part of the sprint. It never says why. */
-export function AwayBlock({ at, size = "medium", when }: { at: Exclude<Spot, "after">; size?: Size; /** Which part, in words. */ when: string }) {
+export function AwayBlock({ at, size = "medium", when }: { at: Spot; size?: Size; /** Which part, in words. */ when: string }) {
   return (
     <li style={place(at, size)} className={cn("stripes-away flex min-h-11 items-center justify-center rounded-md text-sm md:m-1.25", HERE)}>
       Away<span className="sr-only">, {when}</span>
@@ -207,7 +204,7 @@ export function AwayBlock({ at, size = "medium", when }: { at: Exclude<Spot, "af
 }
 
 /** Room for one more. With `onPut` it's a button, for the card that's picked up. */
-export function FreePlace({ at, size = "small", when, onPut }: { at: Exclude<Spot, "after">; size?: Size; /** Whose lane and which part, in words, like "Fatima, Week 1". */ when: string; onPut?: () => void }) {
+export function FreePlace({ at, size = "small", when, onPut }: { at: Spot; size?: Size; /** Whose lane and which part, in words, like "Fatima, Week 1". */ when: string; onPut?: () => void }) {
   if (!onPut) return <li aria-hidden="true" style={place(at, size)} className={cn("m-1.25 rounded-md bg-card/55 max-md:hidden", HERE)} />;
   return (
     <li style={place(at, size)} className={cn("grid md:m-1.25", HERE)}>
@@ -215,5 +212,33 @@ export function FreePlace({ at, size = "small", when, onPut }: { at: Exclude<Spo
         Fits here<span className="sr-only"> ({when})</span>
       </button>
     </li>
+  );
+}
+
+/** Between two lanes: something in one waits for something in the other, and there's no time between them. The card that waits has to say it too, because a phone has no room for the line. */
+export function WaitsFor({ from, to, weeks, says }: { /** Where the line starts and ends, in half weeks from the start of the sprint. */ from: number; to: number; /** How many weeks the room has. */ weeks: number; /** "Live noise level waits for Noise data" */ says: string }) {
+  const x = (at: number) => (at / (weeks * 2)) * 100;
+  return (
+    <div className={cn("-my-4 hidden md:grid", NAMES)}>
+      <svg role="img" aria-label={says} viewBox="0 0 100 100" preserveAspectRatio="none" className="pointer-events-none relative z-10 col-start-2 h-10 w-full overflow-visible" fill="none">
+        <path d={`M${x(from)} 0 C${x(from)} 60 ${x(to)} 40 ${x(to)} 100`} className="stroke-attention" strokeWidth="4" strokeLinecap="round" strokeDasharray="0.1 8" vectorEffect="non-scaling-stroke" />
+      </svg>
+    </div>
+  );
+}
+
+/** A word of help right under the lane it's about, with what they can do. For the light guide: one at a time, and it goes away with one press. */
+export function RoomHint({ at, size = "medium", children, actions }: { at: Spot; size?: Size; children: ReactNode; /** One or two small buttons. */ actions?: ReactNode }) {
+  return (
+    <div className={cn("grid", NAMES)}>
+      <div className={cn("grid md:col-start-2", COLUMNS)}>
+        <div style={place(at, size)} className={cn("rounded-xl bg-bar shadow-lg", HERE)}>
+          <div role="note" className="dark flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3 text-sm text-foreground">
+            <div className="min-w-0 flex-1 basis-48">{children}</div>
+            {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
+          </div>
+        </div>
+      </div>
+    </div>
   );
 }

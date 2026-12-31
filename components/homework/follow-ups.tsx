@@ -4,6 +4,7 @@ import { Download, LifeBuoy, MessagesSquare, Send } from "lucide-react";
 import Link from "next/link";
 import { useState, type KeyboardEvent } from "react";
 
+import { BUBBLE } from "@/components/ctp/chat";
 import { ClearChat } from "@/components/homework/clear-chat";
 import { EnterNote, enterSends } from "@/components/homework/enter-sends";
 import { Line } from "@/components/homework/interview-chat";
@@ -57,7 +58,7 @@ export function FollowUps({ title, itemId, userId, first, post, changed, ready, 
               {lines.map((line) => (
                 <Line key={line.position} line={line} />
               ))}
-              {sending && <li className="mr-auto rounded-lg bg-accent p-3 text-accent-foreground">One moment…</li>}
+              {sending && <li className={BUBBLE.them}>One moment…</li>}
             </ol>
           </div>
         )}

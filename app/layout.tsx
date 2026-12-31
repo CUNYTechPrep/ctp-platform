@@ -18,6 +18,7 @@ import { avatarSrc } from "@/lib/avatars/keys";
 import { readRuntimeEnv } from "@/lib/env";
 import { siteMenu } from "@/lib/nav/site-menu";
 import { isSample } from "@/lib/staging/samples";
+import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = {
   title: "CTP Engineering Platform",
@@ -25,6 +26,12 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
   icons: { icon: "/favicon.ico", apple: "/apple-touch-icon.png" },
 };
+
+/**
+ * Where the menu is on a wide screen. With `false` it's open on the left, and the bar on top of a page starts beside it.
+ * With `true` it's behind the button in the header on every page, and the bar goes from edge to edge.
+ */
+const MENU_BEHIND_BUTTON: boolean = false;
 
 export default async function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
   const session = await getSession();
@@ -45,6 +52,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
         <ThemeProvider>
           {/* A page to show in class has data-plain-screen: then there's no menu, no name of whoever is signed in, and the whole width. */}
           <div className="group/screen flex min-h-screen flex-col">
+            {MENU_BEHIND_BUTTON && <span hidden data-folds-menu />}
             <a
               href="#main"
               className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-background focus:px-3 focus:py-2 focus:shadow-lg"
@@ -60,11 +68,12 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
             <div className="container mx-auto flex flex-1 gap-10 px-4 py-8 group-has-data-plain-screen/screen:max-w-none group-has-data-top-bar/screen:pt-0 sm:px-6 lg:px-8">
               {/* A page that needs the width, or has a menu of its own, has data-folds-menu. Then this one is behind the button in the top bar. */}
               {menu && (
-                <div className="hidden w-44 shrink-0 lg:block lg:group-has-data-folds-menu/screen:hidden lg:group-has-data-plain-screen/screen:hidden">
+                <div className="hidden w-44 shrink-0 group-has-data-top-bar/screen:pt-8 lg:block lg:group-has-data-folds-menu/screen:hidden lg:group-has-data-plain-screen/screen:hidden">
                   <SideMenuOfSite menu={menu} />
                 </div>
               )}
-              <main id="main" className="min-w-0 flex-1">
+              {/* How far to the left the bar goes: to the menu, or to the edge of the screen where there's none beside it. */}
+              <main id="main" className={cn("min-w-0 flex-1 [--bar-left:-100vmax]", menu && "lg:[--bar-left:-1.25rem] lg:group-has-data-folds-menu/screen:[--bar-left:-100vmax] lg:group-has-data-plain-screen/screen:[--bar-left:-100vmax]")}>
                 {children}
               </main>
             </div>
