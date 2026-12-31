@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
-import { buildPageJobs, discoverMethods, discoverRoutes, matchesPattern, validateExpectations } from "./discover.mjs";
+import { buildApiJobs, buildPageJobs, discoverMethods, discoverRoutes, matchesPattern, parsePart, takePart, validateExpectations } from "./discover.mjs";
 import { everyone, page, status, UNKNOWN_URL } from "./expect.mjs";
 import { APIS, PAGES } from "./expectations.mjs";
 
@@ -81,5 +81,29 @@ describe("buildPageJobs", () => {
     const jobs = buildPageJobs({ "/": { variants: [{ name: "home", path: "/", matrix: ["desktop-light", "mobile-dark"], expect: everyone(page()) }] } });
     // Two viewports, four viewers.
     expect(jobs).toHaveLength(8);
+  });
+});
+
+describe("takePart", () => {
+  const all = { pages: buildPageJobs(PAGES), apis: buildApiJobs(APIS) };
+  it.each([1, 2, 3, 4, 7])("puts every check in one of %i parts, and in no other", (of) => {
+    for (const jobs of Object.values(all)) {
+      const parts = Array.from({ length: of }, (_, i) => takePart(jobs, { number: i + 1, of }));
+      expect(parts.flat()).toHaveLength(jobs.length);
+      expect(new Set(parts.flat())).toEqual(new Set(jobs));
+    }
+  });
+  it("makes the parts about as long as each other, for every viewer", () => {
+    const sizes = (viewer) => [1, 2, 3, 4].map((number) => takePart(all.pages, { number, of: 4 }).filter((job) => job.viewer === viewer).length);
+    for (const viewer of ["signed-out", "fellow", "partner", "staff"]) expect(Math.max(...sizes(viewer)) - Math.min(...sizes(viewer))).toBeLessThanOrEqual(4);
+  });
+});
+
+describe("parsePart", () => {
+  it("reads which part it is", () => {
+    expect(parsePart("2/3")).toEqual({ number: 2, of: 3 });
+  });
+  it.each(["", "3", "0/3", "4/3", "1/0", "1/3x", undefined])("refuses %s, so a mistake can't leave checks out", (text) => {
+    expect(() => parsePart(text)).toThrow(/should look like 2\/3/);
   });
 });
