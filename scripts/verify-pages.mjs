@@ -5,7 +5,7 @@
 // boundaries, unexpected not-found pages, wrong statuses or redirects, and a
 // page that can't take a whole class at once.
 //
-//   node scripts/verify-pages.mjs [--only <text>] [--concurrency <n>]
+//   node scripts/verify-pages.mjs [--only <text>] [--part <n>/<of>] [--concurrency <n>]
 //
 // `pnpm build` runs this after the bundle. See docs/page-error-gate.md.
 
@@ -15,6 +15,7 @@ import { fileURLToPath } from "node:url";
 
 import { loadLocalEnv } from "./page-gate/env.mjs";
 import { newestSourceTime } from "./page-gate/freshness.mjs";
+import { parsePart } from "./page-gate/discover.mjs";
 import { CROWD } from "./page-gate/crowd.mjs";
 import { APIS, PAGES } from "./page-gate/expectations.mjs";
 import { GateSetupError, runGate } from "./page-gate/run.mjs";
@@ -22,9 +23,10 @@ import { GateSetupError, runGate } from "./page-gate/run.mjs";
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
 function parseArgs(argv) {
-  const args = { only: "", concurrency: Number(process.env.PAGE_GATE_CONCURRENCY ?? 4) };
+  const args = { only: "", part: { number: 1, of: 1 }, concurrency: Number(process.env.PAGE_GATE_CONCURRENCY ?? 4) };
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === "--only") args.only = argv[++i] ?? "";
+    else if (argv[i] === "--part") args.part = parsePart(argv[++i]);
     else if (argv[i] === "--concurrency") args.concurrency = Number(argv[++i]);
     else throw new Error(`unknown argument ${argv[i]}`);
   }
@@ -49,6 +51,7 @@ async function main() {
     apis: APIS,
     crowd: CROWD,
     only: args.only,
+    part: args.part,
     concurrency: args.concurrency,
     reportDir: join(root, "page-gate-report"),
     chromium: process.env.PAGE_GATE_CHROMIUM || undefined,
