@@ -25,7 +25,7 @@ const to = { sprint: 2, milestone: 3, login: null };
 describe("what a change sends", () => {
   it("is only what's different, and leaves every other label and person", () => {
     expect(writeOf(item({ size: "large", carried: 1 }), issue, to)).toEqual({ labels: ["type: feature", "Module: Owls", "size: large", "carried over: sprint 1"] });
-    expect(writeOf(item({ week: 5, instead: "1", who: { member: "m", name: "Ben", accountId: "2" } }), issue, { ...to, login: "ben" })).toEqual({ milestone: 3, assignees: ["guest", "ben"] });
+    expect(writeOf(item({ week: 5, instead: ["1"], who: { member: "m", name: "Ben", accountId: "2" } }), issue, { ...to, login: "ben" })).toEqual({ milestone: 3, assignees: ["guest", "ben"] });
     expect(writeOf(item({ add: "More" }), issue, to)).toEqual({ body: "Old words\n\n## Added in the planning for Sprint 2\n\nMore" });
     expect(writeOf(item({ close: true, title: "Never both" }), issue, to)).toEqual({ state: "closed", state_reason: "not_planned" });
   });

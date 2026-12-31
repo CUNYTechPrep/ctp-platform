@@ -49,7 +49,7 @@ describe("an issue on the board", () => {
   it("is there from GitHub: this sprint's in its place, one left from before first, and none that's later, done or another team's", () => {
     const about = facts(issue(1, "Map", { assigneeIds: ["1", "9"] }), issue(2, "Left", { week: 4 }), issue(3, "No week", { week: null }), issue(4, "Later", { week: 7 }), issue(5, "Done", { open: false }), issue(6, "Theirs", { own: false }));
     const view = viewOf(EMPTY, about);
-    expect(view.cards.map(({ title, place, carried }) => [title, place, carried])).toEqual([["Left", null, 1], ["Map", { member: "ana", week: 5 }, null], ["No week", null, null]]);
+    expect(view.cards.map(({ title, place, carried }) => [title, place, carried])).toEqual([["Left", null, 1], ["Map", { member: "ana", week: 5 }, null], ["No week", "backlog", null]]);
     expect(view.done).toBe(1);
   });
   it("keeps only what's different, and says it in words", () => {
@@ -74,6 +74,38 @@ describe("an issue on the board", () => {
   it("has the names of teammates who are on it, and nobody else", () => {
     const about = { ...facts(issue(1, "Map", { assigneeIds: ["1", "2", "77"] })), members: [{ id: "ana", name: "Ana", gitHubIds: ["1"] }, { id: "ben", name: "Ben", gitHubIds: ["2"] }] };
     expect(cards(EMPTY, about)[0]!.with).toEqual(["Ben"]);
+  });
+});
+
+describe("the Backlog", () => {
+  const about = facts(issue(1, "Map", { assigneeIds: ["1"] }), issue(2, "Someday", { week: null }), issue(3, "Left", { week: 4 }));
+  const later = (card: string): Step => ({ is: "move", card, place: "backlog" });
+  it("has what has no week, without a person and without points", () => {
+    const board = after(about, add("Search"), edit("d1", 1, { size: "large" }), later("d1"), later("r#1"));
+    const view = viewOf(board, about);
+    expect(view.cards.filter(({ place }) => place === "backlog").map(({ title, changes, whole }) => [title, changes, whole])).toEqual([["Search", [], false], ["Map", ["Into the Backlog, without a week or a person"], false], ["Someday", [], false]]);
+    expect(view.points).toEqual({});
+  });
+  it("gives a card back with a person and a week", () => {
+    const board = after(about, later("r#1"), move("r#1", "ana", 5), move("r#2", "ben", 6));
+    expect(board.changes).toEqual({ "r#2": { place: { member: "ben", week: 6 }, rev: 0 } });
+    expect(cards(board, about).find(({ key }) => key === "r#2")!.changes).toEqual(["Week 6", "For Ben"]);
+  });
+  it("is where an issue goes that isn't in a week, and never back to the unsorted ones", () => {
+    expect(takeStep(EMPTY, { is: "move", card: "r#1", place: null }, about)).toMatchObject({ ok: false, message: expect.stringContaining("Backlog") });
+    expect(takeStep(after(about, later("r#3")), { is: "move", card: "r#3", place: null }, about)).toMatchObject({ ok: true, board: { changes: {} } });
+    expect(cards(EMPTY, about).map(({ title, unsorted }) => [title, unsorted])).toEqual([["Left", true], ["Map", false], ["Someday", false]]);
+  });
+  it("is never late itself, and what's planned can't wait for it", () => {
+    expect(viewOf(after(about, later("r#1"), { is: "link", card: "r#1", by: "r#3", on: true }), about).warnings).toEqual([]);
+    const view = viewOf(after(about, later("r#3"), { is: "link", card: "r#1", by: "r#3", on: true }), about);
+    expect(view.warnings[0]!.parts.map(({ text }) => text).join("")).toBe("You can't start Map until you finish Left, and that has no week yet.");
+  });
+  it("can be what the AI suggests", () => {
+    const { board } = suggest(EMPTY, [{ kind: "card", title: "Photos", done: "", size: null, week: 0, blockedBy: [] }, { kind: "change", card: "r#1", field: "week", value: "0" }, { kind: "change", card: "r#2", field: "week", value: "0" }], about);
+    expect(viewOf(board, about).suggestions.map(({ text, more }) => [text, more])).toEqual([["Photos", "Backlog"], ["Move “Map” to the Backlog", ""]]);
+    const all = board.suggestions.reduce((now, { id }) => { const next = takeStep(now, { is: "accept", suggestion: id }, about); if (!next.ok) throw new Error(next.message); return next.board; }, board);
+    expect([all.drafts[0]!.place, all.changes["r#1"]!.place]).toEqual(["backlog", "backlog"]);
   });
 });
 

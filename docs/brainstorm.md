@@ -23,6 +23,7 @@ While one is off, there's no button, and the page and the route answer 404.
 | Path | What |
 | --- | --- |
 | `lib/brainstorm/board.ts` | The rules of the board: the steps, what GitHub has by now, what the page shows. No server code |
+| `lib/brainstorm/backlog.ts` | One Backlog for all of a team's boards. No server code |
 | `lib/brainstorm/facts.ts` | The issues of the team and of the teams of its app |
 | `lib/brainstorm/service.ts` | Who may open it, one step, the limit, and one question |
 | `lib/brainstorm/ask.ts` | What the model gets, and the checks on what comes back |
@@ -37,6 +38,8 @@ While one is off, there's no button, and the page and the route answer 404.
 
 - **GitHub comes first.** `sprint_boards` has new cards and what's different from GitHub. An issue is read fresh each time. Once GitHub has a change, the board lets go of it (`settle`). A new card goes when the team has an open issue with its title
 - **Nobody writes over a teammate.** A card counts how often its words changed (`rev`). An edit of an older one is refused, and the form keeps what was typed
+- **A team has one Backlog,** for a later sprint or until something else is done ([why](adr/2026-12-30-one-backlog-for-a-team.md)). On GitHub that's their open issues without a week. A card there has no week and no person, and counts for no points. Every sprint's board shows the same one
+- **A new card in the Backlog is kept once,** with one sprint's board. The board that changes next takes it over (`withBacklog`). One that's tied to a new card with a week stays with it until GitHub has that card, or the sprint is over
 - **Warnings come from the plan's own rule** ([`clashes.ts`](../lib/team-plan/clashes.ts)), so the board and the plan never disagree
 - **Only the team now.** Someone who left can't open it, and their cards go to **Nobody yet**. Staff have no page with it
 - **It ends.** A board goes 30 days after its sprint's last class (`KEEP_DAYS`), the next time any team writes on theirs. It goes with its team too
@@ -45,7 +48,7 @@ While one is off, there's no button, and the page and the route answer 404.
 - **Only a press of [Publish](#publish) writes on GitHub.** Without the app's key there's no such button, and each card opens GitHub's form, filled in
 - **What people type is text to read,** for the model too, and so are issue titles. It has no tools, and it can name cards and issues only by the short names we gave it. An unknown one is dropped
 - **Issues by others stay out of the question.** The model gets only issues that someone on a team of that repo opened. The team sees them all
-- **No names go along,** and nothing about who a card is for. The model is asked not to write about people
+- **No names go along,** and nothing about who a card is for. It gets how many people there are and how many points are planned, so it can suggest the Backlog. The model is asked not to write about people
 - **40 new cards and 12 suggestions** at once (`MAX_DRAFTS`, `MAX_SUGGESTIONS`). What the team skipped doesn't come back
 - **30 answers a day for a team** (`ASKS_A_DAY`), and each person's 150 tries with all AI help together. Looking by itself stops at the last 10 (`KEPT_FOR_ASKING`)
 - **The other teams of the [same app](teams.md#connected-teams)** add their issue titles, when their repo is public or the same one. It stops when the sharing does. Teams that only help each other add nothing
@@ -67,7 +70,8 @@ Puts the whole board on GitHub with one press. The record: [Publish a board to G
 
 **What it may do**
 
-- Make an issue, with its title, words, labels, milestone and who's assigned
+- Make an issue, with its title, words, labels, milestone and who's assigned. One in the Backlog has no milestone and nobody
+- Put an issue in the Backlog: take off its milestone and the teammates who are assigned. Others stay
 - On an issue that's there: change the title, the size, the milestone and who on the team does it, add words at the end under "Added in the planning for Sprint 2", or close it as not planned
 - Say that the team's own issue is blocked by another one
 - Make a missing `Week 5` milestone, and labels from one list in code (`newLabel`). This repo's labels are in `.github/labels.json`, so it makes none here

@@ -6,7 +6,7 @@ import { z } from "zod";
 
 import type { IssueNow, IssueWrite } from "../github/write";
 import { SIZES, sizeLabel, type Size } from "../team-plan/sizes";
-import { type Board, type BoardIssue, type Facts } from "./board";
+import { spotOf, type Board, type BoardIssue, type Facts } from "./board";
 
 /** One change a second, so this is also about how many seconds a press takes. */
 export const MOST_AT_ONCE = 30;
@@ -45,10 +45,10 @@ const seen = z.object({ title: z.string(), labels: z.array(z.string()), mileston
 const itemSchema = z.discriminatedUnion("is", [
   z.object({ is: z.literal("label"), name: z.string(), result }),
   z.object({ is: z.literal("milestone"), week: z.number(), result }),
-  z.object({ is: z.literal("new"), card: z.string(), title: z.string(), body: z.string(), mark: z.string(), labels: z.array(z.string()), week: z.number(), who: person.nullable(), result }),
+  z.object({ is: z.literal("new"), card: z.string(), title: z.string(), body: z.string(), mark: z.string(), labels: z.array(z.string()), /** Null in the Backlog. */ week: z.number().nullable(), who: person.nullable(), result }),
   z.object({
     is: z.literal("change"), card: z.string(), number: z.number(), title: z.string(), seen,
-    set: z.object({ title: z.string().optional(), size: z.enum(["small", "medium", "large"]).nullable().optional(), week: z.number().nullable().optional(), who: person.nullable().optional(), /** The one who had it, who's on the team too. */ instead: z.string().optional(), add: z.string().optional(), carried: z.number().optional(), close: z.literal(true).optional() }),
+    set: z.object({ title: z.string().optional(), size: z.enum(["small", "medium", "large"]).nullable().optional(), week: z.number().nullable().optional(), who: person.nullable().optional(), /** Who on the team doesn't have it anymore. */ instead: z.array(z.string()).optional(), add: z.string().optional(), carried: z.number().optional(), close: z.literal(true).optional() }),
     result,
   }),
   z.object({ is: z.literal("link"), card: z.string(), title: z.string(), on: target, by: target, byTitle: z.string(), result }),
@@ -93,7 +93,7 @@ export const bodyWith = (body: string, sprint: number, words: string) => [body.t
 export function writeOf({ set }: ChangeItem, issue: IssueNow, { sprint, milestone, login }: { sprint: number; milestone: number | null; login: string | null }): IssueWrite {
   if (set.close) return { state: "closed", state_reason: "not_planned" };
   const labels = [...(set.size === undefined ? issue.labels : [...issue.labels.filter((label) => !isSize(label)), ...(set.size ? [sizeLabel(set.size)] : [])]), ...(set.carried !== undefined && !issue.labels.some((label) => label.toLowerCase() === carriedLabel(set.carried!)) ? [carriedLabel(set.carried)] : [])];
-  const stay = issue.assignees.filter(({ id }) => id !== set.instead).map((one) => one.login);
+  const stay = issue.assignees.filter(({ id }) => !set.instead?.includes(id)).map((one) => one.login);
   return {
     ...(set.title !== undefined && { title: set.title }),
     ...((set.size !== undefined || set.carried !== undefined) && { labels }),
@@ -137,11 +137,12 @@ export function makeList(board: Board, facts: Facts, sprint: number, team: Team,
 
   for (const draft of board.drafts) {
     const names = [draft.type, ...(draft.size ? [sizeLabel(draft.size)] : []), ...team.own];
-    const why = draft.place === null ? "It has no place yet. Give it a week first." : (problemIn(draft.title, true) ?? problemIn(draft.done) ?? missing(names));
+    const why = draft.place === null ? "It has no place yet. Give it a week, or put it in the Backlog." : (problemIn(draft.title, true) ?? problemIn(draft.done) ?? missing(names));
     if (why !== null) { left.push({ title: draft.title, why }); continue; }
-    need(names, draft.place!.week);
+    const at = spotOf(draft.place);
+    need(names, at?.week);
     const mark = newMark();
-    cards.push({ is: "new", card: `d${draft.id}`, title: draft.title, body: [draft.done && `## Done when\n\n${draft.done}`, `From the team's board on CTP's platform (${mark})`].filter(Boolean).join("\n\n"), mark, labels: names, week: draft.place!.week, who: personOf(draft.place!.member), result: WAITING });
+    cards.push({ is: "new", card: `d${draft.id}`, title: draft.title, body: [draft.done && `## Done when\n\n${draft.done}`, `From the team's board on CTP's platform (${mark})`].filter(Boolean).join("\n\n"), mark, labels: names, week: at?.week ?? null, who: personOf(at?.member ?? null), result: WAITING });
   }
   for (const [key, change] of Object.entries(board.changes)) {
     const issue = facts.issues.find((one) => one.key === key)!;
@@ -177,15 +178,18 @@ function setOf({ title, size, place, add, close }: Board["changes"][string], iss
   const on = facts.members.filter(({ gitHubIds }) => gitHubIds.some((id) => (now ? now.assignees.map((one) => one.id) : issue.assigneeIds).includes(id)));
   // Where the card was, the way the board says it (placeOnGitHub).
   const was = facts.weeks.some(({ week }) => week === issue.week) ? (on[0] ?? null) : null;
-  const next = place ? (facts.members.find(({ id }) => id === place.member) ?? null) : null;
+  const at = spotOf(place ?? null);
+  const next = at ? (facts.members.find(({ id }) => id === at.member) ?? null) : null;
+  // Nobody on the team does what's in the Backlog.
+  const gone = (place === "backlog" ? on : at && was && was !== next ? [was] : []).flatMap(({ gitHubIds }) => gitHubIds).filter((id) => (now ? now.assignees.some((one) => one.id === id) : issue.assigneeIds.includes(id)));
   const from = facts.weeks[0]!.week;
   return {
     ...(title !== undefined && { title }),
     ...(size !== undefined && { size: size as Size | null }),
     ...(place !== undefined && {
-      ...((place?.week ?? null) !== issue.week && { week: place?.week ?? null }),
-      ...(place && next && !on.includes(next) && { who: { member: next.id, name: next.name, accountId: next.gitHubIds[0] ?? null } }),
-      ...(place && was && was !== next && { instead: was.gitHubIds.find((id) => (now ? now.assignees.some((one) => one.id === id) : issue.assigneeIds.includes(id)))!, ...(!next && { who: null }) }),
+      ...((at?.week ?? null) !== issue.week && { week: at?.week ?? null }),
+      ...(next && !on.includes(next) && { who: { member: next.id, name: next.name, accountId: next.gitHubIds[0] ?? null } }),
+      ...(gone.length > 0 && { instead: gone, ...(!next && { who: null }) }),
       ...(place && issue.week !== null && issue.week < from && { carried: facts.sprintOf(issue.week) }),
     }),
     ...(add && { add }),
@@ -203,13 +207,13 @@ export function rowsOf(items: readonly Item[], sprint: number, repoUrl: string, 
     switch (item.is) {
       case "label": return { ...base, title: `The label “${item.name}”`, does: ["Makes it in the repo"] };
       case "milestone": return { ...base, title: `The milestone “Week ${item.week}”`, does: ["Makes it in the repo"] };
-      case "new": return { ...base, title: item.title, does: [`Milestone: Week ${item.week}`, whom(item.who), `Labels: ${item.labels.join(", ")}`], text: item.body };
+      case "new": return { ...base, title: item.title, does: [...(item.week === null ? ["In the Backlog, without a milestone"] : [`Milestone: Week ${item.week}`, whom(item.who)]), `Labels: ${item.labels.join(", ")}`], text: item.body };
       case "link": return { ...base, title: item.title, does: [`Blocked by “${item.byTitle}”`] };
       case "change": {
         const { set, number } = item;
         return {
           ...base, title: item.title, url: `${repoUrl}/issues/${number}`,
-          does: [set.close && "Closes it as not planned", set.title !== undefined && `New title: “${set.title}”`, set.size !== undefined && (set.size ? `Label: ${sizeLabel(set.size)}` : "No size label"), set.week !== undefined && (set.week === null ? "No milestone" : `Milestone: Week ${set.week}`), set.carried !== undefined && `Label: ${carriedLabel(set.carried)}`, set.who !== undefined && whom(set.who), set.add !== undefined && "Adds words at the end"].filter((one): one is string => typeof one === "string"),
+          does: [set.close && "Closes it as not planned", set.title !== undefined && `New title: “${set.title}”`, set.size !== undefined && (set.size ? `Label: ${sizeLabel(set.size)}` : "No size label"), set.week !== undefined && (set.week === null ? "No milestone, so it's in the Backlog" : `Milestone: Week ${set.week}`), set.carried !== undefined && `Label: ${carriedLabel(set.carried)}`, set.who !== undefined && whom(set.who), set.add !== undefined && "Adds words at the end"].filter((one): one is string => typeof one === "string"),
           text: set.add === undefined ? null : addition(sprint, set.add), before: set.add === undefined ? null : (bodies.get(number) ?? null),
         };
       }

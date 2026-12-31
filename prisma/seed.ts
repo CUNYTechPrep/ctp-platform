@@ -34,7 +34,7 @@ import {
   PAST_COHORT_SLUG,
   generateFakePeople,
 } from "../lib/dev-data/fake-people";
-import { boardSchema, EMPTY } from "../lib/brainstorm/board";
+import { boardSchema, emptyBoard } from "../lib/brainstorm/board";
 import { sprintsNow } from "../lib/team-badges/roles";
 import { SEED_EVENT_PREFIX, generateFakeEvents } from "../lib/dev-data/fake-events";
 import { FLAGS } from "../lib/experiments/flag-list";
@@ -487,7 +487,7 @@ async function seedBrainstorm(cohortId: string): Promise<void> {
   await db.brainstormAsk.createMany({ data: [ask(owls!, 240, 1_900, 260), ask(owls!, 239, 2_300, 310), ask(makers!, 190, 2_100, 240), ask(owls!, 50, 2_600, 330)] });
 }
 
-/** What a team has on its board for the sprint that's on or comes next: two cards, one of them waiting for the other, and a question from the AI. */
+/** What a team has on its board for the sprint that's on or comes next: two cards, one of them waiting for the other, one in the Backlog, and a question from the AI. */
 async function seedBoard(teamId: string): Promise<void> {
   const team = await db.team.findUniqueOrThrow({ where: { id: teamId }, select: { id: true, cohortId: true, semesterId: true, sectionId: true, track: true, members: { where: { leftAt: null }, orderBy: { user: { name: "asc" } }, select: { id: true } } } });
   const now = new Date();
@@ -496,11 +496,12 @@ async function seedBoard(teamId: string): Promise<void> {
   const { sprint, weeks, lastClass } = next;
   const card = { type: "type: feature", size: "small", rev: 1 };
   const board = {
-    ...EMPTY,
-    next: 4,
+    ...emptyBoard(sprint),
+    next: 5,
     drafts: [
       { ...card, id: 1, title: "Print a sheet of badges", done: "Someone prints ten badges on one page.", place: { member: team.members[0]?.id ?? null, week: weeks[0] }, blockedBy: [] },
       { ...card, id: 2, title: "Pick the paper size", done: "It fits letter and A4.", place: { member: null, week: weeks[0] }, blockedBy: ["d1"] },
+      { ...card, id: 4, title: "Badges in Spanish", done: "", size: null, place: "backlog", blockedBy: [] },
     ],
     suggestions: [{ id: 3, kind: "question", card: "d1", text: "What happens with a very long name?" }],
   };

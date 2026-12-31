@@ -16,9 +16,9 @@ import { soundsLikeTrouble } from "../homework/reply-rules";
 import { startOfDayInNewYork } from "../homework/weeks";
 import type { Role } from "../roles";
 import { semesterNow } from "../semesters";
-import { readBoard, settle, type Refused } from "./board";
+import { readBoard, settle, spotOf, type Refused } from "./board";
 import { carriedLabel, changedSince, isMade, makeList, newLabel, notTheirs, readItems, rowsOf, toLookAt, withoutWords, writeOf, type ChangeItem, type Item, type NewItem, type Published, type PublishList } from "./outgoing";
-import { isGoing, KEEP_DAYS, mine, openBoard, rowOf, type About, type Team } from "./service";
+import { isGoing, KEEP_DAYS, mine, openBoard, takeBacklog, type About, type Team } from "./service";
 
 /** For a whole team, from midnight to midnight in New York. */
 export const CHANGES_A_DAY = 120;
@@ -97,9 +97,10 @@ export async function makePublish(db: Db, publisher: Publisher, userId: string, 
     about = await openBoard(db, userId, asked, now);
     if (!about) return null;
     const { facts } = about;
-    const row = await rowOf(db, team.id, sprint);
-    if (!row) return no("There's nothing on this board to publish.");
-    const board = settle(readBoard(row.board), facts);
+    // The list is of one saved board, so the Backlog has to be on it.
+    const saved = await takeBacklog(db, about, now);
+    if (!saved) return no("There's nothing on this board to publish.");
+    const board = settle(saved.board, facts);
     const issues = new Map<number, Awaited<ReturnType<OpenRepo["issue"]>> | null>();
     for (const number of toLookAt(board, facts)) issues.set(number, await repo.issue(number).catch((error: unknown) => { if (error instanceof NotDone && error.status !== undefined && error.status < 500) return null; throw error; }));
     const labels = await repo.labels();
@@ -114,7 +115,7 @@ export async function makePublish(db: Db, publisher: Publisher, userId: string, 
       await tx.boardPublish.deleteMany({ where: { OR: [{ teamId: team.id, startedAt: null, createdAt: { lt: new Date(now.getTime() - DAY_MS) } }, { endsAt: { lt: new Date(now.getTime() - KEEP_DAYS * DAY_MS) } }] } });
       // The words of a list that nobody pressed are gone with the next one. It still counts for the day.
       await tx.boardPublish.updateMany({ where: { teamId: team.id, startedAt: null }, data: { items: [] } });
-      return tx.boardPublish.create({ data: { teamId: team.id, sprint, repoId: where.repo.id, version: row.version, items: json(items), createdAt: now, endsAt: about!.endsAt }, select: { id: true } });
+      return tx.boardPublish.create({ data: { teamId: team.id, sprint, repoId: where.repo.id, version: saved.version, items: json(items), createdAt: now, endsAt: about!.endsAt }, select: { id: true } });
     });
     const people = [...new Set(items.flatMap((item) => { const who = item.is === "new" ? item.who : item.is === "change" ? item.set.who : null; return who?.accountId ? [who.name] : []; }))];
     return { is: "list", id, repo: where.repo.name, rows: rowsOf(items, sprint, `https://github.com/${where.repo.name}`, new Map([...issues].flatMap(([number, issue]) => (issue ? [[number, issue.body] as const] : [])))), left, people };
@@ -220,7 +221,7 @@ export async function runPublish(db: Db, publisher: Publisher, who: Presser, id:
   const lacks = (names: readonly string[]) => names.some((name) => !labels.has(name.toLowerCase()));
 
   async function makeNew(item: NewItem): Promise<Item["result"]> {
-    const milestone = milestones.get(item.week);
+    const milestone = item.week === null ? null : milestones.get(item.week);
     if (milestone === undefined || lacks(item.labels)) return skip("Its milestone or one of its labels isn't in the repo.");
     const login = await loginOf(item.who);
     await sending(item);
@@ -367,8 +368,9 @@ async function letGo(db: Db, teamId: string, sprint: number, { card, set }: Chan
     const had = board?.changes[card];
     if (!board || !had) return;
     const { title, size, place, add, close, ...rest } = had;
+    const at = spotOf(place ?? null);
     const moved = set.week !== undefined || set.who !== undefined || set.instead !== undefined;
-    const samePlace = place === undefined || (isAssigned && moved && (set.week === undefined || (place?.week ?? null) === set.week) && (!set.who || place?.member === set.who.member) && (set.who !== null || place?.member === null));
+    const samePlace = place === undefined || (isAssigned && moved && (set.week === undefined || (at?.week ?? null) === set.week) && (!set.who || at?.member === set.who.member) && (set.who !== null || (at?.member ?? null) === null));
     const left = { ...rest, ...(title !== undefined && title !== set.title && { title }), ...(size !== undefined && size !== set.size && { size }), ...(!samePlace && { place }), ...(add !== undefined && add !== set.add && { add }), ...(close && !set.close && { close }) };
     await tx.sprintBoard.update({ where, data: { board: { ...board, changes: { ...board.changes, [card]: left } } as unknown as Prisma.InputJsonValue, version: { increment: 1 } } });
   });
