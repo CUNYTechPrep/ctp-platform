@@ -701,7 +701,8 @@ model Team {
   brainstormAsks BrainstormAsk[]
   boards         SprintBoard[]
   publishes      BoardPublish[]
-  issueTakes     IssueTake[]
+  issueTakes     IssueTake[]     @relation("TakenBy")
+  issuesTaken    IssueTake[]     @relation("TakenFrom")
   sprints        TeamSprint[]
 
   @@unique([semesterId, name])
@@ -2071,21 +2072,30 @@ model BoardPublish {
   @@map("board_publishes")
 }
 
-/// That a team is taking an issue right now, so no other team takes the same one (lib/brainstorm/shared-service.ts). It's gone a moment later, and after
-/// 90 seconds it counts for nothing.
+/// That a team is taking an issue right now, or that it took one from another team (lib/brainstorm/take.ts). Without who pressed it, which is in the audit
+/// log. One that no team had is only here while it's being taken. A partial unique index allows one open row for an issue, and the schema can't say that.
 /// @protected
 model IssueTake {
-  id        String   @id @default(cuid())
+  id        String    @id @default(cuid())
   /// GitHub's number for the repo.
   repoId    String
   number    Int
+  /// The team that takes it.
   teamId    String
+  /// The team that had it. Null when none did.
+  fromId    String?
   startedAt DateTime
+  /// Null until it's the team's. When it doesn't become theirs, the row goes.
+  settledAt DateTime?
+  /// The last class of the sprint that the other team was in. It sees until then that the issue is gone.
+  endsAt    DateTime?
 
-  team Team @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  team Team  @relation("TakenBy", fields: [teamId], references: [id], onDelete: Cascade)
+  from Team? @relation("TakenFrom", fields: [fromId], references: [id], onDelete: Cascade)
 
-  @@unique([repoId, number])
+  @@index([repoId, number])
   @@index([teamId])
+  @@index([fromId])
   @@map("issue_takes")
 }
 
