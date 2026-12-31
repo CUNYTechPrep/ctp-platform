@@ -109,7 +109,7 @@ The first page of a sprint's plan (`/me/team/plan`) has the same issues as the b
 
 - **It's on no board.** `makeIssue()` makes the list of [Publish](#publish) out of the form alone, and the press sends that list, with the same words, checks and limits. In `board_publishes` its `way` is `ISSUE`, and it has no sprint
 - **It goes in the Backlog,** without a milestone and for nobody. The team's own label goes on it by itself
-- **Words that say someone may need a person** aren't saved and don't go anywhere, and only whoever wrote them gets the help note. No AI reads the form
+- **Words that say someone may need a person** aren't saved and don't go anywhere, and only whoever wrote them gets the help note, with a link to GitHub's own form for an app that's about such things. No AI reads the form
 - **When GitHub's answer gets lost,** the page doesn't let them send it again, and the next list of the team looks for it
 - `POST /api/me/team-issues` makes the list, and `PUT` sends it. The audit log has "Added an issue", without its words
 

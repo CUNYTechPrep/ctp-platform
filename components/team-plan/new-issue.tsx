@@ -27,12 +27,12 @@ const MOST = 5;
 const WORDS = { label: "What goes to GitHub", nothing: "There's nothing to put on GitHub.", stays: "This doesn't go to GitHub", send: () => "Put it on GitHub", sending: "Putting it on GitHub…", later: "Change it" };
 const nameOf = ({ title, team }: CardLink) => `${title}${team ? ` (${team})` : ""}`;
 
-const send = (list: string) => talk<Published>(PATH, { method: "PUT", body: JSON.stringify({ list }) }, "We lost the connection, so we can't say if it's on GitHub. Look there before you try again.");
+const LOST = "We lost the connection, so it may be on GitHub already. Look in the Backlog before you try again.";
 
 const Field = ({ id, label, children }: { id: string; label: string; children: ReactNode }) => <div className="grid content-start gap-1.5"><Label htmlFor={id}>{label}</Label>{children}</div>;
 
 /** What a new issue is about, and then exactly what goes to GitHub. */
-export function NewIssueForm({ page: { teamId, others }, back }: { page: NewIssuePage; back: { href: string; text: string; /** In a sentence. */ called: string } }) {
+export function NewIssueForm({ page: { teamId, others, form }, back }: { page: NewIssuePage; back: { href: string; text: string; /** In a sentence. */ called: string } }) {
   const router = useRouter();
   const id = useId();
   const [title, setTitle] = useState("");
@@ -48,10 +48,12 @@ export function NewIssueForm({ page: { teamId, others }, back }: { page: NewIssu
   const [open, setOpen] = useState(false);
   /** It's on GitHub, or it may be, so it isn't sent twice. */
   const [sent, setSent] = useState(false);
+  /** No answer came, so it may be there. */
+  const [lost, setLost] = useState(false);
   const [says, setSays] = useState("");
   const [help, setHelp] = useState("");
   const first = useRef<HTMLInputElement>(null);
-  const note = useRef<HTMLParagraphElement>(null);
+  const note = useRef<HTMLDivElement>(null);
   const goBack = useRef(false);
   useAskBeforeLeaving(() => !sent && (title.trim() !== "" || done.trim() !== ""), "What you typed isn't on GitHub yet, and leaving loses it. Leave anyway?");
   useEffect(() => {
@@ -64,8 +66,14 @@ export function NewIssueForm({ page: { teamId, others }, back }: { page: NewIssu
     first.current?.focus();
   }, [open]);
 
+  async function send(list: string) {
+    const answer = await talk<Published>(PATH, { method: "PUT", body: JSON.stringify({ list }) }, LOST);
+    setLost(answer === LOST);
+    return answer;
+  }
   async function ask(): Promise<PublishList | string> {
     setAsking(true);
+    setLost(false);
     const issue: NewIssue = { teamId, title: title.trim(), done: done.trim(), size, type, waitsFor: waitsFor.map(({ key }) => key) };
     const answer = await talk<PublishList | { is: "help"; help: string }>(PATH, { method: "POST", body: JSON.stringify(issue) });
     setAsking(false);
@@ -99,7 +107,12 @@ export function NewIssueForm({ page: { teamId, others }, back }: { page: NewIssu
         setAsked((before) => before + 1);
       }}
     >
-      {help && <p ref={note} tabIndex={-1} role="alert" className="rounded-lg border-2 border-primary p-4">{help}</p>}
+      {help && (
+        <div ref={note} tabIndex={-1} role="alert" className="grid gap-2 rounded-lg border-2 border-primary p-4">
+          <p>{help}</p>
+          <p>Is this about your app? <a href={form} target="_blank" rel="noreferrer" className="text-link underline underline-offset-4">Add it on GitHub<span className="sr-only">, in a new tab</span></a>.</p>
+        </div>
+      )}
       <fieldset disabled={asking || open || sent} className="grid min-w-0 gap-4">
         <Field id={`${id}-title`} label="Title">
           <Input ref={first} id={`${id}-title`} value={title} maxLength={MAX_TITLE} aria-invalid={says !== "" || undefined} aria-describedby={`${id}-says`} onChange={(event) => { setTitle(event.target.value); setSays(""); }} />
@@ -154,6 +167,7 @@ export function NewIssueForm({ page: { teamId, others }, back }: { page: NewIssu
         </div>
       </fieldset>
       <Publish publishing={null} pending={false} asked={asked} ask={ask} send={send} words={WORDS} onOpen={setOpen} onDone={onDone} onLater={() => { goBack.current = true; }} />
+      {lost && <Button asChild variant="outline" className="w-fit"><a href={`/me/team/backlog?${new URLSearchParams({ team: teamId })}`} target="_blank" rel="noreferrer">Look in the Backlog<span className="sr-only">, in a new tab</span></a></Button>}
       {sent ? (
         <Button asChild className="w-fit"><Link href={back.href}>Go to {back.called}</Link></Button>
       ) : !open && (

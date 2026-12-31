@@ -19,4 +19,4 @@ const CARD = 0;
 /** As a card in the Backlog, for the list. */
 export const boardOf = ({ title, done, size, type, waitsFor }: NewIssue): Board => ({ ...EMPTY, drafts: [{ id: CARD, title, done, size, type, place: "backlog", blockedBy: [...new Set(waitsFor)], rev: 1 }] });
 
-export type NewIssuePage = { teamId: string; team: string; /** Open issues that it can wait for, also of the other teams of its app. */ others: CardLink[] };
+export type NewIssuePage = { teamId: string; team: string; /** GitHub's own form, for what this one doesn't take. */ form: string; /** Open issues that it can wait for, also of the other teams of its app. */ others: CardLink[] };

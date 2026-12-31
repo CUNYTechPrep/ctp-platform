@@ -13,7 +13,7 @@ import { URL } from "../sprint-data";
 
 const pages: DashboardPages = [{ url: "/me", title: "Dashboard" }, { url: "/me/team", title: "Your team" }, { url: "/me/teams", title: "Sprint recap" }];
 const other = (number: number, title: string, team: string | null = null) => ({ key: `1#${number}`, title, url: `${URL}/issues/${number}`, team, here: false });
-const page: NewIssuePage = { teamId: "owls", team: "Night Owls", others: [other(4, "Search by name"), other(7, "Search by campus"), other(12, "Noise data", "Day Larks")] };
+const page: NewIssuePage = { teamId: "owls", team: "Night Owls", form: `${URL}/issues/new`, others: [other(4, "Search by name"), other(7, "Search by campus"), other(12, "Noise data", "Day Larks")] };
 
 const row: Row = { is: "new", title: "Filter by open outlets", url: null, does: ["In the Backlog, without a milestone", "Labels: type: feature, size: small"], text: "## Done when\n\nThe map shows only rooms with a free outlet.\n\nAdded on CTP's platform (5f0c1d2e3a4b5c6d)", before: null, result: { is: "waiting" } };
 const waits: Row = { is: "link", title: "Filter by open outlets", url: null, does: ["Blocked by “Noise data”"], text: null, before: null, result: { is: "waiting" } };
@@ -103,6 +103,20 @@ export const MaybeThere: Story = {
   },
 };
 
+/** The platform's own answer got lost, so the issue may be there. */
+export const LostTheConnection: Story = {
+  tags: ["!design-system"],
+  beforeEach: () => { answers(() => jsonResponse(listOf(row)), () => { throw new TypeError("The connection was lost."); }); },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.type(canvas.getByRole("textbox", { name: "Title" }), "Filter by open outlets");
+    await userEvent.click(canvas.getByRole("button", { name: "Add to the Backlog" }));
+    await userEvent.click(await canvas.findByRole("button", { name: "Put it on GitHub" }));
+    await expect(await canvas.findByText(/^We lost the connection, so it may be on GitHub already/)).toHaveFocus();
+    await expect(canvas.getByRole("link", { name: /^Look in the Backlog/ })).toHaveAttribute("href", "/me/team/backlog?team=owls");
+  },
+};
+
 /** Words that can't go out. What they typed stays. */
 export const NotLikeThis: Story = {
   beforeEach: () => { answers(() => jsonResponse({ error: "conflict", message: "It has a link or a picture in it. Add that on GitHub." }, 409)); },
@@ -124,6 +138,7 @@ export const WhereToGetHelp: Story = {
     await userEvent.type(canvas.getByRole("textbox", { name: "Title" }), "Something else");
     await userEvent.click(canvas.getByRole("button", { name: "Add to the Backlog" }));
     await expect(await canvas.findByText(BRAINSTORM_HELP_NOTE)).toBeVisible();
+    await expect(canvas.getByRole("link", { name: /^Add it on GitHub/ })).toHaveAttribute("href", `${URL}/issues/new`);
     await expect(canvas.queryByRole("list", { name: "What goes to GitHub" })).toBeNull();
   },
 };

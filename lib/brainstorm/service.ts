@@ -242,7 +242,7 @@ export async function canAddIssue(db: Db, { userId, roles }: { userId: string; r
 export async function loadNewIssue(db: Db, userId: string, teamId: string, now: Date): Promise<NewIssuePage | null> {
   const about = await openBoard(db, userId, { teamId, sprint: 0 }, now, "ISSUE");
   if (!about?.facts.hasIssues || !(await isPublic(db, about.team.repoUrl))) return null;
-  return { teamId, team: about.team.name, others: othersOf(about.facts, []) };
+  return { teamId, team: about.team.name, form: `https://github.com/${repoOf(about.team.repoUrl!)}/issues/new`, others: othersOf(about.facts, []) };
 }
 
 /** One change to the work on the plan. The steps are only about when, who and how big, for an issue that's on GitHub (pick.ts). */

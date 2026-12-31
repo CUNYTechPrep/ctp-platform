@@ -230,7 +230,7 @@ export function PickWork({ page, onPage }: { page: PickPage; onPage: (page: Pick
         </div>
         <Button asChild size="sm" variant="outline"><Link href={`/me/team/backlog/new?${new URLSearchParams({ from: "plan", sprint: String(page.sprint), team: page.teamId })}`}>New issue</Link></Button>
       </div>
-      {backlog.length === 0 ? <p className="text-muted-foreground">It&apos;s empty. A feature on GitHub without a week&apos;s milestone shows up here.</p> : (
+      {backlog.length === 0 ? <p className="text-muted-foreground">It&apos;s empty. Press New issue to add the first one. What you add on GitHub without a week&apos;s milestone shows up here too.</p> : (
         <div className="grid gap-4">
           <div>
             <div aria-hidden="true" className={cn("hidden gap-x-4 pb-2 text-sm font-medium text-muted-foreground md:grid", COLUMNS)}><span /><span>Issue</span><span /><span>Size</span></div>
