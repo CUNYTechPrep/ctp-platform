@@ -47,8 +47,6 @@ async function main() {
   const failed = [];
   try {
     await removeStaleGateSessions(client);
-    // TEMPORARY, taken out in the next commit: a database that was seeded eight days ago.
-    await client.query(`update class_sessions set "startsAt" = "startsAt" - interval '8 days'`);
     doer = await findDoer(client, HOMEWORK.slug);
     const people = [...PEOPLE, { id: "doer", email: doer.email }];
     const users = await checkSeed(client, people, []);
