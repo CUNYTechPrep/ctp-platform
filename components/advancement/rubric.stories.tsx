@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, within } from "storybook/test";
 
-import { LadderTable, PartAtEveryLevel, RubricRows } from "./rubric";
+import { LadderTable, PartAtEveryLevel, RubricParts, RubricRows } from "./rubric";
 
 const meta = { title: "Advancement/Rubric", parameters: { layout: "padded" } } satisfies Meta;
 
@@ -20,6 +20,14 @@ export const NowAndNext: Story = {
     await expect(texts(canvasElement, "dt").slice(0, 2)).toEqual(["FE2, now", "FE3, next"]);
     await expect(canvas.getByText("You plan your approach and catch the edge cases before you build")).toBeVisible();
     await expect(canvas.getByRole("link", { name: "See all four levels" })).toHaveAttribute("href", "/docs/levels");
+  },
+};
+
+/** On their own page it says how many of their claims were accepted, right under each part. */
+export const WithWhatWasAccepted: Story = {
+  render: () => <RubricParts level={2} heading="h3" accepted={{ agents: 2, execution: 1, ownership: 0, collaboration: 0 }} />,
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getAllByRole("listitem").map((part) => part.querySelector("h3 + p")?.textContent)).toEqual(["2 accepted", "1 accepted", "None accepted yet", "None accepted yet"]);
   },
 };
 

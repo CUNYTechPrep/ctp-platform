@@ -36,6 +36,12 @@ export function standingOf(feedback: EntryFeedback): FeedbackStanding {
   return { is: "given", accepted: parts.filter((part) => part?.accepted).length, of: parts.length };
 }
 
+/** The newest semester with something turned in. The claims that a fellow sees as their newest are from there. */
+export const newestWritten = <T extends { entries: readonly unknown[] }>(semesters: readonly T[]): T | undefined => semesters.find(({ entries }) => entries.length > 0);
+
+/** How many claims were accepted for each part, at any level. */
+export const acceptedByPart = (entries: readonly { feedback: EntryFeedback }[]) => Object.fromEntries(DIMENSIONS.map(({ id }) => [id, entries.filter(({ feedback }) => feedback[id].feedback?.accepted).length])) as Record<Dimension, number>;
+
 const PARTS = DIMENSIONS.map(({ id }) => id);
 
 /** The note is for the fellow. Neither accepted nor a note takes the feedback away. */

@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 
 import { NO_CLAIMS } from "../homework/entry";
-import { feedbackSchema, kudosBySprint, NO_FEEDBACK, standingOf } from "./evidence";
+import { acceptedByPart, feedbackSchema, kudosBySprint, NO_FEEDBACK, standingOf } from "./evidence";
 import { feedbackOn, forTheFellow, wordsOf } from "./feedback";
 import type { CellState, WeekCount } from "./weeks";
 
@@ -21,6 +21,11 @@ it("says how far the feedback on an entry is", () => {
   expect(standingOf(NO_FEEDBACK)).toEqual({ is: "none" });
   expect(standingOf({ ...NO_FEEDBACK, agents: one(), execution: one({ accepted: false, note: "Link it" }) })).toEqual({ is: "given", accepted: 1, of: 4 });
   expect(standingOf({ ...NO_FEEDBACK, agents: one(), execution: one({ accepted: false, changed: true }) })).toEqual({ is: "changed" });
+});
+
+it("counts what was accepted for each part, and not a note or something that changed since", () => {
+  const one = (more = {}) => ({ words: "w", feedback: { accepted: true, level: null, note: "", at: "2027-02-20T15:00:00.000Z", changed: false, ...more } });
+  expect(acceptedByPart([{ feedback: { ...NO_FEEDBACK, agents: one(), execution: one({ accepted: false, note: "Link it" }) } }, { feedback: { ...NO_FEEDBACK, agents: one(), ownership: one({ accepted: false, changed: true }) } }])).toEqual({ agents: 2, execution: 0, ownership: 0, collaboration: 0 });
 });
 
 it("counts picked turns as words", () => {
