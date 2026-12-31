@@ -24,7 +24,7 @@ export async function doHomework(tab) {
   await tab.reload();
   await box.filter({ hasText: ALL_OF_IT }).waitFor();
   await tab.getByRole("button", { name: "Turn in", exact: true }).click();
-  const turnedIn = tab.getByText(/^Turned in /);
+  const turnedIn = tab.getByText(/^Turned in /).filter({ visible: true }).first();
   // A database is past the due date within a week of its seed, and then the page asks first.
   const late = tab.getByRole("button", { name: "Turn it in", exact: true });
   await turnedIn.or(late).first().waitFor();

@@ -98,10 +98,8 @@ async function main() {
     if (worker) error.message += `\n${logTail(logPath, 20)}`;
     throw error;
   } finally {
-    await browser?.close().catch(() => {});
-    await worker?.stop();
     // Each is tried, whatever happens to the one before it. A connection that stays open keeps the command from ending.
-    const cleanup = [() => doer && removeWork(client, HOMEWORK.slug, doer.id), () => sessions && closeSessions(client, sessions), () => client.end()];
+    const cleanup = [() => browser?.close(), () => worker?.stop(), () => doer && removeWork(client, HOMEWORK.slug, doer.id), () => sessions && closeSessions(client, sessions), () => client.end()];
     for (const step of cleanup) {
       try {
         await step();
