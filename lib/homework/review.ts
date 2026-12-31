@@ -127,7 +127,8 @@ export async function loadSectionGrid(db: Db, section: ReviewSection, wanted: nu
   // A request that got a no stays with the answered ones, where the TA can change it, and is all there is of them.
   const withWork = rows.filter(({ left, cells }) => !left || cells.some(({ progress }) => progress !== null));
   const toRead = (section.mayAnswer ? excuses : [])
-    .filter((excuse) => byCell.get(cellOf(excuse))?.status !== "SUBMITTED" && (ownItems.has(excuse.itemId) || members.some(({ userId }) => userId === excuse.userId)))
+    // Without a reason nobody asked: staff excused someone who joined late (late-joiner.ts).
+    .filter((excuse) => excuse.reason !== "" && byCell.get(cellOf(excuse))?.status !== "SUBMITTED" && (ownItems.has(excuse.itemId) || members.some(({ userId }) => userId === excuse.userId)))
     .map(({ id, itemId, userId, status, reason, askedAt }) => {
       const { week } = items.find((item) => item.id === itemId)!;
       return { id, status, reason, askedAt: askedAt.toISOString(), week, title: out.get(itemId)!.newest.title, fellow: nameOf(everyone.find((member) => member.userId === userId)!) };

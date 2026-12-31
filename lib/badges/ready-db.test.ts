@@ -8,6 +8,7 @@ import { loadManager, type Manager } from "../admin/managers";
 import { createNodeClient } from "../db-node";
 import { inSemester, teaches, twoSemesters, withTracks } from "../dev-data/test-cohort";
 import { NO_CLAIMS } from "../homework/entry";
+import { excuseOldWork } from "../homework/late-joiner";
 import { loadSectionGrid } from "../homework/review";
 import { wordsOf } from "./feedback";
 import { loadNotes, sendNote } from "./promotion-notes";
@@ -127,6 +128,66 @@ it("takes an excuse for what's missing or late, once someone says yes", async ()
   await db.excuseRequest.updateMany({ where: { id: { in: both } }, data: { status: "APPROVED" } });
   expect(await list()).toEqual(["Ana", "Bo", "Cy", "Dee", "Eli"]);
   await db.excuseRequest.deleteMany({ where: { id: { in: both } } });
+});
+
+it("excuses someone who joined late from everything before that week at once, and takes it back", async () => {
+  const change = { actorId: ids.Teacher!, userId: ids.Eli!, joined: 5 as number | null, seen: 1 };
+  const late = async () => (await open("Eli"))!.late!;
+  // Only one is missing. The ones of this week are still ahead, so whoever joined in Week 5 has those to do.
+  expect(await late()).toEqual({ work: [{ week: 2, count: 1, refused: 0 }, { week: 5, count: 2, refused: 0 }], weeks: [3, 4, 5], given: 0 });
+  // Not from a fellow, not for yourself, and not when the page said another number.
+  for (const actorId of [ids.Bo!, ids.Eli!]) expect(await excuseOldWork(db, { ...change, actorId }, now)).toMatchObject({ ok: false, status: 404 });
+  expect(await excuseOldWork(db, { ...change, seen: 3 }, now)).toMatchObject({ ok: false, status: 409 });
+  expect(await db.excuseRequest.count({ where: { userId: ids.Eli! } })).toBe(0);
+
+  expect(await excuseOldWork(db, { ...change, note: "Came from the waiting list" }, now)).toEqual({ ok: true, count: 1 });
+  expect(await list()).toContain("Eli");
+  expect(await late()).toEqual({ work: [{ week: 5, count: 2, refused: 0 }], weeks: [], given: 1 });
+  // Nobody asked, so there's nothing to read under the requests.
+  const section = { id: friday, slug: "friday", name: "Friday", cohortId: COHORT, semesterId: (await db.section.findUniqueOrThrow({ where: { id: friday } })).semesterId, track: "WEB_DEV" as const, mayAnswer: true };
+  expect((await loadSectionGrid(db, section, null, now)).excuses).toEqual([]);
+
+  expect(await excuseOldWork(db, { ...change, joined: null }, now)).toEqual({ ok: true, count: 1 });
+  expect(await excuseOldWork(db, { ...change, joined: null }, now)).toMatchObject({ ok: false, status: 409 });
+  expect(await list()).not.toContain("Eli");
+  const log = await db.auditLog.findMany({ where: { targetId: ids.Eli!, action: { startsWith: "excuse." } }, orderBy: { createdAt: "asc" }, select: { action: true, metadata: true, note: true, scopes: true } });
+  expect(log).toEqual([
+    { action: "excuse.old_work", metadata: { count: 1, sectionId: friday, week: 5, refused: 0 }, note: "Came from the waiting list", scopes: ["track:WEB_DEV"] },
+    { action: "excuse.old_work_taken_back", metadata: { count: 1, sectionId: friday }, note: null, scopes: ["track:WEB_DEV"] },
+  ]);
+});
+
+it("says yes to what they asked about too, and keeps their reason", async () => {
+  const { id } = items.find(({ week, kind }) => week === 2 && kind === "CODE")!;
+  await db.excuseRequest.create({ data: { itemId: id, userId: ids.Eli!, reason: "A private reason", status: "ASKED" } });
+  expect(await excuseOldWork(db, { actorId: ids.Teacher!, userId: ids.Eli!, joined: 3, seen: 1 }, now)).toEqual({ ok: true, count: 1 });
+  expect(await db.excuseRequest.findMany({ where: { userId: ids.Eli! }, select: { status: true, reason: true, decidedById: true } })).toEqual([{ status: "APPROVED", reason: "A private reason", decidedById: ids.Teacher }]);
+  // They asked for it, so their TA answers it, and it isn't in what can be taken back here.
+  expect((await open("Eli"))!.late!.given).toBe(0);
+  await db.excuseRequest.deleteMany({ where: { userId: ids.Eli! } });
+});
+
+it("says yes to what they got a no for, only when the page said so, and writes down how many", async () => {
+  const { id } = items.find(({ week, kind }) => week === 2 && kind === "CODE")!;
+  await db.excuseRequest.create({ data: { itemId: id, userId: ids.Eli!, reason: "A private reason", status: "DECLINED" } });
+  const change = { actorId: ids.Teacher!, userId: ids.Eli!, joined: 3, seen: 1 };
+  expect((await open("Eli"))!.late!.work[0]).toEqual({ week: 2, count: 1, refused: 1 });
+  expect(await excuseOldWork(db, change, now)).toMatchObject({ ok: false, status: 409 });
+  expect(await excuseOldWork(db, { ...change, refused: 1 }, now)).toEqual({ ok: true, count: 1 });
+  expect(await db.auditLog.findFirst({ where: { targetId: ids.Eli!, action: "excuse.old_work" }, orderBy: { createdAt: "desc" }, select: { metadata: true } })).toEqual({ metadata: { count: 1, sectionId: friday, week: 3, refused: 1 } });
+  await db.excuseRequest.deleteMany({ where: { userId: ids.Eli! } });
+});
+
+it("excuses a quiz from an old week that nobody closed, because it holds them up too", async () => {
+  const quiz = await add(2, "QUESTIONS", { quiz: true });
+  try {
+    expect((await open("Eli"))!.late!.work[0]).toEqual({ week: 2, count: 2, refused: 0 });
+    expect(await excuseOldWork(db, { actorId: ids.Teacher!, userId: ids.Eli!, joined: 3, seen: 2 }, now)).toEqual({ ok: true, count: 2 });
+    expect(await list()).toContain("Eli");
+  } finally {
+    await db.excuseRequest.deleteMany({ where: { userId: ids.Eli! } });
+    await takeAway(quiz);
+  }
 });
 
 it("lets go of someone who moves up, and Next still goes on from there", async () => {

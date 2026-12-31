@@ -50,6 +50,7 @@ const maya: FellowToRead = {
     { week: 3, due: new Date("2027-02-19T20:00:00Z"), current: false, homework: { state: "on-time", of: 2, done: 2, late: 0, missing: 0 }, entry: { state: "on-time", of: 1, done: 1, late: 0, missing: 0 } },
     { week: 4, due: new Date("2027-02-26T20:00:00Z"), current: true, homework: { state: "open", of: 3, done: 1, late: 0, missing: 0 }, entry: { state: "excused", of: 0, done: 0, late: 0, missing: 0 } },
   ],
+  late: { work: [], weeks: [], given: 0 },
   checkIns: [],
   teamNotes: [],
   notes: [],
@@ -275,6 +276,42 @@ export const NotReadYet: Story = {
     const canvas = within(canvasElement);
     await expect(canvas.getByText("3 parts from Weeks 3 and 4 have no feedback yet.")).toBeVisible();
     await expect(canvas.getByText("Nothing was accepted in Weeks 3 and 4.")).toBeVisible();
+  },
+};
+
+/** Someone who joined in Week 3. What was due before that is excused at once, and they aren't asked about it. */
+export const JoinedLate: Story = {
+  args: { fellow: { ...maya, late: { work: [{ week: 1, count: 4, refused: 0 }, { week: 2, count: 3, refused: 2 }, { week: 4, count: 2, refused: 0 }], weeks: [2, 3, 4], given: 0 } } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const page = within(document.body);
+    await userEvent.click(canvas.getByRole("button", { name: "They joined late" }));
+    const asks = within(await page.findByRole("dialog", { name: "Excuse Maya Okafor from what was due before they joined?" }));
+    await expect(asks.getByRole("button", { name: "Excuse" })).toBeDisabled();
+    const week = asks.getByRole("combobox", { name: "They joined in" });
+    await expect(within(week).getAllByRole("option").map(({ textContent }) => textContent)).toEqual(["Pick a week", "Week 2", "Week 3", "Week 4"]);
+    await userEvent.selectOptions(week, "Week 3");
+    await expect(asks.getByRole("status")).toHaveTextContent("7 pieces from before Week 3 are still open. 2 of them got a no before. This says yes to those too.");
+    await userEvent.type(asks.getByRole("textbox"), "Came from the waiting list");
+    await userEvent.click(asks.getByRole("button", { name: "Excuse 7 pieces" }));
+    await waitFor(() => expect(post.spy).toHaveBeenCalledOnce());
+    await expect(sent()).toEqual({ userId: "maya", joined: 3, seen: 7, refused: 2, note: "Came from the waiting list" });
+    await waitFor(() => expect(page.queryByRole("dialog")).toBeNull());
+    await expect(routerMock.refresh).toHaveBeenCalled();
+  },
+};
+
+/** What was excused at once can be taken back. */
+export const TakesOldWorkBack: Story = {
+  args: { fellow: { ...maya, late: { work: [], weeks: [], given: 7 } } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText("Excused at once: 7 pieces.")).toBeVisible();
+    await expect(canvas.queryByRole("button", { name: "They joined late" })).toBeNull();
+    await userEvent.click(canvas.getByRole("button", { name: "Take back what was excused at once" }));
+    await userEvent.click(within(await within(document.body).findByRole("dialog")).getByRole("button", { name: "Take it back" }));
+    await waitFor(() => expect(post.spy).toHaveBeenCalledOnce());
+    await expect(sent()).toMatchObject({ userId: "maya", joined: null, seen: 7 });
   },
 };
 

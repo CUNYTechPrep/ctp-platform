@@ -43,6 +43,7 @@ import { cn } from "@/lib/utils";
 
 import { ChangeBadges } from "../change-badges";
 import { DecideRole } from "../decide-role";
+import { ExcuseOldWork } from "../excuse-old-work";
 import { longDay } from "@/lib/homework/weeks";
 
 type Row = { id: string; week: number; children: ReactNode };
@@ -243,6 +244,7 @@ export function FellowView({ fellow, filters, by, profileId = null, parts = null
         <AdvancementCard id="weeks" title="Week by week" wide>
           <WeekTable weeks={fellow.weeks} classes={fellow.classes} />
           <p>{semesterInWords(fellow.weeks)}</p>
+          {isFellow && fellow.late && (fellow.late.weeks.length > 0 || fellow.late.given > 0) && <ExcuseOldWork userId={fellow.id} name={name} late={fellow.late} />}
           {!parts?.homework && (
             <p className="flex items-start gap-1.5 text-sm text-muted-foreground">
               <Lock className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
