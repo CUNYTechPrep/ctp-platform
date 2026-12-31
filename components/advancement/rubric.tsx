@@ -1,3 +1,4 @@
+import { Check } from "lucide-react";
 import Link from "next/link";
 import { Fragment, type ReactNode } from "react";
 
@@ -66,20 +67,40 @@ export function PartsOf({ level }: { level: Level }) {
   );
 }
 
+const Accepted = ({ count }: { count: number }) =>
+  count > 0 ? (
+    <p className="flex items-center gap-1.5 text-sm font-medium">
+      <Check className="size-4 shrink-0 text-primary" aria-hidden="true" />
+      {count} accepted
+    </p>
+  ) : (
+    <p className="text-sm text-muted-foreground">None accepted yet</p>
+  );
+
+/** Each part at someone's level and at the next one. `accepted` says under its name how many of their claims were accepted. */
+export function RubricParts({ level, accepted, heading: Heading = "h4" }: { level: Level; accepted?: Record<Dimension, number>; /** One level under the title it's in. */ heading?: "h3" | "h4" }) {
+  return (
+    <ul className="grid gap-3">
+      {DIMENSIONS.map(({ id, name }) => (
+        <li key={id} className="grid gap-1 sm:grid-cols-[9rem_1fr] sm:gap-4">
+          <div className="grid content-start gap-0.5 sm:py-2">
+            <Heading className="font-medium">{name}</Heading>
+            {accepted && <Accepted count={accepted[id]} />}
+          </div>
+          <PartAtLevels part={id} level={level} />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 /** All four parts at someone's level and at the next one. */
 export function RubricRows({ level }: { level: Level }) {
   const [, next] = nowAndNext(level);
   return (
     <section id="what-levels-ask" aria-label="What the levels ask for" className="grid scroll-mt-20 gap-3">
       <h3 className="font-heading text-lg font-semibold">{next ? `What ${levelLabel(level)} and ${levelLabel(next.level)} ask for` : `What ${levelLabel(level)} asks for`}</h3>
-      <ul className="grid gap-3">
-        {DIMENSIONS.map(({ id, name }) => (
-          <li key={id} className="grid gap-1 sm:grid-cols-[9rem_1fr] sm:gap-4">
-            <h4 className="font-medium sm:py-2">{name}</h4>
-            <PartAtLevels part={id} level={level} />
-          </li>
-        ))}
-      </ul>
+      <RubricParts level={level} />
       <LadderLink />
     </section>
   );

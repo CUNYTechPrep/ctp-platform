@@ -32,7 +32,8 @@ export function StandupToRead({ standup: { note, own }, name }: { standup: Stand
   );
 }
 
-const Sprint = ({ sprint: { sprint, weeks, notes }, name }: { sprint: SprintStandups; name: string | null }) => (
+/** What was said about someone in one sprint. On their own page each week has a way to write about it. */
+export const StandupsOfSprint = ({ sprint: { sprint, weeks, notes }, name }: { sprint: SprintStandups; /** Null on their own page. */ name: string | null }) => (
   <section aria-label={sprint === 0 ? "Before Sprint 1" : `Sprint ${sprint}`} className="grid gap-1">
     <h3 className="font-heading text-lg font-semibold">{sprint === 0 ? "Before Sprint 1" : `Sprint ${sprint}, ${weeksInWords(weeks)}`}</h3>
     <ul className="divide-y divide-border">
@@ -59,16 +60,16 @@ const Sprint = ({ sprint: { sprint, weeks, notes }, name }: { sprint: SprintStan
   </section>
 );
 
-/** Someone's standups, with a way to write about each week on their own page: the newest sprint, and the ones before it folded away. */
-export function StandupsBySprint({ sprints: [newest, ...older], name }: { sprints: SprintStandups[]; /** Null on their own page. */ name: string | null }) {
+/** Someone's standups, on a page for somebody else: the newest sprint, and the ones before it folded away. */
+export function StandupsBySprint({ sprints: [newest, ...older], name }: { sprints: SprintStandups[]; name: string }) {
   if (!newest) return null;
   return (
     <>
-      <Sprint sprint={newest} name={name} />
+      <StandupsOfSprint sprint={newest} name={name} />
       {older.length > 0 && (
         <More text={older.length === 1 ? "Show the sprint before" : `Show the ${older.length} sprints before`}>
           {older.map((sprint) => (
-            <Sprint key={`${sprint.semesterId} ${sprint.sprint}`} sprint={sprint} name={name} />
+            <StandupsOfSprint key={`${sprint.semesterId} ${sprint.sprint}`} sprint={sprint} name={name} />
           ))}
         </More>
       )}

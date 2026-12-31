@@ -98,6 +98,9 @@ describe("every entry of the menu opens", () => {
     for (const url of urls) answers[url] = await open(url);
     // Cohorts opens on the one that's running, when it's only one.
     if (answers["/admin/cohorts"]?.startsWith("to /admin/cohorts/")) answers["/admin/cohorts"] = "open";
+    // Your advancement is a few pages, and opens on the first one that they have.
+    const first = answers["/me/advancement"]?.match(/^to (\/me\/advancement\/\w+)$/)?.[1];
+    if (first) answers["/me/advancement"] = await open(first);
     expect(answers).toEqual(Object.fromEntries(urls.map((url) => [url, "open"])));
   }, 60_000);
 });

@@ -100,7 +100,7 @@ are browser tests in both themes, with accessibility checks; see
 
 ## Route line
 
-`RouteLine` and `LineStop` draw a few stops across, and down on a phone, like the levels on Your advancement.
+`RouteLine` and `LineStop` draw a few stops across, and down on a phone, like the role badges on Your advancement.
 `RouteList` and `RouteStop` draw steps in order as a subway line, like the homework
 in a week. A stop fills in when `done` is set. The line and stops are decoration, so
 each row also says in words where it stands, usually with a badge.

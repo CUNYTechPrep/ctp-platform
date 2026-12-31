@@ -467,8 +467,10 @@ While a fellow can still change their entry, its page has two sides (`components
 
 ### The advancement page
 
-`/me/advancement` is the fellow's own. `/fellows/[id]` has the same for the staff of the track and
-its instructors, for whoever may change that fellow's badges (`managesFellow`).
+The fellow's own is a row of pages: `/me/advancement` with their level, and under it `evidence`, `weeks`, `badges` and `standups`.
+`lib/dashboard/advancement-pages.ts` says who has which, `app/me/advancement/open.ts` checks it for each page, and `lib/badges/own.ts` loads
+only what's on that page. `/fellows/[id]` has the same on one page for the staff of the track and its instructors, for whoever may change that
+fellow's badges (`managesFellow`).
 
 | Part | The fellow | Staff and instructors | From |
 | --- | --- | --- | --- |
@@ -477,7 +479,7 @@ its instructors, for whoever may change that fellow's badges (`managesFellow`).
 | Kudos | Only the ones where the writer picked them from the list | Also a full name or a GitHub login, marked as not seen by the fellow | `lib/badges/advocacy.ts` |
 | Kudos they gave | One each sprint, with a check mark | The same | `lib/badges/evidence.ts` |
 | Self-advocacy | What they turned in | The same | `lib/badges/advocacy.ts` |
-| Feedback on each part | A check mark on what's accepted, and the notes | The same with the level each part shows, and they give it. TAs of the fellow's section give it in `/homework/review/[id]` | `lib/badges/feedback.ts` |
+| Feedback on each part | A check mark on what's accepted, the notes, and on their level's page how many were accepted for each part, at any level | The same with the level each part shows, and they give it. TAs of the fellow's section give it in `/homework/review/[id]` | `lib/badges/feedback.ts` |
 
 **Ready to review** on the Badges page (`?ready=1`) lists who can be looked at for the next level (`lib/badges/ready.ts`): below FE4, everything that's due
 is in or excused, at most two late in the last two sprints, and a sprint is over since `badges.levelAt` with an entry turned in. A level given from the
@@ -508,7 +510,6 @@ in `lib/team-badges/sets.ts` doesn't have this list.
 - No score, no order by who's best and no summary by a model.
 - Pull requests, reviews and issues aren't there. The platform only has them for a repo that staff put on a team, once it has CTP's app ([github-app.md](github-app.md#how-it-works) says
   what's kept), and that's for the team's page. Don't put a number from them here.
-- The ladder (`components/advancement/level-ladder.tsx`) draws the steps it's given, so another program can have its own.
 
 The entry also asks who helped them this week, and how. They finish a sentence for each
 person: “[Name] helped me with ___, and now ___.” The name box lists every other fellow in

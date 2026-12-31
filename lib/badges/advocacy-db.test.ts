@@ -18,7 +18,7 @@ import { publishVersion } from "../homework/publish";
 import { loadReviewedWork } from "../homework/review";
 import { saveSections, sectionsSchema } from "../homework/sections";
 import type { StaffRole, TrackName } from "../permissions";
-import { loadOwnSemesters, loadStandings } from "./advocacy";
+import { loadOwnEntries, loadOwnKudos, loadStandings } from "./advocacy";
 import { giveFeedback, giveFeedbackAsReviewer } from "./feedback";
 import { listBadgeHolders, loadBadgeHolder } from "./service";
 
@@ -190,7 +190,7 @@ describe("a fellow's page", () => {
     expect(await give({ level: null })).toMatchObject({ ok: false, status: 409, message: "Pick the level it shows." });
     expect(await give({ note: "Strong" })).toEqual({ ok: true });
     expect((await part()).feedback.agents.feedback).toMatchObject({ accepted: true, level: 2 });
-    const own = async () => (await loadOwnSemesters(db, { id: ids.Ana!, publicId: "", dropped: false }, now))[0]!.entries[0]!.feedback.agents.feedback;
+    const own = async () => (await loadOwnEntries(db, ids.Ana!, now))[0]!.entries[0]!.feedback.agents.feedback;
     expect(await own()).toMatchObject({ accepted: true, level: null, note: "Strong", changed: false });
     // Someone who hasn't seen it can't write over it.
     expect(await give({ note: "Weak" })).toMatchObject({ ok: false, status: 409 });
@@ -265,7 +265,7 @@ describe("a fellow's page", () => {
     expect(await give("Helper", ana, "other words")).toMatchObject({ ok: false, status: 409 });
     expect(await give("Helper", ana, words)).toEqual({ ok: true });
     // The fellow and the instructor see it, and either can go on from there.
-    expect((await loadOwnSemesters(db, { id: ids.Ana!, publicId: "", dropped: false }, now))[0]!.entries[0]!.feedback.agents.feedback).toMatchObject({ accepted: true });
+    expect((await loadOwnEntries(db, ids.Ana!, now))[0]!.entries[0]!.feedback.agents.feedback).toMatchObject({ accepted: true });
     const { feedback } = (await seenBy("Teacher", ana))!.agents;
     expect(feedback).toMatchObject({ accepted: true });
     expect(await give("Teacher", ana, words, feedback!.at, false)).toEqual({ ok: true });
@@ -281,7 +281,7 @@ describe("a fellow's page", () => {
 
   it("gives the fellow only the kudos they were picked for", async () => {
     const [ana, bo, cy] = await Promise.all([ids.Ana!, ids.Bo!, ids.Cy!].map((userId) => db.profile.upsert({ where: { userId }, create: { userId }, update: {}, select: { publicId: true } })));
-    const own = async (id: string, publicId: string, dropped = false) => (await loadOwnSemesters(db, { id, publicId, dropped }, now)).flatMap(({ thanks }) => thanks);
+    const own = async (id: string, publicId: string, dropped = false) => loadOwnKudos(db, { id, publicId, dropped }, now);
     // By name only, so staff see them and Ana doesn't.
     expect(await own(ids.Ana!, ana!.publicId)).toEqual([]);
     expect((await open("Ana"))!.semesters.flatMap(({ thanks }) => thanks.map(({ seen }) => seen))).toEqual([false, false]);

@@ -170,7 +170,8 @@ component with fixture data:
 | `app/sign-in/confirm` | `app/sign-in/confirm/confirm-view.tsx` | `pages/confirm-sign-in` |
 | `app/invite` | `app/invite/invite-view.tsx` | `pages/invite` |
 | `app/homework/review/[id]` | `work-view.tsx` | `pages/fellow-work` |
-| `app/me` and its pages | `dashboard-frame.tsx`, `overview.tsx`, `advancement/advancement-view.tsx`, `badge-switches.tsx` | `pages/dashboard`, `pages/badge-switches` |
+| `app/me` and its pages | `dashboard-frame.tsx`, `overview.tsx`, `badge-switches.tsx` | `pages/dashboard`, `pages/badge-switches` |
+| `app/me/advancement` and its pages | `level-view.tsx`, `evidence/evidence-view.tsx`, `weeks/weeks-view.tsx`, `badges/badges-view.tsx`, `standups/standups-view.tsx` | `pages/advancement` |
 | `app/me/authenticator` | `authenticator-view.tsx` | `pages/own-authenticator` |
 | `app/me/profile` | `profile-editor.tsx`, `avatar-uploader.tsx` (client components, rendered directly), `signing-in.tsx` | `pages/profile-editor`, `pages/avatar-uploader`, `pages/signing-in` |
 | `app/class-docs` and its pages | `syllabus-view.tsx`, `show/show-view.tsx`, `[page]/class-page-view.tsx` | `pages/class-docs` |

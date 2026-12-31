@@ -46,7 +46,7 @@ export function RoleBadgeView({ frame, page: { role, name, has, teams } }: { fra
       <Choice label="Role badges" of={ROLE_BADGES.map((one) => ({ href: `/me/team/roles/${one.toLowerCase()}`, text: roleBadgeLabel(one), here: one === role }))} />
       <div className="flex flex-wrap items-center gap-5">
         <img src={`/badges/${role.toLowerCase()}.webp`} alt={`${name} badge`} width={512} height={512} className="size-28 shrink-0 rounded-full" />
-        <p className="max-w-prose min-w-0 flex-1 basis-60">{has ? <>You have this badge. <Link href="/me/advancement" className="text-link underline underline-offset-4">Choose whether others see it</Link>.</> : "What it asks for is counted from GitHub. Once you met it, your instructors and the CTP staff of your track give the badge."}</p>
+        <p className="max-w-prose min-w-0 flex-1 basis-60">{has ? <>You have this badge. <Link href="/me/advancement/badges#on-your-profile" className="text-link underline underline-offset-4">Choose whether others see it</Link>.</> : "What it asks for is counted from GitHub. Once you met it, your instructors and the CTP staff of your track give the badge."}</p>
       </div>
       {teams.map((team) => (
         <div key={team.id} className="grid gap-8">
@@ -60,7 +60,7 @@ export function RoleBadgeView({ frame, page: { role, name, has, teams } }: { fra
               <ul className="list-disc pl-5">{goals.map((goal) => <li key={goal}>{goal}</li>)}</ul>
             </div>
           )}
-          {team.before.length > 0 && <p className="text-muted-foreground">You had it before: {team.before.map(({ sprint, is, given }) => `Sprint ${sprint}, ${given ? "badge given" : WENT[is]}`).join("; ")}. <Link href="/me/advancement#role-badges" className="text-link underline underline-offset-4">See how it went</Link></p>}
+          {team.before.length > 0 && <p className="text-muted-foreground">You had it before: {team.before.map(({ sprint, is, given }) => `Sprint ${sprint}, ${given ? "badge given" : WENT[is]}`).join("; ")}. <Link href="/me/advancement/badges#roles-by-sprint" className="text-link underline underline-offset-4">See how it went</Link></p>}
         </AdvancementCard>
         {team.helper && (
           <AdvancementCard id={`helper-${team.id}`} title={`For whoever is on ${name}${teams.length > 1 ? `, ${team.name}` : ""}`} who="Everyone on the team">

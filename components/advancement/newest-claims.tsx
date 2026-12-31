@@ -5,27 +5,28 @@ import { FeedbackToRead, feedbackToRead } from "@/components/advancement/evidenc
 import { ClaimLink, ClaimList } from "@/components/homework/entry-box";
 import { pickedInWords } from "@/components/homework/picked-turns";
 import type { EntrySemester } from "@/lib/badges/advocacy";
+import { acceptedByPart, newestWritten } from "@/lib/badges/evidence";
 import { DIMENSIONS, type Claims } from "@/lib/homework/entry";
 
 /** The newest claim for each part, and all of the weeks under it. For the fellow who wrote them. */
-export function NewestClaims({ semesters }: { semesters: EntrySemester[] }) {
+export function NewestClaims({ semesters }: { semesters: Omit<EntrySemester, "thanks">[] }) {
   const written = semesters.filter(({ entries }) => entries.length > 0);
-  const [newest] = written;
+  const newest = newestWritten(written);
   if (!newest) return <p className="text-muted-foreground">Nothing is turned in yet. The newest claim you make for each part goes here.</p>;
+  const accepted = acceptedByPart(newest.entries);
   const total = written.reduce((sum, { entries }) => sum + entries.length, 0);
   return (
     <div className="grid gap-4">
-      <p>The newest claim you made for each part. This is what your instructor and the CTP staff go by. A check mark means that they accepted it as evidence. It can be for the level you&apos;re at or a lower one, so ask your TA or instructor which one.</p>
+      <p>This is what your instructor and the CTP staff go by. A check mark means that they accepted it as evidence. It can be for the level you&apos;re at or a lower one, so ask your TA or instructor which one.</p>
       <ul className="divide-y divide-border border-y border-border">
         {DIMENSIONS.map(({ id, name }) => {
           const made = newest.entries.filter(({ claims }) => claims[id].text.trim() !== "");
-          const accepted = newest.entries.filter(({ feedback }) => feedback[id].feedback?.accepted).length;
           const claim: Claims["agents"] | undefined = made[0]?.claims[id];
           return (
-            <li key={id} className="grid gap-1 py-4 sm:grid-cols-[12rem_1fr] sm:gap-4">
+            <li key={id} className="grid gap-x-6 gap-y-2 py-4 sm:grid-cols-[12rem_1fr] lg:grid-cols-[12rem_1fr_20rem]">
               <div>
                 <h3 className="font-heading text-lg font-semibold">{name}</h3>
-                <p className="text-sm text-muted-foreground">{made.length === 1 ? "1 claim" : `${made.length} claims`}{accepted > 0 && `, ${accepted} accepted`}</p>
+                <p className="text-sm text-muted-foreground">{made.length === 1 ? "1 claim" : `${made.length} claims`}{accepted[id] > 0 && `, ${accepted[id]} accepted`}</p>
               </div>
               {claim && (
                 <div className="grid min-w-0 content-start gap-1">
@@ -42,6 +43,10 @@ export function NewestClaims({ semesters }: { semesters: EntrySemester[] }) {
                       </p>
                     )
                   )}
+                </div>
+              )}
+              {claim && (
+                <div className="min-w-0 sm:col-start-2 lg:col-start-3">
                   <FeedbackToRead feedback={made[0]!.feedback[id].feedback} />
                 </div>
               )}
