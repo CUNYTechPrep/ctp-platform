@@ -14,7 +14,7 @@ export async function launchChromium(chromium, executablePath) {
   } catch (error) {
     throw new Error(
       `Chromium for Playwright could not start (${error.message.split("\n")[0]}). ` +
-        "Install it with: pnpm exec playwright install chromium (CI: pnpm exec playwright install --with-deps chromium). " +
+        "Install it with: pnpm exec playwright install chromium (add --with-deps on a bare Linux computer). " +
         "Set PAGE_GATE_CHROMIUM to use another Chromium binary.",
     );
   }

@@ -31,7 +31,7 @@ alternatives rejected: see the [architecture decision records](docs/adr/README.m
 - Node 22.19.0 or newer (matches `engines` in `package.json`)
 - pnpm 10 (`corepack enable` or `npm i -g pnpm`)
 - Chromium for the page-error gate, which `pnpm build` runs: `pnpm exec playwright install chromium`
-  (CI uses `--with-deps`). See [docs/page-error-gate.md](docs/page-error-gate.md).
+  (add `--with-deps` on a bare Linux computer). See [docs/page-error-gate.md](docs/page-error-gate.md).
 
 ## Try it
 
