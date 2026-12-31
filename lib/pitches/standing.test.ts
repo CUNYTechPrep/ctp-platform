@@ -26,6 +26,8 @@ describe("the line at the top", () => {
     expect(standing(both, { ...nothing, off: true }, fine)).toBe("An instructor took your pitch off the list, so now rank your choices. You can do that until Wednesday, February 3 at 5:00 PM.");
     expect(standing(both, { ...voted, off: true }, fine)).toMatch(/^Your ranking is turned in\. You can change it until Wednesday/);
     expect(standing(closed, { ...nothing, off: true }, fine)).toMatch(/^Rankings are closed/);
+    // Someone on a team has nothing to rank, before and after rankings close.
+    for (const dates of [both, closed]) expect(standing(dates, { ...nothing, off: true }, { ...fine, onTeam: true })).toBe("An instructor took your pitch off the list. You're on a team already, so you don't have to rank anything.");
   });
 
   it("asks for a change when something is gone, only while votes are open", () => {
@@ -46,7 +48,7 @@ it("says what's next once a pitch is saved or withdrawn", () => {
   expect(pitchSaved(true, false)).toMatch(/it's your project\.$/);
   expect(pitchSaved(false, false)).toMatch(/Now rank your choices\.$/);
   expect(pitchSaved(false, true)).toBe("Your pitch is saved.");
-  expect(pitchSaved(true, false, true)).toMatch(/still off the list/);
+  expect(pitchSaved(true, false, true)).toMatch(/It's off the list until an instructor puts it back\.$/);
   expect(withdrawn(false, false)).toMatch(/Rank your choices to turn this homework in\.$/);
   expect(withdrawn(true, true)).toMatch(/leaves an empty place in your ranking/);
   expect(withdrawn(true, false)).toMatch(/Your ranking still counts\.$/);
