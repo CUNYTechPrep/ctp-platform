@@ -125,6 +125,8 @@ export function DraftTeams({ page }: { page: PicksPage }) {
   const inPlaces = drafted.filter((person) => placeOf(person.userId) !== null);
   const unranked = inPlaces.filter((person) => rankOf(person) === null);
   const counts = Array.from({ length: Math.max(0, ...inPlaces.map((person) => (rankOf(person) ?? -1) + 1)) }, (_, place) => inPlaces.filter((person) => rankOf(person) === place).length);
+  const sizeOf = (option: DraftOption) => at(option.key).length + already(option);
+  const [tooSmall, tooBig] = [running.filter((option) => sizeOf(option) < option.sizes.min), running.filter((option) => sizeOf(option) > option.sizes.max)];
   const chosen = drafted.length > 0 ? `Draft teams for ${people(drafted.length)}` : "Draft teams";
 
   return (
@@ -195,7 +197,13 @@ export function DraftTeams({ page }: { page: PicksPage }) {
               <AskFirst
                 name={section.name}
                 title={`Put ${people(inPlaces.length)} on ${running.length === 1 ? "a team" : `${running.length} teams`}?`}
-                body={<p>They see their team as soon as you save.{without.length > 0 && ` ${upper(people(without.length))} without a place ${without.length === 1 ? "stays" : "stay"} without a team.`}</p>}
+                body={
+                  <>
+                    {tooSmall.map((option) => <p key={option.key} className="wrap-anywhere"><span className="font-medium">{option.title} is under its smallest size.</span> It has {people(sizeOf(option))}, and it takes {sizeInWords(option)}.</p>)}
+                    {tooBig.map((option) => <p key={option.key} className="wrap-anywhere"><span className="font-medium">{option.title} is over its largest size.</span> It has {people(sizeOf(option))}, and it takes {sizeInWords(option)}.</p>)}
+                    <p>They see their team as soon as you save.{without.length > 0 && ` ${upper(people(without.length))} without a place ${without.length === 1 ? "stays" : "stay"} without a team.`}</p>
+                  </>
+                }
                 doIt="Save these teams"
                 doing="Saving…"
                 keep="Not yet"

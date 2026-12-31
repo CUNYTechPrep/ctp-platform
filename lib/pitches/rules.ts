@@ -29,8 +29,8 @@ export const pickSchema = z.string().regex(/^((pitch|choice):[a-z0-9-]{1,40}|pre
 export const toColumns = (value: Picked | null) => ({ pitchId: value?.startsWith("pitch:") ? value.slice(6) : null, choiceId: value?.startsWith("choice:") ? value.slice(7) : null, prep: value === PREP.key });
 export const fromColumns = (pitchId: string | null, choiceId: string | null, prep: boolean): Picked | null => (prep ? PREP.key : pitchId ? `pitch:${pitchId}` : choiceId ? `choice:${choiceId}` : null);
 
-const text = (most: number, needed: string) => z.string().trim().min(1, needed).max(most, `Keep it under ${most} characters.`);
-const maybe = (most: number) => z.string().trim().max(most, `Keep it under ${most} characters.`);
+export const text = (most: number, needed: string) => z.string().trim().min(1, needed).max(most, `Keep it under ${most} characters.`);
+export const maybe = (most: number) => z.string().trim().max(most, `Keep it under ${most} characters.`);
 
 export const pitchSchema = z
   .strictObject({
@@ -126,6 +126,11 @@ export function startWith(body: string): string {
 export type PitchToRead = PitchWords & { id: string; by: string };
 export type Line = { id: string; title: string; about: string };
 
+/** What a team was drafted for, as that says now. */
+export type TeamFrom = { title: string; /** Who pitched it. Null for a choice of the list. */ by: string | null; /** What the list says about a choice. */ about: string; pitch: PitchWords | null };
+/** The same for whoever changes the team, with what its form starts with. */
+export type StaffTeamFrom = TeamFrom & { /** Empty is none. */ repoUrl: string; repoLabels: string[]; /** By id. */ partners: string[] };
+
 /** All that a fellow sees. Nothing in it says how others voted. */
 export type PitchPage = {
   /** ISO dates. `open` is as of when the server answered. */
@@ -148,7 +153,9 @@ export const untilOf = ({ pitches, votes }: Pick<PitchPage, "pitches" | "votes">
 
 /** Who picked a line of the list. Only for an instructor. */
 export type PickedBy = { name: string; /** From 1. */ rank: number; /** Not in the section now. */ away: boolean };
-export type ListLine = Line & { hidden: boolean; updatedAt: string; /** Null for a TA. */ pickedBy: PickedBy[] | null };
+/** How big its team is, and what the form of that team starts with. */
+export type LineStarts = { sizes: { min: number; max: number }; /** Empty is none. */ repoUrl: string; repoLabels: string[]; /** By id. */ partners: string[] };
+export type ListLine = Line & { hidden: boolean; updatedAt: string; /** Null for a TA. */ pickedBy: PickedBy[] | null; /** Only for whoever changes the list. */ starts?: LineStarts };
 
 /** A pitch of the section, also one that an instructor took off the list. */
 export type ListedPitch = PitchToRead & { off: boolean; credit?: Credit | null; /** Null for a TA. */ pickedBy: PickedBy[] | null };
@@ -162,6 +169,8 @@ export type ProjectsPage = {
   item: { title: string; week: number; slug: string; out: boolean } | null;
   dates: { pitches: string | null; votes: string | null; /** As of when the server answered. */ open: { pitches: boolean; votes: boolean }; /** False while both are the next class. */ set: boolean; /** For the boxes, on New York's clock. */ clocks: { pitches: string; votes: string } };
   lines: ListLine[];
+  /** The EPL partners of the cohort, by name. Only for whoever changes the list. */
+  partners?: { id: string; name: string }[];
   /** Interview prep, which is on every list. `saved` is the instructor's own words, or null for the usual ones. */
   prep: { about: string; saved: string | null; pickedBy: PickedBy[] | null };
   /** By title. `credit` isn't there for a TA. */
@@ -169,23 +178,6 @@ export type ProjectsPage = {
   /** Other sections with a list, for an instructor while this one is empty. */
   copyFrom: { id: string; name: string; count: number }[];
 };
-
-const lineId = z.string().min(1).max(40);
-const words = { title: text(MAX.title, "Give it a title."), about: maybe(MAX.about) };
-const clock = z.string().max(20);
-export const listChangeSchema = z.discriminatedUnion("do", [
-  z.strictObject({ do: z.literal("add"), ...words }),
-  z.strictObject({ do: z.literal("edit"), id: lineId, ...words, /** The save it builds on. */ expected: z.iso.datetime() }),
-  z.strictObject({ do: z.literal("prep"), about: words.about, /** The words it builds on. */ expected: z.string().max(MAX.about).nullable() }),
-  z.strictObject({ do: z.literal("hide"), id: lineId, hidden: z.boolean() }),
-  // Takes a pitch of the section off the list, or puts it back.
-  z.strictObject({ do: z.literal("pitch"), id: lineId, off: z.boolean() }),
-  z.strictObject({ do: z.literal("move"), id: lineId, by: z.union([z.literal(-1), z.literal(1), z.literal("top")]) }),
-  z.strictObject({ do: z.literal("remove"), id: lineId }),
-  z.strictObject({ do: z.literal("copy"), from: lineId }),
-  z.strictObject({ do: z.literal("dates"), pitches: clock, votes: clock }),
-]);
-export type ListChange = z.output<typeof listChangeSchema>;
 
 /** Why something they picked isn't on the list now. */
 export type Off = "withdrawn" | "hidden" | "away" | "gone";

@@ -12,10 +12,15 @@ import { UNSAVED } from "@/components/pitches/pitch-form";
 import { PitchList } from "@/components/pitches/pitch-text";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { formatClassTime, fromNewYorkClock } from "@/lib/homework/weeks";
-import { MAX, placeInWords, PREP, type ListChange, type ListedPitch, type ListLine, type PickedBy, type ProjectsPage } from "@/lib/pitches/rules";
+import type { ListChange } from "@/lib/pitches/list-change";
+import { MAX, placeInWords, PREP, type ListedPitch, type ListLine, type LineStarts, type PickedBy, type ProjectsPage } from "@/lib/pitches/rules";
+import { MOST_PEOPLE, sizesSchema, usualSizes } from "@/lib/pitches/sizes";
+import { repoLabelsSchema, repoUrlSchema, toRepoLabels, toRepoUrl } from "@/lib/teams/teams";
 
 type Clocks = ProjectsPage["dates"]["clocks"];
 type Named = { slug: string; name: string };
@@ -199,7 +204,7 @@ function DatesPart({ dates, mayChange, send }: { dates: ProjectsPage["dates"]; m
   );
 }
 
-function ListPart({ page: { lines, prep, mayChange, copyFrom, section, dates }, send }: { page: ProjectsPage; send: Send }) {
+function ListPart({ page: { lines, prep, mayChange, copyFrom, section, dates, partners = [] }, send }: { page: ProjectsPage; send: Send }) {
   const [adding, setAdding] = useState(false);
   /** The choice they moved last. Only that one says where it is now. */
   const [moved, setMoved] = useState<string | null>(null);
@@ -215,7 +220,7 @@ function ListPart({ page: { lines, prep, mayChange, copyFrom, section, dates }, 
       ) : (
         <ol className="divide-y divide-border rounded-lg border border-border bg-card">
           {lines.map((line, index) => (
-            <LineRow key={line.id} line={line} place={index + 1} count={lines.length} moved={moved === line.id} onMoved={(yes) => setMoved(yes ? line.id : null)} mayChange={mayChange} votesOpen={dates.open.votes} send={send} />
+            <LineRow key={line.id} line={line} place={index + 1} count={lines.length} moved={moved === line.id} onMoved={(yes) => setMoved(yes ? line.id : null)} mayChange={mayChange} votesOpen={dates.open.votes} partners={partners} send={send} />
           ))}
         </ol>
       )}
@@ -248,7 +253,7 @@ function ListPart({ page: { lines, prep, mayChange, copyFrom, section, dates }, 
       <Wrong>{notCopied}</Wrong>
       {mayChange &&
         (adding ? (
-          <LineForm label="A new choice" save="Add to the list" title="" about="" another onCancel={() => setAdding(false)} onSave={(words) => send({ do: "add", ...words }, null)} />
+          <LineForm label="A new choice" save="Add to the list" title="" about="" team={{ starts: NEW_STARTS, partners }} another onCancel={() => setAdding(false)} onSave={(words) => send({ do: "add", ...words }, null)} />
         ) : (
           <Button className="w-fit" onClick={() => setAdding(true)}>
             Add a choice
@@ -258,28 +263,55 @@ function ListPart({ page: { lines, prep, mayChange, copyFrom, section, dates }, 
   );
 }
 
-function LineForm({ label, save, title, fixedTitle = false, about, another = false, onSave, onCancel }: { label: string; save: string; title: string; /** Only the description can change. */ fixedTitle?: boolean; about: string; /** Stays open and empties after a save, for the next one. */ another?: boolean; onSave: (words: { title: string; about: string }) => Promise<string | null>; onCancel: () => void }) {
+type Partners = NonNullable<ProjectsPage["partners"]>;
+const NEW_STARTS: LineStarts = { sizes: usualSizes("choice:", null), repoUrl: "", repoLabels: [], partners: [] };
+/** What a choice says about its team, as it's typed. */
+type Typed = { min: string; max: string; partners: string[]; repoUrl: string; repoLabels: string };
+const typedOf = ({ sizes, partners, repoUrl, repoLabels }: LineStarts): Typed => ({ min: String(sizes.min), max: String(sizes.max), partners, repoUrl, repoLabels: repoLabels.join(", ") });
+const sameTyped = (one: Typed, other: Typed) => JSON.stringify(one) === JSON.stringify(other);
+type Checked = { sizes?: LineStarts["sizes"]; partners?: string[]; repoUrl?: string; repoLabels?: string[] };
+
+/** What to save of it, or what's wrong with each box. What nobody touched stays out, because the page with the picks can have changed a size meanwhile. */
+function checkTeam(typed: Typed, before: Typed): { ok: true; team: Checked } | { ok: false; wrong: Partial<Record<"sizes" | "repoUrl" | "repoLabels", string>> } {
+  const sizes = typed.min === before.min && typed.max === before.max ? null : sizesSchema.safeParse({ min: Number(typed.min || NaN), max: Number(typed.max || NaN) });
+  const [repoUrl, repoLabels] = [repoUrlSchema.safeParse(toRepoUrl(typed.repoUrl)), repoLabelsSchema.safeParse(toRepoLabels(typed.repoLabels))];
+  const problem = (result: { success: boolean; error?: { issues: { message: string }[] } } | null) => (result && !result.success ? result.error?.issues[0]?.message : undefined);
+  if (sizes?.success === false || !repoUrl.success || !repoLabels.success) return { ok: false, wrong: { sizes: problem(sizes), repoUrl: problem(repoUrl), repoLabels: problem(repoLabels) } };
+  return { ok: true, team: { ...(sizes && { sizes: sizes.data }), ...(typed.partners !== before.partners && { partners: typed.partners }), ...(typed.repoUrl !== before.repoUrl && { repoUrl: repoUrl.data }), ...(typed.repoLabels !== before.repoLabels && { repoLabels: repoLabels.data }) } };
+}
+
+function LineForm({ label, save, title, fixedTitle = false, about, team, another = false, onSave, onCancel }: { label: string; save: string; title: string; /** Only the description can change. */ fixedTitle?: boolean; about: string; /** What it says about its team. Not for interview prep, which has no project. */ team?: { starts: LineStarts; partners: Partners }; /** Stays open and empties after a save, for the next one. */ another?: boolean; onSave: (words: { title: string; about: string } & Checked) => Promise<string | null>; onCancel: () => void }) {
   const id = useId();
   const [words, setWords] = useState({ title, about });
+  const [before] = useState(() => typedOf(team?.starts ?? NEW_STARTS));
+  const [typed, setTyped] = useState(before);
+  const [wrongTeam, setWrongTeam] = useState<Partial<Record<"sizes" | "repoUrl" | "repoLabels", string>>>({});
   const [busy, setBusy] = useState(false);
   const [missing, setMissing] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [added, setAdded] = useState<string | null>(null);
-  useAskBeforeLeaving(() => words.title !== title || words.about !== about, UNSAVED);
+  useAskBeforeLeaving(() => words.title !== title || words.about !== about || !sameTyped(typed, before), UNSAVED);
   async function submit(event: FormEvent) {
     event.preventDefault();
     const sent = { title: words.title.trim(), about: words.about.trim() };
     setMissing(sent.title === "");
+    const checked = team ? checkTeam(typed, before) : null;
+    setWrongTeam(checked?.ok === false ? checked.wrong : {});
     if (sent.title === "") return document.getElementById(`${id}-title`)?.focus();
+    if (checked?.ok === false) {
+      const { sizes, repoUrl } = checked.wrong;
+      return document.getElementById(`${id}-${sizes ? "min" : repoUrl ? "repo" : "labels"}`)?.focus();
+    }
     setBusy(true);
     setAdded(null);
-    const wrong = await onSave(sent);
+    const wrong = await onSave({ ...sent, ...checked?.team });
     setBusy(false);
     setProblem(wrong);
     if (wrong) return;
     if (!another) return onCancel();
     setAdded(sent.title);
     setWords({ title, about });
+    setTyped(before);
     document.getElementById(`${id}-title`)?.focus();
   }
   return (
@@ -292,6 +324,46 @@ function LineForm({ label, save, title, fixedTitle = false, about, another = fal
       <Field id={`${id}-about`} label="Short description (optional)">
         {(wiring) => <Textarea {...wiring} autoFocus={fixedTitle} rows={2} maxLength={MAX.about} value={words.about} readOnly={busy} onChange={({ target }) => setWords({ ...words, about: target.value })} />}
       </Field>
+      {team && (
+        <>
+          <fieldset className="grid gap-2">
+            <legend className="mb-2 text-sm font-medium">How many people its team takes</legend>
+            <div className="flex gap-3">
+              {(["min", "max"] as const).map((which) => (
+                <div key={which} className="grid gap-1">
+                  <Label htmlFor={`${id}-${which}`}>{which === "min" ? "Smallest" : "Largest"}</Label>
+                  <Input id={`${id}-${which}`} type="number" inputMode="numeric" min={1} max={MOST_PEOPLE} className="w-20" value={typed[which]} readOnly={busy} aria-invalid={Boolean(wrongTeam.sizes)} aria-describedby={wrongTeam.sizes ? `${id}-sizes-error` : undefined} onChange={({ target }) => setTyped({ ...typed, [which]: target.value })} />
+                </div>
+              ))}
+            </div>
+            {wrongTeam.sizes && <p id={`${id}-sizes-error`} role="alert" className="text-sm text-destructive">{wrongTeam.sizes}</p>}
+          </fieldset>
+          {/* Open when there's something in it, so nothing that's set is out of sight. */}
+          <details open={before.partners.length > 0 || before.repoUrl !== "" || before.repoLabels !== "" || undefined}>
+            <summary className="w-fit cursor-pointer text-sm font-medium">Its partner, repo and labels (optional)</summary>
+            <div className="mt-3 grid gap-4">
+              <p className="text-sm text-muted-foreground">The team&apos;s form starts with these, so nobody types them twice. Fellows don&apos;t see them here, and a partner sees nothing until you save the team with them.</p>
+              <fieldset className="grid gap-2" disabled={busy}>
+                <legend className="mb-2 text-sm font-medium">EPL partners</legend>
+                {team.partners.length === 0 && <p className="text-sm text-muted-foreground">No EPL partner works with this cohort. Someone who manages cohorts adds them on the cohort&apos;s page.</p>}
+                {team.partners.map((partner) => (
+                  <div key={partner.id} className="flex items-center gap-2">
+                    <Checkbox id={`${id}-${partner.id}`} checked={typed.partners.includes(partner.id)} onCheckedChange={(on) => setTyped({ ...typed, partners: on === true ? [...typed.partners, partner.id] : typed.partners.filter((one) => one !== partner.id) })} />
+                    <Label htmlFor={`${id}-${partner.id}`} className="font-normal">{partner.name}</Label>
+                  </div>
+                ))}
+                {typed.partners.length > 0 && <p className="text-sm text-muted-foreground">A new team for this one plans its sprints with the partner, and not on the platform. You can change that on the team.</p>}
+              </fieldset>
+              <Field id={`${id}-repo`} label="GitHub repo" error={wrongTeam.repoUrl}>
+                {(wiring) => <Input {...wiring} type="url" placeholder="https://github.com/owner/name" value={typed.repoUrl} readOnly={busy} onChange={({ target }) => setTyped({ ...typed, repoUrl: target.value })} />}
+              </Field>
+              <Field id={`${id}-labels`} label="Labels, if teams share that repo" hint="Each team needs its own. Put a comma between two." error={wrongTeam.repoLabels}>
+                {(wiring) => <Input {...wiring} placeholder="module: admin" value={typed.repoLabels} readOnly={busy} onChange={({ target }) => setTyped({ ...typed, repoLabels: target.value })} />}
+              </Field>
+            </div>
+          </details>
+        </>
+      )}
       <Wrong>{problem}</Wrong>
       {another && (
         <p role="status" className={added ? "text-sm font-medium" : "sr-only"}>
@@ -303,11 +375,22 @@ function LineForm({ label, save, title, fixedTitle = false, about, another = fal
           {busy ? "Saving…" : save}
         </Button>
         <Button type="button" variant="ghost" disabled={busy} onClick={onCancel}>
-          {added && words.title === "" && words.about === "" ? "Done" : "Cancel"}
+          {added && words.title === "" && words.about === "" && sameTyped(typed, before) ? "Done" : "Cancel"}
         </Button>
       </div>
     </form>
   );
+}
+
+/** "3 to 5 people. Partner: Tomas Reyes. Repo: example/map, with the label module: map." */
+function startsInWords({ sizes: { min, max }, partners: linked, repoUrl, repoLabels }: LineStarts, partners: Partners): string {
+  const whose = partners.filter(({ id }) => linked.includes(id)).map(({ name }) => name);
+  const labels = repoLabels.length > 0 ? `${repoLabels.length === 1 ? "label" : "labels"} ${inOneLine(repoLabels)}` : "";
+  return [
+    min === max ? (min === 1 ? "1 person" : `${min} people`) : `${min} to ${max} people`,
+    whose.length > 0 && `${whose.length === 1 ? "Partner" : "Partners"}: ${inOneLine(whose)}`,
+    repoUrl ? `Repo: ${repoUrl.replace("https://github.com/", "")}${labels && `, with the ${labels}`}` : labels && `Its ${labels}`,
+  ].filter(Boolean).join(". ") + ".";
 }
 
 const names = (all: PickedBy[]) => all.map(({ name, away }) => (away ? `${name} (not in this section now)` : name)).join(", ");
@@ -417,12 +500,12 @@ function PitchRow({ pitch: { id, title, by, off, credit, pickedBy }, mayChange, 
 const BY = { top: "top", up: -1, down: 1 } as const;
 type Move = keyof typeof BY;
 
-function LineRow({ line, place, count, moved, onMoved, mayChange, votesOpen, send }: { line: ListLine; /** From 1. */ place: number; count: number; moved: boolean; onMoved: (yes: boolean) => void; mayChange: boolean; votesOpen: boolean; send: Send }) {
+function LineRow({ line, place, count, moved, onMoved, mayChange, votesOpen, partners, send }: { line: ListLine; /** From 1. */ place: number; count: number; moved: boolean; onMoved: (yes: boolean) => void; mayChange: boolean; votesOpen: boolean; partners: Partners; send: Send }) {
   /** The choice as it was when they started to edit. A save names it, so it can't go over someone else's. */
-  const [editing, setEditing] = useState<Pick<ListLine, "title" | "about" | "updatedAt"> | null>(null);
+  const [editing, setEditing] = useState<Pick<ListLine, "title" | "about" | "updatedAt" | "starts"> | null>(null);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  const { id, title, about, hidden, updatedAt, pickedBy } = line;
+  const { id, title, about, hidden, updatedAt, pickedBy, starts } = line;
   async function change(what: ListChange, done: string) {
     setBusy(true);
     setProblem(await send(what, done));
@@ -467,19 +550,20 @@ function LineRow({ line, place, count, moved, onMoved, mayChange, votesOpen, sen
   return (
     <li ref={row} className="grid min-w-0 gap-3 p-4">
       {editing ? (
-        <LineForm label={`Edit ${title}`} save="Save" title={editing.title} about={editing.about} onCancel={() => setEditing(null)} onSave={(words) => send({ do: "edit", id, expected: editing.updatedAt, ...words }, `${words.title} is saved.`)} />
+        <LineForm label={`Edit ${title}`} save="Save" title={editing.title} about={editing.about} team={editing.starts && { starts: editing.starts, partners }} onCancel={() => setEditing(null)} onSave={(words) => send({ do: "edit", id, expected: editing.updatedAt, ...words }, `${words.title} is saved.`)} />
       ) : (
         <div className="min-w-0">
           <p className="break-words font-medium">
             {title} {hidden && <Badge variant="outline">Hidden</Badge>}
           </p>
           {about && <p className="whitespace-pre-line break-words text-sm">{about}</p>}
+          {starts && <p className="wrap-anywhere text-sm text-muted-foreground">{startsInWords(starts, partners)}</p>}
         </div>
       )}
       <WhoPicked pickedBy={pickedBy} />
       {mayChange && !editing && (
         <div className="-ml-3 flex flex-wrap gap-1">
-          <Button {...small} onClick={() => setEditing({ title, about, updatedAt })}>
+          <Button {...small} onClick={() => setEditing({ title, about, updatedAt, starts })}>
             Edit{forWhom}
           </Button>
           {place > 2 && (

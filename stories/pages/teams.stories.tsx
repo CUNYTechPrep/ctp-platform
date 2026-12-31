@@ -111,6 +111,37 @@ export const GivesBrainstorm: Story = {
   },
 };
 
+const drafted: TeamRow = { ...owls, id: "map", name: "Garden map", project: "", projectUrl: null, repoUrl: null, partners: [], plansHere: false, keys: [], from: { title: "Garden map", by: null, about: "A map of every community garden.", pitch: null, repoUrl: "https://github.com/example/garden-map", repoLabels: ["module: map"], partners: ["tomas", "left"] } };
+/** A new team's form starts with what its choice says. Nothing of it is saved before they press Save. */
+export const ADraftedTeam: Story = {
+  render: () => <TeamsView page={{ ...page, teams: [drafted] }} actor={actor} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText("Friday 3:00 PM. No project yet")).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Edit Garden map" }));
+    const dialog = within(await within(document.body).findByRole("dialog"));
+    await waitFor(() => expect(dialog.getByText("Drafted for Garden map")).toBeVisible());
+    await expect(dialog.getByText("A map of every community garden.")).toBeVisible();
+    await expect(dialog.getByRole("checkbox", { name: "Tomas Reyes" })).toBeChecked();
+    await expect(dialog.getByRole("checkbox", { name: "It plans on the platform" })).not.toBeChecked();
+    await expect(sent()).toEqual([]);
+    await userEvent.type(dialog.getByRole("textbox", { name: "Project, in a few words" }), " of the city");
+    await userEvent.click(dialog.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(sent()).toEqual([["/api/admin/teams", expect.objectContaining({ id: "map", project: "Garden map of the city", repoUrl: "https://github.com/example/garden-map", repoLabels: ["module: map"], partners: ["tomas"], plansHere: false })]]));
+  },
+};
+
+/** What teams still need is on top, for whoever may change them. A partner's team can have its code somewhere else. */
+export const TeamsThatNeedSomething: Story = {
+  render: () => <TeamsView page={{ ...page, teams: [{ ...owls, repoUrl: null }, drafted, { ...drafted, id: "lunch", name: "Leftover lunch", project: "Leftover lunch" }, { ...trains, members: [on("ben", "Ben Cole")] }] }} actor={actor} />,
+  play: async ({ canvasElement }) => {
+    const needs = within(within(canvasElement).getByRole("region", { name: "Teams that need something" }));
+    await expect(needs.getByText(/^No project yet:/).parentElement).toHaveTextContent("No project yet: Garden map");
+    await expect(needs.getByText(/^No repo yet:/).parentElement).toHaveTextContent("No repo yet: Garden map, Leftover lunch");
+    await expect(needs.getAllByRole("link", { name: "Garden map" })[0]).toHaveAttribute("href", "#team-map");
+  },
+};
+
 export const AddATeam: Story = {
   render: () => <TeamsView page={{ ...page, teams: [], mine: ["WEB_DEV", "DATA_SCIENCE"] }} actor={actor} />,
   play: async ({ canvasElement }) => {

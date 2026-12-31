@@ -53,6 +53,29 @@ export const Milestone: Story = {
   },
 };
 
+const lunch = { title: "Leftover lunch", by: "Ana Lima", about: "", pitch: { title: "Leftover lunch", problem: "My office throws food away after every meeting.", audience: "Anyone who works in a big building", canDo: ["Post what's left", "Claim a portion", "See what was saved"], solo: false, lookingFor: "Someone who likes maps" } };
+/** A new team reads what it was put together for, before staff gave it a project. */
+export const ANewTeam: Story = {
+  render: () => <TeamView frame={{ ...frame, current: "/me/team" }} teams={[{ ...owls, project: "", projectUrl: null, badges: [], streak: 0, from: lunch }]} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText("Leftover lunch. C12, Spring")).toBeVisible();
+    const card = within(canvas.getByRole("region", { name: "What you're building" }));
+    await expect(card.getByText("Pitched by Ana Lima")).toBeVisible();
+    await expect(card.getByText("My office throws food away after every meeting.")).toBeVisible();
+  },
+};
+
+/** Once it has a project, the pitch is there to look back at, below the people. */
+export const FromAChoice: Story = {
+  render: () => <TeamView frame={{ ...frame, current: "/me/team" }} teams={[{ ...owls, from: { title: "Night map", by: null, about: "Places to study after ten.", pitch: null } }]} />,
+  play: async ({ canvasElement }) => {
+    const card = within(within(canvasElement).getByRole("region", { name: "What you're building" }));
+    await expect(card.getByText("From your section's list")).toBeVisible();
+    await expect(card.getByText("Places to study after ten.")).toBeVisible();
+  },
+};
+
 /** A partner's team plans its own way, and still has its people, homework and badges here. */
 export const PlansSomewhereElse: Story = {
   render: () => <TeamView frame={{ ...frame, current: "/me/team" }} teams={[{ ...owls, plansHere: false, people: owls.people.map((one) => ({ ...one, roles: [] })) }]} />,

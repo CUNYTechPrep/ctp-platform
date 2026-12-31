@@ -99,6 +99,23 @@ export const OnATeam: Story = {
   },
 };
 
+const newTeam = { cohort: "C12, Spring", section: "Friday 3:00 PM", project: "", projectUrl: null, repoUrl: null, others: [{ name: "Ana Lima", profile: null, image: null }], partners: [], keys: [] };
+/** What a new team builds and does next, before anyone typed a project. */
+export const OnANewTeam: Story = {
+  render: () => (
+    <On page="/me">
+      <Overview {...maya} hasTeamPage teams={[{ ...newTeam, id: "lunch", name: "Leftover lunch", plans: true, next: "roles", from: { title: "Leftover lunch", by: "Ana Lima", about: "", pitch: null } }, { ...newTeam, id: "map", name: "Garden map", next: "meet", from: { title: "Garden map", by: null, about: "A map of every community garden.", pitch: null } }, { ...newTeam, id: "un", name: "Unassigned", next: "prep" }]} />
+    </On>
+  ),
+  play: async ({ canvasElement }) => {
+    const teams = within(within(canvasElement).getByRole("region", { name: "Your teams" })).getAllByRole("listitem").filter((item) => within(item).queryByRole("heading", { level: 3 }));
+    await expect(teams[0]).toHaveTextContent("You're building Leftover lunch, pitched by Ana Lima.Next: pick your roles in class, and plan your first sprint together.");
+    await expect(teams[1]).toHaveTextContent("You're building Garden map.Next: meet your team in class");
+    await expect(teams[2]).toHaveTextContent("Next: the Interview Prep Tasks in your homework.");
+    await expect(teams[2]).not.toHaveTextContent("You're building");
+  },
+};
+
 export const Fellow: Story = {
   render: () => (
     <On page="/me">

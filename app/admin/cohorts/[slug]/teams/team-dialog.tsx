@@ -12,13 +12,22 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { TRACK_LABELS, type TrackName } from "@/lib/permissions";
 import { TERM_LABELS } from "@/lib/semesters";
 import type { TeamRow, TeamsPage } from "@/lib/teams/service";
-import { NO_PROJECT_HAS, PARTNER_SEES, PUBLIC_SEES, teamSchema, UNASSIGNED } from "@/lib/teams/teams";
+import { hasProject, NO_PROJECT_HAS, PARTNER_SEES, PUBLIC_SEES, teamSchema, toRepoLabels, toRepoUrl, UNASSIGNED } from "@/lib/teams/teams";
 
 import { sendTeamChange } from "../../send";
 
 const NO_SECTION = "none";
 type Values = { name: string; track: TrackName | ""; sectionId: string; noProject: boolean; project: string; projectUrl: string; repoUrl: string; repoLabels: string; plansHere: boolean; brainstorms: boolean; partners: string[] };
 const valuesOf = (team: TeamRow | null, mine: TrackName[]): Values => ({ plansHere: team?.plansHere ?? true, brainstorms: team?.brainstorms ?? false, name: team?.name ?? "", track: team?.track ?? (mine.length === 1 ? mine[0]! : ""), sectionId: team?.section?.id ?? NO_SECTION, noProject: team?.noProject ?? false, project: team?.project ?? "", projectUrl: team?.projectUrl ?? "", repoUrl: team?.repoUrl ?? "", repoLabels: team?.repoLabels.join(", ") ?? "", partners: team?.partners.map(({ id }) => id) ?? [] });
+/** A new team's form starts with what it was drafted for, until it has a project. Nothing of it counts before someone presses Save. */
+const startsWith = (team: TeamRow | null) => (team?.from && !team.noProject && !hasProject(team) ? team.from : null);
+function startOf(team: TeamRow | null, mine: TrackName[], partners: TeamsPage["partners"]): Values {
+  const [values, from] = [valuesOf(team, mine), startsWith(team)];
+  if (!from) return values;
+  const linked = values.partners.length > 0 ? values.partners : from.partners.filter((id) => partners.some((partner) => partner.id === id));
+  // A partner's team has its own ways, like when someone picks the first one.
+  return { ...values, project: from.title, repoUrl: from.repoUrl, repoLabels: (values.repoLabels || from.repoLabels.join(", ")), partners: linked, plansHere: values.plansHere && (values.partners.length > 0 || linked.length === 0) };
+}
 
 const repoIn = (address: string) => address.trim().replace(/(\.git)?\/?$/i, "").toLowerCase();
 
@@ -28,7 +37,8 @@ export function TeamDialog({ page: { cohort, term, sections, mine, partners, tea
   const id = useId();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [values, setValues] = useState(() => valuesOf(team, mine));
+  const [values, setValues] = useState(() => startOf(team, mine, partners));
+  const from = team?.noProject ? undefined : team?.from;
   const [problems, setProblems] = useState<Partial<Record<string, string>>>({});
   const repo = repoIn(values.repoUrl);
   const isShared = repo !== "" && (values.repoLabels.trim() !== "" || teams.some((one) => one.id !== team?.id && one.repoUrl !== null && repoIn(one.repoUrl) === repo));
@@ -47,7 +57,7 @@ export function TeamDialog({ page: { cohort, term, sections, mine, partners, tea
       brainstorms: values.brainstorms && noBrainstorm === null,
       ...(values.noProject
         ? { project: "", projectUrl: "", repoUrl: "", repoLabels: [], partners: [] }
-        : { projectUrl: values.projectUrl.trim(), repoUrl: values.repoUrl.trim().replace(/(\.git)?\/?$/, ""), repoLabels: values.repoLabels.split(",").map((label) => label.trim()).filter(Boolean) }),
+        : { projectUrl: values.projectUrl.trim(), repoUrl: toRepoUrl(values.repoUrl), repoLabels: toRepoLabels(values.repoLabels) }),
       sectionId: values.sectionId === NO_SECTION ? null : values.sectionId, id: team?.id ?? null, cohortId: cohort.id, term,
     });
     if (!parsed.success) return setProblems(Object.fromEntries(parsed.error.issues.map(({ path, message }) => [String(path[0]), message]).reverse()));
@@ -73,7 +83,7 @@ export function TeamDialog({ page: { cohort, term, sections, mine, partners, tea
       onOpenChange={(next) => {
         if (busy) return;
         if (next) {
-          setValues(valuesOf(team, mine));
+          setValues(startOf(team, mine, partners));
           setProblems({});
         }
         setOpen(next);
@@ -118,6 +128,13 @@ export function TeamDialog({ page: { cohort, term, sections, mine, partners, tea
           </div>
           {!values.noProject && (
             <>
+              {from && (
+                <div className="grid gap-1 rounded-lg bg-muted p-3 text-sm">
+                  <p className="wrap-anywhere"><span className="font-medium">Drafted for {from.title}</span>{from.by && `, pitched by ${from.by}`}</p>
+                  {(from.pitch?.problem ?? from.about) && <p className="line-clamp-6 whitespace-pre-line wrap-anywhere">{from.pitch?.problem ?? from.about}</p>}
+                  {startsWith(team) && <p>What that says is filled in below. Nothing is saved until you press Save.</p>}
+                </div>
+              )}
               {field("project", "Project, in a few words", (props) => <Input {...props} value={values.project} onChange={(event) => set({ project: event.target.value })} />)}
               {field("projectUrl", "Link to the project, if there is one", (props) => <Input {...props} type="url" placeholder="https://" value={values.projectUrl} onChange={(event) => set({ projectUrl: event.target.value })} />)}
               <div className="grid gap-2">

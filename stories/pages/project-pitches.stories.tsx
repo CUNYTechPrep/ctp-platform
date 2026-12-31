@@ -7,7 +7,8 @@ import { createFetchStub, jsonResponse } from "../../.storybook/mocks/fetch-stub
 import { ProjectsView } from "../../app/teaching/projects/projects-view";
 import { PicksView } from "../../app/teaching/projects/picks/[id]/picks-view";
 import { PitchAndVote } from "../../components/pitches/pitch-and-vote";
-import { PREP, type ListChange, type PersonsPicks, type PicksPage, type PitchPage, type ProjectsPage } from "../../lib/pitches/rules";
+import type { ListChange } from "../../lib/pitches/list-change";
+import { PREP, type PersonsPicks, type PicksPage, type PitchPage, type ProjectsPage } from "../../lib/pitches/rules";
 
 const PITCHES = "2027-02-01T22:00:00.000Z";
 const VOTES = "2027-02-03T22:00:00.000Z";
@@ -786,6 +787,46 @@ export const EditingAChoice: StoryObj = {
 };
 
 /** Every list has it, so only what it says can change. */
+const withStarts: ProjectsPage = {
+  ...projects,
+  partners: [{ id: "tomas", name: "Tomas Reyes" }, { id: "ivy", name: "Ivy Chen" }],
+  lines: projects.lines.map((line) => ({ ...line, starts: line.id === "garden" ? { sizes: { min: 2, max: 4 }, partners: ["tomas"], repoUrl: "https://github.com/example/garden-map", repoLabels: ["module: map"] } : { sizes: { min: 3, max: 5 }, partners: [], repoUrl: "", repoLabels: [] } })),
+};
+/** What a choice says about its team is under its description. The part with the partner and the repo is closed until there's something in it. */
+export const WhatAChoiceHolds: StoryObj = {
+  render: () => <ProjectsView sections={sections} first={withStarts} />,
+  beforeEach: changed(withStarts),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText("2 to 4 people. Partner: Tomas Reyes. Repo: example/garden-map, with the label module: map.")).toBeVisible();
+    await expect(canvas.getAllByText("3 to 5 people.")[0]).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Edit Garden map" }));
+    const garden = within(canvas.getByRole("form", { name: "Edit Garden map" }));
+    await expect(garden.getByRole("checkbox", { name: "Tomas Reyes" })).toBeChecked();
+    await userEvent.click(garden.getByRole("button", { name: "Cancel" }));
+
+    await userEvent.click(canvas.getByRole("button", { name: "Edit Platform team" }));
+    const form = within(canvas.getByRole("form", { name: "Edit Platform team" }));
+    await expect(form.getByText("EPL partners")).not.toBeVisible();
+    await userEvent.click(form.getByText("Its partner, repo and labels (optional)"));
+    await userEvent.click(form.getByRole("checkbox", { name: "Ivy Chen" }));
+    await expect(form.getByText(/^A new team for this one plans its sprints with the partner/)).toBeVisible();
+    await userEvent.type(form.getByRole("textbox", { name: "GitHub repo" }), "github.com/example/platform");
+    await userEvent.clear(form.getByRole("spinbutton", { name: "Largest" }));
+    await userEvent.type(form.getByRole("spinbutton", { name: "Largest" }), "2");
+    await userEvent.click(form.getByRole("button", { name: "Save" }));
+    await expect(form.getByText("The largest can't be under the smallest.")).toBeVisible();
+    await expect(form.getByRole("textbox", { name: "GitHub repo" })).toHaveAccessibleDescription("That has to be the address of one repo, like https://github.com/owner/name.");
+    await expect(form.getByRole("spinbutton", { name: "Smallest" })).toHaveFocus();
+    await userEvent.type(form.getByRole("spinbutton", { name: "Largest" }), "0");
+    await userEvent.clear(form.getByRole("textbox", { name: "GitHub repo" }));
+    await userEvent.type(form.getByRole("textbox", { name: "GitHub repo" }), "https://github.com/example/platform.git");
+    await userEvent.click(form.getByRole("button", { name: "Save" }));
+    // Only what they changed is in it.
+    await waitFor(() => expect(changes()).toEqual([{ do: "edit", id: "platform", expected: SAVED, title: "Platform team", about: "Build a part of this platform.", sizes: { min: 3, max: 20 }, partners: ["ivy"], repoUrl: "https://github.com/example/platform" }]));
+  },
+};
+
 export const EditingInterviewPrep: StoryObj = {
   render: () => <ProjectsView sections={sections} first={projects} />,
   beforeEach: () => {
@@ -1141,6 +1182,25 @@ export const DraftingTeams: StoryObj = {
         },
       },
     ]);
+  },
+};
+
+/** Staff can go under a smallest size, and the last question says so. */
+export const ATeamThatIsTooSmall: StoryObj = {
+  render: () => <PicksView page={toDraft} />,
+  beforeEach: picksChange,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Draft teams for 7 people" }));
+    await pick(canvas, "Move Bo Chen to", PREP.title);
+    await userEvent.click(canvas.getByRole("button", { name: "Save these teams" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "Put 7 people on 3 teams?" }));
+    await waitFor(() => expect(dialog.getByText("Platform team is under its smallest size.")).toBeVisible());
+    await expect(dialog.getByText(/It has 2 people, and it takes 3 to 5 people\.$/)).toBeVisible();
+    await expect(dialog.queryByText(/over its largest size/)).toBeNull();
+    await userEvent.click(dialog.getByRole("button", { name: "Not yet" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await expect(calls()).toEqual([]);
   },
 };
 

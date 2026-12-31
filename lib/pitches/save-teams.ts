@@ -9,6 +9,7 @@ import { OTHER_TRACK } from "../admin/scope";
 import { writeAudit, writeAudits } from "../admin/write-audit";
 import type { Db, Tx } from "../auth/store";
 import { notDroppedFrom } from "../cohorts/dropped";
+import { isPartner } from "../cohorts/partners";
 import { lockCohort, type CohortResult } from "../cohorts/service";
 import { unassignedName } from "../teams/teams";
 import { lockSection, pitchesHere, pitchItemOf } from "./on-the-list";
@@ -57,7 +58,7 @@ async function mine(tx: Tx, actorId: string, sectionId: string, people: string[]
 async function onTheListNow(tx: Tx, section: Section, now: Date) {
   const item = await pitchItemOf(tx, { sectionId: section.id, cohortId: section.cohortId, semesterId: section.semesterId, track: section.track }, now);
   const pitches = item ? await tx.projectPitch.findMany({ where: { itemId: item.id, live: true, offAt: null, user: pitchesHere({ sectionId: section.id, cohortId: section.cohortId }) }, select: { id: true, title: true, solo: true, credit: true, updatedAt: true } }) : [];
-  const lines = await tx.projectChoice.findMany({ where: { sectionId: section.id, hiddenAt: null }, select: { id: true, title: true, updatedAt: true } });
+  const lines = await tx.projectChoice.findMany({ where: { sectionId: section.id, hiddenAt: null }, select: { id: true, title: true, updatedAt: true, partners: { where: { place: { user: isPartner() } }, select: { userId: true } } } });
   return { pitches, lines };
 }
 
@@ -111,10 +112,13 @@ export async function saveTeams(db: Db, { actorId, sectionId, asOf, groups, now 
       if (!team) {
         const name = title === null ? unassignedName(names) : freeName(title, names);
         names.push(name);
-        // Without a project of its own yet, because a team with one has a public page.
-        const created = await tx.team.create({ data: { cohortId, semesterId, track, name, sectionId, noProject }, select: { id: true } });
+        const { pitchId, choiceId } = toColumns(key);
+        // A partner has its own ways, so a team for one of theirs doesn't start with a sprint to plan here. Staff link the partner on the team's form.
+        const plansHere = !lines.some((line) => line.id === choiceId && line.partners.length > 0);
+        // Without a project of its own yet, because a team with one has a public page. It only remembers what it was drafted for.
+        const created = await tx.team.create({ data: { cohortId, semesterId, track, name, sectionId, noProject, plansHere, pitchId, choiceId }, select: { id: true } });
         team = { id: created.id, name, track, noProject };
-        audits.push({ actorId, action: "team.created", targetType: "team", targetId: team.id, metadata: { ...about, team: name, to: { name, section: section.name, ...(noProject && { noProject: "no project" }), project: "", projectUrl: null, repoUrl: null, repoLabels: null, ...(!noProject && { plans: "plans on the platform" }), brainstorm: null } } });
+        audits.push({ actorId, action: "team.created", targetType: "team", targetId: team.id, metadata: { ...about, team: name, to: { name, section: section.name, ...(noProject && { noProject: "no project" }), project: "", projectUrl: null, repoUrl: null, repoLabels: null, ...(!noProject && { plans: plansHere ? "plans on the platform" : "doesn't plan on the platform" }), brainstorm: null } } });
       }
       const { id: onto, name } = team;
       await tx.teamMember.createMany({ data: ids.map((userId) => ({ teamId: onto, userId, joinedAt: now })) });
