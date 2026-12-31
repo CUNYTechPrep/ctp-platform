@@ -139,7 +139,7 @@ export type PitchPage = {
   /** ISO dates. `open` is as of when the server answered. */
   pitches: { until: string | null; open: boolean };
   votes: { until: string | null; open: boolean };
-  own: (PitchWords & { id: string; updatedAt: string; /** Null from before the form asked. */ credit: Credit | null; /** An instructor took it off the list. */ off: boolean }) | null;
+  own: (PitchWords & { id: string; updatedAt: string; /** Null from before the form asked. */ credit: Credit | null; /** An instructor took it off the list. */ off: boolean; /** When an instructor last took it off or put it back. */ offChangedAt?: string | null }) | null;
   /** Null in `picks` is where a pitch was that's gone. */
   vote: { picks: (Picked | null)[]; reason: string; teammates: string; work: Work[]; credit: Credit; updatedAt: string } | null;
   /** The others' pitches. */
@@ -147,6 +147,8 @@ export type PitchPage = {
   lines: Line[];
   /** What the list says about interview prep. */
   prepAbout: string;
+  /** They have a team in this semester and track, so they don't have to rank. */
+  onTeam?: boolean;
   /** For a new pitch, from an earlier exercise. */
   start: { title: string; body: string } | null;
 };
