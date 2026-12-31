@@ -3,8 +3,8 @@
 
 const LIST = new Intl.ListFormat("en");
 
-/** Who has which role in one sprint, by the id of the role. `there` is who was on the team when it began: nobody else sat it out. */
-export type RolesOf = { sprint: number; over: boolean; holders: ReadonlyMap<string, string>; there: ReadonlySet<string> };
+/** Who has which role in one sprint, by the id of the role. `there` is who was on the team when it began: nobody else sat it out. `out` is who the team picked to sit it out. */
+export type RolesOf = { sprint: number; over: boolean; holders: ReadonlyMap<string, string>; there: ReadonlySet<string>; out?: ReadonlySet<string> };
 export type Turns = {
   /** Has had it, or picked it for a later sprint, and someone else comes first. The sprint of that, or null when they can take it. */
   hadIt: (person: string, role: string) => { sprint: number; over: boolean } | null;
@@ -16,10 +16,16 @@ export type Turns = {
 
 const OUT = "sits out";
 
+/** The places for sitting out are kept next to the roles of a sprint, each under an id of its own. */
+const SEAT = "SITS_OUT";
+export const isSeat = (id: string) => new RegExp(`^${SEAT}(_[2-9])?$`).test(id);
+/** One for each person more than there are roles. */
+export const seatsFor = (people: number, roles: number) => Array.from({ length: Math.min(Math.max(people - roles, 0), 9) }, (_, at) => (at === 0 ? SEAT : `${SEAT}_${at + 1}`));
+
 /** `others` are the team's other sprints. Picks for a later one count too, so it doesn't matter which sprint a team picks first. */
 export function turnsOf(roles: readonly string[], people: readonly string[], others: readonly RolesOf[]): Turns {
   const most = people.length === 0 ? 1 : Math.ceil(roles.length / people.length);
-  const sitsOut = ({ holders, there }: RolesOf, person: string) => roles.every((role) => holders.has(role)) && there.has(person) && ![...holders.values()].includes(person);
+  const sitsOut = ({ holders, there, out }: RolesOf, person: string) => (roles.every((role) => holders.has(role)) || out?.has(person)) && there.has(person) && ![...holders.values()].includes(person);
   const inThese = (person: string, what: string) => others.filter((one) => (what === OUT ? sitsOut(one, person) : one.holders.get(what) === person));
   const times = new Map(people.map((person) => [person, new Map([...roles, OUT].map((what) => [what, inThese(person, what).length]))]));
   const least = new Map([...roles, OUT].map((what) => [what, Math.min(...people.map((person) => times.get(person)!.get(what)!))]));
@@ -72,6 +78,12 @@ export function whyNotTake(turns: Turns, roles: readonly Named[], person: Named,
   if (already.length >= turns.most) return `${person.name} has ${LIST.format(already.map(({ name }) => name))} in this sprint. ${turns.most === 1 ? "Everyone has one role." : `Nobody has more than ${turns.most}.`}`;
   const before = turns.hadIt(person.id, role.id);
   return before && `${person.name} ${had(role.name, before)}. Someone who hasn't had it comes first.${wayOut(turns, roles, people, person, role, has)}`;
+}
+
+/** Why someone can't sit a sprint out, or null. */
+export function whyNotSitOut(turns: Turns, person: Named): string | null {
+  const before = turns.satOut(person.id);
+  return before && `${person.name} ${before.over ? "sat" : "sits"} out in Sprint ${before.sprint}. Someone who hasn't comes first.`;
 }
 
 /** What has to change before a sprint can start, in one sentence. Null when nothing does. */

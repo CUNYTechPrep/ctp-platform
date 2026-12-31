@@ -2,13 +2,13 @@
 
 import { EARLY } from "../attendance/marks";
 import type { Db, Tx } from "../auth/store";
-import { writeAudit } from "../admin/write-audit";
+import { writeAudits } from "../admin/write-audit";
 import { notDroppedFrom } from "../cohorts/dropped";
 import { SEMESTER_NAME, semesterName } from "../semesters";
 import { plansOnTeam, type Place } from "./access";
 import { sprintWeeks } from "./board";
 import type { RolePick } from "./role-pick";
-import { turnsOf, whyNotStart, whyNotTake, type RolesOf } from "./role-turns";
+import { isSeat, seatsFor, turnsOf, whyNotSitOut, whyNotStart, whyNotTake, type RolesOf } from "./role-turns";
 import { classesOf } from "./classes";
 import { SPRINT_CLOSED } from "../team-plan/sprint";
 import { TEAM_BADGES, type TeamBadgeSet } from "./sets";
@@ -59,17 +59,28 @@ const wasHere = ({ joinedAt, leftAt }: Stay, at: Date) => joinedAt <= at && (lef
 
 /** Whose turn each role is in one sprint, who has them, and what's missing before it can start. `people` are the ones on the team now. */
 export function rolesIn(roles: TeamBadgeSet["roles"], sprints: readonly When[], sprint: number, picks: readonly OnePick[], people: readonly { userId: string; name: string }[], stays: readonly Stay[]) {
-  const has = new Map(picks.filter((one) => one.sprint === sprint).map(({ role, userId }) => [role, userId]));
+  const its = new Map(picks.filter((one) => one.sprint === sprint).map(({ role, userId }) => [role, userId]));
+  const has = new Map([...its].filter(([role]) => roles.some(({ id }) => id === role)));
   const others = sprints.filter((one) => one.sprint !== sprint).map((one): RolesOf => ({
     sprint: one.sprint,
+    out: new Set(picks.filter((pick) => pick.sprint === one.sprint && isSeat(pick.role)).map(({ userId }) => userId)),
     over: one.sprint < sprint,
     // A name that came in after its last class is for the record, and nobody's turn.
-    holders: new Map(picks.filter((pick) => pick.sprint === one.sprint && (one.lastClass === null || pick.pickedAt < one.lastClass)).map(({ role, userId }) => [role, userId])),
+    holders: new Map(picks.filter((pick) => pick.sprint === one.sprint && !isSeat(pick.role) && (one.lastClass === null || pick.pickedAt < one.lastClass)).map(({ role, userId }) => [role, userId])),
     there: new Set(stays.filter((stay) => one.firstClass === null || wasHere(stay, one.firstClass)).map(({ userId }) => userId)),
   }));
   const turns = turnsOf(roles.map(({ id }) => id), people.map(({ userId }) => userId), others);
   const named = people.map(({ userId, name }) => ({ id: userId, name }));
-  return { has, turns, needs: whyNotStart(turns, roles, named, has) };
+  return { has, turns, needs: whyNotStart(turns, roles, named, has), out: whoSitsOut(its, has, roles, people) };
+}
+
+/** Who sits a sprint out: whoever the team picked, and once every role has someone, whoever is left. */
+function whoSitsOut(its: ReadonlyMap<string, string>, has: ReadonlyMap<string, string>, roles: TeamBadgeSet["roles"], people: readonly { userId: string }[]): { id: string; userId: string | null; /** Nobody picked them. Everyone else has a role. */ byItself: boolean }[] {
+  const free = people.map(({ userId }) => userId).filter((userId) => ![...has.values()].includes(userId));
+  const seats = seatsFor(people.length, roles.length).map((id) => ({ id, userId: free.includes(its.get(id) ?? "") ? its.get(id)! : null, byItself: false }));
+  if (!roles.every(({ id }) => people.some(({ userId }) => userId === has.get(id)))) return seats;
+  const left = free.filter((userId) => !seats.some((seat) => seat.userId === userId));
+  return seats.map((seat) => (seat.userId === null && left.length > 0 ? { ...seat, userId: left.shift()!, byItself: true } : seat));
 }
 
 /**
@@ -108,15 +119,15 @@ export type PickResult = { ok: true } | { ok: false; status: 404 | 409; message:
 const no = (status: 404 | 409, message: string) => ({ ok: false, status, message }) as const;
 const CHANGED = no(409, "Someone on your team changed this meanwhile. The page shows the latest now.");
 
-/** Picks who has a role, or nobody. Whoever asks has to be on the team now, and it has to be the turn of who they pick (role-turns.ts). */
+/** Picks who has a role or sits out, or nobody. Someone who had another role in that sprint gives it up. Whoever asks has to be on the team now, and it has to be the turn of who they pick (role-turns.ts). */
 export async function pickRole(db: Db, { actorId, teamId, sprint, role, member, seen }: RolePick & { actorId: string }, now = new Date()): Promise<PickResult> {
   const team = await db.team.findFirst({ where: { AND: [{ id: teamId }, plansOnTeam(actorId, now)] }, select: { name: true, track: true, semesterId: true, sectionId: true, cohortId: true, semester: { select: { term: true } } } });
   if (!team) return no(404, "You aren't on that team now.");
   const { roles } = TEAM_BADGES[team.track]!;
   const what = roles.find(({ id }) => id === role);
   const sprints = await sprintsNow(db, team, now);
-  const when = what && sprints.find((one) => one.sprint === sprint);
-  if (!what || !when) return no(404, "There's no such role or sprint.");
+  const when = (what || isSeat(role)) && sprints.find((one) => one.sprint === sprint);
+  if (!when) return no(404, "There's no such role or sprint.");
 
   return db.$transaction(async (tx): Promise<PickResult> => {
     // Two people on the team can pick at once. The second one waits here, and then sees what the first did.
@@ -140,19 +151,26 @@ export async function pickRole(db: Db, { actorId, teamId, sprint, role, member, 
 
     const [picks, stays] = await Promise.all([tx.teamRole.findMany({ where: { teamId }, select: { sprint: true, role: true, userId: true, pickedAt: true } }), staysOn(tx, teamId, team.cohortId)]);
     const people = members.map(({ userId, user }) => ({ userId, name: user.name.trim() || NO_NAME }));
+    /** What they give up for it: everyone has one role, or sits out. */
+    let freed: string[] = [];
     if (next && when.is !== "over") {
       const { has, turns } = rolesIn(roles, sprints, sprint, picks, people, stays);
-      const why = whyNotTake(turns, roles, { id: next.userId, name: people.find(({ userId }) => userId === next.userId)!.name }, what, has, people.map(({ userId, name }) => ({ id: userId, name })));
+      const person = { id: next.userId, name: people.find(({ userId }) => userId === next.userId)!.name };
+      if (!what && !seatsFor(people.length, roles.length).includes(role)) return no(409, "Your team needs everyone in a role, so nobody sits out.");
+      freed = picks.filter((one) => one.sprint === sprint && one.userId === next.userId && one.role !== role && (isSeat(one.role) || !what || turns.most === 1)).map((one) => one.role);
+      const why = what ? whyNotTake(turns, roles, person, what, new Map([...has].filter(([id]) => !freed.includes(id))), people.map(({ userId, name }) => ({ id: userId, name }))) : whyNotSitOut(turns, person);
       if (why) return no(409, why);
-    }
+    } else if (next && !what) return no(409, "That sprint is over, so who sat out stays.");
     // Once a sprint is on, it stays on, whatever happens to its roles.
-    const after = [...picks.filter((one) => one.sprint !== sprint || one.role !== role), ...(next ? [{ sprint, role, userId: next.userId, pickedAt: now }] : [])];
+    const after = [...picks.filter((one) => one.sprint !== sprint || (one.role !== role && !freed.includes(one.role))), ...(next ? [{ sprint, role, userId: next.userId, pickedAt: now }] : [])];
     const startedAt = its?.startedAt || when.is === "over" || when.firstClass === null || when.firstClass > now ? null : startedByItself(when, roles, picks, stays, now) ? when.firstClass : rolesIn(roles, sprints, sprint, after, people, stays).needs === null ? now : null;
     if (startedAt) await tx.teamSprint.upsert({ where: { teamId_sprint: { teamId, sprint } }, update: { startedAt }, create: { teamId, sprint, startedAt } });
 
+    await tx.teamRole.deleteMany({ where: { teamId, sprint, role: { in: freed } } });
     if (next) await tx.teamRole.upsert({ where, update: { userId: next.userId, pickedAt: now }, create: { teamId, sprint, role, userId: next.userId, pickedAt: now } });
     else await tx.teamRole.delete({ where });
-    await writeAudit(tx, { actorId, action: next ? "team.role_picked" : "team.role_cleared", targetType: "user", targetId: next?.userId ?? before!.userId, metadata: { teamId, team: team.name, cohortId: team.cohortId, term: team.semester.term, track: team.track, role, sprint } });
+    const entry = (action: string, targetId: string, about: string) => ({ actorId, action, targetType: "user", targetId, metadata: { teamId, team: team.name, cohortId: team.cohortId, term: team.semester.term, track: team.track, role: about, sprint } });
+    await writeAudits(tx, [...freed.map((one) => entry("team.role_cleared", next!.userId, one)), entry(next ? "team.role_picked" : "team.role_cleared", next?.userId ?? before!.userId, role)]);
     return { ok: true };
   });
 }

@@ -51,15 +51,15 @@ export const sprintStepSchema = z.object({ ...where, step: z.enum(["start", "fin
 export const reopenSprintSchema = z.object({ teamId: where.teamId, sprint: where.sprint });
 
 type WaitingPull = { number: number; url: string; /** "No review yet" */ waits: string };
-/** `nobody` says that no one is assigned to it on GitHub yet. It never says who is. */
-export type SprintFeature = PlanFeature & { week: number; size: Size | null; late: boolean; nobody: boolean; /** Open pull requests that say they close it. */ pulls: WaitingPull[] };
+/** `nobody` says that no one is assigned to it on GitHub yet. `who` has the names of the ones on the team who are, for whoever may read who has what of it. */
+export type SprintFeature = PlanFeature & { week: number; size: Size | null; late: boolean; nobody: boolean; who: string[]; /** Open pull requests that say they close it. */ pulls: WaitingPull[] };
 export type SprintWork = {
   url: string;
   weeks: { week: number; due: Date | null; /** Its milestone on GitHub. Null while nobody made it there. */ url: string | null; features: SprintFeature[] }[];
   /** Pull requests that close none of its features. */
   also: { number: number; title: string; url: string; note: string }[];
   /** What the team may do later: open, and left from an earlier sprint, without a week, or with one that nobody plans yet. */
-  backlog: (PlanFeature & { /** "Left from Sprint 1" */ note: string | null })[];
+  backlog: (PlanFeature & { size: Size | null; /** "Left from Sprint 1" */ note: string | null })[];
   burndown: Burndown | null;
   /** GitHub has issues in these weeks that the platform can't see yet. */
   unseen: boolean;
@@ -69,7 +69,7 @@ const upper = (words: string) => `${words[0]!.toUpperCase()}${words.slice(1)}`;
 const show = ({ number, title, url, done }: PlanFeature): PlanFeature => ({ number, title, url, done });
 
 /** What the repo says about the weeks of a sprint. `kept` has the sizes from when it was finished. `upTo` is the last week that's planned now: someone can set a later one on GitHub, and here it's in the Backlog. So is what's still open from a week before the sprint. */
-export function sprintWork({ url, plans, features, pulls }: RepoWork, weeks: readonly number[], classes: Classes, now: Date, { kept = new Map(), upTo = weeks.at(-1)!, leftFrom = (week) => `Left from Week ${week}` }: { kept?: ReadonlyMap<number, Size | null>; upTo?: number; /** Says which sprint a week was in. */ leftFrom?: (week: number) => string } = {}): SprintWork {
+export function sprintWork({ url, plans, features, pulls }: RepoWork, weeks: readonly number[], classes: Classes, now: Date, { kept = new Map(), upTo = weeks.at(-1)!, leftFrom = (week) => `Left from Week ${week}`, who = () => [] }: { kept?: ReadonlyMap<number, Size | null>; upTo?: number; /** Says which sprint a week was in. */ leftFrom?: (week: number) => string; /** The names of the ones GitHub says have it. */ who?: (assigneeIds: readonly string[]) => string[] } = {}): SprintWork {
   const startOf = (week: number) => classes.find((one) => one.week === week)?.startsAt ?? null;
   const isLate = (week: number) => (startOf(week) ?? now) < now;
   const open = pulls.filter(({ closed }) => closed === null);
@@ -80,7 +80,7 @@ export function sprintWork({ url, plans, features, pulls }: RepoWork, weeks: rea
     week,
     due: startOf(week),
     url: plans.get(week)?.url ?? null,
-    features: (plans.get(week)?.features ?? []).map((one): SprintFeature => ({ ...show(one), week, size: sizes.get(one.number) ?? null, late: !one.done && isLate(week), nobody: one.assigneeIds.length === 0, pulls: one.done ? [] : open.filter(({ closing }) => closing.includes(one.number)).map((pull) => ({ number: pull.number, url: pull.url, waits: waits(pull) })) })),
+    features: (plans.get(week)?.features ?? []).map((one): SprintFeature => ({ ...show(one), week, size: sizes.get(one.number) ?? null, late: !one.done && isLate(week), nobody: one.assigneeIds.length === 0, who: who(one.assigneeIds), pulls: one.done ? [] : open.filter(({ closing }) => closing.includes(one.number)).map((pull) => ({ number: pull.number, url: pull.url, waits: waits(pull) })) })),
   }));
   // A feature that's done doesn't show its pull requests, so one that's still open is on its own.
   const shown = new Set(its.flatMap((week) => week.features.filter(({ done }) => !done).map(({ number }) => number)));
@@ -92,7 +92,7 @@ export function sprintWork({ url, plans, features, pulls }: RepoWork, weeks: rea
     weeks: its,
     also: open.filter(({ closing }) => !closing.some((number) => shown.has(number))).sort((a, b) => a.number - b.number).map((pull) => ({ number: pull.number, title: pull.title, url: pull.url, note: `Pull request. ${waits(pull)}` })),
     // What's left comes first, and then what has a week, because someone thought about when.
-    backlog: features.filter((one) => !one.done && (one.week === null || one.week > upTo || isLeft(one))).sort((a, b) => rank(a) - rank(b) || a.number - b.number).map((one) => ({ ...show(one), note: isLeft(one) ? leftFrom(one.week!) : null })),
+    backlog: features.filter((one) => !one.done && (one.week === null || one.week > upTo || isLeft(one))).sort((a, b) => rank(a) - rank(b) || a.number - b.number).map((one) => ({ ...show(one), size: sizeOf(one), note: isLeft(one) ? leftFrom(one.week!) : null })),
     burndown: burndownOf(features.filter(({ week }) => week !== null && weeks.includes(week)).map((one) => ({ ...one, size: sizeOf(one) })), sprintDates(weeks, classes), now),
     unseen: weeks.some((week) => plans.get(week)?.unseen),
   };

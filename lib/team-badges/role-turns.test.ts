@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { turnsOf, whyNotStart, whyNotTake, type RolesOf } from "./role-turns";
+import { isSeat, seatsFor, turnsOf, whyNotSitOut, whyNotStart, whyNotTake, type RolesOf } from "./role-turns";
 
 const ROLES = ["TPM", "DEVOPS", "SECURITY", "PLATFORM"];
 const NAMED = ROLES.map((id) => ({ id, name: { TPM: "TPM", DEVOPS: "DevOps", SECURITY: "Security", PLATFORM: "Platform" }[id]! }));
@@ -45,6 +45,17 @@ describe("whose turn a role is", () => {
     const late = sprint(1, "Ben Ana Leo Fatima", ["Ana", "Ben", "Fatima", "Leo"]);
     expect(turnsOf(ROLES, five, [late]).satOut("Maya")).toBeNull();
     expect(turnsOf(ROLES, five, [sprint(1, "Ben Ana Leo -")]).satOut("Maya")).toBeNull();
+  });
+  it("counts sitting out that the team picked, also before every role has someone", () => {
+    const picked: RolesOf = { ...sprint(3, "Ana - - -", five, false), out: new Set(["Ben"]) };
+    const { satOut } = turnsOf(ROLES, five, [picked]);
+    expect(five.map((one) => satOut(one)?.sprint ?? null)).toEqual([null, 3, null, null, null]);
+    expect(whyNotSitOut(turnsOf(ROLES, five, [picked]), { id: "Ben", name: "Ben" })).toBe("Ben sits out in Sprint 3. Someone who hasn't comes first.");
+    expect(whyNotSitOut(turnsOf(ROLES, five, [picked]), { id: "Ana", name: "Ana" })).toBeNull();
+  });
+  it("has a place to sit out for each person more than there are roles", () => {
+    expect([3, 4, 5, 6].map((people) => seatsFor(people, 4))).toEqual([[], [], ["SITS_OUT"], ["SITS_OUT", "SITS_OUT_2"]]);
+    expect(["SITS_OUT", "SITS_OUT_2", "SITS_OUT_1", "TPM", "SITS_OUTSIDE"].map(isSeat)).toEqual([true, true, false, false, false]);
   });
   it("can always fill every role, whatever each sprint was before", () => {
     // Each sprint takes whoever comes first and can, and starts.

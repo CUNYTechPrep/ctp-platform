@@ -176,7 +176,8 @@ component with fixture data:
 | `app/class-docs` and its pages | `syllabus-view.tsx`, `show/show-view.tsx`, `[page]/class-page-view.tsx` | `pages/class-docs` |
 | `app/me/team`, `app/me/teams` | `team-view.tsx` with the sprint on top, `linked-teams-card.tsx`, `board-view.tsx`, `recap/recap-view.tsx` | `pages/teams-progress` |
 | `app/me/teams/work`, `app/me/teams/work/[team]` | `work-view.tsx`, `team-view.tsx` | `pages/team-notes`, `pages/team-plan` |
-| The sprint on `app/me/team` and `app/me/teams/work/[team]` | `team/plan/plan-view.tsx`, `sprint-of-team.tsx` | `pages/team-plan`, `pages/standup`, `components/team-plan/pick-role` |
+| `app/me/team/plan`, `/roles`, `/start` | `team/plan/plan-steps.tsx` | `pages/plan-sprint`, `components/team-plan/pick-role` |
+| The sprint on `app/me/team` and `app/me/teams/work/[team]` | `team/plan/plan-view.tsx`, `sprint-of-team.tsx` | `pages/team-plan`, `pages/standup` |
 | `app/me/team/brainstorm` | `brainstorm-view.tsx`, `board.tsx`, `card-on-board.tsx`, `card-form.tsx`, `suggestions.tsx` | `pages/brainstorm` |
 | `components/team-plan` | `timeline.tsx`, which is on Your team and on Teams, This week | `pages/timeline` |
 | `app/me/team/roles/[role]` | `role-badge-view.tsx` | `pages/team-goals` |

@@ -13,7 +13,7 @@ const meta = {
   title: "Team plan/PickRole",
   component: PickRole,
   args: { teamId: "owls", sprint: 3, role: { id: "TPM", name: "TPM" }, holder: { member: "ben", name: "Ben Cole" }, people: [{ member: "ana", name: "Ana Lima", you: false }, { member: "ben", name: "Ben Cole", you: false }, { member: "maya", name: "Maya Okafor", you: true }] },
-  decorators: [(Story) => <div className="max-w-xs"><Story /><Toaster /></div>],
+  decorators: [(Story) => <div className="max-w-2xl"><Story /><Toaster /></div>],
   beforeEach: put.install,
 } satisfies Meta<typeof PickRole>;
 

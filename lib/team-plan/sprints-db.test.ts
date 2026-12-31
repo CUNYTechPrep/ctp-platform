@@ -31,7 +31,7 @@ const PLACE = [{ semesterId: SEMESTER, track: "WEB_DEV" as const }];
 
 beforeAll(async () => {
   cohortId = (await db.cohort.create({ data: { name: COHORT, ...twoSemesters(COHORT, { FALL: "2093-09-01", SPRING: "2094-01-25" }) } })).id;
-  for (const name of ["Ana", "Bo", "Out", "Staff"]) {
+  for (const name of ["Ana", "Bo", "Out", "Cy", "Di", "Staff"]) {
     ids[name] = (await db.user.create({ data: { name, email: `${name}-${RUN}@ctp-test.example`, emailVerified: true, role: name === "Staff" ? "STAFF" : "FELLOW", accounts: { create: { providerId: "github", accountId: `${name}-${randomInt(1e9)}` } } } })).id;
     if (name !== "Staff") await db.cohortMembership.create({ data: { userId: ids[name]!, cohortId, role: "FELLOW", ...withTracks(COHORT, { SPRING: "WEB_DEV" }) } });
   }
@@ -199,6 +199,33 @@ it("gives nobody the same role twice while someone on the team hasn't had it", a
   // Both had all four, so the third sprint is open to everyone.
   await Promise.all([fill(1, ["Ana", "Ana", "Bo", "Bo"]), fill(2, ["Bo", "Bo", "Ana", "Ana"])]);
   expect(await pick("TPM", ana, 3)).toEqual({ ok: true });
+});
+
+it("has a place to sit out for a fifth person, and moves someone who's picked for something else", async () => {
+  await db.teamMember.createMany({ data: ["Out", "Cy", "Di"].map((name) => ({ teamId, userId: ids[name]!, joinedAt: at(1) })) });
+  await fill(1, ["Ana", "Bo", "Cy", "Di"]);
+  const now = at(20);
+  const pick = async (role: string, name: string | null, seen: string | null = null) => pickRole(db, { actorId: ids.Bo!, teamId, sprint: 2, role, member: name && (await memberOf(name)), seen: seen && (await memberOf(seen)) }, now);
+  const has = async () => { const { roles, out } = (await page("Bo", now, 2))!; return [...roles, ...out].map(({ holder }) => holder?.name ?? null); };
+  // Everyone else had a role in Sprint 1, so Out sat out.
+  expect(await page("Bo", now, 2)).toMatchObject({ roles: [{ not: [{ name: "Ana", sprint: 1, over: true }] }, { not: [{ name: "Bo" }] }, { not: [{ name: "Cy" }] }, { not: [{ name: "Di" }] }], out: [{ id: "SITS_OUT", holder: null, byItself: false, not: [{ name: "Out", sprint: 1, over: true }] }] });
+  expect(await pick("SITS_OUT", "Out")).toEqual({ ok: false, status: 409, message: "Out sat out in Sprint 1. Someone who hasn't comes first." });
+  expect(await pick("SITS_OUT_2", "Ana")).toMatchObject({ ok: false, status: 409, message: expect.stringContaining("nobody sits out") });
+  expect(await pick("SITS_OUT", "Ana")).toEqual({ ok: true });
+  expect(await has()).toEqual([null, null, null, null, "Ana"]);
+  // Whoever is picked for a role gives up what they had.
+  expect(await pick("DEVOPS", "Ana")).toEqual({ ok: true });
+  expect(await has()).toEqual([null, "Ana", null, null, null]);
+  expect(await pick("SECURITY", "Ana")).toEqual({ ok: true });
+  expect(await has()).toEqual([null, null, "Ana", null, null]);
+  const log = await db.auditLog.findMany({ where: { actorId: ids.Bo!, action: { startsWith: "team.role" }, metadata: { path: ["teamId"], equals: teamId } }, select: { action: true, targetId: true, metadata: true } });
+  expect(log.map(({ action, targetId, metadata }) => `${action} ${(metadata as { role: string }).role} ${targetId === ids.Ana}`).sort()).toEqual(["team.role_cleared DEVOPS true", "team.role_cleared SITS_OUT true", "team.role_picked DEVOPS true", "team.role_picked SECURITY true", "team.role_picked SITS_OUT true"]);
+  // Once every role has someone, whoever is left sits out by itself, and the sprint can start.
+  await fill(2, ["Out", "Cy", "Ana", "Bo"]);
+  expect(await page("Bo", now, 2)).toMatchObject({ needs: null, out: [{ holder: { name: "Di" }, byItself: true }] });
+  // Nobody else sees who could be picked.
+  const read = await loadSprintToRead(db, PLACE, STAFF, teamId, { sprint: 2, week: null }, now);
+  expect(read).toMatchObject({ out: [{ holder: { member: "on the team", name: "Di" }, not: [] }] });
 });
 
 it("keeps the roles of a finished sprint, and shows nobody else what they'd need to pick", async () => {

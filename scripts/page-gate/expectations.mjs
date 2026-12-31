@@ -107,7 +107,15 @@ export const PAGES = {
   "/me/team/roles": { variants: [{ name: "who has which role", path: "/me/team/roles", expect: { ...everyone(redirect("/me/team")), "signed-out": redirect("/sign-in") } }] },
   // Also for staff, and for TAs and instructors (lib/team-badges/service-db.test.ts).
   "/me/team/roles/[role]": { variants: ["tpm", "devops", "security", "platform"].map((role) => ({ name: `the ${role} badge`, path: `/me/team/roles/${role}`, matrix: role === "devops" ? ALL_COMBOS : ["desktop-light", "mobile-dark"], expect: FELLOW_ONLY_PART })) },
-  "/me/team/plan": { variants: [{ name: "the team's plan, where it was", path: "/me/team/plan?sprint=4", expect: { ...everyone(redirect("/me/team")), "signed-out": redirect("/sign-in") } }] },
+  "/me/team/plan": {
+    variants: [
+      { name: "the plan of the sprint: goal and work", path: "/me/team/plan", matrix: ALL_COMBOS, expect: FELLOW_ONLY_PART },
+      { name: "the plan of a later sprint", path: "/me/team/plan?sprint=4", matrix: ["desktop-light", "mobile-dark"], expect: FELLOW_ONLY_PART },
+      { name: "a week's notes, where they were", path: "/me/team/plan?week=1", expect: { ...everyone(redirect("/me/team")), "signed-out": redirect("/sign-in") } },
+    ],
+  },
+  "/me/team/plan/roles": { variants: [{ name: "the plan of the sprint: roles", path: "/me/team/plan/roles", matrix: ALL_COMBOS, expect: FELLOW_ONLY_PART }] },
+  "/me/team/plan/start": { variants: [{ name: "the plan of the sprint: start", path: "/me/team/plan/start", matrix: ALL_COMBOS, expect: FELLOW_ONLY_PART }] },
   // These moved to the team's page. The address only sends everyone on, and that page decides who may open it.
   "/me/team/standup": { variants: [{ name: "the standup notes", path: "/me/team/standup", expect: { ...everyone(redirect("/me/team")), "signed-out": redirect("/sign-in") } }] },
   "/me/teams/work/[team]": {

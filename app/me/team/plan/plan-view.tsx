@@ -12,11 +12,11 @@ import { SprintOfTeam } from "./sprint-of-team";
 const Sprints = ({ base, team: { sprints, sprint }, kept = {} }: { base: string; team: TeamSprintPage; /** What else stays in the address. */ kept?: Record<string, string> }) => <Choice label="Sprints" of={sprints.map((one) => ({ href: `${base}?${new URLSearchParams({ sprint: String(one), ...kept })}`, text: `Sprint ${one}`, here: one === sprint }))} />;
 
 /** One sprint at a time, for everyone on the team: what they build, the form before the sprint, the work while it's on, and what's left of it after. */
-export const OwnSprintPart = ({ team: { projectUrl, repoUrl, repoLabels, ...team } }: { team: OwnSprint & { projectUrl: string | null; repoUrl: string | null; repoLabels?: string[] } }) => (
+export const OwnSprintPart = ({ team: { projectUrl, repoUrl, repoLabels, ...team }, several }: { team: OwnSprint & { projectUrl: string | null; repoUrl: string | null; repoLabels?: string[] }; /** They plan with more than one team. */ several: boolean }) => (
   <div className="grid gap-4">
     <NorthStar teamId={team.id} title={team.project || "Your project"} star={team.northStar} writes />
     <ProjectLinks team={team.name} projectUrl={projectUrl} repoUrl={repoUrl} />
-    <SprintOfTeam team={team} own={{ people: team.people, standup: team.standup, labels: repoLabels }} />
+    <SprintOfTeam team={team} own={{ people: team.people, standup: team.standup, labels: repoLabels, several }} />
   </div>
 );
 
