@@ -20,6 +20,7 @@ Homework (problems, hints, the interviewer, turning in and the TA's grid) is des
 The help pages at `/docs` are in `content/docs`. On your own computer there's also development help at `/dev-help`: the files in `docs/`, and the design system. See `docs/help-pages.md`.
 Claude's help, router keys and token use are described in `docs/ai.md`.
 The page-error gate that runs in `pnpm build` is described in `docs/page-error-gate.md`.
+Which test is for what, and what runs on GitHub: see `docs/tests.md`.
 Storybook stories (every component and the presentational parts of the pages) run as browser tests in light and dark, with accessibility checks and interaction tests: see `docs/storybook.md`.
 
 Why the framework, UI kit, database and sign-in choices were made, and the
