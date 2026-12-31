@@ -23,7 +23,7 @@ const className = ({ week, section }: ClassNeeds) => `Week ${week}'s class${sect
 const MOST = 3;
 
 /** `flagged` has the sections with answers to share in class, for whoever teaches them. */
-export function ownPages(roles: readonly Role[], viewer: HomeworkViewer, flagged: readonly FlaggedSection[] = [], /** The classes that fellows asked to be excused from. */ asked: readonly ClassNeeds[] = [], /** The marked classes that nobody confirmed. */ unconfirmed: readonly ClassNeeds[] = [], /** A fellow's own claims that got "not yet". */ claims: readonly OpenClaim[] = []): OwnPages {
+export function ownPages(roles: readonly Role[], viewer: HomeworkViewer, flagged: readonly FlaggedSection[] = [], /** The classes that fellows asked to be excused from. */ asked: readonly ClassNeeds[] = [], /** The marked classes that nobody confirmed. */ unconfirmed: readonly ClassNeeds[] = [], /** A fellow's own claims that got "not yet". */ claims: readonly OpenClaim[] = [], /** The sections with claims that got "not yet" and came again, for whoever answers there. */ again: readonly FlaggedSection[] = []): OwnPages {
   const places = viewer.places.length > 0 ? newestPlaces(viewer) : [];
   const teaches = roles.includes("INSTRUCTOR") && places.some(({ role }) => role === "INSTRUCTOR");
   const assists = roles.includes("TA") ? places.filter(({ role }) => role === "TA") : [];
@@ -37,6 +37,7 @@ export function ownPages(roles: readonly Role[], viewer: HomeworkViewer, flagged
     ? [
         ...(unconfirmed.length > MOST ? [{ href: ATTENDANCE, text: `${unconfirmed.length} classes aren't confirmed` }] : unconfirmed.map((one) => ({ href: classHref(one.id), text: `${className(one)} isn't confirmed` }))),
         ...(asked.length > MOST ? [{ href: ATTENDANCE, text: `${asked.reduce((sum, { count }) => sum + count, 0)} asked to be excused from class` }] : asked.map((one) => ({ href: classHref(one.id), text: `${one.count} asked to be excused from ${className(one)}` }))),
+        ...again.map(({ slug, name, count }) => ({ href: `/homework/review?section=${encodeURIComponent(slug)}&week=all`, text: `${count === 1 ? "1 claim" : `${count} claims`} sent again, ${name}`, about: "They got “Not yet” and changed since. Look for “Changed, look again”." })),
         ...flagged.map(({ slug, name, count }) => ({ href: `/homework/share?section=${encodeURIComponent(slug)}`, text: `${count} flagged to share, ${name}` })),
       ]
     : [];

@@ -5,6 +5,7 @@ import { routerMock } from "../../.storybook/mocks/next-navigation";
 import { ClaimView } from "../../app/me/advancement/claims/[id]/[part]/claim-view";
 import { PageHeader } from "../../components/ctp/page-header";
 import { Answer, type AnswerProps } from "../../components/homework/answer";
+import { Toaster } from "../../components/ui/sonner";
 import { SendClaim, type SendClaimProps } from "../../components/homework/send-claim";
 import { claimHistory } from "../../lib/badges/claim-history";
 import { NO_FEEDBACK, type Feedback, type Round } from "../../lib/badges/evidence";
@@ -140,6 +141,7 @@ export const ChangeAndSendAgain: Story = {
     <div>
       <PageHeader back={{ href: sending.back, text: "Weekly entry, Week 4" }} title="Change your Collaboration claim" description="Week 4 is over, and only a claim with “Not yet” can still change." />
       <SendClaim {...sending} />
+      <Toaster />
     </div>
   ),
   play: async ({ canvasElement }) => {
@@ -150,9 +152,15 @@ export const ChangeAndSendAgain: Story = {
     await expect(first.getByText("I reviewed Ben's pull request.")).toBeVisible();
     await expect(canvas.getByRole("link", { name: "Not now" })).toHaveAttribute("href", sending.back);
 
-    post.mockResolvedValueOnce({ status: 422, data: { message: "Nothing changed yet. Read the note, change your claim and send it again." } });
+    post.mockImplementationOnce(async () => {
+      // An answer takes a moment, and the form can't keep the keyboard that long.
+      await new Promise((done) => setTimeout(done, 200));
+      return { status: 422, data: { message: "Nothing changed yet. Read the note, change your claim and send it again." } };
+    });
     await userEvent.click(canvas.getByRole("button", { name: "Send it again" }));
     await expect(await canvas.findByRole("alert")).toHaveTextContent("Nothing changed yet.");
+    // The button let go of the keyboard while it was sending.
+    await waitFor(() => expect(canvas.getByRole("alert")).toHaveFocus());
     const text = canvas.getByLabelText("What you did, and why it's strong");
     await userEvent.clear(text);
     await userEvent.type(text, better.text);
@@ -166,6 +174,7 @@ export const ChangeAndSendAgain: Story = {
     await userEvent.click(canvas.getByRole("button", { name: "Send it again" }));
     await waitFor(() => expect(routerMock.push).toHaveBeenCalledWith(sending.back));
     await expect(post).toHaveBeenLastCalledWith("/api/homework/items/entry-4/claim", { openedBy: WHO, part: "collaboration", claim: better, seen: { words: "c", at: "2027-03-08T15:00:00.000Z" } });
+    await expect(await within(document.body).findByText("Sent again")).toBeVisible();
     // It's on the platform now, so this browser doesn't need it.
     await expect(Object.keys(localStorage).filter((key) => key.includes(WHO))).toEqual([]);
   },

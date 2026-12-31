@@ -14,7 +14,7 @@ export type TowardNext = {
   next: Level | null;
   /** The newest week with evidence for the next level, for each part. Null while there's none. It starts from nothing after each move. */
   parts: { id: Dimension; week: number | null }[];
-  /** The weeks of the sprints since their last move without an accepted claim. A reason to check in, and it holds nothing up. */
+  /** The weeks of the sprints since their last move without an accepted claim, once everything they turned in then is answered. A reason to check in, and it holds nothing up. */
   without: number[][];
   /** Accepted before there was a level to pick. Nobody guesses it. */
   noLevel: { id: Dimension; week: number }[];
@@ -39,7 +39,7 @@ export function unreadInWords(unread: readonly Unread[]): string | null {
   return unread.some(({ changed }) => changed) ? `${which} ${one ? "changed since the feedback" : "have no feedback yet, or changed since"}.` : `${which} ${one ? "has" : "have"} no feedback yet.`;
 }
 
-type Asked = { level: Level; levelAt: Date | null; entries: readonly { week: number; feedback: EntryFeedback }[]; weeks: readonly WeekCount[]; over: readonly SprintOver[] };
+type Asked = { level: Level; levelAt: Date | null; entries: readonly ToRead[]; weeks: readonly WeekCount[]; over: readonly SprintOver[] };
 
 export function towardNext({ level, levelAt, entries, weeks, over }: Asked): TowardNext {
   const next = LEVELS.find((each) => each === level + 1) ?? null;
@@ -50,7 +50,9 @@ export function towardNext({ level, levelAt, entries, weeks, over }: Asked): Tow
     .filter(({ demo }) => levelAt === null || demo > levelAt)
     .map(({ weeks: its }) => its)
     // A sprint they were excused from the whole time asks for nothing.
-    .filter((its) => weeks.some(({ week, entry }) => its.includes(week) && entry !== null && entry.state !== "excused") && !accepted.some(({ week }) => its.includes(week)));
+    .filter((its) => weeks.some(({ week, entry }) => its.includes(week) && entry !== null && entry.state !== "excused") && !accepted.some(({ week }) => its.includes(week)))
+    // Until someone read it all, the one to do something is whoever reads it.
+    .filter((its) => unreadParts(entries.filter(({ week }) => its.includes(week))).length === 0);
   return {
     level,
     next,

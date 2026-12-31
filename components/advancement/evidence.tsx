@@ -11,6 +11,7 @@ import { cn } from "@/lib/utils";
 export function FeedbackToRead({ feedback, by = "Feedback", className }: { feedback: Feedback | null; by?: string; className?: string }) {
   if (!feedback) return null;
   const { accepted, notYet, level, note, changed } = feedback;
+  if (!accepted && !notYet && !note && !changed) return null;
   return (
     <div className={cn("grid gap-1 rounded-lg bg-muted px-3 py-2 text-sm text-foreground", className)}>
       {accepted && (

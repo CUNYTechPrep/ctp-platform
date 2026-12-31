@@ -1,6 +1,8 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, spyOn, userEvent, within } from "storybook/test";
+import { useEffect, useState } from "react";
+import { expect, spyOn, userEvent, waitFor, within } from "storybook/test";
 
+import { routerMock } from "../../.storybook/mocks/next-navigation";
 import { WorkView } from "@/app/homework/review/[id]/work-view";
 import { NO_FEEDBACK, NO_ROUNDS } from "@/lib/badges/evidence";
 import { NO_CLAIMS } from "@/lib/homework/entry";
@@ -127,6 +129,95 @@ export const FromLastSemester: Story = {
     await expect(canvas.getByText("Accepted as evidence for FE2")).toBeVisible();
     await expect(canvas.queryByText(/is at FE/)).toBeNull();
     await expect(canvas.queryByRole("button", { name: /^(Accept|Not yet|Take back|Write a note)/ })).toBeNull();
+  },
+};
+
+const before = { text: "I reviewed Ben's pull request.", link: "https://example.com/quiet-rooms/pull/14" };
+const now = { text: "I reviewed Ben's pull request. I caught that rooms closing at midnight showed as open.", link: "https://example.com/quiet-rooms/pull/14#discussion_r7" };
+const answer = { accepted: false, notYet: false, level: null, note: "", at: "2027-02-08T15:00:00.000Z", changed: false };
+const NOTE = "What did your review change? Link the comment.";
+const sentAgain: ReviewedWork = {
+  ...entry,
+  claims: { ...entry.claims, collaboration: now },
+  feedback: { ...NO_FEEDBACK, agents: { words: "a", feedback: { ...answer, accepted: true, level: 2, note: "Clear spec." } }, collaboration: { words: "c", feedback: { ...answer, notYet: true, note: NOTE, changed: true } } },
+  rounds: { ...NO_ROUNDS, collaboration: [{ claim: before, accepted: false, notYet: true, level: null, note: NOTE, at: answer.at, resentAt: "2027-02-09T15:00:00.000Z" }] },
+  checks: { collaboration: { theirs: false, state: "merged", reviewed: true, commented: true, isPrivate: false, closes: true } },
+};
+const marked = (element: HTMLElement) => [...element.querySelectorAll("ins")].map((one) => one.textContent);
+
+/** A part that they sent again comes first: what's new, the note they got, what it said before, and a box for the next answer. */
+export const SentAgain: Story = {
+  args: { work: sentAgain },
+  play: async ({ canvasElement }) => {
+    const post = spyOn(window, "fetch").mockResolvedValue(new Response("{}", { status: 200 }));
+    try {
+      const canvas = within(canvasElement);
+      const card = canvas.getByRole("region", { name: "Collaboration changed after the note" });
+      const part = within(card);
+      await expect(part.getByText("Sent again on Tuesday, February 9. What's new is underlined.")).toBeVisible();
+      await expect(marked(card)).toEqual(["New: I caught that rooms closing at midnight showed as open.", `New: ${now.link}`]);
+      await expect(part.getByText(NOTE)).toBeVisible();
+      await expect(part.getByText("The version before, from Thursday, February 4")).toBeVisible();
+      await expect(part.getAllByText(before.text)).toHaveLength(2);
+      // Everything else is under it, once.
+      const rest = within(canvas.getByRole("region", { name: "The rest of the entry" }));
+      await expect(comesFirst(card, rest.getByRole("heading", { name: "The rest of the entry" }))).toBe(true);
+      await expect(rest.queryByRole("group", { name: /Collaboration/ })).toBeNull();
+      await expect(rest.getByText("Accepted as evidence for FE2")).toBeVisible();
+      await expect(canvas.queryByRole("heading", { name: "Their work" })).toBeNull();
+
+      const group = within(part.getByRole("group", { name: "Feedback on Collaboration, Week 1" }));
+      await expect(group.getByRole("button", { name: "Not yet" })).toBeDisabled();
+      await userEvent.type(group.getByRole("textbox", { name: "A note for them" }), "You caught a real bug.");
+      await expect(group.getByRole("button", { name: "Not yet" })).toBeEnabled();
+      await userEvent.click(group.getByRole("button", { name: "Accept for FE2" }));
+      await waitFor(() => expect(post).toHaveBeenCalledOnce());
+      await expect(JSON.parse(post.mock.calls[0]![1]!.body as string)).toEqual({ part: "collaboration", says: "accepted", note: "You caught a real bug.", seen: { words: "c", at: answer.at, goesFor: 2 } });
+    } finally {
+      post.mockRestore();
+    }
+  },
+};
+
+/** Once it's answered, that part is in the entry with the others, and the keyboard goes there with it. */
+export const AnswersWithTheKeyboard: Story = {
+  args: { work: sentAgain },
+  render: function Render(args) {
+    const [work, setWork] = useState(args.work);
+    useEffect(() => {
+      routerMock.refresh.mockImplementation(() => setWork({ ...sentAgain, feedback: { ...sentAgain.feedback!, collaboration: { words: "c", feedback: { ...answer, accepted: true, level: 2 } } } }));
+      return () => void routerMock.refresh.mockReset();
+    }, []);
+    return <WorkView {...args} work={work} />;
+  },
+  play: async ({ canvasElement }) => {
+    const post = spyOn(window, "fetch").mockResolvedValue(new Response("{}", { status: 200 }));
+    try {
+      const canvas = within(canvasElement);
+      const group = () => canvas.getByRole("group", { name: "Feedback on Collaboration, Week 1" });
+      within(group()).getByRole("button", { name: "Accept for FE2" }).focus();
+      await userEvent.keyboard("{Enter}");
+      await waitFor(() => expect(canvas.queryByRole("region", { name: /^Collaboration changed/ })).toBeNull());
+      await waitFor(() => expect(group()).toHaveFocus());
+      await expect(within(group()).getByText("Accepted as evidence for FE2")).toBeVisible();
+    } finally {
+      post.mockRestore();
+    }
+  },
+};
+
+export const SentAgainOnAPhone: Story = { args: { work: sentAgain }, globals: { viewport: { value: "mobile1" } } };
+
+/** It was accepted, they changed it, and the answer is from before we kept the words. Then nothing is marked. */
+export const ChangedAfterAccepting: Story = {
+  args: { work: { ...sentAgain, feedback: { ...NO_FEEDBACK, collaboration: { words: "c", feedback: { ...answer, changed: true } } }, rounds: { ...NO_ROUNDS, collaboration: [{ claim: null, accepted: true, notYet: false, level: 2, note: "", at: answer.at, resentAt: null }] } } },
+  play: async ({ canvasElement }) => {
+    const card = within(canvasElement).getByRole("region", { name: "Collaboration changed after the feedback" });
+    await expect(within(card).getByText(/^Changed after the last answer\. It was accepted for FE2 before that\. The platform didn't keep what it said before/)).toBeVisible();
+    await expect(marked(card)).toEqual([]);
+    await expect(within(card).queryByText(/^The version before/)).toBeNull();
+    // Nothing is open here, so a note alone is fine too.
+    await expect(within(card).getByRole("button", { name: "Only save the note" })).toBeDisabled();
   },
 };
 

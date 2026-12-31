@@ -10,6 +10,7 @@ const over = [[3, 4], [5, 6], [7, 8]].map((weeks) => ({ weeks, demo: day(weeks[1
 const PARTS = ["agents", "execution", "ownership", "collaboration"] as const;
 const entry = (week: number, shows: Partial<Record<(typeof PARTS)[number], Level | null>>) => ({
   week,
+  claims: { agents: { text: "" }, execution: { text: "" }, ownership: { text: "" }, collaboration: { text: "" } },
   feedback: { ...NO_FEEDBACK, ...Object.fromEntries(Object.entries(shows).map(([part, level]) => [part, { words: "", feedback: { accepted: true, notYet: false, level, note: "", at: "", changed: false } }])) },
 });
 const weeks = (excused: number[] = []): WeekCount[] => Array.from({ length: 8 }, (_, at) => ({ week: at + 1, due: day(at + 2), current: false, homework: null, entry: { state: excused.includes(at + 1) ? ("excused" as const) : ("on-time" as const), of: 1, done: 1, late: 0, missing: 0 } }));
@@ -56,4 +57,12 @@ it("doesn't guess a level for what was accepted without one", () => {
   const old = toward([entry(6, { agents: null })]);
   expect(old.noLevel).toEqual([{ id: "agents", week: 6 }]);
   expect(old.parts.every(({ week }) => week === null)).toBe(true);
+});
+
+it("says that nothing was accepted only once everything from that sprint is answered", () => {
+  const written = (week: number, says: "nothing" | "not-yet") => {
+    const one = entry(week, {});
+    return { ...one, claims: { ...one.claims, agents: { text: "I asked first." } }, feedback: { ...one.feedback, agents: { words: "", feedback: says === "nothing" ? null : { accepted: false, notYet: true, level: null, note: "Show it.", at: "", changed: false } } } };
+  };
+  expect(toward([written(3, "nothing"), written(4, "not-yet"), written(5, "not-yet")]).without).toEqual([[5, 6], [7, 8]]);
 });
