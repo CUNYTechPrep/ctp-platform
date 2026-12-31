@@ -11,12 +11,12 @@ type Place = Pick<HomeworkPlace, "semesterId" | "track">;
 /** Someone who's on no team isn't in it. One question for all of them, so ask once for a page. */
 export async function onTeams(db: Reads, { semesterId, track }: Place, userIds: readonly string[]): Promise<ReadonlyMap<string, OnTeam>> {
   if (userIds.length === 0) return new Map();
-  const stays = await db.teamMember.findMany({ where: { userId: { in: [...userIds] }, team: { semesterId, track } }, select: { userId: true, joinedAt: true, leftAt: true, team: { select: { noProject: true } } } });
-  // Prisma reads the team a moment after the stay, so one that was just deleted is missing.
-  const there = stays.filter(({ team }) => team !== null);
+  const found = await db.teamMember.findMany({ where: { userId: { in: [...userIds] }, team: { semesterId, track } }, select: { userId: true, joinedAt: true, leftAt: true, team: { select: { noProject: true } } } });
+  // The team is a second question to the database. When someone deletes it between the two, it's null here, whatever its type says.
+  const stays = found.filter(({ team }) => team !== null);
   return new Map(
-    [...new Set(there.map(({ userId }) => userId))].flatMap((userId) => {
-      const theirs = there.filter((stay) => stay.userId === userId);
+    [...new Set(stays.map(({ userId }) => userId))].flatMap((userId) => {
+      const theirs = stays.filter((stay) => stay.userId === userId);
       const any = sinceWhen(theirs);
       return any ? [[userId, { any, noProject: sinceWhen(theirs.filter(({ team }) => team.noProject)) }] as const] : [];
     }),

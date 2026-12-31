@@ -1,6 +1,6 @@
 # Fellows see feedback on each part of a weekly entry
 
-- **Status:** Proposed
+- **Status:** Proposed. [Keep every answer to a claim](2026-12-31-keep-every-answer-to-a-claim.md) changed that there's one row for each part
 - **Date:** 2026-12-28
 
 ## Context
