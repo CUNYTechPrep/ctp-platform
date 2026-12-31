@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 
 import { More } from "@/components/advancement/card";
+import { BUBBLE, ChatBubble } from "@/components/ctp/chat";
 import { ClearChat } from "@/components/homework/clear-chat";
 import { EnterNote, enterSends } from "@/components/homework/enter-sends";
 import { WHY_NO_HINT } from "@/components/homework/hint-panel";
@@ -78,13 +79,12 @@ export function Line({ line, children }: { line: ChatLine; /** What goes under t
       </li>
     );
   return (
-    <li className={cn("grid max-w-[min(85%,65ch)] gap-1 rounded-lg p-3", theirs ? "ml-auto bg-primary text-primary-foreground" : "mr-auto bg-accent text-accent-foreground", children && "w-full max-w-full")}>
-      <span className="text-xs font-semibold">{whoSaid(line)}</span>
+    <ChatBubble from={theirs ? "you" : "them"} name={whoSaid(line)} className={cn(children && "w-full max-w-full")}>
       <p className="whitespace-pre-wrap break-words">
         <InlineCode>{line.text}</InlineCode>
       </p>
       {children}
-    </li>
+    </ChatBubble>
   );
 }
 
@@ -188,11 +188,11 @@ export function InterviewChat({ looking = false, title, opening, talk, changed, 
         {out !== "off" && <p className="max-w-prose text-sm text-muted-foreground">{INTERVIEWER_NOTE}</p>}
         <div ref={log} role="log" aria-label="Chat with the interviewer" tabIndex={0} className={cn("overflow-y-auto", talking ? "max-h-[max(28rem,80dvh)]" : "lg:max-h-[max(28rem,80dvh)]", fits && "lg:max-h-none lg:min-h-64 lg:flex-1")} onScroll={({ currentTarget: { scrollHeight, scrollTop, clientHeight } }) => (atEnd.current = scrollHeight - scrollTop - clientHeight < 40)}>
           <ol className="grid gap-3">
-            <li className="mr-auto grid w-full max-w-[72ch] min-w-0 gap-3 rounded-lg bg-accent p-3 text-accent-foreground">
+            <li className={cn("grid w-full max-w-[72ch] min-w-0 gap-3", BUBBLE.them)}>
               <span className="text-xs font-semibold">Interviewer</span>
               {opening}
             </li>
-            {out !== "off" && <li className="mr-auto max-w-[min(85%,65ch)] rounded-lg bg-accent p-3 text-accent-foreground">Ask me about anything that leaves out. Before you build, tell me your plan.{drawing && ` When you say what's in your design, I show you how it looks, and it goes in when you press Use this. For example: ${words.example}`}</li>}
+            {out !== "off" && <li className={cn("max-w-[min(85%,65ch)]", BUBBLE.them)}>Ask me about anything that leaves out. Before you build, tell me your plan.{drawing && ` When you say what's in your design, I show you how it looks, and it goes in when you press Use this. For example: ${words.example}`}</li>}
             {elsewhere > 0 && (
               <li className="text-sm text-muted-foreground">
                 {elsewhere === 1 ? "1 message you sent isn't" : `${elsewhere} messages you sent aren't`} in this browser.
@@ -203,7 +203,7 @@ export function InterviewChat({ looking = false, title, opening, talk, changed, 
                 {under(line)}
               </Line>
             ))}
-            {sending && <li className="mr-auto rounded-lg bg-accent p-3 text-accent-foreground">One moment…</li>}
+            {sending && <li className={BUBBLE.them}>One moment…</li>}
           </ol>
         </div>
         {/* The problem above isn't in here, so they can read it before the page has loaded. */}

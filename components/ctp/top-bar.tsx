@@ -5,17 +5,17 @@ import { AppLink } from "@/components/ctp/app-link";
 import { cn } from "@/lib/utils";
 
 /** One stop of the line. Without `href` or `onPick` it can't be pressed. */
-export type BarStep = { /** One or two words, and different from the others. */ text: string; is: "done" | "here" | "ahead"; href?: string; /** For a step that's on the same page. */ onPick?: () => void };
+export type BarStep = { /** One or two words, and different from the others. */ text: string; is: "done" | "here" | "ahead"; href?: string; /** A round picture in place of the dot, like the badge of a level. */ art?: ReactNode; /** For a step that's on the same page. */ onPick?: () => void };
 export type BarLine = { /** What the steps are of, like "Homework of Week 5". */ label: string; steps: readonly BarStep[] };
 
 const SAID = { done: "done", here: null, ahead: "coming up" } as const;
 
 /** The dot, or on a phone a piece of the line. Both are decoration: the words say the same. */
-function Dot({ is, trouble }: { is: BarStep["is"]; trouble: boolean }) {
+function Dot({ is, art, trouble }: { is: BarStep["is"]; art?: ReactNode; trouble: boolean }) {
   return (
     <>
       <span aria-hidden="true" className={cn("h-1.5 w-full rounded-full sm:hidden", is === "done" ? "bg-primary" : is === "here" ? "bg-highlight" : "bg-input/50")} />
-      <span
+      {art ? <span aria-hidden="true" data-slot="bar-stop" data-is={is} className={cn("hidden rounded-full *:rounded-full sm:block", is === "here" ? "ring-4 ring-highlight *:size-12" : "*:size-9", is === "ahead" && "opacity-60 grayscale")}>{art}</span> : <span
         aria-hidden="true"
         data-slot="bar-stop"
         data-is={is}
@@ -25,7 +25,7 @@ function Dot({ is, trouble }: { is: BarStep["is"]; trouble: boolean }) {
         )}
       >
         {is === "done" && <Check strokeWidth={4} className="size-3" />}
-      </span>
+      </span>}
     </>
   );
 }
@@ -36,13 +36,13 @@ function Line({ line: { label, steps }, trouble }: { line: BarLine; trouble: boo
   const stop = "flex min-h-6 w-full items-center gap-2 rounded-full text-sm whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background sm:min-h-8 sm:w-auto sm:pr-2";
   return (
     <nav aria-label={label} className="min-w-0 max-sm:w-full">
-      <ol className="flex gap-1 sm:flex-wrap sm:items-center">
-        {steps.map(({ text, is, href, onPick }, index) => {
+      <ol className={cn("flex gap-1 sm:flex-wrap sm:items-center", steps.some(({ art }) => art) && "sm:gap-2 sm:p-1.5")}>
+        {steps.map(({ text, is, href, onPick, art }, index) => {
           const current = is === "here" ? ("step" as const) : undefined;
           const says = is === "here" ? "font-semibold text-foreground" : "font-medium text-muted-foreground";
           const inside = (
             <>
-              <Dot is={is} trouble={trouble} />
+              <Dot is={is} art={art} trouble={trouble} />
               <span className="max-sm:sr-only">{text}</span>
               {SAID[is] && <span className="sr-only"> ({SAID[is]})</span>}
             </>
@@ -68,12 +68,12 @@ function Line({ line: { label, steps }, trouble }: { line: BarLine; trouble: boo
 
 /**
  * What every bar is made of. It's dark in both themes, and what's in it gets the tokens of the dark theme, so a Button, a link or a Badge works in it as it is.
- * It's the first thing on its page. There it starts right under the header and goes to both edges of the screen, and the menu is behind its button
- * (app/layout.tsx looks for data-top-bar and data-folds-menu). A shadow makes it that wide, because that can't make the page scroll sideways.
+ * It's the first thing on its page. There it starts right under the header (app/layout.tsx looks for data-top-bar) and goes to the right edge of the screen,
+ * and on the left to the menu, or to the edge where the menu is behind its button. A shadow makes it that wide, because that can't make the page scroll sideways.
  */
 export function Bar({ className, inside, children }: { /** The space under it: `mb-0` for a page that goes on right away. */ className?: string; inside?: string; children: ReactNode }) {
   return (
-    <header data-slot="top-bar" data-top-bar data-folds-menu data-wide className={cn("mb-6 rounded-xl bg-bar px-4 on-page:rounded-none on-page:px-0 on-page:shadow-[0_0_0_100vmax_var(--bar)] on-page:[clip-path:inset(0_-100vmax)] sm:px-6 sm:on-page:px-0", className)}>
+    <header data-slot="top-bar" data-top-bar data-wide className={cn("mb-6 rounded-xl bg-bar px-4 on-page:rounded-none on-page:px-0 on-page:shadow-[0_0_0_100vmax_var(--bar)] on-page:[clip-path:inset(0_-100vmax_0_var(--bar-left,-100vmax))] sm:px-6 sm:on-page:px-0", className)}>
       <div className={cn("dark text-foreground", inside)}>{children}</div>
     </header>
   );
