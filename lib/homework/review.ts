@@ -2,10 +2,10 @@
 
 import { loadManager, managesTeams } from "../admin/managers";
 import type { Db } from "../auth/store";
-import { standingOf, type EntryFeedback, type FeedbackStanding } from "../badges/evidence";
+import { standingOf, type EntryFeedback, type FeedbackStanding, type Rounds } from "../badges/evidence";
 import { noOneTwice } from "../badges/check-in";
 import { checkPulls, type PullChecks } from "../github/pull-checks";
-import { feedbackOn } from "../badges/feedback";
+import { FEEDBACK, FEEDBACK_AND_ROUNDS, feedbackOn, roundsOn } from "../badges/feedback";
 import { usesLadder } from "../badges/ladder";
 import { notDroppedFrom, stillHere } from "../cohorts/dropped";
 import type { RunnerLanguage } from "../runner/protocol";
@@ -76,7 +76,7 @@ export async function loadSectionGrid(db: Db, section: ReviewSection, wanted: nu
   const inGrid = { itemId: { in: columns.map(({ itemId }) => itemId) }, userId: { in: userIds } };
   const firstParts = shown.flatMap(({ opensAfterId }) => (opensAfterId ? [opensAfterId] : []));
   const [submissions, excuses, firsts, teams] = await Promise.all([
-    db.submission.findMany({ where: inGrid, select: { id: true, itemId: true, userId: true, status: true, submittedAt: true, claims: true, shareFlag: { select: { id: true } }, feedback: true, user: { select: { status: true } } } }),
+    db.submission.findMany({ where: inGrid, select: { id: true, itemId: true, userId: true, status: true, submittedAt: true, claims: true, shareFlag: { select: { id: true } }, feedback: { select: FEEDBACK }, user: { select: { status: true } } } }),
     // Everyone who can open the grid sees that someone asked. Why is for the section's own TA and the instructors.
     db.excuseRequest.findMany({ where: { userId: { in: userIds }, OR: [{ itemId: inGrid.itemId }, { itemId: { in: items.map(({ id }) => id) }, status: "ASKED" }] }, orderBy: { askedAt: "asc" }, select: { id: true, itemId: true, userId: true, status: true, reason: true, askedAt: true } }),
     // Part 1 is often in another week than the one that's shown.
@@ -168,6 +168,8 @@ export type ReviewedWork = {
   share: { note: string | null; /** They don't have this homework anymore, so they don't see the flag. */ left: boolean } | null;
   /** For whoever may answer about it, on a weekly entry that's turned in. */
   feedback: EntryFeedback | null;
+  /** Every answer to each part, with what it said then. For the same people. */
+  rounds: Rounds | null;
   /** What we know about the pull requests they linked, for the same people. */
   checks: PullChecks;
   /** Whether its track has the ladder. */
@@ -221,7 +223,7 @@ export async function loadReviewedWork(db: Db, viewer: HomeworkViewer, submissio
       ...workSelect,
       hints: { orderBy: { tier: "asc" }, select: { tier: true, text: true } },
       shareFlag: { select: { note: true } },
-      feedback: true,
+      feedback: { select: FEEDBACK_AND_ROUNDS },
       version: { select: { title: true, prompt: true, appMap: true, questions: true } },
       item: { select: { id: true, opensAfterId: true, week: true, quiz: true, interviewPrep: true, tour: true, closings: { select: { sectionId: true, closedAt: true } }, projectDates: { select: { sectionId: true, votesDueAt: true } }, kind: true, diagrams: true, semesterId: true, track: true, sectionId: true, section: { select: sectionSelect }, excuses: { select: { userId: true, status: true } } } },
       user: { select: { name: true, status: true, sectionMemberships: { where: { role: "FELLOW" }, select: { section: { select: sectionSelect } } } } },
@@ -274,6 +276,7 @@ export async function loadReviewedWork(db: Db, viewer: HomeworkViewer, submissio
       .flatMap((language) => (work.drafts[language] === undefined ? [] : [{ language, code: work.drafts[language] }]))
       .sort((a, b) => Number(b.language === work.language) - Number(a.language === work.language)),
     feedback: answers ? feedbackOn(work.claims, submission.feedback) : null,
+    rounds: answers ? roundsOn(work.claims, submission.feedback) : null,
     checks: answers ? (await checkPulls(db, submission.userId, [work.claims]))[0]! : {},
     ladder: usesLadder(item.track),
     share: !mayAnswer || submission.status !== "SUBMITTED" || !canBeShared(item.kind) ? null : { note: submission.shareFlag?.note ?? null, left: !hasItem(item.sectionId, sections) },
