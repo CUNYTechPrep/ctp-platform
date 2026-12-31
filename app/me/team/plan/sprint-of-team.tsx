@@ -39,7 +39,7 @@ const Part = ({ title, children }: { title: string; children: ReactNode }) => (
 );
 
 /** The three stages of a sprint, and where it is now. */
-function Stages({ team: { stage, starts, ends, open, coming }, finishes }: { team: TeamSprintPage; finishes: boolean }) {
+function Stages({ team: { stage, starts, ends, open, coming, late }, finishes }: { team: TeamSprintPage; finishes: boolean }) {
   const at = ["plan", "progress", "finished"].indexOf(stage);
   const is = (stop: number) => (stop < at || stage === "finished" ? "done" : stop === at && !coming ? "here" : "ahead");
   const Says = ({ stop, ahead }: { stop: number; ahead: string }) => <p className="text-sm text-muted-foreground">{stop < at ? "Done" : stop === at && !coming ? (stage === "finished" ? "Locked" : "Now") : ahead}</p>;
@@ -51,7 +51,7 @@ function Stages({ team: { stage, starts, ends, open, coming }, finishes }: { tea
       </LineStop>
       <LineStop is={is(1)}>
         <p className="font-semibold">In progress</p>
-        <Says stop={1} ahead={starts ? `By class on ${SHORT_DAY.format(starts)}` : "At its first class"} />
+        <Says stop={1} ahead={late ? "Once every role has someone" : starts ? `By class on ${SHORT_DAY.format(starts)}` : "At its first class"} />
       </LineStop>
       <LineStop is={is(2)}>
         <p className="font-semibold">Finished</p>
@@ -61,7 +61,7 @@ function Stages({ team: { stage, starts, ends, open, coming }, finishes }: { tea
   );
 }
 
-const PickRoles = ({ team: { id, sprint, roles, over, later }, people }: { team: TeamSprintPage; people: Own["people"] }) => (
+const PickRoles = ({ team: { id, sprint, roles, over, later, needs }, people }: { team: TeamSprintPage; people: Own["people"] }) => (
   <Part title="Roles">
     <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
       {roles.map(({ holder, ...role }) =>
@@ -75,6 +75,7 @@ const PickRoles = ({ team: { id, sprint, roles, over, later }, people }: { team:
         ),
       )}
     </div>
+    {needs && <p className="rounded-lg bg-muted px-3 py-2">{needs}</p>}
     <p className="text-sm text-muted-foreground">
       Anyone on the team can pick, and it saves right away. A role that&apos;s filled in after the last class earns no badge. What helps with each:{" "}
       {roles.map(({ id: role, name }, at) => <span key={role}>{at > 0 && ", "}<Link href={roleLink(role)} className={LINK}>{name}</Link></span>)}
@@ -242,7 +243,7 @@ export function SprintOfTeam({ team, own, reopens = false }: { team: TeamSprintP
           {own && <p>{team.northStar.text ? "Look at your North Star at the top again. Is it still true?" : "You don't have a North Star yet. Write it at the top of this page, or start without one."}</p>}
           {tryNow && <TryNow text={tryNow} />}
           {own ? <SprintPlan written={plan} start={canStart}>{planning}{github}</SprintPlan> : <><SprintRead part="plan" written={plan} /><Part title="Roles"><RolesInWords roles={roles} links={false} /></Part>{github}</>}
-          <p className="text-sm text-muted-foreground">{needs ? `${needs} ${late ? "It starts as soon as every role has someone." : `With every role filled, it starts by itself ${starts ? `at class on ${shortClassTime(starts)}` : "at its first class"}.`}` : `${canStart ? "Nobody has to press start: it" : "It"} starts by itself ${starts ? `at class on ${shortClassTime(starts)}` : "at its first class"}.`}</p>
+          <p className="text-sm text-muted-foreground">{late ? "It starts as soon as every role has someone." : `${canStart && !needs ? "Nobody has to press start: it" : "It"} starts by itself ${starts ? `at class on ${shortClassTime(starts)}` : "at its first class"}${needs ? ", once every role has someone" : ""}.`}</p>
         </AdvancementCard>
       )}
       {stage === "progress" && (

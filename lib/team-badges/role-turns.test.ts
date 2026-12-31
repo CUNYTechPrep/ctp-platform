@@ -77,6 +77,17 @@ describe("what it says", () => {
     expect(take("Leo", 0, "- - - Leo", ["Ana", "Ben", "Leo"])).toBeNull();
     expect(take("Leo", 0, "- - Leo Leo", ["Ana", "Ben", "Leo"])).toBe("Leo has Security and Platform in this sprint. Nobody has more than 2.");
   });
+  it("is also the way out, when everyone who's left had the last empty role", () => {
+    const [first, now] = [sprint(1, "Ana Ben Leo Fatima", five.slice(0, 4)), has("Ben Leo - Fatima")];
+    const four = five.slice(0, 4);
+    const turns = turnsOf(ROLES, four, [first, sprint(2, "Leo Fatima Ana Ben", four)]);
+    // Only Ana is left, and had Security in Sprint 2.
+    expect(turns.hadIt("Ana", "SECURITY")).toEqual({ sprint: 2, over: true });
+    const why = whyNotTake(turns, NAMED, { id: "Ana", name: "Ana" }, NAMED[2]!, now, named(four));
+    expect(why).toMatch(/^Ana had Security in Sprint 2\. Someone who hasn't had it comes first\. Give (\w+) to Ana first, and then Security to (\w+)\.$/);
+    // Someone else who's left can just take it.
+    expect(whyNotTake(turns, NAMED, { id: "Ana", name: "Ana" }, NAMED[2]!, has("- Leo - Fatima"), named(four))).toBe("Ana had Security in Sprint 2. Someone who hasn't had it comes first.");
+  });
   it("is what's missing before the start", () => {
     const start = (now: string, people = five) => whyNotStart(turnsOf(ROLES, people, others.slice(0, 1)), NAMED, named(people), has(now));
     expect(start("Fatima Leo Maya -")).toBe("Platform is empty, so the sprint can't start yet.");

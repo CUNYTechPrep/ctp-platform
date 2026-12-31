@@ -81,8 +81,8 @@ function TooLate({ part, text, onDrop }: { part: SprintPart; text: Record<string
 type Went = "done" | "stale" | null;
 
 /** Sends something about the sprint, and says when it didn't work. */
-async function send(address: string, method: "PUT" | "POST", body: object, done?: string): Promise<Went> {
-  const problem = await sendSprint(method, body, address);
+async function send(address: string, method: "PUT" | "POST", body: object, done?: string, refused?: string): Promise<Went> {
+  const problem = await sendSprint(method, body, address, refused);
   if (problem) toast.error(problem.title, { description: problem.description });
   else if (done) toast.success(done);
   return problem ? (problem.stale ? "stale" : null) : "done";
@@ -189,7 +189,7 @@ function PlanForm({ written, start, children }: PlanProps) {
     setBusy(true);
     const saved: Went = boxes.changed ? await boxes.save() : "done";
     let went: Went = saved;
-    if (went === "done" && starts) went = await send("/api/me/team-sprint", "POST", { teamId, sprint, standIn, step: "start" }, `Sprint ${sprint} is on`);
+    if (went === "done" && starts) went = await send("/api/me/team-sprint", "POST", { teamId, sprint, standIn, step: "start" }, `Sprint ${sprint} is on`, boxes.changed ? "The plan is saved, and the sprint didn't start" : "The sprint didn't start");
     else if (went === "done") toast.success("The plan is saved");
     // The plan can be saved without the start. The page has to know, or the next save looks like someone else's came first.
     showAgain(went ?? (boxes.changed && saved === "done" ? "done" : null));

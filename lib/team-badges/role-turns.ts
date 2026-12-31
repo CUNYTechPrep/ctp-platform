@@ -55,12 +55,23 @@ export function turnsOf(roles: readonly string[], people: readonly string[], oth
 type Named = { id: string; name: string };
 const had = (role: string, { sprint, over }: { sprint: number; over: boolean }) => (over ? `had ${role} in Sprint ${sprint}` : `has ${role} in Sprint ${sprint}`);
 
-/** Why someone can't take a role in a sprint, or null. `has` is what everyone has in it now. */
-export function whyNotTake(turns: Turns, roles: readonly Named[], person: Named, role: Named, has: ReadonlyMap<string, string>): string | null {
+/** Two picks that help when everyone who's left had the role already: they take someone's role, and that person takes this one. */
+function wayOut(turns: Turns, roles: readonly Named[], people: readonly Named[], person: Named, role: Named, has: ReadonlyMap<string, string>): string {
+  const free = people.filter(({ id }) => ![...has].some(([what, who]) => who === id && what !== role.id));
+  if (!free.some(({ id }) => id === person.id) || free.some(({ id }) => !turns.hadIt(id, role.id))) return "";
+  for (const other of roles) {
+    const holder = other.id !== role.id && people.find(({ id }) => id === has.get(other.id));
+    if (holder && !turns.hadIt(holder.id, role.id) && !turns.hadIt(person.id, other.id)) return ` Give ${other.name} to ${person.name} first, and then ${role.name} to ${holder.name}.`;
+  }
+  return "";
+}
+
+/** Why someone can't take a role in a sprint, or null. `has` is what everyone has in it now. With `people`, it says what to do when nobody who's left can. */
+export function whyNotTake(turns: Turns, roles: readonly Named[], person: Named, role: Named, has: ReadonlyMap<string, string>, people: readonly Named[] = []): string | null {
   const already = roles.filter(({ id }) => id !== role.id && has.get(id) === person.id);
   if (already.length >= turns.most) return `${person.name} has ${LIST.format(already.map(({ name }) => name))} in this sprint. ${turns.most === 1 ? "Everyone has one role." : `Nobody has more than ${turns.most}.`}`;
   const before = turns.hadIt(person.id, role.id);
-  return before && `${person.name} ${had(role.name, before)}. Someone who hasn't had it comes first.`;
+  return before && `${person.name} ${had(role.name, before)}. Someone who hasn't had it comes first.${wayOut(turns, roles, people, person, role, has)}`;
 }
 
 /** What has to change before a sprint can start, in one sentence. Null when nothing does. */
