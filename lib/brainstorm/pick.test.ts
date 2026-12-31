@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { EMPTY, takeStep, type Board, type BoardIssue, type Facts } from "./board";
-import { firstWeek, onlyPicks, pickOf, pickStepSchema, toStep, type PickStep } from "./pick";
+import { firstWeek, onlyPicks, pickOf, picksToSend, pickStepSchema, toStep, type PickStep } from "./pick";
 
 const day = (date: number) => new Date(Date.UTC(2027, 0, date, 20));
 const issue = (number: number, title: string, more: Partial<BoardIssue> = {}): BoardIssue => {
@@ -40,6 +40,17 @@ describe("the work on the plan", () => {
   it("can't go to someone who isn't on the team, to a week of another sprint, or be someone else's issue", () => {
     for (const step of [into("r#2", "zoe"), into("r#2", null, 7), into("r#4"), into("r#5"), into("r#9")]) expect(takeStep(EMPTY, toStep(step, about), about)).toMatchObject({ ok: false });
   });
+});
+
+it("asks for nothing when all that's left is someone without a GitHub account", () => {
+  const members = [...about.members, { id: "cleo", name: "Cleo", gitHubIds: [] }];
+  const [before, then] = [{ ...about, members }, { ...about, members, issues: [issue(2, "Search", { week: 5 })] }];
+  const step = takeStep(EMPTY, into("r#2", "cleo"), before);
+  if (!step.ok) throw new Error(step.message);
+  expect(Object.keys(picksToSend(step.board, before).changes)).toEqual(["r#2"]);
+  // The week is on GitHub now, and the page still knows who has it.
+  expect(picksToSend(step.board, then).changes).toEqual({});
+  expect(pickOf(step.board, then).cards).toMatchObject([{ number: 2, spot: { member: "cleo", week: 5 }, changed: false, noAccount: true }]);
 });
 
 describe("the rest of the board", () => {

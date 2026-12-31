@@ -153,7 +153,7 @@ const State = ({ done }: { done: boolean }) => {
 };
 
 /** Third: what's ready, what holds it back, and what to look at first. */
-export function StartPage(props: PlanPageProps) {
+export function StartPage({ unsent = 0, ...props }: PlanPageProps & { /** Issues with something picked that isn't on GitHub yet, so this page doesn't count it. */ unsent?: number }) {
   const { team } = props;
   const { sprint, stage, needs, late, starts, canStart, work, waits, nudge } = team;
   const address = addressIn(props);
@@ -170,6 +170,7 @@ export function StartPage(props: PlanPageProps) {
                 {says}
                 {!done && <> <Link href={address(IS_IN[id])} className={LINK}>{todo}</Link></>}
               </p>
+              {id === "work" && unsent > 0 && <p className="text-sm">{unsent === 1 ? "1 issue has" : `${unsent} issues have`} something you picked that isn&apos;t on GitHub yet, so it isn&apos;t counted here. <Link href={address("goal")} className={LINK}>Put it on GitHub</Link></p>}
             </div>
             <State done={done} />
           </li>

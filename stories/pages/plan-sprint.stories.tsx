@@ -33,12 +33,12 @@ const owls: OwnSprint = {
 const ready: OwnSprint = { ...owls, needs: null, roles: owls.roles.map((role) => (role.holder ? role : { ...role, holder: { member: "ana", name: "Ana Lima" } })), out: [{ ...owls.out[0]!, holder: { member: "ben", name: "Ben Cole" }, byItself: true }] };
 
 const STEPS = { goal: GoalPage, roles: RolesPage, start: StartPage };
-function PlanOf({ step, pick = null, ...page }: PlanPageProps & { step: keyof typeof STEPS; pick?: PickPage | null }) {
+function PlanOf({ step, pick = null, unsent, ...page }: PlanPageProps & { step: keyof typeof STEPS; pick?: PickPage | null; unsent?: number }) {
   const Page = STEPS[step];
-  return <Page {...page} pick={pick} />;
+  return <Page {...page} pick={pick} unsent={unsent} />;
 }
 
-const issue = (number: number, title: string, spot: PickCard["spot"], size: PickCard["size"], more: Partial<PickCard> = {}): PickCard => ({ key: `1#${number}`, number, title, url: `${URL}/issues/${number}`, size, spot, with: [], left: null, changed: false, ...more });
+const issue = (number: number, title: string, spot: PickCard["spot"], size: PickCard["size"], more: Partial<PickCard> = {}): PickCard => ({ key: `1#${number}`, number, title, url: `${URL}/issues/${number}`, size, spot, with: [], left: null, changed: false, noAccount: false, ...more });
 const cards = [
   issue(4, "Search by name", { member: "ana", week: 5 }, "small"), issue(5, "Sign-in errors", { member: "ben", week: 5 }, null, { with: ["Leo Park"] }), issue(7, "Search by campus", { member: "maya", week: 6 }, "large"), issue(9, "Rooms by floor", { member: null, week: 6 }, "medium"),
   issue(3, "Quiet hours filter", null, "small", { left: 1 }), issue(8, "Photos of a room", null, null),
@@ -159,6 +159,8 @@ export const WorkGoesToGitHub: Story = {
     await userEvent.click(canvas.getByRole("button", { name: "Save and go on to Roles" }));
     await expect(await canvas.findByRole("list", { name: "What goes to GitHub" })).toBeVisible();
     await expect(canvas.getByRole("button", { name: "Go on without it" })).toBeVisible();
+    // The list has the buttons that go on now. The other one is back once there's something to save.
+    await expect(canvas.queryByRole("button", { name: "Save and go on to Roles" })).toBeNull();
     await expect(routerMock.push).not.toHaveBeenCalled();
     await userEvent.click(canvas.getByRole("button", { name: "Put 1 change on GitHub" }));
     await waitFor(() => expect(routerMock.push).toHaveBeenCalledWith("/me/team/plan/roles?sprint=2"));
@@ -176,6 +178,32 @@ export const WorkNotAllThere: Story = {
     await userEvent.click(await canvas.findByRole("button", { name: "Put 1 change on GitHub" }));
     await expect(await canvas.findByText(/Someone changed it on GitHub after you looked/)).toBeVisible();
     await expect(routerMock.push).not.toHaveBeenCalled();
+  },
+};
+
+/** Signed out since the page opened. The page isn't asked for again, so the goal that they typed stays. */
+export const PickSignedOut: Story = {
+  tags: ["!design-system"],
+  args: { pick: picking },
+  beforeEach: () => { answers(() => jsonResponse({ message: "You're signed out." }, 401)); },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.type(canvas.getByRole("textbox", { name: "Goal" }), " Also at night.");
+    await userEvent.click(canvas.getByRole("checkbox", { name: "Search by name, in this sprint" }));
+    await expect(await within(document.body).findByText("You're signed out.")).toBeInTheDocument();
+    await expect(routerMock.refresh).not.toHaveBeenCalled();
+    await expect(canvas.getByRole("textbox", { name: "Goal" })).toHaveValue("Search works for every campus. Also at night.");
+  },
+};
+
+/** GitHub can't show who has it, so nothing waits to go there. */
+export const SomeoneWithoutGitHub: Story = {
+  tags: ["!design-system"],
+  args: { pick: { ...picking, cards: cards.map((card) => (card.number === 9 ? { ...card, spot: { member: "leo", week: 6 }, noAccount: true } : card)) } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText("Leo Park has no GitHub account here, so GitHub shows nobody")).toBeVisible();
+    await expect(canvas.queryByRole("button", { name: "See what goes to GitHub" })).toBeNull();
   },
 };
 
@@ -317,6 +345,17 @@ export const HeldBack: Story = {
     await userEvent.click(canvas.getByRole("button", { name: "Save the plan" }));
     await waitFor(() => expect(sent()).toEqual([["/api/me/team-sprint", "PUT", { teamId: "owls", sprint: 2, part: "plan", text: textOf({ waitsOn: "The buildings" }), seen: AT, standIn: false }]]));
     await waitFor(() => expect(routerMock.refresh).toHaveBeenCalled());
+  },
+};
+
+/** They went on without putting their picks on GitHub. The page counts what's there, and says that something isn't. */
+export const PicksNotOnGitHub: Story = {
+  tags: ["!design-system"],
+  args: { step: "start", team: ready, unsent: 2 },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText(/^2 issues have something you picked that isn't on GitHub yet/)).toBeVisible();
+    await expect(canvas.getByRole("link", { name: "Put it on GitHub" })).toHaveAttribute("href", "/me/team/plan?sprint=2");
   },
 };
 

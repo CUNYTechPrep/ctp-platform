@@ -19,7 +19,7 @@ import { semesterNow } from "../semesters";
 import { becomesIssue, readBoard, settle, spotOf, type Refused } from "./board";
 import { carriedLabel, changedSince, isMade, makeList, newLabel, notTheirs, readItems, rowsOf, toLookAt, withoutWords, writeOf, type ChangeItem, type Item, type NewItem, type Published, type PublishList } from "./outgoing";
 import { sizeOf } from "../team-plan/sizes";
-import { onlyPicks } from "./pick";
+import { picksToSend } from "./pick";
 import { isGoing, KEEP_DAYS, mineFor, openBoard, takeBacklog, type About, type Team, type Way } from "./service";
 
 /** For a whole team, from midnight to midnight in New York. */
@@ -119,7 +119,7 @@ export async function makePublish(db: Db, publisher: Publisher, userId: string, 
     const saved = await takeBacklog(db, about, now);
     if (!saved) return no(way === "PICK" ? "There's nothing to change on GitHub." : "There's nothing on this board to publish.");
     const all = settle(saved.board, facts);
-    const board = way === "PICK" ? onlyPicks(all) : all;
+    const board = way === "PICK" ? picksToSend(all, facts) : all;
     const issues = new Map<number, Awaited<ReturnType<OpenRepo["issue"]>> | null>();
     for (const number of toLookAt(board, facts)) issues.set(number, await repo.issue(number).catch((error: unknown) => { if (error instanceof NotDone && error.status !== undefined && error.status < 500) return null; throw error; }));
     const labels = await repo.labels();

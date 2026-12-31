@@ -20,7 +20,7 @@ import { cn } from "@/lib/utils";
 
 import { changes, Publish } from "./publish";
 import { PlanStep } from "./sprint-writer";
-import { talk } from "./talk";
+import { canRefresh, talk } from "./talk";
 
 const PATH = "/api/me/team-work";
 const DAY = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", month: "short", day: "numeric" });
@@ -31,10 +31,10 @@ const SELECT = "h-9 w-full rounded-md border border-input bg-background px-2 tex
 /** How much of a long Backlog is open. */
 const FIRST = 12;
 
-const sendStep = ({ teamId, sprint }: PickPage, step: PickStep["step"]) => talk<{ is: "pick"; page: PickPage }>(PATH, { method: "PUT", body: JSON.stringify({ teamId, sprint, step }) });
+const sendStep = ({ teamId, sprint }: PickPage, step: PickStep["step"], heard: (status: number) => void) => talk<{ is: "pick"; page: PickPage }>(PATH, { method: "PUT", body: JSON.stringify({ teamId, sprint, step }) }, undefined, heard);
 const askForList = ({ teamId, sprint }: PickPage) => talk<PublishList>(`${PATH}/publish`, { method: "POST", body: JSON.stringify({ teamId, sprint }) });
 /** Can take half a minute, because it's one change a second. */
-const send = (list: string) => talk<Published>(`${PATH}/publish`, { method: "PUT", body: JSON.stringify({ list }) }, "We lost the connection, so we can't say what's on GitHub by now. Look there before you try again.");
+const send = (list: string, heard: (status: number) => void) => talk<Published>(`${PATH}/publish`, { method: "PUT", body: JSON.stringify({ list }) }, "We lost the connection, so we can't say what's on GitHub by now. Look there before you try again.", heard);
 
 const WORDS = { label: "What goes to GitHub", nothing: "There's nothing to change on GitHub.", stays: "This doesn't go to GitHub", sending: "Putting it on GitHub…" };
 
@@ -50,12 +50,15 @@ export function GoalAndWork({ written, above, pick, next }: { written: Parameter
   /** One more with each press of the button that goes on. */
   const [asked, setAsked] = useState(0);
   const [goes, setGoes] = useState(false);
+  /** The list is open, and has the buttons that go on. */
+  const [open, setOpen] = useState(false);
+  const status = useRef(0);
   const pending = page.cards.filter(({ changed }) => changed).length;
 
   // Someone else's press takes a while, and this page has no other way to hear that it's done.
   useEffect(() => {
     if (!page.publishing) return;
-    const timer = setTimeout(() => router.refresh(), 5_000);
+    const timer = setTimeout(() => { if (navigator.onLine) router.refresh(); }, 5_000);
     return () => clearTimeout(timer);
   }, [page, router]);
 
@@ -63,7 +66,7 @@ export function GoalAndWork({ written, above, pick, next }: { written: Parameter
     if (goes && rows?.every(({ result }) => result.is === "done")) {
       toast.success("The work is on GitHub");
       router.push(next.href);
-    } else router.refresh();
+    } else if (rows || canRefresh(status.current)) router.refresh();
   }
   return (
     <PlanStep
@@ -71,6 +74,7 @@ export function GoalAndWork({ written, above, pick, next }: { written: Parameter
       box="goal"
       above={above}
       next={next}
+      hold={open}
       note={pending > 0 ? "First you see what goes to GitHub: the week, the size and who does it." : undefined}
       waits={() => {
         if (pending === 0) return false;
@@ -87,7 +91,9 @@ export function GoalAndWork({ written, above, pick, next }: { written: Parameter
             pending={pending > 0}
             asked={asked}
             ask={() => askForList(page)}
-            send={send}
+            send={(list) => { status.current = 0; return send(list, (now) => { status.current = now; }); }}
+            onOpen={setOpen}
+            quiet
             words={{ ...WORDS, send: (count) => `Put ${changes(count)} on GitHub`, later: goes ? "Go on without it" : "Not now" }}
             onDone={done}
             onLater={() => { if (goes) router.push(next.href); }}
@@ -117,10 +123,11 @@ export function PickWork({ page, onPage }: { page: PickPage; onPage: (page: Pick
   async function change(card: PickCard, step: PickStep["step"], next: Partial<PickCard>, words: string) {
     const turn = ++latest.current;
     onPage({ ...page, cards: page.cards.map((one) => (one.key === card.key ? { ...one, ...next, changed: true } : one)) });
-    const answer = await sendStep(page, step);
+    let status = 0;
+    const answer = await sendStep(page, step, (now) => { status = now; });
     if (typeof answer === "string") {
       toast.error("Nothing was changed", { description: answer });
-      router.refresh();
+      if (canRefresh(status)) router.refresh();
       return onPage(page);
     }
     setSaid(words);
@@ -145,10 +152,10 @@ export function PickWork({ page, onPage }: { page: PickPage; onPage: (page: Pick
         <span className="min-w-0 wrap-anywhere"><AppLink href={card.url} className="text-link underline underline-offset-4">{card.title}</AppLink> <span className="text-muted-foreground">#{card.number}</span></span>
         {card.left !== null && <Badge variant="secondary">Left from Sprint {card.left}</Badge>}
       </span>
-      {(card.changed || card.with.length > 0) && <span className="text-sm text-muted-foreground">{[card.with.length > 0 && `With ${new Intl.ListFormat("en").format(card.with)}`, card.changed && "Not on GitHub yet"].filter(Boolean).join(". ")}</span>}
+      {(card.changed || card.noAccount || card.with.length > 0) && <span className="text-sm text-muted-foreground">{[card.with.length > 0 && `With ${new Intl.ListFormat("en").format(card.with)}`, card.changed && "Not on GitHub yet", card.noAccount && `${nameOf(card.spot?.member ?? "")} has no GitHub account here, so GitHub shows nobody`].filter(Boolean).join(". ")}</span>}
     </span>
   );
-  const tickOf = (card: PickCard) => <Checkbox id={box(card.key)} className="mt-1" checked={card.spot !== null} aria-label={`${card.title}, in this sprint`} onCheckedChange={() => tick(card)} />;
+  const tickOf = (card: PickCard) => <Checkbox id={box(card.key)} className="relative mt-1 after:absolute after:-inset-2.5" checked={card.spot !== null} aria-label={`${card.title}, in this sprint`} onCheckedChange={() => tick(card)} />;
   const rows = (cards: readonly PickCard[], label: string) => (
     <ul aria-label={label} className="grid divide-y divide-border border-t border-border">
       {cards.map((card) => (
@@ -182,8 +189,8 @@ export function PickWork({ page, onPage }: { page: PickPage; onPage: (page: Pick
                   {tickOf(card)}
                   {titleOf(card)}
                   {/* On a phone they're under the title, and in a wide row each has its own column. */}
-                  <div className="col-start-2 grid grid-cols-2 gap-2 md:contents">
-                    <div className="col-span-2 grid gap-1 md:col-span-1">
+                  <div className="col-start-2 grid gap-2 min-[440px]:grid-cols-2 md:contents">
+                    <div className="grid min-w-0 gap-1 min-[440px]:col-span-2 md:col-span-1">
                       {labelOf("who", "Who")}
                       <select id={field("who")} className={SELECT} value={spot.member ?? ""} onChange={({ target }) => { const member = target.value || null; void move(card, { ...spot, member }, `${member ? nameOf(member) : "Nobody"} has ${card.title} now.`); }}>
                         <option value="">Nobody yet</option>
@@ -221,7 +228,7 @@ export function PickWork({ page, onPage }: { page: PickPage; onPage: (page: Pick
           <h3 className="font-heading text-lg font-semibold">Backlog</h3>
           <p className="text-sm text-muted-foreground">{some(backlog.length, "issue")}</p>
         </div>
-        <Button asChild size="sm" variant="outline"><a href={formUrl(page.repoUrl, { title: "", text: "", blockedBy: [], type: "type: feature", size: null, place: "backlog" }, page.labels)}>New issue</a></Button>
+        <Button asChild size="sm" variant="outline"><a href={formUrl(page.repoUrl, { title: "", text: "", blockedBy: [], type: "type: feature", size: null, place: "backlog" }, page.labels)} target="_blank" rel="noreferrer">New issue<span className="sr-only">, in a new tab</span></a></Button>
       </div>
       {backlog.length === 0 ? <p className="text-muted-foreground">It&apos;s empty. A feature on GitHub without a week&apos;s milestone shows up here.</p> : (
         <div className="grid gap-4">

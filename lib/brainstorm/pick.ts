@@ -34,6 +34,8 @@ export type PickCard = {
   left: number | null;
   /** Something here isn't on GitHub yet. */
   changed: boolean;
+  /** Everything is, except that whoever has it can't be assigned there. */
+  noAccount: boolean;
 };
 export type PickPage = {
   teamId: string;
@@ -61,16 +63,29 @@ export const onlyPicks = (board: Board): Board => ({
   changes: Object.fromEntries(Object.entries(board.changes).flatMap(([key, { size, place, close }]) => (close || (size === undefined && place === undefined) ? [] : [[key, { ...(size !== undefined && { size }), ...(place !== undefined && { place }) }]]))),
 });
 
+/** All that's left of a change is someone without a GitHub account, so there's nothing to send. */
+const onlyName = (key: string, { size, place }: Board["changes"][string], facts: Facts): boolean => {
+  const issue = facts.issues.find((one) => one.key === key);
+  const [spot, there] = [place === undefined ? null : spotOf(place), issue ? spotOf(placeOnGitHub(issue, facts)) : null];
+  return size === undefined && spot !== null && there !== null && there.member === null && spot.week === there.week && facts.members.some(({ id: one, gitHubIds }) => one === spot.member && gitHubIds.length === 0);
+};
+/** The picks that GitHub can take. */
+export function picksToSend(board: Board, facts: Facts): Board {
+  const picks = onlyPicks(board);
+  return { ...picks, changes: Object.fromEntries(Object.entries(picks.changes).filter(([key, change]) => !onlyName(key, change, facts))) };
+}
+
 const isMore = ({ title, add, close, blockedBy }: Board["changes"][string]) => title !== undefined || add !== undefined || close === true || (blockedBy?.length ?? 0) > 0;
 
 export function pickOf(before: Board, facts: Facts): Pick<PickPage, "cards" | "points" | "done" | "waits"> {
   const all = settle(before, facts);
   const board = onlyPicks(all);
+  const sends = picksToSend(all, facts).changes;
   const { cards, points, done } = viewOf(board, facts);
   // One that the team closes in Brainstorm isn't work for this sprint.
   const closes = new Set(Object.entries(all.changes).flatMap(([key, { close }]) => (close ? [key] : [])));
   return {
-    cards: cards.flatMap(({ key, number, title, url, size, place, with: others, carried }) => (number === null || url === null || closes.has(key) ? [] : [{ key, number, title, url, size, spot: spotOf(place), with: others, left: carried, changed: board.changes[key] !== undefined }])),
+    cards: cards.flatMap(({ key, number, title, url, size, place, with: others, carried }) => (number === null || url === null || closes.has(key) ? [] : [{ key, number, title, url, size, spot: spotOf(place), with: others, left: carried, changed: sends[key] !== undefined, noAccount: board.changes[key] !== undefined && sends[key] === undefined }])),
     points,
     done,
     waits: all.drafts.length + Object.values(all.changes).filter(isMore).length,

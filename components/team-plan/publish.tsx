@@ -15,7 +15,7 @@ type Words = { label: string; nothing: string; /** Above what isn't sent. */ sta
 const BOARD: Words = { label: "Publish the board", nothing: "There's nothing to publish yet.", stays: "This stays on the board", send: (count) => `Publish ${changes(count)}`, sending: "Publishing…", later: "Not now" };
 
 /** Shows everything that would go to GitHub, and sends exactly that with one press. A string from the server says why something didn't work. */
-export function Publish({ publishing, ask, send, words = BOARD, asked = 0, pending = true, onPress, onDone, onLater }: {
+export function Publish({ publishing, ask, send, words = BOARD, asked = 0, pending = true, quiet = false, onOpen, onPress, onDone, onLater }: {
   /** How far a teammate's press is. */
   publishing: { done: number; all: number } | null;
   ask: () => Promise<PublishList | string>;
@@ -26,6 +26,10 @@ export function Publish({ publishing, ask, send, words = BOARD, asked = 0, pendi
   /** There's something to look at. */
   pending?: boolean;
   onPress?: () => void;
+  /** Whether the list is there to look at. */
+  onOpen?: (open: boolean) => void;
+  /** Another button on the page is the main one. */
+  quiet?: boolean;
   onDone: (rows: Row[] | null) => void;
   onLater?: () => void;
 }) {
@@ -72,6 +76,8 @@ export function Publish({ publishing, ask, send, words = BOARD, asked = 0, pendi
     else setRows(answer.rows);
     onDone(typeof answer === "string" ? null : answer.rows);
   }
+  const isOpen = list !== null;
+  useEffect(() => onOpen?.(isOpen), [isOpen, onOpen]);
   const seen = useRef(asked);
   useEffect(() => {
     if (seen.current === asked) return;
@@ -83,7 +89,7 @@ export function Publish({ publishing, ask, send, words = BOARD, asked = 0, pendi
   if (!pending && !list && !rows && !trouble && !status) return null;
   return (
     <div role="group" aria-label={words.label} className="grid min-w-0 gap-4 rounded-lg border border-border p-4">
-      {!list && pending && <Button ref={look} type="button" className="w-fit aria-disabled:opacity-50" aria-disabled={busy !== null || publishing !== null || undefined} onClick={() => { if (!publishing) void see(); }}>See what goes to GitHub</Button>}
+      {!list && pending && <Button ref={look} type="button" variant={quiet ? "outline" : "default"} className="w-fit aria-disabled:opacity-50" aria-disabled={busy !== null || publishing !== null || undefined} onClick={() => { if (!publishing) void see(); }}>See what goes to GitHub</Button>}
       <p role="status" className="text-sm empty:sr-only">{status}</p>
       {trouble && <p role="alert" className="font-medium">{trouble}</p>}
       {list && (
@@ -103,7 +109,7 @@ export function Publish({ publishing, ask, send, words = BOARD, asked = 0, pendi
           {list.rows.length > 0 && (
             <div className="grid gap-1 rounded-lg border-2 border-primary p-4">
               <p className="font-medium">Anyone can read this</p>
-              <p className="text-sm">The repo is public, so these words are too, also for people outside CTP. {list.people.length === 0 ? "Nobody gets assigned." : `GitHub shows who's assigned: ${new Intl.ListFormat("en-US").format(list.people)}.`}</p>
+              <p className="text-sm">The repo is public, so these words are too, also for people outside CTP. {list.people.length === 0 ? "Nobody new gets assigned." : `GitHub shows who's assigned: ${new Intl.ListFormat("en-US").format(list.people)}.`}</p>
             </div>
           )}
           <div className="flex flex-wrap gap-3">
