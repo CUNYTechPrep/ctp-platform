@@ -33,17 +33,16 @@ This is for fellows, and for TAs and instructors who try the chats themselves.
   Whoever owns the account behind it may be able to read the prompts and the answers through their AI provider. When that isn't CTP, the
   platform says so next to the key ([ai.md](ai.md#the-model-backends),
   [your token use](../content/docs/token-use.mdx#when-someone-else-owns-the-backend))
-- **Brainstorm works the same way.** What a fellow says there about their team's project stays in their own browser, with their drafts and what they haven't sent. The platform shows it to no teammate, TA, instructor or staff, and we save none of it.
-  "Start over" and signing out delete it, and so do 30 days without a change. A message that sounds like trouble isn't kept there.
-  Each message travels to whoever runs the model, with the titles of the drafts on the page, the team's project, its North Star and the titles of issues, and never with a name. Whoever owns that account may be able to read it there, like above. We keep how many tokens a team's answers used, and not who asked.
-  On a team of one, that's still one person's. The page shows where to get help when a message sounds like trouble. With words we know, nothing goes to the AI. It also looks for trouble itself, and then we show none of its answer ([brainstorm.md](brainstorm.md))
+- **Brainstorm is a board that the whole team shares,** so we save it: the cards, who's meant to do them and in which week, and what the AI suggested. Everyone on the team now can read it, and staff have no page with it.
+  An idea goes to the AI and isn't saved. Whoever runs the model gets the idea, the cards, the team's project, its North Star and the titles of issues, and never who's meant to do something. Whoever owns that account may be able to read it there, like above.
+  We keep how many tokens a team's answers used, and not who asked. We delete a board 30 days after its sprint's last class: it goes the next time any team writes on theirs.
+  Only the person who wrote something that sounds like trouble sees where to get help. With words we know, nothing goes to the AI or on the board. The AI also looks for trouble, and then we show none of its answer ([brainstorm.md](brainstorm.md))
 - **Voice isn't there yet.** What we'll keep is numbers: how long it was and what it cost, never the audio or the words
   ([ai.md](ai.md#what-it-used)). Before it goes live, this page says where the sound and the words travel
 
 What a browser keeps goes by account, so the page doesn't show it to the next person who signs in. It's still on that computer until someone
 clears it, and the help pages say that too. [Homework that isn't saved yet](../content/docs/homework.mdx#saving) is kept there as well, for
 up to 30 days, and so are a [project pitch and a vote](../content/docs/project-pitches.mdx) that aren't saved. Those two only stay until rankings close, if that's earlier. What's past its time is deleted when someone next opens homework in that browser.
-[A Brainstorm chat](../content/docs/brainstorm.mdx#your-chat-stays-with-you) stays in the browser for up to 30 days too, or until they sign out.
 
 ## Who sees a fellow's work
 
@@ -67,7 +66,7 @@ up to 30 days, and so are a [project pitch and a vote](../content/docs/project-p
   sees the notes about it, also when they teach. The audit log says that someone changed or deleted a note of theirs, and never what it said. We delete the notes 90 days after the cohort's last day: they go the next time anyone saves a note.
   Once an account is removed, its name is gone from the notes it wrote. The words stay until we delete the notes, so one can still name a fellow whose account was removed.
   What someone types is kept in their own browser until they save it, and signing out clears it. After a week it never shows again, and it's deleted the next time they open a form for a note ([teams.md](teams.md#the-staffs-weekly-notes))
-- **What their team plans, for the teams that build one app with it:** the names of its features, when they're due and whether they're done. Where a team has Brainstorm, that team and the AI there get those teams' issue titles too. Never who does one, and nothing of a private repo, unless those teams
+- **What their team plans, for the teams that build one app with it:** the names of its features, when they're due and whether they're done. Where a team has Brainstorm, that team and the AI there get those teams' issue titles too. Never who does one or who opened it, and nothing of a private repo, unless those teams
   share it. When another team's feature waits for something in a private repo, that team reads that something is in the way, and not what. When it waits for an issue that isn't a feature, the title of that issue shows. The page that connects teams tells staff first ([teams.md](teams.md#connected-teams), [your team](../content/docs/your-team.mdx#the-timeline-of-your-app))
 - **What waits for a review in their team's repo, for those same teams:** the project's name, a link to the repo, and the titles of the open pull requests, with whether each is a draft and whether it has a review.
   Never who opened or reviewed one. Of a private repo they never get the titles, unless those teams share it. They don't get the link either when the repo has the GitHub app.

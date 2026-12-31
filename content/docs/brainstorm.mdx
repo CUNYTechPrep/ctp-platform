@@ -1,48 +1,59 @@
 ---
 title: Brainstorm
-description: Work out a feature with an AI, and turn it into an issue.
+description: Plan a sprint with your team, on one board.
 for: homework
 ---
 
-[Brainstorm](/me/team/brainstorm) is a page to think with. You say what you want to build, and an AI asks back and writes drafts of issues. It's there when your staff turned it on for your team, under **Your team** and on your team plan. A team with an EPL partner plans the partner's way, and doesn't have it.
+[Brainstorm](/me/team/brainstorm) is your team's board for a sprint. You collect ideas, make cards of them, and say who does what in which week. It's there when your staff turned it on for your team, under **Your team**. A team with an EPL partner plans the partner's way, and doesn't have it.
 
-## Your chat stays with you
+One of you can share a screen with it, like the TPM. Everyone else on the team can open it too, and sees each change a few seconds later.
 
-Everyone has a chat of their own. Your browser keeps yours on this device, with your drafts and what you typed and didn't send, so you can leave the page and come back. What the team shares is in your issues and your North Star, and the AI starts from those. So what's worth keeping has to become an issue.
+## Collect ideas
 
-- **Start over** empties it. Nobody can get it back.
-- **Signing out** deletes it, and asks you first. So sign out on a computer that others use.
-- On another device or in another browser you start with an empty page.
-- After 30 days without a change it's gone. In a very long chat, the oldest messages go first.
+Type an idea under **Your next idea**. Then there are two ways:
+
+- **Add as a card** puts it on the board. The first line is the title, and the rest is what's true when it's done.
+- **Ask the AI** gives you suggestions: a new card, a change to one you have, something that has to be done first, or a question. Press **Accept** or **Skip**. Nothing changes until one of you does. Your answer to a question goes on the card it's about.
+
+When you stop for a moment after changing the board, the AI looks at it by itself. It can be wrong, and your team decides.
+
+## Say who does what
+
+There's a lane for each of you and a column for each week. Drag a card to its place, or press **Move** and then **Put it here**.
+
+- Next to each name is how many points they have, or **Free**. [How big a feature is](/docs/your-team#how-big-a-feature-is) says what a point is.
+- A large card takes the whole sprint, so it goes across the weeks.
+- What's left from an earlier sprint is at the top, marked **Carried over**. Do you still want it? If not, press **Change** and then **We don't need it**.
+- **Change** has a card's title, its size and what it waits for. When a teammate changes the same card, you see both and pick.
+
+When a card can't be done in time because it waits for another one, the board says so. [Two features in each other's way](/docs/your-team#two-features-in-each-others-way) has three ways out.
+
+## Put it on GitHub
+
+The board is a plan. It counts once it's on GitHub, and that's what **Not on GitHub yet** at the bottom is for.
+
+1. For a new card, press **Open on GitHub**. GitHub's form opens in a new tab, filled in. Nothing is sent before you press the button there.
+2. Assign it there, and check the milestone. GitHub leaves it empty when its name isn't just the week, like `Week 5`.
+3. Waits for something? Once the issue is there, pick **Relationships**, then **Mark as blocked by**.
+4. For an issue you already have, the list says what to change. Open it on GitHub and change it there.
+
+A card leaves the list once GitHub has it. For that your repo needs CTP's [GitHub app](/docs/your-team#your-milestone). The platform can't write anything on GitHub.
 
 ## What the AI knows
 
-- It gets your messages, the titles of your drafts, your project, your [North Star](/docs/your-team#your-teams-plan) and the titles of your issues, with their labels and weeks. It can't see your code.
-- If your repo doesn't have CTP's GitHub app, it doesn't know your issues.
-- If your team shares a project, you and the AI get the titles of the other teams' issues too, and it can say what's planned twice or what waits for them. A private repo's issues stay out, unless your teams share that repo.
-- It can be wrong, and your team decides.
-
-## A draft becomes an issue
-
-Ask for a draft, or press **Write a draft** and do it yourself. It has a title, what's true when it's done, a week, labels and what it's blocked by. Under it the page says what to look at: does it say when it's done, does it have a week, is it more than one feature, is there an issue like it already? It's only advice.
-
-1. Press **Open on GitHub**. GitHub's form opens in a new tab, filled in. Nothing is sent before you press the button there.
-2. Check the milestone. GitHub leaves it empty when its name isn't just the week, like `Week 5`.
-3. Blocked by something? Once the issue is there, pick **Relationships**, then **Mark as blocked by**.
-
-Or press **Copy** and paste it where you want. The platform can't write anything on GitHub.
-
-Drafts are in your browser with the chat, up to 20 of them. Your team sees one once it's an issue.
-
-Want a draft to be different? Press **Change** on it. The AI can say what to write, and can't change it for you. A draft like one you have, or like an open issue, isn't added.
+- It gets your idea, the cards on the board, your project, your [North Star](/docs/your-team#your-teams-plan) and the titles of open issues. It can't see your code, and it doesn't get your names or who a card is for.
+- If your team shares an app, you and the AI get the titles of the other teams' issues too, so it can say what waits for them. A private repo's issues stay out, unless your teams share that repo.
+- It doesn't get issues that someone outside of your teams opened.
 
 ## The limit
 
-Your team has **30 answers a day** together. When nothing comes back from the AI, it doesn't count for your team. An answer that the page can't use usually does. Each try counts toward [your own 150 a day](/docs/ai-limits#all-of-it-together).
+Your team has **30 answers a day** together, also for when the AI looks by itself. That stops when 10 are left. When nothing comes back from the AI, it doesn't count for your team. An answer that the page can't use usually does. Each try counts toward [your own 150 a day](/docs/ai-limits#all-of-it-together). Without the AI, the board does all the rest.
 
 ## Who sees it
 
-- **The platform doesn't show your chat to anyone else.** Your browser has the chat and the drafts, and we don't save them. So there's no page where your team, your TAs, your instructors or staff can read them. We count how many tokens your team used, and not who asked.
-- What you say and the titles of your drafts go to the company that runs the model, without your name or account. CTP owns the account it goes through, and may be able to read it there. So don't write about people, and leave out anything private.
-- If you write that you may be in danger, the page shows where to get help. Nobody at CTP is told.
+- **Everyone on your team** sees the board, with the suggestions and your answers. TAs, instructors and staff have no page with it. They see your plan once it's on GitHub.
+- **Your idea isn't saved.** It goes to the AI, and what the team makes of it stays.
+- The AI is run by a company, and CTP owns the account it goes through and may be able to read it there. So don't write about people, and leave out anything private.
+- We delete the board 30 days after the sprint's last class, the next time a team writes on theirs. We count how many tokens your team used, and not who asked.
+- If you write that you may be in danger, only you see where to get help, and it doesn't go on the board. Nobody at CTP is told.
 - It counts for nothing. Nobody gets a level, a badge or a score from it.

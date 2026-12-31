@@ -12,14 +12,15 @@ export const metadata: Metadata = { title: "Brainstorm | Your dashboard | CTP En
 
 export const dynamic = "force-dynamic";
 
+type Search = Promise<{ team?: string | string[]; sprint?: string | string[] }>;
 /** For fellows on a team whose staff turned it on, while it isn't switched off for everyone. */
-export default async function BrainstormPage({ searchParams }: { searchParams: Promise<{ team?: string | string[] }> }) {
-  const { team } = await searchParams;
+export default async function BrainstormPage({ searchParams }: { searchParams: Search }) {
+  const { team, sprint } = await searchParams;
+  const asked = { team: typeof team === "string" ? team : null, sprint: typeof sprint === "string" && /^\d{1,2}$/.test(sprint) ? Number(sprint) : null };
   const { data, frame } = await openPage("/me/team", async (db, { userId, reader, now }) => {
     if (!(await isFlagEnabled(db, "brainstorm", { personId: userId, roles: reader.roles }))) return null;
-    const loaded = await loadBrainstorm(db, userId, typeof team === "string" ? team : null, (await getRouter()) !== null, now);
-    return loaded && { ...loaded, userId };
+    return loadBrainstorm(db, userId, asked, (await getRouter()) !== null, now);
   });
-  if (!data?.page) notFound();
-  return <BrainstormView frame={frame} teams={data.teams} page={data.page} userId={data.userId} />;
+  if (!data || data.teams.length === 0) notFound();
+  return <BrainstormView frame={frame} teams={data.teams} page={data.page} />;
 }

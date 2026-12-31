@@ -699,6 +699,7 @@ model Team {
   standups       StandupNote[]
   notes          TeamNote[]
   brainstormAsks BrainstormAsk[]
+  boards         SprintBoard[]
   sprints        TeamSprint[]
 
   @@unique([semesterId, name])
@@ -927,7 +928,7 @@ model GitHubIssue {
   notPlanned  Boolean   @default(false)
   /// The commit on main that a merged pull request became.
   mergeSha    String?
-  /// Who opened it, for a pull request. GitHub's number for them.
+  /// Who opened it. GitHub's number for them, and null for one from before we looked.
   authorId    String?
   /// The number of the pull request that this one takes back.
   reverts     Int?
@@ -1980,6 +1981,28 @@ model BrainstormAsk {
 
   @@index([teamId, createdAt])
   @@map("brainstorm_asks")
+}
+
+/// The board of one sprint in Brainstorm: new cards, changes to issues that aren't on GitHub yet, and what the AI suggests (lib/brainstorm/board.ts).
+/// Only the people on the team have a page with it. It goes 30 days after the sprint's last class, or with the team.
+/// @protected
+model SprintBoard {
+  teamId    String
+  sprint    Int
+  board     Json
+  /// One more with each change.
+  version   Int      @default(0)
+  /// The version that the AI looked at last.
+  reviewed  Int      @default(0)
+  /// The sprint's last class.
+  endsAt    DateTime
+  updatedAt DateTime
+
+  team Team @relation(fields: [teamId], references: [id], onDelete: Cascade)
+
+  @@id([teamId, sprint])
+  @@index([endsAt])
+  @@map("sprint_boards")
 }
 
 enum VoiceKind {
