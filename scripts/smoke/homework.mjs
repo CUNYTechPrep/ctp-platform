@@ -19,7 +19,8 @@ export async function doHomework(tab) {
   await tab.getByText("3 of 3 tests pass.").waitFor();
   await tab.getByText("Saved", { exact: true }).waitFor();
 
-  await tab.waitForLoadState("networkidle");
+  // The badge comes from the server, after the first save.
+  await tab.getByText("Started", { exact: true }).waitFor();
   await tab.reload();
   await box.filter({ hasText: OWN_LINE }).waitFor();
   await tab.getByRole("button", { name: "Turn in", exact: true }).click();
