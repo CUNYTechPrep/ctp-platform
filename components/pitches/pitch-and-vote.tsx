@@ -190,7 +190,7 @@ export function PitchAndVote({ itemId, userId, first, excuse, looking = false }:
             <>
               <p>Have an idea you want to build? Pitch it, and your section can rank it too. This part is up to you.</p>
               {has.off && <OffTheList />}
-              <WhoSeesIt open>The fellows in your section read your pitch with your name, and so do your TA, your instructors and your track&apos;s staff.</WhoSeesIt>
+              <WhoSeesIt open>{has.off ? <>Your TA, your instructors and your track&apos;s staff read your pitch with your name. The fellows in your section don&apos;t while it&apos;s off the list.</> : <>The fellows in your section read your pitch with your name, and so do your TA, your instructors and your track&apos;s staff.</>}</WhoSeesIt>
               {writing ? (
                 <div ref={pitchPart}>
                   <PitchForm keptAs={pitchKey} keptUntil={votes.until} own={own} start={start} closed={!pitches.open} onSave={savePitch} />

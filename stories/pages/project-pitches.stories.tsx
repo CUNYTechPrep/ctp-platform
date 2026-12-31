@@ -355,6 +355,7 @@ export const TakenOffTheList: Story = {
     const canvas = within(canvasElement);
     await expect(canvas.getByText(/^An instructor took your pitch off the list, so now rank your choices\. You can do that until Wednesday/)).toBeVisible();
     await expect(canvas.getByText(/Your section can't see it or rank it/)).toBeVisible();
+    await expect(canvas.getByText(/The fellows in your section don't while it's off the list\./)).toBeVisible();
     await expect(canvas.queryByRole("button", { name: /^Add Laundry line/ })).toBeNull();
     // They turned it in, so there's nothing to be excused from.
     await expect(canvas.queryByRole("button", { name: "Ask to be excused" })).toBeNull();
@@ -687,7 +688,7 @@ export const HidingAPick: StoryObj = {
     const canvas = within(canvasElement);
     await userEvent.click(canvas.getByRole("button", { name: "Hide Platform team" }));
     const dialog = within(await screen.findByRole("dialog", { name: "Hide Platform team?" }));
-    await waitFor(() => expect(dialog.getByText("Cy Patel ranked it. They have to change their ranking, and the platform doesn't tell them.")).toBeVisible());
+    await waitFor(() => expect(dialog.getByText("Cy Patel ranked it. Their homework list says that it's gone, and they can rank their choices again.")).toBeVisible());
     await expect(changes()).toEqual([]);
     await userEvent.click(dialog.getByRole("button", { name: "Hide it" }));
     await expect(await canvas.findByText("Platform team is hidden.")).toBeVisible();
@@ -738,7 +739,7 @@ export const TakingAPitchOff: StoryObj = {
     const dialog = within(await screen.findByRole("dialog", { name: "Take Leftover lunch off the list?" }));
     await waitFor(() => expect(dialog.getByText(/Ana Lima keeps what they wrote/)).toBeVisible());
     await expect(dialog.getByText("It's their project for class credit, so they have to rank their choices then.")).toBeVisible();
-    await expect(dialog.getByText(/^Cy Patel ranked it\. Their homework list says that something they picked is gone/)).toBeVisible();
+    await expect(dialog.getByText(/^Cy Patel ranked it\. Their homework list says that it's gone/)).toBeVisible();
     await expect(changes()).toEqual([]);
     await userEvent.click(dialog.getByRole("button", { name: "Take it off the list" }));
     await expect(await canvas.findByText("Leftover lunch is off the list.")).toBeVisible();
@@ -764,6 +765,19 @@ export const TakingAPitchOffAfterRankingsClosed: StoryObj = {
     await userEvent.click(dialog.getByRole("button", { name: "Keep it on the list" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     await expect(changes()).toEqual([]);
+  },
+};
+
+const FIVE = ["Bo Chen", "Cy Patel", "Dee Moss", "Eli Stone", "Fay Reed"].map((name, at) => ({ name, rank: at + 1, away: false }));
+/** With many, the question gives the number. Their names are on the page behind it. */
+export const HidingWhatManyPicked: StoryObj = {
+  render: () => <ProjectsView sections={sections} first={{ ...projects, lines: projects.lines.map((line) => (line.id === "platform" ? { ...line, pickedBy: FIVE } : line)) }} />,
+  play: async ({ canvasElement }) => {
+    await userEvent.click(within(canvasElement).getByRole("button", { name: "Hide Platform team" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "Hide Platform team?" }));
+    await waitFor(() => expect(dialog.getByText(/^5 fellows ranked it\./)).toBeVisible());
+    await userEvent.click(dialog.getByRole("button", { name: "Keep it on the list" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   },
 };
 

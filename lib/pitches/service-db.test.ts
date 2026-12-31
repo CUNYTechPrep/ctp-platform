@@ -550,6 +550,16 @@ describe("a pitch that an instructor takes off the list", () => {
     expect((await picks()).people.find(({ userId }) => userId === ids.Ana)).toMatchObject({ theirs: true, pitchOff: false, vote: null });
   });
 
+  it("doesn't ask someone on a team to rank again, until they're off it", async () => {
+    await pitch("Ana", "Ana's idea", now, { credit: "YES" });
+    await vote("Bo", [await pitchOf("Ana"), await line("Alpha")]);
+    await db.team.create({ data: { ...inSemester(COHORT), name: `Owls ${RUN}`, track: "WEB_DEV", members: { create: ["Ana", "Bo"].map((name) => ({ userId: ids[name]!, joinedAt: now })) } } });
+    await take("Ana");
+    expect([await again("Ana"), await again("Bo")]).toEqual([undefined, undefined]);
+    await db.teamMember.updateMany({ where: { userId: ids.Bo! }, data: { leftAt: now } });
+    expect([await again("Ana"), await again("Bo")]).toEqual([undefined, true]);
+  });
+
   it("is only for an instructor of the track, and only for a pitch of that section", async () => {
     await pitch("Ana");
     const id = (await pitchOf("Ana")).slice(6);

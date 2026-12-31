@@ -353,6 +353,8 @@ function PrepRow({ prep: { about, saved, pickedBy }, mayChange, send }: { prep: 
 }
 
 const inOneLine = (all: string[]) => new Intl.ListFormat("en", { type: "conjunction" }).format(all);
+/** Up to four by name. The page behind the question has all of them. */
+const whoRanked = (all: string[]) => (all.length > 4 ? `${all.length} fellows` : inOneLine(all));
 
 /** Who ranked a pitch, and taking it off the list. Its writer and whoever ranked it read on their own page that it's gone. */
 function PitchRow({ pitch: { id, title, by, off, credit, pickedBy }, mayChange, votesOpen, send }: { pitch: ListedPitch; mayChange: boolean; votesOpen: boolean; send: Send }) {
@@ -394,7 +396,7 @@ function PitchRow({ pitch: { id, title, by, off, credit, pickedBy }, mayChange, 
                     The section can&apos;t see it or rank it anymore. {by} keeps what they wrote, and their homework page says that an instructor took it off. You can put it back.
                   </p>
                   {credit === "YES" && <p>It&apos;s their project for class credit, so they {votesOpen ? "have to rank their choices then" : "need another one. Rankings are closed, so put them on a team yourself"}.</p>}
-                  {lose.length > 0 && <p>{inOneLine(lose)} ranked it. {votesOpen ? "Their homework list says that something they picked is gone, and they can pick again." : "Rankings are closed, so they can't change their ranking."}</p>}
+                  {lose.length > 0 && <p>{whoRanked(lose)} ranked it. {votesOpen ? "Their homework list says that it's gone, and they can rank their choices again." : "Rankings are closed, so they can't change their ranking."}</p>}
                 </>
               }
               doIt="Take it off the list"
@@ -503,7 +505,7 @@ function LineRow({ line, place, count, moved, onMoved, mayChange, votesOpen, sen
               title={`Hide ${title}?`}
               body={
                 <p>
-                  {inOneLine(lose)} ranked it. {votesOpen ? "They have to change their ranking, and the platform doesn't tell them." : "Rankings are closed, so they can't change their ranking, and the platform doesn't tell them."}
+                  {whoRanked(lose)} ranked it. {votesOpen ? "Their homework list says that it's gone, and they can rank their choices again." : "Rankings are closed, so they can't change their ranking."}
                 </p>
               }
               doIt="Hide it"

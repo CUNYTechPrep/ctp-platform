@@ -53,6 +53,8 @@ export const picksOf = ({ pitches, lines }: { pitches: { id: string }[]; lines: 
 export async function hasToPickAgain(db: Db, place: SectionPlace, userId: string, itemId: string): Promise<boolean> {
   const own = toOwnPitch(await db.projectPitch.findFirst({ where: { itemId, userId, live: true }, select: OWN_PITCH }));
   if (isTheirProject(own)) return false;
+  // Whoever is on a team has a place already.
+  if ((await db.teamMember.count({ where: { userId, leftAt: null, team: { semesterId: place.semesterId, track: place.track } } })) > 0) return false;
   const vote = await db.projectVote.findUnique({ where: { itemId_userId: { itemId, userId } }, select: { ranks: RANKS } });
   // Without a ranking, it's only for whoever had a project of their own until an instructor took it off the list.
   if (!vote) return own?.credit === "YES";
