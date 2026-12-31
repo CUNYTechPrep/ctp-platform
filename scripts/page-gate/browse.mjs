@@ -14,7 +14,7 @@ export async function launchChromium(chromium, executablePath) {
   } catch (error) {
     throw new Error(
       `Chromium for Playwright could not start (${error.message.split("\n")[0]}). ` +
-        "Install it with: pnpm exec playwright install chromium (CI: pnpm exec playwright install --with-deps chromium). " +
+        "Install it with: pnpm exec playwright install chromium (add --with-deps on a bare Linux computer). " +
         "Set PAGE_GATE_CHROMIUM to use another Chromium binary.",
     );
   }
@@ -23,9 +23,11 @@ export async function launchChromium(chromium, executablePath) {
 /**
  * Visits `path` in `context` and returns judge(obs). `obs` holds what was
  * observed; judge returns { ok, reasons }. When the result is not ok and
- * `screenshotPath` is given, the page is captured before it closes.
+ * `screenshotPath` is given, the page is captured before it closes. `act` does
+ * something on the page once it has loaded (the smoke tests do). What it throws
+ * is in obs.actError, and what goes wrong on the page meanwhile counts as well.
  */
-export async function visit(context, { origin, path, judge, screenshotPath }) {
+export async function visit(context, { origin, path, judge, act, screenshotPath }) {
   const page = await context.newPage();
   const obs = {
     origin,
@@ -37,6 +39,7 @@ export async function visit(context, { origin, path, judge, screenshotPath }) {
     externalRequests: [],
     finalStatus: null,
     error: null,
+    actError: null,
     dom: null,
   };
   const isSameOrigin = (url) => url.startsWith(`${origin}/`) || url === origin;
@@ -72,6 +75,8 @@ export async function visit(context, { origin, path, judge, screenshotPath }) {
       obs.finalStatus = response ? response.status() : null;
       await page.waitForLoadState("networkidle", { timeout: NETWORK_IDLE_MS }).catch(() => {});
       await page.waitForTimeout(SETTLE_MS);
+      // Playwright says which thing it waited for on a line further down.
+      if (act) await act(page).catch((error) => { obs.actError = [error.message.split("\n")[0], /waiting for .*/.exec(error.message)?.[0]].filter(Boolean).join(" "); });
       obs.dom = await page.evaluate(() => ({
         errorBoundary: document.querySelector("[data-error-boundary]") !== null,
         notFound: document.querySelector("[data-not-found]") !== null,
