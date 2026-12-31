@@ -26,9 +26,10 @@ const addTeam = async (name: string, track: "WEB_DEV" | "DATA_SCIENCE" = "WEB_DE
   expect(await saveTeam(db, { actorId: ids.both!, id: null, cohortId, term, track, name, sectionId: null, project: "", projectUrl: "" })).toEqual({ ok: true });
   teams[name] = (await db.team.findFirstOrThrow({ where: { cohortId, name }, select: { id: true } })).id;
 };
-const share = (names: string[], more: { id?: string | null; name?: string; stop?: true; was?: string[] } = {}, actor = "web") => saveSharedProject(db, { actorId: ids[actor]!, id: null, cohortId, term: "SPRING", name: "Campus", about: "One map", teams: names.map((name) => teams[name]!), ...more });
+const share = (names: string[], more: { id?: string | null; name?: string; kind?: "APP" | "HELP"; stop?: true; was?: string[] } = {}, actor = "web") => saveSharedProject(db, { actorId: ids[actor]!, id: null, cohortId, term: "SPRING", kind: "APP", name: "Campus", about: "One map", teams: names.map((name) => teams[name]!), ...more });
 const project = () => db.sharedProject.findFirstOrThrow({ where: { cohortId }, select: { id: true } });
-const others = async (name: string) => (await sharedWith(db, [teams[name]!])).get(teams[name]!)?.others.map((one) => one.name) ?? null;
+const others = async (name: string) => (await sharedWith(db, [teams[name]!])).get(teams[name]!)?.app?.others.map((one) => one.name) ?? null;
+const helps = async (name: string) => (await sharedWith(db, [teams[name]!])).get(teams[name]!)?.help.map((one) => [one.name, ...one.others.map((other) => other.name)]) ?? [];
 const partners = (name: string, ...who: string[]) => saveTeam(db, { actorId: ids.both!, id: teams[name]!, cohortId, term: "SPRING", track: "WEB_DEV", name, sectionId: null, project: "", projectUrl: "", partners: who.map((one) => ids[one]!) });
 
 beforeEach(async () => {
@@ -57,13 +58,15 @@ afterAll(async () => {
 });
 
 describe("what the browser may send", () => {
-  const body = { id: null, cohortId: "c", term: "SPRING", name: "Campus", about: "One map", teams: ["a", "b"] };
+  const body = { id: null, cohortId: "c", term: "SPRING", kind: "APP", name: "Campus", about: "One map", teams: ["a", "b"] };
   it("needs two different teams, or none to stop one that's there", () => {
     expect(sharedProjectSchema.safeParse(body).success).toBe(true);
     for (const teams of [[], ["a"], ["a", "a"]]) expect(sharedProjectSchema.safeParse({ ...body, teams }).success).toBe(false);
     expect(sharedProjectSchema.safeParse({ ...body, id: "x", teams: [] }).success).toBe(true);
     expect([sharedProjectSchema.safeParse({ ...body, stop: true }).success, sharedProjectSchema.safeParse({ ...body, id: "x", teams: [], stop: true }).success]).toEqual([false, true]);
     expect(sharedProjectSchema.safeParse({ ...body, about: "Two\nlines" }).success).toBe(false);
+    const { kind: _kind, ...without } = body;
+    for (const wrong of [without, { ...body, kind: "OTHER" }]) expect(sharedProjectSchema.safeParse(wrong).success).toBe(false);
   });
 });
 
@@ -102,9 +105,35 @@ describe("connected teams", () => {
     expect(await share(["Owls", "Larks"], { id, was }, "data")).toMatchObject({ ok: false, status: 403 });
   });
 
-  it("has teams that are in no other one, and a name of its own", async () => {
+  it("lets a team help several others and be in one app too", async () => {
+    await addTeam("Foxes");
+    expect(await share(["Owls", "Larks"])).toEqual({ ok: true });
+    expect(await share(["Owls", "Boats"], { name: "Buddies", kind: "HELP" })).toEqual({ ok: true });
+    expect(await share(["Owls", "Larks", "Foxes"], { name: "More buddies", kind: "HELP" })).toEqual({ ok: true });
+    expect([await others("Owls"), await helps("Owls")]).toEqual([["Larks"], [["Buddies", "Boats"], ["More buddies", "Foxes", "Larks"]]]);
+    expect([await others("Boats"), await helps("Boats")]).toEqual([null, [["Buddies", "Owls"]]]);
+  });
+
+  it("changes its kind only when none of its teams is in another app", async () => {
     await share(["Owls", "Larks"]);
-    expect(await share(["Larks", "Boats"], { name: "Other" })).toMatchObject({ ok: false, status: 409, message: "Larks is in Campus already. A team can only be connected in one place." });
+    await share(["Larks", "Boats"], { name: "Buddies", kind: "HELP" });
+    const { id } = await db.sharedProject.findFirstOrThrow({ where: { cohortId, name: "Buddies" }, select: { id: true } });
+    expect(await share(["Larks", "Boats"], { id, name: "Buddies", kind: "APP" })).toMatchObject({ ok: false, status: 409, message: "Larks is in Campus already. A team can only be in one app." });
+    expect(await helps("Larks")).toEqual([["Buddies", "Boats"]]);
+    expect(await share(["Owls", "Larks"], { id: (await db.sharedProject.findFirstOrThrow({ where: { cohortId, name: "Campus" }, select: { id: true } })).id, kind: "HELP" })).toEqual({ ok: true });
+    expect(await share(["Larks", "Boats"], { id, name: "Buddies", kind: "APP" })).toEqual({ ok: true });
+    expect([await others("Larks"), await helps("Larks")]).toEqual([["Boats"], [["Campus", "Owls"]]]);
+  });
+
+  it("is one app at most in the database too", async () => {
+    await share(["Owls", "Larks"]);
+    const { id: sharedId, semesterId } = await db.sharedProject.create({ data: { cohortId, semesterId: (await db.sharedProject.findFirstOrThrow({ where: { cohortId } })).semesterId, name: "Other", about: "Other" } });
+    await expect(db.sharedProjectTeam.create({ data: { sharedId, teamId: teams.Owls!, semesterId, app: true } })).rejects.toThrow();
+  });
+
+  it("has teams that are in no other app, and a name of its own", async () => {
+    await share(["Owls", "Larks"]);
+    expect(await share(["Larks", "Boats"], { name: "Other" })).toMatchObject({ ok: false, status: 409, message: "Larks is in Campus already. A team can only be in one app." });
     await addTeam("Foxes");
     expect(await share(["Foxes", "Boats"], { name: "CAMPUS" })).toMatchObject({ ok: false, status: 409 });
     await addTeam("Leaves", "WEB_DEV", "FALL");

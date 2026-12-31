@@ -46,8 +46,8 @@ soon as one team with that repo has a partner. When a team gets its partner late
 
 ## What waits for what
 
-On GitHub, an issue has **Relationships → Mark as blocked by**. The timelines draw an arrow for it (`lib/team-plan/load-timeline.ts`): `/me/team/timeline` for
-[connected teams](teams.md#connected-teams), and `/me/teams/timeline` for a track's TAs, instructors and staff.
+On GitHub, an issue has **Relationships → Mark as blocked by**. The timelines draw an arrow for it (`lib/team-plan/load-timeline.ts`): the one on `/me/team` for
+[teams of one app](teams.md#connected-teams), and the one on `/me/teams/work` for a track's TAs, instructors and staff.
 
 - **It's kept** when both repos have the app and a team. GitHub's docs don't say which repo gets the event for two repos, so the platform reads it from either side
 - **An arrow is there** as long as both features are open. An issue that isn't a planned feature is in the sentences below the chart, and not in it

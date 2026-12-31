@@ -17,6 +17,7 @@ import { formatClassTime } from "../homework/weeks";
 import { isPermission, PERMISSIONS, STAFF_ROLE_LABELS, STAFF_ROLES, TRACK_LABELS, TRACKS } from "../permissions";
 import { isRole, ROLE_LABELS } from "../roles";
 import { TEACHING_ROLES } from "../teaching";
+import { KIND_NAMES } from "../teams/shared";
 import { DIMENSIONS } from "../homework/entry";
 import { TERM_LABELS, TERM_SLUGS, TERMS } from "../semesters";
 import { inTokens, providerModelSchema, shortSchema } from "../ai/brought";
@@ -274,7 +275,8 @@ const teamDetails = (about: About) => [...detail("As", teamAs(about.fields, "to"
 const sharedAs = (fields: Fields, name: string) => {
   const about = fieldsOf(fields[name]);
   const teams = textsIn(about, "teams");
-  return `${textIn(about, "name") ?? "Without a name"} (${teams.length > 0 ? list(teams) : "no teams"}): ${textIn(about, "about") ?? ""}`;
+  const kind = wordFrom(KIND_NAMES, textIn(about, "kind"));
+  return `${textIn(about, "name") ?? "Without a name"}${kind ? `, ${kind}` : ""} (${teams.length > 0 ? list(teams) : "no teams"}): ${textIn(about, "about") ?? ""}`;
 };
 const sharedIn = (fields: Fields) => textIn(fields, "shared") ?? "without a name";
 const teamRole = ({ fields }: About) => [...detail("Role", badgeWord(textIn(fields, "role"))), ...detail("Sprint", numberIn(fields, "sprint")?.toString())];

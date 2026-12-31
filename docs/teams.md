@@ -26,12 +26,24 @@ fellows see their own on their dashboard. Why it works like this: [the record](a
 
 ## Connected teams
 
-Staff connect teams of one semester under **Connected teams** on the cohort's Teams page. There's one way to do it, for teams that build one project and for teams with projects of their own that
-review each other's. The code and the tables call it a shared project. The records: [teams can share a project](adr/2026-12-29-teams-share-a-project.md) and [connected teams review each other](adr/2026-12-29-linked-teams-review-each-other.md).
+Staff connect teams of one semester under **Connected teams** on the cohort's Teams page, and pick one of two kinds. The code and the tables call it a shared project
+(`shared_projects.kind`). The records: [teams can share a project](adr/2026-12-29-teams-share-a-project.md), [connected teams review each other](adr/2026-12-29-linked-teams-review-each-other.md)
+and [two kinds of connected teams](adr/2026-12-30-two-kinds-of-connected-teams.md).
 
-- **One at most:** a team is connected in one place (`teams.sharedId`). The teams can be of any section, and don't need to share a repo
-- **Who connects them:** the staff of the track. For teams of two tracks it takes someone who is staff of both. Instructors see it on the team's card
-- **What it turns on:** a team's page has the name and line that staff gave, the other teams with their projects, their repos and [their open pull requests](#pull-requests-of-connected-teams), and a timeline of their features (`/me/team/timeline`): titles, when they're due, and whether they're done. A private repo's features stay with its team, unless the teams share the repo. A team with [Brainstorm](brainstorm.md) gets their issue titles there too. Nothing else of a team is shared, and nothing there says who does something. Read it with `sharedWith()`, and check there what a new page may show
+| | Same app (`APP`) | Help each other (`HELP`) |
+| --- | --- | --- |
+| For | Teams that build one app, in one repo or in several | Teams with projects of their own that review each other's |
+| How many | A team is in one at most, and the database checks it | Any number, also next to an app. We advise two or three at most |
+| The other teams' projects, repos and [open pull requests](#pull-requests-of-connected-teams) | Yes | Yes |
+| A timeline of the features, and what waits for what | Yes | No |
+| Issue titles for a team with [Brainstorm](brainstorm.md) and its AI | Yes | No |
+| On `/me/team` | One line at the top, **Part of** and the app's name. The teams and the timeline open under it | **Teams you help** |
+
+- **Read it with `sharedWith()`,** which gives the app and the teams that help each other apart. Something new says which of the two it's for, and has a test for each
+- **A team that's connected both ways** has its pull requests on the page once, under the app
+- **Who connects them:** the staff of the track. For teams of two tracks it takes someone who is staff of both. Instructors see it on the team's card. The teams can be of any section, and don't need to share a repo
+- **A private repo's** features and titles stay with its team, unless the teams share the repo. Nothing else of a team is shared, and nothing there says who does something
+- **For TAs, instructors and staff,** `/me/teams/work` puts a section's teams under their app, with the ones that have their own project after them. The timeline of the section opens there
 - **EPL partners:** all the teams have the same partners, or none has one. That's checked when teams are connected and when a team's partners change. If it stops being true some other way, nothing is shared, and the staff's page says so
 - **Stopping** works at once and deletes nothing. The name stays in the list without teams
 - The audit log has `team.shared_created` and `team.shared_changed`

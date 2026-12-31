@@ -220,7 +220,7 @@ export const ForAnInstructor: Story = {
 
 const plain = (id: string, name: string): TeamRow => ({ ...owls, id, name, partners: [], keys: [], before: [], members: [], repoUrl: null });
 const [larks, boats, makers] = [plain("larks", "Day Larks"), plain("boats", "Paper Boats"), plain("makers", "Badge Makers")];
-const campus = { id: "campus", name: "Quiet Campus", about: "A map of quiet places, with the noise that phones measure there.", teams: [larks, boats].map(({ id, name, track }) => ({ id, name, track })), off: false, mine: true };
+const campus = { id: "campus", kind: "APP" as const, name: "Quiet Campus", about: "A map of quiet places, with the noise that phones measure there.", teams: [larks, boats].map(({ id, name, track }) => ({ id, name, track })), off: false, mine: true };
 
 /** What the teams will see of each other is there before anything is saved. */
 export const ConnectTeams: Story = {
@@ -229,10 +229,10 @@ export const ConnectTeams: Story = {
     const canvas = within(canvasElement);
     await userEvent.click(canvas.getByRole("button", { name: "Connect teams" }));
     const dialog = within(await within(document.body).findByRole("dialog", { name: "Connect teams" }));
-    await waitFor(() => expect(dialog.getByText(/^Each other's names and projects, a link to each repo, its open pull requests/)).toBeVisible());
+    await waitFor(() => expect(dialog.getByText(/^Each other's names and projects, a link to each repo, and its open pull requests/)).toBeVisible());
     await expect(dialog.getByRole("checkbox", { name: "Day Larks (in Quiet Campus already)" })).toBeDisabled();
     await userEvent.type(dialog.getByLabelText("Name"), "CTP Platform");
-    await userEvent.type(dialog.getByLabelText("What connects them, in one line"), "One platform");
+    await userEvent.type(dialog.getByLabelText("What they build, in one line"), "One platform");
     await userEvent.click(dialog.getByRole("checkbox", { name: "Paper Boats" }));
     await userEvent.click(dialog.getByRole("button", { name: "Save" }));
     await expect(await dialog.findByText("Pick at least two teams.")).toBeVisible();
@@ -243,7 +243,27 @@ export const ConnectTeams: Story = {
     await userEvent.click(dialog.getByRole("checkbox", { name: "Night Owls (EPL: Tomas Reyes)" }));
     await userEvent.click(dialog.getByRole("checkbox", { name: "Badge Makers" }));
     await userEvent.click(dialog.getByRole("button", { name: "Save" }));
-    await waitFor(() => expect(sent()).toEqual([["/api/admin/teams/shared", { id: null, cohortId: "c12", term: "SPRING", name: "CTP Platform", about: "One platform", teams: ["boats", "makers"] }]]));
+    await waitFor(() => expect(sent()).toEqual([["/api/admin/teams/shared", { id: null, cohortId: "c12", term: "SPRING", kind: "APP", name: "CTP Platform", about: "One platform", teams: ["boats", "makers"] }]]));
+  },
+};
+
+/** A team that's in an app can still help another one. What they'll see changes with the kind. */
+export const ConnectTeamsToHelp: Story = {
+  render: () => <TeamsView page={{ ...page, teams: [larks, boats, makers], shared: [campus] }} actor={actor} />,
+  play: async ({ canvasElement }) => {
+    await userEvent.click(within(canvasElement).getByRole("button", { name: "Connect teams" }));
+    const dialog = within(await within(document.body).findByRole("dialog", { name: "Connect teams" }));
+    await waitFor(() => expect(dialog.getByText(/a timeline of each team's features/)).toBeVisible());
+    await userEvent.click(dialog.getByRole("combobox", { name: "What connects them" }));
+    await userEvent.click(await within(document.body).findByRole("option", { name: "Help each other" }));
+    await waitFor(() => expect(within(document.body).queryByRole("listbox")).toBeNull());
+    await waitFor(() => expect(dialog.getByText(/They don't get a timeline/)).toBeVisible());
+    await userEvent.type(dialog.getByLabelText("Name"), "Review buddies");
+    await userEvent.type(dialog.getByLabelText("How they help each other, in one line"), "They review each other's work");
+    await userEvent.click(dialog.getByRole("checkbox", { name: "Day Larks" }));
+    await userEvent.click(dialog.getByRole("checkbox", { name: "Badge Makers" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(sent()).toEqual([["/api/admin/teams/shared", { id: null, cohortId: "c12", term: "SPRING", kind: "HELP", name: "Review buddies", about: "They review each other's work", teams: ["larks", "makers"] }]]));
   },
 };
 
@@ -262,16 +282,17 @@ export const EditASharedProject: Story = {
 };
 
 export const SharedProjects: Story = {
-  render: () => <TeamsView page={{ ...page, teams: [larks, boats, makers], shared: [campus, { ...campus, id: "old", name: "Old Map", teams: [], mine: true }, { ...campus, id: "both", name: "Two Tracks", mine: false, off: true }] }} actor={actor} />,
+  render: () => <TeamsView page={{ ...page, teams: [larks, boats, makers], shared: [campus, { ...campus, id: "old", name: "Old Map", teams: [], mine: true }, { ...campus, id: "both", kind: "HELP", name: "Two Tracks", mine: false, off: true }] }} actor={actor} />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getAllByText("Connected in Quiet Campus")).toHaveLength(2);
+    await expect(canvas.getAllByText("Same app: Quiet Campus")).toHaveLength(2);
+    await expect(canvas.getAllByText("Help each other: Two Tracks")).toHaveLength(2);
     // Nothing to stop, and one that isn't theirs to change.
     await expect(canvas.queryByRole("button", { name: "Stop sharing Old Map" })).toBeNull();
     await expect(canvas.queryByRole("button", { name: "Edit Two Tracks" })).toBeNull();
     await userEvent.click(canvas.getByRole("button", { name: "Stop sharing Quiet Campus" }));
     const ask = within(await within(document.body).findByRole("dialog", { name: "Stop sharing Quiet Campus?" }));
     await userEvent.click(ask.getByRole("button", { name: "Stop sharing" }));
-    await waitFor(() => expect(sent()).toEqual([["/api/admin/teams/shared", { id: "campus", cohortId: "c12", term: "SPRING", name: "Quiet Campus", about: campus.about, teams: [], stop: true }]]));
+    await waitFor(() => expect(sent()).toEqual([["/api/admin/teams/shared", { id: "campus", cohortId: "c12", term: "SPRING", kind: "APP", name: "Quiet Campus", about: campus.about, teams: [], stop: true }]]));
   },
 };

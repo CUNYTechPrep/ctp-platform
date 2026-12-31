@@ -46,7 +46,6 @@ export function menuFor({ who, viewer, own, work, notes, teaches, looksAfter, do
 
   const teams: NavLink[] = [
     ...(work || notes ? [{ url: "/me/teams/work", title: "This week" }] : []),
-    ...(work ? [{ url: "/me/teams/timeline", title: "Timeline" }] : []),
     ...(marks ? [{ url: "/teaching/projects", title: "Pitches" }] : []),
     ...(teaches ? [{ url: "/teaching/teams", title: "Placing" }] : []),
   ];

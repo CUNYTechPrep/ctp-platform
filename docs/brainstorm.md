@@ -41,7 +41,7 @@ While one is off, there's no button, and the page and the route answer 404.
 - **No names go along.** The model is asked not to write about people
 - **20 drafts on the page** (`MAX_DRAFTS`). Past that a new one isn't added, and the page says so. A draft that's there never goes by itself
 - **30 answers a day for a team** (`ASKS_A_DAY`), and each person's 150 tries with all AI help together
-- **[Connected teams](teams.md#connected-teams)** add their issue titles, when their repo is public or the same one. It stops when the sharing does
+- **The other teams of the [same app](teams.md#connected-teams)** add their issue titles, when their repo is public or the same one. It stops when the sharing does. Teams that only help each other add nothing
 
 Staff see what it used at `/admin/tokens`: in all totals, and by team and week.
 

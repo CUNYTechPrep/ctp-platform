@@ -80,16 +80,16 @@ describe("the menu of each role", () => {
 
   it("keeps voting and placing about teams under one entry, and only what each may open", () => {
     const tabs = (more: object) => titles(menuFor(facts(["TA"], { viewer: viewer([["TA"]]), ...more })).teams);
-    expect(tabs(TEACHER)).toEqual(["This week", "Timeline", "Pitches"]);
-    expect(tabs({ ...TEACHER, teaches: true })).toEqual(["This week", "Timeline", "Pitches", "Placing"]);
+    expect(tabs(TEACHER)).toEqual(["This week", "Pitches"]);
+    expect(tabs({ ...TEACHER, teaches: true })).toEqual(["This week", "Pitches", "Placing"]);
   });
 });
 
 describe("the entry a page belongs to", () => {
-  const links: NavLink[] = [{ url: "/me", title: "Dashboard" }, { url: "/homework/review", title: "Homework", also: ["/homework"] }, { url: "/me/teams/work", title: "Teams", also: ["/me/teams/timeline"] }, { url: "/me/teams", title: "Sprint recap" }];
+  const links: NavLink[] = [{ url: "/me", title: "Dashboard" }, { url: "/homework/review", title: "Homework", also: ["/homework"] }, { url: "/me/teams/work", title: "Teams", also: ["/teaching/projects"] }, { url: "/me/teams", title: "Sprint recap" }];
 
   it("is the one with the longest address it starts with", () => {
-    expect(currentUrl("/me/teams/timeline", links)).toBe("/me/teams/work");
+    expect(currentUrl("/teaching/projects", links)).toBe("/me/teams/work");
     expect(currentUrl("/me/teams/recap", links)).toBe("/me/teams");
     expect(currentUrl("/homework/week/3/coat-check", links)).toBe("/homework/review");
   });

@@ -34,13 +34,14 @@ beforeEach(async () => {
   const classes = ["02-27", "03-06", "03-13", "03-20"].map((date, index) => ({ week: index + 3, startsAt: at(date) }));
   const { id: sectionId } = await db.section.create({ data: { cohortId, semesterId: SPRING, track: "WEB_DEV", name: "Friday", slug: "friday", classSessions: { create: classes } } });
   sharedId = (await db.sharedProject.create({ data: { cohortId, semesterId: SPRING, name: "Campus", about: "One map" } })).id;
+  const { id: helpId } = await db.sharedProject.create({ data: { cohortId, semesterId: SPRING, kind: "HELP", name: "Review buddies", about: "A look at each other's" } });
   const person = async (name: string) => (ids[name] = (await db.user.create({ data: { name, email: `${name}-${slug}@ctp-test.example`, githubLogin: `${name}-${slug}`, emailVerified: true, role: "FELLOW" } })).id);
   for (const name of ["ana", "ben", "larry", "cat"]) {
     await person(name);
     await db.cohortMembership.create({ data: { userId: ids[name]!, cohortId, role: "FELLOW", ...withTracks(slug, { SPRING: "WEB_DEV" }) } });
   }
   for (const [name, members, shares, open] of [["owls", ["ana", "ben"], true, true], ["larks", ["larry"], true, true], ["cats", ["cat"], false, true]] as const) {
-    ids[name] = (await db.team.create({ data: { cohortId, semesterId: SPRING, track: "WEB_DEV", sectionId, name, brainstorms: name !== "cats", northStar: `${name} star`, repoUrl: `https://github.com/${repoId(name)}/app`, ...(shares && { sharedId }), members: { create: members.map((member) => ({ userId: ids[member]!, joinedAt: at("02-01") })) } } })).id;
+    ids[name] = (await db.team.create({ data: { cohortId, semesterId: SPRING, track: "WEB_DEV", sectionId, name, brainstorms: name !== "cats", northStar: `${name} star`, repoUrl: `https://github.com/${repoId(name)}/app`, shared: { create: [...(shares ? [{ sharedId, app: true }] : []), ...(name === "larks" ? [] : [{ sharedId: helpId }])] }, members: { create: members.map((member) => ({ userId: ids[member]!, joinedAt: at("02-01") })) } } })).id;
     await db.gitHubRepo.create({ data: { id: repoId(name), installationId: RUN, fullName: `${repoId(name)}/app`, private: !open, issues: { create: [{ number: 1, pull: false, title: `${name} issue`, labels: [], assigneeIds: [], changedAt: now }] } } });
   }
 });
@@ -135,6 +136,13 @@ describe("a question", () => {
     await askAs("ana", ask);
     expect(sent(ask)).not.toContain("larks issue");
     expect((await page("ana"))!.issues.map(({ title }) => title)).toEqual(["owls issue"]);
+  });
+  it("has nothing of a team that they only help", async () => {
+    const ask = router();
+    await askAs("ana", ask);
+    expect(sent(ask)).toContain("larks issue");
+    expect(sent(ask)).not.toContain("cats");
+    expect(await page("ana")).toMatchObject({ shares: ["larks"], issues: [{ title: "owls issue" }, { title: "larks issue" }] });
   });
   it("names what an open issue waits for", async () => {
     await db.gitHubBlock.create({ data: { repoId: repoId("owls"), number: 1, byRepoId: repoId("larks"), byNumber: 1 } });

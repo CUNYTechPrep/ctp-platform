@@ -24,10 +24,10 @@ type Team = Awaited<ReturnType<typeof teamsFor>>[number];
 
 const asksToday = (db: Db | Tx, teamId: string, now: Date) => db.brainstormAsk.count({ where: { teamId, createdAt: { gte: startOfDayInNewYork(now) } } });
 
-/** What the page and the AI both go by. The teams that share the project are looked up each time, so it stops when the sharing does. */
+/** What the page and the AI both go by. The teams of the same app are looked up each time, so it stops when the sharing does. */
 async function around(db: Db, team: Team, now: Date) {
   const [classes, shared] = await Promise.all([classesOf(db, team, team.sectionId), sharedWith(db, [team.id])]);
-  const ids = shared.get(team.id)?.others.map(({ id }) => id) ?? [];
+  const ids = shared.get(team.id)?.app?.others.map(({ id }) => id) ?? [];
   const others = ids.length === 0 ? [] : await db.team.findMany({ where: { id: { in: ids } }, orderBy: { name: "asc" }, select: { id: true, name: true, repoUrl: true, repoLabels: true } });
   const { own, issues } = await issuesFor(db, team, others);
   return { others, issues, hasIssues: own, weeks: classes.filter(({ startsAt }) => startsAt > now).map(({ week, startsAt }) => ({ week, due: startsAt.toISOString() })) };
