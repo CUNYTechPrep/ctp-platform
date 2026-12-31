@@ -41,7 +41,7 @@ export async function loadClassDay(db: Db, viewer: HomeworkViewer, who: Who, now
     const links = over
       ? [...(confirmed ? [] : [attendance]), ...(hasTeams ? [{ href: `/me/teams/work?${new URLSearchParams({ section: sectionId, week: String(week), notes: "open" })}`, text: "Write team notes" }] : [])]
       : [attendance, ...(place ? [{ href: `${SHOW}?${inDocs}`, text: "Show the syllabus" }] : []), ...quizzes.filter((quiz) => quiz.sectionId === sectionId && quiz.week === week).map(({ href, text }) => ({ href, text }))];
-    return { id, week, section: section.name, startsAt, over, confirmed, links, parts, noParts: place && place.seesDrafts && !over && written.length === 0 ? `${SYLLABUS}?${inDocs}` : null };
+    return { id, week, section: section.name, startsAt, over, confirmed, links, parts, noParts: place && place.seesDrafts && !over && written.length === 0 ? `${SYLLABUS}?${inDocs}#open-week` : null };
   }).filter(({ links }) => links.length > 0);
 }
 

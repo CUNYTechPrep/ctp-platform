@@ -53,7 +53,7 @@ export function WeekText({ week: { at, inPerson, sprint, text }, large = false }
           <Heading id="week-class" className={cn("font-heading font-semibold", large ? "text-3xl" : "text-lg")}>
             In class
           </Heading>
-          <ClassParts parts={text.parts} className={large ? "gap-2 pl-10 text-2xl" : undefined} />
+          <ClassParts parts={text.parts} className={large ? cn("gap-2 pl-10 text-2xl", text.parts.length > 5 && "md:block md:columns-2 md:gap-16 md:*:mb-2 md:*:break-inside-avoid") : undefined} />
         </section>
       )}
       {text && text.dates.length > 0 && (

@@ -67,7 +67,7 @@ it("has the quiz for an instructor only, until it's closed", async () => {
 
 it("has what the class is made of, and tells only an instructor when the syllabus doesn't say", async () => {
   const about = async (name: string, syllabus: string, at = hours(0)) => (await open(name, at, syllabus)).map(({ parts, noParts }) => [parts, noParts && noParts.replace(/semester=[^&]+/, "semester=x")]);
-  const add = "/class-docs?semester=x&section=friday&week=3";
+  const add = "/class-docs?semester=x&section=friday&week=3#open-week";
   const week = "## Week 3: Kites\n\n- Class: Standup, Flying\n- Class (Tuesday): Folding";
   for (const name of ["ta", "teacher"]) expect(await about(name, week), name).toEqual([[["Standup", "Flying"], null]]);
   for (const missing of ["", "## Week 3: Kites", "## Week 2: Boats\n\n- Class: Standup", "## Week 3: Kites\n\n- Class (Tuesday): Folding", "## Week 3: Kites\n\n- Clas: Standup"]) {

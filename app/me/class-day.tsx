@@ -16,6 +16,13 @@ export const ClassDayCards = ({ classes, now }: { classes: readonly ClassDay[]; 
         </h2>
         <p className="text-muted-foreground">{over ? `Class was ${shortClassTime(startsAt)}.` : startsAt > now ? `Class starts ${shortClassTime(startsAt)}.` : `Class is on now. It started ${shortClassTime(startsAt)}.`}</p>
       </div>
+      <div className="flex flex-wrap gap-2">
+        {links.map(({ href, text }, index) => (
+          <Button key={href} asChild variant={index === 0 ? "default" : "outline"}>
+            <Link href={href}>{text}</Link>
+          </Button>
+        ))}
+      </div>
       {!over && parts.length > 0 && (
         <div className="grid gap-1">
           <h3 className="font-medium">In class</h3>
@@ -30,12 +37,5 @@ export const ClassDayCards = ({ classes, now }: { classes: readonly ClassDay[]; 
           </AppLink>
         </p>
       )}
-      <div className="flex flex-wrap gap-2">
-        {links.map(({ href, text }, index) => (
-          <Button key={href} asChild variant={index === 0 ? "default" : "outline"}>
-            <Link href={href}>{text}</Link>
-          </Button>
-        ))}
-      </div>
     </section>
   ));
