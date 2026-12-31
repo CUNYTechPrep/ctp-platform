@@ -28,17 +28,22 @@ const dayOf = (date: Date) => DAY.format(date);
 export type PartnerFellow = { name: string; /** Like 2027-03-01. Null when it was set in the router itself, which has no dates. */ since: string | null };
 /** A team whose key uses it. Who is on it isn't part of this. */
 export type PartnerTeamKey = PartnerFellow & { /** Its cohort and semester. */ cohort: string };
+/** An account this month: its limits, and what everyone on it used together. */
+export type PartnerMonth = {
+  used: MonthSoFar;
+  /** They became the owner during this month, so `used` also has what was used before that. */
+  newThisMonth: boolean;
+  ctpLimit: number | null;
+  ownLimit: number | null;
+  holds: number | null;
+  /** All keys together could use more than the limit. How much more is for staff. */
+  tooLow: boolean;
+};
 /** What each of the pages about an account has. */
 export type PartnerParts = {
-  dashboard: {
-    used: MonthSoFar;
-    /** They became the owner during this month, so `used` also has what was used before that. */
-    newThisMonth: boolean;
-    ctpLimit: number | null;
-    ownLimit: number | null;
-    holds: number | null;
-    /** All keys together could use more than the limit. How much more is for staff. */
-    tooLow: boolean;
+  /** Where they change their own limit. Nobody's name is in it. */
+  limit: PartnerMonth;
+  dashboard: PartnerMonth & {
     /** The cohorts they work with now. */
     cohorts: string[];
     /** Only the fellows of those cohorts. */
@@ -80,12 +85,21 @@ type Sources = { /** With the token for the accounts. */ router: Router | null; 
 /** `since` is when the reader became an owner. What was over by then isn't for them. */
 type About = { backend: Backend; since: Date; partnerId: string; /** The picked kind of changes. */ kind: ChangeKind | null } & Omit<Sources, "router">;
 
+const loadMonth = async ({ backend: { id, limit: ctpLimit, ownerLimit: ownLimit, holds, over }, since, usage, now, fetcher }: About): Promise<PartnerMonth> => ({
+  used: await loadThisMonth(usage, { backend: id, now }, fetcher),
+  newThisMonth: since.getTime() > Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1),
+  ctpLimit,
+  ownLimit,
+  holds,
+  tooLow: over > 0,
+});
+
 const PARTS: { [Part in PartnerPart]: (db: Db, about: About) => Promise<PartnerParts[Part]> } = {
   dashboard: async (db, about) => {
-    const { backend: { id, limit: ctpLimit, ownerLimit: ownLimit, holds, over }, since, usage, now, fetcher } = about;
-    const [used, who] = await Promise.all([loadThisMonth(usage, { backend: id, now }, fetcher), loadFellows(db, about)]);
-    return { used, newThisMonth: since.getTime() > Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1), ctpLimit, ownLimit, holds, tooLow: over > 0, ...who };
+    const [month, who] = await Promise.all([loadMonth(about), loadFellows(db, about)]);
+    return { ...month, ...who };
   },
+  limit: (_db, about) => loadMonth(about),
   history: async (db, about) => {
     const { backend, partnerId: userId, since, kind, usage, now, fetcher } = about;
     const [months, history, settings] = await Promise.all([loadMonths(usage, { backend: backend.id, since, now }, fetcher), loadHistory(db, about), loadAccountChanges(db, backend.id, { userId, since })]);

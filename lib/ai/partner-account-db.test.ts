@@ -270,6 +270,22 @@ describe("each page", () => {
     };
     expect(await fields("dashboard")).toEqual(["cohorts", "ctpLimit", "fellows", "holds", "newThisMonth", "others", "ownLimit", "teams", "tooLow", "used"]);
     expect(await fields("history")).toEqual(["changes", "months", "picked"]);
+    expect(await fields("limit")).toEqual(["ctpLimit", "holds", "newThisMonth", "ownLimit", "tooLow", "used"]);
+  });
+
+  it("has the same limits and use on the dashboard as where they change their limit, without anyone's name", async () => {
+    const readUse = vi.fn(async () => use);
+    const open = async (who: string, account?: string) => loadPartnerPage(db, { userId: people[who]!, account, part: "limit" }, { router, usage: router, use: readUse, now, fetcher: served() });
+    const page = await open("pat");
+    if (page.state !== "ok") throw new Error(page.state);
+    expect(page.account).toMatchObject({ id: MINE, ctpLimit: 60, ownLimit: 40, holds: 40, tooLow: true });
+    expect((await loadMine()).account).toMatchObject(page.account);
+    for (const who of ["ana", "ben", "ed"]) expect(JSON.stringify(page)).not.toContain(`${who} ${RUN}`);
+    // It doesn't even ask who has a key.
+    expect(readUse).not.toHaveBeenCalled();
+    // Somebody else's looks like one that doesn't exist, and an owner row doesn't let staff or a fellow in.
+    for (const id of [THEIRS, CTP, "anthropic:nothing"]) expect(await open("pat", id)).toEqual({ state: "not-theirs" });
+    for (const who of ["staff", "ana", "new"]) expect(await open(who)).toEqual({ state: "none" });
   });
 });
 
