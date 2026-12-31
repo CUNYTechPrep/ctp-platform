@@ -21,6 +21,9 @@ export const askSchema = z.strictObject({
   /** The question that this answers. */
   answers: z.number().int().optional(),
 });
+export const listSchema = z.strictObject(about);
+/** The press says which list, and nothing of what's in it. */
+export const pressSchema = z.strictObject({ list: id });
 export type AskedBoard = z.infer<typeof askSchema>;
 
 export type Week = { week: number; due: string };
@@ -46,6 +49,8 @@ export type BoardPage = BoardView & {
   left: number | null;
   /** The AI hasn't looked at the board since the last change, and may. */
   unread: boolean;
+  /** How many changes of a press of Publish are through. Null while nobody publishes. */
+  publishing: { done: number; all: number } | null;
   /** Changes when the board or its issues do. */
   stamp: string;
 };

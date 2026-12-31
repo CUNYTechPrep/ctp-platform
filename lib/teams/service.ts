@@ -258,6 +258,13 @@ export async function saveTeam(db: Db, { actorId, id, cohortId, term, track, nam
     // Nothing about a project stays, so it has no public page and no partner who follows it.
     const about = noProject ? { project: "", projectUrl: null, repoUrl: null, repoLabels: [] } : { project: input.project, projectUrl: input.projectUrl || null, ...(input.repoUrl === undefined ? {} : { repoUrl: input.repoUrl || null }), ...(input.repoLabels && { repoLabels: input.repoLabels }) };
     const partners = noProject ? [] : input.partners;
+    // An issue's label says whose it is, so in one repo each team needs its own.
+    const [repo, labels] = [about.repoUrl === undefined ? before?.repoUrl : about.repoUrl, about.repoLabels ?? before?.repoLabels ?? []];
+    if (repo && labels.length > 0) {
+      const sharing = (await tx.team.findMany({ where: { semester: semesterNow(new Date()), repoUrl: { not: null }, ...(id === null ? {} : { id: { not: id } }) }, select: { name: true, repoUrl: true, repoLabels: true } })).filter((one) => repoOf(one.repoUrl!) === repoOf(repo));
+      const same = sharing.find((one) => one.repoLabels.some((label) => labels.includes(label.toLowerCase())));
+      if (same) return no(409, `${same.name} has the same label in this repo. Each team needs its own there.`);
+    }
     const data = { name, sectionId, noProject, ...about, ...(input.plansHere !== undefined && { plansHere: input.plansHere }) };
     if (await tx.team.findFirst({ where: { semesterId, name: { equals: name, mode: "insensitive" }, ...(id === null ? {} : { id: { not: id } }) }, select: { id: true } })) return no(409, "This semester has a team with that name already.");
     const followed = (partners?.length ?? (id === null ? 0 : await tx.teamPartner.count({ where: { teamId: id } }))) > 0;

@@ -194,6 +194,9 @@ export async function startWorker({ root, port, logPath, databaseUrl, secret, ti
     HOMEWORK_IMPORT_TOKEN: "",
     HOMEWORK_APP_PRIVATE_KEY: "",
     GITHUB_APP_WEBHOOK_SECRET: "",
+    GITHUB_APP_ID: "",
+    GITHUB_APP_PRIVATE_KEY: "",
+    GITHUB_APP_URL: "",
     // Signing in as a made-up person has to be off anywhere but under pnpm local.
     LOCAL_SIGN_IN: "",
     // And it never asks Haiku.

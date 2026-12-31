@@ -17,6 +17,7 @@ import { cn } from "@/lib/utils";
 import { CardForm } from "./card-form";
 import { CardOnBoard } from "./card-on-board";
 import { askAi, look, sendStep } from "./send";
+import { Publish } from "./publish";
 import { Suggestions } from "./suggestions";
 
 const DAY = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", month: "short", day: "numeric" });
@@ -34,7 +35,7 @@ const points = (count: number, shares: number) => {
 };
 
 /** The board. Everyone's page asks now and then whether something changed, and what someone is typing never does. */
-export function Board({ first }: { first: BoardPage }) {
+export function Board({ first, canPublish }: { first: BoardPage; /** This site can put the whole board on GitHub. */ canPublish: boolean }) {
   const id = useId();
   const [page, setPage] = useState(first);
   const [idea, setIdea] = useState("");
@@ -50,6 +51,8 @@ export function Board({ first }: { first: BoardPage }) {
   /** How often this page changed the board itself. A look that began before that brings an older board. */
   const round = useRef(0);
   const [mine, setMine] = useState(false);
+  /** Someone pressed Publish here. What became of it stays on the page, also when no card is left. */
+  const [pressed, setPressed] = useState(false);
   const { cards, suggestions, weeks, members, left } = page;
   useAskBeforeLeaving(() => idea.trim() !== "", "Your idea isn't on the board yet. Leave anyway?");
 
@@ -102,6 +105,11 @@ export function Board({ first }: { first: BoardPage }) {
     setPage(answer.page);
     setTrouble("");
     return null;
+  }
+  /** After someone published, so the board shows what GitHub has now. */
+  async function again() {
+    const answer = await look({ teamId, sprint, stamp: "" });
+    if (typeof answer !== "string" && answer.is === "board") take(answer);
   }
   async function step(what: Step): Promise<string | null> {
     setBusy(true);
@@ -241,10 +249,11 @@ export function Board({ first }: { first: BoardPage }) {
         </div>
       </section>
 
-      {waiting.length > 0 && (
+      {(waiting.length > 0 || pressed) && (
         <AdvancementCard id="to-github" title="Not on GitHub yet" wide>
-          <p>Everything is planned? Then put it on GitHub. A card leaves this list once GitHub has it.</p>
-          <ul className="grid min-w-0 gap-4">
+          <p>{waiting.length > 0 ? "Everything is planned? Then put it on GitHub. A card leaves this list once GitHub has it." : "GitHub has everything on the board."}</p>
+          {canPublish && page.hasIssues && <Publish key={sprint} page={page} onPress={() => setPressed(true)} onDone={() => void again()} />}
+          {waiting.length > 0 && <ul className="grid min-w-0 gap-4">
             {waiting.map((card) => {
               const advice = card.url === null ? adviceOn(card, [...page.others, ...cards.map(({ key, title, url }) => ({ key, title, url, team: null, here: false }))]) : [];
               return (
@@ -258,8 +267,8 @@ export function Board({ first }: { first: BoardPage }) {
                 </li>
               );
             })}
-          </ul>
-          <p className="text-sm text-muted-foreground">GitHub&apos;s form opens filled in, and nothing is sent until you press the button there. Assign it there too, and pick the milestone if it&apos;s empty. The last class of this sprint is {DAY.format(new Date(last.due))}.</p>
+          </ul>}
+          {waiting.length > 0 && <p className="text-sm text-muted-foreground">{canPublish && page.hasIssues && "You can also do one card at a time. "}GitHub&apos;s form opens filled in, and nothing is sent until you press the button there. Assign it there too, and pick the milestone if it&apos;s empty. The last class of this sprint is {DAY.format(new Date(last.due))}.</p>}
         </AdvancementCard>
       )}
 

@@ -700,6 +700,7 @@ model Team {
   notes          TeamNote[]
   brainstormAsks BrainstormAsk[]
   boards         SprintBoard[]
+  publishes      BoardPublish[]
   sprints        TeamSprint[]
 
   @@unique([semesterId, name])
@@ -936,6 +937,8 @@ model GitHubIssue {
   closes      Boolean?
   /// The numbers of the issues in this repo that a pull request says it closes, so the plan can show it at its feature.
   closing     Int[]
+  /// Weeks it was planned for and not done in, when Publish on a team's board moved it on. Those weeks don't count as finished.
+  leftWeeks   Int[]     @default([])
   /// By GitHub's clock, because events can come in another order.
   changedAt   DateTime
 
@@ -2003,6 +2006,40 @@ model SprintBoard {
   @@id([teamId, sprint])
   @@index([endsAt])
   @@map("sprint_boards")
+}
+
+/// What one press of Publish puts on GitHub from a team's board, saved before anything is sent (lib/brainstorm/publish.ts). Without who pressed it,
+/// which is in the audit log. The cards' words go from here when it's done, and the row goes with the board.
+/// @protected
+model BoardPublish {
+  id        String    @id @default(cuid())
+  teamId    String
+  sprint    Int
+  /// GitHub's number for the repo.
+  repoId    String
+  /// The board that this list was made of. Another one needs a new list.
+  version   Int
+  /// One entry for each change on GitHub, in their order, with what became of it.
+  items     Json
+  /// How many changes were sent. For the day's limit.
+  sent      Int       @default(0)
+  createdAt DateTime
+  /// Null until someone presses Publish.
+  startedAt DateTime?
+  /// When it last said that it's still going.
+  beatAt    DateTime?
+  endedAt   DateTime?
+  /// GitHub asked for a break until then.
+  waitUntil DateTime?
+  /// The sprint's last class.
+  endsAt    DateTime
+
+  team Team @relation(fields: [teamId], references: [id], onDelete: Cascade)
+
+  @@index([teamId, createdAt])
+  @@index([repoId, startedAt])
+  @@index([endsAt])
+  @@map("board_publishes")
 }
 
 enum VoiceKind {

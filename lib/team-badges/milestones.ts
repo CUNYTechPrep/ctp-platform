@@ -10,7 +10,7 @@ const FEATURE = "type: feature";
 
 export type RepoTeam = { id: string; repoUrl: string | null; repoLabels: readonly string[] };
 export type Feature = { number: number; title: string; url: string; assigneeIds: string[]; done: boolean };
-export type Plan = { url: string; features: Feature[]; /** The milestone has issues from before the app that the platform can't see yet. */ unseen: boolean };
+export type Plan = { url: string; features: Feature[]; /** The milestone has issues from before the app that the platform can't see yet. */ unseen: boolean; /** Something that wasn't done in time was moved on with Publish on the team's board. */ left?: boolean };
 /** `opened` is null for one from before the platform kept it. */
 export type PlannedFeature = Omit<Feature, "assigneeIds"> & { week: number | null; /** Null without a size label. */ size: Size | null; opened: Date | null; closed: Date | null };
 export type TeamPull = { number: number; title: string; url: string; draft: boolean; reviewed: boolean; approved: boolean; closed: Date | null; merged: boolean; /** The issues it says it closes. */ closing: number[] };
@@ -42,15 +42,16 @@ export async function loadRepoWork(db: Db, teams: readonly RepoTeam[], since: Da
         const unseen = repo.issues.filter(({ milestone }) => milestone === number).length < count;
         // Two milestones for one week are one plan.
         const before = plans.get(week);
-        plans.set(week, before ? { ...before, features: [...before.features, ...its], unseen: before.unseen || unseen } : { url: `${url}/milestone/${number}`, features: its, unseen });
+        const left = repo.issues.some(({ leftWeeks, labels }) => leftWeeks.includes(week) && labels.includes(FEATURE) && isOwn(labels));
+        plans.set(week, before ? { ...before, features: [...before.features, ...its], unseen: before.unseen || unseen } : { url: `${url}/milestone/${number}`, features: its, unseen, left });
       }
       return [[id, { url, repoId: repo.id, isPrivate: repo.private !== false, plans, features, pulls, issues, reviews: repo.reviews }] as const];
     }),
   );
 }
 
-/** Everything that was planned is done. Never for a week with nothing planned, or while something can be missing here. */
-export const isFinished = (plan: Plan | undefined): boolean => plan !== undefined && !plan.unseen && plan.features.length > 0 && plan.features.every(({ done }) => done);
+/** Everything that was planned is done. Never for a week with nothing planned, one with something left over, or while something can be missing here. */
+export const isFinished = (plan: Plan | undefined): boolean => plan !== undefined && !plan.unseen && !plan.left && plan.features.length > 0 && plan.features.every(({ done }) => done);
 
 type Classes = readonly { week: number; startsAt: Date }[];
 const WEEK = 7 * 24 * 60 * 60 * 1000;

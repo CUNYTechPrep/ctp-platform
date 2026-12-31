@@ -61,6 +61,7 @@ pnpm check:runner   check the code runner in Chrome, Firefox and Safari (after p
 pnpm db:migrate     create and apply a migration (local Postgres)
 pnpm db:seed        seed local data (idempotent)
 pnpm homework:import examples/homework   check a folder of homework problems
+pnpm github:practice  a practice GitHub on this computer, to try Publish on a team's board with
 pnpm homework:repo  a practice homework repo on this computer, to try Resync with
 pnpm staff:restore-admin <github-login>   make someone on staff an Admin when nobody can
 pnpm brainstorm:score   score how well a method finds issues that are alike, on made-up ones

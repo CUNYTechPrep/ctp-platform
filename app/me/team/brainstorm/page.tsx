@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { getRouter } from "@/lib/ai/classroom-router";
 import { loadBrainstorm } from "@/lib/brainstorm/service";
 import { isFlagEnabled } from "@/lib/experiments/flags";
+import { getPublisher } from "@/lib/github/write";
 
 import { openPage } from "../../open-page";
 import { BrainstormView } from "./brainstorm-view";
@@ -22,5 +23,5 @@ export default async function BrainstormPage({ searchParams }: { searchParams: S
     return loadBrainstorm(db, userId, asked, (await getRouter()) !== null, now);
   });
   if (!data || data.teams.length === 0) notFound();
-  return <BrainstormView frame={frame} teams={data.teams} page={data.page} />;
+  return <BrainstormView frame={frame} teams={data.teams} page={data.page} canPublish={(await getPublisher()) !== null} />;
 }

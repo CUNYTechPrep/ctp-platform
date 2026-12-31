@@ -5,7 +5,7 @@ import { z } from "zod";
 
 const number = z.number().int().nonnegative();
 /** GitHub's number for a person or a repo, as text. */
-const gitHubId = number.transform(String);
+const gitHubId = z.union([number, z.string().min(1).max(60)]).transform(String);
 const time = z.iso.datetime({ offset: true }).transform((text) => new Date(text));
 
 const milestone = z.object({ number, title: z.string(), open_issues: number, closed_issues: number, updated_at: time });
@@ -135,6 +135,12 @@ function issueChange(action: string, from: z.infer<typeof issue>, pull: boolean,
     milestone: from.milestone && milestoneOf(from.milestone),
     leaves: action === "demilestoned" && top ? milestoneOf(top) : null,
   };
+}
+
+/** An issue the way GitHub answers after a change of ours, as if its event had come already. */
+export function issueEvent(of: { id: string; name: string; installationId: string }, answer: unknown): GitHubEvent | null {
+  const { success, data } = issue.safeParse(answer);
+  return success ? { of: "repo", installationId: of.installationId, repo: { id: of.id, full_name: of.name }, change: issueChange("edited", data, data.pull_request !== undefined && data.pull_request !== null, of.name, null) } : null;
 }
 
 /** How a build ended. One that was skipped or stopped says nothing about main. */
