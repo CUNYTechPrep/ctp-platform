@@ -7,7 +7,7 @@ const ORIGIN = "https://platform.example";
 const ID = `c${"a1".repeat(12)}`;
 
 describe("the link in a Slack post or an email", () => {
-  it.each(["/", "/me", "/docs/token-use", "/homework/week/3", "/homework/week/12/two-sum", `/admin/homework/${ID}`, `/teaching/team-notes/${ID}`, "/admin/cohorts/c12"])("can be %s", (path) => {
+  it.each(["/", "/me", "/docs/token-use", "/homework/week/12/two-sum", `/admin/homework/${ID}`, `/teaching/team-notes/${ID}`, "/admin/cohorts/c12"])("can be %s", (path) => {
     expect(pageLink(path, ORIGIN)).toBe(`${ORIGIN}${path}`);
   });
 

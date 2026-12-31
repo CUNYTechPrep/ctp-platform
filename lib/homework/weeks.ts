@@ -70,6 +70,9 @@ export function weekParam(value: string): number | null {
   return /^[1-9]\d?$/.test(value) ? Number(value) : null;
 }
 
+/** That week on the page with all of them, open there also when it's done. `section` is for staff, who can pick one. */
+export const weekHref = (week: number, section?: string) => `/homework?${section ? `section=${encodeURIComponent(section)}&` : ""}week=${week}#week-${week}`;
+
 const NEW_YORK = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hourCycle: "h23", year: "numeric", month: "numeric", day: "numeric", hour: "numeric" });
 
 /** The last midnight in New York. The clocks change at 2 AM, so midnight can be on the other side of that. */

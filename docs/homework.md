@@ -226,8 +226,7 @@ Why: [a class counts once it's confirmed](adr/2026-12-29-a-class-counts-once-its
 
 | Page | What it is |
 | --- | --- |
-| `/homework` | Every week that is out, the current one first |
-| `/homework/week/[week]` | One week |
+| `/homework` | Every week that is out, the current one first. A finished one is folded, and `weekHref()` opens it |
 | `/homework/week/[week]/[slug]` | One problem: the text, the app map and the place to answer |
 | `/homework/review` | A section's grid: a row for each fellow, a column for each item |
 | `/homework/review/[id]` | One fellow's work, to read, and to flag for class. **Previous** and **Next** go through the same item in the section, by name, to the work that opens in the grid (`loadNeighbors`) |

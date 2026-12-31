@@ -110,7 +110,7 @@ export function NewKey({ team, may, mixes, canShare, own, lastDay, address }: Ne
         {error && <p role="alert" className="text-sm font-medium">{error}</p>}
         <div className="flex flex-wrap gap-2">
           <Button type="submit" disabled={busy}>{busy ? "Making the key..." : "Make the key"}</Button>
-          {busy ? <Button type="button" variant="outline" disabled>Cancel</Button> : <Button asChild variant="outline"><Link href="/me/keys">Cancel</Link></Button>}
+          {busy ? <Button type="button" variant="outline" disabled>Cancel</Button> : <Button asChild variant="outline"><Link href="/me/ai#own-keys">Cancel</Link></Button>}
           <HelpIcon about={team ? "keys for a team" : "making a key"} className="-ml-1" />
         </div>
       </form>
@@ -170,7 +170,7 @@ export function ShownKey({ made: { value, name, expires }, team, models, address
 
   function finish() {
     saved.current = true;
-    router.push("/me/keys");
+    router.push("/me/ai#own-keys");
     router.refresh();
   }
 

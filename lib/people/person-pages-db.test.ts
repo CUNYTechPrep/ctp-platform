@@ -73,8 +73,7 @@ const { default: FellowPage } = await import("@/app/fellows/[id]/page");
 const DASHBOARD_PAGES = {
   overview: (await import("@/app/me/page")).default,
   homework: (await import("@/app/me/homework/page")).default,
-  help: (await import("@/app/me/ai-help/page")).default,
-  logs: (await import("@/app/me/agent-logs/page")).default,
+  ai: (await import("@/app/me/ai/page")).default,
   badges: (await import("@/app/me/advancement/page")).default,
 };
 type DashboardPage = keyof typeof DASHBOARD_PAGES;
@@ -217,11 +216,11 @@ describe("a fellow's page", () => {
 
 describe("the dashboard", () => {
   it("gives a fellow their own keys, logs and badges, each on its page, and nothing about anyone else's", async () => {
-    const mine = { overview: [], help: [`${KEY}"`, `${KEY}-models"`], logs: [HOMEWORK], badges: ['"DevOps"', '"TPM"'] } satisfies Record<Exclude<DashboardPage, "homework">, string[]>;
+    const mine = { overview: [], ai: [`${KEY}"`, `${KEY}-models"`, HOMEWORK], badges: ['"DevOps"', '"TPM"'] } satisfies Record<Exclude<DashboardPage, "homework">, string[]>;
     for (const page of Object.keys(mine) as (keyof typeof mine)[]) {
       const own = await dashboard("ana", page);
       for (const [where, words] of Object.entries(mine)) for (const each of words) if (where === page) expect(own).toContain(each);
-      expect(own).toContain('"/me/ai-help"');
+      expect(own).toContain('"/me/ai"');
       expect(own).not.toContain(`${RUN}-ben`);
       expect(own).not.toMatch(/token["_ ]*:|authorization|admin\/keys/i);
     }
@@ -231,22 +230,31 @@ describe("the dashboard", () => {
     expect(await dashboard("ana", "homework")).toBe("to /homework");
   });
 
-  it("asks the router only for the page about AI help", async () => {
-    for (const page of ["overview", "homework", "logs", "badges"] as const) await dashboard("ana", page);
+  it("asks the router only for the page about their AI", async () => {
+    for (const page of ["overview", "homework", "badges"] as const) await dashboard("ana", page);
     expect(routerAsked).toBe(0);
-    await dashboard("ana", "help");
+    await dashboard("ana", "ai");
     expect(routerAsked).toBe(1);
   });
 
   it.each(["ta", "otherTa", "instructor", "staff", "staffInstructor", "partner"] as const)("has none of a fellow's pages for %s, and no homework or key of one", async (who) => {
     const seen = await dashboard(who, "overview");
     expect(seen).toContain('"/me"');
-    // The page about keys is for whoever can have one. A partner can't.
-    expect(seen.includes('"/me/keys"')).toBe(who !== "partner");
+    // The page about their AI has the keys, for whoever can have one. A partner can't.
+    expect(seen.includes('"/me/ai"')).toBe(who !== "partner");
     // The badges of all teams are for whoever teaches there and for staff.
     expect(seen.includes('"/me/teams"')).toBe(who !== "partner");
-    for (const hidden of [/"\/me\/(?!(?:keys|teams|teams\/work|teams\/timeline)")/, HOMEWORK, `key-${RUN}`]) expect(seen).not.toMatch(hidden);
-    for (const page of ["homework", "help", "logs", "badges"] as const) expect(await dashboard(who, page)).toBe("to /me");
+    for (const hidden of [/"\/me\/(?!(?:ai|teams|teams\/work|teams\/timeline)")/, HOMEWORK, `key-${RUN}`]) expect(seen).not.toMatch(hidden);
+    for (const page of ["homework", "badges"] as const) expect(await dashboard(who, page)).toBe("to /me");
+  });
+
+  it("has only the keys on the page about their AI for whoever isn't a fellow", async () => {
+    for (const who of ["ta", "instructor", "staff"] as const) {
+      const seen = await dashboard(who, "ai");
+      expect(seen).toContain('"limitsElsewhere":false');
+      for (const hidden of [HOMEWORK, `key-${RUN}`, '"logs"', '"use"']) expect(seen).not.toContain(hidden);
+    }
+    expect(await dashboard("partner", "ai")).toBe("to /me");
   });
 
   it("sends someone who'd only have their account on it to the directory", async () => {

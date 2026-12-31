@@ -4,13 +4,12 @@ import Link from "next/link";
 import { useState, type FormEvent } from "react";
 
 import { BackupCodes, CodeBox, ConnectSteps, keptAfterWrong, StepHeader, tooShort, useWaitForBackupCodes, type Connect, type Problem } from "@/app/sign-in/code/connect-app";
-import { PageHeader } from "@/components/ctp/page-header";
 import { Button } from "@/components/ui/button";
+import { SIGNING_IN } from "@/lib/auth/redirect";
 
 const LOST = "We couldn't tell if that worked. Check your connection, then reload the page.";
 
-/** `connect` is null once an app is connected. */
-export function AuthenticatorView({ email, connect }: { email: string; connect: Connect | null }) {
+export function AuthenticatorView({ email, connect }: { email: string; connect: Connect }) {
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<Problem | null>(null);
@@ -37,17 +36,7 @@ export function AuthenticatorView({ email, connect }: { email: string; connect: 
     }
   }
 
-  if (backupCodes) return <BackupCodes codes={backupCodes} onDone={() => window.location.assign("/me")} />;
-  if (!connect)
-    return (
-      <div className="flex flex-col gap-8">
-        <PageHeader title="Your authenticator app" description={`Your app is connected. You can sign in with GitHub, or with a link that we email to ${email} and a code from the app.`} />
-        <p className="max-w-prose">Lost your phone and your backup codes, or have a new phone? Ask CTP staff to reset your app. Then connect it here again.</p>
-        <Button asChild variant="outline" className="self-start">
-          <Link href="/me">Back to your dashboard</Link>
-        </Button>
-      </div>
-    );
+  if (backupCodes) return <BackupCodes codes={backupCodes} onDone={() => window.location.assign(SIGNING_IN)} />;
 
   return (
     <div className="flex flex-col gap-8">
@@ -65,7 +54,7 @@ export function AuthenticatorView({ email, connect }: { email: string; connect: 
             </Button>
           ) : (
             <Button asChild size="lg" variant="ghost">
-              <Link href="/me">Not now</Link>
+              <Link href={SIGNING_IN}>Not now</Link>
             </Button>
           )}
         </div>

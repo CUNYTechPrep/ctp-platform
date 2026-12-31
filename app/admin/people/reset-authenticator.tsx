@@ -25,7 +25,7 @@ export function ResetAuthenticator({ person: { id, name } }: { person: { id: str
     try {
       const response = await fetch("/api/admin/people/authenticator", { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify({ userId: id, note: why }) });
       if (response.ok) {
-        toast.success(`The authenticator app of ${name} was reset`, { description: "They connect one again: from their dashboard if they use GitHub, or after their next sign-in link." });
+        toast.success(`The authenticator app of ${name} was reset`, { description: "They connect one again: from their profile if they use GitHub, or after their next sign-in link." });
         setOpen(false);
         router.refresh();
       } else setProblem(((await response.json().catch(() => null)) as { message?: string } | null)?.message ?? "That didn't work. Reload the page, then try again.");
@@ -60,7 +60,7 @@ export function ResetAuthenticator({ person: { id, name } }: { person: { id: str
           <ul className="list-disc pl-5">
             <li>They&apos;re signed out everywhere.</li>
             <li>Their app and their backup codes stop working.</li>
-            <li>They connect an app again. Someone who uses GitHub does it from their dashboard, and anyone else after their next sign-in link.</li>
+            <li>They connect an app again. Someone who uses GitHub does it from their profile, and anyone else after their next sign-in link.</li>
           </ul>
           <WhyBox value={why} onChange={setWhy} needed disabled={busy} />
           {problem && (

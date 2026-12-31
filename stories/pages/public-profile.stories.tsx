@@ -50,7 +50,6 @@ export const Owner: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByRole("link", { name: "Edit your profile" })).toHaveAttribute("href", "/me/profile");
-    await expect(canvas.getByRole("link", { name: "Your dashboard" })).toHaveAttribute("href", "/me");
     await expect(canvas.getByText(/the way others see it. Visible to signed-in platform members\./)).toBeVisible();
   },
 };
