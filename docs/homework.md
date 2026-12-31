@@ -37,6 +37,7 @@ For a new semester, copy what you want to keep into a new repo and change `homew
 | `starter.zip` | The repo an Interview Prep Task starts from ([below](#starter-code)) | yes, only for the first part of a `REPO` item |
 | `tests.json` | At least three test cases, the same for both languages | yes, for code problems |
 | `data/plants.csv` | A [dataset](#data-science). `.csv`, `.tsv`, `.json` or `.txt` | yes, and fellows can download it |
+| `notebook.ipynb` | A Jupyter [notebook](#data-science), without outputs | yes, and fellows can download it |
 | `map.json` | The app map: boxes and arrows, one marked `youAreHere` | yes, needed for code problems |
 | `staff/hints.md` | Four hints, each with a note and the hint itself, and the words a hint may never use | yes, to the staff-only tables |
 | `staff/facts.md` | What the interviewer can share, what it hands back, and how it closes | yes, when `interviewer` is `true` |
@@ -67,12 +68,14 @@ nothing from the `neverSay` list can be in them.
 
 ## Data science
 
-The same files, with four differences for a problem that says `track: data-science`:
+The same files, with these differences for a problem that says `track: data-science`:
 
 - **Python alone is enough.** Leave out `starter.ts`, `staff/solution.ts` and the TypeScript name in `tests.json`. Web dev needs both languages
 - **No app map needed**
 - **Datasets** go in `data/`, for any kind of item on either track: UTF-8 text, 512 KB for each file, 1 MB and ten files for a problem. A name has small letters, digits, `-` and `_`.
   Link to a bigger one in `problem.md`. Code opens `data/plants.csv`. Fellows can read all of it, so no answers in there
+- **A notebook** is one file, `notebook.ipynb`, next to `problem.md`. It's also for any kind of item: 512 KB at most, in format 4. Clear all outputs before you save it, because what a cell printed
+  is often the answer. Fellows can read all of it. It opens its data the same way, as `data/plants.csv`
 - **Packages** go in the settings of a code or writing item, by the name you install them with. Only ones [Pyodide](https://pyodide.org) has, so they can run in a browser:
 
 ```
@@ -83,9 +86,10 @@ packages:
 ```
 
 **What doesn't work yet:** the code box on the page has no packages and can't open a dataset. The page says so, and fellows run that code on their own
-computer. `pnpm homework:import` does run the solution with both, and downloads the packages for that. Notebooks have no place in the format yet.
+computer. `pnpm homework:import` does run the solution with both, and downloads the packages for that. A notebook is only a file to
+download: nothing runs it, the command doesn't either, and fellows turn in their work the way that item asks for.
 
-`lib/homework/data-files.ts` is the one reader of what's in a dataset. A changed dataset makes a new version of the problem.
+`lib/homework/data-files.ts` is the one reader of what's in a dataset or a notebook. A changed one makes a new version of the problem.
 
 ## Checking and importing
 

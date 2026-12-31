@@ -42,4 +42,29 @@ export const InOneSection: Story = {
   },
 };
 
+/** A notebook comes first, and the data goes next to it. */
+export const WithNotebook: Story = {
+  args: { files: [{ name: "a-very-old-list.csv", bytes: 900 }, { name: "notebook.ipynb", bytes: 6_200 }], hasCode: false },
+  tags: ["!design-system"],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole("heading", { name: "Notebook and data" })).toBeInTheDocument();
+    await expect(canvas.getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual(["/api/homework/items/plants/data/notebook.ipynb", "/api/homework/items/plants/data/a-very-old-list.csv"]);
+    await expect(canvas.getByText(/Put the data in a folder called/)).toBeInTheDocument();
+    await expect(canvas.queryByText(/The code box on this page/)).not.toBeInTheDocument();
+  },
+};
+
+/** The code box says what it can't do with it. */
+export const OnlyNotebook: Story = {
+  args: { files: [{ name: "notebook.ipynb", bytes: 6_200 }], packages: [] },
+  tags: ["!design-system"],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole("heading", { name: "Notebook" })).toBeInTheDocument();
+    await expect(canvas.queryByText(/Put the data/)).not.toBeInTheDocument();
+    await expect(canvas.getByText(/can’t run a notebook yet/)).toBeInTheDocument();
+  },
+};
+
 export const OnlyPackages: Story = { args: { files: [] }, tags: ["!design-system"] };

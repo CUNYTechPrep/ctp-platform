@@ -102,6 +102,17 @@ it("is the one of the section that staff have open", async () => {
   expect(await download("webTeacher", { section: "evening" })).toBeNull();
 });
 
+it("has the notebook too, for the same people, and a changed one is a new version", async () => {
+  const notebook = (text: string) => JSON.stringify({ cells: [{ cell_type: "markdown", metadata: {}, source: [text] }], metadata: {}, nbformat: 4, nbformat_minor: 5 });
+  const before = (await item()).versions[0]!.number;
+  for (const [text, more] of [["Look at the plants.", 1], ["Look again.", 2]] as const) expect(await importProblems(db, read(plants("name\nFern\nIvy\n", { "notebook.ipynb": notebook(text) })), NOW)).toMatchObject({ problems: [{ change: "changed", version: before + more }] });
+  const draft = (await item()).versions[0]!.id;
+  expect(await download("teacher", { name: "notebook.ipynb", versionId: draft })).toBe(notebook("Look again."));
+  for (const name of ["ana", "ta", "webTeacher"]) expect(await download(name, { name: "notebook.ipynb", versionId: draft }), name).toBeNull();
+  // What's out has none.
+  expect(await download("ana", { name: "notebook.ipynb" })).toBeNull();
+});
+
 it("isn't for one web dev section when it's only in Python", async () => {
   const folder = plants("name\nFern\nMoss\n");
   folder.files["problem.md"] = folder.files["problem.md"]!.replace("track:", "section: web\ntrack:");

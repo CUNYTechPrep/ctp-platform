@@ -192,7 +192,7 @@ export type Problem = {
   entries: Entry[];
 };
 
-/** What the page says of a dataset. The download is app/api/homework/items/[id]/data/[name]. */
+/** What the page says of a dataset, or of the notebook. The download is app/api/homework/items/[id]/data/[name]. */
 export type DataFileToRead = { name: string; bytes: number };
 
 /** What a page shows of a version. Used by the fellow's page and the instructor's preview, so the two can't differ. */

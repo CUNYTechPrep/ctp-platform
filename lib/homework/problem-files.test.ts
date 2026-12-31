@@ -168,4 +168,24 @@ describe("data science", () => {
     for (const name of ["Pandas", "https://x.example/p.whl", "../x", "pandas==2"]) expect(errorsOf(plants({}, `track: data-science\npackages:\n  - ${name}\n`)), name).toHaveLength(1);
     expect(errorsOf(plants({}, "track: data-science\npackages:\n  - pandas\n  - pandas\n"))).toHaveLength(1);
   });
+
+  describe("a notebook", () => {
+    const cell = (cell_type: string, source: string | string[], more = {}) => ({ cell_type, metadata: {}, source, ...more });
+    const code = (source: string | string[], outputs: unknown[] = []) => cell("code", source, { outputs, execution_count: null });
+    const notebook = (cells: unknown[], more = {}) => JSON.stringify({ cells, metadata: {}, nbformat: 4, nbformat_minor: 5, ...more });
+    const withNotebook = (content: string, more = {}) => plants({ "notebook.ipynb": content, ...more });
+
+    it("goes with the datasets, as it is", () => {
+      const content = notebook([cell("markdown", "# Plants"), code(["import pandas as pd\n", "pd.read_csv('data/plants.csv')"])]);
+      expect(parseProblem(withNotebook(content))).toMatchObject({ ok: true, problem: { data: [{ name: "plants.csv" }, { name: "notebook.ipynb", content }] } });
+    });
+
+    it("has one name, and is a real one without results", () => {
+      expect(errorsOf(plants({ "analysis.ipynb": notebook([code("1")]) }))).toEqual(["analysis.ipynb can't be imported. A notebook is called notebook.ipynb."]);
+      expect(errorsOf(plants({ "data/notebook.ipynb": notebook([code("1")]) }))).toEqual([expect.stringContaining("data/notebook.ipynb can't be imported. A dataset is")]);
+      for (const wrong of ["", "not json", "[]", notebook([]), notebook([code("1")], { nbformat: 3 }), notebook([cell("other", "1")]), notebook([code("caf\uFFFD")])]) expect(errorsOf(withNotebook(wrong)), wrong).toEqual([expect.stringContaining("isn't a notebook")]);
+      expect(errorsOf(withNotebook(notebook([code("40 + 2", [{ output_type: "execute_result", data: { "text/plain": ["42"] } }])])))).toEqual([expect.stringContaining("Clear all outputs")]);
+      expect(errorsOf(withNotebook(notebook([cell("markdown", "é".repeat(300_000))])))).toEqual([expect.stringContaining("512 KB at most")]);
+    });
+  });
 });

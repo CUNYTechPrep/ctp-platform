@@ -10,6 +10,7 @@ import type { TrackName } from "../permissions";
 import type { RunnerLanguage, RunnerTest } from "../runner/protocol";
 import { appMapSchema, type Diagram } from "./diagram";
 import { HINT_TIERS, hintProblems } from "./hint-rules";
+import { isNotebookPath, NOTEBOOK, readNotebook } from "./notebook";
 import { isQuestionFile, parseQuestions, type QuestionSet, type ReadTests } from "./question-files";
 import { closingProblems, factProblems } from "./reply-rules";
 import { STARTER_ZIP, starterZipProblems } from "./starter-zip";
@@ -26,7 +27,7 @@ const DATA_FILE = /^data\/[a-z0-9][a-z0-9_-]{0,59}\.(?:csv|tsv|json|txt)$/;
 export const isDataPath = (name: string) => name.startsWith("data/");
 
 /** Whether an import reads it as text. starter.zip isn't. */
-export const isImportFile = (name: string) => (IMPORT_FILES as readonly string[]).includes(name) || isQuestionFile(name) || DATA_FILE.test(name);
+export const isImportFile = (name: string) => (IMPORT_FILES as readonly string[]).includes(name) || name === NOTEBOOK || isQuestionFile(name) || DATA_FILE.test(name);
 
 const MAX_DATA_FILES = 10;
 /** In bytes. The rows of the database hold them, so a big dataset is a link in problem.md. */
@@ -71,7 +72,7 @@ export type ParsedProblem = {
   packages: string[];
   /** The code an Interview Prep Task starts from, as a zip with a git repo in it. */
   starterZip: Uint8Array | null;
-  /** Its datasets, by name and without the folder. */
+  /** Its datasets, by name and without the folder, and its notebook. */
   data: DataFile[];
   testParams: string[];
   tests: RunnerTest[];
@@ -334,7 +335,7 @@ export function parseProblem({ folder, files, starterZip = null }: { starterZip?
   const [, semesterSlug, weekText, positionText, slug] = place as unknown as [string, string, string, string, string];
 
   for (const name of Object.keys(files)) {
-    if (!isImportFile(name)) errors.push(`${name} can't be imported.${isDataPath(name) ? " A dataset is a .csv, .tsv, .json or .txt file with a short name in small letters, like data/plants.csv." : ""}`);
+    if (!isImportFile(name)) errors.push(`${name} can't be imported.${isDataPath(name) ? " A dataset is a .csv, .tsv, .json or .txt file with a short name in small letters, like data/plants.csv." : isNotebookPath(name) ? ` A notebook is called ${NOTEBOOK}.` : ""}`);
   }
 
   const problemFile = splitSettings(files["problem.md"] ?? "");
@@ -405,13 +406,16 @@ export function parseProblem({ folder, files, starterZip = null }: { starterZip?
   // The database can't keep the first, and the second is what's left of bytes that aren't text.
   for (const { name, content } of data) if (content.trim() === "" || /[\0\uFFFD]/.test(content)) errors.push(`data/${name} is empty, or it isn't UTF-8 text.`);
 
+  const notebook = files[NOTEBOOK] === undefined ? null : readNotebook(files[NOTEBOOK], errors);
+  if (notebook !== null) data.push({ name: NOTEBOOK, content: files[NOTEBOOK]! });
+
   const hintsOn = hints && helped;
   let staff: Hints = { hints: [], neverSay: [] };
   if (hintsOn) {
     const parsed = parseHints(files["staff/hints.md"] ?? "");
     if (parsed.ok) staff = parsed.value;
     else errors.push(...parsed.errors);
-    const seen = [problemFile.body, files["starter.ts"] ?? "", files["starter.py"] ?? ""].join("\n");
+    const seen = [problemFile.body, files["starter.ts"] ?? "", files["starter.py"] ?? "", notebook ?? ""].join("\n");
     for (const hint of staff.hints) {
       if (seen.includes(hint.note) || seen.includes(hint.writtenHint)) errors.push(`Hint ${hint.tier} is repeated in something fellows read.`);
     }
@@ -422,7 +426,7 @@ export function parseProblem({ folder, files, starterZip = null }: { starterZip?
     const parsed = parseFacts(files["staff/facts.md"] ?? "", staff.neverSay);
     if (parsed.ok) interview = parsed.value;
     else errors.push(...parsed.errors);
-    if (interview && problemFile.body.includes(interview.closingNote)) errors.push("The closing note is repeated in something fellows read.");
+    if (interview && `${problemFile.body}\n${notebook ?? ""}`.includes(interview.closingNote)) errors.push("The closing note is repeated in something fellows read.");
   }
 
   const text = (name: (typeof IMPORT_FILES)[number]) => (files[name]?.trim() ? files[name].trimEnd() : null);

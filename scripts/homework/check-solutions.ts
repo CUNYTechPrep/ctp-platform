@@ -9,6 +9,7 @@ import { matchesExpected } from "../../lib/runner/compare";
 import { formatValue } from "../../lib/runner/format";
 import { RUNNER_LANGUAGES, type RunnerError, type RunnerLanguage, type RunnerTest, type TestResult } from "../../lib/runner/protocol";
 import { compileTypeScript } from "../../lib/runner/typescript";
+import { NOTEBOOK } from "../../lib/homework/notebook";
 import type { ParsedProblem, ProblemFolder } from "../../lib/homework/problem-files";
 import { languagesOf } from "../../lib/homework/questions";
 
@@ -71,7 +72,7 @@ async function startPython(packageCacheDir: string) {
 
 /** Problems with the solutions, by folder. Empty when every solution passes every test. */
 export async function checkSolutions(folders: { disk: ProblemFolder; problem: ParsedProblem }[]): Promise<Record<string, string[]>> {
-  const code = folders.map(({ disk, problem }) => ({ folder: disk.folder, units: unitsOf(problem), packages: problem.packages, data: problem.data })).filter(({ units, packages }) => units.length > 0 || packages.length > 0);
+  const code = folders.map(({ disk, problem }) => ({ folder: disk.folder, units: unitsOf(problem), packages: problem.packages, data: problem.data.filter(({ name }) => name !== NOTEBOOK) })).filter(({ units, packages }) => units.length > 0 || packages.length > 0);
   const out: Record<string, string[]> = {};
   if (code.length === 0) return out;
 
