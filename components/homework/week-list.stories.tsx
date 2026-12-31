@@ -58,7 +58,7 @@ export const WithProjectPitches: Story = {
 export const PickAgain: Story = {
   args: { ...WithProjectPitches.args, week: { ...meta.args.week, items: [{ ...WithProjectPitches.args!.week!.items.at(-1)!, progress: "turned-in", pickAgain: true }] } },
   play: async ({ canvasElement }) => {
-    await expect(within(canvasElement).getByText("Something you picked isn't on the list anymore. Pick again.")).toBeVisible();
+    await expect(within(canvasElement).getByText("A project you picked or pitched isn't on the list anymore. Open this and rank your choices.")).toBeVisible();
   },
 };
 

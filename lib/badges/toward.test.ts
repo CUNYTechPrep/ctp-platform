@@ -10,7 +10,7 @@ const over = [[3, 4], [5, 6], [7, 8]].map((weeks) => ({ weeks, demo: day(weeks[1
 const PARTS = ["agents", "execution", "ownership", "collaboration"] as const;
 const entry = (week: number, shows: Partial<Record<(typeof PARTS)[number], Level | null>>) => ({
   week,
-  feedback: { ...NO_FEEDBACK, ...Object.fromEntries(Object.entries(shows).map(([part, level]) => [part, { words: "", feedback: { accepted: true, level, note: "", at: "", changed: false } }])) },
+  feedback: { ...NO_FEEDBACK, ...Object.fromEntries(Object.entries(shows).map(([part, level]) => [part, { words: "", feedback: { accepted: true, notYet: false, level, note: "", at: "", changed: false } }])) },
 });
 const weeks = (excused: number[] = []): WeekCount[] => Array.from({ length: 8 }, (_, at) => ({ week: at + 1, due: day(at + 2), current: false, homework: null, entry: { state: excused.includes(at + 1) ? ("excused" as const) : ("on-time" as const), of: 1, done: 1, late: 0, missing: 0 } }));
 const toward = (entries: ReturnType<typeof entry>[], { level = 2 as Level, levelAt = day(4) as Date | null, excused = [] as number[] } = {}) => towardNext({ level, levelAt, entries, weeks: weeks(excused), over });
@@ -36,7 +36,7 @@ it("asks for their level again after a sprint without it", () => {
 });
 
 it("counts what nobody has read apart from what was read", () => {
-  const said = (changed: boolean) => ({ words: "", feedback: { accepted: false, level: null, note: "Say why", at: "", changed } });
+  const said = (changed: boolean) => ({ words: "", feedback: { accepted: false, notYet: false, level: null, note: "Say why", at: "", changed } });
   const wrote = (week: number, feedback = {}, empty = {}) => ({ week, claims: { agents: { text: "a" }, execution: { text: "b" }, ownership: { text: "c" }, collaboration: { text: "d" }, ...empty }, feedback: { ...NO_FEEDBACK, ...feedback } });
   const read = { agents: said(false), execution: said(false), ownership: said(false) };
   expect(unreadParts([wrote(6, read), wrote(5, {}, { agents: { text: " " } })])).toEqual([...["execution", "ownership", "collaboration"].map((id) => ({ id, week: 5, changed: false })), { id: "collaboration", week: 6, changed: false }]);

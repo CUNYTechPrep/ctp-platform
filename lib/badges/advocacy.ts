@@ -22,9 +22,9 @@ import { onTeams } from "../homework/on-teams";
 import { TRACK_LABELS, type TrackName } from "../permissions";
 import { runningTerm, SEMESTER_NAME, semesterName, semesterNow } from "../semesters";
 import { TEAM_BADGES } from "../team-badges/sets";
-import type { EntryFeedback } from "./evidence";
+import type { EntryFeedback, Rounds } from "./evidence";
 import { badgesFrom } from "./badges";
-import { feedbackOn, forTheFellow } from "./feedback";
+import { FEEDBACK, FEEDBACK_AND_ROUNDS, feedbackOn, roundsOn } from "./feedback";
 import { checkIns } from "./check-in";
 import { isReady, sprintsOver, type SprintOver } from "./ready";
 import { names, plain, type EntryWeek } from "./standing";
@@ -74,7 +74,7 @@ export async function loadStandings(db: Db, manager: Manager, now: Date, review 
         review ? loadOutcomes(db, mine.map(({ userId }) => userId!), place) : new Map<string, ClassOutcome[]>(),
         onTeams(db, place, mine.map(({ userId }) => userId!)),
         // Someone who changed sections keeps what was accepted in the one before, as on their own page.
-        review ? db.submission.findMany({ where: { ...theirs, status: "SUBMITTED", item: { semesterId, track, kind: "ENTRY" }, feedback: { some: { accepted: true } } }, select: { userId: true, claims: true, item: { select: { week: true } }, feedback: true } }) : [],
+        review ? db.submission.findMany({ where: { ...theirs, status: "SUBMITTED", item: { semesterId, track, kind: "ENTRY" }, feedback: { some: { accepted: true } } }, select: { userId: true, claims: true, item: { select: { week: true } }, feedback: { select: FEEDBACK } } }) : [],
         review && teaches ? db.submission.findMany({ where: { ...about, status: "SUBMITTED", item: { kind: "ENTRY" }, claims: { path: ["kudos", "noOne"], equals: true } }, select: { userId: true, item: { select: { week: true } } } }) : [],
       ]);
       const past = sprintsOver(track, classSessions, now);
@@ -107,7 +107,7 @@ export async function loadStandings(db: Db, manager: Manager, now: Date, review 
   return { sections: sections.map(({ id, name }) => ({ id, name })), sprints: sections.some(({ track }) => TEAM_BADGES[track]), of: new Map(found.flat().reverse()) };
 }
 
-export type FellowEntry = { submissionId: string; week: number; claims: Claims; /** What whoever decides about their level said about each part. */ feedback: EntryFeedback; /** What we know about the pull requests they linked. Only for whoever decides about their level. */ checks?: PullChecks };
+export type FellowEntry = { submissionId: string; week: number; claims: Claims; /** What whoever decides about their level said about each part. */ feedback: EntryFeedback; /** Every answer to each part, with what it said then. */ rounds?: Rounds; /** What we know about the pull requests they linked. Only for whoever decides about their level. */ checks?: PullChecks };
 /** Something another fellow wrote about them, as the whole sentence. */
 export type Thanks = { submissionId: string; from: string; week: number; text: string; /** Whether the fellow it's about reads it too: only when the writer picked them from the list. */ seen: boolean };
 export type EntrySemester = { semesterId: string; name: string; track: string; /** The newest first. */ entries: FellowEntry[]; thanks: Thanks[] };
@@ -123,11 +123,11 @@ async function semestersOf(db: Db, userId: string, now: Date) {
     .flatMap((semester) => [...new Set([...semester.sections, ...semester.homeworkItems].map(({ track }) => track))].map((track) => ({ semesterId: semester.id, cohortId: semester.cohortId, name: semesterName(semester), track })));
 }
 
-async function turnedIn(db: Db, userId: string, { semesterId, track }: { semesterId: string; track: TrackName }): Promise<FellowEntry[]> {
-  const rows = await db.submission.findMany({ where: { userId, status: "SUBMITTED", item: { semesterId, track, kind: "ENTRY" } }, orderBy: { item: { week: "desc" } }, select: { id: true, claims: true, item: { select: { week: true } }, feedback: true } });
+async function turnedIn(db: Db, userId: string, { semesterId, track }: { semesterId: string; track: TrackName }): Promise<(FellowEntry & { rounds: Rounds })[]> {
+  const rows = await db.submission.findMany({ where: { userId, status: "SUBMITTED", item: { semesterId, track, kind: "ENTRY" } }, orderBy: { item: { week: "desc" } }, select: { id: true, claims: true, item: { select: { week: true } }, feedback: { select: FEEDBACK_AND_ROUNDS } } });
   return rows.map(({ id, claims: saved, item, feedback }) => {
     const claims = toClaims(saved);
-    return { submissionId: id, week: item.week, claims, feedback: feedbackOn(claims, feedback) };
+    return { submissionId: id, week: item.week, claims, feedback: feedbackOn(claims, feedback), rounds: roundsOn(claims, feedback) };
   });
 }
 
@@ -149,7 +149,7 @@ export async function loadOwnSemesters(db: Db, { id, publicId, dropped }: { id: 
     mine.map(async ({ semesterId, cohortId, name, track }, index) => {
       // Someone who changed tracks has two of these for one semester, and the kudos go with the first.
       const first = mine.findIndex((one) => one.semesterId === semesterId) === index;
-      return { semesterId, name, track: TRACK_LABELS[track], entries: (await turnedIn(db, id, { semesterId, track })).map((entry) => ({ ...entry, feedback: forTheFellow(entry.feedback) })), thanks: first && !dropped ? await loadOwnThanks(db, { id, publicId }, { semesterId, cohortId }) : [] };
+      return { semesterId, name, track: TRACK_LABELS[track], entries: await turnedIn(db, id, { semesterId, track }), thanks: first && !dropped ? await loadOwnThanks(db, { id, publicId }, { semesterId, cohortId }) : [] };
     }),
   );
 }

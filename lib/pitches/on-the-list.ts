@@ -8,7 +8,7 @@ import type { HomeworkPlace } from "../homework/access";
 import { itemsOf, loadOut, type OutItem } from "../homework/out";
 import { dueAt } from "../homework/weeks";
 import { NO_NAME } from "../profiles/name";
-import { datesOf, fromColumns, isTheirProject, pickIsGone, PREP, type Dates, type Line, type Picked, type PitchToRead } from "./rules";
+import { datesOf, fromColumns, isTheirProject, pickIsGone, PREP, type Credit, type Dates, type Line, type OwnPitch, type Picked, type PitchToRead } from "./rules";
 
 export type Reads = Db | Tx;
 export type SectionPlace = Pick<HomeworkPlace, "sectionId" | "cohortId" | "semesterId" | "track">;
@@ -18,6 +18,10 @@ export const lockSection = (tx: Pick<Tx, "$executeRaw">, id: string) => tx.$exec
 
 export const PITCH = { id: true, title: true, problem: true, audience: true, canDo: true, solo: true, lookingFor: true, updatedAt: true } satisfies Prisma.ProjectPitchSelect;
 
+/** What decides whether a pitch is its writer's project (isTheirProject). */
+export const OWN_PITCH = { credit: true, offAt: true } satisfies Prisma.ProjectPitchSelect;
+export const toOwnPitch = (row: { credit: Credit | null; offAt: Date | null } | null | undefined): OwnPitch | null => (row ? { credit: row.credit, off: row.offAt !== null } : null);
+
 /** What someone ranked, the best one first. */
 export const RANKS = { orderBy: { place: "asc" }, select: { pitchId: true, choiceId: true, prep: true } } satisfies Prisma.ProjectVote$ranksArgs;
 export const toPicks = (ranks: readonly { pitchId: string | null; choiceId: string | null; prep: boolean }[]) => ranks.map(({ pitchId, choiceId, prep }) => fromColumns(pitchId, choiceId, prep));
@@ -26,20 +30,34 @@ export const toPicks = (ranks: readonly { pitchId: string | null; choiceId: stri
 export const pitchesHere = ({ sectionId, cohortId }: Pick<SectionPlace, "sectionId" | "cohortId">) =>
   ({ status: "ACTIVE", sectionMemberships: { some: { sectionId, role: "FELLOW" } }, ...notDroppedFrom(cohortId) }) satisfies Prisma.UserWhereInput;
 
+type PitchHere = PitchToRead & { userId: string; updatedAt: Date };
+const WRITTEN = { ...PITCH, userId: true, user: { select: { name: true } } } satisfies Prisma.ProjectPitchSelect;
+const named = <Row extends { user: { name: string } }>({ user, ...pitch }: Row) => ({ ...pitch, by: user.name.trim() || NO_NAME });
+
+/** The pitches of this section that an instructor took off the list. Only for whoever looks after the section. */
+export async function takenOff(db: Reads, place: SectionPlace, itemId: string): Promise<PitchHere[]> {
+  return (await (db as Db).projectPitch.findMany({ where: { itemId, live: true, offAt: { not: null }, user: pitchesHere(place) }, select: WRITTEN })).map(named);
+}
+
 /** The pitches and the lines someone in this section can pick from, the pitches by their title. */
-export async function onTheList(db: Reads, place: SectionPlace, itemId: string): Promise<{ pitches: (PitchToRead & { userId: string; updatedAt: Date })[]; lines: Line[]; prepAbout: string }> {
-  const rows = await (db as Db).projectPitch.findMany({ where: { itemId, live: true, user: pitchesHere(place) }, orderBy: [{ title: "asc" }, { id: "asc" }], select: { ...PITCH, userId: true, user: { select: { name: true } } } });
+export async function onTheList(db: Reads, place: SectionPlace, itemId: string): Promise<{ pitches: PitchHere[]; lines: Line[]; prepAbout: string }> {
+  const rows = await (db as Db).projectPitch.findMany({ where: { itemId, live: true, offAt: null, user: pitchesHere(place) }, orderBy: [{ title: "asc" }, { id: "asc" }], select: WRITTEN });
   const lines = await (db as Db).projectChoice.findMany({ where: { sectionId: place.sectionId, hiddenAt: null }, orderBy: [{ position: "asc" }, { id: "asc" }], select: { id: true, title: true, about: true } });
   const { prepAbout } = await (db as Db).section.findUniqueOrThrow({ where: { id: place.sectionId }, select: { prepAbout: true } });
-  return { prepAbout: prepAbout ?? PREP.about, pitches: rows.map(({ user, ...pitch }) => ({ ...pitch, by: user.name.trim() || NO_NAME })), lines };
+  return { prepAbout: prepAbout ?? PREP.about, pitches: rows.map(named), lines };
 }
 
 export const picksOf = ({ pitches, lines }: { pitches: { id: string }[]; lines: { id: string }[] }): Picked[] => [...pitches.map(({ id }) => `pitch:${id}` as const), ...lines.map(({ id }) => `choice:${id}` as const), PREP.key];
 
 /** Whether this fellow has to pick again, because something they ranked isn't on their list anymore. */
 export async function hasToPickAgain(db: Db, place: SectionPlace, userId: string, itemId: string): Promise<boolean> {
+  const own = toOwnPitch(await db.projectPitch.findFirst({ where: { itemId, userId, live: true }, select: OWN_PITCH }));
+  if (isTheirProject(own)) return false;
+  // Whoever is on a team has a place already.
+  if ((await db.teamMember.count({ where: { userId, leftAt: null, team: { semesterId: place.semesterId, track: place.track } } })) > 0) return false;
   const vote = await db.projectVote.findUnique({ where: { itemId_userId: { itemId, userId } }, select: { ranks: RANKS } });
-  if (!vote || isTheirProject(await db.projectPitch.findFirst({ where: { itemId, userId, live: true }, select: { credit: true } }))) return false;
+  // Without a ranking, it's only for whoever had a project of their own until an instructor took it off the list.
+  if (!vote) return own?.credit === "YES";
   return pickIsGone(toPicks(vote.ranks), picksOf(await onTheList(db, place, itemId)));
 }
 
