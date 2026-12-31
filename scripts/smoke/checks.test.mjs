@@ -1,9 +1,10 @@
+import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 import { discoverRoutes, matchesPattern } from "../page-gate/discover.mjs";
 import { CHECKS, HOMEWORK, PEOPLE, readingIt } from "./checks.mjs";
-import { CODE, OWN_LINE } from "./homework.mjs";
+import { ALL_OF_IT, CODE } from "./homework.mjs";
 
 const ALL = [...CHECKS, HOMEWORK, readingIt("Someone", "an-id")];
 
@@ -25,7 +26,12 @@ describe("the smoke tests", () => {
     for (const { path, expect: { kind }, sees } of ALL) expect(sees.length > 0, path).toBe(kind === "page");
   });
 
-  it("write code that the starter doesn't have", () => {
-    expect(CODE).toContain(OWN_LINE);
+  it("look for all of the code, not for a piece of it or for the starter", () => {
+    const starter = readFileSync(new URL("../../examples/homework/spring-2027/week-02/01-coat-check/starter.ts", import.meta.url), "utf8");
+    // The code box has no line breaks in its text.
+    expect(CODE.split("\n").join("")).toMatch(ALL_OF_IT);
+    expect(CODE).toMatch(ALL_OF_IT);
+    expect(starter).not.toMatch(ALL_OF_IT);
+    for (const line of CODE.split("\n").filter((text) => text.trim())) expect(CODE.replace(line, ""), line).not.toMatch(ALL_OF_IT);
   });
 });

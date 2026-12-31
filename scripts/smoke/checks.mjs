@@ -4,7 +4,7 @@
 
 import { PROFILES } from "../page-gate/config.mjs";
 import { page, redirect, status } from "../page-gate/expect.mjs";
-import { OWN_LINE, doHomework } from "./homework.mjs";
+import { ALL_OF_IT, doHomework } from "./homework.mjs";
 
 /** Made-up people from prisma/seed.ts. The doer is a fellow without work on the problem yet (run.mjs picks one). */
 export const PEOPLE = [
@@ -53,4 +53,4 @@ export const CHECKS = [
 export const HOMEWORK = { who: "doer", route: "/homework/week/[week]/[slug]", path: "/homework/week/2/coat-check", slug: "coat-check", expect: page(), sees: [heading("Coat check"), doHomework] };
 
 /** Then the TA opens what was just turned in. The solution is folded on the same page, and a folded part has no role. */
-export const readingIt = (name, id) => ({ who: "ta", route: "/homework/review/[id]", path: `/homework/review/${id}`, expect: page(), sees: [heading(name), (tab) => tab.getByRole("region", { name: "TypeScript code" }).filter({ hasText: OWN_LINE }).first().waitFor()] });
+export const readingIt = (name, id) => ({ who: "ta", route: "/homework/review/[id]", path: `/homework/review/${id}`, expect: page(), sees: [heading(name), (tab) => tab.getByRole("region", { name: "TypeScript code" }).filter({ hasText: ALL_OF_IT }).first().waitFor()] });
