@@ -1,6 +1,6 @@
 # The team plan shows one sprint, in three stages
 
-- **Status:** Proposed
+- **Status:** Proposed. [Every role before a sprint](2026-12-31-every-role-before-a-sprint.md) changes when it starts by itself
 - **Date:** 2026-12-29
 
 ## Context

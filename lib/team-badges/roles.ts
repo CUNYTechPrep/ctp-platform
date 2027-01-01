@@ -1,13 +1,14 @@
 // Who has which role on a team, each sprint of the semester. The people on the team pick it, and nobody else opens the page. Server only.
 
 import { EARLY } from "../attendance/marks";
-import type { Db } from "../auth/store";
+import type { Db, Tx } from "../auth/store";
 import { writeAudit } from "../admin/write-audit";
 import { notDroppedFrom } from "../cohorts/dropped";
 import { SEMESTER_NAME, semesterName } from "../semesters";
 import { plansOnTeam, type Place } from "./access";
 import { sprintWeeks } from "./board";
 import type { RolePick } from "./role-pick";
+import { turnsOf, whyNotStart, whyNotTake, type RolesOf } from "./role-turns";
 import { classesOf } from "./classes";
 import { SPRINT_CLOSED } from "../team-plan/sprint";
 import { TEAM_BADGES, type TeamBadgeSet } from "./sets";
@@ -45,6 +46,42 @@ export async function sprintsNow(db: Db, place: Place & { sectionId: string | nu
   });
 }
 
+type When = Pick<Awaited<ReturnType<typeof sprintsNow>>[number], "sprint" | "is" | "firstClass" | "lastClass">;
+type OnePick = { sprint: number; role: string; userId: string; pickedAt: Date };
+/** Someone's time on the team, also when they left. */
+export type Stay = { userId: string; joinedAt: Date; leftAt: Date | null };
+/** Everyone's time on a team. Whoever is dropped from the cohort leaves it with that. */
+export async function staysOn(db: Db | Tx, teamId: string, cohortId: string): Promise<Stay[]> {
+  const rows = await (db as Db).teamMember.findMany({ where: { teamId }, select: { userId: true, joinedAt: true, leftAt: true, user: { select: { cohortMemberships: { where: { cohortId, droppedAt: { not: null } }, select: { droppedAt: true } } } } } });
+  return rows.map(({ user, leftAt, ...row }) => ({ ...row, leftAt: [leftAt, ...user.cohortMemberships.map(({ droppedAt }) => droppedAt)].filter((at) => at !== null).sort((a, b) => a.getTime() - b.getTime())[0] ?? null }));
+}
+const wasHere = ({ joinedAt, leftAt }: Stay, at: Date) => joinedAt <= at && (leftAt === null || leftAt > at);
+
+/** Whose turn each role is in one sprint, who has them, and what's missing before it can start. `people` are the ones on the team now. */
+export function rolesIn(roles: TeamBadgeSet["roles"], sprints: readonly When[], sprint: number, picks: readonly OnePick[], people: readonly { userId: string; name: string }[], stays: readonly Stay[]) {
+  const has = new Map(picks.filter((one) => one.sprint === sprint).map(({ role, userId }) => [role, userId]));
+  const others = sprints.filter((one) => one.sprint !== sprint).map((one): RolesOf => ({
+    sprint: one.sprint,
+    over: one.sprint < sprint,
+    // A name that came in after its last class is for the record, and nobody's turn.
+    holders: new Map(picks.filter((pick) => pick.sprint === one.sprint && (one.lastClass === null || pick.pickedAt < one.lastClass)).map(({ role, userId }) => [role, userId])),
+    there: new Set(stays.filter((stay) => one.firstClass === null || wasHere(stay, one.firstClass)).map(({ userId }) => userId)),
+  }));
+  const turns = turnsOf(roles.map(({ id }) => id), people.map(({ userId }) => userId), others);
+  const named = people.map(({ userId, name }) => ({ id: userId, name }));
+  return { has, turns, needs: whyNotStart(turns, roles, named, has) };
+}
+
+/**
+ * Its first class starts a sprint when every role had someone by then. With one empty it waits for the team, up to an hour before its last class: from then
+ * on they look back on it. A pick after its first class says when it started (pickRole), so nothing that changes later stops it again.
+ */
+export function startedByItself({ sprint, firstClass, lastClass }: When, roles: TeamBadgeSet["roles"], picks: readonly OnePick[], stays: readonly Stay[], now: Date): boolean {
+  if (firstClass === null || firstClass > now) return false;
+  if (lastClass !== null && lastClass.getTime() - EARLY <= now.getTime()) return true;
+  return roles.every(({ id }) => picks.some((pick) => pick.sprint === sprint && pick.role === id && stays.some((stay) => stay.userId === pick.userId && wasHere(stay, firstClass))));
+}
+
 /** Who can be picked: the people on the team now, without anyone who was dropped or whose account is closed. */
 const here = (cohortId: string) => ({ leftAt: null, user: { AND: [{ status: "ACTIVE" as const }, notDroppedFrom(cohortId)] } });
 
@@ -71,12 +108,15 @@ export type PickResult = { ok: true } | { ok: false; status: 404 | 409; message:
 const no = (status: 404 | 409, message: string) => ({ ok: false, status, message }) as const;
 const CHANGED = no(409, "Someone on your team changed this meanwhile. The page shows the latest now.");
 
-/** Picks who has a role, or nobody. Whoever asks has to be on the team now. */
+/** Picks who has a role, or nobody. Whoever asks has to be on the team now, and it has to be the turn of who they pick (role-turns.ts). */
 export async function pickRole(db: Db, { actorId, teamId, sprint, role, member, seen }: RolePick & { actorId: string }, now = new Date()): Promise<PickResult> {
   const team = await db.team.findFirst({ where: { AND: [{ id: teamId }, plansOnTeam(actorId, now)] }, select: { name: true, track: true, semesterId: true, sectionId: true, cohortId: true, semester: { select: { term: true } } } });
   if (!team) return no(404, "You aren't on that team now.");
-  const when = TEAM_BADGES[team.track]!.roles.some(({ id }) => id === role) ? (await sprintsNow(db, team, now)).find((one) => one.sprint === sprint) : undefined;
-  if (!when) return no(404, "There's no such role or sprint.");
+  const { roles } = TEAM_BADGES[team.track]!;
+  const what = roles.find(({ id }) => id === role);
+  const sprints = await sprintsNow(db, team, now);
+  const when = what && sprints.find((one) => one.sprint === sprint);
+  if (!what || !when) return no(404, "There's no such role or sprint.");
 
   return db.$transaction(async (tx): Promise<PickResult> => {
     // Two people on the team can pick at once. The second one waits here, and then sees what the first did.
@@ -84,18 +124,31 @@ export async function pickRole(db: Db, { actorId, teamId, sprint, role, member, 
     // They could have left while this waited.
     if ((await tx.teamMember.count({ where: { teamId, userId: actorId, ...here(team.cohortId) } })) === 0) return no(404, "You aren't on that team now.");
     // Finishing it takes the same lock.
-    if ((await tx.teamSprint.findUnique({ where: { teamId_sprint: { teamId, sprint } }, select: { closedAt: true } }))?.closedAt) return no(409, SPRINT_CLOSED);
+    const its = await tx.teamSprint.findUnique({ where: { teamId_sprint: { teamId, sprint } }, select: { startedAt: true, closedAt: true } });
+    if (its?.closedAt) return no(409, SPRINT_CLOSED);
     // Or the team lost its project.
     if ((await tx.team.count({ where: { id: teamId, plansHere: true, noProject: false } })) === 0) return no(404, "Your team has no roles on the platform now.");
     const where = { teamId_sprint_role: { teamId, sprint, role } };
     const before = await tx.teamRole.findUnique({ where, select: { userId: true } });
-    const members = await tx.teamMember.findMany({ where: { teamId, ...here(team.cohortId) }, select: { id: true, userId: true } });
+    const members = await tx.teamMember.findMany({ where: { teamId, ...here(team.cohortId) }, select: { id: true, userId: true, user: { select: { name: true } } } });
     const had = before ? (members.find(({ userId }) => userId === before.userId)?.id ?? "left") : null;
     if (had !== seen) return CHANGED;
     if (when.is === "over" && before) return no(409, "That sprint is over, so who had the role stays.");
     const next = member === null ? null : members.find(({ id }) => id === member);
     if (next === undefined) return no(409, "They aren't on the team anymore. The page shows who is now.");
     if ((next?.userId ?? null) === (before?.userId ?? null)) return { ok: true };
+
+    const [picks, stays] = await Promise.all([tx.teamRole.findMany({ where: { teamId }, select: { sprint: true, role: true, userId: true, pickedAt: true } }), staysOn(tx, teamId, team.cohortId)]);
+    const people = members.map(({ userId, user }) => ({ userId, name: user.name.trim() || NO_NAME }));
+    if (next && when.is !== "over") {
+      const { has, turns } = rolesIn(roles, sprints, sprint, picks, people, stays);
+      const why = whyNotTake(turns, roles, { id: next.userId, name: people.find(({ userId }) => userId === next.userId)!.name }, what, has, people.map(({ userId, name }) => ({ id: userId, name })));
+      if (why) return no(409, why);
+    }
+    // Once a sprint is on, it stays on, whatever happens to its roles.
+    const after = [...picks.filter((one) => one.sprint !== sprint || one.role !== role), ...(next ? [{ sprint, role, userId: next.userId, pickedAt: now }] : [])];
+    const startedAt = its?.startedAt || when.is === "over" || when.firstClass === null || when.firstClass > now ? null : startedByItself(when, roles, picks, stays, now) ? when.firstClass : rolesIn(roles, sprints, sprint, after, people, stays).needs === null ? now : null;
+    if (startedAt) await tx.teamSprint.upsert({ where: { teamId_sprint: { teamId, sprint } }, update: { startedAt }, create: { teamId, sprint, startedAt } });
 
     if (next) await tx.teamRole.upsert({ where, update: { userId: next.userId, pickedAt: now }, create: { teamId, sprint, role, userId: next.userId, pickedAt: now } });
     else await tx.teamRole.delete({ where });
