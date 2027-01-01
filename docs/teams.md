@@ -113,9 +113,9 @@ What fellows read: [Your team](../content/docs/your-team.mdx). The record: [team
 - **The burndown** (`burndownOf()`) is worked out each time from when features came in and were done. It names nobody and counts toward nothing
 - **Whether a team plans here** is a setting of the team (`teams.plansHere`), which its staff change in **Edit**. While it's off, the team has no sprints, roles, standup notes, timeline or North Star:
   pages aren't there, the server refuses changes, and roles nobody gave a badge for aren't looked at. Anything new that's part of planning asks `plansOnTeam()` in `lib/team-badges/access.ts`, and never whether there's a partner.
-  Picking the first partner in the form turns it off, where whoever saves sees it ([record](adr/2026-12-29-some-teams-plan-somewhere-else.md))
+  With its first partner a team gets it off, unless whoever saves says otherwise: the form shows that, and `saveTeam()` does it too. Staff can turn it on when the partner wants it, and turning it off deletes nothing ([record](adr/2026-12-29-some-teams-plan-somewhere-else.md))
 - **The North Star** (`teams.northStar`) is one line, only on the sprint page under what the team builds. Anyone on the team can change it, and it never stands in the way of a sprint
-- **A partner's team has no repo with the app,** so when one plans here, its page leaves out the milestones and the chart, and doesn't say that something is missing
+- **A partner's team has no repo with the app,** so when one plans here, it has the goal, roles, standup notes and retro. Its page leaves out the milestones, the Backlog and the chart, and doesn't say that something is missing. Its roles aren't counted for a badge, and staff can still give one
 - **Moved up** needs all three: the level went up after the sprint's last class (`badges.levelAt`), its switch is on, and members can open the profile. Nobody who was dropped from the cohort is on it. The page never says that someone is missing
 
 

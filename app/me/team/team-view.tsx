@@ -61,7 +61,7 @@ export function TeamView({ frame, teams, sprints = [], timelines = [], timeline 
             {team.project !== "" && from}
             <HelpPart team={team} of={of} />
             <AdvancementCard id={`badges-${team.id}`} title={`Team badges${of}`} who="Everyone who can open Sprint recap">
-              {team.badges.length === 0 ? <p className="text-muted-foreground">{team.noProject ? "None yet. The first one comes when everyone is done with a week's homework." : "None yet. The first one comes when the team finishes a week's milestone, or everyone is done with a week's homework."}</p> : <AllBadges set={TEAM_BADGES[team.track]!} team={team.name} badges={team.badges} streak={team.streak} />}
+              {team.badges.length === 0 ? <p className="text-muted-foreground">{team.noProject || sprint?.partner ? "None yet. The first one comes when everyone is done with a week's homework." : "None yet. The first one comes when the team finishes a week's milestone, or everyone is done with a week's homework."}</p> : <AllBadges set={TEAM_BADGES[team.track]!} team={team.name} badges={team.badges} streak={team.streak} />}
             </AdvancementCard>
           </>
         );

@@ -292,10 +292,13 @@ export async function saveTeam(db: Db, { actorId, now = new Date(), id, cohortId
     // One it has already can be off the list by now.
     if (madeFor && madeFor !== was && !(await canBeFor(tx, madeFor, { cohortId, semesterId, track }))) return no(409, "What you picked for this team isn't on a list anymore. The page shows the latest now, so pick again.");
     const { pitchId, choiceId } = toColumns(madeFor);
-    const data = { name, sectionId, noProject, pitchId, choiceId, ...about, ...(input.plansHere !== undefined && { plansHere: input.plansHere }) };
+    const had = id === null ? 0 : await tx.teamPartner.count({ where: { teamId: id } });
+    const followed = (partners?.length ?? had) > 0;
+    // A partner has its own ways, so with its first one a team plans here only when whoever saves says so.
+    const plansHere = input.plansHere ?? (followed && had === 0 ? false : undefined);
+    const data = { name, sectionId, noProject, pitchId, choiceId, ...about, ...(plansHere !== undefined && { plansHere }) };
     if (await tx.team.findFirst({ where: { semesterId, name: { equals: name, mode: "insensitive" }, ...(id === null ? {} : { id: { not: id } }) }, select: { id: true } })) return no(409, "This semester has a team with that name already.");
-    const followed = (partners?.length ?? (id === null ? 0 : await tx.teamPartner.count({ where: { teamId: id } }))) > 0;
-    const brainstorms = (input.brainstorms ?? before?.brainstorms ?? false) && (input.plansHere ?? before?.plansHere ?? true) && !noProject && !followed;
+    const brainstorms = (input.brainstorms ?? before?.brainstorms ?? false) && (plansHere ?? before?.plansHere ?? true) && !noProject && !followed;
     const team = id === null ? await tx.team.create({ data: { ...data, brainstorms, formSaved: true, cohortId, semesterId, track }, select: { id: true, repoUrl: true } }) : await tx.team.update({ where: { id }, data: { ...data, brainstorms, formSaved: true }, select: { id: true, repoUrl: true } });
     // Only which kind of thing it's for. Its title isn't in the audit log.
     const kind = ({ pitchId: pitch, choiceId: choice }: { pitchId: string | null; choiceId: string | null }) => (pitch ? "for a pitch" : choice ? "for a choice of the voting list" : null);

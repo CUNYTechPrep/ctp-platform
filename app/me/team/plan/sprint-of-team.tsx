@@ -61,7 +61,7 @@ function Stages({ team: { stage, starts, ends, open, coming, late }, finishes }:
   );
 }
 
-const PickRoles = ({ team: { id, sprint, roles, over, later, needs }, people }: { team: TeamSprintPage; people: Own["people"] }) => (
+const PickRoles = ({ team: { id, sprint, roles, over, later, partner, needs }, people }: { team: TeamSprintPage; people: Own["people"] }) => (
   <Part title="Roles">
     <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
       {roles.map(({ holder, ...role }) =>
@@ -77,7 +77,7 @@ const PickRoles = ({ team: { id, sprint, roles, over, later, needs }, people }: 
     </div>
     {needs && <p className="rounded-lg bg-muted px-3 py-2">{needs}</p>}
     <p className="text-sm text-muted-foreground">
-      Anyone on the team can pick, and it saves right away. A role that&apos;s filled in after the last class earns no badge. What helps with each:{" "}
+      Anyone on the team can pick, and it saves right away. {partner ? "CTP staff can give a role badge for it." : "A role that's filled in after the last class earns no badge."} What helps with each:{" "}
       {roles.map(({ id: role, name }, at) => <span key={role}>{at > 0 && ", "}<Link href={roleLink(role)} className={LINK}>{name}</Link></span>)}
     </p>
     {later.length > 0 && (
@@ -232,7 +232,7 @@ export function SprintOfTeam({ team, own, reopens = false }: { team: TeamSprintP
     <>
       {coming && (
         <AdvancementCard id={`plan-${id}`} title={title}>
-          <p>{own ? "You plan" : "The team plans"} this sprint in class{coming.opens && ` on ${SHORT_DAY.format(coming.opens)}`}. Until then, ideas go in the Backlog.</p>
+          <p>{own ? "You plan" : "The team plans"} this sprint in class{coming.opens && ` on ${SHORT_DAY.format(coming.opens)}`}.{!team.partner && " Until then, ideas go in the Backlog."}</p>
           {plan && <><p>Someone wrote this down before.{own && " It stays, and it's in the boxes once you plan."}</p><SprintRead part="plan" written={plan} /></>}
           {planning ?? <Part title="Roles"><RolesInWords roles={roles} links={false} /></Part>}
           {work ? <Backlog work={work} plans={false} /> : <NoApp team={team} />}

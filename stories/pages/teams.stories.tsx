@@ -90,6 +90,21 @@ export const APartnersTeam: Story = {
   },
 };
 
+/** The partner wants its team to plan here, so its staff turn it on. The form says what that is without GitHub. */
+export const APartnersTeamPlansHere: Story = {
+  render: () => <TeamsView page={page} actor={actor} />,
+  play: async ({ canvasElement }) => {
+    await userEvent.click(within(canvasElement).getByRole("button", { name: "Edit Night Owls" }));
+    const dialog = within(await within(document.body).findByRole("dialog"));
+    const plans = dialog.getByRole("checkbox", { name: "It plans on the platform" });
+    await expect(plans).not.toBeChecked();
+    await userEvent.click(plans);
+    await expect(plans).toHaveAccessibleDescription(/^It has a sprint page here, with a goal, roles, standup notes and a retro\. Nothing on it is from GitHub/);
+    await userEvent.click(dialog.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(sent()).toEqual([[expect.any(String), expect.objectContaining({ partners: ["tomas"], plansHere: true })]]));
+  },
+};
+
 /** It's off until someone turns it on. A partner's team can't have it, and the box says so. */
 export const GivesBrainstorm: Story = {
   render: () => <TeamsView page={{ ...page, teams: [{ ...owls, partners: [], plansHere: true }] }} actor={actor} />,
