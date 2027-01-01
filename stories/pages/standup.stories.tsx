@@ -36,16 +36,16 @@ const owls: TeamStandup = {
 
 /** A partner's team has nothing from GitHub, and still has its standup. */
 const withNotes = (standup: TeamStandup): OwnSprint => ({
-  id: standup.id, name: standup.name, project: "", northStar: { text: "", at: null }, cohort: standup.cohort, sprints: [1, 2, 3, 4, 5], sprint: 2, weeks: [5, 6], stage: "progress", starts: new Date("2027-03-05T20:00:00.000Z"), ends: new Date("2027-03-12T20:00:00.000Z"), over: false, canStart: true,
-  tpm: standup.tpm, roles: [], people: [], plan: { text: { goal: "Search works.", away: "", waitsOn: "" }, at: AT, by: "Gus Hale" }, retro: null, tryNow: null, work: null, waits: { clashes: [], waits: [] }, nudge: null, partner: true, ask: null, closed: null, open: { plan: true, retro: false }, before: [], standup,
+  id: standup.id, name: standup.name, project: "", northStar: { text: "", at: null }, cohort: standup.cohort, sprints: [1, 2], later: [], coming: null, sprint: 2, weeks: [5, 6], stage: "progress", starts: new Date("2027-03-05T20:00:00.000Z"), ends: new Date("2027-03-12T20:00:00.000Z"), over: false, canStart: true, needs: null, late: false,
+  tpm: standup.tpm, roles: [], out: [], people: [], plan: { text: { goal: "Search works.", away: "", waitsOn: "" }, at: AT, by: "Gus Hale" }, retro: null, tryNow: null, work: null, waits: { clashes: [], waits: [] }, nudge: null, partner: true, ask: null, closed: null, open: { plan: true, retro: false }, before: [], standup,
   notes: standup.weeks.filter((week) => week > 4).map((week) => ({ week, people: standup.people.map(({ name, note, own }) => ({ name, standup: { note, own } })) })),
 });
 
 const meta = {
   title: "Pages/Standup",
   component: OwnPlanView,
-  args: { frame: { pages, current: "/me/team" }, teams: [withNotes(owls)] },
-  parameters: { pathname: "/me/team" },
+  args: { frame: { pages, current: "/me/team" }, on: "standup", teams: [withNotes(owls)] },
+  parameters: { pathname: "/me/team/standup" },
   decorators: [
     (Story) => (
       <>
@@ -119,7 +119,7 @@ export const SavingAllOfThem: Story = {
     await userEvent.type(canvas.getByRole("textbox", { name: "Next about Ben Cole" }), "Search");
     await expect(canvas.getByRole("status")).toHaveTextContent("2 notes aren't saved yet.");
     const ask = spyOn(window, "confirm").mockReturnValue(false);
-    await userEvent.click(canvas.getByRole("link", { name: "Sprint 3" }));
+    await userEvent.click(canvas.getByRole("link", { name: "Sprint 1" }));
     await expect(ask).toHaveBeenCalledOnce();
     ask.mockRestore();
     put.spy.mockImplementationOnce(async () => jsonResponse({ ok: true })).mockImplementationOnce(async () => jsonResponse({ message: "They aren't on the team anymore. The page shows who is now." }, 409));
@@ -228,7 +228,7 @@ export const TheNextWeekOpens: Story = {
     const canvas = within(canvasElement);
     await expect(canvas.getByText(/^Week 7 opens Friday, March 12/)).toBeVisible();
     await userEvent.type(canvas.getByRole("textbox", { name: "Next about Ben Cole" }), "Search");
-    await expect(await canvas.findByRole("link", { name: "open Week 7" }, { timeout: 5000 })).toHaveAttribute("href", "/me/team?week=7");
+    await expect(await canvas.findByRole("link", { name: "open Week 7" }, { timeout: 5000 })).toHaveAttribute("href", "/me/team/standup?week=7");
     await expect(window.location.search).toBe("?week=6");
     await expect(canvas.getByRole("textbox", { name: "Next about Ben Cole" })).toHaveValue("Search");
   },
@@ -284,10 +284,10 @@ export const OpensItselfFromAnAddress: Story = {
   args: { teams: [withNotes({ ...owls, opens: { ...opens, wait: 0 } })] },
   beforeEach: () => {
     const before = window.location.href;
-    window.history.replaceState(null, "", "/me/team/plan?week=1");
+    window.history.replaceState(null, "", "/me/team/standup?week=1");
     return () => window.history.replaceState(null, "", before);
   },
-  play: async () => waitFor(() => expect(routerMock.replace).toHaveBeenCalledWith(`/me/team/plan?week=${opens.week}`), { timeout: 4000 }),
+  play: async () => waitFor(() => expect(routerMock.replace).toHaveBeenCalledWith(`/me/team/standup?week=${opens.week}`), { timeout: 4000 }),
 };
 
 function GetsANote(args: ComponentProps<typeof OwnPlanView>) {

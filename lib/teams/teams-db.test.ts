@@ -426,6 +426,25 @@ describe("an EPL partner", () => {
     expect((await db.auditLog.findMany({ where: { action: "team.changed", targetId: teamId }, orderBy: { createdAt: "asc" } })).map(({ metadata }) => (metadata as { to: { plans: string } }).to.plans)).toEqual(["doesn't plan on the platform", "doesn't plan on the platform"]);
   });
 
+  it("stops planning here with its first partner, until its staff turn it on, and keeps what it wrote", async () => {
+    const plans = async () => (await db.team.findUniqueOrThrow({ where: { id: teamId } })).plansHere;
+    await db.teamSprint.create({ data: { teamId, sprint: 1, goal: "Search works", tryNext: "Smaller pull requests" } });
+    await db.teamRole.create({ data: { teamId, sprint: 1, role: "TPM", userId: ids.ana! } });
+    const wrote = () => Promise.all([db.teamSprint.findMany({ where: { teamId } }), db.teamRole.findMany({ where: { teamId } })]);
+    const before = await wrote();
+    // Nobody said anything about planning.
+    await team({ id: teamId, partners: [ids.tomas!] });
+    expect(await plans()).toBe(false);
+    expect((await db.auditLog.findFirstOrThrow({ where: { action: "team.changed", targetId: teamId }, orderBy: { createdAt: "desc" } })).metadata).toMatchObject({ from: { plans: "plans on the platform" }, to: { plans: "doesn't plan on the platform" } });
+    await team({ id: teamId, plansHere: true });
+    expect(await plans()).toBe(true);
+    // It stays on when something else changes.
+    await team({ id: teamId, partners: [ids.tomas!], project: "Another map" });
+    expect(await plans()).toBe(true);
+    await team({ id: teamId, plansHere: false });
+    expect(await wrote()).toEqual(before);
+  });
+
   it("has Brainstorm only when its staff turn it on, and never with a partner, without a project or while it plans somewhere else", async () => {
     const has = async () => (await db.team.findUniqueOrThrow({ where: { id: teamId } })).brainstorms;
     expect(await has()).toBe(false);

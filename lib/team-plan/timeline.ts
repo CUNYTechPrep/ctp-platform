@@ -62,5 +62,5 @@ export function teamWords({ is, features, unplaced }: TimelineTeam): string {
   if (is === "none") return "Its repo doesn't have CTP's GitHub app, so there's nothing to show.";
   const count = (state: FeatureState) => features.filter((one) => one.state === state).length;
   const placed = features.length === 0 ? "Nothing planned with a week yet." : `${count("done")} of ${features.length} ${features.length === 1 ? "feature" : "features"} done${count("late") > 0 ? `, ${count("late")} late` : ""}.`;
-  return unplaced > 0 ? `${placed} ${unplaced} more without a week.` : placed;
+  return unplaced > 0 ? `${placed} ${unplaced} more in the Backlog.` : placed;
 }

@@ -48,6 +48,12 @@ describe("slackMessage", () => {
     expect(message.includes("<!channel>")).toBe(false);
   });
 
+  it("counts what's in the Backlog, and never asks when that's due", () => {
+    const message = slackMessage(factsFor("admin"));
+    expect(message).toContain("• *In the Backlog:* 1 feature");
+    expect(message).not.toContain("#109");
+  });
+
   it("shortens long lists and long titles", () => {
     const message = slackMessage(factsFor("events", events(8, { title: "x".repeat(200) })));
     expect(message).toContain("(Week 4), and 3 more");
@@ -70,9 +76,8 @@ describe("slackMessage", () => {
 describe("plainWords", () => {
   it("picks the thing that matters most", () => {
     expect(plainWords(factsFor("showcase")).question).toBe("What does #104 need to work by today's class, and should something else move to make room?");
-    expect(plainWords(factsFor("admin")).question).toBe("Which week is #109 due?");
     expect(plainWords(factsFor("matching")).summary).toBe("Every planned feature is closed.");
-    expect(plainWords(factsFor("admin", SAMPLE_ISSUES.filter(({ number }) => number !== 109))).summary).toBe("Nothing is late, and nothing is due this week.");
+    expect(plainWords(factsFor("admin")).summary).toBe("Nothing is late, and nothing is due this week.");
     expect(plainWords(factsFor("events", events(2))).summary).toBe("2 planned features are late.");
   });
 });

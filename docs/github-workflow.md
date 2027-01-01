@@ -62,11 +62,12 @@ Views: a board and a roadmap. For the weekly TPM sync, search the repo's issues 
 
 ### Planned features
 
-From Week 2, each team writes the features it plans to build, sprint by sprint.
+From Week 2, each team writes the features it plans to build, one sprint at a time.
 
 - One Feature issue per planned feature, with its module label. A draft card in
   the Project can't have a milestone.
-- Its milestone is the week it's due. That's the only place the due week lives.
+- Its milestone is the week it's due, for the sprint that's on. That's the only place the due week lives.
+- For later? Leave the milestone empty. It's in the team's Backlog, and nobody has to say when.
 - Smaller tasks go under it as sub-issues, with `type: chore` or no type label,
   so they don't count as features.
 - Close it once it works in the running app, not when the PR merges. PRs close
@@ -76,7 +77,7 @@ A team whose repo has the [GitHub app](github-app.md) earns a badge for each wee
 
 ### What the TPM keeps current
 
-- Every open issue for the team is in its Project with Module and Size, and every planned feature has a milestone and a size label. The sprint counts the label, not the Project's Size.
+- Every open issue for the team is in its Project with Module and Size, and every feature of this sprint has a milestone and a size label. The sprint counts the label, not the Project's Size.
 - Status matches reality by the end of each class.
 - Blocked items have `status: blocked` and a comment saying what they wait on.
 - Anything that touches another team gets `cross-team` before the TPM sync.

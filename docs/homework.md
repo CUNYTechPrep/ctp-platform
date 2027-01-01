@@ -831,12 +831,16 @@ There's no code, no hints and no interviewer. A track has one `PITCH` item a sem
 - **Turned in** with a ranking, or with a pitch for class credit (`isTheirProject()`): then that's their project and there's nothing to rank. The submission has no text, so **Who turned in what** treats it like any other item. Changing that answer or withdrawing takes it back, unless they ranked before (`settle()`)
 - **A ranking** (`project_ranks`) is at least four different things from the list, or all of a shorter one (`leastRanked()`), and at most ten. Their own pitch is one to pick like the others
 - **The voting list** (`project_choices`) is the instructor's, one for each section, and empty until they fill it or copy another section's.
-  A line that someone ranked can be hidden or renamed, and not deleted
+  A line that someone ranked can be hidden or renamed, and not deleted. It can hold the sizes of its team, and the partners, the repo and the labels that the team's form starts with
+  (`LineStarts`). Only whoever changes the list gets those. Copying a list takes all of it but the labels, because each team in a repo needs its own
 - **Interview prep, no project** (`PREP`) is on every list, and it's the only choice in the code. It has no row: a place in a ranking says `prep`, and the instructor's description is `prepAbout` on the section.
   When it's someone's first choice, the server doesn't ask for teammates or kinds of work, and doesn't keep them. Next to class credit it's flagged for whoever makes the teams (`creditNeedsProject()`).
   It changes nothing else: who has to do an [Interview Prep Task](#interview-prep-tasks) goes by their team, not by this pick
 - **What's on the list for a fellow** is worked out each time (`onTheList()`): interview prep, the lines that aren't hidden, and the pitches of the fellows who are in their section now. So a pitch goes along
   when its writer changes sections, and it's off the list when they're dropped, closed or in no section
+- **An instructor can take a pitch off the list** (`offAt`) and put it back, on `/teaching/projects`, with the same rules as hiding a line. The fellows of the section don't get it anymore, nobody can rank it, and a draft or `saveTeams()` won't use it.
+  Its writer keeps it and reads on the page that an instructor took it off. For class credit it isn't their project while it's off, so they rank like everyone else, and the homework list asks them to.
+  What they turned in stays turned in, because it wasn't them who changed something. The pitch keeps its `updatedAt` too, and `offChangedAt` says when an instructor last took it off or put it back. Someone who withdraws and pitches again has a new pitch, and that one is on the list
 - **A pick that's off the list** keeps its place in the ranking. The fellow reads that it's gone, in the homework list too (`pickIsGone()`), and picks another, staff see **Not on the list now**, and the homework still counts
 - **A withdrawn pitch** keeps its row without its words. A new one is a new row, so it never gets votes that were for another idea
 - **What isn't saved** stays in the browser (`lib/pitches/kept-form.ts`), for each account, up to 30 days or until rankings close, and never goes to the platform by itself. The next homework that opens there deletes what's older (`dropOldForms()`). The form puts it back, unless something newer was saved since: then it asks
@@ -844,9 +848,10 @@ There's no code, no hints and no interviewer. A track has one `PITCH` item a sem
 - **Two tabs:** each save names the one it builds on, like homework. An older tab gets a 409
 - **Drafting teams** runs in the browser of whoever presses it, with plain code. It costs more the further down someone's list they end up, and the cheapest draft in which every choice has enough people or none wins. A fellow with a pitch for class credit has their place on it before anyone else gets one, unless staff keep them somewhere else. Ties go by a hash of the section and the account, so not by name or by who was first
 - **Sizes** come from `usualSizes()` until staff set others (`minPeople`, `maxPeople`, and `prepMin`, `prepMax` on the section)
-- **Saving a draft** (`saveTeams()`) is one transaction. It looks at everyone and every choice again, and saves nothing when one of them changed, or when someone in it changed their pitch or their ranking, or a pitch or a line of the list it uses changed, since the page was loaded (`asOf`). A draft that isn't saved is nowhere on the server
+- **Saving a draft** (`saveTeams()`) is one transaction. It looks at everyone and every choice again, and saves nothing when one of them changed, or when someone in it changed their pitch or their ranking, or a pitch or a line of the list it uses changed, or an instructor took someone's own pitch off the list or put it back, since the page was loaded (`asOf`). A draft that isn't saved is nowhere on the server.
+  A choice's team from an earlier draft is found by what it was drafted for, so a new name doesn't matter. A new team remembers what it was drafted for, and gets no project from it ([teams.md](teams.md)). When the choice has a partner, the team doesn't start with planning on the platform. The last question before the save names each team that's under its smallest or over its largest size
 - **One person at a time:** **Add** on the page with the picks uses `setTeamMember()` ([teams.md](teams.md)), with its rules and its lines in the audit log
-- **The audit log** has `project.dates_set` and `project.list_changed`, without any text. Nobody reads there who pitched or voted
+- **The audit log** has `project.dates_set` and `project.list_changed`, without any text. Taking a pitch off is in there too, without whose it was. Nobody reads there who pitched or voted
 
 ### Who sees it
 

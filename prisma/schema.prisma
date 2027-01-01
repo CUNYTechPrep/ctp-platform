@@ -662,6 +662,12 @@ model Team {
   sectionId   String?
   /// For fellows who do interview prep instead. It has homework badges, and no project page, milestones or roles.
   noProject   Boolean   @default(false)
+  /// The pitch or the line of the voting list that it was drafted for. What that says isn't copied, so it goes when the pitch does
+  /// (lib/pitches/team-from.ts).
+  pitchId     String?
+  choiceId    String?
+  /// Someone saved its form since it was drafted. From then on the form has only what the team has, so what they emptied stays empty.
+  formSaved   Boolean   @default(false)
   /// What they build, in a few words.
   project     String    @default("")
   projectUrl  String?
@@ -686,6 +692,8 @@ model Team {
   cohort         Cohort          @relation(fields: [cohortId], references: [id], onDelete: Cascade)
   semester       Semester        @relation(fields: [semesterId, cohortId], references: [id, cohortId], onDelete: Cascade)
   section        Section?        @relation(fields: [sectionId], references: [id], onDelete: SetNull)
+  pitch          ProjectPitch?   @relation(fields: [pitchId], references: [id], onDelete: SetNull)
+  choice         ProjectChoice?  @relation(fields: [choiceId], references: [id], onDelete: SetNull)
   /// The ones it's connected with others in.
   shared         SharedProjectTeam[]
   members        TeamMember[]
@@ -708,6 +716,8 @@ model Team {
   @@unique([id, semesterId])
   @@index([cohortId])
   @@index([sectionId])
+  @@index([pitchId])
+  @@index([choiceId])
   @@map("teams")
 }
 
@@ -749,7 +759,7 @@ model TeamBadge {
 model TeamRole {
   teamId     String
   sprint     Int
-  /// Its id in lib/team-badges/sets.ts. Not an enum, so a track can have roles of its own without a migration.
+  /// Its id in lib/team-badges/sets.ts, or a place for sitting the sprint out (role-turns.ts). Not an enum, so a track can have roles of its own without a migration.
   role       String
   userId     String
   /// When the team picked them. Only a pick from before the sprint's last class can earn the badge.
@@ -1092,9 +1102,10 @@ model PartnerCohort {
   cohortId  String
   createdAt DateTime @default(now())
 
-  user   User          @relation(fields: [userId], references: [id], onDelete: Cascade)
-  cohort Cohort        @relation(fields: [cohortId], references: [id], onDelete: Cascade)
-  teams  TeamPartner[]
+  user    User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  cohort  Cohort                 @relation(fields: [cohortId], references: [id], onDelete: Cascade)
+  teams   TeamPartner[]
+  choices ProjectChoicePartner[]
 
   @@id([userId, cohortId])
   @@index([cohortId])
@@ -2030,6 +2041,15 @@ model SprintBoard {
   @@map("sprint_boards")
 }
 
+enum PublishWay {
+  /// Everything on a board in Brainstorm.
+  BOARD
+  /// The work that's picked on a sprint's plan: only the week, the size and who does it, of issues that are there.
+  PICK
+  /// One new issue for the Backlog, from a form of our own. It's on no board, so its sprint and version are 0.
+  ISSUE
+}
+
 /// What one press of Publish puts on GitHub from a team's board, saved before anything is sent (lib/brainstorm/publish.ts). Without who pressed it,
 /// which is in the audit log. The cards' words go from here when it's done, and the row goes with the board.
 /// @protected
@@ -2041,6 +2061,8 @@ model BoardPublish {
   repoId    String
   /// The board that this list was made of. Another one needs a new list.
   version   Int
+  /// Who may press it goes by this.
+  way       PublishWay @default(BOARD)
   /// One entry for each change on GitHub, in their order, with what became of it.
   items     Json
   /// How many changes were sent. For the day's limit.
@@ -2053,7 +2075,7 @@ model BoardPublish {
   endedAt   DateTime?
   /// GitHub asked for a break until then.
   waitUntil DateTime?
-  /// The sprint's last class.
+  /// The sprint's last class, or for a new issue when its list was made.
   endsAt    DateTime
 
   team Team @relation(fields: [teamId], references: [id], onDelete: Cascade)
@@ -2205,26 +2227,47 @@ model ProjectDates {
 /// One line of a section's voting list, from an instructor. Pitches aren't in here: they join the list by themselves.
 /// @protected write
 model ProjectChoice {
-  id        String    @id @default(cuid())
-  sectionId String
-  title     String
-  about     String    @default("")
-  position  Int
+  id         String    @id @default(cuid())
+  sectionId  String
+  title      String
+  about      String    @default("")
+  position   Int
   /// Off the list since. Votes for it stay.
-  hiddenAt  DateTime?
+  hiddenAt   DateTime?
   /// The smallest and the largest team for it, for drafting teams. Null for the usual ones (lib/pitches/sizes.ts).
-  minPeople Int?
-  maxPeople Int?
-  createdAt DateTime  @default(now())
-  updatedAt DateTime  @updatedAt
+  minPeople  Int?
+  maxPeople  Int?
+  /// The repo and the labels that the form of its team starts with, for whoever changes the list. Fellows don't see them here.
+  repoUrl    String?
+  repoLabels String[]
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
 
-  section     Section       @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+  section     Section                @relation(fields: [sectionId], references: [id], onDelete: Cascade)
   ranks       ProjectRank[]
+  partners    ProjectChoicePartner[]
+  teams       Team[]
   firstVotes  ProjectVote[] @relation("firstChoice")
   secondVotes ProjectVote[] @relation("secondChoice")
 
   @@index([sectionId])
   @@map("project_choices")
+}
+
+/// An EPL partner that the form of a choice's team starts with. It opens nothing for them: only a link to a team does (TeamPartner).
+/// @protected
+model ProjectChoicePartner {
+  choiceId  String
+  userId    String
+  cohortId  String
+  createdAt DateTime @default(now())
+
+  choice ProjectChoice @relation(fields: [choiceId], references: [id], onDelete: Cascade)
+  place  PartnerCohort @relation(fields: [userId, cohortId], references: [userId, cohortId], onDelete: Cascade)
+
+  @@id([choiceId, userId])
+  @@index([userId, cohortId])
+  @@map("project_choice_partners")
 }
 
 /// A fellow's own idea for a project (lib/pitches). The fellows of the section they're in now read it with their name.
@@ -2251,6 +2294,10 @@ model ProjectPitch {
   /// The smallest and the largest team for it. Staff set them, and null is for the usual ones (lib/pitches/sizes.ts).
   minPeople  Int?
   maxPeople  Int?
+  /// When an instructor took it off the section's list. Its writer keeps it, and so do the rankings with it.
+  offAt      DateTime?
+  /// When an instructor last took it off the list or put it back. Its writer changed nothing then, so `updatedAt` stays.
+  offChangedAt DateTime?
   createdAt  DateTime     @default(now())
   updatedAt  DateTime     @updatedAt
 
@@ -2259,6 +2306,7 @@ model ProjectPitch {
   ranks       ProjectRank[]
   firstVotes  ProjectVote[] @relation("firstPitch")
   secondVotes ProjectVote[] @relation("secondPitch")
+  teams       Team[]
 
   @@unique([itemId, userId, live])
   @@index([userId])
