@@ -31,9 +31,15 @@ describe("the work of a sprint", () => {
   it("puts each feature in its week once, with the pull requests that close it", () => {
     const work = sprintWork(repo([feature(1, 1), feature(2, 2, { closed: day(6) }), feature(3, 2), feature(9, 3), feature(5, null), feature(6, 4)], [{ ...PULL, number: 20, closing: [3] }, { ...PULL, number: 21, reviewed: false }, { ...PULL, number: 22, draft: true, closing: [6] }, { ...PULL, number: 23, closing: [2], closed: day(6) }]), [2, 3], classes, day(8));
     expect(featuresOf(work)).toMatchObject([{ number: 2, done: true, late: false, pulls: [] }, { number: 3, done: false, late: true, nobody: false, pulls: [{ number: 20, waits: "Reviewed, and not approved yet" }] }, { number: 9, late: false, nobody: true, pulls: [] }]);
-    expect(work.also.map(({ number, note }) => [number, note])).toEqual([[1, "Still open from Week 1"], [5, "Has no week yet"], [21, "Pull request. No review yet"], [22, "Pull request. Draft"]]);
+    expect(work.also.map(({ number, note }) => [number, note])).toEqual([[1, "Still open from Week 1"], [21, "Pull request. No review yet"], [22, "Pull request. Draft"]]);
+    expect(work.backlog.map(({ number }) => number)).toEqual([6, 5]);
     // It never says whose anything is.
     expect(JSON.stringify(work)).not.toMatch(/assignee|reviewer|author/i);
+  });
+  it("leaves out of the Backlog what's in the sprint that's planned now", () => {
+    const plan = repo([feature(1, 1), feature(2, 2), feature(3, 4), feature(4, null), feature(5, null, { closed: day(1) })]);
+    const numbers = (weeks: number[], upTo?: number) => sprintWork(plan, weeks, classes, day(1), undefined, upTo).backlog.map(({ number }) => number);
+    expect([numbers([1], 2), numbers([3, 4], 2), numbers([1])]).toEqual([[3, 4], [3, 4], [2, 3, 4]]);
   });
   it("keeps a pull request that's still open when its feature is done", () => {
     const { also } = sprintWork(repo([feature(3, 2, { closed: day(6) })], [{ ...PULL, number: 20, closing: [3] }]), [2, 3], classes, day(8));
@@ -75,10 +81,13 @@ describe("the burndown", () => {
 });
 
 describe("the question for standup", () => {
-  const none = { total: 3, left: 3, late: [], noWeek: [], dueNow: [], dueNext: [], pullRequests: [] };
+  const none = { total: 3, left: 3, late: [], dueNow: [], dueNext: [], pullRequests: [] };
   it("is about the whole plan, and stops with the classes", () => {
     expect(askAtStandup(repo([feature(2, 2)]), classes, day(10))).toContain("#2");
     expect(askAtStandup(repo([feature(2, 2)]), classes, day(40))).toBeNull();
+    // What's in the Backlog has no week, and nobody asks for one.
+    expect(askAtStandup(repo([feature(2, 2), feature(5, null), feature(6, 4)]), classes, day(8), 2)).toContain("#2");
+    expect(askAtStandup(repo([feature(5, null), feature(6, 4)]), classes, day(8), 2)).not.toMatch(/#\d/);
   });
   it("sorts every open feature once by when it's due", () => {
     const at = (number: number, week: number | null, open = true) => ({ number, week, open });
@@ -92,8 +101,7 @@ describe("the question for standup", () => {
   });
   it("asks about whatever matters most", () => {
     const ask = (more: object) => standupWords({ ...none, ...more }, { isToday: false, weekday: "Friday" }).question;
-    expect(ask({ late: [{ number: 4 }], noWeek: [{ number: 5 }] })).toContain("#4");
-    expect(ask({ noWeek: [{ number: 5 }], dueNow: [{ number: 6 }] })).toBe("Which week is #5 due?");
+    expect(ask({ late: [{ number: 4 }], dueNow: [{ number: 6 }] })).toContain("#4");
     expect(ask({ dueNow: [{ number: 6 }] })).toBe("Can you show #6 working in the app on Friday?");
     expect(ask({ total: 0 })).toContain("What are you building");
   });

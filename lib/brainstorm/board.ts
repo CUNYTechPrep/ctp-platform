@@ -129,13 +129,11 @@ const sameTitle = (a: string, b: string) => a.trim().toLowerCase() === b.trim().
 
 /** The people on the team that GitHub has on an issue. */
 const doers = ({ assigneeIds }: BoardIssue, { members }: Facts) => members.filter(({ gitHubIds }) => gitHubIds.some((one) => assigneeIds.includes(one)));
-/** Where GitHub says it goes. An issue without a week is in the Backlog, and one left from an earlier sprint has to be sorted. */
-export const placeOnGitHub = (issue: BoardIssue, facts: Facts): Place => (issue.week === null ? "backlog" : facts.weeks.some(({ week }) => week === issue.week) ? { member: doers(issue, facts)[0]?.id ?? null, week: issue.week! } : null);
+/** Where GitHub says it goes. An issue without a week is in the Backlog, and so is one with a week after this sprint, because nobody plans that yet. One left from an earlier sprint has to be sorted. */
+export const placeOnGitHub = (issue: BoardIssue, facts: Facts): Place => (issue.week === null || issue.week > lastWeek(facts) ? "backlog" : facts.weeks.some(({ week }) => week === issue.week) ? { member: doers(issue, facts)[0]?.id ?? null, week: issue.week! } : null);
 
-/** An open one of theirs that's in this sprint, left from an earlier one, or in the Backlog. One with a later week isn't on the board. */
-function isOnBoard({ own, open, week }: BoardIssue, { weeks }: Facts): boolean {
-  return own && open && (week === null || week <= weeks.at(-1)!.week);
-}
+/** An open one of theirs: in this sprint, left from an earlier one, or in the Backlog. */
+const isOnBoard = ({ own, open }: BoardIssue) => own && open;
 
 /** A new card whose issue was just made. What someone changed on it meanwhile becomes a change to the issue, also its title, so it's never made twice. */
 export function becomesIssue(board: Board, card: string, issue: { key: string; body: string; /** It was made with a size. */ sized: boolean }): Board {
@@ -190,7 +188,7 @@ export function settle(board: Board, facts: Facts): Board {
     if (Object.keys(left).length > 0) changes[key] = left;
   }
   // What a card waits for can be any open issue, but the AI only suggests something about a card of this board.
-  const cards = new Set([...drafts.map(draftKey), ...facts.issues.filter((issue) => isOnBoard(issue, facts)).map(({ key }) => key)]);
+  const cards = new Set([...drafts.map(draftKey), ...facts.issues.filter(isOnBoard).map(({ key }) => key)]);
   const suggestions = board.suggestions.flatMap((one): Suggestion[] => {
     if (one.kind === "card") return [{ ...one, blockedBy: known(one.blockedBy, "") }];
     if (one.kind === "question" && one.card === null) return [one];
@@ -239,7 +237,7 @@ function cardNow(board: Board, facts: Facts, key: string): CardNow | null {
   const draft = board.drafts.find((one) => draftKey(one) === key);
   if (draft) return { ...draft, text: draft.done };
   const issue = facts.issues.find((one) => one.key === key);
-  if (!issue || !isOnBoard(issue, facts)) return null;
+  if (!issue || !isOnBoard(issue)) return null;
   const change = board.changes[key];
   const words = { title: change?.title ?? issue.title, text: change?.add ?? "", size: change?.size !== undefined ? change.size : issue.size };
   return { rev: digest(words), ...words, place: change?.place !== undefined ? change.place : placeOnGitHub(issue, facts) };
@@ -422,7 +420,7 @@ export function viewOf(before: Board, facts: Facts): BoardView {
   };
   const base = [
     ...board.drafts.map((draft) => ({ key: draftKey(draft), title: draft.title, url: null, number: null, text: draft.done, type: draft.type, size: draft.size, place: draft.place, unsorted: true, with: [] as string[], blockedBy: draft.blockedBy.map((by) => link(by, true)), carried: null, changes: [] as string[], closes: false, rev: draft.rev })),
-    ...facts.issues.filter((issue) => isOnBoard(issue, facts)).map((issue) => {
+    ...facts.issues.filter(isOnBoard).map((issue) => {
       const change = board.changes[issue.key];
       const now = cardNow(board, facts, issue.key)!;
       const home = placeOnGitHub(issue, facts);

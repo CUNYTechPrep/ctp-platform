@@ -39,12 +39,12 @@ it("says what waits for what, with what's in the way first", () => {
   ]))).toEqual([
     "F can't start until Larks finishes G. That's late: it was due Jan 5.",
     "B can't start until Larks finishes C, and both are due Jan 15.",
-    "H can't start until Larks finishes I, and that has no week yet.",
+    "H can't start until Larks finishes I, and nobody planned that yet.",
     "D can't start until Larks finishes E, and that's due Jan 22, after this one on Jan 8.",
     "J (Owls) waits for K, which isn't one of the features here.",
     "L (Owls) waits for M (Larks). That's due Jan 22.",
     "A (Owls) waits for something in the private repo of Boats.",
-    "N (Owls) waits for O (Larks), which has no week yet.",
+    "N (Owls) waits for O (Larks), which nobody planned yet.",
   ]);
 });
 

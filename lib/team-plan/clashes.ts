@@ -27,7 +27,7 @@ export function clashLine(wait: Wait, you: string | null = null): Line | null {
     late: () => `. That's late: it was due ${shortDay(by.due!)}.`,
     "same day": () => `, and both are due ${due}.`,
     after: () => `, and that's due ${shortDay(by.due!)}, after this one on ${due}.`,
-    "no week": () => ", and that has no week yet.",
+    "no week": () => ", and nobody planned that yet.",
   }[clash]();
   const title = { text: blocked.title, url: blocked.url };
   const start: Line["parts"] = you === null ? [title, { text: " can't start until " }] : [{ text: `${blocked.teamId === you ? "You" : blocked.team} can't start ` }, title, { text: " until " }];
@@ -72,7 +72,7 @@ export function waitLines(waits: readonly Wait[]): Line[] {
     const parts: Line["parts"] = [{ text: blocked.title, url: blocked.url }, { text: ` (${blocked.team}) waits for ` }];
     if (by.is === "hidden") parts.push({ text: `something in the private repo of ${by.team}.` });
     else if (by.is === "other") parts.push({ text: by.title, url: by.url }, { text: ", which isn't one of the features here." });
-    else parts.push({ text: by.title, url: by.url }, { text: ` (${by.team})${by.due === null ? ", which has no week yet." : by.state === "late" ? `. That's late: it was due ${shortDay(by.due)}.` : `. That's due ${shortDay(by.due)}.`}` });
+    else parts.push({ text: by.title, url: by.url }, { text: ` (${by.team})${by.due === null ? ", which nobody planned yet." : by.state === "late" ? `. That's late: it was due ${shortDay(by.due)}.` : `. That's due ${shortDay(by.due)}.`}` });
     return { id: `${blocked.id}-${by.is === "feature" ? by.id : by.is === "other" ? by.url : by.team}`, warn: by.is === "feature" && by.state === "late", parts };
   });
 }

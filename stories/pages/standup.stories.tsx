@@ -36,7 +36,7 @@ const owls: TeamStandup = {
 
 /** A partner's team has nothing from GitHub, and still has its standup. */
 const withNotes = (standup: TeamStandup): OwnSprint => ({
-  id: standup.id, name: standup.name, project: "", northStar: { text: "", at: null }, cohort: standup.cohort, sprints: [1, 2, 3, 4, 5], sprint: 2, weeks: [5, 6], stage: "progress", starts: new Date("2027-03-05T20:00:00.000Z"), ends: new Date("2027-03-12T20:00:00.000Z"), over: false, canStart: true,
+  id: standup.id, name: standup.name, project: "", northStar: { text: "", at: null }, cohort: standup.cohort, sprints: [1, 2], later: [], coming: null, sprint: 2, weeks: [5, 6], stage: "progress", starts: new Date("2027-03-05T20:00:00.000Z"), ends: new Date("2027-03-12T20:00:00.000Z"), over: false, canStart: true,
   tpm: standup.tpm, roles: [], people: [], plan: { text: { goal: "Search works.", away: "", waitsOn: "" }, at: AT, by: "Gus Hale" }, retro: null, tryNow: null, work: null, waits: { clashes: [], waits: [] }, nudge: null, partner: true, ask: null, closed: null, open: { plan: true, retro: false }, before: [], standup,
   notes: standup.weeks.filter((week) => week > 4).map((week) => ({ week, people: standup.people.map(({ name, note, own }) => ({ name, standup: { note, own } })) })),
 });
@@ -119,7 +119,7 @@ export const SavingAllOfThem: Story = {
     await userEvent.type(canvas.getByRole("textbox", { name: "Next about Ben Cole" }), "Search");
     await expect(canvas.getByRole("status")).toHaveTextContent("2 notes aren't saved yet.");
     const ask = spyOn(window, "confirm").mockReturnValue(false);
-    await userEvent.click(canvas.getByRole("link", { name: "Sprint 3" }));
+    await userEvent.click(canvas.getByRole("link", { name: "Sprint 1" }));
     await expect(ask).toHaveBeenCalledOnce();
     ask.mockRestore();
     put.spy.mockImplementationOnce(async () => jsonResponse({ ok: true })).mockImplementationOnce(async () => jsonResponse({ message: "They aren't on the team anymore. The page shows who is now." }, 409));

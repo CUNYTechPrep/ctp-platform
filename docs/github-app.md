@@ -68,7 +68,7 @@ On GitHub, an issue has **Relationships → Mark as blocked by**. The timelines 
 
 - **It's kept** when both repos have the app and a team. GitHub's docs don't say which repo gets the event for two repos, so the platform reads it from either side
 - **An arrow is there** as long as both features are open. An issue that isn't a planned feature is in the sentences below the chart, and not in it
-- **Two features in each other's way:** `clashOf()` in `lib/team-plan/clashes.ts` is the one rule. The feature that's waited for is open, and due on the same day, later, already late or without a week. The chart, the sprint of
+- **Two features in each other's way:** `clashOf()` in `lib/team-plan/clashes.ts` is the one rule. The feature that's waited for is open, and due on the same day, later, already late or without a week (in the Backlog). The chart, the sprint of
   both teams (`loadTeamWaits()`) and the line of each app on `/me/teams/work` go by it. It only warns, and nothing is stored
 - **On the chart** a feature that waits starts on the day the other one is due. Without room for that, only its end is there
 - **`nudgeOf()`** asks for one earlier feature while a sprint is planned and everything is due at its last class

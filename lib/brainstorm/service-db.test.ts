@@ -4,13 +4,14 @@ import "dotenv/config";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { Prisma } from "../../generated/prisma/client";
 import type { AskRouter, RouterRequest } from "../ai/classroom-router";
 import { createNodeClient } from "../db-node";
 import { twoSemesters, withTracks } from "../dev-data/test-cohort";
 import { BRAINSTORM_HELP_NOTE, CARD_HELP_NOTE } from "../homework/help-note";
 import { lockFellow } from "../homework/hints";
 import { soundsLikeTrouble } from "../homework/reply-rules";
-import { becomesIssue, readBoard, type Step } from "./board";
+import { becomesIssue, emptyBoard, readBoard, type Step } from "./board";
 import { askAboutBoard, checkWritten, KEEP_DAYS, loadBrainstorm, lookAtBoard, stepOnBoard } from "./service";
 import { ASKS_A_DAY, CHECKS_A_DAY, KEPT_FOR_ASKING } from "./shapes";
 
@@ -57,7 +58,9 @@ const CARD = { kind: "card", about: "", by: "", field: "", title: "Search", text
 const router = (json: object = { suggestions: [CARD] }, tokens = 100) => vi.fn<AskRouter>(async () => ({ ok: true, json: { in_trouble: false, ...json }, tokensIn: tokens, tokensOut: tokens / 5 }));
 const sent = (ask: ReturnType<typeof router>) => ask.mock.calls.map(([request]) => request as RouterRequest).filter(({ reply }) => reply.name === "brainstorm").at(-1)!.messages.map(({ content }) => content).join("\n");
 const askAs = (who: string, ask: AskRouter | null = router(), team = "owls", when = now, idea = "What about search?") => askAboutBoard(db, ask, ids[who]!, { teamId: ids[team]!, sprint: 2, idea }, when);
-const page = async (who: string, sprint: number | null = null) => (await loadBrainstorm(db, ids[who]!, { team: null, sprint }, true, now)).page;
+const page = async (who: string, sprint: number | null = null, when = now) => (await loadBrainstorm(db, ids[who]!, { team: null, sprint }, true, when)).page;
+/** The last class of Sprint 2 begins soon. Sprint 3 is open to plan by then, and Sprint 2 still is. */
+const SOON = new Date(at("03-20").getTime() - 30 * 60_000);
 const step = (who: string, what: Step, when = now, team = "owls") => stepOnBoard(db, ids[who]!, { teamId: ids[team]!, sprint: 2, step: what }, true, when);
 const add = (title: string): Step => ({ is: "add", title, done: "" });
 
@@ -273,27 +276,43 @@ describe("the board", () => {
   it("shows the team's Backlog in every sprint, and keeps each card once", async () => {
     const { id: sectionId } = await db.section.findFirstOrThrow({ where: { cohortId } });
     await db.classSession.createMany({ data: [{ sectionId, week: 7, startsAt: at("03-27") }, { sectionId, week: 8, startsAt: at("04-03") }] });
-    const inSprint = (sprint: number, what: Step) => stepOnBoard(db, ids.ana!, { teamId: ids.owls!, sprint, step: what }, true, now);
-    const later = async (sprint: number, title: string) => { await inSprint(sprint, add(title)); const { key } = (await page("ana", sprint))!.cards.find((card) => card.title === title)!; await inSprint(sprint, { is: "move", card: key, place: "backlog" }); return key; };
-    const titles = async (sprint: number) => (await page("ben", sprint))!.cards.filter(({ url }) => url === null).map(({ title }) => title);
+    const inSprint = (sprint: number, what: Step) => stepOnBoard(db, ids.ana!, { teamId: ids.owls!, sprint, step: what }, true, SOON);
+    const later = async (sprint: number, title: string) => { await inSprint(sprint, add(title)); const { key } = (await page("ana", sprint, SOON))!.cards.find((card) => card.title === title)!; await inSprint(sprint, { is: "move", card: key, place: "backlog" }); return key; };
+    const titles = async (sprint: number) => (await page("ben", sprint, SOON))!.cards.filter(({ url }) => url === null).map(({ title }) => title);
     const kept = async () => (await db.sprintBoard.findMany({ where: { teamId: ids.owls! }, orderBy: { sprint: "asc" }, select: { board: true } })).map(({ board }) => (board as { drafts: { title: string }[] }).drafts.map(({ title }) => title));
     const photos = await later(2, "Photos");
     await inSprint(2, add("Unsorted"));
-    const { stamp } = (await page("ben", 3))!;
+    const { stamp } = (await page("ben", 3, SOON))!;
     expect([await titles(3), await kept()]).toEqual([["Photos"], [["Photos", "Unsorted"]]]);
     // The sprint that changes next takes it over, and the other one still shows it.
     await inSprint(3, { is: "edit", card: photos, rev: 1, title: "Photos of rooms", text: "", size: null });
     expect(await kept()).toEqual([["Unsorted"], ["Photos of rooms"]]);
     expect(await titles(2)).toEqual(["Unsorted", "Photos of rooms"]);
-    expect(await lookAtBoard(db, ids.ben!, { teamId: ids.owls!, sprint: 3, stamp }, true, now)).toMatchObject({ is: "board" });
+    expect(await lookAtBoard(db, ids.ben!, { teamId: ids.owls!, sprint: 3, stamp }, true, SOON)).toMatchObject({ is: "board" });
     // It's one list, so its title is taken in both.
     expect(await inSprint(2, add("photos of rooms"))).toMatchObject({ ok: false });
     // One that waits for a card of its sprint stays there while that sprint is open, and goes on when it's over.
     const waits = await later(2, "Share a photo");
-    await inSprint(2, { is: "link", card: waits, by: (await page("ana", 2))!.cards.find(({ title }) => title === "Unsorted")!.key, on: true });
+    await inSprint(2, { is: "link", card: waits, by: (await page("ana", 2, SOON))!.cards.find(({ title }) => title === "Unsorted")!.key, on: true });
     expect(await titles(3)).toEqual(["Photos of rooms"]);
     await db.teamSprint.create({ data: { teamId: ids.owls!, sprint: 2, closedAt: now } });
     expect((await titles(3)).sort()).toEqual(["Photos of rooms", "Share a photo"]);
+  });
+  it("is only about a sprint that's open to plan, and shows the cards of a later one in the Backlog", async () => {
+    const { id: sectionId } = await db.section.findFirstOrThrow({ where: { cohortId } });
+    await db.classSession.create({ data: { sectionId, week: 7, startsAt: at("03-27") } });
+    const draft = (id: number, title: string, place: { member: null; week: number } | null, blockedBy: string[] = []) => ({ id, title, done: "", size: null, type: "type: feature" as const, place, blockedBy, rev: 1 });
+    // From when a team could plan every sprint. A changed issue there waits for one of the cards.
+    await db.sprintBoard.create({ data: { teamId: ids.owls!, sprint: 3, endsAt: at("03-27"), updatedAt: at("02-20"), board: { ...emptyBoard(3), drafts: [draft(30001, "Photos", { member: null, week: 7 }), draft(30002, "Videos", null, ["d30001"])], changes: { [`${repoId("owls")}#1`]: { blockedBy: ["d30002"] } } } as unknown as Prisma.InputJsonValue } });
+    const board = (await page("ana", 3))!;
+    expect(board).toMatchObject({ sprint: 2, sprints: [2] });
+    expect(board.cards.filter(({ url }) => url === null).map(({ title, place }) => [title, place])).toEqual([["Photos", "backlog"], ["Videos", "backlog"]]);
+    expect(await stepOnBoard(db, ids.ana!, { teamId: ids.owls!, sprint: 3, step: add("More") }, true, now)).toBeNull();
+    // Looking changes nothing. The first change takes them over.
+    expect(readBoard((await db.sprintBoard.findFirstOrThrow({ where: { teamId: ids.owls!, sprint: 3 } })).board).drafts).toHaveLength(2);
+    await step("ana", { is: "move", card: "d30001", place: { member: null, week: 6 } });
+    const rows = await db.sprintBoard.findMany({ where: { teamId: ids.owls! }, orderBy: { sprint: "asc" } });
+    expect(rows.map(({ sprint, board: its }) => [sprint, readBoard(its).drafts.map(({ title }) => title)])).toEqual([[2, ["Photos", "Videos"]], [3, []]]);
   });
   it("never puts words on it that sound like trouble, and shows only who wrote them where to get help", async () => {
     const said = "I want to kill myself";

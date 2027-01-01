@@ -68,8 +68,8 @@ it("lets the TPM write, and someone else once they say the TPM isn't there", asy
   expect(await save("Bo", "plan", "Mine", { seen })).toMatchObject({ ok: false, status: 409, message: expect.stringContaining("TPM") });
   expect(await save("Bo", "plan", "Search and map", { seen, standIn: true, now: at(9) })).toEqual({ ok: true });
   expect((await page("Ana"))!.plan).toMatchObject({ text: { goal: "Search and map" }, by: "Bo" });
-  // Nobody was picked for the next one, so anyone can.
-  expect(await save("Bo", "plan", "Photos", { sprint: 2 })).toEqual({ ok: true });
+  // Nobody was picked for the next one, so anyone can, from an hour before the class where it starts.
+  expect(await save("Bo", "plan", "Photos", { sprint: 2, now: at(19, 19) })).toEqual({ ok: true });
 });
 
 it("doesn't save over what someone else wrote meanwhile, and takes an empty one away", async () => {
@@ -94,18 +94,29 @@ it("waits for the lock of an account without holding the team's", async () => {
 });
 
 it("opens each part at its time", async () => {
-  // Every sprint can be planned ahead.
-  expect(await save("Bo", "plan", "Later", { sprint: 5 })).toEqual({ ok: true });
+  // A team plans one sprint at a time.
+  for (const [sprint, now] of [[2, PLANNING], [2, at(19, 18)], [3, LAST_CLASS]] as const) expect(await save("Bo", "plan", "Later", { sprint, now })).toMatchObject({ ok: false, status: 409, message: expect.stringContaining("Backlog") });
   expect(await save("Ana", "plan", "No such", { sprint: 9 })).toMatchObject({ ok: false, status: 404 });
   expect(await save("Ana", "retro", "Early", { now: at(19, 18) })).toMatchObject({ ok: false, status: 409 });
   expect(await close("Ana", { now: at(19, 18) })).toMatchObject({ ok: false, status: 409 });
   expect(await save("Ana", "retro", "Small pull requests", { now: at(19, 19) })).toEqual({ ok: true });
   // The plan stays as it was once the sprint is over, and nobody has to close it for that.
   expect(await save("Ana", "plan", "After", { now: LAST_CLASS })).toMatchObject({ ok: false, status: 409 });
-  expect(await page("Ana", at(22))).toMatchObject({ sprint: 2, stage: "plan", tryNow: "Small pull requests", sprints: [1, 2, 3, 4, 5] });
+  expect(await page("Ana", at(22))).toMatchObject({ sprint: 2, stage: "plan", tryNow: "Small pull requests", sprints: [1, 2], later: [{ sprint: 3 }, { sprint: 4 }, { sprint: 5 }], coming: null });
   // On the day of the last class it's still about that sprint, and the retro can come later too.
   expect(await page("Ana", at(19, 23))).toMatchObject({ sprint: 1, stage: "progress", over: true, open: { plan: false, retro: true } });
   expect(await save("Bo", "retro", "Later", { seen: at(19, 19).toISOString(), standIn: true, now: at(25) })).toEqual({ ok: true });
+});
+
+it("shows a sprint that nobody plans yet with what was written before, and its features in the Backlog", async () => {
+  await withRepo();
+  await db.gitHubMilestone.create({ data: { repoId: REPO, number: 5, week: 5, issues: 1, changedAt: at(1) } });
+  await db.gitHubIssue.create({ data: { repoId: REPO, number: 5, pull: false, title: "Feature 5", labels: ["type: feature"], milestone: 5, assigneeIds: [], changedAt: at(1) } });
+  await db.teamSprint.create({ data: { teamId, sprint: 2, goal: "Photos", plannedById: ids.Ana!, plannedAt: at(1) } });
+  expect(await page("Ana")).toMatchObject({ sprint: 1, sprints: [1], later: [{ sprint: 2, written: true }, { sprint: 3, written: false }, {}, {}], coming: null, work: { backlog: [{ number: 5 }, { number: 4 }] } });
+  expect(await page("Ana", PLANNING, 2)).toMatchObject({ sprint: 2, stage: "plan", sprints: [1, 2], coming: { opens: LAST_CLASS }, open: { plan: false }, plan: { text: { goal: "Photos" }, by: "Ana" }, nudge: null });
+  // Its turn comes in the last class of the one before.
+  expect(await page("Ana", at(19, 19), 2)).toMatchObject({ coming: null, open: { plan: true }, work: { backlog: [{ number: 4 }] } });
 });
 
 it("starts when the team says so, and not before its turn", async () => {
@@ -143,9 +154,9 @@ it("shows what GitHub says, and keeps only counts and numbers when it's closed",
   await withRepo();
   const before = (await page("Ana"))!.work!;
   expect(featuresOf(before)).toMatchObject([{ number: 2, week: 3, done: true, nobody: false }, { number: 3, week: 4, done: false, nobody: true }]);
-  expect(before.also.map(({ number, is }) => [number, is])).toEqual([[1, "before"], [4, "no week"]]);
+  expect([before.also.map(({ number, is }) => [number, is]), before.backlog.map(({ number }) => number)]).toEqual([[[1, "before"]], [4]]);
   expect(JSON.stringify(before)).not.toContain("assignee");
-  expect((await page("Ana", LAST_CLASS))!.before).toEqual(["1 feature isn't done. Move it to a later week on GitHub, or close it there.", "The retro is empty, and you can't write it once the sprint is finished.", ...[3, 4].map((week) => `Someone has no standup note for Week ${week}, and nobody can write one once the sprint is finished.`), "Nobody is TPM of Sprint 2 yet.", "Sprint 2 has no goal yet."]);
+  expect((await page("Ana", LAST_CLASS))!.before).toEqual(["1 feature isn't done. On GitHub, give it a week of Sprint 2, take off its milestone so it goes to the Backlog, or close it.", "The retro is empty, and you can't write it once the sprint is finished.", ...[3, 4].map((week) => `Someone has no standup note for Week ${week}, and nobody can write one once the sprint is finished.`), "Nobody is TPM of Sprint 2 yet.", "Sprint 2 has no goal yet."]);
   expect(await close("Bo")).toMatchObject({ ok: false, status: 409 });
   expect(await close("Ana")).toEqual({ ok: true });
   // What's done later doesn't change it.

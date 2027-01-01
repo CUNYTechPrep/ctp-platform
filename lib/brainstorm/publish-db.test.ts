@@ -352,8 +352,10 @@ describe("what stays on the board", () => {
   it("sends a Backlog card that's kept with another sprint once", async () => {
     const { id: sectionId } = await db.section.findFirstOrThrow({ where: { cohortId } });
     await db.classSession.createMany({ data: [{ sectionId, week: 7, startsAt: at("03-27") }, { sectionId, week: 8, startsAt: at("04-03") }] });
-    await stepOnBoard(db, ids.ana!, { teamId: ids.owls!, sprint: 3, step: { is: "add", title: "Someday", done: "" } }, false, now);
-    await stepOnBoard(db, ids.ana!, { teamId: ids.owls!, sprint: 3, step: { is: "move", card: "d30001", place: "backlog" } }, false, now);
+    // Sprint 3 is open to plan just before the last class of Sprint 2.
+    const soon = new Date(at("03-20").getTime() - 30 * 60_000);
+    await stepOnBoard(db, ids.ana!, { teamId: ids.owls!, sprint: 3, step: { is: "add", title: "Someday", done: "" } }, false, soon);
+    await stepOnBoard(db, ids.ana!, { teamId: ids.owls!, sprint: 3, step: { is: "move", card: "d30001", place: "backlog" } }, false, soon);
     expect(said(await go())).toEqual([["Someday", "done"]]);
     expect((await db.sprintBoard.findMany({ where: { teamId: ids.owls! }, orderBy: { sprint: "asc" }, select: { sprint: true, board: true } })).map(({ sprint, board: its }) => [sprint, (its as { drafts: unknown[] }).drafts.length])).toEqual([[2, 0], [3, 0]]);
     expect((await made()).rows).toEqual([]);

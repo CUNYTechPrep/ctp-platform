@@ -2,7 +2,7 @@
 // brief in Slack both go by it. Pure and without imports, because plain Node reads it too (scripts/tpm-brief). It's about a team's plan, never about a person.
 
 export type Planned = { number: number; /** The class it's due by. Null without one. */ week: number | null; open: boolean };
-export type Sorted<T> = { total: number; done: T[]; late: T[]; dueNow: T[]; dueNext: T[]; /** Due after that. */ later: T[]; noWeek: T[]; left: number };
+export type Sorted<T> = { total: number; done: T[]; late: T[]; dueNow: T[]; dueNext: T[]; /** Due after that. */ later: T[]; /** In the Backlog. */ noWeek: T[]; left: number };
 
 /** `week` is the week of the next class. */
 export function sortPlan<T extends Planned>(features: readonly T[], week: number): Sorted<T> {
@@ -50,12 +50,11 @@ export function waitingOn(pull: OpenPull): string[] {
 const numbers = (features: readonly { number: number }[]) => features.slice(0, 2).map(({ number }) => `#${number}`).join(" and ");
 
 /** One sentence about the plan, and one question for standup about whatever matters most. `weekday` is the day of the next class. */
-export function standupWords(plan: Pick<Sorted<{ number: number }>, "total" | "left" | "late" | "noWeek" | "dueNow" | "dueNext"> & { pullRequests: readonly OpenPull[] }, { isToday, weekday }: { isToday: boolean; weekday: string }): { summary: string; question: string } {
-  const { total, left, late, noWeek, dueNow, dueNext, pullRequests } = plan;
-  if (total === 0) return { summary: "There are no planned features on the board yet.", question: "What are you building, and which week is each piece due?" };
+export function standupWords(plan: Pick<Sorted<{ number: number }>, "total" | "left" | "late" | "dueNow" | "dueNext"> & { pullRequests: readonly OpenPull[] }, { isToday, weekday }: { isToday: boolean; weekday: string }): { summary: string; question: string } {
+  const { total, left, late, dueNow, dueNext, pullRequests } = plan;
+  if (total === 0) return { summary: "There are no planned features on the board yet.", question: "What are you building in this sprint?" };
   if (left === 0) return { summary: "Every planned feature is closed.", question: "Does it all work in the running app, and what's worth adding before demo night?" };
   if (late.length > 0) return { summary: `${plural(late.length, "planned feature is", "planned features are")} late.`, question: `What does #${late[0]!.number} need to work by ${isToday ? "today's class" : weekday}, and should something else move to make room?` };
-  if (noWeek.length > 0) return { summary: `Nothing is late, but ${plural(noWeek.length, "feature has", "features have")} no due week.`, question: `Which week is ${numbers(noWeek)} due?` };
   const commented = pullRequests.find((pull) => !pull.draft && (pull.fromCodeRabbit ?? 0) + (pull.fromPeople ?? 0) > 0);
   if (commented) return { summary: `Nothing is late, and #${commented.number} has review comments to work through.`, question: `What's left to answer or fix on #${commented.number}?` };
   if (dueNow.length > 0) return { summary: `Nothing is late, and ${plural(dueNow.length, "feature is", "features are")} due this week.`, question: `Can you show ${numbers(dueNow)} working in the app ${isToday ? "in class today" : `on ${weekday}`}?` };
