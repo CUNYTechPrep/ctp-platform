@@ -56,10 +56,10 @@ export function slackMessage(facts, words = plainWords(facts), planUrl = null) {
     const next = [...facts.dueNow, ...facts.dueNext];
     lines.push(`• *Next:* ${next.length > 0 ? list(next, dueWeek) : "nothing due this week or next"}`);
     if (facts.moved.length > 0) {
-      lines.push(`• *Moved:* ${list(facts.moved, (feature) => ` (Week ${feature.from} to ${feature.week === null ? "no week" : `Week ${feature.week}`})`)}`);
+      lines.push(`• *Moved:* ${list(facts.moved, (feature) => ` (Week ${feature.from} to ${feature.week === null ? "the Backlog" : `Week ${feature.week}`})`)}`);
     }
     if (facts.movesUnknown) lines.push("• *Moved:* too many changes on GitHub to tell");
-    if (facts.noWeek.length > 0) lines.push(`• *Needs a due week:* ${list(facts.noWeek)}`);
+    if (facts.noWeek.length > 0) lines.push(`• *In the Backlog:* ${plural(facts.noWeek.length, "feature")}`);
     lines.push(`• *Burndown:* ${plural(facts.left, "feature")} left, ${plural(facts.classesLeft, "class", "classes")} left`);
   }
   if (facts.pullRequests.length > 0) {

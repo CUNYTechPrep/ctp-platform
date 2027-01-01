@@ -127,7 +127,7 @@ it("gives a fellow theirs by sprint, and leaves out a track that isn't the reade
   expect(await open()).toEqual([true, true]);
   // Nobody filled in anything about Cy, who joined after the first class.
   await db.teamMember.update({ where: { id: stays.Cy! }, data: { joinedAt: at(6) } });
-  expect(await loadStandups(db, ids.Cy!, [SEMESTER], undefined, at(12))).toMatchObject([{ sprint: 1, notes: [{ week: 4, team: "Owls", open: true, note: null, own: null }] }]);
+  expect(await loadStandups(db, ids.Cy!, [SEMESTER], undefined, at(12))).toMatchObject([{ sprint: 1, notes: [{ week: 4, team: "Owls", teamId, open: true, note: null, own: null }] }]);
   // A team that plans somewhere else has no standups to write here. What was written stays to read.
   await db.team.update({ where: { id: teamId }, data: { plansHere: false } });
   expect([await open(), await loadStandups(db, ids.Cy!, [SEMESTER], undefined, at(12))]).toEqual([[false, false], []]);
@@ -196,8 +196,13 @@ it("opens a team's plan for its own people, and for whoever may see who's doing 
   const own = (who: string, week: number | null, now = at(12)) => loadOwnSprints(db, ids[who]!, { sprint: null, week }, now);
   const [owls] = await own("Ana", 4);
   expect(owls).toMatchObject({ name: "Owls", sprint: 1, standup: { week: 4 } });
-  // The plan itself never names anyone.
-  expect(JSON.stringify(owls!.work)).not.toMatch(/Ana|"Bo"|assignee|author|reviewer/);
+  // The plan itself only names who opened a pull request that's for none of its features, and never who reviewed one.
+  const { also, ...work } = owls!.work!;
+  expect(JSON.stringify(work)).not.toMatch(/Ana|"Bo"|assignee|author|reviewer/);
+  expect(also.map(({ number, by }) => [number, by?.name])).toEqual([[3, "Bo"], [5, "Bo"], [8, "Ana"]]);
+  // And there's no other name or number of a person in it.
+  expect(JSON.stringify(also.map(({ by, ...pull }) => ({ ...pull, by: by && Object.keys(by).sort() })))).not.toMatch(/Ana|"Bo"|assignee|author|reviewer/);
+  expect(also.every(({ by }) => by && Object.keys(by).sort().join() === "member,name")).toBe(true);
   expect(owls!.standup!.people.find(({ name }) => name === "Bo")!.note).toMatchObject({ did: "Search" });
   // A class that's still ahead has no boxes yet, and never those of another week.
   expect((await own("Ana", null, at(2)))[0]!.standup).toBeNull();

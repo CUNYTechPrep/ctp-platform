@@ -759,7 +759,7 @@ model TeamBadge {
 model TeamRole {
   teamId     String
   sprint     Int
-  /// Its id in lib/team-badges/sets.ts. Not an enum, so a track can have roles of its own without a migration.
+  /// Its id in lib/team-badges/sets.ts, or a place for sitting the sprint out (role-turns.ts). Not an enum, so a track can have roles of its own without a migration.
   role       String
   userId     String
   /// When the team picked them. Only a pick from before the sprint's last class can earn the badge.
@@ -2041,6 +2041,15 @@ model SprintBoard {
   @@map("sprint_boards")
 }
 
+enum PublishWay {
+  /// Everything on a board in Brainstorm.
+  BOARD
+  /// The work that's picked on a sprint's plan: only the week, the size and who does it, of issues that are there.
+  PICK
+  /// One new issue for the Backlog, from a form of our own. It's on no board, so its sprint and version are 0.
+  ISSUE
+}
+
 /// What one press of Publish puts on GitHub from a team's board, saved before anything is sent (lib/brainstorm/publish.ts). Without who pressed it,
 /// which is in the audit log. The cards' words go from here when it's done, and the row goes with the board.
 /// @protected
@@ -2052,6 +2061,8 @@ model BoardPublish {
   repoId    String
   /// The board that this list was made of. Another one needs a new list.
   version   Int
+  /// Who may press it goes by this.
+  way       PublishWay @default(BOARD)
   /// One entry for each change on GitHub, in their order, with what became of it.
   items     Json
   /// How many changes were sent. For the day's limit.
@@ -2064,7 +2075,7 @@ model BoardPublish {
   endedAt   DateTime?
   /// GitHub asked for a break until then.
   waitUntil DateTime?
-  /// The sprint's last class.
+  /// The sprint's last class, or for a new issue when its list was made.
   endsAt    DateTime
 
   team Team @relation(fields: [teamId], references: [id], onDelete: Cascade)

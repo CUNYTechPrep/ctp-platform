@@ -29,6 +29,7 @@ While one is off, there's no button, and the page and the route answer 404.
 | `lib/brainstorm/ask.ts` | What the model gets, and the checks on what comes back |
 | `lib/brainstorm/draft.ts` | The advice on a new card, and the address of GitHub's form |
 | `lib/brainstorm/alike.ts` | How alike two titles are, by their words |
+| `lib/brainstorm/pick.ts` | The part of the board that a sprint's plan shows and changes. No server code |
 | `lib/brainstorm/outgoing.ts` | What Publish sends: the list, the rules for its words, and what a change does to an issue. No server code |
 | `lib/brainstorm/publish.ts` | Makes the list, and sends it |
 | `lib/github/write.ts` | The only file that reads the app's key and writes on GitHub |
@@ -38,8 +39,9 @@ While one is off, there's no button, and the page and the route answer 404.
 
 - **GitHub comes first.** `sprint_boards` has new cards and what's different from GitHub. An issue is read fresh each time. Once GitHub has a change, the board lets go of it (`settle`). A new card goes when the team has an open issue with its title. A step looks at GitHub's side once nobody else can change the board, because a card can become an issue meanwhile
 - **Nobody writes over a teammate.** Each card has a number (`rev`) that changes with its words, also when they change on GitHub. An edit of an older one is refused, and the form keeps what was typed
-- **A team has one Backlog,** for a later sprint or until something else is done ([why](adr/2026-12-30-one-backlog-for-a-team.md)). On GitHub that's their open issues without a week that have one of the labels in `TYPES` ([`board.ts`](../lib/brainstorm/board.ts)). A card there has no week and no person, and counts for no points. Every sprint's board shows the same one
+- **A team has one Backlog,** for a later sprint or until something else is done ([why](adr/2026-12-30-one-backlog-for-a-team.md)). On GitHub that's their open issues without a week, or with one after this sprint, that have one of the labels in `TYPES` ([`board.ts`](../lib/brainstorm/board.ts)). A card there has no week and no person, and counts for no points. Every sprint's board shows the same one
 - **A new card in the Backlog is kept once,** with one sprint's board. The board that changes next takes it over (`withBacklog`). One that's tied to a new card with a week stays with it until GitHub has that card, or the sprint is over
+- **Only a sprint that's open to plan has a board** ([why](adr/2026-12-31-teams-plan-one-sprint.md)). New cards on a later sprint's board, from when a team could plan further ahead, are in the Backlog of this one
 - **Warnings come from the plan's own rule** ([`clashes.ts`](../lib/team-plan/clashes.ts)), so the board and the plan never disagree
 - **Only the team now.** Someone who left can't open it, and their cards go to **Nobody yet**. Staff have no page with it
 - **It ends.** A board goes 30 days after its sprint's last class (`KEEP_DAYS`), the next time any team writes on theirs. It goes with its team too
@@ -88,6 +90,28 @@ It never finishes, reopens, deletes or moves an issue, and never comments. A tea
 **Limits:** 30 changes for a press, 120 a day for a team, one press at a time. When GitHub asks for a break, it stops.
 
 **Badges:** a feature that wasn't done in its week, and that Publish moves on or closes, still counts as not done for that week (`github_issues.leftWeeks`). Its label `carried over: sprint 1` shows it on the board. The label alone decides nothing.
+
+## Picking the work on the plan
+
+The first page of a sprint's plan (`/me/team/plan`) has the same issues as the board, and a team doesn't need Brainstorm for it. The record: [Pick the work on the plan](adr/2026-12-31-pick-the-work-on-the-plan.md).
+
+- **It's one board.** What's picked is kept in `sprint_boards` like a change in Brainstorm, and both pages show it
+- **It has three things:** which week an issue is in, who does it, and its size (`pickStepSchema`). It can't make an issue or change its words, and `onlyPicks` leaves everything else out of what it sends. The page says how many cards wait on the board
+- **Who:** anyone on the team now, while the team plans here, the sprint is open to plan and the team has no EPL partner (`picksOnTeam`). The repo has to be public, with the app. Otherwise the page shows the milestones and the Backlog as before, to read
+- **Turning it on:** the locked flag `pick_work`, apart from `brainstorm`. The app needs its key too
+- **Sending it** is [Publish](#publish), with the same list, checks and limits. A list remembers where it was made (`board_publishes.way`), so a press from the plan goes by the plan's rules, before each change too
+- **An issue that's left from an earlier sprint** gets no `carried over` label from here
+- `PUT /api/me/team-work` takes one step. `POST` and `PUT /api/me/team-work/publish` make a list and send it
+
+## A new issue for the Backlog
+
+`/me/team/backlog/new` has a form of our own for one issue: a title, when it's done, its size and kind, and what it waits for. It's for the same teams and behind the same flag as [picking the work](#picking-the-work-on-the-plan) (`canAddIssue`), also while no sprint is open to plan. Everywhere else, **New issue** opens GitHub's form.
+
+- **It's on no board.** `makeIssue()` makes the list of [Publish](#publish) out of the form alone, and the press sends that list, with the same words, checks and limits. In `board_publishes` its `way` is `ISSUE`, and it has no sprint
+- **It goes in the Backlog,** without a milestone and for nobody. The team's own label goes on it by itself
+- **Words that say someone may need a person** aren't saved and don't go anywhere, and only whoever wrote them gets the help note, with a link to GitHub's own form for an app that's about such things. No AI reads the form
+- **When GitHub's answer gets lost,** the page doesn't let them send it again, and the next list of the team looks for it
+- `POST /api/me/team-issues` makes the list, and `PUT` sends it. The audit log has "Added an issue", without its words
 
 **Try it:** `pnpm github:practice` is a made-up GitHub with the repos of your local database. It prints the line for `.dev.vars`.
 

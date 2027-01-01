@@ -98,18 +98,37 @@ export const PAGES = {
   "/me/team": {
     variants: [
       { name: "my team, with its sprint", path: "/me/team", matrix: ALL_COMBOS, expect: FELLOW_ONLY_PART },
-      { name: "my team, with the app it's part of open", path: "/me/team?timeline=open&show=all", matrix: ALL_COMBOS, expect: FELLOW_ONLY_PART },
       { name: "a later sprint of my team", path: "/me/team?sprint=4", matrix: ALL_COMBOS, expect: FELLOW_ONLY_PART },
+      { name: "the timeline of my app, where it was", path: "/me/team?timeline=open&show=all", expect: { ...everyone(redirect("/me/team/others")), "signed-out": redirect("/sign-in") } },
+      { name: "a week's notes, where they were", path: "/me/team?week=1", expect: { ...everyone(redirect("/me/team/standup")), "signed-out": redirect("/sign-in") } },
     ],
   },
+  "/me/team/backlog": { variants: [{ name: "the backlog of my team", path: "/me/team/backlog", matrix: ALL_COMBOS, expect: FELLOW_ONLY_PART }] },
+  // Without the app's key, as here, it's added on GitHub.
+  "/me/team/backlog/new": { variants: [{ name: "a new issue for my team", path: "/me/team/backlog/new", expect: { ...FELLOW_ONLY_PART, fellow: redirect("/me/team/backlog") } }] },
+  "/me/team/standup": {
+    variants: [
+      { name: "the standup notes", path: "/me/team/standup", matrix: ALL_COMBOS, expect: FELLOW_ONLY_PART },
+      { name: "the standup notes of one week", path: "/me/team/standup?week=1", matrix: ["desktop-light", "mobile-dark"], expect: FELLOW_ONLY_PART },
+    ],
+  },
+  "/me/team/finish": { variants: [{ name: "finishing the sprint of my team", path: "/me/team/finish", matrix: ALL_COMBOS, expect: FELLOW_ONLY_PART }] },
+  "/me/team/people": { variants: [{ name: "who's on my team", path: "/me/team/people", matrix: ALL_COMBOS, expect: FELLOW_ONLY_PART }] },
+  "/me/team/others": { variants: [{ name: "the teams that mine is connected with", path: "/me/team/others?show=all", matrix: ALL_COMBOS, expect: FELLOW_ONLY_PART }] },
   "/me/team/brainstorm": { variants: [{ name: "brainstorm with my team", path: "/me/team/brainstorm", matrix: ALL_COMBOS, expect: FELLOW_ONLY_PART }] },
-  "/me/team/timeline": { variants: [{ name: "the timeline of my app, where it was", path: "/me/team/timeline?show=all", expect: { ...everyone(redirect("/me/team")), "signed-out": redirect("/sign-in") } }] },
+  "/me/team/timeline": { variants: [{ name: "the timeline of my app, where it was", path: "/me/team/timeline?show=all", expect: { ...everyone(redirect("/me/team/others")), "signed-out": redirect("/sign-in") } }] },
   "/me/team/roles": { variants: [{ name: "who has which role", path: "/me/team/roles", expect: { ...everyone(redirect("/me/team")), "signed-out": redirect("/sign-in") } }] },
   // Also for staff, and for TAs and instructors (lib/team-badges/service-db.test.ts).
   "/me/team/roles/[role]": { variants: ["tpm", "devops", "security", "platform"].map((role) => ({ name: `the ${role} badge`, path: `/me/team/roles/${role}`, matrix: role === "devops" ? ALL_COMBOS : ["desktop-light", "mobile-dark"], expect: FELLOW_ONLY_PART })) },
-  "/me/team/plan": { variants: [{ name: "the team's plan, where it was", path: "/me/team/plan?sprint=4", expect: { ...everyone(redirect("/me/team")), "signed-out": redirect("/sign-in") } }] },
-  // These moved to the team's page. The address only sends everyone on, and that page decides who may open it.
-  "/me/team/standup": { variants: [{ name: "the standup notes", path: "/me/team/standup", expect: { ...everyone(redirect("/me/team")), "signed-out": redirect("/sign-in") } }] },
+  "/me/team/plan": {
+    variants: [
+      { name: "the plan of the sprint: goal and work", path: "/me/team/plan", matrix: ALL_COMBOS, expect: FELLOW_ONLY_PART },
+      { name: "the plan of a later sprint", path: "/me/team/plan?sprint=4", matrix: ["desktop-light", "mobile-dark"], expect: FELLOW_ONLY_PART },
+      { name: "a week's notes, where they were", path: "/me/team/plan?week=1", expect: { ...everyone(redirect("/me/team/standup")), "signed-out": redirect("/sign-in") } },
+    ],
+  },
+  "/me/team/plan/roles": { variants: [{ name: "the plan of the sprint: roles", path: "/me/team/plan/roles", matrix: ALL_COMBOS, expect: FELLOW_ONLY_PART }] },
+  "/me/team/plan/start": { variants: [{ name: "the plan of the sprint: start", path: "/me/team/plan/start", matrix: ALL_COMBOS, expect: FELLOW_ONLY_PART }] },
   "/me/teams/work/[team]": {
     variants: [
       { name: "the plan of a team I look after", path: "/me/teams/work/seed-night-owls", matrix: ["desktop-light", "mobile-dark"], expect: REVIEWERS_ONLY },
@@ -570,6 +589,9 @@ export const APIS = [
   },
   // The gate has no GitHub app, so Publish is off.
   ...["PUT", "POST"].map((method) => ({ route: "/api/me/brainstorm/publish", method, path: "/api/me/brainstorm/publish", expect: { "signed-out": status(401), fellow: status(404), partner: status(404), staff: status(404) } })),
+  { route: "/api/me/team-work", method: "PUT", path: "/api/me/team-work", expect: { "signed-out": status(401), fellow: status(404), partner: status(404), staff: status(404) } },
+  ...["PUT", "POST"].map((method) => ({ route: "/api/me/team-issues", method, path: "/api/me/team-issues", expect: { "signed-out": status(401), fellow: status(404), partner: status(404), staff: status(404) } })),
+  ...["PUT", "POST"].map((method) => ({ route: "/api/me/team-work/publish", method, path: "/api/me/team-work/publish", expect: { "signed-out": status(401), fellow: status(404), partner: status(404), staff: status(404) } })),
   ...["GET", "PUT", "POST"].map((method) => ({ route: "/api/me/brainstorm", method, path: "/api/me/brainstorm", expect: { "signed-out": status(401), fellow: status(422), partner: status(422), staff: status(422) } })),
   ...["PUT", "PATCH", "POST"].map((method) => ({ route: "/api/me/team-sprint", method, path: "/api/me/team-sprint", expect: { "signed-out": status(401), fellow: status(422), partner: status(422), staff: status(422) } })),
   {

@@ -52,7 +52,7 @@ export const SharedProject: Story = {
     await expect(waits[2]).toHaveTextContent("Search by campus (Night Owls) waits for something in the private repo of Alley Cats.");
     await userEvent.click(canvas.getByText("Every team's features, in words"));
     await expect(within(canvas.getByRole("table", { name: "Features of Night Owls" })).getAllByRole("row")).toHaveLength(5);
-    await expect(canvas.getByText("1 of 4 features done, 1 late. 1 more without a week.")).toBeVisible();
+    await expect(canvas.getByText("1 of 4 features done, 1 late. 1 more in the Backlog.")).toBeVisible();
   },
 };
 export const WholeSemester: Story = { args: { span: "all" } };

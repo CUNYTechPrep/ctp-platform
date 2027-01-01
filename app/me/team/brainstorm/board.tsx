@@ -291,7 +291,7 @@ export function Board({ first, canPublish }: { first: BoardPage; /** This site c
         </div>
         {spot("backlog", "Backlog", <>
           <h3 className="font-semibold">Backlog</h3>
-          <p className="text-sm text-muted-foreground">For a later sprint, or until something else is done. These count for no points.</p>
+          <p className="text-sm text-muted-foreground">For later, or until something else is done. These count for no points.</p>
           {backlog.length === 0 && <p className="text-sm">Nothing here.</p>}
           {draw(allOfBacklog ? backlog : backlog.slice(0, SHORT), "Backlog", "sm:grid-cols-2 xl:grid-cols-1")}
           {backlog.length > SHORT && <Button type="button" size="sm" variant="outline" className="w-fit" aria-expanded={allOfBacklog} onClick={() => setAllOfBacklog(!allOfBacklog)}>{allOfBacklog ? "Show fewer" : `Show all ${backlog.length}`}</Button>}

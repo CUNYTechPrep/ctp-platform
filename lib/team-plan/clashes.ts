@@ -27,7 +27,7 @@ export function clashLine(wait: Wait, you: string | null = null): Line | null {
     late: () => `. That's late: it was due ${shortDay(by.due!)}.`,
     "same day": () => `, and both are due ${due}.`,
     after: () => `, and that's due ${shortDay(by.due!)}, after this one on ${due}.`,
-    "no week": () => ", and that has no week yet.",
+    "no week": () => ", and nobody planned that yet.",
   }[clash]();
   const title = { text: blocked.title, url: blocked.url };
   const start: Line["parts"] = you === null ? [title, { text: " can't start until " }] : [{ text: `${blocked.teamId === you ? "You" : blocked.team} can't start ` }, title, { text: " until " }];
@@ -36,7 +36,7 @@ export function clashLine(wait: Wait, you: string | null = null): Line | null {
 
 /** One of the two features. `team` is null when it's the reader's own. */
 export type InTheWay = { title: string; url: string; team: string | null };
-export type PlanClash = { line: Line; /** What to change, and who to ask. */ blocked: InTheWay; by: InTheWay };
+export type PlanClash = { line: Line; is: Clash; /** When the one it waits for is due. Null when nobody planned it. */ due: Date | null; /** What to change, and who to ask. */ blocked: InTheWay; by: InTheWay };
 /** What a sprint's plan says about features that wait. `waits` is for one of the team's that waits for something in a private repo: the platform can't tell when that's due. */
 export type PlanClashes = { clashes: PlanClash[]; waits: Line[] };
 
@@ -49,7 +49,7 @@ export function clashesOf(waits: readonly Wait[], team: { id: string; /** Null f
   return {
     clashes: inOrder(mine).flatMap((wait) => {
       const line = clashLine(wait, team.you ? team.id : null);
-      return line && onFeature(wait) ? [{ line, blocked: whose(wait.blocked), by: whose(wait.by) }] : [];
+      return line && onFeature(wait) ? [{ line, is: clashOf(wait)!, due: wait.by.due, blocked: whose(wait.blocked), by: whose(wait.by) }] : [];
     }),
     waits: mine.flatMap(({ blocked, by }) => (by.is === "hidden" ? [{ id: `${blocked.id}-${by.team}`, warn: false, parts: [{ text: blocked.title, url: blocked.url }, { text: ` waits for something in the private repo of ${by.team}. The platform can't tell when that's due, so ask them.` }] }] : [])),
   };
@@ -72,7 +72,7 @@ export function waitLines(waits: readonly Wait[]): Line[] {
     const parts: Line["parts"] = [{ text: blocked.title, url: blocked.url }, { text: ` (${blocked.team}) waits for ` }];
     if (by.is === "hidden") parts.push({ text: `something in the private repo of ${by.team}.` });
     else if (by.is === "other") parts.push({ text: by.title, url: by.url }, { text: ", which isn't one of the features here." });
-    else parts.push({ text: by.title, url: by.url }, { text: ` (${by.team})${by.due === null ? ", which has no week yet." : by.state === "late" ? `. That's late: it was due ${shortDay(by.due)}.` : `. That's due ${shortDay(by.due)}.`}` });
+    else parts.push({ text: by.title, url: by.url }, { text: ` (${by.team})${by.due === null ? ", which nobody planned yet." : by.state === "late" ? `. That's late: it was due ${shortDay(by.due)}.` : `. That's due ${shortDay(by.due)}.`}` });
     return { id: `${blocked.id}-${by.is === "feature" ? by.id : by.is === "other" ? by.url : by.team}`, warn: by.is === "feature" && by.state === "late", parts };
   });
 }
