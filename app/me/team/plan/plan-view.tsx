@@ -15,7 +15,7 @@ export const Sprints = ({ base, team: { sprints, sprint }, kept = {} }: { base: 
 /** One sprint at a time, for everyone on the team: what they build next to where the sprint is, and then its issues. */
 export const OwnSprintPart = ({ team, projectUrl, repoUrl, repoLabels, several }: { team: OwnSprint; projectUrl: string | null; repoUrl: string | null; repoLabels?: string[]; /** They plan with more than one team. */ several: boolean }) => (
   <>
-    <KeepSprint key={team.id} sprint={team.sprint} />
+    <KeepSprint sprint={team.sprint} />
     <Sprints base="/me/team" team={team} kept={several ? { team: team.id } : {}} />
     {/* By sprint too, so what's typed about one never lands in the boxes of another. */}
     <SprintOfTeam

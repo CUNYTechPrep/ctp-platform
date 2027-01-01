@@ -709,6 +709,8 @@ model Team {
   brainstormAsks BrainstormAsk[]
   boards         SprintBoard[]
   publishes      BoardPublish[]
+  issueTakes     IssueTake[]     @relation("TakenBy")
+  issuesTaken    IssueTake[]     @relation("TakenFrom")
   sprints        TeamSprint[]
 
   @@unique([semesterId, name])
@@ -939,7 +941,7 @@ model GitHubIssue {
   notPlanned  Boolean   @default(false)
   /// The commit on main that a merged pull request became.
   mergeSha    String?
-  /// Who opened it. GitHub's number for them, and null for one from before we looked.
+  /// Who opened it. GitHub's number for them, "platform" for one that someone on a team added here, and null for one from before we looked.
   authorId    String?
   /// The number of the pull request that this one takes back.
   reverts     Int?
@@ -2048,6 +2050,8 @@ enum PublishWay {
   PICK
   /// One new issue for the Backlog, from a form of our own. It's on no board, so its sprint and version are 0.
   ISSUE
+  /// One issue that a team takes, from everything in a repo that teams share. It's on no board either.
+  TAKE
 }
 
 /// What one press of Publish puts on GitHub from a team's board, saved before anything is sent (lib/brainstorm/publish.ts). Without who pressed it,
@@ -2084,6 +2088,33 @@ model BoardPublish {
   @@index([repoId, startedAt])
   @@index([endsAt])
   @@map("board_publishes")
+}
+
+/// That a team is taking an issue right now, or that it took one from another team (lib/brainstorm/take.ts). Without who pressed it, which is in the audit
+/// log. One that no team had is only here while it's being taken. A partial unique index allows one open row for an issue, and the schema can't say that.
+/// @protected
+model IssueTake {
+  id        String    @id @default(cuid())
+  /// GitHub's number for the repo.
+  repoId    String
+  number    Int
+  /// The team that takes it.
+  teamId    String
+  /// The team that had it. Null when none did.
+  fromId    String?
+  startedAt DateTime
+  /// Null until it's the team's. When it doesn't become theirs, the row goes.
+  settledAt DateTime?
+  /// The last class of the sprint that the other team was in. It sees until then that the issue is gone.
+  endsAt    DateTime?
+
+  team Team  @relation("TakenBy", fields: [teamId], references: [id], onDelete: Cascade)
+  from Team? @relation("TakenFrom", fields: [fromId], references: [id], onDelete: Cascade)
+
+  @@index([repoId, number])
+  @@index([teamId])
+  @@index([fromId])
+  @@map("issue_takes")
 }
 
 enum VoiceKind {

@@ -42,7 +42,7 @@ export const planning: OwnSprint = {
   roles: [held("TPM", "TPM", "ana"), held("DEVOPS", "DevOps", "ben"), held("SECURITY", "Security", "ana"), held("PLATFORM", "Platform", null)],
   out: [],
   plan: { text: { goal: "Search works for every campus.", away: "Ben on Tuesday", waitsOn: "" }, at: AT, by: "Ana Lima" }, retro: null, tryNow: "Smaller pull requests, a review within a day.",
-  work: sprintWork(repo, [5, 6], classes, BEFORE, { leftFrom }), waits: { clashes: [], waits: [] }, nudge: null, partner: false, ask: null, notes: [], standup: null, closed: null, open: { plan: true, retro: false }, before: [],
+  work: sprintWork(repo, [5, 6], classes, BEFORE, { leftFrom }), taken: [], waits: { clashes: [], waits: [] }, nudge: null, partner: false, ask: null, notes: [], standup: null, closed: null, open: { plan: true, retro: false }, before: [],
 };
 export const progress: OwnSprint = {
   ...planning, stage: "progress", needs: null, work: sprintWork(repo, [5, 6], classes, NOW, { leftFrom }), ask: askAtStandup(repo, classes, NOW), notes,

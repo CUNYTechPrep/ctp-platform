@@ -22,7 +22,7 @@ Partner teams still earn homework badges, and staff decide about their role badg
 | --- | --- |
 | `github_repos` | GitHub's number for the repo, its name, whether it's private, GitHub's time for that, and the installation. The newest event decides, private wins a tie, and an event without a time can only make it private |
 | `github_milestones` | The week in the title, and how many issues GitHub says it has |
-| `github_issues` | Issues and pull requests: title, labels, milestone, who opened it (as GitHub's number of the account), who's assigned, when it was closed. For a pull request also when it was opened, whether it's a draft, which one it reverts, and which issues of the same repo it says it closes |
+| `github_issues` | Issues and pull requests: title, labels, milestone, who opened it (as GitHub's number of the account, or "platform" when someone on a team added it here), who's assigned, when it was closed. For a pull request also when it was opened, whether it's a draft, which one it reverts, and which issues of the same repo it says it closes |
 | `github_blocks` | That one issue waits for another ("Blocked by"), also across two repos that both have the app. Only their numbers |
 | `github_reviews` | Who reviewed which pull request, when, and whether they approved it |
 | `github_comments` | Who commented on another person's pull request, and when. Never what they said, and nothing for issues or bots |
@@ -37,7 +37,7 @@ soon as one team with that repo has a partner. When a team gets its partner late
 
 ## Publish writes issues
 
-A team puts its [Brainstorm board](brainstorm.md#publish) on GitHub with it, and the [work that it picks](brainstorm.md#picking-the-work-on-the-plan) for a sprint. That page has the rules. For the app:
+A team puts its [Brainstorm board](brainstorm.md#publish) on GitHub with it, and the [work that it picks](brainstorm.md#picking-the-work-on-the-plan) for a sprint. So do [a new issue](brainstorm.md#a-new-issue-for-the-backlog) and one that a team [takes](brainstorm.md#every-issue-of-a-shared-repo). That page has the rules. For the app:
 
 - **The key** is a secret of the Worker. `lib/github/write.ts` is the only file that reads it, and a test fails for another one. It never goes into a log, an error, the audit log or the database, and neither does what GitHub answers
 - **Each press gets a token of its own,** for one repo by its number, with **Issues** and nothing else. The platform checks that it is, and gives it back at the end
@@ -49,7 +49,7 @@ A team puts its [Brainstorm board](brainstorm.md#publish) on GitHub with it, and
 
 - **A planned feature** is an issue with the label `type: feature` and a milestone that starts with `Week 5`. It's done when it's closed. Closed as not
   planned or as a duplicate, it doesn't count at all
-- **A bug, a chore or docs** of the team (`type: bug`, `type: chore`, `type: docs`), and an issue that only has a week, are in the sprint and in the Backlog like a feature. No badge and no milestone counts them
+- **A bug, a chore or docs** of the team (`type: bug`, `type: chore`, `type: docs`), and an issue that only has a week, are in the sprint and in the Backlog like a feature. The plan counts them in what each week has. No badge counts them
 - **The badge** comes when every planned feature of the week is done, also after class. A week with nothing planned has none
 - **A week that's still ahead** waits until it's the next class
 - **Moving a feature to a later week** isn't a miss, and nothing on the platform says that it moved
@@ -159,6 +159,7 @@ Then:
 2. Under **Private keys**, press **Generate a private key**. Put it and the app's ID on the production Worker as `GITHUB_APP_PRIVATE_KEY` and `GITHUB_APP_ID`, and delete the file. GitHub's file works as it is. Until then there's no **Publish**, and everything else works
 3. Install it with **Only select repositories**, and pick `CUNYTechPrep/ctp-platform`. Never pick **All repositories**. A team with a project of its own does the same with its one repo once this is live. Never install it on a partner's repo
 4. Put each team's repo on its form, and for the platform teams their labels too
+5. Add one issue with **New issue** in a throwaway repo that only one team has, a team without labels. In its Backlog it can't say "From outside your team", also after you change a label on it on GitHub. That's how you see that GitHub sends the app's ID with an issue
 
 One app has one webhook address. To try it on staging, register a second one with its own secret and key.
 

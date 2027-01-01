@@ -6,7 +6,9 @@ import { OTHER_TEAM } from "../admin/scope";
 import { writeAudit } from "../admin/write-audit";
 import { EARLY } from "../attendance/marks";
 import type { Db, Tx } from "../auth/store";
+import { takenFromTeam, type TakenIssue } from "../brainstorm/taken";
 import { notDroppedFrom } from "../cohorts/dropped";
+import { repoOf } from "../github/repo-name";
 import { can, fellowsOf, type Who } from "../permissions";
 import { NO_NAME } from "../profiles/name";
 import { SEMESTER_NAME, semesterName } from "../semesters";
@@ -16,12 +18,13 @@ import { plansOnTeam, type Place } from "../team-badges/access";
 import { sprintOf, sprintOfNotes } from "../team-badges/board";
 import { classesOf } from "../team-badges/classes";
 import { countsFrom, loadRepoWork } from "../team-badges/milestones";
+import { fromOutside } from "../team-badges/writers";
 import { rolesIn, sprintsNow, startedByItself, staysOn, type RoleHolder, type RoleMember } from "../team-badges/roles";
 import { TEAM_BADGES } from "../team-badges/sets";
 import { clashesOf, nudgeOf, type Nudge, type PlanClashes } from "./clashes";
 import { loadTeamWaits } from "./load-timeline";
 import { keptSizes, sizesToKeep } from "./sizes";
-import { allOf, askAtStandup, beforeClosing, featuresOf, SPRINT_CLOSED, sprintDates, sprintWork, stageOf, type Doer, type NorthStarChange, type SprintFeature, type SprintTextChange, type SprintWork, type Stage, type Written } from "./sprint";
+import { allOf, askAtStandup, beforeClosing, featuresOf, SPRINT_CLOSED, SPRINT_PARTS, sprintDates, sprintWork, stageOf, type Doer, type NorthStarChange, type SprintFeature, type SprintText, type SprintTextChange, type SprintWork, type Stage, type Written } from "./sprint";
 
 type When = Awaited<ReturnType<typeof sprintsNow>>[number];
 export type SprintClosed = { at: Date; by: string | null; /** Null without the GitHub app. */ features: { all: number; done: number; left: number[] } | null };
@@ -65,6 +68,8 @@ export type TeamSprintPage = {
   tryNow: string | null;
   /** Null without the app on its repo. */
   work: SprintWork | null;
+  /** What other teams took out of its Backlog since this sprint started. */
+  taken: TakenIssue[];
   /** Features that get in each other's way, of this team or between it and another one of its app. Nothing for a finished sprint. */
   waits: PlanClashes;
   /** While it's planned: everything is due at the last class. */
@@ -127,7 +132,8 @@ async function toPage(db: Db, team: Team, asked: Asked, userId: string | null, n
   const coming = one.is === "ahead" && !one.plans;
   const upTo = all.filter(({ is, plans }) => is !== "ahead" || plans).at(-1)?.weeks.at(-1) ?? sprints.first - 1;
   const repo = (await loadRepoWork(db, [team], countsFrom(team.semester, classes))).get(team.id);
-  const work = repo ? sprintWork(repo, one.weeks, classes, now, { ...(row?.closedAt && { kept: keptSizes(row.featureSizes) }), upTo, leftFrom: (week) => (week < sprints.first ? `Left from Week ${week}` : `Left from Sprint ${sprintOf(sprints, week)}`), who: whoOf(members.map(({ id, user }) => ({ member: id, name: nameOf(user)!, gitHubIds: user.accounts.map(({ accountId }) => accountId) }))) }) : null;
+  const outside = repo && (await fromOutside(db, repoOf(team.repoUrl!), team.repoLabels, repo.issues.filter(({ closedAt }) => closedAt === null)));
+  const work = repo ? sprintWork(repo, one.weeks, classes, now, { outside: outside!, ...(row?.closedAt && { kept: keptSizes(row.featureSizes) }), upTo, leftFrom: (week) => (week < sprints.first ? `Left from Week ${week}` : `Left from Sprint ${sprintOf(sprints, week)}`), who: whoOf(members.map(({ id, user }) => ({ member: id, name: nameOf(user)!, gitHubIds: user.accounts.map(({ accountId }) => accountId) }))) }) : null;
   const stage = stageOf({ startedAt: row?.startedAt ?? null, closedAt: row?.closedAt ?? null }, startedByItself(one, roles, team.roles, stays, now));
   const dates = sprintDates(one.weeks, classes);
   const waits = repo && dates && stage !== "finished" && !coming ? await loadTeamWaits(db, team.id, now) : [];
@@ -177,6 +183,7 @@ async function toPage(db: Db, team: Team, asked: Asked, userId: string | null, n
     retro: row?.retroAt ? { text: { wentWell: row.wentWell, change: row.change, tryNext: row.tryNext }, at: row.retroAt.toISOString(), by: nameOf(row.retroBy) } : null,
     tryNow: rowOf(one.sprint - 1)?.tryNext || null,
     work,
+    taken: await takenFromTeam(db, team, now),
     waits: dates ? clashesOf(waits, { id: team.id, you: userId !== null }, dates) : { clashes: [], waits: [] },
     nudge: work && stage === "plan" && !coming ? nudgeOf(work.weeks, waits, team.id) : null,
     partner: team.partners.length > 0,
@@ -292,13 +299,15 @@ export function startSprint(db: Db, asked: ByTeam, now = new Date()): Promise<Sp
 }
 
 /** Finishes a sprint, and keeps how much of it was done. What's written about it can't change after that, and neither can its roles (pickRole) and its standup notes (saveStandup). */
-export function closeSprint(db: Db, asked: ByTeam, now = new Date()): Promise<SprintResult> {
+export function closeSprint(db: Db, asked: ByTeam & { /** What they looked at, so nobody locks words that they didn't see. */ retro?: SprintText<"retro"> }, now = new Date()): Promise<SprintResult> {
   const { teamId, sprint, actorId } = asked;
   return asTeam(db, asked, now, async (tx, { team, open, work }) => {
     if (!open.retro) return no(409, "You can finish a sprint from an hour before its last class.");
+    const its = await tx.teamSprint.findUnique({ where: { teamId_sprint: { teamId, sprint } }, select: { wentWell: true, change: true, tryNext: true } });
+    if (asked.retro && SPRINT_PARTS.retro.some(({ id }) => asked.retro![id] !== (its?.[id] ?? ""))) return no(409, "Someone on your team changed the retro meanwhile. Look at it first, and then finish.");
     const features = work && featuresOf(work);
     const left = features?.filter(({ done }) => !done).map(({ number }) => number) ?? [];
-    const data = { closedById: actorId, closedAt: now, featuresAll: features?.length ?? null, featuresDone: features ? features.length - left.length : null, featuresLeft: left, featureSizes: features ? sizesToKeep(features) : Prisma.DbNull };
+    const data = { closedById: actorId, closedAt: now, featuresAll: features?.length ?? null, featuresDone: features ? features.length - left.length : null, featuresLeft: left, featureSizes: work ? sizesToKeep(allOf(work)) : Prisma.DbNull };
     await tx.teamSprint.upsert({ where: { teamId_sprint: { teamId, sprint } }, update: data, create: { teamId, sprint, ...data } });
     await writeAudit(tx, { actorId, action: "team.sprint_closed", targetType: "team", targetId: teamId, metadata: audited(team, sprint) });
     return { ok: true };

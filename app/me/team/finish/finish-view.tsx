@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 
 import { AdvancementCard, READING } from "@/components/advancement/card";
+import { SizeKey } from "@/components/team-plan/burndown";
 import { IssuesTable, notesOf } from "@/components/team-plan/issues-card";
 import { FinishSprint, KeepSprint, SprintDesk } from "@/components/team-plan/sprint-writer";
 import { weeksInWords } from "@/lib/team-badges/board";
@@ -40,6 +41,7 @@ function Work({ team: { sprint, work, waits } }: { team: OwnSprint }) {
       )}
       <AdvancementCard id="done" title={`Done, ${done.length} of ${issuesIn(issues.length)}`}>
         <p>{pointsIn(done)} of {pointsIn(issues)} points.</p>
+        <SizeKey />
         {done.length > 0 && <IssuesTable label="Done" issues={done} notes={() => []} columns={COLUMNS} isDue={false} />}
       </AdvancementCard>
     </>
@@ -62,12 +64,12 @@ export function FinishPage({ frame, team, teams }: PlanPageProps) {
   return (
     <DashboardFrame
       {...frame}
-      back={{ href: `/me/team?${query(id, { sprint: String(sprint) })}`, text: "Your team" }}
+      back={{ href: `/me/team?${new URLSearchParams({ sprint: String(sprint), team: id })}`, text: "Your team" }}
       title={`Finish Sprint ${sprint}`}
       description={`${several ? `${name}. ` : ""}${weeksInWords(weeks)}${ends ? `, until class on ${DAY.format(ends)}` : ""}.`}
       who="Your team, and the TAs, instructors and staff of your track. CTP staff can see in the audit log who finished a sprint."
     >
-      <KeepSprint key={id} sprint={sprint} />
+      <KeepSprint sprint={sprint} />
       {several && <Choice label="Teams" of={teams.map((one) => ({ href: `/me/team/finish?${query(one.id)}`, text: one.name, here: one.id === id }))} />}
       {/* What someone typed stays on the page when a teammate finishes it meanwhile. */}
       <SprintDesk key={`${id} ${sprint}`} teamId={id} sprint={sprint} tpm={tpm} written={{ plan, retro }} open={open} finished={not !== null}>

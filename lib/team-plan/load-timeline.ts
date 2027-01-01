@@ -5,7 +5,7 @@ import type { Db } from "../auth/store";
 import { plansOnTeam, type BoardPlace } from "../team-badges/access";
 import { sprintOf } from "../team-badges/board";
 import { classesOf } from "../team-badges/classes";
-import { countsFrom, loadRepoWork, type RepoWork } from "../team-badges/milestones";
+import { countsFrom, loadRepoWork, type PlannedFeature, type RepoWork } from "../team-badges/milestones";
 import { TEAM_BADGES } from "../team-badges/sets";
 import { sprintsNow } from "../team-badges/roles";
 import { sharedWith } from "../teams/shared-projects";
@@ -18,18 +18,18 @@ type TeamRow = { id: string; name: string; track: TrackName; semesterId: string;
 type Classes = Awaited<ReturnType<typeof classesOf>>;
 
 const WEEK = 7 * 24 * 60 * 60 * 1000;
-/** Each sprint, from the class before it to its last class. One without classes isn't in it. */
-async function sprintsOf(db: Db, team: Pick<TeamRow, "track" | "semesterId" | "sectionId">, classes: Classes, now: Date): Promise<TimelineSprint[]> {
+/** Each sprint, from the class where it opens to the one that ends it. One without classes isn't in it. */
+async function sprintsOf(db: Db, team: Pick<TeamRow, "track" | "semesterId" | "sectionId">, now: Date): Promise<TimelineSprint[]> {
   if (!TEAM_BADGES[team.track]) return [];
-  return (await sprintsNow(db, team, now)).flatMap(({ sprint, weeks, firstClass, lastClass }) => (firstClass && lastClass ? [{ sprint, from: classes.filter(({ week }) => week < weeks[0]!).at(-1)?.startsAt ?? new Date(firstClass.getTime() - WEEK), until: lastClass }] : []));
+  return (await sprintsNow(db, team, now)).flatMap(({ sprint, firstClass, lastClass, opens }) => (firstClass && lastClass ? [{ sprint, from: opens ?? new Date(firstClass.getTime() - WEEK), until: lastClass }] : []));
 }
 
 /** `mayRead` says whether the reader may see what's in that team's repo. The timeline's sprints are the first team's, or the first one's of `section`. */
-async function timelineOf(db: Db, teams: readonly TeamRow[], mayRead: (team: TeamRow, repo: RepoWork) => boolean, now: Date, section: string | null = null): Promise<Timeline> {
+async function timelineOf(db: Db, teams: readonly TeamRow[], mayRead: (team: TeamRow, repo: RepoWork) => boolean, now: Date, section: string | null = null, /** What waits for what is also about bugs, chores and docs. The teams still only have their features. */ allKinds = false): Promise<Timeline> {
   const places = new Map<string, Promise<{ classes: Classes; sprints: TimelineSprint[] }>>();
   const placeOf = (team: TeamRow) => {
     const key = `${team.track}.${team.sectionId}`;
-    if (!places.has(key)) places.set(key, classesOf(db, team, team.sectionId).then(async (classes) => ({ classes, sprints: await sprintsOf(db, team, classes, now) })));
+    if (!places.has(key)) places.set(key, classesOf(db, team, team.sectionId).then(async (classes) => ({ classes, sprints: await sprintsOf(db, team, now) })));
     return places.get(key)!;
   };
   const about = new Map(await Promise.all(teams.map(async (team) => [team.id, await placeOf(team)] as const)));
@@ -48,11 +48,17 @@ async function timelineOf(db: Db, teams: readonly TeamRow[], mayRead: (team: Tea
     if (!read(team)) return { id, name, is: "private", features: [], unplaced: 0 };
     let unplaced = 0;
     const here = section !== null && team.sectionId === section;
-    const features = repo.features.flatMap(({ number, title, url, week, closed }) => {
+    const know = ({ number, title, url, week, closed }: PlannedFeature) => {
       const key = `${repo.repoId}#${number}`;
       const due = classes.find((one) => one.week === week)?.startsAt ?? null;
       const state = due ? stateOf(closed, due, now) : closed ? "done" : "open";
       if (!known.has(key) || (here && !known.get(key)!.here)) known.set(key, { state, feature: { id: key, title, url, team: name, teamId: id, due }, here });
+      return { key, due, state };
+    };
+    if (allKinds) repo.others.forEach(know);
+    const features = repo.features.flatMap((feature) => {
+      const { number, title, url, week, closed } = feature;
+      const { key, due, state } = know(feature);
       const from = sprints.find(({ sprint }) => week !== null && sprint === sprintOf(set.sprints, week))?.from;
       if (week === null || !due || !from) {
         if (!closed) unplaced += 1;
@@ -84,10 +90,10 @@ async function timelineOf(db: Db, teams: readonly TeamRow[], mayRead: (team: Tea
 }
 
 /** One team and the others of its app that plan here, as the people on it may see them. */
-async function appTimeline(db: Db, own: TeamRow, otherIds: string[], now: Date): Promise<Timeline> {
+async function appTimeline(db: Db, own: TeamRow, otherIds: string[], now: Date, allKinds = false): Promise<Timeline> {
   const others = otherIds.length === 0 ? [] : await db.team.findMany({ where: { id: { in: otherIds }, plansHere: true }, orderBy: { name: "asc" }, select: TEAM });
   const ownRepo = own.repoUrl && repoOf(own.repoUrl);
-  return timelineOf(db, [own, ...others], (team, repo) => !repo.isPrivate || team.id === own.id || (ownRepo !== null && team.repoUrl !== null && repoOf(team.repoUrl) === ownRepo), now);
+  return timelineOf(db, [own, ...others], (team, repo) => !repo.isPrivate || team.id === own.id || (ownRepo !== null && team.repoUrl !== null && repoOf(team.repoUrl) === ownRepo), now, null, allKinds);
 }
 
 export type SharedTimeline = { /** The reader's team. */ teamId: string; name: string; about: string; timeline: Timeline };
@@ -105,11 +111,11 @@ export async function loadSharedTimelines(db: Db, userId: string, now: Date): Pr
   return all.flat();
 }
 
-/** What the features of one team wait for, and what waits for them: in its own repo, and between the teams of its app. Whoever reads it sees what the people on the team see. */
+/** What the issues of one team wait for, and what waits for them: in its own repo, and between the teams of its app. Whoever reads it sees what the people on the team see. */
 export async function loadTeamWaits(db: Db, teamId: string, now: Date): Promise<Wait[]> {
   const own = await db.team.findUniqueOrThrow({ where: { id: teamId }, select: TEAM });
   const project = (await sharedWith(db, [teamId])).get(teamId)?.app;
-  return (await appTimeline(db, own, project?.others.map(({ id }) => id) ?? [], now)).waits;
+  return (await appTimeline(db, own, project?.others.map(({ id }) => id) ?? [], now, true)).waits;
 }
 
 export type PlaceTimeline = { place: BoardPlace; sections: { id: string; name: string }[]; /** Null for all of them. */ section: string | null; timeline: Timeline };

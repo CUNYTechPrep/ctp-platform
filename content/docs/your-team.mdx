@@ -43,7 +43,7 @@ Your team can be in one app, and help more than one other team. For each team yo
 The timeline is on [Other teams](/me/team/others). It has the features of every team that builds the app. Teams that plan somewhere else aren't on it. A feature goes from the start of its sprint to the class it's due by, and it says if it's done or late.
 
 - **Does your feature wait for another team's?** Open your issue on GitHub, and under **Relationships** pick **Mark as blocked by**. Then an arrow goes from their feature to yours, and a sentence below says when theirs is due. Yours starts on the chart when theirs is due. If that leaves no time, [the plan of both teams says so](#two-features-in-each-others-way).
-- The other teams see what your features are called, when they're due and whether they're done. They don't see who does one. If your repo is private, its features stay with your team, unless the teams share that repo. Someone whose feature waits for one of yours only reads that something there is in the way.
+- The other teams see what your features are called, when they're due and whether they're done. They don't see who does one. When a bug, a chore or docs of yours waits for a team's issue, or that issue waits for it, that team sees its title and when it's due too. If your repo is private, all of that stays with your team, unless the teams share that repo. Someone whose feature waits for one of yours only reads that something there is in the way.
 - The TAs, instructors and CTP staff of a track have a timeline of each section's teams.
 
 ## A team without a project
@@ -110,10 +110,27 @@ No boxes to tick? Then your team can't pick here: your repo is private, an EPL p
 You only plan the sprint that's on, or the one that starts in today's class. Everything else you'd like to build goes in the Backlog. Nobody has to say when.
 
 - What's left from an earlier sprint is on top. It keeps its size and whoever has it, and nothing changes on GitHub.
-- Then come your open features on GitHub without a week's milestone. One with a week that's further ahead is there too.
+- Then come your open issues on GitHub without a week's milestone. One with a week that's further ahead is there too.
 - It has [a page of its own](/me/team/backlog). You find it on the first page of the plan too, and next to the board in [Brainstorm](/docs/brainstorm#the-backlog).
 - Doing one now? [Tick it](#picking-the-work), or give it the milestone of one of this sprint's weeks on GitHub.
+- **From outside your team** is on an issue that someone else or another app opened, because anyone can in a public repo. One that your team adds here is yours. The plan doesn't offer it until someone on your team gives it a week's milestone.
 - Did your team plan further ahead before? It's all still there: the features are in the Backlog, and what you wrote is on that sprint's page.
+
+### All teams
+
+Does your team share its repo with other teams? Then the Backlog has [All teams](/me/team/backlog?show=all), with every open issue of the repo, which team has it, and who. Pick a team at the top to see only theirs.
+
+- **Nobody has it** has the issues with nobody assigned. Is your team out of work? Press **Take it** on one that no team has yet. You see what changes on GitHub, and one more press does it: your team's label goes on, and you're assigned.
+- You can also take one that another team of your app has and didn't start. Their label comes off, and they see that your team took it.
+- **Ask them first** is on the others that a team has. Talk to them before you start on one.
+- **Someone has it** has the rest, with the team and the GitHub username of the person. To help with one, ask them. **Someone else** is anyone who isn't on one of these teams now.
+- People on teams that share your repo see which issues you have. The repo is public, so anyone can see that on GitHub, too.
+- CTP staff can see in the audit log who took an issue.
+- **Taken by another team** is on your Backlog when another team took one of yours. It's there until your next sprint starts. It says who has it now. Do you still need it for something? Talk to them.
+- A team can take five a day, and at most three a day leave one team. Took one by mistake? Take your team's label and yourself off it on GitHub, and put theirs back.
+- An issue that nobody on your teams or on CTP staff opened is only in the list once it has a team's label. Until then it's on GitHub.
+
+Everyone on the teams that share the repo sees the same list. **Take it** isn't there when your team [can't pick its work here](#picking-the-work), or has no label of its own.
 
 ### The issues of a sprint
 
@@ -136,7 +153,7 @@ Press **New issue** in the [Backlog](/me/team/backlog), or on the first page of 
 2. Pick its [size](#how-big-a-feature-is) and what kind it is, and what it **waits for** if something has to be done first.
 3. Press **Add to the Backlog**. You see exactly what goes to GitHub, and one more press puts it there.
 
-Your repo is public, so anyone can read it. Write it in plain words, and add links and pictures on GitHub.
+Your repo is public, so anyone can read it. Write it in plain words, and add links and pictures on GitHub. CTP staff can see in the audit log who added it.
 
 The button opens GitHub's own form when your team [can't pick its work here](#picking-the-work). What you save there is in the Backlog here too.
 
@@ -192,7 +209,7 @@ Write `Closes #12` in the pull request, with the number of the feature's issue. 
 Pick who's the TPM and who has DevOps, Security and Platform on the [Roles](/me/team/plan/roles) page of the plan. Anyone on the team can, and it saves right away.
 
 - **Every role has someone before a sprint starts.** You pick them when you plan it, and can change them while it's on.
-- **Nobody has the same role twice** while someone on the team hasn't had it. The page crosses out whoever had it, with the sprint. Once everyone had it, it's open to all of you again.
+- **Nobody has the same role twice** while someone on the team hasn't had it. The page crosses out whoever had it, with the sprint. Once everyone had it, it's open to all of you again. So it is when your team couldn't fill every role without it, like after someone new joined.
 - **Everyone has one role.** Are there more of you than roles? Then someone sits out, and that counts like a role: nobody does it twice either. Pick who, or fill the roles, and whoever is left sits out. Are there fewer of you? Then some have two.
 - **Someone has another role already?** Pick them all the same. They give up the other one, and it's empty then.
 - Joined later, or did someone leave? It goes by who's on the team now.

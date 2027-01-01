@@ -8,7 +8,7 @@ import { PageTabs } from "@/components/ctp/page-tabs";
 import { PickRole, SITS, type Has } from "@/components/team-plan/pick-role";
 import { GoalAndWork } from "@/components/team-plan/pick-work";
 import { PlanNudge, PlanWarnings, SplitLarge } from "@/components/team-plan/plan-warnings";
-import { PlanStep, SprintDesk, SprintRead, StartButton } from "@/components/team-plan/sprint-writer";
+import { KeepSprint, PlanStep, SprintDesk, SprintRead, StartButton } from "@/components/team-plan/sprint-writer";
 import type { PickPage } from "@/lib/brainstorm/pick";
 import { shortClassTime } from "@/lib/homework/weeks";
 import { weeksInWords } from "@/lib/team-badges/board";
@@ -46,11 +46,12 @@ function PlanFrame({ frame, team, teams, step, children }: PlanPageProps & { ste
       <PageTabs label="Plan of the sprint" pages={STEPS.map((one) => ({ url: address(one.id), title: one.text }))} current={address(step)} />
       <DashboardFrame
         {...frame}
-        back={{ href: `/me/team?${new URLSearchParams({ sprint: String(sprint), ...(teams.length > 1 && { team: id }) })}`, text: "Your team" }}
+        back={{ href: `/me/team?${new URLSearchParams({ sprint: String(sprint), team: id })}`, text: "Your team" }}
         title={stage === "plan" && !coming ? `Plan Sprint ${sprint}` : `The plan of Sprint ${sprint}`}
         description={`${teams.length > 1 ? `${name}. ` : ""}${weeksInWords(weeks)}.${classes || ""}`}
         who={`Your team, and the TAs, instructors and staff of your track.${step === "roles" ? " CTP staff can see in the audit log who changed a role." : ""}`}
       >
+        <KeepSprint sprint={sprint} />
         {teams.length > 1 && <Choice label="Teams" of={teams.map((one) => ({ href: address(step, one.id), text: one.name, here: one.id === id }))} />}
         {coming ? (
           <>
@@ -125,7 +126,7 @@ export function RolesPage(props: PlanPageProps) {
           stage === "finished" || (over && holder) ? <Said key={role.id} name={role.name} words={holder?.name ?? "Nobody"} /> : <PickRole key={role.id} teamId={id} sprint={sprint} role={role} holder={holder} people={people} not={not} has={has(role.id)} keeps={keeps} />,
         )}
         {out.map(({ id: seat, holder, byItself, not }) =>
-          over || byItself ? (
+          over || byItself || stage === "finished" ? (
             <Said key={seat} name={SITS} words={holder?.name ?? "Nobody"} note={byItself ? "Everyone else has a role" : undefined} />
           ) : (
             <PickRole key={seat} teamId={id} sprint={sprint} role={{ id: seat, name: SITS }} holder={holder} people={people} not={not} has={has(seat)} keeps={keeps} sitsOut />
@@ -153,7 +154,7 @@ const State = ({ done }: { done: boolean }) => {
 };
 
 /** Third: what's ready, what holds it back, and what to look at first. */
-export function StartPage({ unsent = 0, ...props }: PlanPageProps & { /** Issues with something picked that isn't on GitHub yet, so this page doesn't count it. */ unsent?: number }) {
+export function StartPage({ unsent = 0, ...props }: PlanPageProps & { /** Issues with something picked that isn't on GitHub yet. This page goes by what's there. */ unsent?: number }) {
   const { team } = props;
   const { sprint, stage, needs, late, starts, canStart, work, waits, nudge } = team;
   const address = addressIn(props);
@@ -170,7 +171,7 @@ export function StartPage({ unsent = 0, ...props }: PlanPageProps & { /** Issues
                 {says}
                 {!done && <> <Link href={address(IS_IN[id])} className={LINK}>{todo}</Link></>}
               </p>
-              {id === "work" && unsent > 0 && <p className="text-sm">{unsent === 1 ? "1 issue has" : `${unsent} issues have`} something you picked that isn&apos;t on GitHub yet, so it isn&apos;t counted here. <Link href={address("goal")} className={LINK}>Put it on GitHub</Link></p>}
+              {id === "work" && unsent > 0 && <p className="text-sm">{unsent === 1 ? "1 issue has" : `${unsent} issues have`} something you picked that isn&apos;t on GitHub yet. This page goes by what&apos;s there now. <Link href={address("goal")} className={LINK}>Put it on GitHub</Link></p>}
             </div>
             <State done={done} />
           </li>

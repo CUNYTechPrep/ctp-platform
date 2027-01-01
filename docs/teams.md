@@ -99,7 +99,7 @@ What fellows read: [Your team](../content/docs/your-team.mdx). The record: [team
   its name out. The projector has a total for the class (`together()`): teams with every badge they could get in the sprint so far, out of the ones that could get any (`couldHave()`). A kind that no team finished isn't on it.
   An [app](#connected-teams) has a line of its own on both pages (`appsTogether()`): how many of its teams finished every milestone they could, and never which. It takes five teams that could.
   With three or four the line waits until all of them did, because each team's badges are next to it, and "2 of 3" would say which one didn't
-- **Roles:** anyone on the team picks who has each role, and who sits out, on the second page of a sprint's plan. One person for each role, one role for each person, and nobody the same one twice, sitting out included (`turnsOf()` in `lib/team-badges/role-turns.ts`, [why](adr/2026-12-31-every-role-before-a-sprint.md)). The server says no to anything else. Once a sprint's last
+- **Roles:** anyone on the team picks who has each role, and who sits out, on the second page of a sprint's plan. One person for each role, one role for each person, and nobody the same one twice, sitting out included. Someone has two when there are fewer people than roles, and the same one again when the team can't fill every role without that (`turnsOf()` in `lib/team-badges/role-turns.ts`, [why](adr/2026-12-31-every-role-before-a-sprint.md)). The server says no to anything else. Once a sprint's last
   class starts, an empty role can still be filled, and a pick can't be changed. Once the sprint is finished, nothing changes. Whoever was picked before that can earn its badge ([github-app.md](github-app.md#role-badges))
 - **Standup notes** (`lib/standup/`): one for each person and class, in three short boxes. The TPM of the sprint writes them. Someone else on the team can once they say
   that the TPM isn't there, and the page has the name of who wrote. A fellow can write their own version, and then both stay. The team reads them, and so do the TAs,
@@ -129,7 +129,7 @@ What fellows read: [Your team](../content/docs/your-team.mdx). The record: [team
 | --- | --- |
 | `/me/team` | One sprint: what they build, the roles and its issues. A team that plans somewhere else, or has no project, has its milestone, people and badges here, and none of the others except the last |
 | `/me/team/finish` | What's done in the sprint and what isn't, the retro, and the button that finishes it. The way there is on `/me/team`, from an hour before the last class |
-| `/me/team/backlog` | What's open and in no sprint, for a repo with the [GitHub app](github-app.md). `/me/team/backlog/new` has the form for [a new issue](brainstorm.md#a-new-issue-for-the-backlog) |
+| `/me/team/backlog` | What's open and in no sprint, for a repo with the [GitHub app](github-app.md). `/me/team/backlog/new` has the form for [a new issue](brainstorm.md#a-new-issue-for-the-backlog), and `?show=all` has [every issue of a repo that teams share](brainstorm.md#every-issue-of-a-shared-repo) |
 | `/me/team/standup` | The notes of each class |
 | `/me/team/people` | Who's on it, who does what, and the team's badges |
 | `/me/team/others` | The [teams it's connected with](#connected-teams), and the timeline of their app |

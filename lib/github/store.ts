@@ -4,18 +4,11 @@
 import { Prisma } from "../../generated/prisma/client";
 import type { Db, Tx } from "../auth/store";
 import type { Change, GitHubEvent, Milestone, Repo } from "./events";
-import { ADDRESS, repoOf } from "./repo-name";
+import { repoOf } from "./repo-name";
+import { PLATFORM } from "./platform";
+import { teamsWith } from "./repo-teams";
 
-export { repoOf };
-
-/** The teams that have one of these repos, of any semester, and whether an EPL partner follows them. */
-export async function teamsWith(db: Db | Tx, names: readonly string[]) {
-  if (names.length === 0) return [];
-  const addresses = names.flatMap((name) => [`${ADDRESS}${name}`, `${ADDRESS}${name}.git`]);
-  const teams = await db.team.findMany({ where: { OR: addresses.map((repoUrl) => ({ repoUrl: { equals: repoUrl, mode: "insensitive" as const } })) }, select: { id: true, repoUrl: true, partners: { take: 1, select: { userId: true } } } });
-  // An underscore can stand for any letter in a search like that, so it's compared once more.
-  return teams.map(({ id, repoUrl, partners }) => ({ id, repo: repoOf(repoUrl!), partner: partners.length > 0 })).filter(({ repo }) => names.includes(repo));
-}
+export { repoOf, teamsWith };
 
 /** The ones that staff put on a team. Not one that a team with an EPL partner has, also when another team shares it. */
 async function onATeam<T extends Pick<Repo, "full_name">>(db: Db | Tx, repos: readonly T[]): Promise<T[]> {
@@ -76,11 +69,13 @@ async function leaveMilestone(db: Db, repoId: string, milestone: Milestone) {
 async function keepChange(db: Db, repoId: string, change: Change) {
   switch (change.is) {
     case "issue": {
-      const { issue: { number, ...data }, milestone, leaves } = change;
+      const { issue: { number, authorId, ...data }, milestone, leaves } = change;
       if (milestone) await keepMilestone(db, repoId, milestone);
       if (leaves) await leaveMilestone(db, repoId, leaves);
-      const { count } = await db.gitHubIssue.createMany({ data: [{ repoId, number, ...data }], skipDuplicates: true });
+      const { count } = await db.gitHubIssue.createMany({ data: [{ repoId, number, authorId, ...data }], skipDuplicates: true });
       if (count > 0) return;
+      // Who opened it never changes, so it's only filled in. An answer can say that it was the platform when an event didn't, and then that stays.
+      if (authorId) await db.gitHubIssue.updateMany({ where: { repoId, number, ...(authorId !== PLATFORM && { authorId: null }) }, data: { authorId } });
       // A new milestone is two events in the same second, the old one off and the new one on, and they can come the other way around.
       const newer = leaves && data.milestone === null ? { OR: [{ changedAt: { lt: data.changedAt } }, { changedAt: data.changedAt, milestone: leaves.number }] } : { changedAt: { lte: data.changedAt } };
       await db.gitHubIssue.updateMany({ where: { repoId, number, ...newer }, data });

@@ -7,7 +7,8 @@
 
 export const FLAGS = {
   brainstorm: "Brainstorm, the planning board of the teams whose staff turned it on. It asks the AI, which costs money. Turning this off closes every board, and what's on them stays.",
-  pick_work: "Picking a sprint's work on its plan (which issues, who, how big, by when) and New issue for the Backlog, with both on the team's GitHub issues. Off leaves a list to read, and New issue opens GitHub.",
+  pick_work: "What a team puts on its GitHub issues from its pages, apart from Brainstorm: the work it picks on the plan, New issue, and Take it on All teams. Off leaves lists to read and links to GitHub.",
+  take_from_team: "Take it on All teams, also for an issue that another team of the same app has and didn't start. It needs Pick work too. Off leaves those with “Ask them first”.",
   practice_new_welcome: "Made up, to try rollouts with. Nothing on the platform uses it.",
   practice_short_profile: "Made up, with an A/B test. Nothing on the platform uses it.",
 } as const satisfies Record<string, string>;

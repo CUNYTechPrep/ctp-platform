@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { createContext, useContext, useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useId, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import Link from "next/link";
 import { AdvancementCard, READING } from "@/components/advancement/card";
 import { HelpIcon } from "@/components/ctp/help-icon";
@@ -32,15 +32,16 @@ function stillTyped(part: SprintPart, typed: Typed | null, written: Written | nu
   return SPRINT_PARTS[part].every(({ id }) => typed.text[id]!.trim() === saved[id]) ? null : typed;
 }
 
-/** Keeps the sprint on the page in the address. Once someone finishes it, the page would open the next one, and what's typed about this one would be gone. Its key is the team, because another one can be in the same sprint. */
+/** Keeps the sprint on the page in the address. Once someone finishes it, the page would open the next one, and what's typed about this one would be gone. */
 export function KeepSprint({ sprint }: { sprint: number }) {
   useEffect(() => {
     const { pathname, search } = window.location;
-    if (!["/me/team", "/me/team/standup", "/me/team/finish"].includes(pathname) || /[?&]sprint=/.test(search)) return;
+    if (!/^\/me\/team(\/(standup|finish|plan(\/(roles|start))?))?$/.test(pathname) || /[?&]sprint=/.test(search)) return;
     const query = new URLSearchParams(search);
     query.set("sprint", String(sprint));
     window.history.replaceState(window.history.state, "", `${pathname}?${query}`);
-  }, [sprint]);
+    // Each time, because a tab or another team can open the same sprint without it.
+  });
   return null;
 }
 
@@ -85,11 +86,17 @@ export function SprintDesk({ teamId, sprint, tpm, written, open, finished, child
   );
 }
 
+/** What the keyboard was on is gone, or it can't be pressed anymore. */
+const lostPlace = () => document.activeElement === document.body || (document.activeElement?.matches(":disabled") ?? false);
+
 /** What someone typed until it was too late to save it, to copy. */
 function TooLate({ part, text, onDrop }: { part: SprintPart; text: Record<string, string>; onDrop: () => void }) {
+  const line = useRef<HTMLParagraphElement>(null);
+  // The boxes are gone by now, and the keyboard's place with them.
+  useEffect(() => { if (lostPlace()) line.current?.focus(); }, []);
   return (
     <section aria-label={`What you typed in the ${part}`} className="grid gap-3 rounded-lg border border-border bg-muted p-4">
-      <p role="alert" className="font-medium">What you typed in the {part} isn&apos;t saved, and it can&apos;t be anymore. Copy it from here if you need it.</p>
+      <p ref={line} tabIndex={-1} role="alert" className="font-medium outline-none">What you typed in the {part} isn&apos;t saved, and it can&apos;t be anymore. Copy it from here if you need it.</p>
       <Said part={part} text={text} />
       <Button type="button" size="sm" variant="outline" className="w-fit" onClick={onDrop}>Drop what I typed</Button>
     </section>
@@ -148,8 +155,8 @@ export function SprintRead({ part, written }: { part: SprintPart; written: Writt
   );
 }
 
-/** What's typed in the boxes of one part, and saving it. */
-function useBoxes(part: SprintPart, written: Written | null) {
+/** What's typed in the boxes of one part, and saving it. `only` is the one box that the page has. */
+function useBoxes(part: SprintPart, written: Written | null, only?: string) {
   const { teamId, sprint, standIn, typed, inBoxes, type, keepSaved } = useContext(DeskContext);
   const mine = typed[part];
   const same = inBoxes[part];
@@ -166,7 +173,8 @@ function useBoxes(part: SprintPart, written: Written | null) {
     /** Someone saved or emptied it since this was typed. */
     newer: mine !== null && isNewer(mine, written),
     setText: (next: Record<string, string>) => type(part, { seen: mine ? mine.seen : (written?.at ?? null), text: next }),
-    keep: () => type(part, { text, seen: written?.at ?? null }),
+    // What someone else wrote in a box that isn't on this page stays.
+    keep: () => type(part, { text: only === undefined ? text : { ...textOf(part, written), [only]: text[only]! }, seen: written?.at ?? null }),
     drop: () => type(part, null),
     save,
   };
@@ -175,14 +183,19 @@ type Boxed = ReturnType<typeof useBoxes>;
 
 /** Someone saved it while this was typed. It says what, and asks which one stays. */
 function Meanwhile({ part, boxes: { newer, keep, drop }, written }: { part: SprintPart; boxes: Boxed; written: Written | null }) {
+  const line = useRef<HTMLParagraphElement>(null);
+  // Save can't be pressed until they picked, and the keyboard's place goes with it.
+  useEffect(() => { if (newer && lostPlace()) line.current?.focus(); }, [newer]);
+  /** These buttons go away, so it goes on in the box. */
+  const pick = (which: () => void) => (event: MouseEvent<HTMLButtonElement>) => { event.currentTarget.form?.querySelector("textarea")?.focus(); which(); };
   if (!newer) return written && <p className="text-sm text-muted-foreground">{written.by ?? "Someone on the team"} wrote this</p>;
   return (
     <div className="grid gap-3 rounded-md border border-border bg-muted p-3">
-      <p role="alert" className="text-sm font-medium">{written ? `${written.by ?? "Someone on the team"} saved this ${part} while you were typing. It says now:` : `Someone emptied this ${part} while you were typing.`}</p>
+      <p ref={line} tabIndex={-1} role="alert" className="text-sm font-medium outline-none">{written ? `${written.by ?? "Someone on the team"} saved this ${part} while you were typing. It says now:` : `Someone emptied this ${part} while you were typing.`}</p>
       {written && <Said part={part} text={written.text} />}
       <div className="flex flex-wrap gap-2">
-        <Button type="button" size="sm" variant="outline" onClick={keep}>Keep what I typed</Button>
-        <Button type="button" size="sm" variant="ghost" onClick={drop}>{written ? "Use the new one" : "Drop what I typed"}</Button>
+        <Button type="button" size="sm" variant="outline" onClick={pick(keep)}>Keep what I typed</Button>
+        <Button type="button" size="sm" variant="ghost" onClick={pick(drop)}>{written ? "Use the new one" : "Drop what I typed"}</Button>
       </div>
     </div>
   );
@@ -229,7 +242,7 @@ type StepProps = {
 export function PlanStep(props: StepProps) {
   const { writes, typed } = useContext(DeskContext);
   if (writes || (typed.plan && !typed.plan.saved)) return <PlanForm {...props} />;
-  const { written, box, above, before, after, next, back } = props;
+  const { written, box, above, before, after, next, back, note, waits, hold } = props;
   const said = written?.text[box];
   return (
     <>
@@ -240,10 +253,19 @@ export function PlanStep(props: StepProps) {
         {said && <p className="text-sm text-muted-foreground">{written.by ?? "Someone on the team"} wrote this</p>}
       </BoxCard>
       {after}
-      {next && <div className="flex flex-wrap items-center gap-3"><Button asChild variant="outline"><Link href={next.href}>Go on to {next.text}</Link></Button>{back && <Button asChild variant="ghost"><Link href={back.href}>Back to {back.text}</Link></Button>}</div>}
+      {next && !hold && (
+        <div className="flex flex-wrap items-center gap-3">
+          <Button asChild variant="outline"><Link href={next.href} onClick={(event) => { if (!event.metaKey && !event.ctrlKey && waits?.()) event.preventDefault(); }}>Go on to {next.text}</Link></Button>
+          {back && <Button asChild variant="ghost"><Link href={back.href}>Back to {back.text}</Link></Button>}
+          {note && <p className="text-sm text-muted-foreground">{note}</p>}
+        </div>
+      )}
     </>
   );
 }
+
+/** Something is typed in the plan, and it isn't saved. */
+export const useUnsavedPlan = () => { const { plan } = useContext(DeskContext).typed; return plan !== null && !plan.saved; };
 
 const boxOf = (box: StepProps["box"]) => SPRINT_PARTS.plan.find(({ id }) => id === box)!;
 const BoxCard = ({ box, children }: { box: StepProps["box"]; children: ReactNode }) => <AdvancementCard id={`plan-${box}`} title={boxOf(box).name}>{children}</AdvancementCard>;
@@ -253,7 +275,7 @@ function PlanForm({ written, box, above, before, after, next, back, note, waits,
   const showAgain = useShowAgain();
   const router = useRouter();
   const id = useId();
-  const boxes = useBoxes("plan", written);
+  const boxes = useBoxes("plan", written, box);
   const [busy, setBusy] = useState(false);
 
   async function run(starts: boolean) {
@@ -265,9 +287,7 @@ function PlanForm({ written, box, above, before, after, next, back, note, waits,
     else if (went === "done" && (boxes.changed || !next)) toast.success("The plan is saved");
     setBusy(false);
     if (went === "done" && !starts && waits?.()) return showAgain(boxes.changed ? "done" : null);
-    // The address only has the team for someone with more than one.
-    const team = new URLSearchParams(window.location.search).get("team");
-    const to = went !== "done" ? undefined : starts ? `/me/team?${new URLSearchParams({ sprint: String(sprint), ...(team && { team }) })}` : next?.href;
+    const to = went !== "done" ? undefined : starts ? `/me/team?${new URLSearchParams({ sprint: String(sprint), team: teamId })}` : next?.href;
     if (to) return router.push(to);
     // The plan can be saved without the start. The page has to know, or the next save looks like someone else's came first.
     showAgain(went ?? (boxes.changed && saved === "done" ? "done" : null));
@@ -332,15 +352,11 @@ function Retro({ written, before }: { written: Written | null; before: string[] 
   async function run(finishes: boolean) {
     setBusy(true);
     const saved: Went = finishes && !boxes.changed ? "done" : await boxes.save();
-    const went: Went = saved === "done" && finishes ? await send("/api/me/team-sprint", "POST", { teamId, sprint, standIn, step: "finish" }, `Sprint ${sprint} is finished`, boxes.changed ? "The retro is saved, and the sprint isn't finished" : undefined) : saved;
+    const went: Went = saved === "done" && finishes ? await send("/api/me/team-sprint", "POST", { teamId, sprint, standIn, step: "finish", retro: boxes.text }, `Sprint ${sprint} is finished`, boxes.changed ? "The retro is saved, and the sprint isn't finished" : undefined) : saved;
     if (went === "done" && !finishes) toast.success("The retro is saved");
     setAsking(false);
     setBusy(false);
-    if (went === "done" && finishes) {
-      // The address only has the team for someone with more than one.
-      const team = new URLSearchParams(window.location.search).get("team");
-      return router.push(`/me/team?${new URLSearchParams({ sprint: String(sprint), ...(team && { team }) })}`);
-    }
+    if (went === "done" && finishes) return router.push(`/me/team?${new URLSearchParams({ sprint: String(sprint), team: teamId })}`);
     // The retro can be saved without the finish. The page has to know, or the next save looks like someone else's came first.
     showAgain(went ?? (finishes && boxes.changed && saved === "done" ? "done" : null));
   }

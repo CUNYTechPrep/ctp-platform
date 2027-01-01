@@ -8,9 +8,12 @@ import { ProjectLinks } from "@/components/ctp/project-links";
 import { TeamFromCard } from "@/components/pitches/team-from";
 import { AllBadges } from "@/components/team-badges/team-badges";
 import { BacklogTable } from "@/components/team-plan/issues-card";
+import { SharedBacklog } from "@/components/team-plan/shared-backlog";
 import { KeepSprint } from "@/components/team-plan/sprint-writer";
+import { TakenCard } from "@/components/team-plan/taken-card";
 import { Button } from "@/components/ui/button";
 import { formUrl } from "@/lib/brainstorm/draft";
+import type { SharedPage } from "@/lib/brainstorm/shared";
 import type { TeamProgress } from "@/lib/team-badges/service";
 import { TEAM_BADGES } from "@/lib/team-badges/sets";
 import type { SharedTimeline } from "@/lib/team-plan/load-timeline";
@@ -56,7 +59,7 @@ function TeamFrame({ frame, teams, team, brainstorm = false, page, who, children
   return (
     <div>
       <PageTabs label={`Pages of ${team.name}`} pages={pagesOf(team).map((one) => ({ url: addressOf(one.path, team.id, several), title: one.title }))} current={addressOf(path, team.id, several)} />
-      <DashboardFrame {...frame} title={team.name} description={[!plans(team) && (team.project || team.from?.title), team.cohort].filter(Boolean).join(". ")} actions={brainstorm && <Button asChild variant="outline"><Link href="/me/team/brainstorm">Brainstorm</Link></Button>} who={who}>
+      <DashboardFrame {...frame} title={team.name} description={[!plans(team) && (team.project || team.from?.title), team.cohort].filter(Boolean).join(". ")} actions={brainstorm && <Button asChild variant="outline"><Link href={addressOf("/me/team/brainstorm", team.id, several)}>Brainstorm</Link></Button>} who={who}>
         {several && <Choice label="Teams" of={teams.map(({ id, name }) => ({ href: addressOf(path, id, several), text: name, here: id === team.id }))} />}
         {children}
       </DashboardFrame>
@@ -101,19 +104,23 @@ export function SprintPage({ sprint, ...page }: TeamPageProps & { /** Null when 
 }
 
 /** What the team may do later, so nobody has to say when. */
-export function BacklogPage({ sprint, adds = false, ...page }: TeamPageProps & { sprint: OwnSprint; /** They can add an issue here. Otherwise GitHub has the form. */ adds?: boolean }) {
+export function BacklogPage({ sprint, adds = false, shares = false, ...page }: TeamPageProps & { sprint: OwnSprint; /** They can add an issue here. Otherwise GitHub has the form. */ adds?: boolean; /** Another team has the same repo. */ shares?: boolean }) {
   const { work, open, coming } = sprint;
   const count = work?.backlog.length ?? 0;
   const planned = open.plan && !coming;
+  /** No sprint comes after this one. */
+  const last = sprint.later.length === 0 && sprint.sprints.at(-1) === sprint.sprint && !coming;
   const several = page.teams.length > 1;
   const add = work && (adds ? <Link href={addressOf("/me/team/backlog/new", page.team.id, several)}>New issue</Link> : <a href={formUrl(work.url, { title: "", text: "", blockedBy: [], type: "type: feature", size: null, place: "backlog" }, page.team.repoLabels ?? [])} target="_blank" rel="noreferrer">New issue<span className="sr-only">, on GitHub in a new tab</span></a>);
   return (
-    <TeamFrame {...page} page="backlog" who={TRACK_SEES}>
+    <TeamFrame {...page} page="backlog" who={shares ? `${TRACK_SEES} Under All teams, the teams that share your repo see which issues you have.` : TRACK_SEES}>
+      {shares && <Whose {...page} all={false} />}
+      <TakenCard taken={sprint.taken} own />
       {!work ? <NoApp team={sprint} /> : (
         <AdvancementCard id="backlog" title="Backlog" help={<HelpIcon about="the Backlog" />} action={<Button asChild>{add}</Button>}>
           {count === 0 ? <p className="text-muted-foreground">It&apos;s empty. Press New issue to add the first one. A feature, bug, chore or docs from GitHub without a week&apos;s milestone shows up here too.</p> : (
             <>
-              <p>{count === 1 ? "1 issue" : `${count} issues`}, {planned ? <>for this sprint or a later one. <Link href={addressOf("/me/team/plan", page.team.id, several)} className={LINK}>Pick the work</Link> on the plan.</> : "for when you plan the next sprint."} What&apos;s left from an earlier sprint is on top.</p>
+              <p>{count === 1 ? "1 issue" : `${count} issues`}{!planned && last ? ". The last sprint is over, so there's no next one to plan." : <>, {planned ? <>for this sprint or a later one. <Link href={addressOf("/me/team/plan", page.team.id, several)} className={LINK}>Pick the work</Link> on the plan.</> : "for when you plan the next sprint."}</>} What&apos;s left from an earlier sprint is on top.</p>
               <BacklogTable work={work} />
             </>
           )}
@@ -124,12 +131,26 @@ export function BacklogPage({ sprint, adds = false, ...page }: TeamPageProps & {
   );
 }
 
+/** The Backlog is the team's own, or has every issue of the repo that teams share. */
+const Whose = ({ team, teams, all }: Pick<TeamPageProps, "team" | "teams"> & { all: boolean }) => {
+  const kept: Record<string, string> = teams.length > 1 ? { team: team.id } : {};
+  const at = (more: Record<string, string>) => `/me/team/backlog?${new URLSearchParams({ ...more, ...kept })}`.replace(/\?$/, "");
+  return <Choice label="Whose issues" of={[{ href: at({}), text: "Your team", here: !all }, { href: at({ show: "all" }), text: "All teams", here: all }]} />;
+};
+/** Every open issue of the repo, by team. */
+export const SharedBacklogPage = ({ shared, takes, ...page }: TeamPageProps & { shared: SharedPage; takes: boolean }) => (
+  <TeamFrame {...page} page="backlog" who="The people on the teams that share this repo. They see which issues you have, too. The repo is public, so anyone can read that on GitHub.">
+    <Whose {...page} all />
+    <SharedBacklog key={shared.teamId} page={shared} takes={takes} />
+  </TeamFrame>
+);
+
 /** The notes of each class, and the boxes to write them in. */
 export function StandupPage({ sprint, ...page }: TeamPageProps & { sprint: OwnSprint }) {
   const several = page.teams.length > 1;
   return (
     <TeamFrame {...page} page="standup" who={`${TRACK_SEES} Nobody gets a score from it.`}>
-      <KeepSprint key={sprint.id} sprint={sprint.sprint} />
+      <KeepSprint sprint={sprint.sprint} />
       <Sprints base="/me/team/standup" team={sprint} kept={several ? { team: sprint.id } : {}} />
       <Standups key={`${sprint.id} ${sprint.sprint}`} team={sprint} own={{ standup: sprint.standup, several }} />
     </TeamFrame>
