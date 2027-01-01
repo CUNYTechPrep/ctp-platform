@@ -39,6 +39,7 @@ const no = (status: 403 | 404 | 409, message: string) => ({ ok: false, status, m
 const NO_SECTION = no(404, "There's no such section.");
 const OFF_THE_LIST = no(409, "A choice in this draft isn't on the list anymore. The page shows the latest now, so draft again.");
 const OLDER = no(409, "Someone in this draft changed their pitch or their ranking meanwhile. The page shows the latest now, so draft again.");
+const WENT_OFF_OR_BACK = no(409, "An instructor took the pitch of someone in this draft off the list or put it back meanwhile. The page shows the latest now, so draft again.");
 const CHANGED_PITCH = no(409, "A pitch in this draft was changed meanwhile. The page shows the latest now, so draft again.");
 const CHANGED_CHOICE = no(409, "A choice in this draft was changed meanwhile. The page shows the latest now, so draft again.");
 const LONGEST_NAME = 60;
@@ -56,7 +57,7 @@ async function mine(tx: Tx, actorId: string, sectionId: string, people: string[]
 /** What's on this section's list now: the pitches of its fellows and its lines, with what a team and its size go by. */
 async function onTheListNow(tx: Tx, section: Section, now: Date) {
   const item = await pitchItemOf(tx, { sectionId: section.id, cohortId: section.cohortId, semesterId: section.semesterId, track: section.track }, now);
-  const pitches = item ? await tx.projectPitch.findMany({ where: { itemId: item.id, live: true, user: pitchesHere({ sectionId: section.id, cohortId: section.cohortId }) }, select: { id: true, title: true, solo: true, credit: true, updatedAt: true } }) : [];
+  const pitches = item ? await tx.projectPitch.findMany({ where: { itemId: item.id, live: true, offAt: null, user: pitchesHere({ sectionId: section.id, cohortId: section.cohortId }) }, select: { id: true, title: true, solo: true, credit: true, updatedAt: true } }) : [];
   const lines = await tx.projectChoice.findMany({ where: { sectionId: section.id, hiddenAt: null }, select: { id: true, title: true, updatedAt: true } });
   return { pitches, lines };
 }
@@ -81,6 +82,10 @@ export async function saveTeams(db: Db, { actorId, sectionId, asOf, groups, now 
     // Their accounts are locked, so none of them can change it from here on.
     const newer = { userId: { in: people }, updatedAt: { gt: new Date(asOf) }, item: { semesterId, track } };
     if ((await tx.projectPitch.count({ where: newer })) + (await tx.projectVote.count({ where: newer })) > 0) return OLDER;
+    // An instructor's change doesn't wait for their account. A pitch for class credit that came back is their project again, so an older
+    // draft can have them on another one. Staff who saw that it's back can still put them there.
+    await tx.$queryRaw`SELECT "id" FROM "project_pitches" WHERE "userId" = ANY(${people}) AND "live" ORDER BY "id" FOR SHARE`;
+    if ((await tx.projectPitch.count({ where: { userId: { in: people }, live: true, offChangedAt: { gt: new Date(asOf) }, item: { semesterId, track } } })) > 0) return WENT_OFF_OR_BACK;
     // Someone who isn't in the draft can change or withdraw a pitch that others are drafted for. That waits, or goes first. It can be
     // theirs for class credit by now.
     const used = groups.flatMap(({ key }) => toColumns(key).pitchId ?? []);
@@ -162,7 +167,7 @@ export async function saveSizes(db: Db, { actorId, sectionId, sizes, now = new D
     for (const { key, sizes: asked } of sizes) {
       const { pitchId, choiceId } = toColumns(key);
       const pitch = pitches.find((one) => one.id === pitchId);
-      const usual = usualSizes(key, pitch ? { solo: pitch.solo, credit: isTheirProject(pitch) } : null);
+      const usual = usualSizes(key, pitch ? { solo: pitch.solo, credit: isTheirProject({ credit: pitch.credit, off: false }) } : null);
       const own = asked.min !== usual.min || asked.max !== usual.max;
       const set = { minPeople: own ? asked.min : null, maxPeople: own ? asked.max : null };
       // A new date would say that the pitch or the line itself changed.

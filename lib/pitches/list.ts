@@ -8,7 +8,7 @@ import { canPublish, canReviewSection, placeOf, reviewSections, type HomeworkVie
 import { nextUpdate } from "../homework/drafts";
 import { fromNewYorkClock, toNewYorkClock } from "../homework/weeks";
 import { NO_NAME } from "../profiles/name";
-import { loadDates, lockSection, onTheList, pitchesHere, pitchItemOf } from "./on-the-list";
+import { allPitches, loadDates, lockSection, OWN_PITCH, pitchesHere, pitchItemOf, toOwnPitch } from "./on-the-list";
 import { isOpen, isTheirProject, MAX_CHOICES, PREP, type ListChange, type ListLine, type ProjectsPage } from "./rules";
 
 /** Null for someone who doesn't look after this section. */
@@ -20,11 +20,11 @@ export async function loadProjects(db: Db, viewer: HomeworkViewer, section: Revi
   const seesVotes = manager !== null && managesTeams(manager, section);
   const item = await pitchItemOf(db, place, now);
   const { dates, set } = item ? await loadDates(db, section.id, item) : { dates: { pitches: null, votes: null }, set: false };
-  const pitches = item ? (await onTheList(db, place, item.id)).pitches : [];
+  const pitches = item ? (await allPitches(db, place, item.id)).sort((a, b) => a.title.localeCompare(b.title) || a.id.localeCompare(b.id)) : [];
   const lines = await db.projectChoice.findMany({ where: { sectionId: section.id }, orderBy: [{ position: "asc" }, { id: "asc" }], select: { id: true, title: true, about: true, hiddenAt: true, updatedAt: true } });
   const { prepAbout } = await db.section.findUniqueOrThrow({ where: { id: section.id }, select: { prepAbout: true } });
   const credits = seesVotes && item ? new Map((await db.projectPitch.findMany({ where: { id: { in: pitches.map(({ id }) => id) } }, select: { id: true, credit: true } })).map(({ id, credit }) => [id, credit])) : null;
-  const pickedBy = seesVotes && item ? await whoPicked(db, section, item.id) : null;
+  const pickedBy = seesVotes && item ? await whoPicked(db, section, item.id, pitches.map(({ id }) => id)) : null;
   const others = mayChange && lines.length === 0 ? (await reviewSections(db, viewer)).filter((other) => other.id !== section.id && canPublish(viewer, other)) : [];
   const counts = others.length > 0 ? await db.projectChoice.groupBy({ by: ["sectionId"], where: { sectionId: { in: others.map(({ id }) => id) }, hiddenAt: null }, _count: true }) : [];
   return {
@@ -41,28 +41,28 @@ export async function loadProjects(db: Db, viewer: HomeworkViewer, section: Revi
     },
     lines: lines.map(({ hiddenAt, updatedAt, ...line }): ListLine => ({ ...line, hidden: hiddenAt !== null, updatedAt: updatedAt.toISOString(), pickedBy: seesVotes ? (pickedBy?.get(line.id) ?? []) : null })),
     prep: { about: prepAbout ?? PREP.about, saved: prepAbout, pickedBy: seesVotes ? (pickedBy?.get(PREP.key) ?? []) : null },
-    pitches: pitches.map(({ userId: _writer, updatedAt: _at, ...pitch }) => ({ ...pitch, ...(credits && { credit: credits.get(pitch.id) ?? null }) })),
+    pitches: pitches.map(({ userId: _writer, updatedAt: _at, ...pitch }) => ({ ...pitch, ...(credits && { credit: credits.get(pitch.id) ?? null }), pickedBy: seesVotes ? (pickedBy?.get(pitch.id) ?? []) : null })),
     copyFrom: others.flatMap(({ id, name }) => counts.filter(({ sectionId }) => sectionId === id).map(({ _count }) => ({ id, name, count: _count }))),
   };
 }
 
-/** Everyone whose vote has a line of this section, by name. Also who left since, because their vote is why a line can't be deleted. */
-async function whoPicked(db: Db, { id, cohortId }: ReviewSection, itemId: string): Promise<Map<string, NonNullable<ListLine["pickedBy"]>>> {
+/** Everyone whose vote has a line or a pitch of this section, by name. Also who left since, because their vote is why a line can't be deleted. */
+async function whoPicked(db: Db, { id, cohortId }: ReviewSection, itemId: string, pitchIds: string[]): Promise<Map<string, NonNullable<ListLine["pickedBy"]>>> {
   const votes = await db.projectVote.findMany({
     // Interview prep is on every list, so there it's only whoever is a fellow of this section.
-    where: { itemId, OR: [{ ranks: { some: { choice: { sectionId: id } } } }, { AND: [{ ranks: { some: { prep: true } } }, { user: pitchesHere({ sectionId: id, cohortId }) }] }] },
-    select: { userId: true, ranks: { select: { place: true, choiceId: true, prep: true } }, user: { select: { name: true } } },
+    where: { itemId, OR: [{ ranks: { some: { choice: { sectionId: id } } } }, { ranks: { some: { pitchId: { in: pitchIds } } } }, { AND: [{ ranks: { some: { prep: true } } }, { user: pitchesHere({ sectionId: id, cohortId }) }] }] },
+    select: { userId: true, ranks: { select: { place: true, pitchId: true, choiceId: true, prep: true } }, user: { select: { name: true } } },
   });
   const voters = votes.map(({ userId }) => userId);
   const here = new Set((await db.user.findMany({ where: { id: { in: voters }, ...pitchesHere({ sectionId: id, cohortId }) }, select: { id: true } })).map((user) => user.id));
   // Whoever has a project already has no ranking that counts.
-  const settled = new Set((await db.projectPitch.findMany({ where: { itemId, live: true, userId: { in: voters } }, select: { userId: true, credit: true } })).filter(isTheirProject).map(({ userId }) => userId));
+  const settled = new Set((await db.projectPitch.findMany({ where: { itemId, live: true, userId: { in: voters } }, select: { userId: true, ...OWN_PITCH } })).filter((pitch) => isTheirProject(toOwnPitch(pitch))).map(({ userId }) => userId));
   const by = new Map<string, NonNullable<ListLine["pickedBy"]>>();
   for (const { userId, ranks, user } of votes) {
     if (settled.has(userId)) continue;
     const person = { name: user.name.trim() || NO_NAME, away: !here.has(userId) };
-    for (const { place, choiceId, prep } of ranks) {
-      const key = prep ? PREP.key : choiceId;
+    for (const { place, pitchId, choiceId, prep } of ranks) {
+      const key = prep ? PREP.key : (choiceId ?? pitchId);
       // Someone who moved since has interview prep on their new section's list, not on this one.
       if (key && (key !== PREP.key || here.has(userId))) by.set(key, [...(by.get(key) ?? []), { ...person, rank: place }]);
     }
@@ -123,6 +123,17 @@ async function apply(tx: Tx, viewer: HomeworkViewer, section: ReviewSection, cha
     if (prepAbout !== change.expected) return { status: 409, message: "Someone else changed this choice meanwhile. Look at it again before you save." };
     await tx.section.update({ where: { id: sectionId }, data: { prepAbout: about }, select: { id: true } });
     await note("edited");
+    return null;
+  }
+
+  if (change.do === "pitch") {
+    const item = await pitchItemOf(tx, placeOf(section), now);
+    const pitch = item && (await tx.projectPitch.findFirst({ where: { id: change.id, itemId: item.id, live: true, user: pitchesHere({ sectionId, cohortId: section.cohortId }) }, select: { id: true, offAt: true, updatedAt: true } }));
+    if (!pitch) return { status: 409, message: "That pitch isn't in this section anymore. The page shows the newest list now." };
+    if ((pitch.offAt !== null) === change.off) return null;
+    // Its writer changed nothing, so the date stays, and a form that's open can still be saved. A draft of teams goes by offChangedAt.
+    await tx.projectPitch.update({ where: { id: pitch.id }, data: { offAt: change.off ? now : null, offChangedAt: now, updatedAt: pitch.updatedAt }, select: { id: true } });
+    await note(change.off ? "pitch_hidden" : "pitch_shown");
     return null;
   }
 
