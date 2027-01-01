@@ -55,7 +55,7 @@ function keptIn(old: readonly string[], now: readonly string[]): boolean[] {
   return kept;
 }
 
-const sameTurns = (a: NonNullable<Claim["picked"]>[number], b: NonNullable<Claim["picked"]>[number]) => a.from === b.from && a.turns.length === b.turns.length && a.turns.every(({ who, text }, at) => who === b.turns[at]!.who && text === b.turns[at]!.text);
+const sameTurns = (a: NonNullable<Claim["picked"]>[number], b: NonNullable<Claim["picked"]>[number]) => a.from === b.from && a.turns.length === b.turns.length && a.turns.every(({ who, text, gap = false }, at) => who === b.turns[at]!.who && text === b.turns[at]!.text && gap === (b.turns[at]!.gap ?? false));
 
 /** Which parts of a claim weren't in the version before. */
 export function newIn(before: Claim, now: Claim) {
@@ -77,6 +77,6 @@ export function hasNew(before: Claim, now: Claim): boolean {
 export function changeInWords({ claim, accepted, level, resentAt }: Pick<Round, "claim" | "accepted" | "level" | "resentAt">, now: Claim, day: (date: Date) => string): string {
   const when = resentAt ? `Sent again on ${day(new Date(resentAt))}.` : "Changed after the last answer.";
   const was = accepted ? ` It was accepted${level ? ` for FE${level}` : ""} before that.` : "";
-  const marks = claim === null ? "The platform didn't keep what it said before, so it can't show what's new." : hasNew(claim, now) ? "What's new is underlined." : "Something was taken out, and nothing is new.";
+  const marks = claim === null ? "The platform didn't keep what it said before, so it can't show what's new." : hasNew(claim, now) ? "What's new is underlined." : hasNew(now, claim) ? "Something was taken out, and nothing is new." : "Only spaces or lines changed.";
   return `${when}${was} ${marks}`;
 }

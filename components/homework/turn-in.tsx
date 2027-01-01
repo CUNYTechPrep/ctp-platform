@@ -25,6 +25,8 @@ export type TurnInView = {
   quiz?: boolean;
   /** The week of an entry. */
   entry?: number;
+  /** The semester of the entry is over. The parts that were open say so. */
+  ended?: boolean;
 };
 
 /** Says what is wrong, or null when it's turned in. */
@@ -34,7 +36,7 @@ export function TurnInBox({ view, blanks = [], justNow = false, onTurnIn, onAskE
   const [confirming, setConfirming] = useState(false);
   const [sending, setSending] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  const { turnedIn, due, pastDue, tick, excuse, quiz = false, optional = false, entry } = view;
+  const { turnedIn, due, pastDue, tick, excuse, quiz = false, optional = false, entry, ended = false } = view;
 
   const id = useId();
   const pressed = useRef(justNow);
@@ -61,7 +63,7 @@ export function TurnInBox({ view, blanks = [], justNow = false, onTurnIn, onAskE
       <p ref={done} role="status" tabIndex={-1} className="flex items-start gap-2 outline-none">
         <CircleCheck className="mt-0.5 size-5 shrink-0 text-success" aria-hidden="true" />
         <span>
-          Turned in {turnedIn}. {pastDue ? (entry ? `Week ${entry} is over, so only a part with “Not yet” can still change.` : "It can't change anymore.") : quiz ? "You can keep changing it until your instructor closes the quiz." : tick ? "" : due ? `You can keep changing it until ${due}, and your changes count.` : "You can keep changing it, and your changes count."}
+          Turned in {turnedIn}. {ended ? "" : pastDue ? (entry ? `Week ${entry} is over, so only a part with “Not yet” can still change.` : "It can't change anymore.") : quiz ? "You can keep changing it until your instructor closes the quiz." : tick ? "" : due ? `You can keep changing it until ${due}, and your changes count.` : "You can keep changing it, and your changes count."}
         </span>
       </p>
     );

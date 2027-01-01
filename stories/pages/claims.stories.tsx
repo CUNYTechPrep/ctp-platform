@@ -11,6 +11,8 @@ import { claimHistory } from "../../lib/badges/claim-history";
 import { NO_FEEDBACK, type Feedback, type Round } from "../../lib/badges/evidence";
 import type { Send } from "../../lib/homework/draft-saver";
 import type { Claims } from "../../lib/homework/entry";
+import { chatKey } from "../../lib/homework/kept-chat";
+import { workKey, writeWork } from "../../lib/homework/kept-work";
 
 const WHO = "claims-example";
 const claims: Claims = {
@@ -103,6 +105,28 @@ export const EntryAfterMovingUp: Story = {
   },
 };
 
+/** The semester is over. The note is there to read, and nobody would answer a new version. */
+export const EntryAfterTheSemester: Story = {
+  render: () => <Answer {...entry({ entry: { ...entry().entry!, turnedIn: { ...entry().entry!.turnedIn!, ended: true } } })} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(within(canvas.getByRole("region", { name: "Collaboration" })).getByText("The semester is over, so this claim is closed.")).toBeVisible();
+    await expect(canvas.getByText(/^Turned in Thursday, March 4/)).not.toHaveTextContent("can still change");
+    await expect(canvas.queryByRole("link", { name: /^Change it and send it again/ })).toBeNull();
+  },
+};
+
+/** What's on the page isn't what was accepted, for example because this browser kept a change that wasn't saved. */
+export const EntryWithUnsavedWords: Story = {
+  render: () => <Answer {...entry({ mode: "work", entry: { ...entry().entry!, claims: { ...claims, execution: { ...claims.execution, text: "I rewrote all of it." } } }, turnIn: { ...entry().turnIn, pastDue: false } })} />,
+  play: async ({ canvasElement }) => {
+    const part = within(within(canvasElement).getByRole("region", { name: "Execution" }));
+    await expect(part.getByText("I rewrote all of it.")).toBeVisible();
+    await expect(part.queryByText(/^Accepted as evidence/)).toBeNull();
+    await expect(part.getByText(/waiting for another look/)).toBeVisible();
+  },
+};
+
 /** Before the entry is due, each part can change. One that's accepted asks first. */
 export const EntryBeforeItsDue: Story = {
   render: () => <Answer {...entry({ mode: "work", turnIn: { ...entry().turnIn, turnedIn: "Wednesday, March 3 at 9:12 PM", pastDue: false } })} />,
@@ -133,7 +157,45 @@ export const EntryBeforeItsDue: Story = {
   },
 };
 
+/** What they can pick from counts only what still goes somewhere: a link in the other parts, and a chat in Agents. */
+export const EntryCountsWhatFits: Story = {
+  beforeEach: () => {
+    clearKept();
+    localStorage.setItem(chatKey(WHO, "sample-rooms"), JSON.stringify([{ position: 1, kind: "MESSAGE", tier: null, text: "Does midnight belong to the day before?" }]));
+    return clearKept;
+  },
+  render: () => (
+    <Answer
+      {...entry({
+        mode: "work",
+        entry: {
+          ...entry().entry!,
+          turnedIn: { ...entry().entry!.turnedIn!, feedback: NO_FEEDBACK },
+          work: {
+            level: 2,
+            week: 4,
+            items: [{ itemId: "sample-rooms", week: 4, href: "/homework/week/4/quiet-rooms", title: "Quiet rooms", kind: "CODE", state: "turned-in", submissionId: "s5" }],
+            homework: [{ itemId: "sample-rooms", week: 4, title: "Quiet rooms", href: "/homework/week/4/quiet-rooms", type: "tables" }],
+            activity: { sprint: 1, roles: [], standups: [], gitHub: null, without: [] },
+          },
+        },
+        turnIn: { ...entry().turnIn, pastDue: false },
+      })}
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Change it in Collaboration" }));
+    await expect(await canvas.findByText("Pick from your work this week (1 to use)")).toBeInTheDocument();
+    await userEvent.click(canvas.getByRole("button", { name: "Change it in Agents" }));
+    await expect(await canvas.findByText("Pick from your work this week (2 to use)")).toBeInTheDocument();
+  },
+};
+
 const sending: SendClaimProps = { itemId: "entry-4", userId: WHO, part: "collaboration", claims, state: feedback.collaboration, answered: { claim: claims.collaboration, at: submittedAt, first: true }, level: 2, work: null, toClaude: false, back: "/homework/week/4/weekly-entry", post };
+
+const tab = (name: string) => `${workKey(WHO, "entry-4/collaboration")}:${name}`;
+const typed = (text: string, at: string) => writeWork({ patch: { claims: { ...claims, collaboration: { text, link: "" } } }, expectedUpdatedAt: null, name: "example", tries: 0, sent: false, at });
 
 /** One claim with the note on it, to change and send again. It's kept in the browser until they send it. */
 export const ChangeAndSendAgain: Story = {
@@ -178,6 +240,26 @@ export const ChangeAndSendAgain: Story = {
     await waitFor(() => expect(within(document.body).getByText("Sent again")).toBeVisible());
     // It's on the platform now, so this browser doesn't need it.
     await expect(Object.keys(localStorage).filter((key) => key.includes(WHO))).toEqual([]);
+  },
+};
+
+/** Another tab has the same claim open. Sending this one leaves what they typed there, and nothing older than a month comes back. */
+export const SendsFromOneOfTwoTabs: Story = {
+  render: () => <SendClaim {...sending} />,
+  beforeEach: () => {
+    localStorage.setItem(tab("old"), typed("From last semester.", "2020-03-01T15:00:00.000Z"));
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const text = canvas.getByLabelText("What you did, and why it's strong");
+    await expect(text).toHaveValue(claims.collaboration.text);
+    await expect(localStorage.getItem(tab("old"))).toBeNull();
+    await userEvent.type(text, " And it was fixed.");
+    localStorage.setItem(tab("other"), typed("Something else, from the other tab.", new Date().toISOString()));
+    post.mockResolvedValueOnce({ status: 200, data: { updatedAt: "2027-03-09T15:00:00.000Z" } });
+    await userEvent.click(canvas.getByRole("button", { name: "Send it again" }));
+    await waitFor(() => expect(routerMock.push).toHaveBeenCalledWith(sending.back));
+    await expect(Object.keys(localStorage).filter((key) => key.includes(WHO))).toEqual([tab("other")]);
   },
 };
 

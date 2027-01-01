@@ -28,6 +28,11 @@ it("knows which version got the last answer, and when it was sent", () => {
   expect(answeredVersion(rounds, submittedAt)).toEqual({ claim: claim("Two"), at: "2027-03-09T15:00:00.000Z", first: false });
   expect(answeredVersion(rounds.slice(0, 1), submittedAt)).toEqual({ claim: claim("One"), at: submittedAt, first: true });
   expect(answeredVersion([], submittedAt)).toBeNull();
+  // Two answers to the same words, on the first version and on a later one.
+  expect(answeredVersion([round("One", 8), round("One", 9)], submittedAt)).toEqual({ claim: claim("One"), at: submittedAt, first: true });
+  expect(answeredVersion([...rounds, round("Two", 9)], submittedAt)).toEqual({ claim: claim("Two"), at: "2027-03-09T15:00:00.000Z", first: false });
+  // They changed it before it was due, and we don't know when.
+  expect(answeredVersion([round("One", 8), round("Two", 9)], submittedAt)).toEqual({ claim: claim("Two"), at: null, first: false });
 });
 
 it("waits for the fellow only after a “not yet” they haven't answered", () => {

@@ -33,7 +33,11 @@ export function claimHistory({ claim, rounds, submittedAt }: { claim: Claim; rou
 /** The version that got the last answer, for next to what the part says now, and when they sent that one. */
 export function answeredVersion(rounds: readonly Round[], submittedAt: string | null): { claim: Claim | null; at: string | null; first: boolean } | null {
   const last = rounds.at(-1);
-  return last ? { claim: last.claim, at: rounds.length === 1 ? submittedAt : (rounds.at(-2)!.resentAt ?? null), first: rounds.length === 1 } : null;
+  if (!last) return null;
+  // The same words can have more than one answer. They were sent before the first of those.
+  let since = rounds.length - 1;
+  while (since > 0 && last.claim && rounds[since - 1]!.claim && rounds[since - 1]!.resentAt === null && sameClaim(rounds[since - 1]!.claim!, last.claim)) since -= 1;
+  return { claim: last.claim, at: since === 0 ? submittedAt : rounds[since - 1]!.resentAt, first: since === 0 };
 }
 
 /** The fellow has something to do: it isn't accepted, and they haven't sent anything since. */

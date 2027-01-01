@@ -90,8 +90,9 @@ export async function loadSectionGrid(db: Db, section: ReviewSection, wanted: nu
   const lastSprint = section.mayAnswer ? (sprintsOver(section.track, classes, now).at(-1)?.weeks ?? null) : null;
   // A sprint they were excused from the whole time asks for nothing. Neither does one before their section had an entry out.
   const asked = items.filter(({ kind, week }) => kind === "ENTRY" && lastSprint?.includes(week));
+  // What they wrote in another section this semester counts too, as it does for their level.
   const [written, excused] = await Promise.all([
-    section.mayAnswer ? db.submission.findMany({ where: { userId: { in: userIds }, status: "SUBMITTED", item: { ...itemsOf(place), kind: "ENTRY" } }, select: { userId: true, claims: true, item: { select: { week: true } }, feedback: { select: FEEDBACK } } }) : [],
+    section.mayAnswer ? db.submission.findMany({ where: { userId: { in: userIds }, status: "SUBMITTED", item: { semesterId: section.semesterId, track: section.track, kind: "ENTRY" } }, select: { userId: true, claims: true, item: { select: { week: true } }, feedback: { select: FEEDBACK } } }) : [],
     asked.length > 0 ? db.excuseRequest.findMany({ where: { userId: { in: userIds }, itemId: { in: asked.map(({ id }) => id) }, status: "APPROVED" }, select: { userId: true, itemId: true } }) : [],
   ]);
   const cellOf = ({ userId, itemId }: { userId: string | null; itemId: string }) => `${userId} ${itemId}`;

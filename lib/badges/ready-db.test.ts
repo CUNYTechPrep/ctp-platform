@@ -44,6 +44,15 @@ const takeAway = (id: string) => db.homeworkItem.delete({ where: { id } }).then(
 
 const turnIn = (name: string, wanted: (item: (typeof items)[number]) => boolean, late: (item: (typeof items)[number]) => boolean = () => false) =>
   db.submission.createMany({ data: items.filter(wanted).map((item) => ({ userId: ids[name]!, itemId: item.id, versionId: item.versionId, status: "SUBMITTED" as const, submittedAt: day(item.week + 1, late(item) ? 0.5 : -1) })) });
+/** Goes on once something waits for a lock with this in its query. */
+async function untilItWaits(query: string) {
+  for (let tries = 0; tries < 80; tries++) {
+    const waiting = await db.$queryRaw<unknown[]>`SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock' AND query LIKE ${`%${query}%`}`;
+    if (waiting.length > 0) return;
+    await new Promise((done) => setTimeout(done, 25));
+  }
+  throw new Error(`Nothing waited for a lock with ${query}`);
+}
 const move = (name: string, from: 1 | 2, to: 1 | 2) => changeBadge(db, { actorId: ids.Teacher!, userId: ids[name]!, change: { kind: "LEVEL", from, to } });
 
 beforeAll(async () => {
@@ -147,6 +156,9 @@ it("excuses someone who joined late from everything before that week at once, an
   const section = { id: friday, slug: "friday", name: "Friday", cohortId: COHORT, semesterId: (await db.section.findUniqueOrThrow({ where: { id: friday } })).semesterId, track: "WEB_DEV" as const, mayAnswer: true };
   expect((await loadSectionGrid(db, section, null, now)).excuses).toEqual([]);
 
+  // Someone else excused more since the page was opened, so the question was about another number.
+  expect(await excuseOldWork(db, { ...change, joined: null, seen: 2 }, now)).toMatchObject({ ok: false, status: 409 });
+  expect(await late()).toMatchObject({ given: 1 });
   expect(await excuseOldWork(db, { ...change, joined: null }, now)).toEqual({ ok: true, count: 1 });
   expect(await excuseOldWork(db, { ...change, joined: null }, now)).toMatchObject({ ok: false, status: 409 });
   expect(await list()).not.toContain("Eli");
@@ -327,6 +339,36 @@ it("tells a TA of the section when nothing from the last sprint was accepted, on
   await db.excuseRequest.createMany({ data: both });
   expect(await grid()).toBeNull();
   await db.excuseRequest.deleteMany({ where: { userId: ids.Cy! } });
+});
+
+it("counts what was accepted in the section they came from", async () => {
+  const section = { id: tuesday, slug: "tuesday", name: "Tuesday", cohortId: COHORT, semesterId: inSemester(COHORT).semesterId, track: "WEB_DEV" as const, mayAnswer: true };
+  const none = async () => (await loadSectionGrid(db, section, 1, now)).rows.find(({ userId }) => userId === ids.Cy)?.noneAccepted ?? null;
+  expect(await none()).toEqual([3, 4]);
+  const only = await add(3, "ENTRY", { sectionId: friday });
+  const claims = { ...NO_CLAIMS, ownership: { text: "I flagged a slip early.", link: "" } };
+  const { id: submissionId } = await db.submission.create({ data: { userId: ids.Cy!, itemId: only, versionId: items.at(-1)!.versionId, status: "SUBMITTED", submittedAt: day(4, -1), claims } });
+  await db.evidenceFeedback.create({ data: { submissionId, part: "ownership", accepted: true, notYet: false, level: 2, note: "", words: wordsOf(claims, "ownership"), claim: claims.ownership, at: now } });
+  expect(await none()).toBeNull();
+  await db.submission.delete({ where: { id: submissionId } });
+  await takeAway(only);
+});
+
+it("asks again when a TA says no at the same moment", async () => {
+  const { id: itemId } = items.find(({ week, kind }) => week === 2 && kind === "CODE")!;
+  const { id } = await db.excuseRequest.create({ data: { itemId, userId: ids.Eli!, reason: "A private reason", status: "ASKED" } });
+  const { excused } = await db.$transaction(async (tx) => {
+    // As in answerExcuse.
+    await tx.$queryRaw`SELECT id FROM excuse_requests WHERE id = ${id} FOR UPDATE`;
+    const excused = excuseOldWork(db, { actorId: ids.Teacher!, userId: ids.Eli!, joined: 3, seen: 1 }, now);
+    await untilItWaits("FROM excuse_requests WHERE");
+    await tx.excuseRequest.update({ where: { id }, data: { status: "DECLINED" } });
+    // In an object, because the transaction would wait for a promise on its own.
+    return { excused };
+  });
+  expect(await excused).toMatchObject({ ok: false, status: 409 });
+  expect(await db.excuseRequest.findUniqueOrThrow({ where: { id }, select: { status: true } })).toEqual({ status: "DECLINED" });
+  await db.excuseRequest.delete({ where: { id } });
 });
 
 it("has nobody who was dropped, or isn't a fellow anymore", async () => {

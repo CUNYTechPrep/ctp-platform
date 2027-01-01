@@ -28,6 +28,7 @@ import type { Solution } from "@/lib/homework/problem-files";
 import { scoreInWords, scoreOf } from "@/lib/homework/questions";
 import type { ReviewedWork } from "@/lib/homework/review";
 import { longDay, shortClassTime } from "@/lib/homework/weeks";
+import { cn } from "@/lib/utils";
 
 const NAMES = Object.fromEntries(DIMENSIONS.map(({ id, name }) => [id, name])) as Record<Dimension, string>;
 
@@ -62,8 +63,8 @@ function PitchedWork({ work: { pitch, own, picksHref } }: { work: Pick<ReviewedW
   );
 }
 
-function TheirWork({ submissionId, work }: Pick<Props, "submissionId" | "work">) {
-  const { kind, questions, feedback } = work;
+function TheirWork({ work }: Pick<Props, "work">) {
+  const { kind, questions } = work;
   if (questions) return <QuestionSet questions={questions.questions} replies={questions.replies} answerKey={questions.key} readOnly />;
   if (kind === "CODE") return <ReadCode drafts={work.code} />;
   if (work.drawn) return <DesignAnswerView answers={work.answers} />;
@@ -71,13 +72,7 @@ function TheirWork({ submissionId, work }: Pick<Props, "submissionId" | "work">)
   if (kind === "PITCH") return <PitchedWork work={work} />;
   if (kind === "TICK") return <p>Nothing to read. They tick this one off.</p>;
   if (kind === "REPO") return <ClaimLink link={work.body} />;
-  if (kind !== "ENTRY") return <p className="whitespace-pre-wrap rounded-lg border border-border bg-card p-4">{work.body || "Nothing written yet."}</p>;
-  return (
-    <div className="grid gap-3 rounded-lg border border-border bg-card p-4">
-      {feedback && <CountsFor work={work} />}
-      <ClaimList claims={work.claims} by={work.own ? "you" : work.fellow} asks={levelsFor(work)} feedback={feedback ? Object.fromEntries(DIMENSIONS.map(({ id }) => [id, answerTo(submissionId, work, id)])) : undefined} />
-    </div>
-  );
+  return <p className="whitespace-pre-wrap rounded-lg border border-border bg-card p-4">{work.body || "Nothing written yet."}</p>;
 }
 
 const levelsFor = ({ feedback, ladder }: ReviewedWork) => (feedback && ladder ? eachPart((part) => <PartAtEveryLevel part={part} />) : undefined);
@@ -95,13 +90,17 @@ function answerTo(submissionId: string, work: ReviewedWork, id: Dimension) {
   return <GiveFeedback key={id} fromHomework submissionId={submissionId} who={fellow} goesFor={goesFor(level)} check={checks[id]} part={id} about={`${NAMES[id]}, Week ${week}`} empty={claims[id].text.trim() === ""} before={before} state={work.feedback![id]} />;
 }
 
-/** An entry with something to look at again: each part that changed comes first, in a card of its own. */
-function ChangedEntry({ submissionId, work, changed }: { submissionId: string; work: ReviewedWork; changed: Dimension[] }) {
-  const { claims, fellow } = work;
+const CARD = "rounded-lg border border-border bg-card p-4";
+
+/** A weekly entry. Each part that changed after its last answer comes first, in a card of its own. The list under it stays where it is when the
+ * last of those is answered, so a note that someone has started on another part isn't lost. */
+function TheirEntry({ submissionId, work, changed }: { submissionId: string; work: ReviewedWork; changed: Dimension[] }) {
+  const { claims, fellow, feedback, own } = work;
   const asks = levelsFor(work);
+  const again = changed.length > 0;
   return (
     <>
-      <CountsFor work={work} />
+      {again && <CountsFor work={work} />}
       {changed.map((id) => {
         const last = work.rounds?.[id].at(-1);
         return (
@@ -118,11 +117,14 @@ function ChangedEntry({ submissionId, work, changed }: { submissionId: string; w
           </section>
         );
       })}
-      <section aria-labelledby="work" className="grid gap-3 rounded-lg border border-border bg-card p-4">
+      <section aria-labelledby="work" className={cn("grid gap-3", again && CARD)}>
         <h2 id="work" className="font-heading text-xl font-semibold">
-          The rest of the entry
+          {again ? "The rest of the entry" : "Their work"}
         </h2>
-        <ClaimList claims={claims} by={fellow} asks={asks} without={changed} feedback={Object.fromEntries(DIMENSIONS.map(({ id }) => [id, answerTo(submissionId, work, id)]))} />
+        <div className={cn("grid gap-3", !again && CARD)}>
+          {!again && feedback && <CountsFor work={work} />}
+          <ClaimList claims={claims} by={own ? "you" : fellow} asks={asks} without={changed} feedback={feedback ? Object.fromEntries(DIMENSIONS.map(({ id }) => [id, answerTo(submissionId, work, id)])) : undefined} />
+        </div>
       </section>
     </>
   );
@@ -148,15 +150,15 @@ export function WorkView({ submissionId, work, solution, back, keep = "" }: Prop
   );
   const theirs = (
     <div className="grid min-w-0 content-start gap-6">
-      {changed.length > 0 ? (
-        <ChangedEntry submissionId={submissionId} work={work} changed={changed} />
+      {isEntry ? (
+        <TheirEntry submissionId={submissionId} work={work} changed={changed} />
       ) : (
         <section aria-labelledby="work" className="grid gap-3">
           <h2 id="work" className="font-heading text-xl font-semibold">
             Their work
           </h2>
           {work.questions?.key && <p className="font-medium">{scoreInWords(scoreOf(work.questions.questions, work.questions.replies, work.questions.key))}</p>}
-          <TheirWork submissionId={submissionId} work={work} />
+          <TheirWork work={work} />
         </section>
       )}
       {isEntry && <More text="What was asked">{asked}</More>}

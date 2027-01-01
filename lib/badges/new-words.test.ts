@@ -22,14 +22,15 @@ it.each([
 
 it("never loses or adds a letter, however the two differ", () => {
   const some = ["the", "bug", "test", "\n", "review", "it.", "it"];
-  const text = (seed: number) => Array.from({ length: 40 }, (_, at) => some[(seed * (at + 3) * 7 + at * at) % some.length]).join(" ");
+  const text = (seed: number) => Array.from({ length: 40 }, (_, at) => some[(seed * (at + 3) + at * at) % some.length]).join(" ");
+  expect(new Set(Array.from({ length: some.length }, (_, seed) => text(seed))).size).toBe(some.length);
   for (let seed = 1; seed < 30; seed += 1) expect(newWords(text(seed), text(seed + 1)).map((piece) => piece.text).join("")).toBe(text(seed + 1));
 });
 
 it("stays quick with as many words as a claim can have", () => {
   const long = (start: number) => Array.from({ length: 5_000 }, (_, at) => `${start + at}`).join(" ");
   const from = performance.now();
-  expect(newWords(long(0), long(9_000)).every(({ isNew }) => isNew)).toBe(true);
+  expect(newWords(long(0), long(9_000))).toEqual([{ text: long(9_000), isNew: true }]);
   expect(performance.now() - from).toBeLessThan(1_000);
 });
 
@@ -40,6 +41,9 @@ it("says when the link or the turns are new, and not when they're gone", () => {
   const before = claim({ picked: [turns("one")] });
   expect(newIn(before, claim({ link: "https://example.com/pull/15", picked: [turns("one"), turns("two")] }))).toMatchObject({ link: true, picked: [false, true] });
   expect(hasNew(before, claim({ link: "", picked: [] }))).toBe(false);
+  // The same turns, with something left out between them.
+  const [one] = before.picked!;
+  expect(hasNew(before, claim({ picked: [{ ...one!, turns: [{ ...one!.turns[0]!, gap: true }] }] }))).toBe(true);
   expect(hasNew(before, before)).toBe(false);
 });
 
@@ -49,5 +53,6 @@ it("says what happened since the last answer", () => {
   const now = claim({ text: "I reviewed it. I caught a bug." });
   expect(changeInWords(round, now, day)).toBe("Sent again on Tuesday, March 9. What's new is underlined.");
   expect(changeInWords({ ...round, accepted: true, level: 2, resentAt: null }, claim({ text: "I reviewed" }), day)).toBe("Changed after the last answer. It was accepted for FE2 before that. Something was taken out, and nothing is new.");
+  expect(changeInWords(round, claim({ text: "I reviewed it.\n" }), day)).toBe("Sent again on Tuesday, March 9. Only spaces or lines changed.");
   expect(changeInWords({ ...round, claim: null }, now, day)).toMatch(/didn't keep what it said before/);
 });

@@ -21,11 +21,11 @@ export default async function OwnClaimPage({ params }: { params: Promise<{ id: s
   const dimension = DIMENSIONS.find((one) => one.id === partText);
   if (!dimension) notFound();
   const { data, frame } = await openPage("/me/advancement", async (db, { viewer, userId, now }) => {
-    const entry = (await loadOwnEntry(db, userId, { submissionId: id })) ?? notFound();
+    const entry = (await loadOwnEntry(db, userId, { submissionId: id }, now)) ?? notFound();
     const place = fellowPlace(viewer);
     const weeks = place ? await loadWeeks(db, place, userId, now) : [];
-    // One from a semester before isn't in here, and can't change anymore.
-    const its = weeks.find(({ week, items }) => week === entry.week && items.some(({ slug }) => slug === entry.slug));
+    // One from a semester before can't change anymore, and can have the same address as one of now.
+    const its = entry.ended ? undefined : weeks.find(({ week, items }) => week === entry.week && items.some(({ slug }) => slug === entry.slug));
     const open = weeks.filter(({ due }) => due === null || due > now).flatMap(({ week, items }) => items.filter(({ kind, progress }) => kind === "ENTRY" && (progress === "started" || progress === "not-started")).map(({ slug }) => `/homework/week/${week}/${slug}`));
     return { entry, isTheirs: its !== undefined, over: its === undefined || (its.due !== null && its.due <= now), write: open[0] ?? null };
   });
