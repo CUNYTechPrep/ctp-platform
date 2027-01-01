@@ -53,7 +53,11 @@ describe("the address", () => {
     // Everyone, with an address that says so. Without anything the list opens on who's ready to review.
     expect(fellowsHref(NO_FILTERS)).toBe("/fellows?show=all");
     expect(fellowsHref({ ...NO_FILTERS, section: "s1" })).toBe("/fellows?section=s1&show=all");
-    expect([{}, { section: "s1" }, { show: "all" }, { q: "" }, { page: "2" }].map(isPlain)).toEqual([true, true, false, false, false]);
+    expect([{}, { section: "s1" }, { show: "all" }, { q: "" }, { page: "2" }].map(isPlain)).toEqual([true, true, false, false, true]);
+    expect(fellowsHref(NO_FILTERS, 2)).toBe("/fellows?page=2&show=all");
+    // What the page picked by itself isn't in the address, so a search from there is still for everyone.
+    expect(fellowsHref({ ...NO_FILTERS, section: "s1", ready: true }, 2, true)).toBe("/fellows?section=s1&page=2");
+    expect(fellowsHref({ ...NO_FILTERS, ready: true }, 1, true)).toBe("/fellows");
     expect(oldAddress("/fellows/u1", { ready: "2", by: "part", q: "" })).toBe("/fellows/u1?ready=2&by=part");
     expect(oldAddress("/fellows", {})).toBe("/fellows");
     expect(fellowHref("u/1", NO_FILTERS, "week")).toBe("/fellows/u%2F1");
