@@ -20,7 +20,7 @@ export function OpensNext({ opens: { week, at, wait }, shown, stay }: { opens: N
     const timer = setTimeout(() => {
       if (!document.querySelector("[data-unsaved], [data-unsaved-sprint]")) {
         // An address that names a week or a sprint would keep the page on it.
-        return /[?&](week|sprint)=/.test(window.location.search) ? router.replace(`/me/team/plan?week=${week}`) : router.refresh();
+        return /[?&](week|sprint)=/.test(window.location.search) ? router.replace(`/me/team?week=${week}`) : router.refresh();
       }
       setOpen(true);
       // Saving loads the page again. It stays on this week then, and boxes that didn't save keep their words.

@@ -759,7 +759,7 @@ model TeamBadge {
 model TeamRole {
   teamId     String
   sprint     Int
-  /// Its id in lib/team-badges/sets.ts. Not an enum, so a track can have roles of its own without a migration.
+  /// Its id in lib/team-badges/sets.ts, or a place for sitting the sprint out (role-turns.ts). Not an enum, so a track can have roles of its own without a migration.
   role       String
   userId     String
   /// When the team picked them. Only a pick from before the sprint's last class can earn the badge.

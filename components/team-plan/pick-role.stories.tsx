@@ -13,7 +13,7 @@ const meta = {
   title: "Team plan/PickRole",
   component: PickRole,
   args: { teamId: "owls", sprint: 3, role: { id: "TPM", name: "TPM" }, holder: { member: "ben", name: "Ben Cole" }, people: [{ member: "ana", name: "Ana Lima", you: false }, { member: "ben", name: "Ben Cole", you: false }, { member: "maya", name: "Maya Okafor", you: true }] },
-  decorators: [(Story) => <div className="max-w-xs"><Story /><Toaster /></div>],
+  decorators: [(Story) => <div className="max-w-2xl"><Story /><Toaster /></div>],
   beforeEach: put.install,
 } satisfies Meta<typeof PickRole>;
 
@@ -28,7 +28,7 @@ export const PicksSomeone: Story = {
     await userEvent.click(box);
     await userEvent.click(await within(document.body).findByRole("option", { name: "Maya Okafor (you)" }));
     await waitFor(() => expect(put.spy).toHaveBeenCalledOnce());
-    await expect(body()).toEqual({ teamId: "owls", sprint: 3, role: "TPM", member: "maya", seen: "ben" });
+    await expect(body()).toEqual({ teamId: "owls", sprint: 3, role: "TPM", member: "maya", seen: "ben", gives: [] });
     await waitFor(() => expect(routerMock.refresh).toHaveBeenCalled());
     await expect(await within(document.body).findByText("Maya Okafor has TPM in Sprint 3")).toBeInTheDocument();
     await waitFor(() => expect(box).toHaveFocus());
@@ -55,7 +55,7 @@ export const WithTheKeyboard: Story = {
     await waitFor(() => expect(list.getByRole("option", { name: "Ben Cole" })).toHaveFocus());
     await userEvent.keyboard("{Home}{Enter}");
     await waitFor(() => expect(put.spy).toHaveBeenCalledOnce());
-    await expect(body()).toEqual({ teamId: "owls", sprint: 3, role: "TPM", member: null, seen: "ben" });
+    await expect(body()).toEqual({ teamId: "owls", sprint: 3, role: "TPM", member: null, seen: "ben", gives: [] });
     await waitFor(() => expect(box).toHaveFocus());
     // The list is closed for good a moment later.
     await waitFor(() => expect(within(document.body).queryByRole("listbox")).toBeNull());

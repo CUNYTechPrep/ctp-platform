@@ -54,7 +54,7 @@ export function TeamView({ frame, teams, sprints = [], timelines = [], timeline 
             {team.app && <AppPart id={team.id} app={team.app} timeline={timelines.find(({ teamId }) => teamId === team.id)} shown={timeline} only={only !== null} />}
             {team.project === "" && from}
             {/* By sprint too, so what's typed about one never lands in the boxes of another. */}
-            {sprint ? <OwnSprintPart key={`${sprint.id} ${sprint.sprint}`} team={{ ...sprint, project: sprint.project || (team.from?.title ?? ""), projectUrl: team.projectUrl, repoUrl: team.repoUrl, repoLabels: team.repoLabels }} /> : <ProjectLinks team={team.name} projectUrl={team.projectUrl} repoUrl={team.repoUrl} />}
+            {sprint ? <OwnSprintPart key={`${sprint.id} ${sprint.sprint}`} team={{ ...sprint, project: sprint.project || (team.from?.title ?? ""), projectUrl: team.projectUrl, repoUrl: team.repoUrl, repoLabels: team.repoLabels }} several={sprints.length > 1} /> : <ProjectLinks team={team.name} projectUrl={team.projectUrl} repoUrl={team.repoUrl} />}
             {!sprint && (team.noProject ? <p>There&apos;s no sprint plan here, because this team isn&apos;t building a project.</p> : !team.plansHere && <p>This team plans its sprints somewhere else, so there&apos;s no plan here.</p>)}
             {!above && <MilestoneCard team={team} of={of} />}
             <PeopleCard team={team} of={of} besideAnother={sprint !== undefined && (sprint.stage !== "progress" || sprint.over)} />

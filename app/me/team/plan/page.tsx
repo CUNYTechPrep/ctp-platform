@@ -1,12 +1,17 @@
+import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
-import { planSearch, type PlanSearch } from "./search";
+import { openPlan, type PlanAsked } from "./open-plan";
+import { GoalPage } from "./plan-steps";
+import { planSearch } from "./search";
+
+export const metadata: Metadata = { title: "Plan the sprint | Your dashboard | CTP Engineering Platform" };
 
 export const dynamic = "force-dynamic";
 
-/** The plan is on the team's page now, which decides who may open it. An old link keeps its sprint and week. */
-export default async function OldPlanPage({ searchParams }: { searchParams: PlanSearch }) {
-  const { sprint, week } = await planSearch(searchParams);
-  const query = new URLSearchParams({ ...(sprint !== null && { sprint: String(sprint) }), ...(week !== null && { week: String(week) }) }).toString();
-  redirect(`/me/team${query && `?${query}`}`);
+export default async function PlanPage({ searchParams }: { searchParams: PlanAsked }) {
+  // An old link to the standup notes of a week.
+  const { week } = await planSearch(searchParams);
+  if (week !== null) redirect(`/me/team?week=${week}`);
+  return <GoalPage {...await openPlan(searchParams)} />;
 }

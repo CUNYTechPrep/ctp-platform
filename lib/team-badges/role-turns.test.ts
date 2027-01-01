@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { turnsOf, whyNotStart, whyNotTake, type RolesOf } from "./role-turns";
+import { isSeat, seatsFor, turnsOf, whyNotSitOut, whyNotStart, whyNotTake, type RolesOf } from "./role-turns";
 
 const ROLES = ["TPM", "DEVOPS", "SECURITY", "PLATFORM"];
 const NAMED = ROLES.map((id) => ({ id, name: { TPM: "TPM", DEVOPS: "DevOps", SECURITY: "Security", PLATFORM: "Platform" }[id]! }));
@@ -46,6 +46,17 @@ describe("whose turn a role is", () => {
     expect(turnsOf(ROLES, five, [late]).satOut("Maya")).toBeNull();
     expect(turnsOf(ROLES, five, [sprint(1, "Ben Ana Leo -")]).satOut("Maya")).toBeNull();
   });
+  it("counts sitting out that the team picked, also before every role has someone", () => {
+    const picked: RolesOf = { ...sprint(3, "Ana - - -", five, false), out: new Set(["Ben"]) };
+    const { satOut } = turnsOf(ROLES, five, [picked]);
+    expect(five.map((one) => satOut(one)?.sprint ?? null)).toEqual([null, 3, null, null, null]);
+    expect(whyNotSitOut(turnsOf(ROLES, five, [picked]), { id: "Ben", name: "Ben" })).toBe("Ben sits out in Sprint 3. Someone who hasn't comes first.");
+    expect(whyNotSitOut(turnsOf(ROLES, five, [picked]), { id: "Ana", name: "Ana" })).toBeNull();
+  });
+  it("has a place to sit out for each person more than there are roles", () => {
+    expect([3, 4, 5, 6].map((people) => seatsFor(people, 4))).toEqual([[], [], ["SITS_OUT"], ["SITS_OUT", "SITS_OUT_2"]]);
+    expect(["SITS_OUT", "SITS_OUT_2", "SITS_OUT_1", "TPM", "SITS_OUTSIDE"].map(isSeat)).toEqual([true, true, false, false, false]);
+  });
   it("can always fill every role, whatever each sprint was before", () => {
     // Each sprint takes whoever comes first and can, and starts.
     for (const people of [["Ana"], ["Ana", "Ben"], ["Ana", "Ben", "Leo"], five.slice(0, 4), five, [...five, "Zoe"], [...five, "Zoe", "Yan"]]) {
@@ -87,6 +98,12 @@ describe("what it says", () => {
     expect(why).toMatch(/^Ana had Security in Sprint 2\. Someone who hasn't had it comes first\. Give (\w+) to Ana first, and then Security to (\w+)\.$/);
     // Someone else who's left can just take it.
     expect(whyNotTake(turns, NAMED, { id: "Ana", name: "Ana" }, NAMED[2]!, has("- Leo - Fatima"), named(four))).toBe("Ana had Security in Sprint 2. Someone who hasn't had it comes first.");
+  });
+  it("says the way out before the start too, because the list crosses out whoever is left", () => {
+    const four = five.slice(0, 4);
+    const turns = turnsOf(ROLES, four, [sprint(1, "Ana Ben Leo Fatima", four)]);
+    // Only Fatima is left, and had Platform in Sprint 1.
+    expect(whyNotStart(turns, NAMED, named(four), has("Leo Ana Ben -"))).toMatch(/^Platform is empty, so the sprint can't start yet\. Whoever is left already had it\. Give (\w+) to Fatima first, and then Platform to (\w+)\.$/);
   });
   it("is what's missing before the start", () => {
     const start = (now: string, people = five) => whyNotStart(turnsOf(ROLES, people, others.slice(0, 1)), NAMED, named(people), has(now));
