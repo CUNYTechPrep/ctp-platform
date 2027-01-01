@@ -114,13 +114,14 @@ Everything about one fellow, for the people who look after them. `lib/badges/ask
 | The TAs of their track | no | yes | no |
 | The instructors of their track | yes | yes | no |
 | The staff of their track | yes | only when they also teach it | yes |
-| Admins who aren't on the staff of a track | only when they also teach it | only when they also teach it | yes |
+| Admins who aren't on the staff of that track | only when they also teach it, or got that track's permission by itself | only when they also teach it | yes |
 | The fellow | on their advancement page | on their dashboard, where the page sends them | on their dashboard |
 | Anyone else | 404 | 404 | 404 |
 
 - Homework goes by [who sees what](homework.md#who-sees-what), and AI help by `lib/ai/help-use.ts`.
 - For the homework and the AI help, the reader has to be able to open the profile too. On a `PRIVATE` one, a TA or an instructor only has
   those when they're also `STAFF`.
+- Once someone left the program, only the staff of their track still have the level and the entries, and not whoever taught them.
 - The profile, `/admin/people`, `/fellows` and the names in the homework table link to it.
 - Why it's apart from the profile: [the decision](adr/2026-12-26-dashboard-apart-from-profile.md).
 

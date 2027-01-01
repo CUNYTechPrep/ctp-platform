@@ -24,10 +24,11 @@ const search = ({ q, section, missing, ready, shown, check, noStar, role }: Badg
   const params = new URLSearchParams({ ...(q && { q }), ...(section && { section }), ...(missing && { missing: "1" }), ...(ready && { ready: shown ? "2" : "1" }), ...(check && { check: "1" }), ...(noStar && { star: "0" }), ...(role && { role: role.toLowerCase() }), ...more });
   return params.size > 0 ? `?${params}` : "";
 };
-/** Everyone has an address of its own, because without anything the list opens on who's ready to review. */
-export const fellowsHref = (filters: BadgeFilters, page = 1) => `/fellows${search(filters, page > 1 ? { page: String(page) } : search({ ...filters, section: "" }) === "" ? { show: "all" } : {})}`;
-/** Whether the address asks for nothing but a section. */
-export const isPlain = (params: SearchParams) => Object.keys(params).every((name) => name === "section");
+/** Everyone has an address of its own, because without anything the list opens on who's ready to review. With `byItself` it does that again. */
+export const fellowsHref = (filters: BadgeFilters, page = 1, byItself = false) =>
+  `/fellows${search(byItself ? { ...NO_FILTERS, section: filters.section } : filters, { ...(page > 1 && { page: String(page) }), ...(!byItself && search({ ...filters, section: "" }) === "" && { show: "all" }) })}`;
+/** Whether the address asks for nothing but a section or a page. */
+export const isPlain = (params: SearchParams) => Object.keys(params).every((name) => name === "section" || name === "page");
 /** Where an address from before goes, with everything that was in it. */
 export const oldAddress = (to: string, params: SearchParams) => {
   const kept = new URLSearchParams(Object.keys(params).flatMap((name) => (first(params[name]) ? [[name, first(params[name])]] : [])));
