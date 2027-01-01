@@ -20,7 +20,7 @@ const starts = {
 };
 export const listChangeSchema = z.discriminatedUnion("do", [
   z.strictObject({ do: z.literal("add"), ...words, ...starts }),
-  z.strictObject({ do: z.literal("edit"), id: lineId, ...words, ...starts, /** The save it builds on. */ expected: z.iso.datetime() }),
+  z.strictObject({ do: z.literal("edit"), id: lineId, ...words, ...starts, /** The save it builds on. */ expected: z.iso.datetime(), /** The sizes that it changes. The page with the picks saves sizes too, and leaves the date alone. */ sizesFrom: sizesSchema.optional() }),
   z.strictObject({ do: z.literal("prep"), about: words.about, /** The words it builds on. */ expected: z.string().max(MAX.about).nullable() }),
   z.strictObject({ do: z.literal("hide"), id: lineId, hidden: z.boolean() }),
   // Takes a pitch of the section off the list, or puts it back.

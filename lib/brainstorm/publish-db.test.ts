@@ -305,6 +305,8 @@ describe("an answer that gets lost", () => {
     await step({ is: "edit", card: keyOf(2), rev: await revOf(keyOf(2)), title: "New title", text: "", size: null });
     hub.state.before = () => { hub.state.before = null; return { lose: true }; };
     expect(said(await go())).toEqual([["Place details", "done"]]);
+    // The board has it right away, and doesn't wait for GitHub's own event.
+    expect((await board()).cards.find(({ key }) => key === keyOf(2))).toMatchObject({ title: "New title", changes: [] });
   });
   it("on added words is settled too, so they're never there twice", async () => {
     await step({ is: "edit", card: keyOf(2), rev: await revOf(keyOf(2)), title: "Place details", text: "Also at night", size: null });

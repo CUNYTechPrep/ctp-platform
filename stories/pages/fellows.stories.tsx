@@ -61,10 +61,12 @@ export const Everyone: Story = {
 
 /** The page opened on who's ready by itself. A search from there is for everyone, and not when they picked it. */
 export const SearchesEveryone: Story = {
-  args: { filters: { ...NO_FILTERS, ready: true }, byItself: true },
+  args: { filters: { ...NO_FILTERS, ready: true }, byItself: true, pageCount: 2 },
   play: async ({ canvasElement }) => {
     await expect(canvasElement.querySelector('input[name="ready"]')).toBeNull();
     await expect(within(canvasElement).getByRole("link", { name: "Ready to review" })).toHaveAttribute("aria-current");
+    // The next page is the same.
+    await expect(within(canvasElement).getByRole("link", { name: "Next" })).toHaveAttribute("href", "/fellows?page=2");
   },
 };
 export const SearchesWhoIsReady: Story = {

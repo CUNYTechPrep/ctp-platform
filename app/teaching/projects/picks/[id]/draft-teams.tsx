@@ -58,6 +58,8 @@ export function DraftTeams({ page }: { page: PicksPage }) {
   const [onto, setOnto] = useState<ReadonlyMap<Picked, string>>(new Map());
   const [problem, setProblem] = useState<string | null>(null);
   const [said, setSaid] = useState<string | null>(null);
+  /** Whether what they saved made a team that needs a project. One for interview prep has none, and one that was there has its own. */
+  const [needsProject, setNeedsProject] = useState(false);
   /** Who went where. They can see it. */
   const [moved, setMoved] = useState<string | null>(null);
   const result = useRef<HTMLHeadingElement>(null);
@@ -118,6 +120,7 @@ export function DraftTeams({ page }: { page: PicksPage }) {
       setDraft(null);
       setKept(new Map());
       setOnto(new Map());
+      setNeedsProject(groups.some(({ key, teamId }) => key !== PREP.key && teamId === null));
       setSaid(`Saved. ${upper(people(count))} ${count === 1 ? "has" : "have"} a team now, and can see it.`);
     }
     if (newer) router.refresh();
@@ -167,7 +170,8 @@ export function DraftTeams({ page }: { page: PicksPage }) {
       </p>
       {said && (
         <p>
-          Next, give each new team its project and repo. <Link href={teamsHref} className="font-medium text-link underline underline-offset-4">Go to the Teams page</Link>
+          {needsProject && "Next, give each new team its project and repo. "}
+          <Link href={teamsHref} className="font-medium text-link underline underline-offset-4">Go to the Teams page</Link>
         </p>
       )}
       <p role="status" className="sr-only">

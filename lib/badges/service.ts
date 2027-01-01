@@ -151,8 +151,14 @@ function filtered({ filters: { q, section, missing, ready, shown, check, noStar,
   };
 }
 const BY_NAME = [{ name: "asc" as const }, { id: "asc" as const }];
-const PLACES = { orderBy: [{ cohort: { startsOn: "asc" } }, { cohort: { createdAt: "asc" } }], select: { role: true, cohortId: true, tracks: PLACE_TRACKS.tracks, cohort: { select: { name: true, endsOn: true, semesters: PLACE_TRACKS.cohort.select.semesters } } } } satisfies Prisma.User$cohortMembershipsArgs;
+const PLACES = { orderBy: [{ cohort: { startsOn: "asc" } }, { cohort: { createdAt: "asc" } }], select: { role: true, cohortId: true, droppedAt: true, tracks: PLACE_TRACKS.tracks, cohort: { select: { name: true, endsOn: true, semesters: PLACE_TRACKS.cohort.select.semesters } } } } satisfies Prisma.User$cohortMembershipsArgs;
 const HOLDER = { id: true, name: true, githubLogin: true, role: true, extraRoles: true, profile: { select: { publicId: true } }, badges: { select: BADGE_SELECT }, cohortMemberships: PLACES } satisfies Prisma.UserSelect;
+
+/** As in managesFellow(). Someone who left is for the staff of their track, and not for whoever taught them, also when that's staff of another track. */
+function looksAfter(manager: Manager, places: readonly (Parameters<typeof managesFellow>[1][number] & { droppedAt: Date | null })[], now: Date): boolean {
+  if (managesFellow({ ...manager, teaches: [] }, places, now)) return true;
+  return managesFellow(manager, places, now) && places.some(({ droppedAt }) => droppedAt === null);
+}
 
 function toHolder({ badges, cohortMemberships, role, extraRoles, profile, ...person }: Prisma.UserGetPayload<{ select: typeof HOLDER }>, manager: Manager, standings: Now, now: Date) {
   // The cohort is read a moment after the place, so one that was just deleted is missing.
@@ -167,7 +173,7 @@ function toHolder({ badges, cohortMemberships, role, extraRoles, profile, ...per
     cohorts: there.map(({ cohort }) => cohort.name),
     tracks: tracksOf(trackGroups(places, now)),
     /** Whoever looks may change their badges, and read their entries. */
-    mine: managesFellow(manager, places, now),
+    mine: looksAfter(manager, places, now),
     /** Null for someone without a section this semester, or whose entries aren't theirs to read. */
     entries: standing ? { ...countEntries(standing.weeks, now), section: standing.section.name, last: standing.last } : null,
     /** What's accepted for the next level, when the list was asked for that. */
