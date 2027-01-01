@@ -12,6 +12,7 @@ import { hasHomeworkFeed, loadHomeworkFeed, type HomeworkFeed } from "../homewor
 import { findProfile, isPublicId } from "../profiles/service";
 import { canViewProfile, visibleProfilesWhere } from "../profiles/visibility";
 import { isOnStaff, type Who } from "../permissions";
+import { hasRole } from "../roles";
 
 export type Reader = { id: string; githubLogin: string | null; /** They were dropped: isHiddenByDrop(). */ dropped: boolean } & Who;
 
@@ -31,9 +32,9 @@ export async function findFellow(db: Db, id: string): Promise<{ userId: string; 
   return profile ?? { userId: id, publicId: null };
 }
 
-/** The addresses of these fellows' pages, for a reader of their homework. Without the ones whose profile the reader can't open. */
+/** The addresses of these fellows' pages, for a reader of their homework. Without the ones whose profile the reader can't open, and of people who aren't fellows anymore only for staff: a TA or an instructor finds nothing there. */
 export async function fellowAddresses(db: Db, reader: Reader, userIds: string[], now: Date): Promise<Map<string, string>> {
-  const rows = await db.profile.findMany({ where: { AND: [{ userId: { in: userIds, not: reader.id } }, visibleProfilesWhere({ userId: reader.id, roles: reader.roles, dropped: reader.dropped }, now), ...(isOnStaff(reader) ? [] : [{ user: { status: "ACTIVE" as const } }])] }, select: { userId: true, publicId: true } });
+  const rows = await db.profile.findMany({ where: { AND: [{ userId: { in: userIds, not: reader.id } }, visibleProfilesWhere({ userId: reader.id, roles: reader.roles, dropped: reader.dropped }, now), ...(isOnStaff(reader) ? [] : [{ user: { status: "ACTIVE" as const, ...hasRole("FELLOW") } }])] }, select: { userId: true, publicId: true } });
   return new Map(rows.map(({ userId, publicId }) => [userId, publicId]));
 }
 

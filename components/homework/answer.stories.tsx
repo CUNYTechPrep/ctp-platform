@@ -600,7 +600,7 @@ export const WeeklyEntryFromTheirWork: Story = {
     await expect(canvas.getByText("In Execution")).toBeVisible();
     // The same for what they did on GitHub, by its number.
     await expect(canvas.getByText(/^Your role in Sprint 1: TPM\./)).toBeVisible();
-    await expect(canvas.getByText(/That can be for the level you're at or a lower one/)).toBeVisible();
+    await expect(canvas.getByText(/They decide what counts as evidence for FE3\. A claim is always for your next level/)).toBeVisible();
     // Drafts and closed ones are there too, and each opens on GitHub.
     const opened = within(canvas.getByRole("region", { name: "You opened" }));
     for (const state of ["Merged", "Draft", "Closed, not merged"]) await expect(opened.getByText(state)).toBeVisible();

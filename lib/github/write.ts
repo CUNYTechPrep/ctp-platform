@@ -144,6 +144,12 @@ function repoWith(settings: Settings, token: string, repo: RepoRef, fetcher: typ
       return found.archived || found.has_issues === false ? "closed" : "fine";
     },
     issue: async (number: number): Promise<IssueNow> => toNow(await read(issueAnswer, `${at}/issues/${number}`)),
+    /** The same as a change answers, for when that answer got lost. */
+    lookAgain: async (number: number): Promise<Saved | null> => {
+      const raw = await read(z.unknown(), `${at}/issues/${number}`);
+      const parsed = issueAnswer.safeParse(raw);
+      return parsed.success ? { issue: toNow(parsed.data), event: eventOf(raw) } : null;
+    },
     /** One of another team's repo, for "Blocked by". Null when that repo isn't public, or isn't the one we know. */
     async issueIn(other: { id: string; name: string }, number: number): Promise<IssueNow | null> {
       if (!NAME.test(other.name) || !isPublic(await read(repoAnswer, `/repos/${other.name}`), other)) return null;

@@ -275,7 +275,7 @@ export function PitchAndVote({ itemId, userId, first, excuse, looking = false }:
           <WhoSeesIt>Only you, your instructors and your track&apos;s staff see your ranking. Other fellows and your TA don&apos;t.</WhoSeesIt>
           {votes.open || opened.votes ? (
             <>
-              <VoteForm keptAs={formKey(userId, itemId, "vote")} keptUntil={votes.until} vote={vote} options={options} pitchCredit={own?.credit ?? null} closed={!votes.open} onSave={saveVote} />
+              <VoteForm keptAs={formKey(userId, itemId, "vote")} keptUntil={votes.until} vote={vote} options={options} pitchCredit={own?.credit ?? null} closed={!votes.open} onTeam={onTeam} onSave={saveVote} />
               <Said>{said?.about === "vote" ? said.text : null}</Said>
               {elsewhere === "vote" && <Elsewhere what="vote" />}
             </>

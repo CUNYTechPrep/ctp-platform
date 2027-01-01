@@ -26,6 +26,6 @@ export default async function FellowsPage({ searchParams }: { searchParams: Prom
   });
   if (!found) forbidden();
   const pageCount = Math.max(1, Math.ceil(found.list.total / BADGES_PAGE_SIZE));
-  if (page > pageCount) redirect(fellowsHref(found.filters, pageCount));
+  if (page > pageCount) redirect(fellowsHref(found.filters, pageCount, found.byItself));
   return <FellowsView {...found} pageCount={pageCount} />;
 }

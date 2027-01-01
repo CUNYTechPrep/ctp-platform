@@ -14,6 +14,8 @@ old note. So whoever read a part again couldn't see what changed, and the fellow
 - `evidence_feedback` has **a row for each answer**, with a copy of that part of the entry as it was read (`claim`). The newest row counts. Nothing else moves: `accepted`, `level` and the hash of the words are what they were.
 - The same answer to the same words changes its row. Taking an answer back deletes the last row.
 - **What nobody answered isn't kept.** An entry saves while someone types, so there would be a version for each save. It also lets a fellow fix something they didn't mean to share, until someone answers.
+- **A part whose newest answer is "not yet" stays open**, also after its week is due, until someone accepts it. Only that part, not the entry. It's never late, because when the entry was turned in stays the same. It ends with the
+  semester.
 - The earlier words and answers are for **the people who read the feedback** and nobody else.
 - **The fellow can see which level a part was accepted at**, also in the earlier answers. Until now that was hidden from them.
 
@@ -39,6 +41,8 @@ old note. So whoever read a part again couldn't see what changed, and the fellow
 
 ## Alternatives considered
 
+- **Opening the whole entry again:** rejected. Parts that nobody asked about would change after their week, and an accepted one could lose its check mark by accident.
+- **A new due date for each "not yet":** rejected. It takes as long as it takes, and the semester's end is the limit.
 - **A table of versions beside the answers:** rejected. A version matters once someone answered it, and then it's on that answer.
 - **Keeping every version, also the ones nobody read:** rejected, for the typing and for privacy.
 - **Only the hash and the notes:** rejected, because then nobody can see what changed.
