@@ -60,6 +60,9 @@ export function GoalAndWork({ written, above, pick, next }: { written: Parameter
   const typing = useUnsavedPlan();
   const typed = useRef(typing);
   useEffect(() => { typed.current = typing; }, [typing]);
+  /** They can open another team while the last pick is saved. */
+  const here = useRef(true);
+  useEffect(() => { here.current = true; return () => { here.current = false; }; }, []);
 
   // Someone else's press takes a while, and this page has no other way to hear that it's done.
   useEffect(() => {
@@ -71,6 +74,7 @@ export function GoalAndWork({ written, above, pick, next }: { written: Parameter
   /** Once everything they picked meanwhile is saved. */
   async function goOn() {
     for (let last: Promise<void> | null = null; last !== saving.current; await last) last = saving.current;
+    if (!here.current) return;
     if (typed.current) router.refresh();
     else router.push(next.href);
   }
