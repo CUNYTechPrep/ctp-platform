@@ -22,7 +22,7 @@ export type VoteRefused = { message: string; field?: string };
 
 const Note = ({ children }: { children: ReactNode }) => <p className="rounded-lg border border-border bg-muted px-4 py-3 text-sm">{children}</p>;
 
-export function VoteForm({ keptAs, keptUntil, vote, options, pitchCredit, closed, onSave }: { /** Where this browser keeps what isn't saved. */ keptAs: string; /** When rankings close. */ keptUntil: string | null; vote: PitchPage["vote"]; options: Option[]; /** What they said on their pitch, so a first ranking starts with it. */ pitchCredit: Credit | null; closed: boolean; onSave: (vote: VoteInput) => Promise<VoteRefused | null> }) {
+export function VoteForm({ keptAs, keptUntil, vote, options, pitchCredit, closed, onTeam = false, onSave }: { /** Where this browser keeps what isn't saved. */ keptAs: string; /** When rankings close. */ keptUntil: string | null; vote: PitchPage["vote"]; options: Option[]; /** What they said on their pitch, so a first ranking starts with it. */ pitchCredit: Credit | null; closed: boolean; /** They have a team already, so nothing asks them to rank again. They still can. */ onTeam?: boolean; onSave: (vote: VoteInput) => Promise<VoteRefused | null> }) {
   const id = useId();
   const [saved, setSaved] = useState<Draft>(() => (vote ? { picks: vote.picks, reason: vote.reason, teammates: vote.teammates, work: vote.work, credit: vote.credit } : { picks: [], reason: "", teammates: "", work: [], credit: null }));
   const [draft, setDraft] = useState(saved);
@@ -80,9 +80,9 @@ export function VoteForm({ keptAs, keptUntil, vote, options, pitchCredit, closed
   return (
     <form noValidate onSubmit={submit} className="grid gap-6" aria-label="Your ranking">
       {!closed && kept}
-      {gone && !closed && <Note>Something you ranked isn&apos;t on the list anymore. Put another choice there and save. Your homework still counts as turned in.</Note>}
-      {short && !closed && <Note>The list is longer now. Rank at least {least} and save. Your homework still counts as turned in.</Note>}
-      {unasked && !gone && !short && !closed && <Note>Say what you want to work on too.</Note>}
+      {gone && !closed && <Note>Something you ranked isn&apos;t on the list anymore. {onTeam ? "You're on a team already, so you don't have to change anything." : "Put another choice there and save. Your homework still counts as turned in."}</Note>}
+      {short && !closed && !onTeam && <Note>The list is longer now. Rank at least {least} and save. Your homework still counts as turned in.</Note>}
+      {unasked && !gone && !short && !closed && !onTeam && <Note>Say what you want to work on too.</Note>}
       <RankList id={`${id}-picks`} picks={picks} options={options} least={least} disabled={off} error={errors.picks} onChange={(next) => change({ picks: next })} />
       <Field id={`${id}-reason`} label="Why your first choice?" hint="One sentence is enough." required error={errors.reason}>
         {(wiring) => <Textarea {...wiring} rows={2} readOnly={off} maxLength={MAX.reason} value={draft.reason} onChange={({ target }) => change({ reason: target.value })} />}
