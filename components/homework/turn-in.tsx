@@ -23,21 +23,21 @@ export type TurnInView = {
   optional?: boolean;
   /** It has no due date. An instructor closes it. */
   quiz?: boolean;
-  /** It's the entry of a week. */
-  entry?: boolean;
+  /** The week of an entry. */
+  entry?: number;
 };
 
 /** Says what is wrong, or null when it's turned in. */
 export type TurnIn = () => Promise<string | null>;
 
-export function TurnInBox({ view, blanks = [], onTurnIn, onAskExcuse }: { view: TurnInView; /** The numbers of the questions without an answer. */ blanks?: number[]; onTurnIn: TurnIn; onAskExcuse: AskExcuse }) {
+export function TurnInBox({ view, blanks = [], justNow = false, onTurnIn, onAskExcuse }: { view: TurnInView; /** They pressed the button for this, and the page moved this line. */ justNow?: boolean; /** The numbers of the questions without an answer. */ blanks?: number[]; onTurnIn: TurnIn; onAskExcuse: AskExcuse }) {
   const [confirming, setConfirming] = useState(false);
   const [sending, setSending] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  const { turnedIn, due, pastDue, tick, excuse, quiz = false, optional = false, entry = false } = view;
+  const { turnedIn, due, pastDue, tick, excuse, quiz = false, optional = false, entry } = view;
 
   const id = useId();
-  const pressed = useRef(false);
+  const pressed = useRef(justNow);
   const done = useRef<HTMLParagraphElement>(null);
   // The button they pressed is gone then, and a screen reader reads what has the focus.
   useEffect(() => {
@@ -61,7 +61,7 @@ export function TurnInBox({ view, blanks = [], onTurnIn, onAskExcuse }: { view: 
       <p ref={done} role="status" tabIndex={-1} className="flex items-start gap-2 outline-none">
         <CircleCheck className="mt-0.5 size-5 shrink-0 text-success" aria-hidden="true" />
         <span>
-          Turned in {turnedIn}. {pastDue ? "It can't change anymore." : quiz ? "You can keep changing it until your instructor closes the quiz." : tick ? "" : due ? `You can keep changing it until ${due}, and your changes count.` : "You can keep changing it, and your changes count."}
+          Turned in {turnedIn}. {pastDue ? (entry ? `Week ${entry} is over, so only a part with “Not yet” can still change.` : "It can't change anymore.") : quiz ? "You can keep changing it until your instructor closes the quiz." : tick ? "" : due ? `You can keep changing it until ${due}, and your changes count.` : "You can keep changing it, and your changes count."}
         </span>
       </p>
     );

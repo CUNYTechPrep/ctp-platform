@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { expect, fn, spyOn, userEvent, waitFor, within } from "storybook/test";
 
@@ -8,7 +8,7 @@ import { routerMock } from "../../.storybook/mocks/next-navigation";
 import { FellowView } from "../../app/fellows/[id]/fellow-view";
 import { Toaster } from "../../components/ui/sonner";
 import { NO_FILTERS } from "../../lib/badges/filters";
-import { NO_FEEDBACK } from "../../lib/badges/evidence";
+import { NO_FEEDBACK, NO_ROUNDS, type Rounds } from "../../lib/badges/evidence";
 import type { FellowToRead } from "../../lib/badges/service";
 import type { Claims } from "../../lib/homework/entry";
 
@@ -50,13 +50,14 @@ const maya: FellowToRead = {
     { week: 3, due: new Date("2027-02-19T20:00:00Z"), current: false, homework: { state: "on-time", of: 2, done: 2, late: 0, missing: 0 }, entry: { state: "on-time", of: 1, done: 1, late: 0, missing: 0 } },
     { week: 4, due: new Date("2027-02-26T20:00:00Z"), current: true, homework: { state: "open", of: 3, done: 1, late: 0, missing: 0 }, entry: { state: "excused", of: 0, done: 0, late: 0, missing: 0 } },
   ],
+  late: { work: [], weeks: [], given: 0 },
   checkIns: [],
   teamNotes: [],
   notes: [],
   standups: [{ semesterId: "spring", sprint: 1, weeks: [3, 4], notes: [{ week: 3, team: "Night Owls", teamId: "owls", open: true, note: { did: "Drew the tables.", next: "Search.", inTheWay: "", at: "2027-03-05T20:10:00.000Z", by: "Ana Lima" }, own: null }] }],
   unread: [],
   write: { semesterId: "spring", sprint: 1, weeks: [3, 4], draft: "You're at FE1 after Weeks 3 and 4.\n\nStill needed for FE2: Agents, Ownership, and Collaboration.", northStar: null, level: "FE1", levelAt: null },
-  toward: { level: 1, next: 2, parts: [{ id: "agents", week: null }, { id: "execution", week: 1 }, { id: "ownership", week: null }, { id: "collaboration", week: null }], without: [], waits: false, noLevel: [] },
+  toward: { level: 1, next: 2, parts: [{ id: "agents", week: null }, { id: "execution", week: 1 }, { id: "ownership", week: null }, { id: "collaboration", week: null }], without: [], noLevel: [] },
   classes: [{ week: 1, outcome: "here", over: true }, { week: 2, outcome: "excused", over: true }, { week: 3, outcome: "unexcused", over: true }, { week: 4, outcome: null, over: true }],
   gave: [{ sprint: 1, weeks: [3, 4], is: "given" }],
   semesters: [
@@ -65,7 +66,7 @@ const maya: FellowToRead = {
       name: "C12, Spring",
       track: "Web development",
       entries: [
-        { submissionId: "e3", week: 3, claims: third, checks: { execution: { theirs: true, state: "merged", reviewed: false, commented: false, isPrivate: true, closes: true }, collaboration: "unknown" }, feedback: { ...NO_FEEDBACK, execution: { words: "w3", feedback: null }, ownership: { words: "w", feedback: { accepted: false, notYet: false, level: null, note: "Say what you'd do sooner next time.", at: "2027-02-20T15:00:00.000Z", changed: true } } } },
+        { submissionId: "e3", week: 3, claims: third, checks: { execution: { theirs: true, state: "merged", reviewed: false, commented: false, isPrivate: true, closes: true }, collaboration: "unknown" }, feedback: { ...NO_FEEDBACK, execution: { words: "w3", feedback: null }, ownership: { words: "w", feedback: { accepted: false, notYet: false, level: null, note: "Say what you'd do sooner next time.", at: "2027-02-20T15:00:00.000Z", changed: true } } }, rounds: { ...NO_ROUNDS, ownership: [{ claim: { text: "We asked for more time.", link: "" }, accepted: false, notYet: false, level: null, note: "Say what you'd do sooner next time.", at: "2027-02-20T15:00:00.000Z", resentAt: null }] } },
         { submissionId: "e1", week: 1, claims: first, feedback: { ...NO_FEEDBACK, execution: { words: "w1", feedback: { accepted: true, notYet: false, level: 2, note: "The empty list test is what makes this strong.", at: "2027-02-08T15:00:00.000Z", changed: false } } } },
       ],
       thanks: [{ submissionId: "o2", from: "Omar Reyes", week: 2, text: "Maya Okafor helped me with reading a failing test, and now I start from the first red line.", seen: false }],
@@ -174,8 +175,8 @@ export const LeavingWithNotes: Story = {
     await userEvent.click(away);
     await expect(ask).not.toHaveBeenCalled();
     await userEvent.type(part("Execution").getByRole("textbox"), "Clear");
-    await userEvent.click(part("Ownership").getByRole("button", { name: "Write a note" }));
-    await userEvent.type(part("Ownership").getByRole("textbox"), " Well done.");
+    await userEvent.click(part("Agents").getByRole("button", { name: "Write a note" }));
+    await userEvent.type(part("Agents").getByRole("textbox"), " Well done.");
     await userEvent.click(away);
     await expect(ask).toHaveBeenCalledTimes(1);
     await expect(left).toHaveBeenCalledTimes(1);
@@ -186,31 +187,32 @@ export const LeavingWithNotes: Story = {
     // Not once they're saved or given up.
     await userEvent.click(part("Execution").getByRole("button", { name: "Save" }));
     await waitFor(() => expect(part("Execution").queryByRole("textbox")).toBeNull());
-    await userEvent.click(part("Ownership").getByRole("button", { name: "Cancel" }));
+    await userEvent.click(part("Agents").getByRole("button", { name: "Cancel" }));
     await userEvent.click(away);
     await expect(ask).toHaveBeenCalledTimes(2);
     ask.mockRestore();
   },
 };
 
-/** One press on a level accepts a part, and says which words were on the page. */
+/** One press accepts a part for their next level, and says which words were on the page. */
 export const AcceptsEvidence: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByText("Accepted as evidence")).toBeVisible();
+    await expect(canvas.getByText("Accepted as evidence for FE2")).toBeVisible();
+    await expect(canvas.getByText(/^What you accept counts for FE2\./)).toBeVisible();
     await expect(canvas.getByText("Ana Lima wrote this on March 5")).toBeVisible();
     // Only the fellow writes their own version.
     await expect(canvas.queryByRole("link", { name: /your own version/ })).toBeNull();
-    // Something to look at, and it blocks nothing: the levels are there either way.
+    // Something to look at, and it blocks nothing: the button is there either way.
     await expect(canvas.getByText("Their own pull request. Merged. It says it closes an issue. Its repo is private, so you may not be able to open it.")).toBeVisible();
     await expect(canvas.getByText(/^We can't check this pull request/)).toBeVisible();
-    await expect(canvas.getByText(/changed after the feedback/)).toBeVisible();
-    await userEvent.click(within(canvas.getByRole("group", { name: "Feedback on Execution, Week 3" })).getByRole("button", { name: "FE2" }));
+    await expect(canvas.getByText("Changed after the last answer. What's new is underlined.")).toBeVisible();
+    await userEvent.click(within(canvas.getByRole("group", { name: "Feedback on Execution, Week 3" })).getByRole("button", { name: "Accept for FE2" }));
     await waitFor(() => expect(post.spy).toHaveBeenCalledOnce());
-    await expect(sent()).toEqual({ submissionId: "e3", part: "execution", says: "accepted", level: 2, note: "", seen: { words: "w3", at: null } });
+    await expect(sent()).toEqual({ submissionId: "e3", part: "execution", says: "accepted", note: "", seen: { words: "w3", at: null, goesFor: 2 } });
     await waitFor(() => expect(routerMock.refresh).toHaveBeenCalled());
     // It can still be there on the next fellow's page, so it says who it's about.
-    await waitFor(() => expect(within(document.body).getByText("Maya Okafor, Execution, Week 3: accepted as FE2")).toBeVisible());
+    await waitFor(() => expect(within(document.body).getByText("Maya Okafor, Execution, Week 3: accepted for FE2")).toBeVisible());
   },
 };
 
@@ -224,11 +226,11 @@ export const LeavingWhileItSaves: Story = {
     const canvas = within(canvasElement);
     const away = canvas.getByRole("link", { name: "Next: Omar Reyes" });
     away.addEventListener("click", (event) => event.preventDefault());
-    await userEvent.click(within(canvas.getByRole("group", { name: "Feedback on Execution, Week 3" })).getByRole("button", { name: "FE2" }));
+    await userEvent.click(within(canvas.getByRole("group", { name: "Feedback on Execution, Week 3" })).getByRole("button", { name: "Accept for FE2" }));
     await userEvent.click(away);
     await expect(ask).toHaveBeenCalledWith("Not everything on this page is saved yet. Leave anyway?");
     answer();
-    await waitFor(() => expect(within(document.body).getByText("Maya Okafor, Execution, Week 3: accepted as FE2")).toBeVisible());
+    await waitFor(() => expect(within(document.body).getByText("Maya Okafor, Execution, Week 3: accepted for FE2")).toBeVisible());
     await userEvent.click(away);
     await expect(ask).toHaveBeenCalledOnce();
     ask.mockRestore();
@@ -254,27 +256,96 @@ export const LinksAComment: Story = {
   },
 };
 
-/** What was accepted before there were levels asks for one, and the last sprint had nothing at their level. */
+/** What was accepted before there were levels can be accepted again, and the last sprint had nothing accepted. That's only a reason to check in. */
 export const NeedsALevel: Story = {
-  args: { fellow: { ...maya, badges: { level: 2, roles: [] }, toward: { level: 2, next: 3, parts: maya.toward!.parts, without: [[3, 4]], waits: true, noLevel: [{ id: "execution", week: 1 }] }, semesters: maya.semesters.map((one) => ({ ...one, entries: one.entries.map((entry) => (entry.submissionId === "e1" ? { ...entry, feedback: { ...entry.feedback, execution: { words: "w1", feedback: { ...entry.feedback.execution.feedback!, level: null } } } } : entry)) })) } },
+  args: { fellow: { ...maya, badges: { level: 2, roles: [] }, toward: { level: 2, next: 3, parts: maya.toward!.parts, without: [[3, 4]], noLevel: [{ id: "execution", week: 1 }] }, semesters: maya.semesters.map((one) => ({ ...one, entries: one.entries.map((entry) => (entry.submissionId === "e1" ? { ...entry, feedback: { ...entry.feedback, execution: { words: "w1", feedback: { ...entry.feedback.execution.feedback!, level: null } } } } : entry)) })) } },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByText("Nothing accepted at FE2 or higher in Weeks 3 and 4. FE3 waits until they show FE2 again.")).toBeVisible();
+    await expect(canvas.getByText("Nothing was accepted in Weeks 3 and 4.")).toBeVisible();
     await expect(canvas.getByText(/^1 accepted part has no level yet.*Execution in Week 1/)).toBeVisible();
     const part = within(canvas.getByRole("group", { name: "Feedback on Execution, Week 1" }));
-    await expect(part.getByText("Which level does it show?")).toBeVisible();
-    for (const button of part.getAllByRole("button", { name: /^FE/ })) await expect(button).toHaveAttribute("aria-pressed", "false");
+    // Accepting it again makes it count, for the level they go for now.
+    await expect(part.getByRole("button", { name: "Accept for FE3" })).toBeVisible();
   },
 };
 
-/** Until someone read them, nobody knows what the last weeks show, so the page doesn't ask to see the level again. */
+/** Until someone read them, nobody knows what the last weeks show, so the page says how much that is. */
 export const NotReadYet: Story = {
-  args: { fellow: { ...maya, badges: { level: 2, roles: [] }, toward: { level: 2, next: 3, parts: maya.toward!.parts, without: [[3, 4]], waits: true, noLevel: [] }, unread: [{ id: "agents", week: 3, changed: false }, { id: "execution", week: 3, changed: false }, { id: "agents", week: 4, changed: false }] } },
+  args: { fellow: { ...maya, badges: { level: 2, roles: [] }, toward: { level: 2, next: 3, parts: maya.toward!.parts, without: [[3, 4]], noLevel: [] }, unread: [{ id: "agents", week: 3, changed: false }, { id: "execution", week: 3, changed: false }, { id: "agents", week: 4, changed: false }] } },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByText("3 parts from Weeks 3 and 4 have no feedback yet.")).toBeVisible();
-    await expect(canvas.getByText("Nothing accepted at FE2 or higher in Weeks 3 and 4.")).toBeVisible();
-    await expect(canvas.queryByText(/waits until they show/)).toBeNull();
+    await expect(canvas.getByText("Nothing was accepted in Weeks 3 and 4.")).toBeVisible();
+  },
+};
+
+/** Someone who joined in Week 3. What was due before that is excused at once, and they aren't asked about it. */
+export const JoinedLate: Story = {
+  args: { fellow: { ...maya, late: { work: [{ week: 1, count: 4, refused: 0 }, { week: 2, count: 3, refused: 2 }, { week: 4, count: 2, refused: 0 }], weeks: [2, 3, 4], given: 0 } } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const page = within(document.body);
+    await userEvent.click(canvas.getByRole("button", { name: "They joined late" }));
+    const asks = within(await page.findByRole("dialog", { name: "Excuse Maya Okafor from what was due before they joined?" }));
+    await expect(asks.getByRole("button", { name: "Excuse" })).toBeDisabled();
+    const week = asks.getByRole("combobox", { name: "They joined in" });
+    await expect(within(week).getAllByRole("option").map(({ textContent }) => textContent)).toEqual(["Pick a week", "Week 2", "Week 3", "Week 4"]);
+    await userEvent.selectOptions(week, "Week 3");
+    await expect(asks.getByRole("status")).toHaveTextContent("7 pieces from before Week 3 are still open. 2 of them got a no before. This says yes to those too.");
+    await userEvent.type(asks.getByRole("textbox"), "Came from the waiting list");
+    await userEvent.click(asks.getByRole("button", { name: "Excuse 7 pieces" }));
+    await waitFor(() => expect(post.spy).toHaveBeenCalledOnce());
+    await expect(sent()).toEqual({ userId: "maya", joined: 3, seen: 7, refused: 2, note: "Came from the waiting list" });
+    await waitFor(() => expect(page.queryByRole("dialog")).toBeNull());
+    await expect(routerMock.refresh).toHaveBeenCalled();
+  },
+};
+
+/** Once it's done, the button they pressed is gone, both ways. The keyboard stays there and doesn't start at the top. */
+export const ExcusesWithTheKeyboard: Story = {
+  tags: ["!design-system"],
+  render: function Render(args) {
+    const [given, setGiven] = useState(0);
+    useEffect(() => {
+      routerMock.refresh.mockImplementation(() => setGiven((before) => (before ? 0 : 7)));
+      return () => void routerMock.refresh.mockReset();
+    }, []);
+    return <FellowView {...args} fellow={{ ...args.fellow, late: given ? { work: [], weeks: [], given } : { work: [{ week: 2, count: 7, refused: 0 }], weeks: [3], given } }} />;
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const dialog = async () => within(await within(document.body).findByRole("dialog"));
+    const group = canvas.getByRole("group", { name: "Work from before they joined" });
+    canvas.getByRole("button", { name: "They joined late" }).focus();
+    await userEvent.keyboard("{Enter}");
+    const asks = await dialog();
+    await userEvent.selectOptions(asks.getByRole("combobox", { name: "They joined in" }), "Week 3");
+    asks.getByRole("button", { name: "Excuse 7 pieces" }).focus();
+    await userEvent.keyboard("{Enter}");
+    await expect(await canvas.findByText("Excused at once: 7 pieces.")).toBeVisible();
+    await waitFor(() => expect(group).toHaveFocus());
+
+    await userEvent.tab();
+    await expect(canvas.getByRole("button", { name: "Take back what was excused at once" })).toHaveFocus();
+    await userEvent.keyboard("{Enter}");
+    (await dialog()).getByRole("button", { name: "Take it back" }).focus();
+    await userEvent.keyboard("{Enter}");
+    await expect(await canvas.findByRole("button", { name: "They joined late" })).toBeVisible();
+    await waitFor(() => expect(group).toHaveFocus());
+  },
+};
+
+/** What was excused at once can be taken back. */
+export const TakesOldWorkBack: Story = {
+  args: { fellow: { ...maya, late: { work: [], weeks: [], given: 7 } } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText("Excused at once: 7 pieces.")).toBeVisible();
+    await expect(canvas.queryByRole("button", { name: "They joined late" })).toBeNull();
+    await userEvent.click(canvas.getByRole("button", { name: "Take back what was excused at once" }));
+    await userEvent.click(within(await within(document.body).findByRole("dialog")).getByRole("button", { name: "Take it back" }));
+    await waitFor(() => expect(post.spy).toHaveBeenCalledOnce());
+    await expect(sent()).toMatchObject({ userId: "maya", joined: null, seen: 7 });
   },
 };
 
@@ -470,7 +541,7 @@ export const WritesANote: Story = {
     await userEvent.type(box, "Link the test too.");
     await userEvent.click(part.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(post.spy).toHaveBeenCalledOnce());
-    await expect(sent()).toEqual({ submissionId: "e1", part: "execution", says: "accepted", level: 2, note: "Link the test too.", seen: { words: "w1", at: "2027-02-08T15:00:00.000Z" } });
+    await expect(sent()).toEqual({ submissionId: "e1", part: "execution", says: "accepted", note: "Link the test too.", seen: { words: "w1", at: "2027-02-08T15:00:00.000Z", goesFor: 2 } });
     await waitFor(() => expect(part.queryByRole("textbox")).toBeNull());
   },
 };
@@ -485,24 +556,28 @@ export const SaysNotYet: Story = {
     await userEvent.type(part.getByRole("textbox", { name: "What's missing" }), "Link the test.");
     await userEvent.click(say);
     await waitFor(() => expect(post.spy).toHaveBeenCalledOnce());
-    await expect(sent()).toEqual({ submissionId: "e3", part: "execution", says: "not-yet", level: null, note: "Link the test.", seen: { words: "w3", at: null } });
+    await expect(sent()).toEqual({ submissionId: "e3", part: "execution", says: "not-yet", note: "Link the test.", seen: { words: "w3", at: null, goesFor: 2 } });
     await waitFor(() => expect(part.queryByRole("textbox")).toBeNull());
   },
 };
 
-const answered = (more: object) => ({ ...maya, semesters: maya.semesters.map((one) => ({ ...one, entries: one.entries.map((entry) => (entry.submissionId === "e3" ? { ...entry, feedback: { ...entry.feedback, execution: { words: "w3", feedback: { accepted: false, notYet: true, level: null, note: "Link the test.", at: "2027-02-20T15:00:00.000Z", changed: false, ...more } } } } : entry)) })) });
+const answered = (more: object, rounds: Partial<Rounds> = {}) => ({ ...maya, semesters: maya.semesters.map((one) => ({ ...one, entries: one.entries.map((entry) => (entry.submissionId === "e3" ? { ...entry, rounds: { ...NO_ROUNDS, ...rounds }, feedback: { ...entry.feedback, execution: { words: "w3", feedback: { accepted: false, notYet: true, level: null, note: "Link the test.", at: "2027-02-20T15:00:00.000Z", changed: false, ...more } } } } : entry)) })) });
 /** The last answer was "not yet". Accepting it starts without that note, or the fellow reads both. */
 export const AcceptsAfterNotYet: Story = {
-  args: { fellow: answered({ changed: true }) },
+  args: { fellow: answered({ changed: true }, { execution: [{ claim: { text: "Search works, and I wrote it down.", link: "https://example.com/pulls/21" }, accepted: false, notYet: true, level: null, note: "Link the test.", at: "2027-02-20T15:00:00.000Z", resentAt: "2027-02-23T15:00:00.000Z" }] }) },
   play: async ({ canvasElement }) => {
     const part = within(within(canvasElement).getByRole("group", { name: "Feedback on Execution, Week 3" }));
-    await expect(part.getByText("Not accepted yet")).toBeVisible();
-    await expect(part.getByText(/changed after the feedback/)).toBeVisible();
+    await expect(part.getByText("Not yet", { selector: "p" })).toBeVisible();
+    // Their new words are marked, and the ones from before are under the note.
+    await expect(within(canvasElement).getByText("down what I left out.", { selector: "ins" })).toBeVisible();
+    await expect(part.getByText("Sent again on Tuesday, February 23. What's new is underlined.")).toBeVisible();
+    await expect(part.getByText("Search works, and I wrote it down.")).toBeVisible();
+    await expect(part.getByRole("button", { name: "Not yet" })).toBeDisabled();
     // It's still open, so a note alone isn't an answer.
     await expect(part.queryByRole("button", { name: /note/ })).toBeNull();
-    await userEvent.click(part.getByRole("button", { name: "FE2" }));
+    await userEvent.click(part.getByRole("button", { name: "Accept for FE2" }));
     await waitFor(() => expect(post.spy).toHaveBeenCalledOnce());
-    await expect(sent()).toMatchObject({ says: "accepted", level: 2, note: "" });
+    await expect(sent()).toMatchObject({ says: "accepted", note: "", seen: { goesFor: 2 } });
   },
 };
 
@@ -611,7 +686,7 @@ export const SaysNotThisTime: Story = {
 export const WithAPrivateProfile: Story = {
   args: { hidden: true },
   play: async ({ canvasElement }) => {
-    await expect(within(canvasElement).getByText(/^Their profile is private, so their homework isn't on this page/)).toBeVisible();
+    await expect(within(canvasElement).getByText(/^You can't open their profile, so their homework isn't on this page/)).toBeVisible();
     await expect(within(canvasElement).getByRole("link", { name: "Who turned in what" })).toHaveAttribute("href", "/homework/review");
   },
 };

@@ -425,6 +425,17 @@ export const PickIsGone: Story = {
   },
 };
 
+/** Something they ranked went off the list after staff put them on a team. They can change it, and nothing asks them to. */
+export const PickIsGoneWithATeam: Story = {
+  args: { first: { ...page, onTeam: true, vote: { ...vote, picks: ["pitch:lunch", null, "choice:garden", "prep"] } } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText("Something you ranked isn't on the list anymore. You're on a team already, so you don't have to change anything.")).toBeVisible();
+    await expect(canvas.queryByText(/Put another choice there/)).toBeNull();
+    await expect(canvas.getByRole("button", { name: "Save my changes" })).toBeEnabled();
+  },
+};
+
 const many = Array.from({ length: 11 }, (_, index) => ({ id: `line-${index}`, title: `Idea ${index + 1}`, about: "" }));
 /** They ranked as many as they can, and one of those is gone. Another one still fits in its place. */
 export const AFullRankingWithAnEmptyPlace: Story = {
@@ -776,7 +787,7 @@ export const TakingAPitchOff: StoryObj = {
     await userEvent.click(canvas.getByRole("button", { name: "Take it off the list Leftover lunch" }));
     const dialog = within(await screen.findByRole("dialog", { name: "Take Leftover lunch off the list?" }));
     await waitFor(() => expect(dialog.getByText(/Ana Lima keeps what they wrote/)).toBeVisible());
-    await expect(dialog.getByText("It's their project for class credit, so without a team they have to rank their choices then.")).toBeVisible();
+    await expect(dialog.getByText("It's Ana Lima's project for class credit, so they have to rank their choices then.")).toBeVisible();
     await expect(dialog.getByText(/^Cy Patel ranked it\. Whoever isn't on a team yet reads that/)).toBeVisible();
     await expect(changes()).toEqual([]);
     await userEvent.click(dialog.getByRole("button", { name: "Take it off the list" }));
@@ -794,12 +805,25 @@ export const TakingAPitchOff: StoryObj = {
 
 /** A team was put together for it already, so the question is about the team. */
 export const TakingOffAPitchWithATeam: StoryObj = {
-  render: () => <ProjectsView sections={sections} first={{ ...projects, pitches: projects.pitches.map((pitch) => ({ ...pitch, teams: pitch.id === "lunch" ? ["Night Owls"] : [] })) }} />,
+  render: () => <ProjectsView sections={sections} first={{ ...projects, pitches: projects.pitches.map((pitch) => ({ ...pitch, teams: pitch.id === "lunch" ? ["Night Owls"] : [], writerOnTeam: pitch.id === "lunch" })) }} />,
   play: async ({ canvasElement }) => {
     await userEvent.click(within(canvasElement).getByRole("button", { name: "Take it off the list Leftover lunch" }));
     const dialog = within(await screen.findByRole("dialog"));
     await waitFor(() => expect(dialog.getByText("Night Owls was put together for it. The team stays as it is, but its fellows can't read the pitch on their team's page anymore.")).toBeVisible());
     await expect(dialog.queryByText(/project for class credit/)).toBeNull();
+    await userEvent.click(dialog.getByRole("button", { name: "Keep it on the list" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  },
+};
+
+/** The team that was put together for it can be without its writer, who has to rank then. */
+export const TakingOffAPitchWithATeamThatIsNotTheWriters: StoryObj = {
+  render: () => <ProjectsView sections={sections} first={{ ...projects, pitches: projects.pitches.map((pitch) => ({ ...pitch, teams: pitch.id === "lunch" ? ["Night Owls"] : [], writerOnTeam: false })) }} />,
+  play: async ({ canvasElement }) => {
+    await userEvent.click(within(canvasElement).getByRole("button", { name: "Take it off the list Leftover lunch" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    await waitFor(() => expect(dialog.getByText(/^Night Owls was put together for it\./)).toBeVisible());
+    await expect(dialog.getByText("It's Ana Lima's project for class credit, so they have to rank their choices then.")).toBeVisible();
     await userEvent.click(dialog.getByRole("button", { name: "Keep it on the list" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   },
@@ -907,7 +931,7 @@ export const WhatAChoiceHolds: StoryObj = {
     await userEvent.type(form.getByRole("textbox", { name: "GitHub repo" }), "https://github.com/example/platform.git");
     await userEvent.click(form.getByRole("button", { name: "Save" }));
     // Only what they changed is in it.
-    await waitFor(() => expect(changes()).toEqual([{ do: "edit", id: "platform", expected: SAVED, title: "Platform team", about: "Build a part of this platform.", sizes: { min: 3, max: 20 }, partners: ["ivy"], repoUrl: "https://github.com/example/platform" }]));
+    await waitFor(() => expect(changes()).toEqual([{ do: "edit", id: "platform", expected: SAVED, title: "Platform team", about: "Build a part of this platform.", sizes: { min: 3, max: 20 }, sizesFrom: { min: 3, max: 5 }, partners: ["ivy"], repoUrl: "https://github.com/example/platform" }]));
   },
 };
 
@@ -1290,6 +1314,23 @@ export const DraftingTeams: StoryObj = {
   },
 };
 
+/** Interview prep has no project, so what's next doesn't ask for one. */
+export const ADraftForInterviewPrepOnly: StoryObj = {
+  render: () => <PicksView page={{ ...toDraft, people: toDraft.people.filter(({ name }) => ["Gia Park", "Hal Ruiz"].includes(name)), options: picks.options.filter(({ key }) => key === "prep") }} />,
+  beforeEach: picksChange,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Draft teams for 2 people" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Save these teams" }));
+    await userEvent.click(await within(await screen.findByRole("dialog")).findByRole("button", { name: "Save these teams" }));
+    const said = await canvas.findByText(/^Saved\. .+ have a team now, and can see it\.$/);
+    await waitFor(() => expect(said).toHaveFocus());
+    await expect(canvas.queryByText(/give each new team/)).toBeNull();
+    await expect(canvas.getByRole("link", { name: "Go to the Teams page" })).toBeVisible();
+    await expect(calls()[0]!.body).toMatchObject({ groups: [{ key: "prep", teamId: null }] });
+  },
+};
+
 /** Staff gave the choice's team another name after an earlier draft. The next draft still finds it. */
 export const ADraftedTeamWithANewName: StoryObj = {
   render: () => <PicksView page={{ ...toDraft, teams: [...picks.teams, { id: "crew", name: "Platform Crew", members: 0, noProject: false, for: "choice:platform" }] }} />,
@@ -1303,6 +1344,7 @@ export const ADraftedTeamWithANewName: StoryObj = {
     // What's next is under the answer, and the focus is on the answer.
     const said = await canvas.findByText("Saved. 7 people have a team now, and can see it.");
     await waitFor(() => expect(said).toHaveFocus());
+    await expect(canvas.getByText(/^Next, give each new team its project and repo\./)).toBeVisible();
     await expect(canvas.getByRole("link", { name: "Go to the Teams page" })).toHaveAttribute("href", "/teaching/teams");
     await expect(calls()[0]!.body).toMatchObject({ groups: [{ key: "pitch:lunch", teamId: null }, { key: "choice:platform", teamId: "crew" }, { key: "prep", teamId: null }] });
   },

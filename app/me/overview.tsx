@@ -39,11 +39,12 @@ function Pages({ id, title, links }: { id: string; title: string; links: PageLin
         {title}
       </h2>
       <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card text-card-foreground">
-        {links.map(({ href, text }) => (
+        {links.map(({ href, text, about }) => (
           <li key={href} className="relative p-4 hover:bg-muted/60">
             <AppLink href={href} className="font-medium after:absolute after:inset-0 hover:underline hover:underline-offset-4">
               {text}
             </AppLink>
+            {about && <p className="text-sm text-muted-foreground">{about}</p>}
           </li>
         ))}
       </ul>

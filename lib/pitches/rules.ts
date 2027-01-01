@@ -163,7 +163,7 @@ export type LineStarts = { sizes: { min: number; max: number }; /** Empty is non
 export type ListLine = Line & { hidden: boolean; updatedAt: string; /** Null for a TA. */ pickedBy: PickedBy[] | null; /** Only for whoever changes the list. */ starts?: LineStarts };
 
 /** A pitch of the section, also one that an instructor took off the list. */
-export type ListedPitch = PitchToRead & { off: boolean; /** The teams that were put together for it, for whoever may take it off. */ teams?: string[]; credit?: Credit | null; /** Null for a TA. */ pickedBy: PickedBy[] | null };
+export type ListedPitch = PitchToRead & { off: boolean; /** The teams that were put together for it, for whoever may take it off. */ teams?: string[]; /** Its writer has a team in this semester and track. For the same people. */ writerOnTeam?: boolean; credit?: Credit | null; /** Null for a TA. */ pickedBy: PickedBy[] | null };
 
 /** A section's side of it, for its TA and its instructors. */
 export type ProjectsPage = {

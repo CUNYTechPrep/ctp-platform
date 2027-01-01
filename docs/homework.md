@@ -228,6 +228,7 @@ Why: [a class counts once it's confirmed](adr/2026-12-29-a-class-counts-once-its
 | --- | --- |
 | `/homework` | Every week that is out, the current one first. A finished one is folded, and `weekHref()` opens it |
 | `/homework/week/[week]/[slug]` | One problem: the text, the app map and the place to answer |
+| `/homework/week/[week]/[slug]/claim/[part]` | One part of a weekly entry that got "not yet", to change and send again |
 | `/homework/review` | A section's grid: a row for each fellow, a column for each item |
 | `/homework/review/[id]` | One fellow's work, to read, and to flag for class. **Previous** and **Next** go through the same item in the section, by name, to the work that opens in the grid (`loadNeighbors`) |
 | `/homework/share` | The answers flagged to share in class |
@@ -258,7 +259,7 @@ one. The copy goes by the fellow's account, so nobody else who signs in is shown
 once it's saved, or after 30 days.
 
 Turned-in work can change until it's due. Work that isn't turned in can still
-change after that.
+change after that. One part of a weekly entry can stay open longer ([a claim that got "not yet"](#a-claim-that-got-not-yet)).
 
 **Turning in** (`lib/homework/turn-in.ts`). Work turned in after the due date is
 marked late and can't change anymore, and the page says so first, even when the due date
@@ -449,8 +450,7 @@ and the staff of their track decide whether each part counts as evidence. A fell
 reviews them see the entries from other weeks under each one.
 
 **What each level asks for** is in `lib/badges/ladder.ts`, once, for the advancement pages, the entry and `/docs/levels`. Only web development has this ladder
-(`usesLadder`). A fellow and whoever moves their level see that level next to the next one. A TA sees all four at once, folded, because a level is only for them to see once the
-fellow shows it.
+(`usesLadder`). A fellow and whoever moves their level see that level next to the next one. A TA sees all four at once, folded.
 
 ### The entry page
 
@@ -462,6 +462,8 @@ While a fellow can still change their entry, its page has two sides (`components
 - **Your entry** is what others read.
 - **Pick a part** (`pick-turns.tsx`) shows a chat turn by turn, already without what looks like a secret. What they check shows next to it the way staff
   will read it, and goes in Agents only when they press the button.
+- **Once it's turned in** (`turned-in-entry.tsx`), the page shows each part with its feedback instead of the boxes. Until the entry is due, **Change it** opens the box of one part, and asks first when that part was accepted.
+  After that, only a part with "not yet" can change, and it comes first.
 - The entry keeps the words of those turns, who said them, which kind of chat it was, and where something in between is left out. It has
   no date, title or id, so nothing leads back to the rest of the chat.
 
@@ -477,11 +479,11 @@ its instructors, for whoever may change that fellow's badges (`managesFellow`).
 | Kudos | Only the ones where the writer picked them from the list | Also a full name or a GitHub login, marked as not seen by the fellow | `lib/badges/advocacy.ts` |
 | Kudos they gave | One each sprint, with a check mark | The same | `lib/badges/evidence.ts` |
 | Self-advocacy | What they turned in | The same | `lib/badges/advocacy.ts` |
-| Feedback on each part | A check mark on what's accepted, and the notes | The same with the level each part shows, and they give it. TAs of the fellow's section give it in `/homework/review/[id]` | `lib/badges/feedback.ts` |
+| Feedback on each part | A check mark on what's accepted, and the notes | The same, and they give it. TAs of the fellow's section give it in `/homework/review/[id]` | `lib/badges/feedback.ts` |
 
 **Ready to review** on the Badges page (`?ready=1`) lists who can be looked at for the next level (`lib/badges/ready.ts`): below FE4, everything that's due
-is in or excused, at most two late in the last two sprints, and a sprint is over since `badges.levelAt` with an entry turned in. A level given from the
-last class of a sprint on is for that sprint. It never looks at what an entry says. In the last sprint that's over, a confirmed
+is in or excused, at most two late in the last two sprints, and a sprint is over since `badges.levelAt` with an entry turned in. A sprint is over once
+everything of its last week is due. A level given from then on is for that sprint, until the next one is over, so whoever moves up at the Week 6 call is back on the list for the one in Week 8. It never looks at what an entry says. In the last sprint that's over, a confirmed
 class can't have an unexcused absence or camera. A track without sprints
 in `lib/team-badges/sets.ts` doesn't have this list.
 
@@ -495,18 +497,26 @@ in `lib/team-badges/sets.ts` doesn't have this list.
 - Staff only see kudos from writers they look after too.
 - **Feedback is for the words that were read** (`evidence_feedback.words`). When the fellow changes that part, it isn't accepted anymore. The page says which words it
   showed, so nobody accepts others. Who gave it is in the audit log, without the note.
-- **An answer is "accepted", "not yet" or only a note.** "Not yet" needs a note, and it stands until someone accepts that part, also while the fellow changes it. A note alone isn't an answer to a part that's still open
+- **An answer is "accepted", "not yet" or only a note.** "Not yet" needs a note, and it stands until someone accepts that part, also while the fellow changes it. A note alone isn't an answer to a part that's still open. An answer and
+  the removal of an account lock the same row of `users`, so no answer is saved for someone whose account is gone
 - **Every answer is kept, and the newest counts.** Each is a row with what the part said then (`claim`), the first one first (`roundsOn()`). The same answer to the same words changes the row, so a typo in a note doesn't become a second
   one. **Take back** deletes the last answer, and then the one before it counts again. What a fellow changed and nobody answered isn't kept, so they can still fix something they didn't mean to share.
-  `rounds` comes with `feedback` and never without it (`loadReviewedWork()`, `lib/badges/advocacy.ts`), because the same people read both. The section grid and the lists don't load the earlier words
-- **Accepting says which level it shows** (`evidence_feedback.level`). What was accepted before that has none. The page asks for it, and until then it doesn't
-  count. The fellow gets the level too. The pages don't show it to them yet
-- **What it adds up to** is in `lib/badges/toward.ts`: the next level needs all four parts, and earlier sprints count. After moving up, a sprint without an accepted
-  claim at their level makes the next move wait until there's one again. Parts without feedback are counted apart (`unreadParts()`), and the page and the note don't say that something is missing while there are any. `?ready=2` lists who is ready and has all of that. Nothing here moves anyone
-- **The note after a sprint** (`promotion_notes`, `lib/badges/promotion-notes.ts`) starts from the check marks, the levels and the notes, in `draftNote()`. The fellow's North Star is in the same row (`northStar`): only what a person wrote, carried over from the note before, and the newest note's is the one that counts (`northStarNow()`). It's for the last sprint whose demo has happened (`demosDone()`), which can be a week before that sprint is over for a level. No AI is
+  `/me/advancement/claims/[id]/[part]` has all of it in order for the fellow who wrote it (`lib/badges/claim-history.ts`), and finds it only for them. `rounds` comes with `feedback` and never without it (`loadReviewedWork()`, `lib/badges/advocacy.ts`), because the same people read both. The section grid and the lists don't load the earlier words
+- **A part that got "not yet" can be sent again** after its week is due ([below](#a-claim-that-got-not-yet)). `resentAt` on the answer says when
+- **A claim is for the fellow's next level**, and at FE4 for FE4 (`goesFor()`). `save()` reads their level and writes it to `evidence_feedback.level`. The page only says which one it showed (`seen.goesFor`), and
+  when that isn't right anymore, nothing is saved. A new note on an accepted part keeps the level it had. What was accepted before there were levels has none, and doesn't count until someone accepts it again.
+  The fellow sees the level too. `level` comes with `loadReviewedWork()` only for whoever may answer, so a TA sees it for their own section and no other. In an entry of an earlier semester it's null: the feedback is there to read, and takes no answer (`isRunning()`)
+  ([the decision](adr/2026-12-31-claims-are-for-the-next-level.md))
+- **Whoever reads a part again sees what changed since the last answer** (`lib/badges/new-words.ts`): the words and the link that are new are marked, word by word, and the version that got the answer is under it. It compares the part as it is now
+  with the newest of `rounds`, so it's only for the people who get those. On `/homework/review/[id]` the parts that changed come first. Whoever answers
+  for the section also has "1 claim sent again" on the dashboard (`sentAgainSections()`), because the section's list opens on the newest week
+- **An open claim closes when the fellow moves up** (`closedByMoving()`), because it was for the level they have now. A new answer opens it again, for the next one
+- **What it adds up to** is in `lib/badges/toward.ts`: the next level needs all four parts accepted for that level, and earlier sprints count. A sprint without an accepted
+  claim is a reason to check in, and holds nothing up. Parts without feedback are counted apart (`unreadParts()`), and the page and the note don't say that something is missing while there are any. `?ready=2` lists who is ready and has all of that. Nothing here moves anyone
+- **The note after a sprint** (`promotion_notes`, `lib/badges/promotion-notes.ts`) starts from the check marks, the levels and the notes, in `draftNote()`. The fellow's North Star is in the same row (`northStar`): only what a person wrote, carried over from the note before, and the newest note's is the one that counts (`northStarNow()`). It's for the last sprint whose demo has happened (`demosDone()`). Teams demo a sprint in the last week of the next one, as in the syllabus, so the calls are in Weeks 6, 8, 10, 12 and 13. No AI is
   involved. The first version is only on the screen of whoever writes it. What they send is saved, and the fellow reads it on this page. The audit log has who sent it, without the words
 - **Worth a check-in** (`lib/badges/check-in.ts`) is for whoever teaches the fellow, on `/fellows`. It's worked out when the page opens and saved nowhere. Staff
-  don't get it, and it's in nothing the fellow can open. A TA sees "No one helped, twice in a row" in the grid of their own section
+  don't get it, and it's in nothing the fellow can open. A TA sees "No one helped, twice in a row" in the grid of their own section, and "Nothing was accepted in Weeks 5 and 6" once they answered everything from that sprint (`noneAccepted()`)
 - **One kudos each sprint** (the sprints of the track in `lib/team-badges/sets.ts`): anyone they named in an entry that's turned in. Nobody approves it. A track without sprints
   there doesn't show it.
 - No score, no order by who's best and no summary by a model.
@@ -558,6 +568,10 @@ their answer.
 - A reason can be private. Only the fellow, their section's TA and the instructors
   read it. It never goes to Claude, a log, an export or an analytics view. An export
   can say Excused or Asked in the item's own column.
+- **Someone who joined late** (`lib/homework/late-joiner.ts`, `POST /api/admin/homework-excuses`) can be excused from everything that's still open from before a week, at once, by the staff of
+  their track or an instructor. That makes approved rows without a reason, because nobody asked, so they aren't in the list of answered requests. **Take back** deletes the ones without a reason
+  where nothing is turned in. What the fellow had asked about gets a yes and keeps its reason. The page gives a number and never a title, and the server refuses when the number changed. The audit log has one line for all of
+  it: `excuse.old_work` or `excuse.old_work_taken_back`, with the number, the week and how many had got a no
 - Each answer writes `excuse.approved` or `excuse.declined` to the audit log in the same
   transaction, with the homework and the answer before it. Never the reason.
 
@@ -585,6 +599,21 @@ Only what needs someone keeps a filled pill (`quiet` on `ProgressBadge`): late, 
 A weekly entry also says how far its feedback is, for whoever `canAnswerFor` lets answer it, like on the entry's own page.
 An [Interview Prep Task](#interview-prep-tasks) says for each of them if it's required,
 optional, or something they chose to do.
+
+### A claim that got "not yet"
+
+A part of a weekly entry whose newest answer is "not yet" stays open until someone accepts it, also after its week is due. The rest of the entry closes as always, and so does a part that's accepted,
+has only a note, or that nobody answered. `sendClaim()` (`lib/homework/send-claim.ts`, `POST /api/homework/items/[id]/claim`) puts one part in place:
+
+- The fellow can send it as often as it takes, also while the last one still waits for a look. It ends with their semester, and when they're dropped
+- When they turned the entry in stays the same, so it's never late. Their level doesn't change
+- It has to say something new, and pass what turning in asks of that part
+- The words that got the answer are kept with it. A version that nobody answered is gone once they send another
+- The page says which words and which answer it showed. When either changed since, it gets a 409. The same words sent twice are fine, because the first answer can get lost
+- Before the due date the entry's own page saves that part with the rest, as they type
+- `/homework/week/[week]/[slug]/claim/[part]` is the page for it, with the note, the claim and what got that answer. It opens only while the newest answer is "not yet". What they type stays in this browser until
+  they send it (`lib/homework/kept-work.ts`), because nobody should read half a claim
+- `loadOpenClaims()` (`lib/homework/own-claims.ts`) is what waits for the fellow, on `/me`. One that waits for another look isn't there
 
 ## Interview Prep Tasks
 
@@ -819,7 +848,7 @@ There's no code, no hints and no interviewer. A track has one `PITCH` item a sem
 - **Two tabs:** each save names the one it builds on, like homework. An older tab gets a 409
 - **Drafting teams** runs in the browser of whoever presses it, with plain code. It costs more the further down someone's list they end up, and the cheapest draft in which every choice has enough people or none wins. A fellow with a pitch for class credit has their place on it before anyone else gets one, unless staff keep them somewhere else. Ties go by a hash of the section and the account, so not by name or by who was first
 - **Sizes** come from `usualSizes()` until staff set others (`minPeople`, `maxPeople`, and `prepMin`, `prepMax` on the section)
-- **Saving a draft** (`saveTeams()`) is one transaction. It looks at everyone and every choice again, and saves nothing when one of them changed, or when someone in it changed their pitch or their ranking, or a pitch or a line of the list it uses changed, or an instructor took someone's own pitch off the list or put it back, since the page was loaded (`asOf`). A draft that isn't saved is nowhere on the server.
+- **Saving a draft** (`saveTeams()`) is one transaction. It looks at everyone and every choice again, and saves nothing when one of them changed, or when someone in it changed their pitch or their ranking, or a pitch or a line of the list it uses changed, or an instructor took a pitch that one of them wrote or ranked off the list or put it back, since the page was loaded (`asOf`). A draft that isn't saved is nowhere on the server.
   A choice's team from an earlier draft is found by what it was drafted for, so a new name doesn't matter. A new team remembers what it was drafted for, and gets no project from it ([teams.md](teams.md)). When the choice has a partner, the team doesn't start with planning on the platform. The last question before the save names each team that's under its smallest or over its largest size
 - **One person at a time:** **Add** on the page with the picks uses `setTeamMember()` ([teams.md](teams.md)), with its rules and its lines in the audit log
 - **The audit log** has `project.dates_set` and `project.list_changed`, without any text. Taking a pitch off is in there too, without whose it was. Nobody reads there who pitched or voted

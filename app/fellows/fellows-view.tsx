@@ -24,6 +24,8 @@ export type BadgeList = Awaited<ReturnType<typeof listBadgeHolders>>;
 export function FellowsView({ list, filters, pageCount, teaches = false, byItself = false }: { /** The page picked who's ready to review, and nobody asked for that. */ byItself?: boolean; /** An instructor now, who also sees who's worth a check-in. */ teaches?: boolean; list: BadgeList; filters: BadgeFilters; pageCount: number }) {
   const { q, section, missing, ready, shown, check, noStar, role } = filters;
   const to = (change: Partial<BadgeFilters>) => fellowsHref({ ...filters, ...change }, 1);
+  // Another class or page is still what the page picked, and not something they asked for.
+  const toClass = (id: string) => fellowsHref({ ...filters, section: id }, 1, byItself);
   const isFiltered = q !== "" || section !== "" || missing || ready || check || noStar || role !== "";
   return (
     <div className="flex flex-col gap-8">
@@ -49,7 +51,7 @@ export function FellowsView({ list, filters, pageCount, teaches = false, byItsel
       </form>
       {(list.sections.length > 0 || section || missing || ready || check || noStar || role) && (
         <div className="flex flex-col gap-3">
-          {(list.sections.length > 1 || section) && <FilterLinks label="Class" options={[{ href: to({ section: "" }), text: "All", current: section === "" }, ...list.sections.map(({ id, name }) => ({ href: to({ section: id }), text: name, current: id === section }))]} />}
+          {(list.sections.length > 1 || section) && <FilterLinks label="Class" options={[{ href: toClass(""), text: "All", current: section === "" }, ...list.sections.map(({ id, name }) => ({ href: toClass(id), text: name, current: id === section }))]} />}
           <FilterLinks
             label="Show"
             options={[
@@ -129,7 +131,7 @@ export function FellowsView({ list, filters, pageCount, teaches = false, byItsel
                           {check && person.checkIns.map((why) => <p key={why}>{why}</p>)}
                           {ready && person.toward?.next && (
                             <p>
-                              {person.toward.parts.filter(({ week }) => week !== null).length} of 4 parts accepted at {levelLabel(person.toward.next)}
+                              {person.toward.parts.filter(({ week }) => week !== null).length} of 4 parts accepted for {levelLabel(person.toward.next)}
                             </p>
                           )}
                         </>
@@ -149,7 +151,7 @@ export function FellowsView({ list, filters, pageCount, teaches = false, byItsel
         <nav aria-label="Pagination" className="flex items-center justify-between">
           {list.page > 1 ? (
             <Button asChild variant="outline">
-              <Link href={fellowsHref(filters, list.page - 1)} rel="prev">
+              <Link href={fellowsHref(filters, list.page - 1, byItself)} rel="prev">
                 Previous
               </Link>
             </Button>
@@ -161,7 +163,7 @@ export function FellowsView({ list, filters, pageCount, teaches = false, byItsel
           </span>
           {list.page < pageCount ? (
             <Button asChild variant="outline">
-              <Link href={fellowsHref(filters, list.page + 1)} rel="next">
+              <Link href={fellowsHref(filters, list.page + 1, byItself)} rel="next">
                 Next
               </Link>
             </Button>
