@@ -32,11 +32,11 @@ function stillTyped(part: SprintPart, typed: Typed | null, written: Written | nu
   return SPRINT_PARTS[part].every(({ id }) => typed.text[id]!.trim() === saved[id]) ? null : typed;
 }
 
-/** Keeps the sprint on the page in the address. Once someone finishes it, the page would open the next one, and what's typed about this one would be gone. */
+/** Keeps the sprint on the page in the address. Once someone finishes it, the page would open the next one, and what's typed about this one would be gone. Its key is the team, because another one can be in the same sprint. */
 export function KeepSprint({ sprint }: { sprint: number }) {
   useEffect(() => {
     const { pathname, search } = window.location;
-    if (!["/me/team", "/me/team/finish"].includes(pathname) || /[?&]sprint=/.test(search)) return;
+    if (!["/me/team", "/me/team/standup", "/me/team/finish"].includes(pathname) || /[?&]sprint=/.test(search)) return;
     const query = new URLSearchParams(search);
     query.set("sprint", String(sprint));
     window.history.replaceState(window.history.state, "", `${pathname}?${query}`);
