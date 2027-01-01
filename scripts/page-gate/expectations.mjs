@@ -98,12 +98,22 @@ export const PAGES = {
   "/me/team": {
     variants: [
       { name: "my team, with its sprint", path: "/me/team", matrix: ALL_COMBOS, expect: FELLOW_ONLY_PART },
-      { name: "my team, with the app it's part of open", path: "/me/team?timeline=open&show=all", matrix: ALL_COMBOS, expect: FELLOW_ONLY_PART },
       { name: "a later sprint of my team", path: "/me/team?sprint=4", matrix: ALL_COMBOS, expect: FELLOW_ONLY_PART },
+      { name: "the timeline of my app, where it was", path: "/me/team?timeline=open&show=all", expect: { ...everyone(redirect("/me/team/others")), "signed-out": redirect("/sign-in") } },
+      { name: "a week's notes, where they were", path: "/me/team?week=1", expect: { ...everyone(redirect("/me/team/standup")), "signed-out": redirect("/sign-in") } },
     ],
   },
+  "/me/team/backlog": { variants: [{ name: "the backlog of my team", path: "/me/team/backlog", matrix: ALL_COMBOS, expect: FELLOW_ONLY_PART }] },
+  "/me/team/standup": {
+    variants: [
+      { name: "the standup notes", path: "/me/team/standup", matrix: ALL_COMBOS, expect: FELLOW_ONLY_PART },
+      { name: "the standup notes of one week", path: "/me/team/standup?week=1", matrix: ["desktop-light", "mobile-dark"], expect: FELLOW_ONLY_PART },
+    ],
+  },
+  "/me/team/people": { variants: [{ name: "who's on my team", path: "/me/team/people", matrix: ALL_COMBOS, expect: FELLOW_ONLY_PART }] },
+  "/me/team/others": { variants: [{ name: "the teams that mine is connected with", path: "/me/team/others?show=all", matrix: ALL_COMBOS, expect: FELLOW_ONLY_PART }] },
   "/me/team/brainstorm": { variants: [{ name: "brainstorm with my team", path: "/me/team/brainstorm", matrix: ALL_COMBOS, expect: FELLOW_ONLY_PART }] },
-  "/me/team/timeline": { variants: [{ name: "the timeline of my app, where it was", path: "/me/team/timeline?show=all", expect: { ...everyone(redirect("/me/team")), "signed-out": redirect("/sign-in") } }] },
+  "/me/team/timeline": { variants: [{ name: "the timeline of my app, where it was", path: "/me/team/timeline?show=all", expect: { ...everyone(redirect("/me/team/others")), "signed-out": redirect("/sign-in") } }] },
   "/me/team/roles": { variants: [{ name: "who has which role", path: "/me/team/roles", expect: { ...everyone(redirect("/me/team")), "signed-out": redirect("/sign-in") } }] },
   // Also for staff, and for TAs and instructors (lib/team-badges/service-db.test.ts).
   "/me/team/roles/[role]": { variants: ["tpm", "devops", "security", "platform"].map((role) => ({ name: `the ${role} badge`, path: `/me/team/roles/${role}`, matrix: role === "devops" ? ALL_COMBOS : ["desktop-light", "mobile-dark"], expect: FELLOW_ONLY_PART })) },
@@ -111,13 +121,11 @@ export const PAGES = {
     variants: [
       { name: "the plan of the sprint: goal and work", path: "/me/team/plan", matrix: ALL_COMBOS, expect: FELLOW_ONLY_PART },
       { name: "the plan of a later sprint", path: "/me/team/plan?sprint=4", matrix: ["desktop-light", "mobile-dark"], expect: FELLOW_ONLY_PART },
-      { name: "a week's notes, where they were", path: "/me/team/plan?week=1", expect: { ...everyone(redirect("/me/team")), "signed-out": redirect("/sign-in") } },
+      { name: "a week's notes, where they were", path: "/me/team/plan?week=1", expect: { ...everyone(redirect("/me/team/standup")), "signed-out": redirect("/sign-in") } },
     ],
   },
   "/me/team/plan/roles": { variants: [{ name: "the plan of the sprint: roles", path: "/me/team/plan/roles", matrix: ALL_COMBOS, expect: FELLOW_ONLY_PART }] },
   "/me/team/plan/start": { variants: [{ name: "the plan of the sprint: start", path: "/me/team/plan/start", matrix: ALL_COMBOS, expect: FELLOW_ONLY_PART }] },
-  // These moved to the team's page. The address only sends everyone on, and that page decides who may open it.
-  "/me/team/standup": { variants: [{ name: "the standup notes", path: "/me/team/standup", expect: { ...everyone(redirect("/me/team")), "signed-out": redirect("/sign-in") } }] },
   "/me/teams/work/[team]": {
     variants: [
       { name: "the plan of a team I look after", path: "/me/teams/work/seed-night-owls", matrix: ["desktop-light", "mobile-dark"], expect: REVIEWERS_ONLY },

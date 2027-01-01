@@ -207,7 +207,7 @@ export async function loadSprintToRead(db: Db, places: readonly Place[], who: Wh
   if (!team) return null;
   const [{ people: _pick, roles, out, work, ...page }, own] = await Promise.all([toPage(db, team, asked, null, now), db.teamMember.count({ where: { teamId, userId: who.id } })]);
   const hideWho = ({ who: on, ...feature }: SprintFeature): SprintFeature => ({ ...feature, who: on.map((one) => ({ ...one, member: null })) });
-  return { ...page, work: work && { ...work, weeks: work.weeks.map((week) => ({ ...week, features: week.features.map(hideWho) })) }, roles: roles.map((role) => ({ ...role, not: [], holder: hideMember(role.holder) })), out: out.map((seat) => ({ ...seat, not: [], holder: hideMember(seat.holder) })), reopens: can(who, fellowsOf(team.track)), notesHere: own === 0 };
+  return { ...page, work: work && { ...work, weeks: work.weeks.map((week) => ({ ...week, features: week.features.map(hideWho) })), also: work.also.map((one) => ({ ...one, by: one.by && { ...one.by, member: null } })) }, roles: roles.map((role) => ({ ...role, not: [], holder: hideMember(role.holder) })), out: out.map((seat) => ({ ...seat, not: [], holder: hideMember(seat.holder) })), reopens: can(who, fellowsOf(team.track)), notesHere: own === 0 };
 }
 
 export type SprintResult = { ok: true } | { ok: false; status: 403 | 404 | 409; message: string };

@@ -282,6 +282,20 @@ it("shows what GitHub says, and keeps only counts and numbers when it's closed",
   expect(JSON.stringify(await db.teamSprint.findMany({ where: { teamId } }))).not.toContain("Feature");
 });
 
+it("says who opened a pull request for nothing in the sprint, when that's someone on the team", async () => {
+  await withRepo();
+  const { accountId } = await db.account.findFirstOrThrow({ where: { userId: ids.Bo!, providerId: "github" } });
+  const pull = (number: number, authorId: string | null, closing: number[] = []) => ({ repoId: REPO, pull: true, changedAt: at(1), number, title: `Pull ${number}`, labels: [], assigneeIds: [], authorId, closing });
+  // One for a feature of the sprint, one for a feature that isn't in it, and one by someone outside the team.
+  await db.gitHubIssue.createMany({ data: [pull(10, accountId, [3]), pull(11, accountId, [4]), pull(12, "someone-else"), pull(13, null)] });
+  const bo = await memberOf("Bo");
+  expect((await page("Ana"))!.work!.also).toMatchObject([{ number: 11, by: { member: bo, name: "Bo" }, for: true }, { number: 12, by: null, for: false }, { number: 13, by: null, for: false }]);
+  // The staff read the name, and nothing they could pick with.
+  const read = await loadSprintToRead(db, PLACE, STAFF, teamId, { sprint: 1, week: null }, PLANNING);
+  expect(read!.work!.also[0]).toMatchObject({ by: { member: null, name: "Bo" } });
+  expect(JSON.stringify(read)).not.toContain(accountId);
+});
+
 it("stops changes once it's closed, and only the staff of the track open it again", async () => {
   await save("Ana", "retro", "Pairing", { now: LAST_CLASS });
   expect((await Promise.all([close("Ana"), close("Ana")])).filter(({ ok }) => ok)).toHaveLength(1);

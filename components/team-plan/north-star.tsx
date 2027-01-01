@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { toast } from "@/components/ui/sonner";
 
 import { useAskBeforeLeaving } from "@/components/ctp/use-ask-before-leaving";
@@ -57,7 +57,7 @@ function StarForm({ teamId, star, done }: { teamId: string; star: Star; done: ()
 }
 
 /** What the team builds, and under it the sentence they steer by. It's the same above every sprint, so the sprints stay in place. Without `writes` someone only reads it, and hears nothing when there's none. */
-export function NorthStar({ teamId, title, star, writes = false }: { teamId: string; title: string; star: Star; writes?: boolean }) {
+export function NorthStar({ teamId, title, star, writes = false, links }: { teamId: string; title: string; star: Star; writes?: boolean; /** Where the project is. */ links?: ReactNode }) {
   const [open, setOpen] = useState(false);
   const none = star.text === "";
   const button = useRef<HTMLButtonElement>(null);
@@ -71,7 +71,7 @@ export function NorthStar({ teamId, title, star, writes = false }: { teamId: str
   return (
     <div className="grid gap-3">
       <div className="grid gap-1">
-        <h2 className="font-heading text-2xl font-semibold break-words">{title}</h2>
+        <h2 className="font-heading text-xl font-semibold break-words">{title}</h2>
         {!none && !open && <p className="max-w-prose text-lg break-words"><span className="sr-only">North Star: </span>{star.text}</p>}
         {!none && !open && star.at && (
           <p className="text-sm text-muted-foreground">
@@ -79,6 +79,7 @@ export function NorthStar({ teamId, title, star, writes = false }: { teamId: str
           </p>
         )}
       </div>
+      {links}
       {writes && (open ? (
         <StarForm teamId={teamId} star={star} done={() => { closed.current = true; setOpen(false); }} />
       ) : (

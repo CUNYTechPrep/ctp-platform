@@ -14,7 +14,7 @@ export const [BEFORE, NOW] = [day(16), day(24)];
 export const feature = (number: number, title: string, week: number | null, closed: Date | null = null, opened: Date | null = day(-3)) => ({ number, title, url: `${URL}/issues/${number}`, done: closed !== null, week, size: number === 7 ? ("large" as const) : number === 4 ? ("small" as const) : null, opened, closed });
 export const features = [feature(3, "Quiet hours filter", 4), feature(4, "Search by name", 5, day(17)), feature(5, "Sign-in errors", 5), feature(6, "Subway directions", 6, day(23)), feature(7, "Search by campus", 6), feature(9, "Rooms by floor", 6, null, day(19)), feature(8, "Photos of a room", null)];
 export const repoOf = (of: RepoWork["features"]): RepoWork => {
-  const pull = (number: number, title: string, more = {}) => ({ number, title, url: `${URL}/pull/${number}`, draft: false, reviewed: false, approved: false, closed: null as Date | null, merged: false, closing: [] as number[], ...more });
+  const pull = (number: number, title: string, more = {}) => ({ number, title, url: `${URL}/pull/${number}`, draft: false, reviewed: false, approved: false, closed: null as Date | null, merged: false, closing: [] as number[], authorId: null as string | null, ...more });
   const plans: RepoWork["plans"] = new Map([4, 5, 6].filter((week) => of.some((one) => one.week === week)).map((week) => [week, { url: `${URL}/milestone/${week}`, features: of.filter((one) => one.week === week).map((one) => ({ ...one, assigneeIds: one.number === 9 ? [] : ["7"] })), unseen: false }]));
   return { url: URL, repoId: "1", isPrivate: false, plans, features: of, issues: [], reviews: [], pulls: [pull(21, "Sign-in errors in plain words", { closing: [5] }), pull(22, "Colors", { draft: true })] };
 };

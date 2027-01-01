@@ -14,21 +14,21 @@ export function TeamStops({ page, looking, busy, over, wrongAt, did }: StopsProp
     <>
       {steps.includes("people") && (
         <Stop title="Who's on it" done={over("people")}>
-          <p>{team ? `You're on ${team}.` : "Here a fellow sees the name of their team."} Its page has everyone on it, and whether this week&apos;s homework is done. It says done or not yet, and never what&apos;s missing.</p>
-          <PlainLink href="/me/team">Open your team</PlainLink>
+          <p>{team ? `You're on ${team}.` : "Here a fellow sees the name of their team."} Your team has a page with everyone on it, and whether this week&apos;s homework is done. It says done or not yet, and never what&apos;s missing.</p>
+          <PlainLink href="/me/team/people">Open your team</PlainLink>
           {ask("people", "How many people are on your team, with you?", people)}
         </Stop>
       )}
       {steps.includes("plan") && sprint && (
         <Stop title="The sprint" done={over("plan")}>
-          <p>The same page has one sprint at a time: the goal, the milestone of each week, and who&apos;s TPM, DevOps, Security and Platform. Nothing there yet? Then your team gets to plan it.</p>
+          <p>This page has one sprint at a time: the goal, every issue with who does it, and who&apos;s TPM, DevOps, Security and Platform. Nothing there yet? Then your team gets to plan it.</p>
           <PlainLink href={`/me/team?sprint=${sprint.sprint}`}>{`Open Sprint ${sprint.sprint}`}</PlainLink>
           {ask("plan", `Which weeks are in Sprint ${sprint.sprint}?`, sprint.weeks)}
         </Stop>
       )}
       {steps.includes("standup") && (
         <Stop title="Standup notes" done={over("standup")}>
-          <p>Every class has a standup: what you did, what&apos;s next and what&apos;s in the way. Someone writes that down on your team&apos;s page, so the week after you know where you were.</p>
+          <p>Every class has a standup: what you did, what&apos;s next and what&apos;s in the way. Someone writes that down on your team&apos;s Standup page, so the week after you know where you were.</p>
           <PlainLink href="/docs/your-team#standup-notes">Read how the notes work</PlainLink>
           {ask("standup", "Who writes the notes?", writers, "The TPM does. If they aren't in class, anyone can.")}
         </Stop>

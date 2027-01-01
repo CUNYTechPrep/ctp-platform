@@ -112,7 +112,7 @@ export async function standupsOf(db: Db, teamIds: string[], week: number): Promi
 }
 
 const TEAM = { name: true, semesterId: true, track: true } as const;
-export type WeekStandup = Standup & { week: number; team: string; /** They're on that team now and its sprint isn't closed, so they can still write their own version. */ open: boolean };
+export type WeekStandup = Standup & { week: number; team: string; teamId: string; /** They're on that team now and its sprint isn't closed, so they can still write their own version. */ open: boolean };
 /** `sprint` is 0 for the weeks before the first one. */
 export type SprintStandups = { semesterId: string; sprint: number; weeks: number[]; notes: WeekStandup[] };
 
@@ -134,7 +134,7 @@ export async function loadStandups(db: Db, userId: string, semesterIds: string[]
     const sprint = sprintOf(sprints, week);
     let group = found.find((one) => one.semesterId === team.semesterId && one.sprint === sprint);
     if (!group) found.push((group = { semesterId: team.semesterId, sprint, weeks: sprint === 0 ? [] : sprintWeeks(sprints, sprint), notes: [] }));
-    if (!group.notes.some((one) => one.week === week && one.team === team.name)) group.notes.push({ week, team: team.name, open: current.some((one) => one.id === teamId && !one.sprints.some((closed) => closed.sprint === sprintOfNotes(sprints, week))), ...toStandup(rows.filter((row) => row.teamId === teamId && row.week === week)) });
+    if (!group.notes.some((one) => one.week === week && one.team === team.name)) group.notes.push({ week, team: team.name, teamId, open: current.some((one) => one.id === teamId && !one.sprints.some((closed) => closed.sprint === sprintOfNotes(sprints, week))), ...toStandup(rows.filter((row) => row.teamId === teamId && row.week === week)) });
   }
   return found.sort((a, b) => semesterIds.indexOf(a.semesterId) - semesterIds.indexOf(b.semesterId));
 }
