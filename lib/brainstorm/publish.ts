@@ -24,7 +24,7 @@ import { sizeOf } from "../team-plan/sizes";
 import { picksToSend } from "./pick";
 import { boardOf, type NewIssue } from "./new-issue";
 import { OWN_REPO } from "./shared";
-import { listTake, lookToTake, type TakeItem } from "./shared-service";
+import { listTake, lookToTake, tookEnough, type TakeItem } from "./shared-service";
 import { isHalfway, lockTake, moveIssue, settleTakes, unlockTake, type From } from "./take";
 import { isGoing, KEEP_DAYS, mineFor, movingNow, openBoard, takeBacklog, type About, type Team, type Way } from "./service";
 
@@ -243,6 +243,9 @@ async function claim(db: Db, who: Presser, id: string, now: Date): Promise<Claim
     // It says who gets assigned, so nobody else presses it.
     const take = items.find((item) => item.is === "take");
     if (take && !about.members.some(({ id: member, userId }) => member === take.who.member && userId === who.userId)) return no("Someone else looked at that list. Look at the issue yourself first.");
+    // Two of them can look at the same moment, before the last one of the day.
+    const enough = take && (await tookEnough(tx, team.id, now));
+    if (enough) return no(enough);
     const { _sum } = await tx.boardPublish.aggregate({ where: { teamId: team.id, startedAt: { gte: startOfDayInNewYork(now) } }, _sum: { sent: true } });
     if (items.length === 0) return no("That list was used already, or someone made a new one. Look at the list again.");
     if ((_sum.sent ?? 0) + changesIn(items) > CHANGES_A_DAY) return no("That's more than your team can still publish today. It works again tomorrow, and each card still opens on GitHub.");
@@ -398,8 +401,13 @@ export async function runPublish(db: Db, publisher: Publisher, who: Presser, id:
     return { is: "done", number: on.number, url: on.url };
   }
 
+  /** Staff can give the team another label after someone looked at the list. */
+  const isOurs = ({ label }: TakeItem, { own }: Where) => own.includes(label.toLowerCase());
   /** Everything that has to hold for each step. */
-  const mayTake = async (item: TakeItem) => typeof (await stillMay(db, who, team.id, sprint, about.way, at, clock())) !== "string" && (item.from === null || (await takesFromTeams(db, who))) && (await repo!.check()) === "fine";
+  const mayTake = async (item: TakeItem) => {
+    const may = await stillMay(db, who, team.id, sprint, about.way, at, clock());
+    return typeof may !== "string" && isOurs(item, may) && (item.from === null || (await takesFromTeams(db, who))) && (await repo!.check()) === "fine";
+  };
   /** An issue that another team of the app has (take.ts), and then one person. */
   async function move(item: TakeItem & { from: From }): Promise<Item["result"]> {
     if (!(await takesFromTeams(db, who))) return skip("That's switched off here now. Talk to that team.");
@@ -413,6 +421,7 @@ export async function runPublish(db: Db, publisher: Publisher, who: Presser, id:
   /** Nothing on it is replaced. One that no team has gets the team's label, and then one person. */
   async function take(item: TakeItem): Promise<Item["result"]> {
     const { from } = item;
+    if (!isOurs(item, where)) return skip("Your team has another label now. Look at it again.");
     if (from) return move({ ...item, from });
     const lock = await lockTake(db, at.id, item.number, team.id, clock());
     if (!lock) return skip("Another team is taking it right now. Look again in two minutes.");

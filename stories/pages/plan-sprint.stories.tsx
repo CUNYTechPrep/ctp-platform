@@ -182,6 +182,29 @@ export const TypesWhileTheListIsOpen: Story = {
   },
 };
 
+/** What they pick while the list is open is saved before the page goes on. */
+export const PicksWhileTheListIsOpen: Story = {
+  tags: ["!design-system"],
+  args: { pick: picked },
+  beforeEach: () => { answers(() => jsonResponse({ is: "pick", page: picked })); },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Save and go on to Roles" }));
+    const on = await canvas.findByRole("button", { name: "Go on without it" });
+    const waiting: ((response: Response) => void)[] = [];
+    post.spy.mockImplementation((() => new Promise<Response>((done) => waiting.push(done))) as never);
+    await userEvent.selectOptions(canvas.getByLabelText("Size: Rooms by floor"), "small");
+    await userEvent.selectOptions(canvas.getByLabelText("Size: Search by name"), "medium");
+    await userEvent.click(on);
+    await waitFor(() => expect(waiting).toHaveLength(1));
+    waiting[0]!(jsonResponse({ is: "pick", page: picked }));
+    await waitFor(() => expect(waiting).toHaveLength(2));
+    await expect(routerMock.push).not.toHaveBeenCalled();
+    waiting[1]!(jsonResponse({ is: "pick", page: picked }));
+    await waitFor(() => expect(routerMock.push).toHaveBeenCalledWith("/me/team/plan/roles?sprint=2"));
+  },
+};
+
 /** Anyone on the team can pick, so whoever isn't the TPM sees what goes to GitHub before they go on too. */
 export const SomeoneElsePicks: Story = {
   tags: ["!design-system"],
@@ -334,6 +357,30 @@ export const SomeoneSavedFirstByKeyboard: Story = {
   },
 };
 
+/** A teammate finished the sprint while they typed. The box is gone, so the keyboard goes to what they typed. */
+export const FinishedWhileTheyTyped: Story = {
+  tags: ["!design-system"],
+  render: function Render(args) {
+    const [now, setNow] = useState(args.team);
+    return (
+      <>
+        <button type="button" onClick={() => setNow({ ...owls, stage: "finished", over: true, open: { plan: false, retro: false } })}>Someone finishes it</button>
+        <PlanOf {...args} team={now} />
+      </>
+    );
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.type(canvas.getByRole("textbox", { name: "Goal" }), " Also at night.");
+    canvas.getByRole("button", { name: "Save and go on to Roles" }).focus();
+    // Without the mouse, so the page is what takes the place away.
+    canvas.getByRole("button", { name: "Someone finishes it" }).click();
+    await waitFor(() => expect(canvas.getByRole("alert")).toHaveFocus());
+    await expect(canvas.getByRole("alert")).toHaveTextContent("What you typed in the plan isn't saved");
+    await expect(canvas.getByText("Search works for every campus. Also at night.")).toBeVisible();
+  },
+};
+
 /** Keeping what they typed only keeps the box on this page. Ben changed another one meanwhile, and that stays. */
 export const KeepsTheirsToo: Story = {
   ...SomeoneSavedFirst,
@@ -369,6 +416,20 @@ export const Roles: Story = {
     await waitFor(() => expect(within(document.body).queryByRole("listbox")).toBeNull());
     await expect(canvas.getByRole("textbox", { name: "Who's away" })).toHaveValue("Ben on Tuesday");
     await expect(canvas.getByRole("link", { name: "Back to Goal and work" })).toHaveAttribute("href", "/me/team/plan?sprint=2");
+  },
+};
+
+/** The address keeps the sprint that's on the page, so a note that isn't saved stays when a teammate finishes that sprint. */
+export const KeepsTheSprint: Story = {
+  tags: ["!design-system"],
+  args: { step: "roles" },
+  beforeEach: () => {
+    const before = window.location.href;
+    window.history.replaceState(null, "", "/me/team/plan/roles?team=owls");
+    return () => window.history.replaceState(null, "", before);
+  },
+  play: async () => {
+    await waitFor(() => expect(window.location.search).toBe("?team=owls&sprint=2"));
   },
 };
 

@@ -763,6 +763,10 @@ describe("everything in a repo that teams share", () => {
     off.clear();
     const old = await listed(5, "ana", new Date(now.getTime() - GOOD_FOR - 1_000));
     expect(await press(old.id)).toMatchObject({ ok: false, message: expect.stringContaining("a while ago") });
+    const before = await listed(5);
+    await db.team.update({ where: { id: ids.owls! }, data: { repoLabels: ["module: night"] } });
+    expect(result(await press(before.id))).toEqual({ is: "skipped", note: "Your team has another label now. Look at it again." });
+    await db.team.update({ where: { id: ids.owls! }, data: { repoLabels: [OWN] } });
     repo.labels = repo.labels.filter((label) => label !== OWN);
     expect(await why(5)).toMatch(/doesn't have your team's label/);
     expect(hub.changes()).toEqual([]);
@@ -851,6 +855,10 @@ describe("everything in a repo that teams share", () => {
     for (let number = 20; number <= 20 + TAKES_A_DAY; number++) await add(number, `Issue ${number}`);
     for (let number = 20; number < 20 + TAKES_A_DAY; number++) expect(result(await press((await listed(number)).id)).is).toBe("done");
     expect(await why(20 + TAKES_A_DAY)).toMatch(/It can take more tomorrow/);
+    // Someone who looked at the same moment as the last one still has a list.
+    const late = await db.boardPublish.create({ data: { teamId: ids.owls!, sprint: 0, way: "TAKE", repoId: repo.id, version: 0, createdAt: now, endsAt: now, items: [{ is: "take", card: keyOf(20 + TAKES_A_DAY), number: 20 + TAKES_A_DAY, title: "Late", team: "owls", label: OWN, who: { member: await member("ana"), name: "ana", accountId: account("ana") }, from: null, result: { is: "waiting" } }] } });
+    expect(await press(late.id)).toMatchObject({ ok: false, message: expect.stringContaining("It can take more tomorrow") });
+    expect(onGitHub(20 + TAKES_A_DAY).labels).toEqual([FEATURE]);
     expect((await listed(5, "larry")).rows).toHaveLength(1);
   });
 
@@ -971,6 +979,7 @@ describe("everything in a repo that teams share", () => {
         ["it has another label", () => { onGitHub(30).labels.push("status: doing"); }, () => { onGitHub(30).labels.pop(); }],
         ["it's off", () => void off.add("take_from_team"), () => off.clear()],
         ["they aren't connected anymore", () => db.sharedProjectTeam.deleteMany({ where: { teamId: ids.larks! } }), () => connect("larks")],
+        ["our team has another label", () => db.team.update({ where: { id: ids.owls! }, data: { repoLabels: ["module: night"] } }), () => db.team.update({ where: { id: ids.owls! }, data: { repoLabels: [OWN] } })],
         ["they plan somewhere else", () => db.team.update({ where: { id: ids.larks! }, data: { plansHere: false } }), () => db.team.update({ where: { id: ids.larks! }, data: { plansHere: true } })],
       ];
       for (const [what, change, back] of changes) {

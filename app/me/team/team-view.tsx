@@ -141,7 +141,7 @@ const Whose = ({ team, teams, all }: Pick<TeamPageProps, "team" | "teams"> & { a
 export const SharedBacklogPage = ({ shared, takes, ...page }: TeamPageProps & { shared: SharedPage; takes: boolean }) => (
   <TeamFrame {...page} page="backlog" who="The people on the teams that share this repo. They see which issues you have, too. The repo is public, so anyone can read that on GitHub.">
     <Whose {...page} all />
-    <SharedBacklog page={shared} takes={takes} />
+    <SharedBacklog key={shared.teamId} page={shared} takes={takes} />
   </TeamFrame>
 );
 

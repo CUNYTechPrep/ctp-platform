@@ -30,6 +30,7 @@ describe("an issue that a team can take", () => {
     const from = (more: Partial<LookedAtTeams> = {}, app = ["larks"]) => takenFrom({ ...theirs, ...more }, sharing, "owls", app)?.id ?? null;
     expect([from(), from({}, []), takenFrom(theirs, sharing, "larks", ["larks"])]).toEqual(["larks", null, null]);
     expect([{ held: true }, { open: false }, { pull: true }, { assigned: true }, { known: false }, { labels: [] }, ...["module: owls", "Module: last year", "module: search", "status: doing", "carried over: sprint 1"].map((label) => ({ labels: ["module: larks", label] }))].map((more) => from(more))).toEqual(Array(11).fill(null));
+    expect(takenFrom(theirs, { ...sharing, teams: [...sharing.teams, { id: "new", name: "New", labels: [] }] }, "owls", ["larks"])).toBeNull();
   });
   it("is asked for by its number, and nothing else", () => {
     expect([{ teamId: "owls", number: 5 }, { teamId: "owls", number: "5" }, { teamId: "owls", number: 0 }, { teamId: "owls", number: 5, repo: "x/y" }, { teamId: "owls", number: 5, label: "x" }].map((body) => takeSchema.safeParse(body).success)).toEqual([true, false, false, false, false]);
