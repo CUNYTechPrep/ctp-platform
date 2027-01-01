@@ -28,6 +28,7 @@ describe("an entry in words", () => {
     expect(says(row("badge.taken_away", { badge: "DEVOPS" }))).toBe("Carlos Benitez took the DevOps badge from Ana Lima");
     expect(read(row("user.placed", { role: "FELLOW", cohortId: "spring", organizationId: "old" })).details).toEqual(["Cohort: C12", "Organization: One that's gone", "As: Fellow"]);
     expect(read(row("excuse.declined", { itemId: "item", from: "APPROVED", to: "DECLINED" }))).toMatchObject({ says: "Carlos Benitez didn't excuse Ana Lima from homework", details: ["Homework: The longest name (week 1)", "Before: Excused"] });
+    expect(read(row("excuse.old_work", { sectionId: "gone", week: 8, count: 17, refused: 2 }))).toMatchObject({ says: "Carlos Benitez excused Ana Lima from what was due before they joined", details: ["Section: One that's gone", "They joined in: Week 8", "Pieces: 17", "Got a no before: 2"] });
     expect(says(row("invitation.created", { role: "FELLOW", email: "new@example.com" }, { targetType: "invitation", targetId: "gone" }))).toBe("Carlos Benitez invited new@example.com");
     expect(says(row("user.role_changed", { from: null, to: "FELLOW", source: "invitation" }, { actorId: "ana" }))).toBe("Ana Lima got their role by signing in");
     expect(says(row("user.sample_picked", { sample: "maya.okafor@example.com" }, { actorId: "ana" }))).toBe("Ana Lima became Maya Okafor, a made-up person on staging");

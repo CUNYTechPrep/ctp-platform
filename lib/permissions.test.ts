@@ -40,6 +40,7 @@ describe("every admin page and route asks for a permission", () => {
     "app/api/admin/badges/route.ts": /withManager\(request, [\s\S]*badgeRefusal\(db, manager, /,
     "app/api/admin/promotion-notes/route.ts": /withManager\(request, [\s\S]*sendNote\(db, \{ actorId, /,
     "app/api/admin/evidence/route.ts": /withManager\(request, [\s\S]*giveFeedback\(db, \{ actorId, /,
+    "app/api/admin/homework-excuses/route.ts": /withManager\(request, [\s\S]*excuseOldWork\(db, \{ actorId, /,
     "app/api/admin/teams/route.ts": /withManager\(request, [\s\S]*saveTeam\(/,
     "app/api/admin/teams/draft/route.ts": /withManager\(request, [\s\S]*saveTeams\(db, \{ actorId, /,
     "app/api/admin/teams/sizes/route.ts": /withManager\(request, [\s\S]*saveSizes\(db, \{ actorId, /,

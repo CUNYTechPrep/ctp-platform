@@ -360,9 +360,11 @@ export async function runPublish(db: Db, publisher: Publisher, who: Presser, id:
         throw error;
       }
       await wait(2_000);
-      const after = await repo!.issue(number).catch(() => null);
-      if (!after || !isMade(write, after)) return UNKNOWN;
-      await letGo(db, team.id, sprint, item, placeOf({ issue: after }));
+      const after = await repo!.lookAgain(number).catch(() => null);
+      if (!after || !isMade(write, after.issue)) return UNKNOWN;
+      // The board goes by what the platform knows of GitHub, so that comes first, as below.
+      if (after.event) await keepEvent(db, after.event);
+      await letGo(db, team.id, sprint, item, placeOf(after));
       return { is: "done", number, url: urlOf(number) };
     }
     if (saved.event) await keepEvent(db, saved.event);

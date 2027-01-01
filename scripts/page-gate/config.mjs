@@ -38,6 +38,7 @@ export const REQUIRED_PROFILES = Object.values(PROFILES);
 export const SEEDED_WORK = {
   maya: { problem: "longest-name", by: "maya.okafor@example.com" },
   "somebody else": { problem: "longest-name", notBy: "maya.okafor@example.com" },
+  "maya's entry": { problem: "self-advocacy-1", by: "maya.okafor@example.com" },
   "a drawing": { problem: "vet-office", notBy: "maya.okafor@example.com" },
 };
 

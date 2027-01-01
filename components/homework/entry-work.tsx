@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { Check, CircleDashed, ExternalLink, GitMerge, GitPullRequest, GitPullRequestClosed, GitPullRequestDraft, Lock } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 
 import { AppLink } from "@/components/ctp/app-link";
 import { FoldOnPhone } from "@/components/ctp/fold-on-phone";
@@ -24,6 +24,9 @@ const LINKED = DIMENSIONS.filter(({ id }) => id !== "agents");
 
 const LINK = "text-link underline underline-offset-4";
 
+/** Whether a part can change here. All of them, until the entry is turned in. */
+const Takes = createContext<(part: Dimension) => boolean>(() => true);
+
 function Box({ title, note, children }: { title: string; note?: string; children: ReactNode }) {
   return (
     <section aria-label={title} className="grid min-w-0 gap-3 rounded-lg border border-border bg-card p-4">
@@ -43,9 +46,12 @@ const In = ({ children }: { children: ReactNode }) => (
 );
 
 /** Something they can put in their entry by its link. Without a link it shows how it's going instead. `href` is its page here, and `first` the part it fits best. */
-function Piece({ kind, title, href, link, state, first, claims, onUse }: { kind: ReactNode; title: string; href?: string | null; link: string | null; state?: ReactNode; first?: Dimension; claims: Claims; onUse: (dimension: Dimension, link: string) => void }) {
+function Piece({ kind, title, href, link: its, state, first, claims, onUse }: { kind: ReactNode; title: string; href?: string | null; link: string | null; state?: ReactNode; first?: Dimension; claims: Claims; onUse: (dimension: Dimension, link: string) => void }) {
   const [open, setOpen] = useState(false);
-  const usedIn = LINKED.filter(({ id }) => link !== null && claims[id].link.trim() === link);
+  const takes = useContext(Takes);
+  const places = LINKED.filter(({ id }) => takes(id));
+  const link = places.length > 0 ? its : null;
+  const usedIn = LINKED.filter(({ id }) => its !== null && claims[id].link.trim() === its);
   return (
     <li className="grid min-w-0 gap-2 py-3">
       <div className="flex min-w-0 flex-wrap items-start justify-between gap-2">
@@ -65,7 +71,7 @@ function Piece({ kind, title, href, link, state, first, claims, onUse }: { kind:
       {open && link && (
         <div role="group" aria-label={`Put ${title} in`} className="flex flex-wrap items-center gap-2 text-sm">
           <span>Put its link in:</span>
-          {[...LINKED].sort((a, b) => Number(b.id === first) - Number(a.id === first)).map(({ id, name }) => (
+          {[...places].sort((a, b) => Number(b.id === first) - Number(a.id === first)).map(({ id, name }) => (
             <Button
               key={id}
               type="button"
@@ -141,6 +147,7 @@ type Chat = ChatToPick & { id: string; week: number | null; about: string };
 
 function ChatRow({ chat, claims, onPick }: { chat: Chat; claims: Claims; onPick: (chat: ChatToPick) => void }) {
   const isIn = pickedOf(chat.from, chat.turns, claims.agents.picked ?? []).size > 0;
+  const takes = useContext(Takes);
   return (
     <li className="flex min-w-0 flex-wrap items-start justify-between gap-2 py-3">
       <div className="min-w-0 flex-1 basis-40">
@@ -148,9 +155,11 @@ function ChatRow({ chat, claims, onPick }: { chat: Chat; claims: Claims; onPick:
         <p className="text-sm text-muted-foreground">{chat.about}</p>
         {isIn && <In>In Agents</In>}
       </div>
-      <Button type="button" size="sm" variant="outline" aria-label={`Pick a part of ${chat.title}, ${chat.about}`} onClick={() => onPick(chat)}>
-        Pick a part
-      </Button>
+      {takes("agents") && (
+        <Button type="button" size="sm" variant="outline" aria-label={`Pick a part of ${chat.title}, ${chat.about}`} onClick={() => onPick(chat)}>
+          Pick a part
+        </Button>
+      )}
     </li>
   );
 }
@@ -159,7 +168,7 @@ const DAY = new Intl.DateTimeFormat("en-US", { month: "long", day: "numeric", ho
 const fromYou = (count: number) => (count === 1 ? "1 message from you" : `${count} messages from you`);
 
 /** Everything they could use this week: homework from the server, and chats only this browser has. On a phone it's folded, so the writing isn't far down. */
-export function EntryWork({ work: { week, items, homework, activity }, claims, userId, cameBack, onUse, onPick }: { work: EntryWorkFor; claims: Claims; userId: string; /** They were picking turns a moment ago, so the keyboard goes on from here. */ cameBack: boolean; onUse: (dimension: Dimension, link: string) => void; onPick: (chat: ChatToPick) => void }) {
+export function EntryWork({ work: { week, items, homework, activity }, claims, takes = () => true, userId, cameBack, onUse, onPick }: { work: EntryWorkFor; claims: Claims; /** Which parts can change here. */ takes?: (part: Dimension) => boolean; userId: string; /** They were picking turns a moment ago, so the keyboard goes on from here. */ cameBack: boolean; onUse: (dimension: Dimension, link: string) => void; onPick: (chat: ChatToPick) => void }) {
   const title = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     if (cameBack) title.current?.focus({ preventScroll: true });
@@ -205,6 +214,7 @@ export function EntryWork({ work: { week, items, homework, activity }, claims, u
     );
   };
   return (
+    <Takes value={takes}>
     <FoldOnPhone text={`Pick from your work this week (${toUse} to use)`} startsOpen={cameBack}>
       <div className="grid min-w-0 gap-4">
         <div>
@@ -227,7 +237,7 @@ export function EntryWork({ work: { week, items, homework, activity }, claims, u
               {now.length > 0 ? <ul className={list}>{now.map(row)}</ul> : is === "ready" && <p className="text-muted-foreground">No chats from this week are in this browser. If you used another one, open this page there.</p>}
             </>
           )}
-          <AddSession userId={userId} onPick={(text) => onPick({ from: "session", title: "Coding session", turns: turnsToPick("session", sessionTurns(text)) })} />
+          {takes("agents") && <AddSession userId={userId} onPick={(text) => onPick({ from: "session", title: "Coding session", turns: turnsToPick("session", sessionTurns(text)) })} />}
         </Box>
         {(activity.standups.length > 0 || activity.roles.length > 0) && (
           <Box title="Your team">
@@ -260,5 +270,6 @@ export function EntryWork({ work: { week, items, homework, activity }, claims, u
         )}
       </div>
     </FoldOnPhone>
+    </Takes>
   );
 }

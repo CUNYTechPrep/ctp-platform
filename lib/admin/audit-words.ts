@@ -343,6 +343,8 @@ const WORDS: Record<string, Words> = {
   "homework.date_set": { say: ({ target }) => [" set when homework goes out in ", target], details: goesOut },
   "excuse.approved": { say: ({ target }) => [" excused ", target, " from homework"], details: (about) => [...homework(about), ...detail("Before", wordFrom(EXCUSES, textIn(about.fields, "from")))] },
   "excuse.declined": { say: ({ target }) => [" didn't excuse ", target, " from homework"], details: (about) => [...homework(about), ...detail("Before", wordFrom(EXCUSES, textIn(about.fields, "from")))] },
+  "excuse.old_work": { say: ({ target }) => [" excused ", target, " from what was due before they joined"], details: (about) => [...section(about), ...detail("They joined in", numberIn(about.fields, "week") === null ? null : `Week ${numberIn(about.fields, "week")}`), ...detail("Pieces", numberIn(about.fields, "count")?.toString()), ...detail("Got a no before", numberIn(about.fields, "refused")?.toString())] },
+  "excuse.old_work_taken_back": { say: ({ target }) => [" took back that ", target, " was excused from what was due before they joined"], details: (about) => [...section(about), ...detail("Pieces", numberIn(about.fields, "count")?.toString())] },
   "attendance.confirmed": { say: did("confirmed the attendance of"), details: (about) => [...weekOf(about), ...detail("Class", about.fields.inPerson === true ? "In person" : about.fields.inPerson === false ? "Remote" : null)] },
   "attendance.opened_again": { say: did("opened the attendance again of"), details: weekOf },
   "attendance.rules_changed": { say: did("changed what a meeting marks in"), details: ({ fields }) => beforeAfter(meetingRules(fields.from), meetingRules(fields.to)) },

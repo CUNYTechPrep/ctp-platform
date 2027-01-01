@@ -45,8 +45,8 @@ const GRID: Grid = {
   week: 1,
   columns: [column("a", "The snack vote"), column("b", "Self-advocacy, week 1")],
   rows: [
-    { memberId: "1", noOneTwice: false, name: "Rosa Example", signedIn: true, left: false, settled: 2, open: 2, pastDue: 0, cells: [cell("turned-in"), { ...cell("turned-in"), noOneHelped: true, feedback: { is: "given", accepted: 3, of: 4 } }] },
-    { memberId: "2", noOneTwice: false, name: "Sam Example", signedIn: true, left: false, settled: 1, open: 2, pastDue: 1, cells: [cell("excused"), cell("past-due")] },
+    { memberId: "1", noOneTwice: false, noneAccepted: null, name: "Rosa Example", signedIn: true, left: false, settled: 2, open: 2, pastDue: 0, cells: [cell("turned-in"), { ...cell("turned-in"), noOneHelped: true, feedback: { is: "given", accepted: 3, of: 4 } }] },
+    { memberId: "2", noOneTwice: false, noneAccepted: null, name: "Sam Example", signedIn: true, left: false, settled: 1, open: 2, pastDue: 1, cells: [cell("excused"), cell("past-due")] },
   ],
   excuses: [],
 };

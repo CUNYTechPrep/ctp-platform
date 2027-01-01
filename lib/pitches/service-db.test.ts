@@ -631,10 +631,47 @@ describe("a pitch that an instructor takes off the list", () => {
     const save = (asOf: Date) => saveTeams(db, { actorId: ids.Teacher!, sectionId: sections.friday!, asOf: asOf.toISOString(), groups: [{ key: alpha, teamId: null, people: [ids.Ana!] }], now });
     // The draft has Ana on another project, from when their own was off the list. Then someone puts that back.
     expect(await take("Ana", false)).toMatchObject({ ok: true });
-    expect(await save(at(2, 19))).toMatchObject({ ok: false, status: 409, message: expect.stringMatching(/off the list or put it back meanwhile/) });
+    expect(await save(at(2, 19))).toMatchObject({ ok: false, status: 409, message: expect.stringMatching(/went off the list or came back meanwhile/) });
     expect(await db.teamMember.count({ where: { userId: ids.Ana! } })).toBe(0);
     // Whoever saw that it's back can still put them there.
     expect(await save(at(2, 23))).toEqual({ ok: true });
+  });
+
+  it("isn't saved either when a pitch that someone in it ranked comes back, and its writer isn't in it", async () => {
+    await pitch("Ana", "Lost umbrellas", at(2, 18));
+    const ana = await pitchOf("Ana");
+    await vote("Bo", [ana, await line("Alpha")], {}, at(2, 18));
+    await take("Ana");
+    await db.projectPitch.updateMany({ where: { id: ana.slice(6) }, data: { offChangedAt: at(2, 18), updatedAt: at(2, 18) } });
+    const alpha = await line("Alpha");
+    const save = (asOf: Date) => saveTeams(db, { actorId: ids.Teacher!, sectionId: sections.friday!, asOf: asOf.toISOString(), groups: [{ key: alpha, teamId: null, people: [ids.Bo!] }], now });
+    expect(await take("Ana", false)).toMatchObject({ ok: true });
+    expect(await save(at(2, 19))).toMatchObject({ ok: false, status: 409, message: expect.stringMatching(/wrote or ranked went off the list or came back meanwhile/) });
+    expect(await save(at(2, 23))).toEqual({ ok: true });
+  });
+
+  it("goes off by the time when it's their turn, so nobody has a page from after it that doesn't know", async () => {
+    await pitch("Ana");
+    const id = (await pitchOf("Ana")).slice(6);
+    const teacher = await viewer("Teacher");
+    let time = at(2, 20);
+    const { going } = await db.$transaction(async (tx) => {
+      await lockSection(tx, sections.friday!);
+      const going = changeList(db, teacher, sections.friday!, { do: "pitch", id, off: true }, () => time);
+      await new Promise((done) => setTimeout(done, 200));
+      time = at(2, 22);
+      return { going };
+    });
+    expect(await going).toMatchObject({ ok: true });
+    expect(await db.projectPitch.findUniqueOrThrow({ where: { id }, select: { offChangedAt: true } })).toEqual({ offChangedAt: at(2, 22) });
+  });
+
+  it("tells whoever takes it off whether its writer has a team", async () => {
+    await pitch("Ana");
+    const writerOnTeam = async (name: string) => (await projects(name))!.pitches[0]!.writerOnTeam;
+    expect([await writerOnTeam("Teacher"), await writerOnTeam("Ta")]).toEqual([false, undefined]);
+    await db.team.create({ data: { ...inSemester(COHORT), name: `Owls ${RUN}`, track: "WEB_DEV", members: { create: [{ userId: ids.Ana!, joinedAt: now }] } } });
+    expect([await writerOnTeam("Teacher"), await writerOnTeam("Ta")]).toEqual([true, undefined]);
   });
 
   it("waits with the teams while an instructor puts one back right then", async () => {
@@ -932,6 +969,18 @@ describe("teams from a draft", () => {
     expect(await db.projectChoice.findUniqueOrThrow({ where: { id: alpha.slice(7) }, select: { minPeople: true, maxPeople: true } })).toEqual({ minPeople: null, maxPeople: null });
     // Also with the id of something on the list, when it says that a pitch is a choice or the other way around.
     for (const key of ["choice:nothing", `pitch:${alpha.slice(7)}`, `choice:${ana.slice(6)}`] as const) expect(await set([{ key, sizes: { min: 1, max: 2 } }]), key).toMatchObject({ ok: false, status: 409 });
+  });
+
+  it("doesn't let the list's form write over sizes that were saved with the picks", async () => {
+    const alpha = await line("Alpha");
+    const { updatedAt } = (await projects("Teacher"))!.lines.find(({ title }) => title === "Alpha")!;
+    const edit = (min: number, max: number, sizesFrom: { min: number; max: number }) => change({ do: "edit", id: alpha.slice(7), title: "Alpha", about: "", expected: updatedAt, sizes: { min, max }, sizesFrom });
+    expect(await saveSizes(db, { actorId: ids.Teacher!, sectionId: sections.friday!, sizes: [{ key: alpha, sizes: { min: 2, max: 5 } }], now })).toEqual({ ok: true });
+    const sizes = async () => (await picks()).options.find(({ key }) => key === alpha)!.sizes;
+    expect(await edit(3, 6, { min: 3, max: 5 })).toMatchObject({ ok: false, status: 409, message: expect.stringMatching(/^Someone else changed the sizes/) });
+    expect(await sizes()).toEqual({ min: 2, max: 5 });
+    expect(await edit(2, 6, { min: 2, max: 5 })).toMatchObject({ ok: true });
+    expect(await sizes()).toEqual({ min: 2, max: 6 });
   });
 
   it("sets a size after a pitch that's being saved, so the pitch keeps its new date", async () => {
