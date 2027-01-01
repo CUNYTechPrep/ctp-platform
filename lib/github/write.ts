@@ -148,7 +148,7 @@ function repoWith(settings: Settings, token: string, repo: RepoRef, fetcher: typ
     lookAgain: async (number: number): Promise<Saved | null> => {
       const raw = await read(z.unknown(), `${at}/issues/${number}`);
       const parsed = issueAnswer.safeParse(raw);
-      return parsed.success ? { issue: toNow(parsed.data), event: issueEvent(repo, raw) } : null;
+      return parsed.success ? { issue: toNow(parsed.data), event: eventOf(raw) } : null;
     },
     /** One of another team's repo, for "Blocked by". Null when that repo isn't public, or isn't the one we know. */
     async issueIn(other: { id: string; name: string }, number: number): Promise<IssueNow | null> {
